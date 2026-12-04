@@ -140,6 +140,20 @@ class Figures(unittest.TestCase):
         self.assertEqual(tasks["relay-t1"]["no_orders"], {"when": "phase", "why": "when phase 3 opens"})
         self.assertIsNone(tasks["store-t1"]["no_orders"])
 
+    def test_an_all_met_task_s_check_order_is_one_of_its_orders(self):
+        """v19.3's check order (`kind: met`, #45's third review, merged in): the inspector's order for a task whose
+        requirements are all met is the task's order, and a denied one is stuck on its goal's bar."""
+        rec = WS.record()
+        rec.orders["job-15"] = WS._order("job-15", "gauge-t4", "inspector", "stuck", NOW - H, kind="met",
+                                         covers=("gauge-t4-r1",), stuck="denied: not met where it says",
+                                         stuck_by="denials")
+        doc = build(rec)
+        tasks, orders, goals = by_id(doc["tasks"]), by_id(doc["orders"]), by_id(doc["goals"])
+        self.assertEqual(tasks["gauge-t4"]["orders"], ["job-15"])
+        self.assertIsNone(tasks["gauge-t4"]["no_orders"])
+        self.assertEqual(orders["job-15"]["agent"], "inspector")
+        self.assertEqual(goals["gauge-g3"]["bar"], {"held": 3, "stuck": 2})
+
     def test_the_week(self):
         self.assertEqual(self.doc["week"], {"runs": 1, "answered": 1, "confirmed": 1, "denied": 2})
 

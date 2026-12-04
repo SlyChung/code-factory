@@ -1,6 +1,6 @@
 ---
 name: inspect-a-code-order
-description: The test-runner, a code-checker for each requirement, the table check, then the ruling. Use when a code order is reported to you.
+description: The test-runner, a code-checker for each requirement, the table check, then the ruling. Use when a code or check order is reported to you.
 ---
 
 <!-- Rendered from method/inspection.md by bin/kitskills.py: edit the page, never this file. -->
@@ -22,3 +22,11 @@ on both the same way.
 5. **Then rule: confirm, or `deny --failed` with each requirement that failed and why.** Update the conformance note
    either way. **On done, close each requirement in its `replaces:`** in its own task's note as `replaced by` the new
    IDs; a replaced requirement is no longer checked.
+
+## Inspecting a check order (`kind: met`)
+
+**A check order covers requirements recorded as already met,** each with the `met::` place the planner gave.
+
+1. **Brief one `code-checker` for each requirement, with its `met::` place,** each a clean start.
+2. **Rule: confirm only if each meets its requirement there.** Otherwise `deny --failed` with each requirement that
+   does not and where; the task is not met as it stands, and the planner replaces it with orders.

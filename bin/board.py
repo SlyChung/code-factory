@@ -1112,6 +1112,8 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
             if words > note_words:
                 warnings.append("the notes are %d words, over board.denial_note_words (%d): accepted" % (words, note_words))
             denied = sum(1 for r in (o.get("rulings") or [])[o.get("denials_from", 0):] if r.get("verdict") == "deny")
+            if o.get("kind") == "met":          # the third review of #45: a check order is no one's to rework
+                denied = denials_before_stuck
             if denied >= denials_before_stuck:  # v19.2's addendum (A1): past the setting, the order is stuck, the owner's
                 _move(o, "stuck", "rule", now)
                 o["stuck_by"] = "denials"       # v19.3 (K4): a job on the planner's list, which writes its replacement
@@ -1976,6 +1978,15 @@ def run(argv, config, who, now, out=print):
             out(line)
         if not rows:
             out("no %s gaps%s" % ("closed" if closed else "open", " in phase %s" % phase if phase else ""))
+        if not closed:                             # the third review of #45 (5): the goals the planner's job holds
+            try:
+                import floor
+                goals, jobs = floor.openings_held(config)
+            except Exception:
+                goals, jobs = [], []
+            if goals:
+                out("held: %s ready to open; no goal opens while the planner's job %s waits" % (
+                    ", ".join(goals), ", ".join(jobs) or "(none listed)"))
     elif name == "gap" and len(a) >= 2:
         if a[1] == "escalate" and who != "owner" and (config.agents.get(who) or {}).get("type") != "vault":
             raise Refused("gap escalate is the vault's: it hands the owner a gap it has (method/board.md)")

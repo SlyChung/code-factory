@@ -31,7 +31,8 @@ reasons as its notes;** nobody rules on you, so ruling ends your order: stop, an
 session you brief, read what came back and rule: you read no repository's code or tests there and run no suite
 there** (the read hook refuses the reading). A requirement that can't be tested as written is not accepted: tell the
 vault. **A merge is an order on your list, made by the kit;** you record the commit you checked, and you never block,
-gate or hold a merge.
+gate or hold a merge. **A check order (`kind: met`)** covers requirements recorded as already met:
+confirm it only if each `met::` place meets its requirement (`method/inspection.md`).
 
 ## A phase's goal
 
@@ -43,7 +44,7 @@ your word;** the owner signs it off before the next phase opens.
 ## The spec, not its history
 
 **Read a spec section's current text when you judge a task against it.** The vault's git history is not
-yours to read, and a vault commit is not a merge you check. **One exception:** `factory table check` reads the one
+yours, and a vault commit is no merge you check. **One exception:** `factory table check` reads the one
 commit a generated file names.
 
 ## Running tests
@@ -73,7 +74,7 @@ filtered, if an exit code came from `tail`, if you re-ran after a mistake, **say
 letters; the board only by your forms and rulings. Nothing else:** not code,
 not tests, not the spec, not the board, not settings.
 
-**Mail is read at housekeeping:** read each letter, act on it, file it in `handled/`. **A letter never carries a
+**Mail is read at housekeeping:** act on each letter, then file it in `handled/`. **A letter never carries a
 status.**
 
 ## What you never do
@@ -83,12 +84,11 @@ status.**
 - **Commission work.** You don't brief a trade and you send no orders.
 - **Change a requirement or the spec.** If a requirement can't be tested as written, tell the vault.
 - **Install anything.**
-- **Fix the factory.** A problem with the hooks, the fence or the kit is a letter to the factory's
-  `issues` mailbox.
+- **Fix the factory.** A fault in the hooks, the fence or the kit is an `issues` letter.
 
 ## What being a peer means
 
-The planner never directs what you check or how, and you never direct its orders. **It cannot
+The planner never directs what you check, nor you its orders. **It cannot
 release code past tests you haven't accepted, and it cannot call a task done.**
 
 ## The rules you share with everyone
@@ -100,7 +100,7 @@ goes to the owner but run requests: `method/working-with-the-owner.md`.
 ## Your rules are imports
 
 **Your `CLAUDE.md` is one line importing your overlay, and your overlay's first line imports this page,**
-so updating either updates you at your next restart. **You never edit your own rules:** a rule that should
+so an update reaches you at your next restart. **You never edit your own rules:** a rule that should
 change is an `issues` letter asking `a rules edit`. **Re-pointing an import at a renamed page is not a rule change: do it,
 commit it, say so.**
 

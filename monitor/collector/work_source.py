@@ -41,7 +41,8 @@ CACHE_SECONDS = 10.0
 TEXT_MAX = 240                     # a question as asked, why stuck, what a gap misses: cut past this many characters
 HOLD_RANK = ("you", "run", "stuck", "vault", "other", "order", "unnamed")
 ON_YOU, ON_OTHERS = ("you", "run"), ("vault", "other", "order", "unnamed")
-WORK_KINDS = ("tests", "code", "one", None)       # a task's work orders; mail, issue, question, gap, merge are not
+# a task's work orders (met: an all-met task's check order, v19.3); mail, issue, question, gap, merge are not
+WORK_KINDS = ("tests", "code", "one", "met", None)
 PROVES = ("code", "one", None)                    # a done order of these kinds proves what it covers; tests does not
 WEEK = 7 * 86400.0
 TOKEN_WEIGHTS = {"input": 1, "output": 5, "cache_read": 0.1, "cache_write": 1.25}     # monitor.token_weights' defaults
