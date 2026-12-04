@@ -455,6 +455,23 @@ then <...>` line (`method/spec-system.md`). The kit checks every requirement a c
 | --- | --- | --- |
 | `requirement_form` | `"refuse"` | `"refuse"`: a new or changed requirement out of the form refuses the change order whole, or the commit. `"warn"`: it is reported and taken. A requirement that exists unchanged is only ever warned about, either way. |
 
+## `[housekeeping]` (a trade's housekeeper, v19.4)
+
+At housekeeping, with nothing on its list, a trade runs `factory housekeep start`; its `housekeeper` tidies the one
+repository the kit names (`method/housekeeping.md`). The write fence and the repository's `commit-msg` hook hold its
+limits.
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `every_days` | 7 | A repository of the trade's crew is due when it was last tidied this many days ago, or never. One repository a housekeeping; none starts while an order is on the trade's list or a tree is not clean. A whole number, 1 or more. |
+| `minutes` | 20 | The run's time. Past it the fence refuses the housekeeper's writes, the `commit-msg` hook refuses its commit, and the loop puts back what it changed (`git stash`, with a message saying housekeeping) and puts it on Health for a day. A whole number, 1 or more. |
+
+## `[trade]` (v19.4)
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `log_lines` | 200 | A trade gives any output longer than this many lines to its `log-reader` subagent, which returns the failing lines, each with its place and a one-line cause. A whole number, 1 or more. |
+
 ## `[ops]` (the `fleet-*` commands)
 
 | Key | Default | ELIOT |

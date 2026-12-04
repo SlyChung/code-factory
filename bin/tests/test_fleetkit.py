@@ -563,7 +563,8 @@ class ApplyTests(Kit):
         self.assertNotIn("@SEAL_ROOT@", seal)
         calls = self.calls_text()
         # the folder, dispatcher, registry, settings, seal; then the merge trigger's two folders and its two hooks (V7)
-        self.assertEqual(calls.count("sudo install"), 9, calls)
+        # v19.4 (K5): the repository hooks' folder holds commit-msg beside post-commit and post-merge
+        self.assertEqual(calls.count("sudo install"), 10, calls)
         self.assertEqual(calls.count("githooks/toyworks/post-"), 2, calls)
         self.assertIn('factory-up [["up", "wright"]', calls)
         self.assertIn("upgrades/v1.toml", calls)
