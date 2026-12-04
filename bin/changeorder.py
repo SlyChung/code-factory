@@ -581,8 +581,8 @@ def apply(config, name, now=None, dry=False):
 
 def gap_check(config, rec, order, result):
     """v19.3 (K8): the gaps a change order closes (`**Gap:** gap-n`), each open; a change the vault makes itself to close
-    one touches at most vault.gap_section_limit spec sections, or it is the owner's: escalate it. A design session's
-    change order, which answers an escalated gap, has no limit. -> the gaps; or raise Refused."""
+    one touches at most vault.gap_section_limit spec sections, or it is the owner's: escalate it. A change order
+    that closes only escalated gaps (a design session's answer) has no limit. -> the gaps; or raise Refused."""
     problems = []
     for gid in order.get("gaps") or []:
         g = rec.gaps.get(gid)
@@ -591,7 +591,9 @@ def gap_check(config, rec, order, result):
         elif g.get("closed"):
             problems.append("**Gap:** %s closed already (by %s)" % (gid, g.get("closed_by") or "-"))
     limit = config.vault["gap_section_limit"]
-    if order.get("gaps") and order.get("from") == config.vault_stem and len(result["sections"]) > limit:
+    # the review of #45 (spec 8): a gap not escalated is the vault's to settle, whatever the letter's From says
+    own = [g for g in order.get("gaps") or [] if g in rec.gaps and not rec.gaps[g].get("escalated")]
+    if own and len(result["sections"]) > limit:
         problems.append("it touches %d spec sections (%s) to close %s, past vault.gap_section_limit (%d): a change that "
                         "large is the owner's. Escalate it: %s" % (
                             len(result["sections"]), ", ".join(result["sections"]), ", ".join(order["gaps"]), limit,
@@ -609,7 +611,8 @@ def close_gaps(config, order, rel, result, now):
         return
     rec = board.load(config.vault_dir)
     items = [("gaps", dict(rec.gaps[g], closed=now, closed_by="change order " + rel,
-                           settled_by=order.get("from") or "-")) for g in result["gaps"]]
+                           settled_by=(order.get("from") or "-") if rec.gaps[g].get("escalated")
+                           else config.vault_stem)) for g in result["gaps"]]
     board._save_many(config.vault_dir, rec, items, "kit", now, "gap close",
                      {"gaps": result["gaps"], "by": rel})
 

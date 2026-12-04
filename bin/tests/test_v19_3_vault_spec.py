@@ -184,6 +184,15 @@ class TheLimit(VaultSpec):
         g = self.gaps()[gid]
         self.assertEqual((bool(g["closed"]), g["settled_by"]), (True, K6.SENDER))
 
+    def test_a_gap_not_escalated_is_the_vaults_whatever_the_letter_says(self):
+        # the review of #45 (spec 8): the limit and settled_by came from the letter's free-text From
+        gid = self.gap()
+        with self.assertRaises(K6.CO().Refused) as e:
+            self.apply(gap_letter(three_sections(), sender=K6.SENDER))
+        self.assertIn("vault.gap_section_limit", str(e.exception))
+        self.apply(gap_letter(two_sections(), sender=K6.SENDER))
+        self.assertEqual(self.gaps()[gid]["settled_by"], VAULT)
+
     def test_a_gap_it_names_must_be_open(self):
         with self.assertRaises(K6.CO().Refused) as e:
             self.apply(gap_letter(two_sections(), gaps="gap-9"))
@@ -218,6 +227,22 @@ class TheDoc(VaultSpec):
         self.assertIn("[[D-0007 The tick batches]] · provisional", self.doc())
         self.decision("D-0007 The tick batches", gap=gid, state="confirmed")
         self.assertNotIn("%s · settled by" % gid, self.doc().split("## Closed")[0])
+
+    def test_a_gap_the_vault_closes_on_the_board_is_on_it(self):
+        # the review of #45 (spec 8): `gap close` set no settled_by, so the doc never listed it
+        import unplanned
+        gid = self.gap()
+        unplanned.gap(self.vault, ["close", gid, "--by", "clock-t2"], VAULT, NOW)
+        self.assertEqual(self.gaps()[gid]["settled_by"], VAULT)
+        self.assertIn("%s · settled by %s" % (gid, VAULT), self.doc())
+
+    def test_an_escalated_gap_closed_on_the_board_is_the_owners(self):
+        import unplanned
+        gid = self.gap()
+        unplanned.gap(self.vault, ["escalate", gid], VAULT, NOW)
+        unplanned.gap(self.vault, ["close", gid, "--by", "clock-t2"], VAULT, NOW)
+        self.assertEqual(self.gaps()[gid]["settled_by"], "owner")
+        self.assertNotIn("%s · settled by" % gid, self.doc())
 
     def test_every_provisional_decision_is_on_it(self):
         self.decision("D-0008 The bell is quiet at night")

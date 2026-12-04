@@ -106,11 +106,11 @@ The chime marks the half hour
 ## A gap it closes (v19.3, K8)
 
 - **`**Gap:** gap-<n>` among its headers names each gap it fills,** several by commas. Applied, the kit closes each,
-  by the change order, and keeps who settled it (its `**From:**`). A gap it names that is closed, or none of the
+  by the change order, and keeps who settled it: the vault, or for an escalated gap the change order's `**From:**`. A gap it names that is closed, or none of the
   board's, refuses it.
 - **A change the vault makes itself to close a gap touches at most `vault.gap_section_limit` spec sections** (2). A
-  larger one is refused, naming `factory board gap escalate <gap-n>`: it is the owner's. A design session's change
-  order, which answers an escalated gap, has no limit.
+  larger one is refused, naming `factory board gap escalate <gap-n>`: it is the owner's. A change order that
+  closes only escalated gaps (a design session's answer) has no limit.
 - **The vault's own resolution goes on the resolution doc,** `Board/Resolutions.md`, which the kit writes: every gap
   the vault settled and every provisional decision, each open until a design session confirms or overturns it with
   the design tool `rule`. The vault writes a provisional decision naming the gap (`gap: gap-<n>`); one no decision

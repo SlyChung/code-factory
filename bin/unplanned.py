@@ -51,7 +51,9 @@ def gap(vault, args, who, now):
         if not by or not BY_RE.fullmatch(by):
             raise board.Refused("gap close: --by names what filled it, one name: the change order, or the board's part "
                                 "or commit that landed (like --by co-3, --by clock-t4)")
-        return _settle(vault, rest[1], who, now, "gap close", lambda g: dict(g, closed=now, closed_by=by))
+        # the review of #45 (spec 8): who settled it, from who closes it: an escalated gap was the owner's ruling
+        return _settle(vault, rest[1], who, now, "gap close", lambda g: dict(
+            g, closed=now, closed_by=by, settled_by="owner" if g.get("escalated") else who))
     if args[:1] == ["escalate"]:
         if len(args) != 2:
             raise board.Refused(USAGE)
