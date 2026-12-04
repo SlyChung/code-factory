@@ -109,6 +109,7 @@ class FirstJobs(Install):
         self.board.add_phase(self.vault, "2", "owner", NOW - 7200)
         self.board.add_phase(self.vault, "3", "owner", NOW - 7200)
         self.board.add_goal(self.vault, "gauge-g7", "a planned goal", "owner", NOW - 7200, phase="3")
+        self.board.add_task(self.vault, "gauge-t7", "gauge-g7", "its task", "owner", NOW - 7200)  # the review of #45
         found = self.install()
         self.assertEqual(found["phases"], ["2"])
         self.assertIn("phase@2", [j["id"] for j in self.jobs()])
@@ -133,7 +134,9 @@ class FirstJobs(Install):
         self.up.add("planner")
         r = self.run_board("add", "goal", "gauge-g8", "the phase's first goal", "--phase", "2", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.idle(NOW + MIN)
+        r = self.run_board("add", "task", "gauge-t8", "gauge-g8", "its first task", where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)       # the review of #45 (planner 6): a goal with no task is half
+        self.idle(NOW + MIN)                               # planned, and keeps its phase's job
         self.turn(NOW + 2 * MIN)
         self.assertNotIn("phase@2", [j["id"] for j in self.jobs(NOW + 3 * MIN)])
 

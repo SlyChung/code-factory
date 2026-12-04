@@ -438,6 +438,8 @@ def cause_stands(config, f):
         return bool((read(config).get("planner") or {}).get("down"))
     if kind == "planner up":                                   # ... and its session up with no job of the kit's
         return bool((read(config).get("planner") or {}).get("up_since"))
+    if kind == "planner repeat":                               # ... and a job filed for twice, still listed
+        return ((read(config).get("planner") or {}).get("repeat") or {}).get(c.get("job"), 0) >= 2
     if kind == "planner wait":                                 # v19.3: a task still waiting on the planner
         return c.get("task") in (read(config).get("planner_waits") or {})
     if kind == "holds":                                        # the holds unread at the last holds pass
@@ -637,7 +639,7 @@ def floor_pass(config, now, poke=None):
     out += apply_writes(config, now)                                  # K3: each note written and committed alone
     if b:                                       # v19.2 (K8): a task with orders, and a goal, at its worked-out state
         try:
-            for c in b.derive(config.vault_dir, now):
+            for c in b.derive(config.vault_dir, now, hold=planning(config)):
                 out.append((c["id"], c["worked_out"]))
             with Locked(config) as data:
                 data.pop("derive_waiting", None)
@@ -1055,8 +1057,8 @@ PLANNER_PROMPTS = {
                "opening with no work orders. Write its orders as method/planning.md says, or a gap for what you cannot "
                "write. When your work is filed, `factory board idle %(stem)s`: you are stopped, and started fresh for "
                "the next job."),
-    "phase": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, phase %(phase)s is "
-              "not yet open and has no goals. Plan it as method/planning.md says (Planning a phase): its goals and "
+    "phase": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, phase %(phase)s "
+              "%(what)s. Plan it as method/planning.md says (Planning a phase): its goals and "
               "tasks, and a gap for what you cannot plan. When your work is filed, `factory board idle %(stem)s`: you "
               "are stopped, and started fresh for the next job."),
     "stuck": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, order %(order)s of "
@@ -1259,10 +1261,55 @@ def carriers(rec, spec_ids):
 
 
 def phase_jobs(rec, first):
-    """K10: each phase the install found not yet open with no goals, until a goal names it or it opens."""
+    """K10: each phase the install found not yet open with no goals, until a goal names it or it opens. The review of
+    #45 (planner 6): and each phase not closed with a goal not yet open that has no task and no open gap holding it (a
+    phase job that ended half planned)."""
     import plannerinstall
     still = set(plannerinstall.first_phases(rec))
-    return [{"id": "phase@" + n, "kind": "phase", "phase": n} for n in first if n in still]
+    out = [n for n in first if n in still]
+    bare = {}
+    for phase, gid in taskless_goals(rec):
+        bare.setdefault(phase, []).append(gid)
+        if phase not in out:
+            out.append(phase)
+    return [{"id": "phase@" + n, "kind": "phase", "phase": n, "goals": bare.get(n, []),
+             "what": ("has goals with no task and no gap holding them (%s)" % ", ".join(bare[n])) if n in bare
+             else "is not yet open and has no goals"} for n in out]
+
+
+def taskless_goals(rec):
+    """The goals not yet open, of a phase not closed, with no task and no open gap holding them. -> [(phase, goal)]."""
+    import board
+    import unplanned
+    have = {board._goal_of(t) for t in rec.tasks.values()}
+    out = []
+    for gid in sorted(rec.goals):
+        front = rec.goals[gid]["front"]
+        phase = str(front.get("phase") or "")
+        p = rec.phases.get(board.phase_id(phase)) if phase else None
+        if (front.get("state") in (None, "planned") and p is not None and not p.get("closed") and gid not in have
+                and not unplanned.holding(rec, gid)):
+            out.append((phase, gid))
+    return out
+
+
+def planning(config):
+    """The review of #45 (spec 7): while the planner writes a phase, none of its goals opens on a first task. -> "all"
+    while a spec job runs or waits (its phases are not known), else the phases with a phase job running or waiting,
+    else None."""
+    stem = getattr(config, "planner", None)
+    if not stem or stem not in config.on_demand():
+        return None
+    st = read(config).get("planner") or {}
+    jobs = [st["job"]] if st.get("job") else []
+    try:
+        jobs += planner_jobs(config, None, st)
+    except Exception:
+        return "all"                           # it cannot tell: no goal opens on a guess (fails closed)
+    if any(j.get("kind") == "spec" for j in jobs):
+        return "all"
+    phases = {str(j.get("phase")) for j in jobs if j.get("kind") == "phase"}
+    return phases or None
 
 
 def _since_start(config, st):
@@ -1349,6 +1396,19 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
             log(config, {"kind": "empty", "agent": stem, "job": cur["id"], "t": now})
             if cur["kind"] != "spec" or down:
                 st.setdefault("parked", {})[cur["id"]] = now
+        elif not down:                          # the review of #45 (planner 3): filed, and still on the list
+            repeat = st.setdefault("repeat", {})
+            if cur["id"] in [j["id"] for j in planner_jobs(config, None, st)]:
+                st.setdefault("parked", {})[cur["id"]] = now
+                repeat[cur["id"]] = repeat.get(cur["id"], 0) + 1
+                if repeat[cur["id"]] >= 2:
+                    find(config, "planner", "the planner has filed for %s %d sessions in a row and it is still on "
+                         "its list: what it files does not take the job off (a gap with no --holds, a replacement not "
+                         "withdrawn, a goal with no task); it is started again every floor.grounding_hours. "
+                         "factory board unplanned, and factory board jobs planner" % (cur["id"], repeat[cur["id"]]),
+                         now, cause={"kind": "planner repeat", "job": cur["id"]})
+            else:
+                repeat.pop(cur["id"], None)
         if down:        # the review of #45: ended before it registered idle; the job is not taken, and is named
             st["down"] = {"job": cur["id"], "t": now}
             find(config, "planner", "the planner's session for %s ended before it registered idle (%s): the job "
@@ -1366,8 +1426,12 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
     parked = st.get("parked") or {}
     wait = config.floor["grounding_hours"] * 3600
     jobs = [j for j in planner_jobs(config, now, st) if now - parked.get(j["id"], -wait) >= wait]
-    if st.get("down") and st["down"]["job"] not in [j["id"] for j in planner_jobs(config, None, st)]:
+    listed = [j["id"] for j in planner_jobs(config, None, st)]
+    if st.get("down") and st["down"]["job"] not in listed:
         st.pop("down", None)                   # the job it ended in left the list another way
+        save()
+    if any(j not in listed for j in st.get("repeat") or {}):
+        st["repeat"] = {j: n for j, n in st["repeat"].items() if j in listed}
         save()
     if up:                                     # up with no job of the kit's: the owner's session; nothing typed
         if jobs and not st.get("up_since"):

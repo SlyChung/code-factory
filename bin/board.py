@@ -1241,10 +1241,10 @@ def goal_state(rec, goal):
     return "ready for review" if done else "working"
 
 
-def derive(vault, now, dry=False, who="kit"):
+def derive(vault, now, dry=False, who="kit", hold=None):
     """v19.2 (K8): every task with orders, and every goal between opening and sign-off, set to its worked-out state.
     -> [{"id", "kind", "kept", "worked_out"}], each change (dry: listed, nothing written)."""
-    changes = derived(load(vault))
+    changes = derived(load(vault), hold)
     if not dry:
         day = datetime.datetime.fromtimestamp(now, datetime.timezone.utc)
         for c in changes:
@@ -1255,8 +1255,9 @@ def derive(vault, now, dry=False, who="kit"):
     return changes
 
 
-def derived(rec):
-    """derive's changes for a record, read or as it will be; nothing written."""
+def derived(rec, hold=None):
+    """derive's changes for a record, read or as it will be; nothing written. hold: "all", or the phases whose planned
+    goals do not open yet (the review of #45: the planner is writing them, floor.planning)."""
     changes = []
     for tid in sorted(rec.tasks):
         worked = task_state(rec, tid)
@@ -1266,6 +1267,9 @@ def derived(rec):
     for gid in sorted(rec.goals):
         worked = goal_state(rec, gid)
         kept = rec.goals[gid]["front"].get("state")
+        phase = str(rec.goals[gid]["front"].get("phase") or "")
+        if kept in (None, "planned") and hold and (hold == "all" or phase in hold):
+            continue
         if worked and worked != kept:
             changes.append({"id": gid, "kind": "goal", "kept": kept, "worked_out": worked})
     return changes
@@ -1747,7 +1751,8 @@ def run(argv, config, who, now, out=print):
             out("%d. %s · %s" % (n, j["id"], {
                 "spec": lambda: "the spec changed: %s%s" % (", ".join(j["names"]) or "-", "; moved: " + ", ".join(
                     j["moved"]) if j["moved"] else ""),
-                "phase": lambda: "phase %s, not yet open, has no goals: plan it" % j["phase"],     # K10's first jobs
+                "phase": lambda: ("phase %s, not yet open, has no goals: plan it" % j["phase"]) if not j.get("goals")
+                else "phase %s: %s with no task: plan them" % (j["phase"], ", ".join(j["goals"])),  # the review of #45
                 "stuck": lambda: "%s of %s stuck by denials: write its replacement" % (j["order"], j["task"]),
                 "orders": lambda: "%s nears opening with no work orders" % j["task"]}[j["kind"]]()))
         if not found:

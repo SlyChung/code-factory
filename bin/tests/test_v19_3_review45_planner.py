@@ -8,6 +8,9 @@ own turn().
 - A task whose every requirement is already met (`met::`) needs no orders: it is no orders job.
 - A task waiting for a task that is done, or one that needs no orders, is near.
 - The planner's session up with no job of the kit's while jobs wait is named on Health.
+- The written review (planner 3, 6; spec 7): a job still on the list after a session that filed is parked like an
+  empty one, and named on Health after two such sessions in a row; a goal of a phase not closed with no task and no gap
+  holding it keeps that phase's job; no goal opens while a spec or phase job runs or waits.
 
     python3 -m unittest discover -s bin/tests -p 'test_v19_3_review45_planner.py'
 """
@@ -133,6 +136,69 @@ class UpWithNoJob(Review):
         self.turn(NOW + 26 * MIN)
         self.turn(NOW + 27 * MIN)
         self.assertEqual(self.found("planner up"), [], "gone with the session, on the pass after")
+
+
+class FiledStillListed(Review):
+    def session(self, t, *board_args):
+        self.up.add("planner")
+        r = self.run_board(*board_args, where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.idle(t)
+        self.lane("planner", state="idle", last_call=t)
+        self.turn(t + MIN)
+
+    def test_a_job_its_session_filed_for_and_left_on_the_list_waits_then_is_named(self):
+        self.phase_open()
+        self.task("clock-t5")
+        self.turn(NOW)
+        self.session(NOW + 2 * MIN, "gap", "add", "1", "task", "a gap that holds nothing")
+        self.turn(NOW + 5 * MIN)
+        self.assertEqual(len(self.planner_starts()), 1, "still listed after a session that filed: it waits")
+        self.assertEqual(self.found("planner repeat"), [])
+        later = NOW + 3 * MIN + 2 * HOUR
+        self.turn(later)
+        self.assertEqual(len(self.planner_starts()), 2)
+        self.session(later + 2 * MIN, "gap", "add", "1", "task", "another that holds nothing")
+        self.turn(later + 5 * MIN)
+        got = self.found("planner repeat")
+        self.assertEqual(len(got), 1)
+        self.assertIn("orders@clock-t5", got[0]["what"])
+        self.run_board("add", "order", "clock-t5", "readers", where="planner")
+        self.turn(later + 6 * MIN)
+        self.turn(later + 7 * MIN)
+        self.assertEqual(self.found("planner repeat"), [], "off the list: the finding goes")
+
+
+class GoalWithNoTasks(Review):
+    def test_a_goal_left_with_no_task_keeps_its_phases_job(self):
+        self.phase_open()
+        r = self.run_board("add", "goal", "clock-g9", "Half a plan", "--phase", "1", where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("phase@1", [j["id"] for j in self.jobs()])
+        r = self.run_board("gap", "add", "1", "goal", "the page names no outcome", "--holds", "clock-g9",
+                           where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("phase@1", [j["id"] for j in self.jobs()], "a gap holds it: the vault's, not the planner's")
+
+
+class NoGoalOpensMidPlan(Review):
+    def test_a_goal_does_not_open_while_the_planner_writes_its_phase(self):
+        self.phase_open()
+        self.spec_commit("page-a", NOW)
+        self.turn(NOW + 10 * MIN)
+        self.up.add("planner")
+        for args in (("add", "goal", "clock-g9", "A goal", "--phase", "1"),
+                     ("add", "task", "clock-t9", "clock-g9", "Its first task")):
+            r = self.run_board(*args, where="planner")
+            self.assertEqual(r.returncode, 0, r.stderr)
+        self.turn(NOW + 12 * MIN)
+        state = lambda: self.board.load(self.vault).goals["clock-g9"]["front"].get("state")  # noqa: E731
+        self.assertEqual(state(), "planned", "its job still runs")
+        self.idle(NOW + 13 * MIN)
+        self.lane("planner", state="idle", last_call=NOW + 13 * MIN)
+        self.turn(NOW + 14 * MIN)
+        self.turn(NOW + 15 * MIN)
+        self.assertEqual(state(), "working")
 
 
 if __name__ == "__main__":
