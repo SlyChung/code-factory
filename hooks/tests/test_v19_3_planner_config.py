@@ -66,6 +66,20 @@ class Planner(T.ConfigCase):
         self.assertNotIn("orchestrator", c.idle_compaction_types)
         self.assertTrue(any("orchestrator" in line for line in c.retired_lines))
 
+    def test_a_retired_stem_in_fresh_agents_is_dropped_with_a_line(self):
+        # the review of #45 (planner 10): it stopped the whole config, with a reason that did not say why
+        c = self.load('[agents.builders]\ntype = "trade"\n[agents.orchestrator]\nmodel = "opus"\n'
+                      '[fresh]\nagents = ["orchestrator", "builders"]\n')
+        self.assertEqual(c.fresh["agents"], ["builders"])
+        self.assertTrue(any(line.startswith("fresh.agents: orchestrator") for line in c.retired_lines), c.retired_lines)
+
+    def test_a_gate_escalation_to_a_retired_agent_goes_to_the_owner_with_a_line(self):
+        c = self.load('[agents.builders]\ntype = "trade"\n[agents.orchestrator]\nmodel = "opus"\n'
+                      '[gate]\nescalate_to = "orchestrator"\n')
+        self.assertIsNone(c.gate["escalate_to"])
+        self.assertTrue(any(line.startswith("gate.escalate_to: orchestrator") for line in c.retired_lines),
+                        c.retired_lines)
+
     def test_the_gate_letter_goes_to_the_owner_by_default(self):
         c = self.load()
         self.assertIsNone(c.gate["escalate_to"])

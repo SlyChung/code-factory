@@ -75,6 +75,11 @@ class OnTheFirstFactory(C.Running):
         self.assertIn("the planner's folder, made as `factory new` makes an agent (planner):", out)
         self.assertRegex(out, r"planner: \d+ tasks of an open phase with no work orders become an `order` gap")
         self.assertIn("2026-11-26-assessor-clock-t21-tests-accepted.md", out, "the orchestrator's waiting letter")
+        # the review of #45 (planner 9): a retired setting is never dropped in silence, in the plan and in verify
+        self.assertIn("ignored: agents.conductor: the orchestrator was retired in v19.3", out)
+        code, said = self.kit_cmd("verify")
+        self.assertEqual(code, 0, said[-2000:])
+        self.assertIn("ignored: agents.conductor: the orchestrator was retired in v19.3", said)
         # nothing open changed hands or state
         self.assertEqual(rec.goals[C.WORKING_GOAL]["front"]["state"], "working")
         for tid, n in FLIGHT.items():

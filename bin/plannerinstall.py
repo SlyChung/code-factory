@@ -79,18 +79,27 @@ def waiting_letters(config):
 
 def found_in(config, rec):
     """What the install will do on a record not yet written (the plan, before a conversion in the same install)."""
-    return {"gaps": tasks_to_gap(rec), "phases": first_phases(rec), "letters": waiting_letters(config)}
+    return {"gaps": tasks_to_gap(rec), "phases": first_phases(rec), "letters": waiting_letters(config),
+            "opening": opening(rec)}
+
+
+def opening(rec):
+    """The review of #45 (spec 7): the planned goals K9 opens at the first pass (those that waited for the retired
+    readiness review): the plan names them."""
+    import unplanned
+    return [gid for gid in sorted(rec.goals) if rec.goals[gid]["front"].get("state") in (None, "planned")
+            and unplanned.opens(rec, gid)]
 
 
 def apply(config, now, dry=False):
     """File the gaps and set the first jobs (dry: work them out only). -> {gaps, phases, letters}."""
     import floor
-    found = {"gaps": [], "phases": [], "letters": waiting_letters(config)}
+    found = {"gaps": [], "phases": [], "letters": waiting_letters(config), "opening": []}
     if not board.exists(config.vault_dir):
         return found
     with board.locked(config.vault_dir):
         rec = board.load(config.vault_dir)
-        found["gaps"], found["phases"] = tasks_to_gap(rec), first_phases(rec)
+        found["gaps"], found["phases"], found["opening"] = tasks_to_gap(rec), first_phases(rec), opening(rec)
         if dry:
             return found
         items = []
@@ -119,6 +128,12 @@ def plan_lines(config, found):
     if found["phases"]:
         out.append("planner: its first job%s: phase %s, not yet open, with no goals" % (
             "" if len(found["phases"]) == 1 else "s", ", phase ".join(found["phases"])))
+    if found.get("opening"):              # the review of #45 (spec 7): the readiness review retires
+        out.append("planned goal%s that open%s at the first pass (K9: planned, nothing holds %s; the readiness review "
+                   "retires): %s" % ("" if len(found["opening"]) == 1 else "s", "s" if len(found["opening"]) == 1 else "",
+                                     "it" if len(found["opening"]) == 1 else "them", ", ".join(found["opening"])))
+    for line in getattr(config, "retired_lines", []):   # the review of #45 (planner 9): never dropped in silence
+        out.append("ignored: " + line)
     import floor
     stem = floor.legacy_orchestrator(config)
     if found["letters"]:

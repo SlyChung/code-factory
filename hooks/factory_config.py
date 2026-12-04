@@ -571,6 +571,12 @@ class Config:
             next(s for s, a in self.agents.items() if a["type"] == kind) for kind in CORE)
         # v19.3 (K10): the gate's letter goes to the owner unless the file names an agent (it went to the orchestrator)
         self.gate.setdefault("escalate_to", None)
+        gone = self.gate["escalate_to"]
+        if isinstance(gone, str) and gone in self.retired:     # the review of #45 (planner 10): never an unread mailbox
+            self.retired_lines.append("gate.escalate_to: %s, the %s, was retired in %s; the gate's letter goes to the "
+                                      "owner" % (gone, self.retired[gone]["type"],
+                                                 RETIRED_TYPES[self.retired[gone]["type"]]))
+            self.gate["escalate_to"] = None
         # v14 (K2): the issues mailbox is the millwright's inbox; a factory has at most one millwright
         millwrights = [s for s, a in self.agents.items() if a["type"] == "millwright"]
         if len(millwrights) > 1:
@@ -600,6 +606,12 @@ class Config:
                                   "inspector, never a %s" % (self.path, key, key))
         for stem, a in self.agents.items():
             self.fresh_table(a.get("fresh"), "agents.%s.fresh" % stem)
+        if isinstance(f.get("agents"), list):        # the review of #45 (planner 10): a retired agent, dropped
+            gone = [a for a in f["agents"] if a in self.retired]
+            for a in gone:
+                self.retired_lines.append("fresh.agents: %s, the %s, was retired in %s; dropped from the list" % (
+                    a, self.retired[a]["type"], RETIRED_TYPES[self.retired[a]["type"]]))
+            f["agents"] = [a for a in f["agents"] if a not in self.retired]
         if f.get("agents") is not None and (not isinstance(f["agents"], list)
                                             or any(a not in self.agents for a in f["agents"])):
             raise ConfigError("%s: fresh.agents is a list of the agents' names (left out: every trade)" % self.path)

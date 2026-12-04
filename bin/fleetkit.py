@@ -1671,6 +1671,8 @@ def verify(argv, ctx, config):
         for f in [x for x in failures if x.startswith("manifest ")]:
             print("  FAIL %s" % f)
         failures += failed
+    for line in getattr(config, "retired_lines", []):   # the review of #45 (planner 9): never dropped in silence
+        print("  ignored: " + line)
     if installed_text(config.ops["managed_settings"]) != json.dumps(managed_settings(config), indent=2) + "\n":
         print("  FAIL managed settings differ from this release's  -> " + OWNER_RELEASE % release)
         failures.append("managed settings")

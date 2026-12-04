@@ -158,6 +158,23 @@ class ThePlan(Install):
         self.assertIn("2026-11-26-inspector-clock-t2-tests-accepted.md", text)
         self.assertNotIn("2026-11-20-old.md", text, "a letter it filed is not waiting")
 
+    def test_it_lists_the_goals_that_open_at_the_first_pass_and_the_settings_ignored(self):
+        # the review of #45 (spec 7; planner 9): a planned goal that waited for the retired readiness review opens at
+        # the first pass, and an old orchestrator setting is ignored: the plan says both
+        import plannerinstall
+        self.phase_open()
+        self.board.add_goal(self.vault, "gauge-g4", "waited for its review", "owner", NOW - 7200, phase="1")
+        self.board.add_task(self.vault, "gauge-t4", "gauge-g4", "its task", "owner", NOW - 7200)
+        self.board.add_goal(self.vault, "gauge-g5", "held", "owner", NOW - 7200, phase="1")
+        self.board.add_task(self.vault, "gauge-t5", "gauge-g5", "its task", "owner", NOW - 7200)
+        r = self.run_board("gap", "add", "1", "goal", "no outcome named", "--holds", "gauge-g5", where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.write_config(P.Wd.CONFIG + '\n[floor]\norchestrator_idle_minutes = 10\n')
+        text = "\n".join(plannerinstall.plan_lines(self.config(), self.install(dry=True)))
+        self.assertIn("gauge-g4", text)
+        self.assertNotIn("gauge-g5", text)
+        self.assertIn("floor.orchestrator_idle_minutes", text)
+
 
 if __name__ == "__main__":
     unittest.main()
