@@ -1126,14 +1126,36 @@ def spec_jobs(config, seen, now=None):
         if groups and t - groups[-1]["t"] <= settle:
             g = groups[-1]
         else:
-            g = {"commits": [], "names": [], "moved": [], "t": t}
+            g = {"commits": [], "names": [], "moved": [], "t": t, "hand": 0}
             groups.append(g)
+        if not any(line.startswith("Change-order:") for line in body.splitlines()):
+            g["hand"] += 1                    # the review of #45 (spec 9): a commit whose Moved list the kit cannot know
         g["commits"].append(sha)
         g["t"] = t
         g["names"] += [n for n in names if n not in g["names"]]
         g["moved"] += [m for m in moved if m not in g["moved"]]
     return [{"id": "spec@" + g["commits"][-1][:8], "kind": "spec", "commits": g["commits"], "names": g["names"],
-             "moved": g["moved"]} for g in groups if now is None or now - g["t"] >= settle]
+             "moved": g["moved"], "hand": g["hand"]} for g in groups if now is None or now - g["t"] >= settle]
+
+
+def moved_words(job, carried):
+    """The spec job's start, on what moved (the review of #45, spec 9): the change orders' Moved lists, each with the
+    tasks that carry it; exactly those only when no commit came by hand; and a change order that moved nothing says
+    so, which no list cannot."""
+    hand = job.get("hand") or 0
+    n = len(job.get("commits") or [])
+    by_hand = "%d commit%s by hand, which name nothing moved: read %s diff%s too" % (
+        hand, "" if hand == 1 else "s", "its" if hand == 1 else "their", "" if hand == 1 else "s")
+    if job.get("moved"):
+        listed = ", ".join("%s (on %s)" % (m, ", ".join(carried.get(m) or []) or "no task") for m in job["moved"])
+        if hand:
+            return "; the requirements its change orders moved, each with the tasks that carry it: %s; and %s" % (
+                listed, by_hand)
+        return "; the requirements it moved, each with the tasks that carry it (change exactly those): %s" % listed
+    if n and not hand:
+        return "; its change order%s moved no requirement (prose only): read the diff for what else it changes" % (
+            "" if n == 1 else "s")
+    return ""
 
 
 def _picked_once(o):
@@ -1521,9 +1543,7 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
     carried = job.get("carried") or {}
     prompt = PLANNER_PROMPTS[job["kind"]] % dict(
         job, stem=stem, n=n, s="" if n == 1 else "s", names=", ".join(job.get("names") or []) or "-",
-        moved="; the requirements it moved, each with the tasks that carry it (change exactly those): %s" % ", ".join(
-            "%s (on %s)" % (m, ", ".join(carried.get(m) or []) or "no task") for m in job["moved"])
-        if job.get("moved") else "")
+        moved=moved_words(job, carried))
     start(stem, prompt, model)
     board.job_log(config.vault_dir, "start", job["id"], stem, now)
     st.update(job=job, started_at=now, log_at_start=board.log_since(config.vault_dir, None)[1])

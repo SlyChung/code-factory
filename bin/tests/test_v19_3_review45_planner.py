@@ -227,6 +227,39 @@ class GapWithNoJob(Review):
         self.assertEqual(self.found("planner gap"), [], "closed: the line goes on the pass after")
 
 
+class SpecJobStart(Review):
+    """The spec review (9): the start said "change exactly those" of a job that also held hand commits, and could not
+    tell a change order that moved nothing from a commit with no list."""
+    def co_commit(self, t, moved, name="clock"):
+        path = os.path.join(self.vault, "Specs", name + ".md")
+        with open(path, "a") as h:
+            h.write("A line.\n")
+        self.vgit(t, "add", path)
+        self.vgit(t, "commit", "-q", "-m", "spec: change order, x\n\nChange-order: keeper/x.md\nMoved: " + moved)
+
+    def start_said(self):
+        return self.planner_starts()[-1][1]
+
+    def test_a_job_with_hand_commits_names_them_and_says_not_exactly(self):
+        self.co_commit(NOW, "clock-store-commits-r1")
+        self.spec_commit("page-a", NOW + MIN)
+        self.turn(NOW + 15 * MIN)
+        said = self.start_said()
+        self.assertIn("clock-store-commits-r1", said)
+        self.assertNotIn("change exactly those", said)
+        self.assertIn("1 commit by hand", said)
+
+    def test_a_change_order_that_moved_nothing_says_so(self):
+        self.co_commit(NOW, "none")
+        self.turn(NOW + 15 * MIN)
+        self.assertIn("moved no requirement", self.start_said())
+
+    def test_change_orders_alone_are_changed_exactly(self):
+        self.co_commit(NOW, "clock-store-commits-r1")
+        self.turn(NOW + 15 * MIN)
+        self.assertIn("change exactly those", self.start_said())
+
+
 class NeverTyped(Review):
     def test_a_poke_to_the_planner_types_nothing(self):
         # the review of #45 (planner 8): `factory poke`, a letter's poke and the MCP send all go by fleetagent.poke
