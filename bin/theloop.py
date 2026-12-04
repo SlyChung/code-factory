@@ -367,9 +367,10 @@ def told_key(o):
 
 
 def tell_line(rec, o, stem, freed=False):
+    import board
     task = o.get("task") or o.get("letter") or o.get("question")
     last = ((o.get("rulings") or [{}])[-1]).get("verdict")
-    note = (o.get("notes") or [""])[-1]
+    note = board.failed_words(o)                        # v19.4 (K3): led by the requirements that failed
     if o["status"] == "reported":
         return RULE_LINE % (o["id"], task, stem)
     if o["status"] == "picked" and last == "confirm":
@@ -740,7 +741,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                 if last == "confirm":                 # the review of #44 (2): one order, its tests accepted
                     line, what = TESTS_ACCEPTED_LINE % st["order"], "tests accepted, code next: told"
                 else:
-                    line, what = DENIED_LINE % (st["order"], (order.get("notes") or [""])[-1]), "denied: told"
+                    line, what = DENIED_LINE % (st["order"], board.failed_words(order)), "denied: told"
                 if running(stem):
                     send(stem, line)
                     typed_now.add(stem)               # the fourth review (2): its stop is counted afresh

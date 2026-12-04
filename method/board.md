@@ -106,7 +106,7 @@ change alone; reading is a command too.
 | `add order <task> <trade> [--after <wo>,...] [--covers <requirement>,...] [--text "<text>"]` | a work order, numbered by the kit | the planner |
 | `met <requirement> --where "<where>"` | a requirement already true in the code: no order, `met::` under it | the planner |
 | `withdraw <wo> --replaced-by <wo>` | an order stuck by denials, replaced | the planner |
-| `rule <wo> confirm` or `rule <wo> deny "<notes>"` | the ruling on a reported order | the inspector |
+| `rule <wo> confirm` or `rule <wo> deny --failed <requirement>[,...] "<notes>"` | the ruling on a reported order | the inspector |
 | `pick <wo>`, `idle <agent>`, and the forms `done`, `stuck`, `ask`, `run`, `wait` (`method/the-loop.md`) | an order's status | the agent the order is for: each type its own forms |
 | `answer <q-n> "<answer>"` | a question put to the vault | the vault |
 | `result <R-n> "<result>"` | a run request's result | the kit, from the console's verdict |

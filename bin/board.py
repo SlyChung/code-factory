@@ -1019,11 +1019,30 @@ def report_done(vault, oid, commit, tests, who, now):
     _order_change(vault, oid, who, now, "done", apply)
 
 
-def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reopen=False, denials_before_stuck=1):
+def coverable(rec, o):
+    """v19.4 (K3): the requirements a denial of this order may name: those it covers; for one that covers none, its
+    task's."""
+    if o.get("covers"):
+        return list(o["covers"])
+    task = rec.tasks.get(o.get("task") or "")
+    return [r["id"] for r in requirements(task)] if task else []
+
+
+def failed_words(o):
+    """v19.4 (K3): the last denial's notes, led by the requirements it names; a ruling from before has none."""
+    last = (o.get("rulings") or [{}])[-1]
+    note = (o.get("notes") or [""])[-1]
+    return ("failed %s: %s" % (", ".join(last["failed"]), note)) if last.get("failed") else note
+
+
+def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reopen=False, denials_before_stuck=1,
+         failed=None):
     """The inspector's ruling on a reported order: confirm (done) or deny with notes (back to picked). -> warnings.
     denials_before_stuck (board.denials_before_stuck): the denials that go back to the agent, counted since the order
-    was last freed by the owner; the next one makes it stuck, the owner's."""
+    was last freed by the owner; the next one makes it stuck, the owner's. failed (v19.4, K3): the requirements a
+    denial names, each one the order covers (one that covers none: its task's); a denial without one is refused."""
     warnings = []
+    failed = [r.strip() for r in (failed or []) if r.strip()]
 
     def apply(rec, o):
         if verdict not in ("confirm", "deny"):
@@ -1031,6 +1050,14 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
         if o["status"] != "reported":
             raise Refused("%s is %s: only a reported order is ruled on" % (oid, o["status"]))
         if verdict == "deny":
+            may = coverable(rec, o)
+            if not failed and may:          # an order with no requirement to name (a chore's), none is asked of it
+                raise Refused("rule: a denial names the requirement that failed: `rule %s deny --failed <requirement>"
+                              "[,...] \"<notes>\"`" % oid)
+            wrong = [r for r in failed if r not in may]
+            if wrong:
+                raise Refused("rule: %s %s not a requirement %s covers (%s)" % (
+                    ", ".join(wrong), "is" if len(wrong) == 1 else "are", oid, ", ".join(may) or "none"))
             if not (notes or "").strip():
                 raise Refused("rule: a denial says why, in its notes")
             words = len(notes.split())
@@ -1040,7 +1067,8 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
             if denied >= denials_before_stuck:  # v19.2's addendum (A1): past the setting, the order is stuck, the owner's
                 _move(o, "stuck", "rule", now)
                 o["stuck_by"] = "denials"       # v19.3 (K4): a job on the planner's list, which writes its replacement
-                o["stuck"] = "denied %s: %s" % ("twice" if denied == 1 else "%d times" % (denied + 1), notes.strip())
+                o["stuck"] = "denied %s (failed %s): %s" % ("twice" if denied == 1 else "%d times" % (denied + 1),
+                                                            ", ".join(failed), notes.strip())
             else:
                 _move(o, "open" if reopen else "picked", "rule", now)   # reopen: its session was cleared (K5)
             o.setdefault("notes", []).append(notes.strip())
@@ -1051,7 +1079,8 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
                                                "tests": report.get("tests", {})}
         else:
             _move(o, "done", "rule", now)
-        o.setdefault("rulings", []).append({"verdict": verdict, "by": who, "at": now})
+        o.setdefault("rulings", []).append(dict({"verdict": verdict, "by": who, "at": now},
+                                                **({"failed": failed} if verdict == "deny" else {})))
         extra = []
         if verdict == "confirm" and o.get("kind") == "tests":                  # the tests freeze onto the code order
             for c in rec.orders.values():
@@ -1753,7 +1782,8 @@ def run(argv, config, who, now, out=print):
                     j["moved"]) if j["moved"] else ""),
                 "phase": lambda: ("phase %s, not yet open, has no goals: plan it" % j["phase"]) if not j.get("goals")
                 else "phase %s: %s with no task: plan them" % (j["phase"], ", ".join(j["goals"])),  # the review of #45
-                "stuck": lambda: "%s of %s stuck by denials: write its replacement" % (j["order"], j["task"]),
+                "stuck": lambda: "%s of %s stuck by denials%s: write its replacement" % (
+                    j["order"], j["task"], " (failed %s)" % ", ".join(j["failed"]) if j.get("failed") else ""),
                 "orders": lambda: "%s nears opening with no work orders" % j["task"]}[j["kind"]]()))
         if not found:
             out("%s: no jobs" % a[1])
@@ -1849,9 +1879,14 @@ def run(argv, config, who, now, out=print):
         out("%s held on %s" % (f["order"], f["--on"]))
     elif name == "rule" and len(a) >= 3:
         import theloop
-        for w in rule(vault, a[1], a[2], " ".join(a[3:]) or None, who, now, note_words=config.board["denial_note_words"],
+        rest, failed = list(a[3:]), []
+        if rest[:1] == ["--failed"]:                          # v19.4 (K3): the requirements that failed
+            if len(rest) < 2:
+                raise Refused("rule: --failed names a requirement, or several joined by commas")
+            failed, rest = rest[1].split(","), rest[2:]
+        for w in rule(vault, a[1], a[2], " ".join(rest) or None, who, now, note_words=config.board["denial_note_words"],
                       reopen=theloop.cleared_waiting(config, a[1]),
-                      denials_before_stuck=config.board["denials_before_stuck"]):
+                      denials_before_stuck=config.board["denials_before_stuck"], failed=failed):
             out("warning: " + w)
         out("%s %s by %s" % (a[1], "confirmed" if a[2] == "confirm" else "denied", who))
     elif name == "answer" and len(a) >= 3:

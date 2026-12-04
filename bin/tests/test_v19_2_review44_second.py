@@ -86,7 +86,7 @@ class F12DenialsBeforeStuck(Wd.Watched):
         self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one_commit")
 
     def deny(self, notes):
-        r = self.run_board("rule", self.wo, "deny", notes, where="inspector")
+        r = self.run_board("rule", self.wo, "deny", "--failed", "clock-t2-r1", notes, where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_the_default_is_one_the_second_denial_makes_it_stuck(self):
@@ -108,11 +108,11 @@ class F12DenialsBeforeStuck(Wd.Watched):
             self.deny("not yet, round %d" % n)
             self.turn(NOW + (3 * n - 1) * MIN)
             self.assertEqual(self.status(self.wo), "picked", "denial %d goes back" % n)
-            self.assertIn("%s was denied: not yet, round %d" % (self.wo, n), " ".join(self.typed_to("builders")))
+            self.assertIn("%s was denied: failed clock-t2-r1: not yet, round %d" % (self.wo, n), " ".join(self.typed_to("builders")))
         self.report()
         self.deny("not yet, round 4")
         self.assertEqual(self.status(self.wo), "stuck")
-        self.assertIn("denied 4 times: not yet, round 4", self.order()["stuck"])
+        self.assertIn("denied 4 times (failed clock-t2-r1): not yet, round 4", self.order()["stuck"])
 
     def test_a_value_that_is_not_a_whole_number_of_1_or_more_is_refused(self):
         import factory_config
@@ -263,7 +263,7 @@ class F9TheInspectorIsCleared(Wd.Watched):
         self.assertIn("factory board jobs inspector", self.typed_to("inspector")[-1])
         self.turn(NOW + 3 * MIN)
         self.assertEqual(self.clears("inspector"), ["/clear"], "once")
-        self.assertEqual(self.run_board("rule", ro, "deny", "the test pins setup", where="inspector").returncode, 0)
+        self.assertEqual(self.run_board("rule", ro, "deny", "--failed", "clock-t2-r1", "the test pins setup", where="inspector").returncode, 0)
         self.lane("inspector", state="working", last_call=NOW + 4 * MIN)
         self.turn(NOW + 4 * MIN)
         self.assertEqual(self.clears("inspector"), ["/clear"], "not while its turn runs")
@@ -312,7 +312,7 @@ class F3IdleAgentsAreToldOfTheirWork(Wd.Watched):
         self.assertEqual(self.clears("readers"), ["/clear"], "cleared past the verdict wait")
         self.idle()
         self.turn(NOW + 33 * MIN)
-        self.assertEqual(self.run_board("rule", self.ro, "deny", "the test pins setup", where="inspector").returncode, 0)
+        self.assertEqual(self.run_board("rule", self.ro, "deny", "--failed", "clock-t2-r1", "the test pins setup", where="inspector").returncode, 0)
         self.assertEqual(self.status(self.ro), "open")
         self.turn(NOW + 34 * MIN)
         self.turn(NOW + 35 * MIN)
@@ -384,10 +384,10 @@ class F4OneOrderASession(Wd.Watched):
         self.turn(NOW + 3 * MIN)
         self.turn(NOW + 4 * MIN)
         self.assertEqual(self.clears(), ["/clear"], "no clear while it waits for its verdict")
-        r = self.run_board("rule", self.other, "deny", "the test pins setup", where="inspector")
+        r = self.run_board("rule", self.other, "deny", "--failed", "clock-t2-r1", "the test pins setup", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.turn(NOW + 5 * MIN)
-        self.assertIn("%s was denied: the test pins setup" % self.other, self.typed_to("builders")[-1])
+        self.assertIn("%s was denied: failed clock-t2-r1: the test pins setup" % self.other, self.typed_to("builders")[-1])
         self.assertEqual(self.clears(), ["/clear"])
         self.assertEqual(self.status(self.other), "picked")
 
