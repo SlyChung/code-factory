@@ -42,7 +42,7 @@ PART_RE = re.compile(r"^### (?P<part>heading|added|changed|removed|prose)\s*$", 
 MARK_RE = re.compile(r"^\**(?P<mark>old|new):\**\s*$", re.I)
 HEADER_RE = re.compile(r"^\*\*(?P<key>[A-Za-z ]+):\*\*\s*(?P<value>.*?)\s*$")
 HEADING_RE = re.compile(r"^(#{1,6}) ")
-TRAILERS = ("Change-order", "Sections", "Added", "Changed", "Removed", "Moved", "Gap")
+TRAILERS = ("Change-order", "Sections", "Added", "Changed", "Removed", "Moved", "Replaces", "Gap", "Digest")
 ASKING = "a vault update: a change order, applied whole with factory spec apply"
 
 
@@ -318,8 +318,49 @@ def _sorted(ids):
     return sorted(set(ids), key=lambda r: (r.rsplit("-r", 1)[0], _rnum(r)))
 
 
-def _apply_section(lines, s, page, problems, moved):
+def _built(lines, block):
+    """The owner's ruling (2026-12-04): a section whose state line reads built or pending is built: a change waits in a
+    pending callout until its task is done (method/spec-system.md)."""
+    i = _state_line(lines, block)
+    return i is not None and re.match(r"^state::\s*(built|pending)\b", lines[i]) is not None
+
+
+def _bare(item):
+    """An item's lines without its block ID: a block ID is on one line of the vault (fleetcheck's block.duplicate)."""
+    return [re.sub(r"\s*\^[a-z0-9][a-z0-9-]*-r[0-9]+\s*$", "", item[0])] + list(item[1:])
+
+
+def _callout(name, done):
+    """The pending callout for one section's deltas, as applied in place (done: added, changed, removed, prose)."""
+    out = ["> [!pending] change order %s" % name]
+    for rid, item in done["added"]:
+        out += ["> Added, as %s:" % rid] + ["> " + l for l in _bare(item)]
+    for rid, item in done["changed"]:
+        out += ["> Changed, %s, to read:" % rid] + ["> " + l for l in _bare(item)]
+    for rid in done["removed"]:
+        out.append("> Removed: %s" % rid)
+    for old, new in done["prose"]:
+        if new:
+            out += ["> Prose, %s:" % ("to read" if old is not None else "added")] + ["> " + l for l in new]
+        else:
+            out += ["> Prose removed:"] + ["> " + l for l in old]
+    return out
+
+
+def _pend(lines, block, callout):
+    """Write a built section's callout at the end of its body, its state line to pending; the built text stays."""
+    i, j = _section(lines, block)
+    lines[i] = re.sub(r"^state::\s*built\b", "state:: pending", lines[i])
+    while j > i + 1 and not lines[j - 1].strip():
+        j -= 1
+    _put_block(lines, j, callout)
+
+
+def _apply_section(lines, s, page, problems, moved, done=None):
     where = "^%s (%s)" % (s["block"], page)
+    done = done if done is not None else {}
+    for k in ("added", "changed", "removed", "prose"):
+        done.setdefault(k, [])
     if s["new"]:
         if any(l.rstrip().endswith("^" + s["block"]) for l in lines):
             problems.append("%s: a new section, but the page already has ^%s" % (where, s["block"]))
@@ -349,6 +390,7 @@ def _apply_section(lines, s, page, problems, moved):
         else:
             del lines[have["start"]:have["end"]]
             moved["removed"].append(rid)
+            done["removed"].append(rid)
     for old, new in s["changed"]:
         rid = item_id(old)
         lo, hi = _section(lines, s["block"])
@@ -362,9 +404,11 @@ def _apply_section(lines, s, page, problems, moved):
             lines[have["start"]:have["end"]] = new
             if reqform.normal(old) != reqform.normal(new):
                 moved["changed"].append(rid)
+                done["changed"].append((rid, new))
     for old, new in s["prose"]:
         lo, hi = _section(lines, s["block"])
         paras = _paragraphs(lines, lo + 1, hi)
+        done["prose"].append((old, new))
         if old is None:
             first_item = min([it["start"] for it in _requirements(lines, s["block"], lo, hi).values()] or [hi])
             before = [p for p in paras if p[1] <= first_item]
@@ -403,6 +447,7 @@ def _apply_section(lines, s, page, problems, moved):
                 continue
             block += item
             moved["added"].append(rid)
+            done["added"].append((rid, item))
         if have:
             at = max(it["end"] for it in have.values())
             lines[at:at] = block
@@ -413,12 +458,15 @@ def _apply_section(lines, s, page, problems, moved):
             _put_block(lines, at, block)
 
 
-def plan(vault, order, mode="refuse"):
-    """-> ({page path: new text}, {"added", "changed", "removed", "moved", "sections"}, warnings); any delta that does
-    not apply, or a requirement out of the form while mode is "refuse", raises Refused with every reason."""
+def plan(vault, order, mode="refuse", name="(this change order)"):
+    """-> ({page path: new text}, {"added", "changed", "removed", "moved", "sections", "replaces"}, warnings); any delta
+    that does not apply, or a requirement out of the form while mode is "refuse", raises Refused with every reason.
+    The owner's ruling (2026-12-04): every delta is tried in place (the checks, the IDs, the form); a built section's
+    are then written as a pending callout instead, and its changed and removed requirements are `replaces`."""
     pages = spec_pages(vault)
     problems, texts, old_items, eols, first = [], {}, {}, {}, {}
     moved = {"added": [], "changed": [], "removed": []}
+    tried = []
     for s in order["sections"]:
         found = pages.get(s["page"]) or []
         if len(found) != 1:
@@ -438,8 +486,10 @@ def plan(vault, order, mode="refuse"):
             first[rel] = texts[rel]
             old_items.update({rid: it["lines"] for rid, it in reqform.items(texts[rel]).items()})
         lines = texts[rel].splitlines()
-        _apply_section(lines, s, s["page"], problems, moved)
+        done = {}
+        _apply_section(lines, s, s["page"], problems, moved, done)
         texts[rel] = "\n".join(lines) + "\n"
+        tried.append((s, rel, done))
     warnings = []
     for rel, text in texts.items():
         refusals, warned = reqform.check_change(old_items, text)
@@ -453,8 +503,17 @@ def plan(vault, order, mode="refuse"):
         problems.append("it changes nothing in the spec: every delta is already as the spec stands")
     if problems:
         raise Refused(problems)
-    texts = {r: t.replace("\n", eols[r]) for r, t in texts.items()}
+    real, replaces = {}, []
+    for s, rel, done in tried:
+        lines = real.setdefault(rel, first[rel].splitlines())
+        if not s["new"] and _built(first[rel].splitlines(), s["block"]):
+            _pend(lines, s["block"], _callout(name, done))
+            replaces += [rid for rid, _ in done["changed"]] + list(done["removed"])
+        else:
+            _apply_section(lines, s, s["page"], [], {"added": [], "changed": [], "removed": []})
+    texts = {r: ("\n".join(real[r]) + "\n").replace("\n", eols[r]) for r in texts}
     result = {k: _sorted(v) for k, v in moved.items()}
+    result["replaces"] = _sorted(replaces)
     result["moved"] = _sorted(moved["added"] + moved["changed"] + moved["removed"])
     result["sections"] = list(dict.fromkeys(s["block"] for s in order["sections"]))
     return texts, result, warnings
@@ -495,7 +554,17 @@ def _git(vault, *args, env=None):
                           + list(args), capture_output=True, text=True, env=env)
 
 
-def message(order, rel, result):
+def digest(text):
+    """The third review of #45 (the second review's spec 3): what makes a change order the same one again is what it
+    says, from its `# Change order` heading on (the letter's header lines aside), not its file name."""
+    import hashlib
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    m = re.search(r"^# Change order\b", text, re.M)
+    body = text[m.start():] if m else text
+    return hashlib.sha256("\n".join(l.rstrip() for l in body.strip().split("\n")).encode("utf-8")).hexdigest()[:16]
+
+
+def message(order, rel, result, digested=None):
     def line(key, ids):
         return "%s: %s" % (key, ", ".join(ids) if ids else "none")
     subject = " ".join((order["subject"] or os.path.basename(rel)).split())[:60]
@@ -504,8 +573,10 @@ def message(order, rel, result):
                           order["from"] or "its sender"), "",
                       "Change-order: %s" % rel, "Sections: %s" % ", ".join(result["sections"]),
                       line("Added", result["added"]), line("Changed", result["changed"]),
-                      line("Removed", result["removed"]), line("Moved", result["moved"])]
-                     + (["Gap: %s" % ", ".join(result["gaps"])] if result.get("gaps") else []))
+                      line("Removed", result["removed"]), line("Moved", result["moved"]),
+                      line("Replaces", result.get("replaces") or [])]
+                     + (["Gap: %s" % ", ".join(result["gaps"])] if result.get("gaps") else [])
+                     + (["Digest: %s" % digested] if digested else []))
 
 
 def carried_warnings(rec, removed):
@@ -563,7 +634,7 @@ def apply(config, name, now=None, dry=False):
         raise Refused(refusal(rel, "the vault has no git repository to commit the change order in"))
     import board
     with board.locked(vault):
-        done = applied(vault, rel)
+        done = applied(vault, rel, digest(text))
         if done:
             raise Refused(refusal(rel, "it was applied already, in the vault's commit %s: a change order is applied "
                                        "once" % done[:12]))
@@ -574,7 +645,8 @@ def apply(config, name, now=None, dry=False):
             raise Refused(refusal(rel, ["%s has an edit not committed: commit it or put it back first" % p
                                         for p in dirty]))
         try:
-            texts, result, warnings = plan(vault, order, config.spec["requirement_form"])
+            texts, result, warnings = plan(vault, order, config.spec["requirement_form"],
+                                           os.path.basename(rel)[:-3] if rel.endswith(".md") else os.path.basename(rel))
             result["gaps"] = gap_check(config, board.load(vault), order, result)        # v19.3 (K8)
         except Refused as why:
             raise Refused(refusal(rel, why.args[0]))
@@ -596,7 +668,7 @@ def apply(config, name, now=None, dry=False):
                 put(os.path.join(vault, p), t.encode("utf-8"))
             r = _git(vault, "add", "--", *texts)
             if r.returncode == 0:
-                r = _git(vault, "commit", "-q", "-m", message(order, rel, result), "--", *texts, env=env)
+                r = _git(vault, "commit", "-q", "-m", message(order, rel, result, digest(text)), "--", *texts, env=env)
             if r.returncode != 0:
                 raise Refused(refusal(rel, "the vault's repository did not take the commit:\n%s" % "\n".join(
                     "    " + l for l in (r.stdout + r.stderr).strip().splitlines()[-12:])))
@@ -651,17 +723,26 @@ def close_gaps(config, order, rel, result, now):
                      {"gaps": result["gaps"], "by": rel})
 
 
-def applied(vault, rel):
-    """-> the vault's commit that applied the change order rel (by its file name, wherever it has been moved since),
-    or None."""
+def applied(vault, rel, digested=None):
+    """-> the vault's commit that applied the change order rel, or None. A commit carrying a `Digest:` matches by what
+    the change order says (the third review of #45: the same name may be another's); an older one by the file name,
+    wherever the letter has been moved since."""
     name = os.path.basename(rel)
     r = _git(vault, "log", "--format=%H%x00%B%x01", "-F", "--grep", "Change-order: ")
     for entry in r.stdout.split("\x01") if r.returncode == 0 else []:
         sha, _, body = entry.strip().partition("\x00")
+        fields = {}
         for line in body.splitlines():
             key, _, value = line.partition(": ")
-            if key == "Change-order" and os.path.basename(value.strip()) == name:
+            if key in ("Change-order", "Digest"):
+                fields[key] = value.strip()
+        if "Change-order" not in fields:
+            continue
+        if "Digest" in fields and digested:
+            if fields["Digest"] == digested:
                 return sha
+        elif os.path.basename(fields["Change-order"]) == name:
+            return sha
     return None
 
 
@@ -682,7 +763,8 @@ def moved(vault, commit="HEAD"):
     ids = lambda v: [] if v in ("", "none") else [x.strip() for x in v.split(",") if x.strip()]  # noqa: E731
     return {"change_order": found.get("Change-order"), "sections": ids(found.get("Sections", "")),
             "added": ids(found.get("Added", "")), "changed": ids(found.get("Changed", "")),
-            "removed": ids(found.get("Removed", "")), "moved": ids(found["Moved"])}
+            "removed": ids(found.get("Removed", "")), "moved": ids(found["Moved"]),
+            "replaces": ids(found.get("Replaces", ""))}
 
 
 USAGE = "usage: factory spec apply <change-order> [--dry-run]"

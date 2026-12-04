@@ -38,9 +38,11 @@ SKILLS[("planner", "file-a-gap")] = ("method/planning.md", ["Filing a gap"],
 SKILLS[("inspector", "inspect-a-tests-order")] = ("method/inspection.md", ["Inspecting a tests order"],
                                                   "Brief the test-inspector, then rule from what it returns. Use when "
                                                   "a tests order is reported to you.")
-SKILLS[("inspector", "inspect-a-code-order")] = ("method/inspection.md", ["Inspecting a code order, and a task's last"],
+SKILLS[("inspector", "inspect-a-code-order")] = ("method/inspection.md", ["Inspecting a code order, and a task's last",
+                                                                          "Inspecting a check order (`kind: met`)"],
                                                  "The test-runner, a code-checker for each requirement, the table "
-                                                 "check, then the ruling. Use when a code order is reported to you.")
+                                                 "check, then the ruling. Use when a code or check order is reported "
+                                                 "to you.")
 SKILLS[("inspector", "work-a-merge")] = ("method/inspection.md", ["Working a merge order"],
                                          "The test-runner from the commit last checked to the newest, the rows, the "
                                          "citations, then `checked`. Use when you pick a merge order.")

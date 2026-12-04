@@ -41,6 +41,14 @@ on both the same way.
    either way. **On done, close each requirement in its `replaces:`** in its own task's note as `replaced by` the new
    IDs; a replaced requirement is no longer checked.
 
+## Inspecting a check order (`kind: met`)
+
+**A check order covers requirements recorded as already met,** each with the `met::` place the planner gave.
+
+1. **Brief one `code-checker` for each requirement, with its `met::` place,** each a clean start.
+2. **Rule: confirm only if each meets its requirement there.** Otherwise `deny --failed` with each requirement that
+   does not and where; the task is not met as it stands, and the planner replaces it with orders.
+
 ## Working a merge order
 
 **A merge order names a repository and its newest commit;** the kit makes one for each repository with a commit you

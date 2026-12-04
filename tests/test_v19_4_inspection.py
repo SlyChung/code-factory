@@ -193,5 +193,21 @@ class TheSkills(unittest.TestCase):
             self.assertIn(name, factory_config.skills_of("inspector"))
 
 
+class TheCheckOrder(unittest.TestCase):
+    """#45's third review, ruling 1, merged in: an all-met task's check order (`kind: met`) has its procedure on the
+    page, and the code-order skill carries it."""
+
+    def test_the_page_says_how_a_check_order_is_inspected(self):
+        text = flat(read("method/inspection.md"))
+        self.assertIn("## Inspecting a check order (`kind: met`)", read("method/inspection.md"))
+        self.assertIn("Brief one `code-checker` for each requirement, with its `met::` place", text)
+        self.assertIn("confirm only if each meets", text)
+        self.assertIn("the planner replaces it", text)
+
+    def test_the_code_order_skill_carries_it(self):
+        import kitskills
+        self.assertIn("Inspecting a check order", kitskills.render("inspector", "inspect-a-code-order"))
+
+
 if __name__ == "__main__":
     unittest.main()
