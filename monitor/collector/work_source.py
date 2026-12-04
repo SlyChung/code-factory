@@ -1,0 +1,534 @@
+"""v19.5 (K1): the board's record as one document of work, GET /api/work, the same figures for every screen and every
+data tool (the figures file carries it whole, monitor/collector/figures.py).
+
+From the record (bin/board.py) and nothing else of the vault: phases, goals and tasks with their worked-out state;
+work orders with their status, agent, links and what holds each; the unplanned board (bin/unplanned.py); each agent's
+job list as the kit ranks it (board.jobs); the week's run requests, answers and verdicts. Beside it, read by the
+source: the resolution doc's open entries (bin/resolutions.py), the change orders the vault applied (its git log), and
+each order's cost with its subagents' (the history store's order rows, v19.4). A screen works out nothing this does.
+
+What holds an order (`hold`), first unresolved link first:
+  you      a question put to the owner                 run      a run request (the owner's to run or deny)
+  vault    a question put to the vault                 other    a question put to another agent
+  order    another order not done (named, with its status and agent)
+  stuck    stuck, the owner's (with what was tried)    unnamed  held on nothing it can name
+  None     nothing holds it
+"Held on you" counts you and run; "held on others" counts vault, other, order and unnamed.
+
+A finished phase's orders are counts, not rows, so a year of orders stays under MAX_BYTES. Counts, names, ids, times and
+the board's own short texts (a question as asked, why an order is stuck, what a gap misses) only: never a letter's body.
+Standard library only.
+"""
+import datetime
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+
+import factory_site as site
+
+KIT = site.KIT
+for _part in ("hooks", "bin"):
+    _p = os.path.join(KIT, _part)
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+MAX_BYTES = 1024 * 1024            # the document's limit (the brief's "the monitor's limit"): a year of orders under it
+CACHE_SECONDS = 10.0
+TEXT_MAX = 240                     # a question as asked, why stuck, what a gap misses: cut past this many characters
+HOLD_RANK = ("you", "run", "stuck", "vault", "other", "order", "unnamed")
+ON_YOU, ON_OTHERS = ("you", "run"), ("vault", "other", "order", "unnamed")
+WORK_KINDS = ("tests", "code", "one", None)       # a task's work orders; mail, issue, question, gap, merge are not
+PROVES = ("code", "one", None)                    # a done order of these kinds proves what it covers; tests does not
+WEEK = 7 * 86400.0
+TOKEN_WEIGHTS = {"input": 1, "output": 5, "cache_read": 0.1, "cache_write": 1.25}     # monitor.token_weights' defaults
+MODEL_WEIGHTS = {"opus": 5, "fable": 5, "sonnet": 3, "haiku": 1, "default": 3}
+CHANGE_ORDERS_MAX = 200
+
+
+def _cut(text):
+    t = " ".join(str(text or "").split())
+    return t if len(t) <= TEXT_MAX else t[:TEXT_MAX - 1] + "…"
+
+
+def _n(nid):
+    m = re.match(r"^[a-z]+-([0-9]+)$", nid or "")
+    return int(m.group(1)) if m else 10 ** 9
+
+
+def _day_start(day):
+    try:
+        return datetime.datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=datetime.timezone.utc).timestamp()
+    except (TypeError, ValueError):
+        return None
+
+
+def _phase_key(n):
+    try:
+        return (0, float(n), n)
+    except ValueError:
+        return (1, 0.0, n)
+
+
+def _link_target(text):
+    return str(text or "").strip().strip("[]")
+
+
+# ---------------------------------------------------------------- what holds an order
+
+def hold_of(rec, o, now, owners, vault):
+    import board
+    if o.get("status") == "stuck":
+        since = o.get("since")
+        return {"kind": "stuck", "why": _cut(o.get("stuck")), "by": o.get("stuck_by"), "since": since,
+                "age": now - since if since else None}
+    if o.get("status") not in ("held", "new"):
+        return None
+    for kind, nid in board.unresolved(rec, o):
+        if kind == "question":
+            q = rec.questions.get(nid) or {}
+            to = q.get("to")
+            since = q.get("at") or o.get("since")
+            return {"kind": "you" if to in owners else "vault" if to == vault else "other", "question": nid, "to": to,
+                    "text": _cut(q.get("asked")), "letter": q.get("letter"), "since": since,
+                    "age": now - since if since else None}
+        if kind == "run":
+            since = o.get("since")
+            return {"kind": "run", "run": nid, "since": since, "age": now - since if since else None}
+        if kind == "order":
+            other = rec.orders.get(nid) or {}
+            since = o.get("since")
+            return {"kind": "order", "order": nid, "status": other.get("status"), "agent": other.get("agent"),
+                    "since": since, "age": now - since if since else None}
+    if o.get("status") == "held":
+        since = o.get("since")
+        return {"kind": "unnamed", "since": since, "age": now - since if since else None}
+    return None
+
+
+def _worst(holds):
+    """The most pressing of [(order id, hold)]: you, run, stuck, vault, other, order, unnamed; the oldest first."""
+    found = [(HOLD_RANK.index(h["kind"]), -(h.get("age") or 0), oid, h) for oid, h in holds if h]
+    if not found:
+        return None
+    _, _, oid, h = min(found)
+    return dict(h, order=h.get("order") if h["kind"] == "order" else oid, held=oid)
+
+
+# ---------------------------------------------------------------- costs
+
+def cost_of(row, token_weights, model_weights):
+    """An order's cost from its history row: its own session's part, then each subagent run's, weighted (efficiency's
+    weights); None without a row."""
+    if not row:
+        return None
+    import efficiency
+    tw, mw = token_weights or TOKEN_WEIGHTS, model_weights or MODEL_WEIGHTS
+    kinds = efficiency.KINDS
+
+    def part(name, model, src, start):
+        tokens = sum(src.get(k) or 0 for k in kinds)
+        return {"name": name, "model": model, "tokens": tokens, "start_size": start,
+                "weighted": efficiency.weigh(dict({k: src.get(k) or 0 for k in kinds}, model=model), tw, mw)}
+    parts = [part(row.get("agent"), row.get("model"), row, (row.get("start_sizes") or [None])[0])]
+    parts += [part(s.get("name"), s.get("model"), s, s.get("start_size")) for s in row.get("subagents") or []]
+    return {"weighted": sum(p["weighted"] for p in parts), "tokens": sum(p["tokens"] for p in parts), "parts": parts,
+            "picked": row.get("picked"), "ended": row.get("ended"), "how": row.get("how")}
+
+
+# ---------------------------------------------------------------- the document
+
+def _requirements(item):
+    import board
+    return board.requirements(item)
+
+
+def _met(r):
+    return any(str(l).strip().startswith("met::") for l in r.get("lines") or [])
+
+
+def _chain(orders):
+    """A task's orders in order: each after the ones it comes after, by number otherwise."""
+    ids = {o["id"] for o in orders}
+    left = sorted(orders, key=lambda o: _n(o["id"]))
+    out, placed = [], set()
+    while left:
+        for o in left:
+            if all(a in placed or a not in ids for a in o.get("after") or []):
+                out.append(o)
+                placed.add(o["id"])
+                left.remove(o)
+                break
+        else:                       # a loop the record refuses, read anyway: by number
+            out += left
+            break
+    return [o["id"] for o in out]
+
+
+def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, held_limit_hours=24,
+         token_weights=None, model_weights=None, resolution=None, change_orders=None, upgrades=None, costs_since=None,
+         planner_jobs=None):
+    """The document. rec: board.Record; log: its entries; agents: [{name, type, model, doing}] (the roster, with what
+    the snapshot says of each), or None for the agents the orders name; costs: the history store's order rows, or None
+    (no store); resolution: (open lines, closed lines) or None; change_orders: change_order_rows(), or None; upgrades:
+    [{version, day}]; planner_jobs: the tasks on the planner's list (floor.order_jobs), worked out when None."""
+    import board
+    import unplanned
+    owners = set(owners or ())
+    log = list(log or [])
+    by_cost = {r.get("order"): r for r in costs or []}
+
+    goal_of = {tid: board._goal_of(t) for tid, t in rec.tasks.items()}
+    phase_of_goal = {gid: str((g.get("front") or {}).get("phase") or "") for gid, g in rec.goals.items()}
+
+    def task_phase(tid):
+        return phase_of_goal.get(goal_of.get(tid) or "", "")
+
+    def order_phase(o):
+        return task_phase(o.get("task")) if o.get("task") in rec.tasks else ""
+
+    # phases: the record's, and any a goal names
+    numbers = {str(p.get("number")) for p in rec.phases.values() if p.get("number") is not None}
+    numbers |= {n for n in phase_of_goal.values() if n}
+    record_of = {str(p.get("number")): p for p in rec.phases.values()}
+
+    holds = {oid: hold_of(rec, o, now, owners, vault) for oid, o in rec.orders.items()}
+    work_orders = {oid: o for oid, o in rec.orders.items() if o.get("status") != "withdrawn"
+                   and o.get("kind") in WORK_KINDS and o.get("task") in rec.tasks}
+    by_task = {}
+    for o in work_orders.values():
+        by_task.setdefault(o["task"], []).append(o)
+
+    def proven(tid, r):
+        state = board.task_state(rec, tid) or (rec.tasks[tid].get("front") or {}).get("state")
+        if _met(r) or state == "done":
+            return True
+        return any(o["status"] == "done" and o.get("kind") in PROVES and r["id"] in (o.get("covers") or [])
+                   for o in by_task.get(tid, []))
+
+    def counts_of(orders):
+        c = {"orders": len(orders), "held_on_you": 0, "held_on_others": 0, "stuck": 0}
+        for o in orders:
+            h = holds.get(o["id"])
+            if h and h["kind"] == "stuck":
+                c["stuck"] += 1
+            elif h and h["kind"] in ON_YOU:
+                c["held_on_you"] += 1
+            elif h and h["kind"] in ON_OTHERS:
+                c["held_on_others"] += 1
+        return c
+
+    # planner's list: tasks nearing opening with no orders
+    if planner_jobs is None:
+        try:
+            import floor
+            planner_jobs = [j["task"] for j in floor.order_jobs(rec)]
+        except Exception:
+            planner_jobs = []
+    open_gaps = [g for g in rec.gaps.values() if not g.get("closed")]
+    gapped = {}
+    for g in sorted(open_gaps, key=lambda g: _n(g["id"])):
+        for h in g.get("holds") or []:
+            gapped.setdefault(h, g["id"])
+
+    def no_orders(tid, t):
+        front = t.get("front") or {}
+        if by_task.get(tid) or front.get("state") in ("done", "proposed done"):
+            return None
+        reqs = _requirements(t)
+        if reqs and all(_met(r) for r in reqs):
+            return {"when": "never", "why": "every requirement is already true in the code"}
+        if tid in planner_jobs:
+            return {"when": "now", "why": "on the planner's list"}
+        phase = task_phase(tid)
+        p = record_of.get(phase)
+        if p is not None and not (p.get("opened") and not p.get("closed")):
+            return {"when": "phase", "why": "when phase %s opens" % phase}
+        if tid in gapped:
+            return {"when": "gap", "why": "%s holds it" % gapped[tid]}
+        waits = [_link_target(w) for w in front.get("waits_for") or [] if not str(w).startswith("setup:")]
+        if waits:
+            return {"when": "waits", "why": "when the last orders of %s are picked" % ", ".join(waits)}
+        return {"when": "now", "why": "on the planner's list"}
+
+    tasks_out = []
+    for tid, t in sorted(rec.tasks.items(), key=lambda kv: (goal_of.get(kv[0]) or "", board._rank(rec, kv[0]), kv[0])):
+        mine = by_task.get(tid, [])
+        reqs = _requirements(t)
+        tasks_out.append({
+            "id": tid, "goal": goal_of.get(tid), "phase": task_phase(tid), "title": board._title(t),
+            "state": board.task_state(rec, tid) or (t.get("front") or {}).get("state"),
+            "rank": board._rank(rec, tid) if board._rank(rec, tid) < 10 ** 9 else None,
+            "component": (t.get("front") or {}).get("component"), "orders": _chain(mine),
+            "hold": _worst([(o["id"], holds.get(o["id"])) for o in mine]), "no_orders": no_orders(tid, t),
+            "requirements": len(reqs), "proven": sum(1 for r in reqs if proven(tid, r)),
+            "agents": sorted({o.get("agent") for o in mine if o.get("agent")})})
+    task_rows = {t["id"]: t for t in tasks_out}
+
+    goals_out = []
+    for gid, g in sorted(rec.goals.items(), key=lambda kv: (_phase_key(phase_of_goal[kv[0]]), kv[0])):
+        tids = [t["id"] for t in tasks_out if t["goal"] == gid]
+        orders = [o for tid in tids for o in by_task.get(tid, [])]
+        bar = {}
+        for o in orders:
+            bar[o["status"]] = bar.get(o["status"], 0) + 1
+        state = board.goal_state(rec, gid) or (g.get("front") or {}).get("state")
+        greqs = _requirements(g)
+        gproven = sum(1 for _ in greqs) if state == "accomplished" else 0
+        goals_out.append({"id": gid, "title": board._title(g), "phase": phase_of_goal[gid], "state": state,
+                          "tasks": tids, "counts": dict(counts_of(orders), tasks=len(tids)), "bar": bar,
+                          "requirements": len(greqs) + sum(task_rows[t]["requirements"] for t in tids),
+                          "proven": gproven + sum(task_rows[t]["proven"] for t in tids)})
+
+    added = unplanned._added(log)
+    phases_out = []
+    for n in sorted(numbers, key=_phase_key):
+        p = record_of.get(n)
+        gs = [g for g in goals_out if g["phase"] == n]
+        ts = [t for t in tasks_out if t["phase"] == n]
+        orders = [o for t in ts for o in by_task.get(t["id"], [])]
+        mine_gaps = [g for g in rec.gaps.values() if str(g.get("phase")) == n]
+        scope_gaps = sorted((g for g in mine_gaps if not g.get("closed") and g.get("level") == "scope"),
+                            key=lambda g: _n(g["id"]))
+        scope = {"defined": bool(gs) and not scope_gaps,
+                 "who": unplanned.holder(scope_gaps[0], added)[0] if scope_gaps else (None if gs else "owner")}
+        steps = {"scope": scope, "goals": len(gs),
+                 "tasks": {"done": sum(1 for g in gs if g["tasks"]), "of": len(gs)},
+                 "ordered": {"done": sum(1 for t in ts if t["orders"] or (t["no_orders"] or {}).get("when") == "never"
+                                         or t["state"] == "done"), "of": len(ts)}}
+        if p is not None:
+            state = "finished" if p.get("closed") else "open" if p.get("opened") else None
+        else:
+            gstates = {g["state"] for g in gs}
+            state = ("finished" if gs and gstates == {"accomplished"} else
+                     "open" if gstates & {"working", "ready for review"} else None)
+        if state is None:
+            holding = [g for g in mine_gaps if not g.get("closed") and g.get("level") in ("scope", "goal", "task")]
+            state = "planned" if scope["defined"] and steps["tasks"]["done"] == steps["tasks"]["of"] and not holding \
+                else "planning"
+        opened_at = _day_start((p or {}).get("opened")) if p else None
+        build = [g for g in mine_gaps if opened_at is not None and (g.get("opened") or 0) >= opened_at]
+        reqs = sum(g["requirements"] for g in gs)
+        rulings = [r for o in rec.orders.values() if order_phase(o) == n for r in o.get("rulings") or []]
+        conf = sum(1 for r in rulings if r.get("verdict") == "confirm")
+        den = sum(1 for r in rulings if r.get("verdict") == "deny")
+        open_by = {"owner": 0, "vault": 0, "planner": 0}
+        for g in mine_gaps:
+            if not g.get("closed"):
+                open_by[unplanned.holder(g, added)[0]] += 1
+        phases_out.append({
+            "id": (p or {}).get("id") or "phase-%s" % n, "number": n, "state": state,
+            "opened": (p or {}).get("opened"), "closed": (p or {}).get("closed"),
+            "goals": [g["id"] for g in gs], "steps": steps,
+            "counts": dict(counts_of(orders), goals=len(gs), tasks=len(ts)),
+            "requirements": reqs, "proven": sum(g["proven"] for g in gs),
+            "gaps": {"found_build": len(build), "found_planning": len(mine_gaps) - len(build),
+                     "build_per_requirement": (len(build) / reqs) if reqs else None, "open": open_by,
+                     "resolved_by_vault": sum(1 for g in mine_gaps if g.get("closed") and g.get("settled_by") == vault),
+                     "to_owner": sum(1 for g in mine_gaps if g.get("escalated")),
+                     "by_kind": _by_kind(mine_gaps, opened_at)},
+            "verdicts": {"confirmed": conf, "denied": den, "denied_share": (den / (conf + den)) if conf + den else None},
+            "oldest_on_you": max((holds[o["id"]]["age"] or 0 for o in orders if holds.get(o["id"])
+                                  and holds[o["id"]]["kind"] in ON_YOU), default=None)})
+    open_phase = next((p["number"] for p in phases_out if p["state"] == "open"), None)
+    finished = {p["number"] for p in phases_out if p["state"] == "finished"}
+
+    orders_out = []
+    for oid, o in sorted(rec.orders.items(), key=lambda kv: _n(kv[0])):
+        if order_phase(o) in finished and o.get("status") in ("done", "withdrawn"):
+            continue                       # a finished phase's orders are its counts
+        orders_out.append({
+            "id": oid, "task": o.get("task"), "goal": goal_of.get(o.get("task")), "phase": order_phase(o) or None,
+            "agent": o.get("agent"), "status": o.get("status"), "since": o.get("since"), "kind": o.get("kind"),
+            "subject": board.subject(o), "after": list(o.get("after") or []), "linked": board.linked(rec, o),
+            "covers": list(o.get("covers") or []), "hold": holds.get(oid), "replaces": o.get("replaces"),
+            "replaced_by": o.get("replaced_by"), "denials": sum(1 for r in o.get("rulings") or []
+                                                                if r.get("verdict") == "deny"),
+            "cost": cost_of(by_cost.get(oid), token_weights, model_weights)})
+
+    names = [a for a in agents] if agents is not None else [
+        {"name": n, "type": None, "model": None, "doing": None}
+        for n in sorted({o.get("agent") for o in rec.orders.values() if o.get("agent")})]
+    agents_out = []
+    for a in names:
+        jobs = board.jobs(rec, a["name"], rules=a.get("type") == "inspector")
+        agents_out.append(dict(a, jobs=[dict(j, hold=holds.get(j["order"])) for j in jobs]))
+
+    since = now - WEEK
+    week = {"runs": sum(1 for e in log if e.get("what") == "run" and (e.get("t") or 0) >= since),
+            "answered": sum(1 for q in rec.questions.values() if (q.get("answered_at") or 0) >= since),
+            "confirmed": sum(1 for o in rec.orders.values() for r in o.get("rulings") or []
+                             if r.get("verdict") == "confirm" and (r.get("at") or 0) >= since),
+            "denied": sum(1 for o in rec.orders.values() for r in o.get("rulings") or []
+                          if r.get("verdict") == "deny" and (r.get("at") or 0) >= since)}
+
+    limit = held_limit_hours * 3600
+    summary = {"past_limit": {"you": [], "others": []}, "stuck": []}
+    for oid in sorted(holds, key=_n):
+        h = holds[oid]
+        if not h:
+            continue
+        if h["kind"] == "stuck":
+            summary["stuck"].append(oid)
+        elif (h.get("age") or 0) > limit:
+            summary["past_limit"]["you" if h["kind"] in ON_YOU else "others"].append(oid)
+
+    return {"now": now, "open_phase": open_phase, "phases": phases_out, "goals": goals_out, "tasks": tasks_out,
+            "orders": orders_out, "agents": agents_out, "week": week, "summary": summary,
+            "held_limit_hours": held_limit_hours,
+            "unplanned": unplanned_doc(rec, log, now, tasks_out, open_phase, phases_out),
+            "resolution": {"open": list((resolution or ([], []))[0]), "closed": len((resolution or ([], []))[1]),
+                           "read": resolution is not None},
+            "change_orders": list(change_orders or []), "upgrades": list(upgrades or []),
+            "costs": {"counted": bool(costs), "since": costs_since}}
+
+
+def _by_kind(gaps, opened_at):
+    import vaultnotes
+    out = {k: {"planning": 0, "build": 0} for k in vaultnotes.GAP_KINDS}
+    for g in gaps:
+        k = g.get("kind") if g.get("kind") in out else "other"
+        out[k]["build" if opened_at is not None and (g.get("opened") or 0) >= opened_at else "planning"] += 1
+    return out
+
+
+def unplanned_doc(rec, log, now, tasks_out, open_phase, phases_out):
+    import unplanned
+    rows = unplanned.view(rec, log)
+    where_of = {}
+    for t in rec.tasks.values():
+        where_of[t["id"]] = [_link_target(b) for b in (t.get("front") or {}).get("builds") or []]
+    for g in rec.goals.values():
+        where_of[g["id"]] = [_link_target(s) for s in (g.get("front") or {}).get("spec") or []]
+
+    def row(r):
+        g = rec.gaps.get(r["gap"]) or {}
+        return {"gap": r["gap"], "rule": r["rule"], "level": r["level"], "phase": r["phase"], "kind": r["kind"],
+                "missing": _cut(r["missing"]), "holds": r["holds"], "who": r["who"], "since": r["since"],
+                "age": now - r["since"] if r["since"] else None,
+                "where": [w for h in r["holds"] for w in where_of.get(h, [])], "why": g.get("escalated_why")}
+    out = [row(r) for r in rows]
+    live = {p["number"] for p in phases_out if p["state"] != "finished"}
+    planner_tasks = [{"task": t["id"], "phase": t["phase"], "goal": t["goal"], "title": t["title"],
+                      "when": t["no_orders"]["when"], "why": t["no_orders"]["why"],
+                      "found": {"gaps": sum(1 for g in rec.gaps.values() if not g.get("closed")
+                                            and t["id"] in (g.get("holds") or [])),
+                                "already_true": sum(1 for r in _requirements(rec.tasks[t["id"]]) if _met(r))}}
+                     for t in sorted(tasks_out, key=lambda t: (_phase_key(t["phase"]), t["goal"] or "",
+                                                               t["rank"] if t["rank"] is not None else 10 ** 9))
+                     if t["no_orders"] and t["no_orders"]["when"] != "never" and t["phase"] in live]
+    found = None
+    if open_phase is not None:
+        ts = [t for t in tasks_out if t["phase"] == open_phase]
+        tids = {t["id"] for t in ts}
+        found = {"phase": open_phase,
+                 "already_true": sum(1 for t in ts for r in _requirements(rec.tasks[t["id"]]) if _met(r)),
+                 "untestable": sum(1 for g in rec.gaps.values() if str(g.get("phase")) == open_phase
+                                   and g.get("kind") == "untestable"),
+                 "split": sum(1 for t in ts if len(t["agents"]) > 1),
+                 "replaced": sum(1 for o in rec.orders.values() if o.get("replaces") and o.get("task") in tids)}
+    with_you = [r for r in out if r["who"] == "owner"]
+    with_vault = [r for r in out if r["who"] == "vault"]
+    planner_gaps = [r for r in out if r["who"] == "planner"]
+    return {"with_you": with_you, "with_vault": with_vault, "planner": {"gaps": planner_gaps, "tasks": planner_tasks},
+            "counts": {"with_you": len(with_you), "with_vault": len(with_vault), "planner_gaps": len(planner_gaps),
+                       "tasks_without_orders": len(planner_tasks)},
+            "found": found}
+
+
+def change_order_rows(applied, gaps):
+    """applied: [{name, commit, t, from}] oldest first (the vault's commits carrying `Change-order:`); gaps: the
+    record's. -> each with the gaps it closed (closed by it) and opened (filed after it, before the next)."""
+    out = []
+    for i, c in enumerate(applied):
+        nxt = applied[i + 1]["t"] if i + 1 < len(applied) else None
+        base = os.path.basename(c["name"] or "")
+        closed = sum(1 for g in gaps.values() if g.get("closed_by") and os.path.basename(
+            str(g["closed_by"]).replace("change order ", "")) == base)
+        opened = sum(1 for g in gaps.values() if (g.get("opened") or 0) >= c["t"]
+                     and (nxt is None or (g.get("opened") or 0) < nxt))
+        out.append(dict(c, closed=closed, opened=opened))
+    return out
+
+
+def applied_change_orders(vault):
+    """[{name, commit, t, from}] from the vault's git log, oldest first, the last CHANGE_ORDERS_MAX."""
+    r = subprocess.run(["git", "-C", vault, "log", "-n", str(CHANGE_ORDERS_MAX), "--format=%x1e%H%x1f%ct%x1f%B",
+                        "-F", "--grep", "Change-order: "], capture_output=True, text=True)
+    if r.returncode != 0:
+        return []
+    out = []
+    for chunk in r.stdout.split("\x1e")[1:]:
+        parts = chunk.split("\x1f")
+        if len(parts) < 3:
+            continue
+        name = sender = None
+        for line in parts[2].splitlines():
+            key, _, value = line.partition(": ")
+            if key == "Change-order":
+                name = value.strip()
+            elif key == "From":
+                sender = value.strip()
+        if name:
+            out.append({"name": name, "commit": parts[0][:12], "t": float(parts[1]), "from": sender})
+    return sorted(out, key=lambda c: c["t"])
+
+
+# ---------------------------------------------------------------- the source
+
+class WorkSource:
+    """config: the factory's settings; store: the history store (order rows), or None; agents: a function -> the
+    snapshot's agents ({name, type, model, doing}); upgrades: a function -> [{version, day}]."""
+
+    def __init__(self, config, store=None, agents=lambda: None, upgrades=lambda: [], clock=time.time,
+                 cache_seconds=CACHE_SECONDS):
+        self.config, self.store, self.agents, self.upgrades, self.clock = config, store, agents, upgrades, clock
+        self.cache_seconds = cache_seconds
+        self.lock = threading.Lock()
+        self._built = None
+
+    def build(self):
+        import board
+        now = self.clock()
+        vault = getattr(self.config, "vault_dir", None)
+        if not vault or not board.exists(vault):
+            return now, (503, {"error": "no board record (a vault not converted to v19.1's record)"})
+        try:
+            rec = board.load(vault)
+            log = board.log_entries(vault)
+        except (board.Unreadable, OSError, ValueError) as e:
+            return now, (503, {"error": "the board's record cannot be read: %s" % e})
+        mon = getattr(self.config, "monitor", None) or {}
+        rows, since = None, None
+        if self.store is not None and hasattr(self.store, "order_rows"):
+            try:
+                rows = self.store.order_rows()
+                since = min((r["picked"] for r in rows if r.get("picked")), default=None)
+            except Exception:
+                rows = None
+        try:
+            import resolutions
+            res = resolutions.entries(self.config)
+        except Exception:
+            res = None
+        doc = work(rec, log, now, owners=("owner", getattr(self.config, "owner_mailbox", "owner")),
+                   vault=getattr(self.config, "vault_stem", None), agents=self.agents(), costs=rows,
+                   held_limit_hours=(getattr(self.config, "board", None) or {}).get("held_limit_hours", 24),
+                   token_weights=mon.get("token_weights"), model_weights=mon.get("model_weights"), resolution=res,
+                   change_orders=change_order_rows(applied_change_orders(vault), rec.gaps),
+                   upgrades=self.upgrades(), costs_since=since)
+        doc["now"] = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).isoformat(timespec="seconds")
+        size = len(json.dumps(doc).encode())
+        if size > MAX_BYTES:
+            doc["orders"] = [o for o in doc["orders"] if o["status"] not in ("done", "withdrawn")]
+            doc["folded"] = "done orders left out: the document was %d bytes, over %d" % (size, MAX_BYTES)
+        return now, (200, doc)
+
+    def doc(self):
+        with self.lock:
+            if self._built is None or self.clock() - self._built[0] >= self.cache_seconds:
+                self._built = self.build()
+            return self._built[1]

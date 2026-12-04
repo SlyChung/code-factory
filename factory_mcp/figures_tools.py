@@ -35,8 +35,17 @@ DESCRIPTIONS = {
     "mail_flow": "Who wrote to whom and how often, what waits unread, replies owed. Filter by mailbox.",
     "tasks": "The board's tasks: counts by state, and each one's state, goal, what it waits for and what holds it. "
              "Filter by state or goal.",
-    "orders": "Work orders: counts by stage, and each one's task, stage, trade and whom it waits on. Filter by stage or "
-              "trade.",
+    "orders": "Work orders from the board's record: counts by status, and each one's task, status, agent and what "
+              "holds it (you: a question to the owner; run: a run request; vault, other: a question to the vault or "
+              "another agent; order: another order; stuck; unnamed), with how long. Filter by status, agent or held.",
+    "gaps": "The unplanned board's gaps: each one's level (scope, goal, task, order), phase, kind, what is missing, what "
+            "it holds up, who has it (owner, vault, planner) and how long. Filter by level or holder.",
+    "phases": "Each phase, oldest first: its state (finished, open, planned, planning), the four planning steps (scope, "
+              "goals, tasks, tasks with orders), its counts, gaps found in build per requirement, verdicts denied.",
+    "order_cost": "One order's cost: its own session's part and each subagent run's, in tokens and weighted tokens, "
+                  "with start sizes, when picked and how it ended.",
+    "resolution": "The resolution doc's open entries: gaps the vault settled itself and provisional decisions, each "
+                  "waiting for a design session to confirm.",
     "runs": "Run requests: counts by state and kind, and each one's task, sender and verdict. Filter by state.",
     "times": "How long things take, as a count, a median, a ninth decile and the oldest still open, in hours: a letter "
              "to its first read, a letter to its reply, a request to its run, an order in each stage, a question to "
@@ -397,7 +406,29 @@ def _orders(doc):
     return out
 
 
-def orders(doc, stage=None, trade=None, now=None):
+def _work(doc):
+    return doc.get("work") or None
+
+
+def orders(doc, status=None, agent=None, held=None, stage=None, trade=None, now=None):
+    """v19.5 (K1): from the work document (the record's orders, as the Board shows them); figures from before it,
+    from the board's tasks by stage and trade."""
+    work = _work(doc)
+    if work is not None:
+        found = work.get("orders") or []
+        rows = []
+        for o in found:
+            h = o.get("hold") or {}
+            if (status and o.get("status") != status) or (agent and o.get("agent") != agent) or \
+                    (held and h.get("kind") != held):
+                continue
+            rows.append({"order": o.get("id"), "task": o.get("subject"), "status": o.get("status"),
+                         "agent": o.get("agent"), "held": h.get("kind"), "on": h.get("question") or h.get("run")
+                         or (h.get("order") if h.get("kind") == "order" else None), "to": h.get("to"),
+                         "hours": round(h["age"] / 3600, 1) if h.get("age") is not None else None})
+        return answer(doc, rows, "orders(status=..., agent=..., held=...)",
+                      {"by_status": counts(found, "status"), "summary": work.get("summary")},
+                      now=now, sources=("work",))
     found = _orders(doc)
     rows = [{"order": o.get("order") or o.get("number"), "task": o.get("task"), "stage": o.get("stage"),
              "trade": o.get("trade"), "waits_on": o.get("waits_on"), "held": (o.get("held") or {}).get("who")}
@@ -438,8 +469,50 @@ def times(doc, kind=None, task=None, group_by=None, now=None):
                   now=now, sources=("times",))
 
 
+def gaps(doc, level=None, holder=None, now=None):
+    u = (_work(doc) or {}).get("unplanned") or {}
+    found = (u.get("with_you") or []) + (u.get("with_vault") or []) + ((u.get("planner") or {}).get("gaps") or [])
+    rows = [{"gap": g.get("gap"), "level": g.get("level"), "phase": g.get("phase"), "kind": g.get("kind"),
+             "missing": g.get("missing"), "holds": g.get("holds"), "who": g.get("who"),
+             "hours": round(g["age"] / 3600, 1) if g.get("age") is not None else None}
+            for g in found if (not level or g.get("level") == level) and (not holder or g.get("who") == holder)]
+    return answer(doc, rows, "gaps(level=..., holder=...)", {"counts": u.get("counts"), "found": u.get("found")},
+                  now=now, sources=("work",))
+
+
+def phases(doc, now=None):
+    work = _work(doc) or {}
+    rows = [{"phase": p.get("number"), "state": p.get("state"), "opened": p.get("opened"), "closed": p.get("closed"),
+             "steps": p.get("steps"), "counts": p.get("counts"), "requirements": p.get("requirements"),
+             "proven": p.get("proven"), "gaps": {k: v for k, v in (p.get("gaps") or {}).items() if k != "by_kind"},
+             "denied_share": (p.get("verdicts") or {}).get("denied_share")} for p in work.get("phases") or []]
+    return answer(doc, rows, "phases()", {"open_phase": work.get("open_phase")}, now=now, sources=("work",))
+
+
+def order_cost(doc, order=None, now=None):
+    """One order's parts; with no order named, every order with a cost, costliest first, without its parts."""
+    work = _work(doc) or {}
+    costed = [o for o in work.get("orders") or [] if o.get("cost")]
+    if order:
+        rows = [dict(o["cost"], order=o.get("id"), agent=o.get("agent"), status=o.get("status"))
+                for o in costed if o.get("id") == order]
+    else:
+        rows = [{"order": o.get("id"), "agent": o.get("agent"), "status": o.get("status"),
+                 "weighted": o["cost"].get("weighted"), "parts": len(o["cost"].get("parts") or [])}
+                for o in sorted(costed, key=lambda o: -(o["cost"].get("weighted") or 0))]
+    return answer(doc, rows, "order_cost(order=...)", {"counted": (work.get("costs") or {}).get("counted")},
+                  now=now, sources=("work",))
+
+
+def resolution(doc, now=None):
+    r = (_work(doc) or {}).get("resolution") or {}
+    return answer(doc, [{"entry": e} for e in r.get("open") or []], "resolution()",
+                  {"closed": r.get("closed"), "read": r.get("read")}, now=now, sources=("work",))
+
+
 TOOLS = {"status": status, "usage": usage, "efficiency": efficiency, "agents": agents, "mail_flow": mail_flow,
-         "tasks": tasks, "orders": orders, "runs": runs, "times": times, "series": series}
+         "tasks": tasks, "orders": orders, "runs": runs, "times": times, "series": series, "gaps": gaps,
+         "phases": phases, "order_cost": order_cost, "resolution": resolution}
 
 
 def answer_from(path, name, now=None, **filters):

@@ -43,7 +43,7 @@ def wait_for(cost):
 
 
 def gather(app, now=None, extra=None, state=None, timer=time.monotonic, base=True):
-    """{taken, snapshot, health, efficiency, board, roadmap, design, routes, <extra>..., took, as_of}, stripped; took is
+    """{taken, snapshot, health, efficiency, board, roadmap, design, routes, work, <extra>..., took, as_of}, stripped; took is
     each source's seconds this poll and all of them together, as_of when each source's figures were taken. state, kept
     by the caller from poll to poll, carries a slow source's last figures until wait_for(its cost) has passed."""
     taken = time.time() if now is None else now
@@ -55,6 +55,7 @@ def gather(app, now=None, extra=None, state=None, timer=time.monotonic, base=Tru
         "roadmap": lambda: _doc(app.board_doc("roadmap")),
         "design": lambda: _doc(app.design_doc()),
         "routes": lambda: _doc(app.routes_doc({})),
+        "work": lambda: _doc(app.work_doc()) if hasattr(app, "work_doc") else None,     # v19.5 (K1)
     } if base else {}
     readers.update(extra or {})
     out = {"taken": taken}

@@ -42,6 +42,7 @@ import datastack_source  # noqa: E402
 import board_source      # noqa: E402
 import lane_line         # noqa: E402
 import efficiency_source  # noqa: E402
+import work_source        # noqa: E402
 import base_export       # noqa: E402
 import health_source     # noqa: E402
 import routes_source     # noqa: E402
@@ -175,6 +176,8 @@ class App:
             board.inputs = self._board_inputs
         # v15: the Efficiency screen (efficiency_source.EfficiencySource), or None: GET /api/efficiency answers 503
         self.efficiency = efficiency
+        # v19.5 (K1): the board's record as one document of work (work_source.WorkSource), or None: GET /api/work 503
+        self.work = None
 
     def _fleet_event(self, event, data):
         if self.history is not None:
@@ -336,6 +339,12 @@ class App:
                 costs = {}
             doc = dict(doc, goals=[dict(g, estimate=costs[g["id"]]) if g.get("id") in costs else g for g in doc.get("goals") or []])
         return code, doc
+
+    def work_doc(self):
+        """GET /api/work (v19.5, K1). -> (status, body)."""
+        if self.work is None:
+            return 503, {"error": "the board is off"}
+        return self.work.doc()
 
     def design_doc(self):
         """GET /api/design (v17.2, K3). -> (status, body)."""
@@ -893,6 +902,9 @@ class Handler(BaseHTTPRequestHandler):
             code, doc = (base_export.base_doc(app.history, q) if path == "/api/base"
                          else base_export.ledger_doc(app.history, q, app.usage_src.tz))
             return self._json(code, doc)
+        if path == "/api/work":                       # v19.5 (K1)
+            code, doc = app.work_doc()
+            return self._json(code, doc)
         if path.startswith("/api/runs/"):
             code, doc = app.run_doc(path[len("/api/runs/"):])
             return self._json(code, doc)
@@ -1147,6 +1159,22 @@ def figures_extra(app, config, clock=time.time):
             return got
         extra["usage_hourly"] = usage_hourly
     return extra
+
+
+def work_of(config, history, app):
+    """v19.5 (K1): the document of work, with each agent of the roster (its type, and the snapshot's model and state)
+    and the kit's upgrades as the roadmap reads them."""
+    def agents():
+        snap = {a.get("id"): a for a in (app.snapshot() or {}).get("agents") or [] if isinstance(a, dict)}
+        return [{"name": n, "type": (spec or {}).get("type"), "model": (snap.get(n) or {}).get("model"),
+                 "doing": (snap.get(n) or {}).get("state")} for n, spec in sorted((config.agents or {}).items())]
+
+    def upgrades():
+        if app.board is None:
+            return []
+        code, doc = app.board.roadmap_doc()
+        return list(doc.get("upgrades") or []) if code == 200 else []
+    return work_source.WorkSource(config, store=history, agents=agents, upgrades=upgrades)
 
 
 def efficiency_of(config, vault_dir, history, app):
@@ -1409,6 +1437,8 @@ def main(argv=None):
               board=None if args.no_board else board_source.BoardSource(
                   vault_dir, usage_source.UsageSource(meter).tz, queue=os.path.join(config.correspondence, config.layout["runs"]),
                   config=config, store=history, decisions=config.vault["decisions"]))
+    if not args.no_board:                     # v19.5 (K1): the record's document of work
+        app.work = work_of(config, history, app)
     if history is not None and not args.no_board:
         app.efficiency = efficiency_of(config, vault_dir, history, app)
         if app.health is not None:            # v17.4 (K4): Health's rules edits, from the same records

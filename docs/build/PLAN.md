@@ -776,3 +776,17 @@ From v19.3's branch (#45, not yet merged), the fourth of five briefs that end in
 - [x] K6 · Every subagent's model; what each subagent run costs, on its order; `agents.start_size_warn`.
 - [ ] Release: the CHANGELOG's v19.4 entry, `upgrades/v19.4.toml`, factory.toml.md, the install on a running factory,
   every suite as kit, the pull request.
+
+## v19.5 · The dashboard's eight screens show the new board: work orders and what holds them, the unplanned board, phases, and what each order costs (claude_code_dev's V19.5 brief, 2026-12-03)
+
+From v19.4's branch (not yet merged; v19.3's #45 under it), the fifth of five briefs that end in v20. It changes no
+agent's files.
+
+- [x] K1 · The data, once: `GET /api/work` from the record, the same document in the figures file; the data tools
+  `orders`, `gaps`, `phases`, `order_cost`, `resolution`.
+- [ ] K2 · Board: three views (By goal, By agent, Unplanned).
+- [ ] K3 · Roadmap by phase. K4 · Design.
+- [ ] K5 · Efficiency. K6 · Health.
+- [ ] K7 · Lanes, Mail, History. K8 · Samples.
+- [ ] Release: the CHANGELOG's v19.5 entry, `monitor/README.md`, every suite as kit, a screenshot of each screen, the
+  pull request.

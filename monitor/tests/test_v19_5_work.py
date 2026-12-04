@@ -1,0 +1,333 @@
+"""v19.5 (K1): the data, once. collector/work_source.py reads the board's record and gives every screen and every data
+tool the same figures: orders with their status, agent, links and what each waits on; phases, goals and tasks with
+their worked-out state; the unplanned board; the resolution doc; change orders; each order's cost with its subagents'.
+
+  Holds      each "what holds it" case from the sample record (tools/work_sample.py), the question and who has it
+  Figures    phases (kinds, steps, counts, gaps found in build per requirement, verdicts denied), goals (the bar adds up
+             to its orders, requirements proven), tasks (orders in order, a task with no orders and when), the week
+  Unplanned  the three tables, their counts and what else the planner found
+  Costs      an order with three subagents has four parts; with no cost rows (before v19.4) none, and says so
+  Size       a year of orders stays under the limit: a finished phase's orders are counts
+  Tools      a screen's figure and the data tool's agree: the tools read the figures file the collector writes from
+             the same document
+
+    python3 -m unittest discover -s tests -p 'test_v19_5_work.py'     (from monitor/)
+"""
+import json
+import os
+import sys
+import unittest
+
+from _collector_support import factory_site  # noqa: F401  (collector/ on sys.path)
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+MON = os.path.dirname(HERE)
+KIT = os.path.dirname(MON)
+sys.path.insert(0, os.path.join(MON, "tools"))
+sys.path.insert(0, os.path.join(KIT, "factory_mcp"))
+import work_sample as WS  # noqa: E402
+
+NOW, H, DAY = WS.NOW, WS.H, WS.DAY
+AGENTS = [{"name": "builders", "type": "trade", "model": "Sonnet", "doing": "working"},
+          {"name": "gauges", "type": "trade", "model": "Sonnet", "doing": "idle"},
+          {"name": "ops", "type": "trade", "model": "Haiku", "doing": "waiting"},
+          {"name": "inspector", "type": "inspector", "model": "Opus", "doing": "working"}]
+
+
+def build(rec=None, costs=None, log=None, **kw):
+    import work_source
+    return work_source.work(rec if rec is not None else WS.record(), WS.log() if log is None else log, NOW,
+                            owners=("owner",), vault="keeper", agents=AGENTS,
+                            costs=WS.costs() if costs is None else costs, **kw)
+
+
+def by_id(rows, key="id"):
+    return {r[key]: r for r in rows}
+
+
+class Holds(unittest.TestCase):
+    def setUp(self):
+        self.doc = build()
+        self.orders = by_id(self.doc["orders"])
+
+    def hold(self, oid):
+        return self.orders[oid]["hold"]
+
+    def test_an_order_held_on_a_question_names_it_and_who_has_it(self):
+        h = self.hold("wo-5")
+        self.assertEqual((h["kind"], h["question"], h["to"], h["age"]), ("you", "q-1", "owner", 5 * H))
+        self.assertEqual(h["text"], "Which clock does the store read: the tick clock or the wall clock?")
+        self.assertEqual((self.hold("wo-8")["kind"], self.hold("wo-8")["to"]), ("vault", "keeper"))
+        self.assertEqual((self.hold("wo-11")["kind"], self.hold("wo-11")["to"], self.hold("wo-11")["age"]),
+                         ("other", "builders", 50 * H))
+
+    def test_each_other_case(self):
+        self.assertIsNone(self.hold("wo-4"))                                   # picked: nothing holds it
+        self.assertIsNone(self.hold("wo-7"))                                   # open, free
+        self.assertEqual((self.hold("wo-6")["kind"], self.hold("wo-6")["run"]), ("run", "R-4"))
+        self.assertEqual((self.hold("wo-9")["kind"], self.hold("wo-9")["order"], self.hold("wo-9")["status"],
+                          self.hold("wo-9")["agent"]), ("order", "wo-4", "picked", "builders"))
+        self.assertEqual((self.hold("wo-12")["kind"], self.hold("wo-12")["why"]),
+                         ("stuck", "the stale clock cannot be faked in a test"))
+        self.assertEqual((self.hold("wo-13")["kind"], self.hold("wo-13")["age"]), ("unnamed", 1 * H))
+
+    def test_a_task_shows_its_most_pressing_hold(self):
+        tasks = by_id(self.doc["tasks"])
+        got = {t: (tasks[t]["hold"] or {}).get("kind") for t in tasks}
+        self.assertEqual(got, {"clock-t1": None, "store-t1": None, "store-t2": "you", "store-t3": "run",
+                               "store-t4": "vault", "gauge-t1": "order", "gauge-t2": "stuck", "gauge-t3": None,
+                               "gauge-t4": None, "gauge-t5": "other", "relay-t1": None, "panel-t1": None})
+        self.assertEqual(tasks["store-t3"]["hold"]["order"], "wo-6")
+
+    def test_the_owner_s_held_list_is_the_held_on_you_ones_past_the_limit(self):
+        doc = build(held_limit_hours=24)
+        self.assertEqual(doc["summary"]["past_limit"], {"you": ["wo-6"], "others": ["wo-11"]})
+        self.assertEqual(doc["summary"]["stuck"], ["wo-12"])
+
+
+class Figures(unittest.TestCase):
+    def setUp(self):
+        self.doc = build()
+        self.phases = by_id(self.doc["phases"], "number")
+
+    def test_each_kind_of_phase(self):
+        self.assertEqual({p: self.phases[p]["state"] for p in self.phases},
+                         {"1": "finished", "2": "open", "3": "planning", "4": "planned", "5": "planning"})
+        self.assertEqual(self.doc["open_phase"], "2")
+        self.assertEqual(self.phases["1"]["closed"], "2026-11-02")
+
+    def test_the_four_planning_steps(self):
+        self.assertEqual(self.phases["2"]["steps"], {"scope": {"defined": True, "who": None}, "goals": 2,
+                                                     "tasks": {"done": 2, "of": 2}, "ordered": {"done": 7, "of": 9}})
+        self.assertEqual(self.phases["4"]["steps"]["tasks"], {"done": 1, "of": 1})
+
+    def test_a_phase_with_no_scope_says_so_and_who_has_it(self):
+        self.assertEqual(self.phases["5"]["steps"]["scope"], {"defined": False, "who": "vault"})
+        self.assertEqual(self.phases["5"]["steps"]["goals"], 0)
+
+    def test_a_finished_phase_s_gaps_and_verdicts(self):
+        p = self.phases["1"]
+        self.assertEqual((p["requirements"], p["proven"]), (3, 3))
+        self.assertEqual((p["gaps"]["found_build"], p["gaps"]["found_planning"]), (1, 1))
+        self.assertAlmostEqual(p["gaps"]["build_per_requirement"], 1 / 3)
+        self.assertEqual((p["verdicts"]["confirmed"], p["verdicts"]["denied"]), (2, 1))
+        self.assertAlmostEqual(p["verdicts"]["denied_share"], 1 / 3)
+
+    def test_the_open_phase_s_counts(self):
+        self.assertEqual(self.phases["2"]["counts"], {"goals": 2, "tasks": 9, "orders": 10, "held_on_you": 2,
+                                                      "held_on_others": 4, "stuck": 1})
+        self.assertEqual(self.phases["2"]["gaps"]["open"], {"owner": 1, "vault": 1, "planner": 1})
+
+    def test_a_goal_s_bar_adds_up_to_its_orders(self):
+        goals = by_id(self.doc["goals"])
+        self.assertEqual(goals["store-g2"]["bar"], {"done": 1, "picked": 1, "held": 3, "open": 1})
+        self.assertEqual(goals["gauge-g3"]["bar"], {"held": 3, "stuck": 1})
+        for g in ("store-g2", "gauge-g3"):
+            self.assertEqual(sum(goals[g]["bar"].values()), goals[g]["counts"]["orders"])
+        self.assertEqual((goals["store-g2"]["requirements"], goals["store-g2"]["proven"]), (7, 0))
+        self.assertEqual((goals["gauge-g3"]["requirements"], goals["gauge-g3"]["proven"]), (6, 1))
+
+    def test_a_task_s_orders_in_order_and_a_free_one_marked(self):
+        tasks, orders = by_id(self.doc["tasks"]), by_id(self.doc["orders"])
+        self.assertEqual(tasks["store-t1"]["orders"], ["wo-3", "wo-4"])
+        self.assertEqual((orders["wo-4"]["after"], orders["wo-4"]["linked"]), (["wo-3"], True))
+        self.assertEqual(orders["wo-7"]["linked"], False)
+
+    def test_a_task_with_no_orders_says_when_the_planner_writes_them(self):
+        tasks = by_id(self.doc["tasks"])
+        self.assertEqual(tasks["gauge-t4"]["no_orders"], {"when": "now", "why": "on the planner's list"})
+        self.assertEqual(tasks["gauge-t3"]["no_orders"], {"when": "gap", "why": "gap-3 holds it"})
+        self.assertEqual(tasks["relay-t1"]["no_orders"], {"when": "phase", "why": "when phase 3 opens"})
+        self.assertIsNone(tasks["store-t1"]["no_orders"])
+
+    def test_the_week(self):
+        self.assertEqual(self.doc["week"], {"runs": 1, "answered": 1, "confirmed": 1, "denied": 2})
+
+    def test_each_agent_s_jobs_in_the_kit_s_rank(self):
+        import board
+        agents = by_id(self.doc["agents"], "name")
+        self.assertEqual([j["order"] for j in agents["builders"]["jobs"]],
+                         [j["order"] for j in board.jobs(WS.record(), "builders")])
+        self.assertEqual((agents["builders"]["model"], agents["builders"]["doing"]), ("Sonnet", "working"))
+        held = [j for j in agents["builders"]["jobs"] if j["order"] == "wo-5"][0]
+        self.assertEqual(held["hold"]["kind"], "you")
+
+
+class Unplanned(unittest.TestCase):
+    def setUp(self):
+        self.u = build()["unplanned"]
+
+    def test_three_tables_in_order(self):
+        self.assertEqual([r["gap"] for r in self.u["with_you"]], ["gap-1", "gap-7"])
+        self.assertEqual([r["gap"] for r in self.u["with_vault"]], ["gap-2", "gap-6", "gap-8"])
+        self.assertEqual([r["gap"] for r in self.u["planner"]["gaps"]], ["gap-3"])
+        self.assertEqual([t["task"] for t in self.u["planner"]["tasks"]], ["gauge-t3", "gauge-t4", "relay-t1",
+                                                                            "panel-t1"])
+
+    def test_a_gap_row(self):
+        r = self.u["with_you"][0]
+        self.assertEqual((r["level"], r["kind"], r["holds"], r["age"], r["phase"]),
+                         ("task", "contradiction", ["store-t4"], 2 * DAY, "2"))
+        self.assertEqual(r["where"], ["The Store#^store-t4-section"])
+        self.assertEqual(r["why"], None)                # the escalation records none (v19.3's `gap escalate`)
+
+    def test_counts_and_what_else_the_planner_found(self):
+        self.assertEqual(self.u["counts"], {"with_you": 2, "with_vault": 3, "planner_gaps": 1, "tasks_without_orders": 4})
+        self.assertEqual(self.u["found"], {"phase": "2", "already_true": 1, "untestable": 1, "split": 1, "replaced": 1})
+
+    def test_an_empty_board(self):
+        import board
+        rec = board.Record()
+        doc = build(rec=rec, costs=[], log=[])
+        self.assertEqual(doc["unplanned"]["counts"], {"with_you": 0, "with_vault": 0, "planner_gaps": 0,
+                                                      "tasks_without_orders": 0})
+        self.assertEqual((doc["phases"], doc["open_phase"]), ([], None))
+
+
+class Costs(unittest.TestCase):
+    def test_an_order_with_three_subagents_shows_four_parts(self):
+        doc = build(token_weights={"input": 1, "output": 5, "cache_read": 0.1, "cache_write": 1.25},
+                    model_weights={"haiku": 1, "sonnet": 3, "opus": 5})
+        c = by_id(doc["orders"])["wo-4"]["cost"]
+        self.assertEqual([p["name"] for p in c["parts"]], ["builders", "scout", "scout", "review"])
+        own = (1000 + 5 * 6000 + 0.1 * 250000 + 1.25 * 15000) * 3
+        self.assertAlmostEqual(c["parts"][0]["weighted"], own)
+        self.assertAlmostEqual(c["weighted"], sum(p["weighted"] for p in c["parts"]))
+        self.assertEqual(c["parts"][1]["start_size"], 21000)
+
+    def test_with_no_cost_rows_an_order_has_none_and_the_doc_says_since_when(self):
+        doc = build(costs=[], costs_since=None)
+        self.assertIsNone(by_id(doc["orders"])["wo-4"]["cost"])
+        self.assertEqual(doc["costs"], {"counted": False, "since": None})
+
+
+class Size(unittest.TestCase):
+    def test_a_year_of_orders_stays_under_the_limit(self):
+        import board
+        import work_source
+        rec = WS.record()
+        for p in range(10, 62):                         # a phase a week: 52 finished, 60 orders each
+            rec.phases["phase-%d" % p] = {"id": "phase-%d" % p, "number": str(p), "order": float(p),
+                                          "opened": "2026-01-01", "closed": "2026-01-07"}
+            gid = "year%d-g1" % p
+            rec.goals[gid] = WS._goal(gid, "A week's goal", str(p), "accomplished", accomplished="2026-01-07")
+            for t in range(6):
+                tid = "year%d-t%d" % (p, t)
+                rec.tasks[tid] = WS._task(tid, gid, "A week's task", "done", t, reqs=("It works.",))
+                for k in range(10):
+                    oid = "wo-%d" % (1000 + p * 100 + t * 10 + k)
+                    rec.orders[oid] = WS._order(oid, tid, "builders", "done", NOW - 200 * DAY, covers=(tid + "-r1",),
+                                                rulings=[{"verdict": "confirm", "by": "inspector", "at": NOW - 200 * DAY}])
+        doc = build(rec=rec)
+        size = len(json.dumps(doc).encode())
+        self.assertLess(size, work_source.MAX_BYTES, size)
+        self.assertEqual(len(doc["phases"]), 57)
+        self.assertNotIn("wo-1100", {o["id"] for o in doc["orders"]})      # a finished phase's orders are counts
+        self.assertEqual(by_id(doc["phases"], "number")["10"]["counts"]["orders"], 60)
+        self.assertTrue(board)
+
+
+class Source(unittest.TestCase):
+    """WorkSource reads the record on disk (board.load), and the collector serves it at GET /api/work."""
+
+    def setUp(self):
+        import shutil
+        import tempfile
+        import board
+        self.vault = tempfile.mkdtemp(prefix="work-source-")
+        self.addCleanup(shutil.rmtree, self.vault, True)
+        rec = WS.record()
+        files = {os.path.join(board.RECORD, "board.json"): json.dumps({"schema": board.SCHEMA})}
+        for kind in board.KINDS:
+            for item in getattr(rec, kind).values():
+                files[board.item_rel(kind, item)] = board._dump(item)
+        for rel, text in files.items():
+            path = os.path.join(self.vault, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as h:
+                h.write(text)
+
+        class Config:
+            vault_dir = self.vault
+            owner_mailbox = "owner"
+            vault_stem = "keeper"
+            board = {"held_limit_hours": 24}
+            monitor = {}
+        self.config = Config()
+
+    def test_the_source_reads_the_record_as_the_document_does(self):
+        import work_source
+
+        class Store:
+            def order_rows(self):
+                return WS.costs()
+        src = work_source.WorkSource(self.config, store=Store(), agents=lambda: AGENTS, clock=lambda: NOW)
+        code, doc = src.doc()
+        self.assertEqual(code, 200, doc)
+        want = build(resolution=None)
+        self.assertEqual([(o["id"], o["status"], o["hold"]) for o in doc["orders"]],
+                         [(o["id"], o["status"], o["hold"]) for o in want["orders"]])
+        self.assertEqual(doc["phases"], want["phases"])
+        self.assertEqual(doc["costs"]["counted"], True)
+        self.assertEqual(doc["now"], "2026-11-20T12:00:00+00:00")
+
+    def test_no_record_answers_503_and_says_why(self):
+        import work_source
+        self.config.vault_dir = os.path.join(self.vault, "none")
+        code, doc = work_source.WorkSource(self.config, clock=lambda: NOW).doc()
+        self.assertEqual(code, 503)
+        self.assertIn("no board record", doc["error"])
+
+    def test_the_collector_answers_503_with_the_board_off(self):
+        import collector
+        app = collector.App.__new__(collector.App)
+        app.work = None
+        self.assertEqual(app.work_doc()[0], 503)
+
+
+class Tools(unittest.TestCase):
+    """The data tools read <tools_dir>/monitor/figures.json, which figures.gather writes from the collector's sources;
+    the work document is one of them, so a tool's figure is the screen's."""
+
+    def figures(self):
+        import figures
+        doc = build()
+
+        class App:
+            pass
+        return doc, figures.gather(App(), now=NOW, extra={"work": lambda: doc}, base=False)
+
+    def test_orders_by_status_agent_and_what_holds_them(self):
+        import figures_tools as T
+        doc, fig = self.figures()
+        got = T.orders(fig, now=NOW)
+        rows = by_id(got["rows"], "order")
+        for o in doc["orders"]:
+            r = rows[o["id"]]
+            self.assertEqual((r["status"], r["agent"], r["held"]), (o["status"], o["agent"], (o["hold"] or {}).get("kind")))
+        self.assertEqual([r["order"] for r in T.orders(fig, status="held", agent="builders", now=NOW)["rows"]],
+                         ["wo-5", "wo-8", "wo-13"])
+        self.assertEqual([r["order"] for r in T.orders(fig, held="you", now=NOW)["rows"]], ["wo-5"])
+
+    def test_gaps_by_level_and_holder(self):
+        import figures_tools as T
+        doc, fig = self.figures()
+        got = T.gaps(fig, holder="owner", now=NOW)
+        self.assertEqual([r["gap"] for r in got["rows"]], [r["gap"] for r in doc["unplanned"]["with_you"]])
+        self.assertEqual([r["gap"] for r in T.gaps(fig, level="goal", now=NOW)["rows"]], ["gap-2", "gap-6"])
+
+    def test_phases_and_an_order_s_cost_and_the_resolution_doc(self):
+        import figures_tools as T
+        doc, fig = self.figures()
+        self.assertEqual([(r["phase"], r["state"], r["steps"]) for r in T.phases(fig, now=NOW)["rows"]],
+                         [(p["number"], p["state"], p["steps"]) for p in doc["phases"]])
+        cost = T.order_cost(fig, order="wo-4", now=NOW)["rows"]
+        self.assertEqual([p["name"] for p in cost[0]["parts"]], ["builders", "scout", "scout", "review"])
+        self.assertEqual(T.resolution(fig, now=NOW)["rows"], [])
+        self.assertEqual(T.order_cost(fig, now=NOW)["rows"][0], {"order": "wo-4", "agent": "builders",
+                                                                 "status": "picked", "weighted": cost[0]["weighted"],
+                                                                 "parts": 4})
+
+
+if __name__ == "__main__":
+    unittest.main()
