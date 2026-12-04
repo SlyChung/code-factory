@@ -218,6 +218,43 @@ unplanned board, which says who has it.
   waiting in the orchestrator's mailbox (they wait for no reader).
 - **`{{orchestrator}}` still fills** in an older release's template, with the retired agent's name.
 
+### The owner's review of #45, each red first
+
+Five repro scripts, run through the watcher's own pass as `kit`:
+
+- **A planner job is never lost.** A session that ends before it registers idle no longer takes its job: the session
+  is down, or Claude has gone from a session still up and its lane has read offline for `board.stopped_minutes`. A
+  spec job is not marked seen, and a phase job stays. A session left up is stopped. One Health finding names the job
+  until a later session ends clean. With nothing filed, the job waits `floor.grounding_hours`, as an empty session's
+  job does.
+- **No job is started for ever.** A task whose every requirement is met (`met::`) needs no orders and is no orders
+  job. A task after one that is done, or after one that needs no orders, nears opening.
+- **The planner's session up with no job of the kit's while jobs wait** is named on Health after
+  `board.stopped_minutes`, with `factory down planner`.
+- Red: 6 of 7 (`test_v19_3_review45_planner`).
+- **A change order changes only what it says, byte for byte.**
+  - A CRLF page keeps its line endings.
+  - A refusal at commit puts each page back exactly.
+  - Fenced code is code: a `#` line in it is no heading, an item in it is no requirement, an added item lands after
+    it, and a new ID skips every ID the page already shows.
+- **A change order is applied once.** The same change order again, from the mailbox or `handled/`, is refused,
+  naming its commit.
+- **These are now refused by name:**
+  - a page the order names with an edit not committed (checked before anything is read, so a run killed half way is
+    named);
+  - a block ID on two sections;
+  - a spec page that is a link;
+  - an order that changes nothing.
+- **The form check sees every requirement item.** An item marked `*`, `+` or `1.`, or nested, that carries a
+  requirement ID is checked, and a new one is refused: a requirement is a top-level `- ` item. Fenced items are
+  code. `shall` is no thing and no result.
+- Red: 12 of 14 (`test_v19_3_review45_spec`); the other two are guards.
+- **A form-filed run's `notify:` agent gets its result letter again.** The fourth review of #44 had stopped every list
+  type's letter. The requester still gets none, since the board carries its result. The agent named to notify gets
+  the letter, a mail order on its list, and nothing is typed to it. Red: 1 of 17.
+- **Checked, not changed:** a direct commit with an unfitting requirement is refused by the real hook. The repro's
+  `core.hooksPath` was relative, so git looked for the hook inside the vault and ran none.
+
 ### Every rule retired
 
 - **The orchestrator,** as a type and a core agent: its charter, CLAUDE.md and settings template leave the kit; a table
