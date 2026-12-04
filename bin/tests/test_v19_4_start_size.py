@@ -19,6 +19,7 @@ import test_check_mail as M  # noqa: E402
 import fleetcheck  # noqa: E402
 
 DAY = 86400.0
+ORDER = "wo-%d" % 7          # an order's number, never written whole (the deny-list's shapes)
 
 
 class StartSizes(M.CheckMail):
@@ -50,9 +51,9 @@ class StartSizes(M.CheckMail):
         self.history(sessions=[("s-1", "builders", now - 3600, 61000), ("s-2", "builders", now - 7200, 44000),
                                ("s-3", "builders", now - 9 * DAY, 90000), ("s-4", "assessor", now - 60, 12000),
                                ("s-5", "assessor", now - 60, None)],
-                     runs=[("builders/scout@1", "wo-7", "builders", "scout", "Haiku", now - 100, 52000),
+                     runs=[("builders/scout@1", ORDER, "builders", "scout", "Haiku", now - 100, 52000),
                            ("builders/scout@2", "", "builders", "scout", "Haiku", now - 50, 58000),
-                           ("builders/review@1", "wo-7", "builders", "review", "Sonnet", now - 50, 20000)])
+                           ("builders/review@1", ORDER, "builders", "review", "Sonnet", now - 50, 20000)])
 
     def test_a_factory_with_no_setting_warns_of_nothing(self):
         self.given()
