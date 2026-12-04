@@ -434,6 +434,10 @@ def cause_stands(config, f):
         return bool((read(config).get("planner") or {}).get("told"))
     if kind == "resolutions":                                  # v19.3 (K8): the resolution doc not yet written
         return bool(read(config).get("resolutions_failed"))
+    if kind == "planner down":                                 # the review of #45: a job its session ended before filing
+        return bool((read(config).get("planner") or {}).get("down"))
+    if kind == "planner up":                                   # ... and its session up with no job of the kit's
+        return bool((read(config).get("planner") or {}).get("up_since"))
     if kind == "planner wait":                                 # v19.3: a task still waiting on the planner
         return c.get("task") in (read(config).get("planner_waits") or {})
     if kind == "holds":                                        # the holds unread at the last holds pass
@@ -1154,19 +1158,34 @@ def order_jobs(rec):
     gapped = {h for g in rec.gaps.values() if not g.get("closed") and not plannerinstall.kit_gap(g)
               for h in g.get("holds") or []}
     out = []
+
+    def passed(w):                   # the review of #45: done, or every last order picked, or nothing to order
+        front = (rec.tasks[w].get("front") or {})
+        if front.get("state") in ("done", "proposed done"):
+            return True
+        if by_task.get(w):
+            return all(_picked_once(o) for o in _last_orders(by_task[w]))
+        return all_met(rec.tasks[w])
+
     for tid, t in rec.tasks.items():
         front = t.get("front") or {}
-        if front.get("state") in ("done", "proposed done") or tid in by_task or tid in gapped:
+        if front.get("state") in ("done", "proposed done") or tid in by_task or tid in gapped or all_met(t):
             continue
         if front.get("type") == "chore" and front.get("component") in NOT_A_TRADE:
             continue
         if not phase_open(rec, board._goal_of(t)):
             continue
         waits = [w.strip("[]") for w in front.get("waits_for") or [] if not str(w).startswith("setup:")]
-        if all(w in rec.tasks and by_task.get(w) and all(_picked_once(o) for o in _last_orders(by_task[w]))
-               for w in waits):
+        if all(w in rec.tasks and passed(w) for w in waits):
             out.append((board._rank(rec, tid), tid))
     return [{"id": "orders@" + tid, "kind": "orders", "task": tid} for _, tid in sorted(out)]
+
+
+def all_met(task):
+    """The review of #45: a task with requirements, each already met by the code (`met::`, K4): no order to write."""
+    import board
+    reqs = board.requirements(task)
+    return bool(reqs) and all(any(str(l).strip().startswith("met::") for l in r.get("lines") or []) for r in reqs)
 
 
 def planner_waits(config, now):
@@ -1262,9 +1281,12 @@ def _planner_ended(config, stem, entries, since, lane, now):
     if any(e.get("kind") == "agent" and e.get("what") == "idle" and e.get("id") == stem for e in entries):
         return "idle"
     last = (lane or {}).get("last_call")
-    if (lane or {}).get("state") == "idle" and isinstance(last, (int, float)) and last >= since \
-            and now - last >= config.board["stopped_minutes"] * 60:
+    wait = config.board["stopped_minutes"] * 60
+    if (lane or {}).get("state") == "idle" and isinstance(last, (int, float)) and last >= since and now - last >= wait:
         return "stopped"
+    if (lane or {}).get("state") == "offline" and now - since >= wait and not (
+            isinstance(last, (int, float)) and now - last < wait):
+        return "down"                    # the review of #45: Claude gone from a session still up
     return None
 
 
@@ -1317,26 +1339,51 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
             return []
         if up:
             stop(stem)
-        if cur["kind"] == "spec":
+        down = ended == "down"
+        if cur["kind"] == "spec" and not down:
             st["seen"] = cur["commits"][-1]
-        if cur["kind"] == "phase" and filed:     # K10: planned, or its scope gap filed: off the list either way
+        if cur["kind"] == "phase" and filed and not down:   # K10: planned, or its scope gap filed: off the list
             st["first"] = [p for p in st.get("first") or [] if p != cur["phase"]]
         how = "filed" if filed else "nothing filed"
         if not filed:
             log(config, {"kind": "empty", "agent": stem, "job": cur["id"], "t": now})
-            if cur["kind"] != "spec":
+            if cur["kind"] != "spec" or down:
                 st.setdefault("parked", {})[cur["id"]] = now
+        if down:        # the review of #45: ended before it registered idle; the job is not taken, and is named
+            st["down"] = {"job": cur["id"], "t": now}
+            find(config, "planner", "the planner's session for %s ended before it registered idle (%s): the job "
+                 "stays on its list and is started again%s" % (
+                     cur["id"], "something filed" if filed else "nothing filed",
+                     "" if filed else " after floor.grounding_hours"), now, cause={"kind": "planner down"})
+        else:
+            st.pop("down", None)
         board.job_log(config.vault_dir, "stop", cur["id"], stem, now, how=how if ended != "down" else "down")
         log(config, {"kind": "stop", "agent": stem, "job": cur["id"], "how": how, "t": now})
         for k in ("job", "started_at", "told", "log_at_start"):
             st.pop(k, None)
         save()
         return [(stem, "stopped: %s, %s (%s)" % (cur["id"], how, ended))]
-    if up:
-        return []                              # up with no job of the kit's: the owner's session; nothing typed
     parked = st.get("parked") or {}
     wait = config.floor["grounding_hours"] * 3600
     jobs = [j for j in planner_jobs(config, now, st) if now - parked.get(j["id"], -wait) >= wait]
+    if st.get("down") and st["down"]["job"] not in [j["id"] for j in planner_jobs(config, None, st)]:
+        st.pop("down", None)                   # the job it ended in left the list another way
+        save()
+    if up:                                     # up with no job of the kit's: the owner's session; nothing typed
+        if jobs and not st.get("up_since"):
+            st["up_since"] = now
+            save()
+        elif not jobs and st.get("up_since"):
+            st.pop("up_since", None)
+            save()
+        if st.get("up_since") and now - st["up_since"] >= config.board["stopped_minutes"] * 60:
+            find(config, "planner", "the planner's session is up with no job of the kit's, and %d job%s wait (%s): "
+                 "the kit starts none while it is up; factory down planner ends it" % (
+                     len(jobs), "" if len(jobs) == 1 else "s", ", ".join(j["id"] for j in jobs[:5])),
+                 now, cause={"kind": "planner up"})
+        return []
+    if st.pop("up_since", None) is not None:
+        save()
     if not jobs:
         return []
     if gate_shut():
