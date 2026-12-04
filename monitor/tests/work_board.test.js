@@ -1,0 +1,108 @@
+// v19.5 (K2): the Board's three views (By goal, By agent, Unplanned), each from the one work document
+// (GET /api/work, samples/fleet-monitor-work/sample-work.json, made by tools/work_sample.py --write).
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const S = require("./_samples.js");
+const W = require("../static/work-logic.js");
+
+const doc = () => S.load("fleet-monitor-work", "sample-work.json");
+const goal = (v, id) => v.goals.find((g) => g.id === id);
+const task = (v, id) => v.goals.flatMap((g) => g.tasks).find((t) => t.id === id);
+
+test("the three views, By goal first", () => {
+  assert.deepEqual(W.VIEWS.map((v) => v.label), ["By goal", "By agent", "Unplanned"]);
+  assert.equal(W.viewKey("agent"), "agent");
+  assert.equal(W.viewKey("nonsense"), "goal");
+});
+
+test("By goal: the phase's line, with every count", () => {
+  const v = W.goalView(doc());
+  assert.deepEqual(v.line.map((p) => p.text), ["phase 2", "2 goals", "9 tasks", "10 work orders", "2 held on you",
+    "4 held on others", "1 stuck"]);
+  assert.deepEqual(v.line.slice(4).map((p) => p.tone), ["you", "other", "stuck"]);
+});
+
+test("each what-holds-it case, in words and in its tone", () => {
+  const v = W.goalView(doc(), (id) => (id === "m-1" ? "a subject" : null));
+  const box = (id) => task(v, id).hold;
+  assert.deepEqual([box("store-t1").kicker, box("store-t1").tone], ["NOTHING HOLDS IT", "moving"]);
+  assert.deepEqual([box("store-t2").kicker, box("store-t2").tone, box("store-t2").text],
+    ["HELD ON YOU · 5h", "you", "Which clock does the store read: the tick clock or the wall clock?"]);
+  assert.equal(box("store-t2").sub, "q-1 · put to you");
+  assert.deepEqual([box("store-t3").kicker, box("store-t3").tone, box("store-t3").sub],
+    ["RUN REQUEST ON YOU · 1d 6h", "you", "factory run R-4"]);
+  assert.deepEqual([box("store-t4").kicker, box("store-t4").tone], ["HELD ON THE VAULT · 2h", "other"]);
+  assert.deepEqual([box("gauge-t1").kicker, box("gauge-t1").text], ["HELD ON job-4 · 6h", "job-4 (builders) is picked"]);
+  assert.deepEqual([box("gauge-t2").kicker, box("gauge-t2").tone], ["STUCK, SHOWN TO YOU · 4h", "stuck"]);
+  assert.deepEqual([box("gauge-t5").kicker, box("gauge-t5").tone], ["HELD ON BUILDERS · 2d 2h", "other"]);
+  assert.equal(W.holdBox({ kind: "unnamed", age: 3600 }).text, "held on nothing it can name");
+});
+
+test("a goal's bar adds up to its orders, and says each status in words", () => {
+  const v = W.goalView(doc());
+  for (const id of ["store-g2", "gauge-g3"]) {
+    const g = goal(v, id);
+    const n = g.segments.reduce((a, s) => a + s.n, 0);
+    assert.equal(n, Number(g.counts.split(" · ")[1].split(" ")[0]), id);
+    assert.ok(Math.abs(g.segments.reduce((a, s) => a + s.frac, 0) - 1) < 1e-9, id);
+  }
+  assert.deepEqual(goal(v, "store-g2").segments.map((s) => s.label), ["1 done", "1 picked", "1 open", "3 held"]);
+  assert.equal(goal(v, "gauge-g3").proven, "1 of 6 requirements proven");
+});
+
+test("a task's orders in order, a linked one joined to the one before, a free one marked", () => {
+  const v = W.goalView(doc());
+  assert.deepEqual(task(v, "store-t1").orders.map((o) => [o.text, o.joined, o.free]),
+    [["job-3 · builders · done", false, false], ["job-4 · builders · picked", true, false]]);
+  assert.deepEqual(task(v, "store-t3").orders.map((o) => o.free), [true, true]);
+});
+
+test("a task with no orders says so, and when the planner will write them", () => {
+  const v = W.goalView(doc());
+  assert.equal(task(v, "gauge-t4").noOrders, "No work orders yet: the planner writes them now (on the planner's list)");
+  assert.equal(task(v, "gauge-t3").noOrders, "No work orders yet: gap-3 holds it");
+  assert.equal(task(v, "store-t1").noOrders, null);
+});
+
+test("an empty phase says so in words", () => {
+  const d = doc();
+  d.open_phase = null;
+  assert.match(W.goalView(d).empty, /^No phase is open/);
+  assert.deepEqual(W.goalView(d).goals, []);
+});
+
+test("By agent: each agent's jobs in the kit's rank, its model and state above, the week below", () => {
+  const v = W.agentView(doc());
+  const b = v.agents.find((a) => a.name === "builders");
+  assert.equal(b.head, "Sonnet · working");
+  assert.deepEqual(b.jobs.map((j) => j.order), doc().agents.find((a) => a.name === "builders").jobs.map((j) => j.order));
+  assert.equal(b.jobs.find((j) => j.order === "job-5").waits, "held on you · 5h");
+  assert.equal(b.jobs.find((j) => j.order === "job-13").waits, "held on nothing it can name · 1h");
+  assert.equal(v.agents.find((a) => a.name === "planner").empty, "No work orders.");
+  assert.equal(v.week, "Last 7 days: 1 run request · 1 question answered · 1 verdict confirmed · 2 denied");
+});
+
+test("Unplanned: counts, the three tables in order, and what else the planner found", () => {
+  const v = W.unplannedView(doc());
+  assert.deepEqual(v.counts, ["2 gaps with you", "3 gaps with the vault", "1 gap with the planner", "4 tasks without orders"]);
+  assert.deepEqual(v.tables.map((t) => t.title), ["With you", "With the vault", "The planner fills, from the code"]);
+  const r = v.tables[0].rows[0];
+  assert.deepEqual([r.gap, r.level, r.where, r.kind, r.holds, r.age, r.why],
+    ["gap-1", "task", "The Store#^store-t4-section", "contradiction", "store-t4", "2d", "not recorded"]);
+  assert.deepEqual(v.tables[2].tasks.map((t) => t.task), ["gauge-t3", "gauge-t4", "relay-t1", "panel-t1"]);
+  assert.equal(v.tables[2].tasks[1].found, "0 gaps filed · 1 already true");
+  assert.equal(v.found, "Also found this phase (phase 2): 1 requirement already true in the code · 1 requirement " +
+    "that could not be tested as written · 1 task split across trades · 1 order replaced after denials");
+});
+
+test("an empty unplanned board says so in words", () => {
+  const v = W.unplannedView({ unplanned: { counts: { with_you: 0, with_vault: 0, planner_gaps: 0, tasks_without_orders: 0 } } });
+  assert.equal(v.empty, "Nothing is unplanned: no gap is open, and every task has its work orders.");
+});
+
+test("the three views read one payload: no view needs another document", () => {
+  const d = doc();
+  const frozen = JSON.stringify(d);
+  W.goalView(d); W.agentView(d); W.unplannedView(d);
+  assert.equal(JSON.stringify(d), frozen, "nothing written into the payload");
+});

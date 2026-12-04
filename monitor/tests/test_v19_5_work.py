@@ -222,7 +222,7 @@ class Size(unittest.TestCase):
         size = len(json.dumps(doc).encode())
         self.assertLess(size, work_source.MAX_BYTES, size)
         self.assertEqual(len(doc["phases"]), 57)
-        self.assertNotIn("job-1100", {o["id"] for o in doc["orders"]})      # a finished phase's orders are counts
+        self.assertNotIn("job-2000", {o["id"] for o in doc["orders"]})      # a finished phase's orders are counts
         self.assertEqual(by_id(doc["phases"], "number")["10"]["counts"]["orders"], 60)
         self.assertTrue(board)
 

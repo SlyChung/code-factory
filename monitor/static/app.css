@@ -1514,3 +1514,40 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 .here-btn, .poke-btn { font: inherit; font-size: 12px; padding: 1px 6px; border: 1px solid var(--line, currentColor); background: transparent; color: inherit; border-radius: 3px; cursor: pointer; }
 .lane .who .poke-btn { margin-left: 6px; }
 .hb-lasta .poke-btn { margin-left: 8px; }
+
+/* ---------------------------------------------------------------- the Board's three views (v19.5, GET /api/work) */
+#view-board .wk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 14px var(--gutter) 0; }
+#view-board .wk-asof { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+#view-board .wk-goal { display: flex; flex-direction: column; gap: 18px; margin-top: 12px; }
+#view-board .wk-card { margin: 0 var(--gutter); }
+#view-board .wk-order { font-family: var(--font-mono); font-size: 12.5px; }
+#view-board .wk-order.st-done { color: var(--good); }
+#view-board .wk-order.st-held { color: var(--fg); }
+#view-board .wk-order.st-stuck { color: var(--stale); }
+#view-board .wk-none { font-style: italic; color: var(--muted); font-family: inherit; }
+#view-board .wk-agents { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin: 14px var(--gutter) 0; }
+#view-board .wk-agent { background: var(--row); border: 1px solid var(--line); padding: 12px 14px; min-width: 0; }
+#view-board .wk-agent h3 { margin: 0; font-size: 15px; }
+#view-board .wk-jobs { margin: 0; padding-left: 22px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+#view-board .wk-jobs li.tone-you { border-left: 3px solid var(--wait); padding-left: 6px; }
+#view-board .wk-jobs li.tone-stuck { border-left: 3px solid var(--stale); padding-left: 6px; }
+#view-board .wk-jobs li.tone-other { border-left: 3px solid var(--off); padding-left: 6px; }
+#view-board .wk-st { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+#view-board .wk-wait { font-family: var(--font-mono); font-size: 12px; }
+#view-board .wk-jobs li.tone-you .wk-wait { color: var(--wait); font-weight: 600; }
+#view-board .wk-jobs li.tone-stuck .wk-wait { color: var(--stale); font-weight: 600; }
+#view-board .wk-week { grid-column: 1 / -1; margin: 14px var(--gutter) 0; font-size: 13px; color: var(--muted); }
+#view-board .wk-unplanned { margin-top: 12px; }
+#view-board .wk-table { margin: 14px var(--gutter) 0; border-left: 4px solid var(--off); padding-left: 12px; }
+#view-board .wk-table.tone-you { border-left-color: var(--wait); }
+#view-board .wk-th { margin: 0 0 6px; font-size: 14px; }
+#view-board .wk-table.tone-you .wk-th { color: var(--wait); }
+#view-board .wk-gaps { width: 100%; border-collapse: collapse; font-size: 13px; }
+#view-board .wk-gaps th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--line2); }
+#view-board .wk-gaps td { padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  #view-board .wk-gaps thead { display: none; }
+  #view-board .wk-gaps tr { display: block; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  #view-board .wk-gaps td { display: inline; border: 0; padding: 0 8px 0 0; }
+}
+#view-board .wk-agents .wk-week { margin: 2px 0 0; }
