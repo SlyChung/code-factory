@@ -511,6 +511,12 @@ class Config:
         self.fork_subagents = agents.pop("fork_subagents", False)
         if not isinstance(self.fork_subagents, bool):
             raise ConfigError("%s: agents.fork_subagents is true or false (false: subagents start clean)" % self.path)
+        # v19.4 (K6): `factory check` warns of a session or a subagent that started larger than this (None: never)
+        self.start_size_warn = agents.pop("start_size_warn", None)
+        if self.start_size_warn is not None and (not isinstance(self.start_size_warn, int)
+                                                 or isinstance(self.start_size_warn, bool) or self.start_size_warn < 1):
+            raise ConfigError("%s: agents.start_size_warn is a whole number of tokens, 1 or more (leave it out for no "
+                              "warning)" % self.path)
         pattern = re.compile(r"^(?:%s)$" % data.get("naming", {}).get("stem_pattern", "[a-z][a-z0-9_]{0,63}"))
         core_dirs = {"vault": self.layout["vault"],
                      "planner": os.path.normpath(os.path.join(self.layout["factory"], "planner")),

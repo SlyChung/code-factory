@@ -97,16 +97,49 @@ folder as `factory new` makes an agent, and writes its `[agents.planner]` table.
 | `env` | `"auto"` for a trade, else `"-"` | `auto` = `<slug>_<stem>`; `-` = none; else that env |
 | `model` | by type (BRIEF) | `opus` for the vault and the planner, `sonnet` otherwise; the planner's model by job is `[planner]`'s |
 | `context` | by type (BRIEF) | 400000 for the vault, the planner (v19.3) and the millwright; 200000 for the inspector (v17.8: the two on Sonnet re-read less each request); 150000 for a trade (v16.7: its main session coordinates, its subagents do the heavy reading). A whole number from 100000 to 1000000 (v15.4: Claude Code ignores any other window) |
-| `subagent_models` | none (v15): a subagent's model, `{ review = "haiku" }`: a trade's (`test-maker`, `implementation`, `review`, `triage`, `scout`), the vault's (`reader`, `second-reader`, v17.6; `scribe`, `mail-clerk`, v18.3) or the inspector's (`scout`); refused for a type with none; `opus`, `sonnet`, `haiku`, `fable` or `inherit`. `factory apply settings` writes the definition with that one `model:` line; `verify` checks it so | none |
+| `subagent_models` | none (v15): a subagent's model, `{ review = "haiku" }`, for one of its type's subagents: a trade's, the vault's (`reader`, `scribe`, `mail-clerk`), the planner's or the inspector's, each listed with its default in the table below (v19.4); refused for a type with none; `opus`, `sonnet`, `haiku`, `fable` or `inherit`. `factory apply settings` writes the definition with that one `model:` line; `verify` checks it so | none |
 | `all_correspondence` | `true` for vault | may write any mailbox |
 | `poke` | `true` | mailroom may wake it in tmux |
 | `branch` | `"main"` | a trade's: the branch its repositories' merge trigger watches (v10); a commit or merge there pokes the inspector |
 | `kind` | from `type` | monitor grouping; ELIOT overrides trunk, graph to `memory`, dragoman, sandman to `daemon` |
 | `aliases` | `[]` | old names the monitor folds in (`vault_agent`, `memory_trunk`, ...) |
 | `fork_subagents` | `false` | v19.2: in the `[agents]` table itself, for every agent. `false`: every type's settings turn Claude Code's fork mode off (env `CLAUDE_CODE_FORK_SUBAGENT=0`), so a subagent starts without its parent's conversation. `true` leaves Claude Code's default (fork mode on). |
+| `start_size_warn` | unset | v19.4 (K6): in the `[agents]` table itself. A whole number of tokens: a bare `factory check` warns of each agent whose own session, and each subagent type whose run, started larger than this within the last 7 days (the monitor's history, read-only), with the count and the largest. Unset: no warning, until the owner sets one from a month of figures (`efficiency(group_by="order")` gives them) |
 | `standing` | `false` for the planner, `true` for every other agent (v18.2; v19.3) | the planner runs on demand: the floor pass starts it fresh for one job a session and stops it once its work is filed; a bare `factory up` leaves it, and `factory status` shows it `on demand`. `true` is refused for the planner. Read only while `floor.enabled` is on | none |
 | `allow` | `[]` | extra permission allow rules for this agent's settings (ELIOT's inspector: `Edit(<correspondence>/vault/*)`) |
 | `deny` | `[]` | extra deny rules, added to `vault.deny_pages` |
+
+### Every subagent and its default model (v19.4)
+
+Each type's subagents, as the kit installs them (`agents/<type>/<name>.md`; the inspector's `scout` is the trade's
+file), and the model its definition's `model:` line sets. `inherit` runs on the agent's own `model`.
+`agents.<stem>.subagent_models` changes one for one agent. `tests/test_v19_4_models_table.py` holds this table to the
+definitions.
+
+| Type | Subagent | Model |
+| --- | --- | --- |
+| trade | `test-maker` | inherit |
+| trade | `implementation` | inherit |
+| trade | `review` | inherit |
+| trade | `triage` | haiku |
+| trade | `scout` | haiku |
+| trade | `housekeeper` | sonnet |
+| trade | `log-reader` | haiku |
+| vault | `reader` | haiku |
+| vault | `scribe` | sonnet |
+| vault | `mail-clerk` | haiku |
+| planner | `spec-reader` | haiku |
+| planner | `second-reader` | sonnet |
+| planner | `diff-reader` | haiku |
+| planner | `task-drafter` | sonnet |
+| planner | `code-scout` | sonnet |
+| planner | `order-writer` | sonnet |
+| inspector | `scout` | haiku |
+| inspector | `test-inspector` | opus |
+| inspector | `test-runner` | haiku |
+| inspector | `code-checker` | sonnet |
+
+The millwright has none.
 
 ELIOT's nine, with today's values (models and contexts as their `settings.json` set them; the BRIEF's
 defaults would change orchestrator and inspector to 400k, which is a C-phase change, not v1's):
