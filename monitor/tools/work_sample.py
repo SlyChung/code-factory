@@ -101,45 +101,45 @@ def record():
     confirm = lambda t: {"verdict": "confirm", "by": "inspector", "at": t}                          # noqa: E731
     deny = lambda t, r: {"verdict": "deny", "by": "inspector", "at": t, "failed": [r]}             # noqa: E731
     orders = [
-        _order("wo-1", "clock-t1", "builders", "done", NOW - 20 * DAY, covers=("clock-t1-r1",),
+        _order("job-1", "clock-t1", "builders", "done", NOW - 20 * DAY, covers=("clock-t1-r1",),
                rulings=[confirm(NOW - 20 * DAY)]),
-        _order("wo-2", "clock-t1", "builders", "done", NOW - 19 * DAY, covers=("clock-t1-r2",),
+        _order("job-2", "clock-t1", "builders", "done", NOW - 19 * DAY, covers=("clock-t1-r2",),
                rulings=[deny(NOW - 21 * DAY, "clock-t1-r2"), confirm(NOW - 19 * DAY)]),
-        _order("wo-3", "store-t1", "builders", "done", NOW - 2 * DAY, kind="tests", covers=("store-t1-r1", "store-t1-r2"),
+        _order("job-3", "store-t1", "builders", "done", NOW - 2 * DAY, kind="tests", covers=("store-t1-r1", "store-t1-r2"),
                rulings=[confirm(NOW - 2 * DAY)]),
-        _order("wo-4", "store-t1", "builders", "picked", NOW - 3 * H, kind="code", after=("wo-3",),
+        _order("job-4", "store-t1", "builders", "picked", NOW - 3 * H, kind="code", after=("job-3",),
                covers=("store-t1-r1", "store-t1-r2")),
-        _order("wo-5", "store-t2", "builders", "held", NOW - 5 * H, links=(("question", "q-1"),),
+        _order("job-5", "store-t2", "builders", "held", NOW - 5 * H, links=(("question", "q-1"),),
                covers=("store-t2-r1",)),
-        _order("wo-6", "store-t3", "ops", "held", NOW - 30 * H, links=(("run", "R-4"),), covers=("store-t3-r1",)),
-        _order("wo-7", "store-t3", "ops", "open", NOW - 1 * H, covers=("store-t3-r2",)),
-        _order("wo-8", "store-t4", "builders", "held", NOW - 2 * H, links=(("question", "q-2"),),
+        _order("job-6", "store-t3", "ops", "held", NOW - 30 * H, links=(("run", "R-4"),), covers=("store-t3-r1",)),
+        _order("job-7", "store-t3", "ops", "open", NOW - 1 * H, covers=("store-t3-r2",)),
+        _order("job-8", "store-t4", "builders", "held", NOW - 2 * H, links=(("question", "q-2"),),
                covers=("store-t4-r1",)),
-        _order("wo-9", "gauge-t1", "gauges", "held", NOW - 6 * H, links=(("order", "wo-4"),), covers=("gauge-t1-r1",)),
-        _order("wo-10", "gauge-t2", "gauges", "withdrawn", NOW - 26 * H, covers=("gauge-t2-r1",),
+        _order("job-9", "gauge-t1", "gauges", "held", NOW - 6 * H, links=(("order", "job-4"),), covers=("gauge-t1-r1",)),
+        _order("job-10", "gauge-t2", "gauges", "withdrawn", NOW - 26 * H, covers=("gauge-t2-r1",),
                stuck="denied twice (failed gauge-t2-r1): the stale mark is drawn after two minutes", stuck_by="denials",
-               replaced_by="wo-12", rulings=[deny(NOW - 40 * H, "gauge-t2-r1"), deny(NOW - 26 * H, "gauge-t2-r1")]),
-        _order("wo-12", "gauge-t2", "gauges", "stuck", NOW - 4 * H, covers=("gauge-t2-r1",), replaces="wo-10",
+               replaced_by="job-12", rulings=[deny(NOW - 40 * H, "gauge-t2-r1"), deny(NOW - 26 * H, "gauge-t2-r1")]),
+        _order("job-12", "gauge-t2", "gauges", "stuck", NOW - 4 * H, covers=("gauge-t2-r1",), replaces="job-10",
                stuck="the stale clock cannot be faked in a test", stuck_by="form"),
-        _order("wo-11", "gauge-t5", "gauges", "held", NOW - 50 * H, links=(("question", "q-3"),),
+        _order("job-11", "gauge-t5", "gauges", "held", NOW - 50 * H, links=(("question", "q-3"),),
                covers=("gauge-t5-r1",)),
-        _order("wo-13", "gauge-t5", "builders", "held", NOW - 1 * H, covers=("gauge-t5-r1",)),
-        _order("wo-14", None, "inspector", "picked", NOW - 1 * H, kind="merge", repo="/srv/store",
+        _order("job-13", "gauge-t5", "builders", "held", NOW - 1 * H, covers=("gauge-t5-r1",)),
+        _order("job-14", None, "inspector", "picked", NOW - 1 * H, kind="merge", repo="/srv/store",
                commit="a" * 40),
     ]
     rec.orders = {o["id"]: o for o in orders}
     rec.questions = {
         "q-1": {"id": "q-1", "asked": "Which clock does the store read: the tick clock or the wall clock?",
-                "by": "builders", "to": OWNER, "answer": None, "orders": ["wo-5"], "at": NOW - 5 * H},
+                "by": "builders", "to": OWNER, "answer": None, "orders": ["job-5"], "at": NOW - 5 * H},
         "q-2": {"id": "q-2", "asked": "Is a reading's name unique per store or per gauge?", "by": "builders",
-                "to": VAULT, "answer": None, "orders": ["wo-8"], "at": NOW - 2 * H},
+                "to": VAULT, "answer": None, "orders": ["job-8"], "at": NOW - 2 * H},
         "q-3": {"id": "q-3", "asked": "Which limit does a gauge read?", "by": "gauges", "to": "builders",
-                "answer": None, "orders": ["wo-11"], "at": NOW - 50 * H},
+                "answer": None, "orders": ["job-11"], "at": NOW - 50 * H},
         "q-0": {"id": "q-0", "asked": "May the store drop a reading older than a year?", "by": "builders",
                 "to": OWNER, "answer": "No.", "answered_by": OWNER, "answered_at": NOW - 2 * DAY, "orders": [],
                 "at": NOW - 3 * DAY},
     }
-    rec.runs = {"R-4": {"id": "R-4", "by": "ops", "result": None, "orders": ["wo-6"]}}
+    rec.runs = {"R-4": {"id": "R-4", "by": "ops", "result": None, "orders": ["job-6"]}}
     rec.gaps = {
         "gap-1": {"id": "gap-1", "phase": "2", "level": "task", "kind": "contradiction",
                   "missing": "store-t1 and store-t4 both name the reading's key", "holds": ["store-t4"],
@@ -173,12 +173,12 @@ def record():
 
 def log():
     """The record's log: the run requests filed and the adds the gaps and orders came from."""
-    return [{"what": "run", "kind": "order", "id": "wo-6", "who": "ops", "t": NOW - 30 * H, "fields": {}},
-            {"what": "run", "kind": "order", "id": "wo-0", "who": "ops", "t": NOW - 9 * DAY, "fields": {}}]
+    return [{"what": "run", "kind": "order", "id": "job-6", "who": "ops", "t": NOW - 30 * H, "fields": {}},
+            {"what": "run", "kind": "order", "id": "job-0", "who": "ops", "t": NOW - 9 * DAY, "fields": {}}]
 
 
 def costs():
-    """Order rows as the history store gives them (v19.4, K6): wo-4 with three subagents, the rest without."""
+    """Order rows as the history store gives them (v19.4, K6): job-4 with three subagents, the rest without."""
     def row(order, agent, typ, model, picked, i, o, cr, cw, subagents=(), how="done", ended=None, starts=(40000,)):
         return {"order": order, "agent": agent, "type": typ, "model": model, "sessions": ["s-%s" % order],
                 "start_sizes": list(starts), "picked": picked, "ended": ended, "how": how, "sessions_on_record": True,
@@ -188,17 +188,56 @@ def costs():
     sub = lambda name, model, i, o, cr, cw, start: {"name": name, "model": model, "start_size": start, "calls": 9,   # noqa
                                                     "input": i, "output": o, "cache_read": cr, "cache_write": cw}
     return [
-        row("wo-1", "builders", "trade", "Sonnet", NOW - 21 * DAY, 2000, 9000, 400000, 30000, ended=NOW - 20 * DAY),
-        row("wo-2", "builders", "trade", "Sonnet", NOW - 22 * DAY, 3000, 14000, 900000, 50000, ended=NOW - 19 * DAY),
-        row("wo-3", "builders", "trade", "Sonnet", NOW - 3 * DAY, 1500, 8000, 300000, 20000, ended=NOW - 2 * DAY),
-        row("wo-4", "builders", "trade", "Sonnet", NOW - 3 * H, 1000, 6000, 250000, 15000, how=None, subagents=(
+        row("job-1", "builders", "trade", "Sonnet", NOW - 21 * DAY, 2000, 9000, 400000, 30000, ended=NOW - 20 * DAY),
+        row("job-2", "builders", "trade", "Sonnet", NOW - 22 * DAY, 3000, 14000, 900000, 50000, ended=NOW - 19 * DAY),
+        row("job-3", "builders", "trade", "Sonnet", NOW - 3 * DAY, 1500, 8000, 300000, 20000, ended=NOW - 2 * DAY),
+        row("job-4", "builders", "trade", "Sonnet", NOW - 3 * H, 1000, 6000, 250000, 15000, how=None, subagents=(
             sub("scout", "Haiku", 500, 2000, 60000, 8000, 21000),
             sub("scout", "Haiku", 400, 1500, 40000, 6000, 19000),
             sub("review", "Sonnet", 300, 2500, 50000, 7000, 30000))),
     ]
 
 
-if __name__ == "__main__":
+AGENTS = [{"name": "builders", "type": "trade", "model": "Sonnet", "doing": "working"},
+          {"name": "gauges", "type": "trade", "model": "Sonnet", "doing": "idle"},
+          {"name": "ops", "type": "trade", "model": "Haiku", "doing": "waiting"},
+          {"name": "inspector", "type": "inspector", "model": "Opus", "doing": "working"},
+          {"name": "keeper", "type": "vault", "model": "Opus", "doing": "idle"},
+          {"name": "planner", "type": "planner", "model": "Opus", "doing": "offline"}]
+RESOLUTION = (["- gap-4 · settled by keeper · change order co-1.md · 2026-10-29 · [[The tick's format]] · provisional"],
+              [])
+CHANGE_ORDERS = [{"name": "Board/Changes/co-0.md", "commit": "c0ffee000000", "t": NOW - 50 * DAY, "from": "design"},
+                 {"name": "Board/Changes/co-1.md", "commit": "c0ffee000001", "t": NOW - 22 * DAY, "from": "design"},
+                 {"name": "Board/Changes/co-2.md", "commit": "c0ffee000002", "t": NOW - 4 * DAY, "from": "design"}]
+UPGRADES = [{"version": "v19.4", "day": "2026-11-15"}]
+PATH = os.path.join(os.path.dirname(HERE), "samples", "fleet-monitor-work", "sample-work.json")
+
+
+def document():
+    """The work document of the sample, as GET /api/work serves it (collector/work_source.py)."""
+    import datetime
+    sys.path.insert(0, os.path.join(os.path.dirname(HERE), "collector"))
+    import work_source
     rec = record()
-    print("%d phases, %d goals, %d tasks, %d orders, %d gaps" % (len(rec.phases), len(rec.goals), len(rec.tasks),
-                                                                 len(rec.orders), len(rec.gaps)))
+    doc = work_source.work(rec, log(), NOW, owners=(OWNER,), vault=VAULT, agents=AGENTS, costs=costs(),
+                           resolution=RESOLUTION, change_orders=work_source.change_order_rows(CHANGE_ORDERS, rec.gaps),
+                           upgrades=UPGRADES, costs_since=NOW - 22 * DAY)
+    doc["now"] = datetime.datetime.fromtimestamp(NOW, datetime.timezone.utc).isoformat(timespec="seconds")
+    return doc
+
+
+def text():
+    import json
+    return json.dumps(document(), indent=1, sort_keys=True) + "\n"
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--write"]:
+        os.makedirs(os.path.dirname(PATH), exist_ok=True)
+        with open(PATH, "w", encoding="utf-8") as h:
+            h.write(text())
+        print("wrote", os.path.relpath(PATH, os.path.dirname(HERE)))
+    else:
+        rec = record()
+        print("%d phases, %d goals, %d tasks, %d orders, %d gaps" % (len(rec.phases), len(rec.goals), len(rec.tasks),
+                                                                     len(rec.orders), len(rec.gaps)))

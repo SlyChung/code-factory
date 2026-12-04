@@ -54,22 +54,22 @@ class Holds(unittest.TestCase):
         return self.orders[oid]["hold"]
 
     def test_an_order_held_on_a_question_names_it_and_who_has_it(self):
-        h = self.hold("wo-5")
+        h = self.hold("job-5")
         self.assertEqual((h["kind"], h["question"], h["to"], h["age"]), ("you", "q-1", "owner", 5 * H))
         self.assertEqual(h["text"], "Which clock does the store read: the tick clock or the wall clock?")
-        self.assertEqual((self.hold("wo-8")["kind"], self.hold("wo-8")["to"]), ("vault", "keeper"))
-        self.assertEqual((self.hold("wo-11")["kind"], self.hold("wo-11")["to"], self.hold("wo-11")["age"]),
+        self.assertEqual((self.hold("job-8")["kind"], self.hold("job-8")["to"]), ("vault", "keeper"))
+        self.assertEqual((self.hold("job-11")["kind"], self.hold("job-11")["to"], self.hold("job-11")["age"]),
                          ("other", "builders", 50 * H))
 
     def test_each_other_case(self):
-        self.assertIsNone(self.hold("wo-4"))                                   # picked: nothing holds it
-        self.assertIsNone(self.hold("wo-7"))                                   # open, free
-        self.assertEqual((self.hold("wo-6")["kind"], self.hold("wo-6")["run"]), ("run", "R-4"))
-        self.assertEqual((self.hold("wo-9")["kind"], self.hold("wo-9")["order"], self.hold("wo-9")["status"],
-                          self.hold("wo-9")["agent"]), ("order", "wo-4", "picked", "builders"))
-        self.assertEqual((self.hold("wo-12")["kind"], self.hold("wo-12")["why"]),
+        self.assertIsNone(self.hold("job-4"))                                   # picked: nothing holds it
+        self.assertIsNone(self.hold("job-7"))                                   # open, free
+        self.assertEqual((self.hold("job-6")["kind"], self.hold("job-6")["run"]), ("run", "R-4"))
+        self.assertEqual((self.hold("job-9")["kind"], self.hold("job-9")["order"], self.hold("job-9")["status"],
+                          self.hold("job-9")["agent"]), ("order", "job-4", "picked", "builders"))
+        self.assertEqual((self.hold("job-12")["kind"], self.hold("job-12")["why"]),
                          ("stuck", "the stale clock cannot be faked in a test"))
-        self.assertEqual((self.hold("wo-13")["kind"], self.hold("wo-13")["age"]), ("unnamed", 1 * H))
+        self.assertEqual((self.hold("job-13")["kind"], self.hold("job-13")["age"]), ("unnamed", 1 * H))
 
     def test_a_task_shows_its_most_pressing_hold(self):
         tasks = by_id(self.doc["tasks"])
@@ -77,12 +77,12 @@ class Holds(unittest.TestCase):
         self.assertEqual(got, {"clock-t1": None, "store-t1": None, "store-t2": "you", "store-t3": "run",
                                "store-t4": "vault", "gauge-t1": "order", "gauge-t2": "stuck", "gauge-t3": None,
                                "gauge-t4": None, "gauge-t5": "other", "relay-t1": None, "panel-t1": None})
-        self.assertEqual(tasks["store-t3"]["hold"]["order"], "wo-6")
+        self.assertEqual(tasks["store-t3"]["hold"]["order"], "job-6")
 
     def test_the_owner_s_held_list_is_the_held_on_you_ones_past_the_limit(self):
         doc = build(held_limit_hours=24)
-        self.assertEqual(doc["summary"]["past_limit"], {"you": ["wo-6"], "others": ["wo-11"]})
-        self.assertEqual(doc["summary"]["stuck"], ["wo-12"])
+        self.assertEqual(doc["summary"]["past_limit"], {"you": ["job-6"], "others": ["job-11"]})
+        self.assertEqual(doc["summary"]["stuck"], ["job-12"])
 
 
 class Figures(unittest.TestCase):
@@ -129,9 +129,9 @@ class Figures(unittest.TestCase):
 
     def test_a_task_s_orders_in_order_and_a_free_one_marked(self):
         tasks, orders = by_id(self.doc["tasks"]), by_id(self.doc["orders"])
-        self.assertEqual(tasks["store-t1"]["orders"], ["wo-3", "wo-4"])
-        self.assertEqual((orders["wo-4"]["after"], orders["wo-4"]["linked"]), (["wo-3"], True))
-        self.assertEqual(orders["wo-7"]["linked"], False)
+        self.assertEqual(tasks["store-t1"]["orders"], ["job-3", "job-4"])
+        self.assertEqual((orders["job-4"]["after"], orders["job-4"]["linked"]), (["job-3"], True))
+        self.assertEqual(orders["job-7"]["linked"], False)
 
     def test_a_task_with_no_orders_says_when_the_planner_writes_them(self):
         tasks = by_id(self.doc["tasks"])
@@ -149,7 +149,7 @@ class Figures(unittest.TestCase):
         self.assertEqual([j["order"] for j in agents["builders"]["jobs"]],
                          [j["order"] for j in board.jobs(WS.record(), "builders")])
         self.assertEqual((agents["builders"]["model"], agents["builders"]["doing"]), ("Sonnet", "working"))
-        held = [j for j in agents["builders"]["jobs"] if j["order"] == "wo-5"][0]
+        held = [j for j in agents["builders"]["jobs"] if j["order"] == "job-5"][0]
         self.assertEqual(held["hold"]["kind"], "you")
 
 
@@ -188,7 +188,7 @@ class Costs(unittest.TestCase):
     def test_an_order_with_three_subagents_shows_four_parts(self):
         doc = build(token_weights={"input": 1, "output": 5, "cache_read": 0.1, "cache_write": 1.25},
                     model_weights={"haiku": 1, "sonnet": 3, "opus": 5})
-        c = by_id(doc["orders"])["wo-4"]["cost"]
+        c = by_id(doc["orders"])["job-4"]["cost"]
         self.assertEqual([p["name"] for p in c["parts"]], ["builders", "scout", "scout", "review"])
         own = (1000 + 5 * 6000 + 0.1 * 250000 + 1.25 * 15000) * 3
         self.assertAlmostEqual(c["parts"][0]["weighted"], own)
@@ -197,7 +197,7 @@ class Costs(unittest.TestCase):
 
     def test_with_no_cost_rows_an_order_has_none_and_the_doc_says_since_when(self):
         doc = build(costs=[], costs_since=None)
-        self.assertIsNone(by_id(doc["orders"])["wo-4"]["cost"])
+        self.assertIsNone(by_id(doc["orders"])["job-4"]["cost"])
         self.assertEqual(doc["costs"], {"counted": False, "since": None})
 
 
@@ -215,14 +215,14 @@ class Size(unittest.TestCase):
                 tid = "year%d-t%d" % (p, t)
                 rec.tasks[tid] = WS._task(tid, gid, "A week's task", "done", t, reqs=("It works.",))
                 for k in range(10):
-                    oid = "wo-%d" % (1000 + p * 100 + t * 10 + k)
+                    oid = "job-%d" % (1000 + p * 100 + t * 10 + k)
                     rec.orders[oid] = WS._order(oid, tid, "builders", "done", NOW - 200 * DAY, covers=(tid + "-r1",),
                                                 rulings=[{"verdict": "confirm", "by": "inspector", "at": NOW - 200 * DAY}])
         doc = build(rec=rec)
         size = len(json.dumps(doc).encode())
         self.assertLess(size, work_source.MAX_BYTES, size)
         self.assertEqual(len(doc["phases"]), 57)
-        self.assertNotIn("wo-1100", {o["id"] for o in doc["orders"]})      # a finished phase's orders are counts
+        self.assertNotIn("job-1100", {o["id"] for o in doc["orders"]})      # a finished phase's orders are counts
         self.assertEqual(by_id(doc["phases"], "number")["10"]["counts"]["orders"], 60)
         self.assertTrue(board)
 
@@ -306,8 +306,8 @@ class Tools(unittest.TestCase):
             r = rows[o["id"]]
             self.assertEqual((r["status"], r["agent"], r["held"]), (o["status"], o["agent"], (o["hold"] or {}).get("kind")))
         self.assertEqual([r["order"] for r in T.orders(fig, status="held", agent="builders", now=NOW)["rows"]],
-                         ["wo-5", "wo-8", "wo-13"])
-        self.assertEqual([r["order"] for r in T.orders(fig, held="you", now=NOW)["rows"]], ["wo-5"])
+                         ["job-5", "job-8", "job-13"])
+        self.assertEqual([r["order"] for r in T.orders(fig, held="you", now=NOW)["rows"]], ["job-5"])
 
     def test_gaps_by_level_and_holder(self):
         import figures_tools as T
@@ -321,10 +321,10 @@ class Tools(unittest.TestCase):
         doc, fig = self.figures()
         self.assertEqual([(r["phase"], r["state"], r["steps"]) for r in T.phases(fig, now=NOW)["rows"]],
                          [(p["number"], p["state"], p["steps"]) for p in doc["phases"]])
-        cost = T.order_cost(fig, order="wo-4", now=NOW)["rows"]
+        cost = T.order_cost(fig, order="job-4", now=NOW)["rows"]
         self.assertEqual([p["name"] for p in cost[0]["parts"]], ["builders", "scout", "scout", "review"])
         self.assertEqual(T.resolution(fig, now=NOW)["rows"], [])
-        self.assertEqual(T.order_cost(fig, now=NOW)["rows"][0], {"order": "wo-4", "agent": "builders",
+        self.assertEqual(T.order_cost(fig, now=NOW)["rows"][0], {"order": "job-4", "agent": "builders",
                                                                  "status": "picked", "weighted": cost[0]["weighted"],
                                                                  "parts": 4})
 
