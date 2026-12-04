@@ -48,9 +48,15 @@ class EfficiencySource:
         self.read_at = None
         self.export_dir = export_dir     # K8: <tools_dir>/monitor/export, or None: no CSV
         self.lock = threading.Lock()
+        self.costs = None
         if store is not None:
             store.task_of = self.task_of
             store.activity_of = self.activity_of
+            if vault and hasattr(store, "track_orders"):        # v19.2 (A5): each token under the order picked now
+                import factory_site
+                import order_costs
+                self.costs = order_costs.OrderCosts(vault, types=getattr(factory_site.SITE, "types", {}))
+                store.track_orders(self.costs.order_of)
 
     def poll(self):
         """Re-read the records when they are older than CACHE_SECONDS."""
@@ -79,6 +85,11 @@ class EfficiencySource:
         if size["bytes"] is not None:
             mine["store.bytes"] = size["bytes"]
         self.store.record_base(days, today)
+        if self.costs is not None:              # v19.2 (A5): the order rows, from the board's log, before the export
+            try:
+                self.store.refresh_orders(self.costs.info())
+            except Exception:
+                pass
         if self.export_dir:
             try:
                 base_export.write_csv(self.store, self.export_dir, today, self.tz)
@@ -114,7 +125,8 @@ class EfficiencySource:
                                  tz=self.tz, week_start=ws if ws is not None else now - 7 * 86400.0, frm=frm, to=to,
                                  goals=self.goals(), upgrades=self.upgrades(), trials=self.trials(),
                                  fleet=[s for s, kind in (self.args["roster"] or {}).items() if kind in FLEET_TYPES],
-                                 turns=self.store.turns() if hasattr(self.store, "turns") else [])
+                                 turns=self.store.turns() if hasattr(self.store, "turns") else [],
+                                 marked=self.marked())
         doc["vault_work"] = self.vault_work(tw, mw, frm, to)         # v18.3 (K4)
         doc["timeline"] = self.timeline()
         self.add_compactions(doc, frm, to)
@@ -122,6 +134,14 @@ class EfficiencySource:
         doc["from"] = None if frm is None else datetime.datetime.fromtimestamp(frm, self.tz).date().isoformat()
         doc["to"] = None if to is None else datetime.datetime.fromtimestamp(to - 1, self.tz).date().isoformat()
         return 200, doc
+
+    def marked(self):
+        """v19.2 (A8): the epoch minutes holding a row `factory ledger repair` marked (none on a store without them)."""
+        return self.store.marked_minutes() if hasattr(self.store, "marked_minutes") else []
+
+    def incomplete_hours(self, since=None):
+        """v19.2 (A8): the epoch hours holding a marked row, since an epoch time: the figures file's usage names them."""
+        return self.store.marked_hours(since) if hasattr(self.store, "marked_hours") else []
 
     def usage_events(self, since):
         """The review of #40, item 2 (K3.2): the ledger's rows since an epoch time (None: everything kept) as events
@@ -192,7 +212,19 @@ class EfficiencySource:
                            "accomplished": g.get("accomplished")} for g in self.goals() or []],
                 "releases": [{"d": u.get("d"), "short": u.get("short"), "name": u.get("name"),
                               "carried": list(u.get("carried") or [])} for u in rel],
-                "marks": marks, "ledger_since": self._iso(since) if since is not None else None}
+                "marks": marks, "ledger_since": self._iso(since) if since is not None else None,
+                "incomplete": self.incomplete_spans()}
+
+    def incomplete_spans(self):
+        """v19.2 (A8): the hours holding a marked row, as spans [{from, to}] (ISO, UTC; to is the end of the last hour):
+        every chart over time draws them, so a gap is never read as a quiet time."""
+        out = []
+        for h in self.incomplete_hours():
+            if out and out[-1][1] == h:
+                out[-1][1] = h + 1
+            else:
+                out.append([h, h + 1])
+        return [{"from": self._iso(a * 3600.0), "to": self._iso(b * 3600.0)} for a, b in out]
 
     def _iso(self, t):
         return datetime.datetime.fromtimestamp(t, datetime.timezone.utc).isoformat()
@@ -221,7 +253,7 @@ class EfficiencySource:
                     if began is not None and a <= self._day(p["day"]) < b and self._day(p["day"]) >= began)
             weeks.append((w, n))
         f = efficiency.fit(efficiency.intervals(sorted(self.store.meter_samples()), lambda a, b: sum(
-            efficiency.weigh(r, tw, mw) for r in self.store.ledger_rows(a, b + 60))))
+            efficiency.weigh(r, tw, mw) for r in self.store.ledger_rows(a, b + 60)), self.marked()))
         out = {}
         for g in goals:
             if g.get("place") == "accomplished":

@@ -297,7 +297,7 @@
     out.rows = widthPx ? Math.max(1, ends.length) : 1;
   }
   function timeline(tl, fromMs, toMs, nowMs, offsetMin, widthPx) {
-    var out = { bands: [], ticks: [], partial: null, rows: 1 };
+    var out = { bands: [], ticks: [], partial: null, rows: 1, gaps: [] };
     if (!tl) return out;
     var off = (offsetMin || 0) * 60000, span = toMs - fromMs;
     var dayMs = function (d) { return Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) - off; };
@@ -329,6 +329,16 @@
       out.ticks.push({ kind: m.kind, pct: pctOf(t), label: m.label, title: m.label });
     });
     placeLabels(out, widthPx);
+    // v19.2 (A8): the hours holding a row the ledger fault wrote, marked and left out of every figure: drawn over the
+    // chart, so a low or empty stretch there is never read as a quiet time
+    (tl.incomplete || []).forEach(function (s) {
+      var a = Date.parse(s.from), b = Date.parse(s.to);
+      if (isNaN(a) || isNaN(b) || b <= fromMs || a >= toMs) return;
+      a = Math.max(a, fromMs); b = Math.min(b, toMs);
+      out.gaps.push({ left: pctOf(a), width: (b - a) / span * 100,
+        title: "incomplete: " + s.from.slice(0, 13).replace("T", " ") + ":00 to " + s.to.slice(0, 13).replace("T", " ") +
+          ":00 UTC; the ledger fault's rows are marked and left out, and the true use of these hours is lost" });
+    });
     var since = Date.parse(tl.ledger_since || "");
     if (!isNaN(since) && since > fromMs && since < toMs) {
       out.partial = { pct: pctOf(since), text: "the ledger starts here: before it, the meter and the base measures only" };

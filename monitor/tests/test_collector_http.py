@@ -8,7 +8,8 @@ import unittest
 from _collector_support import (REPO, Clock, Http, Tree, agent_ingest, collector, ev, factory_site, hello, post, wait_for)
 
 AGENT_KEYS = {"id", "name", "kind", "parent", "model", "state", "task", "tool", "tool_running", "context_pct", "context_tokens", "context_limit", "context_limit_kind", "last_update",
-              "state_since", "waiting_message_id", "history"}
+              "state_since", "waiting_message_id", "history",
+              "session", "session_t0"}     # v19.2 (A6): the agent's newest session (a subagent's row has none)
 USAGE_KEYS = {"used_pct", "target_pct", "week_start", "reset_at", "burn_pct_per_h_3h", "series_hourly", "observed_at", "source"}
 
 
@@ -67,7 +68,7 @@ class Shape(Served):
         a = next(x for x in snap["agents"] if x["id"] == "orchestrator")
         sub = next(x for x in snap["agents"] if x["kind"] == "subagent")
         self.assertEqual(set(a), AGENT_KEYS)
-        self.assertEqual(set(sub), AGENT_KEYS)
+        self.assertEqual(set(sub), AGENT_KEYS - {"session", "session_t0"})
         self.assertEqual((a["kind"], a["state"], a["id"]), ("core", "waiting", "orchestrator"))
         self.assertEqual(snap["agents"][snap["agents"].index(a) + 1], sub)       # a subagent follows its parent
         self.assertEqual((sub["id"], sub["kind"], sub["parent"]), ("orchestrator/label_threads", "subagent", "orchestrator"))

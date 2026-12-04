@@ -43,8 +43,12 @@ below and no other way:
 | picked | reported | the done form is filed | `done` |
 | reported | done | confirmed | `rule` |
 | reported | picked | denied, with notes | `rule` |
+| reported | open | denied after the reporter's session was cleared, past `board.verdict_wait_minutes` | `rule` |
+| reported | stuck | denied once more than `board.denials_before_stuck` (1: the second denial), counted since the owner last freed it: the owner's (A1) | `rule` |
 | picked | stuck | the stuck form is filed: nothing can be named | `stuck` |
 | stuck | open | the owner frees it | `free` |
+| open | done | a mail, issue or answer order: its letter filed, its question answered | the kit |
+| picked | done | the same, once picked | the kit |
 
 - **A question is resolved when it has its answer; a run request when it has its result; an order when it is done.**
 - **A loop of orders waiting on each other is refused as it is filed,** by name.
@@ -98,7 +102,9 @@ change alone; reading is a command too.
 | `gap add <phase> <level> "<what is missing>" [--holds <id>,...]`, `gap close <gap-n>` | a gap | the vault |
 | `add order <task> <trade> [--after <wo>,...] [--covers <requirement>,...]` | a work order, numbered by the kit | the orchestrator |
 | `rule <wo> confirm` or `rule <wo> deny "<notes>"` | the ruling on a reported order | the inspector |
-| `pick`, `done <wo> <commit> [<requirement>=<test> ...]`, `stuck <wo> "<what was tried>"`, `ask <wo> <to> "<question>"`, `run <wo> <R-n>`, `wait <wo> <wo>`, `answer <q-n> "<answer>"`, `result <R-n> "<result>"`, `idle <agent>` | an order's status | the kit, until v19.2 hands them to the agents |
+| `pick <wo>`, `idle <agent>`, and the forms `done`, `stuck`, `ask`, `run`, `wait` (`method/the-loop.md`) | an order's status | the agent the order is for: each type its own forms |
+| `answer <q-n> "<answer>"` | a question put to the vault | the vault |
+| `result <R-n> "<result>"` | a run request's result | the kit, from the console's verdict |
 | `add phase <n>`, `sign <phase> open` or `close`, `free <wo>` | a phase; a stuck order freed | the owner |
 
 - **`set` checks each value and says the fix:** a rank is a whole number, a state one of the states, a wait a task of
@@ -108,6 +114,8 @@ change alone; reading is a command too.
   reports nothing.**
 - **The fence refuses a command to a type `board.may` does not name.** Where a hook cannot see what a command will do,
   the command checks it itself, and the CHANGELOG says so.
+- **An agent never runs an owner's command, by any route:** past the fence and the command's parent check, a process
+  that clears its environment and leaves its parents, `ssh localhost` or `systemctl --user` is beyond any hook.
 
 ## When the record cannot be read
 

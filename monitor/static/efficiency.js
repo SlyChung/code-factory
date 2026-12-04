@@ -168,6 +168,11 @@
     var g = E.timeline(d.timeline, from, to, nowMs(), offsetMin(), (b0 && b0.clientWidth) || 0);
     var tl = el("div", "ef-tl");
     tl.style.height = (24 + g.rows * 14) + "px";
+    g.gaps.forEach(function (s) {   // v19.2 (A8): hours whose use was lost, behind everything else
+      var n = el("span", "ef-gap");
+      n.title = s.title; n.style.left = s.left.toFixed(2) + "%"; n.style.width = s.width.toFixed(2) + "%";
+      tl.appendChild(n);
+    });
     g.bands.forEach(function (b, i) {
       var n = el("a", "ef-band" + (i % 2 ? " alt" : ""), b.label);
       n.href = b.href; n.title = b.title; n.style.left = b.left.toFixed(2) + "%"; n.style.width = b.width.toFixed(2) + "%";

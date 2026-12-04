@@ -711,3 +711,31 @@ from the owner's shell, so no agent could run them. The owner merges and tags `v
 - [x] The two commands let a session through; the fence keeps their agent types; every other command refuses one.
 - [x] The install of `v19.0` proved from v18 on the first factory's shape, and from v19.
 - [x] The CHANGELOG's v19.0 entry; every suite as kit; the pull request.
+## v19.2 · One loop for every agent that works orders (claude_code_dev's V19.2 brief, 2026-11-29)
+
+From v19.1's branch (its pull request first), the second of five briefs that end in v20. The owner's three questions
+(the run form, a question to a non-vault agent, the orchestrator's list) are built at their defaults, each named in
+the CHANGELOG.
+
+- [x] K1 · The loop: a job list, one order a session, the kit clears the session at each ending; the Stop hook's endings.
+- [x] K2 · The forms, each one board command with named fields, each a skill; the run form writes the queue file.
+- [x] K3 · Held, stuck and told: freed on the pass after the last link resolves; told in one line, never a letter.
+- [x] K4 · Tests and code are two orders; the order's text; the stages go in a converted vault.
+- [x] K5 · The inspector rules on the board; the verdict wait.
+- [x] K6 · Clean starts: no handoff note; `[fresh]` and `[idle_compaction]` ignored for list types; fork mode off.
+- [x] K7 · Mail without status: the twelve templates retired; `STATUS_LETTER`; mail orders; no mail hold in an order.
+- [x] K8 · The worked-out state takes over; Health's disagreement count goes.
+- [x] K9 · The millwright's issues, the vault's questions, chores and built marks, the orchestrator's own list.
+- [x] Release: the CHANGELOG's v19.2 entry, `upgrades/v19.2.toml`, `[board]` and `[fresh]` in factory.toml.md, the
+  charters, the protocol and the method pages, every suite as kit, the pull request.
+- [x] The review of #44 (items 1-4) and the addendum as the review stated it (A1, A3, A4).
+- [x] The owner's second review of #44: F1 to F12, A1 as `board.denials_before_stuck`, A7.
+- [x] The addendum on order cost and the ledger (2026-12-03): A5 each order's cost, A6 the ledger per session, A7 a
+  clear judged on the new session, A8 `factory ledger repair` and the marked rows left out of every figure.
+- [x] v19.1's second review of #43 merged in; the held order freed by the loop only, v19.2's forms in the run log.
+- [x] Release, again: the CHANGELOG's sections for all of the above, the upgrading steps, every suite as kit.
+- [x] The owner's third review of #44: a failed clear ends at a newer session; the loop goes by the lane (`board.stopped_minutes`). Item 3, a live `/clear`, left to the owner.
+- [x] The owner's third review of #43, its five items carried here.
+- [x] The owner's fourth review of #44: the millwright's pane as its lane, one line a pass, told once a session, the
+  findings' commands, the lanes' age, `git grep`'s pager, no letter to a list type, a late-ending failed clear.
+

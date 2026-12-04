@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v19.2 | at the tag | One loop for every agent that works orders: a job list, one order a session, each ending a form, a clean session after | kit | proposed |
 | v19.1 | at the tag | The board is one record of phases, goals, tasks and work orders, changed only by board commands, with a ranked job list for every agent | kit | proposed |
 | v19.0 | at the tag | Agents run their own commands in their own sessions: the orchestrator's work-order numbers, the millwright's read-back | kit | proposed |
 | v19 | at the tag | The release the first factory installs, carrying v18.1 to v18.7 | kit | proposed |
@@ -57,6 +58,296 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v19.2
+
+**v19.2: one loop for every agent that works orders (a trade, the inspector, the vault, the millwright): a job list,
+one order a session, each ending a form, and a clean session after.** From claude_code_dev's V19.2 brief, the second of
+five that end in v20. **The status commands are the agents' now; no letter carries a status.** The loop and its forms
+are one new method page, `method/the-loop.md`, read when a form is needed; each form is also a skill.
+
+### What changed
+
+- **K1 · The loop.** Start clear, read the job list (`factory board jobs <you>`), pick the top open order, work it, end
+  it reported done, held on a link filed, or reported stuck; the kit clears the session (`/clear`, then one line naming
+  the list) once its turn has ended, and checks the clear took. With nothing open: housekeeping, then `factory board
+  idle <you>`, and a second clear, `/clear` alone. The Stop hook tells
+  an agent that stops with a picked order and nothing filed the three endings, once a session an order.
+- **K2 · Forms, each one board command with named fields:** `done --commit --test <requirement>=<test>`, `stuck --where
+  --why`, `ask --to --question --where [--default]`, `wait --on --where`, and `run`, which writes the console's request
+  into the run queue itself (checked as the console checks one) and holds the order on it. A field missing is refused
+  by name. Each form, send mail and housekeeping is a skill rendered by `bin/kitskills.py` to the types that use it.
+- **K3 · Held, stuck and told.** A held order is freed on the pass after its last link resolves (a run request by the
+  console's verdict or a withdrawal, a question by its answer). Only an idle agent is told: started, or its line
+  typed into its emptied session (never while the usage gate is shut); a working agent reads its list at its next
+  clear. Being told is never a letter and never changes the board. A stuck order is on the owner's list at once.
+- **K4 · Tests and code are two orders,** the code order after the tests order; the inspector's confirm freezes the
+  tests onto the code order. `factory board add order --text` carries the order's text, where the work-order letter
+  was. **The stages go:** in a converted vault no letter moves or holds an order, and Health reads a stall and a hold
+  from the status and the links.
+- **K5 · The inspector rules on the board** (`factory board rule`); a done report is on its list. The reporter's
+  session waits `board.verdict_wait_minutes` for the verdict; past it the session is cleared and a later denial returns
+  the order open, with its notes.
+- **K6 · Clean starts.** No handoff note for a type that works orders; `[fresh]` and `[idle_compaction]` are read,
+  ignored for those types, and named by a bare `factory check`. Every type's settings turn Claude Code's fork mode off.
+- **K7 · Mail is for what has no status.** Twelve templates retired (below). A letter carrying an order's typed lines,
+  or asking for a work package or an inspection, is refused at send by the fence (`STATUS_LETTER`), naming the
+  command. A letter that has waited `watch.mail_minutes` at the top of a list-working agent's mailbox is one mail order
+  on its list, after its linked orders and before its free ones, done when the letter is filed; the owner's mailbox
+  never has one. The Stop hook holds no session for mail during an order.
+- **K8 · The worked-out state takes over** for a task with orders and every goal between opening and sign-off; Health's
+  disagreement count goes. A task done before the conversion keeps its state.
+- **K9 · Every list.** Each letter in `issues` is one order on the millwright's list at once; a question put to an
+  agent that works orders is an answer order on its list, answered only by it or the owner; a `component: vault` chore
+  of the working goal is an order on the vault's list, and a task worked out done is a `built` order there (the vault
+  marks its sections built; its done form closes it with no ruling). The orchestrator's job list is the tasks it has
+  to write orders for; it is started for it, told when it changes, and the kit claims nothing: `next_open_task` is gone.
+
+### The review of #44, and the addendum
+
+- **After an idle registration the kit types `/clear` alone;** an idle agent's session is typed into again only with
+  an order to name (it was started again every pass).
+- **On a single tests-and-code order the inspector's confirm of the tests is told as "tests accepted, code next",**
+  read from the order's last ruling, never as a denial.
+- **A clear waits for the session's turn to end** (the monitor's lane reads idle) and is checked: a call since it at
+  under half the context before. One that does not take in 10 minutes is never typed again, and Health says so once.
+  Claude Code queues a command typed during a turn and runs it when the turn ends (its interactive-mode docs); the
+  kit waits all the same, so a second form in the same turn is never cut off.
+- **A freed order is told only to an idle agent;** a working one reads its list at its next clear.
+- **A1: two denials and the order is stuck** (reported → stuck, the owner's, its notes as why).
+- **A3: a letter that asks nothing never becomes a mail or issue order,** and so never starts a session.
+- **A4: an owner's chore keeps its recorded state** and gets no order (proved; it already held).
+
+### The owner's second review of #44 (F1 to F12, A1, A7), each red first
+
+- **F1 · The watcher runs the loop:** `fleetwatch.turn` runs the runs, floor, loop, mail, open and morning passes in
+  that order, in the watch loop and `--once`; nothing runs while the usage gate is shut. Red 3 of 4.
+- **F2 · The v19.2 install keeps a task done before the conversion done:** its reported or picked orders go to done, as
+  `done accepted` did, each named in the plan, which also prints the worked-out states before anything is written. An
+  order reported in its tests phase leaves its task claimed. Red 2 of 2.
+- **F3 · Idle agents are told:** an agent registered idle is told once per order on its list (keyed on the order and
+  its `since`); `factory board idle` is refused while it has an order open or picked, naming it; a tell for a working
+  agent is kept until its next clear or idle. Red 4 of 5.
+- **F4 · One order a session:** each form and the loop say to stop (the kit clears the session); `factory board pick`
+  refuses a second pick in a session (a clear owed, a verdict awaited, an ending filed, an order already picked). Red
+  4 of 4.
+- **F5 · An order in flight is one order of two phases,** its phase from its last ruling or its stage; confirming its
+  tests is "tests accepted, code next". Red 1 of 3.
+- **F6 · No mail pokes for the list types** in a converted vault. Red 1 of 2.
+- **F7 / A7 · A clear is judged by the new session** (below). Red 4 of 5.
+- **F8 · An owed clear, and no monitor lanes at all, go on Health** past `board.clear_owed_minutes`. Red 3 of 3.
+- **F9 · Each ruling ends the inspector's order:** its session is cleared once the turn ends. Red 1 of 1.
+- **F10, F11:** the loop reads the board's log only past what it last read (its first run reads none); an idle
+  registration never clears a session with an order picked or reported; one clear per agent per pass. Red 3 of 3.
+- **F12 / A1 · `board.denials_before_stuck`:** the denials that go back to the agent; the next makes the order stuck.
+  Counted again from the owner's `free`. Red 4 of 4.
+
+### The owner's third review of #44, each red first
+
+- **1 · A failed clear no longer stops an agent.** A clear judged "did not take" used to stand for good: a newer
+  session seen later was never looked at, a clear owed to it was never typed nor on Health, and `pick` refused while
+  it was owed. Now a newer session seen at any later pass ends the failure and the clear owed to the old session.
+  While it stands the kit types the agent no clear and a pick is not refused for one; Health keeps one finding naming
+  `factory restart <agent>`.
+- **2 · The loop goes by the lane and the board, not only by what an agent registers.** An agent whose session is up
+  and whose monitor lane has read idle for `board.stopped_minutes` has stopped. With no order picked or awaiting its
+  verdict it is told of its list as an agent registered idle is (a freed, mail, answer or reopened order). With an
+  order picked it is typed one line naming the order and its three endings, once for that order in that session;
+  still picked and stopped the same time again, it is on Health, kept while that holds. A session not up with an
+  order picked is on Health after the same time. Nothing is typed while the usage gate is shut.
+- Red first, through the watcher's own pass: 8 of 10 (the other two, a working lane and a shut gate, are guards).
+- **3 · Not done here: that a real `/clear` gives the monitor's lane a new session id.** It needs a live session
+  running the mod, which this build does not touch. Until it is seen, a clear judged wrongly costs one Health finding
+  and no agent: item 1.
+
+### The owner's third review of #43, carried here, each red first
+
+- **1 · `component` to or from `vault` is the owner's on a task with orders or holds,** so the vault can no longer
+  make such a task its chore and then set its kit fields (2 of 14 red).
+- **2 · `method/board.md`: an agent never runs an owner's command, by any route;** what gets past both checks is named
+  there and below (2 of 10 red).
+- **3 · A Claude Code process of any user among the parents refuses an owner's command,** not only the same user's
+  (1 of 9 red). A suite run from inside a Claude Code session therefore runs detached:
+  `python3 tests/run_detached.py <the suite's command>` (`tests/README.md`); CI runs as before.
+- **4 · `rg` and `git grep` may name the variable as their pattern,** as `grep` may; an option that runs a program
+  (`rg --pre`, `git grep -O`) is refused (8 of 2,363 checks red).
+- **5 · `tmux send-keys` passes the fence with no target only:** a target, its own session included, is refused, so
+  an agent cannot type into a window the owner opened in its tmux session (6 of 2,373 checks red).
+
+### The owner's fourth review of #44, each red first
+
+- **1 · The millwright stopped after each order, and was never told of new issues.** The monitor keeps no lane for it,
+  so the loop could not tell its turn had ended: a clear owed was never typed and `pick` refused for good. Now the loop
+  reads its tmux pane as its lane: quiet for `PANE_QUIET_SECONDS` (120) is idle. Any agent still read with no lane at
+  all, once a clear has been owed `board.clear_owed_minutes`, has the clear failed: no clear typed, no pick held back,
+  and one Health finding naming `factory restart <agent>`.
+- **2 · A denial or "tests accepted" was followed at once by the "you stopped with an order picked" line.** Whatever
+  the kit types an agent in a pass is the only line it types it that pass.
+- **3 · A stopped agent told of its list and taking nothing was told again on every stop.** It is told once per
+  session; a new session is told again.
+- **4 · The new Health findings told the owner to `free` a picked order,** which the board refuses. They name
+  `factory board stuck <order> --where ... --why ...`, then `factory board free <order>`.
+- **5 · A dead monitor froze the loop's view.** The collector stamps `beat` in its history's `meta` on every tick, with
+  nothing to flush too. The loop reads lanes whose beat is older than `LANES_STALE_SECONDS` (300) as no lanes, so
+  `board.clear_owed_minutes`' bound applies. A history with no beat (a collector before this release) is read as before.
+- **6 · Fence: `git grep --ope=<program>` passed as a search.** `--open-files-in-pager` by any abbreviation, with or
+  without `=`, and `-O` in a cluster are refused; `rg --pre-glob` now passes (only `--pre` runs a program).
+- **7 · The run console wrote a result letter to a requester that works orders, and poked it.** When the request was
+  filed by the form, a list-type requester gets no letter and no poke: the board carries the result and the loop tells
+  it.
+- **8 · One order a session could slip when a failed clear ended late.** A failure that ends in the session it failed
+  in owes that session a clear.
+- Red first on 6fa9f66: the loop 12 of 15 (`test_v19_2_review44_fourth`), the monitor 1 of 34, the run form 1 of 16,
+  the fence 10 of 16 new checks.
+- **Not verified here:** the millwright's pane read against a live tmux; the review's `repro_wright` has no pane in its
+  stand-in tmux, so it reaches the no-lane net (the pick allowed after an hour, the finding naming `factory restart`).
+
+### v19.1's second review of #43, carried
+
+All eight findings came in with v19.1 (its entry). Three places where v19.2 had moved on, each red first on the merge:
+
+- **A held order is freed by the loop's pass only,** which tells its agent; v19.1 freed it in the write that resolved
+  its last link, which skipped the tell (4 v19.2 tests red on the merge). An order stays held while anything holds it.
+- **The run log counts v19.2's form fields too** (`--question`, `--where`, `--why`, a run's `--command` ...), in
+  place, with their IDs kept, and caps them at `board.text_words`; they went to the log whole (4 of 8 red).
+- **A task with orders has its state worked out,** the owner's `set` included (K8).
+
+### The ledger fault, and each order's cost (the addendum, A5 to A8)
+
+**The fault.** Before v19.2 the ledger kept one running total per agent, and a figure lower than the last was read as a
+new session whose whole total was that minute's use. With two sessions of one agent reporting in turn (a restart or a
+clear, the old one still sending), every turn added a whole session's total. In the first factory one agent's minute
+held 18.5 billion cache reads, and its rows stepped 592 M, 596 M, 598 M, 600 M at successive minutes, from the evening
+the watcher restarted the same agents eighty times; Efficiency, the meter's fit and the `usage` and `series` tools read
+those rows.
+
+- **A6: the ledger counts each session's own increase.** Totals are kept per session id (the monitor's own; a `/clear`
+  starts a new one, and the mod says so). A counter lower than its session's last reading adds nothing and is an anomaly
+  on Health, as is one session's minute above the bound; neither wakes anyone. An older session's late report moves
+  neither the lane (`lanes_now` names the newest session and its start) nor the count. A session the monitor only
+  re-learns (it restarted) starts from its figure, so the upgrade counts no live session's whole total.
+- **A5: each order's cost is recorded.** One row per order that reaches a form: its agent and type, the model, each
+  session that worked it with its start size (the context at its first call), when it was picked and ended, how it
+  ended (done, held, stuck, denied), the calls and the four kinds of token. A token goes to the order its agent has
+  picked in the board's record when it arrives, so a reply after the form is no order's; a day's order and no-order
+  rows sum to its ledger (main sessions; subagents are outside it). An order picked before the upgrade says it has no
+  session on record; one that ended before it has no row. Nothing acts on the figures.
+- **A7: a clear is judged on the new session's reading** (the lane's session and start): an old session's reading still
+  arriving never makes a clear that took look as if it did not, and with no reading the loop types nothing. **The fresh
+  pass judges no kit type:** the list types are cleared by the loop and the orchestrator is on demand. `fresh.enabled`
+  still gates the handoff-note restart of a standing agent that is neither a list type nor on demand, which in a kit's
+  roster means only an orchestrator the owner set `standing = true` (or any orchestrator with `floor.enabled = false`).
+  It plays no part in the loop's clears.
+- **A8: `factory ledger repair [--apply]`, the owner's,** marks the rows the fault wrote. The rule is A6's bound applied
+  backwards: one agent's (or worker type's) minute, its rows' four kinds together, above `monitor.ledger_minute_bound`.
+  With it go that minute's weights, and the wake-ups and runs whose span holds it. A dry run by default, by day and agent
+  with each day's total before and after; nothing is deleted, and a second run finds nothing. Every figure leaves a
+  marked row out; the meter's fit drops an interval that holds one and is taken again at the next read; the hours that
+  hold one are hatched on every timeline, named in `usage` (`incomplete_hours`) and `series` (`incomplete`), and
+  flagged in the export. The true use of those minutes is lost and nothing is invented for it; a whole total the fault
+  added below the bound is not found.
+
+### Found on the way, each red first
+
+- **An order the v19.1 install converted while held** carried a kit link nothing resolved once the letter passes went:
+  the loop resolves it when its letter is filed or its request leaves the queue.
+- **The floor pass raised when the vault's repository held its index** while writing the worked-out states: the write
+  waits for the next pass, and Health names it after `floor.stall_hours`.
+- **Health's held list read only the letter holds,** so it showed nothing held in a converted vault.
+- **The vault lost its signal to mark sections built,** and its way to finish a chore, with the mark-built and
+  inspection letters: both are orders on its list now.
+- **The millwright's run request needs `letter:`;** the form names the issues letter its order came from.
+
+### Every rule retired
+
+- **Templates:** done, blocked, verdict, work order, question, run request (deleted); inspection, code stage, tests
+  returned, rejected twice, task inspection, mark built (the kit's own letters, now `bin/letters/`, for a vault not
+  converted yet; no agent reads them).
+- **Stems:** `a work package` and `an inspection` (the protocol lists them as retired; the fence refuses them).
+- **The floor's letter passes in a converted vault:** work-order letters, typed done and verdict letters, holds, stall
+  pokes, the free-order pass and the idle pass.
+- **The orchestrator's hand-out:** the kit's claim of a task, the hand line, one grounding at a time.
+- **The handoff note** for a type that works orders, and the fresh restart and idle compaction for those types.
+- **Every bold rule a page lost is listed with what replaced it** (`tests/test_v19_2_pages.py`, against v19.1's pages).
+
+### Defaults one edit can undo
+
+- **`board.tests_and_code = "two"`;** `"one"` keeps a single order that reports tests, then code.
+- **`board.verdict_wait_minutes = 30`.** The prompt cache lives an hour on a Claude subscription within its plan, five
+  minutes on an API key (Claude Code's `promptCacheTtl`): the wait is the reporter's, not the cache's.
+- **`board.where_stopped_words = 150`:** over it, the form warns and accepts.
+- **`agents.fork_subagents = false`:** env `CLAUDE_CODE_FORK_SUBAGENT=0` in every type's settings.
+- **The retired letter types,** as above.
+- **`[board.may]`:** each list-working type picks, goes idle and runs its own forms, and answers what is put to it; the
+  inspector rules; the orchestrator adds orders.
+- **The three questions put to the owner, at their defaults:** the run form writes the queue file (Q1, A); a question
+  to an agent that works orders is an answer order on its list (Q2); the orchestrator has a job list of the tasks without
+  orders (Q3, A).
+- **A request written by hand is still checked and taken by the fence** (a request by standing approval has no form
+  yet); the charters name the form.
+- **A `built` order and a chore order are the vault's;** a mail, issue or answer order is closed by the kit, never
+  reported done.
+
+- **`board.denials_before_stuck = 1`:** the second denial makes the order stuck.
+- **`board.clear_owed_minutes = 60`,** also the bound for no monitor lanes at all: longer than any turn that ends on a
+  form should run, short enough that a session held at a prompt, or a monitor not restarted, is seen the same morning.
+- **An idle agent is told once per order per `since`;** `factory board idle` is refused with an order open or picked.
+- **One order a session:** a second `factory board pick` in a session is refused; the inspector is cleared after each
+  ruling.
+- **The mail pass and its notice batches skip the list types** once the vault is converted.
+- **The v19.2 install moves the reported or picked orders of a task done before the conversion to done.**
+- **A clear took when a newer session id is seen;** without one, the old check (under half the context) applies.
+- **`monitor.ledger_minute_bound = 50000000`** tokens, the four kinds together, times the minutes since that session's
+  last reading. A session at a full one-million-token context making a call every few seconds reads about 20 M a minute.
+- **`orders-<day>.csv`** in the daily export; **`marked`** in `ledger-<day>.csv` and `/api/ledger`, which keep every
+  row; **`incomplete`** on each row of `base-<day>.csv` for a day that holds a marked row.
+- **The repair marks the whole agent-minute,** its activities summed, and the history's weights, wake-ups and runs of it.
+- **An agent's `tmux send-keys` with no target only** (v19.1 allowed its own session too); **`rg` and `git grep`** may
+  name the variable, as `grep`; **any user's Claude Code** among the parents counts.
+- **`board.stopped_minutes = 10`:** the same as the wait before a clear is judged; a turn that has ended waits for
+  input, so the wait only covers the monitor's lag.
+- **A held order is freed by the loop's pass, not the write** (the merge of #43's second review).
+- **`PANE_QUIET_SECONDS = 120`** (in `bin/theloop.py`): the millwright's pane quiet this long reads idle.
+- **`LANES_STALE_SECONDS = 300`** (in `bin/fleetfresh.py`): lanes whose collector beat is older read as none.
+- **No lane at all past `board.clear_owed_minutes` fails the clear,** holds no pick and is named on Health; the
+  millwright's pane read as its lane, not a lane of its own in the monitor.
+- **A stopped agent is told of its list once per session.**
+
+### What no hook enforces
+
+- **That an agent works one order a session, and keeps no note:** the charters and the loop say it; the Stop hook
+  reminds once.
+- **A blocked letter or a question by letter:** the fence refuses a letter's typed lines and the two retired stems, and
+  the charters carry the rest.
+- **An agent never runs an owner's command, by any route** (the third review of #43; `method/board.md` says so): past
+  the fence and the command's parent check, a process that clears its environment and leaves its parents (`setsid`,
+  `nohup`, a double fork), `ssh localhost` and `systemctl --user` are the page's rule only; `sudo -u` to another user is
+  refused by the parent check, which counts a Claude Code process of any user.
+- **"Stop after a form", and after a ruling:** the pages and charters say it; the kit refuses the next pick, and clears
+  the session once its turn ends, but nothing stops an agent working on in the same turn.
+- **That the owner runs `factory ledger repair`:** until then the fault's rows count, as before.
+- **An order's cost is the board's record when each token arrives,** not the session's own claim.
+
+### What each agent will notice
+
+- **A trade:** its job list; two orders a piece; every ending a form; one order a session, cleared after each; `idle`
+  refused while an order is open or picked. A turn that ends with an order picked and nothing filed gets one line
+  naming its endings; a session that stops without registering idle is still told of new work.
+- **The inspector:** done reports on its list; it rules with `factory board rule`, and stops: cleared after each ruling.
+- **The vault:** answer, chore and built orders on its list; questions answered by `factory board answer`.
+- **The millwright:** each `issues` letter is an order on its list; filing the letter ends it.
+- **The orchestrator:** its job list of tasks without orders; `factory board add order --covers --text` writes two.
+
+### Upgrading from v19.1
+
+1. `factory down`: every session starts clear at `factory up`.
+2. `git -C <kit> fetch --tags`, then `factory apply kit v19.2` (it renders every type's settings).
+3. `factory verify`.
+4. Restart the monitor before the agents start (the ledger's new key, the order costs and the session ids the loop's
+   clears are judged by): `tmux kill-session -t <slug>-monitor`, then `monitor/tools/factory-monitor.sh`.
+5. `factory ledger repair`: a dry run, by day and agent, with each day's total before and after. Then `factory ledger
+   repair --apply` to mark them; a second run finds nothing.
+6. `factory up`.
 
 ## v19.1
 

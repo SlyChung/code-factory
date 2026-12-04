@@ -1408,6 +1408,9 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-history .htl-tick.model, #view-efficiency .ef-tick.model { border-color: var(--wait); }
 #view-history .htl-partial, #view-efficiency .ef-partial { position: absolute; bottom: 2px; font-size: 11px; color: var(--muted);
   border-left: 2px solid var(--bad); padding-left: 4px; white-space: nowrap; }
+/* v19.2 (A8): hours whose use was lost (the ledger fault's rows, marked and left out): hatched, never a quiet time */
+#view-history .htl-gap, #view-efficiency .ef-gap { position: absolute; top: 0; bottom: 0; min-width: 2px; pointer-events: auto;
+  background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--wait) 30%, transparent) 0 3px, transparent 3px 7px); }
 /* v17 (K2): the signals in one block, most urgent first; each line takes its tone */
 #view-health .hb-signals { margin: 0 0 12px; font-size: 13px; }
 #view-health .hb-sig { border-left: 3px solid var(--line2); padding: 2px 10px; margin: 0; }

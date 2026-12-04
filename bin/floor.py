@@ -167,22 +167,41 @@ def waits_on(config, order):
     return order["trade"]
 
 
-def issue(config, task, trade, now=None, record=None):
+def reserve_number(config):
+    """v19.2 (K7): the next work-order number, taken and not recorded as a floor order (a mail order is the board's
+    alone, with no stage): 'wo-N'."""
+    with Locked(config) as data:
+        n = max([data.get("next") or 1] + [u + 1 for u in used_numbers(config, data)] + [highest_in_mail(config) + 1])
+        data["next"] = n + 1
+    return "wo-%d" % n
+
+
+def used_numbers(config, data):
+    """Every number taken: the floor's orders, and (v19.2) every order of the board's record, a board-only one too."""
+    used = [number_of(n) or 0 for n in data["orders"]]
+    b = _board(config)
+    if b:
+        used += [number_of(n) or 0 for n in b.load(config.vault_dir).orders]
+    return used
+
+
+def issue(config, task, trade, now=None, extra=None, record=None):
     """The next work-order number, recorded against task (and the trade it goes to): 'wo-N'. record: the board record's
-    own fields of the new order (what it comes after, what it covers), in it before its status is first worked out."""
+    own fields of the new order (what it comes after, what it covers), in it before its status is first worked out.
+    extra: the board's own fields of the order from its start (v19.2: kind, after, covers, phase)."""
     if trade not in config.agents or config.agents[trade]["type"] != "trade":
         raise Refused("%s is not a trade of this factory" % trade)
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*-[tg][0-9]+", task or ""):
         raise Refused("%r is not a task's ID (words and hyphens ending in t<n>, like clock-t2)" % task)
     with Locked(config) as data:
-        used = [number_of(n) or 0 for n in data["orders"]]
-        n = max([data.get("next") or 1] + [u + 1 for u in used] + [highest_in_mail(config) + 1])
+        n = max([data.get("next") or 1] + [u + 1 for u in used_numbers(config, data)] + [highest_in_mail(config) + 1])
         number = "wo-%d" % n
         now = time.time() if now is None else now
         order = {"number": number, "task": task, "trade": trade, "stage": ISSUED, "commits": {}, "issued_at": now,
                  "moved_at": now, "rejections": 0, "verdicts": [], "letter": None}
         order.update(record or {})
         order["waits_on"] = waits_on(config, order)
+        order.update(extra or {})
         data["orders"][number] = order
         data["next"] = n + 1
     log(config, {"kind": "issue", "order": number, "task": task, "trade": trade})
@@ -408,6 +427,21 @@ def cause_stands(config, f):
         return bool((read(config).get("on_demand") or {}).get("told"))
     if kind == "holds":                                        # the holds unread at the last holds pass
         return bool(read(config).get("holds_unread"))
+    if kind == "clear":                                        # v19.2, the review of #44: a clear that did not take
+        import theloop
+        return c.get("agent") in (theloop.read_state(config).get("clear_failed") or [])
+    if kind == "clear owed":                                   # the second review of #44 (F8): that clear still owed
+        import theloop
+        o = (theloop.read_state(config).get("clears_owed") or {}).get(c.get("agent")) or {}
+        return o.get("since") == c.get("since")
+    if kind == "stopped":                                      # the third review of #44 (2a): still picked, still stopped
+        import theloop
+        return (theloop.read_state(config).get("stopped_found") or {}).get(c.get("agent")) == c.get("order")
+    if kind == "no lanes":                                     # ... and the loop still without monitor lanes
+        import theloop
+        return theloop.read_state(config).get("no_lanes_since") == c.get("since")
+    if kind == "derive":                                       # v19.2: the worked-out states still waiting
+        return bool(read(config).get("derive_waiting"))
     if kind == "board":                                        # v19.1: the board's record unreadable
         b = _board(config)
         try:
@@ -426,7 +460,8 @@ def clear_findings(config):
 
 
 def render(template, values):
-    with open(os.path.join(KIT, "mail", "templates", template), encoding="utf-8") as h:
+    # v19.2 (K7): the kit's own letters, for a vault not converted yet; no agent reads them, and none is a template
+    with open(os.path.join(KIT, "bin", "letters", template), encoding="utf-8") as h:
         text = h.read()
     for k, v in values.items():
         text = text.replace("{{%s}}" % k, str(v))
@@ -512,8 +547,11 @@ def floor_pass(config, now, poke=None):
     since = max(fleetwatch.started_at(config, now), read(config).get("since") or 0)   # K6: from the placing
     out = []
     recorded = orders(config)
+    # v19.2 (K4): in a converted vault an order's status is its only state, moved by the forms: no work-order letter,
+    # typed letter or letter-held order moves it, and the job lists and the loop do what the free-order and idle passes did
+    letters = not b
     # 1. a work order filed in a trade's mailbox (or already in its handled/) under a number the kit issued: tests out
-    for stem, a in config.agents.items():
+    for stem, a in config.agents.items() if letters else ():
         if a["type"] != "trade":
             continue
         box = os.path.join(config.correspondence, config.mailbox(stem))
@@ -530,7 +568,7 @@ def floor_pass(config, now, poke=None):
                     out.append((number, "tests out"))
     # 2. the typed letters in the orchestrator's mailbox
     box = os.path.join(config.correspondence, config.mailbox(config.orchestrator))
-    for name, path in letters_in(box, since):
+    for name, path in letters_in(box, since) if letters else ():
         f = typed(path)
         if f.get("From") == "factory" or (mailnames.parse(name) or {}).get("sender") == "factory":
             continue
@@ -548,15 +586,17 @@ def floor_pass(config, now, poke=None):
                 out += on_verdict(config, name, path, f, now, poke)
         counted(config, "left" if os.path.exists(path) else "acted", name, now)   # K4: Health's daily counts
     out += recheck(config, now, poke)                                 # #35 (item 4): a task whose order was withdrawn
-    out += holds_pass(config, now)                                    # K3: held and released, the Board's reading;
-    #                                                                   v19 (K2): before the stall pokes
-    out += stall_pass(config, now, poke)                              # K4: one poke per window
+    if letters:
+        out += holds_pass(config, now)                                # K3: held and released, the Board's reading;
+        #                                                               v19 (K2): before the stall pokes
+        out += stall_pass(config, now, poke)                          # K4: one poke per window
     out += opens_pass(config, now)                                    # K3.1: planned -> open, where the notes say
-    out += free_order_pass(config, now, poke)                         # v18.5 (K10): a held order's trade, its next
-    try:
-        out += idle_pass(config, now)                                 # v18.5 (K12): a trade idle with a free order
-    except Exception:                                                 # a measure: the pass goes on without it
-        pass
+    if letters:
+        out += free_order_pass(config, now, poke)                     # v18.5 (K10): a held order's trade, its next
+        try:
+            out += idle_pass(config, now)                             # v18.5 (K12): a trade idle with a free order
+        except Exception:                                             # a measure: the pass goes on without it
+            pass
     out += overturned_pass(config, now)                               # v18.5 (K1): an overturned default's task, again
     try:                                                              # the review of #41: a skipped task is never silent
         waits = waiting_open(config)
@@ -565,6 +605,18 @@ def floor_pass(config, now, poke=None):
     except Exception:
         pass
     out += apply_writes(config, now)                                  # K3: each note written and committed alone
+    if b:                                       # v19.2 (K8): a task with orders, and a goal, at its worked-out state
+        try:
+            for c in b.derive(config.vault_dir, now):
+                out.append((c["id"], c["worked_out"]))
+            with Locked(config) as data:
+                data.pop("derive_waiting", None)
+        except OSError as problem:              # the vault's repository did not take it (its index held): next pass
+            with Locked(config) as data:
+                first = data.setdefault("derive_waiting", now)
+            if now - first >= config.floor["stall_hours"] * 3600:
+                find(config, "board", "the kit's worked-out states have waited %d h for the vault's repository: %s"
+                     % ((now - first) // 3600, str(problem)[:200]), now, cause={"kind": "derive"})
     clear_findings(config)                                            # #35 (item 10): until the cause is gone
     return out
 
@@ -739,21 +791,17 @@ def plan_lines(found, resume=()):
     out += ["%s the orchestrator places (factory order place), once: %s" % (p["order"], p["why"])
             for p in found if not p["stage"]]
     if resume:                               # the review of #35 (item 3)
-        out.append("tasks claimed with no work order: %s (the orchestrator is started for or handed each, in turn, "
+        out.append("tasks claimed with no work order: %s (first on the orchestrator's job list, "
                    "before any open task; a held one once its hold lifts)" % ", ".join(resume))
     return out
 
 
 # ---------------------------------------------------------------- K7: the orchestrator runs per task
-HAND_PROMPT = ("The kit hands you %s, next on the board, and marked it claimed for you. Ground it and dispatch its work "
-               "orders, each numbered by `factory order new %s <trade>`.")
-HAND_RESUME_PROMPT = ("The kit hands you %s to resume: it is claimed and has no work order yet. Ground it and dispatch "
-                      "its work orders, each numbered by `factory order new %s <trade>`.")
-RESUME_PROMPT = ("The kit started you to resume %s: it is claimed and has no work order yet. Ground it and dispatch its "
-                 "work orders, each numbered by `factory order new %s <trade>`; you are stopped once they are out and "
-                 "your inbox is empty.")
-TASK_PROMPT = ("The kit started you for %s and marked it claimed for you. Ground it and dispatch its work orders, each "
-               "numbered by `factory order new %s <trade>`; you are stopped once they are out and your inbox is empty.")
+JOBS_PROMPT = ("The kit started you for your job list: factory board jobs %s, the tasks to write orders for, top first. "
+               "For each, ground it and write its orders by `factory board add order` (method/board.md); the kit claims "
+               "nothing for you. You are stopped once your list and your inbox are empty.")
+JOBS_TOLD = ("Your job list changed: factory board jobs %s. Write the orders for the top task; the kit claims nothing "
+             "for you.")
 INSTALL_LETTER_PROMPT = ("The kit started you for the letters in your mailbox (%d waiting), the first since the kit "
                          "installed a release. %d of them predate the install, and the stages of the work orders they "
                          "report on are already placed by the kit: file each of those in your handled/, and act only on "
@@ -841,18 +889,37 @@ def board_tasks(config):
     return sorted(out, key=lambda r: (r[1] not in carried, r[0], r[1]))
 
 
-def next_open_task(config, now=None):
-    """The next open task by the board's order: the lowest rank, then ID, among the open tasks of a working goal (the
-    review of #35, item 2: rank orders tasks within their phase). An open task of a goal that is not working is left,
-    and Health says how many, once."""
+def orchestrator_jobs(config, now=None):
+    """v19.2 (K9, the owner's Q3 default A): the orchestrator's job list, the tasks it has to write orders for, in the
+    board's order: a claimed task of the working goal with no order first (a grounding to resume), then the working
+    goal's open tasks by rank (the review of #35, item 2), a chore of the vault's or the owner's and a task whose wait is
+    not met left out. A task with an order, in the kit's record or the board's, is off it. With now: an open task of a
+    goal that is not working is left, and Health says how many, once. The kit hands out nothing and claims nothing."""
     tasks = board_tasks(config)
     elsewhere = left_elsewhere(config)
     if elsewhere and now is not None:
         find(config, "open tasks", "%d task%s of goals that are not working, open or claimed or held with no work order "
              "(%s): the kit starts none of them" % (len(elsewhere), "" if len(elsewhere) == 1 else "s", ", ".join(elsewhere)),
              now, cause={"kind": "elsewhere"})
-    working = [t for _, t, state, goal in tasks if state == "open" and goal == "working" and kit_hands(config, t)]
-    return working[0] if working else None
+    have = tasks_with_orders(config)
+    resume = [t for _, t, state, goal in tasks if state == "claimed" and goal == "working" and t not in have
+              and task_props(config, t).get("component") not in NOT_A_TRADE]
+    opened = [t for _, t, state, goal in tasks if state == "open" and goal == "working" and t not in have
+              and kit_hands(config, t)]
+    return resume + opened
+
+
+def tasks_with_orders(config):
+    """The tasks with an order not withdrawn: the kit's record (with_orders) and, in a converted vault, the board's."""
+    import board
+    have = set(with_orders(config))
+    if board.exists(config.vault_dir):
+        try:
+            rec = board.load(config.vault_dir)
+        except board.Unreadable:
+            return have
+        have |= {o.get("task") for o in rec.orders.values() if o.get("task") and o.get("status") != "withdrawn"}
+    return have
 
 
 NOT_A_TRADE = ("vault", "owner")      # v19: a chore of these components is never the kit's to hand out
@@ -961,28 +1028,6 @@ def to_resume(config, but=None):
             and task_props(config, t).get("component") not in NOT_A_TRADE]
 
 
-def grounding_open(config, st):
-    """The grounding under way (the re-review of #35, B): the task the orchestrator was last started for or handed, while
-    it is claimed, in a working goal, with no work order filed. None otherwise: a held task blocks nothing."""
-    task = st.get("task")
-    if not task:
-        return None
-    row = [r for r in board_tasks(config) if r[1] == task]
-    if not row or row[0][3] != "working" or task_state(config, task) != "claimed":
-        return None
-    filed = [o for o in orders(config).values() if o["task"] == task and o["stage"] not in (ISSUED, WITHDRAWN)]
-    return None if filed else task
-
-
-def next_grounding(config, now, st):
-    """-> (task, resumed): the next grounding to hand or start for, resumes first, then the working goal's next open
-    task; (None, False) when there is none."""
-    resume = to_resume(config, but=st.get("task"))
-    if resume:
-        return resume[0], True
-    return next_open_task(config, now), False
-
-
 def open_waits(config, now):
     """The review of #35 (item 5): an open task of a working goal that has waited floor.stall_hours unstarted is named
     on Health, once."""
@@ -1005,6 +1050,13 @@ def acted_since(config, t):
     """A number taken or a letter filed from the orchestrator's mailbox since t."""
     if any((o.get("issued_at") or 0) >= t for o in orders(config).values()):
         return True
+    import board
+    if board.exists(config.vault_dir):
+        try:
+            if any((o.get("since") or 0) >= t and o.get("kind") != "mail" for o in board.load(config.vault_dir).orders.values()):
+                return True
+        except board.Unreadable:
+            pass
     handled = os.path.join(config.correspondence, config.mailbox(config.orchestrator), config.layout["handled"])
     for name, path in letters_in(handled):
         try:
@@ -1017,11 +1069,11 @@ def acted_since(config, t):
 
 def orchestrator_pass(config, now, running=None, start=None, stop=None, lanes=None, gate_shut=None, alarm=None,
                       poke=None):
-    """K7: an on-demand orchestrator, started fresh for a letter the floor pass left in its mailbox or, with none, for
-    the next open task (claimed by the kit; the grounding under way first), one at a time and never while the usage
-    gate is shut; stopped once idle for floor.orchestrator_idle_minutes with its inbox empty and nothing it started
-    unfinished; started and nothing dispatched or filed within floor.grounding_hours: a finding and the alarm path, once.
-    -> [(stem, outcome)]."""
+    """K7, v19.2 (K9): an on-demand orchestrator, started fresh for a letter the floor pass left in its mailbox or, with
+    none, for its job list (orchestrator_jobs), never while the usage gate is shut; up and idle, told in one line, once,
+    each time its list changes; stopped once idle for floor.orchestrator_idle_minutes with its inbox and its list empty
+    and no number it took unfiled; started or told and no order written or letter filed within floor.grounding_hours: a
+    finding and the alarm path, once. The kit claims no task and hands none out. -> [(stem, outcome)]."""
     if not config.floor["enabled"] or config.orchestrator not in config.on_demand():
         return []
     import fleetwatch
@@ -1037,45 +1089,36 @@ def orchestrator_pass(config, now, running=None, start=None, stop=None, lanes=No
     st = dict(read(config).get("on_demand") or {})
     waiting = [n for n, _ in letters_in(os.path.join(config.correspondence, config.mailbox(orch)))]
     open_waits(config, now)
-
-    def claim(task):
-        if task_state(config, task) == "open":
-            queue_write(config, task, now, state="claimed", log="%s claimed; handed to the orchestrator" % today_mmdd(config, now))
+    jobs = orchestrator_jobs(config, now)
 
     def save(state):
         with Locked(config) as data:
             data["on_demand"] = state
 
     if running(orch):
-        started = st.get("handed_at") or st.get("started_at")      # the re-review of #35 (C): from the hand too
-        if started and not st.get("told") and now - started >= config.floor["grounding_hours"] * 3600 \
+        started = st.get("told_at") or st.get("started_at")
+        if started and jobs and not st.get("told") and now - started >= config.floor["grounding_hours"] * 3600 \
                 and not acted_since(config, started):
-            find(config, "orchestrator", "the orchestrator, started for %s, has dispatched or filed nothing in %s hours"
-                 % (st.get("task") or st.get("letter") or "its mail", config.floor["grounding_hours"]), now,
+            find(config, "orchestrator", "the orchestrator, started or told for its job list (%s), has written or filed "
+                 "nothing in %s hours" % (", ".join(jobs[:5]), config.floor["grounding_hours"]), now,
                  cause={"kind": "grounding"})
             alarm(orch, started)
             st["told"] = True
             save(st)
         last = (lanes.get(orch) or {}).get("last_call")
         idle = isinstance(last, (int, float)) and now - last >= config.floor["orchestrator_idle_minutes"] * 60
-        unfinished = grounding_open(config, st) or any(o["stage"] == ISSUED for o in orders(config).values())
-        if idle and not unfinished:
-            # the review of #35 (item 5): up and idle, no grounding under way, a task next: it is handed by the fixed
-            # line, still one grounding at a time
-            task, resumed = next_grounding(config, now, st)
-            if task:
-                if not resumed:
-                    claim(task)
-                poke(orch, (HAND_RESUME_PROMPT if resumed else HAND_PROMPT) % (task, task))   # #35's third review
-                st.update(task=task, handed_at=now, told=False)
-                save(st)
-                log(config, {"kind": "hand", "agent": orch, "for": task, "resumed": resumed, "t": now})
-                return [(orch, "handed %s%s" % (task, " (resumed)" if resumed else ""))]
-        if idle and not waiting and not unfinished:
+        unfinished = any(o["stage"] == ISSUED for o in orders(config).values())
+        if idle and jobs and jobs != st.get("jobs"):
+            poke(orch, JOBS_TOLD % orch)
+            st.update(jobs=jobs, told_at=now, told=False)
+            save(st)
+            log(config, {"kind": "told", "agent": orch, "jobs": len(jobs), "t": now})
+            return [(orch, "told: its job list (%d)" % len(jobs))]
+        if idle and not waiting and not unfinished and not jobs:
             stop(orch)
             log(config, {"kind": "stop", "agent": orch, "t": now})
             save({})
-            return [(orch, "stopped: idle, its inbox empty, nothing unfinished")]
+            return [(orch, "stopped: idle, its inbox and its job list empty")]
         return []
     if gate_shut():
         return [(orch, "not started: the usage gate is shut")]
@@ -1085,19 +1128,14 @@ def orchestrator_pass(config, now, running=None, start=None, stop=None, lanes=No
         old = [n for n, p in letters_in(os.path.join(config.correspondence, config.mailbox(orch)))
                if os.path.getmtime(p) < placed_at]
         start(orch, INSTALL_LETTER_PROMPT % (len(waiting), len(old)) if old else LETTER_PROMPT % (waiting[0], len(waiting)))
-        st = {"started_at": now, "letter": waiting[0], "task": grounding_open(config, st)}
+        st = {"started_at": now, "letter": waiting[0], "jobs": jobs}
         what = "a letter: %s" % waiting[0]
+    elif jobs:
+        start(orch, JOBS_PROMPT % orch)
+        st = {"started_at": now, "jobs": jobs}
+        what = "its job list (%d)" % len(jobs)
     else:
-        task, resumed = grounding_open(config, st), True
-        if not task:
-            task, resumed = next_grounding(config, now, st)
-        if not task:
-            return []
-        if not resumed:
-            claim(task)
-        start(orch, (RESUME_PROMPT if resumed else TASK_PROMPT) % (task, task))
-        st = {"started_at": now, "task": task}
-        what = task
+        return []
     save(st)
     log(config, {"kind": "start", "agent": orch, "for": what, "t": now})
     return [(orch, "started for %s" % what)]
@@ -1120,7 +1158,7 @@ def stalled_for(stall_hours, order, now):
     """How many whole stall_hours windows an order has waited at its stage; 0 for one that waits on nobody, or one
     held (v18.5, K9: a held order's stall is never its trade's). The clock runs from the stage's move, or from the
     hold's release when that is later."""
-    if order.get("stage") not in STAGES or order["stage"] == "code done" or not order.get("waits_on") \
+    if order.get("stage") not in STAGES + ("picked",) or order["stage"] == "code done" or not order.get("waits_on") \
             or order.get("held"):
         return 0
     since = max([t for t in (order.get("moved_at"), order.get("stall_from")) if isinstance(t, (int, float))] or [None],
@@ -1213,7 +1251,21 @@ def health_at(where, stall_hours, tz, now, vault=None, held_limit=24):
             try:
                 rec = board.load(vault)
                 recorded = board.floor_orders(vault)
-                board_doc = {"disagreements": board.disagreements(rec), "for_owner": board.for_owner(rec, now, held_limit)}
+                for oid, o in rec.orders.items():             # v19.2 (K4): a stall is read from the status
+                    if o.get("status") == "picked" and isinstance(o.get("since"), (int, float)):
+                        recorded[oid] = dict(o, number=oid, trade=o.get("agent"), stage="picked",
+                                             moved_at=o["since"], waits_on=o.get("agent"))
+                    elif o.get("status") == "held":           # and a hold from the links it waits on
+                        waits = board.unresolved(rec, o)
+                        who = [(rec.questions.get(i) or {}).get("to") if k == "question" else "owner" if k == "run"
+                               else (rec.orders.get(i) or {}).get("agent") for k, i in waits]
+                        recorded[oid] = dict(o, number=oid, trade=o.get("agent"), stage="held",
+                                             held={"on": [i for _, i in waits], "who": ", ".join(w for w in who if w)
+                                                   or None, "since": o.get("since")})
+                    elif oid in recorded:
+                        recorded[oid] = dict(recorded[oid], stage=o.get("status"), moved_at=o.get("since") or 0,
+                                             waits_on=o.get("agent"))
+                board_doc = {"for_owner": board.for_owner(rec, now, held_limit)}       # v19.2 (K8): no count
             except (board.Unreadable, OSError) as problem:
                 recorded, board_doc = {}, {"unreadable": str(problem)[:300]}
     stuck = [{"order": n, "task": o.get("task"), "stage": o["stage"], "waits_on": o["waits_on"], "since": iso(o["moved_at"]),
@@ -1342,7 +1394,7 @@ def record_write(config, w, now):
     edit). Raises board.Refused or OSError when it cannot be written; the change then stays queued."""
     import board
     fields = {}
-    if w.get("state"):
+    if w.get("state") and not board.task_orders(board.load(config.vault_dir), w["task"]):   # v19.2 (K8): else worked out
         fields["state"] = w["state"]
     if w.get("orders") is not None:
         fields["orders"] = list(w["orders"])

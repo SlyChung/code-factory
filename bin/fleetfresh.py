@@ -36,6 +36,8 @@ NOTE = os.path.join(".factory", "handoff.md")
 NOTE_WAIT = 180.0          # seconds the watcher waits for the note to change
 LOG = os.path.join("watch", "fresh.jsonl")      # v17 (K2): the loop's one folder, beside pokes.jsonl and reads.jsonl
 SUB_LIVE = 600.0           # a subagent's lane seen this recently and working counts as running
+LANES_STALE_SECONDS = 300      # the fourth review of #44 (5): the collector beats every tick (15 s); five minutes
+                               # without one, it has stopped
 
 
 def lib():
@@ -74,8 +76,12 @@ def history_db(config):
 
 
 def read_lanes(config, now=None):
-    """{stem: {context_tokens, last_call, state, subs_running}} from the monitor's history database, read-only; {}
-    when it is missing or unreadable (then nothing is restarted)."""
+    """{stem: {context_tokens, last_call, state, subs_running, session, session_t0}} from the monitor's history
+    database, read-only; {} when it is missing or unreadable (then nothing is restarted). session and session_t0 (the
+    lane's session id and when it began, A7) are None where the monitor writes no such column. The fourth review of
+    #44 (5): {} too when the collector's heartbeat (meta `beat`, written every tick) is older than
+    LANES_STALE_SECONDS: a monitor that has stopped leaves its last rows, which no longer say what a session does. A
+    database with no heartbeat (a collector older than v19.2) is read as before."""
     path = history_db(config)
     if not os.path.isfile(path):
         return {}
@@ -83,17 +89,31 @@ def read_lanes(config, now=None):
     try:
         con = sqlite3.connect("file:%s?mode=ro" % path, uri=True)
         try:
-            rows = con.execute("SELECT id, kind, parent, state, context_tokens, last_call, t FROM lanes_now").fetchall()
+            try:                              # the fourth review of #44 (5): the collector's heartbeat, every tick
+                beat = con.execute("SELECT v FROM meta WHERE k = 'beat'").fetchone()
+            except sqlite3.Error:
+                beat = None
+            try:
+                beat = float(beat[0]) if beat else None
+            except (TypeError, ValueError):
+                beat = 0.0                    # unreadable: stale
+            if beat is not None and now - beat > LANES_STALE_SECONDS:
+                return {}                     # the collector has stopped: its last rows say nothing now
+            have = {r[1] for r in con.execute("PRAGMA table_info(lanes_now)")}
+            extra = ", ".join(c if c in have else "NULL" for c in ("session", "session_t0"))
+            rows = con.execute("SELECT id, kind, parent, state, context_tokens, last_call, t, %s FROM lanes_now"
+                               % extra).fetchall()
         finally:
             con.close()
     except sqlite3.Error:
         return {}
     out = {}
-    for aid, kind, parent, state, ctx, last_call, t in rows:
+    for aid, kind, parent, state, ctx, last_call, t, session, session_t0 in rows:
         if kind != "subagent":
             out.setdefault(aid, {"subs_running": 0})
-            out[aid].update(context_tokens=ctx, last_call=last_call, state=state)
-    for aid, kind, parent, state, ctx, last_call, t in rows:
+            out[aid].update(context_tokens=ctx, last_call=last_call, state=state, session=session,
+                            session_t0=session_t0)
+    for aid, kind, parent, state, ctx, last_call, t, _s, _t0 in rows:
         if kind == "subagent" and parent in out and state == "working" and t is not None and now - t < SUB_LIVE:
             out[parent]["subs_running"] += 1
     return out
@@ -248,7 +268,11 @@ def pass_once(config, now, lanes=None, dry_run=False, say=None, restart=None, wa
     running = running or (lambda stem: is_running(config, stem))
     out = []
     on_demand = config.on_demand()
+    import theloop
     for stem in agents(config):
+        if config.agents[stem]["type"] in theloop.LIST_TYPES:   # v19.2 (K6): cleared by the kit at every order's end
+            out.append((stem, "not: it works from its job list, and the kit clears its session at each order's end"))
+            continue
         if stem in on_demand:                # v18.2 (K7): started fresh per task; stopped by the floor pass, never restarted
             out.append((stem, "not: on demand, no handoff note: the floor pass stops it"))
             continue

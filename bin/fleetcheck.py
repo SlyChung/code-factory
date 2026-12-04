@@ -1295,6 +1295,28 @@ def check_pages(config):
             for stem, page, what in fleetagent.block_findings(config)]
 
 
+def check_ignored(config):
+    """v19.2 (K6): the settings a list-working type no longer reads, each named: [fresh] and [idle_compaction] for a
+    trade, the inspector, the vault and the millwright, which the kit clears at every order's end. -> [(rule, line)]"""
+    import theloop
+    out = []
+    why = "it works from its job list, and the kit clears its session at each order's end (v19.2)"
+    given = getattr(config, "fresh_given", {}) or {}
+    if "trade" in theloop.LIST_TYPES and any(k in given for k in ("threshold", "idle_minutes")):
+        out.append(("settings.ignored", "[fresh] threshold and idle_minutes are ignored for a trade: " + why))
+    for kind in theloop.LIST_TYPES:
+        if isinstance(given.get(kind), dict):
+            out.append(("settings.ignored", "[fresh.%s] is ignored: %s" % (kind, why)))
+        if config.idle_compaction_types.get(kind):
+            out.append(("settings.ignored", "[idle_compaction.%s] is ignored: %s" % (kind, why)))
+    for stem, a in sorted(config.agents.items()):
+        if a["type"] in theloop.LIST_TYPES:
+            for key in ("fresh", "idle_compaction"):
+                if a.get(key):
+                    out.append(("settings.ignored", "agents.%s.%s is ignored: %s" % (stem, key, why)))
+    return out
+
+
 def main_mail(out, err, pages=False):
     import factory_config
     try:
@@ -1302,7 +1324,7 @@ def main_mail(out, err, pages=False):
     except (factory_config.ConfigError, ValueError, KeyError, TypeError) as problem:
         print("factory check mail: cannot read the factory's settings: %s" % problem, file=err)
         return 2
-    found = check_mail(config) + (check_pages(config) if pages else [])
+    found = check_mail(config) + (check_pages(config) + check_ignored(config) if pages else [])
     for rule, line in found:
         out.write("%s: %s\n" % (rule, line))
     where = "in the mail folder and the agents' pages" if pages else "in the mail folder"

@@ -138,8 +138,8 @@ goes to him as before: it answers his own command; so does the millwright's morn
 
 ## Setup in two batches per goal
 
-**A goal states its setup in its `setup::` block; the trades file it as run requests in two batches** (`batch:` in
-`mail/templates/run-request.md`):
+**A goal states its setup in its `setup::` block; the trades file it as run requests in two batches** (`--batch` of
+`factory board run`):
 
 - **When the goal opens,** one request per environment it lists, tagged `batch: <goal>-open`.
 - **When the goal's tasks are done,** the installs, tagged `batch: <goal>-close`. The inspector's runs of tests

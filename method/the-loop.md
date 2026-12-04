@@ -1,0 +1,100 @@
+# The loop
+
+> **Every agent that works orders (a trade, the inspector, the vault, the millwright) works one order at a time from
+> its job list, ends each order on a form, and starts the next with a clear session.** This page is read when a
+> form is needed; each form below is also a skill, which loads only when it is used.
+
+## The loop
+
+1. **Start with a clear session.** Read your job list: `factory board jobs <you>`.
+2. **Pick the top open order:** `factory board pick <wo>`. **One order a session:** a second pick is refused.
+3. **Work it.** It ends one of three ways: **reported done**, **held** on a link you filed (a question, a run request,
+   another order), or **reported stuck**. File the form; never stop with an order picked and nothing filed.
+4. **Then stop: the kit clears your session** once your turn ends (`/clear`, then a line naming your job list), and
+   your next session takes the next order. After a done report it waits for the inspector's verdict first:
+   confirmed, it clears; denied, the notes come to this session and you work on.
+5. **Nothing open on your list:** your housekeeping, then `factory board idle <you>`. The kit clears you again.
+
+**Idle is never a state inside the loop.** `factory board idle` is refused while an order of yours is open or
+picked. Once you are idle, each order that comes onto your list (a new one, one freed, a denial, a ruling to make) is
+told to you once: the kit starts you, or types one line naming it.
+
+## Report done
+
+**When:** your work on the order is finished: committed, the suite green, every skip named.
+
+```
+factory board done <wo> --commit <sha> --test <requirement>=<test> [--test ...]
+```
+
+- **One `--test` for each requirement the order covers,** naming the test that proves it.
+- **The commit is the one the work is in,** on the branch the repository is on.
+- The order goes to the inspector's list. **Stop, and stay in this session until the verdict.** A denial past
+  `board.denials_before_stuck` (the second, by default) makes the order stuck, the owner's.
+
+## Report stuck
+
+**When:** you cannot go on, and there is nothing you can name to wait on: no question, run request or order.
+
+```
+factory board stuck <wo> --where "<where it stopped>" --why "<why nothing can be named>"
+```
+
+- **Where it stopped:** what is done, what is not, the last thing tried.
+- **Why nothing can be named:** what you would wait on if you could.
+- The owner sees it at once. **Stop: the kit clears your session.**
+
+## Ask a question
+
+**When:** the order needs an answer you do not have.
+
+```
+factory board ask <wo> --to <who> --question "<the question>" --where "<where it stopped>" [--default "<yours>"]
+```
+
+- **To whoever owns the answer:** the vault for the spec, another trade for its code, the vault for anything only
+  the owner decides.
+- **Give your default when you have one.**
+- The order is held; **stop: the kit clears your session.** You are told when it is free.
+
+## File a run request
+
+**When:** the order needs a command you may not run (CI, an install, anything as root).
+
+```
+factory board run <wo> --command "<the exact command>" --why "<why>" --where "<where it stopped>"
+    --cwd <dir> --user <user> --changes "<what it changes>" --undo "<how it is undone>" --batch <batch>
+```
+
+- **One request is one purpose;** two jobs are two requests.
+- **The console's other fields go the same way, when needed:** `--kind`, `--check`, `--output`, `--notify`, `--refiles`,
+  `--after`, `--expect`, `--requirement`. A request the console would refuse is refused here, with its fix.
+- The kit files the request in the run queue for the owner, and the order is held. **Stop: the kit clears your
+  session.**
+
+## Wait on an order
+
+**When:** the order needs another order's result first.
+
+```
+factory board wait <wo> --on <the other wo> --where "<where it stopped>"
+```
+
+- A wait that would close a loop is refused, by name.
+- The order is held; **stop: the kit clears your session.**
+
+## Send mail
+
+**When:** something has no status to carry: a note to another trade, an issue for the millwright, a change a design
+session asked for, an install report. **A letter never carries a status:** done, stuck, a question, a run request
+and a verdict are forms.
+
+- Write the letter by `mail/PROTOCOL.md`, then poke its reader.
+
+## Housekeeping
+
+**When:** your list has nothing open.
+
+1. **Your mailbox:** read each letter, act on it, file it in `handled/`. Leave nothing at the top.
+2. **Your repositories:** each tree clean, on its branch; anything else is an order to file, never a quiet fix.
+3. **Then register idle:** `factory board idle <you>`.

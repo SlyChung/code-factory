@@ -1,11 +1,11 @@
 ---
 name: tests-stage
-description: How a tests stage is written: tagging, adopting, retiring, the pending list, and what the inspector refuses. Use when writing a work order's tests.
+description: How a tests order is written: tagging, adopting, retiring, the pending list, and what the inspector refuses. Use when writing a tests order's tests.
 ---
 
 <!-- Rendered from method/testing.md by bin/kitskills.py: edit the page, never this file. -->
 
-## The tests stage
+## The tests order
 
 **Every test proves one requirement, and says which:** it is tagged with the requirement's ID (in Python,
 `@pytest.mark.req("clock-t2-r1")`), and the requirement names the spec section it proves. **An untagged test is

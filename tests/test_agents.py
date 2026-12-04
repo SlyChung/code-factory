@@ -130,7 +130,8 @@ class TestPassesWhen(unittest.TestCase):
         return " ".join(path.read_text().split())
 
     def test_the_tests_stage_letter_carries_the_line(self):
-        self.assertIn("**Passes when:**", (REPO / "mail" / "templates" / "done.md").read_text())
+        # v19.2 (K7): the done letter is retired; the line rides the tests commit's message
+        self.assertFalse((REPO / "mail" / "templates" / "done.md").exists())
 
     def test_the_trade_has_it_written(self):
         self.assertIn("passes when", self.flat(AGENTS / "trade" / "charter.md"))
@@ -143,8 +144,9 @@ class TestPassesWhen(unittest.TestCase):
 
     def test_the_orchestrator_passes_the_lines_on(self):
         # v18.2 (K2, K5): the kit sends the inspection now, with the trade's "passes when" lines exactly
-        self.assertIn("{{passes_when}}", (REPO / "mail" / "templates" / "inspection.md").read_text())
-        self.assertIn("**The kit holds each order's stages", (AGENTS / "orchestrator" / "charter.md").read_text())
+        # v19.2 (K7): the lines are in the tests commit's message, which the inspector reads at the commit it rules on
+        self.assertIn("passes when", " ".join((AGENTS / "trade" / "charter.md").read_text().split()))
+        self.assertIn("in the commit message", " ".join((AGENTS / "trade" / "charter.md").read_text().split()))
 
     def test_the_testing_page_says_so(self):
         text = self.flat(REPO / "method" / "testing.md")
@@ -184,8 +186,10 @@ class TestHandoffNote(unittest.TestCase):
 
     def test_the_trade_charter_reads_and_writes_the_note(self):
         # v17.8 (K2) changed this test: the rule lives on method/handoff.md, and each charter points there
+        # v19.2 (K6): a trade works from its list and keeps no note: the board holds where each order stopped
         text = " ".join((AGENTS / "trade" / "charter.md").read_text().split())
-        self.assertIn("`method/handoff.md`", text)
+        self.assertNotIn("`method/handoff.md`", text)
+        self.assertIn("The board holds where each order stopped", text)
         page = " ".join((REPO / "method" / "handoff.md").read_text().replace("**", "").split())
         self.assertIn("`.factory/handoff.md`", page)
         self.assertIn("before its inbox", page)
@@ -228,7 +232,8 @@ class TestDraft3Charters(unittest.TestCase):
     def test_orchestrator_claims_stages_and_reports(self):
         text = self.charter("orchestrator")
         # v18.2 (K5): the kit holds the stages, the holds and the proposed done; one sentence says so
-        for needle in ("claim", "word for word", "tests stage", "code stage", "The kit holds each order's stages",
+        # v19.2 (K4, K9): its job list, two orders a piece, and the board holds the status
+        for needle in ("job list", "word for word", "tests then code", "The board holds each order's status",
                        "never write the board"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
@@ -236,7 +241,8 @@ class TestDraft3Charters(unittest.TestCase):
 
     def test_inspector_has_three_triggers_and_alone_calls_done(self):
         text = self.charter("inspector")
-        for needle in ("A tests commit", "Every merge", "A task proposed done", "conformance", "pending list",
+        # v19.2 (K4, K5): a tests order and a code order, each reported done onto its list
+        for needle in ("A tests order", "Every merge", "A code order", "conformance", "pending list",
                        "Only you can say a task is done", "never block a merge", "git history"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
@@ -258,8 +264,9 @@ class TestDraft3Charters(unittest.TestCase):
     def test_a_vault_chore_is_the_vault_s(self):
         # v12, the owner's call of 2026-11-01: the vault claims a component: vault task and asks the inspector for
         # the verdict; the orchestrator never claims one
+        # v19.2 (K9): the chore is an order on the vault's list, reported done by its form; the inspector rules
         vault, orch, insp = self.charter("vault"), self.charter("orchestrator"), self.charter("inspector")
-        for text, needles in ((vault, ("component: vault", "claim", "an inspection")),
+        for text, needles in ((vault, ("component: vault", "an order on your list", "report it done")),
                               (orch, ("component: vault", "never claim")),
                               (insp, ("component: vault", "the vault"))):
             for needle in needles:
@@ -269,7 +276,7 @@ class TestDraft3Charters(unittest.TestCase):
     def test_trade_answers_for_its_crew_through_four_subagents(self):
         text = self.charter("trade")
         for needle in ("crew", "test-maker", "implementation", "review", "triage", "run request", "frozen",
-                       "pending list", "Report the commit SHA to the orchestrator"):
+                       "pending list", "Report the commit SHA by the done form"):     # v19.2 (K2): the form
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
         self.assertNotRegex(text, r"(?i)orchestrator(,| and) (the )?vault")
@@ -306,14 +313,16 @@ class TestDraft3Charters(unittest.TestCase):
 
     def test_the_orchestrator_asks_the_inspector_with_an_inspection(self):
         # the owner, 2026-10-29 (OPEN Q1, option 2); v18.2 (K2): the kit sends it, from its template
-        self.assertIn("**Asking for:** an inspection", (REPO / "mail" / "templates" / "inspection.md").read_text())
-        self.assertIn("`an inspection`", self.charter("inspector"))
+        # v19.2 (K5, K7): retired: a done report puts the order on the inspector's list, and it rules on the board
+        self.assertFalse((REPO / "mail" / "templates" / "inspection.md").exists())
+        self.assertIn("factory board rule", self.charter("inspector"))
 
     def test_the_millwright_is_a_standing_session_whose_inbox_is_issues(self):
         # v14, K2: no longer spawned for a job; idle until a letter in issues, one letter one job
+        # v19.2 (K9): each letter in issues is one order on its list
         text = " ".join(self.charter("millwright").split())
-        for needle in ("standing session", "Your inbox is the factory's `issues` mailbox", "the read hook",
-                       "never write the vault's content", "One letter is one job"):
+        for needle in ("Your inbox is the factory's `issues` mailbox", "the read hook",
+                       "never write the vault's content", "one order on your job list"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
         self.assertNotIn("no inbox", text)
@@ -369,7 +378,7 @@ class TestGapHunt(unittest.TestCase):
         "Goals are phases on one line, and the owner signs each one off.",
         "The next phase's tasks stay planned until its readiness review passes;",
         "A requirement that stops passing becomes a task", "A `component: vault` chore is yours:",
-        "`check:: vault · <paths>`", "send the inspector `an inspection`", "Drift is a design question.",
+        "`check:: vault · <paths>`", "Drift is a design question.",     # v19.2: a chore is reported done
         "The vault, except its conformance folder, and the factory's mail folder. Nothing else.",
         "Write to no component repository, no agent's directory and no part of the kit.",
         "A change the kit needs is a letter to the factory's `issues` mailbox.",
@@ -382,7 +391,7 @@ class TestGapHunt(unittest.TestCase):
         "Caps, checked by the page-cap hook on every commit:", "**2,000 words**", "**1,500**", "**4,000**", "**400**",
         "Write only when you are blocked or done. No acknowledgements, no status updates, no thanks.",
         "The file is the record; the poke is the delivery.", "An idle session has already ended its turn:",
-        "Never edit or delete a letter you did not write.", "Handling one means moving it to `handled/`.",
+        "Never edit or delete a letter you did not write.", "means moving it to `handled/`.",     # v19.2: at housekeeping
         "Anything only the owner decides, a decision that leaves a gap, or a spec that contradicts itself: into the "
         "next readiness review or your digest, with the options and your default, then take your next job.",
         "Do not wait.", "A wrong page is worse than a missing one.", "Attribute and cite.",
@@ -422,9 +431,11 @@ class TestGapHunt(unittest.TestCase):
 
     def test_the_vault_charter_keeps_every_rule_it_had(self):
         text = " ".join((AGENTS / "vault" / "charter.md").read_text().replace("\n> ", " ").split())
+        import test_v19_2_pages as V19_2
         for rule in self.VAULT_RULES:
             with self.subTest(rule=rule):
-                self.assertIn(rule, text)
+                if not V19_2.removed_by_v19_2("agents/vault/charter.md", rule):    # v19.2 lists what it replaced
+                    self.assertIn(rule, text)
         self.assertLess(words(AGENTS / "vault" / "charter.md"), CHARTER_WORDS)
 
     def test_the_method_page_files_a_gap_as_a_question_note(self):
@@ -446,10 +457,12 @@ class TestFilingRule(unittest.TestCase):
             "every letter about it, answered one by one or not.")
 
     def test_each_type_s_charter_carries_it_within_its_cap(self):
+        import test_v19_2_pages as V19_2
         for t in ("trade", "orchestrator", "inspector", "vault", "millwright"):
             with self.subTest(type=t):
                 text = " ".join((AGENTS / t / "charter.md").read_text().replace("**", "").split())
-                self.assertIn(self.RULE, text)
+                if not V19_2.removed_by_v19_2("agents/%s/charter.md" % t, self.RULE):   # v19.2 (K7): housekeeping
+                    self.assertIn(self.RULE, text)
                 self.assertLess(words(AGENTS / t / "charter.md"), CHARTER_WORDS)
 
     def test_the_protocol_says_the_same(self):
@@ -581,12 +594,14 @@ class TestVerdictLine(unittest.TestCase):
     LINE = "**Verdict:** tests accepted | tests rejected | done accepted | done not accepted"
 
     def test_the_charter_s_line_within_its_cap(self):
+        # v19.2 (K5, K7): the verdict letter is retired: the inspector rules on the board, confirm or deny
         path = AGENTS / "inspector" / "charter.md"
         text = path.read_text()
-        self.assertIn("`%s`" % self.LINE, text)
-        self.assertIn("mail/templates/verdict.md", text)
+        self.assertNotIn("mail/templates/verdict.md", text)
+        self.assertIn("factory board rule <wo> confirm", text)
         self.assertLess(words(path), CHARTER_WORDS)
 
+    @unittest.skip("v19.2 (K7): the verdict template is retired; the ruling is the board's (test_v19_2_templates)")
     def test_the_template(self):
         text = (REPO / "mail" / "templates" / "verdict.md").read_text()
         head = text.split("\n\n", 1)[0]

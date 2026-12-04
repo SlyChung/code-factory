@@ -10,7 +10,7 @@ What is kept, and nothing else:
   usage_samples  weekly usage readings: time, percent used, source ("rate_limits" | "meter"), the week's reset time
   mail_open mail health: per local day, the open items at the top of the owner's mailbox and the oldest one's age in days (two
             numbers a day, not pruned)
-  meta      schema version and the last flush time
+  meta      schema version, the last flush time and the heartbeat (`beat`, every tick)
   ledger    (v15, K8) per minute, agent, subagent type, model, activity and task: each kind of token unweighted (input,
             output, cache read, cache write), tool calls and session starts. Weights are applied when a figure is
             computed, never stored. Never pruned by the history's retention; its own ledger_retention_days (0: kept)
@@ -59,6 +59,12 @@ USAGE_EVERY = 60.0           # seconds: at most one usage reading kept per minut
 POINT_EVERY = 300.0          # /api/history usage.points: at most one per 5 minutes, plus the reset points
 BURN_WINDOW = 3 * 3600.0
 SAME_WEEK = 3600.0           # reset times this close are the same week (the meter's and the engine's may differ a little)
+# v19.2 (A6): the most one session can add to the ledger in a minute (monitor.ledger_minute_bound), all four kinds
+# together; a longer gap since its last reading earns its minutes. A session re-reads its context at every request:
+# 30 requests a minute at a 1M-token context is 30M, so 50M is past anything a session can spend. Above it, the
+# reading is an anomaly (counted, shown on Health, never added) and counting goes on from it.
+LEDGER_MINUTE_BOUND = 50000000
+SESSIONS_KEPT = 16           # per agent: the sessions whose running totals the store remembers
 
 
 class HistoryRefused(Exception):
@@ -154,7 +160,7 @@ def prepare_path(path, repo):
 
 class HistoryStore:
     def __init__(self, path, iso, clock=time.time, retention_days=DEFAULT_RETENTION_DAYS, keep_titles=False, repo=None,
-                 ledger_retention_days=0.0):
+                 ledger_retention_days=0.0, minute_bound=LEDGER_MINUTE_BOUND):
         """path: a file (prepared by prepare_path) or ":memory:". iso(ts) renders an epoch time for the API.
         retention_days prunes the history's tables (0: keep everything); ledger_retention_days the ledger (0: kept)."""
         if not (retention_days >= 0 and ledger_retention_days >= 0):
@@ -164,6 +170,14 @@ class HistoryStore:
         self.retention = retention_days * 86400.0 if retention_days > 0 else None
         self.ledger_retention = ledger_retention_days * 86400.0 if ledger_retention_days > 0 else None
         self.keep_titles = bool(keep_titles)
+        self.minute_bound = minute_bound
+        self.fresh = set()     # v19.2 (A6): (agent, session) started for real: its first figure is its own, from nothing
+        self.anomaly_ops = []  # (t, agent, session, kind, tokens): dips and readings past the bound, buffered
+        # v19.2 (A5): each main session's tokens and calls by the order its agent had picked when they arrived
+        self.order_of = None   # callable(agent stem) -> the order it has picked now, or None (order_costs.OrderCosts)
+        self.smin = {}         # (minute, agent, session, model, order or "") -> [input, output, cache_read, cache_write, calls]
+        self.started = set()   # sessions whose real start this store saw: their first context reading is their start size
+        self.sess_ops = []     # buffered statements for the sessions table
         self.lock = threading.Lock()
         old = os.umask(0o077)    # any journal file SQLite creates is private too
         try:
@@ -238,6 +252,21 @@ class HistoryStore:
                 CREATE INDEX IF NOT EXISTS turns_t ON turns(t0);
                 CREATE TABLE IF NOT EXISTS context_samples(agent TEXT NOT NULL, t REAL NOT NULL, tokens INTEGER NOT NULL);
                 CREATE INDEX IF NOT EXISTS context_samples_at ON context_samples(agent, t);
+                CREATE TABLE IF NOT EXISTS session_minutes(minute INTEGER NOT NULL, agent TEXT NOT NULL,
+                    session TEXT NOT NULL, model TEXT NOT NULL, ord TEXT NOT NULL,
+                    input INTEGER NOT NULL DEFAULT 0, output INTEGER NOT NULL DEFAULT 0,
+                    cache_read INTEGER NOT NULL DEFAULT 0, cache_write INTEGER NOT NULL DEFAULT 0,
+                    calls INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY(minute, agent, session, model, ord)) WITHOUT ROWID;
+                CREATE TABLE IF NOT EXISTS sessions(session TEXT PRIMARY KEY, agent TEXT NOT NULL, t0 REAL,
+                    start_size INTEGER);
+                CREATE TABLE IF NOT EXISTS orders(ord TEXT PRIMARY KEY, agent TEXT, type TEXT, model TEXT,
+                    sessions TEXT NOT NULL, start_sizes TEXT NOT NULL, picked REAL, ended REAL, how TEXT,
+                    on_record INTEGER NOT NULL, calls INTEGER NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL,
+                    cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL);
+                CREATE TABLE IF NOT EXISTS ledger_anomalies(t REAL NOT NULL, agent TEXT NOT NULL, session TEXT,
+                    kind TEXT NOT NULL, tokens INTEGER NOT NULL DEFAULT 0);
+                CREATE INDEX IF NOT EXISTS ledger_anomalies_t ON ledger_anomalies(t);
                 CREATE TABLE IF NOT EXISTS base_days(day TEXT NOT NULL, measure TEXT NOT NULL, n REAL NOT NULL,
                     backfilled INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day, measure)) WITHOUT ROWID;
             """)
@@ -246,6 +275,13 @@ class HistoryStore:
             for col, default in (("no_usage", 0), ("estimated", 1)):
                 if col not in have:
                     self.db.execute("ALTER TABLE ledger ADD COLUMN %s INTEGER NOT NULL DEFAULT %d" % (col, default))
+            for table in ("ledger", "usage", "turns", "runs"):          # v19.2 (A8): rows the ledger fault wrote, marked
+                if "marked" not in {r[1] for r in self.db.execute("PRAGMA table_info(%s)" % table).fetchall()}:
+                    self.db.execute("ALTER TABLE %s ADD COLUMN marked INTEGER NOT NULL DEFAULT 0" % table)
+            lanes = {r[1] for r in self.db.execute("PRAGMA table_info(lanes_now)").fetchall()}
+            for col, kind in (("session", "TEXT"), ("session_t0", "REAL")):       # v19.2 (A6): the lane's session
+                if col not in lanes:
+                    self.db.execute("ALTER TABLE lanes_now ADD COLUMN %s %s" % (col, kind))
             if self.db.execute("SELECT 1 FROM meta WHERE k = 'ledger_w_filled'").fetchone() is None:
                 rows = self.db.execute("SELECT minute, agent, sub, model, activity, task, input, output, cache_read, "
                                        "cache_write FROM ledger WHERE weighted_only = 0 AND w = 0").fetchall()
@@ -376,12 +412,15 @@ class HistoryStore:
                     t = _ts(data.get("t"))
                     self._call(data["id"], now if t is None else t)
                     self._ledger_call(data["id"], now if t is None else t, data.get("activity"), data.get("tool"))
+                    if isinstance(data.get("session"), str):
+                        self._spent(data["id"], data["session"], now if t is None else t, [0, 0, 0, 0, 1])
                     self._wake_call(data["id"], data.get("did") is True)
                     self.ops.append(("INSERT INTO lanes_now(id, last_call, t) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE "
                                      "SET last_call = excluded.last_call", (data["id"], now if t is None else t, now)))
                 elif event == "session_start" and isinstance(data, dict) and isinstance(data.get("id"), str):
                     t = _ts(data.get("t"))
-                    self._session_start(data["id"], now if t is None else t, data.get("start") is True)
+                    sid = data.get("session") if isinstance(data.get("session"), str) else None
+                    self._session_start(data["id"], now if t is None else t, data.get("start") is True, sid)
                 elif event == "agent_removed" and isinstance(data, dict) and isinstance(data.get("id"), str):
                     self._settle(data["id"])
                     self._removed(data["id"], now)
@@ -412,10 +451,16 @@ class HistoryStore:
         self._state(aid, display_state(a, now), now)
         # v16.7 (K3): each lane as it stands now, for `factory fresh` (an owner-side watcher, reading this file)
         ctx = a.get("context_tokens") if isinstance(a.get("context_tokens"), int) else None
-        self.ops.append(("INSERT INTO lanes_now(id, kind, parent, state, context_tokens, t) VALUES (?, ?, ?, ?, ?, ?) "
+        sid = a.get("session") if isinstance(a.get("session"), str) else None
+        self.ops.append(("INSERT INTO lanes_now(id, kind, parent, state, context_tokens, t, session, session_t0) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
                          "ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, parent = excluded.parent, state = excluded.state, "
-                         "context_tokens = excluded.context_tokens, t = excluded.t",
-                         (aid, a.get("kind"), a.get("parent"), display_state(a, now), ctx, now)))
+                         "context_tokens = excluded.context_tokens, t = excluded.t, session = excluded.session, "
+                         "session_t0 = excluded.session_t0",
+                         (aid, a.get("kind"), a.get("parent"), display_state(a, now), ctx, now, sid, _ts(a.get("session_t0")))))
+        if a.get("kind") != "subagent" and ctx is not None and sid in self.started:
+            self.started.discard(sid)    # v19.2 (A5): a new session's first reading, after its first call: its start size
+            self.sess_ops.append(("UPDATE sessions SET start_size = ? WHERE session = ?", (ctx, sid)))
         if a.get("kind") != "subagent" and ctx is not None and ctx != c.get("ctx"):
             c["ctx"] = ctx           # v17.9 (K1): a main session's context, kept, for a compaction's before and after
             self.ops.append(("INSERT INTO context_samples(agent, t, tokens) VALUES (?, ?, ?)", (aid, now, ctx)))
@@ -448,40 +493,96 @@ class HistoryStore:
         if state in ("idle", "offline", None):
             self._settle(aid)      # v15: the turn is over; its orientation goes to its edit, if it made one
 
+    def _key(self, c, aid, a):
+        """v19.2 (A6): the session whose figures these are (`tokens_session`; None from a collector that sends none), and
+        its memory in this row: {"tok": high marks, "nu": high mark, "t": last reading}. A session that started for real
+        begins from nothing; one only re-learned (a collector restart, the upgrade) begins at its first figure."""
+        sid = a.get("tokens_session") if isinstance(a.get("tokens_session"), str) else None
+        mem = c.setdefault("sessions", {})
+        if sid not in mem:
+            fresh = (aid, sid) in self.fresh
+            self.fresh.discard((aid, sid))
+            mem[sid] = {"tok": (0,) * len(TOKEN_KINDS) if fresh else None, "nu": 0 if fresh else None, "t": None}
+            while len(mem) > SESSIONS_KEPT:
+                del mem[next(iter(mem))]
+        return sid, mem[sid]
+
+    def _spent(self, aid, sid, t, values):
+        """v19.2 (A5): a main session's tokens or call, under the order its agent has picked now ("" for none)."""
+        agent, sub, model = self._row(aid)
+        if sub or sid is None:
+            return
+        order = None
+        if self.order_of is not None:
+            try:
+                order = self.order_of(agent)
+            except Exception:
+                order = None
+        k = (int(t // 60), agent, sid, model, order or "")
+        row = self.smin.setdefault(k, [0, 0, 0, 0, 0])
+        for i, v in enumerate(values):
+            row[i] += v
+
+    def track_orders(self, order_of):
+        """v19.2 (A5): give the store the board's picked orders; the first time, the store notes when it began, so an
+        order picked before it says its sessions are not all on record."""
+        self.order_of = order_of
+        with self.lock:
+            self.db.execute("INSERT INTO meta(k, v) VALUES ('orders_since', ?) ON CONFLICT(k) DO NOTHING",
+                            (repr(self.clock()),))
+
+    def _anomaly(self, now, aid, sid, kind, tokens=0):
+        self.anomaly_ops.append((now, self._row(aid)[0], sid, kind, int(tokens)))
+
     def _no_usage(self, c, aid, a, now):
         """v16.7 (K2): the plugin's count of requests with no usage (cumulative per session; absent means none). Its
         increase goes to the ledger as `no_usage`, at the activity of the last call, never as a call of zero tokens.
-        The first figure the store sees is a baseline (it may predate a collector restart); a drop is a new session."""
+        v19.2 (A6): per session, as the tokens: the first figure of a session only re-learned is a baseline; a drop adds
+        nothing and is an anomaly."""
         n = a.get("no_usage", 0)
         if not isinstance(n, int) or isinstance(n, bool) or n < 0:
             return
-        prev = c.get("no_usage")
-        c["no_usage"] = n
+        sid, m = self._key(c, aid, a)
+        prev = m["nu"]
         if prev is None:
+            m["nu"] = n
             return
-        delta = n - prev if n >= prev else n
-        if delta:
+        if n < prev:
+            self._anomaly(now, aid, sid, "dip")
+            return
+        m["nu"] = n
+        if n > prev:
             act = self.act.get(aid) or "other"
-            self._record(aid, now, act, [0, 0, 0, 0, 0, 0, delta])
+            self._record(aid, now, act, [0, 0, 0, 0, 0, 0, n - prev])
 
     def _tokens(self, c, aid, a, now):
+        """v19.2 (A6): each session's own increase, once. Totals are kept per session (high marks per kind): a counter
+        lower than its mark adds nothing (an anomaly), and one session's figures are never compared with another's."""
         tok = a.get("tokens")
         if not isinstance(tok, dict):
             return
         now_t = tuple(tok.get(k, 0) for k in TOKEN_KINDS)
         if any(not isinstance(x, int) or isinstance(x, bool) for x in now_t) or "input" not in tok or "output" not in tok:
             return
-        prev = c["tokens"]
-        c["tokens"] = now_t
+        sid, m = self._key(c, aid, a)
+        prev, last_t = m["tok"], m["t"]
         if prev is None:
-            return      # the first figure seen: its past is not this minute's usage
-        delta = tuple(x - y for x, y in zip(now_t, prev))
-        if any(d < 0 for d in delta):
-            delta = now_t   # a new session (totals restarted)
+            m["tok"], m["t"] = now_t, now
+            return      # the first figure of a session only re-learned: its past is not this minute's usage
+        if any(x < y for x, y in zip(now_t, prev)):
+            self._anomaly(now, aid, sid, "dip")
+        delta = tuple(max(0, x - y) for x, y in zip(now_t, prev))
+        m["tok"] = tuple(max(x, y) for x, y in zip(now_t, prev))
         if not any(delta):
             return
+        minutes = max(1.0, (now - last_t) / 60.0) if last_t is not None else 1.0
+        m["t"] = now
+        if self.minute_bound and sum(delta) > self.minute_bound * minutes:
+            self._anomaly(now, aid, sid, "bound", sum(delta))
+            return      # never added; counting goes on from this reading
         w = weighted(dict(zip(TOKEN_KINDS, delta)), a.get("model"))
         self._ledger_tokens(aid, now, list(delta))
+        self._spent(aid, sid, now, list(delta) + [0])
         turn = self.wake.get(self._row(aid)[0])
         if turn is not None:
             turn["w"] += row_weight(self._row(aid)[2], list(delta))     # as the ledger weighs its rows
@@ -552,7 +653,7 @@ class HistoryStore:
         name = tool if isinstance(tool, str) and 0 < len(tool) <= 64 else None
         self._record(aid, t, activity, [0, 0, 0, 0, 1, 0, 0], name)
 
-    def _session_start(self, aid, t, real=True):
+    def _session_start(self, aid, t, real=True, sid=None):
         """A session the collector had not seen. real: the plugin's hello marked it the session's start (v15 review);
         otherwise it is only re-learned (a collector restart, the 409 resend): no start, its totals and its last call's
         activity stand, and tokens before its next call are `other`, never startup."""
@@ -565,8 +666,16 @@ class HistoryStore:
         self.act.pop(aid, None)
         # a new session's totals start from nothing, when this store saw the last one's; after the collector's own
         # restart it saw none, and the first figure stays a baseline (a running session is never counted twice)
-        if aid in self.cur and self.cur[aid]["tokens"] is not None:
-            self.cur[aid]["tokens"] = (0,) * len(TOKEN_KINDS)
+        # v19.2 (A6): with the session's id, that session alone starts from nothing; without one (an older collector),
+        # the row's one running total does, as before
+        if sid is not None:
+            self.fresh.add((aid, sid))
+            if self._row(aid)[1] == "":
+                self.started.add(sid)
+                self.sess_ops.append(("INSERT INTO sessions(session, agent, t0) VALUES (?, ?, ?) ON CONFLICT(session) "
+                                      "DO NOTHING", (sid, self._row(aid)[0], t)))
+        elif aid in self.cur and (self.cur[aid].get("sessions", {}).get(None) or {}).get("tok") is not None:
+            self.cur[aid]["sessions"][None]["tok"] = (0,) * len(TOKEN_KINDS)
         self._ledger_add(aid, t, "startup", [0, 0, 0, 0, 0, 1, 0])
 
     def _ledger_tokens(self, aid, t, delta):
@@ -587,7 +696,7 @@ class HistoryStore:
         """v17.9 (K3): the wake-ups recorded, oldest first: [{agent, t0, t1, did, calls, w}]."""
         self.flush()
         with self.lock:
-            got = self.db.execute("SELECT agent, t0, t1, did, calls, w FROM turns WHERE t0 >= ? AND t0 < ? ORDER BY t0",
+            got = self.db.execute("SELECT agent, t0, t1, did, calls, w FROM turns WHERE marked = 0 AND t0 >= ? AND t0 < ? ORDER BY t0",
                                   (frm if frm is not None else float("-inf"), to if to is not None else float("inf"))).fetchall()
         return [{"agent": a, "t0": t0, "t1": t1, "did": bool(d), "calls": n, "w": w} for a, t0, t1, d, n, w in got]
 
@@ -705,15 +814,31 @@ class HistoryStore:
                 if c["state"] is not None:
                     self._state(aid, display_state(c["agent"], now), now)
         self.flush()
+        self.beat()
         if self.clock() - self.last_prune >= PRUNE_EVERY:
             self.prune()
+
+    def beat(self):
+        """The fourth review of #44 (5): meta `beat`, the collector's time, every tick whether anything was flushed or
+        not: the loop reads lanes under a beat older than its bound as no lanes (bin/fleetfresh.read_lanes)."""
+        with self.lock:
+            try:
+                self.db.execute("INSERT INTO meta(k, v) VALUES ('beat', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
+                                (repr(self.clock()),))
+            except sqlite3.Error:
+                pass
 
     # ------------------------------------------------------------------ disk
     def flush(self):
         with self.lock:
-            if not (self.ops or self.calls or self.usage or self.run_add or self.ledger or self.ledger_tools):
+            if not (self.ops or self.calls or self.usage or self.run_add or self.ledger or self.ledger_tools
+                    or self.anomaly_ops or self.smin or self.sess_ops):
                 return
             ops, calls, usage, run_add = self.ops, self.calls, self.usage, self.run_add
+            anomalies, self.anomaly_ops = self.anomaly_ops, []
+            smin, self.smin = self.smin, {}
+            ops = ops + self.sess_ops
+            self.sess_ops = []
             ledger, tools = self.ledger, self.ledger_tools
             self.ops, self.calls, self.usage, self.run_add = [], {}, {}, {}
             self.ledger, self.ledger_tools = {}, {}
@@ -740,6 +865,14 @@ class HistoryStore:
                 self.db.executemany("INSERT INTO ledger_tools(minute, agent, sub, tool, n) VALUES (?, ?, ?, ?, ?) "
                                     "ON CONFLICT(minute, agent, sub, tool) DO UPDATE SET n = n + excluded.n",
                                     [k + (n,) for k, n in tools.items()])
+                self.db.executemany("INSERT INTO ledger_anomalies(t, agent, session, kind, tokens) VALUES (?, ?, ?, ?, ?)",
+                                    anomalies)
+                self.db.executemany(
+                    "INSERT INTO session_minutes(minute, agent, session, model, ord, input, output, cache_read, "
+                    "cache_write, calls) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(minute, agent, session, model, "
+                    "ord) DO UPDATE SET input = input + excluded.input, output = output + excluded.output, "
+                    "cache_read = cache_read + excluded.cache_read, cache_write = cache_write + excluded.cache_write, "
+                    "calls = calls + excluded.calls", [k + tuple(v) for k, v in smin.items()])
                 self.db.execute("INSERT INTO meta(k, v) VALUES ('flushed', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
                                 (repr(self.clock()),))
                 self.db.execute("COMMIT")
@@ -780,17 +913,32 @@ class HistoryStore:
 
     # ------------------------------------------------------------------ reads for the Efficiency screen (v15)
     LEDGER_COLS = ("minute", "agent", "sub", "model", "activity", "task", "input", "output", "cache_read", "cache_write",
-                   "calls", "starts", "weighted_only", "w", "estimated", "no_usage")    # estimated, no_usage: v16.7 (K2)
+                   "calls", "starts", "weighted_only", "w", "estimated", "no_usage",    # estimated, no_usage: v16.7 (K2)
+                   "marked")                                                         # v19.2 (A8)
 
-    def ledger_rows(self, frm=None, to=None):
-        """The ledger's rows as dicts, oldest first, between two epoch times (None: everything kept)."""
+    def ledger_rows(self, frm=None, to=None, marked=False):
+        """The ledger's rows as dicts, oldest first, between two epoch times (None: everything kept). v19.2 (A8): the
+        rows the ledger fault wrote, marked by `factory ledger repair`, are left out unless marked=True (the export and
+        /api/ledger, which keep every row and say which)."""
         self.flush()
         lo = int(frm // 60) if frm is not None else -(1 << 62)
         hi = int(to // 60) if to is not None else 1 << 62
         with self.lock:
-            got = self.db.execute("SELECT %s FROM ledger WHERE minute >= ? AND minute < ? ORDER BY minute"
-                                  % ", ".join(self.LEDGER_COLS), (lo, hi)).fetchall()
+            got = self.db.execute("SELECT %s FROM ledger WHERE minute >= ? AND minute < ?%s ORDER BY minute"
+                                  % (", ".join(self.LEDGER_COLS), "" if marked else " AND marked = 0"), (lo, hi)).fetchall()
         return [dict(zip(self.LEDGER_COLS, r)) for r in got]
+
+    def marked_minutes(self):
+        """v19.2 (A8): the minutes (epoch minutes) holding a marked ledger row, in order: no figure reads them, and a
+        chart marks them, so a gap is never read as a quiet time."""
+        self.flush()
+        with self.lock:
+            return [r[0] for r in self.db.execute("SELECT DISTINCT minute FROM ledger WHERE marked = 1 ORDER BY minute")]
+
+    def marked_hours(self, since=None):
+        """v19.2 (A8): the hours (epoch hours) holding a marked minute, since an epoch time (None: all), in order."""
+        lo = -(1 << 62) if since is None else int(since // 60)
+        return sorted({m // 60 for m in self.marked_minutes() if m >= lo})
 
     def tool_rows(self, frm=None, to=None):
         """v18.3 (K4): the ledger's calls by tool name, [{minute, agent, sub, tool, n}], oldest first."""
@@ -814,7 +962,8 @@ class HistoryStore:
         """v18.3 (K4): each subagent run, [{row, parent, name, t0, t1, calls, w, outcome}], by start."""
         self.flush()
         with self.lock:
-            got = self.db.execute("SELECT row, parent, name, t0, t1, calls, w, outcome FROM runs WHERE t0 >= ? AND t0 < ? "
+            got = self.db.execute("SELECT row, parent, name, t0, t1, calls, CASE WHEN marked = 1 THEN 0 ELSE w END, "
+                                  "outcome FROM runs WHERE t0 >= ? AND t0 < ? "
                                   "ORDER BY t0", (frm if frm is not None else float("-inf"),
                                                   to if to is not None else float("inf"))).fetchall()
         return [dict(zip(("row", "parent", "name", "t0", "t1", "calls", "w", "outcome"), r)) for r in got]
@@ -823,7 +972,7 @@ class HistoryStore:
         """v16.7 (K2): the rows between two epoch times are covered by the meter's fit: no longer estimated."""
         self.flush()
         with self.lock:
-            self.db.execute("UPDATE ledger SET estimated = 0 WHERE estimated = 1 AND minute >= ? AND minute < ?",
+            self.db.execute("UPDATE ledger SET estimated = 0 WHERE estimated = 1 AND marked = 0 AND minute >= ? AND minute < ?",
                             (int(frm // 60), int(to // 60) + 1))
 
     def calls_without_tokens(self, tz, days=7):
@@ -832,13 +981,102 @@ class HistoryStore:
         self.flush()
         lo = self.clock() - days * 86400.0
         with self.lock:
-            got = self.db.execute("SELECT minute, agent, no_usage FROM ledger WHERE no_usage > 0 AND minute >= ?",
+            got = self.db.execute("SELECT minute, agent, no_usage FROM ledger WHERE no_usage > 0 AND marked = 0 AND minute >= ?",
                                   (int(lo // 60),)).fetchall()
         out = {}
         for minute, agent_, n in got:
             day = datetime.datetime.fromtimestamp(minute * 60.0, tz).date().isoformat()
             out[(day, agent_)] = out.get((day, agent_), 0) + n
         return [{"day": d, "agent": a, "n": n} for (d, a), n in sorted(out.items())]
+
+    ORDER_COLS = ("order", "agent", "type", "model", "sessions", "start_sizes", "picked", "ended", "how",
+                  "sessions_on_record", "calls", "input", "output", "cache_read", "cache_write")
+
+    def refresh_orders(self, info):
+        """v19.2 (A5): one row per order whose tokens the store holds, from those tokens and `info` (order_costs:
+        {order: {agent, type, picked, ended, how}}), written to the orders table; -> the rows, by when picked. The
+        sessions, in the order they began on it, with each one's start size (None: a session only re-learned)."""
+        self.flush()
+        with self.lock:
+            since = self.db.execute("SELECT v FROM meta WHERE k = 'orders_since'").fetchone()
+            since = float(since[0]) if since else None
+            sums = self.db.execute("SELECT ord, agent, GROUP_CONCAT(DISTINCT model), SUM(calls), SUM(input), "
+                                   "SUM(output), SUM(cache_read), SUM(cache_write) FROM session_minutes WHERE ord != '' "
+                                   "GROUP BY ord, agent").fetchall()
+            first = self.db.execute("SELECT m.ord, m.session, MIN(m.minute), s.t0, s.start_size FROM session_minutes m "
+                                    "LEFT JOIN sessions s ON s.session = m.session WHERE m.ord != '' "
+                                    "GROUP BY m.ord, m.session").fetchall()
+        sess = {}
+        for o, sid, minute, t0, size in sorted(first, key=lambda r: (r[0], r[2], r[3] if r[3] is not None else 0)):
+            sess.setdefault(o, []).append((sid, size))
+        rows = []
+        for o, agent_, models, calls, i, out, cr, cw in sums:
+            meta = info.get(o) or {}
+            picked = meta.get("picked")
+            rows.append({"order": o, "agent": agent_, "type": meta.get("type"), "model": models,
+                         "sessions": [x[0] for x in sess.get(o, [])], "start_sizes": [x[1] for x in sess.get(o, [])],
+                         "picked": picked, "ended": meta.get("ended"), "how": meta.get("how"),
+                         "sessions_on_record": bool(picked is not None and since is not None and picked >= since),
+                         "calls": calls, "input": i, "output": out, "cache_read": cr, "cache_write": cw})
+        rows.sort(key=lambda r: (r["picked"] is None, r["picked"] or 0, r["order"]))
+        import json as _json
+        with self.lock:
+            self.db.execute("BEGIN")
+            self.db.executemany("INSERT OR REPLACE INTO orders(ord, agent, type, model, sessions, start_sizes, picked, "
+                                "ended, how, on_record, calls, input, output, cache_read, cache_write) VALUES "
+                                "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                                [(r["order"], r["agent"], r["type"], r["model"], _json.dumps(r["sessions"]),
+                                  _json.dumps(r["start_sizes"]), r["picked"], r["ended"], r["how"],
+                                  int(r["sessions_on_record"]), r["calls"], r["input"], r["output"], r["cache_read"],
+                                  r["cache_write"]) for r in rows])
+            self.db.execute("COMMIT")
+        return rows
+
+    def order_day_rows(self, tz, frm=None, to=None):
+        """v19.2 (A5): the main sessions' tokens by day and order, an order's row carrying what the orders table holds
+        of it, and one no-order row per agent per day (order ""): together, the day's ledger for its main sessions."""
+        self.flush()
+        lo = int(frm // 60) if frm is not None else -(1 << 62)
+        hi = int(to // 60) if to is not None else 1 << 62
+        import json as _json
+        with self.lock:
+            got = self.db.execute("SELECT minute, agent, session, model, ord, input, output, cache_read, cache_write, "
+                                  "calls FROM session_minutes WHERE minute >= ? AND minute < ?", (lo, hi)).fetchall()
+            meta = {r[0]: r for r in self.db.execute("SELECT ord, type, sessions, start_sizes, picked, ended, how, "
+                                                       "on_record FROM orders").fetchall()}
+        out = {}
+        for minute, agent_, sid, model, o, i, op, cr, cw, calls in got:
+            day = datetime.datetime.fromtimestamp(minute * 60.0, tz).date().isoformat()
+            r = out.get((day, o, agent_))
+            if r is None:
+                m = meta.get(o)
+                r = out[(day, o, agent_)] = {
+                    "day": day, "order": o, "agent": agent_, "type": m[1] if m else None, "model": set(),
+                    "sessions": _json.loads(m[2]) if m else [], "start_sizes": _json.loads(m[3]) if m else [],
+                    "picked": m[4] if m else None, "ended": m[5] if m else None, "how": m[6] if m else None,
+                    "sessions_on_record": bool(m[7]) if m else None, "calls": 0, "input": 0, "output": 0,
+                    "cache_read": 0, "cache_write": 0}
+            r["model"].add(model)
+            for k, v in (("input", i), ("output", op), ("cache_read", cr), ("cache_write", cw), ("calls", calls)):
+                r[k] += v
+        rows = [dict(r, model="+".join(sorted(r["model"]))) for _, r in sorted(out.items())]
+        return rows
+
+    def anomalies(self, tz, days=7):
+        """v19.2 (A6): [{day, agent, kind, n, tokens}] for the readings the ledger did not add (a dip within one session,
+        or a minute past the bound), per agent per day over the last `days` days, oldest day first. Health shows them;
+        nothing else reads them and nobody is woken by them."""
+        self.flush()
+        lo = self.clock() - days * 86400.0
+        with self.lock:
+            got = self.db.execute("SELECT t, agent, kind, tokens FROM ledger_anomalies WHERE t >= ?", (lo,)).fetchall()
+        out = {}
+        for t, agent_, kind, tokens in got:
+            day = datetime.datetime.fromtimestamp(t, tz).date().isoformat()
+            r = out.setdefault((day, agent_, kind), {"day": day, "agent": agent_, "kind": kind, "n": 0, "tokens": 0})
+            r["n"] += 1
+            r["tokens"] += tokens
+        return [out[k] for k in sorted(out)]
 
     CONTEXT_BEFORE, CONTEXT_AFTER = 2 * 3600, 6 * 3600     # v17.9 (K1): how far a compaction's sizes are looked for
 
@@ -875,12 +1113,12 @@ class HistoryStore:
         lo = int((now - self.NOT_COUNTED_WINDOW) // 60)
         with self.lock:
             got = self.db.execute("SELECT agent, sub, SUM(calls), SUM(CASE WHEN %s THEN 1 ELSE 0 END), "
-                                  "MIN(CASE WHEN calls > 0 THEN minute END) FROM ledger WHERE minute >= ? "
+                                  "MIN(CASE WHEN calls > 0 THEN minute END) FROM ledger WHERE marked = 0 AND minute >= ? "
                                   "GROUP BY agent, sub" % self._HAS_TOKENS, (lo,)).fetchall()
             blind = [(a, sb, n) for a, sb, n, counted, first in got
                      if n and not counted and first is not None and first * 60 <= now - self.NOT_COUNTED_GRACE]
             last = {(a, sb): m for a, sb, m in self.db.execute(
-                "SELECT agent, sub, MAX(minute) FROM ledger WHERE %s GROUP BY agent, sub" % self._HAS_TOKENS).fetchall()}
+                "SELECT agent, sub, MAX(minute) FROM ledger WHERE marked = 0 AND %s GROUP BY agent, sub" % self._HAS_TOKENS).fetchall()}
         out = []
         for a, sb, n in sorted(blind):
             m = last.get((a, sb))
@@ -945,11 +1183,12 @@ class HistoryStore:
             meta = {r[0]: r[1:] for r in self.db.execute("SELECT id, kind, parent, name, model FROM agents")}
             call_rows = self.db.execute("SELECT minute, agent, n FROM calls WHERE minute >= ? AND minute < ?",
                                         (int(frm // 60), int(math.ceil(to / 60)))).fetchall()
-            use_rows = self.db.execute("SELECT minute, agent, w FROM usage WHERE minute >= ? AND minute < ?",
+            use_rows = self.db.execute("SELECT minute, agent, w FROM usage WHERE marked = 0 AND minute >= ? AND minute < ?",
                                        (int(frm // 60), int(math.ceil(to / 60)))).fetchall()
             seg_rows = self.db.execute("SELECT agent, state, t0, t1 FROM segments WHERE t0 < ? AND (t1 IS NULL OR t1 > ?) "
                                        "ORDER BY t0", (to, frm)).fetchall()
-            run_rows = self.db.execute("SELECT row, parent, name, t0, t1, calls, w, outcome FROM runs "
+            run_rows = self.db.execute("SELECT row, parent, name, t0, t1, calls, CASE WHEN marked = 1 THEN 0 ELSE w END, "
+                                       "outcome FROM runs "
                                        "WHERE t0 < ? AND (t1 IS NULL OR t1 > ?) ORDER BY t0", (to, frm)).fetchall()
             anchor = self.db.execute("SELECT t, used_pct, source, resets_at FROM usage_samples WHERE t < ? ORDER BY t DESC "
                                      "LIMIT 1", (frm,)).fetchall()

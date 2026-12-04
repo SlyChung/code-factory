@@ -24,7 +24,8 @@ DESCRIPTIONS = {
               "use, who is up, the orders under way and whom each waits on, run requests waiting on the owner, the "
               "oldest stuck thing.",
     "usage": "What was spent: weighted tokens grouped by agent, worker, day, model, activity, phase or release "
-             "(group_by), and the week's use against its plan.",
+             "(group_by), and the week's use against its plan; incomplete_hours names the hours whose use was lost "
+             "(a ledger fault's rows, marked and left out).",
     "efficiency": "What the spending bought: tokens per task and per proven requirement, rework and overhead shares, "
                   "mistakes, wake-ups that did nothing, start-up cost; by agent, phase or release (group_by), each with "
                   "its change from the one before.",
@@ -45,7 +46,8 @@ DESCRIPTIONS = {
               "split by one of its groups when asked (by). figure: usage (weighted tokens, by agent, worker, model "
               "or activity), letters (by sender or mailbox), reads, replies (by agent), orders (entering a stage; by "
               "stage, trade or goal), requests, runs, rulings (by agent or goal), tasks (done; by goal). At most 400 "
-              "points and 8 KB; past that the smaller groups are summed as other.",
+              "points and 8 KB; past that the smaller groups are summed as other. For usage, incomplete names the "
+              "buckets holding an hour whose use was lost: a low value there is not a quiet time.",
 }
 
 
@@ -179,6 +181,10 @@ def series(doc, figure="usage", bucket="day", period=None, by=None, now=None):
     _carried(doc, out, ("usage_hourly",) if figure == "usage" else ("times",))
     out.update({"figure": figure, "unit": SERIES[figure], "bucket": bucket, "tz": zone, "from": labels[0],
                 "to": labels[-1], "t": labels, "total": tidy(total)})
+    if figure == "usage":       # v19.2 (A8): the buckets holding an hour the ledger fault wrote, its rows left out
+        gaps = {_label(h, bucket, tz) for h in got.get("incomplete") or () if first <= h <= last}
+        if gaps:
+            out["incomplete"] = [lab for lab in labels if lab in gaps]
     if at is None:
         return out
     order = sorted(cols, key=lambda c: -sum(cols[c]))
@@ -254,7 +260,8 @@ def usage(doc, group_by="agent", now=None):
             by[a.get("model")] = by.get(a.get("model"), 0) + (a.get("weighted") or 0)
         rows = [{"model": m, "weighted": round(w, 1)} for m, w in sorted(by.items(), key=lambda kv: -kv[1])]
     elif group_by == "day":
-        rows = [{"day": d["day"], "weighted": round(sum((d.get("by") or {}).values()), 1), "by": d.get("by")}
+        rows = [dict({"day": d["day"], "weighted": round(sum((d.get("by") or {}).values()), 1), "by": d.get("by")},
+                     **({"incomplete": True} if d.get("incomplete") else {}))
                 for d in reversed(eff.get("days") or [])]
     elif group_by == "activity":
         rows = []
@@ -281,9 +288,29 @@ def usage(doc, group_by="agent", now=None):
     else:
         raise ValueError("group_by is one of agent, worker, day, model, activity, phase, release")
     u = snap.get("usage") or {}
-    return answer(doc, rows, "usage(group_by=...)", {"week": {"used_pct": u.get("used_pct"), "target_pct": u.get(
-        "target_pct"), "week_start": u.get("week_start"), "resets": u.get("reset_at")}}, now=now,
-        sources=("efficiency", "snapshot"))
+    extra = {"week": {"used_pct": u.get("used_pct"), "target_pct": u.get("target_pct"), "week_start": u.get("week_start"),
+                      "resets": u.get("reset_at")}}
+    gaps = incomplete_spans(doc)
+    if gaps:
+        extra["incomplete_hours"] = gaps
+    return answer(doc, rows, "usage(group_by=...)", extra, now=now, sources=("efficiency", "snapshot"))
+
+
+def incomplete_spans(doc):
+    """v19.2 (A8): the hours holding a row the ledger fault wrote (marked by `factory ledger repair`, left out of every
+    figure), as [[first hour, last hour]] runs, labelled in the factory's zone: their true use is lost."""
+    hours = sorted((doc.get("usage_hourly") or {}).get("incomplete") or ())
+    try:
+        tz = zoneinfo.ZoneInfo((doc.get("times") or {}).get("tz") or "UTC")
+    except Exception:
+        tz = datetime.timezone.utc
+    runs = []
+    for h in hours:
+        if runs and runs[-1][1] == h - 1:
+            runs[-1][1] = h
+        else:
+            runs.append([h, h])
+    return [[_label(a, "hour", tz), _label(b, "hour", tz)] for a, b in runs]
 
 
 def efficiency(doc, group_by="agent", now=None):

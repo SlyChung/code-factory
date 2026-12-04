@@ -66,7 +66,7 @@ class Pages(unittest.TestCase):
     def test_the_trade_s_rule(self):
         n, text = self.words("agents", "trade", "charter.md")
         self.assertLess(n, 1500)
-        self.assertIn("Several requests of one shape: file the first alone and the rest `after:` it.", text)
+        self.assertIn("Several requests of one shape: file the first alone and the rest `--after` it.", text)  # v19.2
 
     def test_the_implementation_sentence(self):
         n, text = self.words("agents", "trade", "implementation.md")

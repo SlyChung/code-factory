@@ -191,18 +191,16 @@ class RollUp(Status):
         self.done(b)
         self.assertEqual(board.rollup(board.load(self.vault), "clock-t2"), "done")
 
-    def test_a_task_with_no_orders_has_no_worked_out_state_and_is_never_a_disagreement(self):
+    def test_a_task_with_no_orders_has_no_worked_out_state(self):
         rec = board.load(self.vault)
         self.assertIsNone(board.rollup(rec, "gauge-t1"))
-        self.assertEqual(board.disagreements(rec), [])
+        self.assertIsNone(board.task_state(rec, "gauge-t1"))     # v19.2 (K8): the count of disagreements went
 
-    def test_a_task_whose_orders_are_done_but_whose_state_is_not_is_a_disagreement(self):
+    def test_a_task_whose_orders_are_done_is_worked_out_done(self):
         a = self.order()
         self.settle()
         self.done(a)
-        self.assertEqual([d["task"] for d in board.disagreements(board.load(self.vault))], ["clock-t2"])
-        board.change(self.vault, "clock-t2", {"state": "done"}, who="kit", now=NOW)
-        self.assertEqual(board.disagreements(board.load(self.vault)), [])
+        self.assertEqual(board.task_state(board.load(self.vault), "clock-t2"), "done")   # v19.2 (K8)
 
     def test_a_goal_rolls_up_over_linked_and_unlinked_tasks(self):
         a = self.order()

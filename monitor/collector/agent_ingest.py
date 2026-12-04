@@ -230,6 +230,7 @@ class _Session:
         self.running = {}      # call -> (tool, started): the main loop's tool calls in flight (v1.3)
         self.rate = None       # (pct, resets_at epoch | None, received): the last seven_day rate limit (v1.3)
         self.dropped = None    # v17.8 (K1): the plugin's count of this session's lines it could not send
+        self.opened = now      # v19.2 (A6): when its hello was first accepted; the newest session is the agent's lane
 
 
 class _Sub:
@@ -290,6 +291,14 @@ class Fleet:
         return max(rec.sessions.values(), key=lambda s: (PREC[self._eff_state(s)], s.last))
 
     @staticmethod
+    def _newest(rec):
+        """v19.2 (A6): the session that started last (a restart's or a clear's): the lane's context reading is its own,
+        whatever an older session of the agent still reports."""
+        if not rec.sessions:
+            return None
+        return max(rec.sessions.values(), key=lambda s: s.opened)
+
+    @staticmethod
     def _tool_of(p):
         if p is None:
             return None
@@ -335,19 +344,28 @@ class Fleet:
                 for s in segments if s["to"] is None or s["to"] >= cut]
         return {"segments": segs, "tool_calls": [self.iso(t) for t in calls if t >= cut]}
 
-    def _agent_obj(self, rec, now):
+    def _agent_obj(self, rec, now, src=None):
+        """src: the session whose context line this is (v19.2, A6): its own totals ride the object, under its id
+        (`tokens_session`), so the history counts each session's own increase; otherwise the newest session's."""
         p = self._primary(rec)
+        n = self._newest(rec)
+        src = src or n
         obj = {"id": rec.name, "name": rec.name, "kind": rec.kind, "parent": None, "model": rec.model,
                "state": rec.state, "task": dict(p.task) if p and p.task else None,
                "tool": self._tool_of(p), "tool_running": self._running_obj(p.running) if p else None,
                "context_pct": p.ctx if p else None,
                "last_update": self.iso(rec.last), "state_since": self.iso(rec.state_since),
                "waiting_message_id": None, "history": self._history(rec.segments, rec.tool_calls, now)}
-        self._ctx_fields(obj, p.ctx_tokens if p else None, (p.ctx_limit if p else None) or rec.ctx_limit)
-        if p and p.tokens:
-            obj["tokens"] = dict(p.tokens)
-        if p and getattr(p, "no_usage", None):
-            obj["no_usage"] = p.no_usage              # v16.7 (K2)
+        obj["context_pct"] = n.ctx if n else None
+        self._ctx_fields(obj, n.ctx_tokens if n else None, (n.ctx_limit if n else None) or rec.ctx_limit)
+        if n is not None:
+            obj["session"], obj["session_t0"] = n.sid, self.iso(n.opened)     # v19.2 (A6): the lane's session
+        if src is not None and src.tokens:
+            obj["tokens"] = dict(src.tokens)
+            obj["tokens_session"] = src.sid
+        if src is not None and getattr(src, "no_usage", None):
+            obj["no_usage"] = src.no_usage            # v16.7 (K2)
+            obj["tokens_session"] = src.sid
         if p and p.dropped:
             obj["dropped"] = p.dropped                # v17.8 (K1)
         if rec.awaiting:
@@ -427,9 +445,9 @@ class Fleet:
         rec.segments = [s for s in rec.segments if s["to"] is None or s["to"] >= cut]
         rec.tool_calls = [t for t in rec.tool_calls if t >= cut]
 
-    def _publish(self, rec, now):
+    def _publish(self, rec, now, src=None):
         self._prune(rec, now)
-        self.emit("agent", self._agent_obj(rec, now))
+        self.emit("agent", self._agent_obj(rec, now, src))
 
     def _beat_subs(self, session, now, skip=None):
         rec = self.recs[session.agent]
@@ -497,7 +515,7 @@ class Fleet:
         self._publish(rec, now)
         # v15 (K8): a session the collector has not seen. The ledger counts a start only when the plugin marks the hello
         # as the session's real start (`start`); a session only re-learned (a collector restart, the 409 resend) is none.
-        self.emit("session_start", {"id": agent, "t": self.iso(now), "start": bool(f.get("start"))})
+        self.emit("session_start", {"id": agent, "t": self.iso(now), "start": bool(f.get("start")), "session": s.sid})
         return "ok"
 
     def _apply(self, event, f):
@@ -532,7 +550,7 @@ class Fleet:
                     self._run(s.running, f["call"], f["tool"], now)
                 if not f.get("resume"):
                     rec.tool_calls.append(now)
-                    self.emit("tool_call", dict({"id": rec.name, "t": self.iso(now), "tool": s.tool},
+                    self.emit("tool_call", dict({"id": rec.name, "t": self.iso(now), "tool": s.tool, "session": s.sid},
                                                 **({"activity": f["activity"]} if "activity" in f else {}),
                                                 **({"did": True} if f.get("did") is True else {})))
             elif event == "tool_done":
@@ -554,7 +572,7 @@ class Fleet:
                     self._recompute(rec, now)
                 else:
                     self.dropped += 1
-            self._publish(rec, now)
+            self._publish(rec, now, s if event == "context" else None)
             self._beat_subs(s, now)
             return "ok"
 

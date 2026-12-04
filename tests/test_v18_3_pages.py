@@ -10,6 +10,8 @@ import pathlib
 import re
 import unittest
 
+import test_v19_2_pages as V19_2
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BEFORE = json.loads((ROOT / "tests" / "fixtures" / "v18_2_vault_bold.json").read_text())
 CHARTER = ROOT / "agents" / "vault" / "charter.md"
@@ -33,8 +35,8 @@ class TheCharter(unittest.TestCase):
     def test_every_bold_sentence_not_about_subagents_stays(self):
         now = set(bold(CHARTER.read_text()))
         for s in BEFORE["all"]:
-            if s in BEFORE["subagents"]:
-                continue
+            if s in BEFORE["subagents"] or V19_2.removed_by_v19_2("agents/vault/charter.md", s):
+                continue                    # v19.2 replaced it, and lists why (test_v19_2_pages)
             with self.subTest(sentence=s[:70]):
                 self.assertIn(s, now)
 

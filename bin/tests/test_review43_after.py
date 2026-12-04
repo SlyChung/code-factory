@@ -8,6 +8,9 @@ Now the order is filed with what it comes after before its status is first worke
 while anything it waits on is unresolved (an order not done, a question unanswered, a run request with no result), and
 a write that resolves one releases the orders it held. Through the real floor path, not settle().
 
+v19.2: the release is the loop's pass (settle, which tells the agent the order is free, K3), not the write: the
+order stays held through the floor's writes until that pass, then is open on its agent's list.
+
     python3 -m unittest discover -s bin/tests -p 'test_review43_after.py'
 """
 import os
@@ -46,7 +49,9 @@ class After(C.Board):
         self.assertEqual(self.status(second), "held")
         self.board.orders_done(self.vault, "clock-t2", now=W.NOW)              # `done accepted`
         self.assertEqual(self.status(first), "done")
-        self.assertEqual(self.status(second), "picked", "released, at the status its stage maps to")
+        self.assertEqual(self.status(second), "held", "v19.2: until the loop's pass")
+        self.board.settle(self.vault, W.NOW)
+        self.assertEqual(self.status(second), "open", "freed by the loop's pass, and told")
 
     def test_a_question_filed_on_a_picked_order_keeps_it_held_through_the_floor(self):
         import floor
@@ -58,7 +63,9 @@ class After(C.Board):
         floor.move(self.config(), oid, "code out", "kit", now=W.NOW + 60)       # the floor's pass writes it again
         self.assertEqual(self.status(oid), "held")
         self.board.answer(self.vault, qid, "the tick store", who="keeper", now=W.NOW + 120)
-        self.assertEqual(self.status(oid), "picked")
+        self.assertEqual(self.status(oid), "held", "v19.2: until the loop's pass")
+        self.board.settle(self.vault, W.NOW + 180)
+        self.assertEqual(self.status(oid), "open")
 
 
 if __name__ == "__main__":

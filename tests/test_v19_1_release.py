@@ -68,7 +68,9 @@ class TheCharters(unittest.TestCase):
         except subprocess.CalledProcessError:
             self.skipTest("no v19 tag in this checkout (CI fetches none)")
         new = read("agents/vault/charter.md")
-        self.assertEqual(bold(old) - bold(new), set(), "every rule kept, word for word")
+        import test_v19_2_pages as V19_2        # v19.2 lists what it replaced, with reasons
+        self.assertEqual({b for b in bold(old) - bold(new) if not V19_2.removed_by_v19_2("agents/vault/charter.md", b)},
+                         set(), "every rule kept, word for word")
         self.assertIn("**The board is the kit's record:** change it with `factory board`.",
                       flat(new))
 
@@ -79,10 +81,10 @@ class TheCharters(unittest.TestCase):
 
     def test_the_orchestrator_takes_its_number_by_board_command(self):
         text = read("agents/orchestrator/charter.md")
-        self.assertIn("`factory board add order <task> <trade>`", text)
+        self.assertIn("`factory board add order <task> <trade>", text)       # v19.2: with --covers and --text
         self.assertNotIn("factory order new", text)
         self.assertLess(len(text.split()), 1500)
-        self.assertNotIn("factory order new", read("mail/templates/rejected-twice.md"))
+        self.assertNotIn("factory order new", read("bin/letters/rejected-twice.md"))   # v19.2: the kit's own letter
 
 
 class TheMethodPage(unittest.TestCase):

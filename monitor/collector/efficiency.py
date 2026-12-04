@@ -19,6 +19,7 @@ K1 · Weighted tokens
   The residual: the meter's points minus slope × the fleet's tokens, the share outside the fleet. Shown as its own
   slice, never spread over the agents; when the fit gives the fleet more than the meter read, it reads 0 and says so.
 """
+import bisect
 import datetime
 import math
 
@@ -75,13 +76,19 @@ def weights_text(token_weights, model_weights):
     return "%s; %s%s" % (kinds, models, other)
 
 
-def intervals(samples, fleet_between):
+def intervals(samples, fleet_between, marked=()):
     """samples: [(t, used_pct, week)] meter readings in time order (week: anything naming the week, its reset time);
     fleet_between(t0, t1) -> the fleet's weighted tokens in (t0, t1]. -> [(hours, weighted tokens, Δ points)], one per
-    pair of consecutive readings in the same week (a pair across a reset says nothing about the fleet)."""
+    pair of consecutive readings in the same week (a pair across a reset says nothing about the fleet). v19.2 (A8):
+    marked, the epoch minutes holding a row the ledger fault wrote (marked, so not read): a pair whose interval holds
+    one says nothing about the fleet either, and is left out."""
+    marked = sorted(marked or ())
     out = []
     for (t0, u0, w0), (t1, u1, w1) in zip(samples, samples[1:]):
         if w0 != w1 or t1 <= t0:
+            continue
+        i = bisect.bisect_right(marked, t0 / 60.0 - 1)
+        if i < len(marked) and marked[i] * 60.0 < t1:
             continue
         out.append(((t1 - t0) / 3600.0, float(fleet_between(t0, t1)), float(u1) - float(u0)))
     return out
@@ -338,7 +345,7 @@ def vault_work(rows, tools, samples, runs, vaults, workers, tz, frm=None, to=Non
 
 
 def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_start, frm=None, to=None, goals=(),
-            upgrades=(), trials=(), fleet=(), turns=()):
+            upgrades=(), trials=(), fleet=(), turns=(), marked=()):
     """The Efficiency document. rows: the ledger's rows (dicts); rec: efficiency_records.read(); samples: the meter's
     readings [(t, used_pct, resets_at)]; week_start: this week's start (the meter's). frm/to bound the agents' table and
     the days (None: everything kept). fleet: the agents that serve every task (the vault, the orchestrator, the
@@ -364,7 +371,7 @@ def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_star
     # the fit and the residual (K1)
     def fleet_between(a, b):
         return sum(x for _, x, t in wt if a < t <= b)
-    f = fit(intervals(sorted(samples), fleet_between))
+    f = fit(intervals(sorted(samples), fleet_between, marked))
 
     this, last = span(week_start, now + 1), span(week_start - WEEK_S, week_start)
     for h in (this, last):
@@ -377,7 +384,12 @@ def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_star
     for r, x, t in in_range:
         day = by_day.setdefault(_days(t, tz), {})
         day[r["activity"]] = day.get(r["activity"], 0) + x
-    days = [{"day": k, "by": v} for k, v in sorted(by_day.items())]
+    # v19.2 (A8): a day holding a marked minute is incomplete: its figures leave out what the ledger fault wrote, and the
+    # true use of those minutes is lost; a chart says so instead of showing a quiet day
+    incomplete = sorted({_days(m * 60.0, tz) for m in marked or () if lo <= m * 60.0 < hi})
+    for k in incomplete:
+        by_day.setdefault(k, {})
+    days = [dict({"day": k, "by": v}, **({"incomplete": True} if k in incomplete else {})) for k, v in sorted(by_day.items())]
 
     # v17.2 (K1): each activity by agent over the window, its subagents and its days; per activity and day it sums to `days`
     activity_by_agent = {}
@@ -519,7 +531,7 @@ def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_star
             "residual": res_weeks, "phases": phases, "releases": releases, "trials": list(trials),
             "activity_by_agent": activity_by_agent, "wakeups": wake,
             "task_line": task_line(in_range, [(t, x) for t, x in done if lo <= t < hi], blind, upgrades, tz),
-            "fleet_measured": sorted(fleet)}
+            "fleet_measured": sorted(fleet), "incomplete_days": incomplete}
 
 
 # ------------------------------------------------------------------ v17.2 (K2): tokens per release

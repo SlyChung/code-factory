@@ -218,8 +218,8 @@ tags: [task]
 
 - **`builds`** links the exact sections. **`component`** names the repository, never the trade.
 - **`rank`** orders tasks within their phase, and the vault sets it; **the orchestrator takes the open task with
-  the lowest rank in the current phase.** **A `component: vault` chore is the vault's:** it claims it and sends
-  the inspector `an inspection`.
+  the lowest rank in the current phase.** **A `component: vault` chore is the vault's:** an order on its list;
+  the inspector rules.
 - **`orders`** and **`holds`** come from the kit's record. **The log** is one line per change of state.
 - **`replaces`** lists done requirements whose behaviour this task changes, as above.
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """v18.2 (K7, K8): the orchestrator runs per task. The floor's orchestrator pass starts it, fresh, for the next open
-task by the board's order (the kit marks the task claimed and the first prompt names it) or for a letter the floor
-pass left in its mailbox; one at a time; never while the usage gate is shut. It is stopped once idle for
+task by the board's order (v19.2, K9: for its job list, the tasks without orders; the kit claims nothing) or for a
+letter the floor pass left in its mailbox; one at a time; never while the usage gate is shut. It is stopped once idle for
 floor.orchestrator_idle_minutes with its inbox empty and nothing it started unfinished. Started and nothing dispatched
 or filed within floor.grounding_hours: Health says so and the alarm path is used, as for a silent agent.
 `agents.<stem>.standing = true` returns it to a standing session. A stopped on-demand agent raises no roll call, no
@@ -69,11 +69,12 @@ class OnDemand(TS.TaskState):
                                       "subs_running": 0}
 
     # ---------------------------------------------------------------- K7: started
-    def test_started_for_the_next_open_task_which_the_kit_claims_and_the_first_prompt_names(self):
+    def test_started_for_its_job_list_and_the_kit_claims_nothing(self):
+        # v19.2 (K9): retargeted from "started for the next open task, which the kit claims and the prompt names"
         self.orch()
         self.assertEqual([s for s, _ in self.started], ["orchestrator"])
-        self.assertIn("clock-t2", self.started[0][1])
-        self.assertEqual(self.props()[0]["state"], "claimed")
+        self.assertIn("factory board jobs orchestrator", self.started[0][1])
+        self.assertEqual(self.props()[0]["state"], "open")
 
     def test_started_for_a_letter_the_floor_pass_left(self):
         with open(self.note, "w") as h:
@@ -91,7 +92,8 @@ class OnDemand(TS.TaskState):
         self.orch(now=NOW + MIN)
         self.assertEqual(len(self.started), 1)
 
-    def test_one_at_a_time_the_next_task_waits_for_the_last_to_be_dispatched(self):
+    def test_restarted_its_list_holds_every_task_without_an_order_in_rank(self):
+        # v19.2 (K9): retargeted from "one at a time, the next task waits for the last to be dispatched"
         self.orch()
         self.stop("orchestrator")                        # stopped, say, before it dispatched anything
         with open(os.path.join(self.vault, "Board", "Tasks", "clock-g1", "clock-t3.md"), "w") as h:
@@ -100,9 +102,9 @@ class OnDemand(TS.TaskState):
         self.git("commit", "-q", "-m", "t3")
         self.orch(now=NOW + MIN)
         self.assertEqual(len(self.started), 2)
-        self.assertIn("clock-t2", self.started[1][1], "the grounding under way first")
-        self.assertNotIn("clock-t3", self.started[1][1])
-        self.assertEqual(self.task_state("clock-t3"), "open")
+        import floor
+        self.assertEqual(floor.orchestrator_jobs(self.config()), ["clock-t2", "clock-t3"])
+        self.assertEqual((self.task_state("clock-t2"), self.task_state("clock-t3")), ("open", "open"))
 
     def test_not_started_while_the_usage_gate_is_shut(self):
         self.gate = True
@@ -147,7 +149,8 @@ class OnDemand(TS.TaskState):
         self.task_note("clock-t9", goal="clock-g2", rank=1)         # lower rank, a goal not working
         self.orch()
         self.assertEqual(len(self.started), 1)
-        self.assertIn("clock-t2", self.started[0][1])
+        import floor
+        self.assertEqual(floor.orchestrator_jobs(self.config()), ["clock-t2"], "v19.2 (K9): on its job list")
         self.assertEqual(self.task_state("clock-t9"), "open")
         import floor
         said = [f["what"] for f in floor.findings(self.config()) if "not working" in f["what"]]
@@ -165,10 +168,12 @@ class OnDemand(TS.TaskState):
         self.assertIn("clock-t1", " ".join(floor.plan_lines(found, resume)))
         self.orch()
         self.assertEqual(len(self.started), 1)
-        self.assertIn("clock-t1", self.started[0][1], "the grounding to resume before any open task")
+        self.assertEqual(floor.orchestrator_jobs(self.config())[0], "clock-t1",
+                         "v19.2 (K9): the grounding to resume first on its job list")
         self.assertEqual(self.task_state("clock-t2"), "open")
 
-    def test_up_and_idle_with_a_letter_waiting_the_next_task_is_handed(self):
+    def test_up_and_idle_with_a_letter_waiting_it_is_told_its_list_once(self):
+        # v19.2 (K9): retargeted from "the next task is handed": told its job list by a fixed line, nothing claimed
         # the session waits on a question it filed nothing about; an open task is next
         self.put("orchestrator", "2027-01-15-builders-clock-t8-which-branch.md",
                  [("From", "builders"), ("Asking for", "a decision")], "Which branch?\n")
@@ -176,12 +181,12 @@ class OnDemand(TS.TaskState):
         self.idle_for(30)
         self.orch()
         self.assertEqual(self.started, [])
-        self.assertEqual(len(self.handed), 1, "handed by a fixed line")
-        self.assertIn("clock-t2", self.handed[0][1])
-        self.assertEqual(self.task_state("clock-t2"), "claimed")
+        self.assertEqual(len(self.handed), 1, "told by a fixed line")
+        self.assertIn("factory board jobs orchestrator", self.handed[0][1])
+        self.assertEqual(self.task_state("clock-t2"), "open")
         self.idle_for(30, now=NOW + MIN)
         self.orch(now=NOW + MIN)
-        self.assertEqual(len(self.handed), 1, "one grounding at a time")
+        self.assertEqual(len(self.handed), 1, "once for the same list")
 
     def test_an_open_task_waiting_unstarted_is_named_on_health(self):
         self.put("orchestrator", "2027-01-15-builders-clock-t8-which-branch.md",

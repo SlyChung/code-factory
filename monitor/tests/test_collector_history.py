@@ -149,8 +149,8 @@ class DataRule(Base):
         con.close()
         self.assertEqual(cols, {
             "meta": ["k", "v"], "agents": ["id", "kind", "parent", "name", "model"],
-            "segments": ["agent", "state", "t0", "t1"], "calls": ["minute", "agent", "n"], "usage": ["minute", "agent", "w"],
-            "runs": ["key", "row", "parent", "name", "t0", "t1", "calls", "w", "outcome", "title"],
+            "segments": ["agent", "state", "t0", "t1"], "calls": ["minute", "agent", "n"], "usage": ["minute", "agent", "w", "marked"],
+            "runs": ["key", "row", "parent", "name", "t0", "t1", "calls", "w", "outcome", "title", "marked"],
             "tasks": ["t", "agent", "title", "done", "total"],
             "usage_samples": ["t", "used_pct", "source", "resets_at"],
             "owed": ["agent", "recipient", "t0", "t1"],
@@ -158,16 +158,27 @@ class DataRule(Base):
         "goal_days": ["day", "goal", "done", "total"],         # the board (v11): a goal's ID and two numbers a day
             # v15 (K8): the ledger, counts and names only (an agent stem, a subagent type, a model, an activity, a task ID)
             "ledger": ["minute", "agent", "sub", "model", "activity", "task", "input", "output", "cache_read", "cache_write",
-                       "calls", "starts", "weighted_only", "w", "no_usage", "estimated"],    # v16.7 (K2): two counts
+                       "calls", "starts", "weighted_only", "w", "no_usage", "estimated",     # v16.7 (K2): two counts
+                       "marked"],                   # v19.2 (A8): a row the ledger fault wrote, left out of every figure
             "ledger_tools": ["minute", "agent", "sub", "tool", "n"],
             # v15 (K8): a day's count of a named measure (base_measures.py)
             "base_days": ["day", "measure", "n", "backfilled"],
             # v16.7 (K3): each lane now, for `factory fresh`: an agent's name, kind, parent, state, a count and two times
-            "lanes_now": ["id", "kind", "parent", "state", "context_tokens", "last_call", "t"],
+            "lanes_now": ["id", "kind", "parent", "state", "context_tokens", "last_call", "t",
+                          "session", "session_t0"],     # v19.2 (A6): the newest session's id and start: an id, a time
+            # v19.2 (A5): a main session's tokens by minute and the order its agent had picked (ids, a model, counts);
+            # each session's start and start size; each order's row (ids, a type, times, how it ended, counts)
+            "session_minutes": ["minute", "agent", "session", "model", "ord", "input", "output", "cache_read",
+                                "cache_write", "calls"],
+            "sessions": ["session", "agent", "t0", "start_size"],
+            "orders": ["ord", "agent", "type", "model", "sessions", "start_sizes", "picked", "ended", "how", "on_record",
+                       "calls", "input", "output", "cache_read", "cache_write"],
+            # v19.2 (A6): a reading the ledger did not add: a time, an agent, a session id, a kind, a count
+            "ledger_anomalies": ["t", "agent", "session", "kind", "tokens"],
             # v17.9 (K1): a main session's context over time, for a compaction's before and after: a name, a time, a count
             "context_samples": ["agent", "t", "tokens"],
             # v17.9 (K3): a wake-up: an agent's name, two times, whether it did anything, a count, its weighted tokens
-            "turns": ["agent", "t0", "t1", "did", "calls", "w"]})
+            "turns": ["agent", "t0", "t1", "did", "calls", "w", "marked"]})
 
 
 class Retention(Base):
@@ -316,9 +327,11 @@ class Query(Base):
         self.at(T0 + 30)
         s.observe("agent", agent(tokens={"input": 3000, "output": 300}, t=T0 + 30))      # +2000 in, +200 out, Opus x5
         self.at(T0 + 90)
-        s.observe("agent", agent(tokens={"input": 500, "output": 10}, t=T0 + 90))        # a new session: counted whole
+        s.observe("agent", agent(tokens={"input": 500, "output": 10}, t=T0 + 90))        # a drop with no new session
         d = self.q(T0, T0 + 120, 1)
-        self.assertEqual(d["agents"][0]["weighted_tokens"], (2000 + 5 * 200) * 5 + (500 + 5 * 10) * 5)
+        # v19.2 (A6): a dip is never a new session; it adds nothing (it was counted whole, which is how one agent's
+        # minute came to hold billions); a new session is known by its id and its start (test_v19_2_ledger_sessions)
+        self.assertEqual(d["agents"][0]["weighted_tokens"], (2000 + 5 * 200) * 5)
 
     def test_weighted_tokens_v1_4_weigh_each_kind(self):
         # v15, K1: a v1.4 session sends cache reads and writes apart; each kind has its weight (input 1, output 5,
@@ -447,6 +460,26 @@ class Cli(unittest.TestCase):
         self.assertEqual(collector.retention_of(a, {"ledger_retention_days": "a week"})[1], None)
         a = ap.parse_args(["--history-db", "/x/h.sqlite3", "--history-retention-days", "3", "--history-task-titles"])
         self.assertEqual((a.history_db, a.history_retention_days, a.history_task_titles), ("/x/h.sqlite3", 3.0, True))
+
+
+class Heartbeat(Base):
+    """The fourth review of #44 (5): the collector stamps meta `beat` every tick, whether or not anything was flushed,
+    so the loop can tell a stopped monitor from a quiet one (bin/fleetfresh.read_lanes)."""
+
+    def beat(self):
+        con = sqlite3.connect(self.path)
+        try:
+            row = con.execute("SELECT v FROM meta WHERE k = 'beat'").fetchone()
+        finally:
+            con.close()
+        return float(row[0]) if row else None
+
+    def test_every_tick_stamps_the_beat_with_nothing_to_flush(self):
+        self.store.tick()
+        self.assertEqual(self.beat(), T0)
+        self.at(T0 + 15)
+        self.store.tick()
+        self.assertEqual(self.beat(), T0 + 15)
 
 
 if __name__ == "__main__":

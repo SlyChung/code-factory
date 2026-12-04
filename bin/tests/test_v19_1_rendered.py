@@ -147,7 +147,7 @@ class EveryReader(Rendered):
             vaultnotes.read_note(os.path.join(self.vault, "Board/Tasks/clock-g1/clock-t2.md"))
         self.assertIn("record", str(e.exception))
         import floor
-        self.assertEqual(floor.next_open_task(self.config(), W.NOW), None, "nothing moves")
+        self.assertEqual(floor.orchestrator_jobs(self.config(), W.NOW), [], "nothing moves")   # v19.2 (K9)
 
 
 if __name__ == "__main__":

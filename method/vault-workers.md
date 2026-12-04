@@ -78,7 +78,7 @@ that commit, never the mail folder and never a task note's `state`, `orders`, `h
 
 ### Example
 
-> Mark built what `clock-t4` built, per the kit's letter 2026-11-24-factory-clock-t4-mark-built.md:
+> Mark built what `clock-t4` built, per its `built` order:
 > - `Spec/Clock.md`: sections `^clock-tick` and `^clock-store`: state line to `built`, tasks `[[clock-t4]]`;
 >   fold the pending callout under `^clock-store` into the section text, its words unchanged.
 > - `Spec/Interfaces/Store.md`: add the link `[[Clock#^clock-store]]` under "Callers".

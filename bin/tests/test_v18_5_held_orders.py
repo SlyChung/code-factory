@@ -215,7 +215,7 @@ class TheTradesPage(unittest.TestCase):
         with open(os.path.join(os.path.dirname(os.path.dirname(HERE)), "agents", "trade", "charter.md")) as h:
             text = " ".join(h.read().replace("**", "").split())
         self.assertNotIn("the order is held", text)
-        self.assertEqual(text.count("the task ID and the order's number in the filename"), 2)
+        self.assertEqual(text.count("the task ID and the order's number in the filename"), 0)   # v19.2: the form names it
 
 
 for _name in [n for n in dir(F.Floor) if n.startswith("test_")]:     # its own tests, not the fixture's again
@@ -244,7 +244,7 @@ class ParkItAndMoveOn(unittest.TestCase):
         flat = " ".join(section.replace("**", "").split())
         for rule in ("Ask first.", "list what it needs from anyone else, every run and every question, and file them "
                      "together before writing anything", "Then start the part that needs none of them.",
-                     "Park clean.", "A held order leaves the repository's tree clean", "the handoff note says where it "
-                     "stopped", "Never wait on a hold with a free order in hand.",
+                     "Park clean.", "A held order leaves the repository's tree clean", "the form's `--where` says where it "
+                     "stopped", "Never wait on a hold. File its form and stop",     # v19.2's second review (F4)
                      "An order whose hold has lifted comes before starting a new one."):
             self.assertIn(rule, flat)

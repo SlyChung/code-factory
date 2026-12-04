@@ -1,0 +1,766 @@
+#!/usr/bin/env python3
+"""theloop.py -- v19.2 (K1, K5, K6): every agent that works orders (trade, inspector, vault, millwright) runs one loop,
+and the kit keeps its sessions clean. Standard library only.
+
+  1. the session starts clear and reads its job list (`factory board jobs <stem>`)
+  2. it picks the top open order: one order a session
+  3. the order ends one of three ways: reported done, held on a link it filed, or reported stuck
+  4. the kit clears the session (`/clear`, then one line naming the job list); back to 1
+  5. with nothing open: housekeeping, `factory board idle <stem>`, and the kit clears it a second time
+
+The inspector's order ends with each ruling (`factory board rule`, by the board's log): its session is cleared too.
+After a done report the session waits for the verdict: confirmed, it is cleared; denied, the notes reach the same
+session, which works on; past board.verdict_wait_minutes it is cleared, and a later denial returns the order open with
+its notes. The pass writes no letter and changes nothing on the board: its own state is <tools_dir>/floor/loop.json.
+"""
+import json
+import os
+import time
+
+LIST_TYPES = ("trade", "inspector", "vault", "millwright")
+CLEAR = "/clear"
+START_LINE = ("Your session is clear. Read your job list, factory board jobs %s, and pick the top open order "
+              "(method/the-loop.md); with nothing open: housekeeping, then factory board idle %s.")
+DENIED_LINE = "%s was denied: %s Work on it in this session, then report done again."
+TESTS_ACCEPTED_LINE = ("%s: tests accepted, code next. The tests are frozen; write the code in this session, then "
+                       "report done again with the commit they pass at.")
+CLEAR_TOOK = 0.5               # the review of #44 (3): with no session id on the lane (A7), a clear took when a call
+                               # since it ran at under half the context
+CLEAR_CHECK_MINUTES = 10       # ... and Health says, once, when none has in this long
+PANE_QUIET_SECONDS = 120       # the fourth review of #44 (1): an agent the monitor leaves out (the millwright) has its
+                               # tmux pane for a lane, its turn over once the pane has printed nothing this long
+FREE_LINE = ("%s is free (%s): every link it waited on is resolved, and it is back on your list at its priority. "
+             "factory board jobs %s")
+STOPPED_LINE = ("%s is still picked and your turn has ended with nothing filed for it. End it one of three ways "
+                "(method/the-loop.md): factory board done %s --commit <sha> --test <requirement>=<test>; held on a link "
+                "you file: ask (a question), run (a run request) or wait (on another order); or factory board stuck %s "
+                "--where \"<where it stopped>\" --why \"<why>\".")
+
+
+def state_path(config):
+    import floor
+    return os.path.join(floor.folder(config), "loop.json")
+
+
+def read_state(config):
+    try:
+        with open(state_path(config), encoding="utf-8") as h:
+            data = json.load(h)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def write_state(config, data):
+    path = state_path(config)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as h:
+        json.dump(data, h, indent=1, sort_keys=True)
+    os.replace(path + ".tmp", path)
+
+
+def tmux_send(config, stem, keys):
+    import subprocess
+    session = config.session(stem)
+    subprocess.run(["tmux", "send-keys", "-t", session + ":", "-l", keys], capture_output=True)
+    subprocess.run(["tmux", "send-keys", "-t", session + ":", "Enter"], capture_output=True)
+
+
+def tmux_running(config, stem):
+    import fleetagent
+    return config.session(stem) in fleetagent.tmux_sessions()
+
+
+def cleared_waiting(config, order):
+    """Whether the reporter's session was cleared past the verdict wait for this order: its denial then returns the
+    order open, not to the session."""
+    return order in (read_state(config).get("cleared_waiting") or [])
+
+
+def letter_sender(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as h:
+            for line in h.read(4096).splitlines():
+                if line.lower().startswith("**from:**"):
+                    return line.split(":**", 1)[1].strip().lower()
+    except OSError:
+        pass
+    return None
+
+
+def asks_nothing(path):
+    """A letter whose `Asking for:` asks nothing (mailclosed.is_notice): an awareness letter."""
+    import mailclosed
+    try:
+        return mailclosed.is_notice(mailclosed.head(path).get("asking for"))
+    except OSError:
+        return False
+
+
+def mail_orders(config, rec, now, first):
+    """v19.2 (K7): each letter at the top of a list-working agent's mailbox that has waited watch.mail_minutes (counted
+    from the loop's first run at most) becomes one mail order; a mail order whose letter left the top is done. The
+    owner's mailbox has no agent, so it is never given one; a letter the kit wrote (`factory`) is never one."""
+    import board
+    import floor
+    out = []
+    have = {o.get("letter"): o for o in rec.orders.values() if o.get("kind") in ("mail", "issue")}
+    for stem, a in sorted(config.agents.items()):
+        if a["type"] not in LIST_TYPES:
+            continue
+        issues = a["type"] == "millwright"       # K9: each letter in `issues` is a job, an order at once, the kit's too
+        wait = 0 if issues else config.watch["mail_minutes"] * 60
+        box = config.mailbox(stem)
+        folder = os.path.join(config.correspondence, box)
+        names = sorted(n for n in os.listdir(folder) if n.endswith(".md")) if os.path.isdir(folder) else []
+        for name in names:
+            rel = "%s/%s" % (box, name)
+            if rel in have:
+                continue
+            path = os.path.join(folder, name)
+            if not issues and letter_sender(path) in ("factory", "kit"):
+                continue
+            if asks_nothing(path):                 # v19.2's addendum (A3): a notice waits for housekeeping
+                continue
+            try:
+                since = max(os.path.getmtime(path), first)
+            except OSError:
+                continue
+            if issues or now - since >= wait:
+                number = board.add_mail_order(config.vault_dir, stem, rel, floor.reserve_number(config), now,
+                                              kind="issue" if issues else "mail")
+                out.append((stem, "%s order %s: %s" % ("issue" if issues else "mail", number, rel)))
+        for rel, o in have.items():
+            if o["agent"] == stem and o["status"] in ("open", "picked") and not os.path.exists(
+                    os.path.join(config.correspondence, rel)):
+                board.close_mail_order(config.vault_dir, o["id"], now)
+                out.append((stem, "mail order %s done: filed" % o["id"]))
+    return out
+
+
+def resolve_runs(config, vault, now):
+    """v19.2 (K2, K3): a run request the form filed is resolved by the console's verdict beside it in handled/ (run,
+    denied or refused) or by its requester's withdrawal. -> [request id]."""
+    import board
+    import fleetruns
+    out = []
+    for rid, r in sorted(board.load(vault).runs.items()):
+        if r.get("result") or not r.get("request"):
+            continue
+        state, verdict, _ = fleetruns.state_of(config, rid)
+        if state in ("run", "denied", "refused"):
+            text = verdict or state
+        elif state == "withdrawn":
+            text = "withdrawn: %s" % (verdict or "by its requester")
+        else:
+            continue
+        board.result(vault, rid, text, "kit", now)
+        out.append(rid)
+    return out
+
+
+def question_orders(config, rec, now):
+    """v19.2 (K9): a question put to an agent that works orders is one answer order on its list; the order is done on
+    the pass after the question is answered. The owner's and a design session's questions are on the record only."""
+    import board
+    import floor
+    out = []
+    have = {o.get("question"): o for o in rec.orders.values() if o.get("kind") == "question"}
+    for qid, q in sorted(rec.questions.items()):
+        to = q.get("to")
+        o = have.get(qid)
+        if o is None and not q.get("answer") and (config.agents.get(to) or {}).get("type") in LIST_TYPES:
+            number = board.add_question_order(config.vault_dir, to, qid, floor.reserve_number(config), now)
+            out.append((to, "answer order %s: %s" % (number, qid)))
+        elif o is not None and q.get("answer") and o["status"] in ("open", "picked"):
+            board.close_mail_order(config.vault_dir, o["id"], now)
+            out.append((o["agent"], "answer order %s done: answered" % o["id"]))
+    return out
+
+
+def letter_waiting(config, letter):
+    """Whether a letter (its name, with or without .md) is still at the top of any mailbox."""
+    name = letter if letter.endswith(".md") else letter + ".md"
+    top = config.correspondence
+    return any(os.path.isfile(os.path.join(top, box, name)) for box in (os.listdir(top) if os.path.isdir(top) else []))
+
+
+def resolve_kit_links(config, vault, now):
+    """v19.2 (K4): the stages are gone, so the floor no longer lifts a hold. An order the v19.1 install converted while
+    a letter or a waiting run request held it carries a kit-filed link, resolved here: a question when its letter has
+    left the top of its mailbox; a run request when it has left the queue (by its number's request; a number the kit
+    cannot match to a request is never guessed). -> [the links resolved]."""
+    import board
+    rec = board.load(vault)
+    kit = sorted({(l["kind"], l["id"]) for o in rec.orders.values() if o.get("status") == "held"
+                  for l in o.get("links") or [] if l.get("by") == "kit"})
+    ids, out = None, []
+    for kind, nid in kit:
+        if kind == "question":
+            q = rec.questions.get(nid) or {}
+            if q.get("answer") or not q.get("letter") or letter_waiting(config, q["letter"]):
+                continue
+            board.answer(vault, nid, "answered: the letter left its mailbox", "kit", now)
+        elif kind == "run":
+            if (rec.runs.get(nid) or {}).get("result"):
+                continue
+            if ids is None:
+                import runnumbers
+                ids = {"R-%d" % n: i for i, n in runnumbers.ensure(config).items()}
+            rid = ids.get(nid)
+            if rid is None:
+                continue
+            import fleetruns
+            if fleetruns.state_of(config, rid)[0] in ("waiting", "running"):
+                continue
+            board.result(vault, nid, "run or withdrawn: it left the queue", "kit", now)
+        else:
+            continue
+        out.append(nid)
+    return out
+
+
+def vault_orders(config, rec, now, first):
+    """v19.2 (K9; K7 retired the mark-built letter): the vault's work on its list. A `component: vault` chore of the
+    working goal, open or claimed, with no order, is one order for the vault, covering the chore's requirements and
+    ruled on like any other. A task worked out done, whose last order went done since the loop's first run, is one
+    `built` order: the vault marks the sections it built, and its done form closes it. -> [(stem, what)]."""
+    import board
+    import floor
+    stems = sorted(s for s, a in config.agents.items() if a["type"] == "vault")
+    if len(stems) != 1:
+        return []
+    keeper, out = stems[0], []
+    live = [o for o in rec.orders.values() if o.get("status") != "withdrawn"]
+    have = {o.get("task") for o in live}
+    built = {o.get("task") for o in live if o.get("kind") == "built"}
+    for tid, t in sorted(rec.tasks.items()):
+        f = t.get("front") or {}
+        if f.get("type") == "chore" and f.get("component") == "vault":
+            goal = (rec.goals.get(board._goal_of(t)) or {}).get("front") or {}
+            if f.get("state") in ("open", "claimed") and goal.get("state") == "working" and tid not in have:
+                oid = board.add_order(config.vault_dir, tid, keeper, now, who="kit", number=floor.reserve_number(config),
+                                      covers=[r["id"] for r in board.requirements(t)])
+                out.append((keeper, "chore order %s: %s" % (oid, tid)))
+            continue
+        mine = board.task_orders(rec, tid)
+        if tid in built or not mine or board.task_state(rec, tid) != "done":
+            continue
+        if max(o.get("since") or 0 for o in mine) < first:
+            continue                              # done before the loop began: marked by the letters of its day
+        oid = board.add_order(config.vault_dir, tid, keeper, now, who="kit", number=floor.reserve_number(config),
+                              extra={"kind": "built"})
+        out.append((keeper, "built order %s: %s" % (oid, tid)))
+    return out
+
+
+WORKED = ("pick", "done", "ask", "run", "wait", "stuck", "answer", "rule confirm", "rule deny")   # an agent at work
+ENDINGS = ("done", "ask", "run", "wait", "stuck")      # the forms that end an order (and a ruling, the inspector's)
+ONE_A_SESSION = ("pick: one order a session (method/the-loop.md): %s; stop now, and the kit clears your session when "
+                 "your turn ends (/clear, then a line naming your job list); your next session picks")
+
+
+def pick_refused(config, stem, oid):
+    """The second review of #44 (F4): why `factory board pick` is refused to an agent's session, or None. One order a
+    session: not while another order of its own is picked; not once its session has ended an order (a form, or a
+    ruling, in the board's log since the loop's last pass), nor while the loop owes it a clear or the order its session
+    worked waits for its verdict or has moved off it."""
+    import board
+    rec = board.load(config.vault_dir)
+    other = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked"
+                   and o["id"] != oid)
+    if other:
+        return ONE_A_SESSION % ("%s is picked: end it on a form first" % other[0])
+    state = read_state(config)
+    if not state:                                 # the loop has not run: nothing it owes
+        return None
+    if stem in (state.get("clear_failed") or []):  # the third review of #44 (1): the kit clears this session no more,
+        return None                               # so nothing it would clear holds a pick back
+    owed = (state.get("clears_owed") or {}).get(stem)
+    if owed:
+        return ONE_A_SESSION % ("this session ended %s" % owed.get("why"))
+    st = (state.get("agents") or {}).get(stem) or {}
+    o = rec.orders.get(st.get("order") or "")
+    if o is not None and o["id"] != oid:
+        if o["status"] == "reported":
+            return ONE_A_SESSION % ("%s waits for its verdict in this session" % o["id"])
+        if o["status"] != "picked":
+            return ONE_A_SESSION % ("this session ended %s (%s)" % (o["id"], o["status"]))
+    log, _ = board.log_since(config.vault_dir, state.get("log_seen"))
+    ended = [e for e in log if e.get("who") == stem and (e.get("what") in ENDINGS or str(e.get("what")).startswith("rule "))]
+    if ended:
+        return ONE_A_SESSION % ("this session ended %s (%s)" % (ended[-1].get("id"), ended[-1].get("what")))
+    return None
+OPEN_LINE = "%s is open on your job list (%s). factory board jobs %s, and pick the top open order (method/the-loop.md)."
+REOPENED_LINE = ("%s was denied after your session was cleared: %s It is open on your job list again. "
+                 "factory board jobs %s")
+RULE_LINE = "%s is reported, on your job list to rule on (%s). factory board jobs %s"
+
+
+def closing(config, rec, o):
+    """A mail, issue or answer order the kit closes on its next pass: its letter left the top of its mailbox, or its
+    question has its answer. It is no work on a list."""
+    if o.get("kind") in ("mail", "issue") and o.get("letter"):
+        return not os.path.exists(os.path.join(config.correspondence, o["letter"]))
+    if o.get("kind") == "question":
+        return bool((rec.questions.get(o.get("question")) or {}).get("answer"))
+    return False
+
+
+def work_on_list(config, rec, stem):
+    """The second review of #44 (F3): what an agent's job list has for it to take up: each order of its own open or
+    picked, and for the inspector each order reported by another; none the kit is about to close."""
+    rules = (config.agents.get(stem) or {}).get("type") == "inspector"
+    out = []
+    for o in sorted(rec.orders.values(), key=lambda o: o["id"]):
+        mine = o.get("agent") == stem and o["status"] in ("open", "picked")
+        if (mine or (rules and o["status"] == "reported" and o.get("agent") != stem)) and not closing(config, rec, o):
+            out.append(o)
+    return out
+
+
+def told_key(o):
+    """An order, as it stands since it last moved: told once as it is, again once it moves back to the list."""
+    return "%s@%s" % (o["id"], o.get("since"))
+
+
+def tell_line(rec, o, stem, freed=False):
+    task = o.get("task") or o.get("letter") or o.get("question")
+    last = ((o.get("rulings") or [{}])[-1]).get("verdict")
+    note = (o.get("notes") or [""])[-1]
+    if o["status"] == "reported":
+        return RULE_LINE % (o["id"], task, stem)
+    if o["status"] == "picked" and last == "confirm":
+        return TESTS_ACCEPTED_LINE % o["id"]
+    if o["status"] == "picked" and last == "deny":
+        return DENIED_LINE % (o["id"], note)
+    if o["status"] == "open" and last == "deny":
+        return REOPENED_LINE % (o["id"], note, stem)
+    if freed:
+        return FREE_LINE % (o["id"], task, stem)
+    return OPEN_LINE % (o["id"], task, stem)
+
+
+def overdue(config, state, lanes, failed, now):
+    """The second review of #44 (F8): a clear owed past board.clear_owed_minutes is one finding on Health, kept while
+    that clear is owed; so are that many minutes with no monitor lanes at all (no database, an unreadable one, or an
+    empty table), kept while there are none. A clear that did not take has its own finding. -> [(stem, what)]."""
+    import floor
+    bound = config.board.get("clear_owed_minutes", 60)
+    out = []
+    for stem, o in sorted((state.get("clears_owed") or {}).items()):
+        since = o.setdefault("since", now)
+        if stem in failed or now - since < bound * 60:
+            continue
+        lane = lanes.get(stem) or {}
+        if not lane:                              # the fourth review of #44 (1): no lane, the kit cannot tell when its
+            failed.add(stem)                      # turn ends: as a clear that did not take, it holds back no pick
+            state.setdefault("clear_failed_at", {})[stem] = {"at": now, "ctx": None, "session": None}
+            state["clears_owed"].pop(stem, None)
+            floor.find(config, stem, "a clear of %s (%s) has been owed over %d min and the kit reads no lane for it: it "
+                       "cannot tell when its turn ends, so it types it no clear and holds back no pick; factory restart "
+                       "%s starts a clean session" % (stem, o.get("why"), bound, stem), now,
+                       cause={"kind": "clear", "agent": stem})
+            out.append((stem, "clear owed over %d min, no lane: on Health" % bound))
+            continue
+        floor.find(config, stem, "a clear of %s (%s) has been owed over %d min: the kit types it only once its turn "
+                   "has ended, and the monitor's lane reads %s" % (stem, o.get("why"), bound, lane.get("state") or
+                                                                  "nothing"), now,
+                   cause={"kind": "clear owed", "agent": stem, "since": since})
+        out.append((stem, "clear owed over %d min: on Health" % bound))
+    if any(not v.get("pane") for v in lanes.values()) or not any(a["type"] in LIST_TYPES for a in config.agents.values()):
+        state.pop("no_lanes_since", None)
+        return out
+    since = state.setdefault("no_lanes_since", now)
+    if now - since >= bound * 60:
+        floor.find(config, "loop", "the loop has read no monitor lanes for over %d min: no clear is typed and no idle "
+                   "agent is told until it does (the monitor's history database, monitor.history_db)" % bound, now,
+                   cause={"kind": "no lanes", "since": since})
+        out.append(("loop", "no monitor lanes over %d min: on Health" % bound))
+    return out
+
+
+def took(check, lane):
+    """Whether the clear a check records took (A7). With the monitor's session id on the lane: a session other than
+    the one the clear was typed into, begun at or after it; a reading of the old session says nothing (it may still
+    be arriving after the new one began), and the check stays open. With no session id: the context check, a call
+    since the clear at under CLEAR_TOOK of the context before (F7: a short order's clear can fail it). Once a check
+    is judged it is gone, so a later reading of the old session never undoes a clear that took."""
+    session, t0 = lane.get("session"), lane.get("session_t0")
+    if session is not None:
+        return session != check.get("session") and t0 is not None and t0 >= check["at"]
+    return (lane.get("last_call") or 0) > check["at"] and (
+        check.get("ctx") is None or (lane.get("context_tokens") or 0) < check["ctx"] * CLEAR_TOOK)
+
+
+def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_now, bound, now, listening):
+    """The third review of #44 (2): the kit goes by the monitor's lane and the board, not only by what an agent
+    registers. A list-working agent whose session is up and whose lane has read idle (its turn over) for
+    board.stopped_minutes has stopped:
+      - with no order picked or awaiting its verdict, it listens as an agent registered idle does (2b: added to
+        `listening`, told once of the work on its list);
+      - with an order picked, it is typed STOPPED_LINE, once for that order in that session; still picked and stopped
+        the same time again, it is one finding on Health, kept while that holds (2a).
+    A session not up with an order picked is a finding after the same time. Nothing is typed while the gate is shut.
+    -> [(stem, what)]."""
+    import floor
+    stopped = state.setdefault("stopped", {})
+    down = state.setdefault("down", {})
+    nudged = state.setdefault("nudged", {})
+    found = {}
+    out = []
+    for stem, a in sorted(config.agents.items()):
+        if a["type"] not in LIST_TYPES:
+            continue
+        lane = lanes.get(stem) or {}
+        up = running(stem)
+        picked = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked")
+        busy = picked or [o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "reported"]
+        if not up:
+            stopped.pop(stem, None)
+            if picked:
+                since = down.setdefault(stem, {"since": now, "order": picked[0]})["since"]
+                if now - since >= bound:
+                    floor.find(config, stem, "%s has %s picked and its session is not up (for over %d min): nothing "
+                               "works it; factory restart %s, or factory board stuck %s --where ... --why ..., then factory board "
+                               "free %s" % (stem, picked[0], bound // 60, stem, picked[0], picked[0]), now,
+                               cause={"kind": "stopped", "agent": stem, "order": picked[0]})
+                    found[stem] = picked[0]
+            else:
+                down.pop(stem, None)
+            continue
+        down.pop(stem, None)
+        if lane.get("state") != "idle" or lane.get("subs_running") or stem in cleared_now:
+            stopped.pop(stem, None)
+            continue
+        s = stopped.get(stem)
+        if not s or s.get("session") != lane.get("session"):
+            s = stopped[stem] = {"since": now, "session": lane.get("session")}
+        if now - s["since"] < bound:
+            continue
+        if not busy:
+            listening.add(stem)
+            continue
+        if not picked:
+            continue
+        oid = picked[0]
+        key = "%s@%s" % (oid, lane.get("session"))
+        n = nudged.get(stem) or {}
+        if n.get("key") != key:
+            if gate_shut():
+                out.append((stem, "stopped with %s picked; not typed, the usage gate is shut" % oid))
+                continue
+            send(stem, STOPPED_LINE % (oid, oid, oid))
+            nudged[stem] = {"key": key, "at": now, "order": oid}
+            out.append((stem, "stopped with %s picked: told its endings" % oid))
+        elif now - max(n["at"], s["since"]) >= bound:
+            floor.find(config, stem, "%s has %s picked and its turn has ended with nothing filed, after a line naming "
+                       "its endings: its session is idle and the order is not worked; look at the session, or factory "
+                       "board stuck %s --where ... --why ..., then factory board free %s" % (stem, oid, oid, oid), now,
+                       cause={"kind": "stopped", "agent": stem, "order": oid})
+            found[stem] = oid
+            out.append((stem, "stopped with %s picked: on Health" % oid))
+    for stem in list(nudged):                     # an order no longer picked by it: done with
+        o = rec.orders.get(nudged[stem].get("order") or "") or {}
+        if o.get("status") != "picked" or o.get("agent") != stem:
+            nudged.pop(stem)
+    state["stopped_found"] = found
+    return out
+
+
+def read_lanes(config, now):
+    """The monitor's lanes (none under a stale heartbeat, the fourth review of #44, finding 5), with a pane lane for
+    each agent the monitor leaves out (finding 1)."""
+    try:
+        import fleetwatch
+        lanes = fleetwatch.fresh().read_lanes(config, now)
+    except Exception:
+        lanes = {}
+    return pane_lanes(config, lanes, now)
+
+
+def pane_lanes(config, lanes, now):
+    """The fourth review of #44 (1): the monitor leaves the millwright out of its roster, so it has no lane, and the
+    loop never saw its turn end. Its tmux pane stands in: idle once it has printed nothing for PANE_QUIET_SECONDS,
+    working before; no session id and no context, so a clear is judged taken by a print since it (took())."""
+    out = dict(lanes or {})
+    for stem, a in config.agents.items():
+        if a["type"] != "millwright" or out.get(stem):
+            continue
+        try:
+            import fleetwatch
+            t = fleetwatch.session_activity(config, stem)
+        except Exception:
+            t = None
+        if t is None:
+            continue
+        out[stem] = {"state": "idle" if now - t >= PANE_QUIET_SECONDS else "working", "last_call": t,
+                     "context_tokens": None, "session": None, "session_t0": None, "subs_running": 0, "pane": True}
+    return out
+
+
+def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=None, lanes=None):
+    """One pass over every list-working agent. -> [(stem, what)]. send(stem, keys) types a line into the session;
+    running(stem) says whether its session is up (a session that is down starts clear at its next start); start(stem,
+    line) starts an idle agent's session with the line; gate_shut() is the usage gate (shut: nobody is started).
+
+    K3: a held order whose last link resolved is freed (held -> open, the board's one change here). The review of
+    #44: only an idle agent is told, once, by starting it or by its line in its emptied session; a working agent reads
+    its list at its next clear. lanes ({stem: {state, context_tokens, last_call, session, session_t0}}, the monitor's):
+    a clear is typed only once the session's turn has ended (state idle), and is checked by took(): a newer session
+    seen (A7), or, with no session id, a call since it at under CLEAR_TOOK of the context before; one that does not
+    take in CLEAR_CHECK_MINUTES is never typed again, and Health says so once; it blocks no tell (F7). After
+    an idle registration the kit types `/clear` and nothing else."""
+    import board
+    now = time.time() if now is None else now
+    send = send or (lambda stem, keys: tmux_send(config, stem, keys))
+    running = running or (lambda stem: tmux_running(config, stem))
+    if start is None:
+        import floor
+        start = lambda stem, line: floor.session_start(config, stem, line)     # noqa: E731
+    if gate_shut is None:
+        import fleetwatch
+        gate_shut = lambda: fleetwatch.gate_is_shut(config, now)               # noqa: E731
+    vault = config.vault_dir
+    if not board.exists(vault):
+        return []
+    lanes = read_lanes(config, now) if lanes is None else lanes
+    freed = [oid for oid, frm, to in board.settle(vault, now) if (frm, to) == ("held", "open")]
+    resolve_runs(config, vault, now)              # an order it frees is freed on the pass after
+    resolve_kit_links(config, vault, now)
+    rec = board.load(vault)
+    state = read_state(config)
+    tells = state.setdefault("tells", [])
+    for oid in freed:
+        o = rec.orders[oid]
+        tells.append({"agent": o.get("agent"), "order": oid, "task": o.get("task")})
+    agents = state.setdefault("agents", {})
+    waited = set(state.get("cleared_waiting") or [])
+    wait = config.board.get("verdict_wait_minutes", 30) * 60
+    # the second review of #44 (F10): the loop's first run replays nothing of the board's log written before it
+    log, log_seen = board.log_since(vault, state.get("log_seen"))
+    idles = [e for e in log if e.get("what") == "idle"]
+    out = []
+    cleared_now = set()                               # F11: one clear an agent a pass
+    typed_now = set()                                 # the fourth review of #44 (2): a line typed this pass
+    told_in = state.setdefault("told_session", {})    # ... (3): the session a stopped agent was told in
+    ended_failed = state.setdefault("ended_failed", {})   # ... (8): an ending while its clears did not take
+    owed = state.setdefault("clears_owed", {})
+    checks = state.setdefault("clear_checks", {})
+    failed = set(state.get("clear_failed") or [])
+    failed_at = state.setdefault("clear_failed_at", {})
+    stopped = state.setdefault("stopped", {})
+    bound = config.board.get("stopped_minutes", 10) * 60
+
+    def turn_over(stem):
+        lane = lanes.get(stem) or {}
+        return lane.get("state") == "idle" and not lane.get("subs_running")
+
+    def clear(stem, why, line=True):
+        if stem in failed:                        # the third review of #44 (1): its clears did not take; it works on
+            owed.pop(stem, None)
+            ended_failed[stem] = {"why": why, "at": now}  # the fourth review (8): kept for when the failure ends
+            out.append((stem, "not cleared, its clears do not take (on Health): " + why))
+            return
+        if stem in cleared_now:                   # F11: already cleared this pass; this ending is in the same session
+            owed.pop(stem, None)
+            out.append((stem, "cleared once this pass: " + why))
+            return
+        if not running(stem):
+            owed.pop(stem, None)
+            out.append((stem, "starts clear at its next start: " + why))
+            return
+        if not turn_over(stem):                   # the review of #44 (3a): never mid-turn; a second form still to come
+            owed[stem] = {"why": why, "line": line, "since": (owed.get(stem) or {}).get("since", now)}   # F8
+            out.append((stem, "clear owed, its turn runs: " + why))
+            return
+        owed.pop(stem, None)
+        cleared_now.add(stem)
+        stopped.pop(stem, None)                   # a new session starts: its stop is counted afresh
+        told_in.pop(stem, None)                   # the fourth review (3): ... and is told afresh
+        state.setdefault("told", {}).pop(stem, None)
+        send(stem, CLEAR)
+        if line:                                  # the review of #44 (1): after an idle, the clear alone
+            send(stem, START_LINE % (stem, stem))
+            lane = lanes.get(stem) or {}
+            checks[stem] = {"at": now, "ctx": lane.get("context_tokens"), "session": lane.get("session"), "why": why}
+        out.append((stem, "cleared: " + why))
+
+    for stem in sorted(failed):                   # the third review of #44 (1): a newer session seen ends the failure
+        lane = lanes.get(stem) or {}
+        c = failed_at.setdefault(stem, {"at": now, "ctx": lane.get("context_tokens"), "session": lane.get("session")})
+        down = not running(stem)                  # the fourth review (1): down, it starts clear at its next start
+        if down or took(c, lane):
+            failed.discard(stem)
+            failed_at.pop(stem, None)
+            owed.pop(stem, None)                  # owed to the old session: the new one is clean
+            agents.pop(stem, None)
+            ended = ended_failed.pop(stem, None)  # the fourth review (8): an ending in the session now seen
+            if not down and ended and lane.get("session_t0") is not None and ended["at"] >= lane["session_t0"]:
+                owed[stem] = {"why": "%s, in the session now seen" % ended["why"], "line": True, "since": now}
+            out.append((stem, "its session is down: its clears resume" if down else "a newer session: its clears resume"))
+    for stem in list(ended_failed):
+        if stem not in failed:
+            ended_failed.pop(stem)
+    for stem in list(failed_at):
+        if stem not in failed:
+            failed_at.pop(stem)
+    for stem, c in list(checks.items()):         # the review of #44 (3b): did it take?
+        lane = lanes.get(stem) or {}
+        if took(c, lane):
+            checks.pop(stem)
+            failed.discard(stem)
+        elif now - c["at"] >= CLEAR_CHECK_MINUTES * 60:
+            checks.pop(stem)
+            failed.add(stem)
+            failed_at[stem] = c
+            owed.pop(stem, None)
+            import floor
+            seen = ("no session begun since, the monitor's lane still reads session %s" % lane.get("session")
+                    if lane.get("session") is not None else
+                    "no call since at under half its context of %s tokens" % c.get("ctx"))
+            floor.find(config, stem, "the clear of %s (%s) did not take: %s. Its sessions are not being cleared: it "
+                       "works on in this one, and the kit types it no clear until a newer session is seen; "
+                       "factory restart %s starts one" % (stem, c.get("why"), seen, stem), now,
+                       cause={"kind": "clear", "agent": stem})
+            out.append((stem, "clear did not take: on Health"))
+    for stem, o in list(owed.items()):            # a clear owed at the last pass, its turn over now
+        if stem not in failed:
+            clear(stem, o.get("why") or "owed", line=o.get("line", True))
+
+    for e in log:                                 # F4: a pick or a form by an agent names the order its session works,
+        who, oid = e.get("who"), e.get("id")      # seen between two passes
+        o = rec.orders.get(oid or "")
+        if (e.get("what") in ("pick",) + ENDINGS and o is not None and o.get("agent") == who
+                and (agents.get(who) or {}).get("order") != oid and (config.agents.get(who) or {}).get("type") in LIST_TYPES):
+            agents[who] = {"order": oid, "phase": "working", "since": now}
+    for stem, a in sorted(config.agents.items()):
+        if a["type"] not in LIST_TYPES:
+            continue
+        st = agents.get(stem) or {}
+        order = rec.orders.get(st.get("order") or "")
+        if order is not None:
+            status = order["status"]
+            if status in ("held", "stuck"):
+                clear(stem, "%s %s" % (st["order"], status))
+                st = {}
+            elif status == "done":
+                clear(stem, "%s done" % st["order"])
+                st = {}
+            elif status == "reported":
+                if st.get("phase") != "verdict":
+                    st = dict(st, phase="verdict", since=now)
+                elif now - st["since"] >= wait:
+                    waited.add(st["order"])
+                    clear(stem, "%s: no verdict in %d min" % (st["order"], wait // 60))
+                    st = {}
+            elif status == "picked" and st.get("phase") == "verdict":
+                last = ((order.get("rulings") or [{}])[-1]).get("verdict")
+                if last == "confirm":                 # the review of #44 (2): one order, its tests accepted
+                    line, what = TESTS_ACCEPTED_LINE % st["order"], "tests accepted, code next: told"
+                else:
+                    line, what = DENIED_LINE % (st["order"], (order.get("notes") or [""])[-1]), "denied: told"
+                if running(stem):
+                    send(stem, line)
+                    typed_now.add(stem)               # the fourth review (2): its stop is counted afresh
+                    state.setdefault("told", {}).setdefault(stem, []).append(told_key(order))
+                out.append((stem, "%s %s" % (st["order"], what)))
+                st = dict(st, phase="working")
+            elif status == "open":
+                st = {}
+        if not st:
+            picked = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked")
+            if picked:
+                st = {"order": picked[0], "phase": "working", "since": now}
+        if st:
+            agents[stem] = st
+        else:
+            agents.pop(stem, None)
+    ruled = {}                                    # the second review of #44 (F9): a ruling ends the inspector's order
+    for e in log:
+        who = e.get("who")
+        if str(e.get("what") or "").startswith("rule ") and (config.agents.get(who) or {}).get("type") == "inspector":
+            ruled.setdefault(who, []).append(e.get("id"))
+    for stem, ids in sorted(ruled.items()):
+        clear(stem, "ruled on %s" % ", ".join(ids))
+    idle = state.setdefault("idle", {})
+    first = state.setdefault("first_run", now)
+    out.extend(mail_orders(config, rec, now, first))
+    out.extend(question_orders(config, rec, now))
+    out.extend(vault_orders(config, rec, now, first))
+    for e in log:                                 # idle, in the log's order: a later pick or form ends it
+        stem = e.get("id") if e.get("what") == "idle" else e.get("who")
+        if (config.agents.get(stem) or {}).get("type") not in LIST_TYPES:
+            continue
+        if e.get("what") != "idle":
+            if e.get("what") in WORKED:
+                idle.pop(stem, None)
+            continue
+        busy = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem
+                      and o["status"] in ("picked", "reported"))
+        if busy:                                  # F10: never while it has an order picked or waiting for its verdict
+            out.append((stem, "idle, not cleared: %s %s" % (busy[0], rec.orders[busy[0]]["status"])))
+        else:
+            clear(stem, "idle after housekeeping", line=False)
+        idle[stem] = e.get("t")
+    rec = board.load(vault)                       # with the orders this pass made
+    listening = set(idle)
+    out.extend(stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_now | typed_now, bound,
+                              now, listening))
+    freed_now = {t["order"] for t in tells}
+    told = state.setdefault("told", {})
+    for stem in sorted(listening):                # F3: an idle agent with work on its list; the third review (2b): or
+        work = [o for o in work_on_list(config, rec, stem)]   # one whose lane has read idle board.stopped_minutes
+        session = (lanes.get(stem) or {}).get("session")
+        if stem not in idle and stem in told_in and told_in[stem] != session:
+            told[stem], _ = [], told_in.pop(stem)  # the fourth review (3): a new session is told afresh
+        keys = {told_key(o) for o in work}
+        had = [k for k in told.get(stem) or [] if k in keys]
+        new = [o for o in work if told_key(o) not in had]
+        told[stem] = had
+        if not new:
+            continue
+        line = tell_line(rec, new[0], stem, new[0]["id"] in freed_now)
+        if running(stem):
+            if not turn_over(stem):
+                out.append((stem, "told at its turn's end: %s" % new[0]["id"]))
+                continue
+            if stem not in idle and gate_shut():  # a stopped agent: never typed into while the gate is shut
+                out.append((stem, "not told, the usage gate is shut: %s" % new[0]["id"]))
+                continue
+            send(stem, line)                      # its emptied session, cleared at its idle
+            what = "told"
+            if stem not in idle:                  # the fourth review (3): a stopped agent, told once in this session
+                told_in[stem] = session
+        elif stem not in idle:                    # a stopped agent's session that is not up: nothing to type into
+            continue
+        elif gate_shut():
+            out.append((stem, "not started, the usage gate is shut: %s" % new[0]["id"]))
+            continue
+        else:
+            start(stem, line)
+            what = "started"
+        told[stem] = had + [told_key(o) for o in new]
+        out.append((stem, "%s: %s" % (what, ", ".join(o["id"] for o in new))))
+    for stem in [s for s in told if s not in listening]:
+        if stem in told_in and told_in[stem] == (lanes.get(stem) or {}).get("session"):
+            continue                              # the fourth review (3): told in this session, kept while it lasts
+        told.pop(stem)
+        told_in.pop(stem, None)
+    left = []
+    for t in tells:                               # the review of #44 (4): a working agent is not told; F3: kept
+        o = rec.orders.get(t["order"]) or {}
+        if o.get("status") != "open" or told_key(o) in (told.get(t["agent"]) or []):
+            continue                              # picked since, or told at its idle: done with
+        if t["agent"] in cleared_now:
+            continue                              # its start line names its list
+        out.append((t["agent"], "not told: %s free; it works, and its list has it at its next clear" % t["order"]))
+        left.append(t)
+    state["tells"] = left
+    out.extend(overdue(config, state, lanes, failed, now))
+    state["clear_failed"] = sorted(failed)
+    state["log_seen"] = log_seen
+    state.pop("idle_seen", None)
+    state["cleared_waiting"] = sorted(waited)
+    write_state(config, state)
+    return out

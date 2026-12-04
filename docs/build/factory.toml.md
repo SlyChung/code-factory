@@ -99,6 +99,7 @@ taken by another type. Agents the file leaves out come first in the roster. ELIO
 | `branch` | `"main"` | a trade's: the branch its repositories' merge trigger watches (v10); a commit or merge there pokes the inspector |
 | `kind` | from `type` | monitor grouping; ELIOT overrides trunk, graph to `memory`, dragoman, sandman to `daemon` |
 | `aliases` | `[]` | old names the monitor folds in (`vault_agent`, `memory_trunk`, ...) |
+| `fork_subagents` | `false` | v19.2: in the `[agents]` table itself, for every agent. `false`: every type's settings turn Claude Code's fork mode off (env `CLAUDE_CODE_FORK_SUBAGENT=0`), so a subagent starts without its parent's conversation. `true` leaves Claude Code's default (fork mode on). |
 | `standing` | `false` for the orchestrator, `true` for every other agent (v18.2) | the orchestrator runs on demand: the floor pass starts it fresh per task, or for a letter it left, and stops it when it is done; a bare `factory up` leaves it, and `factory status` shows it `on demand`. `true` makes it a standing session again (the open pass pokes it with open tasks; the fresh pass restarts it). Read only while `floor.enabled` is on | none |
 | `allow` | `[]` | extra permission allow rules for this agent's settings (ELIOT's inspector: `Edit(<correspondence>/vault/*)`) |
 | `deny` | `[]` | extra deny rules, added to `vault.deny_pages` |
@@ -260,6 +261,7 @@ are `<tools_dir>/monitor/figures.json`, both owner files.
 | `token_weights` | `{input=1, output=5, cache_read=0.1, cache_write=1.25}` (v15) | same |
 | `history_retention_days` | 0 (v15: keep everything; a number of days prunes History's tables) | 0 |
 | `ledger_retention_days` | 0 (v15: the ledger is kept; a number of days prunes it) | 0 |
+| `ledger_minute_bound` | 50000000 (v19.2: the most one session adds to the ledger in a minute, the four kinds of token together; a reading above it, times the minutes since that session's last, is an anomaly on Health and is never added; `factory ledger repair` marks the rows written before v19.2 that are above it, one agent's minute) | 50000000 |
 | `handled` | true (v15.2: the Mail screen's Handled button moves the owner's letter to his `handled/`; false answers 403) | true |
 | `reply_max_chars` | 8000 (v17.1: the Mail screen's Reply box, under the same switch as `handled`: a reply's body is at most this many characters; one POST writes it into the sender's mailbox with the mailroom's writer, pokes the sender and, ticked by default, files the letter) | 8000 |
 | `waiting_stale_days` | 7 (v16.1: the Mail screen's waiting graph hides an edge whose oldest letter is older than this many days, behind a "show all" toggle) | 7 |
@@ -303,6 +305,10 @@ or subagent per minute per activity) is never pruned by `history_retention_days`
 
 ## `[fresh]` (`factory fresh`, v16.7; v17.8 by type)
 
+**v19.2: ignored for a type that works from a list** (trade, inspector, vault, millwright): the kit clears its session
+at each order's end instead (`method/the-loop.md`). The keys are read, and a bare `factory check` names each one set
+for such a type as ignored. They still apply to the orchestrator.
+
 | Key | Default | Notes |
 | --- | --- | --- |
 | `enabled` | true | The fresh pass of `factory watch` (v16.8; `factory fresh --watch` runs the same loop). |
@@ -329,6 +335,8 @@ the restart, and each attempt is one line in `<tools_dir>/watch/fresh.jsonl`, wi
 restarts for one agent in a day is one line on Health.
 
 ## `[idle_compaction.<type>]` (v17.9)
+
+**v19.2: ignored for a type that works from a list,** as `[fresh]` is, and named by a bare `factory check`.
 
 Claude Code compacts a long conversation left idle by itself, before its one-hour prompt cache expires (its
 `idleCompaction`, on by default, and `CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS`, 200,000 by default). The kit sets
@@ -359,7 +367,7 @@ it pokes no one and restarts no one.
 | Key | Default | Notes |
 | --- | --- | --- |
 | `mail_enabled` | true | The mail pass, every 2 minutes: an agent idle 3 minutes with a letter waiting longer than `mail_minutes`, not poked about in that long, gets one line, "N letters waiting: <slug>", the oldest unread letter named first. |
-| `mail_minutes` | 5 | A whole number from 1 to 1440. |
+| `mail_minutes` | 5 | A whole number from 1 to 1440. v19.2: a letter at the top of a list-working agent's mailbox this long becomes one mail order on its list, after its linked orders and before its free ones (never in the owner's mailbox, never for a letter the kit wrote); counted from the install for letters already waiting. |
 | `notice_minutes` | 60 | v17.8: a notice (a letter that asks nothing) is never poked on its own; when an idle agent's oldest unread notice is older than this, the mail pass pokes it once, "N notices waiting", however many there are, and not again for as long. Never a stuck letter, never the alarm. 1 to 1440. |
 | `mail_pokes` | 3 | Pokes about one letter before it is stuck: shown red on Health, reported to the vault for its digest, never poked about again. 1 to 50. |
 | `open_enabled` | true | The open pass: tasks open on the board longer than `open_minutes` (by their notes' file times) poke an idle orchestrator, "open, unclaimed: ...". |
@@ -401,14 +409,23 @@ into it, with the factory down.
 | --- | --- | --- |
 | `held_limit_hours` | 24 | An order held longer than this, and every stuck order, is on Health for the owner. Counted from the install for the orders it converts. |
 | `denial_note_words` | 150 | A denial's notes past this many words: `factory board rule` warns, and accepts them. |
+| `where_stopped_words` | 150 | v19.2: a form's "where it stopped" (`--where`) past this many words: the command warns, and accepts it. |
+| `verdict_wait_minutes` | 30 | v19.2: after a done report, the reporter's session waits this long for the inspector's verdict; past it the kit clears the session, and a later denial returns the order open, with its notes. The prompt cache lives an hour on a Claude subscription within its plan, five minutes on an API key (Claude Code's `promptCacheTtl`): the wait is the reporter's, not the cache's. |
+| `clear_owed_minutes` | 60 | v19.2: the kit types a clear only once the session's turn has ended (its monitor lane reads idle). A clear owed this long is on Health, kept until it is typed; so is the loop reading no monitor lanes at all for this long. An hour: longer than any turn that ends on a form should run, and short enough that a session held at a prompt, or a monitor not running after the upgrade, is seen the same morning. |
+| `stopped_minutes` | 10 | v19.2 (the third review of #44): a list-working agent whose monitor lane has read idle this long, in a session that is up, has stopped. With work on its list and no order picked or awaiting its verdict, it is told as an agent registered idle is, registered or not. With an order picked, it is typed one line naming the order and its three endings, once for that order in that session; still picked and idle the same time again, it is on Health, kept while that holds. A session not up with an order picked is on Health after the same time. Nothing is typed while the usage gate is shut. Ten minutes: the same as the wait before a clear is judged; a turn that has ended is waiting for input, so the wait only covers the monitor's lag. |
+| `denials_before_stuck` | 1 | v19.2 (A1): how many of an order's denials go back to its agent; the next one makes the order stuck, the owner's, with its notes as why. Counted again from the owner's `free`. A whole number, 1 or more. |
+| `tests_and_code` | `"two"` | v19.2: `"two"`: `factory board add order` writes two linked orders for a trade's piece, tests then code; the code order opens once the tests order is confirmed, which freezes its tests. `"one"`: one order that reports tests, then code. An order in flight at the install finishes as one. |
 | `text_words` | 300 | A free-text field of a board command (a title, a requirement, an edited line, a question, an answer, a note) past this many words is refused. The run log keeps each as its word count, never its text. |
-| `may` | the table below | Who may run which writing command, by agent type. Reading (`jobs`, `show`) is anyone's; the owner, in their own shell, may run any; the kit moves status itself. A type left out keeps its default row; a row names only board commands. |
+| `may` | the table below | Who may run which writing command, by agent type. Reading (`jobs`, `show`) is anyone's; the owner, in their own shell, may run any; the kit resolves links and closes the orders it makes. A type left out keeps its default row; a row names only board commands. |
 
 ```toml
-[board.may]
-vault = ["add goal", "add task", "add requirement", "set", "edit", "priority", "gap"]
+[board.may]                     # v19.2: each type that works orders runs its own forms (method/the-loop.md)
+vault = ["add goal", "add task", "add requirement", "set", "edit", "priority", "gap", "answer",
+         "pick", "done", "stuck", "ask", "wait", "idle"]
 orchestrator = ["add order"]
-inspector = ["rule"]
+inspector = ["rule", "pick", "stuck", "ask", "run", "wait", "idle", "answer"]
+trade = ["pick", "done", "stuck", "ask", "run", "wait", "idle", "answer"]
+millwright = ["pick", "stuck", "ask", "run", "idle", "answer"]
 ```
 
 ## `[ops]` (the `fleet-*` commands)

@@ -45,7 +45,8 @@ class OneParser(unittest.TestCase):
             elif isinstance(node, ast.ImportFrom) and node.level == 0:
                 theirs.add(node.module.split(".")[0])
         self.assertEqual(sorted(n for n in theirs if n not in sys.stdlib_module_names and n not in (
-            "vaultnotes", "fleetlib", "fleetcheck", "floor")), [])
+            "vaultnotes", "fleetlib", "fleetcheck", "floor",
+            "theloop", "fleetruns", "mailnames")), [])     # v19.2: inside the commands' functions, as floor is
 
     def test_the_board_source_parses_with_it_and_defines_no_parser_of_its_own(self):
         import vaultnotes

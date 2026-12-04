@@ -128,6 +128,9 @@ DEFAULTS = {
         "token_weights": {"input": 1, "output": 5, "cache_read": 0.1, "cache_write": 1.25},
         "history_retention_days": 0,
         "ledger_retention_days": 0,
+        # v19.2 (A6): the most one session adds to the ledger in a minute, all four kinds of token together; above it a
+        # reading is an anomaly on Health, never added (a gap since the session's last reading earns its minutes)
+        "ledger_minute_bound": 50000000,
         # v15.2 (K4): the Mail screen's Handled button moves the owner's letter to his handled/
         "handled": True,
         # v17.1 (K5): the Mail screen's Reply box, under the same switch: a reply's body is at most this many characters
@@ -182,11 +185,20 @@ DEFAULTS = {
     "board": {
         "held_limit_hours": 24,
         "denial_note_words": 150,
+        "where_stopped_words": 150,          # v19.2 (K2): a form's "where it stopped" past this warns and is accepted
+        "verdict_wait_minutes": 30,          # v19.2 (K5): how long a reporter's session waits for the verdict
+        "clear_owed_minutes": 60,            # the second review of #44 (F8): an owed clear, or no lanes, this long: Health
+        "stopped_minutes": 10,               # the third review of #44 (2): a lane idle this long is a stopped agent
+        "tests_and_code": "two",             # v19.2 (K4): two linked orders per trade's piece; "one": one order, two phases
+        "denials_before_stuck": 1,           # v19.2's addendum (A1): denials that go back to the agent; the next is stuck
         "text_words": 300,       # the second review of #43: a free-text field past this many words is refused
-        "may": {
-            "vault": ["add goal", "add task", "add requirement", "set", "edit", "priority", "gap"],
+        "may": {                             # v19.2 (K1, K2): the forms are the agents': each its own skills' commands
+            "vault": ["add goal", "add task", "add requirement", "set", "edit", "priority", "gap", "answer",
+                      "pick", "done", "stuck", "ask", "wait", "idle"],
             "orchestrator": ["add order"],
-            "inspector": ["rule"],
+            "inspector": ["rule", "pick", "stuck", "ask", "run", "wait", "idle", "answer"],
+            "trade": ["pick", "done", "stuck", "ask", "run", "wait", "idle", "answer"],
+            "millwright": ["pick", "stuck", "ask", "run", "idle", "answer"],
         },
     },
     "floor": {
@@ -424,6 +436,10 @@ class Config:
         if not (days == "never" or (type(days) is int and 1 <= days <= 3650)):
             raise ConfigError('%s: monitor.device_days %r is a whole number of days from 1 to 3650, or "never"'
                               % (self.path, days))
+        bound = self.monitor["ledger_minute_bound"]
+        if not (type(bound) is int and bound >= 1):
+            raise ConfigError("%s: monitor.ledger_minute_bound %r is a whole number of tokens, 1 or more"
+                              % (self.path, bound))
         host = self.monitor["public_host"]
         if host is not None and not (isinstance(host, str) and re.fullmatch(
                 r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+", host)):
@@ -438,6 +454,11 @@ class Config:
         agents = data.get("agents", {})
         if not isinstance(agents, dict):
             raise ConfigError("%s: agents is not a table of [agents.<stem>] tables" % self.path)
+        # v19.2 (K6): every agent's subagents start without the parent's conversation unless this is true
+        agents = dict(agents)
+        self.fork_subagents = agents.pop("fork_subagents", False)
+        if not isinstance(self.fork_subagents, bool):
+            raise ConfigError("%s: agents.fork_subagents is true or false (false: subagents start clean)" % self.path)
         pattern = re.compile(r"^(?:%s)$" % data.get("naming", {}).get("stem_pattern", "[a-z][a-z0-9_]{0,63}"))
         core_dirs = {"vault": self.layout["vault"],
                      "orchestrator": os.path.normpath(os.path.join(self.layout["factory"], "orchestrator")),
@@ -525,6 +546,8 @@ class Config:
         for key, lo, hi in (("threshold", 1000, CONTEXT_MAX), ("idle_minutes", 1, 1440)):
             if type(f.get(key)) is not int or not lo <= f[key] <= hi:
                 raise ConfigError("%s: fresh.%s is a whole number from %d to %d" % (self.path, key, lo, hi))
+        f_given = data.get("fresh") or {}
+        self.fresh_given = dict(f_given) if isinstance(f_given, dict) else {}   # v19.2 (K6): what the file sets
         self.fresh_types = {}
         for kind, base in FRESH_TYPES.items():
             own = dict(base, **({"idle_minutes": f["idle_minutes"], "threshold": f["threshold"]} if kind == "trade" else {}))
@@ -550,10 +573,17 @@ class Config:
         for stem, a in self.agents.items():
             self.idle_compaction_table(a.get("idle_compaction"), "agents.%s.idle_compaction" % stem)
         self.board = self.section(data, "board")             # v19.1 (K3)
-        for key in ("held_limit_hours", "denial_note_words", "text_words"):
+        for key in ("held_limit_hours", "denial_note_words", "where_stopped_words", "verdict_wait_minutes",
+                    "clear_owed_minutes", "stopped_minutes", "text_words"):
             v = self.board.get(key)
             if type(v) is not int or v <= 0:
                 raise ConfigError("%s: board.%s is a whole number above 0" % (self.path, key))
+        v = self.board.get("denials_before_stuck")
+        if type(v) is not int or v < 1:                      # the second review of #44 (F12)
+            raise ConfigError("%s: board.denials_before_stuck is a whole number, 1 or more: how many denials go back to "
+                              "the agent before the next makes the order stuck (not %r)" % (self.path, v))
+        if self.board.get("tests_and_code") not in ("two", "one"):
+            raise ConfigError('%s: board.tests_and_code is "two" (a tests order, then a code order) or "one"' % self.path)
         may = dict(DEFAULTS["board"]["may"])
         given = (data.get("board") or {}).get("may") or {}
         if not isinstance(given, dict):

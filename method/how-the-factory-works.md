@@ -9,10 +9,10 @@ adds what is only that project's; where another page disagrees with these two, t
 | --- | --- |
 | **The owner and the design sessions** | **decisions. The only source of new work.** Each design session signs from its own mailbox and **sends decisions and goals to the vault, and nothing that releases work.** The owner signs off each phase before the next opens. Read-only questions to any agent stay open to them |
 | **vault** | **keeps the spec and the board.** Writes each decision into the spec, the finished system's manual, and breaks the gap into goals and tasks, each task carrying its requirements. **The board's only writer; it sets a state only on a report.** Never reads code, never writes, numbers or releases a work order, never names the trade. Writes every agent's overlay but its own |
-| **orchestrator** | the front door between the board and the code, started by the kit per task (v18.2). **Grounds the top-ranked open task in the current phase, and writes and dispatches the work orders, numbered by the kit,** each carrying its requirements word for word: translation, never authorship. **Only it asks the kit for a work-order number.** The kit holds each order's stages and the task's state from there. It writes no agent's settings, page or rules |
-| **inspector** | **three triggers:** a tests commit (it accepts or rejects; accepted tests are frozen), every merge (it reruns the repository's tests) and a task proposed done (it rules). The kit sends the first and the last as `an inspection`, a request for a verdict. **It alone writes the conformance record, and only the inspector can call a task done.** **It never blocks a merge** |
+| **orchestrator** | the front door between the board and the code, started by the kit for its job list (v19.2). **Grounds the top-ranked open task in the current phase, and writes and dispatches the work orders, numbered by the kit,** each carrying its requirements word for word: translation, never authorship. **Only it asks the kit for a work-order number.** The board holds each order's status and the task's state from there. It writes no agent's settings, page or rules |
+| **inspector** | **three triggers:** a tests order reported done (it confirms or denies; confirmed tests are frozen), every merge (it reruns the repository's tests) and a code order reported done (it rules). The first and the last are on its job list, and it rules on the board. **It alone writes the conformance record, and only the inspector can call a task done.** **It never blocks a merge** |
 | **trades** | each answers for its **crew: the repositories it is responsible for,** one or several. Builds through four subagents: the **test-maker** (tests first), **implementation** (the code), **review** (read-only checks) and **triage** (notices). **Answer each other's questions directly** |
-| **millwright** | the factory's maintenance agent, a standing session idle until a job: installs a kit release, keeps the references in repositories' `CLAUDE.md` files current (`a rules edit`), diagnoses a fault and reports it. Never on the project's work |
+| **millwright** | the factory's maintenance agent, each letter in `issues` an order on its job list: installs a kit release, keeps the references in repositories' `CLAUDE.md` files current (`a rules edit`), diagnoses a fault and reports it. Never on the project's work |
 
 **How the spec, the board, requirements and tests are written is `method/spec-system.md`. What no change may
 break is `method/foundations.md`; how the factory works with the owner, design first and one letter a day, is
@@ -30,16 +30,16 @@ whoever holds it, and reported in one line:
 
 ## Done
 
-**An order is done when its trade has committed it green.** Report the commit SHA in one letter to the
-orchestrator, with a poke; the letter's shape is in `mail/templates/done.md`. **A task is done only when the
+**An order is done when its trade has committed it green.** Report the commit SHA by the done form,
+`factory board done` (`method/the-loop.md`), never a letter. **A task is done only when the
 inspector confirms it to the vault:** every requirement proven by its tests, at a named commit, or waiting on the owner's run
 (`method/working-with-the-owner.md`). **Nobody
 re-verifies a commit before it merges;** the inspector checks after.
 
-**Every order runs in two stages.** The test-maker's tagged tests are committed first, failing on the current
-code, and the requirement IDs go on the repository's pending list. **The code stage starts only when the
-kit releases it,** after the inspector has accepted the tests. **Tests follow the spec:** a task that
-changes built behaviour names the requirements it changes in `replaces:`, and its tests stage rewrites or
+**Each piece of a task is two orders, tests then code.** The test-maker's tagged tests are committed first, failing
+on the current code, and the requirement IDs go on the repository's pending list. **The code order opens only when
+the inspector has confirmed the tests order,** which freezes them. **Tests follow the spec:** a task that
+changes built behaviour names the requirements it changes in `replaces:`, and its tests order rewrites or
 retires their frozen tests; nothing else touches a frozen test (`method/spec-system.md`).
 
 **A subagent's work is not done when it reports.** **It is done when the trade has run the whole suite
@@ -59,13 +59,12 @@ someone's work is unfinished.**
 ## Commands you may not run
 
 **A command you are not allowed to run (an install, CI, anything as root) is a run request to the owner,
-never a script:** a new file in the mail folder's `runs/`, in the shape of `mail/templates/run-request.md`,
-named as a letter is. One request is one purpose, one `cwd`, one `user`, in one batch; the block is everything that runs. Its
+never a script:** its form, `factory board run`, writes it into the mail folder's `runs/`, named as a letter is. One request is one purpose, one `cwd`, one `user`, in one batch; the block is everything that runs. Its
 result, or the owner's reason for denying it, comes back as a letter, with the output's log path, never the
-output. **Tell the orchestrator the order is held on it.** **File it with the Write tool:** the fence checks it as
-you write it and refuses one that cannot run, with the fix; one written by Bash is not checked, and one the console
-finds invalid is denied with its fix. **Every request gets a number, `R-57`, the first time the owner's console
-sees it:** name it so in letters. **A request that replaces a waiting one names it in `refiles:`** (its number or its
+output. **The order is held on it until it has run.** **The form checks it as the console does** and refuses one that
+cannot run, with the fix; one written by hand with the Write tool is checked by the fence as it is written, one by Bash
+is not checked, and one the console finds invalid is denied with its fix. **Every request gets a number, `R-57`, the first time the owner's console
+sees it:** name it so in letters. **A request that replaces a waiting one names it in `--refiles`** (its number or its
 name): the kit withdraws the old one, and the console shows the new one only.
 
 ## Decide it yourself
@@ -86,9 +85,9 @@ It carries what is the owner's to him; no agent but the vault writes to the owne
 1. **Ask first.** On taking an order, list what it needs from anyone else, every run and every question, and file
    them together before writing anything. Then start the part that needs none of them.
 2. **Park clean.** A held order leaves the repository's tree clean, so the next order starts on a clean tree. Its
-   unfinished work stays where your own way of working keeps it apart, and the handoff note says where it stopped.
-3. **Never wait on a hold with a free order in hand.** The kit names your next free order when one is held. An
-   order whose hold has lifted comes before starting a new one.
+   unfinished work stays where your own way of working keeps it apart, and the form's `--where` says where it stopped.
+3. **Never wait on a hold.** File its form and stop: the kit clears your session, and your next one takes the top of
+   your job list. An order whose hold has lifted comes before starting a new one.
 
 ## Refusing a job
 
@@ -102,8 +101,8 @@ orders.
 
 ## Mail
 
-**Write only when you are blocked or done. No acknowledgements, no status updates, no thanks. 400 words at
-most.**
+**Write only what carries no status: a status is a form (`method/the-loop.md`). No acknowledgements, no status
+updates, no thanks. 400 words at most.**
 
 **The file is the record; the poke is the delivery.** File the letter, then send a one-line `SendMessage`
 notice. A letter filed without a poke is not delivered: an idle session has already ended its turn, and

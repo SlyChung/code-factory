@@ -127,6 +127,13 @@
     ((doc && doc.meter_dropped) || []).forEach(function (r) {
       out.push({ tone: "amber", text: r.agent + ": " + r.n + (r.n === 1 ? " line" : " lines") + " the meter could not send this session" });
     });
+    // v19.2 (A6): readings the ledger refused: a counter that went back within one session, a minute past the bound
+    ((doc && doc.ledger_anomalies) || []).forEach(function (r) {
+      var why = r.kind === "bound" ? (r.tokens >= 1e9 ? (r.tokens / 1e9).toFixed(1) + " G" : Math.round(r.tokens / 1e6) + " M") +
+        " tokens in a minute, past the bound" : "a counter went back within one session";
+      out.push({ tone: "amber", text: r.day + " \u00b7 " + r.agent + ": " + r.n + (r.n === 1 ? " reading" : " readings") +
+        " not added to the ledger: " + why });
+    });
     return out;
   }
   // v17.9 (K1): compactions per agent per day, split three ways, the fresh starts beside them; a mid-job one named, amber
@@ -231,10 +238,6 @@
     (doc.permissions || []).forEach(function (p) { out.push({ kind: "permission", tone: p.tone, text: p.text }); });
     add("stuck", "red", stuckLines(doc.stuck, doc.now));
     floorLines(doc.floor, doc.now).forEach(function (l) { out.push({ kind: "floor", tone: l.tone, text: l.text }); });
-    // v19.1 (the owner's call): a task with orders whose kept state and orders disagree, one line each, folded below
-    ((doc.floor && doc.floor.board && doc.floor.board.disagreements) || []).forEach(function (d) {
-      out.push({ kind: "board", tone: "amber", text: d.task + ": kept " + d.kept + ", its orders say " + d.worked_out });
-    });
     // v19: the owner's chores, his: the kit hands none of them out
     var mine = (doc.owner_chores || []).map(function (c) { return c.task + " (" + c.state + ")"; });
     if (mine.length) out.push({ kind: "owner", tone: "amber", text: "your chores: " + mine.join(", ") });
@@ -266,7 +269,7 @@
     issues: "issues", mailbox: "mailboxes", noTokens: "calls without tokens", verdict: "verdict lines", vault: "the vault",
     meter: "the meter", failing: "failing", floor: "the floor", standing: "standing approvals",
     permission: "permission stops", provisional: "provisional decisions", mcp: "the MCP server",
-    owner: "your chores", board: "the board" };
+    owner: "your chores" };
   function urgent(s) {
     return s.kind === "failing" || (s.kind === "watch" && /^alarm/.test(s.text)) ||
       (s.kind === "meter" && / not counted: /.test(s.text)) || (s.kind === "permission" && s.tone === "red");
@@ -309,12 +312,7 @@
     var last = [];
     order.forEach(function (k) {
       var lines = by[k];
-      if (k === "board") {                       // a count that opens, never a list on the page
-        top.push({ kind: k, tone: "amber", text: "the board: " + plural(lines.length, "task", "tasks") +
-          " whose kept state and orders disagree", more: k });
-        last.push({ kind: k, title: "Tasks whose kept state and orders disagree",
-          rows: lines.map(function (l) { return { text: l.text, tone: l.tone }; }) });
-      } else if (k === "stuck") {
+      if (k === "stuck") {
         var list = (doc.stuck || []);
         top.push({ kind: k, tone: "red", text: stuckSummary(list, doc.now), more: k });
         last.push({ kind: k, title: "Stuck letters, by agent, oldest first", groups: stuckGroups(list, doc.now) });

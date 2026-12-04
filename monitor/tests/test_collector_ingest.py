@@ -105,7 +105,8 @@ class Lines(Base):
         self.post(ev("context", context_pct=22, tokens={"input": 1200, "output": 340}))
         self.assertIsNone(a["waiting_message_id"])
         self.assertEqual(set(a), {"id", "name", "kind", "parent", "model", "state", "task", "tool", "tool_running", "context_pct", "context_tokens", "context_limit", "context_limit_kind",
-                                  "last_update", "state_since", "waiting_message_id", "history", "tokens"})
+                                  "last_update", "state_since", "waiting_message_id", "history", "tokens",
+                                  "session", "session_t0", "tokens_session"})     # v19.2 (A6)
         self.assertEqual(a["state_since"], iso(t_work))
         self.assertEqual(a["last_update"], iso(self.clock.t))
         self.assertEqual(a["history"]["segments"], [{"state": "offline", "from": iso(t_seed), "to": t_idle},

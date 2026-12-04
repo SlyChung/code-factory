@@ -1,0 +1,229 @@
+"""v19.2 (K1, K4, K6, K7, K9): the charters say the loop in place of the letter and stage procedures. Each type that works
+orders (trade, inspector, vault, millwright) works from its job list by method/the-loop.md and keeps no handoff note;
+the trade's piece of a task is two orders, tests then code, each reported by the done form; the orchestrator writes
+orders from its own job list and the kit claims nothing for it; nobody writes a status in a letter.
+
+Every bold rule of each page as v19.1 shipped it (tests/fixtures/v19_1_bold.json) is still on the page, word for
+word, or is listed below with what replaced it. Each page stays under its cap.
+
+    python3 -m unittest tests.test_v19_2_pages
+"""
+import json
+import pathlib
+import re
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+BEFORE = json.loads((ROOT / "tests" / "fixtures" / "v19_1_bold.json").read_text())
+LIST_TYPES = ("trade", "inspector", "vault", "millwright")
+
+# what replaced a rule in v19.2; nothing else may leave a page
+WHY = ("the loop", "the forms", "two orders", "clean starts", "mail without status", "the job list", "the board")
+REMOVED = {
+    "agents/trade/charter.md": {
+        "Your work arrives as work orders from the orchestrator, each carrying the requirements it must satisfy, word "
+        "for word;": "the job list",
+        "The orchestrator releases the tests stage; the kit releases the code stage once the inspector accepts your "
+        "tests.": "two orders",
+        "Never start the code before the code stage is released.": "two orders",
+        'with one line per new test: "passes when …",': "the forms",
+        "For the code stage, the frozen test files.": "two orders",
+        "Report each stage by `mail/templates/done.md`, its `Order`, `Stage` and `Commit` lines exactly:": "the forms",
+        "When a step needs a command you are not allowed to run (CI, an install, anything as root), file a run request; "
+        "never a script.": "the forms",
+        "put the task ID and the order's number in the filename:": "the forms",
+        "To change a waiting request, file the new one with `refiles:` naming it; the kit withdraws the old one;":
+            "the forms",
+        "Steps that must run in order are separate requests, each naming the one before it in `after:`;": "the forms",
+        "Several requests of one shape: file the first alone and the rest `after:` it.": "the forms",
+        "A question that holds an order goes to whoever owns the answer:": "the forms",
+        "Put the task ID and the order's number in the filename.": "the forms",
+        "Start a code stage the kit hasn't released.": "two orders",
+        "filed with the Write tool,": "the forms",
+        "File a letter once acted on, or once read if it asks for nothing; when a task or work order closes, file every "
+        "letter about it, answered one by one or not.": "mail without status",
+        "When a line asks for your handoff note, and when you start, follow `method/handoff.md`.": "clean starts",
+    },
+    "mail/PROTOCOL.md": {
+        "Write only when you are blocked or done. No acknowledgements, status updates or thanks. 400 words at most":
+            "mail without status",
+        "work to be done:": "mail without status",
+        "the orchestrator only": "mail without status",
+        "a request for a verdict,": "mail without status",
+        "It never blocks a merge": "mail without status",
+        "the kit (`factory`),": "mail without status",
+        "The kit sets a task's state;": "the board",
+        "Every merged commit is reported in one letter to the orchestrator, with a poke,": "the forms",
+        "Use `mail/templates/done.md`.": "the forms",
+        "The vault learns what landed from the orchestrator's reports and the inspector's verdicts, not from done "
+        "letters.": "the job list",
+    },
+    "method/how-the-factory-works.md": {
+        "Every order runs in two stages.": "two orders",
+        "The code stage starts only when the kit releases it,": "two orders",
+        "Tell the orchestrator the order is held on it.": "the forms",
+        "File it with the Write tool:": "the forms",
+        "A request that replaces a waiting one names it in `refiles:`": "the forms",
+        "Never wait on a hold with a free order in hand.": "the loop",
+        "Write only when you are blocked or done. No acknowledgements, no status updates, no thanks. 400 words at "
+        "most.": "mail without status",
+    },
+    "method/testing.md": {
+        "One done letter, To: orchestrator, with the commit SHA": "the forms",
+    },
+    "agents/orchestrator/charter.md": {
+        "You take open tasks off the board, ground each against the code, then write, number and dispatch the work "
+        "orders to the owning trade.": "the job list",
+        "The kit starts you, fresh, for the next open task in the board's order, which it marks claimed and names in "
+        "your first prompt, or for a letter its pass left you; you end once you have dispatched and your inbox is "
+        "empty.": "the job list",
+        "You write the order text. You take its number from the kit, `factory board add order <task> <trade>`. You "
+        "dispatch it.": "two orders",
+        "The kit holds each order's stages, a task's holds and its proposed done:": "the board",
+        "Claim": "the job list",
+        "Ground and dispatch": "two orders",
+        "File a letter once acted on, or once read if it asks for nothing; when a task or work order closes, file every "
+        "letter about it, answered one by one or not.": "mail without status",
+        "Started per task, you keep no handoff note:": "the job list",
+    },
+    "agents/vault/charter.md": {
+        "The shared rules are the kit's `method/how-the-factory-works.md`; how the spec and the board are written, "
+        "`method/spec-system.md`; where each note lives, `method/vault-layout.md`; working with the owner, "
+        "`method/working-with-the-owner.md`; hunting a goal's gaps before it opens, `method/gap-hunt.md`; your handoff "
+        "note, `method/handoff.md`.": "clean starts",
+        "Write only when you are blocked or done. No acknowledgements, no status updates, no thanks.":
+            "mail without status",
+        "File a letter once acted on, or once read if it asks for nothing; when a task or work order closes, file every "
+        "letter about it, answered one by one or not.": "mail without status",
+    },
+    "agents/millwright/charter.md": {
+        "The factory's own maintenance agent: a standing session, idle until a letter arrives.": "the job list",
+        "Your inbox is the factory's `issues` mailbox;": "the job list",
+        "One letter is one job.": "the job list",
+        "File a letter once acted on, or once read if it asks for nothing; when a task or work order closes, file every "
+        "letter about it, answered one by one or not.": "the job list",
+        "When a step needs what you may not do, file one run request, `batch: fix`, with `letter:` naming the `issues` "
+        "letter the job came from,": "the forms",
+        "To change a waiting request, file the new one with `refiles:` naming it; the kit withdraws the old one.":
+            "the forms",
+        "Steps that must run in order are separate requests, each naming the one before it in `after:`;": "the forms",
+    },
+    "agents/inspector/charter.md": {
+        "Accept a task's tests commit only if": "two orders",
+        "Tell the orchestrator accepted or rejected, with your reasons.": "the board",
+        "Every ruling letter, by `mail/templates/verdict.md`, carries `": "mail without status",
+        "tests accepted | tests rejected | done accepted | done not accepted`;": "mail without status",
+        "Then send the orchestrator your verdict, done accepted or not, with why.": "the board",
+        "To change a waiting request, file the new one with `refiles:` naming it; the kit withdraws the old one.":
+            "the forms",
+        "Steps that must run in order are separate requests, each naming the one before it in `after:`;": "the forms",
+        "The vault's conformance folder, which is its own repository and yours to commit, your own directory, run "
+        "requests, and letters. Nothing else:": "the forms",
+        "File a letter once acted on, or once read if it asks for nothing; when a task or work order closes, file every "
+        "letter about it, answered one by one or not.": "mail without status",
+        "When a line asks for your handoff note, and when you start, follow `method/handoff.md`.": "clean starts",
+    },
+}
+
+
+def bold(text):
+    text = re.sub(r"\n>? ?", " ", text)
+    return [re.sub(r"\s+", " ", m).strip() for m in re.findall(r"\*\*(.+?)\*\*", text)]
+
+
+def flat(rel):
+    return " ".join((ROOT / rel).read_text().split())
+
+
+def removed_by_v19_2(page, sentence):
+    """For the earlier releases' "every rule stays" tests: the reason v19.2 replaced a rule of the page, found by the
+    rule's text or by a part of it (a test that pins a phrase of a sentence); None if v19.2 did not replace it."""
+    gone = REMOVED.get(page, {})
+    flat_s = " ".join(sentence.replace("**", "").split())
+    return gone.get(sentence) or next((why for s, why in gone.items() if flat_s and flat_s in s), None)
+
+
+class TheRulesStay(unittest.TestCase):
+    def test_every_bold_sentence_survives_or_is_listed(self):
+        for page, sentences in BEFORE.items():
+            now = set(bold((ROOT / page).read_text()))
+            for s in sentences:
+                with self.subTest(page=page, sentence=s[:60]):
+                    if s not in now:
+                        self.assertIn(REMOVED.get(page, {}).get(s), WHY, "a rule left the page")
+
+    def test_the_list_names_only_what_left(self):
+        for page, gone in REMOVED.items():
+            now = set(bold((ROOT / page).read_text()))
+            for s, why in gone.items():
+                with self.subTest(page=page, sentence=s[:60]):
+                    self.assertIn(why, WHY)
+                    self.assertIn(s, BEFORE[page])
+                    self.assertNotIn(s, now)
+
+    def test_each_page_under_its_cap(self):
+        for page in BEFORE:
+            cap = 1500 if page.startswith("agents/") else 2000
+            with self.subTest(page=page):
+                self.assertLess(len((ROOT / page).read_text().split()), cap)
+
+
+class TheLoop(unittest.TestCase):
+    def test_each_list_working_charter_works_from_its_list_by_the_loop(self):
+        for t in LIST_TYPES:
+            text = flat("agents/%s/charter.md" % t)
+            with self.subTest(type=t):
+                self.assertIn("`method/the-loop.md`", text)
+                self.assertIn("factory board jobs", text)
+                self.assertIn("one order at a time", text)
+
+    def test_none_keeps_a_handoff_note(self):
+        for t in LIST_TYPES:
+            with self.subTest(type=t):
+                self.assertNotIn("method/handoff.md", flat("agents/%s/charter.md" % t))
+
+    def test_the_trade_s_piece_is_two_orders_each_reported_by_the_done_form(self):
+        text = flat("agents/trade/charter.md")
+        self.assertIn("two orders: tests, then code", text)
+        self.assertIn("factory board done", text)
+        self.assertNotIn("`Order`, `Stage` and `Commit` lines", text)
+
+    def test_the_orchestrator_writes_orders_from_its_list_and_the_kit_claims_nothing(self):
+        text = flat("agents/orchestrator/charter.md")
+        self.assertIn("factory board jobs", text)
+        self.assertIn("factory board add order", text)
+        self.assertNotIn("which it marks claimed", text)
+
+    def test_no_page_tells_an_agent_to_write_a_status_in_a_letter(self):
+        for page in BEFORE:
+            text = flat(page)
+            with self.subTest(page=page):
+                self.assertNotIn("**Stage:**", text)
+                self.assertNotIn("**Verdict:** tests accepted", text)
+
+
+class TheOwnersCommands(unittest.TestCase):
+    """The owner's third review of #43, item 2: what no hook can enforce about the owner's identity is said on the
+    board's page and under v19.2's "What no hook enforces"."""
+
+    def test_the_board_page_says_an_agent_never_runs_an_owner_s_command_by_any_route(self):
+        text = flat("method/board.md")
+        self.assertIn("An agent never runs an owner's command, by any route", text)
+        self.assertLess(len(text.split()), 2000)
+        # item 3: a Claude Code process of any user among the parents refuses, so `sudo -u` alone is no longer past
+        rule = text[text.index("An agent never runs an owner's command"):]
+        self.assertNotIn("`sudo -u`", rule[:rule.index(" ## ")])
+
+    def test_the_changelog_says_it_under_v19_2(self):
+        log = (ROOT / "CHANGELOG.md").read_text()
+        v192 = log[log.index("\n## v19.2"):log.index("\n## v19.1")]
+        section = v192[v192.index("### What no hook enforces"):]
+        section = " ".join(section[:section.index("\n### ", 5)].split())
+        self.assertIn("An agent never runs an owner's command, by any route", section)
+        for route in ("`setsid`", "`ssh localhost`", "`systemctl --user`"):
+            self.assertIn(route, section)
+        self.assertIn("`sudo -u` to another user is refused by the parent check", section)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -88,6 +88,27 @@ touch "$SEEN" 2>/dev/null || exit 0
 # Keyed by session id, so:
 #   - a message the agent cannot act on is surfaced once, not forever
 #   - a fresh session is told about outstanding mail again, which is correct
+# v19.2 (K1, K7): an agent with a picked order and nothing filed for it is told, once a session for that order, the three
+# endings; the next stop is let through, so the line never answers itself. During an order, mail holds no session open:
+# it is read at housekeeping.
+if [ -n "${VAULT:-}" ]; then
+  PICKED="$(python3 "$HERE/picked_order.py" "$VAULT" "$AGENT" 2>/dev/null || true)"
+  if [ -n "$PICKED" ]; then
+    TOLD="$STATE_DIR/${AGENT}.${SESSION_ID}.endings-${PICKED}"
+    if [ -e "$TOLD" ]; then
+      exit 0
+    fi
+    touch "$TOLD" 2>/dev/null || exit 0
+    {
+      echo "You have $PICKED picked and nothing filed for it. Before you stop, file one ending (method/the-loop.md):"
+      echo "  done:  factory board done $PICKED --commit <sha> --test <requirement>=<test> ..."
+      echo "  held:  a link that holds it: ask (a question), run (a run request) or wait (on another order)"
+      echo "  stuck: factory board stuck $PICKED --where \"<where it stopped>\" --why \"<why nothing can be named>\""
+    } >&2
+    exit 2
+  fi
+fi
+
 surfaced_count="$(wc -l < "$SEEN" | tr -d ' ')"
 if [ "${surfaced_count:-0}" -ge "$MAX_SURFACED" ]; then
   echo "drain-inbox: ceiling of $MAX_SURFACED items reached this session; allowing stop." >&2

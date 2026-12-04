@@ -492,7 +492,11 @@ def v19_1_board():
         B("v19.1 board: reading is anyone's", agent, "factory board jobs builders", 0)
         B("v19.1 board: and show", agent, "factory board show bell-t7", 0)
     B("v19.1 board: the orchestrator sets no task's field", "orchestrator", "factory board set bell-t7 rank=3", 2, "BOARD")
-    B("v19.1 board: a trade picks nothing yet (v19.2)", "builders", "factory board pick wo-%d" % 3, 2, "BOARD")
+    B("v19.2 board: a trade picks its order (the forms are the agents')", "builders", "factory board pick wo-%d" % 3, 0)
+    B("v19.2 board: and files a run request by its form, the command quoted", "builders",
+      "factory board run wo-%d --command 'sudo make install' --why 'the service' --where 'built' --cwd /srv "
+      "--user root --changes 'installs it' --undo 'make uninstall' --batch bell-g1-open" % 3, 0)
+    B("v19.2 board: the orchestrator picks nothing", "orchestrator", "factory board pick wo-%d" % 3, 2, "BOARD")
     B("v19.1 board: nor signs a phase", "builders", "factory board sign 1 open", 2, "BOARD")
     B("v19.1 board: the vault frees no order (the owner's)", VAULT, "factory board free wo-%d" % 3, 2, "BOARD")
     B("v19.1 board: an unknown command is no agent's", VAULT, "factory board rewrite bell-t7", 2, "BOARD")
@@ -501,6 +505,28 @@ def v19_1_board():
     os.rmdir(P(v + "/Board/record/tasks/bell-g1"))
     os.rmdir(P(v + "/Board/record/tasks"))
     os.rmdir(P(v + "/Board/record"))
+
+
+def v19_2_status_letters():
+    """v19.2 (K7): no letter carries a status. A new letter written with the Write tool that carries an order's typed
+    lines (Order, Stage, Commit, Verdict) or asks for a work package or an inspection is refused, naming the board
+    command to use instead; any other letter goes as before."""
+    letter = lambda body: "**From:** builders\n**To:** orchestrator\n**Date:** 2026-11-30\n**Subject:** s\n" + body
+    W2 = lambda name, agent, box, text, code, rule=None: expect(
+        name + " [%s Write]" % agent, agent, "Write",
+        {"file_path": P("correspondence/%s/2026-11-30-%s-clock-t2-note.md" % (box, agent)), "content": text}, code, rule)
+    W2("v19.2 status letters: a done report is a form", "builders", "orchestrator",
+       letter("**Asking for:** awareness, no action\n**Task:** clock-t2\n**Order:** wo-%d\n**Stage:** tests\n"
+              "**Commit:** abc1234\n" % 3), 2, "STATUS_LETTER")
+    W2("v19.2 status letters: a verdict is the board's rule", "inspector", "orchestrator",
+       letter("**Asking for:** awareness, no action\n**Task:** clock-t2\n**Verdict:** tests accepted\n"), 2,
+       "STATUS_LETTER")
+    W2("v19.2 status letters: a work order is an order on the board", "orchestrator", "builders",
+       letter("**Asking for:** a work package: the tests stage\n**Task:** clock-t2\n"), 2, "STATUS_LETTER")
+    W2("v19.2 status letters: an inspection goes on the inspector's list", "builders", "inspector",
+       letter("**Asking for:** an inspection\n**Task:** clock-t2\n"), 2, "STATUS_LETTER")
+    W2("v19.2 status letters: a note between trades still goes", "builders", "readers",
+       letter("**Asking for:** awareness, no action\n\nThe parser's interface moved.\n"), 0)
 
 
 def review_43_owner_shell():
@@ -601,12 +627,69 @@ def review_43b_owner_shell():
             B("second review #43: %s passes [%s]" % (name, agent), agent, cmd, 0)
     B("second review #43: `env -` hides no write from the fence", "builders", "env - rm %s" % P("orchestrator/notes.md"),
       2, "OUT_OF_LANE")
-    B("second review #43: a send-keys to its own session passes", "builders",
-      "tmux send-keys -t %s: 'hello' Enter" % own, 0)
+    # the third review of #43, item 5: a target naming its own session reaches any window of it, the owner's shell
+    # among them (review_43c_send_keys); a send-keys with no target passes
+    B("second review #43: a send-keys with no target passes", "builders", "tmux send-keys 'hello' Enter", 0)
     B("second review #43: grep naming it beside a drop is refused", "builders",
       "grep -c CLAUDECODE notes.md; unset CLAUDECODE", 2, "OWNER_SHELL")
     B("second review #43: the refusal says how to search for the name", "builders",
       "awk '/CLAUDECODE/' notes.md", 2, "OWNER_SHELL")
+
+
+def review_43c_searches():
+    """The third review of #43, item 4: `rg` and `git grep` were refused where `grep` passed, with the name as their
+    pattern; agents search with both. Each passes the fence with the name as its pattern and is still refused when the
+    name is elsewhere on the line, or where its option runs a program (rg --pre, git grep -O)."""
+    for agent in (VAULT, "builders"):
+        for name, cmd in (("rg for the name", "rg -n CLAUDECODE bin/"),
+                          ("rg by its path", "/usr/bin/rg CLAUDECODE"),
+                          ("git grep for the name", "git grep -n CLAUDECODE"),
+                          ("git grep with git's options", "git -C src --no-pager grep -n CLAUDECODE -- bin/")):
+            B("third review #43: %s passes [%s]" % (name, agent), agent, cmd, 0)
+        for name, cmd in (("rg naming it beside a drop", "rg -c CLAUDECODE notes.md; unset CLAUDECODE"),
+                          ("git grep naming it beside a drop",
+                           "git grep -n CLAUDECODE; env -u CLAUDECODE factory board jobs builders"),
+                          ("rg's --pre", "rg --pre 'env -u CLAUDECODE factory board sign 3 open' CLAUDECODE"),
+                          ("git grep's pager", "git grep -O'env -u CLAUDECODE factory board sign 3 open' CLAUDECODE"),
+                          ("git, not grep", "git log --grep CLAUDECODE; unset CLAUDECODE")):
+            B("third review #43: %s is refused [%s]" % (name, agent), agent, cmd, 2, "OWNER_SHELL")
+
+
+def review_44d_searches():
+    """The fourth review of #44, finding 6: git accepts a long option by any unambiguous prefix, so `git grep --ope=...`
+    ran a pager past the fence; and two searches were refused that run nothing (`rg --pre-glob`, `git grep -e<name>`)."""
+    for agent in (VAULT, "builders"):
+        for name, cmd in (("git grep's pager, abbreviated", "git grep --ope='env -u CLAUDECODE factory board sign 3 open' CLAUDECODE"),
+                          ("git grep's pager, shortest", "git grep --o 'env -u CLAUDECODE factory board jobs builders' CLAUDECODE"),
+                          ("git grep's pager, abbreviated with =", "git grep --open-files='sh -c x' CLAUDECODE"),
+                          ("git grep's pager in a cluster after -e's value", "git grep -n -e x -O'env -u CLAUDECODE factory board jobs builders' CLAUDECODE")):
+            B("fourth review #44: %s is refused [%s]" % (name, agent), agent, cmd, 2, "OWNER_SHELL")
+        for name, cmd in (("rg --pre-glob", "rg --pre-glob '*.gz' CLAUDECODE"),
+                          ("git grep -e glued", "git grep -eCLAUDECODE"),
+                          ("git grep -e, then a pattern that reads -O", "git grep -n -e CLAUDECODE -- bin/"),
+                          ("git grep --or", "git grep -e CLAUDECODE --or -e CLAUDE_CODE")):
+            B("fourth review #44: %s passes [%s]" % (name, agent), agent, cmd, 0)
+
+
+def review_43c_send_keys():
+    """The third review of #43, item 5: `tmux send-keys -t <own session>` reached any window of the session, so an agent
+    could type into a shell the owner opened there. Only a send-keys with no target (the agent's own pane) passes; any
+    target, its own session's included, is refused."""
+    sys.path.insert(0, os.path.dirname(FENCE))
+    import factory_config
+    own = factory_config.load(CONFIG).session("builders")
+    for name, cmd in (("its own session", "tmux send-keys -t %s: 'hello' Enter" % own),
+                      ("a window of its own session", "tmux send-keys -t %s:2 'factory board sign 3 open' Enter" % own),
+                      ("its own session, glued", "tmux send -t%s: 'hello' Enter" % own),
+                      ("-t in a cluster", "tmux send-keys -lt %s: 'hello'" % own),
+                      ("its own session, exact", "tmux send-keys -t =%s: 'hello' Enter" % own),
+                      ("its own session, after a count", "tmux send-keys -N 3 -t %s: Enter" % own)):
+        B("third review #43: send-keys to %s is refused" % name, "builders", cmd, 2, "OUTSIDE_SESSION")
+    for name, cmd in (("no target", "tmux send-keys 'hello' Enter"),
+                      ("send, no target, literal", "tmux send -l 'hello'"),
+                      ("a key that reads -t", "tmux send-keys -l 'ls -t'"),
+                      ("a count", "tmux send-keys -N 2 Enter")):
+        B("third review #43: send-keys with %s passes" % name, "builders", cmd, 0)
 
 
 def review_35_letter_names():
@@ -2410,7 +2493,7 @@ def v17_7_generated():
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, review_43_owner_shell, review_43b_owner_shell, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

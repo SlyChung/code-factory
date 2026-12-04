@@ -246,7 +246,8 @@ class Store(Toy):
         X.write_csv(self.store, out, day(9), tz=UTC)
         with open(os.path.join(out, "base-%s.csv" % day(9))) as h:
             base = list(csv.DictReader(h))
-        self.assertIn({"day": day(9), "measure": "tasks.done", "n": "1", "backfilled": "1"}, base)
+        # v19.2 addendum (A8): each row says whether its day holds a row the ledger fault wrote (marked, left out)
+        self.assertIn({"day": day(9), "measure": "tasks.done", "n": "1", "backfilled": "1", "incomplete": "0"}, base)
         with open(os.path.join(out, "ledger-%s.csv" % day(9))) as h:
             ledger = list(csv.DictReader(h))
         self.assertEqual([(r["agent"], r["activity"], r["calls"]) for r in ledger], [("builders", "code", "1")])

@@ -17,15 +17,20 @@ monitor's collector. While the usage gate is shut it pokes no one and restarts n
           notes' file times, poke an idle orchestrator, "open, unclaimed: clock-t45, clock-t46"; again only after
           watch.open_minutes. One line {kind: open, agent, tasks, t}.
 
+  In a converted vault (the second review of #44, F6) the mail pass and its notice batches type nothing into an agent
+  that works orders (a trade, the inspector, the vault, the millwright): its letters are mail orders on its job list,
+  and the loop alone types into its session.
+
   The order (v18, K2; v18.2: the floor pass, which files what it acts on before the mail pass would poke about it):
-  every 60 s the fresh pass; every 2 minutes, after it, fresh, then runs, floor, mail, open and morning;
-  the notice batch, the stuck report and the roll call close the mail pass. So a fresh start is decided before the
+  every 60 s the fresh pass; every 2 minutes, after it, fresh, then runs, floor, loop, mail, open and morning; the
+  notice batch, the stuck report and the roll call close the mail pass. The loop (bin/theloop.py) runs after the floor
+  pass (the second review of #44, F1), all of them in turn(). So a fresh start is decided before the
   notice batch, and a restart counts as an agent's notice batch (v17.8). v17.9's idle compaction is Claude Code's
   own setting, apart from this loop: the fresh pass, when on, restarts a long-lived agent first; the millwright,
   never in it, compacts by its setting alone.
 
     factory watch                        the loop (`factory up` starts it)
-    factory watch --once                 one turn of the loop: the fresh, runs, floor, mail, open and morning passes, each
+    factory watch --once                 one turn of the loop: the fresh, runs, floor, loop, mail, open and morning passes, each
                                          outcome printed
     factory watch --once --dry-run       what the fresh pass would do; nothing changes, mail and open not run
 """
@@ -572,6 +577,17 @@ def morning_pass(config, now, poke=None, running=None, gate_shut=None, lanes=Non
     return [(stem, "poked: " + line)]
 
 
+def on_lists(config):
+    """The second review of #44 (F6): in a converted vault, the agents that work orders (theloop.LIST_TYPES). Their
+    letters are mail orders on their job lists (K7) and a notice waits for their housekeeping (A3), so the mail pass and
+    its notice batches never type into their sessions; the loop alone does."""
+    import theloop
+    import floor
+    if not floor._board(config):
+        return set()
+    return {s for s, a in config.agents.items() if a["type"] in theloop.LIST_TYPES}
+
+
 def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, reads=None, file_letter=None,
               read_times=None, alarm_run=None, auth_check=None, activity=None):
     """One mail pass. -> [(stem, outcome)]: "poked: <line>", "probed: <line>", "stuck: <letter>", or "not: <why>"."""
@@ -605,6 +621,7 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
             stuck.add(key)
     out = []
     on_demand = config.on_demand()
+    listed = on_lists(config)
     for stem in config.agents:
         if stem in on_demand and not running(stem):   # v18.2 (K8): stopped on demand: the floor starts it for its mail
             continue
@@ -613,6 +630,8 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
             record(config, {"kind": "up", "agent": stem, "t": now})
             st["down"].discard(stem)
         update_silence(config, stem, st, lanes.get(stem), read_times.get(stem), now, running)
+        if stem in listed:                            # F6: its mail is on its job list; nothing typed into it here
+            continue
         letters = waiting(config, stem, reads, board, since, moved)
         if stem in st["silent"] and running(stem):   # A2 (2), the review of #24 (item 2): the agent is the problem, not
             last = max(st["silent_at"].get(stem, 0), st["probes"].get(stem, 0))     # its letters: a probe on its own
@@ -694,8 +713,9 @@ def notice_batches(config, now, lanes, poke, running, reads, board, since, moved
     for e in fresh_restarts(config):     # review of #29: a fresh start counts as the batch: the new session reads them
         last[e["agent"]] = max(last.get(e["agent"], 0), e["t"])
     out = []
+    listed = on_lists(config)
     for stem in config.agents:
-        if config.mailbox(stem) == __import__("factory_config").ISSUES or stem in st["silent"]:
+        if config.mailbox(stem) == __import__("factory_config").ISSUES or stem in st["silent"] or stem in listed:
             continue
         ns = waiting(config, stem, reads, board, since, moved, notices=True)
         if not ns or now - ns[0][1] < every or now - last.get(stem, 0) < every:
@@ -832,6 +852,25 @@ def runs_pass(config, now):
     return out + runnotice.notice_pass(config, now)          # v18.4 (K10): the owner's notice, at a crossing
 
 
+def loop_pass(config, now):
+    """v19.2 (K1, K3): the loop (bin/theloop.py): held orders freed, sessions cleared, idle agents told, and the mail,
+    issue, answer, chore and built orders made. The second review of #44 (F1): nothing ran it before."""
+    import theloop
+    return theloop.loop_pass(config, now)
+
+
+PASSES = ("runs", "floor", "loop", "mail", "open", "morning")
+
+
+def turn(config, now):
+    """The passes after the fresh pass, in order, each run when the one before it has finished; none while the usage
+    gate is shut. -> [(name, [(stem, outcome)])], a generator, so a pass that raises stops the ones after it."""
+    if gate_is_shut(config, now):
+        return
+    for name in PASSES:
+        yield name, globals()[name + "_pass"](config, now)
+
+
 def main(argv):
     args = list(argv)
     dry = "--dry-run" in args
@@ -850,8 +889,7 @@ def main(argv):
         if dry:
             print("mail and open passes: no dry run, not run")
             return 0
-        for name, done in (("runs", runs_pass(config, now)), ("floor", floor_pass(config, now)), ("mail", mail_pass(config, now)),
-                           ("open", open_pass(config, now)), ("morning", morning_pass(config, now))):
+        for name, done in turn(config, now):
             for stem, outcome in done:
                 print("%-6s %-14s %s" % (name, stem, outcome))
         return 0
@@ -871,8 +909,7 @@ def main(argv):
                         print("%s fresh %-14s %s" % (time.strftime("%H:%M"), stem, outcome), flush=True)
                 if now - last_mail >= every:
                     last_mail = now
-                    for name, done in (("runs", runs_pass(config, now)), ("floor", floor_pass(config, now)), ("mail", mail_pass(config, now)),
-                                       ("open", open_pass(config, now)), ("morning", morning_pass(config, now))):
+                    for name, done in turn(config, now):
                         for stem, outcome in done:
                             if not outcome.startswith("not:"):
                                 print("%s %s %-14s %s" % (time.strftime("%H:%M"), name, stem, outcome), flush=True)

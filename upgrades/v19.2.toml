@@ -1,0 +1,255 @@
+# What the millwright installs inside v19.2's update window, in any factory, and how `factory verify` reads it back
+# (docs/upgrade-toml.md). The loop: every type that works orders (trade, inspector, vault, millwright) works one order
+# at a time from its job list, ends each on a form, and the kit clears its session; each form is a skill rendered from
+# method/the-loop.md. The orchestrator writes orders in pairs (tests, then code) from its own job list; the kit hands
+# nothing out. Every type's settings turn Claude Code's fork mode off (agents.fork_subagents = false); `factory apply
+# kit` renders them. Each charter is read through its one import. Agents by type only.
+release = "v19.2"
+
+# The `issues` letters this release closes, by slug. None.
+closes = []
+
+[[change]]
+what = "a trade works one order at a time from its job list by method/the-loop.md; tests and code are two orders, through its one import"
+agents = "type:trade"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the inspector works its job list and rules on the board (`factory board rule`), never by letter, through its one import"
+agents = "type:inspector"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the vault's questions, chores and built marks are orders on its job list, through its one import"
+agents = "type:vault"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "each letter in `issues` is one order on the millwright's job list; filing it ends the order, through its one import"
+agents = "type:millwright"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the orchestrator writes orders in pairs from its job list; the kit claims nothing for it, through its one import"
+agents = "type:orchestrator"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the ask a question skill, rendered from method/the-loop.md"
+agents = "type:trade"
+path = "{dir}/.claude/skills/ask-a-question/SKILL.md"
+check = "same_as"
+expect = "agents/trade/skills/ask-a-question/SKILL.md"
+
+[[change]]
+what = "the file a run request skill, rendered from method/the-loop.md"
+agents = "type:trade"
+path = "{dir}/.claude/skills/file-a-run-request/SKILL.md"
+check = "same_as"
+expect = "agents/trade/skills/file-a-run-request/SKILL.md"
+
+[[change]]
+what = "the housekeeping skill, rendered from method/the-loop.md"
+agents = "type:trade"
+path = "{dir}/.claude/skills/housekeeping/SKILL.md"
+check = "same_as"
+expect = "agents/trade/skills/housekeeping/SKILL.md"
+
+[[change]]
+what = "the report done skill, rendered from method/the-loop.md"
+agents = "type:trade"
+path = "{dir}/.claude/skills/report-done/SKILL.md"
+check = "same_as"
+expect = "agents/trade/skills/report-done/SKILL.md"
+
+[[change]]
+what = "the report stuck skill, rendered from method/the-loop.md"
+agents = "type:trade"
+path = "{dir}/.claude/skills/report-stuck/SKILL.md"
+check = "same_as"
+expect = "agents/trade/skills/report-stuck/SKILL.md"
+
+[[change]]
+what = "the send mail skill, rendered from method/the-loop.md"
+agents = "type:trade"
+path = "{dir}/.claude/skills/send-mail/SKILL.md"
+check = "same_as"
+expect = "agents/trade/skills/send-mail/SKILL.md"
+
+[[change]]
+what = "the tests-stage skill, rendered from method/testing.md's tests order"
+agents = "type:trade"
+path = "{dir}/.claude/skills/tests-stage/SKILL.md"
+check = "same_as"
+expect = "agents/trade/skills/tests-stage/SKILL.md"
+
+[[change]]
+what = "the wait on an order skill, rendered from method/the-loop.md"
+agents = "type:trade"
+path = "{dir}/.claude/skills/wait-on-an-order/SKILL.md"
+check = "same_as"
+expect = "agents/trade/skills/wait-on-an-order/SKILL.md"
+
+[[change]]
+what = "the ask a question skill, rendered from method/the-loop.md"
+agents = "type:inspector"
+path = "{dir}/.claude/skills/ask-a-question/SKILL.md"
+check = "same_as"
+expect = "agents/inspector/skills/ask-a-question/SKILL.md"
+
+[[change]]
+what = "the file a run request skill, rendered from method/the-loop.md"
+agents = "type:inspector"
+path = "{dir}/.claude/skills/file-a-run-request/SKILL.md"
+check = "same_as"
+expect = "agents/inspector/skills/file-a-run-request/SKILL.md"
+
+[[change]]
+what = "the housekeeping skill, rendered from method/the-loop.md"
+agents = "type:inspector"
+path = "{dir}/.claude/skills/housekeeping/SKILL.md"
+check = "same_as"
+expect = "agents/inspector/skills/housekeeping/SKILL.md"
+
+[[change]]
+what = "the report stuck skill, rendered from method/the-loop.md"
+agents = "type:inspector"
+path = "{dir}/.claude/skills/report-stuck/SKILL.md"
+check = "same_as"
+expect = "agents/inspector/skills/report-stuck/SKILL.md"
+
+[[change]]
+what = "the send mail skill, rendered from method/the-loop.md"
+agents = "type:inspector"
+path = "{dir}/.claude/skills/send-mail/SKILL.md"
+check = "same_as"
+expect = "agents/inspector/skills/send-mail/SKILL.md"
+
+[[change]]
+what = "the wait on an order skill, rendered from method/the-loop.md"
+agents = "type:inspector"
+path = "{dir}/.claude/skills/wait-on-an-order/SKILL.md"
+check = "same_as"
+expect = "agents/inspector/skills/wait-on-an-order/SKILL.md"
+
+[[change]]
+what = "the ask a question skill, rendered from method/the-loop.md"
+agents = "type:vault"
+path = "{dir}/.claude/skills/ask-a-question/SKILL.md"
+check = "same_as"
+expect = "agents/vault/skills/ask-a-question/SKILL.md"
+
+[[change]]
+what = "the housekeeping skill, rendered from method/the-loop.md"
+agents = "type:vault"
+path = "{dir}/.claude/skills/housekeeping/SKILL.md"
+check = "same_as"
+expect = "agents/vault/skills/housekeeping/SKILL.md"
+
+[[change]]
+what = "the report done skill, rendered from method/the-loop.md"
+agents = "type:vault"
+path = "{dir}/.claude/skills/report-done/SKILL.md"
+check = "same_as"
+expect = "agents/vault/skills/report-done/SKILL.md"
+
+[[change]]
+what = "the report stuck skill, rendered from method/the-loop.md"
+agents = "type:vault"
+path = "{dir}/.claude/skills/report-stuck/SKILL.md"
+check = "same_as"
+expect = "agents/vault/skills/report-stuck/SKILL.md"
+
+[[change]]
+what = "the send mail skill, rendered from method/the-loop.md"
+agents = "type:vault"
+path = "{dir}/.claude/skills/send-mail/SKILL.md"
+check = "same_as"
+expect = "agents/vault/skills/send-mail/SKILL.md"
+
+[[change]]
+what = "the wait on an order skill, rendered from method/the-loop.md"
+agents = "type:vault"
+path = "{dir}/.claude/skills/wait-on-an-order/SKILL.md"
+check = "same_as"
+expect = "agents/vault/skills/wait-on-an-order/SKILL.md"
+
+[[change]]
+what = "the ask a question skill, rendered from method/the-loop.md"
+agents = "type:millwright"
+path = "{dir}/.claude/skills/ask-a-question/SKILL.md"
+check = "same_as"
+expect = "agents/millwright/skills/ask-a-question/SKILL.md"
+
+[[change]]
+what = "the file a run request skill, rendered from method/the-loop.md"
+agents = "type:millwright"
+path = "{dir}/.claude/skills/file-a-run-request/SKILL.md"
+check = "same_as"
+expect = "agents/millwright/skills/file-a-run-request/SKILL.md"
+
+[[change]]
+what = "the housekeeping skill, rendered from method/the-loop.md"
+agents = "type:millwright"
+path = "{dir}/.claude/skills/housekeeping/SKILL.md"
+check = "same_as"
+expect = "agents/millwright/skills/housekeeping/SKILL.md"
+
+[[change]]
+what = "the report stuck skill, rendered from method/the-loop.md"
+agents = "type:millwright"
+path = "{dir}/.claude/skills/report-stuck/SKILL.md"
+check = "same_as"
+expect = "agents/millwright/skills/report-stuck/SKILL.md"
+
+[[change]]
+what = "the send mail skill, rendered from method/the-loop.md"
+agents = "type:millwright"
+path = "{dir}/.claude/skills/send-mail/SKILL.md"
+check = "same_as"
+expect = "agents/millwright/skills/send-mail/SKILL.md"
+
+[[change]]
+what = "a subagent starts without its parent's conversation: Claude Code's fork mode off"
+agents = "type:trade"
+path = "{dir}/.claude/settings.json"
+check = "contains"
+expect = '"CLAUDE_CODE_FORK_SUBAGENT": "0"'
+
+[[change]]
+what = "a subagent starts without its parent's conversation: Claude Code's fork mode off"
+agents = "type:inspector"
+path = "{dir}/.claude/settings.json"
+check = "contains"
+expect = '"CLAUDE_CODE_FORK_SUBAGENT": "0"'
+
+[[change]]
+what = "a subagent starts without its parent's conversation: Claude Code's fork mode off"
+agents = "type:vault"
+path = "{dir}/.claude/settings.json"
+check = "contains"
+expect = '"CLAUDE_CODE_FORK_SUBAGENT": "0"'
+
+[[change]]
+what = "a subagent starts without its parent's conversation: Claude Code's fork mode off"
+agents = "type:millwright"
+path = "{dir}/.claude/settings.json"
+check = "contains"
+expect = '"CLAUDE_CODE_FORK_SUBAGENT": "0"'
+
+[[change]]
+what = "a subagent starts without its parent's conversation: Claude Code's fork mode off"
+agents = "type:orchestrator"
+path = "{dir}/.claude/settings.json"
+check = "contains"
+expect = '"CLAUDE_CODE_FORK_SUBAGENT": "0"'

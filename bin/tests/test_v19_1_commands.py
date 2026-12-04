@@ -47,10 +47,10 @@ class Settings(Board):
     def test_the_defaults(self):
         c = self.config()
         self.assertEqual((c.board["held_limit_hours"], c.board["denial_note_words"]), (24, 150))
-        self.assertEqual(c.board["may"]["vault"], ["add goal", "add task", "add requirement", "set", "edit", "priority",
-                                                     "gap"])
+        self.assertEqual(c.board["may"]["vault"][:7], ["add goal", "add task", "add requirement", "set", "edit",
+                                                         "priority", "gap"])
         self.assertEqual(c.board["may"]["orchestrator"], ["add order"])
-        self.assertEqual(c.board["may"]["inspector"], ["rule"])
+        self.assertEqual(c.board["may"]["inspector"][0], "rule")       # v19.2: the forms besides (test_v19_2_may)
 
     def test_a_table_naming_no_type_or_no_command_is_refused(self):
         import factory_config
@@ -141,7 +141,8 @@ class TheFloorAndTheGate(Board):
 
     def test_the_vault_opens_a_goal_only_while_its_readiness_check_passes(self):
         """READY, which the fence judged on the note, is the command's in a converted vault."""
-        self.board.change(self.vault, "clock-g1", {"state": "planned"}, who="kit", now=W.NOW)
+        self.board.change(self.vault, "clock-g1", {"state": "planned"}, who="kit", now=W.NOW,
+                          _derived=True)              # v19.2 (K8): a goal's state is set only as the kit works it out
         r = self.run_board("set", "clock-g1", "state=working")
         self.assertEqual(r.returncode, 2, r.stdout)
         self.assertIn("factory check vault --ready clock-g1", r.stderr)

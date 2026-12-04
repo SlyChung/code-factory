@@ -8,7 +8,7 @@
 **Commit:** {{commit}}
 
 The kit sends this on the trade's `done` for the tests stage (v18.2). Judge the tests at the commit above against the
-task's requirements, then file one verdict in the orchestrator's mailbox (`mail/templates/verdict.md`), naming this
+task's requirements, then file one verdict in the orchestrator's mailbox (a `**Verdict:**` line, as the kit reads it), naming this
 task and this commit on its own lines.
 
 **Passes when**, from the trade's `done` ({{done}}), word for word:
