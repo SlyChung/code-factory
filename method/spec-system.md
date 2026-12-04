@@ -118,7 +118,7 @@ has not landed; rules in `method/testing.md`.
 
 **When a task changes built behaviour, its tests change with it.**
 
-1. **The vault writes the change as a pending callout** and gives the task `replaces: [clock-t2-r1]`: the
+1. **The vault writes the change as a pending callout,** and the planner gives the task `replaces: [clock-t2-r1]`: the
    requirements whose tests prove the changed behaviour, from the board and conformance, never the code.
 2. **In the tests stage the test-maker rewrites each replaced requirement's tests** to the new behaviour,
    tagged with the task's own requirement and failing on the current code, **or retires** (deletes) them

@@ -79,7 +79,7 @@ def state(meter_path, threshold, now=None):
 
 
 def stop_routing(info, now=None, margin=DEFAULT_STOP_MARGIN):
-    """The orchestrator's earlier line: threshold minus gate.stop_margin, same meter, same reset rule. An unreadable
+    """The kit's earlier routing line: threshold minus gate.stop_margin, same meter, same reset rule. An unreadable
     meter holds."""
     now = time.time() if now is None else now
     if info["state"] in ("missing", "malformed"):

@@ -12,7 +12,7 @@ contradict, a contract that isn't written down, a step only the owner can take, 
 
 `factory board gap add <phase> <level> "<what is missing, and where you looked>" --kind <kind> --holds <id>,...`
 
-- **Its level** is where planning stopped: `scope`, `goal`, `task` or `work order`.
+- **Its level** is where planning stopped: `scope`, `goal`, `task` or `order`.
 - **Its kind** is the gap hunt's (`method/gap-hunt.md`).
 - **What it holds:** the goal or task that cannot go on until it closes.
 - **Who has it is worked out by the kit:** you, for a task with no orders; the vault, for one that needs words in the

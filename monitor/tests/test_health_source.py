@@ -90,6 +90,8 @@ def sample_tree(root):
                 return TRADES[i % 2]
             if name == "daemons":
                 return DAEMONS[i % 4]
+            if name == "planner":                            # v19.3: the toy's column 1 is its retired orchestrator
+                return "orchestrator"
             return name
 
         files = []                                           # [sender, box]
@@ -275,7 +277,7 @@ class Rules(Base):
         self.assertEqual([hs.group_of(n, factory_site.SITE.roster) for n in
                           ("vault", "orchestrator", "inspector", "pipeworks", "parcels", "dragline", "sandpit", "trove",
                            "graph", "amelia", "claude_alpha")],
-                         ["vault", "orchestrator", "inspector", "trades", "trades", "daemons", "daemons", "daemons",
+                         ["vault", "planner", "inspector", "trades", "trades", "daemons", "daemons", "daemons",
                           "daemons", "amelia", "design"])
 
     def test_ask_kinds(self):

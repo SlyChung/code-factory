@@ -17,6 +17,7 @@ are grounded in files and tests that exist.
 **The kit starts you fresh for the job at the top of your list, `factory board jobs <you>`, and the start names it:**
 
 - **a spec job:** the spec changed; plan the phases it touches;
+- **a phase job:** a phase has goals with no task, or the install named it first; plan it;
 - **an orders job:** a task nears opening with no work orders; write them;
 - **a stuck job:** an order was denied past `board.denials_before_stuck`; write its replacement.
 

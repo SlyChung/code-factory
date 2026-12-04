@@ -162,6 +162,12 @@ def sample_owner():
 
 
 ROSTER = [name for name, _ in sample_roster()]
+SAMPLE_CORE_TYPES = ("vault", "planner", "inspector")   # v19.3: the samples' second core agent is the planner
+
+
+def sample_type(name, kind):
+    """A sample agent's factory type: the core agents by their place, everyone else a trade."""
+    return SAMPLE_CORE_TYPES[ROSTER.index(name)] if kind == "core" else "trade"
 TRADE_A, TRADE_B, DAEMON_A, DAEMON_B, MEMORY_A, MEMORY_B = ROSTER[3:9]
 NEW_SUBAGENT_ID = TRADE_A + "/" + NEW_SUBAGENT
 
@@ -182,8 +188,7 @@ WAITING_STALE_DAYS = 7     # v16.1: monitor.waiting_stale_days; --waiting-stale-
 
 def sample_site():
     """The samples' factory as a collector site: the board then names and orders things exactly as the samples do."""
-    roster = [(name, kind, name if kind == "core" else "trade")
-              for name, kind in sample_roster()]
+    roster = [(name, kind, sample_type(name, kind)) for name, kind in sample_roster()]
     owner = sample_owner()
     return factory_site.Site(owner=owner, roster=roster, aliases=old_names(ROSTER), timezone=SAMPLE_ZONE,
                              waiting_stale_days=WAITING_STALE_DAYS)
@@ -876,7 +881,7 @@ def sample_efficiency(sample):
         goals = [dict(g, phase=g.get("phase")) for g in json.loads(f.read().decode("utf-8"))["goals"]]
     trials = [{"agent": TRADE_A, "sub": (subs.get(TRADE_A) or ["review"])[0], "during": "haiku", "before": "inherit",
                "start": now - 6 * 86400.0, "end": now - 2 * 86400.0}]
-    roster = {name: name for name in ROSTER[:3]}      # the sample's vault, orchestrator and inspector, by their type
+    roster = dict(zip(ROSTER[:3], SAMPLE_CORE_TYPES))  # the sample's vault, planner and inspector, by their type
     src = efficiency_source.EfficiencySource(None, None, None, roster, None, {}, None, tz,
                                              SampleLedger(rows, samples, tools, contexts, runs),
                                              clock=lambda: now, week_start=lambda: week_start, goals=lambda: goals,

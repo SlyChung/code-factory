@@ -2,9 +2,9 @@
 """
 meter_status.py -- read-only: what the usage gate sees right now. Writes nothing.
 
-Prints one line, `<STATE> ...`, and exits 0 when routing may continue, 3 when the orchestrator should hold new
+Prints one line, `<STATE> ...`, and exits 0 when routing may continue, 3 when the kit should hold new
 orders (reading at or above threshold minus gate.stop_margin with the window not yet reset, or a meter that
-cannot be read), which is the line the orchestrator keeps. STATE is ok, gated, missing or malformed (the
+cannot be read), which is the line the kit keeps. STATE is ok, gated, missing or malformed (the
 fence's own states). A factory.toml that cannot be read prints `CONFIG ...` and exits 3: hold.
 
 Usage: meter_status.py [--config FACTORY_TOML] [--now EPOCH]

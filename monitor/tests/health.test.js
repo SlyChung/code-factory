@@ -115,7 +115,7 @@ test("§4.2-4.4 the daily panel: stretches, side numbers, senders, inbox key, op
   assert.deepEqual(["files", "dist", "copy", "words", "median", "over"].map((id) => f(id, st)), ["153", "123", "20%", "64k", "525 words", "49%"]);
   assert.equal(H.chartTop(cols, [(r) => r.files, (r) => r.dist]), 250);
   assert.equal(H.senders(P, W, cols, 100).map((x) => x.short + " " + x.shareText).join(", "),
-    "vault 27%, orch 30%, insp 1%, trades 20%, daemons 10%, design 8%, amelia 4%");
+    "vault 27%, plan 30%, insp 1%, trades 20%, daemons 10%, design 8%, amelia 4%");
   const ib = H.inbox(P, W);
   assert.equal(ib.key.map((k) => k[1] + " " + k[2]).join(" · "), "all letters to Amelia 141 · hands 34 · decision 74 · awareness 24 · no ask line 9");
   assert.deepEqual([H.fmt(ib.toA, "dec1"), H.fmt(ib.wA, "k1")], ["8.1", "6.3k"]);
