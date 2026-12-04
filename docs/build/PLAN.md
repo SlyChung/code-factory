@@ -758,3 +758,6 @@ copy carrying `spec:: ^<id>`) is built at its default, the owner's question open
 - [x] K10 · The orchestrator retires; the install on a running factory.
 - [x] Release: the CHANGELOG's v19.3 entry, `upgrades/v19.3.toml`, factory.toml.md, the upgrading steps, every suite
   as kit, the pull request.
+- [x] The owner's review of #45 (five scripts), each red first.
+- [x] The owner's written reviews of #45 (the planner 1 to 15, the spec 1 to 9) and #44's fifth review's scripts, each
+  red first; every suite as kit; the pull request's body.

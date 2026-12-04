@@ -255,6 +255,53 @@ Five repro scripts, run through the watcher's own pass as `kit`:
 - **Checked, not changed:** a direct commit with an unfitting requirement is refused by the real hook. The repro's
   `core.hooksPath` was relative, so git looked for the hook inside the vault and ran none.
 
+### The owner's written reviews of #45 (the planner, the spec), each red first
+
+- **A job filed for and still on the list waits** `floor.grounding_hours`, as an empty session's job does; after two
+  such sessions in a row it is named on Health (`planner repeat`) until it leaves the list (planner 3).
+- **A goal of a phase not closed with no task and no gap holding it** keeps that phase's `phase` job; the jobs line says
+  "with no task: plan them" (planner 6).
+- **No goal opens mid-plan:** while a spec job runs or waits nothing opens, and while a phase job does, nothing in its
+  phase (spec 7). The install's plan lists the planned goals that open at the first pass (spec 7).
+- **Retired settings are said, not dropped:** a `[fresh]` row naming a retired agent and a `gate.escalate_to` naming one
+  are ignored with a line in the plan and in `factory verify` (planner 9, 10).
+- **The retired mailbox is an old name:** a letter to the orchestrator goes to the vault's mailbox (planner 7). **The
+  planner is never poked** (`factory poke`, a letter's poke and the MCP send), one job a session (planner 8). **A
+  read-only subagent runs no kit script,** by path or by `python` (planner 12; 17 fence checks).
+- **The pages say what the kit does:** a gap's level is `order` (planner 11); the charter and `method/planning.md` name
+  the `phase` job (planner 15); no page names the orchestrator as live, and the monitor's Core, Health columns and
+  fleet measure name the planner, a retired orchestrator still on a roster counting in its column (planner 13);
+  `replaces:` is the planner's (spec 9).
+- **A budget line stands a day,** once an order (planner 14).
+- **An `order` gap that no job reaches** is named on Health after `floor.stall_hours`, until it closes (spec 3).
+- **A change order's pages are moved into place whole** (write beside, `os.replace`): a kill leaves each page old or
+  new, and the re-run names the uncommitted edit (spec 5).
+- **An escalated gap reaches the owner:** the design tool `questions` lists it (`escalated`), and Health carries one
+  line for each until it closes (spec 6).
+- **A gap the vault settles reaches the resolution doc by any route:** a gap not escalated is the vault's to settle,
+  held to `vault.gap_section_limit` and recorded as the vault's whoever's name is on the letter; `gap close` records
+  its caller, or the owner for an escalated gap (spec 8).
+- **Smaller (spec 9):** a Prose `New:` that carries a requirement is refused, and a letter's fenced `#` line is code,
+  not a heading (found on the way); the spec job's start says "change exactly those" only when every commit was a change
+  order, names the commits made by hand, and says when a change order moved nothing; removing a requirement a task
+  carries is a warning naming the task.
+- Red: planner 3 of 10, then 1 of 11, then 1 of 12, then 2 of 15 (`test_v19_3_review45_planner`); config 2 of 11,
+  install 1 of 11, catch-up 1 of 1; the fence 17 of 2,422; pages 11 failures in 5 tests (`tests/test_v19_3_review45_pages.py`),
+  the monitor's roster 3 of 3; budget 2 of 15; spec 1 of 15, 2 of 17, 1 of 18 (`test_v19_3_review45_spec`); escalated
+  2 of 20; resolutions 3 of 21.
+
+### #44's fifth review, carried here (the scripts), each red first
+
+- **A mail or issue order whose letter was filed ends:** the Stop hook lets its agent stop, and the loop closes the
+  order from open, picked or stuck.
+- **The lane back ends the outage:** a failure stored while the kit read no lane ends, and its clear is owed.
+- **A quiet pane is idle only after its turn ended:** the Stop hook stamps `<agent>.turn-ended`, and a pane reads idle
+  only once it is quiet and that stamp is within `TURN_SLACK_SECONDS` of its last print.
+- **Told once, then nothing:** a stopped agent told in this session, idle again for the bound with the work still on
+  its list, is one Health finding naming `factory restart`.
+- Red: the endings 1 of 10, then 2 of 17; the fifth review's 4 of 4. The owner's S3 script still shows a `/clear`: it
+  subclasses the fourth review's fixture, whose fake pane never stamps a turn's end; `WrightQuiet` is the real case.
+
 ### Every rule retired
 
 - **The orchestrator,** as a type and a core agent: its charter, CLAUDE.md and settings template leave the kit; a table
@@ -288,7 +335,20 @@ Five repro scripts, run through the watcher's own pass as `kit`:
 - **The install's gaps** are filed by `kit`, at level `order`, and close when the planner's orders land.
 - **The resolution doc** at `Board/Resolutions.md`, written on the floor's pass only when it changed, and not at all
   while nothing is settled or provisional.
-- **A gap's `settled_by`** is the From of the change order that closed it; only the vault's are on the doc.
+- **A gap's `settled_by`:** the vault for a gap not escalated, whatever the letter's From; for an escalated gap the
+  change order's From, or `owner` when closed on the board; only the vault's are on the doc.
+- **`TURN_SLACK_SECONDS = 30`** (`bin/theloop.py`): a quiet pane is idle once its turn ended within 30 s of its last print.
+- **A job filed for twice and still listed** is named on Health (`planner repeat`).
+- **Openings are held** while a spec job runs or waits, and per phase while a phase job does; when the kit cannot
+  tell, nothing opens.
+- **A retired agent's mailbox and aliases** are old names for the vault's mailbox; **`gate.escalate_to` naming a
+  retired agent** goes to the owner.
+- **`BUDGET_SHOWN_SECONDS = 86400`** (`bin/floor.py`): a budget line stands a day; the last 5,000 orders reported are
+  kept, so each is found once.
+- **An `order` gap is named on Health** after `floor.stall_hours`; the kit's coverage rows stay on the unplanned board
+  only (every order written before v19.3 covers nothing).
+- **Escalated gaps** are in the design tool `questions` and on Health, not in the digest.
+- **The monitor's Health column** for the planner is short-named `plan`.
 
 ### What no hook enforces
 
@@ -302,6 +362,8 @@ Five repro scripts, run through the watcher's own pass as `kit`:
   escalate. Only the section count is the command's.
 - **That a resolution has its provisional decision:** the doc lists a gap with none, and nothing refuses it.
 - **That a refusal of a change order reaches its author:** the command prints the reply; sending it is the vault's.
+- **`git commit --no-verify`** skips the requirement form's pre-commit check; the fence has no rule against it, as it
+  had none for capcheck.
 - **That the planner files something each session:** an empty session is a line, and its job waits
   `floor.grounding_hours`; started and silent that long is one Health finding.
 

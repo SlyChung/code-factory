@@ -99,3 +99,10 @@ agents = "type:inspector"
 path = "{dir}/CLAUDE.md"
 check = "first_line"
 expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "a trade's implementation subagent: the kit, not the retired orchestrator, releases the code stage"
+agents = "type:trade"
+path = "{dir}/.claude/agents/implementation.md"
+check = "same_as"
+expect = "agents/trade/implementation.md"
