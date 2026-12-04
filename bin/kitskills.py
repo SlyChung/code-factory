@@ -34,6 +34,17 @@ SKILLS[("planner", "file-a-gap")] = ("method/planning.md", ["Filing a gap"],
                                      "What a gap is and the one command that files it: level, kind, what it holds. Use "
                                      "for anything you cannot plan.")
 
+# v19.4 (K2): the inspector's three, from its procedures page; it rules from what its subagents return
+SKILLS[("inspector", "inspect-a-tests-order")] = ("method/inspection.md", ["Inspecting a tests order"],
+                                                  "Brief the test-inspector, then rule from what it returns. Use when "
+                                                  "a tests order is reported to you.")
+SKILLS[("inspector", "inspect-a-code-order")] = ("method/inspection.md", ["Inspecting a code order, and a task's last"],
+                                                 "The test-runner, a code-checker for each requirement, the table "
+                                                 "check, then the ruling. Use when a code order is reported to you.")
+SKILLS[("inspector", "work-a-merge")] = ("method/inspection.md", ["Working a merge order"],
+                                         "The test-runner from the commit last checked to the newest, the rows, the "
+                                         "citations, then `checked`. Use when you pick a merge order.")
+
 # v19.2 (K2): the loop's forms, one skill each, rendered from method/the-loop.md to every type that uses it
 FORMS = {
     "report-done": ("Report done", "The done form: one board command with the order, the commit and a test for each "
@@ -49,14 +60,10 @@ FORMS = {
     "send-mail": ("Send mail", "When a letter is right and what it never carries. Use before writing any letter."),
     "housekeeping": ("Housekeeping", "Mailbox, repositories, then idle. Use when your job list has nothing open."),
 }
-FORMS_BY_TYPE = {
-    "trade": ("report-done", "report-stuck", "ask-a-question", "file-a-run-request", "wait-on-an-order", "send-mail",
-              "housekeeping"),
-    "inspector": ("report-stuck", "ask-a-question", "file-a-run-request", "wait-on-an-order", "send-mail",
-                  "housekeeping"),
-    "vault": ("report-done", "report-stuck", "ask-a-question", "wait-on-an-order", "send-mail", "housekeeping"),
-    "millwright": ("report-stuck", "ask-a-question", "file-a-run-request", "send-mail", "housekeeping"),   # K9: filed, done
-}
+# One list, read by the install too (hooks/factory_config.FORMS_BY_TYPE): found in v19.4, an agent made new got none
+sys.path.insert(0, os.path.join(KIT, "hooks"))
+import factory_config  # noqa: E402
+FORMS_BY_TYPE = factory_config.FORMS_BY_TYPE
 for _kind, _names in FORMS_BY_TYPE.items():
     for _name in _names:
         SKILLS[(_kind, _name)] = ("method/the-loop.md", [FORMS[_name][0]], FORMS[_name][1])

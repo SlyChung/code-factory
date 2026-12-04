@@ -296,19 +296,33 @@ SUBAGENTS_BY_TYPE = {"trade": ("test-maker", "implementation", "review", "triage
                      # v19.3 (K5): the planner's readers and drafters; its own session holds the plan
                      "planner": ("spec-reader", "second-reader", "diff-reader", "task-drafter", "code-scout",
                                  "order-writer"),
-                     "inspector": ("scout",)}
+                     # v19.4 (K1): the inspector rules from what its three return; the scout stays
+                     "inspector": ("scout", "test-inspector", "test-runner", "code-checker")}
 SUBAGENT_NAMES = SUBAGENTS_BY_TYPE["trade"]
 SUBAGENT_MODELS = ("opus", "sonnet", "haiku", "fable", "inherit")
 
 
 # v17.6 (K3): the kit's skills by type (agents/<type>/skills/<name>/SKILL.md), installed into .claude/skills/
 SKILLS_BY_TYPE = {"vault": ("gap-hunt",), "trade": ("tests-stage",),
-                  "planner": ("plan-a-phase", "write-a-tasks-orders", "file-a-gap")}     # v19.3 (K5)
+                  "planner": ("plan-a-phase", "write-a-tasks-orders", "file-a-gap"),     # v19.3 (K5)
+                  "inspector": ("inspect-a-tests-order", "inspect-a-code-order", "work-a-merge")}    # v19.4 (K2)
+
+
+# v19.2 (K2): the loop's forms each type uses, rendered from method/the-loop.md by bin/kitskills.py. v19.4: installed
+# with the type's own skills; until then only upgrades/v19.2.toml put them in place, so an agent made new had none.
+FORMS_BY_TYPE = {
+    "trade": ("report-done", "report-stuck", "ask-a-question", "file-a-run-request", "wait-on-an-order", "send-mail",
+              "housekeeping"),
+    "inspector": ("report-stuck", "ask-a-question", "file-a-run-request", "wait-on-an-order", "send-mail",
+                  "housekeeping"),
+    "vault": ("report-done", "report-stuck", "ask-a-question", "wait-on-an-order", "send-mail", "housekeeping"),
+    "millwright": ("report-stuck", "ask-a-question", "file-a-run-request", "send-mail", "housekeeping"),   # K9: filed, done
+}
 
 
 def skills_of(kind):
-    """The skills an agent of this type is installed with: () for a type with none."""
-    return SKILLS_BY_TYPE.get(kind, ())
+    """The skills an agent of this type is installed with, its own then its forms: () for a type with none."""
+    return SKILLS_BY_TYPE.get(kind, ()) + FORMS_BY_TYPE.get(kind, ())
 
 
 def subagents_of(kind):

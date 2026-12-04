@@ -33,6 +33,7 @@ PAGES = (
     "the-loop.md",         # v19.2: the loop and its forms, each form a skill
     "vault-workers.md",      # v18.3 (K3): how the vault briefs its workers
     "change-orders.md",      # v19.3 (K6): a change to the spec as a list of deltas, applied whole
+    "inspection.md",         # v19.4 (K2): how the inspector works each kind of order, from what its subagents return
 )
 TEMPLATES = ("issue.md", "install-report.md")   # v18.2: no report.md; v19.2 (K7): no done, blocked, work order or question
 PAGE_WORDS = 2000  # a method page or the protocol

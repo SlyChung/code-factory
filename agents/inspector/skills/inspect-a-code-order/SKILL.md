@@ -1,0 +1,24 @@
+---
+name: inspect-a-code-order
+description: The test-runner, a code-checker for each requirement, the table check, then the ruling. Use when a code order is reported to you.
+---
+
+<!-- Rendered from method/inspection.md by bin/kitskills.py: edit the page, never this file. -->
+
+## Inspecting a code order, and a task's last
+
+A code order's done report puts it on your list, as the vault's report does for a `component: vault` chore; you rule
+on both the same way.
+
+1. **None of the task's requirements is still on the pending list.**
+2. **Brief the `test-runner`** on the task's frozen tests at the reported commit, and on the diff of those tests
+   against the commit you accepted: **a frozen test that changed fails the task,** unless the change came back
+   through you. Every test passes, at a named commit.
+3. **Brief one `code-checker` for each requirement of the order,** each a clean start. **Code doing something the
+   sections don't explain is drift:** report it.
+4. **Run `factory table check` on each generated file its orders carried** (`method/generated-files.md`), as on one a
+   tests commit holds: a mismatch, a file not installed by the command, or "installed: not asked", fails the task;
+   quote its lines.
+5. **Then rule: confirm, or `deny --failed` with each requirement that failed and why.** Update the conformance note
+   either way. **On done, close each requirement in its `replaces:`** in its own task's note as `replaced by` the new
+   IDs; a replaced requirement is no longer checked.

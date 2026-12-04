@@ -761,3 +761,18 @@ copy carrying `spec:: ^<id>`) is built at its default, the owner's question open
 - [x] The owner's review of #45 (five scripts), each red first.
 - [x] The owner's written reviews of #45 (the planner 1 to 15, the spec 1 to 9) and #44's fifth review's scripts, each
   red first; every suite as kit; the pull request's body.
+
+## v19.4 · The inspector rules from what its subagents return, a merge is an order, a denial names its requirement, a trade gets a housekeeper and a log-reader (claude_code_dev's V19.4 brief, 2026-12-03)
+
+From v19.3's branch (#45, not yet merged), the fourth of five briefs that end in v20.
+
+- [x] K1 · Three subagents for the inspector (`test-inspector`, `test-runner`, `code-checker`); the checklist moves
+  word for word into the `test-inspector`.
+- [x] K2 · `method/inspection.md` and its three skills; the charter cut; the read hook keeps code and tests out of the
+  inspector's own session.
+- [x] K3 · A denial names the requirement that failed (`deny --failed`).
+- [ ] K4 · A merge is an order: the hook records, the kit makes the order, `factory board checked` closes it.
+- [ ] K5 · A trade's housekeeper and log-reader.
+- [ ] K6 · Every subagent's model; what each subagent run costs, on its order; `agents.start_size_warn`.
+- [ ] Release: the CHANGELOG's v19.4 entry, `upgrades/v19.4.toml`, factory.toml.md, the install on a running factory,
+  every suite as kit, the pull request.

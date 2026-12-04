@@ -1,0 +1,24 @@
+---
+name: work-a-merge
+description: The test-runner from the commit last checked to the newest, the rows, the citations, then `checked`. Use when you pick a merge order.
+---
+
+<!-- Rendered from method/inspection.md by bin/kitskills.py: edit the page, never this file. -->
+
+## Working a merge order
+
+**A merge order names a repository and its newest commit;** the kit makes one for each repository with a commit you
+have not checked, and moves its commit while it waits. It is never reported done and never ruled on.
+
+1. **Brief the `test-runner`** with the repository, the commit you last checked there (the order's `from`), the
+   order's commit, the pending list's IDs, and the whole suite. **A requirement on its pending list is not built yet and
+   cannot break; a listed test that passes, or a listed ID with no test, is a red suite: report it.**
+2. **Write every requirement's row as it now stands, `failing` or `passing`, at that commit:** a failing one, **tell
+   the vault** the requirement and the section it proves; one passing again clears the break.
+3. **A test with no requirement tag shouldn't exist:** report it to the vault. **A merge tied to no task is drift:**
+   tell the vault what it changed. A requirement in an open task's `replaces:` is on its way out: a test of it
+   rewritten or retired in that task's accepted tests commit is not a break.
+4. **Run `factory check citations` with these readings:** a citation of the vault by path, by section number or of a
+   page that is gone breaks when the vault moves it; tell the vault each new one, with its line.
+5. **Record the commit you checked: `factory board checked <wo> <commit>`.** The kit closes the order, and the next
+   merge order there starts from it.
