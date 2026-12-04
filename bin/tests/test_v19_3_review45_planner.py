@@ -64,7 +64,10 @@ class EndedBeforeIdle(Review):
         self.assertNotIn("planner", self.up, "the session left up with no Claude in it is stopped")
         self.assertEqual(len(self.found("planner down")), 1)
         self.turn(NOW + 21 * MIN)
-        self.assertEqual(len(self.planner_starts()), 2, "something filed: started again for the rest of it")
+        self.assertEqual(len(self.planner_starts()), 1, "something filed, still it waits floor.grounding_hours "
+                         "(the third review of #45: a session that keeps going down after filing was started at once)")
+        self.turn(NOW + 21 * MIN + 2 * HOUR)
+        self.assertEqual(len(self.planner_starts()), 2, "then started again for the rest of it")
 
     def test_a_spec_job_half_filed_then_offline_is_not_taken(self):
         self.spec_commit("page-a", NOW)

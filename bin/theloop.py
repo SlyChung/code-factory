@@ -551,11 +551,25 @@ def turn_ended(config, stem):
         return None
 
 
+def turn_worked(config, stem):
+    """The third review of #45 (4): when this agent's session last ran a tool or waited at a permission prompt
+    (record.py stamps <drain.state_dir>/<stem>.turn-worked; a session's start or end takes it away), or None."""
+    try:
+        where = os.path.join(KIT, "hooks", "drain_inbox")
+        if where not in sys.path:
+            sys.path.insert(0, where)
+        import drain_settings
+        return os.path.getmtime(os.path.join(drain_settings.state_dir(config.drain["state_dir"]), stem + ".turn-worked"))
+    except Exception:
+        return None
+
+
 def pane_lanes(config, lanes, now):
     """The fourth review of #44 (1): the monitor leaves the millwright out of its roster, so it has no lane, and the
     loop never saw its turn end. Its tmux pane stands in: idle once it has printed nothing for PANE_QUIET_SECONDS and
     the Stop hook has let its turn end since it last printed (the fifth review, S3: a prompt or a long silent call is
-    quiet too), working before; no session id and no context, so a clear is judged taken by a print since it (took())."""
+    quiet too) or since it last worked (the third review of #45, 4: a redraw prints with no turn), working before; no
+    session id and no context, so a clear is judged taken by a print since it (took())."""
     out = dict(lanes or {})
     for stem, a in config.agents.items():
         if a["type"] != "millwright" or out.get(stem):
@@ -568,7 +582,9 @@ def pane_lanes(config, lanes, now):
         if t is None:
             continue
         ended = turn_ended(config, stem)          # the fifth review (S3): quiet is not over; the Stop hook says so
-        over = now - t >= PANE_QUIET_SECONDS and ended is not None and ended >= t - TURN_SLACK_SECONDS
+        worked = turn_worked(config, stem)        # the third review of #45 (4): a print with no work since is no turn
+        over = (now - t >= PANE_QUIET_SECONDS and ended is not None
+                and (ended >= t - TURN_SLACK_SECONDS or worked is None or worked <= ended))
         out[stem] = {"state": "idle" if over else "working", "last_call": t,
                      "context_tokens": None, "session": None, "session_t0": None, "subs_running": 0, "pane": True}
     return out

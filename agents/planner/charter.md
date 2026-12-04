@@ -46,7 +46,7 @@ order's number.**
 - **A goal or task that exists changes only where the spec changed under it,** and the change names the requirement
   that moved.
 - **A task that changes built behaviour carries `replaces:`:** the requirements whose tests prove what changes, taken
-  from the board and the conformance record, never from code. One left out breaks on the next merge. Copy the task's
+  from the change order's `Replaces:`, the board and the conformance record, never from code. One left out breaks on the next merge. Copy the task's
 `replaces:`, if it has one, into the order whose tests it changes.
 - **If planning finds a conflict** (the spec contradicts the code, or two requirements collide), **file a gap and move
   on;** do not resolve it by choosing.

@@ -93,13 +93,18 @@ The chime marks the half hour
 3. **`factory spec apply <change-order>`** (the letter's path in the mail folder, or its name in your mailbox). It is
    yours, run in your session, or the owner's; nobody else's. **It applies every delta or none.** It refuses when:
    - an `Old:` does not match the spec, or a section, a page or a requirement it names is not there;
-   - a requirement to add is in the page already (a change order applied twice is refused the second time);
+   - the same change order was applied already: the commit's `Digest:` is what it says from `# Change order` on, so
+     the same text under another name is refused, and another change order under a name already used is not;
+   - a requirement to add is in the page already;
    - a page it touches has an edit not committed;
    - a requirement it adds or changes is out of the form, while `spec.requirement_form = "refuse"`;
    - the vault's pre-commit hook refuses the commit (a page over its cap, the form).
-4. **Applied:** the pages it touched are committed alone, whatever else is staged, and the commit lists what moved
+4. **A built section keeps its built text:** its deltas go in a `> [!pending]` callout naming the change order, IDs
+   in plain text, and its state line reads `pending` until the task that builds it is done. A planned section changes
+   in place.
+5. **Applied:** the pages it touched are committed alone, whatever else is staged, and the commit lists what moved
    (below). Then file the letter: the kit closes the order.
-5. **Refused: nothing in the spec changed.** The command prints the reply, every reason in it, with the text the spec
+6. **Refused: nothing in the spec changed.** The command prints the reply, every reason in it, with the text the spec
    holds wherever an `Old:` did not match. **Send it to the change order's author as `a reply`,** in reply to the
    change order, then file the letter. **Never fix a change order by hand:** its author sends a new one.
 
@@ -129,11 +134,15 @@ Added: clock-chime-r1, clock-store-commits-r4
 Changed: clock-store-commits-r1
 Removed: clock-store-commits-r2
 Moved: clock-chime-r1, clock-store-commits-r1, clock-store-commits-r2, clock-store-commits-r4
+Replaces: clock-store-commits-r1, clock-store-commits-r2
 Gap: gap-3
+Digest: 5d41402abc4b2a76
 ```
 
 - **`Moved` is every requirement added, changed or removed,** and nothing else: a prose change moves no
   requirement, and a `Changed` whose new text is the old text moves nothing. `none` when there is none.
+- **`Replaces` is each built requirement it changes or removes:** the planner's task for that change carries them
+  as `replaces:` (`method/spec-system.md`).
 - **A spec commit that is no change order carries no list:** its diff is read instead.
 
 ## The form, checked on every spec commit

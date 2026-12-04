@@ -54,6 +54,10 @@ The bell rings on the hour.
   example:: when the clock reads 14:00, then the bell rings once
 """
 
+# The owner's ruling (2026-12-04): a built section's change waits in a pending callout (test_v19_3_review45_third's
+# BuiltSection), so the deltas themselves are tested where they apply in place: the same page, its section planned.
+PLANNED = PAGE.replace("state:: built · tasks:: [[clock-t2]] ^clock-store-commits", "state:: planned ^clock-store-commits")
+
 R1 = ("- When a tick has observations, the store shall make exactly one commit. ^clock-store-commits-r1\n"
       "  example:: when a tick has three observations, then the store makes one commit holding all three")
 R2 = ("- When a tick has no observations, the store shall make no commit. ^clock-store-commits-r2\n"
@@ -100,12 +104,14 @@ def CO():
 
 
 class ChangeOrders(C.Board):
+    PAGE = PAGE
+
     def setUp(self):
         super().setUp()
         path = os.path.join(self.vault, PAGE_REL)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as h:
-            h.write(PAGE)
+            h.write(self.PAGE)
         self.git("add", PAGE_REL)
         self.git("commit", "-q", "-m", "the spec page")
         os.makedirs(os.path.join(self.root, "mail", SENDER, "handled"), exist_ok=True)
@@ -141,6 +147,8 @@ class ChangeOrders(C.Board):
 
 
 class EachDelta(ChangeOrders):
+    PAGE = PLANNED                     # the ruling of 2026-12-04: deltas apply in place to a planned section
+
     def test_a_requirement_added_goes_after_the_section_s_last_one(self):
         got = self.apply(letter(section(added=[ADDED])))
         text = self.page()
@@ -258,6 +266,8 @@ class Moved(ChangeOrders):
 
 
 class TheCommand(ChangeOrders):
+    PAGE = PLANNED                     # the ruling of 2026-12-04: deltas apply in place to a planned section
+
     def test_the_vault_runs_it_in_its_session(self):
         r = self.run_spec("apply", self.file(letter(section(added=[ADDED]))))
         self.assertEqual(r.returncode, 0, r.stderr)

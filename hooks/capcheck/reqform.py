@@ -2,7 +2,8 @@
 """v19.3 (K7): one requirement form, checked by the kit. Standard library only.
 
 A spec requirement is a list item under its section, ending in its block ID `^<section-id>-r<N>`, and reads
-"When <condition>, the <thing> shall <result>". At least one indented `example:: when <...>, then <...>` line follows
+one of five forms (the owner's ruling of 2026-12-04): "When <condition>, the <thing> shall <result>", "While <state>, ...",
+"Where <feature>, ...", "If <condition>, then the <thing> shall <result>", or "The <thing> shall <result>". At least one indented `example:: when <...>, then <...>` line follows
 it (method/spec-system.md). The kit checks every requirement a change adds or changes: `factory spec apply`
 (bin/changeorder.py) through check_change(), and every other commit to the vault through its pre-commit hook, which
 runs this beside capcheck.
@@ -20,13 +21,16 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 SPECS = "Specs"
-FORM = 'When <condition>, the <thing> shall <result>'
+FORM = ('When <condition>, the <thing> shall <result>", "While <state>, ...", "Where <feature>, ...", '
+        '"If <condition>, then the <thing> shall <result>" or "The <thing> shall <result>')
 ITEM_RE = re.compile(r"^- (?P<text>.*?)\s*\^(?P<id>[a-z0-9][a-z0-9-]*-r[0-9]+)\s*$")
 # Any list item that carries a requirement's ID, whatever its marker or indent: the check sees it, and refuses a new
 # one that is not a top-level `- ` item (the review of #45).
 ANY_ITEM_RE = re.compile(r"^[ \t]*(?:[-*+]|[0-9]+[.)]) (?P<text>.*?)\s*\^(?P<id>[a-z0-9][a-z0-9-]*-r[0-9]+)\s*$")
 FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
-SENTENCE_RE = re.compile(r"^When (?P<condition>\S.*?), the (?P<thing>\S.*?) shall (?P<result>\S.*)$")
+SENTENCE_RES = (re.compile(r"^(?:When|While|Where) (?P<condition>\S.*?), the (?P<thing>\S.*?) shall (?P<result>\S.*)$"),
+                re.compile(r"^If (?P<condition>\S.*?), then the (?P<thing>\S.*?) shall (?P<result>\S.*)$"),
+                re.compile(r"^The (?P<thing>\S.*?) shall (?P<result>\S.*)$"))
 EXAMPLE_RE = re.compile(r"^example::\s*(?P<text>.*)$", re.I)
 EXAMPLE_FORM_RE = re.compile(r"^when\b.+\bthen\b.+", re.I)
 CHANGE_ORDER_RE = re.compile(r"^# Change order\b", re.I)
@@ -91,7 +95,7 @@ def problems(lines):
     out = []
     if lines and not m and ANY_ITEM_RE.match(lines[0]):
         out.append("a requirement is a top-level `- ` list item")
-    s = SENTENCE_RE.match(text.strip())
+    s = next((m for m in (r.match(text.strip()) for r in SENTENCE_RES) if m), None)
     if not s or any(not part.strip(" .;:*_").lower().replace("shall", "").strip()
                     for part in (s.group("thing"), s.group("result"))):
         out.append('not in the form "%s"' % FORM)

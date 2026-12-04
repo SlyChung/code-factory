@@ -36,11 +36,11 @@ _roots/          every agent's overlay
 - **Who reads what:** everyone reads the vault, except `Design/` (the owner and the vault) and the millwright
   (only `Home.md`, `Rules.md`, `Components.md`, `Glossary.md`, `Questions/` and `_roots/`). Each trade reads only
   its own overlay.
-- **Git is the history:** no archive folder; a retired page is deleted.
+- **Git is the history:** a retired page is deleted.
 
 ## Writing the spec
 
-**The spec describes the finished system in the present tense,** like its manual: the target.
+**The spec describes the finished system in the present tense,** like its manual.
 
 **One capability per page, one fact in one place.** A page covers:
 
@@ -56,14 +56,14 @@ state:: built · tasks:: [[clock-t2]] ^clock-store-commits
 
 The store commits once per tick.
 
-> [!pending] [[clock-t5]]
+> [!pending] change order 2026-12-03-claude_design-checkpoints
 > The store posts a checkpoint every 30 seconds.
 ```
 
 - **`state:: planned`** is a section no task has built yet. **It is written exactly as if built.**
 - **`state:: built`** is a section the inspector has confirmed. **Built text is always true of the code.**
 - **`state:: pending`** is a built section with a change on the way: **the change goes in a `> [!pending]`
-  callout naming its task,** and the built text stays as it is until that task is done.
+  callout naming its change order,** and the built text stays as it is until its task is done.
 - **Links point at block IDs, not headings:** `[[The Tick Clock#^clock-store-commits]]`.
 - **The spec explains how; a decision note in `Decisions/` explains why.**
 - **A factory upgrade is a decision note** whose body carries the line `factory apply` sends the vault:
@@ -72,7 +72,8 @@ The store commits once per tick.
 ### Requirements in the spec
 
 **A requirement lives under its section:** a list item ending in the section's block ID plus `-r<N>`, reading
-**"When <condition>, the <thing> shall <result>"**, with at least one when-and-then example:
+**"When <condition>, the <thing> shall <result>"** (or "While", "Where", "If ..., then", or plain "The <thing>
+shall"), with at least one when-and-then example:
 
 ```markdown
 - When a tick has observations, the store shall make exactly one commit. ^clock-store-commits-r1
@@ -118,8 +119,8 @@ has not landed; rules in `method/testing.md`.
 
 **When a task changes built behaviour, its tests change with it.**
 
-1. **The vault writes the change as a pending callout**, and the planner gives the task `replaces: [clock-t2-r1]`: the
-   requirements whose tests prove the changed behaviour, from the board and conformance, never the code.
+1. **The vault writes the change as a pending callout** (`factory spec apply`), and the planner gives the task
+   `replaces: [clock-t2-r1]` (the commit's `Replaces:`): the requirements whose tests prove the changed behaviour.
 2. **In the tests stage the test-maker rewrites each replaced requirement's tests** to the new behaviour,
    tagged with the task's own requirement and failing on the current code, **or retires** (deletes) them
    where the behaviour goes away.
@@ -187,7 +188,7 @@ setup::
 - **`setup::`** lists what the goal's repositories need on the machine, one item each: `- environment: <repository>`
   (from its own pins), `- unit: <name> · <repository>`, `- crontab: <block> · <repository>`,
   `- promotion: <ENV> · <repository>`, and `- owner: <what the owner does> · <a short id>` for a step no command does,
-  ticked `· done <date>`; `setup:: none` when there is nothing. The trades file the rest in two
+  ticked `· done <date>`; else `setup:: none`. The trades file the rest in two
   batches of run requests. **A task's `waits_for` may name one as `setup:<id>`:** the task stays planned until
   it is ticked.
 

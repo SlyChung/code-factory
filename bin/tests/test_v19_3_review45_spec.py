@@ -52,7 +52,7 @@ class Spec(T.ChangeOrders):
 
 class LineEndings(Spec):
     def test_a_crlf_page_keeps_its_line_endings_and_changes_only_what_the_order_says(self):
-        self.write(T.PAGE_REL, T.PAGE.replace("\n", "\r\n"))
+        self.write(T.PAGE_REL, T.PLANNED.replace("\n", "\r\n"))       # in place: a planned section (2026-12-04)
         self.commit_all("crlf")
         self.apply(letter(section(added=[T.ADDED])))
         self.assertNotIn(b"\n", self.raw().replace(b"\r\n", b""))

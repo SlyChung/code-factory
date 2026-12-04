@@ -63,6 +63,10 @@ class WrightQuiet(F4.Millwright):
         old = theloop.turn_ended
         self.addCleanup(lambda: setattr(theloop, "turn_ended", old))
         theloop.turn_ended = lambda config, stem: self.ended.get(stem)
+        self.worked = {}                # the third review of #45 (4): record.py's stamp of a tool call or a prompt
+        old_worked = getattr(theloop, "turn_worked", None)
+        self.addCleanup(lambda: setattr(theloop, "turn_worked", old_worked))
+        theloop.turn_worked = lambda config, stem: self.worked.get(stem)
 
     def test_a_quiet_pane_whose_turn_has_not_ended_is_not_cleared(self):
         letter = self.issue("2026-11-30-builders-hook-refuses-a-pick.md")
@@ -74,6 +78,7 @@ class WrightQuiet(F4.Millwright):
         self.pane["wright"] = NOW + MIN
         self.turn(NOW + MIN)
         os.rename(letter, os.path.join(self.root, "mail", "issues", "handled", os.path.basename(letter)))
+        self.worked["wright"] = NOW + 2 * MIN           # the move is a tool call (the third review of #45, 4)
         self.pane["wright"] = NOW + 2 * MIN             # at a prompt, or in a long silent call: no Stop hook yet
         for k in (3, 5, 8):
             self.turn(NOW + k * MIN)
