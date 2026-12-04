@@ -785,7 +785,7 @@ agent's files.
 - [x] K1 · The data, once: `GET /api/work` from the record, the same document in the figures file; the data tools
   `orders`, `gaps`, `phases`, `order_cost`, `resolution`.
 - [x] K2 · Board: three views (By goal, By agent, Unplanned).
-- [ ] K3 · Roadmap by phase. K4 · Design.
+- [x] K3 · Roadmap by phase. K4 · Design.
 - [ ] K5 · Efficiency. K6 · Health.
 - [ ] K7 · Lanes, Mail, History. K8 · Samples.
 - [ ] Release: the CHANGELOG's v19.5 entry, `monitor/README.md`, every suite as kit, a screenshot of each screen, the
