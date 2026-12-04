@@ -1275,7 +1275,9 @@ def apply_release(argv, ctx, config):
         found = floor.place(config, time.time(), dry=True) if config.floor["enabled"] else []
         # v19 (K1): a task whose order this install places is not one to ground: the plan reads the record as it will be
         placing = {p["task"] for p in found}
-        for line in floor.plan_lines(found, [t for t in floor.to_resume(config) if t not in placing]) \
+        import factory_config                 # V20 (K2): a release that retires the orchestrator leaves it no work
+        retires = number(release) >= number(factory_config.RETIRED_TYPES["orchestrator"])
+        for line in floor.plan_lines(found, [t for t in floor.to_resume(config) if t not in placing], retired=retires) \
                 if config.floor["enabled"] else []:
             print("  " + line)
     except Exception as problem:              # said here; the install's own placing stops it below

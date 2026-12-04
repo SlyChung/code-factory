@@ -840,13 +840,25 @@ def place(config, now, dry=False):
     return found
 
 
-def plan_lines(found, resume=()):
-    """The install plan's lines for in_flight()'s list, and the tasks to resume (to_resume)."""
+def plan_lines(found, resume=(), retired=False):
+    """The install plan's lines for in_flight()'s list, and the tasks to resume (to_resume). retired (V20, K2): the
+    release installed retires the orchestrator (factory_config.RETIRED_TYPES), so the board takes an order with no
+    stage as new and opens it on its trade's list, and a claimed task with no order is the planner's `order` gap."""
     placed = ["%s at %s" % (p["order"], p["stage"]) for p in found if p["stage"]]
     out = ["work orders in flight: %s (placed by the install; nothing sent about them)" % ", ".join(placed)] if placed else []
-    out += ["%s the orchestrator places (factory order place), once: %s" % (p["order"], p["why"])
-            for p in found if not p["stage"]]
-    if resume:                               # the review of #35 (item 3)
+    for p in found:
+        if p["stage"]:
+            continue
+        if retired:
+            out.append("%s (%s, %s): no stage the kit can read (%s); the board takes it as new, and the kit's first "
+                       "pass opens it on %s' job list, or holds it on what it waits for"
+                       % (p["order"], p["task"], p["trade"], p["why"], p["trade"]))
+        else:
+            out.append("%s the orchestrator places (factory order place), once: %s" % (p["order"], p["why"]))
+    if resume and retired:
+        out.append("tasks claimed with no work order: %s (each an `order` gap the planner fills, with the tasks "
+                   "below)" % ", ".join(resume))
+    elif resume:                             # the review of #35 (item 3)
         out.append("tasks claimed with no work order: %s (first on the orchestrator's job list, "
                    "before any open task; a held one once its hold lifts)" % ", ".join(resume))
     return out

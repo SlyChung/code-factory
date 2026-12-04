@@ -104,7 +104,12 @@ def _mail_job(config, stem, kind):
 
 
 def first_jobs(config, record, planner_found=None, window=False):
-    """{stem: what its first job after `factory up` will be}, from the record as the install leaves it."""
+    """{stem: what its first job after `factory up` will be}, from the record as the install leaves it, in the order the
+    kit gives them (V20, K2, the day): an order the board takes as new opens on its agent's list at the kit's first pass
+    (board.settle) unless what it waits for holds it; the vault's chore order is made at once, before its mail waits
+    watch.mail_minutes; the planner's first job is the first of its own list (floor's phase, stuck and order jobs)."""
+    import board
+    import floor
     import theloop
     out = {}
     for stem, a in sorted(config.agents.items()):
@@ -112,22 +117,55 @@ def first_jobs(config, record, planner_found=None, window=False):
         job = None
         if record is not None and kind in theloop.LIST_TYPES:
             work = [o for o in theloop.work_on_list(config, record, stem)]
+            opening = [o for o in sorted(record.orders.values(), key=lambda o: floor.number_of(o["id"]) or 0)
+                       if o.get("agent") == stem and o.get("status") == "new" and not board.unresolved(record, o)]
             if work:
                 o = work[0]
                 job = "%s %s (%s)%s" % (o["id"], o["status"], o.get("task") or o.get("kind") or "-",
                                         "; %d more on its list" % (len(work) - 1) if len(work) > 1 else "")
+            elif opening:
+                job = "%s opens on the kit's first pass (%s)" % (opening[0]["id"], opening[0].get("task") or "-")
+        if job is None and kind == "vault" and record is not None:
+            chores = _vault_chores(record)
+            if chores:
+                job = "chore order for %s" % chores[0]
         if job is None and kind == "millwright" and window:
             job = "the update window: one list, then `factory window check`"
         if job is None and kind in theloop.LIST_TYPES:
             job = _mail_job(config, stem, kind)
         if job is None and kind == "planner" and planner_found:
-            if planner_found.get("phases"):
+            jobs = []
+            if record is not None:
+                jobs = (floor.phase_jobs(record, planner_found.get("phases") or []) + floor.stuck_jobs(record)
+                        + floor.order_jobs(record))
+            if jobs:
+                j = jobs[0]
+                job = ("plan phase %s" % j["phase"] if j["kind"] == "phase" else
+                       "the replacement of %s" % j["order"] if j["kind"] == "stuck" else
+                       "the orders for %s (an `order` gap)%s" % (j["task"], "; %d more" % (len(jobs) - 1)
+                                                                 if len(jobs) > 1 else ""))
+            elif planner_found.get("phases"):
                 job = "plan phase %s" % planner_found["phases"][0]
             elif planner_found.get("gaps"):
                 job = "the orders for %s (an `order` gap)%s" % (
                     planner_found["gaps"][0], "; %d more" % (len(planner_found["gaps"]) - 1)
                     if len(planner_found["gaps"]) > 1 else "")
         out[stem] = job or "none yet: it is started when a job comes"
+    return out
+
+
+def _vault_chores(record):
+    """The working goal's chores of the vault's, open or claimed, with no order: each one the loop's first pass makes
+    an order of (theloop.vault_orders)."""
+    import board
+    have = {o.get("task") for o in record.orders.values() if o.get("status") != "withdrawn"}
+    out = []
+    for tid, t in sorted(record.tasks.items()):
+        f = t.get("front") or {}
+        if f.get("type") == "chore" and f.get("component") == "vault" and f.get("state") in ("open", "claimed"):
+            goal = (record.goals.get(board._goal_of(t)) or {}).get("front") or {}
+            if goal.get("state") == "working" and tid not in have:
+                out.append(tid)
     return out
 
 

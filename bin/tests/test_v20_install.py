@@ -148,6 +148,20 @@ class FromV18(Install):
         with open(self.toml) as h:
             self.assertRegex(h.read(), r'(?m)^kit_release = "v18"')
 
+    def test_the_plan_names_no_retired_agent_to_act_and_each_first_job_as_the_kit_takes_it(self):
+        """V20 (K2, the day): what the day found. The orchestrator retires in this install, so no line leaves it work;
+        each agent's first job is the one the kit gives it first: an order the board takes as new opens on its trade's
+        list, the vault's chore order comes before its mail, the planner's first job is its first by rank."""
+        code, out = self.kit_cmd("v20")
+        self.assertNotEqual(code, 0)
+        self.assertNotIn("the orchestrator places", out)
+        self.assertNotIn("orchestrator's job list", out)
+        self.assertRegex(out, r"(?m)^  wo-564 \(clock-t23, smiths\): no stage the kit can read .*opens it on smiths' job list")
+        self.assertRegex(out, r"(?m)^  tasks claimed with no work order: clock-t26 \(each an `order` gap the planner")
+        self.assertRegex(out, r"(?m)^    smiths +first job: wo-564 opens on the kit's first pass \(clock-t23\)")
+        self.assertRegex(out, r"(?m)^    keeper +first job: chore order for clock-t6")
+        self.assertRegex(out, r"(?m)^    planner +first job: the orders for clock-t3 ")
+
     def test_a_second_apply_changes_nothing(self):
         code, out = self.kit_cmd("v20", "--yes")
         self.assertEqual(code, 0, out[-3000:])
