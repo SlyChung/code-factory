@@ -187,6 +187,9 @@ class FromV19_0(Install):
         self.do_the_window_to("v19.0")
         code, said = self.kit_cmd("verify")
         self.assertEqual(code, 0, said[-2000:])
+        # the tag's installer is this one, which keeps a way back until the owner takes it away (K5)
+        code, said = self.kit_cmd("forget")
+        self.assertEqual(code, 0, said[-2000:])
 
     def do_the_window_to(self, target):
         saved = self.TARGET, self.POINTS

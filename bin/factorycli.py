@@ -40,8 +40,9 @@ USAGE = """usage: factory <command> [arguments]
   retire <name> [--apply]           retire one; nothing is deleted
   up | down | restart | status | envs | attach [agent...]
                                     the agents' tmux sessions
-  apply kit vN[.M] [--downgrade] | apply <repo>
-                                    install a kit release (every release since this factory's, in order), or
+  apply kit vN[.M] [--downgrade] | apply kit forget | apply <repo>
+                                    install a kit release (every release since this factory's, in order; the way
+                                    back it names undoes it, until `apply kit forget` once verify has passed), or
                                     one repository's cron block or units
   trial <agent>[.<subagent>] <model> <days>  |  trial end <agent>[.<subagent>] keep|revert
                                     switch one model for a fixed time, asking first; the next up, restart or status

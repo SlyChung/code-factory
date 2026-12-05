@@ -313,6 +313,7 @@ class CatchUp(Kit):
         self.do_the_changes()
         self.assertEqual(self.kit_cmd("v2", "--yes")[0], 0)
         self.assertEqual(self.kit_cmd("verify")[0], 0)
+        self.assertEqual(self.kit_cmd("forget")[0], 0)        # V20 (K5): the owner takes the way back away
         code, out = self.kit_cmd("v1", "--yes")
         self.assertEqual(code, 2, out)
         self.assertIn("--downgrade", out)
@@ -595,6 +596,8 @@ class ApplyTests(Kit):
         self.assertIn("**From:** owner\n**To:** keeper\n", text)
         self.assertIn("**Asking for:** a vault update", text)
         self.assertIn("%s factory: v2 | The toy's second release | kind: not mail (roles) | status: in force" % today, text)
+        self.assertEqual(self.kit_cmd("verify")[0], 0)
+        self.assertEqual(self.kit_cmd("forget")[0], 0)        # V20 (K5): the owner takes the way back away
         code, out = self.kit_cmd("v3", "--yes")
         self.assertEqual(code, 0, out)
         letters = sorted(os.listdir(box))
@@ -619,7 +622,10 @@ class ApplyTests(Kit):
         self.do_the_changes()
         self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
         self.assertEqual(self.kit_cmd("verify")[0], 0)
+        self.assertEqual(self.kit_cmd("forget")[0], 0)        # V20 (K5): the owner takes the way back away
         self.assertEqual(self.kit_cmd("v2", "--yes")[0], 0)
+        self.assertEqual(self.kit_cmd("verify")[0], 0)
+        self.assertEqual(self.kit_cmd("forget")[0], 0)        # V20 (K5): the owner takes the way back away
         code, out = self.kit_cmd("v1", "--yes", "--downgrade")      # v14 (K6): going back needs the flag
         self.assertEqual(code, 0, out)
         names = sorted(os.listdir(self.P("correspondence/keeper")))
@@ -697,6 +703,7 @@ class ApplyTests(Kit):
         self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
         self.do_the_changes()
         self.assertEqual(self.kit_cmd("verify")[0], 0)
+        self.assertEqual(self.kit_cmd("forget")[0], 0)        # V20 (K5): the owner takes the way back away
         open(self.calls, "w").close()
         code, out = self.kit_cmd("v2", "--yes")
         self.assertEqual(code, 0, out)

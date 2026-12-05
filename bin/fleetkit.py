@@ -1108,6 +1108,15 @@ def apply_release(argv, ctx, config):
     hand_over(release, argv, config, tag.stdout.strip())     # v16 (K1): the target's own code judges what follows
     if os.path.exists(window_path(config)):
         refuse("an update window is already open (%s): run kit verify first" % window_path(config))
+    import wayback                           # V20 (K5): a way back kept from another install is gone back or forgotten
+    try:
+        kept = wayback.read_point(wayback.point_dir(config))
+    except RuntimeError as problem:
+        refuse("%s; nothing has been written" % problem)
+    if kept is not None and kept.get("to") != release:
+        refuse("a way back from the install of %s is kept at %s: go back with `%s`, or take it away with `factory apply "
+               "kit forget` once that install's `factory verify` has passed; nothing has been written" % (
+                   kept.get("to"), wayback.point_dir(config), wayback.command(wayback.point_dir(config))))
 
     # 2. the manifests, each from its own tag, merged (v14, K6), and the machine's other factories, before anything changes
     releases = walk(config, release)
@@ -1347,14 +1356,28 @@ def apply_release(argv, ctx, config):
                          % (len(stuck), "" if len(stuck) == 1 else "s"))
         confirm(False, "Go on, with those checks failing until the edit is resolved?")
     confirm(yes, "Install %s?" % release)
+    # V20 (K5): the way back, before anything changes; each step after it is marked (wayback.step)
+    root_files = [(dispatcher_path, "0644"), (registry_path(config), "0644"), (managed_path, "0644"),
+                  (config.ops["seal_bin"], "0755")] + [(os.path.join(trigger_dir(config), n), "0755") for n in hook_files]
+    root_dirs = [lib_dir] + ([os.path.dirname(trigger_dir(config)), trigger_dir(config)] if trigger is not None else [])
+    try:
+        way, way_made = wayback.make_point(config, release, KIT, repos, root_files, root_dirs, hooks_path_of)
+    except (RuntimeError, OSError) as problem:
+        raise lib().Failed("the way back could not be made (%s); nothing has been written" % problem)
+    print("the way back, should this stop part way or be undone: %s (%s)" % (
+        wayback.command(way), "made now" if way_made else "kept from the run that stopped"))
+    sys.stdout.flush()
+    wayback.step("point")
 
     # 4. check out, 5. the pin, 6. root parts (the registry before the settings that send sessions to it),
     # 7. the release line, 8. the window
     out = git_ok("checkout", "--quiet", "--detach", release)
     if out.returncode != 0:
         raise lib().Failed("git checkout %s failed: %s" % (release, out.stderr.strip()))
+    wayback.step("checkout")
     if pin_due:
         pin_hooks(pin, hooks)
+    wayback.step("pin")
     if dispatcher_due or registry_due:
         sudo_folder(lib_dir)
     if dispatcher_due:
@@ -1380,6 +1403,7 @@ def apply_release(argv, ctx, config):
         failed = set_hooks_paths(config, repos)
         if failed:
             raise lib().Failed("the hook path did not read back in %s" % ", ".join(failed))
+    wayback.step("root")
     # v18.1 (K3), the review of #34 (item 1): the settings, as `factory apply settings` writes them, only once the
     # checkout and the root parts have succeeded: a run that stops before this leaves every file and record as it was
     for st in plan_settings:
@@ -1390,6 +1414,7 @@ def apply_release(argv, ctx, config):
         os.replace(st["path"] + ".tmp", st["path"])
         fleetsettings.write_record(config, st["stem"], st["want"])
         print("settings %s: written (%s)" % (st["stem"], st["path"]))
+    wayback.step("settings")
     # the letter before the release line (review of #2): a letter that cannot be filed stops the run with kit_release
     # unchanged, so the next run still sees a new release and sends it; everything before this is safe to repeat
     # v14 (K6): one letter per release, in order; what went is recorded, so a run that stops partway continues and never
@@ -1408,6 +1433,7 @@ def apply_release(argv, ctx, config):
                 print(line)
             sent.append(r)
             write_json(progress_path(config), {"to": release, "sent": sent})
+            wayback.step("letter " + r)
     import fleetruns                         # v17.9 (K6): a factory made before v16.8 never had it
     fleetruns.ensure_withdrawn(config)
     if config.floor["enabled"]:              # v18.2 (K6): before the release line, so a failure is run again whole
@@ -1417,6 +1443,7 @@ def apply_release(argv, ctx, config):
         except Exception as problem:
             raise lib().Failed("placing the work orders in flight failed (%s: %s); run kit %s again"
                                % (type(problem).__name__, problem, release))
+    wayback.step("place")
     import board                             # v19.1 (K6): after the placing, so the orders placed convert at their stages
     if not board.exists(config.vault_dir):
         try:
@@ -1436,12 +1463,14 @@ def apply_release(argv, ctx, config):
         except Exception as problem:
             raise lib().Failed("converting the board's record failed (%s: %s); run kit %s again"
                                % (type(problem).__name__, problem, release))
+    wayback.step("convert")
     if "v19.2" in releases and board.exists(config.vault_dir):    # the second review of #44 (F2), as the plan said
         try:
             board.finish_done_before(config.vault_dir, time.time())
         except Exception as problem:
             raise lib().Failed("finishing the orders of tasks done before the conversion failed (%s: %s); run kit %s "
                                "again" % (type(problem).__name__, problem, release))
+    wayback.step("finish")
     for stem, steps in new_agents.items():   # v19.3 (K10): the planner's folder, then each step read back
         for label, do, _ in steps:
             do()
@@ -1450,6 +1479,7 @@ def apply_release(argv, ctx, config):
             problem = check()
             if problem:
                 raise lib().Failed("the %s's folder: %s: %s; run kit %s again" % (stem, label.strip(), problem, release))
+    wayback.step("planner folder")
     if "v19.3" in releases and board.exists(config.vault_dir):    # v19.3 (K10), as the plan said
         try:
             import plannerinstall
@@ -1457,6 +1487,7 @@ def apply_release(argv, ctx, config):
         except Exception as problem:
             raise lib().Failed("handing the planner its gaps and first jobs failed (%s: %s); run kit %s again"
                                % (type(problem).__name__, problem, release))
+    wayback.step("planner")
     if "v19.4" in releases:                  # v19.4 (K4), as the plan said: the loop's next pass makes the orders
         try:
             import mergeinstall
@@ -1464,24 +1495,31 @@ def apply_release(argv, ctx, config):
         except Exception as problem:
             raise lib().Failed("recording the merges before the install failed (%s: %s); run kit %s again"
                                % (type(problem).__name__, problem, release))
+    wayback.step("merges")
     set_release(config, release)
     if os.path.exists(progress_path(config)):
         os.remove(progress_path(config))
+    wayback.step("release")
     pages = rerender_pages(config, release)
+    wayback.step("pages")
     # V20 (K1): the installed release applied again with nothing due changes nothing, the record included
     idle = (not upgrade and not older and not changes and not pages and not new_agents and not (
         pin_due or dispatcher_due or registry_due or settings_due or seal_due or trigger_due or hooks_moved)
         and not any(st["state"] == "toml" for st in plan_settings))
     # v15.3 (K1): the install is pending until a read-back passes; only then does the record take its line
     if idle:
+        if way_made:                          # V20 (K5): nothing to go back from
+            shutil.rmtree(way, ignore_errors=True)
         print("%s is installed and every part is as it gives it: nothing written" % release)
     else:
         write_json(applied_path(config), {"release": release, "releases": releases, "from": config.kit_release,
                                           "commit": ctx.commit, "downgrade": bool(older), "pending": True,
                                           "pages": pages})
+    wayback.step("applied")
     if changes:
         window = write_window(config, release, millwright, changes, time.time(), releases)
         spawn_millwright(config, millwright, release, window, closes)
+        wayback.step("window")
         print("window open until %s. When the millwright reports, run: kit verify" % time.strftime("%Y-%m-%d %H:%M", time.localtime(window["expires_at"])))
     else:
         print("installed %s; reading it back" % release)
@@ -1842,6 +1880,15 @@ def verify(argv, ctx, config):
         raise lib().Failed("%d check(s) failed; each line says whose fix it is. The install is not recorded until a kit "
                            "verify passes%s" % (len(failures), "; the window is closed" if window else ""))
     record_install(config)
+    import wayback                           # V20 (K5): kept until the owner takes it away
+    try:
+        kept = wayback.read_point(wayback.point_dir(config))
+    except RuntimeError:
+        kept = None
+    if kept is not None:
+        print("the way back to %s is kept at %s: once the factory runs well on %s, `factory apply kit forget` takes it "
+              "away (and what the board's conversion replaced with it)" % (kept.get("from"), wayback.point_dir(config),
+                                                                        kept.get("to")))
 
 
 VERIFY_ASK = "a reply: once `factory window check` reads every listed change back; the owner reads it"
@@ -1887,4 +1934,23 @@ def body(argv, ctx, config):
         if len(argv) != 1:
             lib().refuse("usage: kit verify")
         return verify(argv, ctx, config)
-    return apply_release(argv, ctx, config)
+    import wayback
+    if argv[:1] == ["forget"]:                # V20 (K5): the owner takes the way back away, once read back
+        if len(argv) != 1:
+            lib().refuse("usage: kit forget")
+        try:
+            print(wayback.forget(config, read_json(applied_path(config), {})))
+        except RuntimeError as problem:
+            lib().refuse(str(problem))
+        return 0
+    try:
+        return apply_release(argv, ctx, config)
+    except lib().Failed as failure:          # V20 (K5): a run that stops part way names the one command that goes back
+        try:
+            kept = wayback.read_point(wayback.point_dir(config))
+        except RuntimeError:
+            kept = None
+        if kept is None or "nothing has been written" in str(failure):
+            raise
+        raise lib().Failed("%s; or go back to %s as it was: %s" % (
+            failure, kept.get("from"), wayback.command(wayback.point_dir(config))))

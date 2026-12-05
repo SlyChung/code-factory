@@ -148,6 +148,7 @@ class TwoFactories(unittest.TestCase):
             with open(toml, "w") as h:
                 h.write(text)
             cls.check(cls.run_factory(root, "apply", "kit", release, "--yes"))
+            cls.check(cls.run_factory(root, "apply", "kit", "forget"))   # V20 (K5): the owner takes the way back away
             meter = os.path.join(root, "_tools", "usage", "meter.json")
             os.makedirs(os.path.dirname(meter), exist_ok=True)
             with open(meter, "w") as h:
@@ -269,6 +270,7 @@ class TwoFactories(unittest.TestCase):
             before_managed = h.read()
         try:
             self.check(self.run_factory(self.roots["alpha"], "apply", "kit", "v10", "--yes"))
+            self.check(self.run_factory(self.roots["alpha"], "apply", "kit", "forget"))     # V20 (K5)
             self.assertEqual(self.registry()["factories"]["alpha"]["release"], "v10")
             self.assertEqual(self.registry()["factories"]["beta"], before_entry)
             self.assertEqual(self.snapshot(os.path.join(self.roots["beta"], "_tools", "hooks")), before_fence)
@@ -277,6 +279,7 @@ class TwoFactories(unittest.TestCase):
         finally:
             # back to v9 as the rest of the class expects (v14, K6: going back needs --downgrade)
             self.check(self.run_factory(self.roots["alpha"], "apply", "kit", "v9", "--yes", "--downgrade"))
+            self.check(self.run_factory(self.roots["alpha"], "apply", "kit", "forget"))     # V20 (K5)
 
     def test_the_registry_refuses_a_second_slug_or_an_overlapping_root(self):
         before = self.registry()

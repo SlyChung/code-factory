@@ -93,6 +93,7 @@ class Handover(T.Kit):
     def test_a_downgrade_runs_the_target_s_code_too(self):
         self.git("checkout", "-q", "--detach", "v3")
         self.assertEqual(self.kit_cmd("v3", "--yes")[0], 0)
+        self.assertEqual(self.kit_cmd("forget")[0], 0)        # V20 (K5): the owner takes the way back away
         code, out = self.kit_cmd("v2", "--yes", "--downgrade")
         self.assertEqual(code, 0, out)
         self.assertIn("v2's own installer", out)
