@@ -2618,10 +2618,38 @@ def review_46_housekeeper():
            cwd=alpha)
 
 
+def review_46_inspector_subagents():
+    """The review of #46 (finding 3): the inspector's three subagents return findings, never a ruling. Named in the hook
+    input's agent_type, none runs a `factory` command but a read, commits, or writes outside the system temp folder and
+    the scratchpad, where its throwaway copies are; the inspector's own session is unchanged."""
+    conf = VAULT_DIR + "/Conformance"
+    shop = P("builders/alpha")
+    copy = os.path.join(TMP, "copy-1")
+    for sub in ("test-runner", "code-checker", "test-inspector"):
+        a = dict(agent_id="sa1", agent_type=sub)
+        for cmd in ("factory board rule wo-%d confirm" % 7, "factory board rule wo-%d deny --failed clock-t2-r1 no" % 7,
+                    "factory board checked wo-%d %s" % (7, "a" * 40), "factory board stuck wo-%d --why x" % 7):
+            B("review 46 %s never rules: %s" % (sub, " ".join(cmd.split()[1:3])), "inspector", cmd, 2,
+              "INSPECTOR_SUBAGENT", **a)
+        B("review 46 %s reads the board" % sub, "inspector", "factory board show wo-%d" % 7, 0, **a)
+        W("review 46 %s writes no conformance note" % sub, "inspector", P(conf + "/clock-t2.md"), 2, "INSPECTOR_SUBAGENT",
+          **a)
+        B("review 46 %s nor by bash" % sub, "inspector", "echo x > %s" % P(conf + "/clock-t3.md"), 2, "INSPECTOR_SUBAGENT",
+          **a)
+        B("review 46 %s commits nothing" % sub, "inspector", "git -C %s commit -qm x" % P(conf), 2, "INSPECTOR_SUBAGENT",
+          **a)
+        B("review 46 %s makes its throwaway copy" % sub, "inspector", "git -C %s worktree add --detach %s HEAD" % (
+            shop, copy), 0, **a)
+        W("review 46 %s writes in the temp folder" % sub, "inspector", os.path.join(copy, "out.txt"), 0, **a)
+        W("review 46 %s and its scratchpad" % sub, "inspector", os.path.join(SCRATCH, "notes.md"), 0, **a)
+    B("review 46 the inspector itself still rules", "inspector", "factory board rule wo-%d confirm" % 7, 0)
+    W("review 46 and writes its conformance note", "inspector", P(conf + "/clock-t2.md"), 0)
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper, review_46_inspector_subagents):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

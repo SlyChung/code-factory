@@ -75,6 +75,7 @@ RULES = {
     "ORDERS": "`factory order`, the work-order numbers the kit issues and the placing of an order it could not place, is the planner's (v19.3): every other agent is refused it; `factory floor` is the owner's (v18.2)",
     "HANDLED_MOVES": "nothing is created in a handled/ folder but by the move of a letter already in the mail folder, its name kept: a file there is trusted as a letter already judged (the third review of #35)",
     "HOUSEKEEPER": "a trade's housekeeper writes only inside the repository of its trade's open housekeeping run, before the run's deadline: never a test or a file that sets behaviour by its path (hooks/housekeeping_runs.py), no deletion, no git command but a read, no factory command but a read; no run open, or past its time, it writes nothing; what a linter it runs writes is the housekeeper's charter, the commit-msg hook and the trade's review (v19.4)",
+    "INSPECTOR_SUBAGENT": "the inspector's three subagents (test-inspector, test-runner, code-checker) return findings, never a ruling: named in the hook input's agent_type, none runs a `factory` command but a read, commits, or writes outside the system temp folder and the scratchpad, where its throwaway copies are (the review of #46)",
     "WORKER_LANE": "under the vault, the hook input's agent_type decides what a subagent writes: the scribe the vault's pages (its shell the check and the commit of the vault's repository), the mail clerk a new letter signed as the vault and a letter's move to the vault's handled/, any other subagent of the vault nothing (v18.3)",
     "LETTER_KEPT": "a letter already in the mail folder is never written again, by any agent: no Write, Edit or shell write to it; a correction is a new letter (the review of #36)",
     "LETTER_MOVES": "only the vault moves a letter into another mailbox; any other agent's move of a letter leaves its mailbox only for that mailbox's handled/ (the millwright's: within issues) (the review of #36)",
@@ -100,6 +101,9 @@ READ_ONLY_SUBAGENTS = ("scout", "reader", "second-reader",    # v17.6: named in 
                        # v19.3 (K5): the planner's, each returning what it found to the planner, which writes the board
                        "spec-reader", "diff-reader", "task-drafter", "code-scout", "order-writer",
                        "log-reader")                           # v19.4 (K5): a trade's, reading one long output
+# the review of #46 (3): the inspector's three, each returning findings to the inspector, which rules
+INSPECTOR_SUBAGENTS = ("test-inspector", "test-runner", "code-checker")
+INSPECTOR_SUBAGENT_GIT = ("commit", "push", "tag", "notes", "update-ref", "am", "merge", "rebase", "cherry-pick", "revert")
 # v19.4 (K5): the git a housekeeper may run, each reading only
 HOUSEKEEPER_GIT = ("status", "diff", "log", "show", "ls-files", "grep", "blame", "rev-parse", "describe", "shortlog")
 VAULT_WORKERS = ("scribe", "mail-clerk")                       # v18.3 (K2): the vault's two writing subagents
@@ -564,6 +568,7 @@ class Fence:
         inp = payload.get("tool_input")
         self.judge_read_only_subagent(payload.get("agent_type"), tool, inp)
         self.judge_housekeeper(payload.get("agent_type"), tool, inp)
+        self.judge_inspector_subagent(payload.get("agent_type"), tool, inp)
         self.judge_vault_worker(payload.get("agent_type"), payload.get("agent_id"), tool, inp)
         if tool in WRITERS:
             if not isinstance(inp, dict):
@@ -782,6 +787,39 @@ class Fence:
             if housekeeping_runs.never_changed(os.path.relpath(real, repo)):
                 raise Refusal("HOUSEKEEPER", "%s is a test or a file that sets behaviour by its path, never "
                               "housekeeping's; lane missed: return it as a finding" % real)
+
+    def judge_inspector_subagent(self, sub, tool, inp):
+        """The review of #46 (3): a subagent of the inspector's, named by the hook input's agent_type, runs no `factory`
+        command but a read, no git that commits or moves history, and writes only in the system temp folder and the
+        scratchpad (its throwaway copies, what a run leaves). Then it is judged as the inspector, as any subagent is."""
+        if sub not in INSPECTOR_SUBAGENTS or getattr(self, "kind", None) != "inspector":
+            return
+        if tool == "Bash":
+            if not isinstance(inp, dict) or not isinstance(inp.get("command"), str):
+                raise Refusal("FAIL_CLOSED", "a Bash call carries no command text")
+            scan, writes, unresolved = self.scan_writes(inp)
+            for c in scan.commands:
+                if c.name == "factory" and c.args[:2] not in READ_ONLY_FACTORY:
+                    raise Refusal("INSPECTOR_SUBAGENT", "`factory %s` is the inspector's own: %s returns findings, never "
+                                  "a ruling; lane missed: return what you found to the inspector, which rules" % (
+                                      " ".join(c.args[:2]), sub))
+                if c.name == "git" and self.git_verb(list(c.args)) in INSPECTOR_SUBAGENT_GIT:
+                    raise Refusal("INSPECTOR_SUBAGENT", "`git %s`: %s changes nothing; lane missed: none, it reports "
+                                  "to the inspector" % (self.git_verb(list(c.args)), sub))
+            if unresolved:
+                raise Refusal("INSPECTOR_SUBAGENT", "the command writes where the fence cannot read; lane missed: a write "
+                              "it names, in the system temp folder or the scratchpad")
+            targets = [a.path for a in writes]
+        elif tool in WRITERS:
+            targets = [inp.get(WRITERS[tool]) if isinstance(inp, dict) else None]
+        else:
+            return
+        for raw in targets:
+            real = self.resolve(raw)[1] if isinstance(raw, str) and raw else None
+            if real is None or not any(base and self.under(real, base) for base in (self.tmp, self.scratch)):
+                raise Refusal("INSPECTOR_SUBAGENT", "%s: %s writes only in the system temp folder (%s) and the "
+                              "scratchpad, where its throwaway copies are; lane missed: return it to the inspector" % (
+                                  real or raw, sub, self.tmp))
 
     def past(self, run):
         return (self.now if self.now is not None else time.time()) > run[1]
