@@ -172,12 +172,12 @@ def skill_status(config, stem, kind, name, path):
 
 def definition_status(config, stem, name, path):
     """A subagent's definition against the release's with the model in force (subagent_models, or a trial): in line,
-    toml (only its model line differs: apply writes it), hand (anything else differs: never overwritten), missing."""
+    toml (only its model or (v19.6) effort line differs, or an effort line is missing: apply writes it), hand (anything else differs: never overwritten), missing."""
     import factory_config
     import fleetagent
     import fleetmodels
     source = factory_config.subagent_source(config.agents[stem]["type"], name).split("/")
-    want = fleetmodels.with_model(fleetagent.template(*source), fleetmodels.subagent_model(config, stem, name))
+    want = fleetmodels.rendered(config, stem, name, fleetagent.template(*source))
     out = {"stem": stem, "path": path, "want": want, "diff": [], "hand": [], "definition": name}
     try:
         with open(path, encoding="utf-8") as h:
@@ -193,7 +193,7 @@ def definition_status(config, stem, name, path):
         return out
     out["diff"] = list(difflib.unified_diff(current.splitlines(), want.splitlines(), path, "what factory.toml gives",
                                             lineterm=""))
-    strip = lambda t: fleetmodels.MODEL_LINE.sub("model:", t)  # noqa: E731
+    strip = lambda t: fleetmodels.EFFORT_LINES.sub("", fleetmodels.MODEL_LINE.sub("model:", t))  # noqa: E731
     out["state"] = "toml" if strip(current) == strip(want) else "hand"
     if out["state"] == "hand":
         out["hand"] = out["diff"]
@@ -216,7 +216,7 @@ def report(config, out=None):
         states.append(s)
         if s["state"] in ("in line", "missing"):
             continue
-        out.write("  WARN settings %s: %s (%s)\n" % (stem, "its %s subagent's model is not what factory.toml gives" % name
+        out.write("  WARN settings %s: %s (%s)\n" % (stem, "its %s subagent's model or effort is not what factory.toml gives" % name
                                                      if s["state"] == "toml" else "edited by hand; never overwritten", path))
         for line in s["diff"]:
             out.write("       %s\n" % line)

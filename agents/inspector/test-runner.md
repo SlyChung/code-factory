@@ -2,6 +2,7 @@
 name: test-runner
 description: Runs the named tests at one commit in a throwaway copy and returns pass or fail for each, with the failing lines, the command and the commit. Changes nothing. Use for a code order, a task's last, and a merge order.
 model: haiku
+effort: medium
 maxTurns: 30
 tools: Read, Grep, Glob, Bash
 omitClaudeMd: true

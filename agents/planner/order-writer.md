@@ -2,6 +2,7 @@
 name: order-writer
 description: Drafts a task's work orders from code-scout's findings and returns each order, linked or free. Writes nothing. Use once code-scout has reported, to draft the orders the planner files.
 model: sonnet
+effort: medium
 maxTurns: 30
 tools: Read, Grep, Glob
 omitClaudeMd: true

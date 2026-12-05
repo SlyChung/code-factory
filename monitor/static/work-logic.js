@@ -612,8 +612,11 @@
         return o.definition + " started at " + tok(o.start) + ", over the warning of " + tok(sb.warn) + (o.probe ? " (by a probe)" : ""); })
     } : null;
     var pace = h.pace && h.pace.words ? { text: "Pace: " + h.pace.words, tone: h.pace.holding ? "other" : "muted" } : null;
+    // v19.6 (K3): a type whose last session reported another model than the one before it (that session only)
+    var models = (h.models || []).map(function (m) {
+      return "The " + m.type + "'s model moved: its last session reported " + m.to + ", the one before " + m.from + "."; });
     return { top: top, waiting: waiting, confirmed: confirmed, housekeeping: housekeeping, pace: pace,
-      subagents: subagents };
+      subagents: subagents, models: models };
   }
 
   // v19.5 (K6): Health's mail panel, from the Health document (GET /api/health): the week before today by kind,

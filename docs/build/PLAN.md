@@ -817,7 +817,7 @@ agent's charter, method page or subagent prose: settings files and subagent fron
   off in every agent's settings, and `factory check` names a user or managed setting that turns it back on.
 - [x] K2 · Subagent limits per type (`[subagents]`), `factory probe`, Health's unmeasured and over-size lines,
   subagents by day on Efficiency.
-- [ ] K3 · Effort per agent type and per subagent definition, rendered at a session's start; the ledger and order
+- [x] K3 · Effort per agent type and per subagent definition, rendered at a session's start; the ledger and order
   rows record it; a moved model said once on Health.
 - [ ] K4 · Each Opus seat's share of all the week's tokens; an order's cost in points (an estimate); tests and code
   orders apart; a denied order's two passes; cache-write weights as settings.

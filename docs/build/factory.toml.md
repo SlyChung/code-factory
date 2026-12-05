@@ -208,6 +208,15 @@ update window is open, the millwright may write exactly the files it lists (docs
 | `hold_seconds` | 600 | 600 |
 | `meter_file` | `"<tools_dir>/usage/meter.json"` | `_tools/write_fence/usage/meter.json` |
 | `escalate_to` | none: the owner's mailbox (v19.3; it was the orchestrator) | the owner |
+| `pace` | true | v19.6: the weekly limit is paced to its reset. At any moment the factory may have used the share of the week elapsed × (`threshold` - `owner_reserve`) + `pace_lead` points; at or over that line, and under the threshold, it holds: what was picked goes on, nothing new starts. false gives v19.5's gate exactly. |
+| `pace_lead` | 12 | v19.6: points the line runs ahead of an even spread. A number, 0 or more. |
+| `owner_reserve` | 0 | v19.6: points under the threshold kept for the owner's own sessions; the line's ceiling is `threshold` - `owner_reserve`. A number, 0 or more. |
+| `pace_resume` | 2 | v19.6: a hold lifts this many points under the line. A number, 0 or more. |
+
+Installed mid-week (v19.6), the line runs from the reading `factory apply kit` takes to the ceiling at the reset, so a
+week already ahead of an even spread is not held for it. Every agent's settings carry
+`autoContinueAtUsageLimit: false`; a user or managed settings file that sets it true wins over them, and
+`factory check` names it.
 
 ## `[drain]` (inbox drain)
 
@@ -504,6 +513,36 @@ limits.
 | Key | Default | Notes |
 | --- | --- | --- |
 | `log_lines` | 200 | A trade gives any output longer than this many lines to its `log-reader` subagent, which returns the failing lines, each with its place and a one-line cause. A whole number, 1 or more. |
+
+## `[subagents]` (v19.6)
+
+How many subagents an agent runs at once and how deep they nest, rendered into the type's settings as Claude Code's
+own `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` and `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` (Claude Code 2.1.217 and later;
+an older CLI ignores them). A `[subagents.<type>]` table sets one type's over the table's own.
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `concurrent` | 3 | Subagents running at once. A whole number, 1 or more. |
+| `depth` | 1 | How deep they nest: 1, a subagent starts none. A whole number, 1 or more. |
+
+## `[effort]` (v19.6)
+
+Effort is fixed at a session's start. `<type> = "<level>"` gives an agent type its `effortLevel` (low, medium, high,
+xhigh: the settings file takes no max). An `[effort.subagents.<type>]` table gives that type's subagent definitions
+their `effort:` front matter (low, medium, high, xhigh, max), by the definition's name. Unset, every level is medium,
+the level the kit's models run at by default, so v19.6 changes no behaviour. A level Claude Code does not document is
+refused when the file is read. `factory apply settings` writes a changed level. An agent reads `effortLevel` once,
+at its session's start (code.claude.com/docs/en/settings, "When edits take effect"); Claude Code watches
+`.claude/agents/`, so a definition's new level is used from the next delegation, itself a new subagent session
+(code.claude.com/docs/en/sub-agents).
+
+```toml
+[effort]
+inspector = "high"
+
+[effort.subagents.inspector]
+test-inspector = "xhigh"
+```
 
 ## `[ops]` (the `fleet-*` commands)
 

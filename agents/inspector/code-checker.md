@@ -2,6 +2,7 @@
 name: code-checker
 description: Reads the code a commit changed against one requirement and returns whether it matches, and where it does not by file and line. Changes nothing. Use once for each requirement of a code order.
 model: sonnet
+effort: medium
 maxTurns: 40
 tools: Read, Grep, Glob, Bash
 omitClaudeMd: true

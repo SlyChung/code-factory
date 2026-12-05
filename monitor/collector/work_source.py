@@ -471,6 +471,24 @@ def subagent_health(definitions, starts, warn=None):
     return {"unmeasured": ["%s/%s" % (k, n) for k, n in definitions if n not in last], "over": over, "warn": warn}
 
 
+def moved_models(sessions, types):
+    """v19.6 (K3): a type whose last session reported another model than the one before it, whichever of the type's
+    agents ran each. sessions: the store's session_models() (by when each began; one with no model reported yet is
+    skipped); types: {agent: type}. -> [{type, agent, session, from, to, t}], one per type that moved. It is said for
+    that session only: the next session on the same model raises nothing."""
+    by_type = {}
+    for s in sorted(sessions or [], key=lambda r: (r.get("t0") or 0, r.get("session") or "")):
+        kind = types.get(s.get("agent"))
+        if kind and s.get("model"):
+            by_type.setdefault(kind, []).append(s)
+    out = []
+    for kind, runs in sorted(by_type.items()):
+        if len(runs) >= 2 and runs[-1]["model"] != runs[-2]["model"]:
+            out.append({"type": kind, "agent": runs[-1]["agent"], "session": runs[-1]["session"],
+                        "from": runs[-2]["model"], "to": runs[-1]["model"], "t": runs[-1].get("t0")})
+    return out
+
+
 def _median(xs):
     xs = sorted(xs)
     if not xs:
@@ -820,6 +838,17 @@ class WorkSource:
             days = []
         return health, days
 
+    def models(self):
+        """v19.6 (K3): Health's moved-model lines (moved_models), or None when the store cannot say."""
+        store = self.store
+        if store is None or not hasattr(store, "session_models"):
+            return None
+        try:
+            types = {stem: a.get("type") for stem, a in (getattr(self.config, "agents", None) or {}).items()}
+            return moved_models(store.session_models(), types)
+        except Exception:
+            return None
+
     def build(self):
         import board
         now = self.clock()
@@ -850,6 +879,7 @@ class WorkSource:
         except Exception as e:
             return now, (503, {"error": "the work document could not be built: %s: %s" % (type(e).__name__, e)})
         doc["health"]["pace"] = self.pace()
+        doc["health"]["models"] = self.models()
         doc["health"]["subagents"], doc["spend"]["subagent_days"] = self.subagents(now)
         doc["spend"]["subagent_today"] = datetime.datetime.fromtimestamp(
             now, self.tz or datetime.timezone.utc).strftime("%Y-%m-%d")

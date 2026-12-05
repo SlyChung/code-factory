@@ -727,3 +727,27 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   stopped at discovery; the runs by pattern never met it. Renamed `test_v19_6_health_pace` and
   `test_v19_6_subagent_rows`; `tests/test_test_names.py` refuses a new shared name (the three older ones are listed).
   Red: 1 of 1 on b98fe3f's names. Green: 1 OK.
+- 2026-12-05 v19.6 K3, effort as a setting:
+  - `[effort]` gives each agent type its `effortLevel` (low, medium, high, xhigh; the settings file takes no max) and
+    `[effort.subagents.<type>]` each definition's `effort:` front matter (low to max), medium unset: the default of the
+    models the kit names, so nothing changes. An undocumented level, max for an agent, an unknown type or definition
+    are refused when factory.toml is read.
+  - Rendered by `settings_json`, by `factory init`/`new` (the effort only; the model stays as released) and by
+    `fleetmodels.rendered` (install, `factory apply settings`, verify). A definition differing only in its model or
+    effort line is the toml's to write, never "edited by hand"; verify's line says "model or effort".
+  - The monitor fixes each session's (and subagent run's) effort when it begins (`effort_of`, from factory.toml) and
+    records it on the ledger, the sessions, the orders and subagent runs tables, the order rows and the export's last
+    column. Health says once when a type's last session reported another model than the one before it.
+  - When a level takes effect, from the docs: `effortLevel` is read once at a session's start (settings, "When edits
+    take effect"); `.claude/agents/` is watched, so a definition's level is used from the next delegation.
+  Red: bin 7 failures and 2 errors of 10, monitor 7 errors of 7, node 1 of 14. My first rendering broke three older
+  tests (fleetmodels 2, fleetsettings 1: `factory init` wrote definitions without the line); fixed. Green as kit:
+  bin effort 28 OK (10 its own), fleetsettings and fleetmodels 39 OK, monitor 7 OK, node 14/0.
+  The monitor's schema guard (`test_collector_history`'s DataRule) failed 1 of 34 on the four new `effort` columns
+  and on K2's `probe` column, which it never listed: the name collision had kept full discovery from reaching it.
+  Both now listed, each with what it holds; 34 OK.
+  The whole bin suite then failed 28 of 1,999 (install, catch-up and verify): every rendered definition carried
+  `effort: medium` and the kit's did not, so each read as changed. Decided: the default is written out in the
+  release itself, `effort: medium` after `model:` in the front matter of the 19 definitions (the inspector's scout is
+  the trade's file), as the brief says ("written out"); a default factory renders the release's bytes. Front matter
+  only, no prose: no upgrades file. The nine failing modules then 113 OK (and the effort module 28 OK).

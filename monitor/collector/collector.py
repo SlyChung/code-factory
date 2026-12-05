@@ -1199,6 +1199,16 @@ def efficiency_of(config, vault_dir, history, app):
         return fleetmodels.subagent_model(config, parent, name) if a and a["type"] == "trade" else None
     history.model_of = subagent_model_of(subagent_model)
 
+    def effort_of(agent, sub):
+        """v19.6 (K3): the effort factory.toml gives an agent's own session (its type's) or one of its subagents."""
+        a = config.agents.get(agent)
+        if not a:
+            return None
+        if sub:
+            return (getattr(config, "subagent_effort", None) or {}).get(a["type"], {}).get(sub)
+        return (getattr(config, "effort", None) or {}).get(a["type"])
+    history.effort_of = effort_of
+
     def upgrades():
         return health_source.read_upgrades(vault_dir, config.vault["decisions"])[0] if vault_dir else []
     return efficiency_source.EfficiencySource(

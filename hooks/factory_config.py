@@ -301,6 +301,13 @@ IDLE_COMPACT_MIN = 100000
 IDLE_COMPACTION_KEYS = ("enabled", "min_tokens")
 # v19.6 (K2): each type's subagent limits and their defaults: how many at once; how deep (1: a subagent starts none)
 SUBAGENT_LIMITS = {"concurrent": 3, "depth": 1}
+# v19.6 (K3): effort, fixed at a session's start. An agent's level is its settings file's `effortLevel`, which takes
+# these four (code.claude.com/docs/en/settings); a subagent's is its definition's `effort:`, which takes max too
+# (code.claude.com/docs/en/sub-agents). The default is the level every model the kit names runs at today
+# (code.claude.com/docs/en/model-config), so the release changes no behaviour.
+AGENT_EFFORTS = ("low", "medium", "high", "xhigh")
+SUBAGENT_EFFORTS = AGENT_EFFORTS + ("max",)
+EFFORT_DEFAULT = "medium"
 
 FRESH_RANGES = {"idle_minutes": (1, 1440), "threshold": (1000, 1000000), "note_words": (50, 1000)}
 
@@ -654,6 +661,7 @@ class Config:
                                             or any(a not in self.agents for a in f["agents"])):
             raise ConfigError("%s: fresh.agents is a list of the agents' names (left out: every trade)" % self.path)
         self.subagent_limits = self.subagent_limits_table(data.get("subagents", {}))    # v19.6 (K2)
+        self.effort, self.subagent_effort = self.effort_table(data.get("effort", {}))     # v19.6 (K3)
         ic = data.get("idle_compaction", {}) or {}          # v17.9 (K2)
         if not isinstance(ic, dict):
             raise ConfigError("%s: idle_compaction is a table of [idle_compaction.<type>] tables" % self.path)
@@ -802,6 +810,42 @@ class Config:
                 raise ConfigError("%s: subagents.%s: a table is by agent type (%s)" % (self.path, kind, ", ".join(TYPES)))
             out[kind].update(checked(own, "subagents.%s" % kind))
         return out
+
+    def effort_table(self, table):
+        """v19.6 (K3): [effort] (<type> = level) and its [effort.subagents.<type>] tables (<definition> = level).
+        -> ({type: level} for every type, {type: {definition: level}} for every type's definitions), medium where
+        unset. A level the CLI does not document is refused, and max for an agent (effortLevel does not take it)."""
+        if not isinstance(table, dict):
+            raise ConfigError("%s: effort is a table of <type> = level and [effort.subagents.<type>] tables" % self.path)
+
+        def level(value, where, allowed):
+            if value not in allowed:
+                raise ConfigError("%s: %s is one of %s (the levels Claude Code documents for %s)" % (
+                    self.path, where, ", ".join(allowed), "an agent's effortLevel" if allowed == AGENT_EFFORTS
+                    else "a subagent's effort"))
+            return value
+        agents = {kind: EFFORT_DEFAULT for kind in TYPES}
+        subs = {kind: {name: EFFORT_DEFAULT for name in subagents_of(kind)} for kind in TYPES}
+        for key, value in table.items():
+            if key == "subagents":
+                if not isinstance(value, dict):
+                    raise ConfigError("%s: effort.subagents is a table of [effort.subagents.<type>] tables" % self.path)
+                for kind, own in value.items():
+                    if kind not in TYPES or not isinstance(own, dict):
+                        raise ConfigError("%s: effort.subagents.%s: a table is by agent type (%s)" % (
+                            self.path, kind, ", ".join(TYPES)))
+                    for name, v in own.items():
+                        where = "effort.subagents.%s.%s" % (kind, name)
+                        if name not in subs[kind]:
+                            raise ConfigError("%s: %s: a %s has no subagent of that name (%s)" % (
+                                self.path, where, kind, ", ".join(subagents_of(kind)) or "none"))
+                        subs[kind][name] = level(v, where, SUBAGENT_EFFORTS)
+            elif key in TYPES:
+                agents[key] = level(value, "effort.%s" % key, AGENT_EFFORTS)
+            else:
+                raise ConfigError("%s: effort.%s is not a setting (an agent type: %s; or subagents)" % (
+                    self.path, key, ", ".join(TYPES)))
+        return agents, subs
 
     def fresh_table(self, table, where):
         """v17.8 (K2): a [fresh.<type>] or an agent's `fresh` table, checked. -> its numbers."""

@@ -2,6 +2,7 @@
 name: scribe
 description: Writes or edits the vault pages and board notes a brief from the vault names, from what the brief gives; runs factory check vault on them; commits those paths when the check passes. Use for page layout, moving text, links, block IDs, marking sections built and front matter.
 model: sonnet
+effort: medium
 maxTurns: 40
 tools: Read, Grep, Glob, Write, Edit, Bash
 omitClaudeMd: true

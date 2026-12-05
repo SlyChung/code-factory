@@ -343,6 +343,7 @@
         sec.appendChild(append(el("div", "hw-subs"), [v.subagents.unmeasured ? el("p", "hw-small", v.subagents.unmeasured) : null]
           .concat(v.subagents.over.map(function (o) { return el("p", "hw-small", o); }))));
       if (v.pace) sec.appendChild(append(el("p", "hw-pace"), [el("b", "hw-t " + v.pace.tone, v.pace.text)]));  // v19.6
+      v.models.forEach(function (m) { sec.appendChild(el("p", "hw-small hw-model", m)); });      // v19.6 (K3)
       if (v.top.items.length) sec.appendChild(itemsNode(v.top));     // the review of #47 (screens 2): each one, named
       append(sec, [append(el("div", "hw-grid"), [hwPanel("Waiting now, by age", [waitNode(v.waiting)]),
         hwPanel("Orders confirmed each day", [confirmedNode(v.confirmed)]),
