@@ -289,7 +289,15 @@
     n.appendChild(append(el("div", "bd-bar"), [el("p", "bd-summary", v.counts.join(" · "))]));
     if (v.empty) { n.appendChild(el("p", "bd-note", v.empty)); return n; }
     v.tables.forEach(function (t) { n.appendChild(gapTable(t)); });
-    if (v.found) n.appendChild(el("p", "wk-week", v.found));
+    if (v.found) {                                     // the review of #47 (screens 9): tiles, not one muted line
+      var box = el("section", "wk-found");
+      box.setAttribute("aria-label", v.found.title);
+      box.appendChild(el("h3", "wk-th", v.found.title));
+      box.appendChild(append(el("div", "wk-tiles"), v.found.tiles.map(function (t) {
+        return append(el("div", "wk-tile" + (t.n ? "" : " none")), [el("b", "wk-tn", String(t.n)), el("span", "wk-tt", t.text)]);
+      })));
+      n.appendChild(box);
+    }
     return n;
   }
 

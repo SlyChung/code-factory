@@ -1563,6 +1563,13 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
   #view-board .wk-gaps td { display: inline; border: 0; padding: 0 8px 0 0; }
 }
 #view-board .wk-agents .wk-week { margin: 2px 0 0; }
+/* the review of #47 (screens 9): what the planner found, as tiles */
+#view-board .wk-found { margin: 18px var(--gutter) 0; }
+#view-board .wk-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+#view-board .wk-tile { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; background: var(--row); border: 1px solid var(--line); min-width: 0; }
+#view-board .wk-tn { font-family: var(--font-mono); font-size: 26px; font-weight: 600; color: var(--fg); }
+#view-board .wk-tt { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+#view-board .wk-tile.none .wk-tn { color: var(--muted); }
 
 /* ---------------------------------------------------------------- the Roadmap by phase (v19.5, GET /api/work) */
 #view-roadmap .rm-phase .rm-card { background: var(--row); border-color: var(--line); }

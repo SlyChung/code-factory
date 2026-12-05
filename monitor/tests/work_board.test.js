@@ -141,8 +141,14 @@ test("Unplanned: counts, the three tables in order, and what else the planner fo
     ["gap-1", "task", "The Store#^store-t4-section", "contradiction", "store-t4", "2d", "not recorded"]);
   assert.deepEqual(v.tables[2].tasks.map((t) => t.task), ["gauge-t3", "gauge-t4", "relay-t1", "panel-t1"]);
   assert.equal(v.tables[2].tasks[1].found, "0 gaps filed · 1 already true");
-  assert.equal(v.found, "Also found this phase (phase 2): 1 requirement already true in the code · 1 requirement " +
-    "that could not be tested as written · 1 task split across trades · 1 order replaced after denials");
+  // the review of #47 (screens 9): what the planner found, as four tiles
+  assert.equal(v.found.title, "Also found this phase (phase 2)");
+  assert.deepEqual(v.found.tiles.map((t) => [t.n, t.text]), [[1, "requirement already true in the code"],
+    [1, "requirement that could not be tested as written"], [1, "task split across trades"], [1, "order replaced after denials"]]);
+  const d = doc();
+  Object.assign(d.unplanned.found, { already_true: 3, split: 0 });
+  assert.deepEqual(W.unplannedView(d).found.tiles.slice(0, 3).map((t) => [t.n, t.text]), [[3, "requirements already true in the code"],
+    [1, "requirement that could not be tested as written"], [0, "tasks split across trades"]]);
 });
 
 test("an empty unplanned board says so in words", () => {

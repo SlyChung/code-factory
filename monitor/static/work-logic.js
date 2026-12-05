@@ -225,9 +225,13 @@
         none: "Every task has its work orders." }
     ];
     var f = u.found;
-    var found = f ? "Also found this phase (phase " + f.phase + "): " + plural(f.already_true, "requirement") +
-      " already true in the code · " + plural(f.untestable, "requirement") + " that could not be tested as written · " +
-      plural(f.split, "task") + " split across trades · " + plural(f.replaced, "order") + " replaced after denials" : null;
+    // the review of #47 (screens 9): what the planner found, as tiles: a count and what it counts
+    var word = function (n, one) { return n === 1 ? one : one + "s"; };
+    var found = f ? { title: "Also found this phase (phase " + f.phase + ")", tiles: [
+      { n: f.already_true || 0, text: word(f.already_true || 0, "requirement") + " already true in the code" },
+      { n: f.untestable || 0, text: word(f.untestable || 0, "requirement") + " that could not be tested as written" },
+      { n: f.split || 0, text: word(f.split || 0, "task") + " split across trades" },
+      { n: f.replaced || 0, text: word(f.replaced || 0, "order") + " replaced after denials" }] } : null;
     return {
       empty: total ? null : "Nothing is unplanned: no gap is open, and every task has its work orders.",
       counts: [plural(c.with_you, "gap") + " with you", plural(c.with_vault, "gap") + " with the vault",

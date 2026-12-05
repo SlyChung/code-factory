@@ -1699,6 +1699,17 @@ test("Board from the record (screens 7): a task in the hash opens By goal and sc
   assert.equal(cls(bd(plain.ids), "wk-views")[0].children.find((b) => /\bon\b/.test(b.className)).textContent, "By agent");
 });
 
+test("Board from the record (screens 9): Unplanned shows what the planner found as tiles", async () => {
+  const { ids, settle } = await boot(null, { hash: "#/board", work: okWork() });
+  await settle();
+  cls(bd(ids), "wk-views")[0].children.find((b) => b.textContent === "Unplanned").fire("click");
+  const box = cls(bd(ids), "wk-found")[0];
+  assert.ok(box, "the found box is drawn");
+  assert.match(text(box), /^Also found this phase \(phase 2\)/);
+  assert.deepEqual(cls(box, "wk-tile").map((t) => text(t)), ["1requirement already true in the code",
+    "1requirement that could not be tested as written", "1task split across trades", "1order replaced after denials"]);
+});
+
 test("Health from the record (screens 2): the top line names each order, with its action, linked to its task", async () => {
   const { ids, settle } = await boot(null, { hash: "#/health", work: okWork() });
   await settle();
