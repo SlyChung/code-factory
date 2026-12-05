@@ -59,8 +59,9 @@ def _board(config):
 class Locked:
     """The record, read and written under one lock (fcntl.flock on orders.lock)."""
 
-    def __init__(self, config):
+    def __init__(self, config, who="kit"):
         self.config = config
+        self.who = who                  # V20 (K2): whose command changed the orders, as the record's log names it
 
     def __enter__(self):
         os.makedirs(folder(self.config), exist_ok=True)
@@ -80,7 +81,7 @@ class Locked:
                     pending = dict(self.data.get("orders_pending") or {})
                     pending.update(changed)
                     try:
-                        self.board.put_floor_orders(self.config.vault_dir, pending, time.time())
+                        self.board.put_floor_orders(self.config.vault_dir, pending, time.time(), who=self.who)
                         pending = {}
                     except (self.board.Refused, self.board.Unreadable, OSError):
                         pass            # the vault's repository did not take it (its index held): kept, tried again
@@ -192,15 +193,16 @@ def used_numbers(config, data):
     return used
 
 
-def issue(config, task, trade, now=None, extra=None, record=None):
+def issue(config, task, trade, now=None, extra=None, record=None, who="kit"):
     """The next work-order number, recorded against task (and the trade it goes to): 'wo-N'. record: the board record's
     own fields of the new order (what it comes after, what it covers), in it before its status is first worked out.
-    extra: the board's own fields of the order from its start (v19.2: kind, after, covers, phase)."""
+    extra: the board's own fields of the order from its start (v19.2: kind, after, covers, phase). who: whose command
+    issued it, as the record's log names it (V20, K2: the planner's `add order` is its own filing)."""
     if trade not in config.agents or config.agents[trade]["type"] != "trade":
         raise Refused("%s is not a trade of this factory" % trade)
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*-[tg][0-9]+", task or ""):
         raise Refused("%r is not a task's ID (words and hyphens ending in t<n>, like clock-t2)" % task)
-    with Locked(config) as data:
+    with Locked(config, who=who) as data:
         n = max([data.get("next") or 1] + [u + 1 for u in used_numbers(config, data)] + [highest_in_mail(config) + 1])
         number = "wo-%d" % n
         now = time.time() if now is None else now

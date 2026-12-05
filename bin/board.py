@@ -1983,12 +1983,12 @@ def issue_order(config, task, agent, now, who, after=(), covers=(), text=None):
              # review of #43)
         if two:                      # v19.2 (K4): tests, then code, the second linked after the first
             tests = floor.issue(config, task, agent, now, extra=dict(said, kind="tests", after=list(after),
-                                                                     covers=list(covers)))
+                                                                     covers=list(covers)), who=who)
             code = floor.issue(config, task, agent, now, extra=dict(said, kind="code", after=[tests],
-                                                                    covers=list(covers)))
+                                                                    covers=list(covers)), who=who)
             return "%s %s" % (tests, code)
         return floor.issue(config, task, agent, now, extra=dict(said, kind="one", phase="tests", after=list(after),
-                                                                covers=list(covers)))
+                                                                covers=list(covers)), who=who)
     except floor.Refused as problem:
         raise Refused(str(problem))
 
