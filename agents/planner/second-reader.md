@@ -2,6 +2,7 @@
 name: second-reader
 description: Reads the spec again, alone, for a phase or goal spec-reader found nothing for, and returns its own answer. Changes nothing. Use before the planner files a gap for "not found".
 model: sonnet
+effort: medium
 maxTurns: 40
 tools: Read, Grep, Glob
 omitClaudeMd: true

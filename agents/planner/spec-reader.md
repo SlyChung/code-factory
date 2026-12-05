@@ -2,6 +2,7 @@
 name: spec-reader
 description: Finds the spec sections a phase or goal covers and returns the passages, or that it found none. Changes nothing. Use first, for each of the planner's four questions.
 model: haiku
+effort: medium
 maxTurns: 30
 tools: Read, Grep, Glob
 omitClaudeMd: true

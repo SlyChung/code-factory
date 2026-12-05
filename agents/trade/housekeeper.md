@@ -2,6 +2,7 @@
 name: housekeeper
 description: Tidies one repository while its trade has nothing open, within limits the kit holds; files what it may not fix. Never a test, never a commit. Use once a housekeeping, for the repository `factory housekeep start` names.
 model: sonnet
+effort: medium
 maxTurns: 60
 tools: Read, Grep, Glob, Edit, Write, Bash
 omitClaudeMd: true

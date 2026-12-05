@@ -124,6 +124,13 @@ def fill_json(template, values):
     return walk(json.loads(template))
 
 
+def _definition(config, kind, name, text):
+    """v19.6 (K3): a subagent's definition as a new agent gets it: the release's, with the effort factory.toml gives
+    an agent of this type (its model stays as released; `factory apply settings` writes a subagent_models entry)."""
+    import fleetmodels
+    return fleetmodels.with_effort(text, fleetmodels.effort_for(config, kind, name))
+
+
 def settings_json(config, stem, kind, values):
     """An agent's settings: its type's template filled, then (v17.9, K2) Claude Code's idle compaction where
     factory.toml sets it: `idleCompaction` and the env's CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS. Unset, neither is
@@ -137,6 +144,18 @@ def settings_json(config, stem, kind, values):
         data.setdefault("env", {})["CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS"] = str(idle["min_tokens"])
     if not getattr(config, "fork_subagents", False):    # v19.2 (K6): Claude Code's own switch: fork mode off
         data.setdefault("env", {})["CLAUDE_CODE_FORK_SUBAGENT"] = "0"
+    # v19.6 (K2): the type's subagent limits, through Claude Code's own variables (v2.1.217+)
+    limits = (getattr(config, "subagent_limits", None) or {}).get(kind)
+    if limits:
+        env = data.setdefault("env", {})
+        env["CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS"] = str(limits["concurrent"])
+        env["CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"] = str(limits["depth"])
+    # v19.6 (K1): who resumes after a usage limit is the gate's decision, never the CLI's own
+    data["autoContinueAtUsageLimit"] = False
+    # v19.6 (K3): the type's effort, read by Claude Code at the session's start (code.claude.com/docs/en/settings)
+    level = (getattr(config, "effort", None) or {}).get(kind)
+    if level:
+        data["effortLevel"] = level
     return data
 
 
@@ -482,7 +501,8 @@ def plan_new(config, kind, stem, directory, adopt, model, context):
     for name in _fc().subagents_of(kind):     # v17.6: every type's named subagents, as released
         path = os.path.join(directory, ".claude", "agents", name + ".md")
         src = _fc().subagent_source(kind, name).split("/")
-        steps.append(("4  .claude/agents/%s.md" % name, lambda p=path, s=src: write(p, template(*s)),
+        text = _definition(config, kind, name, template(*src))
+        steps.append(("4  .claude/agents/%s.md" % name, lambda p=path, t=text: write(p, t),
                       lambda p=path: exists(p)))
     for name in _fc().skills_of(kind):        # v17.6 (K3): the type's skills, by the same step
         path = os.path.join(directory, ".claude", "skills", name, "SKILL.md")
@@ -773,7 +793,7 @@ def plan_init(config):
             steps.append(("%s: .claude/settings.json" % stem, write_settings, lambda p=settings_file: exists(p)))
         for name in _fc().subagents_of(kind):    # v17.6: every type's named subagents
             file_step("%s: .claude/agents/%s.md" % (stem, name), os.path.join(directory, ".claude", "agents", name + ".md"),
-                      template(*_fc().subagent_source(kind, name).split("/")))
+                      _definition(config, kind, name, template(*_fc().subagent_source(kind, name).split("/"))))
         for name in _fc().skills_of(kind):        # v17.6 (K3): the type's skills
             file_step("%s: .claude/skills/%s/SKILL.md" % (stem, name),
                       os.path.join(directory, ".claude", "skills", name, "SKILL.md"), template(kind, "skills", name, "SKILL.md"))

@@ -1,0 +1,93 @@
+// v19.6 (K4): the figures that decide the Opus question, on Efficiency's order panels: each Opus seat's share of all
+// the week's weighted tokens, the headline on the same base, tests orders and code orders apart, a denied order's two
+// passes, an order's estimated points of the weekly limit, a day with marked ledger rows as incomplete; every panel
+// names its unit, and an estimate says it is one.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const S = require("./_samples.js");
+const W = require("../static/work-logic.js");
+
+function doc() {
+  const d = S.load("fleet-monitor-work", "sample-work.json");
+  Object.assign(d.spend.figures, {
+    week_tokens: 32800, by_model: { opus: 17500 / 32800, sonnet: 15300 / 32800 }, opus_share: 17500 / 32800,
+    seats: [
+      { seat: "vault", label: "the vault's own session", weighted: 5000, share: 5000 / 32800, models: ["opus"] },
+      { seat: "spec", label: "the planner's spec and phase jobs", weighted: 10000, share: 10000 / 32800, models: ["opus"] },
+      { seat: "test-inspector", label: "the test-inspector subagent", weighted: 0, share: 0, models: [] }],
+    kinds: { code: { orders: 2, weighted: 18000, median: 9000, points: 0.42 },
+      tests: { orders: 1, weighted: 3000, median: 3000, points: null } },
+    denied_passes: [{ order: "job-3", agent: "builders", type: "trade", denied_at: 1, first: 3300, second: 1500 }],
+    incomplete_days: ["2026-11-17"]
+  });
+  d.spend.confirmed.marks[0].points = { pct: 1.64, shared: 1 };
+  d.spend.confirmed.marks[1].points = { pct: 0.05, shared: 0 };
+  return d;
+}
+const fig = (v, label) => v.figures.find((f) => f.label === label);
+
+test("the headline is Opus's share of all the week's weighted tokens", () => {
+  const f = fig(W.spendView(doc()), "Opus's share of all the week's weighted tokens");
+  assert.equal(f.text, "53% of 32.8k (Sonnet 47%)");
+  const d = doc();
+  Object.assign(d.spend.figures, { week_tokens: 0, by_model: {}, opus_share: null });
+  assert.equal(fig(W.spendView(d), "Opus's share of all the week's weighted tokens").text, "no tokens this week");
+});
+
+test("each Opus seat's share of the week, apart", () => {
+  const f = fig(W.spendView(doc()), "Each Opus seat's share of all the week's weighted tokens");
+  assert.equal(f.text, "the vault's own session 15% (5k) · the planner's spec and phase jobs 30% (10k) · " +
+    "the test-inspector subagent none this week");
+  const d = doc();
+  d.spend.figures.seats[0].models = ["sonnet"];
+  assert.match(fig(W.spendView(d), "Each Opus seat's share of all the week's weighted tokens").text,
+    /^the vault's own session 15% \(5k, on Sonnet\)/);
+  d.spend.figures.seats.forEach((s) => { s.share = null; s.weighted = 0; });
+  assert.equal(fig(W.spendView(d), "Each Opus seat's share of all the week's weighted tokens").text, "no tokens this week");
+});
+
+test("tests orders and code orders apart, with the estimate said", () => {
+  const f = fig(W.spendView(doc()), "Tests orders and code orders this week, in weighted tokens");
+  assert.equal(f.text, "code 2 orders, 18k, the middle 9k, about 0.4 points of the weekly limit (an estimate) · " +
+    "tests 1 order, 3k, the middle 3k");
+});
+
+test("a denied order's first pass and its second", () => {
+  const f = fig(W.spendView(doc()), "Denied orders this week, first pass and second, in weighted tokens");
+  assert.equal(f.text, "job-3 (builders) 3.3k, then 1.5k");
+  const d = doc();
+  d.spend.figures.denied_passes = [];
+  assert.equal(fig(W.spendView(d), "Denied orders this week, first pass and second, in weighted tokens").text,
+    "no order denied this week");
+});
+
+test("an order's mark carries its estimated points, and says when another order shared them", () => {
+  const m = W.spendView(doc()).confirmed.marks;
+  assert.equal(m[0].label, "job-1 · builders · 441k weighted · 1 part · about 1.6 points of the weekly limit " +
+    "(an estimate, shared with 1 other order)");
+  assert.equal(m[1].label.split(" · ").pop(), "under 0.1 points of the weekly limit (an estimate)");
+  assert.equal(m[2].label, "job-3 · builders · 334.5k weighted · 1 part");
+});
+
+test("a day holding marked ledger rows is incomplete, not quiet", () => {
+  const d = doc();
+  const v = W.spendView(d);
+  assert.equal(fig(v, "Days the ledger holds incomplete").text,
+    "2026-11-17: rows the ledger fault wrote are left out, so the day's figures are incomplete, not quiet");
+  d.spend.subagent_days = [{ day: "2026-11-17", name: "scout", runs: 1, tokens: 100, served: 0 }];
+  d.spend.subagent_today = "2026-11-20";
+  const s = W.spendView(d).subagents;
+  assert.deepEqual(s.incomplete, [false, false, false, true, false, false, false]);
+  assert.equal(s.rows[0].cells[3], "100 · 1 (incomplete)");
+  d.spend.figures.incomplete_days = [];
+  assert.equal(fig(W.spendView(d), "Days the ledger holds incomplete").text, "none this week");
+});
+
+test("every panel names its unit", () => {
+  const v = W.spendView(doc());
+  assert.equal(v.confirmed.unit, "weighted tokens");
+  assert.equal(v.agents.unit, "weighted tokens");
+  assert.equal(v.subagents.unit, "tokens as counted (not weighted) and runs, each day");
+  v.figures.forEach((f) => assert.ok(f.unit, f.label + " names no unit"));
+  v.figures.filter((f) => /points/.test(f.text)).forEach((f) => assert.match(f.text, /an estimate/));
+});

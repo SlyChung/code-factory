@@ -721,3 +721,102 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
     clock, so after noon the sample's pick came before the orders. It failed at 2955487 too; red 1 after noon, then
     green.
 - 2026-12-05 v20, merged v19.5's #47 review (one PLAN conflict: v19.5's tick kept above v20's section).
+- 2026-12-05 v19.6 K1 (105f056, its line written at the release): the meter keeps every window the status line
+  reports (`five_hour`, `seven_day`), each merged on its own, and the gate shuts on whichever is at `gate.threshold`;
+  a window of another shape (`spend_limit`) is skipped; a meter of the old shape reads as before. `usage_gate.pace()`:
+  the share of the week elapsed x (threshold - owner_reserve) + pace_lead, capped; holding at the line, lifting
+  pace_resume under it; when picking resumes; a mid-week install's line from its first reading to the ceiling.
+  Red: 17 of 40 (1 failure, 16 errors). Green as kit: 40 OK.
+- 2026-12-05 v19.6 K1, the rest:
+  - a hold is said once when it starts and once when it lifts (`pace_now` returns `changed`); a reading whose reset
+    moved by seconds is the same window (`usage_gate.same_window`, under an hour);
+  - the anchor is taken when `factory apply kit` crosses v19.6 (`fleetkit.pace_install`, before the release is set);
+  - every agent's settings carry `autoContinueAtUsageLimit: false`; `factory check` names a user or managed settings
+    file that sets it true, since those win over a project file (code.claude.com/docs/en/settings);
+  - Health shows the pace line.
+  Red: told-once 1 of 1, same window 1 of 41, settings 2 of 20 and 3 errors, install 5 errors, monitor 3 of 4,
+  node 1 of 12. Green as kit: usage gate 41 OK, v19.6 bin 34 OK, v19.2 183, v19.3 205, v19.4 71, fleetwatch 46,
+  fleetkit 95, fleetsettings 6, monitor node 95/0.
+- 2026-12-05 v19.6 K2:
+  - `[subagents]` concurrent (3) and depth (1), with `[subagents.<type>]`, rendered as
+    `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` and `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` (Claude Code 2.1.217 on);
+  - `factory probe [--yes]`: one headless session per definition (19), the start size read from the first message
+    with `parent_tool_use_id`, rows in `<tools_dir>/watch/probes.jsonl`; a dry run without --yes; refused while the
+    gate is shut or the pace holds;
+  - the monitor adds probe rows to `subagent_runs` marked `probe` (never an order's cost);
+  - Health names definitions never measured and starts over `start_size_warn`;
+  - Efficiency shows subagents by day (7 days, the factory's time zone).
+  Red: limits 3 failures and 1 error, probe 7 errors, monitor 8 and 2 errors, node 2 of 21. Green: limits 22 OK,
+  probe 25 OK, monitor v19.6 14 OK, node 21/0.
+- 2026-12-05 v19.6: two monitor test modules shared their names with bin's (`test_v19_6_pace`, `test_v19_6_subagents`).
+  `monitor/tests/test_v19_2_order_costs.py` puts `bin/tests` first on the path, so a full monitor run imported bin's and
+  stopped at discovery; the runs by pattern never met it. Renamed `test_v19_6_health_pace` and
+  `test_v19_6_subagent_rows`; `tests/test_test_names.py` refuses a new shared name (the three older ones are listed).
+  Red: 1 of 1 on b98fe3f's names. Green: 1 OK.
+- 2026-12-05 v19.6 K3, effort as a setting:
+  - `[effort]` gives each agent type its `effortLevel` (low, medium, high, xhigh; the settings file takes no max) and
+    `[effort.subagents.<type>]` each definition's `effort:` front matter (low to max), medium unset: the default of the
+    models the kit names, so nothing changes. An undocumented level, max for an agent, an unknown type or definition
+    are refused when factory.toml is read.
+  - Rendered by `settings_json`, by `factory init`/`new` (the effort only; the model stays as released) and by
+    `fleetmodels.rendered` (install, `factory apply settings`, verify). A definition differing only in its model or
+    effort line is the toml's to write, never "edited by hand"; verify's line says "model or effort".
+  - The monitor fixes each session's (and subagent run's) effort when it begins (`effort_of`, from factory.toml) and
+    records it on the ledger, the sessions, the orders and subagent runs tables, the order rows and the export's last
+    column. Health says once when a type's last session reported another model than the one before it.
+  - When a level takes effect, from the docs: `effortLevel` is read once at a session's start (settings, "When edits
+    take effect"); `.claude/agents/` is watched, so a definition's level is used from the next delegation.
+  Red: bin 7 failures and 2 errors of 10, monitor 7 errors of 7, node 1 of 14. My first rendering broke three older
+  tests (fleetmodels 2, fleetsettings 1: `factory init` wrote definitions without the line); fixed. Green as kit:
+  bin effort 28 OK (10 its own), fleetsettings and fleetmodels 39 OK, monitor 7 OK, node 14/0.
+  The monitor's schema guard (`test_collector_history`'s DataRule) failed 1 of 34 on the four new `effort` columns
+  and on K2's `probe` column, which it never listed: the name collision had kept full discovery from reaching it.
+  Both now listed, each with what it holds; 34 OK.
+  The whole bin suite then failed 28 of 1,999 (install, catch-up and verify): every rendered definition carried
+  `effort: medium` and the kit's did not, so each read as changed. Decided: the default is written out in the
+  release itself, `effort: medium` after `model:` in the front matter of the 19 definitions (the inspector's scout is
+  the trade's file), as the brief says ("written out"); a default factory renders the release's bytes. Front matter
+  only, no prose: no upgrades file. The nine failing modules then 113 OK (and the effort module 28 OK).
+- 2026-12-05 v19.6 K4, cache weights: `monitor.token_weights` weighs a cache write by its lifetime
+  (`cache_write_5m` 1.25, `cache_write_1h` 2, the documented charges) and `monitor.cache_lifetime` says which a row's
+  writes had (an agent's own session 1h, a subagent's 5m, the prompt-caching page's defaults for a subscription within
+  its plan's usage; the ledger does not carry the split). The old single `cache_write` still weighs both unless one is
+  given; an unknown kind, a weight that is not a number of 0 or more, or a lifetime other than 5m or 1h is refused. The
+  ledger's stored weight, History's turns, an order's parts and the screen's weights line all follow it
+  (`efficiency.kind_weight`, `collector.apply_weights`). Red: `test_v19_6_cache_weights` 6 failures and 4 errors of 11.
+  Green: 11 OK. Expected moves: `test_collector_history`'s Query (a 1h write) and `test_ledger_weights` (1,650); the
+  sample work document regenerated, and its order and agent figures in `work_spend.test.js` move with it (job-1
+  373.5k to 441k; subagents unchanged at 125.55k, being 5m writes). Decided: lifetimes inferred from the documented
+  defaults, not measured.
+- 2026-12-05 v19.6 K4, the Opus figures: `WorkSource.week` reads the ledger's week, each agent's order timeline
+  (`order_timeline`: its own minutes and its subagents' runs) and the meter's readings, and `week_figures` gives the
+  week's weighted tokens, the share by model (now of all the week's tokens, data decision 3), each Opus seat's share
+  (the vault's own session; the planner's spec and phase jobs with their subagents; the `test-inspector`), each
+  order's points of the weekly limit (each rise between two readings of one reset week shared by weighted tokens, with
+  how many other orders shared it; an estimate), and the days holding marked rows; `order_passes` splits a denied
+  order's tokens at its denial. Efficiency shows eight figures, each with its unit; a mark and the code orders' line
+  say "about X points ... (an estimate)"; a day with marked rows reads incomplete. Red: `test_v19_6_opus_figures` 15
+  errors (16 tests; the Wired test 1 error with the module but no wiring); `work_opus.test.js` 7 of 7. Green: 16 OK,
+  7 pass; `test_v19_5_work` 68 OK (its Opus share test rewritten: no store gives no share), `work_spend.test.js` 8
+  pass. Decided: a row goes to the order its agent last had unless that order ended before the row's minute; tokens
+  outside any order take their part of a rise; with no store there is no Opus share.
+  The whole monitor as kit after merging v19.5's review fixes: Python 1,082 OK (1 skipped, `test_render`), node
+  585/0, mod 95/0.
+- 2026-12-05 v19.6 K1, the fence suite's statusline fixture (5f24ea5): the release run failed one fence check, "a
+  lower reading replaces once the higher one is old". The meter now keeps each window under `limits`, which is what
+  `parse_meter` reads, and the check aged only the top-level copy. Decided: the code stays; the fixture ages the
+  window under `limits`, and a new check shows that ageing the top-level copy alone changes nothing. Red as kit: fence
+  1 of 2,505 failed (kit 1 of 2,798, the fence suite). Green: fence 2,506 checks, 0 failed.
+- 2026-12-05 v19.6 release: the CHANGELOG's v19.6 entry with its defaults, what the CLI could not enforce, what
+  each agent will notice and the upgrade's order; no `upgrades/` file, as the brief says, and the CHANGELOG says so.
+  Every suite as kit, detached: kit 2,798 OK (1 skipped: `test_agents` on the retired verdict template); fence
+  2,506 checks, 0 failed; bin/tests 1,999 OK; monitor Python 1,082 OK (1 skipped, `test_render`); node 585/0; mod
+  95/0.
+- 2026-12-05 v20, merged v19.6 (`6e26166`), by the owner's ruling on package 05 ("Keep #48, extend it"):
+  - conflicts: the CHANGELOG (v20's entry above v19.6's), PLAN (v19.6's section, then v20's), PROGRESS (both, as
+    written), `factorycli.py` (both commands: `rehearsal` and `probe`), and the install's steps in `fleetkit.py`: the
+    pace's anchor after the merges, now its own way-back step, `pace`.
+  - Red on the merge, as kit: `test_v20_wayback` 4 of 39 (killed after `release`, `pages`, `applied` and `window`,
+    the way back left `usage/pace.json: added`), `test_v20_names` 1 of 8 (`probe` missing from the README's table).
+  - Fixed in the merge: the restore point keeps the pace's record as it was, or not there, so the way back takes away
+    the anchor an install wrote (the addendum's A5 for v19.6); the README's table lists `probe`. Green: 39 OK and 8 OK.

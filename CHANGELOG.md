@@ -6,6 +6,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
 | v20 | at the tag | The release the first factory installs, carrying v19.0 to v19.5, with a way back | kit | proposed |
+| v19.6 | at the tag | The week is paced to its reset, subagents are limited and measured, effort is a setting, and Efficiency shows what each Opus seat costs | kit | proposed |
 | v19.5 | at the tag | The dashboard's eight screens show the new board: work orders and what holds them, the unplanned board, phases, and what each order costs | monitor | proposed |
 | v19.4 | at the tag | The inspector rules from what its subagents return, a merge is an order, and a trade keeps its repositories tidy | kit | proposed |
 | v19.3 | at the tag | A planner plans the board from the spec and keeps the list of what it could not plan; change orders are deltas; the vault keeps only the spec | kit | proposed |
@@ -376,6 +377,118 @@ Each step says what to check before the next.
 
    To go back: `factory down`, then `python3 <factory>/way-back/back.py --apply`. Once the factory runs well, run
    `factory apply kit forget`.
+## v19.6
+
+**v19.6: the week is paced to its reset, subagents are limited and measured, effort is a setting, and Efficiency
+shows what each Opus seat costs.** From claude_code_dev's V19.6 brief, the sixth of seven that end in v20. **It changes
+no agent's charter, method page or subagent prose:** settings files and subagent front matter only. **No `upgrades/`
+file:** no agent's files change in words, so no agent needs a letter about this release.
+
+### What changed
+
+- **The pace line (K1).** For the weekly limit the factory may have used, at any moment, the share of the week
+  elapsed x (`gate.threshold` - `gate.owner_reserve`) + `gate.pace_lead`, never more than `gate.threshold` -
+  `gate.owner_reserve`. At or above the line and under the ceiling the factory **holds**:
+  - **goes on:** an order picked before the hold, through its verdict, its fix after a denial, its merge and its
+    clear; an order waiting for its verdict; letters to the owner; every owner's command;
+  - **does not start:** a new work order (none is told to an agent, and a pick is refused with the reason and when
+    picking resumes), a planner job, a housekeeping, the morning pass.
+  A hold lifts when the reading is `gate.pace_resume` points under the line; each waiting agent is then told once.
+  A hold is said once when it starts and once when it lifts. With every agent idle a stale reading under the line
+  lifts the hold, as a stale reading under the threshold allows today. **`gate.threshold` stays the ceiling** and
+  behaves as before: nothing is started. **The owner is never held:** his mailbox, his commands, his own sessions.
+- **Every limit read (K1).** The meter keeps every window the status line reports (`five_hour`, `seven_day`), each
+  merged on its own, and the gate shuts on whichever is at `gate.threshold`. **Only the weekly limit has a pace
+  line.** A window of another shape (the gateway's `spend_limit`) is skipped. A missing, stale or malformed reading
+  decides as before. A reading whose reset moved by seconds is the same window.
+- **A mid-week install (K1).** `factory apply kit` takes the week's reading as it crosses v19.6; until the next reset
+  the line runs from that reading to the ceiling at the reset, so an install never holds a fleet because the week is
+  already ahead of the line.
+- **No session resumes by itself (K1).** Every agent's settings carry `autoContinueAtUsageLimit: false`. `factory
+  check` names a user or managed settings file that sets it true, since those win over a project's file.
+- **Health (K1, K2, K3):** the reading against the line and the ceiling, in points, whether the factory holds and
+  when picking resumes; a subagent definition never measured, and a start over `agents.start_size_warn`; once, a type
+  whose last session reported another model than the one before it. None of these wakes anybody.
+- **Subagent limits (K2).** `[subagents]` `concurrent` (3) and `depth` (1: a subagent starts none), and
+  `[subagents.<type>]` per agent type, rendered into each type's settings file as `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`
+  and `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` (Claude Code 2.1.217 on).
+- **`factory probe [--yes]` (K2),** the owner's: starts each subagent definition once, headless, with a brief that
+  asks for nothing, and records what it loaded in v19.4's start-size record, marked as a probe and never an order's
+  cost. Without `--yes` it says how many sessions it would start and starts none. It is refused while the gate is
+  shut or the factory holds. It never runs on install or upgrade.
+- **Subagents by day (K2):** on Efficiency, each subagent type's runs, tokens and the tokens of the orders they
+  served, seven days, in the factory's time zone.
+- **Effort (K3).** `[effort]` gives each agent type its level, rendered as the settings file's `effortLevel` (low,
+  medium, high, xhigh), and `[effort.subagents.<type>]` each definition's `effort:` front matter (low to max). The
+  default is `medium` for each, the level the models the kit names run at today, so nothing changes; the 19 released
+  definitions carry `effort: medium` written out. A level the CLI does not document, `max` for an agent, an unknown
+  type or an unknown definition is refused when `factory.toml` is read. A level is rendered at a session's start only
+  (`factory init`, `new`, `apply settings`, the install); a definition's from the next delegation. The ledger, the
+  sessions, the order rows and each subagent run record the effort beside the model.
+- **The Opus figures (K4).** Efficiency's figures, each naming its unit:
+  - **Opus's share of all the week's weighted tokens,** order or not. **This changes the headline's base** (data
+    decision 3 of #47's review): v19.5 gave Opus's share of order tokens only, and the vault's work is not all on
+    orders. With no history store there is no share.
+  - **Each Opus seat's share of all the week's weighted tokens,** apart: the vault's own session; the planner's spec
+    and phase jobs with their subagents; the `test-inspector`. A seat that ran on another model says so.
+  - **An order's cost in points of the weekly limit,** beside its tokens: each rise of the meter between two readings
+    of one reset week, shared by the weighted tokens spent in it. **Labelled an estimate** wherever it is shown, and
+    when another order shared a rise the label says how many.
+  - **Tests orders and code orders apart:** orders, weighted tokens, the middle order, and points.
+  - **Denied orders:** the first pass and the second, split at the denial.
+  - **A day holding rows `factory ledger repair` marked** reads incomplete, not quiet, here and in the subagent days.
+- **Cache-write weights per lifetime (K4).** `monitor.token_weights` gains `cache_write_5m` (1.25) and
+  `cache_write_1h` (2), the documented charges, replacing the single stand-in (1.25 for every write);
+  `monitor.cache_lifetime` says which a row's writes had: an agent's own session `1h`, a subagent's `5m`. **Weighted
+  figures rise** where agents write cache: in the sample, an order of 373.5k weighs 441k. A table with the old single
+  `cache_write` still weighs both lifetimes with it.
+
+### What the CLI could not enforce, or the kit does not
+
+- **The lifetime of a cache write** is not in the usage the ledger reads: the split is taken from the documented
+  defaults (a subscription within its plan's usage: the main conversation 1h, a subagent 5m), not measured.
+- **A user or managed `autoContinueAtUsageLimit: true` wins** over the project file the kit renders. `factory check`
+  names such a file; it cannot change it.
+- **`CLAUDE_CODE_EFFORT_LEVEL` in an agent's environment** overrides both the settings file and a definition's front
+  matter. The kit never sets it; a factory that does loses the per-definition levels.
+- **An agent's `max` effort** has no settings key (`effortLevel` takes low to xhigh), so it is refused for an agent;
+  a definition can take it.
+- **An order's points** are the meter's movement shared by tokens: the owner's own sessions and work outside any order
+  move the same meter, and take their part of a rise.
+
+### Defaults one edit can undo
+
+| Default | Where | Value |
+| --- | --- | --- |
+| The pace line in force | `gate.pace` | `true` (`false` restores v19.5's gate exactly) |
+| Points the factory may run ahead of the line | `gate.pace_lead` | 12 |
+| Points held back for the owner | `gate.owner_reserve` | 0 |
+| Points under the line before a hold lifts | `gate.pace_resume` | 2 |
+| Subagents at once, per agent type | `subagents.concurrent` | 3 |
+| How deep subagents nest | `subagents.depth` | 1 (a subagent starts none) |
+| Each agent type's effort | `effort.<type>` | `medium` |
+| Each subagent definition's effort | `effort.subagents.<type>.<definition>` | `medium` |
+| A five-minute cache write's weight | `monitor.token_weights.cache_write_5m` | 1.25 |
+| A one-hour cache write's weight | `monitor.token_weights.cache_write_1h` | 2 |
+| Which lifetime a row's writes had | `monitor.cache_lifetime` | `{agent = "1h", subagent = "5m"}` |
+| A reset that moved by less than this is the same window | `usage_gate.SAME_WINDOW_SECONDS` | 3,600 seconds |
+| Subagent days on Efficiency | `work_source.SUBAGENT_DAYS` | 14 days read, 7 shown |
+| A probe session's limits | `fleetprobe.TIMEOUT`, `--max-turns` | 600 seconds, 3 turns |
+
+### What each agent will notice
+
+- An agent told no new order during a hold, then told once when it lifts; a pick in a hold refused with the reason and
+  the time picking resumes. An order it already picked goes on.
+- No session waits at a usage limit and continues by itself.
+- At most three subagents at once, and none nested, unless its type's settings say otherwise.
+
+### Upgrading from v19.5, in order
+
+1. Set `gate.owner_reserve` and `gate.pace_lead` in `factory.toml` if the defaults (0 and 12) do not suit.
+2. Render the settings: `factory apply kit` (or `factory apply settings`), before any agent starts.
+3. Start the agents.
+4. Run `factory probe` once: it says how many sessions it will start; `factory probe --yes` starts them.
+5. Read Health: the pace line, the probe's start sizes, any definition never measured.
 
 ## v19.5
 

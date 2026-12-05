@@ -122,6 +122,8 @@ def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of
 
     keep(config.path, False)
     keep(config.at_root(config.layout["tools_dir"]), True)
+    # v19.6 (K1), carried by V20 (A5): the pace's record, where an install crossing v19.6 takes its anchor
+    keep(os.path.join(os.path.dirname(config.at_root(config.gate["meter_file"])), "pace.json"), False)
     for stem, a in sorted(config.agents.items()):
         d = config.at_root(a["dir"])
         if not os.path.isdir(d):

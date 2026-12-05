@@ -2,6 +2,7 @@
 name: task-drafter
 description: Drafts a goal's tasks from the spec passages it is given and returns them with what it could not derive. Writes nothing. Use for the planner's third question, once spec-reader has returned the passages.
 model: sonnet
+effort: medium
 maxTurns: 30
 tools: Read, Grep, Glob
 omitClaudeMd: true

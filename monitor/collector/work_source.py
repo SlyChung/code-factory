@@ -19,6 +19,7 @@ A finished phase's orders are counts, not rows, so a year of orders stays under 
 the board's own short texts (a question as asked, why an order is stuck, what a gap misses) only: never a letter's body.
 Standard library only.
 """
+import bisect
 import datetime
 import json
 import os
@@ -45,7 +46,8 @@ ON_YOU, ON_OTHERS = ("you", "run"), ("vault", "other", "order", "unnamed")
 WORK_KINDS = ("tests", "code", "one", "met", None)
 PROVES = ("code", "one", None)                    # a done order of these kinds proves what it covers; tests does not
 WEEK = 7 * 86400.0
-TOKEN_WEIGHTS = {"input": 1, "output": 5, "cache_read": 0.1, "cache_write": 1.25}     # monitor.token_weights' defaults
+TOKEN_WEIGHTS = {"input": 1, "output": 5, "cache_read": 0.1, "cache_write_5m": 1.25,
+                 "cache_write_1h": 2}     # monitor.token_weights' defaults (v19.6, K4: a cache write's by its lifetime)
 MODEL_WEIGHTS = {"opus": 5, "fable": 5, "sonnet": 3, "haiku": 1, "default": 3}
 CHANGE_ORDERS_MAX = 200
 
@@ -131,12 +133,13 @@ def cost_of(row, token_weights, model_weights):
     tw, mw = token_weights or TOKEN_WEIGHTS, model_weights or MODEL_WEIGHTS
     kinds = efficiency.KINDS
 
-    def part(name, model, src, start):
+    def part(name, model, src, start, sub=""):
         tokens = sum(src.get(k) or 0 for k in kinds)
         return {"name": name, "model": model, "tokens": tokens, "start_size": start,
-                "weighted": efficiency.weigh(dict({k: src.get(k) or 0 for k in kinds}, model=model), tw, mw)}
+                "weighted": efficiency.weigh(dict({k: src.get(k) or 0 for k in kinds}, model=model, sub=sub), tw, mw)}
     parts = [part(row.get("agent"), row.get("model"), row, (row.get("start_sizes") or [None])[0])]
-    parts += [part(s.get("name"), s.get("model"), s, s.get("start_size")) for s in row.get("subagents") or []]
+    parts += [part(s.get("name"), s.get("model"), s, s.get("start_size"), sub=s.get("name") or "subagent")
+              for s in row.get("subagents") or []]
     return {"weighted": sum(p["weighted"] for p in parts), "tokens": sum(p["tokens"] for p in parts), "parts": parts,
             "picked": row.get("picked"), "ended": row.get("ended"), "how": row.get("how")}
 
@@ -172,11 +175,13 @@ def _chain(orders):
 
 def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, held_limit_hours=24,
          token_weights=None, model_weights=None, resolution=None, change_orders=None, upgrades=None, costs_since=None, housekeeping=None,
-         planner_jobs=None, tz=None):
+         planner_jobs=None, tz=None, ledger_week=None, passes=None):
     """The document. rec: board.Record; log: its entries; agents: [{name, type, model, doing}] (the roster, with what
     the snapshot says of each), or None for the agents the orders name; costs: the history store's order rows, or None
     (no store); resolution: (open lines, closed lines) or None; change_orders: change_order_rows(), or None; upgrades:
-    [{version, day}]; planner_jobs: the tasks on the planner's list (floor.order_jobs), worked out when None."""
+    [{version, day}]; planner_jobs: the tasks on the planner's list (floor.order_jobs), worked out when None;
+    ledger_week: week_figures() from the store's ledger (v19.6, K4), None without a store; passes: the store's
+    order_passes() for the denied orders."""
     import board
     import unplanned
     owners = set(owners or ())
@@ -358,7 +363,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             "covers": list(o.get("covers") or []), "hold": holds.get(oid), "replaces": o.get("replaces"),
             "replaced_by": o.get("replaced_by"), "denials": sum(1 for r in o.get("rulings") or []
                                                                 if r.get("verdict") == "deny"),
-            "cost": cost_of(by_cost.get(oid), token_weights, model_weights)})
+            "cost": _with_points(cost_of(by_cost.get(oid), token_weights, model_weights), oid, ledger_week)})
 
     names = [a for a in agents] if agents is not None else [
         {"name": n, "type": None, "model": None, "doing": None}
@@ -401,10 +406,13 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             "costs": {"counted": bool(costs), "since": costs_since, "costliest": costliest(costs, token_weights,
                                                                                          model_weights, rec)},
             "design": design_doc(rec, log, now, owners, vault, change_orders, tz),
-            "spend": spend_doc(rec, costs, now, week, costs_since, token_weights, model_weights),
+            "spend": spend_doc(rec, costs, now, week, costs_since, token_weights, model_weights, figures=ledger_week,
+                               passes=passes),
             "health": health_doc(rec, holds, now, held_limit_hours, housekeeping, tz),
             "confirmed": confirmed_list(rec)}
 
+
+SUBAGENT_DAYS = 14        # v19.6 (K2): Efficiency's per-day rows for each subagent type
 
 WAIT_ROWS = ("you", "run", "vault", "other", "order", "unnamed", "stuck")
 
@@ -456,6 +464,37 @@ def health_doc(rec, holds, now, held_limit_hours, housekeeping, tz=None):
             "confirmed_median": _median(list(count.values())), "housekeeping": hk}
 
 
+def subagent_health(definitions, starts, warn=None):
+    """v19.6 (K2): what Health says of the subagent definitions. unmeasured: each definition (type/name) with no start
+    recorded, by a run or by a probe; over: each whose last start is above agents.start_size_warn (None: no warning),
+    with that start and whether a probe took it."""
+    last = {}
+    for s in starts:
+        if s.get("start_size") is not None:
+            last[s["name"]] = s
+    over = [{"definition": "%s/%s" % (k, n), "start": last[n]["start_size"], "probe": bool(last[n]["probe"])}
+            for k, n in definitions if n in last and warn is not None and last[n]["start_size"] > warn]
+    return {"unmeasured": ["%s/%s" % (k, n) for k, n in definitions if n not in last], "over": over, "warn": warn}
+
+
+def moved_models(sessions, types):
+    """v19.6 (K3): a type whose last session reported another model than the one before it, whichever of the type's
+    agents ran each. sessions: the store's session_models() (by when each began; one with no model reported yet is
+    skipped); types: {agent: type}. -> [{type, agent, session, from, to, t}], one per type that moved. It is said for
+    that session only: the next session on the same model raises nothing."""
+    by_type = {}
+    for s in sorted(sessions or [], key=lambda r: (r.get("t0") or 0, r.get("session") or "")):
+        kind = types.get(s.get("agent"))
+        if kind and s.get("model"):
+            by_type.setdefault(kind, []).append(s)
+    out = []
+    for kind, runs in sorted(by_type.items()):
+        if len(runs) >= 2 and runs[-1]["model"] != runs[-2]["model"]:
+            out.append({"type": kind, "agent": runs[-1]["agent"], "session": runs[-1]["session"],
+                        "from": runs[-2]["model"], "to": runs[-1]["model"], "t": runs[-1].get("t0")})
+    return out
+
+
 def _median(xs):
     xs = sorted(xs)
     if not xs:
@@ -474,7 +513,104 @@ def _rank(xs, q):
 MARK_DAYS = 28                     # the confirmed orders drawn: the last four weeks, as the days chart
 
 
-def spend_doc(rec, costs, now, week, since, token_weights, model_weights):
+# v19.6 (K4): the Opus seats Efficiency shows apart, each a share of all the week's weighted tokens: the vault's own
+# session, the planner's spec and phase jobs (orders named spec@ and phase@, their subagents too) and the
+# test-inspector subagent
+SEATS = (("vault", "the vault's own session"), ("spec", "the planner's spec and phase jobs"),
+         ("test-inspector", "the test-inspector subagent"))
+SPEC_JOBS = ("spec@", "phase@")
+
+
+def order_at(timeline, ends, agent, minute):
+    """v19.6 (K4): the order a ledger row of `agent` at epoch `minute` was spent on: the order its agent last had (the
+    store's order_timeline: each main-session minute's, each subagent run's start), unless that order ended before
+    the minute; None for no order."""
+    pts = timeline.get(agent) or ()
+    i = bisect.bisect_right(pts, (minute, "\uffff")) - 1
+    if i < 0 or not pts[i][1]:
+        return None
+    oid = pts[i][1]
+    end = ends.get(oid)
+    return None if end is not None and minute * 60.0 > end else oid
+
+
+def _seat(r, oid, vault):
+    if r.get("sub") == "test-inspector":
+        return "test-inspector"
+    if vault and r.get("agent") == vault and not r.get("sub"):
+        return "vault"
+    if oid and oid.startswith(SPEC_JOBS):
+        return "spec"
+    return None
+
+
+def week_figures(ledger, timeline, ends, samples, now, vault, token_weights, model_weights, marked=(), tz=None):
+    """v19.6 (K4): the figures on all the week's tokens, from the ledger's rows (data decision 3, settled in v19.6:
+    every row of the fleet, not the orders' only). week_tokens: the week's weighted tokens; by_model and opus_share:
+    the shares by model (None and {} for a week with no work); seats: each Opus seat's weighted tokens, share and
+    models; points: each order's estimated cost in points of the weekly limit, {order: {pct, shared}}: each rise of
+    the meter between two readings of one week, shared by the weighted tokens of every row spent in it (an order's:
+    its agent's rows while it had the order), `shared` the number of other orders that shared a rise with it;
+    incomplete_days: the week's days holding a marked ledger row (`factory ledger repair`), incomplete, not quiet."""
+    import efficiency
+    lo = now - WEEK
+    rows = sorted(((r["minute"], r, efficiency.weigh(r, token_weights, model_weights),
+                    order_at(timeline, ends, r.get("agent"), r["minute"])) for r in ledger or ()),
+                  key=lambda x: x[0])
+    week_rows = [x for x in rows if lo <= x[0] * 60.0 < now]
+    total = sum(w for _, _, w, _ in week_rows)
+    by_model, seats = {}, {k: {"weighted": 0.0, "models": set()} for k, _ in SEATS}
+    for _, r, w, oid in week_rows:
+        m = str(r.get("model") or "unknown").lower()
+        by_model[m] = by_model.get(m, 0.0) + w
+        seat = _seat(r, oid, vault)
+        if seat:
+            seats[seat]["weighted"] += w
+            if w:
+                seats[seat]["models"].add(m)
+    shares = {m: v / total for m, v in by_model.items()} if total else {}
+    points, others = {}, {}
+    minutes = [x[0] for x in rows]
+    reads = sorted(samples or ())
+    for (t0, u0, r0), (t1, u1, r1) in zip(reads, reads[1:]):
+        if r0 != r1 or u1 is None or u0 is None or u1 <= u0:
+            continue        # a reset, a fall or a reading of another week moves nothing
+        part = rows[bisect.bisect_right(minutes, t0 / 60.0):bisect.bisect_right(minutes, t1 / 60.0)]
+        part = [x for x in part if t0 < x[0] * 60.0 <= t1]
+        spent = sum(w for _, _, w, _ in part)
+        if not spent:
+            continue
+        mine = {}
+        for _, _, w, oid in part:
+            if oid and w:
+                mine[oid] = mine.get(oid, 0.0) + w
+        for oid, w in mine.items():
+            points[oid] = points.get(oid, 0.0) + (u1 - u0) * w / spent
+            others.setdefault(oid, set()).update(o for o in mine if o != oid)
+    days = sorted({_utc_day(m * 60.0, tz) for m in marked or () if lo <= m * 60.0 < now})
+    return {"week_tokens": total, "by_model": shares, "opus_share": shares.get("opus", 0.0) if shares else None,
+            "seats": [{"seat": k, "label": label, "weighted": seats[k]["weighted"],
+                       "share": seats[k]["weighted"] / total if total else None, "models": sorted(seats[k]["models"])}
+                      for k, label in SEATS],
+            "points": {o: {"pct": p, "shared": len(others.get(o, ()))} for o, p in points.items()},
+            "incomplete_days": days}
+
+
+def _with_points(cost, oid, ledger_week):
+    """v19.6 (K4): an order's cost with its estimated points of the weekly limit, {pct, shared}, None when the meter
+    gave none"""
+    if cost is not None:
+        cost["points"] = ((ledger_week or {}).get("points") or {}).get(oid)
+    return cost
+
+
+def first_denial(o):
+    """v19.6 (K4): when an order was first denied (its first deny ruling's time), None if never"""
+    return next((r.get("at") for r in (o or {}).get("rulings") or [] if r.get("verdict") == "deny" and r.get("at")),
+                None)
+
+
+def spend_doc(rec, costs, now, week, since, token_weights, model_weights, figures=None, passes=None):
     """v19.5 (K5): what the orders cost, from the history store's order rows (every row, a finished phase's too).
     confirmed: each order that ended done in the last four weeks, one mark by its weighted tokens, by when it ended, with the middle order
     and the 85th of 100, and the same by agent type. agents: this week (an order counts in the week it ended, or now
@@ -515,13 +651,33 @@ def spend_doc(rec, costs, now, week, since, token_weights, model_weights):
     for a in agents.values():
         total = a["own"] + a["subagents"]
         a["per_requirement"] = total / a["requirements"] if a["requirements"] else None
-    by_model = {}
+    # v19.6 (K4): the shares by model are of all the week's tokens (data decision 3), the ledger's, as each Opus seat's
+    fig = figures or {"week_tokens": 0, "by_model": {}, "opus_share": None, "seats": [], "points": {},
+                      "incomplete_days": []}
+    points = fig["points"]
+    for m in marks:
+        m["points"] = points.get(m["order"])
+    kinds = {}
     for r, c in in_week:
-        for p in c["parts"]:
-            m = str(p.get("model") or "unknown").lower()
-            by_model[m] = by_model.get(m, 0.0) + p["weighted"]
-    total = sum(by_model.values())
-    shares = {m: v / total for m, v in by_model.items()} if total else {}
+        k = (rec.orders.get(r["order"]) or {}).get("kind")
+        if k in ("tests", "code"):
+            d = kinds.setdefault(k, {"orders": 0, "weighted": 0.0, "each": [], "points": None})
+            d["orders"] += 1
+            d["weighted"] += c["weighted"]
+            d["each"].append(c["weighted"])
+            if r["order"] in points:
+                d["points"] = (d["points"] or 0.0) + points[r["order"]]["pct"]
+    kinds = {k: {"orders": d["orders"], "weighted": d["weighted"], "median": _median(d["each"]), "points": d["points"]}
+             for k, d in sorted(kinds.items())}
+    denied_passes = []
+    for r, c in in_week:
+        o = rec.orders.get(r["order"]) or {}
+        p = (passes or {}).get(r["order"])
+        if first_denial(o) is None or not p:
+            continue
+        first, second = (cost_of(p[k], token_weights, model_weights) for k in ("first", "second"))
+        denied_passes.append({"order": r["order"], "agent": r.get("agent"), "type": r.get("type"),
+                              "denied_at": first_denial(o), "first": first["weighted"], "second": second["weighted"]})
     starts = {}
     for r, c in priced:
         t = starts.setdefault(r.get("type") or "unknown", {"own": [], "subagents": {}})
@@ -538,7 +694,9 @@ def spend_doc(rec, costs, now, week, since, token_weights, model_weights):
                           "by_type": {t: {"orders": len(v), "median": _median(v), "p85": _rank(v, 0.85)}
                                       for t, v in sorted(by_type.items())}},
             "agents": sorted(agents.values(), key=lambda a: (-(a["own"] + a["subagents"]), a["agent"] or "")),
-            "figures": {"by_model": shares, "opus_share": shares.get("opus", 0.0) if shares else None,
+            "figures": {"by_model": fig["by_model"], "opus_share": fig["opus_share"], "week_tokens": fig["week_tokens"],
+                        "seats": fig["seats"], "kinds": kinds, "denied_passes": denied_passes,
+                        "incomplete_days": fig["incomplete_days"],
                         "denied": {"denied": week["denied"], "of": judged,
                                    "share": week["denied"] / judged if judged else None},
                         "start_sizes": {t: {"own": _median(v["own"]),
@@ -758,6 +916,64 @@ class WorkSource:
             return {"absent": True, "every_days": every}
         return {"runs": runs if isinstance(runs, dict) else {}, "every_days": every}
 
+    def pace(self):
+        """v19.6 (K1): the weekly limit against its pace line, as the watcher reads it (bin/fleetwatch.py's pace_now,
+        read only: the hold the watcher last kept is read, nothing is written). -> {used, line, ceiling, holding,
+        resumes_at, words}, or None with no gate, no weekly reading or pace off."""
+        try:
+            import fleetwatch
+            got = fleetwatch.pace_now(self.config, self.clock())
+            words = fleetwatch.pace_words(self.config, got, self.clock())
+        except Exception:
+            return None
+        if not words:
+            return None
+        return dict({k: got[k] for k in ("used", "line", "ceiling", "holding", "resumes_at")}, words=words)
+
+    def subagents(self, now):
+        """v19.6 (K2): `factory probe`'s rows read into the store (added once), then Health's subagents block (every
+        definition the kit ships, against every recorded start) and Efficiency's subagent rows for SUBAGENT_DAYS days.
+        -> (health block or None, days). None and [] when the store cannot say (no history, before v19.6)."""
+        store = self.store
+        if store is None or not hasattr(store, "subagent_starts"):
+            return None, []
+        try:
+            path = self.config.at_root(os.path.join(self.config.layout["tools_dir"], "watch", "probes.jsonl"))
+            rows = []
+            with open(path, encoding="utf-8") as h:
+                for line in h:
+                    try:
+                        got = json.loads(line)
+                    except ValueError:
+                        continue
+                    if isinstance(got, dict) and got.get("probe") is True:
+                        rows.append(got)
+            store.add_probes(rows)
+        except (AttributeError, KeyError, OSError):
+            pass
+        try:
+            import fleetprobe
+            health = subagent_health(fleetprobe.definitions(), store.subagent_starts(),
+                                     getattr(self.config, "start_size_warn", None))
+        except Exception:
+            health = None
+        try:
+            days = store.subagent_days(self.tz or datetime.timezone.utc, now - SUBAGENT_DAYS * 86400.0)
+        except Exception:
+            days = []
+        return health, days
+
+    def models(self):
+        """v19.6 (K3): Health's moved-model lines (moved_models), or None when the store cannot say."""
+        store = self.store
+        if store is None or not hasattr(store, "session_models"):
+            return None
+        try:
+            types = {stem: a.get("type") for stem, a in (getattr(self.config, "agents", None) or {}).items()}
+            return moved_models(store.session_models(), types)
+        except Exception:
+            return None
+
     def build(self):
         import board
         now = self.clock()
@@ -787,17 +1003,44 @@ class WorkSource:
             doc = self._work(rec, log, now, vault, rows, since, res)
         except Exception as e:
             return now, (503, {"error": "the work document could not be built: %s: %s" % (type(e).__name__, e)})
+        doc["health"]["pace"] = self.pace()
+        doc["health"]["models"] = self.models()
+        doc["health"]["subagents"], doc["spend"]["subagent_days"] = self.subagents(now)
+        doc["spend"]["subagent_today"] = datetime.datetime.fromtimestamp(
+            now, self.tz or datetime.timezone.utc).strftime("%Y-%m-%d")
         doc["now"] = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).isoformat(timespec="seconds")
         return now, (200, fold(doc))
 
+    def week(self, rec, rows, now, vault, tw, mw):
+        """v19.6 (K4): (week_figures(), passes) from the store, or (None, None) without one: the ledger from a day
+        before the week (an order begun then is priced whole), the order timeline, the meter's readings and the
+        marked minutes over the same span, and a denied order's two passes."""
+        store = self.store
+        if store is None or not hasattr(store, "ledger_rows"):
+            return None, None
+        frm = now - WEEK - 86400.0
+        ends = {r["order"]: r.get("ended") for r in rows or () if r.get("order")}
+        try:
+            fig = week_figures(store.ledger_rows(frm, now), store.order_timeline(frm - 86400.0, now), ends,
+                               [x for x in store.meter_samples() if x[0] >= frm], now, vault, tw, mw,
+                               marked=store.marked_minutes(), tz=self.tz)
+            cuts = {oid: first_denial(o) for oid, o in rec.orders.items()
+                    if first_denial(o) is not None and (o.get("since") or 0) >= now - 2 * WEEK}
+            return fig, store.order_passes(cuts) if cuts else {}
+        except Exception:
+            return None, None       # a store that cannot answer leaves the figures out, never the document
+
     def _work(self, rec, log, now, vault, rows, since, res):
         mon = getattr(self.config, "monitor", None) or {}
+        fig, passes = self.week(rec, rows, now, getattr(self.config, "vault_stem", None),
+                                mon.get("token_weights") or TOKEN_WEIGHTS, mon.get("model_weights") or MODEL_WEIGHTS)
         return work(rec, log, now, owners=("owner", getattr(self.config, "owner_mailbox", "owner")),
                    vault=getattr(self.config, "vault_stem", None), agents=self.agents(), costs=rows,
                    held_limit_hours=(getattr(self.config, "board", None) or {}).get("held_limit_hours", 24),
                    token_weights=mon.get("token_weights"), model_weights=mon.get("model_weights"), resolution=res,
                    change_orders=change_order_rows(applied_change_orders(vault), rec.gaps),
-                   upgrades=self.upgrades(), costs_since=since, housekeeping=self.housekeeping(), tz=self.tz)
+                   upgrades=self.upgrades(), costs_since=since, housekeeping=self.housekeeping(), tz=self.tz,
+                   ledger_week=fig, passes=passes)
 
     def doc(self):
         with self.lock:

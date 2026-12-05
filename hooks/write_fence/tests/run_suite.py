@@ -1314,7 +1314,12 @@ def statusline_and_status():
     record("statusline: a lower reading of the same window is ignored while the higher one is fresh", stored() and stored()["used_percentage"] == 90, str(stored()))
     run(reading(95, fut))
     record("statusline: a higher reading replaces", stored()["used_percentage"] == 95, str(stored()))
+    old = dict(stored(), observed_at=NOW - 10_000_000)    # v19.6 (K1): only the top-level copy aged; limits is what is read
+    json.dump(old, open(target, "w"))
+    run(reading(40, fut))
+    record("statusline: the window under limits decides, not its top-level copy", stored()["used_percentage"] == 95, str(stored()))
     old = dict(stored(), observed_at=NOW - 10_000_000)
+    old["limits"]["seven_day"]["observed_at"] = NOW - 10_000_000
     json.dump(old, open(target, "w"))
     run(reading(40, fut))
     record("statusline: a lower reading replaces once the higher one is old", stored()["used_percentage"] == 40, str(stored()))

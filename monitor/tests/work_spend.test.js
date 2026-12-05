@@ -30,28 +30,37 @@ test("where the store holds no subagent run, the line says they count from v19.4
 test("each order confirmed is one mark by its tokens, on one scale, with the middle and the 85th of 100", () => {
   const c = W.spendView(doc()).confirmed;
   assert.equal(c.axis, "weighted tokens per order");
-  assert.deepEqual(c.marks.map((m) => [m.order, m.x]), [["job-1", 373500 / 676500], ["job-2", 1], ["job-3", 289500 / 676500]]);
-  assert.equal(c.marks[0].label, "job-1 · builders · 373.5k weighted · 1 part");
-  assert.deepEqual([c.median.text, c.median.x, c.p85.text], ["middle order 373.5k", 373500 / 676500, "85 of 100 under 676.5k"]);
-  assert.deepEqual(c.byType, [{ type: "trade", orders: "3 orders", median: "373.5k", p85: "676.5k" }]);
+  assert.deepEqual(c.marks.map((m) => [m.order, m.x]), [["job-1", 441000 / 789000], ["job-2", 1], ["job-3", 334500 / 789000]]);
+  assert.equal(c.marks[0].label, "job-1 · builders · 441k weighted · 1 part");
+  assert.deepEqual([c.median.text, c.median.x, c.p85.text], ["middle order 441k", 441000 / 789000, "85 of 100 under 789k"]);
+  assert.deepEqual(c.byType, [{ type: "trade", orders: "3 orders", median: "441k", p85: "789k" }]);
 });
 
 test("agents this week, largest first, own session beside subagents, with tokens per requirement and rework", () => {
   const eff = { agents: [{ agent: "builders", rework_share: 0.12 }] };
   const a = W.spendView(doc(), eff).agents.rows;
   assert.deepEqual(a.map((r) => [r.agent, r.own, r.subagents, r.perReq, r.rework]), [
-    ["builders", "513.75k", "125.55k in 3 runs", "319.65k", "12%"], ["inspector", "65.75k", "none", "—", "—"]]);
-  assert.deepEqual(a.map((r) => r.ownFrac + r.subFrac), [1, 65750 / 639300]);
+    ["builders", "592.5k", "125.55k in 3 runs", "359.02k", "12%"], ["inspector", "77k", "none", "—", "—"]]);
+  assert.deepEqual(a.map((r) => r.ownFrac + r.subFrac), [1, 77000 / 718050]);
 });
 
-test("the four figures the series was built to move", () => {
+test("the figures the series was built to move", () => {
+  // v19.6 (K4): the share of Opus and of each seat are of all the week's weighted tokens (the sample's fixture week);
+  // tests and code orders apart, a denied order's two passes and the incomplete days join them (work_opus.test.js)
   const f = W.spendView(doc()).figures;
-  assert.deepEqual(f.map((x) => x.label), ["Tokens for each order, by agent type", "Opus's share of the week's tokens",
-    "Verdicts denied this week", "Start sizes"]);
-  assert.equal(f[0].text, "trade 373.5k");
-  assert.equal(f[1].text, "9% (Sonnet 84%, Haiku 7%)");
-  assert.equal(f[2].text, "2 of 3 (67%)");
-  assert.equal(f[3].text, "inspector 25k own · trade 40k own; subagents review 30k, scout 20k");
+  assert.deepEqual(f.map((x) => x.label), ["Tokens for each order, by agent type",
+    "Opus's share of all the week's weighted tokens", "Each Opus seat's share of all the week's weighted tokens",
+    "Tests orders and code orders this week, in weighted tokens",
+    "Denied orders this week, first pass and second, in weighted tokens", "Verdicts denied this week", "Start sizes",
+    "Days the ledger holds incomplete"]);
+  assert.equal(f[0].text, "trade 441k");
+  assert.equal(f[1].text, "70% of 1.62M (Sonnet 27%, Haiku 3%)");
+  assert.equal(f[2].text, "the vault's own session 16% (255k) · the planner's spec and phase jobs 29% (470k) · " +
+    "the test-inspector subagent 9% (150k)");
+  assert.equal(f[4].text, "no order denied this week");
+  assert.equal(f[5].text, "2 of 3 (67%)");
+  assert.equal(f[6].text, "inspector 25k own · trade 40k own; subagents review 30k, scout 20k");
+  assert.match(f[7].text, /^2026-11-16: /);
 });
 
 test("an order with three subagents shows four parts", () => {
@@ -84,4 +93,25 @@ test("Efficiency's timeline gains each kit upgrade from the work document, as a 
   assert.match(src, /W\.kitTimeline\(/);
   const css = fs.readFileSync(path.join(__dirname, "..", "static", "app.css"), "utf8");
   assert.match(css, /#view-efficiency \.ef-tick\.kitup/);
+});
+
+// v19.6 (K2): per subagent type per day, the last seven days in the factory's zone: tokens and runs a day, and over the
+// fourteen the tokens, the runs and the share that served an order; a probe is never a run
+test("subagents by day: one row a type, the last seven days, and the share that served an order", () => {
+  const d = doc();
+  d.spend.subagent_days = [
+    { day: "2026-11-19", name: "scout", runs: 2, tokens: 30000, served: 30000 },
+    { day: "2026-11-20", name: "scout", runs: 1, tokens: 10000, served: 0 },
+    { day: "2026-11-20", name: "review", runs: 1, tokens: 5000, served: 5000 }];
+  const s = W.spendView(d).subagents;
+  assert.equal(s.days.length, 7);
+  assert.equal(s.days[6], "2026-11-20");
+  assert.deepEqual(s.rows.map((r) => r.name), ["scout", "review"]);
+  const scout = s.rows[0];
+  assert.deepEqual([scout.cells[5], scout.cells[6]], ["30k · 2", "10k · 1"]);
+  assert.equal(scout.cells[0], "—");
+  assert.equal(scout.total, "40k in 3 runs");
+  assert.equal(scout.served, "75%");
+  d.spend.subagent_days = [];
+  assert.equal(W.spendView(d).subagents.empty, "No subagent run recorded in the last 14 days.");
 });

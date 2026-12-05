@@ -34,6 +34,7 @@ import threading
 import time
 
 import factory_site as site  # noqa: E402
+import efficiency  # noqa: E402
 
 SCHEMA_VERSION = 6            # 2: usage_samples (stage 4); 3: owed (item 7); 4: mail_open (mail health); 5: goal_days (the board, v11); 6: ledger (v15)
 TICK = 15.0                  # seconds between flushes and stale checks (the collector's ticker)
@@ -49,7 +50,8 @@ MAX_DAILY_SPAN_DAYS = 2400   # v15: daily bins reach back over everything kept (
 # v15 (K1): each kind of token's weight against an input token (monitor.token_weights): the API's price ratios as a
 # stand-in. A v1.3 session sends no cache kinds (its input includes them, weighed as input, as before).
 TOKEN_KINDS = ("input", "output", "cache_read", "cache_write")
-TOKEN_WEIGHT = {"input": 1.0, "output": 5.0, "cache_read": 0.1, "cache_write": 1.25}
+TOKEN_WEIGHT = {"input": 1.0, "output": 5.0, "cache_read": 0.1, "cache_write_5m": 1.25,
+                "cache_write_1h": 2.0}     # v19.6 (K4): a cache write by its lifetime (efficiency.CACHE_LIFETIME)
 OUTPUT_WEIGHT = TOKEN_WEIGHT["output"]
 MODEL_WEIGHT = {"Opus": 5.0, "Fable": 5.0, "Sonnet": 3.0, "Haiku": 1.0}
 DEFAULT_MODEL_WEIGHT = 3.0
@@ -117,17 +119,18 @@ def display_state(agent, now):
     return st if st in ("waiting", "idle") else "offline"
 
 
-def row_weight(model, values):
+def row_weight(model, values, sub=""):
     """v16.7 (K2): a ledger row's `w`, its weighted tokens from the price ratios: values (input, output, cache_read,
-    cache_write) x their weights x the model's (any case: rows carry "Opus" or "opus")."""
-    kinds = sum(TOKEN_WEIGHT[k] * (v or 0) for k, v in zip(TOKEN_KINDS, values))
+    cache_write) x their weights x the model's (any case: rows carry "Opus" or "opus"); v19.6 (K4): a cache write at
+    its lifetime's weight, an agent's own session's (sub "") or a subagent's."""
+    kinds = sum(efficiency.kind_weight(TOKEN_WEIGHT, k, sub) * (v or 0) for k, v in zip(TOKEN_KINDS, values))
     by_lower = {k.lower(): v for k, v in MODEL_WEIGHT.items()}
     return int(round(kinds * by_lower.get((model or "").lower(), DEFAULT_MODEL_WEIGHT)))
 
 
-def weighted(kinds, model):
+def weighted(kinds, model, sub=""):
     """kinds: {kind: tokens} (a kind not given counts 0) -> weighted tokens, each kind x its weight x the model's."""
-    w = sum(TOKEN_WEIGHT.get(k, 0.0) * (kinds.get(k) or 0) for k in TOKEN_KINDS)
+    w = sum(efficiency.kind_weight(TOKEN_WEIGHT, k, sub) * (kinds.get(k) or 0) for k in TOKEN_KINDS)
     return int(round(w * MODEL_WEIGHT.get(model, DEFAULT_MODEL_WEIGHT)))
 
 
@@ -210,6 +213,11 @@ class HistoryStore:
         self.task_of = None    # K3: callable(agent stem, sub, t) -> the agent's active task id, or None
         self.model_of = None   # K6: callable(row dict) -> the model it ran on, or None for the row's own
         self.activity_of = None  # K4: callable(agent stem, sub, task, t, activity) -> the activity to record (rework)
+        # v19.6 (K3): callable(agent stem, subagent type or "") -> the effort factory.toml gives it, or None; read once
+        # per session (and per subagent run), so a level changed mid-session is the next session's
+        self.effort_of = None
+        self.effort_at = {}    # row id -> the effort fixed when its session (or run) began
+        self.ledger_effort = {}  # ledger key -> the effort its row was spent at, buffered
         self._recover()
         self._ledger_backfill()
 
@@ -287,6 +295,11 @@ class HistoryStore:
                     self.db.execute("ALTER TABLE %s ADD COLUMN marked INTEGER NOT NULL DEFAULT 0" % table)
             if "subagents" not in {r[1] for r in self.db.execute("PRAGMA table_info(orders)").fetchall()}:
                 self.db.execute("ALTER TABLE orders ADD COLUMN subagents TEXT")     # v19.4 (K6)
+            if "probe" not in {r[1] for r in self.db.execute("PRAGMA table_info(subagent_runs)").fetchall()}:
+                self.db.execute("ALTER TABLE subagent_runs ADD COLUMN probe INTEGER NOT NULL DEFAULT 0")   # v19.6 (K2)
+            for table in ("ledger", "sessions", "orders", "subagent_runs"):   # v19.6 (K3): the effort beside the model
+                if "effort" not in {r[1] for r in self.db.execute("PRAGMA table_info(%s)" % table).fetchall()}:
+                    self.db.execute("ALTER TABLE %s ADD COLUMN effort TEXT NOT NULL DEFAULT ''" % table)
             lanes = {r[1] for r in self.db.execute("PRAGMA table_info(lanes_now)").fetchall()}
             for col, kind in (("session", "TEXT"), ("session_t0", "REAL")):       # v19.2 (A6): the lane's session
                 if col not in lanes:
@@ -297,7 +310,7 @@ class HistoryStore:
                 self.db.execute("BEGIN")
                 self.db.executemany("UPDATE ledger SET w = ? WHERE minute = ? AND agent = ? AND sub = ? AND model = ? "
                                     "AND activity = ? AND task = ?",
-                                    [(row_weight(r[3], r[6:10]),) + tuple(r[:6]) for r in rows])
+                                    [(row_weight(r[3], r[6:10], r[2]),) + tuple(r[:6]) for r in rows])
                 self.db.execute("INSERT INTO meta(k, v) VALUES ('ledger_w_filled', '1') ON CONFLICT(k) DO NOTHING")
                 self.db.execute("COMMIT")
             self.db.execute("INSERT INTO meta(k, v) VALUES ('schema', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
@@ -502,8 +515,9 @@ class HistoryStore:
         self.subrun[aid] = {"key": key, "sized": False}
         if not isinstance(a.get("tokens"), dict):
             self.fresh.add((aid, None))
-        self.ops.append(("INSERT OR IGNORE INTO subagent_runs(key, ord, agent, name, model, t0) VALUES (?, ?, ?, ?, ?, ?)",
-                         (key, order or "", agent, sub, model, t0)))
+        self.ops.append(("INSERT OR IGNORE INTO subagent_runs(key, ord, agent, name, model, t0, effort) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?)", (key, order or "", agent, sub, model, t0,
+                                                          self._effort(aid, fresh=True))))
 
     def _state(self, aid, state, now):
         c = self.cur[aid]
@@ -611,12 +625,12 @@ class HistoryStore:
         if self.minute_bound and sum(delta) > self.minute_bound * minutes:
             self._anomaly(now, aid, sid, "bound", sum(delta))
             return      # never added; counting goes on from this reading
-        w = weighted(dict(zip(TOKEN_KINDS, delta)), a.get("model"))
+        w = weighted(dict(zip(TOKEN_KINDS, delta)), a.get("model"), self._row(aid)[1])
         self._ledger_tokens(aid, now, list(delta))
         self._spent(aid, sid, now, list(delta) + [0])
         turn = self.wake.get(self._row(aid)[0])
         if turn is not None:
-            turn["w"] += row_weight(self._row(aid)[2], list(delta))     # as the ledger weighs its rows
+            turn["w"] += row_weight(self._row(aid)[2], list(delta), self._row(aid)[1])     # as the ledger weighs
         k = (int(now // 60), aid)
         self.usage[k] = self.usage.get(k, 0) + w
         key = self.live.get(aid)
@@ -646,6 +660,20 @@ class HistoryStore:
                 model = None
         return agent, sub, model or a.get("model") or ""
 
+    def _effort(self, aid, fresh=False):
+        """v19.6 (K3): the effort this row's session (or subagent run) began at: effort_of, read when it began (fresh)
+        or when the store first meets it, and kept; "" without a source."""
+        if fresh or aid not in self.effort_at:
+            agent, sub, _ = self._row(aid)
+            level = None
+            if self.effort_of is not None:
+                try:
+                    level = self.effort_of(agent, sub)
+                except Exception:
+                    level = None
+            self.effort_at[aid] = level or ""
+        return self.effort_at[aid]
+
     def _ledger_add(self, aid, t, activity, values, tool=None):
         agent, sub, model = self._row(aid)
         task = None
@@ -662,6 +690,7 @@ class HistoryStore:
         minute = int(t // 60)
         key = (minute, agent, sub, model, activity, task or "")
         row = self.ledger.setdefault(key, [0, 0, 0, 0, 0, 0, 0])   # v16.7: + no_usage
+        self.ledger_effort[key] = self._effort(aid)
         for i, v in enumerate(values):
             row[i] += v
         if tool:
@@ -700,6 +729,7 @@ class HistoryStore:
         self.relearned.discard(aid)
         self._settle(aid)
         self.act.pop(aid, None)
+        level = self._effort(aid, fresh=True)          # v19.6 (K3): the level this session began at
         # a new session's totals start from nothing, when this store saw the last one's; after the collector's own
         # restart it saw none, and the first figure stays a baseline (a running session is never counted twice)
         # v19.2 (A6): with the session's id, that session alone starts from nothing; without one (an older collector),
@@ -708,8 +738,8 @@ class HistoryStore:
             self.fresh.add((aid, sid))
             if self._row(aid)[1] == "":
                 self.started.add(sid)
-                self.sess_ops.append(("INSERT INTO sessions(session, agent, t0) VALUES (?, ?, ?) ON CONFLICT(session) "
-                                      "DO NOTHING", (sid, self._row(aid)[0], t)))
+                self.sess_ops.append(("INSERT INTO sessions(session, agent, t0, effort) VALUES (?, ?, ?, ?) "
+                                      "ON CONFLICT(session) DO NOTHING", (sid, self._row(aid)[0], t, level)))
         elif aid in self.cur and (self.cur[aid].get("sessions", {}).get(None) or {}).get("tok") is not None:
             self.cur[aid]["sessions"][None]["tok"] = (0,) * len(TOKEN_KINDS)
         self._ledger_add(aid, t, "startup", [0, 0, 0, 0, 0, 1, 0])
@@ -882,6 +912,7 @@ class HistoryStore:
             ops = ops + self.sess_ops
             self.sess_ops = []
             ledger, tools = self.ledger, self.ledger_tools
+            efforts, self.ledger_effort = self.ledger_effort, {}
             self.ops, self.calls, self.usage, self.run_add = [], {}, {}, {}
             self.ledger, self.ledger_tools = {}, {}
             try:
@@ -898,12 +929,13 @@ class HistoryStore:
                                     [(v[0], v[1], k) for k, v in run_add.items()])
                 self.db.executemany(
                     "INSERT INTO ledger(minute, agent, sub, model, activity, task, input, output, cache_read, cache_write, "
-                    "calls, starts, no_usage, w) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                    "calls, starts, no_usage, w, effort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                     "ON CONFLICT(minute, agent, sub, model, activity, task) DO UPDATE SET input = input + excluded.input, "
                     "output = output + excluded.output, cache_read = cache_read + excluded.cache_read, "
                     "cache_write = cache_write + excluded.cache_write, calls = calls + excluded.calls, "
-                    "starts = starts + excluded.starts, no_usage = no_usage + excluded.no_usage, w = w + excluded.w",
-                    [k + tuple(v) + (row_weight(k[3], v[:4]),) for k, v in ledger.items()])
+                    "starts = starts + excluded.starts, no_usage = no_usage + excluded.no_usage, w = w + excluded.w, "
+                    "effort = CASE WHEN excluded.effort != '' THEN excluded.effort ELSE effort END",
+                    [k + tuple(v) + (row_weight(k[3], v[:4], k[2]), efforts.get(k, "")) for k, v in ledger.items()])
                 self.db.executemany("UPDATE subagent_runs SET calls = calls + ?, input = input + ?, output = output + ?, "
                                     "cache_read = cache_read + ?, cache_write = cache_write + ? WHERE key = ?",
                                     [tuple(v) + (k,) for k, v in sub_add.items()])
@@ -1035,8 +1067,8 @@ class HistoryStore:
         return [{"day": d, "agent": a, "n": n} for (d, a), n in sorted(out.items())]
 
     ORDER_COLS = ("order", "agent", "type", "model", "sessions", "start_sizes", "picked", "ended", "how",
-                  "sessions_on_record", "calls", "input", "output", "cache_read", "cache_write", "subagents")
-    SUBAGENT_COLS = ("name", "model", "start_size", "calls", "input", "output", "cache_read", "cache_write")
+                  "sessions_on_record", "calls", "input", "output", "cache_read", "cache_write", "subagents", "effort")
+    SUBAGENT_COLS = ("name", "model", "start_size", "calls", "input", "output", "cache_read", "cache_write", "effort")
 
     def refresh_orders(self, info):
         """v19.2 (A5): one row per order whose tokens the store holds, from those tokens and `info` (order_costs:
@@ -1059,11 +1091,12 @@ class HistoryStore:
             sums = self.db.execute("SELECT ord, agent, NULL, SUM(calls), SUM(input), "
                                    "SUM(output), SUM(cache_read), SUM(cache_write) FROM session_minutes WHERE ord != '' "
                                    "GROUP BY ord, agent").fetchall()
-            first = self.db.execute("SELECT m.ord, m.session, MIN(m.minute), s.t0, s.start_size FROM session_minutes m "
+            first = self.db.execute("SELECT m.ord, m.session, MIN(m.minute), s.t0, s.start_size, s.effort "
+                                    "FROM session_minutes m "
                                     "LEFT JOIN sessions s ON s.session = m.session WHERE m.ord != '' "
                                     "GROUP BY m.ord, m.session").fetchall()
             subs = self.db.execute("SELECT ord, agent, name, model, start_size, calls, input, output, cache_read, "
-                                   "cache_write FROM subagent_runs WHERE ord != '' ORDER BY t0, key").fetchall()
+                                   "cache_write, effort FROM subagent_runs WHERE ord != '' ORDER BY t0, key").fetchall()
         runs = {}
         for o, agent_, *vals in subs:
             r = dict(zip(self.SUBAGENT_COLS, vals))
@@ -1072,8 +1105,8 @@ class HistoryStore:
         have = {(r[0], r[1]) for r in sums}
         sums = list(sums) + [(o, a, None, 0, 0, 0, 0, 0) for (o, a) in runs if (o, a) not in have]
         sess = {}
-        for o, sid, minute, t0, size in sorted(first, key=lambda r: (r[0], r[2], r[3] if r[3] is not None else 0)):
-            sess.setdefault(o, []).append((sid, size))
+        for o, sid, minute, t0, size, level in sorted(first, key=lambda r: (r[0], r[2], r[3] if r[3] is not None else 0)):
+            sess.setdefault(o, []).append((sid, size, level or ""))
         rows = []
         for o, agent_, models, calls, i, out, cr, cw in sums:
             meta = info.get(o) or {}
@@ -1084,20 +1117,120 @@ class HistoryStore:
                          "picked": picked, "ended": meta.get("ended"), "how": meta.get("how"),
                          "sessions_on_record": bool(picked is not None and since is not None and picked >= since),
                          "calls": calls, "input": i, "output": out, "cache_read": cr, "cache_write": cw,
-                         "subagents": runs.get((o, agent_), [])})
+                         "subagents": runs.get((o, agent_), []),
+                         # v19.6 (K3): the level its last session began at (each session's is fixed at its start)
+                         "effort": next((x[2] for x in reversed(sess.get(o, [])) if x[2]), "")})
         rows.sort(key=lambda r: (r["picked"] is None, r["picked"] or 0, r["order"]))
         import json as _json
         with self.lock:
             self.db.execute("BEGIN")
             self.db.executemany("INSERT OR REPLACE INTO orders(ord, agent, type, model, sessions, start_sizes, picked, "
-                                "ended, how, on_record, calls, input, output, cache_read, cache_write, subagents) VALUES "
-                                "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                                "ended, how, on_record, calls, input, output, cache_read, cache_write, subagents, effort) "
+                                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                 [(r["order"], r["agent"], r["type"], r["model"], _json.dumps(r["sessions"]),
                                   _json.dumps(r["start_sizes"]), r["picked"], r["ended"], r["how"],
                                   int(r["sessions_on_record"]), r["calls"], r["input"], r["output"], r["cache_read"],
-                                  r["cache_write"], _json.dumps(r["subagents"])) for r in rows])
+                                  r["cache_write"], _json.dumps(r["subagents"]), r["effort"]) for r in rows])
             self.db.execute("COMMIT")
         return rows
+
+    def add_probes(self, rows):
+        """v19.6 (K2): `factory probe`'s rows (bin/fleetprobe.py's probes.jsonl) in the start-size record, marked as
+        probes and on no order, so never an order's cost; a row already added is not added again."""
+        got = []
+        for r in rows:
+            try:
+                t, name = float(r["t"]), str(r["name"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            size = r.get("start_size") if isinstance(r.get("start_size"), int) else None
+            got.append(("probe:%r:%s/%s" % (t, r.get("type"), name), "", str(r.get("agent") or ""), name,
+                        r.get("model"), t, size))
+        if not got:
+            return
+        self.flush()
+        with self.lock:
+            self.db.execute("BEGIN")
+            self.db.executemany("INSERT OR IGNORE INTO subagent_runs(key, ord, agent, name, model, t0, start_size, probe) "
+                                "VALUES (?, ?, ?, ?, ?, ?, ?, 1)", got)
+            self.db.execute("COMMIT")
+
+    def subagent_starts(self):
+        """v19.6 (K2): every subagent run's and probe's start, oldest first: [{name, agent, t, start_size, probe}]."""
+        self.flush()
+        with self.lock:
+            got = self.db.execute("SELECT name, agent, t0, start_size, probe FROM subagent_runs ORDER BY t0, key").fetchall()
+        return [{"name": n, "agent": a, "t": t, "start_size": s, "probe": bool(p)} for n, a, t, s, p in got]
+
+    def subagent_days(self, tz, frm=None, to=None):
+        """v19.6 (K2): per subagent type per day (the factory's), a run counted on the day it began: runs, tokens, and
+        the tokens of the runs that served an order. A probe is not a run. -> [{day, name, runs, tokens, served}]."""
+        import datetime as _dt
+        self.flush()
+        with self.lock:
+            got = self.db.execute("SELECT name, t0, ord, input + output + cache_read + cache_write FROM subagent_runs "
+                                  "WHERE probe = 0 AND t0 >= ? AND t0 < ?",
+                                  (frm if frm is not None else -1e18, to if to is not None else 1e18)).fetchall()
+        days = {}
+        for name, t0, order, tokens in got:
+            day = _dt.datetime.fromtimestamp(t0, tz).strftime("%Y-%m-%d")
+            d = days.setdefault((day, name or ""), {"day": day, "name": name or "", "runs": 0, "tokens": 0, "served": 0})
+            d["runs"] += 1
+            d["tokens"] += tokens or 0
+            if order:
+                d["served"] += tokens or 0
+        return [days[k] for k in sorted(days)]
+
+    def order_timeline(self, frm, to):
+        """v19.6 (K4): {agent stem: [(epoch minute, order)]} in time order between two epoch times: each minute a main
+        session spent under the order its agent had picked ("" for none), and each subagent run's start under its
+        order. A ledger row is the order its agent last had (work_source.order_at)."""
+        self.flush()
+        lo, hi = int(frm // 60), int(to // 60) + 1
+        with self.lock:
+            got = [(int(m), a, o) for m, a, o in self.db.execute(
+                "SELECT DISTINCT minute, agent, ord FROM session_minutes WHERE minute >= ? AND minute < ?", (lo, hi))]
+            got += [(int(t0 // 60), a, o) for t0, a, o in self.db.execute(
+                "SELECT t0, agent, ord FROM subagent_runs WHERE t0 >= ? AND t0 < ? AND probe = 0", (lo * 60.0, hi * 60.0))]
+        out = {}
+        for m, agent, o in got:
+            out.setdefault(agent, set()).add((m, o or ""))
+        return {a: sorted(v) for a, v in out.items()}
+
+    def order_passes(self, cuts):
+        """v19.6 (K4): {order: epoch time} (its first denial) -> {order: {"first": row, "second": row}}, each row shaped
+        as an order's (agent, model, the four kinds, subagents) for work_source.cost_of: the session's tokens by its
+        minutes before the time and from it, each subagent run by its start."""
+        self.flush()
+        out = {}
+        with self.lock:
+            for oid, t in cuts.items():
+                cut = int(t // 60)
+                passes = {}
+                for name, cond in (("first", "<"), ("second", ">=")):
+                    own = self.db.execute(
+                        "SELECT agent, model, SUM(input), SUM(output), SUM(cache_read), SUM(cache_write) "
+                        "FROM session_minutes WHERE ord = ? AND minute %s ? GROUP BY agent, model "
+                        "ORDER BY SUM(input + output + cache_read + cache_write) DESC" % cond, (oid, cut)).fetchall()
+                    subs = self.db.execute(
+                        "SELECT name, model, input, output, cache_read, cache_write FROM subagent_runs "
+                        "WHERE ord = ? AND probe = 0 AND t0 %s ? ORDER BY t0, key" % cond, (oid, t)).fetchall()
+                    kinds = [sum(r[i] or 0 for r in own) for i in range(2, 6)]
+                    passes[name] = dict(zip(TOKEN_KINDS, kinds), agent=own[0][0] if own else None,
+                                        model=own[0][1] if own else None, start_sizes=[None],
+                                        subagents=[dict(zip(TOKEN_KINDS, r[2:6]), name=r[0], model=r[1]) for r in subs])
+                out[oid] = passes
+        return out
+
+    def session_models(self):
+        """v19.6 (K3): every main session the store saw begin, by when: [{session, agent, t0, model}], the model the
+        one it first spent on (session_minutes), None while it has spent nothing."""
+        self.flush()
+        with self.lock:
+            got = self.db.execute(
+                "SELECT s.session, s.agent, s.t0, (SELECT m.model FROM session_minutes m WHERE m.session = s.session "
+                "ORDER BY m.minute LIMIT 1) FROM sessions s ORDER BY s.t0, s.session").fetchall()
+        return [{"session": sid, "agent": agent, "t0": t0, "model": model or None} for sid, agent, t0, model in got]
 
     def orders_since(self):
         """The review of #47 (data 4): when the store began counting order costs (meta orders_since), or None."""
@@ -1111,7 +1244,7 @@ class HistoryStore:
         import json as _json
         with self.lock:
             got = self.db.execute("SELECT ord, agent, type, model, sessions, start_sizes, picked, ended, how, on_record, "
-                                  "calls, input, output, cache_read, cache_write, subagents FROM orders").fetchall()
+                                  "calls, input, output, cache_read, cache_write, subagents, effort FROM orders").fetchall()
         rows = []
         for g in got:
             r = dict(zip(self.ORDER_COLS, g))
@@ -1133,7 +1266,7 @@ class HistoryStore:
             got = self.db.execute("SELECT minute, agent, session, model, ord, input, output, cache_read, cache_write, "
                                   "calls FROM session_minutes WHERE minute >= ? AND minute < ?", (lo, hi)).fetchall()
             meta = {r[0]: r for r in self.db.execute("SELECT ord, type, sessions, start_sizes, picked, ended, how, "
-                                                       "on_record, subagents FROM orders").fetchall()}
+                                                       "on_record, subagents, effort FROM orders").fetchall()}
         out = {}
         for minute, agent_, sid, model, o, i, op, cr, cw, calls in got:
             day = datetime.datetime.fromtimestamp(minute * 60.0, tz).date().isoformat()
@@ -1145,7 +1278,8 @@ class HistoryStore:
                     "sessions": _json.loads(m[2]) if m else [], "start_sizes": _json.loads(m[3]) if m else [],
                     "picked": m[4] if m else None, "ended": m[5] if m else None, "how": m[6] if m else None,
                     "sessions_on_record": bool(m[7]) if m else None, "calls": 0, "input": 0, "output": 0,
-                    "cache_read": 0, "cache_write": 0, "subagents": _json.loads(m[8]) if m and m[8] else []}
+                    "cache_read": 0, "cache_write": 0, "subagents": _json.loads(m[8]) if m and m[8] else [],
+                    "effort": m[9] if m else ""}
             r["model"].add(model)
             for k, v in (("input", i), ("output", op), ("cache_read", cr), ("cache_write", cw), ("calls", calls)):
                 r[k] += v

@@ -275,7 +275,8 @@ def closes_job(release, slugs):
 
 def wanted_bytes(config, path, raw):
     """v15 (K6): a trade's subagent definition is the release's file with the model in force on its one `model:` line
-    (agents.<stem>.subagent_models, or a running trial); any other file is the release's, byte for byte."""
+    (agents.<stem>.subagent_models, or a running trial), and (v19.6, K3) its `effort:` line from factory.toml; any
+    other file is the release's, byte for byte."""
     import fleetmodels
     name = fleetmodels.definition_of(path)
     if name is None:
@@ -285,8 +286,9 @@ def wanted_bytes(config, path, raw):
     for stem, a in config.agents.items():                    # v17.6: every type's subagents, not only a trade's
         if name in factory_config.subagents_of(a["type"]) and real == os.path.realpath(
                 os.path.join(config.at_root(a["dir"]), ".claude", "agents", name + ".md")):
-            model = fleetmodels.subagent_model(config, stem, name)
-            return raw if model is None else fleetmodels.with_model(raw.decode("utf-8"), model).encode("utf-8")
+            text = raw.decode("utf-8")              # v19.6 (K3): and the effort factory.toml gives it
+            want = fleetmodels.rendered(config, stem, name, text)
+            return raw if want == text else want.encode("utf-8")
     return raw
 
 
@@ -1112,6 +1114,20 @@ def confirm(yes, question):
         lib().refuse("not confirmed")
 
 
+def pace_install(config, release, now):
+    """v19.6 (K1): an install that crosses v19.6 takes the weekly reading as the pace's anchor, so the week it is
+    installed in runs from that reading to the ceiling at the reset and a week already ahead of the line holds nothing.
+    -> the anchor, or None (a later install, or no weekly reading: the week's line is the usual one)."""
+    if not number(config.kit_release or "") < number("v19.6") <= number(release):
+        return None
+    try:
+        import fleetwatch
+        return fleetwatch.pace_anchor(config, now)
+    except Exception as problem:
+        print("the pace's anchor was not taken (%s): the week's line is the usual one" % type(problem).__name__)
+        return None
+
+
 def apply_release(argv, ctx, config):
     refuse = lib().refuse
     yes, downgrade = "--yes" in argv, "--downgrade" in argv
@@ -1526,6 +1542,8 @@ def apply_release(argv, ctx, config):
             raise lib().Failed("recording the merges before the install failed (%s: %s); run kit %s again"
                                % (type(problem).__name__, problem, release))
     wayback.step("merges")
+    pace_install(config, release, time.time())    # v19.6 (K1): before the release is recorded
+    wayback.step("pace")                       # v19.6 (K1) carried in V20: the anchor taken
     set_release(config, release)
     if os.path.exists(progress_path(config)):
         os.remove(progress_path(config))

@@ -249,35 +249,35 @@
     "order": "job-2",
     "parts": 1,
     "status": "done",
-    "weighted": 676500.0
+    "weighted": 789000.0
    },
    {
     "agent": "builders",
     "order": "job-1",
     "parts": 1,
     "status": "done",
-    "weighted": 373500.0
+    "weighted": 441000.0
    },
    {
     "agent": "builders",
     "order": "job-4",
     "parts": 4,
     "status": "picked",
-    "weighted": 349800.0
+    "weighted": 383550.0
    },
    {
     "agent": "builders",
     "order": "job-3",
     "parts": 1,
     "status": "done",
-    "weighted": 289500.0
+    "weighted": 334500.0
    },
    {
     "agent": "inspector",
     "order": "job-14",
     "parts": 1,
     "status": "picked",
-    "weighted": 65750.0
+    "weighted": 77000.0
    }
   ],
   "counted": true,
@@ -701,12 +701,13 @@
       "name": "builders",
       "start_size": 40000,
       "tokens": 329500,
-      "weighted": 289500.0
+      "weighted": 334500.0
      }
     ],
     "picked": 1794916800.0,
+    "points": null,
     "tokens": 329500,
-    "weighted": 289500.0
+    "weighted": 334500.0
    },
    "covers": [
     "store-t1-r1",
@@ -740,7 +741,7 @@
       "name": "builders",
       "start_size": 40000,
       "tokens": 272000,
-      "weighted": 224250.0
+      "weighted": 258000.0
      },
      {
       "model": "Haiku",
@@ -765,8 +766,12 @@
      }
     ],
     "picked": 1795165200.0,
+    "points": {
+     "pct": 1.0,
+     "shared": 0
+    },
     "tokens": 450200,
-    "weighted": 349800.0
+    "weighted": 383550.0
    },
    "covers": [
     "store-t1-r1",
@@ -1033,12 +1038,16 @@
       "name": "inspector",
       "start_size": 25000,
       "tokens": 34600,
-      "weighted": 65750.0
+      "weighted": 77000.0
      }
     ],
     "picked": 1795172400.0,
+    "points": {
+     "pct": 0.6000000000000014,
+     "shared": 0
+    },
     "tokens": 34600,
-    "weighted": 65750.0
+    "weighted": 77000.0
    },
    "covers": [],
    "denials": 0,
@@ -1484,8 +1493,8 @@
    {
     "agent": "builders",
     "orders": 2,
-    "own": 513750.0,
-    "per_requirement": 319650.0,
+    "own": 592500.0,
+    "per_requirement": 359025.0,
     "requirements": 2,
     "subagent_runs": 3,
     "subagents": 125550.0,
@@ -1494,7 +1503,7 @@
    {
     "agent": "inspector",
     "orders": 1,
-    "own": 65750.0,
+    "own": 77000.0,
     "per_requirement": null,
     "requirements": 0,
     "subagent_runs": 0,
@@ -1505,9 +1514,9 @@
   "confirmed": {
    "by_type": {
     "trade": {
-     "median": 373500.0,
+     "median": 441000.0,
      "orders": 3,
-     "p85": 676500.0
+     "p85": 789000.0
     }
    },
    "days": 28,
@@ -1517,42 +1526,92 @@
      "ended": 1793448000.0,
      "order": "job-1",
      "parts": 1,
+     "points": null,
      "type": "trade",
-     "weighted": 373500.0
+     "weighted": 441000.0
     },
     {
      "agent": "builders",
      "ended": 1793534400.0,
      "order": "job-2",
      "parts": 1,
+     "points": null,
      "type": "trade",
-     "weighted": 676500.0
+     "weighted": 789000.0
     },
     {
      "agent": "builders",
      "ended": 1795003200.0,
      "order": "job-3",
      "parts": 1,
+     "points": null,
      "type": "trade",
-     "weighted": 289500.0
+     "weighted": 334500.0
     }
    ],
-   "median": 373500.0,
-   "p85": 676500.0
+   "median": 441000.0,
+   "p85": 789000.0
   },
   "counted": true,
   "figures": {
    "by_model": {
-    "haiku": 0.06510176583221049,
-    "opus": 0.09325579746117296,
-    "sonnet": 0.8416424367066165
+    "haiku": 0.02936630602782071,
+    "opus": 0.7017001545595054,
+    "sonnet": 0.2689335394126739
    },
    "denied": {
     "denied": 2,
     "of": 3,
     "share": 0.6666666666666666
    },
-   "opus_share": 0.09325579746117296,
+   "denied_passes": [],
+   "incomplete_days": [
+    "2026-11-16"
+   ],
+   "kinds": {
+    "code": {
+     "median": 383550.0,
+     "orders": 1,
+     "points": 1.0,
+     "weighted": 383550.0
+    },
+    "tests": {
+     "median": 334500.0,
+     "orders": 1,
+     "points": null,
+     "weighted": 334500.0
+    }
+   },
+   "opus_share": 0.7017001545595054,
+   "seats": [
+    {
+     "label": "the vault's own session",
+     "models": [
+      "opus"
+     ],
+     "seat": "vault",
+     "share": 0.15765069551777433,
+     "weighted": 255000.0
+    },
+    {
+     "label": "the planner's spec and phase jobs",
+     "models": [
+      "opus"
+     ],
+     "seat": "spec",
+     "share": 0.29057187017001546,
+     "weighted": 470000.0
+    },
+    {
+     "label": "the test-inspector subagent",
+     "models": [
+      "opus"
+     ],
+     "seat": "test-inspector",
+     "share": 0.09273570324574962,
+     "weighted": 150000.0
+    }
+   ],
    "start_sizes": {
     "inspector": {
      "own": 25000,
@@ -1565,7 +1624,8 @@
       "scout": 20000.0
      }
     }
-   }
+   },
+   "week_tokens": 1617500.0
   },
   "since": 1793275200.0,
   "subagents": true

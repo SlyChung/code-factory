@@ -29,7 +29,7 @@ SCRIPTS = {
 COMMANDS = ("init", "help") + tuple(SCRIPTS) + ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor",
                                                "fresh", "watch", "mail", "table", "window", "order", "floor", "here",
                                                "poke", "standing", "mailbox", "mcp", "board", "ledger", "spec",
-                                               "housekeep", "rehearsal")
+                                               "housekeep", "rehearsal", "probe")
 
 USAGE = """usage: factory <command> [arguments]
 
@@ -113,6 +113,10 @@ USAGE = """usage: factory <command> [arguments]
                                     a throwaway factory beside any real one, to rehearse a release on (V20): make
                                     [--prefix P] [--port N] [--release vN] [--no-start] refuses names or ports in use;
                                     remove takes all of it away; read reads the checklist off its records
+  probe [--yes]                     start each subagent definition once, with a brief that asks for nothing, and
+                                    record its start size, marked as a probe; says first how many sessions it will
+                                    start, starts none without --yes or while the gate is shut or the pace holds
+                                    (v19.6)
   help                              this list
 
 Run from the owner's own shell, anywhere inside the project. Exit 0 ok, 2 refused (nothing changed), 1 error."""
@@ -186,6 +190,9 @@ def run(command, argv, prog=None):
     if command == "ledger":              # v19.2 addendum (A8): the rows the ledger fault wrote, marked; the owner's
         import ledgerrepair
         return fleetagent.main(prog or "factory ledger", ledgerrepair.ledger_body, argv)
+    if command == "probe":               # v19.6 (K2): each subagent's start size, measured once; the owner's
+        import fleetprobe
+        return fleetagent.main(prog or "factory probe", fleetprobe.probe_body, argv)
     if command == "mcp":                 # the review of #40: the [mcp] table from the old mailroom.json, writes nothing
         import mcpsettings
         return fleetagent.main(prog or "factory mcp", mcpsettings.mcp_body, argv)
