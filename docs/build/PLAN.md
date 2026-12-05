@@ -822,3 +822,18 @@ agent's charter, method page or subagent prose: settings files and subagent fron
 - [x] K4 · Each Opus seat's share of all the week's tokens; an order's cost in points (an estimate); tests and code
   orders apart; a denied order's two passes; cache-write weights as settings.
 - [ ] Release: the CHANGELOG's v19.6 entry and its defaults, factory.toml.md, every suite as kit, the pull request.
+
+## v19.7 · The charters are audited for the current models, in two steps, the owner signing a table of every rule before any agent's file changes (claude_code_dev's V19.7 brief, 2026-12-05)
+
+From v19.6's branch (not yet merged), the last brief before v20. Step 1 changes no file under `agents/`, `method/`
+or `mail/`; step 2 begins only from the owner's signed table.
+
+- [x] K1 · The CLI's `/doctor prompt-audit` run on `agents`, `method` and `mail`, one run each on a clean tree; its
+  reports and diffs attached unedited, with the CLI's version and the model (`docs/build/v19.7/`).
+- [x] K2 · A row for every bolded rule and every plain rule a test holds, with what holds it and a proposal; the two
+  additions; the corrections apart; words now and applied (`docs/build/v19.7/table.md`).
+- [x] Step 1's guard: no file under the three folders changes (`tests/test_v19_7_step1.py`).
+- [ ] Step 1 closes: a draft pull request, every suite as kit, a line saying step 2 waits for the owner.
+- [ ] K3 · Apply the signed table row by row (waits for the owner's signature).
+- [ ] K4 · `upgrades/v19.7.toml` by agent type.
+- [ ] Release: the CHANGELOG's v19.7 entry, the counts, the word counts against the caps.

@@ -781,3 +781,18 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   outside any order take their part of a rise; with no store there is no Opus share.
   The whole monitor as kit after merging v19.5's review fixes: Python 1,082 OK (1 skipped, `test_render`), node
   585/0, mod 95/0.
+- 2026-12-05 v19.7 K1, the CLI's audit: `claude -p "/doctor prompt-audit <folder>"` for `agents`, `method` and
+  `mail`, one run each on a clean checkout of `dfe8284`, Claude Code 2.1.337, each run on Opus 5.5, default permission
+  mode; each exited 0 and the tree's status was empty before and after. Each run asked to dry-run its patch and was
+  refused, so no patch has been applied or checked. The reports and diffs are in `docs/build/v19.7/` byte for byte.
+  Decided: the method run's final reply and the fuller report it wrote are both kept. Disclosed in the README: this
+  session's own working files sat in the checkout during part of the `agents` run; no transcript names them.
+- 2026-12-05 v19.7, step 1's guard: `tests/test_v19_7_step1.py` holds every file under `agents/`, `method/` and
+  `mail/` (102) to its hash in `docs/build/v19.7/frozen.sha256`. Red before the record existed: 2 errors of 2. Green:
+  2 OK; a copy with one line added to `method/board.md` fails it, naming that file.
+- 2026-12-05 v19.7 K2, the table: 1,413 rows (every bolded span, and every plain sentence a test's string holds, in
+  50 files): keep 854, label 394, to code 69, reason 66, new hook 18, drop 12. 86 corrections, apart; the two
+  additions; words now and applied. Decided: a bolded heading or lead-in is a row marked "label" (bold off or keep
+  bold), not left out, so the bold-list tests and the table count the same spans; an unmarked row counts as
+  refused. Six groups were classified against `enforce.md` (what code enforces, by ID) and `guidance.md` (quoted).
+  Applied, the trade charter would be 1,542 words and the vault's 1,513, over the cap; marked in the table.
