@@ -349,7 +349,7 @@
       } else {
         var b = prev.gaps.build_per_requirement;
         headline = { text: head + ", against " + per(b) + " in phase " + prev.number + ": " + (a < b ? "fewer" : a > b ? "more" : "the same"),
-          tone: a < b ? "moving" : a > b ? "you" : "muted" };
+          tone: a < b ? "moving" : a > b ? "bad" : "muted" };     // the review of #47 (13): worse is red, not his amber
       }
     }
     var table = {

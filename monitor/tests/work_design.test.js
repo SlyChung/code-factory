@@ -13,7 +13,8 @@ test("the headline: gaps found in build per requirement, this phase against the 
   assert.equal(h.tone, "moving");
   const d = doc();
   d.phases.find((p) => p.number === "2").gaps.build_per_requirement = 0.5;
-  assert.deepEqual([W.designView(d).headline.text.endsWith(": more"), W.designView(d).headline.tone], [true, "you"]);
+  // the review of #47 (screens 13): "more" is worse, red; amber is only for what needs the owner
+  assert.deepEqual([W.designView(d).headline.text.endsWith(": more"), W.designView(d).headline.tone], [true, "bad"]);
   d.phases = d.phases.filter((p) => p.number !== "1");
   assert.equal(W.designView(d).headline.text, "0.50 gaps found in build per requirement in phase 2; no finished phase to set it against");
 });
@@ -73,4 +74,13 @@ test("a change order that closed three gaps and opened one says so", () => {
   assert.deepEqual(W.designView(d).changeOrders.map((c) => c.text), ["co-9.md · from design · 2026-11-18 · closed 3 gaps · opened 1"]);
   d.change_orders = [];
   assert.equal(W.designView(d).changeOrdersEmpty, "No change order applied yet.");
+});
+
+test("no amber where nothing needs the owner: the waits chart's limit line and the Design headline's \"more\"", () => {
+  const css = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "static", "app.css"), "utf8");
+  const rule = (sel) => (css.match(new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + " \\{[^}]*\\}")) || [""])[0];
+  assert.ok(rule("#view-health .hw-q.limit"), "the limit line has its rule");
+  assert.doesNotMatch(rule("#view-health .hw-q.limit"), /--wait/);
+  assert.match(rule("#view-design .dz-big.tone-bad"), /var\(--bad\)/);
+  assert.equal(rule("#view-design .dz-big.tone-you"), "", "no amber headline");
 });
