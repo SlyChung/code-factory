@@ -143,7 +143,8 @@ def record():
     rec.gaps = {
         "gap-1": {"id": "gap-1", "phase": "2", "level": "task", "kind": "contradiction",
                   "missing": "store-t1 and store-t4 both name the reading's key", "holds": ["store-t4"],
-                  "opened": NOW - 3 * DAY, "escalated": NOW - 2 * DAY, "closed": None},
+                  "opened": NOW - 3 * DAY, "escalated": NOW - 2 * DAY, "closed": None,
+                  "escalated_why": "two tasks cannot both own the key, and the format has no way back"},
         "gap-2": {"id": "gap-2", "phase": "2", "level": "goal", "kind": "silent",
                   "missing": "nothing says how long a gauge keeps its history", "holds": ["gauge-g3"],
                   "opened": NOW - 1 * DAY, "closed": None},

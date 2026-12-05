@@ -2022,7 +2022,7 @@
      "The Store#^store-t4-section"
     ],
     "who": "owner",
-    "why": null
+    "why": "two tasks cannot both own the key, and the format has no way back"
    },
    {
     "age": 72000.0,

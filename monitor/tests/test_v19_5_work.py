@@ -183,7 +183,8 @@ class Unplanned(unittest.TestCase):
         self.assertEqual((r["level"], r["kind"], r["holds"], r["age"], r["phase"]),
                          ("task", "contradiction", ["store-t4"], 2 * DAY, "2"))
         self.assertEqual(r["where"], ["The Store#^store-t4-section"])
-        self.assertEqual(r["why"], None)                # the escalation records none (v19.3's `gap escalate`)
+        self.assertEqual(r["why"], "two tasks cannot both own the key, and the format has no way back")
+        self.assertEqual(self.u["with_you"][1]["why"], None)   # escalated before `--why` (the second review of #47)
 
     def test_counts_and_what_else_the_planner_found(self):
         self.assertEqual(self.u["counts"], {"with_you": 2, "with_vault": 3, "planner_gaps": 1, "tasks_without_orders": 4})

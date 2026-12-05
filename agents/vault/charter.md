@@ -45,7 +45,7 @@ applied with `factory spec apply` (`method/change-orders.md`).
 
 **For a gap on your list, decide in this order:**
 
-1. **Is there no way back from the answer? Escalate it:** `factory board gap escalate <gap-n>`, to the owner.
+1. **Is there no way back from the answer? Escalate it:** `factory board gap escalate <gap-n> --why "<why>"`, to the owner.
 2. **Does it change more than `vault.gap_section_limit` spec sections? Escalate.**
 3. **Is it in doubt? Escalate.**
 4. **Otherwise resolve it yourself:** your own change order naming it (`**Gap:** <gap-n>`) and a provisional decision

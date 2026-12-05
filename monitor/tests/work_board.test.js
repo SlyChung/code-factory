@@ -160,7 +160,8 @@ test("Unplanned: counts, the three tables in order, and what else the planner fo
   assert.deepEqual(v.tables.map((t) => t.title), ["With you", "With the vault", "The planner fills, from the code"]);
   const r = v.tables[0].rows[0];
   assert.deepEqual([r.gap, r.level, r.where, r.kind, r.holds, r.age, r.why],
-    ["gap-1", "task", "The Store", "contradiction", "store-t4", "2d", "not recorded"]);   // #47 (17): readable
+    ["gap-1", "task", "The Store", "contradiction", "store-t4", "2d",
+      "two tasks cannot both own the key, and the format has no way back"]);   // #47 (17): readable
   assert.deepEqual(v.tables[2].tasks.map((t) => t.task), ["gauge-t3", "gauge-t4", "relay-t1", "panel-t1"]);
   assert.equal(v.tables[2].tasks[1].found, "0 gaps filed · 1 already true");
   // the review of #47 (screens 9): what the planner found, as four tiles
@@ -184,3 +185,11 @@ test("the three views read one payload: no view needs another document", () => {
   W.goalView(d); W.agentView(d); W.unplannedView(d);
   assert.equal(JSON.stringify(d), frozen, "nothing written into the payload");
 });
+
+// the second review of #47, the owner's ruling: the escalation's reason is "why it came"; one escalated before it says so
+test("why a gap came to the owner: its escalation's reason, or not recorded", () => {
+  const rows = W.unplannedView(doc()).tables.find((t) => t.key === "you").rows;
+  assert.deepEqual(rows.map((r) => [r.gap, r.why]), [
+    ["gap-1", "two tasks cannot both own the key, and the format has no way back"], ["gap-7", "not recorded"]]);
+});
+

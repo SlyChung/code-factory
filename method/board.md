@@ -103,14 +103,14 @@ change alone; reading is a command too.
 | `edit <id> "<line>" "<new line>"` | one body line of a goal or task (a `setup::` tick, `carried forward::`, prose, a requirement's sentence with its block ID kept); the log is the kit's | the vault and the planner |
 | `priority <task> <n>` | a task's rank | the vault |
 | `gap add <phase> <level> "<what is missing>" [--kind <kind>] [--holds <id>,...]`, `gap close <gap-n> --by <what filled it>` | a gap | the vault and the planner |
-| `gap escalate <gap-n>` | a gap the owner decides | the vault |
+| `gap escalate <gap-n> --why "<why>"` | the owner's gap, and why | the vault |
 | `add order <task> <trade> [--after <wo>,...] [--covers <requirement>,...] [--text "<text>"]` | a work order, numbered by the kit | the planner |
 | `met <requirement> --where "<where>"` | a requirement already true in the code: no order, `met::` under it | the planner |
 | `withdraw <wo> --replaced-by <wo>` | an order stuck by denials, replaced | the planner |
 | `rule <wo> confirm` or `rule <wo> deny --failed <requirement>[,...] "<notes>"` | the ruling on a reported order | the inspector |
 | `checked <wo> <commit>` | a merge order's commit, checked | the inspector |
-| `pick <wo>`, `idle <agent>`, and the forms `done`, `stuck`, `ask`, `run`, `wait` (`method/the-loop.md`) | an order's status | the agent the order is for: each type its own forms |
-| `answer <q-n> "<answer>"` | a question put to the vault | the vault |
+| `pick <wo>`, `idle <agent>`, and the forms `done`, `stuck`, `ask`, `run`, `wait` (`method/the-loop.md`) | an order's status | the order's agent: each type its own forms |
+| `answer <q-n> "<answer>"` | a question to the vault | the vault |
 | `result <R-n> "<result>"` | a run request's result | the kit, from the console's verdict |
 | `add phase <n>`, `sign <phase> open` or `close`, `free <wo>` | a phase; a stuck order freed | the owner |
 
