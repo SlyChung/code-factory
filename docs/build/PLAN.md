@@ -823,6 +823,21 @@ agent's charter, method page or subagent prose: settings files and subagent fron
   orders apart; a denied order's two passes; cache-write weights as settings.
 - [x] Release: the CHANGELOG's v19.6 entry and its defaults, factory.toml.md, every suite as kit, the pull request.
 
+## v19.7 · The charters are audited for the current models, in two steps, the owner signing a table of every rule before any agent's file changes (claude_code_dev's V19.7 brief, 2026-12-05)
+
+From v19.6's branch (not yet merged), the last brief before v20. Step 1 changes no file under `agents/`, `method/`
+or `mail/`; step 2 begins only from the owner's signed table.
+
+- [x] K1 · The CLI's `/doctor prompt-audit` run on `agents`, `method` and `mail`, one run each on a clean tree; its
+  reports and diffs attached unedited, with the CLI's version and the model (`docs/build/v19.7/`).
+- [x] K2 · A row for every bolded rule and every plain rule a test holds, with what holds it and a proposal; the two
+  additions; the corrections apart; words now and applied (`docs/build/v19.7/table.md`).
+- [x] Step 1's guard: no file under the three folders changes (`tests/test_v19_7_step1.py`).
+- [x] Step 1 closes: a draft pull request, every suite as kit, a line saying step 2 waits for the owner.
+- [ ] K3 · Apply the signed table row by row (waits for the owner's signature).
+- [ ] K4 · `upgrades/v19.7.toml` by agent type.
+- [ ] Release: the CHANGELOG's v19.7 entry, the counts, the word counts against the caps.
+
 ## v20 · The release a factory installs, carrying v19.0 to v19.5, proved on the first factory's shape and rehearsed on a throwaway one (claude_code_dev's V20 brief, 2026-12-03)
 
 From v19.5's branch (#47, not yet merged; #46 and #45 under it), the last of the series. It adds no feature.
@@ -834,3 +849,16 @@ From v19.5's branch (#47, not yet merged; #46 and #45 under it), the last of the
 - [x] K4 · A rehearsal on a throwaway factory, and three facts seen live.
 - [x] K5 · A way back.
 - [x] Release: the CHANGELOG's v20 entry, one upgrading list, README and docs, every suite as kit, the pull request.
+
+The V20 addendum (package 04, 2026-12-05), by the owner's ruling on package 05 ("Keep #48, extend it"): v20 carries
+v19.6 and v19.7 too, A2 to A5 in place of A1. Its v19.7 parts wait for v19.7's step 2 (the owner's signed table).
+
+- [x] Merge v19.6, and v19.7's step 1.
+- [ ] A2 · "to v19.7" everywhere: the title, the walk and the window, the catch-up, the read-together, the CHANGELOG;
+  `upgrades/v20.toml` folds in `upgrades/v19.7.toml` (that part waits for step 2).
+- [ ] A3 · The catch-up's two cases: installed mid-week (the line from the install's reading; nothing open held); the
+  charters replaced under open work (waits for step 2).
+- [ ] A4 · The rehearsal's three rows: the pace line holds and resumes; the probe measures every subagent; each agent on
+  v19.7's charter reads its note once (waits for step 2).
+- [ ] A5 · The way back restores the charters and settings from before the upgrade, the gate's included: no v19.6
+  setting and no v19.7 charter left.
