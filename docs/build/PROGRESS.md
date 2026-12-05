@@ -636,3 +636,24 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-04 V19.4 release, the counts. All six suites as kit, detached, on `a70ea62`: kit 2,602 OK, 1 skipped (`TestVerdictLine.test_the_template`); fence 2,453 checks, 0 failed; bin/tests 1,844 OK; monitor python 956 OK, 1 skipped (`test_render`); node 511/0; mod 95/0.
 - 2026-12-04 merge: v19.3's third review (#45 at `0e657eb`) merged into v19.4. Conflicts in the inspector's charter (v19.4's cut kept, v19.3's check-order line after it), the v19.2 pages test (both removed-lists chained), PLAN and PROGRESS (v19.3's lines first). `method/inspection.md` gains "Inspecting a check order (`kind: met`)", carried by the `inspect-a-code-order` skill (re-rendered); red first, `test_v19_4_inspection.TheCheckOrder` 2 of 2. Page at 909 words. Targeted runs as kit found one more: v19.3's `AllMet` denial test denied with notes only, which v19.4's K3 refuses; it now names the requirement (`deny --failed <id>`). `test_v19_3*` in bin/tests 204, `test_v19_4*` 63, `tests/test_v19_*` 77, `test_agents` 66 (1 skipped), all OK.
 - 2026-12-04 merge, the counts. All six suites as kit, detached, on `aeb9364`: kit 2,635 OK, 1 skipped (`TestVerdictLine.test_the_template`); fence 2,453 checks, 0 failed; bin/tests 1,871 OK; monitor python 956 OK, 1 skipped (`test_render`); node 511/0; mod 95/0.
+- 2026-12-05 review #46 (1, 5, 9): `factory housekeep start` refuses while an order waits for its verdict
+  (`reported` is live); once the loop stops a run its marker reads `stopped` until the next, the fence holds the
+  housekeeper to `git` and `factory`, `commit-msg` refuses a late housekeeping commit and lets the trade's own through;
+  `_put_back` checks `git stash`'s exit code and a clean tree, and Health says "not put back" when it fails. Red: fence
+  9 of 47 checks, bin `Review46` 3 of 3. Green: bin/tests v19.4 70 OK; the fence's groups 0 failed. Decided: the
+  stopped marker stays until the next run starts.
+- 2026-12-05 review #46 (2, 3, 4): the read hook allows `git log`/`shortlog` in the inspector's own session only when
+  no option prints code (`-p`, `-L`, `--patch` and the rest); the fence's `INSPECTOR_SUBAGENT` refuses the three
+  subagents a writing `factory` command, a recording git command and a write outside the temp folder and the
+  scratchpad; the `test-runner` reads the pending list and returns its IDs (page, definition, two skills re-rendered).
+  Red: read fence and page tests 22 failures and 1 error; fence 21 of 35 checks. Green: read_fence 65 OK; page tests 22
+  OK; fence groups 97 checks, 0 failed.
+- 2026-12-05 review #46 (6, 7, 8, 9): on the owner's ruling, a reported order ranks above an open merge order; the
+  Stop hook names `factory board checked` for a picked merge order; the loop's merge pass skips an order picked under
+  it; `factory verify` reads back the merge trigger's three hooks and the merges and housekeeping folders;
+  `NEVER_PATHS` gains ten paths; the stuck text says "(failed ...)" only when one failed. Red: merges 2 failures and 1
+  error, Stop hook 1, verify 1, paths 16, denial 1. Green: v19.4 70 OK, drain_inbox 68 OK, v19.1/v19.2 267 OK,
+  fleetkit verify 9 OK.
+- 2026-12-05 review #46, the release text: the CHANGELOG's "Fixed on the way" section, five defaults, one line in
+  "What no hook enforces" (the housekeeper itself is not stopped, decision 10); `method/housekeeping.md` says "nothing
+  open or waiting for its verdict".
