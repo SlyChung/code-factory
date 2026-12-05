@@ -13,7 +13,8 @@ test("the headline: gaps found in build per requirement, this phase against the 
   assert.equal(h.tone, "moving");
   const d = doc();
   d.phases.find((p) => p.number === "2").gaps.build_per_requirement = 0.5;
-  assert.deepEqual([W.designView(d).headline.text.endsWith(": more"), W.designView(d).headline.tone], [true, "you"]);
+  // the review of #47 (screens 13): "more" is worse, red; amber is only for what needs the owner
+  assert.deepEqual([W.designView(d).headline.text.endsWith(": more"), W.designView(d).headline.tone], [true, "bad"]);
   d.phases = d.phases.filter((p) => p.number !== "1");
   assert.equal(W.designView(d).headline.text, "0.50 gaps found in build per requirement in phase 2; no finished phase to set it against");
 });
@@ -21,7 +22,7 @@ test("the headline: gaps found in build per requirement, this phase against the 
 test("the phases as a table, the finished and the open, with every column", () => {
   const t = W.designView(doc()).phases;
   assert.deepEqual(t.head, ["Phase", "Requirements", "Gaps the planner found", "Gaps found in build",
-    "In build per requirement", "Resolved by the vault", "Came to you"]);
+    "In build per requirement", "Settled by the vault", "Came to you"]);     // the review of #47 (17): settled
   assert.deepEqual(t.rows.map((r) => r.cells), [["1", "3", "1", "1", "0.33", "2", "0"], ["2", "13", "0", "3", "0.23", "0", "1"]]);
 });
 
@@ -52,7 +53,7 @@ test("by kind, for the open phase: found while planning beside found in build", 
 
 test("the resolution doc: what the vault settled, waiting for a design session; empty says nothing to review", () => {
   assert.deepEqual(W.designView(doc()).resolution.lines,
-    ["gap-4 · settled by keeper · change order co-1.md · 2026-10-29 · [[The tick's format]] · provisional"]);
+    ["gap-4 · settled by keeper · change order co-1.md · 2026-10-29 · The tick's format · provisional"]);
   const d = doc();
   d.resolution = { open: [], closed: 0, read: true };
   assert.equal(W.designView(d).resolution.empty, "Nothing to review: the vault has settled nothing that waits for a design session.");
@@ -73,4 +74,25 @@ test("a change order that closed three gaps and opened one says so", () => {
   assert.deepEqual(W.designView(d).changeOrders.map((c) => c.text), ["co-9.md · from design · 2026-11-18 · closed 3 gaps · opened 1"]);
   d.change_orders = [];
   assert.equal(W.designView(d).changeOrdersEmpty, "No change order applied yet.");
+});
+
+test("no amber where nothing needs the owner: the waits chart's limit line and the Design headline's \"more\"", () => {
+  const css = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "static", "app.css"), "utf8");
+  const rule = (sel) => (css.match(new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + " \\{[^}]*\\}")) || [""])[0];
+  assert.ok(rule("#view-health .hw-q.limit"), "the limit line has its rule");
+  assert.doesNotMatch(rule("#view-health .hw-q.limit"), /--wait/);
+  assert.match(rule("#view-design .dz-big.tone-bad"), /var\(--bad\)/);
+  assert.equal(rule("#view-design .dz-big.tone-you"), "", "no amber headline");
+});
+
+// the review of #47 (screens 17): a spec anchor is shown as its page (and heading), not raw
+test("spec links read as words: a block anchor drops, a heading reads after its page, an alias wins", () => {
+  assert.equal(W.readable("The Store#^store-t4-section"), "The Store");
+  assert.equal(W.readable("[[The tick's format]]"), "The tick's format");
+  assert.equal(W.readable("[[The Store#Readings]]"), "The Store › Readings");
+  assert.equal(W.readable("[[The Store#^b1|the store's key]]"), "the store's key");
+  assert.equal(W.readable("plain words"), "plain words");
+  const r = W.designView(doc()).resolution.lines;
+  assert.ok(r.length && r.every((l) => !/\[\[|\]\]/.test(l)), r.join("\n"));
+  assert.match(r[0], /· The tick's format ·/);
 });

@@ -1174,7 +1174,9 @@ def work_of(config, history, app):
             return []
         code, doc = app.board.roadmap_doc()
         return list(doc.get("upgrades") or []) if code == 200 else []
-    return work_source.WorkSource(config, store=history, agents=agents, upgrades=upgrades)
+    usage = getattr(app, "usage_src", None)      # the review of #47 (data 8): days in the factory's time zone
+    return work_source.WorkSource(config, store=history, agents=agents, upgrades=upgrades,
+                                  tz=getattr(usage, "tz", None))
 
 
 def efficiency_of(config, vault_dir, history, app):

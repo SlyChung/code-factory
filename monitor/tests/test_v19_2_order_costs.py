@@ -100,7 +100,27 @@ class Costs(unittest.TestCase):
             con.close()
 
 
+class Since(Costs):
+    def test_the_store_says_when_it_began_counting(self):
+        # the review of #47 (data 4): what Efficiency's "counted since" reads, and it never moves
+        self.assertEqual(self.store.orders_since(), T0)
+        self.t[0] = T0 + 3600
+        self.store.track_orders(self.costs.order_of)
+        self.assertEqual(self.store.orders_since(), T0)
+
+
 class OneOrder(Costs):
+    def test_a_model_changed_mid_order_is_the_row_s_larger_model_never_a_mixed_key(self):
+        # the review of #47 (data 10h): GROUP_CONCAT(DISTINCT model) gave "Sonnet,Opus", which no figure reads
+        self.hello(0, "s-1")
+        oid = self.order(10)
+        self.pick(20, oid)
+        self.context(31, "s-1", 1000, 10)
+        self.send(35, event="hello", session="s-1", agent=WHO, model="Opus")
+        self.context(41, "s-1", 9000, 90)
+        self.done(50, oid)
+        self.assertEqual(self.rows()[oid]["model"], "Opus")
+
     def test_picked_worked_and_reported_done_is_one_row(self):
         self.hello(0, "s-1")
         self.context(5, "s-1", 100, 10, ctx=21000)                       # the session's first call: its start size

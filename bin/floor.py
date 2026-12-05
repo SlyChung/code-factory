@@ -1385,11 +1385,17 @@ def escalated_gaps(config, now):
     return out
 
 
+def _by_number(oid):
+    """The review of #47: an order's place by its number (wo-9 before wo-10), any prefix."""
+    m = re.match(r"^[A-Za-z]+-([0-9]+)$", str(oid))
+    return (0, int(m.group(1)), "") if m else (1, 0, str(oid))
+
+
 def stuck_jobs(rec):
     """The orders made stuck by denials (K4), not yet replaced; one the stuck form made stays the owner's."""
     return [{"id": "stuck@" + o["id"], "kind": "stuck", "order": o["id"], "task": o.get("task"),
              "failed": list(((o.get("rulings") or [{}])[-1]).get("failed") or [])}       # v19.4 (K3)
-            for o in sorted(rec.orders.values(), key=lambda o: order_key(o["id"]))
+            for o in sorted(rec.orders.values(), key=lambda o: _by_number(o["id"]))
             if o.get("status") == "stuck" and (o.get("stuck_by") == "denials" or (
                 "stuck_by" not in o and str(o.get("stuck") or "").startswith("denied ")))]
 

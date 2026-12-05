@@ -187,7 +187,16 @@
   },
   {
    "doing": "offline",
-   "jobs": [],
+   "jobs": [
+    {
+     "hold": null,
+     "job": true,
+     "job_id": "orders@gauge-t4",
+     "order": "gauge-t4",
+     "status": "orders",
+     "task": "gauge-t4"
+    }
+   ],
    "model": "Opus",
    "name": "planner",
    "type": "planner"
@@ -234,6 +243,43 @@
   }
  ],
  "costs": {
+  "costliest": [
+   {
+    "agent": "builders",
+    "order": "job-2",
+    "parts": 1,
+    "status": "done",
+    "weighted": 676500.0
+   },
+   {
+    "agent": "builders",
+    "order": "job-1",
+    "parts": 1,
+    "status": "done",
+    "weighted": 373500.0
+   },
+   {
+    "agent": "builders",
+    "order": "job-4",
+    "parts": 4,
+    "status": "picked",
+    "weighted": 349800.0
+   },
+   {
+    "agent": "builders",
+    "order": "job-3",
+    "parts": 1,
+    "status": "done",
+    "weighted": 289500.0
+   },
+   {
+    "agent": "inspector",
+    "order": "job-14",
+    "parts": 1,
+    "status": "picked",
+    "weighted": 65750.0
+   }
+  ],
   "counted": true,
   "since": 1793275200.0
  },
@@ -589,9 +635,9 @@
   },
   "limit": 86400,
   "summary": {
-   "others": 2,
+   "others": 1,
    "stuck": 1,
-   "you": 0
+   "you": 1
   },
   "usual": 18000.0,
   "waiting": [
@@ -1521,7 +1567,8 @@
     }
    }
   },
-  "since": 1793275200.0
+  "since": 1793275200.0,
+  "subagents": true
  },
  "summary": {
   "past_limit": {

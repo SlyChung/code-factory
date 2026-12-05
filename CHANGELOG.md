@@ -424,12 +424,79 @@ unchanged: the same tokens, type and colours, amber the owner's, red stuck, purp
 
 - **Board and Roadmap with a record:** the v11 rows of tasks and the v11 spine of goals give way to the views above; a
   task's row still opens its requirements from `/api/board`.
-- **Efficiency:** the agents, model changes and trials, design gaps, startup and outside-the-fleet tables are folded
-  under By release, closed by default.
+- **Efficiency:** the agents, model changes and trials, design gaps, startup and outside-the-fleet tables fold below
+  By release, closed by default; "The vault's work" stays open in By release, above the fold.
+- **Board with a record:** the colour key under the summary, the summary's "waiting on a stale agent" and "in a loop"
+  counts, and the phase card's week change are gone. A task row's expand opens its requirements only where
+  `/api/board` has the same task id.
+- **Roadmap with a record:** the Accomplished / Working / Planned toggles, the key, each goal's bar and %, the
+  "waiting on you" box, the month headers and targets, and a goal's expand to its spec coverage are gone. Each goal
+  is a line of orders done and requirements proven. The open phase says how many orders are held on you and the
+  oldest. Whether any of this comes back is the owner's call (the review of #47, screens 16).
+- **Design with a record:** the old phases table's catch rate, gap hunt and backfilled columns, and the by-kind chart
+  over goals, are gone. The by-kind view is the open (or last) phase's only.
+- **Health:** the mail panel's "Unanswered over a day" reads "Unfiled over a day" (a word, not a loss).
+
+### Fixed on the way: the review of #47, each red first
+
+The data half:
+- **1:** a run request past the limit is held on the owner on Health's top line, never "on others".
+- **2:** "this week" counts an order in the week the record ended it, so orders the cost record never sees end
+  (merge, mail, issue, answer, gap) stop counting forever.
+- **4:** a cost row picked before the store counted is not a mark, and "counted since" is the store's own start. Where
+  the store holds no subagent run, Efficiency says that subagent runs count from v19.4.
+- **5:** "By agent" shows the planner's job list (stuck orders, then tasks to order), named as its own list names them.
+- **6:** a task the planner will never order (an owner's or the vault's chore) says so, and leaves the planner's table.
+- **7:** a change order names its sender from the vault's commit ("From keeper; applied whole").
+- **8:** Health's day counts, the phases' opening days and the Design screen's days are the factory's time zone.
+- **9:** "each order confirmed" marks come from the inspector's confirms, at the confirm.
+- **10a–h:**
+  - the record and its log are read under one lock;
+  - a document that cannot be built is a 503 with its reason;
+  - the fold also drops finished phases' tasks, then confirms over a year old;
+  - the data tools say why they have no rows;
+  - `order_cost` lists a finished phase's orders too;
+  - an order's subagent runs fold into parts that fit;
+  - the kit's own answers are not counted answered;
+  - an order whose model changed takes the model that spent the most.
+- **10i:** the test file's `__main__` block moved to the end.
+- **`floor.stuck_jobs`:** it sorts by number. Before, a job-N id raised, and wo-10 sorted before wo-9.
+
+The screens half:
+- **2:** Health's top line names each order it counts, with its action and its task.
+- **3:** the stuck box's command names the order.
+- **4:** a task a gap holds says HELD ON the gap.
+- **5:** held on the owner is amber in a goal's bar, and a goal card's edge says its state.
+- **6:** the Board's top panel lists what needs the owner.
+- **7:** a task in the hash opens By goal.
+- **9:** what the planner found is four tiles.
+- **10:** the kit's upgrades are marked on Health's and Efficiency's time axes.
+- **11:** an outlier day is capped and labelled on Health's letters and words charts.
+- **12:** Health's new block has the page margin.
+- **13:** no amber where nothing needs the owner.
+- **15:** the Roadmap draws the record when `/api/roadmap` fails.
+- **17:** the brief's words, and spec links read as words.
+- **18:** this section's missing lines, above.
+
+Waiting on the owner:
+- data 3 (kit-made orders on the Board's counts);
+- screens 8 (why a gap came: `gap escalate` records no reason);
+- screens 14's "Next goal" panel;
+- screens 16 (the Roadmap's toggles and bars);
+- screens 19 (stripes);
+- the other decisions at the end of each report.
+
+Data decision 3 (Opus's share of all the week's tokens) is settled in v19.6.
 
 ### Defaults one edit can undo
 
-None.
+- An order's subagent runs in `order_cost`: grouped by name and model, and the largest 11 parts shown apart
+  (`PARTS_SHOWN` in `factory_mcp/figures_tools.py`).
+- The work document's fold, in order: done orders, then finished phases' tasks, then confirms over a year old.
+- A goal card's edge: held on you, then stuck, then moving or done, then held on others.
+- The Board's "Needs you" panel: run requests, then questions, then stuck orders, oldest first in each.
+- Health's charts take Efficiency's outlier rule (scale-logic).
+- A task in the address opens By goal for that visit, and the remembered view is unchanged.
 
 ### What each agent will notice
 

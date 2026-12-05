@@ -16,19 +16,38 @@ function mail() {
 
 test("the top line from the sample record: stuck, held on you past the limit, held on others past it", () => {
   const t = W.healthView(doc()).top;
-  assert.equal(t.parts.map((p) => p.text).join(" · "), "1 stuck · none held on you past 24h · 2 held on others past 24h");
-  assert.deepEqual(t.parts.map((p) => p.tone), ["stuck", "muted", "other"]);
+  assert.equal(t.parts.map((p) => p.text).join(" · "), "1 stuck · 1 held on you past 24h · 1 held on others past 24h");
+  assert.deepEqual(t.parts.map((p) => p.tone), ["stuck", "you", "other"]);
   const d = doc();
   d.health.summary = { stuck: 0, you: 2, others: 0 };
   assert.deepEqual(W.healthView(d).top.parts.map((p) => [p.text, p.tone]),
     [["none stuck", "muted"], ["2 held on you past 24h", "you"], ["none held on others past 24h", "muted"]]);
 });
 
+// the review of #47 (screens 2): the top line names each order it counts, with what to do, and links it to its task
+test("the top line names each stuck order and each held past the limit, with its action and a link to its task", () => {
+  const t = W.healthView(doc()).top;
+  assert.deepEqual(t.items.map((i) => [i.order, i.task, i.href, i.tone, i.what, i.age, i.action]), [
+    ["job-12", "gauge-t2", "#/board/gauge-t2", "stuck", "stuck: the stale clock cannot be faked in a test", "4h",
+      "factory board free job-12"],
+    ["job-6", "store-t3", "#/board/store-t3", "you", "run request R-4", "1d 6h", 'factory run R-4, or factory deny R-4 "<reason>"'],
+    ["job-11", "gauge-t5", "#/board/gauge-t5", "other", "q-3 to builders: Which limit does a gauge read?", "2d 2h",
+      "builders answers q-3"]]);
+  assert.equal(t.more, "#/board");
+  const d = doc();
+  d.summary = { past_limit: { you: ["job-5"], others: [] }, stuck: [] };
+  assert.deepEqual(W.healthView(d).top.items.map((i) => [i.order, i.what, i.action]),
+    [["job-5", "your answer to q-1: Which clock does the store read: the tick clock or the wall clock?",
+      'factory board answer q-1 "<answer>"']]);
+  d.summary = { past_limit: { you: [], others: [] }, stuck: [] };
+  assert.deepEqual(W.healthView(d).top.items, []);
+});
+
 test("waiting now, by age, in rows by what each waits on, with the usual wait and the limit drawn; amber is the owner's", () => {
   const v = W.healthView(doc()).waiting;
   assert.equal(v.axis, "waiting, 0 to 48h");
   assert.deepEqual(v.rows.map((r) => [r.label, r.tone, r.marks.map((m) => m.order)]), [
-    ["On you", "you", ["job-5"]], ["On a run", "other", ["job-6"]], ["On the vault", "other", ["job-8"]],
+    ["On you", "you", ["job-5"]], ["A run request, on you", "you", ["job-6"]], ["On the vault", "other", ["job-8"]],
     ["On another agent", "other", ["job-11"]], ["On another order", "other", ["job-9"]],
     ["On nothing it can name", "other", ["job-13"]], ["Stuck", "stuck", ["job-12"]]]);
   const m = v.rows[0].marks[0];
@@ -50,6 +69,16 @@ test("orders confirmed each day, fourteen days, with the middle day; today is dr
   assert.deepEqual(c.days.filter((x) => x.n).map((x) => [x.day, x.n, x.frac]), [["2026-11-18", 1, 1]]);
   assert.deepEqual(c.days.map((x) => x.today), Array(13).fill(false).concat([true]));
   assert.deepEqual([c.max, c.median.text, c.median.frac], [1, "middle day 0", 0]);
+});
+
+// the review of #47 (screens 10): the kit's upgrades from the work document, marked on Health's charts over days
+test("an upgrade in the fourteen days is marked on its day, on the orders chart and on the mail chart", () => {
+  const c = W.healthView(doc()).confirmed;
+  assert.deepEqual(c.days.filter((x) => x.up).map((x) => [x.day, x.up]), [["2026-11-15", "kit v19.4"]]);
+  assert.equal(c.days[0].up, null);
+  const m = W.mailView(mail(), [{ day: "2026-10-06", version: "v10" }, { day: "2026-08-01", version: "v9" }]);
+  assert.deepEqual(m.days.filter((x) => x.up).map((x) => [x.day, x.up]), [["2026-10-06", "kit v10"]]);
+  assert.deepEqual(W.mailView(mail()).days.filter((x) => x.up), []);
 });
 
 test("housekeeping: each repository's last run against every_days, and what it returned; older than the limit is red", () => {
@@ -75,7 +104,7 @@ test("mail: letters this week by kind, letters and words each day, wrong form, u
     ["2026-10-12", 71, 15800, true]]);
   assert.deepEqual([m.maxLetters, m.maxWords], [169, 38785]);
   assert.equal(m.wrongForm, "Letters in the wrong form: not recorded on these days.");
-  assert.equal(m.unfiled, "Unanswered over a day: none · 9 letters in your inbox, the oldest 7 days");
+  assert.equal(m.unfiled, "Unfiled over a day: none · 9 letters in your inbox, the oldest 7 days");
   const d = mail();
   d.days.forEach((r) => { r.badFormat = 0; });
   d.days[d.days.length - 3].badFormat = 2;
@@ -84,7 +113,22 @@ test("mail: letters this week by kind, letters and words each day, wrong form, u
     { agent: "gauges", letter: "b.md", pokes: 1, since: "2026-10-12T06:00:00Z" }];
   const n = W.mailView(d);
   assert.equal(n.wrongForm, "Letters in the wrong form this week: 2");
-  assert.equal(n.unfiled, "Unanswered over a day: 1 · 9 letters in your inbox, the oldest 7 days");
+  assert.equal(n.unfiled, "Unfiled over a day: 1 · 9 letters in your inbox, the oldest 7 days");
+});
+
+// the review of #47 (screens 11): one day does not set the letters chart's scale; it is drawn at the top with its figure
+test("an outlier day is capped at the chart's top and marked with its figure, as Efficiency's chart does", () => {
+  const d = mail();
+  d.days.find((r) => r.d === "2026-10-08").files = 1580;
+  const m = W.mailView(d);
+  const x = m.days.find((r) => r.day === "2026-10-08");
+  assert.ok(m.maxLetters < 1580 && m.maxLetters >= 169, "the scale is the rest's, not the outlier's: " + m.maxLetters);
+  assert.deepEqual([x.letters, x.lettersFrac, x.lettersOver], [1580, 1, "1580"]);
+  const y = m.days.find((r) => r.day === "2026-10-11");
+  assert.deepEqual([y.lettersOver, y.lettersFrac], [null, 169 / m.maxLetters]);
+  assert.equal(m.lettersClipped, true);
+  assert.equal(W.mailView(mail()).lettersClipped, false);
+  assert.equal(W.mailView(mail()).maxLetters, 169);
 });
 
 test("a day with no letters draws as zero, not as a gap", () => {
@@ -93,4 +137,12 @@ test("a day with no letters draws as zero, not as a gap", () => {
   const x = W.mailView(d).days.find((r) => r.day === "2026-10-08");
   assert.deepEqual([x.letters, x.words, x.lettersFrac, x.wordsFrac], [0, 0, 0, 0]);
   assert.equal(W.mailView({ days: [] }).empty, "No letter recorded yet.");
+});
+
+// the review of #47 (screens 12): Health's new block keeps the page's margin, as the other screens' blocks do; so do the
+// signals right under it
+test("Health's top block and the signals under it have the page margin", () => {
+  const css = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "static", "app.css"), "utf8");
+  assert.match(css, /#view-health \.hw-top \{ margin: 0 var\(--gutter\) 18px; \}/);
+  assert.match(css, /#view-health \.hb-signals \{ margin: 0 var\(--gutter\) 12px;/);
 });

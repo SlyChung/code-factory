@@ -72,9 +72,8 @@
     var b = body();
     if (!b) return;
     clear(b);
-    if (S.state === "fail" && !S.doc) { b.appendChild(el("p", "rm-note bad", "Roadmap unavailable: " + S.error)); return; }
-    if (!S.doc) { b.appendChild(el("p", "rm-note", "Reading the roadmap…")); return; }
     var wrap = el("div", "rm");
+    // the review of #47 (screens 15): the record first, whether /api/roadmap answers or not, as the Board and Design do
     if (S.work && W) {
       wrap.appendChild(append(el("div", "rm-bar"), [el("p", "rm-legend", "By phase, oldest first: the finished phases by the day " +
         "each closed and the kit's upgrades by their day, Now, the open phase, then the phases to come.")]));
@@ -85,6 +84,8 @@
       b.appendChild(wrap);
       return;
     }
+    if (S.state === "fail" && !S.doc) { b.appendChild(el("p", "rm-note bad", "Roadmap unavailable: " + S.error)); return; }
+    if (!S.doc) { b.appendChild(el("p", "rm-note", "Reading the roadmap…")); return; }
     wrap.appendChild(bar(S.doc));
     var spine = el("ol", "rm-spine");
     spine.setAttribute("aria-label", "Phases, oldest first");
@@ -275,6 +276,6 @@
       if (viewShown() && S.readAt !== null && ctx.mono() - S.readAt >= RELOAD_MS) fetchDoc();
     },
     hide: function () {},
-    redraw: function () { if (S.doc && viewShown()) render(); }
+    redraw: function () { if ((S.doc || S.work) && viewShown()) render(); }
   };
 })();
