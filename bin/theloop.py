@@ -907,6 +907,11 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         told[stem] = had
         if not new:
             continue
+        import housekeep
+        run = housekeep.open_run(config, stem)   # the second review of #46 (3): never into a housekeeping run, whose
+        if run:                                   # commit refusal and put-back would take the order's work
+            out.append((stem, "not told, its housekeeping run in %s is open: %s" % (run[0], new[0]["id"])))
+            continue
         line = tell_line(rec, new[0], stem, new[0]["id"] in freed_now,
                          (config.agents.get(stem) or {}).get("type") == "inspector")
         if running(stem):
