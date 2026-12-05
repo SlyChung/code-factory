@@ -380,12 +380,41 @@ ONE_A_SESSION = ("pick: one order a session (method/the-loop.md): %s; stop now, 
                  "your turn ends (/clear, then a line naming your job list); your next session picks")
 
 
-def pick_refused(config, stem, oid):
+PACE_REFUSED = ("refused: the factory holds to its pace (%s); an order picked before the hold goes on, a new one "
+                "waits; picking resumes at %s, or when the reading is under the line (gate.pace_resume)")
+
+
+def goes_on(o):
+    """v19.6 (K1): what a hold lets go on: an order picked before it (its verdict, its fix after a denial), one waiting
+    for its verdict, and a merge order (an accepted order's merge). Anything else is new work, and waits."""
+    return bool(o.get("picked_at")) or o.get("status") in ("picked", "reported") or o.get("kind") == "merge"
+
+
+def pace_refused(config, oid, now=None):
+    """v19.6 (K1): why a pick of `oid` waits for the pace, or None."""
+    import board
+    import fleetwatch
+    try:
+        got = fleetwatch.pace_now(config, now)
+    except Exception:
+        return None
+    if not got["holding"]:
+        return None
+    o = board.load(config.vault_dir).orders.get(oid)
+    if o is None or goes_on(o):
+        return None
+    return PACE_REFUSED % fleetwatch.pace_parts(config, got, now)
+
+
+def pick_refused(config, stem, oid, now=None):
     """The second review of #44 (F4): why `factory board pick` is refused to an agent's session, or None. One order a
     session: not while another order of its own is picked; not once its session has ended an order (a form, or a
     ruling, in the board's log since the loop's last pass), nor while the loop owes it a clear or the order its session
     worked waits for its verdict or has moved off it."""
     import board
+    paced = pace_refused(config, oid, now)
+    if paced:
+        return paced
     rec = board.load(config.vault_dir)
     other = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked"
                    and o["id"] != oid)
@@ -669,7 +698,7 @@ def pane_lanes(config, lanes, now):
     return out
 
 
-def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=None, lanes=None):
+def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=None, lanes=None, holding=None):
     """One pass over every list-working agent. -> [(stem, what)]. send(stem, keys) types a line into the session;
     running(stem) says whether its session is up (a session that is down starts clear at its next start); start(stem,
     line) starts an idle agent's session with the line; gate_shut() is the usage gate (shut: nobody is started).
@@ -691,6 +720,9 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     if gate_shut is None:
         import fleetwatch
         gate_shut = lambda: fleetwatch.gate_is_shut(config, now)               # noqa: E731
+    if holding is None:                           # v19.6 (K1): the pace; a hold tells of no new order
+        import fleetwatch
+        holding = lambda: fleetwatch.pace_holds(config, now)                   # noqa: E731
     vault = config.vault_dir
     if not board.exists(vault):
         return []
@@ -890,6 +922,12 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     told = state.setdefault("told", {})
     for stem in sorted(listening):                # F3: an idle agent with work on its list; the third review (2b): or
         work = [o for o in work_on_list(config, rec, stem)]   # one whose lane has read idle board.stopped_minutes
+        if work and holding():                    # v19.6 (K1): new work waits, untold, and is told once it lifts
+            kept = [o for o in work if goes_on(o)]
+            if len(kept) < len(work):
+                out.append((stem, "not told, the factory holds to its pace: %s" % ", ".join(
+                    o["id"] for o in work if not goes_on(o))))
+            work = kept
         session = (lanes.get(stem) or {}).get("session")
         if stem not in idle and stem in told_in and told_in[stem] != session:
             told[stem], _ = [], told_in.pop(stem)  # the fourth review (3): a new session is told afresh

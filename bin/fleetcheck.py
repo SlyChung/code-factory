@@ -1065,6 +1065,29 @@ def check_ignored(config):
     return out
 
 
+# v19.6 (K1): where Claude Code reads autoContinueAtUsageLimit before a project's settings (code.claude.com/docs/en/
+# settings): the user's own settings and, on Linux, the managed settings
+RESUME_PATHS = ("~/.claude/settings.json", "/etc/claude-code/managed-settings.json")
+
+
+def check_resume(paths=RESUME_PATHS):
+    """v19.6 (K1): each user or managed settings file that sets autoContinueAtUsageLimit to true. It wins over the false
+    every agent's settings carry, and a session then resumes by itself at a usage limit while the gate is shut.
+    -> [(rule, line)]; a file missing or unreadable says nothing."""
+    out = []
+    for path in paths:
+        try:
+            with open(os.path.expanduser(path), encoding="utf-8") as h:
+                data = json.load(h)
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and data.get("autoContinueAtUsageLimit") is True:
+            out.append(("settings.resume", "%s sets autoContinueAtUsageLimit to true: it wins over the agents' false, "
+                        "so a session resumes by itself at a usage limit while the gate is shut; remove the key or "
+                        "set it to false" % path))
+    return out
+
+
 START_DAYS = 7      # v19.4 (K6): the starts a bare check reads, by when they began
 
 
@@ -1108,8 +1131,8 @@ def main_mail(out, err, pages=False):
     except (factory_config.ConfigError, ValueError, KeyError, TypeError) as problem:
         print("factory check mail: cannot read the factory's settings: %s" % problem, file=err)
         return 2
-    found = check_mail(config) + (check_pages(config) + check_ignored(config) + check_start_sizes(config) if pages
-                                  else [])
+    found = check_mail(config) + (check_pages(config) + check_ignored(config) + check_start_sizes(config)
+                                  + check_resume() if pages else [])
     for rule, line in found:
         out.write("%s: %s\n" % (rule, line))
     where = "in the mail folder and the agents' pages" if pages else "in the mail folder"

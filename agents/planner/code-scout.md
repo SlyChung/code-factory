@@ -2,6 +2,7 @@
 name: code-scout
 description: Reads where a task lands in the code and returns the files, which requirements are already true there, and which cannot be tested as written. Writes nothing. Use first for a task's orders.
 model: sonnet
+effort: medium
 maxTurns: 40
 tools: Read, Grep, Glob, Bash
 omitClaudeMd: true

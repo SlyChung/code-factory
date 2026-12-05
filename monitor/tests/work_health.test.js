@@ -146,3 +146,43 @@ test("Health's top block and the signals under it have the page margin", () => {
   assert.match(css, /#view-health \.hw-top \{ margin: 0 var\(--gutter\) 18px; \}/);
   assert.match(css, /#view-health \.hb-signals \{ margin: 0 var\(--gutter\) 12px;/);
 });
+
+// v19.6 (K1): the pace of the weekly limit, in points, under the top line: holding (with when picking resumes) or
+// running under it; none before the watcher has a reading, and the usage screen's own figure is unchanged
+test("the pace line under the top line: holding, running, or none", () => {
+  const d = doc();
+  d.health.pace = { holding: true, used: 60, line: 20.7, ceiling: 87, resumes_at: 0,
+    words: "holding to the pace: 60 of the week used, the line at 21, the ceiling 87; picking resumes at 2026-11-23 04:12" };
+  assert.deepEqual(W.healthView(d).pace, { text: "Pace: " + d.health.pace.words, tone: "other" });
+  d.health.pace = { holding: false, words: "running under the pace: 5 of the week used, the line at 21, the ceiling 87" };
+  assert.deepEqual(W.healthView(d).pace, { text: "Pace: " + d.health.pace.words, tone: "muted" });
+  delete d.health.pace;
+  assert.equal(W.healthView(d).pace, null);
+});
+
+// v19.6 (K2): Health names a definition never measured and one that started over agents.start_size_warn
+test("subagents never measured, and over the start-size warning", () => {
+  const d = doc();
+  d.health.subagents = { unmeasured: ["trade/review", "vault/reader"], warn: 30000,
+    over: [{ definition: "trade/scout", start: 41000, probe: true }] };
+  const s = W.healthView(d).subagents;
+  assert.equal(s.unmeasured, "2 subagent definitions never measured: trade/review, vault/reader. factory probe measures them.");
+  assert.deepEqual(s.over, ["trade/scout started at 41k, over the warning of 30k (by a probe)"]);
+  d.health.subagents = { unmeasured: [], over: [], warn: null };
+  assert.deepEqual(W.healthView(d).subagents, { unmeasured: null, over: [] });
+  delete d.health.subagents;
+  assert.equal(W.healthView(d).subagents, null);
+});
+
+// v19.6 (K3): a type whose last session reported another model than the one before it, said for that session only
+test("a moved model is said, once per type", () => {
+  const d = doc();
+  d.health.models = [{ type: "planner", agent: "planner", session: "s-3", from: "Opus 5", to: "Opus 5.5",
+    t: 1764000000 }];
+  assert.deepEqual(W.healthView(d).models,
+    ["The planner's model moved: its last session reported Opus 5.5, the one before Opus 5."]);
+  d.health.models = [];
+  assert.deepEqual(W.healthView(d).models, []);
+  delete d.health.models;
+  assert.deepEqual(W.healthView(d).models, []);
+});
