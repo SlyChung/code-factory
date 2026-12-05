@@ -45,6 +45,23 @@ def state_path(config):
     return os.path.join(floor.folder(config), "loop.json")
 
 
+def clears_path(config):
+    """V20 (K4): one line for each clear the loop types and each it finds did not take, {t, agent, what, why}: what the
+    rehearsal's checklist reads a clear off (bin/rehearsal.py)."""
+    import floor
+    return os.path.join(floor.folder(config), "clears.jsonl")
+
+
+def record_clear(config, stem, what, why, now):
+    try:
+        path = clears_path(config)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a", encoding="utf-8") as h:
+            h.write(json.dumps({"t": now, "agent": stem, "what": what, "why": why}, sort_keys=True) + "\n")
+    except OSError:
+        pass                                      # the record is for reading back; a clear never waits on it
+
+
 def read_state(config):
     try:
         with open(state_path(config), encoding="utf-8") as h:
@@ -749,6 +766,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             send(stem, START_LINE % (stem, stem))
             lane = lanes.get(stem) or {}
             checks[stem] = {"at": now, "ctx": lane.get("context_tokens"), "session": lane.get("session"), "why": why}
+        record_clear(config, stem, "cleared", why, now)
         out.append((stem, "cleared: " + why))
 
     for stem in sorted(failed):                   # the third review of #44 (1): a newer session seen ends the failure
@@ -794,6 +812,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                        "works on in this one, and the kit types it no clear until a newer session is seen; "
                        "factory restart %s starts one" % (stem, c.get("why"), seen, stem), now,
                        cause={"kind": "clear", "agent": stem})
+            record_clear(config, stem, "did not take", c.get("why"), now)
             out.append((stem, "clear did not take: on Health"))
     for stem, o in list(owed.items()):            # a clear owed at the last pass, its turn over now
         if stem not in failed:

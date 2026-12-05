@@ -29,7 +29,7 @@ SCRIPTS = {
 COMMANDS = ("init", "help") + tuple(SCRIPTS) + ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor",
                                                "fresh", "watch", "mail", "table", "window", "order", "floor", "here",
                                                "poke", "standing", "mailbox", "mcp", "board", "ledger", "spec",
-                                               "housekeep")
+                                               "housekeep", "rehearsal")
 
 USAGE = """usage: factory <command> [arguments]
 
@@ -108,6 +108,10 @@ USAGE = """usage: factory <command> [arguments]
   ledger repair [--apply]           mark the ledger rows the fault before v19.2 wrote (one agent's minute above
                                     monitor.ledger_minute_bound): kept, and left out of every figure; a dry run unless
                                     --apply
+  rehearsal make | remove | read [--dir D] [--apply]
+                                    a throwaway factory beside any real one, to rehearse a release on (V20): make
+                                    [--prefix P] [--port N] [--release vN] [--no-start] refuses names or ports in use;
+                                    remove takes all of it away; read reads the checklist off its records
   help                              this list
 
 Run from the owner's own shell, anywhere inside the project. Exit 0 ok, 2 refused (nothing changed), 1 error."""
@@ -134,6 +138,13 @@ def run(command, argv, prog=None):
     if command not in COMMANDS:
         print("factory: unknown command %r\n\n%s" % (command, USAGE), file=sys.stderr)
         return 2
+    if command == "rehearsal":           # V20 (K4): never inside a factory, so it locates none
+        why = "CLAUDECODE is set" if "CLAUDECODE" in os.environ else fleetagent.lib().owner_shell_refusal()
+        if why:
+            print("factory rehearsal: refused: %s: this runs only from the owner's own shell" % why, file=sys.stderr)
+            return 2
+        import rehearsal
+        return rehearsal.main(argv)
     try:
         locate()
     except fleetagent.lib().Failed as failure:
