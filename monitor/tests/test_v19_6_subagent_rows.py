@@ -7,7 +7,7 @@
   Health     a definition never measured (no run, no probe) is named; one whose last start is above
              agents.start_size_warn is named with its start
 
-    python3 -m unittest discover -s tests -p 'test_v19_6_subagents.py'     (in monitor/)
+    python3 -m unittest discover -s tests -p 'test_v19_6_subagent_rows.py'     (in monitor/)
 """
 import datetime
 import json

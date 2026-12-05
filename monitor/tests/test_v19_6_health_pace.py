@@ -2,7 +2,7 @@
 whether the factory holds, and when picking resumes at the present line. The collector reads it with the kit's own
 reading (bin/fleetwatch.py's pace_now), read only; the page draws its words, and a factory with no reading shows none.
 
-    python3 -m unittest discover -s tests -p 'test_v19_6_pace.py'     (from monitor/)
+    python3 -m unittest discover -s tests -p 'test_v19_6_health_pace.py'     (from monitor/)
 """
 import json
 import os

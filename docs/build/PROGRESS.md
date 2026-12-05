@@ -722,3 +722,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   - Efficiency shows subagents by day (7 days, the factory's time zone).
   Red: limits 3 failures and 1 error, probe 7 errors, monitor 8 and 2 errors, node 2 of 21. Green: limits 22 OK,
   probe 25 OK, monitor v19.6 14 OK, node 21/0.
+- 2026-12-05 v19.6: two monitor test modules shared their names with bin's (`test_v19_6_pace`, `test_v19_6_subagents`).
+  `monitor/tests/test_v19_2_order_costs.py` puts `bin/tests` first on the path, so a full monitor run imported bin's and
+  stopped at discovery; the runs by pattern never met it. Renamed `test_v19_6_health_pace` and
+  `test_v19_6_subagent_rows`; `tests/test_test_names.py` refuses a new shared name (the three older ones are listed).
+  Red: 1 of 1 on b98fe3f's names. Green: 1 OK.
