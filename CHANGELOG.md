@@ -335,10 +335,13 @@ Five repro scripts, run through the watcher's own pass as `kit`:
 - Red: blocking 1 and 2, 4 failures and 2 errors of 9; planner 3, 2 of 4; spec 3, 1 failure and 1 error of 2; the
   redraw 1 of 2 and the stamp 1 of 1; the held goal 1 of 2; the forms 2 of 2; the built section 3 failures and 1
   error of 5; the pages 10 failures in 4 tests (`bin/tests/test_v19_3_review45_third.py`, `tests/...third_pages.py`).
+- **The planner's own orders count as filed** (the second review's planner 5, ported from v20's simulated day):
+  `factory board add order` logs the order under the planner, so a session that wrote only orders is no longer read as
+  "nothing filed" and its job parked. Red: 1 of 24 (`bin/tests/test_v19_3_planner.py`).
 - **Not done, optional in the review:** the second review's spec 4 (an item added after a requirement with an indented
   fenced example), 6 (a removed requirement's ID given again), 7 (bytes outside the change: mixed line endings, no
-  final newline, a form feed), 9 (an added item inside a comment or past an unclosed fence) and planner 5 (the planner's
-  orders not counted as filed). Its scripts never reached this session, so none was reproduced here.
+  final newline, a form feed) and 9 (an added item inside a comment or past an unclosed fence). Its scripts, run here
+  at `0e657eb`, print what each case does and assert no fault; the planner scripts S1 to S6 no longer reproduce.
 
 ### Every rule retired
 
