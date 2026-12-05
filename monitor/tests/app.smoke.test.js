@@ -48,6 +48,7 @@ class Node_ {
     const i = ref ? this.children.indexOf(ref) : this.children.length;
     this.children.splice(i, 0, n); n.parentNode = this; n.ins = (n.ins || 0) + 1; return n;
   }
+  get lastChild() { return this.children.length ? this.children[this.children.length - 1] : null; }
   removeChild(n) { this.children.splice(this.children.indexOf(n), 1); n.parentNode = null; return n; }
   get textContent() { return this.tag === "#text" ? this._text : this._text + this.children.map((c) => c.textContent).join(""); }
   set textContent(v) { this.writes++; this.children.forEach((c) => { c.parentNode = null; }); this.children = []; this._text = String(v); }
@@ -1662,6 +1663,19 @@ test("Board from the record (screens 5): held on the owner is amber in a goal's 
   assert.match(card("gauge-g3").className, /tone-stuck/);
   assert.doesNotMatch(card("gauge-g3").className, /tone-moving/);
   assert.match(text(card("store-g2")), /Orders: 1 done, 1 picked, 1 open, 2 held on you, 1 held on others/);
+});
+
+test("Health from the record (screens 2): the top line names each order, with its action, linked to its task", async () => {
+  const { ids, settle } = await boot(null, { hash: "#/health", work: okWork() });
+  await settle();
+  const top = cls(ids["body-health"], "hw-top")[0];
+  assert.ok(top, "the top block is drawn");
+  const links = top.all((n) => n.tag === "a" && /^#\/board\//.test(n.attrs.href || ""));
+  assert.deepEqual(links.map((a) => [a.attrs.href, a.textContent]), [["#/board/gauge-t2", "job-12 · gauge-t2"],
+    ["#/board/store-t3", "job-6 · store-t3"], ["#/board/gauge-t5", "job-11 · gauge-t5"]]);
+  assert.match(text(top), /factory board free job-12/);
+  assert.match(text(top), /factory run R-4, or factory deny R-4 "<reason>"/);
+  assert.ok(top.all((n) => n.tag === "a" && n.attrs.href === "#/board").length, "the full lists, on the Board");
 });
 
 // ---------------------------------------------------------------- the Roadmap screen (v11)

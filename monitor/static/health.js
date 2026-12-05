@@ -316,12 +316,26 @@
       el("p", "hw-small", "A day with no letter is drawn as zero; today is fainter."),
       el("p", "hw-line", m.wrongForm), el("p", "hw-line", m.unfiled)]);
   }
+  // the review of #47 (screens 2): each order the top line counts, linked to its task on the Board, with what to do
+  function itemsNode(top) {
+    var ul = el("ul", "hw-items");
+    top.items.forEach(function (it) {
+      var a = el("a", "hw-it-o", it.order + (it.task ? " · " + it.task : ""));
+      a.setAttribute("href", it.href);
+      ul.appendChild(append(el("li", "hw-it " + it.tone), [a, " · ", el("span", "hw-it-w", it.what), it.age ? " · " + it.age : "",
+        " · ", el("code", "hw-it-a", it.action)]));
+    });
+    var more = el("a", "hw-it-more", "the full lists, on the Board");
+    more.setAttribute("href", top.more);
+    return append(el("div", "hw-itbox"), [ul, more]);
+  }
   function workTop() {
     var sec = el("div", "hw-top");
     if (S.work) {
       var v = WL.healthView(S.work);
       sec.appendChild(append(el("p", "hw-line1"), v.top.parts.map(function (p, i) {
         return append(el("span"), [i ? " · " : "", el("b", "hw-t " + p.tone, p.text)]); })));
+      if (v.top.items.length) sec.appendChild(itemsNode(v.top));     // the review of #47 (screens 2): each one, named
       append(sec, [append(el("div", "hw-grid"), [hwPanel("Waiting now, by age", [waitNode(v.waiting)]),
         hwPanel("Orders confirmed each day", [confirmedNode(v.confirmed)]),
         hwPanel("Housekeeping", [housekeepingNode(v.housekeeping)]),

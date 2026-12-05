@@ -483,12 +483,44 @@
     if (g.security) parts.push(plural(g.security, "security finding"));
     return "returned " + (parts.length ? parts.join(", ") : "nothing") + ((g.gaps || []).length ? " · " + g.gaps.join(", ") : "");
   }
+  // The review of #47 (screens 2, 6): one order that waits, named: its task and the link to it on the Board, what holds
+  // it, how long, and what to do about it (the owner's command where it is his)
+  function orderItem(w, oid) {
+    var o = ((w && w.orders) || []).filter(function (x) { return x.id === oid; })[0] || { id: oid };
+    var h = o.hold || {}, q = h.question, what, action, tone = "other";
+    switch (h.kind) {
+      case "you":
+        tone = "you"; what = "your answer to " + q + (h.text ? ": " + h.text : "");
+        action = "factory board answer " + q + ' "<answer>"'; break;
+      case "run":
+        tone = "you"; what = "run request " + h.run;
+        action = "factory run " + h.run + ", or factory deny " + h.run + ' "<reason>"'; break;
+      case "stuck":
+        tone = "stuck"; what = "stuck" + (h.why ? ": " + h.why : "");
+        action = h.by === "denials" ? "the planner writes its replacement" : "factory board free " + oid; break;
+      case "vault": case "other":
+        what = q + " to " + (h.to || (h.kind === "vault" ? "the vault" : "another agent")) + (h.text ? ": " + h.text : "");
+        action = (h.kind === "vault" ? "the vault (" + (h.to || "its keeper") + ")" : h.to || "another agent") + " answers " + q; break;
+      case "order":
+        what = "after " + h.order + (h.agent ? " (" + h.agent + ")" : "");
+        action = h.order + " is " + (h.status || "not done") + ": it comes after it"; break;
+      default:
+        what = "held on nothing it can name"; action = "look at its order on the Board";
+    }
+    if (o.status === "stuck" && !h.kind) { tone = "stuck"; what = "stuck"; action = "factory board free " + oid; }
+    return { order: oid, task: o.task || null, href: o.task ? "#/board/" + encodeURIComponent(o.task) : "#/board", tone: tone,
+      kind: h.kind || null, what: what, age: dur(h.age), action: action, seconds: h.age || 0 };
+  }
+
   function healthView(w) {
     var h = w.health || {}, sm = h.summary || { stuck: 0, you: 0, others: 0 }, limit = h.limit || 86400, L = hrs(limit);
+    var named = (w.summary || {}), past = named.past_limit || {};
     var top = { parts: [
       { text: sm.stuck ? sm.stuck + " stuck" : "none stuck", tone: sm.stuck ? "stuck" : "muted" },
       { text: (sm.you || "none") + " held on you past " + L, tone: sm.you ? "you" : "muted" },
-      { text: (sm.others || "none") + " held on others past " + L, tone: sm.others ? "other" : "muted" }] };
+      { text: (sm.others || "none") + " held on others past " + L, tone: sm.others ? "other" : "muted" }],
+      items: (named.stuck || []).concat(past.you || [], past.others || []).map(function (oid) { return orderItem(w, oid); }),
+      more: "#/board" };
     var scale = 2 * limit, rows = {};
     (h.waiting || []).forEach(function (x) {
       var age = x.age || 0, edge = age > scale;
@@ -594,7 +626,7 @@
     phaseLine: phaseLine, segments: segments, goalTone: goalTone, orderChips: orderChips, noOrdersText: noOrdersText, goalView: goalView,
     agentView: agentView, gapRow: gapRow, unplannedView: unplannedView, viewKey: viewKey, planSteps: planSteps,
     phaseSpine: phaseSpine, designView: designView, spendView: spendView, orderParts: orderParts, tok: tok,
-    healthView: healthView, mailView: mailView, laneOrder: laneOrder, subagentLabel: subagentLabel,
+    healthView: healthView, orderItem: orderItem, mailView: mailView, laneOrder: laneOrder, subagentLabel: subagentLabel,
     historyMarks: historyMarks };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.WorkLogic = api;

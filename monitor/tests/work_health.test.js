@@ -24,6 +24,25 @@ test("the top line from the sample record: stuck, held on you past the limit, he
     [["none stuck", "muted"], ["2 held on you past 24h", "you"], ["none held on others past 24h", "muted"]]);
 });
 
+// the review of #47 (screens 2): the top line names each order it counts, with what to do, and links it to its task
+test("the top line names each stuck order and each held past the limit, with its action and a link to its task", () => {
+  const t = W.healthView(doc()).top;
+  assert.deepEqual(t.items.map((i) => [i.order, i.task, i.href, i.tone, i.what, i.age, i.action]), [
+    ["job-12", "gauge-t2", "#/board/gauge-t2", "stuck", "stuck: the stale clock cannot be faked in a test", "4h",
+      "factory board free job-12"],
+    ["job-6", "store-t3", "#/board/store-t3", "you", "run request R-4", "1d 6h", 'factory run R-4, or factory deny R-4 "<reason>"'],
+    ["job-11", "gauge-t5", "#/board/gauge-t5", "other", "q-3 to builders: Which limit does a gauge read?", "2d 2h",
+      "builders answers q-3"]]);
+  assert.equal(t.more, "#/board");
+  const d = doc();
+  d.summary = { past_limit: { you: ["job-5"], others: [] }, stuck: [] };
+  assert.deepEqual(W.healthView(d).top.items.map((i) => [i.order, i.what, i.action]),
+    [["job-5", "your answer to q-1: Which clock does the store read: the tick clock or the wall clock?",
+      'factory board answer q-1 "<answer>"']]);
+  d.summary = { past_limit: { you: [], others: [] }, stuck: [] };
+  assert.deepEqual(W.healthView(d).top.items, []);
+});
+
 test("waiting now, by age, in rows by what each waits on, with the usual wait and the limit drawn; amber is the owner's", () => {
   const v = W.healthView(doc()).waiting;
   assert.equal(v.axis, "waiting, 0 to 48h");
