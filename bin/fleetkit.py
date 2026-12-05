@@ -470,7 +470,7 @@ def crew(config):
     return found
 
 
-def verify_trigger(config, release):
+def trigger_read_back(config, release):
     """The review of #46 (9): each hook in the trigger's folder is the text this release fills in, and the folders it
     writes into are there (a missing merges folder drops every merge unseen). -> the failures."""
     import housekeep
@@ -1860,7 +1860,7 @@ def verify(argv, ctx, config):
             print(line)
         failures += failed + repo_failed
     if os.path.isdir(trigger_dir(config)):     # the review of #46 (9): the hooks themselves, and where they write
-        failures.extend(verify_trigger(config, release))
+        failures.extend(trigger_read_back(config, release))
     if config.monitor.get("enabled"):
         import factory_up_settings     # puts the kit's hooks/ on the path, for factory_config
         import factory_config
