@@ -48,6 +48,7 @@ class Node_ {
     const i = ref ? this.children.indexOf(ref) : this.children.length;
     this.children.splice(i, 0, n); n.parentNode = this; n.ins = (n.ins || 0) + 1; return n;
   }
+  get lastChild() { return this.children.length ? this.children[this.children.length - 1] : null; }
   removeChild(n) { this.children.splice(this.children.indexOf(n), 1); n.parentNode = null; return n; }
   get textContent() { return this.tag === "#text" ? this._text : this._text + this.children.map((c) => c.textContent).join(""); }
   set textContent(v) { this.writes++; this.children.forEach((c) => { c.parentNode = null; }); this.children = []; this._text = String(v); }
@@ -56,7 +57,7 @@ class Node_ {
   removeAttribute(k) { delete this.attrs[k]; }
   addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); }
   fire(t, ev) { (this.listeners[t] || []).forEach((f) => f(Object.assign({ target: this }, ev))); }
-  scrollIntoView() {}
+  scrollIntoView() { this.scrolled = (this.scrolled || 0) + 1; }
   getBoundingClientRect() { return { left: 0, top: 0, width: 1000, height: 100 }; }
   all(pred, out = []) { this.children.forEach((c) => { if (pred(c)) out.push(c); c.all(pred, out); }); return out; }
 }
@@ -110,7 +111,7 @@ async function boot(mutate, opts) {
     setTimeout(f, ms) { const id = nextId++; timeouts.push({ id, f, due: perf.t + (ms || 0) }); return id; },
     clearTimeout(id) { const i = timeouts.findIndex((t) => t.id === id); if (i !== -1) timeouts.splice(i, 1); },
     console, performance: perf,
-    fetch: (url, init) => { fetches.push(url); if (opts.snap && url === "/api/snapshot") return opts.snap(url, init); if (opts.history && url.startsWith("/api/history")) return opts.history(url, init); if (url.startsWith("/api/health")) return opts.health ? opts.health(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(healthSample()) }); if (url.startsWith("/api/runs/")) return opts.runs ? opts.runs(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(runSample(url)) }); if (url.startsWith("/api/roadmap")) return opts.roadmap ? opts.roadmap(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(roadmapSample()) }); if (url.startsWith("/api/board")) return opts.board ? opts.board(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(boardSample()) }); if (opts.get && url.startsWith("/api/mail/")) return opts.get(url, init); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
+    fetch: (url, init) => { fetches.push(url); if (opts.work && url.startsWith("/api/work")) return opts.work(url, init); if (opts.snap && url === "/api/snapshot") return opts.snap(url, init); if (opts.history && url.startsWith("/api/history")) return opts.history(url, init); if (url.startsWith("/api/health")) return opts.health ? opts.health(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(healthSample()) }); if (url.startsWith("/api/runs/")) return opts.runs ? opts.runs(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(runSample(url)) }); if (url.startsWith("/api/roadmap")) return opts.roadmap ? opts.roadmap(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(roadmapSample()) }); if (url.startsWith("/api/board")) return opts.board ? opts.board(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(boardSample()) }); if (opts.get && url.startsWith("/api/mail/")) return opts.get(url, init); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
   };
   if (opts.nav !== undefined) sandbox.navigator = opts.nav;
   if (opts.es) { FakeEventSource.all = []; sandbox.EventSource = FakeEventSource; }
@@ -1645,6 +1646,106 @@ test("Board: malformed notes are listed by name under the board", async () => {
   assert.match(text(bd(ids)), /1 note not read as their format saysBoard\/Tasks\/clock-t11\.md: state is not a task's/);
 });
 
+// ---------------------------------------------------------------- the Board from the record (v19.5), the review of #47
+// GET /api/work answered with the work sample (tools/work_sample.py); without opts.work it falls through as before
+const workSample = () => S.load("fleet-monitor-work", "sample-work.json");
+const okWork = (make) => () => Promise.resolve({ ok: true, json: () => Promise.resolve(make ? make() : workSample()) });
+const goalCards = (ids) => cls(bd(ids), "wk-card");
+
+test("Board from the record (screens 5): held on the owner is amber in a goal's bar, and each card's edge says its state", async () => {
+  const { ids, settle } = await boot(null, { hash: "#/board", work: okWork() });
+  await settle();
+  const card = (id) => goalCards(ids).find((c) => c.attrs["aria-label"] === id);
+  const segs = (id) => cls(card(id), "bd-seg").map((s) => s.className.replace("bd-seg ", "") + "/" + s.style.flexGrow);
+  assert.deepEqual(segs("store-g2"), ["seg-done/1", "seg-prog/1", "seg-todo/1", "seg-held tone-you/2", "seg-held tone-other/1"]);
+  assert.deepEqual(segs("gauge-g3"), ["seg-held tone-other/3", "seg-stuck/1"]);
+  assert.match(card("store-g2").className, /tone-you/);
+  assert.match(card("gauge-g3").className, /tone-stuck/);
+  assert.doesNotMatch(card("gauge-g3").className, /tone-moving/);
+  assert.match(text(card("store-g2")), /Orders: 1 done, 1 picked, 1 open, 2 held on you, 1 held on others/);
+});
+
+test("Board from the record (screens 6): what needs the owner sits on top, above the views, each linked to its task", async () => {
+  const { ids, settle } = await boot(null, { hash: "#/board", work: okWork() });
+  await settle();
+  const p = cls(bd(ids), "wk-you")[0];
+  assert.ok(p, "the panel is there");
+  const wrap = cls(bd(ids), "bd")[0];
+  assert.ok(wrap.children.indexOf(p) >= 0 && wrap.children.indexOf(p) < wrap.children.indexOf(cls(bd(ids), "wk-views-root")[0]),
+    "above the views");
+  assert.match(text(p), /^Needs you · 3/);
+  assert.deepEqual(p.all((n) => n.tag === "a").map((a) => a.attrs.href), ["#/board/store-t3", "#/board/store-t2", "#/board/gauge-t2"]);
+  assert.match(text(p), /job-6 · store-t3 · run request R-4 · 1d 6h · factory run R-4/);
+});
+
+test("Board from the record (screens 7): a task in the hash opens By goal and scrolls once the record is drawn", async () => {
+  const saved = { "fleet.boardView": "agent" };
+  const storage = { getItem: (k) => (k in saved ? saved[k] : null), setItem: (k, v) => { saved[k] = String(v); } };
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const work = () => gate.then(() => ({ ok: true, json: () => Promise.resolve(workSample()) }));
+  const { ids, settle } = await boot(null, { hash: "#/board/store-t4", work, storage });
+  await settle();                                   // the v11 board is drawn; the record not yet
+  release();
+  await settle();
+  const row = boardRow(ids, "store-t4");
+  assert.ok(row, "the task is on the page");
+  assert.equal(cls(bd(ids), "wk-views")[0].children.find((b) => /\bon\b/.test(b.className)).textContent, "By goal");
+  assert.equal(row.scrolled, 1, "scrolled to once the work view is drawn");
+  assert.equal(saved["fleet.boardView"], "agent", "the remembered view is kept");
+  // without a task in the hash, the remembered view opens
+  const plain = await boot(null, { hash: "#/board", work: okWork(), storage });
+  await plain.settle();
+  assert.equal(cls(bd(plain.ids), "wk-views")[0].children.find((b) => /\bon\b/.test(b.className)).textContent, "By agent");
+});
+
+test("Board from the record (screens 9): Unplanned shows what the planner found as tiles", async () => {
+  const { ids, settle } = await boot(null, { hash: "#/board", work: okWork() });
+  await settle();
+  cls(bd(ids), "wk-views")[0].children.find((b) => b.textContent === "Unplanned").fire("click");
+  const box = cls(bd(ids), "wk-found")[0];
+  assert.ok(box, "the found box is drawn");
+  assert.match(text(box), /^Also found this phase \(phase 2\)/);
+  assert.deepEqual(cls(box, "wk-tile").map((t) => text(t)), ["1requirement already true in the code",
+    "1requirement that could not be tested as written", "1task split across trades", "1order replaced after denials"]);
+});
+
+test("Health from the record (screens 2): the top line names each order, with its action, linked to its task", async () => {
+  const { ids, settle } = await boot(null, { hash: "#/health", work: okWork() });
+  await settle();
+  const top = cls(ids["body-health"], "hw-top")[0];
+  assert.ok(top, "the top block is drawn");
+  const links = top.all((n) => n.tag === "a" && /^#\/board\//.test(n.attrs.href || ""));
+  assert.deepEqual(links.map((a) => [a.attrs.href, a.textContent]), [["#/board/gauge-t2", "job-12 · gauge-t2"],
+    ["#/board/store-t3", "job-6 · store-t3"], ["#/board/gauge-t5", "job-11 · gauge-t5"]]);
+  assert.match(text(top), /factory board free job-12/);
+  assert.match(text(top), /factory run R-4, or factory deny R-4 "<reason>"/);
+  assert.ok(top.all((n) => n.tag === "a" && n.attrs.href === "#/board").length, "the full lists, on the Board");
+});
+
+test("Health from the record (screens 11): a 1580-letter day is drawn at the top with its figure, not as the scale", async () => {
+  const health = () => {
+    const d = healthSample();
+    d.days.find((r) => r.d === "2026-10-08").files = 1580;
+    return Promise.resolve({ ok: true, json: () => Promise.resolve(d) });
+  };
+  const { ids, settle } = await boot(null, { hash: "#/health", work: okWork(), health });
+  await settle();
+  const bars = cls(cls(ids["body-health"], "hw-top")[0], "hw-bars").find((b) => /^Letters each day/.test(b.attrs["aria-label"]));
+  assert.deepEqual(cls(bars, "hw-brk").map((b) => b.textContent), ["1580"]);
+  assert.notEqual(cls(bars, "hw-sy-t")[0].textContent, "1580");
+});
+
+test("Health from the record (screens 10): the upgrade is marked on the orders-confirmed chart, on its day", async () => {
+  const { ids, settle } = await boot(null, { hash: "#/health", work: okWork() });
+  await settle();
+  const top = cls(ids["body-health"], "hw-top")[0];
+  const ups = cls(top, "hw-col").filter((c) => c.className.split(" ").includes("up"));
+  assert.ok(ups.length >= 1);
+  assert.equal(text(cls(ups[0], "hw-up")[0]), "kit v19.4");
+  assert.match(ups[0].title, /^2026-11-15: 0 · kit v19\.4/);
+});
+
 // ---------------------------------------------------------------- the Roadmap screen (v11)
 const rm = (ids) => ids["body-roadmap"];
 
@@ -1702,6 +1803,18 @@ test("Roadmap: not read until the view opens; a failing /api/roadmap says so", a
   sandbox.winListeners.hashchange.forEach((f) => f());
   await settle();
   assert.match(text(rm(ids)), /Roadmap unavailable: the board is off/);
+});
+
+// the review of #47 (screens 15): the record is drawn whether /api/roadmap answers or not, as the Board and Design do
+test("Roadmap: with /api/roadmap at 503 and the record served, the phases are drawn from the record", async () => {
+  const roadmap = () => Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({ error: "the board is off" }) });
+  const { ids, settle } = await boot(null, { hash: "#/roadmap", roadmap, work: okWork() });
+  await settle();
+  const t = text(rm(ids));
+  assert.doesNotMatch(t, /Roadmap unavailable/);
+  assert.ok(cls(rm(ids), "rm-spine").length, "the spine is drawn");
+  assert.match(t, /Phase 2/);
+  assert.match(t, /kit v19\.4/);
 });
 
 // ---------------------------------------------------------------- the run-queue panel (W4)

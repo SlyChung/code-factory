@@ -277,7 +277,7 @@
     return append(el("div"), [n, x, el("p", "hw-small", [v.usual ? v.usual.text : null, v.limit.text,
       "the usual wait is the dotted line, the limit the solid"].filter(Boolean).join(" · "))]);
   }
-  function barsNode(days, label, valueOf, fracOf, top, axis) {
+  function barsNode(days, label, valueOf, fracOf, top, axis, overOf) {
     var n = el("div", "hw-bars");
     n.setAttribute("role", "img");
     n.setAttribute("aria-label", label + ": " + days.map(function (d) { return d.day.slice(5) + " " + valueOf(d); }).join(", "));
@@ -285,9 +285,10 @@
     days.forEach(function (d) {
       var bar = el("i", "hw-bar");
       bar.style.height = Math.round(fracOf(d) * 100) + "%";
-      cols.appendChild(append(el("div", "hw-col" + (d.today ? " today" : "")), [append(el("div", "hw-area"), [bar,
-        el("span", "hw-v", String(valueOf(d)))]), el("span", "hw-d", d.day.slice(8))]));
-      cols.lastChild.title = d.day + ": " + valueOf(d) + (d.today ? " so far today" : "");
+      cols.appendChild(append(el("div", "hw-col" + (d.today ? " today" : "") + (d.up ? " up" : "")), [append(el("div", "hw-area"), [bar,
+        el("span", "hw-v", String(valueOf(d))), d.up ? el("span", "hw-up", d.up) : null,
+        overOf && overOf(d) ? el("span", "hw-brk", overOf(d)) : null]), el("span", "hw-d", d.day.slice(8))]));   // #47 (11)
+      cols.lastChild.title = d.day + ": " + valueOf(d) + (d.today ? " so far today" : "") + (d.up ? " · " + d.up : "");
     });
     return append(n, [append(el("div", "hw-sy"), [el("span", "hw-sy-t", String(top)), el("span", "hw-sy-n", axis), el("span", "hw-sy-b", "0")]), cols]);
   }
@@ -311,10 +312,26 @@
     var kinds = append(el("p", "hw-kinds"), [el("span", "hw-small", "Letters " + m.week.text + ": ")].concat(m.week.kinds.map(function (k, i) {
       return append(el("span", "hw-kind"), [(i ? " · " : ""), el("b", null, String(k.n)), " " + k.kind]); })));
     return append(el("div"), [kinds,
-      barsNode(m.days, "Letters each day", function (d) { return d.letters; }, function (d) { return d.lettersFrac; }, m.maxLetters, "letters"),
-      barsNode(m.days, "Words each day", function (d) { return WL.tok(d.words); }, function (d) { return d.wordsFrac; }, WL.tok(m.maxWords), "words"),
-      el("p", "hw-small", "A day with no letter is drawn as zero; today is fainter."),
+      barsNode(m.days, "Letters each day", function (d) { return d.letters; }, function (d) { return d.lettersFrac; }, m.maxLetters, "letters",
+        function (d) { return d.lettersOver; }),
+      barsNode(m.days, "Words each day", function (d) { return WL.tok(d.words); }, function (d) { return d.wordsFrac; }, WL.tok(m.maxWords), "words",
+        function (d) { return d.wordsOver; }),
+      el("p", "hw-small", "A day with no letter is drawn as zero; today is fainter." + (m.lettersClipped || m.wordsClipped
+        ? " A day far over the rest is drawn at the top with its figure." : "")),
       el("p", "hw-line", m.wrongForm), el("p", "hw-line", m.unfiled)]);
+  }
+  // the review of #47 (screens 2): each order the top line counts, linked to its task on the Board, with what to do
+  function itemsNode(top) {
+    var ul = el("ul", "hw-items");
+    top.items.forEach(function (it) {
+      var a = el("a", "hw-it-o", it.order + (it.task ? " · " + it.task : ""));
+      a.setAttribute("href", it.href);
+      ul.appendChild(append(el("li", "hw-it " + it.tone), [a, " · ", el("span", "hw-it-w", it.what), it.age ? " · " + it.age : "",
+        " · ", el("code", "hw-it-a", it.action)]));
+    });
+    var more = el("a", "hw-it-more", "the full lists, on the Board");
+    more.setAttribute("href", top.more);
+    return append(el("div", "hw-itbox"), [ul, more]);
   }
   function workTop() {
     var sec = el("div", "hw-top");
@@ -322,10 +339,11 @@
       var v = WL.healthView(S.work);
       sec.appendChild(append(el("p", "hw-line1"), v.top.parts.map(function (p, i) {
         return append(el("span"), [i ? " · " : "", el("b", "hw-t " + p.tone, p.text)]); })));
+      if (v.top.items.length) sec.appendChild(itemsNode(v.top));     // the review of #47 (screens 2): each one, named
       append(sec, [append(el("div", "hw-grid"), [hwPanel("Waiting now, by age", [waitNode(v.waiting)]),
         hwPanel("Orders confirmed each day", [confirmedNode(v.confirmed)]),
         hwPanel("Housekeeping", [housekeepingNode(v.housekeeping)]),
-        S.doc ? hwPanel("Mail", [mailNode(WL.mailView(S.doc))]) : null])]);
+        S.doc ? hwPanel("Mail", [mailNode(WL.mailView(S.doc, S.work.upgrades))]) : null])]);
     }
     return sec;
   }

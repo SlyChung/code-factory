@@ -4,6 +4,7 @@
 // gives: it words and orders them. Colour is never the only sign: every tone has its word.
 (function () {
   "use strict";
+  var SCALE = typeof module !== "undefined" && module.exports ? require("./scale-logic.js") : window.ScaleLogic;   // #47 (11)
 
   var VIEWS = [{ key: "goal", label: "By goal" }, { key: "agent", label: "By agent" }, { key: "unplanned", label: "Unplanned" }];
   // An order's status in its bar: the order drawn, the class, the word
@@ -55,7 +56,8 @@
           order: h.order };
       case "stuck":
         return { tone: "stuck", kind: "stuck", kicker: "STUCK, SHOWN TO YOU" + at, text: h.why || "",
-          sub: h.by === "denials" ? "stuck by denials: the planner writes its replacement" : "yours: factory board free" };
+          sub: h.by === "denials" ? "stuck by denials: the planner writes its replacement"
+            : "yours: factory board free " + (h.order || h.held || "<wo>"), order: h.order || h.held || null };
       default:
         return { tone: "other", kind: "unnamed", kicker: "HELD" + at, text: "held on nothing it can name", sub: "" };
     }
@@ -82,13 +84,34 @@
     ];
   }
 
-  // A goal's bar: one segment per status present, in STATUS order; frac of the goal's orders
-  function segments(bar) {
+  // A goal's bar: one segment per status present, in STATUS order; frac of the goal's orders. With the goal's counts
+  // (the review of #47, screens 5), the held split in two: held on the owner (amber, his) and held on others (grey).
+  function segments(bar, counts) {
     var total = 0;
     Object.keys(bar || {}).forEach(function (k) { total += bar[k]; });
-    return STATUS.filter(function (s) { return (bar || {})[s.key]; }).map(function (s) {
-      return { key: s.key, cls: s.cls, n: bar[s.key], frac: total ? bar[s.key] / total : 0, label: bar[s.key] + " " + s.word };
+    var out = [];
+    STATUS.filter(function (s) { return (bar || {})[s.key]; }).forEach(function (s) {
+      var n = bar[s.key];
+      if (s.key === "held" && counts) {
+        var you = Math.min(n, counts.held_on_you || 0);
+        [[you, "seg-held tone-you", "held on you", "held-you"], [n - you, s.cls, "held on others", "held"]].forEach(function (p) {
+          if (p[0]) out.push({ key: p[3], cls: p[1], n: p[0], frac: total ? p[0] / total : 0, label: p[0] + " " + p[2] });
+        });
+        return;
+      }
+      out.push({ key: s.key, cls: s.cls, n: n, frac: total ? n / total : 0, label: n + " " + s.word });
     });
+    return out;
+  }
+
+  // A goal card's edge (the review of #47, screens 5): an order held on the owner first, then a stuck one, then any order
+  // moving or done, then held on others; a goal with no orders is grey
+  function goalTone(g) {
+    var c = g.counts || {}, bar = g.bar || {};
+    if (c.held_on_you) return "you";
+    if (c.stuck) return "stuck";
+    if (["done", "reported", "picked", "open", "new"].some(function (k) { return bar[k]; })) return "moving";
+    return "other";
   }
 
   function byId(rows) { var m = {}; (rows || []).forEach(function (r) { m[r.id] = r; }); return m; }
@@ -112,6 +135,28 @@
     return "No work orders yet: " + (n.when === "now" ? "the planner writes them now (" + n.why + ")" : n.why);
   }
 
+  // The review of #47 (screens 4): a task with no orders that a gap holds (no_orders.when "gap"): the gap, from the
+  // unplanned board's tables (the one whose `holds` names the task), in a box like a hold's: amber when it is with the
+  // owner, grey otherwise. Not in the tables: its name from no_orders.why, grey.
+  var GAP_WITH = { owner: "with you", vault: "with the vault", planner: "with the planner" };
+  function gapHold(w, t) {
+    var u = (w && w.unplanned) || {}, n = t.no_orders || {};
+    var rows = (u.with_you || []).concat(u.with_vault || [], (u.planner || {}).gaps || []);
+    var named = (String(n.why || "").match(/^(\S+) holds it/) || [])[1] || null;
+    var g = rows.filter(function (r) { return (r.holds || []).indexOf(t.id) >= 0 && (!named || r.gap === named); })[0] ||
+      rows.filter(function (r) { return named && r.gap === named; })[0] || null;
+    var id = g ? g.gap : named || "a gap";
+    var age = g ? dur(g.age) : "";
+    return { tone: g && g.who === "owner" ? "you" : "other", kind: "gap", kicker: "HELD ON " + id + (age ? " · " + age : ""),
+      text: g ? g.missing || "" : n.why || "", sub: g ? id + " · " + (GAP_WITH[g.who] || "with " + (g.who || "no one named")) : "",
+      gap: id };
+  }
+
+  function taskHold(w, t, subjectOf) {
+    if (!t.hold && t.no_orders && t.no_orders.when === "gap") return gapHold(w, t);
+    return holdBox(t.hold, subjectOf);
+  }
+
   // The By goal view: each goal of the open phase with its tasks
   function goalView(w, subjectOf) {
     var p = openPhase(w);
@@ -121,13 +166,13 @@
       var g = goals[gid];
       var c = g.counts;
       return {
-        id: g.id, title: g.title, state: g.state,
+        id: g.id, title: g.title, state: g.state, tone: goalTone(g),
         counts: plural(c.tasks, "task") + " · " + plural(c.orders, "order") + " · " + c.held_on_you + " held on you · " +
           c.held_on_others + " held on others · " + c.stuck + " stuck",
-        segments: segments(g.bar), proven: g.proven + " of " + plural(g.requirements, "requirement") + " proven",
+        segments: segments(g.bar, c), proven: g.proven + " of " + plural(g.requirements, "requirement") + " proven",
         tasks: g.tasks.map(function (tid) {
           var t = tasks[tid];
-          return { id: t.id, title: t.title, state: t.state, hold: holdBox(t.hold, subjectOf), holdOrder: t.hold ? t.hold.held : null,
+          return { id: t.id, title: t.title, state: t.state, hold: taskHold(w, t, subjectOf), holdOrder: t.hold ? t.hold.held : null,
             orders: orderChips(t, orders), noOrders: noOrdersText(t) };
         })
       };
@@ -157,8 +202,23 @@
     return { agents: agents, week: week };
   }
 
+  // The review of #47 (screens 17): a spec link as words: [[ ]] dropped, an alias wins, a block anchor (#^…) drops, a
+  // heading reads after its page ("The Store › Readings")
+  function readable(s) {
+    s = String(s === null || s === undefined ? "" : s).replace(/^\[\[/, "").replace(/\]\]$/, "");
+    var bar = s.indexOf("|");
+    if (bar >= 0) return s.slice(bar + 1);
+    var i = s.indexOf("#");
+    if (i < 0) return s;
+    var page = s.slice(0, i), anchor = s.slice(i + 1);
+    if (!anchor || anchor.charAt(0) === "^") return page || anchor.replace(/^\^/, "");
+    return page ? page + " › " + anchor : anchor;
+  }
+  function readableLinks(text) { return String(text).replace(/\[\[([^\]]+)\]\]/g, function (m, inner) { return readable(inner); }); }
+
   function gapRow(r) {
-    return { gap: r.gap === "kit" ? (r.rule || "kit check") : r.gap, level: r.level, phase: r.phase, where: (r.where || []).join(", ") || "—",
+    return { gap: r.gap === "kit" ? (r.rule || "kit check") : r.gap, level: r.level, phase: r.phase,
+      where: (r.where || []).map(readable).join(", ") || "—",
       missing: r.missing || "", kind: r.kind || "other", holds: (r.holds || []).join(", ") || "nothing named", age: dur(r.age) || "—",
       why: r.why || "not recorded" };
   }
@@ -183,9 +243,13 @@
         none: "Every task has its work orders." }
     ];
     var f = u.found;
-    var found = f ? "Also found this phase (phase " + f.phase + "): " + plural(f.already_true, "requirement") +
-      " already true in the code · " + plural(f.untestable, "requirement") + " that could not be tested as written · " +
-      plural(f.split, "task") + " split across trades · " + plural(f.replaced, "order") + " replaced after denials" : null;
+    // the review of #47 (screens 9): what the planner found, as tiles: a count and what it counts
+    var word = function (n, one) { return n === 1 ? one : one + "s"; };
+    var found = f ? { title: "Also found this phase (phase " + f.phase + ")", tiles: [
+      { n: f.already_true || 0, text: word(f.already_true || 0, "requirement") + " already true in the code" },
+      { n: f.untestable || 0, text: word(f.untestable || 0, "requirement") + " that could not be tested as written" },
+      { n: f.split || 0, text: word(f.split || 0, "task") + " split across trades" },
+      { n: f.replaced || 0, text: word(f.replaced || 0, "order") + " replaced after denials" }] } : null;
     return {
       empty: total ? null : "Nothing is unplanned: no gap is open, and every task has its work orders.",
       counts: [plural(c.with_you, "gap") + " with you", plural(c.with_vault, "gap") + " with the vault",
@@ -302,12 +366,12 @@
       } else {
         var b = prev.gaps.build_per_requirement;
         headline = { text: head + ", against " + per(b) + " in phase " + prev.number + ": " + (a < b ? "fewer" : a > b ? "more" : "the same"),
-          tone: a < b ? "moving" : a > b ? "you" : "muted" };
+          tone: a < b ? "moving" : a > b ? "bad" : "muted" };     // the review of #47 (13): worse is red, not his amber
       }
     }
     var table = {
       head: ["Phase", "Requirements", "Gaps the planner found", "Gaps found in build", "In build per requirement",
-        "Resolved by the vault", "Came to you"],
+        "Settled by the vault", "Came to you"],
       rows: phases.filter(function (p) { return p.state === "finished" || p.state === "open"; }).map(function (p) {
         var g = p.gaps;
         return { phase: p.number, state: p.state, cells: [p.number, String(p.requirements), String(g.found_planning),
@@ -333,7 +397,7 @@
       return { kind: k, planning: now.gaps.by_kind[k].planning, build: now.gaps.by_kind[k].build };
     }) : [] };
     var r = w.resolution || { open: [], read: false };
-    var resolution = { lines: (r.open || []).map(function (l) { return String(l).replace(/^- /, ""); }),
+    var resolution = { lines: (r.open || []).map(function (l) { return readableLinks(String(l).replace(/^- /, "")); }),
       empty: !r.read ? "The resolution doc was not read: no vault is named, or it is not there yet."
         : (r.open || []).length ? null : "Nothing to review: the vault has settled nothing that waits for a design session." };
     var questions = (d.questions || []).map(function (q) {
@@ -441,12 +505,54 @@
     if (g.security) parts.push(plural(g.security, "security finding"));
     return "returned " + (parts.length ? parts.join(", ") : "nothing") + ((g.gaps || []).length ? " · " + g.gaps.join(", ") : "");
   }
+  // The review of #47 (screens 2, 6): one order that waits, named: its task and the link to it on the Board, what holds
+  // it, how long, and what to do about it (the owner's command where it is his)
+  function orderItem(w, oid) {
+    var o = ((w && w.orders) || []).filter(function (x) { return x.id === oid; })[0] || { id: oid };
+    var h = o.hold || {}, q = h.question, what, action, tone = "other";
+    switch (h.kind) {
+      case "you":
+        tone = "you"; what = "your answer to " + q + (h.text ? ": " + h.text : "");
+        action = "factory board answer " + q + ' "<answer>"'; break;
+      case "run":
+        tone = "you"; what = "run request " + h.run;
+        action = "factory run " + h.run + ", or factory deny " + h.run + ' "<reason>"'; break;
+      case "stuck":
+        tone = "stuck"; what = "stuck" + (h.why ? ": " + h.why : "");
+        action = h.by === "denials" ? "the planner writes its replacement" : "factory board free " + oid; break;
+      case "vault": case "other":
+        what = q + " to " + (h.to || (h.kind === "vault" ? "the vault" : "another agent")) + (h.text ? ": " + h.text : "");
+        action = (h.kind === "vault" ? "the vault (" + (h.to || "its keeper") + ")" : h.to || "another agent") + " answers " + q; break;
+      case "order":
+        what = "after " + h.order + (h.agent ? " (" + h.agent + ")" : "");
+        action = h.order + " is " + (h.status || "not done") + ": it comes after it"; break;
+      default:
+        what = "held on nothing it can name"; action = "look at its order on the Board";
+    }
+    if (o.status === "stuck" && !h.kind) { tone = "stuck"; what = "stuck"; action = "factory board free " + oid; }
+    return { order: oid, task: o.task || null, href: o.task ? "#/board/" + encodeURIComponent(o.task) : "#/board", tone: tone,
+      kind: h.kind || null, what: what, age: dur(h.age), action: action, seconds: h.age || 0 };
+  }
+
+  // The review of #47 (screens 6): the Board's top panel, what needs the owner: the orders held on a run request, then
+  // on a question put to him, then the stuck ones; the oldest first in each
+  var MINE = ["run", "you", "stuck"];
+  function ownerView(w) {
+    var items = ((w && w.orders) || []).filter(function (o) { return o.hold && MINE.indexOf(o.hold.kind) >= 0; })
+      .map(function (o) { return orderItem(w, o.id); })
+      .sort(function (a, b) { return MINE.indexOf(a.kind) - MINE.indexOf(b.kind) || b.seconds - a.seconds; });
+    return { title: "Needs you · " + items.length, items: items, empty: items.length ? null : "Nothing on the board waits on you." };
+  }
+
   function healthView(w) {
     var h = w.health || {}, sm = h.summary || { stuck: 0, you: 0, others: 0 }, limit = h.limit || 86400, L = hrs(limit);
+    var named = (w.summary || {}), past = named.past_limit || {};
     var top = { parts: [
       { text: sm.stuck ? sm.stuck + " stuck" : "none stuck", tone: sm.stuck ? "stuck" : "muted" },
       { text: (sm.you || "none") + " held on you past " + L, tone: sm.you ? "you" : "muted" },
-      { text: (sm.others || "none") + " held on others past " + L, tone: sm.others ? "other" : "muted" }] };
+      { text: (sm.others || "none") + " held on others past " + L, tone: sm.others ? "other" : "muted" }],
+      items: (named.stuck || []).concat(past.you || [], past.others || []).map(function (oid) { return orderItem(w, oid); }),
+      more: "#/board" };
     var scale = 2 * limit, rows = {};
     (h.waiting || []).forEach(function (x) {
       var age = x.age || 0, edge = age > scale;
@@ -464,7 +570,8 @@
     cd.forEach(function (d) { if (d.n > max) max = d.n; });
     var med = h.confirmed_median || 0;
     var confirmed = { axis: "orders confirmed", max: max,
-      days: cd.map(function (d, i) { return { day: d.day, n: d.n, frac: max ? d.n / max : 0, today: i === cd.length - 1 }; }),
+      days: cd.map(function (d, i) {
+        return { day: d.day, n: d.n, frac: max ? d.n / max : 0, today: i === cd.length - 1, up: upOn(w.upgrades, d.day) }; }),
       median: { n: med, frac: max ? med / max : 0, text: "middle day " + num(med) } };
     var hk = h.housekeeping || { read: false, rows: [] };
     var housekeeping = { every: hk.every_days ? "every " + plural(hk.every_days, "day") : "",
@@ -481,8 +588,27 @@
   // letters and words each of fourteen days (a day with no record is zero), letters in the wrong form this week, and
   // what waits unfiled: letters the watcher found unanswered over a day, and the owner's inbox.
   var ASK = ["hands", "decision", "awareness", "none"];
+  // The review of #47 (screens 10): the kit's upgrade on a day (the work document's `upgrades`), as History labels it
+  function upOn(ups, day) {
+    var u = (ups || []).filter(function (x) { return x.day === day; });
+    return u.length ? u.map(function (x) { return "kit " + x.version; }).join(" · ") : null;
+  }
+  // ... and on Efficiency's time axes: the ledger's timeline with each upgrade as a "kitup" mark at its day's start (UTC),
+  // but one the timeline already has as a release of that name on that day. A copy: the timeline is not written into.
+  function kitTimeline(tl, w) {
+    if (!w || !(w.upgrades || []).length) return tl;
+    var base = tl || { goals: [], releases: [], marks: [] };
+    var have = (base.releases || []).map(function (r) { return r.d + " " + r.short; });
+    var marks = (base.marks || []).concat(w.upgrades.filter(function (u) { return u.day && have.indexOf(u.day + " " + u.version) < 0; })
+      .map(function (u) { return { kind: "kitup", t: u.day + "T00:00:00Z", label: "kit " + u.version }; }));
+    marks.sort(function (a, b) { return a.t < b.t ? -1 : a.t > b.t ? 1 : 0; });
+    var out = {};
+    Object.keys(base).forEach(function (k) { out[k] = base[k]; });
+    out.marks = marks;
+    return out;
+  }
   function dayAdd(day, n) { return new Date(Date.parse(day + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10); }
-  function mailView(doc) {
+  function mailView(doc, ups) {
     var days = (doc.days || []).slice().sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
     if (!days.length) return { empty: "No letter recorded yet." };
     var by = {}, today = null;
@@ -500,10 +626,17 @@
     var list = [], ml = 0, mw = 0;
     for (var k = 13; k >= 0; k--) {
       var d = dayAdd(end, -k), r = by[d] || {};
-      list.push({ day: d, letters: r.files || 0, words: r.words || 0, today: !!(today && d === today.d) });
+      list.push({ day: d, letters: r.files || 0, words: r.words || 0, today: !!(today && d === today.d), up: upOn(ups, d) });
     }
-    list.forEach(function (x) { ml = Math.max(ml, x.letters); mw = Math.max(mw, x.words); });
-    list.forEach(function (x) { x.lettersFrac = ml ? x.letters / ml : 0; x.wordsFrac = mw ? x.words / mw : 0; });
+    // the review of #47 (screens 11): one day does not set the scale (scale-logic's rule, as Efficiency's chart): a day
+    // over the top is drawn at it, with its figure
+    var up = function (m) { return Math.ceil(m); };
+    var sl = SCALE.ceiling(list.map(function (x) { return x.letters; }), up), sw = SCALE.ceiling(list.map(function (x) { return x.words; }), up);
+    ml = sl.top; mw = sw.top;
+    list.forEach(function (x) {
+      var a = SCALE.mark(x.letters, ml, String), b = SCALE.mark(x.words, mw, tok);
+      x.lettersFrac = a.y; x.lettersOver = a.label; x.wordsFrac = b.y; x.wordsOver = b.label;
+    });
     var at = Date.parse(doc.now || ""), over = (doc.stuck || []).filter(function (s) {
       var t = Date.parse(s.since || ""); return !isNaN(at) && !isNaN(t) && at - t > 86400000;
     }).length;
@@ -511,9 +644,9 @@
       : last.open ? plural(last.open, "letter") + " in your inbox, the oldest " + plural(last.oldest || 0, "day") : "your inbox is empty";
     return { week: { text: "this week (" + week[0] + " to " + week[6] + ")",
         kinds: ASK.map(function (a, j) { return { kind: a, n: kinds[j] }; }) },
-      days: list, maxLetters: ml, maxWords: mw,
+      days: list, maxLetters: ml, maxWords: mw, lettersClipped: sl.clipped, wordsClipped: sw.clipped,
       wrongForm: badSeen ? "Letters in the wrong form this week: " + bad : "Letters in the wrong form: not recorded on these days.",
-      unfiled: "Unanswered over a day: " + (over || "none") + " · " + inbox };
+      unfiled: "Unfiled over a day: " + (over || "none") + " · " + inbox };
   }
 
   // v19.5 (K7): Lanes. The order an agent has picked (its job whose status is picked) and that status; none: null.
@@ -549,10 +682,10 @@
   function viewKey(k) { return VIEWS.some(function (v) { return v.key === k; }) ? k : "goal"; }
 
   var api = { VIEWS: VIEWS, STATUS: STATUS, LEVELS: LEVELS, dur: dur, plural: plural, holdBox: holdBox, openPhase: openPhase,
-    phaseLine: phaseLine, segments: segments, orderChips: orderChips, noOrdersText: noOrdersText, goalView: goalView,
-    agentView: agentView, gapRow: gapRow, unplannedView: unplannedView, viewKey: viewKey, planSteps: planSteps,
+    phaseLine: phaseLine, segments: segments, goalTone: goalTone, orderChips: orderChips, noOrdersText: noOrdersText, goalView: goalView,
+    agentView: agentView, gapRow: gapRow, readable: readable, unplannedView: unplannedView, viewKey: viewKey, planSteps: planSteps,
     phaseSpine: phaseSpine, designView: designView, spendView: spendView, orderParts: orderParts, tok: tok,
-    healthView: healthView, mailView: mailView, laneOrder: laneOrder, subagentLabel: subagentLabel,
+    healthView: healthView, orderItem: orderItem, ownerView: ownerView, kitTimeline: kitTimeline, mailView: mailView, laneOrder: laneOrder, subagentLabel: subagentLabel,
     historyMarks: historyMarks };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.WorkLogic = api;
