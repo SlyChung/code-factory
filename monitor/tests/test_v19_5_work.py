@@ -37,7 +37,7 @@ AGENTS = [{"name": "builders", "type": "trade", "model": "Sonnet", "doing": "wor
 def build(rec=None, costs=None, log=None, **kw):
     import work_source
     return work_source.work(rec if rec is not None else WS.record(), WS.log() if log is None else log, NOW,
-                            owners=("owner",), vault="keeper", agents=AGENTS,
+                            owners=("owner",), vault="keeper", agents=kw.pop("agents", AGENTS),
                             costs=WS.costs() if costs is None else costs, **kw)
 
 
@@ -284,6 +284,14 @@ class Source(unittest.TestCase):
         self.assertEqual(doc["phases"], want["phases"])
         self.assertEqual(doc["costs"]["counted"], True)
         self.assertEqual(doc["now"], "2026-11-20T12:00:00+00:00")
+
+    def test_the_source_counts_days_in_the_factory_s_time_zone(self):
+        # the review of #47 (data 8): the collector hands the usage source's time zone to the work source
+        import datetime
+        import work_source
+        west = datetime.timezone(datetime.timedelta(hours=-14))
+        doc = work_source.WorkSource(self.config, agents=lambda: AGENTS, clock=lambda: NOW, tz=west).doc()[1]
+        self.assertEqual(doc["health"]["confirmed_days"][-1]["day"], "2026-11-19")
 
     def test_order_costs_are_counted_since_the_store_began_counting(self):
         # the review of #47 (data 4): "since" was the earliest pick of any row, which can predate counting
@@ -610,6 +618,68 @@ class Confirmed(unittest.TestCase):
         c = build()["confirmed"]
         self.assertEqual([x["order"] for x in c], ["job-1", "job-2", "job-3"], "the finished phase's orders too")
         self.assertEqual(c[-1]["at"], NOW - 2 * DAY)
+
+
+class Review47(unittest.TestCase):
+    """The review of #47's data half: findings 5 to 8, each from a record the kit's own shapes."""
+
+    def test_the_planner_s_list_is_the_kit_s(self):
+        # data 5: "By agent" showed the planner's work orders, never its job list
+        import floor
+        rec = WS.record()
+        rec.orders["job-9"] = dict(rec.orders["job-9"], status="stuck", stuck_by="denials", stuck="denied twice: x")
+        agents = AGENTS + [{"name": "planner", "type": "planner", "model": "Opus", "doing": "idle"}]
+        doc = build(rec=rec, agents=agents)
+        planner = {a["name"]: a for a in doc["agents"]}["planner"]
+        want = [j["id"] for j in floor.stuck_jobs(rec) + floor.order_jobs(rec)]
+        self.assertEqual([j["order"] for j in planner["jobs"]], want)
+        self.assertIn("stuck@job-9", want)
+
+    def test_an_owner_s_chore_with_no_orders_is_not_the_planner_s_now(self):
+        # data 6: a task off the planner's list said "the planner writes them now"
+        rec = WS.record()
+        t = json.loads(json.dumps(rec.tasks["gauge-t4"]))
+        t["id"] = "gauge-t9"
+        t.setdefault("front", {}).update({"type": "chore", "component": "owner"})
+        rec.tasks["gauge-t9"] = t
+        doc = build(rec=rec)
+        task = {x["id"]: x for x in doc["tasks"]}["gauge-t9"]
+        self.assertNotEqual(task["no_orders"]["when"], "now", task["no_orders"])
+        self.assertIn("owner", task["no_orders"]["why"])
+        self.assertNotIn("gauge-t9", [x["task"] for x in doc["unplanned"]["planner"]["tasks"]])
+        self.assertEqual({x["id"]: x for x in doc["tasks"]}["gauge-t4"]["no_orders"]["when"], "now")
+
+    def test_a_change_order_s_commit_names_its_sender(self):
+        # data 7: the vault's commit says "From keeper;", with no colon, so every change order read "from design"
+        import shutil
+        import subprocess
+        import tempfile
+        import changeorder
+        import work_source
+        d = tempfile.mkdtemp(prefix="co-from-")
+        self.addCleanup(shutil.rmtree, d, True)
+        git = lambda *a: subprocess.run(["git", "-C", d] + list(a), capture_output=True, text=True, check=True)  # noqa
+        git("init", "-q")
+        git("config", "user.email", "kit@example.invalid")
+        git("config", "user.name", "kit")
+        msg = changeorder.message({"subject": "the tick", "from": "keeper"}, "keeper/co.md",
+                                  {"sections": ["The Store"], "added": [], "changed": ["store-t4-r1"], "removed": [],
+                                   "moved": []})
+        git("commit", "-q", "--allow-empty", "-m", msg)
+        got = work_source.applied_change_orders(d)
+        self.assertEqual([(c["name"], c["from"]) for c in got], [("keeper/co.md", "keeper")])
+
+    def test_days_are_the_factory_s_days(self):
+        # data 8: a confirm at 04:06 UTC is the evening before in a factory five hours west
+        import datetime
+        rec = WS.record()
+        at = datetime.datetime(2026, 11, 19, 4, 6, tzinfo=datetime.timezone.utc).timestamp()
+        rec.orders["job-3"]["rulings"] = [dict(r, at=at) for r in rec.orders["job-3"]["rulings"]]
+        west = datetime.timezone(datetime.timedelta(hours=-5))
+        days = {d["day"]: d["n"] for d in build(rec=rec, tz=west)["health"]["confirmed_days"] if d["n"]}
+        self.assertEqual(days, {"2026-11-18": 1})
+        days = {d["day"]: d["n"] for d in build(rec=rec)["health"]["confirmed_days"] if d["n"]}
+        self.assertEqual(days, {"2026-11-19": 1})
 
 
 if __name__ == "__main__":

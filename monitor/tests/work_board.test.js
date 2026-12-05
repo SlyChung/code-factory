@@ -78,7 +78,8 @@ test("By agent: each agent's jobs in the kit's rank, its model and state above, 
   assert.deepEqual(b.jobs.map((j) => j.order), doc().agents.find((a) => a.name === "builders").jobs.map((j) => j.order));
   assert.equal(b.jobs.find((j) => j.order === "job-5").waits, "held on you · 5h");
   assert.equal(b.jobs.find((j) => j.order === "job-13").waits, "held on nothing it can name · 1h");
-  assert.equal(v.agents.find((a) => a.name === "planner").empty, "No work orders.");
+  const p = v.agents.find((a) => a.name === "planner");      // the review of #47 (data 5): its jobs, not orders
+  assert.deepEqual([p.empty, p.jobs.map((j) => [j.order, j.waits])], [null, [["orders@gauge-t4", "write its orders"]]]);
   assert.equal(v.week, "Last 7 days: 1 run request · 1 question answered · 1 verdict confirmed · 2 denied");
 });
 

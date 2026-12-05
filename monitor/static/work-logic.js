@@ -141,12 +141,14 @@
       return {
         name: a.name, head: [a.model || "model unknown", a.doing || "not running"].join(" · "),
         jobs: (a.jobs || []).map(function (j) {
+          if (j.job) return { order: j.order, status: j.status, task: j.task || "", tone: "moving",   // the planner's
+            waits: j.status === "stuck" ? "stuck by denials: write its replacement" : "write its orders" };  // jobs
           var h = holdBox(j.hold);
           return { order: j.order, status: j.status, task: j.task || "",
             waits: j.hold ? (h.kind === "unnamed" ? h.text + (j.hold.age ? " · " + dur(j.hold.age) : "") : h.kicker.toLowerCase()) : (j.waits && j.waits.length ? "waits on " + j.waits.join(", ") : ""),
             tone: j.hold ? h.tone : "moving" };
         }),
-        empty: (a.jobs || []).length ? null : "No work orders."
+        empty: (a.jobs || []).length ? null : a.type === "planner" ? "No jobs." : "No work orders."
       };
     });
     var k = w.week || {};

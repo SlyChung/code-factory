@@ -60,9 +60,10 @@ def _n(nid):
     return int(m.group(1)) if m else 10 ** 9
 
 
-def _day_start(day):
+def _day_start(day, tz=None):
+    """the start of a day (YYYY-MM-DD) in the factory's time zone (the review of #47, data 8), UTC with none"""
     try:
-        return datetime.datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=datetime.timezone.utc).timestamp()
+        return datetime.datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=tz or datetime.timezone.utc).timestamp()
     except (TypeError, ValueError):
         return None
 
@@ -171,7 +172,7 @@ def _chain(orders):
 
 def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, held_limit_hours=24,
          token_weights=None, model_weights=None, resolution=None, change_orders=None, upgrades=None, costs_since=None, housekeeping=None,
-         planner_jobs=None):
+         planner_jobs=None, tz=None):
     """The document. rec: board.Record; log: its entries; agents: [{name, type, model, doing}] (the roster, with what
     the snapshot says of each), or None for the agents the orders name; costs: the history store's order rows, or None
     (no store); resolution: (open lines, closed lines) or None; change_orders: change_order_rows(), or None; upgrades:
@@ -229,6 +230,12 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             planner_jobs = [j["task"] for j in floor.order_jobs(rec)]
         except Exception:
             planner_jobs = []
+    try:                                # the planner's own job list from the record: orders stuck by denials, then
+        import floor                    # tasks nearing opening (floor.planner_jobs' record half; its spec jobs read git)
+        planner_list = [{"order": j["id"], "status": j["kind"], "task": j.get("task"), "job": True, "hold": None}
+                        for j in floor.stuck_jobs(rec) + floor.order_jobs(rec)]
+    except Exception:
+        planner_list = []
     open_gaps = [g for g in rec.gaps.values() if not g.get("closed")]
     gapped = {}
     for g in sorted(open_gaps, key=lambda g: _n(g["id"])):
@@ -253,7 +260,9 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         waits = [_link_target(w) for w in front.get("waits_for") or [] if not str(w).startswith("setup:")]
         if waits:
             return {"when": "waits", "why": "when the last orders of %s are picked" % ", ".join(waits)}
-        return {"when": "now", "why": "on the planner's list"}
+        if front.get("type") == "chore" and front.get("component") in ("owner", "vault"):     # floor.NOT_A_TRADE
+            return {"when": "chore", "why": "the %s's chore: no work orders are written for it" % front["component"]}
+        return {"when": "later", "why": "not on the planner's list yet"}       # the review of #47 (data 6)
 
     tasks_out = []
     for tid, t in sorted(rec.tasks.items(), key=lambda kv: (goal_of.get(kv[0]) or "", board._rank(rec, kv[0]), kv[0])):
@@ -310,7 +319,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             holding = [g for g in mine_gaps if not g.get("closed") and g.get("level") in ("scope", "goal", "task")]
             state = "planned" if scope["defined"] and steps["tasks"]["done"] == steps["tasks"]["of"] and not holding \
                 else "planning"
-        opened_at = _day_start((p or {}).get("opened")) if p else None
+        opened_at = _day_start((p or {}).get("opened"), tz) if p else None
         build = [g for g in mine_gaps if opened_at is not None and (g.get("opened") or 0) >= opened_at]
         reqs = sum(g["requirements"] for g in gs)
         rulings = [r for o in rec.orders.values() if order_phase(o) == n for r in o.get("rulings") or []]
@@ -355,6 +364,9 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         for n in sorted({o.get("agent") for o in rec.orders.values() if o.get("agent")})]
     agents_out = []
     for a in names:
+        if a.get("type") == "planner":         # the review of #47 (data 5): the planner's list is its jobs, as the kit
+            agents_out.append(dict(a, jobs=planner_list))                       # reads them from the record
+            continue
         jobs = board.jobs(rec, a["name"], rules=a.get("type") == "inspector")
         agents_out.append(dict(a, jobs=[dict(j, hold=holds.get(j["order"])) for j in jobs]))
 
@@ -385,9 +397,9 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
                            "read": resolution is not None},
             "change_orders": list(change_orders or []), "upgrades": list(upgrades or []),
             "costs": {"counted": bool(costs), "since": costs_since},
-            "design": design_doc(rec, log, now, owners, vault, change_orders),
+            "design": design_doc(rec, log, now, owners, vault, change_orders, tz),
             "spend": spend_doc(rec, costs, now, week, costs_since, token_weights, model_weights),
-            "health": health_doc(rec, holds, now, held_limit_hours, housekeeping),
+            "health": health_doc(rec, holds, now, held_limit_hours, housekeeping, tz),
             "confirmed": confirmed_list(rec)}
 
 
@@ -405,7 +417,7 @@ def confirmed_list(rec):
     return sorted(out, key=lambda c: (c["at"], _n(c["order"])))
 
 
-def health_doc(rec, holds, now, held_limit_hours, housekeeping):
+def health_doc(rec, holds, now, held_limit_hours, housekeeping, tz=None):
     """v19.5 (K6): what Health draws from the record. waiting: every held or stuck order by how long it has waited, in
     rows by what it waits on (WAIT_ROWS), the longest first in each; usual: the middle wait; limit: held_limit_hours.
     confirmed_days: orders confirmed each day for fourteen days (an order done by the inspector's confirm, on the day of
@@ -415,11 +427,10 @@ def health_doc(rec, holds, now, held_limit_hours, housekeeping):
     waiting = [{"order": oid, "row": h["kind"], "age": h.get("age"), "held": h.get("held") or oid}
                for oid, h in holds.items() if h and h.get("kind") in WAIT_ROWS]
     waiting.sort(key=lambda w: (WAIT_ROWS.index(w["row"]), -(w["age"] or 0), _n(w["order"])))
-    today = _day_start(_utc_day(now))
-    days = [_utc_day(today - (DESIGN_DAYS - 1 - i) * 86400.0) for i in range(DESIGN_DAYS)]
+    days = _days(now, DESIGN_DAYS, tz)
     count = dict.fromkeys(days, 0)
     for c in confirmed_list(rec):
-        d = _utc_day(c["at"])
+        d = _utc_day(c["at"], tz)
         if d in count:
             count[d] += 1
     hk = {"read": housekeeping is not None and not housekeeping.get("absent"),
@@ -534,25 +545,32 @@ def spend_doc(rec, costs, now, week, since, token_weights, model_weights):
 DESIGN_DAYS = 14
 
 
-def _utc_day(t):
-    return datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%d")
+def _utc_day(t, tz=None):
+    """the day of t in the factory's time zone (the review of #47, data 8: Health's mail panel counts by it), UTC with
+    none"""
+    return datetime.datetime.fromtimestamp(t, tz or datetime.timezone.utc).strftime("%Y-%m-%d")
 
 
-def design_doc(rec, log, now, owners, vault, change_orders):
+def _days(now, n, tz=None):
+    """the last n days to now's, oldest first; by noon of each, so a day of 23 or 25 hours is still one day"""
+    noon = _day_start(_utc_day(now, tz), tz) + 43200
+    return [_utc_day(noon - (n - 1 - i) * 86400.0, tz) for i in range(n)]
+
+
+def design_doc(rec, log, now, owners, vault, change_orders, tz=None):
     """v19.5 (K4): the Design screen's figures. open_series: the gaps open at each of the last fourteen days' end
     (today's at now); marks: each change order applied in those days, with the gaps it closed and opened; by_level:
     the open gaps by level and by who has them; questions: each open question, the oldest first, with the orders it
     still holds and who has it."""
     import board
     import unplanned
-    today = _day_start(_utc_day(now))
-    days = [today - (DESIGN_DAYS - 1 - i) * 86400.0 for i in range(DESIGN_DAYS)]
+    days = [_day_start(d, tz) for d in _days(now, DESIGN_DAYS, tz)]
     series = []
     for start in days:
-        at = min(start + 86400.0, now)
-        series.append({"day": _utc_day(start), "open": sum(
+        at = min(_day_start(_utc_day(start + 129600.0, tz), tz), now)      # the next day's start (a day may be 23 h)
+        series.append({"day": _utc_day(start, tz), "open": sum(
             1 for g in rec.gaps.values() if (g.get("opened") or 0) <= at and not ((g.get("closed") or 0) and g["closed"] <= at))})
-    marks = [{"day": _utc_day(c["t"]), "name": os.path.basename(c.get("name") or ""), "closed": c.get("closed", 0),
+    marks = [{"day": _utc_day(c["t"], tz), "name": os.path.basename(c.get("name") or ""), "closed": c.get("closed", 0),
               "opened": c.get("opened", 0)}
              for c in sorted(change_orders or [], key=lambda c: c.get("t") or 0) if (c.get("t") or 0) >= days[0]]
     added = unplanned._added(log)
@@ -613,7 +631,7 @@ def unplanned_doc(rec, log, now, tasks_out, open_phase, phases_out):
                                 "already_true": sum(1 for r in _requirements(rec.tasks[t["id"]]) if _met(r))}}
                      for t in sorted(tasks_out, key=lambda t: (_phase_key(t["phase"]), t["goal"] or "",
                                                                t["rank"] if t["rank"] is not None else 10 ** 9))
-                     if t["no_orders"] and t["no_orders"]["when"] != "never" and t["phase"] in live]
+                     if t["no_orders"] and t["no_orders"]["when"] not in ("never", "chore") and t["phase"] in live]
     found = None
     if open_phase is not None:
         ts = [t for t in tasks_out if t["phase"] == open_phase]
@@ -662,10 +680,13 @@ def applied_change_orders(vault):
         name = sender = None
         for line in parts[2].splitlines():
             key, _, value = line.partition(": ")
+            said = re.match(r"^From (\S+); applied whole", line)     # the review of #47 (data 7): changeorder.message
             if key == "Change-order":
                 name = value.strip()
             elif key == "From":
                 sender = value.strip()
+            elif said and said.group(1) != "its":
+                sender = said.group(1)
         if name:
             out.append({"name": name, "commit": parts[0][:12], "t": float(parts[1]), "from": sender})
     return sorted(out, key=lambda c: c["t"])
@@ -678,8 +699,9 @@ class WorkSource:
     snapshot's agents ({name, type, model, doing}); upgrades: a function -> [{version, day}]."""
 
     def __init__(self, config, store=None, agents=lambda: None, upgrades=lambda: [], clock=time.time,
-                 cache_seconds=CACHE_SECONDS):
+                 cache_seconds=CACHE_SECONDS, tz=None):
         self.config, self.store, self.agents, self.upgrades, self.clock = config, store, agents, upgrades, clock
+        self.tz = tz                    # the factory's time zone, as Health's mail panel reads it (review of #47, 8)
         self.cache_seconds = cache_seconds
         self.lock = threading.Lock()
         self._built = None
@@ -726,7 +748,7 @@ class WorkSource:
                    held_limit_hours=(getattr(self.config, "board", None) or {}).get("held_limit_hours", 24),
                    token_weights=mon.get("token_weights"), model_weights=mon.get("model_weights"), resolution=res,
                    change_orders=change_order_rows(applied_change_orders(vault), rec.gaps),
-                   upgrades=self.upgrades(), costs_since=since, housekeeping=self.housekeeping())
+                   upgrades=self.upgrades(), costs_since=since, housekeeping=self.housekeeping(), tz=self.tz)
         doc["now"] = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).isoformat(timespec="seconds")
         size = len(json.dumps(doc).encode())
         if size > MAX_BYTES:

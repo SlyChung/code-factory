@@ -187,7 +187,15 @@
   },
   {
    "doing": "offline",
-   "jobs": [],
+   "jobs": [
+    {
+     "hold": null,
+     "job": true,
+     "order": "orders@gauge-t4",
+     "status": "orders",
+     "task": "gauge-t4"
+    }
+   ],
    "model": "Opus",
    "name": "planner",
    "type": "planner"
