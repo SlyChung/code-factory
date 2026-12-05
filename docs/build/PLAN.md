@@ -833,7 +833,7 @@ or `mail/`; step 2 begins only from the owner's signed table.
 - [x] K2 · A row for every bolded rule and every plain rule a test holds, with what holds it and a proposal; the two
   additions; the corrections apart; words now and applied (`docs/build/v19.7/table.md`).
 - [x] Step 1's guard: no file under the three folders changes (`tests/test_v19_7_step1.py`).
-- [ ] Step 1 closes: a draft pull request, every suite as kit, a line saying step 2 waits for the owner.
+- [x] Step 1 closes: a draft pull request, every suite as kit, a line saying step 2 waits for the owner.
 - [ ] K3 · Apply the signed table row by row (waits for the owner's signature).
 - [ ] K4 · `upgrades/v19.7.toml` by agent type.
 - [ ] Release: the CHANGELOG's v19.7 entry, the counts, the word counts against the caps.

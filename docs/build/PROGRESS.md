@@ -812,3 +812,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   bold), not left out, so the bold-list tests and the table count the same spans; an unmarked row counts as
   refused. Six groups were classified against `enforce.md` (what code enforces, by ID) and `guidance.md` (quoted).
   Applied, the trade charter would be 1,542 words and the vault's 1,513, over the cap; marked in the table.
+- 2026-12-05 v19.7 step 1 closes, with v19.6's release merged in (`3b019bc`): every suite as kit, detached: kit 2,800
+  OK (1 skipped: `test_agents` on the retired verdict template); fence 2,506 checks, 0 failed; bin/tests 1,999 OK;
+  monitor Python 1,082 OK (1 skipped, `test_render`); node 585/0; mod 95/0. No file under `agents/`, `method/` or
+  `mail/` changed. Step 2 waits for the owner's signed table.
