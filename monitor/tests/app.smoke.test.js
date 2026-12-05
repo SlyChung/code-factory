@@ -1678,6 +1678,8 @@ test("Board from the record (screens 6): what needs the owner sits on top, above
     "#/board/:unplanned", "#/board/:unplanned", "#/board/gauge-t2"]);
   assert.match(text(p), /job-6 · store-t3 · run request R-4 · 1d 6h · factory run R-4/);
   assert.match(text(p), /gap-1 · gap: store-t1 and store-t4 both name the reading's key · 2d · rule it in a design session/);
+  assert.match(text(p), /Counts every order held on you or stuck, the kit's own too, and each gap with you\./);
+  assert.match(text(cls(bd(ids), "wk-goal")[0]), /Counts the phase's work orders only; the kit's own orders/);
 });
 
 test("Board from the record (the second review, screens 1): a gap's link opens Unplanned, the remembered view left", async () => {

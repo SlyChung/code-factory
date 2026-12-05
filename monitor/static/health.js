@@ -340,6 +340,7 @@
       sec.appendChild(append(el("p", "hw-line1"), v.top.parts.map(function (p, i) {
         return append(el("span"), [i ? " · " : "", el("b", "hw-t " + p.tone, p.text)]); })));
       if (v.top.items.length) sec.appendChild(itemsNode(v.top));     // the review of #47 (screens 2): each one, named
+      sec.appendChild(el("p", "hw-note", v.top.counts));            // the second review of #47: what it counts
       append(sec, [append(el("div", "hw-grid"), [hwPanel("Waiting now, by age", [waitNode(v.waiting)]),
         hwPanel("Orders confirmed each day", [confirmedNode(v.confirmed)]),
         hwPanel("Housekeeping", [housekeepingNode(v.housekeeping)]),

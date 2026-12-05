@@ -193,3 +193,11 @@ test("why a gap came to the owner: its escalation's reason, or not recorded", ()
     ["gap-1", "two tasks cannot both own the key, and the format has no way back"], ["gap-7", "not recorded"]]);
 });
 
+
+// the second review of #47, the owner's ruling: kit-made orders count on Health only; each screen says what it counts
+test("each screen says what it counts", () => {
+  assert.equal(W.goalView(doc()).counts,
+    "Counts the phase's work orders only; the kit's own orders (merge, mail, answer, gap) are counted on Health.");
+  assert.equal(W.ownerView(doc()).counts, "Counts every order held on you or stuck, the kit's own too, and each gap with you.");
+  assert.equal(W.healthView(doc()).top.counts, "Counts every order, the kit's own (merge, mail, answer, gap) too.");
+});

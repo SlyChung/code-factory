@@ -151,13 +151,14 @@
     var n = el("section", "wk-you" + (v.items.length ? " some" : ""));
     n.setAttribute("aria-label", "What needs you");
     n.appendChild(el("h3", "wk-th", v.title));
-    if (v.empty) { n.appendChild(el("p", "bd-note", v.empty)); return n; }
+    if (v.empty) { n.appendChild(el("p", "bd-note", v.empty)); n.appendChild(el("p", "bd-note wk-counts", v.counts)); return n; }
     var ul = el("ul", "wk-you-l");
     v.items.forEach(function (it) {
       ul.appendChild(append(el("li", "tone-" + it.tone), [link(it.href, "bd-id", it.order + (it.task ? " · " + it.task : "")), " · ",
         el("span", null, it.what), it.age ? " · " + it.age : "", " · ", el("code", "wk-act", it.action)]));
     });
     n.appendChild(ul);
+    n.appendChild(el("p", "bd-note wk-counts", v.counts));
     return n;
   }
 
@@ -187,6 +188,7 @@
     var v = W.goalView(w, subjectOf);
     var n = el("div", "wk-goal");
     if (v.line) n.appendChild(append(el("div", "bd-bar"), [line(v.line)]));
+    if (v.counts) n.appendChild(el("p", "bd-note wk-counts", v.counts));
     if (v.empty) { n.appendChild(el("p", "bd-note", v.empty)); return n; }
     v.goals.forEach(function (g) {
       var card = el("section", "bd-goal wk-card tone-" + g.tone);       // the review of #47 (screens 5)

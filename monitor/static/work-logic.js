@@ -160,7 +160,8 @@
   // The By goal view: each goal of the open phase with its tasks
   function goalView(w, subjectOf) {
     var p = openPhase(w);
-    if (!p) return { empty: "No phase is open. The Roadmap shows the phases planned and what each still needs.", line: null, goals: [] };
+    if (!p) return { empty: "No phase is open. The Roadmap shows the phases planned and what each still needs.", line: null, goals: [],
+      counts: null };
     var goals = byId(w.goals), tasks = byId(w.tasks), orders = byId(w.orders);
     var out = p.goals.map(function (gid) {
       var g = goals[gid];
@@ -177,7 +178,8 @@
         })
       };
     });
-    return { empty: out.length ? null : "Phase " + p.number + " is open and has no goals yet.", line: phaseLine(w), goals: out };
+    return { empty: out.length ? null : "Phase " + p.number + " is open and has no goals yet.", line: phaseLine(w), goals: out,
+      counts: BOARD_COUNTS };
   }
 
   // The By agent view: each agent's job list as the kit ranks it, its model and what it is doing above it
@@ -540,6 +542,10 @@
   var MINE = ["run", "you", "stuck"];
   // the second review of #47 (screens 1): each gap escalated to the owner too, after his questions, before stuck orders
   var OWNER_ORDER = ["run", "you", "gap", "stuck"];
+  // the second review of #47, the owner's ruling: kit-made orders count on Health only, and each screen says what it counts
+  var BOARD_COUNTS = "Counts the phase's work orders only; the kit's own orders (merge, mail, answer, gap) are counted on Health.";
+  var OWNER_COUNTS = "Counts every order held on you or stuck, the kit's own too, and each gap with you.";
+  var HEALTH_COUNTS = "Counts every order, the kit's own (merge, mail, answer, gap) too.";
   function ownerView(w) {
     var items = ((w && w.orders) || []).filter(function (o) { return o.hold && MINE.indexOf(o.hold.kind) >= 0; })
       .map(function (o) { return orderItem(w, o.id); })
@@ -549,7 +555,8 @@
           action: "rule it in a design session", seconds: r.age || 0 };
       }))
       .sort(function (a, b) { return OWNER_ORDER.indexOf(a.kind) - OWNER_ORDER.indexOf(b.kind) || b.seconds - a.seconds; });
-    return { title: "Needs you · " + items.length, items: items, empty: items.length ? null : "Nothing on the board waits on you." };
+    return { title: "Needs you · " + items.length, items: items, empty: items.length ? null : "Nothing on the board waits on you.",
+      counts: OWNER_COUNTS };
   }
 
   function healthView(w) {
@@ -560,7 +567,7 @@
       { text: (sm.you || "none") + " held on you past " + L, tone: sm.you ? "you" : "muted" },
       { text: (sm.others || "none") + " held on others past " + L, tone: sm.others ? "other" : "muted" }],
       items: (named.stuck || []).concat(past.you || [], past.others || []).map(function (oid) { return orderItem(w, oid); }),
-      more: "#/board" };
+      more: "#/board", counts: HEALTH_COUNTS };
     var scale = 2 * limit, rows = {};
     (h.waiting || []).forEach(function (x) {
       var age = x.age || 0, edge = age > scale;
