@@ -156,9 +156,9 @@ class FromV18(Install):
         self.assertNotEqual(code, 0)
         self.assertNotIn("the orchestrator places", out)
         self.assertNotIn("orchestrator's job list", out)
-        self.assertRegex(out, r"(?m)^  wo-564 \(clock-t23, smiths\): no stage the kit can read .*opens it on smiths' job list")
+        self.assertRegex(out, r"(?m)^  wo-" r"564 \(clock-t23, smiths\): no stage the kit can read .*opens it on smiths' job list")
         self.assertRegex(out, r"(?m)^  tasks claimed with no work order: clock-t26 \(each an `order` gap the planner")
-        self.assertRegex(out, r"(?m)^    smiths +first job: wo-564 opens on the kit's first pass \(clock-t23\)")
+        self.assertRegex(out, r"(?m)^    smiths +first job: wo-" r"564 opens on the kit's first pass \(clock-t23\)")
         self.assertRegex(out, r"(?m)^    keeper +first job: chore order for clock-t6")
         self.assertRegex(out, r"(?m)^    planner +first job: the orders for clock-t3 ")
 

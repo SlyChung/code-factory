@@ -1382,9 +1382,13 @@ def planner_jobs(config, now=None, state=None):
     if now is not None:
         elsewhere = left_elsewhere(config)
         if elsewhere:
+            import vaultnotes
+            goals = sorted({vaultnotes.board_id(task_props(config, t).get("goal") or "") or "?" for t in elsewhere})
             find(config, "open tasks", "%d task%s of goals that are not working, open or claimed or held with no work "
-                 "order (%s): the kit starts none of them" % (len(elsewhere), "" if len(elsewhere) == 1 else "s",
-                                                               ", ".join(elsewhere)), now, cause={"kind": "elsewhere"})
+                 "order (%s): the kit starts none of them -> the owner: open the goal once it is planned, %s" % (
+                     len(elsewhere), "" if len(elsewhere) == 1 else "s", ", ".join(elsewhere),
+                     "; ".join("`factory board set %s state=working`" % g for g in goals)),   # V20 (K2): what to do
+                 now, cause={"kind": "elsewhere"})
     st = state if state is not None else (read(config).get("planner") or {})
     jobs = spec_jobs(config, st.get("seen"), now)
     if board.exists(config.vault_dir):
