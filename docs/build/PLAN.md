@@ -809,8 +809,8 @@ From v19.5's branch (#47, not yet merged; #46 and #45 under it), the last of the
 
 - [x] K1 · One release, one walk, one window: `upgrades/v20.toml` carries v19.1 to v19.4, retires the orchestrator and
   names each repository's hooks, each read back by `factory verify`; the plan names each item for this factory.
-- [ ] K2 · The catch-up through the watcher: at rest and mid-flight, a simulated day.
-- [ ] K3 · The point releases read together.
-- [ ] K4 · A rehearsal on a throwaway factory, and three facts seen live.
-- [ ] K5 · A way back.
-- [ ] Release: the CHANGELOG's v20 entry, one upgrading list, README and docs, every suite as kit, the pull request.
+- [x] K2 · The catch-up through the watcher: at rest and mid-flight, a simulated day.
+- [x] K3 · The point releases read together.
+- [x] K4 · A rehearsal on a throwaway factory, and three facts seen live.
+- [x] K5 · A way back.
+- [x] Release: the CHANGELOG's v20 entry, one upgrading list, README and docs, every suite as kit, the pull request.
