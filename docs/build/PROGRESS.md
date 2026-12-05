@@ -708,6 +708,11 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   Green, as kit: monitor Python 1,034 OK, node 574/0, mod 95/0.
 - 2026-12-05 review #47, the release text: the CHANGELOG's "Fixed on the way", finding 18's lines and six defaults.
   The owner's decisions are listed as waiting.
+- 2026-12-05 review #47: the kit suite's deny-list check found four concrete order numbers in generic folders, added
+  by the review's fixes (bin/floor.py's docstring, two lines of test_v19_4_denial.py, one of test_v19_5_work.py).
+  Each is now written in pieces. Red, as kit: the kit suite failed 7 of 2,655, the four deny-list subtests and
+  test_ci_without_secret, plus the two pty timing tests. Green: test_agents 66 OK (1 skip, the run with the secret);
+  test_ci_without_secret 2 OK; test_v19_4_denial 8 OK; monitor test_v19_5_work 68 OK.
 - 2026-12-05 v20, merging v19.4's review forward:
   - `fleetkit verify` keeps v20's manifest read-back.
   - v19.4's trigger check is renamed `trigger_read_back`, because `test_verify_calls_it` splits the file at the first
