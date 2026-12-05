@@ -1044,6 +1044,7 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-board .seg-prog { background: repeating-linear-gradient(135deg, var(--good) 0 3px, color-mix(in oklab, var(--good) 30%, transparent) 3px 6px); }
 #view-board .seg-held { background: repeating-linear-gradient(135deg, currentColor 0 3px, color-mix(in oklab, currentColor 25%, transparent) 3px 6px); }
 #view-board .seg-held.tone-other { color: var(--off); }
+#view-board .seg-held.tone-you { color: var(--wait); }
 #view-board .seg-stuck { background: var(--stale); }
 #view-board .seg-todo { background: var(--track); }
 #view-board .bd-banner { margin: 16px var(--gutter) 0; padding: 14px 18px; border: 2px solid var(--wait);

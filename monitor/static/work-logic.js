@@ -83,13 +83,34 @@
     ];
   }
 
-  // A goal's bar: one segment per status present, in STATUS order; frac of the goal's orders
-  function segments(bar) {
+  // A goal's bar: one segment per status present, in STATUS order; frac of the goal's orders. With the goal's counts
+  // (the review of #47, screens 5), the held split in two: held on the owner (amber, his) and held on others (grey).
+  function segments(bar, counts) {
     var total = 0;
     Object.keys(bar || {}).forEach(function (k) { total += bar[k]; });
-    return STATUS.filter(function (s) { return (bar || {})[s.key]; }).map(function (s) {
-      return { key: s.key, cls: s.cls, n: bar[s.key], frac: total ? bar[s.key] / total : 0, label: bar[s.key] + " " + s.word };
+    var out = [];
+    STATUS.filter(function (s) { return (bar || {})[s.key]; }).forEach(function (s) {
+      var n = bar[s.key];
+      if (s.key === "held" && counts) {
+        var you = Math.min(n, counts.held_on_you || 0);
+        [[you, "seg-held tone-you", "held on you", "held-you"], [n - you, s.cls, "held on others", "held"]].forEach(function (p) {
+          if (p[0]) out.push({ key: p[3], cls: p[1], n: p[0], frac: total ? p[0] / total : 0, label: p[0] + " " + p[2] });
+        });
+        return;
+      }
+      out.push({ key: s.key, cls: s.cls, n: n, frac: total ? n / total : 0, label: n + " " + s.word });
     });
+    return out;
+  }
+
+  // A goal card's edge (the review of #47, screens 5): an order held on the owner first, then a stuck one, then any order
+  // moving or done, then held on others; a goal with no orders is grey
+  function goalTone(g) {
+    var c = g.counts || {}, bar = g.bar || {};
+    if (c.held_on_you) return "you";
+    if (c.stuck) return "stuck";
+    if (["done", "reported", "picked", "open", "new"].some(function (k) { return bar[k]; })) return "moving";
+    return "other";
   }
 
   function byId(rows) { var m = {}; (rows || []).forEach(function (r) { m[r.id] = r; }); return m; }
@@ -144,10 +165,10 @@
       var g = goals[gid];
       var c = g.counts;
       return {
-        id: g.id, title: g.title, state: g.state,
+        id: g.id, title: g.title, state: g.state, tone: goalTone(g),
         counts: plural(c.tasks, "task") + " · " + plural(c.orders, "order") + " · " + c.held_on_you + " held on you · " +
           c.held_on_others + " held on others · " + c.stuck + " stuck",
-        segments: segments(g.bar), proven: g.proven + " of " + plural(g.requirements, "requirement") + " proven",
+        segments: segments(g.bar, c), proven: g.proven + " of " + plural(g.requirements, "requirement") + " proven",
         tasks: g.tasks.map(function (tid) {
           var t = tasks[tid];
           return { id: t.id, title: t.title, state: t.state, hold: taskHold(w, t, subjectOf), holdOrder: t.hold ? t.hold.held : null,
@@ -570,7 +591,7 @@
   function viewKey(k) { return VIEWS.some(function (v) { return v.key === k; }) ? k : "goal"; }
 
   var api = { VIEWS: VIEWS, STATUS: STATUS, LEVELS: LEVELS, dur: dur, plural: plural, holdBox: holdBox, openPhase: openPhase,
-    phaseLine: phaseLine, segments: segments, orderChips: orderChips, noOrdersText: noOrdersText, goalView: goalView,
+    phaseLine: phaseLine, segments: segments, goalTone: goalTone, orderChips: orderChips, noOrdersText: noOrdersText, goalView: goalView,
     agentView: agentView, gapRow: gapRow, unplannedView: unplannedView, viewKey: viewKey, planSteps: planSteps,
     phaseSpine: phaseSpine, designView: designView, spendView: spendView, orderParts: orderParts, tok: tok,
     healthView: healthView, mailView: mailView, laneOrder: laneOrder, subagentLabel: subagentLabel,

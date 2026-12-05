@@ -171,7 +171,7 @@
     if (v.line) n.appendChild(append(el("div", "bd-bar"), [line(v.line)]));
     if (v.empty) { n.appendChild(el("p", "bd-note", v.empty)); return n; }
     v.goals.forEach(function (g) {
-      var card = el("section", "bd-goal wk-card tone-moving");
+      var card = el("section", "bd-goal wk-card tone-" + g.tone);       // the review of #47 (screens 5)
       card.setAttribute("aria-label", g.id);
       var labels = g.segments.map(function (s) { return s.label; }).join(", ");
       append(card, [append(el("div", "bd-goal-h"), [el("span", "bd-id", g.id), el("h3", "bd-goal-t", g.title),

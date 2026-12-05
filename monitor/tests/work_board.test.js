@@ -68,8 +68,22 @@ test("a goal's bar adds up to its orders, and says each status in words", () => 
     assert.equal(n, Number(g.counts.split(" · ")[1].split(" ")[0]), id);
     assert.ok(Math.abs(g.segments.reduce((a, s) => a + s.frac, 0) - 1) < 1e-9, id);
   }
-  assert.deepEqual(goal(v, "store-g2").segments.map((s) => s.label), ["1 done", "1 picked", "1 open", "3 held"]);
+  // the review of #47 (screens 5): held on the owner is its own segment, amber; the rest held is grey
+  assert.deepEqual(goal(v, "store-g2").segments.map((s) => [s.label, s.cls]), [["1 done", "seg-done"], ["1 picked", "seg-prog"],
+    ["1 open", "seg-todo"], ["2 held on you", "seg-held tone-you"], ["1 held on others", "seg-held tone-other"]]);
+  assert.deepEqual(goal(v, "gauge-g3").segments.map((s) => s.label), ["3 held on others", "1 stuck"]);
   assert.equal(goal(v, "gauge-g3").proven, "1 of 6 requirements proven");
+});
+
+test("a goal's edge says its state: held on you first, then stuck, then moving, then held on others", () => {
+  const v = W.goalView(doc());
+  assert.deepEqual(v.goals.map((g) => [g.id, g.tone]), [["gauge-g3", "stuck"], ["store-g2", "you"]]);
+  const tone = (bar, counts) => W.goalTone({ bar, counts: Object.assign({ held_on_you: 0, held_on_others: 0, stuck: 0 }, counts) });
+  assert.equal(tone({ held: 1, stuck: 1 }, { held_on_you: 1, stuck: 1 }), "you");
+  assert.equal(tone({ picked: 1, held: 1 }, { held_on_others: 1 }), "moving");
+  assert.equal(tone({ held: 2 }, { held_on_others: 2 }), "other");
+  assert.equal(tone({ done: 2 }, {}), "moving");
+  assert.equal(tone({}, {}), "other");
 });
 
 test("a task's orders in order, a linked one joined to the one before, a free one marked", () => {

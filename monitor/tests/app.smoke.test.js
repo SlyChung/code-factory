@@ -110,7 +110,7 @@ async function boot(mutate, opts) {
     setTimeout(f, ms) { const id = nextId++; timeouts.push({ id, f, due: perf.t + (ms || 0) }); return id; },
     clearTimeout(id) { const i = timeouts.findIndex((t) => t.id === id); if (i !== -1) timeouts.splice(i, 1); },
     console, performance: perf,
-    fetch: (url, init) => { fetches.push(url); if (opts.snap && url === "/api/snapshot") return opts.snap(url, init); if (opts.history && url.startsWith("/api/history")) return opts.history(url, init); if (url.startsWith("/api/health")) return opts.health ? opts.health(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(healthSample()) }); if (url.startsWith("/api/runs/")) return opts.runs ? opts.runs(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(runSample(url)) }); if (url.startsWith("/api/roadmap")) return opts.roadmap ? opts.roadmap(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(roadmapSample()) }); if (url.startsWith("/api/board")) return opts.board ? opts.board(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(boardSample()) }); if (opts.get && url.startsWith("/api/mail/")) return opts.get(url, init); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
+    fetch: (url, init) => { fetches.push(url); if (opts.work && url.startsWith("/api/work")) return opts.work(url, init); if (opts.snap && url === "/api/snapshot") return opts.snap(url, init); if (opts.history && url.startsWith("/api/history")) return opts.history(url, init); if (url.startsWith("/api/health")) return opts.health ? opts.health(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(healthSample()) }); if (url.startsWith("/api/runs/")) return opts.runs ? opts.runs(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(runSample(url)) }); if (url.startsWith("/api/roadmap")) return opts.roadmap ? opts.roadmap(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(roadmapSample()) }); if (url.startsWith("/api/board")) return opts.board ? opts.board(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(boardSample()) }); if (opts.get && url.startsWith("/api/mail/")) return opts.get(url, init); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
   };
   if (opts.nav !== undefined) sandbox.navigator = opts.nav;
   if (opts.es) { FakeEventSource.all = []; sandbox.EventSource = FakeEventSource; }
@@ -1643,6 +1643,25 @@ test("Board: malformed notes are listed by name under the board", async () => {
   const { ids, settle } = await boot(null, { hash: "#/board", board });
   await settle();
   assert.match(text(bd(ids)), /1 note not read as their format saysBoard\/Tasks\/clock-t11\.md: state is not a task's/);
+});
+
+// ---------------------------------------------------------------- the Board from the record (v19.5), the review of #47
+// GET /api/work answered with the work sample (tools/work_sample.py); without opts.work it falls through as before
+const workSample = () => S.load("fleet-monitor-work", "sample-work.json");
+const okWork = (make) => () => Promise.resolve({ ok: true, json: () => Promise.resolve(make ? make() : workSample()) });
+const goalCards = (ids) => cls(bd(ids), "wk-card");
+
+test("Board from the record (screens 5): held on the owner is amber in a goal's bar, and each card's edge says its state", async () => {
+  const { ids, settle } = await boot(null, { hash: "#/board", work: okWork() });
+  await settle();
+  const card = (id) => goalCards(ids).find((c) => c.attrs["aria-label"] === id);
+  const segs = (id) => cls(card(id), "bd-seg").map((s) => s.className.replace("bd-seg ", "") + "/" + s.style.flexGrow);
+  assert.deepEqual(segs("store-g2"), ["seg-done/1", "seg-prog/1", "seg-todo/1", "seg-held tone-you/2", "seg-held tone-other/1"]);
+  assert.deepEqual(segs("gauge-g3"), ["seg-held tone-other/3", "seg-stuck/1"]);
+  assert.match(card("store-g2").className, /tone-you/);
+  assert.match(card("gauge-g3").className, /tone-stuck/);
+  assert.doesNotMatch(card("gauge-g3").className, /tone-moving/);
+  assert.match(text(card("store-g2")), /Orders: 1 done, 1 picked, 1 open, 2 held on you, 1 held on others/);
 });
 
 // ---------------------------------------------------------------- the Roadmap screen (v11)
