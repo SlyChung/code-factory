@@ -1,6 +1,6 @@
 # Toyworks: a factory to try the kit on
 
-Toyworks is a factory of four agents (a vault, an orchestrator, an inspector and one trade, `workshop`)
+Toyworks is a factory of four agents (a vault, a planner, an inspector and one trade, `workshop`)
 around two tiny repositories: `widgets` reads an invented catalog, and `gadgets` prices lists of parts.
 Every name and number here is invented. Follow this page top to bottom. The `sh` blocks are exactly what
 the kit's test `tests/test_toy_factory.py` runs, so they work as written.
@@ -66,14 +66,14 @@ Then it prints the whole plan and asks `Create? [Y/n]`. It writes `factory/facto
 configuration, and the three agents every factory has. Each agent gets a `CLAUDE.md` (one line importing its
 overlay), a `.claude/settings.json` and a mailbox in `mail/`. Each also gets an overlay page in the vault,
 `vault/_roots/<agent>.md`, which imports the kit's charter for its type. The vault lives in `vault/`; the
-orchestrator and the inspector in `factory/`. `factory init` never overwrites a file: run it again and it
+planner and the inspector in `factory/`. `factory init` never overwrites a file: run it again and it
 makes only what is missing.
 
 ## 5. Add the trade
 
 A trade is added with one command, run from its folder: the folder is the trade's, and its name is the
 trade's name. The command also gives each repository under it a component page and writes the new agent into
-`factory/factory.toml`. The vault and the orchestrator each get a letter about it.
+`factory/factory.toml`. The vault gets a letter about it.
 
 ```sh
 cd workshop
@@ -118,6 +118,6 @@ factory attach vault        # the tmux session toyworks-vault
 Each agent runs in its own tmux session, named after the project: `toyworks-vault`, `toyworks-workshop`
 (`launcher.session_prefix` in `factory.toml`), so a second factory's `vault` never collides with this one. Give the factory its first goal as a letter to the vault, by the
 protocol in `$KIT/mail/PROTOCOL.md` (the templates are in `$KIT/mail/templates/`), for example: "a
-`widgets` function that lists every part lighter than a given weight". The vault writes it into the spec
-and puts a task on the board; the orchestrator claims it and sends `workshop` a work order; the inspector
-accepts the tests before the code, and calls the task done. `factory down` stops them all.
+`widgets` function that lists every part lighter than a given weight". The vault writes it into the spec; the
+kit starts the planner, which puts the task on the board with `workshop`'s work orders; the inspector accepts the
+tests before the code, and calls the task done. `factory down` stops them all.

@@ -39,10 +39,12 @@ class Commands(unittest.TestCase):
     def test_fresh_says_it_restarts_the_long_lived_agents_not_only_a_trade(self):
         line = factorycli.USAGE[factorycli.USAGE.index("  fresh --once"):].split("\n  mail", 1)[0]
         self.assertNotIn("an idle trade", line)
-        self.assertIn("vault", line)
+        # V20 (K3): every type the pass covered works orders and is cleared at each order's end (v19.2), so the line
+        # says why none is restarted, and names no handoff note
+        self.assertIn("why none is restarted", line)
 
 
-ORDER = ["fresh", "runs", "floor", "mail", "open", "morning"]    # v18.2: the floor pass, before mail
+ORDER = ["runs", "floor", "mail", "morning"]    # v18.2: the floor pass, before mail; V20 (K3): no fresh pass named
 
 
 class OneLoop(unittest.TestCase):

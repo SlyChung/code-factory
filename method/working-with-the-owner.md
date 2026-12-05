@@ -36,7 +36,7 @@ instead) and a section linking an interface page its `contracts::` does not name
 **A phase opens and closes by the owner's `sign`. Inside an open phase the kit opens a goal** (`planned` to `working`,
 at its floor pass) **when every goal it comes after is accomplished and no open gap at goal or task level holds it.**
 A gap holds the goals and tasks it names, a task its goal, and a gap naming none every goal of its phase. Nothing is
-signed per goal: the readiness review, `reviewed::` and `factory check vault --ready` retired in v19.3.
+signed per goal.
 
 - **The unplanned board** (`factory board unplanned`, or the factory MCP server's `unplanned`) lists every open gap:
   its level (scope, goal, task, order), phase, kind, what is missing, what it holds up, and who has it since when: the

@@ -102,10 +102,11 @@ class OnePass(W.Watch):
 
 class ThePage(unittest.TestCase):
     def test_the_page_says_no_letter_that_asks_anything(self):
-        page = " ".join(open(os.path.join(KIT, "method", "handoff.md")).read().replace("**", "").split())
-        self.assertIn("no letter that asks anything is waiting", page)
-        self.assertNotIn("your inbox is empty", page)
-        self.assertLess(len(page.split()), 2000)
+        # V20 (K3): the handoff page is retired with the note (v19.2, K6); no page tells an agent its inbox is empty
+        self.assertFalse(os.path.exists(os.path.join(KIT, "method", "handoff.md")))
+        for name in os.listdir(os.path.join(KIT, "method")):
+            with open(os.path.join(KIT, "method", name)) as h:
+                self.assertNotIn("your inbox is empty", h.read(), name)
 
 
 if __name__ == "__main__":

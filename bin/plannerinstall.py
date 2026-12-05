@@ -117,7 +117,8 @@ def apply(config, now, dry=False):
     return found
 
 
-def plan_lines(config, found):
+def plan_lines(config, found, settings=True):
+    """settings: the retired settings' lines too (V20's plan says them once, with the others, and passes False)."""
     out = []
     if found["gaps"]:
         out.append("planner: %d task%s of an open phase with no work orders become%s an `order` gap the planner "
@@ -132,7 +133,7 @@ def plan_lines(config, found):
         out.append("planned goal%s that open%s at the first pass (K9: planned, nothing holds %s; the readiness review "
                    "retires): %s" % ("" if len(found["opening"]) == 1 else "s", "s" if len(found["opening"]) == 1 else "",
                                      "it" if len(found["opening"]) == 1 else "them", ", ".join(found["opening"])))
-    for line in getattr(config, "retired_lines", []):   # the review of #45 (planner 9): never dropped in silence
+    for line in getattr(config, "retired_lines", []) if settings else []:   # the review of #45 (planner 9)
         out.append("ignored: " + line)
     import floor
     stem = floor.legacy_orchestrator(config)

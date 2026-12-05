@@ -59,8 +59,9 @@ def _board(config):
 class Locked:
     """The record, read and written under one lock (fcntl.flock on orders.lock)."""
 
-    def __init__(self, config):
+    def __init__(self, config, who="kit"):
         self.config = config
+        self.who = who                  # V20 (K2): whose command changed the orders, as the record's log names it
 
     def __enter__(self):
         os.makedirs(folder(self.config), exist_ok=True)
@@ -80,7 +81,7 @@ class Locked:
                     pending = dict(self.data.get("orders_pending") or {})
                     pending.update(changed)
                     try:
-                        self.board.put_floor_orders(self.config.vault_dir, pending, time.time())
+                        self.board.put_floor_orders(self.config.vault_dir, pending, time.time(), who=self.who)
                         pending = {}
                     except (self.board.Refused, self.board.Unreadable, OSError):
                         pass            # the vault's repository did not take it (its index held): kept, tried again
@@ -192,15 +193,16 @@ def used_numbers(config, data):
     return used
 
 
-def issue(config, task, trade, now=None, extra=None, record=None):
+def issue(config, task, trade, now=None, extra=None, record=None, who="kit"):
     """The next work-order number, recorded against task (and the trade it goes to): 'wo-N'. record: the board record's
     own fields of the new order (what it comes after, what it covers), in it before its status is first worked out.
-    extra: the board's own fields of the order from its start (v19.2: kind, after, covers, phase)."""
+    extra: the board's own fields of the order from its start (v19.2: kind, after, covers, phase). who: whose command
+    issued it, as the record's log names it (V20, K2: the planner's `add order` is its own filing)."""
     if trade not in config.agents or config.agents[trade]["type"] != "trade":
         raise Refused("%s is not a trade of this factory" % trade)
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*-[tg][0-9]+", task or ""):
         raise Refused("%r is not a task's ID (words and hyphens ending in t<n>, like clock-t2)" % task)
-    with Locked(config) as data:
+    with Locked(config, who=who) as data:
         n = max([data.get("next") or 1] + [u + 1 for u in used_numbers(config, data)] + [highest_in_mail(config) + 1])
         number = "wo-%d" % n
         now = time.time() if now is None else now
@@ -385,6 +387,26 @@ def findings(config):
         return data if isinstance(data, list) else []
     except (OSError, ValueError):
         return []
+
+
+# V20 (K3): the findings, most urgent first, by their cause's kind. The first seven are red: an agent that is not working
+# (the loop reads no lanes, a session stopped with work, the planner down, a clear that did not take or is owed, the
+# planner silent) or a board nothing can move; Health shows them with the watcher's lines. The rest are amber: what
+# waits on someone. A kind not listed comes after them, and a letter's own finding last.
+FINDING_RANK = ("board", "no lanes", "stopped", "planner down", "clear", "clear owed", "grounding",
+                "planner repeat", "planner up", "derive", "write", "note", "holds", "resolutions", "openings held",
+                "planner wait", "planner gap", "escalated", "task", "order", "budget", "housekeeping", "elsewhere")
+RED_FINDINGS = FINDING_RANK[:7]
+
+
+def finding_kind(f):
+    cause = f.get("cause")
+    return cause.get("kind") if isinstance(cause, dict) else None
+
+
+def finding_rank(f):
+    kind = finding_kind(f)
+    return (FINDING_RANK.index(kind) if kind in FINDING_RANK else len(FINDING_RANK) + (kind is None), f.get("t") or 0)
 
 
 def find(config, letter, what, now, cause=None):
@@ -838,13 +860,25 @@ def place(config, now, dry=False):
     return found
 
 
-def plan_lines(found, resume=()):
-    """The install plan's lines for in_flight()'s list, and the tasks to resume (to_resume)."""
+def plan_lines(found, resume=(), retired=False):
+    """The install plan's lines for in_flight()'s list, and the tasks to resume (to_resume). retired (V20, K2): the
+    release installed retires the orchestrator (factory_config.RETIRED_TYPES), so the board takes an order with no
+    stage as new and opens it on its trade's list, and a claimed task with no order is the planner's `order` gap."""
     placed = ["%s at %s" % (p["order"], p["stage"]) for p in found if p["stage"]]
     out = ["work orders in flight: %s (placed by the install; nothing sent about them)" % ", ".join(placed)] if placed else []
-    out += ["%s the orchestrator places (factory order place), once: %s" % (p["order"], p["why"])
-            for p in found if not p["stage"]]
-    if resume:                               # the review of #35 (item 3)
+    for p in found:
+        if p["stage"]:
+            continue
+        if retired:
+            out.append("%s (%s, %s): no stage the kit can read (%s); the board takes it as new, and the kit's first "
+                       "pass opens it on %s' job list, or holds it on what it waits for"
+                       % (p["order"], p["task"], p["trade"], p["why"], p["trade"]))
+        else:
+            out.append("%s the orchestrator places (factory order place), once: %s" % (p["order"], p["why"]))
+    if resume and retired:
+        out.append("tasks claimed with no work order: %s (each an `order` gap the planner fills, with the tasks "
+                   "below)" % ", ".join(resume))
+    elif resume:                             # the review of #35 (item 3)
         out.append("tasks claimed with no work order: %s (first on the orchestrator's job list, "
                    "before any open task; a held one once its hold lifts)" % ", ".join(resume))
     return out
@@ -1368,9 +1402,13 @@ def planner_jobs(config, now=None, state=None):
     if now is not None:
         elsewhere = left_elsewhere(config)
         if elsewhere:
+            import vaultnotes
+            goals = sorted({vaultnotes.board_id(task_props(config, t).get("goal") or "") or "?" for t in elsewhere})
             find(config, "open tasks", "%d task%s of goals that are not working, open or claimed or held with no work "
-                 "order (%s): the kit starts none of them" % (len(elsewhere), "" if len(elsewhere) == 1 else "s",
-                                                               ", ".join(elsewhere)), now, cause={"kind": "elsewhere"})
+                 "order (%s): the kit starts none of them -> the owner: open the goal once it is planned, %s" % (
+                     len(elsewhere), "" if len(elsewhere) == 1 else "s", ", ".join(elsewhere),
+                     "; ".join("`factory board set %s state=working`" % g for g in goals)),   # V20 (K2): what to do
+                 now, cause={"kind": "elsewhere"})
     st = state if state is not None else (read(config).get("planner") or {})
     jobs = spec_jobs(config, st.get("seen"), now)
     if board.exists(config.vault_dir):
@@ -1884,9 +1922,11 @@ def health_at(where, stall_hours, tz, now, vault=None, held_limit=24):
     return {"stuck": stuck, "held": held, "idle_free": idle_free, "trades_today": trades_today,             # v18.5
             "waiting": waiting, "board": board_doc,
             "days": [days[d] for d in sorted(days)],
-            "findings": [{"letter": f.get("letter"), "what": f.get("what"), "since": iso(f["t"])}
-                         for f in (found if isinstance(found, list) else [])
-                         if isinstance(f, dict) and isinstance(f.get("t"), (int, float))]}
+            "findings": [{"letter": f.get("letter"), "what": f.get("what"), "since": iso(f["t"]),   # V20 (K3)
+                          "kind": finding_kind(f), "tone": "red" if finding_kind(f) in RED_FINDINGS else "amber"}
+                         for f in sorted((f for f in (found if isinstance(found, list) else [])
+                                          if isinstance(f, dict) and isinstance(f.get("t"), (int, float))),
+                                         key=finding_rank)]}
 
 
 # ---------------------------------------------------------------- K3: the kit sets a task's state

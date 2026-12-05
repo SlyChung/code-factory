@@ -19,7 +19,7 @@ def words(rel):
     return len(read(rel).split())
 
 
-AGENT_PAGES = ("mail/PROTOCOL.md", "method/handoff.md", "method/naming.md", "method/working-with-the-owner.md")
+AGENT_PAGES = ("mail/PROTOCOL.md", "method/naming.md", "method/working-with-the-owner.md")
 
 
 class TheName(unittest.TestCase):

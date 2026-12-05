@@ -45,6 +45,23 @@ def state_path(config):
     return os.path.join(floor.folder(config), "loop.json")
 
 
+def clears_path(config):
+    """V20 (K4): one line for each clear the loop types and each it finds did not take, {t, agent, what, why}: what the
+    rehearsal's checklist reads a clear off (bin/rehearsal.py)."""
+    import floor
+    return os.path.join(floor.folder(config), "clears.jsonl")
+
+
+def record_clear(config, stem, what, why, now):
+    try:
+        path = clears_path(config)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a", encoding="utf-8") as h:
+            h.write(json.dumps({"t": now, "agent": stem, "what": what, "why": why}, sort_keys=True) + "\n")
+    except OSError:
+        pass                                      # the record is for reading back; a clear never waits on it
+
+
 def read_state(config):
     try:
         with open(state_path(config), encoding="utf-8") as h:
@@ -640,7 +657,7 @@ def turn_worked(config, stem):
         return None
 
 
-def pane_lanes(config, lanes, now):
+def pane_lanes(config, lanes, now, activity=None):
     """The fourth review of #44 (1): the monitor leaves the millwright out of its roster, so it has no lane, and the
     loop never saw its turn end. Its tmux pane stands in: idle once it has printed nothing for PANE_QUIET_SECONDS and
     the Stop hook has let its turn end since it last printed (the fifth review, S3: a prompt or a long silent call is
@@ -652,7 +669,7 @@ def pane_lanes(config, lanes, now):
             continue
         try:
             import fleetwatch
-            t = fleetwatch.session_activity(config, stem)
+            t = (activity or (lambda s: fleetwatch.session_activity(config, s)))(stem)
         except Exception:
             t = None
         if t is None:
@@ -719,9 +736,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     stopped = state.setdefault("stopped", {})
     bound = config.board.get("stopped_minutes", 10) * 60
 
-    def turn_over(stem):
-        lane = lanes.get(stem) or {}
-        return lane.get("state") == "idle" and not lane.get("subs_running")
+    import fleetwatch                             # V20 (K3): the one notion of a turn being over, fleetwatch's
 
     def clear(stem, why, line=True):
         if stem in failed:                        # the third review of #44 (1): its clears did not take; it works on
@@ -737,7 +752,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             owed.pop(stem, None)
             out.append((stem, "starts clear at its next start: " + why))
             return
-        if not turn_over(stem):                   # the review of #44 (3a): never mid-turn; a second form still to come
+        if not fleetwatch.turn_over(lanes.get(stem)):     # the review of #44 (3a): never mid-turn
             owed[stem] = {"why": why, "line": line, "since": (owed.get(stem) or {}).get("since", now)}   # F8
             out.append((stem, "clear owed, its turn runs: " + why))
             return
@@ -751,6 +766,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             send(stem, START_LINE % (stem, stem))
             lane = lanes.get(stem) or {}
             checks[stem] = {"at": now, "ctx": lane.get("context_tokens"), "session": lane.get("session"), "why": why}
+        record_clear(config, stem, "cleared", why, now)
         out.append((stem, "cleared: " + why))
 
     for stem in sorted(failed):                   # the third review of #44 (1): a newer session seen ends the failure
@@ -796,6 +812,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                        "works on in this one, and the kit types it no clear until a newer session is seen; "
                        "factory restart %s starts one" % (stem, c.get("why"), seen, stem), now,
                        cause={"kind": "clear", "agent": stem})
+            record_clear(config, stem, "did not take", c.get("why"), now)
             out.append((stem, "clear did not take: on Health"))
     for stem, o in list(owed.items()):            # a clear owed at the last pass, its turn over now
         if stem not in failed:
@@ -898,7 +915,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             continue
         line = tell_line(rec, new[0], stem, new[0]["id"] in freed_now)
         if running(stem):
-            if not turn_over(stem):
+            if not fleetwatch.turn_over(lanes.get(stem)):
                 out.append((stem, "told at its turn's end: %s" % new[0]["id"]))
                 continue
             if stem not in idle and gate_shut():  # a stopped agent: never typed into while the gate is shut

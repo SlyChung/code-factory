@@ -17,12 +17,11 @@ fleet-agent-new trade <name> --dir <directory> [--adopt] [--model M] [--context 
    7  the overlay in the vault's roots folder, importing the kit's charter for the type
    8  the agent's table in factory.toml: its fence lane, its launcher entry and the monitor's roster in one
    9  the environment <prefix><name> at naming.python, once the directory has code and a declaration
-  10  letters to the vault and the orchestrator, each poked if its session is running
+  10  a letter to the vault, poked if its session is running (the planner reads the agents from factory.toml)
    (v10: no per-agent vault folders and no vault.audiences; the read hook decides who reads what)
 fleet-agent-retire <name> [--apply]
    the session must be down; the mailbox moves to the frozen folder; the agent's table in factory.toml is commented out,
-   dated; letters to the vault (the overlay and the folders are the vault's to retire) and the orchestrator. Nothing is
-   deleted.
+   dated; a letter to the vault (the overlay and the folders are the vault's to retire). Nothing is deleted.
 """
 import datetime
 import json

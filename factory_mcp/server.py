@@ -588,7 +588,7 @@ def send_letter(
     """File a letter in one or more inboxes, then poke each recipient.
 
     sender:      your own session name (must have a mailbox, e.g. claude_design).
-    to:          a mailbox, or a list (one letter filed in each, e.g. ["orchestrator", "vault"]).
+    to:          a mailbox, or a list (one letter filed in each, e.g. ["planner", "vault"]).
                  A trade's components are addressed through the trade; name the part in `component`.
     asking_for:  begins with a README stem, prose may follow ("a reply, by Friday").
     in_reply_to: mailbox/filename of the letter you are answering.
@@ -1159,8 +1159,8 @@ def unplanned(project: str, phase: Optional[str] = None, closed: bool = False, o
 
 @tool()
 def plan(project: str, goal: str) -> dict:
-    """The phase as rows: each task, what it waits for, its rank, its component and trade; the readiness review's
-    operations. Read-only."""
+    """The phase as rows: each task, what it waits for, its rank, its component and trade; the goal's `## Operations`.
+    Read-only."""
     return _design(project, design_tools.plan, goal)
 
 

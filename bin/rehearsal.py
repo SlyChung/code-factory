@@ -1,0 +1,607 @@
+#!/usr/bin/env python3
+"""rehearsal.py -- V20 (K4): a throwaway factory to rehearse a release on, beside any real one, and the checklist read
+off its own records. The owner's, from his own shell. Standard library only.
+
+  factory rehearsal make [--dir D] [--prefix P] [--port N] [--release vN] [--dispatch-dir D] [--no-start] [--apply]
+  factory rehearsal remove [--dir D] [--apply]
+  factory rehearsal read [--dir D]
+
+make: the kit's sample project (examples/toy-factory) in its own folder (default ~/factory-rehearsal), its own tmux
+sessions (launcher.session_prefix, default `rehearsal-`), its own monitor port (default 8776) and factory MCP server
+port (the next one), the cheapest model for every agent and subagent, and a board of four small orders. Then
+`factory apply kit <release>` and `factory up` on it, unless --no-start. It refuses, before anything is made, a folder
+that is not empty or nests with a registered factory's, a name another factory is registered under, a session prefix
+any tmux session or registered factory already uses, and a port in use or set for a registered factory. It reads the
+machine's registry and each registered factory's settings; it writes none of them.
+
+remove: only a folder `make` wrote its marker in. Every tmux session under its prefix, its slug's state outside the
+folder (the drain's, the monitor's history and socket, the environments' logs), its Claude Code project folders, its
+entry in the machine's registry, its merge trigger and its seal command (sudo, each only if there), then the folder.
+
+read: each row of the checklist, `seen <date>`, `not seen`, `seen to fail <date>: <why>`, or `yours to see: <how>`
+where no record holds the answer.
+
+Without --apply, make and remove print every step and change nothing. Exit 0 ok, 2 refused (nothing changed), 1 error.
+"""
+import datetime
+import json
+import os
+import re
+import shutil
+import socket
+import sqlite3
+import subprocess
+import sys
+import time
+
+KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(KIT, "hooks"))
+sys.path.insert(0, os.path.join(KIT, "bin"))
+
+MARKER = ".rehearsal.json"
+DEFAULT_DIR = "~/factory-rehearsal"
+DEFAULT_PREFIX = "rehearsal-"
+DEFAULT_PORT = 8776
+DEFAULT_RELEASE = "v20"
+CHEAPEST = "haiku"
+TRADE = "workshop"
+CLEAR_SESSION_SECONDS = 600          # a clear took when its agent's next session began within this long (the loop's
+                                     # own check, theloop.CLEAR_CHECK_MINUTES)
+
+# the board make leaves: one goal, two tasks, four small orders (each task's tests, then its code)
+SEED = [
+    ["add", "phase", "1"],
+    ["sign", "1", "open"],
+    ["add", "goal", "toy-g1", "Light parts and priced lists", "--phase", "1"],
+    ["add", "task", "toy-t1", "toy-g1", "List the parts lighter than a weight", "--component", "widgets"],
+    ["add", "requirement", "toy-t1", "widgets.lighter_than(w) returns every part in the catalog lighter than w grams."],
+    ["add", "task", "toy-t2", "toy-g1", "Total a list of parts", "--component", "gadgets"],
+    ["add", "requirement", "toy-t2", "gadgets.total(parts) returns the sum of the parts' prices, 0 for an empty list."],
+]
+ORDERS = [                           # each is two orders, its tests and then its code (v19.2, K4)
+    ("toy-t1", "--covers", "toy-t1-r1", "--text", "widgets.lighter_than, in widgets/widgets.py."),
+    ("toy-t2", "--covers", "toy-t2-r1", "--text", "gadgets.total, in gadgets/gadgets.py."),
+]
+
+ROWS = (
+    ("clear", "A real /clear gives the monitor's lane a new session id", "every clear is judged by it (v19.2)"),
+    ("error", "A turn that ends on an error or a usage limit reads idle on the lane",
+     "a stopped agent is found by it (v19.2)"),
+    ("typed", "A line typed into a session mid-turn waits for the turn's end", "a clear owed is typed on that belief"),
+    ("loop", "One order goes picked, done, verdict, clear, next order, with no hand on it", "the loop, end to end"),
+    ("denial", "A denial reaches the agent once, and a second makes the order stuck", "v19.2's rule"),
+    ("planner", "A spec commit gives the planner one job and one start", "v19.3"),
+    ("inspector", "The inspector rules without reading code in its own session", "v19.4"),
+    ("screens", "Each screen draws from the rehearsal's record", "v19.5"),
+)
+YOURS = {
+    "error": "end a turn at a usage limit (or stop the network a moment) and watch its lane on the monitor's Lanes",
+    "typed": "type a line into a working session's pane and see it wait for the turn's end",
+    "inspector": "watch the inspector's session while it rules: its subagents read the code, it does not",
+    "screens": "open each of the monitor's screens on the rehearsal's port and match it to `factory board show`",
+}
+
+
+class Refused(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- what is already on the machine
+
+def read_registry(dispatch_dir):
+    """{slug: entry} of every factory registered on the machine; none when there is no registry. Unreadable: refused."""
+    path = os.path.join(dispatch_dir, "factories.json")
+    try:
+        with open(path, encoding="utf-8") as h:
+            data = json.load(h)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as e:
+        raise Refused("the machine's registry %s cannot be read (%s): it cannot be told what is in use" % (path, e))
+    if not isinstance(data, dict) or not isinstance(data.get("factories"), dict):
+        raise Refused("the machine's registry %s has no factories table: it cannot be told what is in use" % path)
+    return data["factories"]
+
+
+def registered_settings(registry):
+    """[(slug, root, prefix, monitor port, mcp port)] of each registered factory, from its own factory.toml."""
+    import factory_config
+    out = []
+    for slug, entry in sorted(registry.items()):
+        path = entry.get("config") if isinstance(entry, dict) else None
+        try:
+            c = factory_config.load(path)
+        except Exception as e:                       # fails closed: a factory whose names cannot be read may be any
+            raise Refused("factory %s's settings (%s) cannot be read (%s): its sessions and ports cannot be told"
+                          % (slug, path, e))
+        out.append((slug, c.root, c.launcher["session_prefix"], c.monitor["port"], c.mcp["port"]))
+    return out
+
+
+def tmux_sessions(tmux="tmux"):
+    """The names of every tmux session running; none with no server. tmux not installed: none."""
+    try:
+        r = subprocess.run([tmux, "list-sessions", "-F", "#{session_name}"], capture_output=True, text=True, timeout=20)
+    except FileNotFoundError:
+        return []
+    return [s for s in r.stdout.split()] if r.returncode == 0 else []
+
+
+def port_free(port, host="127.0.0.1"):
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.bind((host, port))
+        return True
+    except OSError:
+        return False
+    finally:
+        s.close()
+
+
+def nested(a, b):
+    a, b = os.path.realpath(a), os.path.realpath(b)
+    return a == b or a.startswith(b + os.sep) or b.startswith(a + os.sep)
+
+
+def slug_for(root):
+    """The slug `factory init` gives a folder's name."""
+    return re.sub(r"[^a-z0-9]+", "_", os.path.basename(root).lower()).strip("_") or "factory"
+
+
+def refusals(root, prefix, ports, dispatch_dir, sessions=None, free=port_free):
+    """-> [why] make refuses; empty when nothing collides."""
+    out = []
+    if os.path.exists(root) and (not os.path.isdir(root) or os.listdir(root)):
+        out.append("%s is there and not empty: the rehearsal is made only in a new folder" % root)
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", prefix):
+        out.append("the prefix %r may hold only letters, digits, _ and -" % prefix)
+    registry = read_registry(dispatch_dir)
+    slug = slug_for(root)
+    for other, other_root, other_prefix, *other_ports in registered_settings(registry):
+        if other == slug:
+            out.append("a factory is registered as %s already, at %s: give the rehearsal another folder name" % (
+                slug, other_root))
+        if nested(other_root, root):
+            out.append("%s nests with factory %s's folder %s" % (root, other, other_root))
+        if other_prefix.startswith(prefix) or prefix.startswith(other_prefix):
+            out.append("factory %s's sessions are named %s<agent>: the prefix %s would reach them" % (
+                other, other_prefix, prefix))
+        for port in ports:
+            if port in other_ports:
+                out.append("port %d is factory %s's" % (port, other))
+    running = [s for s in (tmux_sessions() if sessions is None else sessions) if s.startswith(prefix)]
+    if running:
+        out.append("tmux sessions run under the prefix %s already (%s): choose another --prefix" % (
+            prefix, ", ".join(sorted(running))))
+    for port in ports:
+        if not free(port):
+            out.append("port %d is in use: choose another --port" % port)
+    return out
+
+
+# ---------------------------------------------------------------- make
+
+def settings_text(prefix, port, dispatch_dir, default_dispatch):
+    """What make adds to the rehearsal's factory.toml: its own sessions, ports and cheapest models."""
+    import factory_config
+    lines = ["", "# V20 (K4): a rehearsal. Its own sessions and ports, and the cheapest model everywhere.",
+             "[launcher]", 'session_prefix = "%s"' % prefix, "", "[monitor]", "port = %d" % port, "",
+             "[mcp]", "port = %d" % (port + 1), ""]
+    if os.path.realpath(dispatch_dir) != os.path.realpath(os.path.expanduser(default_dispatch)):
+        lines += ["[ops]", "dispatch_dir = %s" % json.dumps(dispatch_dir), ""]
+    for stem, kind in (("vault", "vault"), ("planner", "planner"), ("inspector", "inspector")):
+        subs = factory_config.subagents_of(kind)
+        lines += ["[agents.%s]" % stem, 'model = "%s"' % CHEAPEST]
+        if subs:
+            lines.append("subagent_models = { %s }" % ", ".join('%s = "%s"' % (s, CHEAPEST) for s in subs))
+        lines.append("")
+    return "\n".join(lines)
+
+
+def trade_models(text):
+    """The trade's table in factory.toml, with the cheapest model for it and its subagents."""
+    import factory_config
+    subs = factory_config.subagents_of("trade")
+    head = "[agents.%s]\n" % TRADE
+    if head not in text:
+        raise Refused("factory.toml has no [agents.%s] table after `factory new trade`" % TRADE)
+    table = text.split(head, 1)[1].split("\n[", 1)[0]
+    add = ([] if re.search(r"^model = ", table, re.M) else ['model = "%s"' % CHEAPEST]) + (
+        ["subagent_models = { %s }" % ", ".join('%s = "%s"' % (s, CHEAPEST) for s in subs)] if subs else [])
+    return text.replace(head, head + "\n".join(add) + "\n", 1)
+
+
+def plan(root, prefix, port, release, start):
+    steps = ["copy the kit's sample project (examples/toy-factory) to %s; a git repository for each component" % root,
+             "factory init --yes, there (its name: %s)" % os.path.basename(root),
+             "factory new trade --yes --apply --model %s, in %s/%s" % (CHEAPEST, root, TRADE),
+             "factory.toml: sessions %s<agent>, the monitor on port %d, the factory MCP server on %d, %s for every "
+             "agent and subagent" % (prefix, port, port + 1, CHEAPEST),
+             "the vault a git repository; the board: one goal, two tasks, four small orders",
+             "%s: what was made, for remove and read" % os.path.join(root, MARKER)]
+    if start:
+        steps += ["factory apply kit %s (it shows what it changes and asks)" % release, "factory up"]
+    return steps
+
+
+def factory(args, cwd, env, check=True, run=subprocess.run):
+    r = run([sys.executable, os.path.join(KIT, "bin", "factory")] + list(args), cwd=cwd, env=env)
+    if check and r.returncode != 0:
+        raise RuntimeError("factory %s, in %s, exited %d" % (" ".join(args), cwd, r.returncode))
+    return r
+
+
+def git(cwd, *args):
+    r = subprocess.run(["git", "-C", cwd, "-c", "user.name=Owner", "-c", "user.email=owner@example.invalid"] + list(args),
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError("git %s in %s: %s" % (" ".join(args), cwd, r.stderr.strip()[:300]))
+
+
+def seed_board(config, now):
+    """The record (the install's conversion of an empty board), then the goal, its tasks and four orders, as the owner."""
+    import board
+    board.convert_factory(config, now)
+    for argv in SEED:
+        board.run(argv, config, "owner", now, out=lambda *_: None)
+    for task, *opts in ORDERS:
+        board.run(["add", "order", task, TRADE] + list(opts), config, "owner", now, out=lambda *_: None)
+    board.run(["set", "toy-g1", "state=working"], config, "owner", now, out=lambda *_: None)
+
+
+def make(root, prefix, port, release, dispatch_dir, start, run=subprocess.run, now=None):
+    import factory_config
+    now = time.time() if now is None else now
+    env = {k: v for k, v in os.environ.items() if k not in ("FACTORY_TOML", "CLAUDECODE")}
+    os.makedirs(os.path.dirname(root) or ".", exist_ok=True)
+    shutil.copytree(os.path.join(KIT, "examples", "toy-factory"), root, dirs_exist_ok=True)
+    toml = os.path.join(root, "factory", "factory.toml")
+    marker = {"root": os.path.realpath(root), "slug": slug_for(root), "prefix": prefix, "port": port,
+              "mcp_port": port + 1, "release": release, "dispatch_dir": dispatch_dir, "made": now, "config": toml}
+    with open(os.path.join(root, MARKER), "w", encoding="utf-8") as h:    # first: a make stopped part way is removed
+        json.dump(marker, h, indent=1, sort_keys=True)
+    for repo in ("widgets", "gadgets"):
+        path = os.path.join(root, TRADE, repo)
+        git(path, "init", "-q")
+        git(path, "add", ".")
+        git(path, "commit", "-q", "-m", "first commit")
+    factory(["init", "--yes"], root, env, run=run)
+    factory(["new", "trade", "--yes", "--apply", "--model", CHEAPEST], os.path.join(root, TRADE), env, run=run)
+    with open(toml, encoding="utf-8") as h:
+        text = h.read()
+    text = trade_models(text) + settings_text(prefix, port, dispatch_dir, factory_config.DEFAULTS["ops"]["dispatch_dir"])
+    with open(toml, "w", encoding="utf-8") as h:
+        h.write(text)
+    config = factory_config.load(toml)
+    vault = config.vault_dir
+    if not os.path.isdir(os.path.join(vault, ".git")):
+        git(vault, "init", "-q")
+        git(vault, "add", ".")
+        git(vault, "commit", "-q", "-m", "the vault as factory init made it")
+    seed_board(config, now)
+    if start:
+        env["FACTORY_TOML"] = toml
+        factory(["apply", "kit", release], root, env, run=run)
+        factory(["up"], root, env, run=run)
+    return marker
+
+
+# ---------------------------------------------------------------- remove
+
+def read_marker(root):
+    path = os.path.join(root, MARKER)
+    try:
+        with open(path, encoding="utf-8") as h:
+            marker = json.load(h)
+    except FileNotFoundError:
+        raise Refused("%s has no %s: remove takes away only a rehearsal that make made" % (root, MARKER))
+    except (OSError, ValueError) as e:
+        raise Refused("%s cannot be read (%s): nothing is removed" % (path, e))
+    if not isinstance(marker, dict) or marker.get("root") != os.path.realpath(root):
+        raise Refused("%s names another folder (%r): nothing is removed" % (path, (marker or {}).get("root")))
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", str(marker.get("prefix") or "")):
+        raise Refused("%s has no session prefix: nothing is removed" % path)
+    return marker
+
+
+def outside(config, marker, home):
+    """Every path the rehearsal made outside its folder: [(path, what)], only those there."""
+    import factory_config
+    slug = marker["slug"]
+    out = []
+    for path, what in ((config.drain["state_dir"], "the drain's state"),
+                       (os.path.dirname(config.monitor["history_db"]), "the monitor's history"),
+                       (os.path.dirname(config.monitor["socket"]), "the monitor's socket"),
+                       (config.launcher["env_log_dir"], "the environments' logs")):
+        path = config.at_root(path)
+        if os.path.basename(path).startswith(slug + "-") and os.path.exists(path):
+            out.append((path, what))
+    projects = os.path.join(home, ".claude", "projects")
+    dirs = {config.root} | {config.at_root(d) for a in config.agents.values() for d in [a["dir"]] + a["also_dirs"]}
+    for d in sorted(dirs):
+        p = os.path.join(projects, factory_config.slug_of(d))
+        if os.path.isdir(p):
+            out.append((p, "Claude Code's sessions in %s" % d))
+    return out
+
+
+def machine(config, marker):
+    """The machine's own parts for the rehearsal's slug: [(what, action)], only those there."""
+    out = []
+    dispatch_dir = marker.get("dispatch_dir") or config.ops["dispatch_dir"]
+    registry = read_registry(dispatch_dir)
+    if marker["slug"] in registry:
+        out.append(("its entry in %s" % os.path.join(dispatch_dir, "factories.json"), ("registry", dispatch_dir)))
+    hooks = os.path.join(dispatch_dir, "githooks", marker["slug"])
+    if os.path.isdir(hooks):
+        out.append(("its merge trigger %s" % hooks, ("rm", hooks)))
+    seal = config.ops["seal_bin"]
+    if os.path.basename(seal).endswith("-" + marker["slug"]) and os.path.exists(seal):
+        out.append(("its seal command %s" % seal, ("rm", seal)))
+    return out
+
+
+def sudo_steps(action, slug, sudo):
+    kind, path = action
+    if kind == "rm":
+        return sudo(["rm", "-rf", "--", path])
+    registry = read_registry(path)
+    registry.pop(slug, None)
+    with open(os.path.join(path, "factories.json"), encoding="utf-8") as h:
+        data = json.load(h)
+    data["factories"] = registry
+    return sudo(["install", "-m", "0644", "/dev/stdin", os.path.join(path, "factories.json")],
+                stdin=json.dumps(data, indent=1, sort_keys=True) + "\n")
+
+
+def run_sudo(argv, stdin=None):
+    r = subprocess.run(["sudo"] + argv, input=stdin, text=True)
+    if r.returncode != 0:
+        raise RuntimeError("sudo %s exited %d" % (" ".join(argv), r.returncode))
+
+
+def remove(root, apply, tmux="tmux", home=None, sudo=run_sudo, out=print):
+    import factory_config
+    root = os.path.realpath(root)
+    marker = read_marker(root)
+    config = factory_config.load(marker["config"])
+    sessions = [s for s in tmux_sessions(tmux) if s.startswith(marker["prefix"])]
+    there = outside(config, marker, home or os.path.expanduser("~"))
+    parts = machine(config, marker)
+    out("remove the rehearsal %s%s:" % (root, "" if apply else " (dry run: nothing is changed)"))
+    out("  stop %d tmux session(s) under %s: %s" % (len(sessions), marker["prefix"], ", ".join(sessions) or "none"))
+    for path, what in there:
+        out("  remove %s: %s" % (what, path))
+    for what, _ in parts:
+        out("  remove %s (sudo)" % what)
+    out("  remove the folder %s" % root)
+    if not apply:
+        return 0
+    for s in sessions:
+        subprocess.run([tmux, "kill-session", "-t", "=" + s], capture_output=True)
+    for path, _ in there:
+        shutil.rmtree(path, ignore_errors=False)
+    for _, action in parts:
+        sudo_steps(action, marker["slug"], sudo)
+    shutil.rmtree(root)
+    out("removed")
+    return 0
+
+
+# ---------------------------------------------------------------- read
+
+def clears(config):
+    """[{t, agent, what}] of every clear the loop typed, and every clear it found did not take (theloop's record)."""
+    import theloop
+    out = []
+    try:
+        with open(theloop.clears_path(config), encoding="utf-8") as h:
+            for line in h:
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(entry, dict) and isinstance(entry.get("t"), (int, float)):
+                    out.append(entry)
+    except OSError:
+        pass
+    return out
+
+
+def history(config):
+    """The monitor's history database, read-only; None when there is none."""
+    path = config.at_root(config.monitor["history_db"])
+    if not os.path.isfile(path):
+        return None
+    try:
+        return sqlite3.connect("file:%s?mode=ro" % path, uri=True)
+    except sqlite3.Error:
+        return None
+
+
+def day(t):
+    return datetime.datetime.fromtimestamp(t).strftime("%Y-%m-%d")
+
+
+def row_clear(config, rec, log, db):
+    cl = clears(config)
+    failed = [c for c in cl if c.get("what") == "did not take"]
+    if failed:
+        c = failed[0]
+        return "seen to fail %s: the clear of %s did not take" % (day(c["t"]), c.get("agent"))
+    if db is None:
+        return "not seen"
+    for c in cl:
+        if c.get("what") != "cleared":
+            continue
+        try:
+            hit = db.execute("SELECT t0 FROM sessions WHERE agent = ? AND t0 >= ? AND t0 <= ? ORDER BY t0 LIMIT 1",
+                             (c.get("agent"), c["t"], c["t"] + CLEAR_SESSION_SECONDS)).fetchone()
+        except sqlite3.Error:
+            return "not seen"
+        if hit:
+            return "seen %s" % day(hit[0])
+    return "not seen"
+
+
+def order_log(log):
+    """{order: [(t, what, who, status after)]} from the board's log, in order."""
+    out = {}
+    for e in log:
+        if e.get("kind") == "order" and isinstance(e.get("t"), (int, float)):
+            out.setdefault(e.get("id"), []).append((e["t"], e.get("what"), e.get("who"),
+                                                    (e.get("fields") or {}).get("status")))
+    return {k: sorted(v, key=lambda x: x[0]) for k, v in out.items()}
+
+
+def row_loop(config, rec, log, db):
+    """An order picked and reported done by its agent and confirmed by the inspector, nobody else's hand on it, then
+    its agent cleared and picking another."""
+    cl = clears(config)
+    orders = order_log(log)
+    picks = sorted((t, who, oid) for oid, entries in orders.items() for t, what, who, _ in entries if what == "pick")
+    for oid, entries in sorted(orders.items()):
+        agent = (rec.orders.get(oid) or {}).get("agent")
+        steps = [(str(what).split()[0], who, status) for _, what, who, status in entries]
+        if not ((("pick", agent, "picked") in steps and ("done", agent, "reported") in steps
+                 and ("rule", config.inspector, "done") in steps)):
+            continue
+        first = min(t for t, what, _, _ in entries if what == "pick")       # its making is the planner's (or owner's)
+        if any(who not in (agent, config.inspector, "kit") for t, _, who, _ in entries if t >= first):
+            continue
+        done = max(t for t, what, _, status in entries if str(what).startswith("rule") and status == "done")
+        for t, who, other in picks:
+            if who == agent and other != oid and t > done and any(
+                    c.get("what") == "cleared" and c.get("agent") == agent and done <= c["t"] <= t for c in cl):
+                return "seen %s" % day(t)
+    return "not seen"
+
+
+def row_denial(config, rec, log, db):
+    """A denial back to the agent, then the next past board.denials_before_stuck making the order stuck."""
+    bound = config.board.get("denials_before_stuck", 1)
+    for oid, entries in sorted(order_log(log).items()):
+        rules = [(t, status) for t, what, _, status in entries if str(what).startswith("rule") and status != "done"]
+        back = [t for t, status in rules if status in ("picked", "open")]
+        stuck = [t for t, status in rules if status == "stuck"]
+        if back and stuck:
+            return "seen %s" % day(stuck[0])
+        if len(back) > bound:
+            return "seen to fail %s: %s was denied %d times and went back to its agent each time" % (
+                day(back[-1]), oid, len(back))
+    return "not seen"
+
+
+def row_planner(config, rec, log, db):
+    starts = {}
+    for j in log:
+        if j.get("kind") == "job" and j.get("what") == "start" and str(j.get("id", "")).startswith("spec@"):
+            starts.setdefault(j["id"], []).append(j.get("t") or 0)
+    twice = sorted(k for k, v in starts.items() if len(v) > 1)
+    if twice:
+        return "seen to fail %s: %s started the planner %d times" % (
+            day(starts[twice[0]][1]), twice[0], len(starts[twice[0]]))
+    if starts:
+        return "seen %s" % day(min(min(v) for v in starts.values()))
+    return "not seen"
+
+
+READERS = {"clear": row_clear, "loop": row_loop, "denial": row_denial, "planner": row_planner}
+
+
+def read_rows(config):
+    """[(key, to see, why, what was found)] for every row of the checklist."""
+    import board
+    try:
+        rec = board.load(config.vault_dir)
+    except Exception:
+        rec = board.Record()
+    try:
+        log = [e for e in board.log_entries(config.vault_dir) if isinstance(e, dict)]
+    except (OSError, ValueError):
+        log = []
+    db = history(config)
+    out = []
+    for key, see, why in ROWS:
+        if key in READERS:
+            found = READERS[key](config, rec, log, db)
+        else:
+            found = "yours to see: " + YOURS[key]
+        out.append((key, see, why, found))
+    return out
+
+
+def read(root, out=print):
+    import factory_config
+    marker = read_marker(os.path.realpath(root))
+    config = factory_config.load(marker["config"])
+    out("the rehearsal at %s, made %s:" % (marker["root"], day(marker["made"])))
+    out("")
+    out("| To see | Why | Seen |")
+    out("| --- | --- | --- |")
+    for _, see, why, found in read_rows(config):
+        out("| %s | %s | %s |" % (see, why, found))
+    return 0
+
+
+# ---------------------------------------------------------------- command
+
+def option(args, name, default=None, flag=False):
+    if name not in args:
+        return args, default
+    i = args.index(name)
+    if flag:
+        return args[:i] + args[i + 1:], True
+    if i + 1 >= len(args):
+        raise Refused("%s takes a value" % name)
+    return args[:i] + args[i + 2:], args[i + 1]
+
+
+def main(argv, out=print, err=None):
+    import factory_config
+    err = err or (lambda m: print(m, file=sys.stderr))
+    try:
+        if not argv or argv[0] not in ("make", "remove", "read"):
+            raise Refused(__doc__.split("\n\n")[1])
+        what, args = argv[0], list(argv[1:])
+        args, root = option(args, "--dir", DEFAULT_DIR)
+        args, apply = option(args, "--apply", False, flag=True)
+        root = os.path.abspath(os.path.expanduser(root))
+        if what == "make":
+            args, prefix = option(args, "--prefix", DEFAULT_PREFIX)
+            args, port = option(args, "--port", str(DEFAULT_PORT))
+            args, release = option(args, "--release", DEFAULT_RELEASE)
+            args, dispatch_dir = option(args, "--dispatch-dir", factory_config.DEFAULTS["ops"]["dispatch_dir"])
+            args, no_start = option(args, "--no-start", False, flag=True)
+            if args:
+                raise Refused("make: what is %s?" % " ".join(args))
+            if not re.fullmatch(r"[0-9]{2,5}", port) or not 1024 <= int(port) <= 65534:
+                raise Refused("--port is a port from 1024 to 65534 (the factory MCP server takes the next)")
+            port = int(port)
+            dispatch_dir = os.path.expanduser(dispatch_dir)
+            why = refusals(root, prefix, (port, port + 1), dispatch_dir)
+            if why:
+                raise Refused("make: " + "; ".join(why) + ". Nothing was made")
+            out("make a rehearsal factory%s:" % ("" if apply else " (dry run: nothing is made)"))
+            for n, step in enumerate(plan(root, prefix, port, release, not no_start), 1):
+                out("  %d. %s" % (n, step))
+            if apply:
+                make(root, prefix, port, release, dispatch_dir, not no_start)
+                out("made: factory rehearsal read --dir %s reads its checklist; factory rehearsal remove --dir %s "
+                    "--apply takes it all away" % (root, root))
+            return 0
+        if args:
+            raise Refused("%s: what is %s?" % (what, " ".join(args)))
+        if what == "remove":
+            return remove(root, apply, out=out)
+        return read(root, out=out)
+    except Refused as r:
+        err("factory rehearsal: refused: %s" % r)
+        return 2
+    except Exception as e:
+        err("factory rehearsal: error: %s: %s" % (type(e).__name__, e))
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

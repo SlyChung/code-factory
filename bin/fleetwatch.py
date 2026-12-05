@@ -287,10 +287,21 @@ def slug_of(name):
     return name[:-3][len(named["date"]) + 1 + len(named["sender"]) + 1:]
 
 
+def turn_over(lane):
+    """V20 (K3): the one notion of an agent's turn being over, the loop's and every pass's: its lane reads idle (the
+    monitor's, from the Stop hook; the millwright's, theloop.pane_lanes) and none of its subagents is running."""
+    lane = lane or {}
+    return lane.get("state") == "idle" and not lane.get("subs_running")
+
+
 def idle(lane, now):
-    """No tool call for MAIL_IDLE. v17.3 (A3): an agent with no lane (no last call in the monitor's history) is idle:
-    its session's running decides, and the answer to the poke (A2) says the rest."""
-    last = (lane or {}).get("last_call")
+    """Whether a line may be typed into an agent's session: its turn is over (turn_over). v17.3 (A3): an agent with no
+    lane (no last call in the monitor's history) is idle: its session's running decides, and the answer to the poke
+    (A2) says the rest. A lane that reads no state (a monitor before v19.2) is idle after MAIL_IDLE with no tool call."""
+    lane = lane or {}
+    if lane.get("state") is not None:
+        return turn_over(lane)
+    last = lane.get("last_call")
     return last is None or now - last >= MAIL_IDLE
 
 
@@ -516,16 +527,13 @@ def session_activity(config, stem):
         return None
 
 
-def with_millwright_lanes(config, lanes, activity):
-    """The lanes, with each millwright that has none given its session's last output as its last call (v17.4, K2), for
-    whether it is idle: marked `pane`, it is never a sign of life (the review of #25, item 4)."""
-    out = dict(lanes or {})
-    for stem, entry in config.agents.items():
-        if entry["type"] == "millwright" and not has_lane(out.get(stem)):
-            t = (activity or (lambda s: session_activity(config, s)))(stem)
-            if t is not None:
-                out[stem] = {"last_call": t, "state": "idle", "pane": True}   # idleness only (the review of #25, 4)
-    return out
+def with_millwright_lanes(config, lanes, activity, now=None):
+    """The lanes, with each millwright that has none given its pane's lane (v17.4, K2), for whether its turn is over:
+    marked `pane`, it is never a sign of life (the review of #25, item 4). V20 (K3): the loop's own reading
+    (theloop.pane_lanes: quiet, and the Stop hook has let the turn end), so a poke waits for the turn's end as a clear
+    does."""
+    import theloop
+    return theloop.pane_lanes(config, lanes, time.time() if now is None else now, activity=activity)
 
 
 def issues_held(config):
@@ -568,7 +576,7 @@ def morning_pass(config, now, poke=None, running=None, gate_shut=None, lanes=Non
     stem = stems[0]
     if not running(stem):
         return [(stem, "not: its session is not running")]
-    lanes = with_millwright_lanes(config, lanes, activity)
+    lanes = with_millwright_lanes(config, lanes, activity, now)
     if not idle(lanes.get(stem), now):
         return [(stem, "not: busy")]
     line = "issues: %d at the top, %d waiting on the kit, the oldest %d d" % (top, waiting, int((now - oldest) // 86400))
@@ -598,7 +606,7 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
     lanes, poke, running, gate_shut = defaults(config, lanes, poke, running, gate_shut, now)
     if gate_shut():
         return [("*", "not: the usage gate is shut")]
-    lanes = with_millwright_lanes(config, lanes, activity)
+    lanes = with_millwright_lanes(config, lanes, activity, now)
     asked = {}
     ask_running = running
     running = lambda stem: asked[stem] if stem in asked else asked.setdefault(stem, bool(ask_running(stem)))  # noqa: E731
