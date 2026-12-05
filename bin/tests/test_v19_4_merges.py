@@ -256,5 +256,49 @@ class Review46(Merges):
         self.assertEqual(self.board.load(self.vault).orders[o["id"]]["status"], "picked")
 
 
+class Review46b(Merges):
+    """The second review of #46 (1): the order the loop types is the top of the list, in rank, not the lowest number;
+    and the inspector's line says to rule on a reported order first."""
+
+    def told_with_both(self):
+        self.lane("inspector", "working", last_call=NOW)
+        self.commit("builders")
+        self.turn(NOW)                                         # the merge order, numbered first (inspector busy)
+        (m,) = self.merge_orders()
+        number = self.converted(7, "builders", "code done")   # a code order reported done, numbered after it
+        self.lane("inspector", "idle", last_call=NOW + MIN)
+        for t in (2, 8, 14, 20):
+            self.turn(NOW + t * MIN)
+        return m, number, " ".join(self.typed_to("inspector"))
+
+    def test_a_waiting_verdict_is_told_before_a_lower_numbered_merge(self):
+        m, number, told = self.told_with_both()
+        self.assertIn(number, self.inspector("jobs", "inspector").stdout.strip().splitlines()[0])
+        self.assertNotIn("%s is open" % m["id"], told)
+        self.assertIn("%s is reported" % number, told)
+
+    def test_a_merge_order_open_past_stall_hours_is_named_on_health(self):
+        import floor
+        self.lane("inspector", "working", last_call=NOW)
+        self.commit("builders")
+        self.turn(NOW)
+        (m,) = self.merge_orders()
+        later = NOW + self.config().floor["stall_hours"] * 3600 + MIN
+        self.lane("inspector", "working", last_call=later)
+        self.turn(later)
+        said = [f["what"] for f in floor.findings(self.config()) if m["id"] in str(f.get("what"))]
+        self.assertEqual(len(said), 1, floor.findings(self.config()))
+        self.assertIn("merge", said[0])
+        self.assertEqual(self.inspector("pick", m["id"]).returncode, 0)
+        self.turn(later + MIN)
+        floor.clear_findings(self.config(), later + MIN)    # the end of the floor's pass (the fixture's floor is off)
+        self.assertEqual([f for f in floor.findings(self.config()) if m["id"] in str(f.get("what"))], [])
+
+    def test_the_inspector_s_lines_say_rule_first(self):
+        import theloop
+        self.assertIn("rule on it first", theloop.START_INSPECTOR_LINE)
+        self.assertIn("rule on it first", theloop.OPEN_INSPECTOR_LINE)
+
+
 if __name__ == "__main__":
     unittest.main()

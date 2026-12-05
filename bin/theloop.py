@@ -24,6 +24,9 @@ LIST_TYPES = ("trade", "inspector", "vault", "millwright")
 CLEAR = "/clear"
 START_LINE = ("Your session is clear. Read your job list, factory board jobs %s, and pick the top open order "
               "(method/the-loop.md); with nothing open: housekeeping, then factory board idle %s.")
+START_INSPECTOR_LINE = ("Your session is clear. Read your job list, factory board jobs %s: a reported order at the top, "
+                        "rule on it first; otherwise pick the top open order (method/the-loop.md); with nothing on it: "
+                        "housekeeping, then factory board idle %s.")   # the second review of #46 (1): verdicts before merges
 DENIED_LINE = "%s was denied: %s Work on it in this session, then report done again."
 TESTS_ACCEPTED_LINE = ("%s: tests accepted, code next. The tests are frozen; write the code in this session, then "
                        "report done again with the commit they pass at.")
@@ -412,6 +415,8 @@ def pick_refused(config, stem, oid):
         return ONE_A_SESSION % ("this session ended %s (%s)" % (ended[-1].get("id"), ended[-1].get("what")))
     return None
 OPEN_LINE = "%s is open on your job list (%s). factory board jobs %s, and pick the top open order (method/the-loop.md)."
+OPEN_INSPECTOR_LINE = ("%s is open on your job list (%s). factory board jobs %s: a reported order at the top, rule on "
+                       "it first; otherwise pick the top open order (method/the-loop.md).")
 REOPENED_LINE = ("%s was denied after your session was cleared: %s It is open on your job list again. "
                  "factory board jobs %s")
 RULE_LINE = "%s is reported, on your job list to rule on (%s). factory board jobs %s"
@@ -430,9 +435,11 @@ def closing(config, rec, o):
 def work_on_list(config, rec, stem):
     """The second review of #44 (F3): what an agent's job list has for it to take up: each order of its own open or
     picked, and for the inspector each order reported by another; none the kit is about to close."""
+    import board
     rules = (config.agents.get(stem) or {}).get("type") == "inspector"
-    out = []
-    for o in sorted(rec.orders.values(), key=lambda o: o["id"]):
+    place = {j["order"]: n for n, j in enumerate(board.jobs(rec, stem, rules))}   # the second review of #46 (1): in
+    out = []                                                                    # the list's rank, not by number
+    for o in sorted(rec.orders.values(), key=lambda o: (place.get(o["id"], len(place)), o["id"])):
         mine = o.get("agent") == stem and o["status"] in ("open", "picked")
         if (mine or (rules and o["status"] == "reported" and o.get("agent") != stem)) and not closing(config, rec, o):
             out.append(o)
@@ -444,7 +451,7 @@ def told_key(o):
     return "%s@%s" % (o["id"], o.get("since"))
 
 
-def tell_line(rec, o, stem, freed=False):
+def tell_line(rec, o, stem, freed=False, rules=False):
     import board
     task = board.subject(o)
     last = ((o.get("rulings") or [{}])[-1]).get("verdict")
@@ -459,7 +466,7 @@ def tell_line(rec, o, stem, freed=False):
         return REOPENED_LINE % (o["id"], note, stem)
     if freed:
         return FREE_LINE % (o["id"], task, stem)
-    return OPEN_LINE % (o["id"], task, stem)
+    return (OPEN_INSPECTOR_LINE if rules else OPEN_LINE) % (o["id"], task, stem)
 
 
 def overdue(config, state, lanes, failed, now):
@@ -751,7 +758,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         state.setdefault("told", {}).pop(stem, None)
         send(stem, CLEAR)
         if line:                                  # the review of #44 (1): after an idle, the clear alone
-            send(stem, START_LINE % (stem, stem))
+            send(stem, (START_INSPECTOR_LINE if (config.agents.get(stem) or {}).get("type") == "inspector"
+                        else START_LINE) % (stem, stem))
             lane = lanes.get(stem) or {}
             checks[stem] = {"at": now, "ctx": lane.get("context_tokens"), "session": lane.get("session"), "why": why}
         out.append((stem, "cleared: " + why))
@@ -865,6 +873,11 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     out.extend(question_orders(config, rec, now))
     out.extend(gap_orders(config, rec, now))
     out.extend(merge_orders(config, rec, now))
+    try:
+        import floor
+        floor.merge_waits(config, now)            # the second review of #46 (4): one waiting behind the verdicts
+    except Exception:
+        pass
     out.extend(housekeeping_overdue(config, now))
     out.extend(vault_orders(config, rec, now, first))
     for e in log:                                 # idle, in the log's order: a later pick or form ends it
@@ -899,7 +912,13 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         told[stem] = had
         if not new:
             continue
-        line = tell_line(rec, new[0], stem, new[0]["id"] in freed_now)
+        import housekeep
+        run = housekeep.open_run(config, stem)   # the second review of #46 (3): never into a housekeeping run, whose
+        if run:                                   # commit refusal and put-back would take the order's work
+            out.append((stem, "not told, its housekeeping run in %s is open: %s" % (run[0], new[0]["id"])))
+            continue
+        line = tell_line(rec, new[0], stem, new[0]["id"] in freed_now,
+                         (config.agents.get(stem) or {}).get("type") == "inspector")
         if running(stem):
             if not turn_over(stem):
                 out.append((stem, "told at its turn's end: %s" % new[0]["id"]))

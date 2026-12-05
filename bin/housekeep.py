@@ -157,8 +157,15 @@ def _close(config, repo, outcome, now, returned=None):
 
 
 def _stopped(config, repo, now):
+    import board
     import floor
-    said = _put_back(repo)
+    trade = (last_runs(config).get(repo) or {}).get("trade")
+    picked = sorted(oid for oid, o in board.load(config.vault_dir).orders.items()
+                    if o.get("agent") == trade and o.get("status") == "picked")
+    if picked:                                    # the second review of #46 (3): the tree holds an order's work too
+        said = "the tree left as it is: %s is picked there, so nothing is stashed" % ", ".join(picked)
+    else:
+        said = _put_back(repo)
     _close(config, repo, "stopped", now)
     marker = os.path.join(open_dir(config), record_name(repo))    # the review of #46 (5): a late commit is refused
     with open(marker + ".tmp", "w") as h:

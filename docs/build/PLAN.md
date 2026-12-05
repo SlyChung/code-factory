@@ -785,6 +785,7 @@ From v19.3's branch (#45, not yet merged), the fourth of five briefs that end in
   (`kind: met`) is inspected.
 - [x] The owner's first review of #46: findings 1 to 9, each red first; verdicts rank above merge orders (the owner's
   ruling).
+- [x] The second review of #46 (package 07): findings 1 to 5, each red first; the told line follows the list's rank.
 
 ## v19.5 · The dashboard's eight screens show the new board: work orders and what holds them, the unplanned board, phases, and what each order costs (claude_code_dev's V19.5 brief, 2026-12-03)
 

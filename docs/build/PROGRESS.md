@@ -706,3 +706,16 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   Each is now written in pieces. Red, as kit: the kit suite failed 7 of 2,655, the four deny-list subtests and
   test_ci_without_secret, plus the two pty timing tests. Green: test_agents 66 OK (1 skip, the run with the secret);
   test_ci_without_secret 2 OK; test_v19_4_denial 8 OK; monitor test_v19_5_work 68 OK.
+- 2026-12-05 the second review of #46 (1): the loop types the top of the list in `board.jobs` rank, not the lowest
+  id as a string; the inspector's start and open lines say "a reported order at the top, rule on it first", and
+  `method/the-loop.md` step 2 says so (856 words). Red 2 of 2 (`Review46b`); merges, denial, loop 100 OK.
+- 2026-12-05 the second review of #46 (2): the inspector's `git log`/`shortlog` take an allow-list of options, read
+  after the subcommand; an assignment or `--opt=` value naming a crew is refused. Decided: the list is in the hook,
+  one edit adds an option. Red 11 subtests in 3 tests; read fence 68 OK.
+- 2026-12-05 the second review of #46 (3): no order is told while the trade's housekeeping run is open; a run past its
+  time with an order picked is not stashed. Both of the review's options, since each closes a different half. Red 2 of
+  2; housekeeping, merges, loop 55 OK.
+- 2026-12-05 the second review of #46 (4, optional): `floor.merge_waits` names a merge order open past
+  `floor.stall_hours`, run from the loop's pass (the floor's own pass is off in the loop's fixture). Red 1 of 1; 19 OK.
+- 2026-12-05 the second review of #46 (5): one line in v19.4's "What no hook enforces" (the kit's scripts run by path);
+  the item-2 line no longer overstates the hook; three defaults.
