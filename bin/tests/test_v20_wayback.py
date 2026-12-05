@@ -10,6 +10,7 @@ On the mid-flight shape (catchup.Running, on v18), the install of v20 is killed 
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tomllib
@@ -20,7 +21,7 @@ sys.path.insert(0, HERE)
 from test_v20_install import Install  # noqa: E402
 
 STEPS = ["point", "checkout", "pin", "root", "settings", "letter v18.1", "letter v20", "place", "convert", "finish",
-         "planner folder", "planner", "merges", "release", "pages", "applied", "window"]
+         "planner folder", "planner", "merges", "pace", "release", "pages", "applied", "window"]
 
 # the restore's root-owned parts: install from a file or stdin, and rm
 FAKE_SUDO = """#!/usr/bin/python3
@@ -116,6 +117,88 @@ class Base(Install):
 
 class WayBack(Base):
     """Killed after each step (the tests are made below, one a step)."""
+
+
+V196_SETTINGS = ("autoContinueAtUsageLimit", "effortLevel", "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS",
+                 "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH")
+
+
+class NoV196Left(Base):
+    """V20 addendum (A5): the way back from an install that crossed v19.6 leaves none of v19.6 behind: no pace record
+    (its anchor) and no effort in a subagent definition's front matter, and each agent's settings as they were. The
+    fixture's agent files are made from today's kit: its definitions lose their effort line first (a factory from
+    before v19.6); its settings keep v19.6's keys, since the install refuses a settings file edited by hand, so they
+    are held to their bytes."""
+
+    def setUp(self):
+        super().setUp()
+        for rel in self.v196():
+            if rel.endswith(".md"):
+                p = os.path.join(self.root, rel)
+                with open(p, encoding="utf-8") as h:
+                    text = re.sub(r"^effort:.*\n", "", h.read(), flags=re.M)
+                with open(p, "w", encoding="utf-8") as h:
+                    h.write(text)
+        self.assertEqual([p for p in self.v196() if not p.endswith(".json")], [])
+
+    def v196(self):
+        found = []
+        for d, dirs, names in os.walk(self.root):
+            dirs[:] = [x for x in dirs if os.path.join(d, x) not in (self.kit, self.run_log)
+                       and x not in (".git", "__pycache__", "way-back")]
+            for n in names:
+                p = os.path.join(d, n)
+                rel = os.path.relpath(p, self.root)
+                if os.path.islink(p) or not os.path.isfile(p):
+                    continue
+                if n == "pace.json":
+                    found.append(rel)
+                    continue
+                parts = rel.split(os.sep)
+                if ".claude" not in parts and n != "managed-settings.json":
+                    continue
+                with open(p, encoding="utf-8", errors="replace") as h:
+                    text = h.read()
+                if n.endswith(".json") and any(k in text for k in V196_SETTINGS):
+                    found.append(rel)
+                elif "agents" in parts and n.endswith(".md") and re.search(r"^effort:", text, re.M):
+                    found.append(rel)
+        return sorted(found)
+
+    def test_the_way_back_leaves_no_v19_6_setting(self):
+        before, start = self.v196(), self.state()
+        code, out = self.kit_cmd("v20", "--yes", env_extra={"FACTORY_TEST_KILL_AFTER": "window"})
+        self.assertNotEqual(code, 0, out[-2000:])
+        put = sorted(set(self.v196()) - set(before))
+        self.assertTrue(any(p.endswith("pace.json") for p in put), (put, out[-3000:]))
+        self.assertTrue(any(p.endswith(".md") for p in put), put)
+        code, said = self.back("--apply")
+        self.assertEqual(code, 0, said[-3000:])
+        self.assertEqual(self.v196(), before, said[-2000:])
+        self.assertEqual(self.differ(start, self.state()), [], said[-2000:])
+
+
+class UncommittedVault(Base):
+    """V20 addendum (A5): the way back restores the factory whole. A vault page changed and not committed before the
+    install comes back changed and not committed, and one removed stays removed: not the commit's copy."""
+
+    def test_an_uncommitted_change_in_the_vault_comes_back(self):
+        tracked = subprocess.run(["git", "-C", self.P("vault"), "ls-files"], capture_output=True, text=True,
+                                 check=True).stdout.split()
+        pages = [t for t in tracked if t.endswith(".md")]
+        with open(self.P("vault/" + pages[0]), "a", encoding="utf-8") as h:
+            h.write("\nan edit the owner has not committed\n")
+        os.remove(self.P("vault/" + pages[1]))
+        start = self.state()
+        code, out = self.kit_cmd("v20", "--yes", env_extra={"FACTORY_TEST_KILL_AFTER": "window"})
+        self.assertNotEqual(code, 0, out[-2000:])
+        code, said = self.back("--apply")
+        self.assertEqual(code, 0, said[-3000:])
+        self.assertEqual(self.differ(start, self.state()), [], said[-2000:])
+        status = subprocess.run(["git", "-C", self.P("vault"), "status", "--porcelain"], capture_output=True,
+                                text=True).stdout
+        self.assertIn(pages[0], status)
+        self.assertIn(pages[1], status)
 
 
 def killed(step):

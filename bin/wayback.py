@@ -91,6 +91,12 @@ def _untracked(repo):
     return sorted(p for p in r.stdout.split("\0") if p) if r.returncode == 0 else []
 
 
+def _modified(repo):
+    """The tracked files changed and not committed (staged or not, removed included) in a repository."""
+    r = _git(repo, "diff", "--name-only", "-z", "HEAD")
+    return sorted(p for p in r.stdout.split("\0") if p) if r.returncode == 0 else []
+
+
 def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of):
     """Write the restore point unless one for this release is kept already (a run stopped part way, run again, keeps the
     first). Refused when one from another install is kept. -> (folder, made now)."""
@@ -138,6 +144,15 @@ def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of
         vault_head = None
     else:
         vault_head = head.stdout.strip()
+    vault_dirty = []                    # V20 addendum (A5): a tracked page changed and not committed comes back as it was
+    for rel in (_modified(vault) if vault_head else []):
+        path = os.path.join(vault, rel)
+        if os.path.isfile(path) and not os.path.islink(path):
+            n += 1
+            shutil.copy2(path, os.path.join(tmp, "files", str(n)))
+            vault_dirty.append({"rel": rel, "copy": str(n)})
+        elif not os.path.lexists(path):
+            vault_dirty.append({"rel": rel, "copy": None})
     mail = config.at_root(config.layout["correspondence"])
     branch = _git(kit, "symbolic-ref", "-q", "--short", "HEAD")
     point = {
@@ -145,7 +160,7 @@ def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of
         "kit": kit, "kit_commit": _git(kit, "rev-parse", "HEAD").stdout.strip(),
         "kit_branch": branch.stdout.strip() if branch.returncode == 0 else None,
         "vault": vault, "vault_head": vault_head, "mail": mail, "mail_had": _listing(mail),
-        "vault_untracked": _untracked(vault) if vault_head else [],
+        "vault_untracked": _untracked(vault) if vault_head else [], "vault_dirty": vault_dirty,
         "repos": {r: hooks_path_of(r) for r, _ in repos},
         "root": [{"path": p, "mode": mode, "text": _text(p)} for p, mode in root_files],
         "root_dirs": [d for d in root_dirs if not os.path.isdir(d)],
@@ -267,6 +282,14 @@ def restore(point, folder, out=print):
                      "-m", "way back: the vault as it was before the install of %s" % point["to"])
             if r.returncode != 0:
                 raise RuntimeError("the vault's way-back commit: %s" % (r.stderr.strip() or r.stdout.strip()))
+        for d in point.get("vault_dirty") or []:   # as the owner had them: changed, not committed
+            path = os.path.join(vault, d["rel"])
+            if d["copy"] is None:
+                if os.path.lexists(path):
+                    os.remove(path)
+            else:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                shutil.copy2(os.path.join(folder, "files", d["copy"]), path)
         out("vault: its files as at %s" % head[:12])
     for rel in added_mail(point):
         p = os.path.join(point["mail"], rel)

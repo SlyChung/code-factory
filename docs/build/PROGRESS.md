@@ -852,3 +852,11 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   (2 failures, 4 errors: no `pace` row, no `holds`). Green: `test_v20_rehearsal` and `test_v19_6_pace`, 35 OK. Decided:
   an owner's `add` logs at the wall clock, so the "hand" test uses the owner's `idle`. The v19.7 row waits for step 2;
   the rehearsal's gate settings are put to the owner (a low ceiling holds and never resumes before the reset).
+- 2026-12-05 · V20 addendum A5 (v19.6's part). The way back from an install killed after its last step leaves no pace
+  record and no `effort:` in a subagent definition, and each agent's settings as they were (the fixture's settings are
+  rendered by today's kit and the install refuses them edited by hand, so they are held to their bytes; its
+  definitions lose their effort line first). `pace` joins the steps an install is killed after. Found on the way: the
+  way back reset the vault to its commit, so a page the owner had changed or removed and not committed came back as
+  the commit had it. The restore point now keeps those (`vault_dirty`) and puts them back after the way-back commit,
+  uncommitted. Red first: 2 of 2 (`UncommittedVault`, `NoV196Left`), and `killed_after_pace` 1 of 1 without
+  `pace.json` in the point. Green: `test_v20_wayback` 25 OK. The v19.7 part (no v19.7 charter left) waits for step 2.
