@@ -487,7 +487,28 @@
       { label: "Verdicts denied this week", text: f.denied.of ? f.denied.denied + " of " + f.denied.of + " (" + share(f.denied.share) + ")" : "no verdict this week" },
       { label: "Start sizes", text: starts.length ? starts.join(" · ") : "none recorded yet" }
     ];
-    return { since: since, confirmed: confirmed, agents: agents, figures: figures };
+    return { since: since, confirmed: confirmed, agents: agents, figures: figures, subagents: subagentDays(w) };
+  }
+
+  // v19.6 (K2): per subagent type per day, one row a type: the last seven days (the factory's), tokens and runs a day,
+  // and over the fourteen the collector sends the tokens, the runs and the share that served an order
+  function subagentDays(w) {
+    var s = (w && w.spend) || {}, rows = s.subagent_days || [];
+    var end = s.subagent_today || String(w.now || "").slice(0, 10), days = [];
+    var t = Date.parse(end + "T00:00:00Z");
+    for (var i = 6; i >= 0; i--) days.push(new Date(t - i * 86400000).toISOString().slice(0, 10));
+    var by = {}, order = [];
+    rows.forEach(function (r) {
+      if (!by[r.name]) { by[r.name] = { name: r.name, tokens: 0, runs: 0, served: 0, day: {} }; order.push(r.name); }
+      var b = by[r.name];
+      b.tokens += r.tokens; b.runs += r.runs; b.served += r.served; b.day[r.day] = r;
+    });
+    order.sort(function (a, b) { return by[b].tokens - by[a].tokens || (a < b ? -1 : 1); });
+    return { days: days, rows: order.map(function (n) {
+      var b = by[n];
+      return { name: n, cells: days.map(function (d) { var x = b.day[d]; return x ? tok(x.tokens) + " · " + x.runs : "—"; }),
+        total: tok(b.tokens) + " in " + plural(b.runs, "run"), served: b.tokens ? share(b.served / b.tokens) : "—" };
+    }), empty: rows.length ? null : "No subagent run recorded in the last 14 days." };
   }
 
   // v19.5 (K6): the top of Health, what needs the owner, from the work document's `health`. The waits share one
@@ -582,7 +603,17 @@
       }),
       empty: !hk.read ? "No housekeeping record yet: the housekeeper writes it from v19.4."
         : (hk.rows || []).length ? null : "No housekeeping run yet." };
-    return { top: top, waiting: waiting, confirmed: confirmed, housekeeping: housekeeping };
+    // v19.6 (K1): the weekly limit against its pace line, in points; none before the watcher has a reading
+    // v19.6 (K2): the subagent definitions never measured, and those whose last start is over the warning
+    var sb = h.subagents, subagents = sb ? {
+      unmeasured: sb.unmeasured && sb.unmeasured.length ? plural(sb.unmeasured.length, "subagent definition") +
+        " never measured: " + sb.unmeasured.join(", ") + ". factory probe measures them." : null,
+      over: (sb.over || []).map(function (o) {
+        return o.definition + " started at " + tok(o.start) + ", over the warning of " + tok(sb.warn) + (o.probe ? " (by a probe)" : ""); })
+    } : null;
+    var pace = h.pace && h.pace.words ? { text: "Pace: " + h.pace.words, tone: h.pace.holding ? "other" : "muted" } : null;
+    return { top: top, waiting: waiting, confirmed: confirmed, housekeeping: housekeeping, pace: pace,
+      subagents: subagents };
   }
 
   // v19.5 (K6): Health's mail panel, from the Health document (GET /api/health): the week before today by kind,

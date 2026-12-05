@@ -701,3 +701,24 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   Green, as kit: monitor Python 1,034 OK, node 574/0, mod 95/0.
 - 2026-12-05 review #47, the release text: the CHANGELOG's "Fixed on the way", finding 18's lines and six defaults.
   The owner's decisions are listed as waiting.
+- 2026-12-05 v19.6 K1, the rest:
+  - a hold is said once when it starts and once when it lifts (`pace_now` returns `changed`); a reading whose reset
+    moved by seconds is the same window (`usage_gate.same_window`, under an hour);
+  - the anchor is taken when `factory apply kit` crosses v19.6 (`fleetkit.pace_install`, before the release is set);
+  - every agent's settings carry `autoContinueAtUsageLimit: false`; `factory check` names a user or managed settings
+    file that sets it true, since those win over a project file (code.claude.com/docs/en/settings);
+  - Health shows the pace line.
+  Red: told-once 1 of 1, same window 1 of 41, settings 2 of 20 and 3 errors, install 5 errors, monitor 3 of 4,
+  node 1 of 12. Green as kit: usage gate 41 OK, v19.6 bin 34 OK, v19.2 183, v19.3 205, v19.4 71, fleetwatch 46,
+  fleetkit 95, fleetsettings 6, monitor node 95/0.
+- 2026-12-05 v19.6 K2:
+  - `[subagents]` concurrent (3) and depth (1), with `[subagents.<type>]`, rendered as
+    `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` and `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` (Claude Code 2.1.217 on);
+  - `factory probe [--yes]`: one headless session per definition (19), the start size read from the first message
+    with `parent_tool_use_id`, rows in `<tools_dir>/watch/probes.jsonl`; a dry run without --yes; refused while the
+    gate is shut or the pace holds;
+  - the monitor adds probe rows to `subagent_runs` marked `probe` (never an order's cost);
+  - Health names definitions never measured and starts over `start_size_warn`;
+  - Efficiency shows subagents by day (7 days, the factory's time zone).
+  Red: limits 3 failures and 1 error, probe 7 errors, monitor 8 and 2 errors, node 2 of 21. Green: limits 22 OK,
+  probe 25 OK, monitor v19.6 14 OK, node 21/0.

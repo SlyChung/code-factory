@@ -406,6 +406,8 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             "confirmed": confirmed_list(rec)}
 
 
+SUBAGENT_DAYS = 14        # v19.6 (K2): Efficiency's per-day rows for each subagent type
+
 WAIT_ROWS = ("you", "run", "vault", "other", "order", "unnamed", "stuck")
 
 
@@ -454,6 +456,19 @@ def health_doc(rec, holds, now, held_limit_hours, housekeeping, tz=None):
     return {"summary": summary, "waiting": waiting, "usual": _median([w["age"] for w in waiting if w["age"] is not None]),
             "limit": held_limit_hours * 3600, "confirmed_days": [{"day": d, "n": count[d]} for d in days],
             "confirmed_median": _median(list(count.values())), "housekeeping": hk}
+
+
+def subagent_health(definitions, starts, warn=None):
+    """v19.6 (K2): what Health says of the subagent definitions. unmeasured: each definition (type/name) with no start
+    recorded, by a run or by a probe; over: each whose last start is above agents.start_size_warn (None: no warning),
+    with that start and whether a probe took it."""
+    last = {}
+    for s in starts:
+        if s.get("start_size") is not None:
+            last[s["name"]] = s
+    over = [{"definition": "%s/%s" % (k, n), "start": last[n]["start_size"], "probe": bool(last[n]["probe"])}
+            for k, n in definitions if n in last and warn is not None and last[n]["start_size"] > warn]
+    return {"unmeasured": ["%s/%s" % (k, n) for k, n in definitions if n not in last], "over": over, "warn": warn}
 
 
 def _median(xs):
@@ -758,6 +773,53 @@ class WorkSource:
             return {"absent": True, "every_days": every}
         return {"runs": runs if isinstance(runs, dict) else {}, "every_days": every}
 
+    def pace(self):
+        """v19.6 (K1): the weekly limit against its pace line, as the watcher reads it (bin/fleetwatch.py's pace_now,
+        read only: the hold the watcher last kept is read, nothing is written). -> {used, line, ceiling, holding,
+        resumes_at, words}, or None with no gate, no weekly reading or pace off."""
+        try:
+            import fleetwatch
+            got = fleetwatch.pace_now(self.config, self.clock())
+            words = fleetwatch.pace_words(self.config, got, self.clock())
+        except Exception:
+            return None
+        if not words:
+            return None
+        return dict({k: got[k] for k in ("used", "line", "ceiling", "holding", "resumes_at")}, words=words)
+
+    def subagents(self, now):
+        """v19.6 (K2): `factory probe`'s rows read into the store (added once), then Health's subagents block (every
+        definition the kit ships, against every recorded start) and Efficiency's subagent rows for SUBAGENT_DAYS days.
+        -> (health block or None, days). None and [] when the store cannot say (no history, before v19.6)."""
+        store = self.store
+        if store is None or not hasattr(store, "subagent_starts"):
+            return None, []
+        try:
+            path = self.config.at_root(os.path.join(self.config.layout["tools_dir"], "watch", "probes.jsonl"))
+            rows = []
+            with open(path, encoding="utf-8") as h:
+                for line in h:
+                    try:
+                        got = json.loads(line)
+                    except ValueError:
+                        continue
+                    if isinstance(got, dict) and got.get("probe") is True:
+                        rows.append(got)
+            store.add_probes(rows)
+        except (AttributeError, KeyError, OSError):
+            pass
+        try:
+            import fleetprobe
+            health = subagent_health(fleetprobe.definitions(), store.subagent_starts(),
+                                     getattr(self.config, "start_size_warn", None))
+        except Exception:
+            health = None
+        try:
+            days = store.subagent_days(self.tz or datetime.timezone.utc, now - SUBAGENT_DAYS * 86400.0)
+        except Exception:
+            days = []
+        return health, days
+
     def build(self):
         import board
         now = self.clock()
@@ -787,6 +849,10 @@ class WorkSource:
             doc = self._work(rec, log, now, vault, rows, since, res)
         except Exception as e:
             return now, (503, {"error": "the work document could not be built: %s: %s" % (type(e).__name__, e)})
+        doc["health"]["pace"] = self.pace()
+        doc["health"]["subagents"], doc["spend"]["subagent_days"] = self.subagents(now)
+        doc["spend"]["subagent_today"] = datetime.datetime.fromtimestamp(
+            now, self.tz or datetime.timezone.utc).strftime("%Y-%m-%d")
         doc["now"] = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).isoformat(timespec="seconds")
         return now, (200, fold(doc))
 

@@ -287,6 +287,8 @@ class HistoryStore:
                     self.db.execute("ALTER TABLE %s ADD COLUMN marked INTEGER NOT NULL DEFAULT 0" % table)
             if "subagents" not in {r[1] for r in self.db.execute("PRAGMA table_info(orders)").fetchall()}:
                 self.db.execute("ALTER TABLE orders ADD COLUMN subagents TEXT")     # v19.4 (K6)
+            if "probe" not in {r[1] for r in self.db.execute("PRAGMA table_info(subagent_runs)").fetchall()}:
+                self.db.execute("ALTER TABLE subagent_runs ADD COLUMN probe INTEGER NOT NULL DEFAULT 0")   # v19.6 (K2)
             lanes = {r[1] for r in self.db.execute("PRAGMA table_info(lanes_now)").fetchall()}
             for col, kind in (("session", "TEXT"), ("session_t0", "REAL")):       # v19.2 (A6): the lane's session
                 if col not in lanes:
@@ -1098,6 +1100,53 @@ class HistoryStore:
                                   r["cache_write"], _json.dumps(r["subagents"])) for r in rows])
             self.db.execute("COMMIT")
         return rows
+
+    def add_probes(self, rows):
+        """v19.6 (K2): `factory probe`'s rows (bin/fleetprobe.py's probes.jsonl) in the start-size record, marked as
+        probes and on no order, so never an order's cost; a row already added is not added again."""
+        got = []
+        for r in rows:
+            try:
+                t, name = float(r["t"]), str(r["name"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            size = r.get("start_size") if isinstance(r.get("start_size"), int) else None
+            got.append(("probe:%r:%s/%s" % (t, r.get("type"), name), "", str(r.get("agent") or ""), name,
+                        r.get("model"), t, size))
+        if not got:
+            return
+        self.flush()
+        with self.lock:
+            self.db.execute("BEGIN")
+            self.db.executemany("INSERT OR IGNORE INTO subagent_runs(key, ord, agent, name, model, t0, start_size, probe) "
+                                "VALUES (?, ?, ?, ?, ?, ?, ?, 1)", got)
+            self.db.execute("COMMIT")
+
+    def subagent_starts(self):
+        """v19.6 (K2): every subagent run's and probe's start, oldest first: [{name, agent, t, start_size, probe}]."""
+        self.flush()
+        with self.lock:
+            got = self.db.execute("SELECT name, agent, t0, start_size, probe FROM subagent_runs ORDER BY t0, key").fetchall()
+        return [{"name": n, "agent": a, "t": t, "start_size": s, "probe": bool(p)} for n, a, t, s, p in got]
+
+    def subagent_days(self, tz, frm=None, to=None):
+        """v19.6 (K2): per subagent type per day (the factory's), a run counted on the day it began: runs, tokens, and
+        the tokens of the runs that served an order. A probe is not a run. -> [{day, name, runs, tokens, served}]."""
+        import datetime as _dt
+        self.flush()
+        with self.lock:
+            got = self.db.execute("SELECT name, t0, ord, input + output + cache_read + cache_write FROM subagent_runs "
+                                  "WHERE probe = 0 AND t0 >= ? AND t0 < ?",
+                                  (frm if frm is not None else -1e18, to if to is not None else 1e18)).fetchall()
+        days = {}
+        for name, t0, order, tokens in got:
+            day = _dt.datetime.fromtimestamp(t0, tz).strftime("%Y-%m-%d")
+            d = days.setdefault((day, name or ""), {"day": day, "name": name or "", "runs": 0, "tokens": 0, "served": 0})
+            d["runs"] += 1
+            d["tokens"] += tokens or 0
+            if order:
+                d["served"] += tokens or 0
+        return [days[k] for k in sorted(days)]
 
     def orders_since(self):
         """The review of #47 (data 4): when the store began counting order costs (meta orders_since), or None."""

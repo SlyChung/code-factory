@@ -65,6 +65,11 @@ DEFAULTS = {
         "threshold": 87,
         "stop_margin": 5,
         "hold_seconds": 600,
+        # v19.6 (K1): the weekly limit's pace line; pace = false restores v19.5's gate exactly
+        "pace": True,
+        "pace_lead": 12,
+        "owner_reserve": 0,
+        "pace_resume": 2,
     },
     "drain": {
         "max_listed": 8,
@@ -294,6 +299,8 @@ FRESH_TYPES = {
 # silence (code.claude.com/docs/en/env-vars), so the kit refuses one instead.
 IDLE_COMPACT_MIN = 100000
 IDLE_COMPACTION_KEYS = ("enabled", "min_tokens")
+# v19.6 (K2): each type's subagent limits and their defaults: how many at once; how deep (1: a subagent starts none)
+SUBAGENT_LIMITS = {"concurrent": 3, "depth": 1}
 
 FRESH_RANGES = {"idle_minutes": (1, 1440), "threshold": (1000, 1000000), "note_words": (50, 1000)}
 
@@ -646,6 +653,7 @@ class Config:
         if f.get("agents") is not None and (not isinstance(f["agents"], list)
                                             or any(a not in self.agents for a in f["agents"])):
             raise ConfigError("%s: fresh.agents is a list of the agents' names (left out: every trade)" % self.path)
+        self.subagent_limits = self.subagent_limits_table(data.get("subagents", {}))    # v19.6 (K2)
         ic = data.get("idle_compaction", {}) or {}          # v17.9 (K2)
         if not isinstance(ic, dict):
             raise ConfigError("%s: idle_compaction is a table of [idle_compaction.<type>] tables" % self.path)
@@ -768,6 +776,32 @@ class Config:
         merged = dict(DEFAULTS.get(name, {}))
         merged.update(data.get(name, {}) or {})
         return merged
+
+    def subagent_limits_table(self, table):
+        """v19.6 (K2): [subagents] (concurrent, depth) and its [subagents.<type>] tables. -> {type: {concurrent, depth}}
+        for every type: a type's own table over the [subagents] keys over the kit's defaults (3 at once; depth 1, a
+        subagent starts none)."""
+        if not isinstance(table, dict):
+            raise ConfigError("%s: subagents is a table of %s and [subagents.<type>] tables" % (
+                self.path, ", ".join(SUBAGENT_LIMITS)))
+
+        def checked(t, where):
+            for key, value in t.items():
+                if key not in SUBAGENT_LIMITS:
+                    raise ConfigError("%s: %s.%s is not a setting (%s)" % (self.path, where, key, ", ".join(SUBAGENT_LIMITS)))
+                if type(value) is not int or value < 1:
+                    raise ConfigError("%s: %s.%s is a whole number, 1 or more" % (self.path, where, key))
+            return t
+        common = dict(SUBAGENT_LIMITS)
+        common.update(checked({k: v for k, v in table.items() if not isinstance(v, dict)}, "subagents"))
+        out = {kind: dict(common) for kind in TYPES}
+        for kind, own in table.items():
+            if not isinstance(own, dict):
+                continue
+            if kind not in TYPES:
+                raise ConfigError("%s: subagents.%s: a table is by agent type (%s)" % (self.path, kind, ", ".join(TYPES)))
+            out[kind].update(checked(own, "subagents.%s" % kind))
+        return out
 
     def fresh_table(self, table, where):
         """v17.8 (K2): a [fresh.<type>] or an agent's `fresh` table, checked. -> its numbers."""

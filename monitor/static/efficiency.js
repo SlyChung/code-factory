@@ -107,8 +107,22 @@
       section("Each order confirmed, by its tokens", [el("p", "ef-small", v.since), append(el("div", "ef-orders"), [strip, types])]),
       section("Agents this week", [agents, el("p", "ef-small", "Own session solid, its subagents striped, on one scale: the longest " +
         "bar is the week's largest agent. Rework is the ledger's share of tokens spent redoing work.")]),
-      section("Four figures the series was built to move", [figs])
+      section("Four figures the series was built to move", [figs]),
+      section("Subagents by day", [subagentNode(v.subagents)])        // v19.6 (K2)
     ];
+  }
+
+  // v19.6 (K2): one row a subagent type: tokens and runs each of the last seven days, then the fourteen days' total and
+  // the share of it that served an order
+  function subagentNode(s) {
+    if (s.empty) return el("p", "ef-note", s.empty);
+    return append(el("div", "ef-subdays"), [append(el("table", "ef-tbl ef-subdays-t"), [
+      append(el("thead"), [append(el("tr"), ["Subagent"].concat(s.days.map(function (d) { return d.slice(5); }),
+        ["14 days", "Served an order"]).map(function (h) { return el("th", null, h); }))]),
+      append(el("tbody"), s.rows.map(function (r) {
+        return append(el("tr"), [el("td", "mono", r.name)].concat(r.cells.map(function (c) { return el("td", "num", c); }),
+          [el("td", "num", r.total), el("td", "num", r.served)]));
+      }))]), el("p", "ef-small", "Tokens · runs a day, in the factory's time zone. A probe (factory probe) is not a run.")]);
   }
 
   function fetchDoc() {

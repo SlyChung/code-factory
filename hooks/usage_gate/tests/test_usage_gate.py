@@ -281,6 +281,14 @@ class TestPace(unittest.TestCase):
                                 self.S, NOW + 0.25 * self.WEEK, anchor=anchor)
         self.assertEqual(later["line"], 87, "halfway to the reset: 70 + half of 17, plus the lead, capped")
 
+    def test_an_anchor_whose_reset_moved_by_seconds_is_the_same_window(self):
+        resets = NOW + 0.5 * self.WEEK              # the meter's resets_at moves by seconds between readings
+        anchor = {"resets_at": resets - 40, "t": NOW, "used": 70.0}
+        self.assertEqual(self.at(0.5, 70, anchor=anchor)["line"], 82)
+        self.assertTrue(usage_gate.same_window(resets, resets + 59))
+        self.assertFalse(usage_gate.same_window(resets, resets + self.WEEK))
+        self.assertFalse(usage_gate.same_window(resets, None))
+
     def test_an_anchor_of_an_earlier_window_is_not_used(self):
         anchor = {"resets_at": NOW - 1, "t": NOW - self.WEEK, "used": 70.0}
         self.assertEqual(self.at(0, 5, anchor=anchor)["line"], 12)

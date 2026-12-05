@@ -1112,6 +1112,20 @@ def confirm(yes, question):
         lib().refuse("not confirmed")
 
 
+def pace_install(config, release, now):
+    """v19.6 (K1): an install that crosses v19.6 takes the weekly reading as the pace's anchor, so the week it is
+    installed in runs from that reading to the ceiling at the reset and a week already ahead of the line holds nothing.
+    -> the anchor, or None (a later install, or no weekly reading: the week's line is the usual one)."""
+    if not number(config.kit_release or "") < number("v19.6") <= number(release):
+        return None
+    try:
+        import fleetwatch
+        return fleetwatch.pace_anchor(config, now)
+    except Exception as problem:
+        print("the pace's anchor was not taken (%s): the week's line is the usual one" % type(problem).__name__)
+        return None
+
+
 def apply_release(argv, ctx, config):
     refuse = lib().refuse
     yes, downgrade = "--yes" in argv, "--downgrade" in argv
@@ -1471,6 +1485,7 @@ def apply_release(argv, ctx, config):
         except Exception as problem:
             raise lib().Failed("recording the merges before the install failed (%s: %s); run kit %s again"
                                % (type(problem).__name__, problem, release))
+    pace_install(config, release, time.time())    # v19.6 (K1): before the release is recorded
     set_release(config, release)
     if os.path.exists(progress_path(config)):
         os.remove(progress_path(config))

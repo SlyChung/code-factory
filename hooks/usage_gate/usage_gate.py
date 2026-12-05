@@ -41,6 +41,15 @@ def _number(value):
 
 WEEK = "seven_day"
 WEEK_SECONDS = 7 * 86400.0
+SAME_WINDOW_SECONDS = 3600.0     # v19.6 (K1): two readings' resets_at this close are one window (it moves by seconds)
+
+
+def same_window(a, b):
+    """v19.6 (K1): whether two resets_at name the same window of a limit."""
+    try:
+        return abs(float(a) - float(b)) < SAME_WINDOW_SECONDS
+    except (TypeError, ValueError):
+        return False
 
 
 def _window(m):
@@ -157,10 +166,10 @@ def pace(info, settings, now, holding=False, anchor=None):
     holding, resumes_at, used}. line, at any moment: the share of the week elapsed x (threshold - owner_reserve) +
     pace_lead, never above threshold - owner_reserve (the ceiling of the pace; threshold itself shuts the gate).
     holding: at or above the line; once holding, until the reading is pace_resume under it. resumes_at: when the line,
-    rising with the clock, is pace_resume above the reading (None when not holding). anchor ({resets_at, t, used}, the
-    first reading the pace saw in its window, kept by the watcher): in that window the line also runs from that
-    reading, plus the lead, to the ceiling at the reset, so a factory installed mid-week is not held for a week already
-    ahead of the line. With pace off or no weekly reading: never holding, line None."""
+    rising with the clock, is pace_resume above the reading (None when not holding; the reset when the line does not
+    get there first). anchor ({resets_at, t, used}, the reading taken when v19.6 was installed, bin/fleetwatch.py's
+    pace_anchor): in that window the line also runs from that reading, plus the lead, to the ceiling at the reset, so a
+    factory installed mid-week is not held for a week already ahead of the line. With pace off or no weekly reading: never holding, line None."""
     def num(key, default):
         try:
             v = _number(settings.get(key, default))
@@ -181,7 +190,7 @@ def pace(info, settings, now, holding=False, anchor=None):
     def line_at(t):
         share = min(1.0, max(0.0, (t - start) / WEEK_SECONDS))
         line = share * ceiling + lead
-        if anchor and anchor.get("resets_at") == resets and resets > anchor.get("t", resets):
+        if anchor and same_window(anchor.get("resets_at"), resets) and resets > anchor.get("t", resets):
             run = min(1.0, max(0.0, (t - anchor["t"]) / (resets - anchor["t"])))
             line = max(line, anchor["used"] + run * max(0.0, ceiling - anchor["used"]) + lead)
         return min(ceiling, line)

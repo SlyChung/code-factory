@@ -85,3 +85,24 @@ test("Efficiency's timeline gains each kit upgrade from the work document, as a 
   const css = fs.readFileSync(path.join(__dirname, "..", "static", "app.css"), "utf8");
   assert.match(css, /#view-efficiency \.ef-tick\.kitup/);
 });
+
+// v19.6 (K2): per subagent type per day, the last seven days in the factory's zone: tokens and runs a day, and over the
+// fourteen the tokens, the runs and the share that served an order; a probe is never a run
+test("subagents by day: one row a type, the last seven days, and the share that served an order", () => {
+  const d = doc();
+  d.spend.subagent_days = [
+    { day: "2026-11-19", name: "scout", runs: 2, tokens: 30000, served: 30000 },
+    { day: "2026-11-20", name: "scout", runs: 1, tokens: 10000, served: 0 },
+    { day: "2026-11-20", name: "review", runs: 1, tokens: 5000, served: 5000 }];
+  const s = W.spendView(d).subagents;
+  assert.equal(s.days.length, 7);
+  assert.equal(s.days[6], "2026-11-20");
+  assert.deepEqual(s.rows.map((r) => r.name), ["scout", "review"]);
+  const scout = s.rows[0];
+  assert.deepEqual([scout.cells[5], scout.cells[6]], ["30k · 2", "10k · 1"]);
+  assert.equal(scout.cells[0], "—");
+  assert.equal(scout.total, "40k in 3 runs");
+  assert.equal(scout.served, "75%");
+  d.spend.subagent_days = [];
+  assert.equal(W.spendView(d).subagents.empty, "No subagent run recorded in the last 14 days.");
+});

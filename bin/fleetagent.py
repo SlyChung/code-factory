@@ -138,6 +138,14 @@ def settings_json(config, stem, kind, values):
         data.setdefault("env", {})["CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS"] = str(idle["min_tokens"])
     if not getattr(config, "fork_subagents", False):    # v19.2 (K6): Claude Code's own switch: fork mode off
         data.setdefault("env", {})["CLAUDE_CODE_FORK_SUBAGENT"] = "0"
+    # v19.6 (K2): the type's subagent limits, through Claude Code's own variables (v2.1.217+)
+    limits = (getattr(config, "subagent_limits", None) or {}).get(kind)
+    if limits:
+        env = data.setdefault("env", {})
+        env["CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS"] = str(limits["concurrent"])
+        env["CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"] = str(limits["depth"])
+    # v19.6 (K1): who resumes after a usage limit is the gate's decision, never the CLI's own
+    data["autoContinueAtUsageLimit"] = False
     return data
 
 
