@@ -57,7 +57,7 @@ class Node_ {
   removeAttribute(k) { delete this.attrs[k]; }
   addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); }
   fire(t, ev) { (this.listeners[t] || []).forEach((f) => f(Object.assign({ target: this }, ev))); }
-  scrollIntoView() {}
+  scrollIntoView() { this.scrolled = (this.scrolled || 0) + 1; }
   getBoundingClientRect() { return { left: 0, top: 0, width: 1000, height: 100 }; }
   all(pred, out = []) { this.children.forEach((c) => { if (pred(c)) out.push(c); c.all(pred, out); }); return out; }
 }
@@ -1676,6 +1676,27 @@ test("Board from the record (screens 6): what needs the owner sits on top, above
   assert.match(text(p), /^Needs you · 3/);
   assert.deepEqual(p.all((n) => n.tag === "a").map((a) => a.attrs.href), ["#/board/store-t3", "#/board/store-t2", "#/board/gauge-t2"]);
   assert.match(text(p), /job-6 · store-t3 · run request R-4 · 1d 6h · factory run R-4/);
+});
+
+test("Board from the record (screens 7): a task in the hash opens By goal and scrolls once the record is drawn", async () => {
+  const saved = { "fleet.boardView": "agent" };
+  const storage = { getItem: (k) => (k in saved ? saved[k] : null), setItem: (k, v) => { saved[k] = String(v); } };
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const work = () => gate.then(() => ({ ok: true, json: () => Promise.resolve(workSample()) }));
+  const { ids, settle } = await boot(null, { hash: "#/board/store-t4", work, storage });
+  await settle();                                   // the v11 board is drawn; the record not yet
+  release();
+  await settle();
+  const row = boardRow(ids, "store-t4");
+  assert.ok(row, "the task is on the page");
+  assert.equal(cls(bd(ids), "wk-views")[0].children.find((b) => /\bon\b/.test(b.className)).textContent, "By goal");
+  assert.equal(row.scrolled, 1, "scrolled to once the work view is drawn");
+  assert.equal(saved["fleet.boardView"], "agent", "the remembered view is kept");
+  // without a task in the hash, the remembered view opens
+  const plain = await boot(null, { hash: "#/board", work: okWork(), storage });
+  await plain.settle();
+  assert.equal(cls(bd(plain.ids), "wk-views")[0].children.find((b) => /\bon\b/.test(b.className)).textContent, "By agent");
 });
 
 test("Health from the record (screens 2): the top line names each order, with its action, linked to its task", async () => {

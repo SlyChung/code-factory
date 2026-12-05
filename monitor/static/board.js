@@ -19,7 +19,7 @@
   function link(href, cls, text) { var a = el("a", cls, text); a.setAttribute("href", href); return a; }
 
   var S = { qOpen: false, gOpen: {}, doc: null, state: "idle", error: null, readAt: null, seq: 0, open: {}, fresh: true, want: null, ctx: null,
-    runs: {}, work: null, workState: "idle", workError: null, workSeq: 0, view: null };   // runs: request id -> {state: "loading" | "ok" | "fail", doc, error}: the requests opened on the panel
+    runs: {}, work: null, workState: "idle", workError: null, workSeq: 0, view: null, linkView: null };   // runs: request id -> {state: "loading" | "ok" | "fail", doc, error}: the requests opened on the panel
 
   // ---------------------------------------------------------------- data
   // v19.5 (K2): the one document of work the three views read
@@ -118,7 +118,8 @@
     if (S.doc) wrap.appendChild(sources(d));
     if (S.state === "fail") wrap.appendChild(el("p", "bd-note bad", "Refresh failed: " + S.error + " (showing the last board read)"));
     b.appendChild(wrap);
-    if (S.want) {
+    // the review of #47 (screens 7): a task asked for by the hash waits for the record's view, which draws its row
+    if (S.want && !(W && !S.work && (S.workState === "loading" || S.workState === "idle"))) {
       var target = document.getElementById("task-" + S.want);
       if (target && target.scrollIntoView) target.scrollIntoView({ block: "center" });
       S.want = null;
@@ -127,7 +128,7 @@
 
   // ---------------------------------------------------------------- v19.5 (K2): the three views
   function workViews(w) {
-    var key = W.viewKey(S.view || remembered());
+    var key = W.viewKey(S.linkView || S.view || remembered());     // a task in the hash: By goal, which shows it
     var n = el("div", "wk-views-root");
     var ctl = el("div", "seg-ctl wk-views");
     ctl.setAttribute("role", "group");
@@ -136,7 +137,7 @@
       var btn = el("button", v.key === key ? "on" : null, v.label);
       btn.type = "button";
       btn.setAttribute("aria-pressed", v.key === key ? "true" : "false");
-      btn.addEventListener("click", function () { S.view = v.key; remember(v.key); render(); });
+      btn.addEventListener("click", function () { S.view = v.key; S.linkView = null; remember(v.key); render(); });
       ctl.appendChild(btn);
     });
     n.appendChild(append(el("div", "wk-bar"), [ctl, el("span", "wk-asof", "from the board's record · " + String(w.now || "").replace("T", " ").slice(0, 16))]));
@@ -605,6 +606,7 @@
     show: function (ctx, id) {
       S.ctx = ctx;
       if (id) { S.open[id] = true; S.want = id; }
+      S.linkView = id ? "goal" : null;            // the review of #47 (screens 7); the remembered view is left as it is
       if (!S.doc || S.state === "fail" || !S.readAt || ctx.mono() - S.readAt >= RELOAD_MS || behind(ctx)) fetchDoc(); else render();
     },
     // v16.6 (K1): the collector's `board` event, or the other screen's read, named a newer build: read it now if shown
