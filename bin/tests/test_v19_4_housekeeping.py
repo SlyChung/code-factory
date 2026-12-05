@@ -382,6 +382,19 @@ class Paths(unittest.TestCase):
         for rel in ("README.md", "src/app.py", "docs/testing.md", "attest.py", "src/contest/x.py"):
             self.assertFalse(housekeeping_runs.never_changed(rel), rel)
 
+    def test_the_review_of_46_s_paths_are_never_changed(self):
+        # the review of #46 (finding 9): tests, test data and what configures a build, a test run or the CI, by path
+        sys.path.insert(0, os.path.join(KIT, "hooks"))
+        import housekeeping_runs
+        for rel in ("tests.py", "pkg/tests.py", "test.py", "pkg/test.py", "testdata/a.json", "pkg/testdata/a.json",
+                    "pytest.ini", "pkg/pytest.ini", "tox.ini", "tsconfig.json", "web/tsconfig.json", "jest.config.js",
+                    "web/jest.config.ts", "Jenkinsfile", ".circleci/config.yml", ".pre-commit-config.yaml"):
+            with self.subTest(rel=rel):
+                self.assertTrue(housekeeping_runs.never_changed(rel), rel)
+        for rel in ("contests.py", "latest.py", "docs/testdata.md"):
+            with self.subTest(rel=rel):
+                self.assertFalse(housekeeping_runs.never_changed(rel), rel)
+
 
 class Models(unittest.TestCase):
     def test_subagent_models_accepts_the_two_names_for_a_trade(self):

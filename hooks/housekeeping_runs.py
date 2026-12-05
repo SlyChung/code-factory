@@ -21,6 +21,10 @@ NEVER_PATHS = (
     "*/*.lock", "package.json", "*/package.json", "package-lock.json", "*/package-lock.json", "pnpm-lock.yaml",
     "*/pnpm-lock.yaml", "go.mod", "go.sum", "Cargo.toml", "*/Cargo.toml", "Gemfile*", "*/pyproject.toml",
     "*/setup.py", "*/setup.cfg",
+    # the review of #46 (9): a test module, test data, and what configures a test run, a build or the CI
+    "tests.py", "*/tests.py", "test.py", "*/test.py", "testdata/*", "*/testdata/*", "pytest.ini", "*/pytest.ini",
+    "tox.ini", "*/tox.ini", "tsconfig.json", "*/tsconfig.json", "jest.config.*", "*/jest.config.*", "Jenkinsfile",
+    "*/Jenkinsfile", ".circleci/*", ".pre-commit-config.yaml",
 )
 
 

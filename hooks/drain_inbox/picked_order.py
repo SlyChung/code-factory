@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """picked_order.py <vault> <agent> [<mail folder>] -- v19.2 (K1): prints the work order the agent has picked on the board's
-record, if any; prints nothing when it has none or the vault has no record. Reads the record's order files only
+record, if any (a merge order with `merge` and its commit after its id); prints nothing when it has none or the vault has no record. Reads the record's order files only
 (standard library); never writes. The Stop hook asks it before it looks at mail.
 
 The fifth review of #44: a mail or issue order whose letter has left the top of its mailbox is finished (filing the
@@ -32,11 +32,19 @@ def picked(vault, agent, mail=None):
             continue
         if isinstance(o, dict) and o.get("agent") == agent and o.get("status") == "picked" \
                 and not filed(o, mail):
-            found.append(str(o.get("id")))
+            found.append(o)
     return found[0] if found else None
+
+
+def line(o):
+    """`<id>`, or `<id> merge <commit>` for a merge order, whose ending is `factory board checked` (the review of #46)."""
+    commit = o.get("commit")
+    if o.get("kind") == "merge" and isinstance(commit, str) and commit.isalnum():
+        return "%s merge %s" % (o.get("id"), commit)
+    return str(o.get("id"))
 
 
 if __name__ == "__main__":
     got = picked(*sys.argv[1:4]) if len(sys.argv) in (3, 4) else None
     if got:
-        print(got)
+        print(line(got))

@@ -52,6 +52,9 @@ for path in $staged; do
     requirements*.txt|*/requirements*.txt|setup.py|setup.cfg|pyproject.toml|Pipfile*|*.lock|*/*.lock) bad="$bad $path" ;;
     package.json|*/package.json|package-lock.json|*/package-lock.json|pnpm-lock.yaml|*/pnpm-lock.yaml) bad="$bad $path" ;;
     go.mod|go.sum|Cargo.toml|*/Cargo.toml|Gemfile*|*/pyproject.toml|*/setup.py|*/setup.cfg) bad="$bad $path" ;;
+    tests.py|*/tests.py|test.py|*/test.py|testdata/*|*/testdata/*|pytest.ini|*/pytest.ini) bad="$bad $path" ;;
+    tox.ini|*/tox.ini|tsconfig.json|*/tsconfig.json|jest.config.*|*/jest.config.*) bad="$bad $path" ;;
+    Jenkinsfile|*/Jenkinsfile|.circleci/*|.pre-commit-config.yaml) bad="$bad $path" ;;
   esac
 done
 [ -z "$bad" ] || refuse "it touches what housekeeping never changes (a test, or a file that sets behaviour):$bad"
