@@ -1805,6 +1805,18 @@ test("Roadmap: not read until the view opens; a failing /api/roadmap says so", a
   assert.match(text(rm(ids)), /Roadmap unavailable: the board is off/);
 });
 
+// the review of #47 (screens 15): the record is drawn whether /api/roadmap answers or not, as the Board and Design do
+test("Roadmap: with /api/roadmap at 503 and the record served, the phases are drawn from the record", async () => {
+  const roadmap = () => Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({ error: "the board is off" }) });
+  const { ids, settle } = await boot(null, { hash: "#/roadmap", roadmap, work: okWork() });
+  await settle();
+  const t = text(rm(ids));
+  assert.doesNotMatch(t, /Roadmap unavailable/);
+  assert.ok(cls(rm(ids), "rm-spine").length, "the spine is drawn");
+  assert.match(t, /Phase 2/);
+  assert.match(t, /kit v19\.4/);
+});
+
 // ---------------------------------------------------------------- the run-queue panel (W4)
 const panel = (ids) => cls(bd(ids), "rq")[0];
 
