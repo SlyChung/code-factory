@@ -804,3 +804,5 @@ agent's files.
   pull request.
 - [x] v19.4's head with #45's third review merged in (the check order, five requirement forms, a built section's
   pending callout); no screen changes for it.
+- [x] The owner's first review of #47: data findings 1, 2 and 4 to 10, screens findings 1 to 7, 9 to 13, 15, 17
+  and 18, each red first. Data 3 and screens 8, 14 (Next goal), 16 and 19 wait on the owner.

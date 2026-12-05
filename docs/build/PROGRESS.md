@@ -674,3 +674,30 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-05 review #46, the release text: the CHANGELOG's "Fixed on the way" section, five defaults, one line in
   "What no hook enforces" (the housekeeper itself is not stopped, decision 10); `method/housekeeping.md` says "nothing
   open or waiting for its verdict".
+- 2026-12-05 review #47, data 1 to 9 (8baeb20, f43543e, 6b96c78):
+  - a run request past the limit is the owner's;
+  - this week ends what the record ended;
+  - marks are confirms counted whole, since the store began;
+  - the planner's own jobs;
+  - no "now" off its list;
+  - a change order's sender;
+  - the factory's days.
+  Decided: an owner's or vault's chore reads "no work orders are written for it". `floor.stuck_jobs` sorts by number.
+- 2026-12-05 review #47, data 10a-h (978ea95). Red: 7 failures and 1 error of 91. Green: monitor Python 1,032 OK.
+  Decided: an order whose model changed takes the model with the most tokens.
+- 2026-12-05 review #47, screens 2-7, 9-13, 15, 17 (thirteen commits, merged at 93448f8). Each red first.
+  Node went from 555 to 573, 0 fail.
+  Decided:
+  - a goal edge's order;
+  - the Needs-you panel's order;
+  - a deep link's view is for that visit only.
+- 2026-12-05 review #47, the review's own scripts run against the fixed tree, three more fixed (98874fd):
+  - subagents counted from v19.4;
+  - the planner's jobs named by order or task;
+  - eighty runs named apart fit in 12 parts.
+  Red: node 1 of 14, Python 2 of 68.
+  The scripts' "UTC-5" and "empty week" lines are their own setup: the script passed no time zone, and the record
+  still has a picked order.
+  Green, as kit: monitor Python 1,034 OK, node 574/0, mod 95/0.
+- 2026-12-05 review #47, the release text: the CHANGELOG's "Fixed on the way", finding 18's lines and six defaults.
+  The owner's decisions are listed as waiting.
