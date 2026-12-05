@@ -292,6 +292,77 @@ class TheLoop(M.Merges):
         self.assertEqual([(o["repo"], o["commit"]) for o in self.merge_orders()], [(self.repos["builders"], sha)])
 
 
+
+class Review46(M.Merges):
+    """The review of #46, through the watcher's own turn(): housekeeping waits while an order waits for its verdict
+    (finding 1); a housekeeping commit after the loop stopped the run is refused, and the trade's own is not (finding
+    5); a put-back that did not stash is not reported as stashed (finding 9)."""
+
+    def setUp(self):
+        super().setUp()
+        import fleetkit
+        import housekeep
+        self.hk = housekeep
+        with open(os.path.join(KIT, "hooks", "merge_trigger", "commit-msg.sh.in")) as h:
+            text = fleetkit.commit_msg_text(self.config(), h.read(), fleetkit.crew_repositories(self.config()))
+        with open(os.path.join(self.hooks, "commit-msg"), "w") as h:
+            h.write(text)
+        os.chmod(os.path.join(self.hooks, "commit-msg"), 0o755)
+        for stem in ("builders", "readers"):
+            with open(os.path.join(self.repos[stem], "README.md"), "w") as h:
+                h.write("# a\n")
+            git(self.repos[stem], "add", "README.md")
+            git(self.repos[stem], "commit", "-q", "-m", "the start")
+
+    def tidy(self, stem, text, message="housekeeping: README heading"):
+        with open(os.path.join(self.repos[stem], "README.md"), "w") as h:
+            h.write(text)
+        git(self.repos[stem], "add", "README.md")
+        return git(self.repos[stem], "commit", "-q", "-m", message, check=False)
+
+    def test_an_order_waiting_for_its_verdict_starts_no_housekeeper(self):
+        rec = self.board.load(self.vault)
+        for oid, o in rec.orders.items():                   # builders' other orders leave its list
+            if o.get("agent") == "builders" and oid != self.wo:
+                self.board._order_change(self.vault, oid, "kit", NOW - 60, "withdrawn (test)",
+                                         lambda rec, o: o.__setitem__("status", "withdrawn"))
+        self.turn(NOW)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.turn(NOW + MIN)
+        self.assertEqual(self.status(self.wo), "reported")
+        repo, why = self.hk.start(self.config(), "builders", NOW + 2 * MIN)
+        self.assertIsNone(repo, why)
+        self.assertIn(self.wo, why)
+
+    def test_a_housekeeping_commit_after_the_loop_stopped_the_run_is_refused(self):
+        now = time.time()
+        repo, why = self.hk.start(self.config(), "readers", now - 30 * MIN)      # its deadline ten minutes gone
+        self.assertEqual(repo, self.repos["readers"], why)
+        self.turn(now)                                                          # the loop stops the run
+        self.assertEqual(self.hk.last_runs(self.config())[repo]["outcome"], "stopped")
+        late = self.tidy("readers", "# A, after the stash\n")
+        self.assertNotEqual(late.returncode, 0, "a housekeeping commit past the run's time")
+        self.assertIn("housekeeping.minutes", late.stderr)
+        own = self.tidy("readers", "# the trade's own change\n", message="readers: the trade's own commit")
+        self.assertEqual(own.returncode, 0, own.stderr)
+        again, why = self.hk.start(self.config(), "readers", now + 8 * DAY)     # the next run starts afresh
+        self.assertEqual(again, repo, why)
+        self.assertEqual(self.tidy("readers", "# B\n").returncode, 0)
+
+    def test_a_put_back_that_did_not_stash_says_so(self):
+        repo, why = self.hk.start(self.config(), "readers", NOW - 30 * MIN)
+        self.assertEqual(repo, self.repos["readers"], why)
+        with open(os.path.join(repo, "README.md"), "w") as h:
+            h.write("# a, tidied\n")
+        open(os.path.join(repo, ".git", "index.lock"), "w").close()            # git cannot stash
+        self.turn(NOW)
+        import floor
+        said = [f["what"] for f in floor.findings(self.config()) if f.get("letter") == "housekeeping " + repo]
+        self.assertEqual(len(said), 1, said)
+        self.assertNotIn("stashed (", said[0])
+        self.assertIn("not put back", said[0])
+        self.assertIn("README.md", git(repo, "status", "--porcelain").stdout)
+
 class Paths(unittest.TestCase):
     def test_the_commit_hook_and_the_fence_refuse_the_same_paths(self):
         sys.path.insert(0, os.path.join(KIT, "hooks"))

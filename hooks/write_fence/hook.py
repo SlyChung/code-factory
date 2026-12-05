@@ -755,18 +755,22 @@ class Fence:
                 raise Refusal("HOUSEKEEPER", "the command writes where the fence cannot read; lane missed: a write it "
                               "names, inside the run's repository")
             targets = [(a.path, a.operation) for a in writes]
+            # the review of #46 (5): a formatter or linter writes files no command names, so with no run open, or past
+            # its time, the housekeeper's Bash is git and factory to read (checked above) and nothing else
+            others = sorted({c.name for c in scan.commands if c.name not in ("git", "factory")})
+            if others and (run is None or self.past(run)):
+                raise Refusal("HOUSEKEEPER", "`%s`: %s; lane missed: git and factory to read, and return what you "
+                              "changed to your trade now" % (" ".join(others), self.no_run_words(run)))
         else:
             path = inp.get(WRITERS[tool]) if isinstance(inp, dict) else None
             targets = [(path, "write")]
         if not targets:
             return
-        if run is None:
-            raise Refusal("HOUSEKEEPER", "%s has no housekeeping run open; lane missed: none, it writes only during the "
-                          "run `factory housekeep start` names" % self.agent)
+        if run is None or self.past(run):
+            raise Refusal("HOUSEKEEPER", "%s; lane missed: none, %s" % (
+                self.no_run_words(run), "it writes only during the run `factory housekeep start` names" if run is None
+                else "return what you changed to your trade now"))
         repo, deadline = run
-        if (self.now if self.now is not None else time.time()) > deadline:
-            raise Refusal("HOUSEKEEPER", "the housekeeping run in %s is past housekeeping.minutes; lane missed: none, "
-                          "return what you changed to your trade now" % repo)
         for raw, op in targets:
             real = self.resolve(raw)[1]
             if not self.under(real, repo) or self.under(real, os.path.join(repo, ".git")):
@@ -778,6 +782,14 @@ class Fence:
             if housekeeping_runs.never_changed(os.path.relpath(real, repo)):
                 raise Refusal("HOUSEKEEPER", "%s is a test or a file that sets behaviour by its path, never "
                               "housekeeping's; lane missed: return it as a finding" % real)
+
+    def past(self, run):
+        return (self.now if self.now is not None else time.time()) > run[1]
+
+    def no_run_words(self, run):
+        if run is None:
+            return "%s has no housekeeping run open" % self.agent
+        return "the housekeeping run in %s is past housekeeping.minutes" % run[0]
 
     def judge_read_only_subagent(self, sub, tool, inp):
         """v17.6 (K1, K2): a read-only subagent writes nothing. The hook input names it (`agent_type`, inside a subagent);

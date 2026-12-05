@@ -2587,10 +2587,41 @@ def v19_4_housekeeper():
       **sub)
 
 
+def review_46_housekeeper():
+    """The review of #46 (finding 5): a housekeeper's Bash is held to its run's time too. A formatter or linter writes
+    files the fence cannot name, so past the run's deadline, with its run stopped or with no run, the housekeeper runs
+    only git and factory to read; within its run the formatter runs as before."""
+    import json as _json
+    hk = dict(agent_id="sa9", agent_type="housekeeper")
+    record_rel = "_tools/housekeeping/runs.json"
+    alpha = P("builders/alpha")
+
+    def run(deadline, outcome="open"):
+        touch(record_rel, _json.dumps({alpha: {"trade": "builders", "outcome": outcome, "deadline": deadline,
+                                               "started": time.time() - 3600}}))
+    touch("builders/alpha/README.md", "# a\n")
+    run(time.time() + 3600)
+    expect("review 46 within its run a formatter runs [builders housekeeper Bash]", "builders", "Bash",
+           {"command": "black ."}, 0, cwd=alpha, **hk)
+    for label, setup in (("past its time", lambda: run(time.time() - 60)),
+                         ("its run stopped", lambda: run(time.time() + 600, outcome="stopped")),
+                         ("no record", lambda: os.path.exists(P(record_rel)) and os.remove(P(record_rel)))):
+        setup()
+        for cmd in ("black .", "ruff check --fix .", "npx prettier --write ."):
+            expect("review 46 %s: %s refused [builders housekeeper Bash]" % (label, cmd.split()[0]), "builders",
+                   "Bash", {"command": cmd}, 2, "HOUSEKEEPER", cwd=alpha, **hk)
+        expect("review 46 %s: git to read still runs [builders housekeeper Bash]" % label, "builders", "Bash",
+               {"command": "git -C %s diff --stat" % alpha}, 0, cwd=alpha, **hk)
+        expect("review 46 %s: and the board [builders housekeeper Bash]" % label, "builders", "Bash",
+               {"command": "factory board jobs builders"}, 0, cwd=alpha, **hk)
+    expect("review 46 the trade itself is not held to it [builders Bash]", "builders", "Bash", {"command": "black ."}, 0,
+           cwd=alpha)
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

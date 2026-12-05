@@ -13,7 +13,8 @@ to the owner at once (Health shows it); neither changes a file. A run past its d
 pass (overdue), is put back: what it changed is stashed, nothing lost and nothing committed.
 
 The record: <tools_dir>/housekeeping/runs.json, {repository: {...the last run}}; the markers:
-<tools_dir>/housekeeping/open/<repository with / as ~>, holding the deadline.
+<tools_dir>/housekeeping/open/<repository with / as ~>, holding the deadline, or `stopped` once the kit
+stopped the run past its time (until the next run's start).
 """
 import contextlib
 import fcntl
@@ -27,7 +28,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "hooks"))
 
 DAY = 86400
-LIVE = ("new", "open", "picked", "held")          # an order on a trade's list
+LIVE = ("new", "open", "picked", "held", "reported")   # an order on a trade's list, or waiting for its verdict
+STOPPED = "stopped"         # a stopped run's marker: the commit-msg hook refuses its late housekeeping commit
 STASH_MESSAGE = "factory: housekeeping past its time"
 USAGE = ('factory housekeep start | factory housekeep done [--fixed "<what>"]... [--behaviour "<path:line why>"]... '
          '[--security "<path: what>"]...')
@@ -107,8 +109,8 @@ def start(config, stem, now):
     rec = board.load(config.vault_dir)
     live = sorted(oid for oid, o in rec.orders.items() if o.get("agent") == stem and o.get("status") in LIVE)
     if live:
-        return None, "no housekeeper: %s on your list is open (%s); housekeeping is for a list with nothing open" % (
-            ", ".join(live), "work it first")
+        return None, ("no housekeeper: %s on your list is open or waits for its verdict; housekeeping is for a list "
+                      "with nothing open" % ", ".join(live))
     last = last_runs(config)
     due = []
     for repo in repositories(config, stem):
@@ -136,11 +138,15 @@ def start(config, stem, now):
 
 
 def _put_back(repo):
-    """What a run changed, stashed: nothing lost, nothing committed. -> whether anything was put back."""
+    """What a run changed, stashed: nothing lost, nothing committed. -> the words for Health: nothing changed,
+    stashed, or not put back (the review of #46, 9: git's own refusal, a locked index, is said, never "stashed")."""
     if not _git(repo, "status", "--porcelain").stdout.strip():
-        return False
-    _git(repo, "stash", "push", "--include-untracked", "-m", STASH_MESSAGE)
-    return True
+        return "nothing changed"
+    r = _git(repo, "stash", "push", "--include-untracked", "-m", STASH_MESSAGE)
+    if r.returncode or _git(repo, "status", "--porcelain").stdout.strip():
+        why = " ".join((r.stderr or r.stdout or "git stash exit %d" % r.returncode).split())[:200]
+        return "what it changed is not put back (git stash: %s): it is still in the tree, nothing committed" % why
+    return "what it changed stashed (`git stash list` there), nothing committed"
 
 
 def _close(config, repo, outcome, now, returned=None):
@@ -152,11 +158,14 @@ def _close(config, repo, outcome, now, returned=None):
 
 def _stopped(config, repo, now):
     import floor
-    put_back = _put_back(repo)
+    said = _put_back(repo)
     _close(config, repo, "stopped", now)
+    marker = os.path.join(open_dir(config), record_name(repo))    # the review of #46 (5): a late commit is refused
+    with open(marker + ".tmp", "w") as h:
+        h.write(STOPPED + "\n")
+    os.replace(marker + ".tmp", marker)
     floor.find(config, "housekeeping " + repo, "housekeeping in %s ran past housekeeping.minutes: stopped, %s" % (
-        repo, "what it changed stashed (`git stash list` there), nothing committed" if put_back else "nothing changed"),
-        now, cause={"kind": "housekeeping", "until": now + DAY})
+        repo, said), now, cause={"kind": "housekeeping", "until": now + DAY})
 
 
 def _phase(rec):
