@@ -407,7 +407,41 @@ def _orders(doc):
 
 
 def _work(doc):
-    return doc.get("work") or None
+    """The work document; None when it is missing or was not built (its reason is _work_error's)."""
+    w = doc.get("work") or None
+    return None if w is None or "error" in w else w
+
+
+def _work_error(doc):
+    """{"work": why} when the work document was not built or is not in the figures (the review of #47, 10d): a tool
+    with no rows says why, rather than reading as an empty factory."""
+    w = doc.get("work")
+    if w is None:
+        return {"work": "no work document in the figures (a monitor before v19.5, or the source failed)"}
+    return {"work": w["error"]} if "error" in w else {}
+
+
+def _grouped(parts):
+    """An order's parts with each subagent's runs on one model folded into one part with runs (the review of #47,
+    10f): the session's own part first, then the subagents', largest first; an order of many runs still fits."""
+    if not parts:
+        return parts
+    out, by = [dict(parts[0])], {}
+    for p in parts[1:]:
+        g = by.get((p.get("name"), p.get("model")))
+        if g is None:
+            g = by[(p.get("name"), p.get("model"))] = {"name": p.get("name"), "model": p.get("model"), "runs": 0,
+                                                       "tokens": 0, "weighted": 0.0, "start_sizes": []}
+        g["runs"] += 1
+        g["tokens"] += p.get("tokens") or 0
+        g["weighted"] += p.get("weighted") or 0
+        if p.get("start_size") is not None:
+            g["start_sizes"].append(p["start_size"])
+    for g in by.values():
+        g["weighted"] = round(g["weighted"], 1)
+        sizes = sorted(g.pop("start_sizes"))
+        g["start_size"] = sizes[len(sizes) // 2] if sizes else None      # the median, as the page shows
+    return out + sorted(by.values(), key=lambda g: (-g["weighted"], g["name"] or ""))
 
 
 def orders(doc, status=None, agent=None, held=None, stage=None, trade=None, now=None):
@@ -476,8 +510,8 @@ def gaps(doc, level=None, holder=None, now=None):
              "missing": g.get("missing"), "holds": g.get("holds"), "who": g.get("who"),
              "hours": round(g["age"] / 3600, 1) if g.get("age") is not None else None}
             for g in found if (not level or g.get("level") == level) and (not holder or g.get("who") == holder)]
-    return answer(doc, rows, "gaps(level=..., holder=...)", {"counts": u.get("counts"), "found": u.get("found")},
-                  now=now, sources=("work",))
+    return answer(doc, rows, "gaps(level=..., holder=...)", dict({"counts": u.get("counts"), "found": u.get("found")},
+                                                                 **_work_error(doc)), now=now, sources=("work",))
 
 
 def phases(doc, now=None):
@@ -486,28 +520,33 @@ def phases(doc, now=None):
              "steps": p.get("steps"), "counts": p.get("counts"), "requirements": p.get("requirements"),
              "proven": p.get("proven"), "gaps": {k: v for k, v in (p.get("gaps") or {}).items() if k != "by_kind"},
              "denied_share": (p.get("verdicts") or {}).get("denied_share")} for p in work.get("phases") or []]
-    return answer(doc, rows, "phases()", {"open_phase": work.get("open_phase")}, now=now, sources=("work",))
+    return answer(doc, rows, "phases()", dict({"open_phase": work.get("open_phase")}, **_work_error(doc)), now=now,
+                  sources=("work",))
 
 
 def order_cost(doc, order=None, now=None):
-    """One order's parts; with no order named, every order with a cost, costliest first, without its parts."""
+    """One order's parts, each subagent's runs on a model as one part with runs; with no order named, every costed
+    order, a finished phase's too (the work document's costliest list), costliest first, without its parts."""
     work = _work(doc) or {}
     costed = [o for o in work.get("orders") or [] if o.get("cost")]
     if order:
-        rows = [dict(o["cost"], order=o.get("id"), agent=o.get("agent"), status=o.get("status"))
-                for o in costed if o.get("id") == order]
+        rows = [dict(o["cost"], parts=_grouped(o["cost"].get("parts")), order=o.get("id"), agent=o.get("agent"),
+                     status=o.get("status")) for o in costed if o.get("id") == order]
+    elif (work.get("costs") or {}).get("costliest") is not None:
+        rows = [dict(r) for r in work["costs"]["costliest"]]
     else:
         rows = [{"order": o.get("id"), "agent": o.get("agent"), "status": o.get("status"),
                  "weighted": o["cost"].get("weighted"), "parts": len(o["cost"].get("parts") or [])}
                 for o in sorted(costed, key=lambda o: -(o["cost"].get("weighted") or 0))]
-    return answer(doc, rows, "order_cost(order=...)", {"counted": (work.get("costs") or {}).get("counted")},
-                  now=now, sources=("work",))
+    return answer(doc, rows, "order_cost(order=...)", dict({"counted": (work.get("costs") or {}).get("counted")},
+                                                           **_work_error(doc)), now=now, sources=("work",))
 
 
 def resolution(doc, now=None):
     r = (_work(doc) or {}).get("resolution") or {}
     return answer(doc, [{"entry": e} for e in r.get("open") or []], "resolution()",
-                  {"closed": r.get("closed"), "read": r.get("read")}, now=now, sources=("work",))
+                  dict({"closed": r.get("closed"), "read": r.get("read")}, **_work_error(doc)), now=now,
+                  sources=("work",))
 
 
 TOOLS = {"status": status, "usage": usage, "efficiency": efficiency, "agents": agents, "mail_flow": mail_flow,

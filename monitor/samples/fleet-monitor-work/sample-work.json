@@ -242,6 +242,43 @@
   }
  ],
  "costs": {
+  "costliest": [
+   {
+    "agent": "builders",
+    "order": "job-2",
+    "parts": 1,
+    "status": "done",
+    "weighted": 676500.0
+   },
+   {
+    "agent": "builders",
+    "order": "job-1",
+    "parts": 1,
+    "status": "done",
+    "weighted": 373500.0
+   },
+   {
+    "agent": "builders",
+    "order": "job-4",
+    "parts": 4,
+    "status": "picked",
+    "weighted": 349800.0
+   },
+   {
+    "agent": "builders",
+    "order": "job-3",
+    "parts": 1,
+    "status": "done",
+    "weighted": 289500.0
+   },
+   {
+    "agent": "inspector",
+    "order": "job-14",
+    "parts": 1,
+    "status": "picked",
+    "weighted": 65750.0
+   }
+  ],
   "counted": true,
   "since": 1793275200.0
  },

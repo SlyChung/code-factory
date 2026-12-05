@@ -1049,7 +1049,14 @@ class HistoryStore:
         with self.lock:
             since = self.db.execute("SELECT v FROM meta WHERE k = 'orders_since'").fetchone()
             since = float(since[0]) if since else None
-            sums = self.db.execute("SELECT ord, agent, GROUP_CONCAT(DISTINCT model), SUM(calls), SUM(input), "
+            # the review of #47 (10h): a model changed mid-order is the one that spent the most tokens, never a key
+            # made of both, which no weight table holds
+            most = {}
+            for o, a, m, t in self.db.execute("SELECT ord, agent, model, SUM(input + output + cache_read + cache_write) "
+                                              "FROM session_minutes WHERE ord != '' GROUP BY ord, agent, model"):
+                if (o, a) not in most or (t or 0, m or "") > most[(o, a)][0]:
+                    most[(o, a)] = ((t or 0, m or ""), m)
+            sums = self.db.execute("SELECT ord, agent, NULL, SUM(calls), SUM(input), "
                                    "SUM(output), SUM(cache_read), SUM(cache_write) FROM session_minutes WHERE ord != '' "
                                    "GROUP BY ord, agent").fetchall()
             first = self.db.execute("SELECT m.ord, m.session, MIN(m.minute), s.t0, s.start_size FROM session_minutes m "
@@ -1071,7 +1078,8 @@ class HistoryStore:
         for o, agent_, models, calls, i, out, cr, cw in sums:
             meta = info.get(o) or {}
             picked = meta.get("picked")
-            rows.append({"order": o, "agent": agent_, "type": meta.get("type"), "model": models,
+            rows.append({"order": o, "agent": agent_, "type": meta.get("type"),
+                         "model": most[(o, agent_)][1] if (o, agent_) in most else models,
                          "sessions": [x[0] for x in sess.get(o, [])], "start_sizes": [x[1] for x in sess.get(o, [])],
                          "picked": picked, "ended": meta.get("ended"), "how": meta.get("how"),
                          "sessions_on_record": bool(picked is not None and since is not None and picked >= since),

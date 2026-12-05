@@ -372,7 +372,8 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
 
     since = now - WEEK
     week = {"runs": sum(1 for e in log if e.get("what") == "run" and (e.get("t") or 0) >= since),
-            "answered": sum(1 for q in rec.questions.values() if (q.get("answered_at") or 0) >= since),
+            "answered": sum(1 for q in rec.questions.values() if (q.get("answered_at") or 0) >= since
+                            and q.get("answered_by") != "kit"),      # the review of #47 (10g): the kit's own lifts
             "confirmed": sum(1 for o in rec.orders.values() for r in o.get("rulings") or []
                              if r.get("verdict") == "confirm" and (r.get("at") or 0) >= since),
             "denied": sum(1 for o in rec.orders.values() for r in o.get("rulings") or []
@@ -396,7 +397,8 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             "resolution": {"open": list((resolution or ([], []))[0]), "closed": len((resolution or ([], []))[1]),
                            "read": resolution is not None},
             "change_orders": list(change_orders or []), "upgrades": list(upgrades or []),
-            "costs": {"counted": bool(costs), "since": costs_since},
+            "costs": {"counted": bool(costs), "since": costs_since, "costliest": costliest(costs, token_weights,
+                                                                                         model_weights, rec)},
             "design": design_doc(rec, log, now, owners, vault, change_orders, tz),
             "spend": spend_doc(rec, costs, now, week, costs_since, token_weights, model_weights),
             "health": health_doc(rec, holds, now, held_limit_hours, housekeeping, tz),
@@ -692,6 +694,42 @@ def applied_change_orders(vault):
     return sorted(out, key=lambda c: c["t"])
 
 
+def costliest(costs, token_weights, model_weights, rec, n=50):
+    """The review of #47 (10e): the costliest orders of every cost row, a finished phase's too (the document's orders
+    leave those out), without their parts: what order_cost lists with no order named."""
+    out = []
+    for r in costs or []:
+        c = cost_of(r, token_weights, model_weights) if r.get("order") else None
+        if c:
+            o = rec.orders.get(r["order"]) or {}
+            out.append({"order": r["order"], "agent": r.get("agent"), "status": o.get("status"),
+                        "weighted": c["weighted"], "parts": len(c["parts"])})
+    return sorted(out, key=lambda x: (-(x["weighted"] or 0), _n(x["order"])))[:n]
+
+
+def fold(doc):
+    """Over MAX_BYTES, the parts that grow are left out in turn (the review of #47, 10c): done orders, then the tasks
+    of finished phases (their phase keeps its counts), then confirms older than a year; folded says which."""
+    size = len(json.dumps(doc).encode())
+    if size <= MAX_BYTES:
+        return doc
+    left = []
+    finished = {p["number"] for p in doc.get("phases") or [] if p.get("state") == "finished"}
+    year = (doc.get("confirmed") or [{}])[-1].get("at", 0) - 365 * 86400.0 if doc.get("confirmed") else 0
+    for what, step in (("done orders", lambda d: d.update(orders=[o for o in d["orders"]
+                                                                 if o["status"] not in ("done", "withdrawn")])),
+                       ("tasks of finished phases", lambda d: d.update(tasks=[t for t in d["tasks"]
+                                                                              if t.get("phase") not in finished])),
+                       ("confirms over a year old", lambda d: d.update(confirmed=[c for c in d.get("confirmed") or []
+                                                                                  if c["at"] >= year]))):
+        step(doc)
+        left.append(what)
+        if len(json.dumps(doc).encode()) <= MAX_BYTES:
+            break
+    doc["folded"] = "%s left out: the document was %d bytes, over %d" % (", ".join(left), size, MAX_BYTES)
+    return doc
+
+
 # ---------------------------------------------------------------- the source
 
 class WorkSource:
@@ -725,11 +763,11 @@ class WorkSource:
         if not vault or not board.exists(vault):
             return now, (503, {"error": "no board record (a vault not converted to v19.1's record)"})
         try:
-            rec = board.load(vault)
-            log = board.log_entries(vault)
+            with board._shared(vault):      # the review of #47 (10a): the record and its log, one moment
+                rec = board.load(vault)
+                log = board.log_entries(vault)
         except (board.Unreadable, OSError, ValueError) as e:
             return now, (503, {"error": "the board's record cannot be read: %s" % e})
-        mon = getattr(self.config, "monitor", None) or {}
         rows, since = None, None
         if self.store is not None and hasattr(self.store, "order_rows"):
             try:
@@ -743,18 +781,21 @@ class WorkSource:
             res = resolutions.entries(self.config)
         except Exception:
             res = None
-        doc = work(rec, log, now, owners=("owner", getattr(self.config, "owner_mailbox", "owner")),
+        try:                                # the review of #47 (10b): one item this reading does not expect is a 503
+            doc = self._work(rec, log, now, vault, rows, since, res)
+        except Exception as e:
+            return now, (503, {"error": "the work document could not be built: %s: %s" % (type(e).__name__, e)})
+        doc["now"] = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).isoformat(timespec="seconds")
+        return now, (200, fold(doc))
+
+    def _work(self, rec, log, now, vault, rows, since, res):
+        mon = getattr(self.config, "monitor", None) or {}
+        return work(rec, log, now, owners=("owner", getattr(self.config, "owner_mailbox", "owner")),
                    vault=getattr(self.config, "vault_stem", None), agents=self.agents(), costs=rows,
                    held_limit_hours=(getattr(self.config, "board", None) or {}).get("held_limit_hours", 24),
                    token_weights=mon.get("token_weights"), model_weights=mon.get("model_weights"), resolution=res,
                    change_orders=change_order_rows(applied_change_orders(vault), rec.gaps),
                    upgrades=self.upgrades(), costs_since=since, housekeeping=self.housekeeping(), tz=self.tz)
-        doc["now"] = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).isoformat(timespec="seconds")
-        size = len(json.dumps(doc).encode())
-        if size > MAX_BYTES:
-            doc["orders"] = [o for o in doc["orders"] if o["status"] not in ("done", "withdrawn")]
-            doc["folded"] = "done orders left out: the document was %d bytes, over %d" % (size, MAX_BYTES)
-        return now, (200, doc)
 
     def doc(self):
         with self.lock:

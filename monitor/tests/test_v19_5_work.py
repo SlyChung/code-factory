@@ -212,7 +212,7 @@ class Costs(unittest.TestCase):
     def test_with_no_cost_rows_an_order_has_none_and_the_doc_says_since_when(self):
         doc = build(costs=[], costs_since=None)
         self.assertIsNone(by_id(doc["orders"])["job-4"]["cost"])
-        self.assertEqual(doc["costs"], {"counted": False, "since": None})
+        self.assertEqual(doc["costs"], {"counted": False, "since": None, "costliest": []})
 
 
 class Size(unittest.TestCase):
@@ -378,11 +378,13 @@ class Tools(unittest.TestCase):
         self.assertEqual([(r["phase"], r["state"], r["steps"]) for r in T.phases(fig, now=NOW)["rows"]],
                          [(p["number"], p["state"], p["steps"]) for p in doc["phases"]])
         cost = T.order_cost(fig, order="job-4", now=NOW)["rows"]
-        self.assertEqual([p["name"] for p in cost[0]["parts"]], ["builders", "scout", "scout", "review"])
+        self.assertEqual([(p["name"], p.get("runs")) for p in cost[0]["parts"]],        # the review of #47 (10f)
+                         [("builders", None), ("review", 1), ("scout", 2)])
         self.assertEqual(T.resolution(fig, now=NOW)["rows"], [])
-        self.assertEqual(T.order_cost(fig, now=NOW)["rows"][0], {"order": "job-4", "agent": "builders",
-                                                                 "status": "picked", "weighted": cost[0]["weighted"],
-                                                                 "parts": 4})
+        every = T.order_cost(fig, now=NOW)["rows"]          # the review of #47 (10e): a done order's cost too
+        self.assertEqual(every, sorted(every, key=lambda r: -r["weighted"]))
+        self.assertIn({"order": "job-4", "agent": "builders", "status": "picked", "weighted": cost[0]["weighted"],
+                       "parts": 4}, every)
 
 
 class Design(unittest.TestCase):
@@ -680,6 +682,116 @@ class Review47(unittest.TestCase):
         self.assertEqual(days, {"2026-11-18": 1})
         days = {d["day"]: d["n"] for d in build(rec=rec)["health"]["confirmed_days"] if d["n"]}
         self.assertEqual(days, {"2026-11-19": 1})
+
+
+class Review47Small(unittest.TestCase):
+    """The review of #47 (data 10): the small items, each red first."""
+
+    def source(self, **kw):
+        src = Source("test_the_source_reads_the_record_as_the_document_does")
+        src.setUp()
+        self.addCleanup(src.doCleanups)
+        import work_source
+        return work_source.WorkSource(src.config, agents=lambda: AGENTS, clock=lambda: NOW, **kw)
+
+    def test_a_the_log_is_read_under_the_record_s_shared_lock(self):
+        import contextlib
+        import board
+        held = []
+        shared, entries = board._shared, board.log_entries
+
+        @contextlib.contextmanager
+        def watch(vault):
+            held.append(True)
+            with shared(vault):
+                yield
+            held.pop()
+
+        def log(vault):
+            self.assertTrue(held, "the log read outside the shared lock")
+            return entries(vault)
+        board._shared, board.log_entries = watch, log
+        self.addCleanup(setattr, board, "_shared", shared)
+        self.addCleanup(setattr, board, "log_entries", entries)
+        self.assertEqual(self.source().doc()[0], 200)
+
+    def test_b_a_document_that_cannot_be_built_is_503_once_a_cache_period(self):
+        import work_source
+        calls = []
+
+        def broken(*a, **k):
+            calls.append(1)
+            raise KeyError("since")
+        real = work_source.work
+        work_source.work = broken
+        self.addCleanup(setattr, work_source, "work", real)
+        src = self.source()
+        code, doc = src.doc()
+        self.assertEqual(code, 503)
+        self.assertIn("could not be built", doc["error"])
+        src.doc()
+        self.assertEqual(len(calls), 1, "the failure is cached like a document")
+
+    def test_c_the_fold_also_leaves_out_finished_phases_tasks_and_old_confirms(self):
+        import work_source
+        real = work_source.MAX_BYTES
+        work_source.MAX_BYTES = 1
+        self.addCleanup(setattr, work_source, "MAX_BYTES", real)
+        doc = self.source().doc()[1]
+        finished = {p["number"] for p in doc["phases"] if p["state"] == "finished"}
+        self.assertTrue(finished)
+        self.assertFalse([t for t in doc["tasks"] if t["phase"] in finished])
+        self.assertIn("tasks of finished phases", doc["folded"])
+
+    def figures(self, work):
+        import figures
+
+        class App:
+            pass
+        return figures.gather(App(), now=NOW, extra={"work": work}, base=False)
+
+    def test_d_a_tool_says_why_when_the_record_was_not_read(self):
+        import figures
+        import figures_tools as T
+
+        class App:
+            def snapshot(self):
+                return {}
+
+            def work_doc(self):
+                return 503, {"error": "the board's record cannot be read: orders/wo-1.json"}
+        for name in ("health_doc", "efficiency_doc", "board_doc", "design_doc", "routes_doc"):
+            setattr(App, name, lambda self, *a: (503, {}))
+        fig = figures.gather(App(), now=NOW)
+        for tool in (T.gaps, T.phases, T.order_cost, T.resolution):
+            got = tool(fig, now=NOW)
+            self.assertEqual(got["rows"], [], tool.__name__)
+            self.assertIn("cannot be read", got.get("work") or "", tool.__name__)
+
+    def test_e_every_costed_order_a_finished_phase_s_too(self):
+        import figures_tools as T
+        doc = build()
+        fig = self.figures(lambda: doc)
+        got = {r["order"] for r in T.order_cost(fig, now=NOW)["rows"]}
+        self.assertEqual(got, {r["order"] for r in WS.costs()})
+
+    def test_f_an_order_with_seventy_subagent_runs_still_answers(self):
+        import figures_tools as T
+        rows = WS.costs()
+        many = [dict(rows[3]["subagents"][0], name="scout") for _ in range(70)]
+        rows[3] = dict(rows[3], subagents=many)
+        doc = build(costs=rows)
+        got = T.order_cost(self.figures(lambda: doc), order="job-4", now=NOW)
+        self.assertEqual(len(got["rows"]), 1, got.get("cut"))
+        self.assertEqual(got["rows"][0]["parts"][1]["runs"], 70)
+
+    def test_g_the_kit_s_own_answers_are_not_counted_answered(self):
+        rec = WS.record()
+        before = build(rec=rec)["week"]["answered"]
+        q = json.loads(json.dumps(next(iter(rec.questions.values()))))
+        q.update(id="q-90", answer="answered: the letter left its mailbox", answered_by="kit", answered_at=NOW - H)
+        rec.questions["q-90"] = q
+        self.assertEqual(build(rec=rec)["week"]["answered"], before)
 
 
 if __name__ == "__main__":
