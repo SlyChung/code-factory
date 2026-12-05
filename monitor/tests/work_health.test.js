@@ -116,6 +116,21 @@ test("mail: letters this week by kind, letters and words each day, wrong form, u
   assert.equal(n.unfiled, "Unanswered over a day: 1 · 9 letters in your inbox, the oldest 7 days");
 });
 
+// the review of #47 (screens 11): one day does not set the letters chart's scale; it is drawn at the top with its figure
+test("an outlier day is capped at the chart's top and marked with its figure, as Efficiency's chart does", () => {
+  const d = mail();
+  d.days.find((r) => r.d === "2026-10-08").files = 1580;
+  const m = W.mailView(d);
+  const x = m.days.find((r) => r.day === "2026-10-08");
+  assert.ok(m.maxLetters < 1580 && m.maxLetters >= 169, "the scale is the rest's, not the outlier's: " + m.maxLetters);
+  assert.deepEqual([x.letters, x.lettersFrac, x.lettersOver], [1580, 1, "1580"]);
+  const y = m.days.find((r) => r.day === "2026-10-11");
+  assert.deepEqual([y.lettersOver, y.lettersFrac], [null, 169 / m.maxLetters]);
+  assert.equal(m.lettersClipped, true);
+  assert.equal(W.mailView(mail()).lettersClipped, false);
+  assert.equal(W.mailView(mail()).maxLetters, 169);
+});
+
 test("a day with no letters draws as zero, not as a gap", () => {
   const d = mail();
   d.days = d.days.filter((r) => r.d !== "2026-10-08");

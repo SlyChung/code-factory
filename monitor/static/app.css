@@ -1688,6 +1688,7 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-health .hw-v { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font-family: var(--font-mono); font-size: 10px; color: var(--fg); }
 #view-health .hw-d { height: 22px; line-height: 22px; text-align: center; font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
 #view-health .hw-col.today .hw-d { opacity: .6; }
+#view-health .hw-brk { position: absolute; top: -2px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-family: var(--font-mono); font-size: 10px; color: var(--fg); background: var(--panel); border-top: 2px solid var(--fg); padding: 0 2px; z-index: 1; }
 /* the review of #47 (screens 10): the kit's upgrade on its day, as History marks it */
 #view-health .hw-col.up .hw-area { border-left: 2px dashed var(--good); }
 #view-health .hw-up { position: absolute; top: 0; left: 4px; white-space: nowrap; font-size: 11px; color: var(--good); background: var(--panel); padding: 0 3px; z-index: 1; }

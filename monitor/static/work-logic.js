@@ -4,6 +4,7 @@
 // gives: it words and orders them. Colour is never the only sign: every tone has its word.
 (function () {
   "use strict";
+  var SCALE = typeof module !== "undefined" && module.exports ? require("./scale-logic.js") : window.ScaleLogic;   // #47 (11)
 
   var VIEWS = [{ key: "goal", label: "By goal" }, { key: "agent", label: "By agent" }, { key: "unplanned", label: "Unplanned" }];
   // An order's status in its bar: the order drawn, the class, the word
@@ -610,8 +611,15 @@
       var d = dayAdd(end, -k), r = by[d] || {};
       list.push({ day: d, letters: r.files || 0, words: r.words || 0, today: !!(today && d === today.d), up: upOn(ups, d) });
     }
-    list.forEach(function (x) { ml = Math.max(ml, x.letters); mw = Math.max(mw, x.words); });
-    list.forEach(function (x) { x.lettersFrac = ml ? x.letters / ml : 0; x.wordsFrac = mw ? x.words / mw : 0; });
+    // the review of #47 (screens 11): one day does not set the scale (scale-logic's rule, as Efficiency's chart): a day
+    // over the top is drawn at it, with its figure
+    var up = function (m) { return Math.ceil(m); };
+    var sl = SCALE.ceiling(list.map(function (x) { return x.letters; }), up), sw = SCALE.ceiling(list.map(function (x) { return x.words; }), up);
+    ml = sl.top; mw = sw.top;
+    list.forEach(function (x) {
+      var a = SCALE.mark(x.letters, ml, String), b = SCALE.mark(x.words, mw, tok);
+      x.lettersFrac = a.y; x.lettersOver = a.label; x.wordsFrac = b.y; x.wordsOver = b.label;
+    });
     var at = Date.parse(doc.now || ""), over = (doc.stuck || []).filter(function (s) {
       var t = Date.parse(s.since || ""); return !isNaN(at) && !isNaN(t) && at - t > 86400000;
     }).length;
@@ -619,7 +627,7 @@
       : last.open ? plural(last.open, "letter") + " in your inbox, the oldest " + plural(last.oldest || 0, "day") : "your inbox is empty";
     return { week: { text: "this week (" + week[0] + " to " + week[6] + ")",
         kinds: ASK.map(function (a, j) { return { kind: a, n: kinds[j] }; }) },
-      days: list, maxLetters: ml, maxWords: mw,
+      days: list, maxLetters: ml, maxWords: mw, lettersClipped: sl.clipped, wordsClipped: sw.clipped,
       wrongForm: badSeen ? "Letters in the wrong form this week: " + bad : "Letters in the wrong form: not recorded on these days.",
       unfiled: "Unanswered over a day: " + (over || "none") + " · " + inbox };
   }

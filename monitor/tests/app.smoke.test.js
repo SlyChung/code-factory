@@ -1723,6 +1723,19 @@ test("Health from the record (screens 2): the top line names each order, with it
   assert.ok(top.all((n) => n.tag === "a" && n.attrs.href === "#/board").length, "the full lists, on the Board");
 });
 
+test("Health from the record (screens 11): a 1580-letter day is drawn at the top with its figure, not as the scale", async () => {
+  const health = () => {
+    const d = healthSample();
+    d.days.find((r) => r.d === "2026-10-08").files = 1580;
+    return Promise.resolve({ ok: true, json: () => Promise.resolve(d) });
+  };
+  const { ids, settle } = await boot(null, { hash: "#/health", work: okWork(), health });
+  await settle();
+  const bars = cls(cls(ids["body-health"], "hw-top")[0], "hw-bars").find((b) => /^Letters each day/.test(b.attrs["aria-label"]));
+  assert.deepEqual(cls(bars, "hw-brk").map((b) => b.textContent), ["1580"]);
+  assert.notEqual(cls(bars, "hw-sy-t")[0].textContent, "1580");
+});
+
 test("Health from the record (screens 10): the upgrade is marked on the orders-confirmed chart, on its day", async () => {
   const { ids, settle } = await boot(null, { hash: "#/health", work: okWork() });
   await settle();
