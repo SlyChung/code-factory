@@ -512,6 +512,16 @@
       kind: h.kind || null, what: what, age: dur(h.age), action: action, seconds: h.age || 0 };
   }
 
+  // The review of #47 (screens 6): the Board's top panel, what needs the owner: the orders held on a run request, then
+  // on a question put to him, then the stuck ones; the oldest first in each
+  var MINE = ["run", "you", "stuck"];
+  function ownerView(w) {
+    var items = ((w && w.orders) || []).filter(function (o) { return o.hold && MINE.indexOf(o.hold.kind) >= 0; })
+      .map(function (o) { return orderItem(w, o.id); })
+      .sort(function (a, b) { return MINE.indexOf(a.kind) - MINE.indexOf(b.kind) || b.seconds - a.seconds; });
+    return { title: "Needs you · " + items.length, items: items, empty: items.length ? null : "Nothing on the board waits on you." };
+  }
+
   function healthView(w) {
     var h = w.health || {}, sm = h.summary || { stuck: 0, you: 0, others: 0 }, limit = h.limit || 86400, L = hrs(limit);
     var named = (w.summary || {}), past = named.past_limit || {};
@@ -626,7 +636,7 @@
     phaseLine: phaseLine, segments: segments, goalTone: goalTone, orderChips: orderChips, noOrdersText: noOrdersText, goalView: goalView,
     agentView: agentView, gapRow: gapRow, unplannedView: unplannedView, viewKey: viewKey, planSteps: planSteps,
     phaseSpine: phaseSpine, designView: designView, spendView: spendView, orderParts: orderParts, tok: tok,
-    healthView: healthView, orderItem: orderItem, mailView: mailView, laneOrder: laneOrder, subagentLabel: subagentLabel,
+    healthView: healthView, orderItem: orderItem, ownerView: ownerView, mailView: mailView, laneOrder: laneOrder, subagentLabel: subagentLabel,
     historyMarks: historyMarks };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.WorkLogic = api;

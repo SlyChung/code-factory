@@ -89,6 +89,7 @@
     var views = !!(S.work && W);
     if (!views) wrap.appendChild(bar(d));
     if (d.goal && d.goal.signoff) wrap.appendChild(banner(d.goal, day));
+    if (views) wrap.appendChild(ownerPanel(S.work));         // the review of #47 (screens 6): what needs you, first
     if (d.queue && d.queue.length) wrap.appendChild(queuePanel(d, day));
     if (views) {
       wrap.appendChild(workViews(S.work));
@@ -140,6 +141,22 @@
     });
     n.appendChild(append(el("div", "wk-bar"), [ctl, el("span", "wk-asof", "from the board's record · " + String(w.now || "").replace("T", " ").slice(0, 16))]));
     n.appendChild(key === "agent" ? byAgent(w) : key === "unplanned" ? unplannedView(w) : byGoal(w));
+    return n;
+  }
+
+  // the review of #47 (screens 6): each run request, question and stuck order of the owner's, linked to its task
+  function ownerPanel(w) {
+    var v = W.ownerView(w);
+    var n = el("section", "wk-you" + (v.items.length ? " some" : ""));
+    n.setAttribute("aria-label", "What needs you");
+    n.appendChild(el("h3", "wk-th", v.title));
+    if (v.empty) { n.appendChild(el("p", "bd-note", v.empty)); return n; }
+    var ul = el("ul", "wk-you-l");
+    v.items.forEach(function (it) {
+      ul.appendChild(append(el("li", "tone-" + it.tone), [link(it.href, "bd-id", it.order + (it.task ? " · " + it.task : "")), " · ",
+        el("span", null, it.what), it.age ? " · " + it.age : "", " · ", el("code", "wk-act", it.action)]));
+    });
+    n.appendChild(ul);
     return n;
   }
 

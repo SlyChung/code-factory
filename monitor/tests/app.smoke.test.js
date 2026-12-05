@@ -1665,6 +1665,19 @@ test("Board from the record (screens 5): held on the owner is amber in a goal's 
   assert.match(text(card("store-g2")), /Orders: 1 done, 1 picked, 1 open, 2 held on you, 1 held on others/);
 });
 
+test("Board from the record (screens 6): what needs the owner sits on top, above the views, each linked to its task", async () => {
+  const { ids, settle } = await boot(null, { hash: "#/board", work: okWork() });
+  await settle();
+  const p = cls(bd(ids), "wk-you")[0];
+  assert.ok(p, "the panel is there");
+  const wrap = cls(bd(ids), "bd")[0];
+  assert.ok(wrap.children.indexOf(p) >= 0 && wrap.children.indexOf(p) < wrap.children.indexOf(cls(bd(ids), "wk-views-root")[0]),
+    "above the views");
+  assert.match(text(p), /^Needs you · 3/);
+  assert.deepEqual(p.all((n) => n.tag === "a").map((a) => a.attrs.href), ["#/board/store-t3", "#/board/store-t2", "#/board/gauge-t2"]);
+  assert.match(text(p), /job-6 · store-t3 · run request R-4 · 1d 6h · factory run R-4/);
+});
+
 test("Health from the record (screens 2): the top line names each order, with its action, linked to its task", async () => {
   const { ids, settle } = await boot(null, { hash: "#/health", work: okWork() });
   await settle();

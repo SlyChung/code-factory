@@ -107,6 +107,20 @@ test("an empty phase says so in words", () => {
   assert.deepEqual(W.goalView(d).goals, []);
 });
 
+// the review of #47 (screens 6): what needs the owner first: run requests, questions held on him, stuck orders
+test("what needs you: each run request, question and stuck order, with its age and action, oldest first in each", () => {
+  const v = W.ownerView(doc());
+  assert.equal(v.title, "Needs you · 3");
+  assert.deepEqual(v.items.map((i) => [i.order, i.href, i.tone, i.what, i.age, i.action]), [
+    ["job-6", "#/board/store-t3", "you", "run request R-4", "1d 6h", 'factory run R-4, or factory deny R-4 "<reason>"'],
+    ["job-5", "#/board/store-t2", "you", "your answer to q-1: Which clock does the store read: the tick clock or the wall clock?",
+      "5h", 'factory board answer q-1 "<answer>"'],
+    ["job-12", "#/board/gauge-t2", "stuck", "stuck: the stale clock cannot be faked in a test", "4h", "factory board free job-12"]]);
+  const d = doc();
+  d.orders.forEach((o) => { o.hold = null; });
+  assert.deepEqual([W.ownerView(d).items, W.ownerView(d).empty], [[], "Nothing on the board waits on you."]);
+});
+
 test("By agent: each agent's jobs in the kit's rank, its model and state above, the week below", () => {
   const v = W.agentView(doc());
   const b = v.agents.find((a) => a.name === "builders");
