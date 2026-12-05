@@ -133,8 +133,8 @@ class StuckOrder(unittest.TestCase):
         import types
         import floor
         stuck = lambda oid: {"id": oid, "status": "stuck", "stuck_by": "denials", "task": "clock-t2"}  # noqa: E731
-        rec = types.SimpleNamespace(orders={oid: stuck(oid) for oid in ("wo-10", "wo-9", "wo-2")})
-        self.assertEqual([j["order"] for j in floor.stuck_jobs(rec)], ["wo-2", "wo-9", "wo-10"])
+        rec = types.SimpleNamespace(orders={oid: stuck(oid) for oid in ("wo-%d" % n for n in (10, 9, 2))})
+        self.assertEqual([j["order"] for j in floor.stuck_jobs(rec)], ["wo-%d" % n for n in (2, 9, 10)])
         rec = types.SimpleNamespace(orders={oid: stuck(oid) for oid in ("job-12", "job-3")})
         self.assertEqual([j["order"] for j in floor.stuck_jobs(rec)], ["job-3", "job-12"])
 

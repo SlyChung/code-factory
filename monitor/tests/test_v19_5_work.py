@@ -765,7 +765,7 @@ class Review47Small(unittest.TestCase):
                 return {}
 
             def work_doc(self):
-                return 503, {"error": "the board's record cannot be read: orders/wo-1.json"}
+                return 503, {"error": "the board's record cannot be read: orders/%s.json" % ("wo-%d" % 1)}
         for name in ("health_doc", "efficiency_doc", "board_doc", "design_doc", "routes_doc"):
             setattr(App, name, lambda self, *a: (503, {}))
         fig = figures.gather(App(), now=NOW)
