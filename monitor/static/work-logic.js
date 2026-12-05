@@ -438,7 +438,8 @@
     var s = (w && w.spend) || { counted: false, since: null, confirmed: { days: 28, marks: [], by_type: {} }, agents: [],
       figures: { by_model: {}, opus_share: null, denied: { denied: 0, of: 0, share: null }, start_sizes: {} } };
     var from = s.since ? utcDay(s.since) : null;
-    var since = s.counted ? "Order costs counted since " + (from || "a day not recorded") + "."
+    var since = s.counted ? "Order costs counted since " + (from || "a day not recorded") + "." +
+        (s.subagents === false ? " Subagent runs count from v19.4: none recorded yet, so each cost is its own session's." : "")
       : "No order cost yet: the monitor counts them from " + (from ? from + ", as each order ends." : "the upgrade that records them.");
     var tail = from ? " Order costs count from " + from + "." : "";
     var c = s.confirmed, top = 0;

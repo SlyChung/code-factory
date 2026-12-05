@@ -450,6 +450,11 @@ class Spend(unittest.TestCase):
         c = build(rec=rec)["spend"]["confirmed"]
         self.assertEqual(([m["order"] for m in c["marks"]], c["days"]), (["job-2", "job-3"], 28))
 
+    def test_the_document_says_whether_the_store_holds_any_subagent_run(self):
+        self.assertTrue(self.s["subagents"])        # the review of #47 (data 4): counted from v19.4, and said so
+        none = [dict(r, subagents=[]) for r in WS.costs()]
+        self.assertFalse(build(costs=none)["spend"]["subagents"])
+
     def test_agents_this_week_own_session_beside_subagents_largest_first(self):
         a = {r["agent"]: r for r in self.s["agents"]}
         self.assertEqual([r["agent"] for r in self.s["agents"]], ["builders", "inspector"])
@@ -633,9 +638,10 @@ class Review47(unittest.TestCase):
         agents = AGENTS + [{"name": "planner", "type": "planner", "model": "Opus", "doing": "idle"}]
         doc = build(rec=rec, agents=agents)
         planner = {a["name"]: a for a in doc["agents"]}["planner"]
-        want = [j["id"] for j in floor.stuck_jobs(rec) + floor.order_jobs(rec)]
-        self.assertEqual([j["order"] for j in planner["jobs"]], want)
-        self.assertIn("stuck@job-9", want)
+        jobs = floor.stuck_jobs(rec) + floor.order_jobs(rec)    # named as its own list names them: the order or task
+        self.assertEqual([j["order"] for j in planner["jobs"]], [j.get("order") or j.get("task") for j in jobs])
+        self.assertEqual([j["job_id"] for j in planner["jobs"]], [j["id"] for j in jobs])
+        self.assertEqual(planner["jobs"][0]["order"], "job-9")
 
     def test_an_owner_s_chore_with_no_orders_is_not_the_planner_s_now(self):
         # data 6: a task off the planner's list said "the planner writes them now"
@@ -784,6 +790,20 @@ class Review47Small(unittest.TestCase):
         got = T.order_cost(self.figures(lambda: doc), order="job-4", now=NOW)
         self.assertEqual(len(got["rows"]), 1, got.get("cut"))
         self.assertEqual(got["rows"][0]["parts"][1]["runs"], 70)
+
+    def test_f_eighty_runs_each_named_apart_still_answer(self):
+        import figures_tools as T      # the review's repro_tool_cap: eighty subagents, each its own name
+        parts = [{"name": "own", "model": "Opus", "tokens": 9, "start_size": 1, "weighted": 9.0}] + [
+            {"name": "review-%d" % i, "model": "Sonnet", "tokens": 50000, "start_size": 21000, "weighted": 12345.6 - i}
+            for i in range(80)]
+        doc = {"taken": NOW, "work": {"orders": [{"id": "job-1", "agent": "inspector", "status": "done", "cost": {
+            "weighted": 1, "tokens": 1, "parts": parts, "picked": NOW, "ended": NOW, "how": "done"}}],
+            "costs": {"counted": True}}}
+        got = T.order_cost(doc, order="job-1", now=NOW)
+        self.assertEqual(len(got["rows"]), 1, got.get("cut"))
+        p = got["rows"][0]["parts"]
+        self.assertEqual(sum(x.get("runs", 1) for x in p[1:]), 80, "every run is counted in some part")
+        self.assertEqual(p[-1]["name"], "the other %d runs" % p[-1]["runs"])
 
     def test_g_the_kit_s_own_answers_are_not_counted_answered(self):
         rec = WS.record()

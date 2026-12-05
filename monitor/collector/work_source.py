@@ -232,7 +232,8 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             planner_jobs = []
     try:                                # the planner's own job list from the record: orders stuck by denials, then
         import floor                    # tasks nearing opening (floor.planner_jobs' record half; its spec jobs read git)
-        planner_list = [{"order": j["id"], "status": j["kind"], "task": j.get("task"), "job": True, "hold": None}
+        planner_list = [{"order": j.get("order") or j.get("task"), "job_id": j["id"], "status": j["kind"],
+                         "task": j.get("task"), "job": True, "hold": None}
                         for j in floor.stuck_jobs(rec) + floor.order_jobs(rec)]
     except Exception:
         planner_list = []
@@ -531,6 +532,7 @@ def spend_doc(rec, costs, now, week, since, token_weights, model_weights):
                 t["subagents"].setdefault(p["name"], []).append(p["start_size"])
     judged = week["confirmed"] + week["denied"]
     return {"counted": bool(rows), "since": since,
+            "subagents": any(r.get("subagents") for r in rows),     # the review of #47 (data 4): from v19.4 only
             "confirmed": {"days": MARK_DAYS, "marks": marks, "median": _median([m["weighted"] for m in marks]),
                           "p85": _rank([m["weighted"] for m in marks], 0.85),
                           "by_type": {t: {"orders": len(v), "median": _median(v), "p85": _rank(v, 0.85)}

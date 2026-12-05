@@ -441,7 +441,17 @@ def _grouped(parts):
         g["weighted"] = round(g["weighted"], 1)
         sizes = sorted(g.pop("start_sizes"))
         g["start_size"] = sizes[len(sizes) // 2] if sizes else None      # the median, as the page shows
-    return out + sorted(by.values(), key=lambda g: (-g["weighted"], g["name"] or ""))
+    groups = sorted(by.values(), key=lambda g: (-g["weighted"], g["name"] or ""))
+    if len(groups) > PARTS_SHOWN:      # runs each named apart: the largest, then the rest as one part, so it fits
+        rest = groups[PARTS_SHOWN - 1:]
+        groups = groups[:PARTS_SHOWN - 1] + [{
+            "name": "the other %d runs" % sum(g["runs"] for g in rest), "model": None,
+            "runs": sum(g["runs"] for g in rest), "tokens": sum(g["tokens"] for g in rest),
+            "weighted": round(sum(g["weighted"] for g in rest), 1), "start_size": None}]
+    return out + groups
+
+
+PARTS_SHOWN = 12        # an order's parts shown apart, its own session's besides (the review of #47, 10f)
 
 
 def orders(doc, status=None, agent=None, held=None, stage=None, trade=None, now=None):

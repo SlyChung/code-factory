@@ -20,6 +20,13 @@ test("since when the order costs count", () => {
   assert.equal(W.spendView(d).since, "No order cost yet: the monitor counts them from the upgrade that records them.");
 });
 
+test("where the store holds no subagent run, the line says they count from v19.4 (the review of #47, data 4)", () => {
+  const d = doc();
+  d.spend.subagents = false;
+  assert.equal(W.spendView(d).since,
+    "Order costs counted since 2026-10-29. Subagent runs count from v19.4: none recorded yet, so each cost is its own session's.");
+});
+
 test("each order confirmed is one mark by its tokens, on one scale, with the middle and the 85th of 100", () => {
   const c = W.spendView(doc()).confirmed;
   assert.equal(c.axis, "weighted tokens per order");

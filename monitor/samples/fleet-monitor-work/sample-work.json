@@ -191,7 +191,8 @@
     {
      "hold": null,
      "job": true,
-     "order": "orders@gauge-t4",
+     "job_id": "orders@gauge-t4",
+     "order": "gauge-t4",
      "status": "orders",
      "task": "gauge-t4"
     }
@@ -1566,7 +1567,8 @@
     }
    }
   },
-  "since": 1793275200.0
+  "since": 1793275200.0,
+  "subagents": true
  },
  "summary": {
   "past_limit": {
