@@ -706,6 +706,12 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   Each is now written in pieces. Red, as kit: the kit suite failed 7 of 2,655, the four deny-list subtests and
   test_ci_without_secret, plus the two pty timing tests. Green: test_agents 66 OK (1 skip, the run with the secret);
   test_ci_without_secret 2 OK; test_v19_4_denial 8 OK; monitor test_v19_5_work 68 OK.
+- 2026-12-05 v19.6 K1 (105f056, its line written at the release): the meter keeps every window the status line
+  reports (`five_hour`, `seven_day`), each merged on its own, and the gate shuts on whichever is at `gate.threshold`;
+  a window of another shape (`spend_limit`) is skipped; a meter of the old shape reads as before. `usage_gate.pace()`:
+  the share of the week elapsed x (threshold - owner_reserve) + pace_lead, capped; holding at the line, lifting
+  pace_resume under it; when picking resumes; a mid-week install's line from its first reading to the ceiling.
+  Red: 17 of 40 (1 failure, 16 errors). Green as kit: 40 OK.
 - 2026-12-05 v19.6 K1, the rest:
   - a hold is said once when it starts and once when it lifts (`pace_now` returns `changed`); a reading whose reset
     moved by seconds is the same window (`usage_gate.same_window`, under an hour);
@@ -781,3 +787,13 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   outside any order take their part of a rise; with no store there is no Opus share.
   The whole monitor as kit after merging v19.5's review fixes: Python 1,082 OK (1 skipped, `test_render`), node
   585/0, mod 95/0.
+- 2026-12-05 v19.6 K1, the fence suite's statusline fixture (5f24ea5): the release run failed one fence check, "a
+  lower reading replaces once the higher one is old". The meter now keeps each window under `limits`, which is what
+  `parse_meter` reads, and the check aged only the top-level copy. Decided: the code stays; the fixture ages the
+  window under `limits`, and a new check shows that ageing the top-level copy alone changes nothing. Red as kit: fence
+  1 of 2,505 failed (kit 1 of 2,798, the fence suite). Green: fence 2,506 checks, 0 failed.
+- 2026-12-05 v19.6 release: the CHANGELOG's v19.6 entry with its defaults, what the CLI could not enforce, what
+  each agent will notice and the upgrade's order; no `upgrades/` file, as the brief says, and the CHANGELOG says so.
+  Every suite as kit, detached: kit 2,798 OK (1 skipped: `test_agents` on the retired verdict template); fence
+  2,506 checks, 0 failed; bin/tests 1,999 OK; monitor Python 1,082 OK (1 skipped, `test_render`); node 585/0; mod
+  95/0.
