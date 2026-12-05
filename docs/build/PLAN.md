@@ -819,6 +819,6 @@ agent's charter, method page or subagent prose: settings files and subagent fron
   subagents by day on Efficiency.
 - [x] K3 · Effort per agent type and per subagent definition, rendered at a session's start; the ledger and order
   rows record it; a moved model said once on Health.
-- [ ] K4 · Each Opus seat's share of all the week's tokens; an order's cost in points (an estimate); tests and code
+- [x] K4 · Each Opus seat's share of all the week's tokens; an order's cost in points (an estimate); tests and code
   orders apart; a denied order's two passes; cache-write weights as settings.
 - [ ] Release: the CHANGELOG's v19.6 entry and its defaults, factory.toml.md, every suite as kit, the pull request.

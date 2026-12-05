@@ -756,3 +756,28 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   release itself, `effort: medium` after `model:` in the front matter of the 19 definitions (the inspector's scout is
   the trade's file), as the brief says ("written out"); a default factory renders the release's bytes. Front matter
   only, no prose: no upgrades file. The nine failing modules then 113 OK (and the effort module 28 OK).
+- 2026-12-05 v19.6 K4, cache weights: `monitor.token_weights` weighs a cache write by its lifetime
+  (`cache_write_5m` 1.25, `cache_write_1h` 2, the documented charges) and `monitor.cache_lifetime` says which a row's
+  writes had (an agent's own session 1h, a subagent's 5m, the prompt-caching page's defaults for a subscription within
+  its plan's usage; the ledger does not carry the split). The old single `cache_write` still weighs both unless one is
+  given; an unknown kind, a weight that is not a number of 0 or more, or a lifetime other than 5m or 1h is refused. The
+  ledger's stored weight, History's turns, an order's parts and the screen's weights line all follow it
+  (`efficiency.kind_weight`, `collector.apply_weights`). Red: `test_v19_6_cache_weights` 6 failures and 4 errors of 11.
+  Green: 11 OK. Expected moves: `test_collector_history`'s Query (a 1h write) and `test_ledger_weights` (1,650); the
+  sample work document regenerated, and its order and agent figures in `work_spend.test.js` move with it (job-1
+  373.5k to 441k; subagents unchanged at 125.55k, being 5m writes). Decided: lifetimes inferred from the documented
+  defaults, not measured.
+- 2026-12-05 v19.6 K4, the Opus figures: `WorkSource.week` reads the ledger's week, each agent's order timeline
+  (`order_timeline`: its own minutes and its subagents' runs) and the meter's readings, and `week_figures` gives the
+  week's weighted tokens, the share by model (now of all the week's tokens, data decision 3), each Opus seat's share
+  (the vault's own session; the planner's spec and phase jobs with their subagents; the `test-inspector`), each
+  order's points of the weekly limit (each rise between two readings of one reset week shared by weighted tokens, with
+  how many other orders shared it; an estimate), and the days holding marked rows; `order_passes` splits a denied
+  order's tokens at its denial. Efficiency shows eight figures, each with its unit; a mark and the code orders' line
+  say "about X points ... (an estimate)"; a day with marked rows reads incomplete. Red: `test_v19_6_opus_figures` 15
+  errors (16 tests; the Wired test 1 error with the module but no wiring); `work_opus.test.js` 7 of 7. Green: 16 OK,
+  7 pass; `test_v19_5_work` 68 OK (its Opus share test rewritten: no store gives no share), `work_spend.test.js` 8
+  pass. Decided: a row goes to the order its agent last had unless that order ended before the row's minute; tokens
+  outside any order take their part of a rise; with no store there is no Opus share.
+  The whole monitor as kit after merging v19.5's review fixes: Python 1,082 OK (1 skipped, `test_render`), node
+  585/0, mod 95/0.

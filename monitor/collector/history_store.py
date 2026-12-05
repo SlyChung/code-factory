@@ -34,6 +34,7 @@ import threading
 import time
 
 import factory_site as site  # noqa: E402
+import efficiency  # noqa: E402
 
 SCHEMA_VERSION = 6            # 2: usage_samples (stage 4); 3: owed (item 7); 4: mail_open (mail health); 5: goal_days (the board, v11); 6: ledger (v15)
 TICK = 15.0                  # seconds between flushes and stale checks (the collector's ticker)
@@ -49,7 +50,8 @@ MAX_DAILY_SPAN_DAYS = 2400   # v15: daily bins reach back over everything kept (
 # v15 (K1): each kind of token's weight against an input token (monitor.token_weights): the API's price ratios as a
 # stand-in. A v1.3 session sends no cache kinds (its input includes them, weighed as input, as before).
 TOKEN_KINDS = ("input", "output", "cache_read", "cache_write")
-TOKEN_WEIGHT = {"input": 1.0, "output": 5.0, "cache_read": 0.1, "cache_write": 1.25}
+TOKEN_WEIGHT = {"input": 1.0, "output": 5.0, "cache_read": 0.1, "cache_write_5m": 1.25,
+                "cache_write_1h": 2.0}     # v19.6 (K4): a cache write by its lifetime (efficiency.CACHE_LIFETIME)
 OUTPUT_WEIGHT = TOKEN_WEIGHT["output"]
 MODEL_WEIGHT = {"Opus": 5.0, "Fable": 5.0, "Sonnet": 3.0, "Haiku": 1.0}
 DEFAULT_MODEL_WEIGHT = 3.0
@@ -117,17 +119,18 @@ def display_state(agent, now):
     return st if st in ("waiting", "idle") else "offline"
 
 
-def row_weight(model, values):
+def row_weight(model, values, sub=""):
     """v16.7 (K2): a ledger row's `w`, its weighted tokens from the price ratios: values (input, output, cache_read,
-    cache_write) x their weights x the model's (any case: rows carry "Opus" or "opus")."""
-    kinds = sum(TOKEN_WEIGHT[k] * (v or 0) for k, v in zip(TOKEN_KINDS, values))
+    cache_write) x their weights x the model's (any case: rows carry "Opus" or "opus"); v19.6 (K4): a cache write at
+    its lifetime's weight, an agent's own session's (sub "") or a subagent's."""
+    kinds = sum(efficiency.kind_weight(TOKEN_WEIGHT, k, sub) * (v or 0) for k, v in zip(TOKEN_KINDS, values))
     by_lower = {k.lower(): v for k, v in MODEL_WEIGHT.items()}
     return int(round(kinds * by_lower.get((model or "").lower(), DEFAULT_MODEL_WEIGHT)))
 
 
-def weighted(kinds, model):
+def weighted(kinds, model, sub=""):
     """kinds: {kind: tokens} (a kind not given counts 0) -> weighted tokens, each kind x its weight x the model's."""
-    w = sum(TOKEN_WEIGHT.get(k, 0.0) * (kinds.get(k) or 0) for k in TOKEN_KINDS)
+    w = sum(efficiency.kind_weight(TOKEN_WEIGHT, k, sub) * (kinds.get(k) or 0) for k in TOKEN_KINDS)
     return int(round(w * MODEL_WEIGHT.get(model, DEFAULT_MODEL_WEIGHT)))
 
 
@@ -307,7 +310,7 @@ class HistoryStore:
                 self.db.execute("BEGIN")
                 self.db.executemany("UPDATE ledger SET w = ? WHERE minute = ? AND agent = ? AND sub = ? AND model = ? "
                                     "AND activity = ? AND task = ?",
-                                    [(row_weight(r[3], r[6:10]),) + tuple(r[:6]) for r in rows])
+                                    [(row_weight(r[3], r[6:10], r[2]),) + tuple(r[:6]) for r in rows])
                 self.db.execute("INSERT INTO meta(k, v) VALUES ('ledger_w_filled', '1') ON CONFLICT(k) DO NOTHING")
                 self.db.execute("COMMIT")
             self.db.execute("INSERT INTO meta(k, v) VALUES ('schema', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
@@ -622,12 +625,12 @@ class HistoryStore:
         if self.minute_bound and sum(delta) > self.minute_bound * minutes:
             self._anomaly(now, aid, sid, "bound", sum(delta))
             return      # never added; counting goes on from this reading
-        w = weighted(dict(zip(TOKEN_KINDS, delta)), a.get("model"))
+        w = weighted(dict(zip(TOKEN_KINDS, delta)), a.get("model"), self._row(aid)[1])
         self._ledger_tokens(aid, now, list(delta))
         self._spent(aid, sid, now, list(delta) + [0])
         turn = self.wake.get(self._row(aid)[0])
         if turn is not None:
-            turn["w"] += row_weight(self._row(aid)[2], list(delta))     # as the ledger weighs its rows
+            turn["w"] += row_weight(self._row(aid)[2], list(delta), self._row(aid)[1])     # as the ledger weighs
         k = (int(now // 60), aid)
         self.usage[k] = self.usage.get(k, 0) + w
         key = self.live.get(aid)
@@ -932,7 +935,7 @@ class HistoryStore:
                     "cache_write = cache_write + excluded.cache_write, calls = calls + excluded.calls, "
                     "starts = starts + excluded.starts, no_usage = no_usage + excluded.no_usage, w = w + excluded.w, "
                     "effort = CASE WHEN excluded.effort != '' THEN excluded.effort ELSE effort END",
-                    [k + tuple(v) + (row_weight(k[3], v[:4]), efforts.get(k, "")) for k, v in ledger.items()])
+                    [k + tuple(v) + (row_weight(k[3], v[:4], k[2]), efforts.get(k, "")) for k, v in ledger.items()])
                 self.db.executemany("UPDATE subagent_runs SET calls = calls + ?, input = input + ?, output = output + ?, "
                                     "cache_read = cache_read + ?, cache_write = cache_write + ? WHERE key = ?",
                                     [tuple(v) + (k,) for k, v in sub_add.items()])
@@ -1177,6 +1180,47 @@ class HistoryStore:
             if order:
                 d["served"] += tokens or 0
         return [days[k] for k in sorted(days)]
+
+    def order_timeline(self, frm, to):
+        """v19.6 (K4): {agent stem: [(epoch minute, order)]} in time order between two epoch times: each minute a main
+        session spent under the order its agent had picked ("" for none), and each subagent run's start under its
+        order. A ledger row is the order its agent last had (work_source.order_at)."""
+        self.flush()
+        lo, hi = int(frm // 60), int(to // 60) + 1
+        with self.lock:
+            got = [(int(m), a, o) for m, a, o in self.db.execute(
+                "SELECT DISTINCT minute, agent, ord FROM session_minutes WHERE minute >= ? AND minute < ?", (lo, hi))]
+            got += [(int(t0 // 60), a, o) for t0, a, o in self.db.execute(
+                "SELECT t0, agent, ord FROM subagent_runs WHERE t0 >= ? AND t0 < ? AND probe = 0", (lo * 60.0, hi * 60.0))]
+        out = {}
+        for m, agent, o in got:
+            out.setdefault(agent, set()).add((m, o or ""))
+        return {a: sorted(v) for a, v in out.items()}
+
+    def order_passes(self, cuts):
+        """v19.6 (K4): {order: epoch time} (its first denial) -> {order: {"first": row, "second": row}}, each row shaped
+        as an order's (agent, model, the four kinds, subagents) for work_source.cost_of: the session's tokens by its
+        minutes before the time and from it, each subagent run by its start."""
+        self.flush()
+        out = {}
+        with self.lock:
+            for oid, t in cuts.items():
+                cut = int(t // 60)
+                passes = {}
+                for name, cond in (("first", "<"), ("second", ">=")):
+                    own = self.db.execute(
+                        "SELECT agent, model, SUM(input), SUM(output), SUM(cache_read), SUM(cache_write) "
+                        "FROM session_minutes WHERE ord = ? AND minute %s ? GROUP BY agent, model "
+                        "ORDER BY SUM(input + output + cache_read + cache_write) DESC" % cond, (oid, cut)).fetchall()
+                    subs = self.db.execute(
+                        "SELECT name, model, input, output, cache_read, cache_write FROM subagent_runs "
+                        "WHERE ord = ? AND probe = 0 AND t0 %s ? ORDER BY t0, key" % cond, (oid, t)).fetchall()
+                    kinds = [sum(r[i] or 0 for r in own) for i in range(2, 6)]
+                    passes[name] = dict(zip(TOKEN_KINDS, kinds), agent=own[0][0] if own else None,
+                                        model=own[0][1] if own else None, start_sizes=[None],
+                                        subagents=[dict(zip(TOKEN_KINDS, r[2:6]), name=r[0], model=r[1]) for r in subs])
+                out[oid] = passes
+        return out
 
     def session_models(self):
         """v19.6 (K3): every main session the store saw begin, by when: [{session, agent, t0, model}], the model the

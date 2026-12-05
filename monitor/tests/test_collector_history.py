@@ -351,7 +351,8 @@ class Query(Base):
         s.observe("agent", agent(model="Sonnet", t=T0 + 30,
                                  tokens={"input": 100, "output": 20, "cache_read": 1000, "cache_write": 40}))
         d = self.q(T0, T0 + 60, 1)
-        self.assertEqual(d["agents"][0]["weighted_tokens"], (100 + 5 * 20 + 0.1 * 1000 + 1.25 * 40) * 3)
+        # v19.6 (K4): an agent's own session writes its cache for an hour, weighed 2
+        self.assertEqual(d["agents"][0]["weighted_tokens"], (100 + 5 * 20 + 0.1 * 1000 + 2 * 40) * 3)
 
     def test_daily_bins_for_the_long_spans(self):
         # v15, K9: 4 weeks and All at daily bins; the store's first record is where All starts

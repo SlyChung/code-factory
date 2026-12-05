@@ -304,7 +304,8 @@ are `<tools_dir>/monitor/figures.json`, both owner files.
 | `working_day_files` | 20 | 20 |
 | `pace_tolerance` | 1.0 | 1.0 |
 | `model_weights` | `{opus=5, fable=5, sonnet=3, haiku=1, default=3}` | same |
-| `token_weights` | `{input=1, output=5, cache_read=0.1, cache_write=1.25}` (v15) | same |
+| `token_weights` | `{input=1, output=5, cache_read=0.1, cache_write_5m=1.25, cache_write_1h=2}` (v15; v19.6: a cache write weighs by its lifetime, at the documented charges. A table that leaves a kind out keeps its default; the old single `cache_write` still weighs both lifetimes unless one is given; an unknown kind or a weight that is not a number of 0 or more is refused) | same |
+| `cache_lifetime` | `{agent="1h", subagent="5m"}` (v19.6: which lifetime a row's cache writes are weighed at: an agent's own session's and a subagent's, as Claude Code's prompt-caching page gives for a subscription within its plan's usage; the usage ledger does not carry the split. Each is `"5m"` or `"1h"`) | same |
 | `history_retention_days` | 0 (v15: keep everything; a number of days prunes History's tables) | 0 |
 | `ledger_retention_days` | 0 (v15: the ledger is kept; a number of days prunes it) | 0 |
 | `ledger_minute_bound` | 50000000 (v19.2: the most one session adds to the ledger in a minute, the four kinds of token together; a reading above it, times the minutes since that session's last, is an anomaly on Health and is never added; `factory ledger repair` marks the rows written before v19.2 that are above it, one agent's minute) | 50000000 |

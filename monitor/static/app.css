@@ -1633,6 +1633,7 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-efficiency .ef-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin: 0; }
 #view-efficiency .ef-figs div { border: 1px solid var(--line); padding: 8px 10px; background: var(--row); }
 #view-efficiency .ef-figs dt { font-size: 12px; color: var(--muted); }
+#view-efficiency .ef-figs dt .ef-unit { display: block; font-size: 11px; opacity: .8; }   /* v19.6 (K4): each figure's unit */
 #view-efficiency .ef-figs dd { margin: 4px 0 0; font-family: var(--font-mono); font-size: 14px; overflow-wrap: anywhere; }
 #view-efficiency .ef-fold { padding: 14px 0; border-bottom: 1px solid var(--line); }
 #view-efficiency .ef-fold > summary { cursor: pointer; margin: 0; }

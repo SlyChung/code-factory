@@ -100,14 +100,15 @@
             el("td", "num", r.own), el("td", "num", r.subagents), el("td", "num", r.orders), el("td", "num", r.perReq), el("td", "num", r.rework)]);
         }))]);
     }
-    var figs = append(el("dl", "ef-figs"), v.figures.map(function (f) {
-      return append(el("div"), [el("dt", null, f.label), el("dd", null, f.text)]);
+    var figs = append(el("dl", "ef-figs"), v.figures.map(function (f) {      // v19.6 (K4): each names its unit
+      return append(el("div"), [append(el("dt"), [f.label, el("span", "ef-unit", f.unit)]), el("dd", null, f.text)]);
     }));
     return [
-      section("Each order confirmed, by its tokens", [el("p", "ef-small", v.since), append(el("div", "ef-orders"), [strip, types])]),
-      section("Agents this week", [agents, el("p", "ef-small", "Own session solid, its subagents striped, on one scale: the longest " +
+      section("Each order confirmed, by its " + v.confirmed.unit, [el("p", "ef-small", v.since), append(el("div", "ef-orders"), [strip, types])]),
+      section("Agents this week", [agents, el("p", "ef-small", "In " + v.agents.unit + ". Own session solid, its subagents " +
+        "striped, on one scale: the longest " +
         "bar is the week's largest agent. Rework is the ledger's share of tokens spent redoing work.")]),
-      section("Four figures the series was built to move", [figs]),
+      section("The figures the series was built to move", [figs]),
       section("Subagents by day", [subagentNode(v.subagents)])        // v19.6 (K2)
     ];
   }
@@ -117,12 +118,15 @@
   function subagentNode(s) {
     if (s.empty) return el("p", "ef-note", s.empty);
     return append(el("div", "ef-subdays"), [append(el("table", "ef-tbl ef-subdays-t"), [
-      append(el("thead"), [append(el("tr"), ["Subagent"].concat(s.days.map(function (d) { return d.slice(5); }),
+      append(el("thead"), [append(el("tr"), ["Subagent"].concat(s.days.map(function (d, i) {
+        return d.slice(5) + (s.incomplete && s.incomplete[i] ? " (incomplete)" : "");       // v19.6 (K4)
+      }),
         ["14 days", "Served an order"]).map(function (h) { return el("th", null, h); }))]),
       append(el("tbody"), s.rows.map(function (r) {
         return append(el("tr"), [el("td", "mono", r.name)].concat(r.cells.map(function (c) { return el("td", "num", c); }),
           [el("td", "num", r.total), el("td", "num", r.served)]));
-      }))]), el("p", "ef-small", "Tokens · runs a day, in the factory's time zone. A probe (factory probe) is not a run.")]);
+      }))]), el("p", "ef-small", s.unit.charAt(0).toUpperCase() + s.unit.slice(1) + ", in the factory's time zone. A probe (factory probe) is not a run. A day " +
+        "marked incomplete holds ledger rows the ledger fault wrote, left out: incomplete, not quiet.")]);
   }
 
   function fetchDoc() {

@@ -224,6 +224,28 @@ HOUSEKEEPING = {"every_days": 7, "runs": {      # bin/housekeep.py's record: one
 PATH = os.path.join(os.path.dirname(HERE), "samples", "fleet-monitor-work", "sample-work.json")
 
 
+def week(work_source):
+    """v19.6 (K4): the week as the history store gives it (invented counts): the ledger's rows, the order timeline, the
+    meter's readings and one marked minute, made into the figures on all the week's tokens (work_source.week_figures)."""
+    def m(hours):
+        return int((NOW - hours * H) // 60)
+
+    def row(hours, agent, model, i, o, cw, sub=""):
+        return {"minute": m(hours), "agent": agent, "sub": sub, "model": model, "activity": "code", "task": "",
+                "input": i, "output": o, "cache_read": 0, "cache_write": cw, "calls": 4, "starts": 0,
+                "weighted_only": 0, "w": 0, "estimated": 0, "no_usage": 0, "marked": 0}
+    ledger = [row(50, VAULT, "Opus", 20000, 3000, 8000), row(30, "planner", "Opus", 40000, 6000, 12000),
+              row(2.5, "builders", "Sonnet", 60000, 9000, 20000), row(2.4, "builders", "Haiku", 30000, 2000, 6000, "scout"),
+              row(1.5, "inspector", "Opus", 15000, 2000, 4000, "test-inspector"),
+              row(1.4, "inspector", "Opus", 25000, 3000, 6000)]
+    timeline = {"planner": [(m(31), "spec@" + "1a2b3c4d")], "builders": [(m(3), "job-4")],
+                "inspector": [(m(2), "job-14")]}
+    ends = {r["order"]: r["ended"] for r in costs()}
+    samples = [(NOW - 3 * H, 40.0, NOW + 2 * DAY), (NOW - 2 * H, 41.0, NOW + 2 * DAY), (NOW - H, 41.6, NOW + 2 * DAY)]
+    return work_source.week_figures(ledger, timeline, ends, samples, NOW, VAULT, work_source.TOKEN_WEIGHTS,
+                                    work_source.MODEL_WEIGHTS, marked=[m(4 * 24)])
+
+
 def document():
     """The work document of the sample, as GET /api/work serves it (collector/work_source.py)."""
     import datetime
@@ -232,7 +254,8 @@ def document():
     rec = record()
     doc = work_source.work(rec, log(), NOW, owners=(OWNER,), vault=VAULT, agents=AGENTS, costs=costs(),
                            resolution=RESOLUTION, change_orders=work_source.change_order_rows(CHANGE_ORDERS, rec.gaps),
-                           upgrades=UPGRADES, costs_since=NOW - 22 * DAY, housekeeping=HOUSEKEEPING)
+                           upgrades=UPGRADES, costs_since=NOW - 22 * DAY, housekeeping=HOUSEKEEPING,
+                           ledger_week=week(work_source))
     doc["now"] = datetime.datetime.fromtimestamp(NOW, datetime.timezone.utc).isoformat(timespec="seconds")
     return doc
 

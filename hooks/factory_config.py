@@ -135,8 +135,11 @@ DEFAULTS = {
         "working_day_files": 20,
         "pace_tolerance": 1.0,
         "model_weights": {"opus": 5, "fable": 5, "sonnet": 3, "haiku": 1, "default": 3},
-        # v15: each kind of token's weight (K1); how long the history is kept, 0 = everything, and the ledger (K8)
-        "token_weights": {"input": 1, "output": 5, "cache_read": 0.1, "cache_write": 1.25},
+        # v15: each kind of token's weight (K1); how long the history is kept, 0 = everything, and the ledger (K8).
+        # v19.6 (K4): a cache write's weight by its lifetime, the documented charges (a five-minute write 1.25 times an
+        # input token, a one-hour write 2 times), and which lifetime an agent's own session and a subagent write at
+        "token_weights": {"input": 1, "output": 5, "cache_read": 0.1, "cache_write_5m": 1.25, "cache_write_1h": 2},
+        "cache_lifetime": {"agent": "1h", "subagent": "5m"},
         "history_retention_days": 0,
         "ledger_retention_days": 0,
         # v19.2 (A6): the most one session adds to the ledger in a minute, all four kinds of token together; above it a
@@ -498,6 +501,8 @@ class Config:
         self.monitor.setdefault("tmux_session", self.launcher["session_prefix"] + "monitor")
         self.monitor.setdefault("socket", "$XDG_RUNTIME_DIR/%s-monitor/mod.sock" % self.slug)
         self.monitor.setdefault("history_db", "$XDG_STATE_HOME/%s-monitor/history.sqlite3" % self.slug)
+        self.monitor["token_weights"], self.monitor["cache_lifetime"] = self.weights_table(
+            (data.get("monitor") or {}).get("token_weights"), (data.get("monitor") or {}).get("cache_lifetime"))
         days = self.monitor["device_days"]
         if not (days == "never" or (type(days) is int and 1 <= days <= 3650)):
             raise ConfigError('%s: monitor.device_days %r is a whole number of days from 1 to 3650, or "never"'
@@ -784,6 +789,36 @@ class Config:
         merged = dict(DEFAULTS.get(name, {}))
         merged.update(data.get(name, {}) or {})
         return merged
+
+    def weights_table(self, weights, lifetime):
+        """v19.6 (K4): monitor.token_weights over the kit's (a kind left out keeps its default; the single `cache_write`
+        of v15 to v19.5 weighs both lifetimes unless one is given) and monitor.cache_lifetime over the kit's."""
+        kit = DEFAULTS["monitor"]
+        out, life = dict(kit["token_weights"]), dict(kit["cache_lifetime"])
+        if weights is not None and not isinstance(weights, dict):
+            raise ConfigError("%s: monitor.token_weights is a table of %s" % (self.path, ", ".join(out)))
+        weights = dict(weights or {})
+        if "cache_write" in weights:
+            out["cache_write_5m"] = out["cache_write_1h"] = weights.pop("cache_write")
+        for k, v in weights.items():
+            if k not in out:
+                raise ConfigError("%s: monitor.token_weights.%s is not a kind of token: the kinds are %s" % (
+                    self.path, k, ", ".join(out)))
+            out[k] = v
+        for k, v in out.items():
+            if type(v) not in (int, float) or v < 0:
+                raise ConfigError("%s: monitor.token_weights.%s %r is a number, 0 or more" % (self.path, k, v))
+        if lifetime is not None and not isinstance(lifetime, dict):
+            raise ConfigError('%s: monitor.cache_lifetime is a table: agent and subagent, each "5m" or "1h"' % self.path)
+        for k, v in (lifetime or {}).items():
+            if k not in life:
+                raise ConfigError('%s: monitor.cache_lifetime.%s is not a setting: agent and subagent, each "5m" or '
+                                  '"1h"' % (self.path, k))
+            if v not in ("5m", "1h"):
+                raise ConfigError('%s: monitor.cache_lifetime.%s %r is "5m" or "1h", the two lifetimes Claude Code '
+                                  "documents for a cache write" % (self.path, k, v))
+            life[k] = v
+        return out, life
 
     def subagent_limits_table(self, table):
         """v19.6 (K2): [subagents] (concurrent, depth) and its [subagents.<type>] tables. -> {type: {concurrent, depth}}
