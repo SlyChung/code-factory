@@ -104,7 +104,7 @@ test("mail: letters this week by kind, letters and words each day, wrong form, u
     ["2026-10-12", 71, 15800, true]]);
   assert.deepEqual([m.maxLetters, m.maxWords], [169, 38785]);
   assert.equal(m.wrongForm, "Letters in the wrong form: not recorded on these days.");
-  assert.equal(m.unfiled, "Unanswered over a day: none · 9 letters in your inbox, the oldest 7 days");
+  assert.equal(m.unfiled, "Unfiled over a day: none · 9 letters in your inbox, the oldest 7 days");
   const d = mail();
   d.days.forEach((r) => { r.badFormat = 0; });
   d.days[d.days.length - 3].badFormat = 2;
@@ -113,7 +113,7 @@ test("mail: letters this week by kind, letters and words each day, wrong form, u
     { agent: "gauges", letter: "b.md", pokes: 1, since: "2026-10-12T06:00:00Z" }];
   const n = W.mailView(d);
   assert.equal(n.wrongForm, "Letters in the wrong form this week: 2");
-  assert.equal(n.unfiled, "Unanswered over a day: 1 · 9 letters in your inbox, the oldest 7 days");
+  assert.equal(n.unfiled, "Unfiled over a day: 1 · 9 letters in your inbox, the oldest 7 days");
 });
 
 // the review of #47 (screens 11): one day does not set the letters chart's scale; it is drawn at the top with its figure

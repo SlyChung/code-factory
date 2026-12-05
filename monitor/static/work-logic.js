@@ -200,8 +200,23 @@
     return { agents: agents, week: week };
   }
 
+  // The review of #47 (screens 17): a spec link as words: [[ ]] dropped, an alias wins, a block anchor (#^…) drops, a
+  // heading reads after its page ("The Store › Readings")
+  function readable(s) {
+    s = String(s === null || s === undefined ? "" : s).replace(/^\[\[/, "").replace(/\]\]$/, "");
+    var bar = s.indexOf("|");
+    if (bar >= 0) return s.slice(bar + 1);
+    var i = s.indexOf("#");
+    if (i < 0) return s;
+    var page = s.slice(0, i), anchor = s.slice(i + 1);
+    if (!anchor || anchor.charAt(0) === "^") return page || anchor.replace(/^\^/, "");
+    return page ? page + " › " + anchor : anchor;
+  }
+  function readableLinks(text) { return String(text).replace(/\[\[([^\]]+)\]\]/g, function (m, inner) { return readable(inner); }); }
+
   function gapRow(r) {
-    return { gap: r.gap === "kit" ? (r.rule || "kit check") : r.gap, level: r.level, phase: r.phase, where: (r.where || []).join(", ") || "—",
+    return { gap: r.gap === "kit" ? (r.rule || "kit check") : r.gap, level: r.level, phase: r.phase,
+      where: (r.where || []).map(readable).join(", ") || "—",
       missing: r.missing || "", kind: r.kind || "other", holds: (r.holds || []).join(", ") || "nothing named", age: dur(r.age) || "—",
       why: r.why || "not recorded" };
   }
@@ -354,7 +369,7 @@
     }
     var table = {
       head: ["Phase", "Requirements", "Gaps the planner found", "Gaps found in build", "In build per requirement",
-        "Resolved by the vault", "Came to you"],
+        "Settled by the vault", "Came to you"],
       rows: phases.filter(function (p) { return p.state === "finished" || p.state === "open"; }).map(function (p) {
         var g = p.gaps;
         return { phase: p.number, state: p.state, cells: [p.number, String(p.requirements), String(g.found_planning),
@@ -380,7 +395,7 @@
       return { kind: k, planning: now.gaps.by_kind[k].planning, build: now.gaps.by_kind[k].build };
     }) : [] };
     var r = w.resolution || { open: [], read: false };
-    var resolution = { lines: (r.open || []).map(function (l) { return String(l).replace(/^- /, ""); }),
+    var resolution = { lines: (r.open || []).map(function (l) { return readableLinks(String(l).replace(/^- /, "")); }),
       empty: !r.read ? "The resolution doc was not read: no vault is named, or it is not there yet."
         : (r.open || []).length ? null : "Nothing to review: the vault has settled nothing that waits for a design session." };
     var questions = (d.questions || []).map(function (q) {
@@ -629,7 +644,7 @@
         kinds: ASK.map(function (a, j) { return { kind: a, n: kinds[j] }; }) },
       days: list, maxLetters: ml, maxWords: mw, lettersClipped: sl.clipped, wordsClipped: sw.clipped,
       wrongForm: badSeen ? "Letters in the wrong form this week: " + bad : "Letters in the wrong form: not recorded on these days.",
-      unfiled: "Unanswered over a day: " + (over || "none") + " · " + inbox };
+      unfiled: "Unfiled over a day: " + (over || "none") + " · " + inbox };
   }
 
   // v19.5 (K7): Lanes. The order an agent has picked (its job whose status is picked) and that status; none: null.
@@ -666,7 +681,7 @@
 
   var api = { VIEWS: VIEWS, STATUS: STATUS, LEVELS: LEVELS, dur: dur, plural: plural, holdBox: holdBox, openPhase: openPhase,
     phaseLine: phaseLine, segments: segments, goalTone: goalTone, orderChips: orderChips, noOrdersText: noOrdersText, goalView: goalView,
-    agentView: agentView, gapRow: gapRow, unplannedView: unplannedView, viewKey: viewKey, planSteps: planSteps,
+    agentView: agentView, gapRow: gapRow, readable: readable, unplannedView: unplannedView, viewKey: viewKey, planSteps: planSteps,
     phaseSpine: phaseSpine, designView: designView, spendView: spendView, orderParts: orderParts, tok: tok,
     healthView: healthView, orderItem: orderItem, ownerView: ownerView, kitTimeline: kitTimeline, mailView: mailView, laneOrder: laneOrder, subagentLabel: subagentLabel,
     historyMarks: historyMarks };
