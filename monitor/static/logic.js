@@ -919,17 +919,25 @@
 
   // The Mail view's list model. filter: "unhandled" | "all". Items are newest first with their age text and
   // flags; `old` (amber age) is true only for an unhandled message of 1 h or more.
-  function mailView(mail, filter, nowMs) {
+  // v19.5 (K7): kind filters the list by each letter's kind (Health's classifier); "any" or none shows every kind.
+  // kinds: the letters the Unhandled/All choice shows, by kind, for the filter's buttons.
+  var MAIL_KINDS = ["hands", "decision", "awareness", "none"];
+  function mailView(mail, filter, nowMs, kind) {
     var all = mailNewestFirst(mail);
     var unhandled = all.filter(function (m) { return !m.handled; });
     var mb = mailbox(mail, nowMs);
-    var shown = filter === "all" ? all : unhandled;
+    var base = filter === "all" ? all : unhandled;
+    var on = MAIL_KINDS.indexOf(kind) !== -1;
+    var shown = on ? base.filter(function (m) { return m.kind === kind; }) : base;
+    var kinds = [["any", base.length]].concat(MAIL_KINDS.map(function (k) {
+      return [k, base.filter(function (m) { return m.kind === k; }).length]; }));
     var items = shown.map(function (m) {
       var t = ms(m.received_at), sec = t === null ? 0 : Math.max(0, (nowMs - t) / 1000);
       return { msg: m, ageText: formatMailAge(sec), old: !m.handled && sec >= 3600,
-        tagText: [m.tag || "", m.handled ? "handled" : ""].filter(Boolean).join(" · ") };
+        tagText: [m.tag || "", m.handled ? "handled" : ""].filter(Boolean).join(" · "),
+        kindText: m.kind || "kind not recorded" };
     });
-    return { items: items, rows: foldMail(items, nowMs), unhandledCount: unhandled.length, allCount: all.length,
+    return { items: items, rows: foldMail(items, nowMs), unhandledCount: unhandled.length, allCount: all.length, kinds: kinds,
       summary: unhandled.length ? unhandled.length + " unhandled · oldest " + mb.oldestText : "0 unhandled",
       oldestText: mb.oldestText, oldestOld: mb.oldestOld };
   }
@@ -948,7 +956,7 @@
         r.oldestT = t;
         return;
       }
-      r = open[key] = { msg: m, ageText: it.ageText, tagText: it.tagText, old: it.old, count: 1, ids: [m.id], t: t,
+      r = open[key] = { msg: m, ageText: it.ageText, tagText: it.tagText, kindText: it.kindText, old: it.old, count: 1, ids: [m.id], t: t,
         oldestT: t, newestText: it.ageText };
       rows.push(r);
     });

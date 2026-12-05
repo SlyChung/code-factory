@@ -3,9 +3,14 @@
 // its subagents), model changes and trials, startup, and the share outside the fleet; the weights in use and what is
 // approximate at the foot. createElement only (no markup strings). A reading screen: nothing animates.
 // app.js calls FleetEfficiency.show(ctx) when the view opens and FleetEfficiency.tick(ctx) once a second while shown.
+// v19.5 (K5): with the board's record (GET /api/work), what the orders cost comes after where the tokens went: each
+// order confirmed as one mark by its tokens with the middle order and the 85th of 100, by agent type beside it; the
+// agents this week, each one's own session beside its subagents'; the four figures the series was built to move. The
+// tables there before stay, folded below.
 (function () {
   "use strict";
   var E = window.EfficiencyLogic;
+  var W = window.WorkLogic;
   var RELOAD_MS = 60000;
   var SVGNS = "http://www.w3.org/2000/svg";
   var HEAD = [["agent", "Agent"], ["model", "Model"], ["done", "Done"], ["per_req", "Tokens per requirement"],
@@ -17,7 +22,7 @@
   function section(title, kids) { return append(el("section", "ef-sec"), [el("h3", "ef-h", title)].concat(kids)); }
 
   // K9: the span the screen covers: 4 weeks (‹ › step four weeks) or All
-  var S = { full: false, doc: null, state: "idle", error: null, readAt: null, q: null, seq: 0, table: E.initial(), ctx: null, span: "4w", back: 0,
+  var S = { full: false, doc: null, state: "idle", error: null, readAt: null, q: null, seq: 0, table: E.initial(), ctx: null, span: "4w", back: 0, work: null, foldOpen: false,
     mode: E.chartMode(load("fleet.efficiency.chart")), hidden: {}, activity: null, rel: relState() };
   // v17.2: what is remembered per browser (the chart's mode, the release table's columns); private browsing keeps nothing
   function load(key) { try { return window.localStorage.getItem(key); } catch (e) { return null; } }
@@ -39,7 +44,75 @@
   function offsetMin() { return S.ctx && S.ctx.offsetMin ? S.ctx.offsetMin() : 0; }
   function query() { return E.spanQuery(S.span, S.back, nowMs(), offsetMin()); }
 
+  // v19.5 (K5): the work document's `spend`; a 503 (no board record) leaves the screen as it was
+  function fetchWork() {
+    if (typeof fetch !== "function") return;
+    fetch("/api/work", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (w) {
+      S.work = w && w.spend ? w : null;
+      render();
+    }).catch(function () { S.work = null; render(); });
+  }
+
+  function spendNodes(d) {
+    var v = W.spendView(S.work, d);
+    var c = v.confirmed;
+    var strip;
+    if (c.empty) strip = el("p", "ef-note", c.empty);
+    else {
+      var plot = el("div", "ef-strip");
+      plot.setAttribute("role", "img");
+      plot.setAttribute("aria-label", "Each order confirmed in the last " + c.days + " days by its weighted tokens: " +
+        c.marks.map(function (m) { return m.label; }).join("; ") + (c.median ? "; " + c.median.text : "") + (c.p85 ? "; " + c.p85.text : ""));
+      var track = el("div", "ef-strip-t");
+      c.marks.forEach(function (m) {
+        var dot = el("i", "ef-dot");
+        dot.style.left = (m.x * 100) + "%";
+        dot.title = m.label;
+        track.appendChild(dot);
+      });
+      [[c.median, "med"], [c.p85, "p85"]].forEach(function (q) {
+        if (!q[0]) return;
+        var line = el("span", "ef-q " + q[1]);
+        line.style.left = (q[0].x * 100) + "%";
+        line.title = q[0].text;
+        track.appendChild(line);
+      });
+      append(plot, [track, append(el("div", "ef-strip-x"), [el("span", null, "0"), el("span", "ef-strip-n", c.axis), el("span", null, c.top)])]);
+      strip = append(el("div", "ef-strip-w"), [plot, el("p", "ef-small", [c.median ? c.median.text : null, c.p85 ? c.p85.text : null,
+        W.plural(c.marks.length, "order") + " in the last " + c.days + " days"].filter(Boolean).join(" · "))]);
+    }
+    var types = c.byType.length ? append(el("table", "ef-tbl ef-types"), [append(el("thead"), [append(el("tr"),
+      ["Agent type", "Orders", "Middle", "85 of 100 under"].map(function (h) { return el("th", null, h); }))]),
+      append(el("tbody"), c.byType.map(function (t) {
+        return append(el("tr"), [el("td", null, t.type), el("td", "num", t.orders), el("td", "num", t.median), el("td", "num", t.p85)]);
+      }))]) : null;
+    var a = v.agents, agents;
+    if (a.empty) agents = el("p", "ef-note", a.empty);
+    else {
+      agents = append(el("table", "ef-tbl ef-week"), [append(el("thead"), [append(el("tr"), ["Agent", "Own session", "Subagents",
+        "Orders", "Tokens per requirement", "Rework"].map(function (h) { return el("th", null, h); }))]),
+        append(el("tbody"), a.rows.map(function (r) {
+          var bar = append(el("span", "ef-pair"), [el("i", "own"), el("i", "sub")]);
+          bar.children[0].style.width = (r.ownFrac * 100) + "%";
+          bar.children[1].style.width = (r.subFrac * 100) + "%";
+          bar.title = "own session " + r.own + " · subagents " + r.subagents;
+          return append(el("tr"), [append(el("td"), [el("b", null, r.agent), " ", el("span", "ef-small", r.type || ""), bar]),
+            el("td", "num", r.own), el("td", "num", r.subagents), el("td", "num", r.orders), el("td", "num", r.perReq), el("td", "num", r.rework)]);
+        }))]);
+    }
+    var figs = append(el("dl", "ef-figs"), v.figures.map(function (f) {
+      return append(el("div"), [el("dt", null, f.label), el("dd", null, f.text)]);
+    }));
+    return [
+      section("Each order confirmed, by its tokens", [el("p", "ef-small", v.since), append(el("div", "ef-orders"), [strip, types])]),
+      section("Agents this week", [agents, el("p", "ef-small", "Own session solid, its subagents striped, on one scale: the longest " +
+        "bar is the week's largest agent. Rework is the ledger's share of tokens spent redoing work.")]),
+      section("Four figures the series was built to move", [figs])
+    ];
+  }
+
   function fetchDoc() {
+    fetchWork();
     if (typeof fetch !== "function") return;
     var seq = ++S.seq;
     S.readAt = S.ctx ? S.ctx.mono() : 0;
@@ -161,11 +234,21 @@
     append(plot, [axis, wrap]);
     // a narrow screen scrolls the bars inside their box: open it at today's end
     if (typeof setTimeout === "function") setTimeout(function () { wrap.scrollLeft = wrap.scrollWidth; }, 0);
-    // K9: the phases and releases behind the bars, over the days they cover
+    var tl = timelineNode(d, list[0].day, list[list.length - 1].day);
+    var key = el("div", "ef-key");
+    c.legend.forEach(function (l) {
+      append(key, [append(el("span"), [el("i", "ef-sw " + l.cls), l.activity])]);
+    });
+    return append(el("div"), [words, sw, tl, plot, key]);
+  }
+
+  // K9: the phases and releases behind a chart, over the days it covers (first to last, the factory's days). The review
+  // of #47 (screens 10): with the kit's upgrades from the work document (W.kitTimeline), and in the lines mode too.
+  function timelineNode(d, firstDay, lastDay) {
     var off = offsetMin() * 60000;
-    var from = Date.parse(list[0].day + "T00:00:00Z") - off, to = Date.parse(list[list.length - 1].day + "T00:00:00Z") + DAY - off;
+    var from = Date.parse(firstDay + "T00:00:00Z") - off, to = Date.parse(lastDay + "T00:00:00Z") + DAY - off;
     var b0 = body();
-    var g = E.timeline(d.timeline, from, to, nowMs(), offsetMin(), (b0 && b0.clientWidth) || 0);
+    var g = E.timeline(W ? W.kitTimeline(d.timeline, S.work) : d.timeline, from, to, nowMs(), offsetMin(), (b0 && b0.clientWidth) || 0);
     var tl = el("div", "ef-tl");
     tl.style.height = (24 + g.rows * 14) + "px";
     g.gaps.forEach(function (s) {   // v19.2 (A8): hours whose use was lost, behind everything else
@@ -193,11 +276,7 @@
       p.style.left = g.partial.pct.toFixed(2) + "%";
       tl.appendChild(p);
     }
-    var key = el("div", "ef-key");
-    c.legend.forEach(function (l) {
-      append(key, [append(el("span"), [el("i", "ef-sw " + l.cls), l.activity])]);
-    });
-    return append(el("div"), [words, sw, tl, plot, key]);
+    return tl;
   }
 
   // v17.2 (K1): stacked | lines, remembered per browser
@@ -299,6 +378,7 @@
     });
     append(wrap, [area, cols]);
     append(plot, [axis, wrap]);
+    var tl = timelineNode(d, c.total.points[0].day, c.total.points[c.total.points.length - 1].day);   // the review of #47 (10)
     var all = c.series.map(function (sr) { return sr.activity; });
     var key = el("div", "ef-key ef-lkey");
     c.series.forEach(function (sr) {
@@ -324,7 +404,7 @@
     tot.title = "Click to draw the day's total (its value is always in the line above)";
     tot.addEventListener("click", function () { S.showTotal = !S.showTotal; render(); });
     key.appendChild(append(el("span", "ef-lki"), [tot]));
-    return append(el("div"), [words, sw, plot, key]);
+    return append(el("div"), [words, sw, tl, plot, key]);
   }
 
   // v17.2 (K1): "<activity>, by agent": a bar per agent (its tokens, its share; ▸ its subagents) and a line a day for the
@@ -590,21 +670,33 @@
     if (!S.doc) { b.appendChild(el("p", "ef-note", "Reading the ledger…")); return; }
     var d = S.doc;
     var start = E.startup(d), res = E.residual(d);
-    append(b, [
+    append(b, [].concat([
       headlineNode(d),
       section("Where the tokens went", [append(el("div", "ef-bar-row"), [spanNode(), modeNode()]),
         S.mode === "lines" ? linesNode(d) : barsNode(d), S.activity ? drillNode(d) : null]),
-      section("By release", [releaseNode(d), taskLineNode(d), vaultWorkNode(d)]),
+    ].concat(S.work && W ? spendNodes(d) : [], [
+      section("By release", [releaseNode(d), taskLineNode(d), vaultWorkNode(d)])
+    ], fold(S.work && W, [
       section("Agents", [tableNode(d)]),
       section("Model changes and trials", modelsNode(d)),
       section("Design gaps by phase", designNode(d)),
       section("Startup", start.length ? start.map(function (s) { return el("p", null, s.agent + ": " + s.text); })
         : [el("p", "ef-note", "No session start recorded yet.")]),
       section("Outside the fleet", res.length ? res.map(function (r) { return el("p", null, "week of " + r.week + ": " + r.text); })
-        : [el("p", "ef-note", "Not enough meter readings to tell yet.")]),
+        : [el("p", "ef-note", "Not enough meter readings to tell yet.")])]), [
       append(el("footer", "ef-foot"), [el("p", null, E.footer(d))].concat(E.approximate(d).map(function (a) {
         return el("p", "ef-approx", "Approximate: " + a);
-      })))]);
+      })))])));
+  }
+
+  // v19.5 (K5): with the order panels above, the tables there before fold below; without them, they stay open
+  function fold(on, nodes) {
+    if (!on) return nodes;
+    var n = el("details", "ef-fold");
+    if (S.foldOpen) n.open = true;
+    n.addEventListener("toggle", function () { S.foldOpen = n.open; });
+    return [append(n, [el("summary", "ef-h", "The ledger's tables: agents, model changes and trials, design gaps, startup, " +
+      "outside the fleet")].concat(nodes))];
   }
 
   // v17.2 (K1): a link opens the drill-down (#/efficiency?activity=mail); Esc closes it

@@ -49,6 +49,9 @@ sample-history-owed.json owed spans (moved by the same whole minutes), so /api/h
 GET /api/board and GET /api/roadmap (v11) serve samples/fleet-monitor-board/sample-board.json and sample-roadmap.json byte
 for byte: the board sample as the collector builds it (tools/board_sample.py), at Fri 30 Oct 12:00. SYNTHETIC.
 
+GET /api/work (v19.5) serves samples/fleet-monitor-work/sample-work.json byte for byte: the work document as
+collector/work_source.py builds it (tools/work_sample.py), at Fri 20 Nov 12:00. SYNTHETIC.
+
 GET /api/efficiency (v15) serves the collector's own Efficiency document over a SYNTHETIC ledger (sample_efficiency: 35
 days of rows for the sample's agents before its now, invented records and meter readings), with ?from=&to= as the
 collector; its timeline (the roadmap sample's goals as bands, SAMPLE_RELEASES as ticks, a trial and a model change) is
@@ -104,6 +107,7 @@ STATIC = os.path.join(ROOT, "static")
 SNAPSHOT = os.path.join(ROOT, "samples", "fleet-monitor-handoff", "sample-snapshot.json")
 SAMPLE_HISTORY = os.path.join(ROOT, "samples", "fleet-monitor-handoff-v2", "sample-history.json")
 SAMPLE_BOARD = os.path.join(ROOT, "samples", "fleet-monitor-board")   # v11: sample-board.json, sample-roadmap.json
+SAMPLE_WORK = os.path.join(ROOT, "samples", "fleet-monitor-work", "sample-work.json")   # v19.5: tools/work_sample.py --write
 AWAITING_SNAPSHOT = os.path.join(ROOT, "samples", "fleet-monitor-item7-awaiting", "sample-snapshot-merged.json")
 OWED_HISTORY = os.path.join(ROOT, "samples", "fleet-monitor-item7-awaiting", "sample-history-owed.json")
 HEALTH_SAMPLE = os.path.join(ROOT, "samples", "fleet-monitor-mail-health", "sample-mail-health.json")
@@ -1146,6 +1150,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, json.dumps(doc, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", head)
         if path in ("/api/board", "/api/roadmap", "/api/design"):     # v17.2: design, the board sample's gaps variant
             with open(os.path.join(SAMPLE_BOARD, "sample-%s.json" % path[len("/api/"):]), "rb") as f:
+                return self._send(200, f.read(), "application/json; charset=utf-8", head)
+        if path == "/api/work":              # v19.5 (K2): the one work document every screen reads
+            with open(SAMPLE_WORK, "rb") as f:
                 return self._send(200, f.read(), "application/json; charset=utf-8", head)
         if path == "/events":
             return self._events(head)

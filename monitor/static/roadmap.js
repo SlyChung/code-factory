@@ -1,10 +1,14 @@
 // The Roadmap screen (v11). Reads GET /api/roadmap and draws the phases on one spine, oldest at the top: the accomplished
 // ones by the day they were signed off (with the factory upgrades by their day), the purple Now line, the current phase,
 // then the planned ones along after:. createElement only (no markup strings). A reading screen: nothing animates.
+// v19.5 (K3): with the board's record (GET /api/work) the spine is the phases: the finished ones by the day each closed
+// and the kit's upgrades by their day, Now, the open phase, then the phases planned and being planned. Without a
+// record, the v11 spine of goals stays.
 // app.js calls FleetRoadmap.show(ctx) when the view opens and FleetRoadmap.tick(ctx) once a second while it is shown.
 (function () {
   "use strict";
   var B = window.BoardLogic;
+  var W = window.WorkLogic;
   var RELOAD_MS = 60000;
   var KEY_SHOW = "fleet.roadmapShow";
   var PLACES = [["accomplished", "Accomplished"], ["current", "Working"], ["planned", "Planned"]];
@@ -22,10 +26,19 @@
     if (saved) saved.split(",").forEach(function (kv) { var p = kv.split(":"); if (p[0] in s) s[p[0]] = p[1] !== "0"; });
     return s;
   }
-  var S = { doc: null, state: "idle", error: null, readAt: null, seq: 0, open: {}, show: initialShow(), ctx: null };
+  var S = { doc: null, state: "idle", error: null, readAt: null, seq: 0, open: {}, show: initialShow(), ctx: null, work: null };
+
+  // v19.5 (K3): the work document; a 503 (no board record) leaves the v11 spine
+  function fetchWork() {
+    fetch("/api/work", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (w) {
+      S.work = w && Array.isArray(w.phases) ? w : null;
+      render();
+    }).catch(function () { S.work = null; render(); });
+  }
 
   function fetchDoc() {
     if (typeof fetch !== "function") return;
+    fetchWork();
     var seq = ++S.seq;
     S.readAt = S.ctx ? S.ctx.mono() : 0;
     if (!S.doc) S.state = "loading";
@@ -59,9 +72,20 @@
     var b = body();
     if (!b) return;
     clear(b);
+    var wrap = el("div", "rm");
+    // the review of #47 (screens 15): the record first, whether /api/roadmap answers or not, as the Board and Design do
+    if (S.work && W) {
+      wrap.appendChild(append(el("div", "rm-bar"), [el("p", "rm-legend", "By phase, oldest first: the finished phases by the day " +
+        "each closed and the kit's upgrades by their day, Now, the open phase, then the phases to come.")]));
+      var ps = el("ol", "rm-spine");
+      ps.setAttribute("aria-label", "Phases, oldest first");
+      W.phaseSpine(S.work).forEach(function (item) { ps.appendChild(phaseNode(item)); });
+      wrap.appendChild(ps);
+      b.appendChild(wrap);
+      return;
+    }
     if (S.state === "fail" && !S.doc) { b.appendChild(el("p", "rm-note bad", "Roadmap unavailable: " + S.error)); return; }
     if (!S.doc) { b.appendChild(el("p", "rm-note", "Reading the roadmap…")); return; }
-    var wrap = el("div", "rm");
     wrap.appendChild(bar(S.doc));
     var spine = el("ol", "rm-spine");
     spine.setAttribute("aria-label", "Phases, oldest first");
@@ -121,6 +145,53 @@
           el("span", "rm-us", u.status === "proposed" ? "PROPOSED" : "FACTORY UPGRADE")])]);
     }
     return goalNode(item);
+  }
+
+  // v19.5 (K3): one phase on the spine, or an upgrade, or Now
+  function phaseNode(item) {
+    if (item.type === "empty") return el("li", "rm-empty", item.text);
+    if (item.type === "now") {
+      return append(el("li", "rm-now"), [el("span", "rm-dm", String(item.when).slice(0, 10)), el("span", "rm-now-l", item.text)]);
+    }
+    if (item.type === "upgrade") {
+      return append(el("li", "rm-item rm-up"), [dateCol([item.kicker.split(" · ")[1] || ""]), marker({ kind: "badge", tone: "muted" }),
+        append(el("div", "rm-card rm-upc"), [el("span", "rm-vb", item.text.replace(/^kit /, "")), el("span", "rm-ut", item.text),
+          el("span", "rm-us", "FACTORY UPGRADE")])]);
+    }
+    var place = item.state === "finished" ? "accomplished" : item.state === "open" ? "current" : "planned";
+    var li = el("li", "rm-item rm-" + place + " rm-phase");
+    li.setAttribute("id", "phase-" + item.number);
+    var card = el("div", "rm-card" + (place === "current" ? " edge-" + (item.you && item.you.tone === "you" ? "you" : "moving") : ""));
+    append(card, [append(el("div", "rm-h"), [el("span", "rm-t", item.title), el("span", "rm-st st-" + place, item.kicker)])]);
+    item.lines.forEach(function (t) { card.appendChild(el("p", "rm-cost", t)); });
+    if (item.goals.length) {
+      var ul = el("ul", "rm-goals");
+      ul.setAttribute("aria-label", item.title + "'s goals");
+      item.goals.forEach(function (g) {
+        ul.appendChild(append(el("li"), [el("span", "rm-id", g.id), " ", el("span", "rm-gt", g.title), g.text ? el("span", "rm-gx", g.text) : null]));
+      });
+      card.appendChild(ul);
+    }
+    if (item.you) card.appendChild(el("p", "rm-cost tone-" + item.you.tone, item.you.text));
+    if (item.steps) {
+      var ol = el("ol", "rm-steps");
+      ol.setAttribute("aria-label", item.title + "'s planning steps");
+      item.steps.forEach(function (st) {
+        ol.appendChild(append(el("li", st.done ? "done" : "todo"), [el("span", "rm-sl", st.label), el("span", "rm-sv", st.text)]));
+      });
+      card.appendChild(ol);
+    }
+    if (item.gaps) card.appendChild(el("p", "rm-cost", item.gaps));
+    if (place === "current") {
+      var go = el("a", "rm-go", "Open in Board →");
+      go.setAttribute("href", "#/board");
+      card.appendChild(go);
+    }
+    var date = item.state === "finished" ? [item.kicker.replace(/^.* CLOSED /, ""), "closed"]
+      : item.state === "open" ? [item.kicker.replace(/^OPEN SINCE /, ""), "opened"] : ["phase " + item.number, "to come"];
+    var mk = item.state === "finished" ? { kind: "filled", tone: "moving" } : item.state === "open" ? { kind: "fill", tone: "moving", fill: item.fill }
+      : { kind: "dashed", tone: "other" };
+    return append(li, [dateCol(date), marker(mk), card]);
   }
 
   function goalNode(item) {
@@ -205,6 +276,6 @@
       if (viewShown() && S.readAt !== null && ctx.mono() - S.readAt >= RELOAD_MS) fetchDoc();
     },
     hide: function () {},
-    redraw: function () { if (S.doc && viewShown()) render(); }
+    redraw: function () { if ((S.doc || S.work) && viewShown()) render(); }
   };
 })();

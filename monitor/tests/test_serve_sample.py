@@ -1116,3 +1116,14 @@ class V18_3Sample(ServeSampleTest):
         self.assertTrue(any(d["weighted"]["scribe"] > 0 for d in days))
         idle = [d for d in days if not any(w["sent"] for w in d["workers"].values())]
         self.assertTrue(idle and all(v == 0 for k, v in idle[0]["weighted"].items() if k != "vault"))
+
+
+class V19_5Sample(ServeSampleTest):
+    """v19.5 (K2): the dev server serves the work document at GET /api/work, byte for byte the committed sample, so the
+    Board's three views can be seen without a factory."""
+
+    def test_work_is_the_sample(self):
+        st, body = self.get("/api/work")
+        self.assertEqual(st, 200, body[:200])
+        with open(os.path.join(ROOT, "samples", "fleet-monitor-work", "sample-work.json"), "rb") as f:
+            self.assertEqual(json.loads(body), json.loads(f.read().decode("utf-8")))

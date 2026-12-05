@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v19.5 | at the tag | The dashboard's eight screens show the new board: work orders and what holds them, the unplanned board, phases, and what each order costs | monitor | proposed |
 | v19.4 | at the tag | The inspector rules from what its subagents return, a merge is an order, and a trade keeps its repositories tidy | kit | proposed |
 | v19.3 | at the tag | A planner plans the board from the spec and keeps the list of what it could not plan; change orders are deltas; the vault keeps only the spec | kit | proposed |
 | v19.2 | at the tag | One loop for every agent that works orders: a job list, one order a session, each ending a form, a clean session after | kit | proposed |
@@ -60,6 +61,137 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v19.5
+
+**v19.5: the dashboard's eight screens show the new board.** From claude_code_dev's V19.5 brief, the fifth of five that
+end in v20. The collector reads the board's record once and serves one document, `GET /api/work`; every screen words it
+and works out no figure of its own. **Without a board record each screen keeps its old view**, and the look is
+unchanged: the same tokens, type and colours, amber the owner's, red stuck, purple moving.
+
+### What changed
+
+- **The data, once (K1).** `monitor/collector/work_source.py`: phases (finished, open, planned, being planned, with the
+  four planning steps and their counts), goals, tasks and orders with what holds each (you, a run, the vault, another
+  agent, another order, nothing it can name, stuck) and its age, each order's cost with each subagent run's part, each
+  agent's job list in the kit's rank, the unplanned board, the resolution doc, change orders, and the orders confirmed.
+  The figures file carries it; the data tools `orders` (now by status, agent and what holds them), `gaps`, `phases`,
+  `order_cost` and `resolution` read it. A task's orders include v19.3's check order (`kind: met`), so an all-met
+  task shows the inspector's order and a denied check is stuck on its goal's bar.
+- **Board (K2):** three views behind a switch, remembered in the browser. By goal: the phase's line, each goal's bar of
+  orders by status (each status in words), each task's what-holds-it box and its orders in order. By agent: each job
+  list in rank, with the week's runs, answers and verdicts. Unplanned: the gaps with you, with the vault and the
+  planner's, then what else the planner found. The run-request banner, the queue and the handled list stay.
+- **Roadmap (K3):** by phase, oldest first: the finished phases with the kit's upgrades by day, Now, the open phase
+  (each goal's orders done and requirements proven, the orders held on you), then the phases planned and being planned
+  with their four steps as counts and their open gaps by holder.
+- **Design (K4):** gaps found in build per requirement, this phase against the last; the phases as a table; the
+  unplanned board in small; open gaps over fourteen days on one scale with each change order marked; the open phase by
+  kind; the resolution doc; open questions, oldest first, with the orders each holds; change orders. The defaults
+  against rulings and the next goal stay.
+- **Efficiency (K5):** each order confirmed in the last four weeks as one mark by its weighted tokens, with the middle
+  and the 85th of 100, by agent type; the agents this week, own session beside subagents, tokens per requirement and
+  rework; four figures (tokens an order by type, Opus's share, verdicts denied, start sizes). The tables before them
+  fold under By release; nothing is removed.
+- **Health (K6):** at the top, one line (stuck, held on you past `board.held_limit_hours`, held on others past it);
+  the waits by age on one scale, twice the limit, a wait past it drawn at the edge with its age; orders confirmed each
+  of fourteen days with the middle day, today fainter; each repository's housekeeping against
+  `housekeeping.every_days`, red when older, and what it returned; mail this week by kind, letters and words each day
+  (a day with none is zero), the wrong form, what waits unfiled. The mail screen below is as before.
+- **Lanes, Mail, History (K7):** a lane names the order its agent has picked and its status; a subagent's lane its
+  parent and its own model. Each letter carries its kind (Health's classifier: hands, decision, awareness, none), with
+  a filter by kind beside Unhandled and All. History marks the kit's upgrades and counts the orders confirmed in its
+  window.
+- **Samples (K8):** the dev server serves `samples/fleet-monitor-work/sample-work.json` (`tools/work_sample.py
+  --write`, synthetic) with every case the screens draw; the snapshot sample's letters carry a kind.
+
+### What a screen no longer shows, and where it went
+
+- **Board and Roadmap with a record:** the v11 rows of tasks and the v11 spine of goals give way to the views above; a
+  task's row still opens its requirements from `/api/board`.
+- **Efficiency:** the agents, model changes and trials, design gaps, startup and outside-the-fleet tables fold below
+  By release, closed by default; "The vault's work" stays open in By release, above the fold.
+- **Board with a record:** the colour key under the summary, the summary's "waiting on a stale agent" and "in a loop"
+  counts, and the phase card's week change are gone. A task row's expand opens its requirements only where
+  `/api/board` has the same task id.
+- **Roadmap with a record:** the Accomplished / Working / Planned toggles, the key, each goal's bar and %, the
+  "waiting on you" box, the month headers and targets, and a goal's expand to its spec coverage are gone. Each goal
+  is a line of orders done and requirements proven. The open phase says how many orders are held on you and the
+  oldest. Whether any of this comes back is the owner's call (the review of #47, screens 16).
+- **Design with a record:** the old phases table's catch rate, gap hunt and backfilled columns, and the by-kind chart
+  over goals, are gone. The by-kind view is the open (or last) phase's only.
+- **Health:** the mail panel's "Unanswered over a day" reads "Unfiled over a day" (a word, not a loss).
+
+### Fixed on the way: the review of #47, each red first
+
+The data half:
+- **1:** a run request past the limit is held on the owner on Health's top line, never "on others".
+- **2:** "this week" counts an order in the week the record ended it, so orders the cost record never sees end
+  (merge, mail, issue, answer, gap) stop counting forever.
+- **4:** a cost row picked before the store counted is not a mark, and "counted since" is the store's own start. Where
+  the store holds no subagent run, Efficiency says that subagent runs count from v19.4.
+- **5:** "By agent" shows the planner's job list (stuck orders, then tasks to order), named as its own list names them.
+- **6:** a task the planner will never order (an owner's or the vault's chore) says so, and leaves the planner's table.
+- **7:** a change order names its sender from the vault's commit ("From keeper; applied whole").
+- **8:** Health's day counts, the phases' opening days and the Design screen's days are the factory's time zone.
+- **9:** "each order confirmed" marks come from the inspector's confirms, at the confirm.
+- **10a–h:**
+  - the record and its log are read under one lock;
+  - a document that cannot be built is a 503 with its reason;
+  - the fold also drops finished phases' tasks, then confirms over a year old;
+  - the data tools say why they have no rows;
+  - `order_cost` lists a finished phase's orders too;
+  - an order's subagent runs fold into parts that fit;
+  - the kit's own answers are not counted answered;
+  - an order whose model changed takes the model that spent the most.
+- **10i:** the test file's `__main__` block moved to the end.
+- **`floor.stuck_jobs`:** it sorts by number. Before, a job-N id raised, and wo-10 sorted before wo-9.
+
+The screens half:
+- **2:** Health's top line names each order it counts, with its action and its task.
+- **3:** the stuck box's command names the order.
+- **4:** a task a gap holds says HELD ON the gap.
+- **5:** held on the owner is amber in a goal's bar, and a goal card's edge says its state.
+- **6:** the Board's top panel lists what needs the owner.
+- **7:** a task in the hash opens By goal.
+- **9:** what the planner found is four tiles.
+- **10:** the kit's upgrades are marked on Health's and Efficiency's time axes.
+- **11:** an outlier day is capped and labelled on Health's letters and words charts.
+- **12:** Health's new block has the page margin.
+- **13:** no amber where nothing needs the owner.
+- **15:** the Roadmap draws the record when `/api/roadmap` fails.
+- **17:** the brief's words, and spec links read as words.
+- **18:** this section's missing lines, above.
+
+Waiting on the owner:
+- data 3 (kit-made orders on the Board's counts);
+- screens 8 (why a gap came: `gap escalate` records no reason);
+- screens 14's "Next goal" panel;
+- screens 16 (the Roadmap's toggles and bars);
+- screens 19 (stripes);
+- the other decisions at the end of each report.
+
+Data decision 3 (Opus's share of all the week's tokens) is settled in v19.6.
+
+### Defaults one edit can undo
+
+- An order's subagent runs in `order_cost`: grouped by name and model, and the largest 11 parts shown apart
+  (`PARTS_SHOWN` in `factory_mcp/figures_tools.py`).
+- The work document's fold, in order: done orders, then finished phases' tasks, then confirms over a year old.
+- A goal card's edge: held on you, then stuck, then moving or done, then held on others.
+- The Board's "Needs you" panel: run requests, then questions, then stuck orders, oldest first in each.
+- Health's charts take Efficiency's outlier rule (scale-logic).
+- A task in the address opens By goal for that visit, and the remembered view is unchanged.
+
+### What each agent will notice
+
+Nothing: no agent's files change, and there is no `upgrades/v19.5.toml`.
+
+### Upgrading from v19.4
+
+Restart the monitor. Figures with no data before the upgrade (order costs, housekeeping) say from when they count;
+nothing is backfilled. With v19.4 not installed, the housekeeping panel says it waits for the housekeeper's record and
+an order's cost shows its own session only.
 
 ## v19.4
 

@@ -1,0 +1,2059 @@
+{
+ "agents": [
+  {
+   "doing": "working",
+   "jobs": [
+    {
+     "hold": null,
+     "linked": true,
+     "order": "job-4",
+     "rank": 1,
+     "status": "picked",
+     "task": "store-t1",
+     "waits": []
+    },
+    {
+     "hold": {
+      "age": 18000.0,
+      "kind": "you",
+      "letter": null,
+      "question": "q-1",
+      "since": 1795158000.0,
+      "text": "Which clock does the store read: the tick clock or the wall clock?",
+      "to": "owner"
+     },
+     "linked": false,
+     "order": "job-5",
+     "rank": 2,
+     "status": "held",
+     "task": "store-t2",
+     "waits": [
+      "q-1"
+     ]
+    },
+    {
+     "hold": {
+      "age": 7200.0,
+      "kind": "vault",
+      "letter": null,
+      "question": "q-2",
+      "since": 1795168800.0,
+      "text": "Is a reading's name unique per store or per gauge?",
+      "to": "keeper"
+     },
+     "linked": false,
+     "order": "job-8",
+     "rank": 4,
+     "status": "held",
+     "task": "store-t4",
+     "waits": [
+      "q-2"
+     ]
+    },
+    {
+     "hold": {
+      "age": 3600.0,
+      "kind": "unnamed",
+      "since": 1795172400.0
+     },
+     "linked": false,
+     "order": "job-13",
+     "rank": 5,
+     "status": "held",
+     "task": "gauge-t5",
+     "waits": []
+    }
+   ],
+   "model": "Sonnet",
+   "name": "builders",
+   "type": "trade"
+  },
+  {
+   "doing": "idle",
+   "jobs": [
+    {
+     "hold": {
+      "age": 21600.0,
+      "agent": "builders",
+      "kind": "order",
+      "order": "job-4",
+      "since": 1795154400.0,
+      "status": "picked"
+     },
+     "linked": false,
+     "order": "job-9",
+     "rank": 1,
+     "status": "held",
+     "task": "gauge-t1",
+     "waits": [
+      "job-4"
+     ]
+    },
+    {
+     "hold": {
+      "age": 180000.0,
+      "kind": "other",
+      "letter": null,
+      "question": "q-3",
+      "since": 1794996000.0,
+      "text": "Which limit does a gauge read?",
+      "to": "builders"
+     },
+     "linked": false,
+     "order": "job-11",
+     "rank": 5,
+     "status": "held",
+     "task": "gauge-t5",
+     "waits": [
+      "q-3"
+     ]
+    },
+    {
+     "hold": {
+      "age": 14400.0,
+      "by": "form",
+      "kind": "stuck",
+      "since": 1795161600.0,
+      "why": "the stale clock cannot be faked in a test"
+     },
+     "linked": false,
+     "order": "job-12",
+     "rank": 2,
+     "status": "stuck",
+     "task": "gauge-t2",
+     "waits": []
+    }
+   ],
+   "model": "Sonnet",
+   "name": "gauges",
+   "type": "trade"
+  },
+  {
+   "doing": "waiting",
+   "jobs": [
+    {
+     "hold": null,
+     "linked": false,
+     "order": "job-7",
+     "rank": 3,
+     "status": "open",
+     "task": "store-t3",
+     "waits": []
+    },
+    {
+     "hold": {
+      "age": 108000.0,
+      "kind": "run",
+      "run": "R-4",
+      "since": 1795068000.0
+     },
+     "linked": false,
+     "order": "job-6",
+     "rank": 3,
+     "status": "held",
+     "task": "store-t3",
+     "waits": [
+      "R-4"
+     ]
+    }
+   ],
+   "model": "Haiku",
+   "name": "ops",
+   "type": "trade"
+  },
+  {
+   "doing": "working",
+   "jobs": [
+    {
+     "hold": null,
+     "linked": true,
+     "order": "job-14",
+     "rank": 1000000000,
+     "status": "picked",
+     "task": "merge of /srv/store at aaaaaaaaaaaa",
+     "waits": []
+    }
+   ],
+   "model": "Opus",
+   "name": "inspector",
+   "type": "inspector"
+  },
+  {
+   "doing": "idle",
+   "jobs": [],
+   "model": "Opus",
+   "name": "keeper",
+   "type": "vault"
+  },
+  {
+   "doing": "offline",
+   "jobs": [
+    {
+     "hold": null,
+     "job": true,
+     "job_id": "orders@gauge-t4",
+     "order": "gauge-t4",
+     "status": "orders",
+     "task": "gauge-t4"
+    }
+   ],
+   "model": "Opus",
+   "name": "planner",
+   "type": "planner"
+  }
+ ],
+ "change_orders": [
+  {
+   "closed": 1,
+   "commit": "c0ffee000000",
+   "from": "design",
+   "name": "Board/Changes/co-0.md",
+   "opened": 1,
+   "t": 1790856000.0
+  },
+  {
+   "closed": 1,
+   "commit": "c0ffee000001",
+   "from": "design",
+   "name": "Board/Changes/co-1.md",
+   "opened": 0,
+   "t": 1793275200.0
+  },
+  {
+   "closed": 0,
+   "commit": "c0ffee000002",
+   "from": "design",
+   "name": "Board/Changes/co-2.md",
+   "opened": 6,
+   "t": 1794830400.0
+  }
+ ],
+ "confirmed": [
+  {
+   "at": 1793448000.0,
+   "order": "job-1"
+  },
+  {
+   "at": 1793534400.0,
+   "order": "job-2"
+  },
+  {
+   "at": 1795003200.0,
+   "order": "job-3"
+  }
+ ],
+ "costs": {
+  "costliest": [
+   {
+    "agent": "builders",
+    "order": "job-2",
+    "parts": 1,
+    "status": "done",
+    "weighted": 676500.0
+   },
+   {
+    "agent": "builders",
+    "order": "job-1",
+    "parts": 1,
+    "status": "done",
+    "weighted": 373500.0
+   },
+   {
+    "agent": "builders",
+    "order": "job-4",
+    "parts": 4,
+    "status": "picked",
+    "weighted": 349800.0
+   },
+   {
+    "agent": "builders",
+    "order": "job-3",
+    "parts": 1,
+    "status": "done",
+    "weighted": 289500.0
+   },
+   {
+    "agent": "inspector",
+    "order": "job-14",
+    "parts": 1,
+    "status": "picked",
+    "weighted": 65750.0
+   }
+  ],
+  "counted": true,
+  "since": 1793275200.0
+ },
+ "design": {
+  "by_level": {
+   "goal": {
+    "owner": 0,
+    "planner": 0,
+    "vault": 2
+   },
+   "order": {
+    "owner": 0,
+    "planner": 1,
+    "vault": 0
+   },
+   "scope": {
+    "owner": 0,
+    "planner": 0,
+    "vault": 1
+   },
+   "task": {
+    "owner": 2,
+    "planner": 0,
+    "vault": 0
+   }
+  },
+  "marks": [
+   {
+    "closed": 0,
+    "day": "2026-11-16",
+    "name": "co-2.md",
+    "opened": 6
+   }
+  ],
+  "open_series": [
+   {
+    "day": "2026-11-07",
+    "open": 0
+   },
+   {
+    "day": "2026-11-08",
+    "open": 0
+   },
+   {
+    "day": "2026-11-09",
+    "open": 0
+   },
+   {
+    "day": "2026-11-10",
+    "open": 0
+   },
+   {
+    "day": "2026-11-11",
+    "open": 0
+   },
+   {
+    "day": "2026-11-12",
+    "open": 0
+   },
+   {
+    "day": "2026-11-13",
+    "open": 0
+   },
+   {
+    "day": "2026-11-14",
+    "open": 0
+   },
+   {
+    "day": "2026-11-15",
+    "open": 0
+   },
+   {
+    "day": "2026-11-16",
+    "open": 1
+   },
+   {
+    "day": "2026-11-17",
+    "open": 2
+   },
+   {
+    "day": "2026-11-18",
+    "open": 3
+   },
+   {
+    "day": "2026-11-19",
+    "open": 5
+   },
+   {
+    "day": "2026-11-20",
+    "open": 6
+   }
+  ],
+  "questions": [
+   {
+    "age": 180000.0,
+    "by": "gauges",
+    "holder": "other",
+    "holds": [
+     "job-11"
+    ],
+    "id": "q-3",
+    "letter": null,
+    "since": 1794996000.0,
+    "text": "Which limit does a gauge read?",
+    "to": "builders"
+   },
+   {
+    "age": 18000.0,
+    "by": "builders",
+    "holder": "you",
+    "holds": [
+     "job-5"
+    ],
+    "id": "q-1",
+    "letter": null,
+    "since": 1795158000.0,
+    "text": "Which clock does the store read: the tick clock or the wall clock?",
+    "to": "owner"
+   },
+   {
+    "age": 7200.0,
+    "by": "builders",
+    "holder": "vault",
+    "holds": [
+     "job-8"
+    ],
+    "id": "q-2",
+    "letter": null,
+    "since": 1795168800.0,
+    "text": "Is a reading's name unique per store or per gauge?",
+    "to": "keeper"
+   }
+  ]
+ },
+ "goals": [
+  {
+   "bar": {
+    "done": 2
+   },
+   "counts": {
+    "held_on_others": 0,
+    "held_on_you": 0,
+    "orders": 2,
+    "stuck": 0,
+    "tasks": 1
+   },
+   "id": "clock-g1",
+   "phase": "1",
+   "proven": 3,
+   "requirements": 3,
+   "state": "accomplished",
+   "tasks": [
+    "clock-t1"
+   ],
+   "title": "The system runs off one clock"
+  },
+  {
+   "bar": {
+    "held": 3,
+    "stuck": 1
+   },
+   "counts": {
+    "held_on_others": 3,
+    "held_on_you": 0,
+    "orders": 4,
+    "stuck": 1,
+    "tasks": 5
+   },
+   "id": "gauge-g3",
+   "phase": "2",
+   "proven": 1,
+   "requirements": 6,
+   "state": "working",
+   "tasks": [
+    "gauge-t1",
+    "gauge-t2",
+    "gauge-t3",
+    "gauge-t4",
+    "gauge-t5"
+   ],
+   "title": "The gauges read the store"
+  },
+  {
+   "bar": {
+    "done": 1,
+    "held": 3,
+    "open": 1,
+    "picked": 1
+   },
+   "counts": {
+    "held_on_others": 1,
+    "held_on_you": 2,
+    "orders": 6,
+    "stuck": 0,
+    "tasks": 4
+   },
+   "id": "store-g2",
+   "phase": "2",
+   "proven": 0,
+   "requirements": 7,
+   "state": "working",
+   "tasks": [
+    "store-t1",
+    "store-t2",
+    "store-t3",
+    "store-t4"
+   ],
+   "title": "The store keeps every reading"
+  },
+  {
+   "bar": {},
+   "counts": {
+    "held_on_others": 0,
+    "held_on_you": 0,
+    "orders": 0,
+    "stuck": 0,
+    "tasks": 1
+   },
+   "id": "relay-g4",
+   "phase": "3",
+   "proven": 0,
+   "requirements": 1,
+   "state": "planned",
+   "tasks": [
+    "relay-t1"
+   ],
+   "title": "The relay forwards readings"
+  },
+  {
+   "bar": {},
+   "counts": {
+    "held_on_others": 0,
+    "held_on_you": 0,
+    "orders": 0,
+    "stuck": 0,
+    "tasks": 1
+   },
+   "id": "panel-g5",
+   "phase": "4",
+   "proven": 0,
+   "requirements": 1,
+   "state": "planned",
+   "tasks": [
+    "panel-t1"
+   ],
+   "title": "The panel shows the relay"
+  }
+ ],
+ "health": {
+  "confirmed_days": [
+   {
+    "day": "2026-11-07",
+    "n": 0
+   },
+   {
+    "day": "2026-11-08",
+    "n": 0
+   },
+   {
+    "day": "2026-11-09",
+    "n": 0
+   },
+   {
+    "day": "2026-11-10",
+    "n": 0
+   },
+   {
+    "day": "2026-11-11",
+    "n": 0
+   },
+   {
+    "day": "2026-11-12",
+    "n": 0
+   },
+   {
+    "day": "2026-11-13",
+    "n": 0
+   },
+   {
+    "day": "2026-11-14",
+    "n": 0
+   },
+   {
+    "day": "2026-11-15",
+    "n": 0
+   },
+   {
+    "day": "2026-11-16",
+    "n": 0
+   },
+   {
+    "day": "2026-11-17",
+    "n": 0
+   },
+   {
+    "day": "2026-11-18",
+    "n": 1
+   },
+   {
+    "day": "2026-11-19",
+    "n": 0
+   },
+   {
+    "day": "2026-11-20",
+    "n": 0
+   }
+  ],
+  "confirmed_median": 0.0,
+  "housekeeping": {
+   "every_days": 7,
+   "read": true,
+   "rows": [
+    {
+     "age": 172800.0,
+     "late": false,
+     "outcome": "returned",
+     "repository": "crew/gauge",
+     "returned": {
+      "behaviour": 1,
+      "fixed": 0,
+      "gaps": [
+       "gap-9"
+      ],
+      "security": 0
+     },
+     "started": 1795003200.0,
+     "trade": "gauges"
+    },
+    {
+     "age": 86400.0,
+     "late": false,
+     "outcome": "stopped",
+     "repository": "crew/relay",
+     "returned": null,
+     "started": 1795089600.0,
+     "trade": "ops"
+    },
+    {
+     "age": 777600.0,
+     "late": true,
+     "outcome": "returned",
+     "repository": "crew/store",
+     "returned": {
+      "behaviour": 0,
+      "fixed": 1,
+      "gaps": [],
+      "security": 0
+     },
+     "started": 1794398400.0,
+     "trade": "builders"
+    }
+   ]
+  },
+  "limit": 86400,
+  "summary": {
+   "others": 1,
+   "stuck": 1,
+   "you": 1
+  },
+  "usual": 18000.0,
+  "waiting": [
+   {
+    "age": 18000.0,
+    "held": "job-5",
+    "order": "job-5",
+    "row": "you"
+   },
+   {
+    "age": 108000.0,
+    "held": "job-6",
+    "order": "job-6",
+    "row": "run"
+   },
+   {
+    "age": 7200.0,
+    "held": "job-8",
+    "order": "job-8",
+    "row": "vault"
+   },
+   {
+    "age": 180000.0,
+    "held": "job-11",
+    "order": "job-11",
+    "row": "other"
+   },
+   {
+    "age": 21600.0,
+    "held": "job-9",
+    "order": "job-9",
+    "row": "order"
+   },
+   {
+    "age": 3600.0,
+    "held": "job-13",
+    "order": "job-13",
+    "row": "unnamed"
+   },
+   {
+    "age": 14400.0,
+    "held": "job-12",
+    "order": "job-12",
+    "row": "stuck"
+   }
+  ]
+ },
+ "held_limit_hours": 24,
+ "now": "2026-11-20T12:00:00+00:00",
+ "open_phase": "2",
+ "orders": [
+  {
+   "after": [],
+   "agent": "builders",
+   "cost": {
+    "ended": 1795003200.0,
+    "how": "done",
+    "parts": [
+     {
+      "model": "Sonnet",
+      "name": "builders",
+      "start_size": 40000,
+      "tokens": 329500,
+      "weighted": 289500.0
+     }
+    ],
+    "picked": 1794916800.0,
+    "tokens": 329500,
+    "weighted": 289500.0
+   },
+   "covers": [
+    "store-t1-r1",
+    "store-t1-r2"
+   ],
+   "denials": 0,
+   "goal": "store-g2",
+   "hold": null,
+   "id": "job-3",
+   "kind": "tests",
+   "linked": true,
+   "phase": "2",
+   "replaced_by": null,
+   "replaces": null,
+   "since": 1795003200.0,
+   "status": "done",
+   "subject": "store-t1",
+   "task": "store-t1"
+  },
+  {
+   "after": [
+    "job-3"
+   ],
+   "agent": "builders",
+   "cost": {
+    "ended": null,
+    "how": null,
+    "parts": [
+     {
+      "model": "Sonnet",
+      "name": "builders",
+      "start_size": 40000,
+      "tokens": 272000,
+      "weighted": 224250.0
+     },
+     {
+      "model": "Haiku",
+      "name": "scout",
+      "start_size": 21000,
+      "tokens": 70500,
+      "weighted": 26500.0
+     },
+     {
+      "model": "Haiku",
+      "name": "scout",
+      "start_size": 19000,
+      "tokens": 47900,
+      "weighted": 19400.0
+     },
+     {
+      "model": "Sonnet",
+      "name": "review",
+      "start_size": 30000,
+      "tokens": 59800,
+      "weighted": 79650.0
+     }
+    ],
+    "picked": 1795165200.0,
+    "tokens": 450200,
+    "weighted": 349800.0
+   },
+   "covers": [
+    "store-t1-r1",
+    "store-t1-r2"
+   ],
+   "denials": 0,
+   "goal": "store-g2",
+   "hold": null,
+   "id": "job-4",
+   "kind": "code",
+   "linked": true,
+   "phase": "2",
+   "replaced_by": null,
+   "replaces": null,
+   "since": 1795165200.0,
+   "status": "picked",
+   "subject": "store-t1",
+   "task": "store-t1"
+  },
+  {
+   "after": [],
+   "agent": "builders",
+   "cost": null,
+   "covers": [
+    "store-t2-r1"
+   ],
+   "denials": 0,
+   "goal": "store-g2",
+   "hold": {
+    "age": 18000.0,
+    "kind": "you",
+    "letter": null,
+    "question": "q-1",
+    "since": 1795158000.0,
+    "text": "Which clock does the store read: the tick clock or the wall clock?",
+    "to": "owner"
+   },
+   "id": "job-5",
+   "kind": "one",
+   "linked": false,
+   "phase": "2",
+   "replaced_by": null,
+   "replaces": null,
+   "since": 1795158000.0,
+   "status": "held",
+   "subject": "store-t2",
+   "task": "store-t2"
+  },
+  {
+   "after": [],
+   "agent": "ops",
+   "cost": null,
+   "covers": [
+    "store-t3-r1"
+   ],
+   "denials": 0,
+   "goal": "store-g2",
+   "hold": {
+    "age": 108000.0,
+    "kind": "run",
+    "run": "R-4",
+    "since": 1795068000.0
+   },
+   "id": "job-6",
+   "kind": "one",
+   "linked": false,
+   "phase": "2",
+   "replaced_by": null,
+   "replaces": null,
+   "since": 1795068000.0,
+   "status": "held",
+   "subject": "store-t3",
+   "task": "store-t3"
+  },
+  {
+   "after": [],
+   "agent": "ops",
+   "cost": null,
+   "covers": [
+    "store-t3-r2"
+   ],
+   "denials": 0,
+   "goal": "store-g2",
+   "hold": null,
+   "id": "job-7",
+   "kind": "one",
+   "linked": false,
+   "phase": "2",
+   "replaced_by": null,
+   "replaces": null,
+   "since": 1795172400.0,
+   "status": "open",
+   "subject": "store-t3",
+   "task": "store-t3"
+  },
+  {
+   "after": [],
+   "agent": "builders",
+   "cost": null,
+   "covers": [
+    "store-t4-r1"
+   ],
+   "denials": 0,
+   "goal": "store-g2",
+   "hold": {
+    "age": 7200.0,
+    "kind": "vault",
+    "letter": null,
+    "question": "q-2",
+    "since": 1795168800.0,
+    "text": "Is a reading's name unique per store or per gauge?",
+    "to": "keeper"
+   },
+   "id": "job-8",
+   "kind": "one",
+   "linked": false,
+   "phase": "2",
+   "replaced_by": null,
+   "replaces": null,
+   "since": 1795168800.0,
+   "status": "held",
+   "subject": "store-t4",
+   "task": "store-t4"
+  },
+  {
+   "after": [],
+   "agent": "gauges",
+   "cost": null,
+   "covers": [
+    "gauge-t1-r1"
+   ],
+   "denials": 0,
+   "goal": "gauge-g3",
+   "hold": {
+    "age": 21600.0,
+    "agent": "builders",
+    "kind": "order",
+    "order": "job-4",
+    "since": 1795154400.0,
+    "status": "picked"
+   },
+   "id": "job-9",
+   "kind": "one",
+   "linked": false,
+   "phase": "2",
+   "replaced_by": null,
+   "replaces": null,
+   "since": 1795154400.0,
+   "status": "held",
+   "subject": "gauge-t1",
+   "task": "gauge-t1"
+  },
+  {
+   "after": [],
+   "agent": "gauges",
+   "cost": null,
+   "covers": [
+    "gauge-t2-r1"
+   ],
+   "denials": 2,
+   "goal": "gauge-g3",
+   "hold": null,
+   "id": "job-10",
+   "kind": "one",
+   "linked": false,
+   "phase": "2",
+   "replaced_by": "job-12",
+   "replaces": null,
+   "since": 1795082400.0,
+   "status": "withdrawn",
+   "subject": "gauge-t2",
+   "task": "gauge-t2"
+  },
+  {
+   "after": [],
+   "agent": "gauges",
+   "cost": null,
+   "covers": [
+    "gauge-t5-r1"
+   ],
+   "denials": 0,
+   "goal": "gauge-g3",
+   "hold": {
+    "age": 180000.0,
+    "kind": "other",
+    "letter": null,
+    "question": "q-3",
+    "since": 1794996000.0,
+    "text": "Which limit does a gauge read?",
+    "to": "builders"
+   },
+   "id": "job-11",
+   "kind": "one",
+   "linked": false,
+   "phase": "2",
+   "replaced_by": null,
+   "replaces": null,
+   "since": 1794996000.0,
+   "status": "held",
+   "subject": "gauge-t5",
+   "task": "gauge-t5"
+  },
+  {
+   "after": [],
+   "agent": "gauges",
+   "cost": null,
+   "covers": [
+    "gauge-t2-r1"
+   ],
+   "denials": 0,
+   "goal": "gauge-g3",
+   "hold": {
+    "age": 14400.0,
+    "by": "form",
+    "kind": "stuck",
+    "since": 1795161600.0,
+    "why": "the stale clock cannot be faked in a test"
+   },
+   "id": "job-12",
+   "kind": "one",
+   "linked": false,
+   "phase": "2",
+   "replaced_by": null,
+   "replaces": "job-10",
+   "since": 1795161600.0,
+   "status": "stuck",
+   "subject": "gauge-t2",
+   "task": "gauge-t2"
+  },
+  {
+   "after": [],
+   "agent": "builders",
+   "cost": null,
+   "covers": [
+    "gauge-t5-r1"
+   ],
+   "denials": 0,
+   "goal": "gauge-g3",
+   "hold": {
+    "age": 3600.0,
+    "kind": "unnamed",
+    "since": 1795172400.0
+   },
+   "id": "job-13",
+   "kind": "one",
+   "linked": false,
+   "phase": "2",
+   "replaced_by": null,
+   "replaces": null,
+   "since": 1795172400.0,
+   "status": "held",
+   "subject": "gauge-t5",
+   "task": "gauge-t5"
+  },
+  {
+   "after": [],
+   "agent": "inspector",
+   "cost": {
+    "ended": null,
+    "how": null,
+    "parts": [
+     {
+      "model": "Opus",
+      "name": "inspector",
+      "start_size": 25000,
+      "tokens": 34600,
+      "weighted": 65750.0
+     }
+    ],
+    "picked": 1795172400.0,
+    "tokens": 34600,
+    "weighted": 65750.0
+   },
+   "covers": [],
+   "denials": 0,
+   "goal": null,
+   "hold": null,
+   "id": "job-14",
+   "kind": "merge",
+   "linked": false,
+   "phase": null,
+   "replaced_by": null,
+   "replaces": null,
+   "since": 1795172400.0,
+   "status": "picked",
+   "subject": "merge of /srv/store at aaaaaaaaaaaa",
+   "task": null
+  }
+ ],
+ "phases": [
+  {
+   "closed": "2026-11-02",
+   "counts": {
+    "goals": 1,
+    "held_on_others": 0,
+    "held_on_you": 0,
+    "orders": 2,
+    "stuck": 0,
+    "tasks": 1
+   },
+   "gaps": {
+    "build_per_requirement": 0.3333333333333333,
+    "by_kind": {
+     "contradiction": {
+      "build": 0,
+      "planning": 0
+     },
+     "interface": {
+      "build": 1,
+      "planning": 0
+     },
+     "other": {
+      "build": 0,
+      "planning": 0
+     },
+     "prerequisite": {
+      "build": 0,
+      "planning": 0
+     },
+     "ruling": {
+      "build": 0,
+      "planning": 0
+     },
+     "silent": {
+      "build": 0,
+      "planning": 1
+     },
+     "untestable": {
+      "build": 0,
+      "planning": 0
+     }
+    },
+    "found_build": 1,
+    "found_planning": 1,
+    "open": {
+     "owner": 0,
+     "planner": 0,
+     "vault": 0
+    },
+    "resolved_by_vault": 2,
+    "to_owner": 0
+   },
+   "goals": [
+    "clock-g1"
+   ],
+   "id": "phase-1",
+   "number": "1",
+   "oldest_on_you": null,
+   "opened": "2026-10-01",
+   "proven": 3,
+   "requirements": 3,
+   "state": "finished",
+   "steps": {
+    "goals": 1,
+    "ordered": {
+     "done": 1,
+     "of": 1
+    },
+    "scope": {
+     "defined": true,
+     "who": null
+    },
+    "tasks": {
+     "done": 1,
+     "of": 1
+    }
+   },
+   "verdicts": {
+    "confirmed": 2,
+    "denied": 1,
+    "denied_share": 0.3333333333333333
+   }
+  },
+  {
+   "closed": null,
+   "counts": {
+    "goals": 2,
+    "held_on_others": 4,
+    "held_on_you": 2,
+    "orders": 10,
+    "stuck": 1,
+    "tasks": 9
+   },
+   "gaps": {
+    "build_per_requirement": 0.23076923076923078,
+    "by_kind": {
+     "contradiction": {
+      "build": 1,
+      "planning": 0
+     },
+     "interface": {
+      "build": 0,
+      "planning": 0
+     },
+     "other": {
+      "build": 0,
+      "planning": 0
+     },
+     "prerequisite": {
+      "build": 0,
+      "planning": 0
+     },
+     "ruling": {
+      "build": 0,
+      "planning": 0
+     },
+     "silent": {
+      "build": 1,
+      "planning": 0
+     },
+     "untestable": {
+      "build": 1,
+      "planning": 0
+     }
+    },
+    "found_build": 3,
+    "found_planning": 0,
+    "open": {
+     "owner": 1,
+     "planner": 1,
+     "vault": 1
+    },
+    "resolved_by_vault": 0,
+    "to_owner": 1
+   },
+   "goals": [
+    "gauge-g3",
+    "store-g2"
+   ],
+   "id": "phase-2",
+   "number": "2",
+   "oldest_on_you": 108000.0,
+   "opened": "2026-11-09",
+   "proven": 1,
+   "requirements": 13,
+   "state": "open",
+   "steps": {
+    "goals": 2,
+    "ordered": {
+     "done": 7,
+     "of": 9
+    },
+    "scope": {
+     "defined": true,
+     "who": null
+    },
+    "tasks": {
+     "done": 2,
+     "of": 2
+    }
+   },
+   "verdicts": {
+    "confirmed": 1,
+    "denied": 2,
+    "denied_share": 0.6666666666666666
+   }
+  },
+  {
+   "closed": null,
+   "counts": {
+    "goals": 1,
+    "held_on_others": 0,
+    "held_on_you": 0,
+    "orders": 0,
+    "stuck": 0,
+    "tasks": 1
+   },
+   "gaps": {
+    "build_per_requirement": 0.0,
+    "by_kind": {
+     "contradiction": {
+      "build": 0,
+      "planning": 0
+     },
+     "interface": {
+      "build": 0,
+      "planning": 0
+     },
+     "other": {
+      "build": 0,
+      "planning": 0
+     },
+     "prerequisite": {
+      "build": 0,
+      "planning": 1
+     },
+     "ruling": {
+      "build": 0,
+      "planning": 1
+     },
+     "silent": {
+      "build": 0,
+      "planning": 0
+     },
+     "untestable": {
+      "build": 0,
+      "planning": 0
+     }
+    },
+    "found_build": 0,
+    "found_planning": 2,
+    "open": {
+     "owner": 1,
+     "planner": 0,
+     "vault": 1
+    },
+    "resolved_by_vault": 0,
+    "to_owner": 1
+   },
+   "goals": [
+    "relay-g4"
+   ],
+   "id": "phase-3",
+   "number": "3",
+   "oldest_on_you": null,
+   "opened": null,
+   "proven": 0,
+   "requirements": 1,
+   "state": "planning",
+   "steps": {
+    "goals": 1,
+    "ordered": {
+     "done": 0,
+     "of": 1
+    },
+    "scope": {
+     "defined": true,
+     "who": null
+    },
+    "tasks": {
+     "done": 1,
+     "of": 1
+    }
+   },
+   "verdicts": {
+    "confirmed": 0,
+    "denied": 0,
+    "denied_share": null
+   }
+  },
+  {
+   "closed": null,
+   "counts": {
+    "goals": 1,
+    "held_on_others": 0,
+    "held_on_you": 0,
+    "orders": 0,
+    "stuck": 0,
+    "tasks": 1
+   },
+   "gaps": {
+    "build_per_requirement": 0.0,
+    "by_kind": {
+     "contradiction": {
+      "build": 0,
+      "planning": 0
+     },
+     "interface": {
+      "build": 0,
+      "planning": 0
+     },
+     "other": {
+      "build": 0,
+      "planning": 0
+     },
+     "prerequisite": {
+      "build": 0,
+      "planning": 0
+     },
+     "ruling": {
+      "build": 0,
+      "planning": 0
+     },
+     "silent": {
+      "build": 0,
+      "planning": 0
+     },
+     "untestable": {
+      "build": 0,
+      "planning": 0
+     }
+    },
+    "found_build": 0,
+    "found_planning": 0,
+    "open": {
+     "owner": 0,
+     "planner": 0,
+     "vault": 0
+    },
+    "resolved_by_vault": 0,
+    "to_owner": 0
+   },
+   "goals": [
+    "panel-g5"
+   ],
+   "id": "phase-4",
+   "number": "4",
+   "oldest_on_you": null,
+   "opened": null,
+   "proven": 0,
+   "requirements": 1,
+   "state": "planned",
+   "steps": {
+    "goals": 1,
+    "ordered": {
+     "done": 0,
+     "of": 1
+    },
+    "scope": {
+     "defined": true,
+     "who": null
+    },
+    "tasks": {
+     "done": 1,
+     "of": 1
+    }
+   },
+   "verdicts": {
+    "confirmed": 0,
+    "denied": 0,
+    "denied_share": null
+   }
+  },
+  {
+   "closed": null,
+   "counts": {
+    "goals": 0,
+    "held_on_others": 0,
+    "held_on_you": 0,
+    "orders": 0,
+    "stuck": 0,
+    "tasks": 0
+   },
+   "gaps": {
+    "build_per_requirement": null,
+    "by_kind": {
+     "contradiction": {
+      "build": 0,
+      "planning": 0
+     },
+     "interface": {
+      "build": 0,
+      "planning": 0
+     },
+     "other": {
+      "build": 0,
+      "planning": 0
+     },
+     "prerequisite": {
+      "build": 0,
+      "planning": 0
+     },
+     "ruling": {
+      "build": 0,
+      "planning": 0
+     },
+     "silent": {
+      "build": 0,
+      "planning": 1
+     },
+     "untestable": {
+      "build": 0,
+      "planning": 0
+     }
+    },
+    "found_build": 0,
+    "found_planning": 1,
+    "open": {
+     "owner": 0,
+     "planner": 0,
+     "vault": 1
+    },
+    "resolved_by_vault": 0,
+    "to_owner": 0
+   },
+   "goals": [],
+   "id": "phase-5",
+   "number": "5",
+   "oldest_on_you": null,
+   "opened": null,
+   "proven": 0,
+   "requirements": 0,
+   "state": "planning",
+   "steps": {
+    "goals": 0,
+    "ordered": {
+     "done": 0,
+     "of": 0
+    },
+    "scope": {
+     "defined": false,
+     "who": "vault"
+    },
+    "tasks": {
+     "done": 0,
+     "of": 0
+    }
+   },
+   "verdicts": {
+    "confirmed": 0,
+    "denied": 0,
+    "denied_share": null
+   }
+  }
+ ],
+ "resolution": {
+  "closed": 0,
+  "open": [
+   "- gap-4 \u00b7 settled by keeper \u00b7 change order co-1.md \u00b7 2026-10-29 \u00b7 [[The tick's format]] \u00b7 provisional"
+  ],
+  "read": true
+ },
+ "spend": {
+  "agents": [
+   {
+    "agent": "builders",
+    "orders": 2,
+    "own": 513750.0,
+    "per_requirement": 319650.0,
+    "requirements": 2,
+    "subagent_runs": 3,
+    "subagents": 125550.0,
+    "type": "trade"
+   },
+   {
+    "agent": "inspector",
+    "orders": 1,
+    "own": 65750.0,
+    "per_requirement": null,
+    "requirements": 0,
+    "subagent_runs": 0,
+    "subagents": 0.0,
+    "type": "inspector"
+   }
+  ],
+  "confirmed": {
+   "by_type": {
+    "trade": {
+     "median": 373500.0,
+     "orders": 3,
+     "p85": 676500.0
+    }
+   },
+   "days": 28,
+   "marks": [
+    {
+     "agent": "builders",
+     "ended": 1793448000.0,
+     "order": "job-1",
+     "parts": 1,
+     "type": "trade",
+     "weighted": 373500.0
+    },
+    {
+     "agent": "builders",
+     "ended": 1793534400.0,
+     "order": "job-2",
+     "parts": 1,
+     "type": "trade",
+     "weighted": 676500.0
+    },
+    {
+     "agent": "builders",
+     "ended": 1795003200.0,
+     "order": "job-3",
+     "parts": 1,
+     "type": "trade",
+     "weighted": 289500.0
+    }
+   ],
+   "median": 373500.0,
+   "p85": 676500.0
+  },
+  "counted": true,
+  "figures": {
+   "by_model": {
+    "haiku": 0.06510176583221049,
+    "opus": 0.09325579746117296,
+    "sonnet": 0.8416424367066165
+   },
+   "denied": {
+    "denied": 2,
+    "of": 3,
+    "share": 0.6666666666666666
+   },
+   "opus_share": 0.09325579746117296,
+   "start_sizes": {
+    "inspector": {
+     "own": 25000,
+     "subagents": {}
+    },
+    "trade": {
+     "own": 40000.0,
+     "subagents": {
+      "review": 30000,
+      "scout": 20000.0
+     }
+    }
+   }
+  },
+  "since": 1793275200.0,
+  "subagents": true
+ },
+ "summary": {
+  "past_limit": {
+   "others": [
+    "job-11"
+   ],
+   "you": [
+    "job-6"
+   ]
+  },
+  "stuck": [
+   "job-12"
+  ]
+ },
+ "tasks": [
+  {
+   "agents": [
+    "builders"
+   ],
+   "component": "store",
+   "goal": "clock-g1",
+   "hold": null,
+   "id": "clock-t1",
+   "no_orders": null,
+   "orders": [
+    "job-1",
+    "job-2"
+   ],
+   "phase": "1",
+   "proven": 2,
+   "rank": 1,
+   "requirements": 2,
+   "state": "done",
+   "title": "One tick for every job"
+  },
+  {
+   "agents": [
+    "gauges"
+   ],
+   "component": "gauges",
+   "goal": "gauge-g3",
+   "hold": {
+    "age": 21600.0,
+    "agent": "builders",
+    "held": "job-9",
+    "kind": "order",
+    "order": "job-4",
+    "since": 1795154400.0,
+    "status": "picked"
+   },
+   "id": "gauge-t1",
+   "no_orders": null,
+   "orders": [
+    "job-9"
+   ],
+   "phase": "2",
+   "proven": 0,
+   "rank": 1,
+   "requirements": 1,
+   "state": "held",
+   "title": "Read from the store"
+  },
+  {
+   "agents": [
+    "gauges"
+   ],
+   "component": "gauges",
+   "goal": "gauge-g3",
+   "hold": {
+    "age": 14400.0,
+    "by": "form",
+    "held": "job-12",
+    "kind": "stuck",
+    "order": "job-12",
+    "since": 1795161600.0,
+    "why": "the stale clock cannot be faked in a test"
+   },
+   "id": "gauge-t2",
+   "no_orders": null,
+   "orders": [
+    "job-12"
+   ],
+   "phase": "2",
+   "proven": 0,
+   "rank": 2,
+   "requirements": 1,
+   "state": "held",
+   "title": "Show a stale reading"
+  },
+  {
+   "agents": [],
+   "component": "gauges",
+   "goal": "gauge-g3",
+   "hold": null,
+   "id": "gauge-t3",
+   "no_orders": {
+    "when": "gap",
+    "why": "gap-3 holds it"
+   },
+   "orders": [],
+   "phase": "2",
+   "proven": 0,
+   "rank": 3,
+   "requirements": 1,
+   "state": "open",
+   "title": "Gauge history"
+  },
+  {
+   "agents": [],
+   "component": "gauges",
+   "goal": "gauge-g3",
+   "hold": null,
+   "id": "gauge-t4",
+   "no_orders": {
+    "when": "now",
+    "why": "on the planner's list"
+   },
+   "orders": [],
+   "phase": "2",
+   "proven": 1,
+   "rank": 4,
+   "requirements": 2,
+   "state": "open",
+   "title": "Gauge units"
+  },
+  {
+   "agents": [
+    "builders",
+    "gauges"
+   ],
+   "component": "gauges",
+   "goal": "gauge-g3",
+   "hold": {
+    "age": 180000.0,
+    "held": "job-11",
+    "kind": "other",
+    "letter": null,
+    "order": "job-11",
+    "question": "q-3",
+    "since": 1794996000.0,
+    "text": "Which limit does a gauge read?",
+    "to": "builders"
+   },
+   "id": "gauge-t5",
+   "no_orders": null,
+   "orders": [
+    "job-11",
+    "job-13"
+   ],
+   "phase": "2",
+   "proven": 0,
+   "rank": 5,
+   "requirements": 1,
+   "state": "held",
+   "title": "Gauge colours"
+  },
+  {
+   "agents": [],
+   "component": "panel",
+   "goal": "panel-g5",
+   "hold": null,
+   "id": "panel-t1",
+   "no_orders": {
+    "when": "phase",
+    "why": "when phase 4 opens"
+   },
+   "orders": [],
+   "phase": "4",
+   "proven": 0,
+   "rank": 1,
+   "requirements": 1,
+   "state": "open",
+   "title": "Draw the relay's readings"
+  },
+  {
+   "agents": [],
+   "component": "relay",
+   "goal": "relay-g4",
+   "hold": null,
+   "id": "relay-t1",
+   "no_orders": {
+    "when": "phase",
+    "why": "when phase 3 opens"
+   },
+   "orders": [],
+   "phase": "3",
+   "proven": 0,
+   "rank": 1,
+   "requirements": 1,
+   "state": "open",
+   "title": "Forward a reading"
+  },
+  {
+   "agents": [
+    "builders"
+   ],
+   "component": "store",
+   "goal": "store-g2",
+   "hold": null,
+   "id": "store-t1",
+   "no_orders": null,
+   "orders": [
+    "job-3",
+    "job-4"
+   ],
+   "phase": "2",
+   "proven": 0,
+   "rank": 1,
+   "requirements": 2,
+   "state": "claimed",
+   "title": "Write a reading once"
+  },
+  {
+   "agents": [
+    "builders"
+   ],
+   "component": "store",
+   "goal": "store-g2",
+   "hold": {
+    "age": 18000.0,
+    "held": "job-5",
+    "kind": "you",
+    "letter": null,
+    "order": "job-5",
+    "question": "q-1",
+    "since": 1795158000.0,
+    "text": "Which clock does the store read: the tick clock or the wall clock?",
+    "to": "owner"
+   },
+   "id": "store-t2",
+   "no_orders": null,
+   "orders": [
+    "job-5"
+   ],
+   "phase": "2",
+   "proven": 0,
+   "rank": 2,
+   "requirements": 1,
+   "state": "held",
+   "title": "Read the clock"
+  },
+  {
+   "agents": [
+    "ops"
+   ],
+   "component": "ops",
+   "goal": "store-g2",
+   "hold": {
+    "age": 108000.0,
+    "held": "job-6",
+    "kind": "run",
+    "order": "job-6",
+    "run": "R-4",
+    "since": 1795068000.0
+   },
+   "id": "store-t3",
+   "no_orders": null,
+   "orders": [
+    "job-6",
+    "job-7"
+   ],
+   "phase": "2",
+   "proven": 0,
+   "rank": 3,
+   "requirements": 2,
+   "state": "held",
+   "title": "Migrate the old readings"
+  },
+  {
+   "agents": [
+    "builders"
+   ],
+   "component": "store",
+   "goal": "store-g2",
+   "hold": {
+    "age": 7200.0,
+    "held": "job-8",
+    "kind": "vault",
+    "letter": null,
+    "order": "job-8",
+    "question": "q-2",
+    "since": 1795168800.0,
+    "text": "Is a reading's name unique per store or per gauge?",
+    "to": "keeper"
+   },
+   "id": "store-t4",
+   "no_orders": null,
+   "orders": [
+    "job-8"
+   ],
+   "phase": "2",
+   "proven": 0,
+   "rank": 4,
+   "requirements": 1,
+   "state": "held",
+   "title": "Name the readings"
+  }
+ ],
+ "unplanned": {
+  "counts": {
+   "planner_gaps": 1,
+   "tasks_without_orders": 4,
+   "with_vault": 3,
+   "with_you": 2
+  },
+  "found": {
+   "already_true": 1,
+   "phase": "2",
+   "replaced": 1,
+   "split": 1,
+   "untestable": 1
+  },
+  "planner": {
+   "gaps": [
+    {
+     "age": 21600.0,
+     "gap": "gap-3",
+     "holds": [
+      "gauge-t3"
+     ],
+     "kind": "untestable",
+     "level": "order",
+     "missing": "gauge-t3-r1 cannot be tested as written: an hour of readings in a test",
+     "phase": "2",
+     "rule": null,
+     "since": 1795154400.0,
+     "where": [
+      "The Store#^gauge-t3-section"
+     ],
+     "who": "planner",
+     "why": null
+    }
+   ],
+   "tasks": [
+    {
+     "found": {
+      "already_true": 0,
+      "gaps": 1
+     },
+     "goal": "gauge-g3",
+     "phase": "2",
+     "task": "gauge-t3",
+     "title": "Gauge history",
+     "when": "gap",
+     "why": "gap-3 holds it"
+    },
+    {
+     "found": {
+      "already_true": 1,
+      "gaps": 0
+     },
+     "goal": "gauge-g3",
+     "phase": "2",
+     "task": "gauge-t4",
+     "title": "Gauge units",
+     "when": "now",
+     "why": "on the planner's list"
+    },
+    {
+     "found": {
+      "already_true": 0,
+      "gaps": 1
+     },
+     "goal": "relay-g4",
+     "phase": "3",
+     "task": "relay-t1",
+     "title": "Forward a reading",
+     "when": "phase",
+     "why": "when phase 3 opens"
+    },
+    {
+     "found": {
+      "already_true": 0,
+      "gaps": 0
+     },
+     "goal": "panel-g5",
+     "phase": "4",
+     "task": "panel-t1",
+     "title": "Draw the relay's readings",
+     "when": "phase",
+     "why": "when phase 4 opens"
+    }
+   ]
+  },
+  "with_vault": [
+   {
+    "age": 86400.0,
+    "gap": "gap-2",
+    "holds": [
+     "gauge-g3"
+    ],
+    "kind": "silent",
+    "level": "goal",
+    "missing": "nothing says how long a gauge keeps its history",
+    "phase": "2",
+    "rule": null,
+    "since": 1795089600.0,
+    "where": [
+     "The gauges read the store"
+    ],
+    "who": "vault",
+    "why": null
+   },
+   {
+    "age": 172800.0,
+    "gap": "gap-6",
+    "holds": [
+     "relay-g4"
+    ],
+    "kind": "prerequisite",
+    "level": "goal",
+    "missing": "the relay needs the store's names first",
+    "phase": "3",
+    "rule": null,
+    "since": 1795003200.0,
+    "where": [
+     "The relay forwards readings"
+    ],
+    "who": "vault",
+    "why": null
+   },
+   {
+    "age": 345600.0,
+    "gap": "gap-8",
+    "holds": [],
+    "kind": "silent",
+    "level": "scope",
+    "missing": "phase 5 has no scope yet: what the factory builds after the panel",
+    "phase": "5",
+    "rule": null,
+    "since": 1794830400.0,
+    "where": [],
+    "who": "vault",
+    "why": null
+   }
+  ],
+  "with_you": [
+   {
+    "age": 172800.0,
+    "gap": "gap-1",
+    "holds": [
+     "store-t4"
+    ],
+    "kind": "contradiction",
+    "level": "task",
+    "missing": "store-t1 and store-t4 both name the reading's key",
+    "phase": "2",
+    "rule": null,
+    "since": 1795003200.0,
+    "where": [
+     "The Store#^store-t4-section"
+    ],
+    "who": "owner",
+    "why": null
+   },
+   {
+    "age": 72000.0,
+    "gap": "gap-7",
+    "holds": [
+     "relay-t1"
+    ],
+    "kind": "ruling",
+    "level": "task",
+    "missing": "forward within a second, or within a tick?",
+    "phase": "3",
+    "rule": null,
+    "since": 1795104000.0,
+    "where": [
+     "The Store#^relay-t1-section"
+    ],
+    "who": "owner",
+    "why": null
+   }
+  ]
+ },
+ "upgrades": [
+  {
+   "day": "2026-11-15",
+   "version": "v19.4"
+  }
+ ],
+ "week": {
+  "answered": 1,
+  "confirmed": 1,
+  "denied": 2,
+  "runs": 1
+ }
+}
