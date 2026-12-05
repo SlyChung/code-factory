@@ -873,6 +873,11 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     out.extend(question_orders(config, rec, now))
     out.extend(gap_orders(config, rec, now))
     out.extend(merge_orders(config, rec, now))
+    try:
+        import floor
+        floor.merge_waits(config, now)            # the second review of #46 (4): one waiting behind the verdicts
+    except Exception:
+        pass
     out.extend(housekeeping_overdue(config, now))
     out.extend(vault_orders(config, rec, now, first))
     for e in log:                                 # idle, in the log's order: a later pick or form ends it
