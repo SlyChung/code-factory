@@ -100,6 +100,15 @@ class Costs(unittest.TestCase):
             con.close()
 
 
+class Since(Costs):
+    def test_the_store_says_when_it_began_counting(self):
+        # the review of #47 (data 4): what Efficiency's "counted since" reads, and it never moves
+        self.assertEqual(self.store.orders_since(), T0)
+        self.t[0] = T0 + 3600
+        self.store.track_orders(self.costs.order_of)
+        self.assertEqual(self.store.orders_since(), T0)
+
+
 class OneOrder(Costs):
     def test_picked_worked_and_reported_done_is_one_row(self):
         self.hello(0, "s-1")

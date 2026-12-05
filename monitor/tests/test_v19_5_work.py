@@ -285,6 +285,19 @@ class Source(unittest.TestCase):
         self.assertEqual(doc["costs"]["counted"], True)
         self.assertEqual(doc["now"], "2026-11-20T12:00:00+00:00")
 
+    def test_order_costs_are_counted_since_the_store_began_counting(self):
+        # the review of #47 (data 4): "since" was the earliest pick of any row, which can predate counting
+        import work_source
+
+        class Store:
+            def order_rows(self):
+                return WS.costs()
+
+            def orders_since(self):
+                return NOW - 5 * DAY
+        doc = work_source.WorkSource(self.config, store=Store(), agents=lambda: AGENTS, clock=lambda: NOW).doc()[1]
+        self.assertEqual((doc["costs"]["since"], doc["spend"]["since"]), (NOW - 5 * DAY, NOW - 5 * DAY))
+
     def test_the_source_reads_the_housekeeping_record_and_writes_nothing(self):
         import tempfile
         import shutil
@@ -422,9 +435,9 @@ class Spend(unittest.TestCase):
         self.assertEqual(self.s["confirmed"]["by_type"], {"trade": {"orders": 3, "median": ws[1], "p85": ws[2]}})
 
     def test_the_marks_are_the_last_four_weeks_so_a_year_of_orders_stays_small(self):
-        rows = WS.costs()
-        rows[0] = dict(rows[0], picked=NOW - 41 * DAY, ended=NOW - 40 * DAY)
-        c = build(costs=rows)["spend"]["confirmed"]
+        rec = WS.record()       # a mark is at its confirm (the review of #47, data 9): job-1 confirmed 40 days ago
+        rec.orders["job-1"]["rulings"] = [dict(r, at=NOW - 40 * DAY) for r in rec.orders["job-1"]["rulings"]]
+        c = build(rec=rec)["spend"]["confirmed"]
         self.assertEqual(([m["order"] for m in c["marks"]], c["days"]), (["job-2", "job-3"], 28))
 
     def test_agents_this_week_own_session_beside_subagents_largest_first(self):
@@ -447,6 +460,47 @@ class Spend(unittest.TestCase):
         self.assertEqual(f["denied"], {"denied": 2, "of": 3, "share": 2 / 3})
         self.assertEqual(f["start_sizes"]["trade"], {"own": 40000, "subagents": {"review": 30000, "scout": 20000}})
         self.assertEqual(f["start_sizes"]["inspector"], {"own": 25000, "subagents": {}})
+
+    def _with(self, orders=(), rows=(), change=None):
+        rec = WS.record()
+        for o in orders:
+            rec.orders[o["id"]] = o
+        if change:
+            change(rec)
+        return build(rec=rec, costs=WS.costs() + list(rows), costs_since=NOW - 30 * DAY)["spend"]
+
+    def _row(self, order, agent, typ, model, **kw):
+        return dict(WS.costs()[0], order=order, agent=agent, type=typ, model=model, sessions=["s-" + order], **kw)
+
+    def test_a_merge_and_a_mail_order_done_ten_days_ago_are_not_this_week(self):
+        # the review of #47 (data 2): a row the cost record never saw end stayed "worked now" for good
+        old = NOW - 10 * DAY
+        orders = [{"id": "job-90", "kind": "merge", "status": "done", "since": old, "agent": "inspector"},
+                  {"id": "job-91", "kind": "mail", "status": "done", "since": old, "agent": "builders"}]
+        rows = [self._row("job-90", "inspector", "inspector", "Opus", picked=old - H, ended=None, how=None),
+                self._row("job-91", "builders", "trade", "Sonnet", picked=old - H, ended=None, how=None)]
+        s = self._with(orders, rows)
+        self.assertEqual(s["agents"], self.s["agents"])
+        self.assertEqual(s["figures"]["by_model"], self.s["figures"]["by_model"])
+        picked = [dict(orders[0], status="picked", since=NOW - H)]
+        s = self._with(picked, [dict(rows[0], picked=NOW - H)])
+        self.assertEqual({a["agent"]: a["orders"] for a in s["agents"]}["inspector"], 2, "one picked now is this week")
+
+    def test_a_cost_from_before_counting_is_no_mark_and_since_is_the_store_s(self):
+        # the review of #47 (data 4): a partial cost (picked before the store counted) drew as a whole order
+        rows = WS.costs()
+        rows[2] = dict(rows[2], sessions_on_record=False)
+        c = build(costs=rows, costs_since=NOW - 30 * DAY)["spend"]["confirmed"]
+        self.assertEqual([m["order"] for m in c["marks"]], ["job-1", "job-2"])
+
+    def test_a_reported_order_is_no_mark_until_its_confirm(self):
+        # the review of #47 (data 9): "each order confirmed" took the reporter's done form
+        orders = [{"id": "job-95", "kind": "code", "status": "reported", "since": NOW - DAY, "agent": "builders",
+                   "task": "store-t1"}]
+        rows = [self._row("job-95", "builders", "trade", "Sonnet", picked=NOW - 2 * DAY, ended=NOW - DAY, how="done")]
+        marks = self._with(orders, rows)["confirmed"]["marks"]
+        self.assertNotIn("job-95", [m["order"] for m in marks])
+        self.assertEqual([m["order"] for m in marks], ["job-1", "job-2", "job-3"])
 
     def test_with_no_order_costs_yet_it_says_since_when(self):
         s = build(costs=[], costs_since=None)["spend"]

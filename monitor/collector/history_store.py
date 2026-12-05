@@ -1091,6 +1091,12 @@ class HistoryStore:
             self.db.execute("COMMIT")
         return rows
 
+    def orders_since(self):
+        """The review of #47 (data 4): when the store began counting order costs (meta orders_since), or None."""
+        with self.lock:
+            row = self.db.execute("SELECT v FROM meta WHERE k = 'orders_since'").fetchone()
+        return float(row[0]) if row else None
+
     def order_rows(self):
         """v19.4 (K6): the orders table as refresh_orders last wrote it, by when picked (for the data tools)."""
         self.flush()

@@ -469,13 +469,25 @@ def spend_doc(rec, costs, now, week, since, token_weights, model_weights):
     share of verdicts denied, and the middle start size for each agent type's own session and each subagent."""
     rows = [r for r in costs or [] if r.get("order")]
     priced = [(r, cost_of(r, token_weights, model_weights)) for r in rows]
-    done = sorted(((r, c) for r, c in priced if c["how"] == "done" and (c["ended"] or 0) >= now - MARK_DAYS * 86400.0), key=lambda rc: (rc[1]["ended"] or 0, _n(rc[0]["order"])))
+    # the review of #47 (data 9, 4): a mark is an order the inspector confirmed, at its confirm, and only a cost the
+    # store counted whole (a row picked before the store counted is partial)
+    confirms = {c["order"]: c["at"] for c in confirmed_list(rec)}
+    done = sorted(((r, c, confirms[r["order"]]) for r, c in priced
+                   if r["order"] in confirms and r.get("sessions_on_record") is not False
+                   and confirms[r["order"]] >= now - MARK_DAYS * 86400.0), key=lambda rca: (rca[2], _n(rca[0]["order"])))
     marks = [{"order": r["order"], "agent": r.get("agent"), "type": r.get("type"), "weighted": c["weighted"],
-              "parts": len(c["parts"]), "ended": c["ended"]} for r, c in done]
+              "parts": len(c["parts"]), "ended": at} for r, c, at in done]
     by_type = {}
     for m in marks:
         by_type.setdefault(m["type"] or "unknown", []).append(m["weighted"])
-    in_week = [(r, c) for r, c in priced if (c["ended"] or now) >= now - WEEK]
+    def ended(r, c):
+        """the review of #47 (data 2): an order the cost record never saw end (a merge's `checked`, a mail order closed
+        by the kit, an answer) ended at its last move in the record, unless it is picked now."""
+        if c["ended"]:
+            return c["ended"]
+        o = rec.orders.get(r["order"]) or {}
+        return now if o.get("status") == "picked" else (o.get("since") or r.get("picked") or 0)
+    in_week = [(r, c) for r, c in priced if ended(r, c) >= now - WEEK]
     agents = {}
     for r, c in in_week:
         a = agents.setdefault(r.get("agent"), {"agent": r.get("agent"), "type": r.get("type"), "own": 0.0,
@@ -700,7 +712,8 @@ class WorkSource:
         if self.store is not None and hasattr(self.store, "order_rows"):
             try:
                 rows = self.store.order_rows()
-                since = min((r["picked"] for r in rows if r.get("picked")), default=None)
+                since = (self.store.orders_since() if hasattr(self.store, "orders_since")    # review of #47 (data 4)
+                         else min((r["picked"] for r in rows if r.get("picked")), default=None))
             except Exception:
                 rows = None
         try:
