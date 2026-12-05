@@ -138,3 +138,11 @@ test("a day with no letters draws as zero, not as a gap", () => {
   assert.deepEqual([x.letters, x.words, x.lettersFrac, x.wordsFrac], [0, 0, 0, 0]);
   assert.equal(W.mailView({ days: [] }).empty, "No letter recorded yet.");
 });
+
+// the review of #47 (screens 12): Health's new block keeps the page's margin, as the other screens' blocks do; so do the
+// signals right under it
+test("Health's top block and the signals under it have the page margin", () => {
+  const css = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "static", "app.css"), "utf8");
+  assert.match(css, /#view-health \.hw-top \{ margin: 0 var\(--gutter\) 18px; \}/);
+  assert.match(css, /#view-health \.hb-signals \{ margin: 0 var\(--gutter\) 12px;/);
+});
