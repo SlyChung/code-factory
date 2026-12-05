@@ -50,7 +50,7 @@ class ToyFactory(unittest.TestCase):
         r = self.run_
         self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-3000:])
         self.assertIn("workshop", r.stdout)
-        for stem, directory in (("vault", "vault"), ("orchestrator", "factory/orchestrator"),
+        for stem, directory in (("vault", "vault"), ("planner", "factory/planner"),        # v19.3 (K1)
                                 ("inspector", "factory/inspector"), ("workshop", "workshop")):
             claude_md = os.path.join(self.root, directory, "CLAUDE.md")
             with open(claude_md) as h:

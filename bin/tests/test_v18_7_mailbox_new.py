@@ -100,7 +100,8 @@ class MailboxNew(unittest.TestCase):
         self.assertIn("may sign already", out)
 
     def test_refusals(self):
-        for name, why in (("keeper", "agent"), ("builders", "agent"), ("owner", "taken"), ("orchestrator", "agent"),
+        # v19.3 (K1): the core agent the kit implies is the planner, where it was the orchestrator
+        for name, why in (("keeper", "agent"), ("builders", "agent"), ("owner", "taken"), ("planner", "agent"),
                           ("Bad-Name", "name"), ("runs", "run-request queue")):
             with self.subTest(name=name):
                 before = self.text()

@@ -25,7 +25,7 @@ import test_v19_1_commands as C  # noqa: E402
 
 class After(C.Board):
     def add(self, *more):
-        r = self.run_board("add", "order", "clock-t2", "builders", *more, where="orchestrator")
+        r = self.run_board("add", "order", "clock-t2", "builders", *more, where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.split()[0]
 

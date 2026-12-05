@@ -4,7 +4,7 @@ Every value comes from the factory's factory.toml (from_config, through the kit'
 collector installs it once at start with use(). The sources read SITE at call time, never a copy taken at import.
 The defaults below are generic: an owner mailbox "owner", no roster, UTC.
 
-Monitor kinds (the page's sections): an agent's `kind` in factory.toml, else its type. The vault, orchestrator and
+Monitor kinds (the page's sections): an agent's `kind` in factory.toml, else its type. The vault, planner and
 inspector types are `core`; a trade is `trade`; `daemon` and `memory` are kinds a factory gives its specialists.
 The millwright is not part of the fleet and is left out.
 """
@@ -12,7 +12,7 @@ import os
 import re
 import sys
 
-CORE_TYPES = ("vault", "orchestrator", "inspector")
+CORE_TYPES = ("vault", "planner", "inspector")   # v19.3: the planner took the retired orchestrator's place
 LEFT_OUT = ("millwright",)
 KIT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 

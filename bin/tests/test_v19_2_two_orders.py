@@ -27,7 +27,7 @@ class Two(C.Board):
         self.write_config(MAY + ('\n[board]\ntests_and_code = "%s"\n' % self.mode if self.mode else ""))
 
     def add(self):
-        r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", where="orchestrator")
+        r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.split()[0:3]
 
@@ -46,7 +46,7 @@ class Two(C.Board):
 class TwoOrders(Two):
     def test_the_default_is_two_and_add_order_writes_tests_then_code(self):
         self.assertEqual(self.config().board["tests_and_code"], "two")
-        r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", where="orchestrator")
+        r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", where="planner")
         tests, code = r.stdout.split()[0], r.stdout.split()[1]
         self.assertEqual((self.o(tests)["kind"], self.o(code)["kind"]), ("tests", "code"))
         self.assertEqual(self.o(code)["after"], [tests])
@@ -57,7 +57,7 @@ class TwoOrders(Two):
         requirement is verified) is the orders' text, given with --text and shown by `factory board show`."""
         text = "In the store repository: src/clock.py; prove r1 by a test of one commit per tick."
         r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", "--text", text,
-                           where="orchestrator")
+                           where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
         tests, code = r.stdout.split()[:2]
         self.assertEqual((self.o(tests)["text"], self.o(code)["text"]), (text, text))
@@ -65,7 +65,7 @@ class TwoOrders(Two):
         self.assertIn(text, shown)
 
     def test_the_code_order_cannot_be_picked_before_the_tests_order_is_done(self):
-        r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", where="orchestrator")
+        r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", where="planner")
         tests, code = r.stdout.split()[0], r.stdout.split()[1]
         self.settle()
         self.assertEqual((self.o(tests)["status"], self.o(code)["status"]), ("open", "held"))
@@ -83,7 +83,7 @@ class TwoOrders(Two):
         self.assertEqual(self.o(code)["report"]["commit"], "def5678", "the commit at which the frozen tests pass")
 
     def test_a_frozen_test_cannot_be_named_again_by_the_code_order(self):
-        r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", where="orchestrator")
+        r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", where="planner")
         tests, code = r.stdout.split()[0], r.stdout.split()[1]
         self.settle()
         self.b("pick", tests)
@@ -99,7 +99,7 @@ class OneOrder(Two):
     mode = "one"
 
     def test_one_keeps_a_single_order_that_reports_tests_then_code(self):
-        r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", where="orchestrator")
+        r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", where="planner")
         self.assertEqual(len(r.stdout.split(" added")[0].split()), 1)
         wo = r.stdout.split()[0]
         self.settle()

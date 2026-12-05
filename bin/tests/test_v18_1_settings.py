@@ -20,7 +20,8 @@ import test_fleetkit_catchup_v18_1 as R  # noqa: E402
 
 
 class InstallWritesSettings(R.FirstFactory):
-    """The first factory's toy, the orchestrator's half-written settings put back to v17's for a clean start."""
+    """The first factory's toy, the half-written settings (R.HALF's, v19.3: the inspector's) put back to v17's for a
+    clean start."""
 
     def state(self, stem):
         code = ("import json, sys; sys.path[:0] = [%r, %r]\nimport factory_config, fleetsettings\n"
@@ -34,46 +35,46 @@ class InstallWritesSettings(R.FirstFactory):
         self.v17_files()
         code, out = self.kit_cmd("v18", "--yes")
         self.assertEqual(code, 0, out)
-        for stem in R.V18.TYPES:
+        for stem in R.V18.LIVE:       # v19.3 (K1): the retired orchestrator's settings are not the kit's to write
             self.assertEqual(self.settings(stem), self.desired(stem), stem)
         self.assertEqual([p for p in self.window_paths() if p.endswith("settings.json")], [])
-        self.assertLess(out.index("settings conductor:"), out.index("update window for"), "the settings diffs first")
+        self.assertLess(out.index("settings %s:" % R.HALF), out.index("update window for"), "the settings diffs first")
 
     def test_nothing_is_written_before_yes(self):
         self.v17_files()
-        before = self.settings("conductor")
+        before = self.settings(R.HALF)
         code, out = self.kit_cmd("v18", stdin="n\n")
         self.assertNotEqual(code, 0, out)
-        self.assertEqual(self.settings("conductor"), before)
+        self.assertEqual(self.settings(R.HALF), before)
 
     def test_a_line_factory_toml_does_not_explain_is_kept_the_failing_checks_named_and_yes_alone_does_not_install(self):
         self.v17_files()
-        path = self.P("conductor/.claude/settings.json")
-        data = self.settings("conductor")
+        path = self.P(R.HALF + "/.claude/settings.json")
+        data = self.settings(R.HALF)
         data["permissions"]["allow"] = ["Bash(make lint)"]           # nothing in factory.toml explains it
         with open(path, "w") as h:
             json.dump(data, h, indent=2)
         code, out = self.kit_cmd("v18", "--yes")
         self.assertNotEqual(code, 0, "--yes is not an answer to a hand edit")
-        self.assertEqual(self.settings("conductor"), data, "not overwritten")
+        self.assertEqual(self.settings(R.HALF), data, "not overwritten")
         self.assertIn("Bash(make lint)", out, "the edit shown")
-        self.assertRegex(out, r"conductor: its settings were edited by hand")
+        self.assertRegex(out, R.HALF + r": its settings were edited by hand")
         self.assertRegex(out, r"will fail because of it:[^\n]*\n(?:.*\n)*?.*compaction window, 200000")
         self.assertEqual(self.release(), "v17", "nothing installed")
 
     def test_half_of_the_release_s_changes_and_nothing_else_is_toml_and_apply_settings_writes_the_rest(self):
-        self.assertEqual(self.state("conductor"), "toml", "the hooks added toward factory.toml are no hand edit")
+        self.assertEqual(self.state(R.HALF), "toml", "the hooks added toward factory.toml are no hand edit")
         r = self.apply_settings()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(self.settings("conductor"), self.desired("conductor"))
+        self.assertEqual(self.settings(R.HALF), self.desired(R.HALF))
 
     def test_half_of_them_and_one_unexplained_key_is_hand(self):
-        path = self.P("conductor/.claude/settings.json")
-        data = self.settings("conductor")
+        path = self.P(R.HALF + "/.claude/settings.json")
+        data = self.settings(R.HALF)
         data["includeCoAuthoredBy"] = False
         with open(path, "w") as h:
             json.dump(data, h, indent=2)
-        self.assertEqual(self.state("conductor"), "hand")
+        self.assertEqual(self.state(R.HALF), "hand")
 
 
 for name in [n for n in dir(R.FirstFactory) if n.startswith("test_") and n not in InstallWritesSettings.__dict__]:

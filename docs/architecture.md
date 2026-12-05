@@ -16,7 +16,7 @@ flowchart LR
       mail[(mail/<br/>one mailbox per agent)]
       vaultdir[(vault/<br/>specs, records, overlays)]
       vault[vault]
-      orch[orchestrator]
+      plan[planner]
       insp[inspector]
       trades[trades<br/>each answering for its crew of repositories]
       crews[subagents<br/>test-maker, implementation, review, triage]
@@ -34,9 +34,9 @@ flowchart LR
   design -- letters --> mcp --> mail
   owner -- runs --> bin
   owner -- watches --> monitor
-  mail <--> vault & orch & insp & trades
-  vault -- the board --> orch -- work orders --> trades --> crews
-  orch -- tests and tasks to judge --> insp
+  mail <--> vault & plan & insp & trades
+  vault -- the spec --> plan -- the board and work orders --> trades --> crews
+  trades -- done reports, on the board --> insp
   insp -- done or not --> vault
   vault --- vaultdir
   charters -. imported by every agent's overlay .-> vaultdir

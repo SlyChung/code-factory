@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v19.3 | at the tag | A planner plans the board from the spec and keeps the list of what it could not plan; change orders are deltas; the vault keeps only the spec | kit | proposed |
 | v19.2 | at the tag | One loop for every agent that works orders: a job list, one order a session, each ending a form, a clean session after | kit | proposed |
 | v19.1 | at the tag | The board is one record of phases, goals, tasks and work orders, changed only by board commands, with a ranked job list for every agent | kit | proposed |
 | v19.0 | at the tag | Agents run their own commands in their own sessions: the orchestrator's work-order numbers, the millwright's read-back | kit | proposed |
@@ -58,6 +59,389 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v19.3
+
+**v19.3: a planner plans the board from the spec and keeps the list of what it could not plan, a change order is a
+list of deltas, and the vault keeps only the spec.** From claude_code_dev's V19.3 brief, the third of five that end in
+v20. **The orchestrator retires:** the planner, started fresh for one job a session, writes the goals, tasks,
+requirements and work orders the vault and the orchestrator wrote. What it cannot plan is a gap on one list, the
+unplanned board, which says who has it.
+
+### What changed
+
+### The planner (K1, K10)
+
+- **`planner` is a type and a core agent; `orchestrator` leaves `TYPES` and `CORE`** (`factory_config.RETIRED_TYPES`).
+  A factory whose file names no planner gets one at the kit's default, `<layout.factory>/planner` (as any core agent),
+  and `factory apply kit v19.3` makes its folder as `factory new` makes an agent: CLAUDE.md, settings, six subagents,
+  three skills, mailbox, overlay, its `[agents.planner]` table, and a letter to the vault to fill in the overlay.
+- **An `[agents.<stem>]` table of type `orchestrator` is read as retired,** with a line: the kit never starts it,
+  sends it nothing and writes nothing for it; its folder and mailbox stay. `[fresh]`, `[idle_compaction]` and
+  `[board.may]` rows that name it are ignored with a line; `floor.orchestrator_idle_minutes` is ignored with a line.
+- **The planner works no orders.** It is started on demand, fresh, for one job a session, never while the usage gate is
+  shut, and stopped once it registers idle (or its lane reads idle `board.stopped_minutes` since its start). It is
+  never typed to and never cleared. `agents.<planner>.standing = true` is refused.
+- **Its job list, `factory board jobs <planner>`, in order:**
+  - **spec:** commits in the vault's repository that touch `Specs/`, grouped when within `planner.settle_minutes` of
+    each other, taken after the last has settled. The job carries each commit's `Moved:` trailer (`none` is none) and,
+    for each requirement that moved, the tasks whose requirement carries its spec ID (`spec:: ^<id>`): the start names
+    them, so a changed requirement reaches exactly those tasks. The board's own record commits are not spec commits.
+    The first look takes the vault as it is: no job for history.
+  - **phase:** a phase the v19.3 install found not yet open with no goals (its first jobs), until a goal names it.
+  - **stuck:** an order made stuck by denials (`board.denials_before_stuck`), not yet replaced. One stuck by the stuck
+    form stays the owner's, as in v19.2.
+  - **orders:** a task nearing opening with no work orders: its phase open, not done or proposed done, not a chore of
+    the vault's or the owner's, no open gap holding it (the install's own gaps aside), and each task it waits for with
+    its last orders (those nothing comes after) picked once. By rank.
+- **Models:** `planner.spec_model` (opus) for a spec or phase job, `planner.orders_model` (sonnet) for an orders or
+  stuck job, passed to `factory up`'s launcher as `FACTORY_START_MODEL` for that start alone. Context 400,000.
+- **Each start and stop is a line in the record's log against its job** (`kind = "job"`), and the monitor's order cost
+  rows count a planner session against the job it was started for, as a trade's against its order.
+- **Nothing filed:** a session that files nothing is an `empty` line in the floor's log and its job (not a spec job)
+  waits `floor.grounding_hours` before it is started again. Started and silent for `floor.grounding_hours`: one Health
+  finding and the alarm path, once (v19.2's finding for the orchestrator, kept), standing until the job ends.
+- **The planner down:** a task on its `orders` list that has waited `floor.stall_hours` is one Health finding, until
+  its orders land or it leaves the list; the kit writes nothing for it.
+- **`gate.escalate_to`** is unset by default: the gate's letter goes to the owner (it went to the orchestrator).
+- **`factory order`** (the owner's manual order) is the planner's to run besides the owner's.
+
+### Planning a phase (K2)
+
+- **For a phase the owner has set, the planner asks four questions in order** (`method/planning.md`): is the scope
+  defined (which spec sections the phase covers); is there enough to write the goals (it writes them, linked); is there
+  enough to write each goal's tasks (it writes them, each requirement word for word from the spec with its spec ID,
+  linked to the tasks they come after); the work orders wait for the task (K4). **Each "no" is a gap** saying what is
+  missing and where it looked.
+- **It never rewords the spec, decides a gap, sets a phase or changes a phase's order.** A goal or task that exists
+  changes only where the spec changed under it, and the change names the requirement that moved.
+
+### The unplanned board (K3)
+
+- **`factory board unplanned [--phase N] [--closed]`, anyone's, and the data tool `unplanned`:** every open gap with
+  its level (`scope`, `goal`, `task`, `order`: a task with no work orders), phase, what is missing, kind (the gap hunt's
+  seven, `other` by default), what it holds, who has it and since when. Who has it is worked out: the planner for an
+  `order` gap, the vault for one that needs the spec's words, the owner for one the vault escalated.
+- **`factory board gap add <phase> <level> "<missing>" [--kind K] [--holds ids]`; `gap close <gap-n> --by <ref>`**
+  (the reference is kept and shown); **`gap escalate <gap-n>`,** the vault's or the owner's, refused on an `order` gap.
+- **Three rows the kit adds, never stored, each the planner's:** a requirement of a planned task that no order covers
+  (`uncovered`), an order that covers no requirement (`covers nothing`), and a requirement reported done with no test
+  (`untested`, for orders with a done report). A done task adds none; a `met::` requirement is covered.
+
+### A task's orders (K4)
+
+- **`factory board met <requirement> --where "<where>"`, the planner's:** a requirement already true in the code gets
+  no order; `met:: <where>` goes under it on its task.
+- **An order denied past `board.denials_before_stuck` is `stuck_by = denials`** and on the planner's list; one stuck by
+  the stuck form is `stuck_by = form` and stays the owner's.
+- **`factory board withdraw <wo> --replaced-by <wo>`, the planner's:** an order stuck by denials goes to `withdrawn`,
+  linked both ways to its replacement, which must be an order of the same task. It leaves both lists. One stuck by the
+  form is refused, by name.
+- **`board.order_budget`** (unset): tokens by kind of order (`tests`, `code`, `single`). An order that ended over its
+  kind's budget is one finding on Health, from the monitor's `orders` table (input, output, cache reads and cache
+  writes together). Nothing is refused or stopped.
+- **`factory board add requirement <task> "<sentence>" --spec <id>`** writes the requirement with `spec:: ^<id>` under
+  it. **`[board.may]`:** the planner runs `add goal`, `add task`, `add requirement`, `edit`, `add order`, `met`, `gap`,
+  `set` and `withdraw`; the vault no longer runs `add goal`, `add task` or `add requirement`.
+
+### The planner's subagents and skills (K5)
+
+- **Six subagents:** `spec-reader` (haiku), `second-reader` (sonnet, reads alone when the first found nothing),
+  `diff-reader` (haiku), `task-drafter` (sonnet), `code-scout` (sonnet) and `order-writer` (sonnet).
+- **Three skills, rendered from `method/planning.md`:** plan a phase, write a task's orders, file a gap.
+- **The fence holds the six as read-only subagents** (`SUBAGENT_WRITES`): no Write or Edit, no command that writes,
+  and, for every read-only subagent (the scout and the vault's reader too), no `factory` command but reading the board
+  (`factory board jobs` and `show`). A search and a test run stay theirs.
+- **The vault's `second-reader` moves to the planner;** the file stays in the vault's folder, unread (no check removes
+  a file).
+
+### A change order is a list of deltas (K6)
+
+- **A change to the spec arrives as a change order** (`method/change-orders.md`): a letter to the vault whose first
+  heading is `# Change order`, one `##` section per spec section (`<page>#^<block>`), each with `Added`, `Changed`
+  (`Old:`/`New:`), `Removed` and `Prose` parts. It is an order on the vault's list at once, and may run past a
+  letter's word cap.
+- **`factory spec apply <change-order> [--dry-run]`, the vault's or the owner's:** every delta is checked against the
+  spec and every requirement it adds or changes against the form (K7). **Any delta that does not apply refuses the
+  whole change order,** with a reply the vault forwards; otherwise the pages are written and committed alone, through
+  the vault's pre-commit hook, the commit's trailers naming what moved (`Moved:`), which the planner's spec job carries.
+- **A built section keeps its built text** (the owner's ruling, 2026-12-04): a change order's deltas to a section whose
+  state is built or pending go in a `> [!pending]` callout naming the change order, its requirement IDs in plain text
+  (a block ID is on one line of the vault), and the state line reads `pending`. The commit's `Replaces:` names each
+  built requirement changed or removed, for the planner's task (`replaces:`). A planned section changes in place.
+- **The design tool `propose` writes one** from its sections and reads it back before it is filed.
+
+### One requirement form, checked by the kit (K7)
+
+- **A spec requirement reads "When <condition>, the <thing> shall <result>", or begins "While", "Where" or "If ...,
+  then", or reads plain "The <thing> shall <result>"** (the owner's ruling, 2026-12-04), a list item ending in its block ID
+  `^<section>-r<N>`, with at least one `example:: when <...>, then <...>` line (`method/spec-system.md`).
+- **The kit checks every requirement a change adds or changes,** in `factory spec apply` and in the vault's pre-commit
+  hook (`hooks/capcheck/reqform.py`, after capcheck). **`spec.requirement_form = "refuse"`;** `"warn"` reports and
+  takes it. A requirement that exists unchanged is only ever warned about.
+
+### The vault keeps only the spec (K8)
+
+- **The vault's list is change orders, gaps, questions, chores and built orders.** It writes no goal, task or work
+  order; the planner builds the board from the spec it keeps.
+- **A gap that needs the spec's words** (level `scope`, `goal` or `task`, not escalated) **is one `gap` order on the
+  vault's list,** made by the kit's loop; the planner's `order` gaps make none. The kit marks it done on the pass after
+  its gap closes or is escalated; `factory board done` refuses it, naming the two ways out.
+- **The vault decides each gap in order** (its charter): no way back from the answer, escalate; more than
+  `vault.gap_section_limit` spec sections, escalate; in doubt, escalate; otherwise it resolves it with a change order
+  of its own that names the gap (`**Gap:** gap-n`) and a provisional decision whose front matter says `gap: gap-n`.
+- **`factory spec apply` enforces the limit:** a change order from the vault that names a gap and touches more than
+  `vault.gap_section_limit` sections (2) is refused whole, naming `factory board gap escalate gap-n`; nothing changes.
+  A design session's change order has no limit. Every gap it names must be open. Applied, it closes each, by the change
+  order (`closed_by`), keeping who settled it (`settled_by`, its From), with a `Gap:` trailer on the commit.
+- **The resolution doc, `Board/Resolutions.md`,** generated by the kit on the floor's pass: every gap the vault settled
+  itself and every provisional decision (v18.5), each open until a design session confirms or overturns it with
+  `rule`. A gap no decision names stays open and says so. It is written under `Board/`, so its commit, like the
+  board's own, makes no planner job; the vault's change order, under `Specs/`, makes one.
+- **A resolution doc the kit cannot write is one Health finding,** standing until a later pass writes it.
+- **An overturned decision that names its gap reopens it, once:** the vault has it again, and the change order that
+  overturns it closes it.
+
+### A goal opens when it is planned (K9)
+
+- **A phase opens and closes by the owner's sign, as before. Inside an open phase the kit opens a goal** when the goals
+  it comes after are done and no open gap at goal or task level holds it; it stamps `started:`. A goal with no phase or
+  no tasks does not open. An open goal- or task-level gap that names nothing holds every goal of its phase; a task an
+  open task gap names stays planned. **A goal already open is not closed by a gap filed after it opened.**
+- **The readiness review and `factory check vault --ready` retire,** with their page sections and the fence's READY
+  gate on a converted vault; the design tools that read readiness read the unplanned board (`plan` reads the goal's
+  `## Operations`).
+
+### The install on a running factory (K10)
+
+- **Every task of an open phase with no work orders** (not done or proposed done, not a chore of the vault's or the
+  owner's) becomes one `order` gap (a task with no work orders), filed by the kit, holding it. It stays on the planner's list, and the gap
+  closes, naming the orders, on the first planner pass after they are written. A second run files none again.
+- **Goals, tasks and orders keep their numbers, states and statuses.**
+- **A phase not yet open with no goals** is the planner's first job; a phase with goals is planned.
+- **The plan lists** the planner's folder steps, every task that becomes a gap, the first jobs, and each letter still
+  waiting in the orchestrator's mailbox (they wait for no reader).
+- **`{{orchestrator}}` still fills** in an older release's template, with the retired agent's name.
+
+### The owner's review of #45, each red first
+
+Five repro scripts, run through the watcher's own pass as `kit`:
+
+- **A planner job is never lost.** A session that ends before it registers idle no longer takes its job: the session
+  is down, or Claude has gone from a session still up and its lane has read offline for `board.stopped_minutes`. A
+  spec job is not marked seen, and a phase job stays. A session left up is stopped. One Health finding names the job
+  until a later session ends clean. With nothing filed, the job waits `floor.grounding_hours`, as an empty session's
+  job does.
+- **No job is started for ever.** A task whose every requirement is met (`met::`) needs no orders and is no orders
+  job. A task after one that is done, or after one that needs no orders, nears opening.
+- **The planner's session up with no job of the kit's while jobs wait** is named on Health after
+  `board.stopped_minutes`, with `factory down planner`.
+- Red: 6 of 7 (`test_v19_3_review45_planner`).
+- **A change order changes only what it says, byte for byte.**
+  - A CRLF page keeps its line endings.
+  - A refusal at commit puts each page back exactly.
+  - Fenced code is code: a `#` line in it is no heading, an item in it is no requirement, an added item lands after
+    it, and a new ID skips every ID the page already shows.
+- **A change order is applied once.** The same change order again, from the mailbox or `handled/`, is refused,
+  naming its commit.
+- **These are now refused by name:**
+  - a page the order names with an edit not committed (checked before anything is read, so a run killed half way is
+    named);
+  - a block ID on two sections;
+  - a spec page that is a link;
+  - an order that changes nothing.
+- **The form check sees every requirement item.** An item marked `*`, `+` or `1.`, or nested, that carries a
+  requirement ID is checked, and a new one is refused: a requirement is a top-level `- ` item. Fenced items are
+  code. `shall` is no thing and no result.
+- Red: 12 of 14 (`test_v19_3_review45_spec`); the other two are guards.
+- **A form-filed run's `notify:` agent gets its result letter again.** The fourth review of #44 had stopped every list
+  type's letter. The requester still gets none, since the board carries its result. The agent named to notify gets
+  the letter, a mail order on its list, and nothing is typed to it. Red: 1 of 17.
+- **Checked, not changed:** a direct commit with an unfitting requirement is refused by the real hook. The repro's
+  `core.hooksPath` was relative, so git looked for the hook inside the vault and ran none.
+
+### The owner's written reviews of #45 (the planner, the spec), each red first
+
+- **A job filed for and still on the list waits** `floor.grounding_hours`, as an empty session's job does; after two
+  such sessions in a row it is named on Health (`planner repeat`) until it leaves the list (planner 3).
+- **A goal of a phase not closed with no task and no gap holding it** keeps that phase's `phase` job; the jobs line says
+  "with no task: plan them" (planner 6).
+- **No goal opens mid-plan:** while a spec job runs or waits nothing opens, and while a phase job does, nothing in its
+  phase (spec 7). The install's plan lists the planned goals that open at the first pass (spec 7).
+- **Retired settings are said, not dropped:** a `[fresh]` row naming a retired agent and a `gate.escalate_to` naming one
+  are ignored with a line in the plan and in `factory verify` (planner 9, 10).
+- **The retired mailbox is an old name:** a letter to the orchestrator goes to the vault's mailbox (planner 7). **The
+  planner is never poked** (`factory poke`, a letter's poke and the MCP send), one job a session (planner 8). **A
+  read-only subagent runs no kit script,** by path or by `python` (planner 12; 17 fence checks).
+- **The pages say what the kit does:** a gap's level is `order` (planner 11); the charter and `method/planning.md` name
+  the `phase` job (planner 15); no page names the orchestrator as live, and the monitor's Core, Health columns and
+  fleet measure name the planner, a retired orchestrator still on a roster counting in its column (planner 13);
+  `replaces:` is the planner's (spec 9).
+- **A budget line stands a day,** once an order (planner 14).
+- **An `order` gap that no job reaches** is named on Health after `floor.stall_hours`, until it closes (spec 3).
+- **A change order's pages are moved into place whole** (write beside, `os.replace`): a kill leaves each page old or
+  new, and the re-run names the uncommitted edit (spec 5).
+- **An escalated gap reaches the owner:** the design tool `questions` lists it (`escalated`), and Health carries one
+  line for each until it closes (spec 6).
+- **A gap the vault settles reaches the resolution doc by any route:** a gap not escalated is the vault's to settle,
+  held to `vault.gap_section_limit` and recorded as the vault's whoever's name is on the letter; `gap close` records
+  its caller, or the owner for an escalated gap (spec 8).
+- **Smaller (spec 9):** a Prose `New:` that carries a requirement is refused, and a letter's fenced `#` line is code,
+  not a heading (found on the way); the spec job's start says "change exactly those" only when every commit was a change
+  order, names the commits made by hand, and says when a change order moved nothing; removing a requirement a task
+  carries is a warning naming the task.
+- Red: planner 3 of 10, then 1 of 11, then 1 of 12, then 2 of 15 (`test_v19_3_review45_planner`); config 2 of 11,
+  install 1 of 11, catch-up 1 of 1; the fence 17 of 2,422; pages 11 failures in 5 tests (`tests/test_v19_3_review45_pages.py`),
+  the monitor's roster 3 of 3; budget 2 of 15; spec 1 of 15, 2 of 17, 1 of 18 (`test_v19_3_review45_spec`); escalated
+  2 of 20; resolutions 3 of 21.
+
+### #44's fifth review, carried here (the scripts), each red first
+
+- **A mail or issue order whose letter was filed ends:** the Stop hook lets its agent stop, and the loop closes the
+  order from open, picked or stuck.
+- **The lane back ends the outage:** a failure stored while the kit read no lane ends, and its clear is owed.
+- **A quiet pane is idle only after its turn ended:** the Stop hook stamps `<agent>.turn-ended`, and a pane reads idle
+  only once it is quiet and that stamp is within `TURN_SLACK_SECONDS` of its last print.
+- **Told once, then nothing:** a stopped agent told in this session, idle again for the bound with the work still on
+  its list, is one Health finding naming `factory restart`.
+- Red: the endings 1 of 10, then 2 of 17; the fifth review's 4 of 4. The owner's S3 script still shows a `/clear`: it
+  subclasses the fourth review's fixture, whose fake pane never stamps a turn's end; `WrightQuiet` is the real case.
+
+### The owner's third review of #45 and its three rulings, each red first
+
+- **A task whose every requirement is met reaches done** (blocking 1; ruling 1: the kit proposes, the inspector
+  checks). On the floor's pass the kit writes one check order (`kind: met`, reported) on the inspector's list, covering
+  every requirement with its `met::` place: the task is proposed done. Confirmed, it is done and its goal can reach
+  review; denied, the order is stuck by denials at once, and the planner writes its replacement.
+- **A planner turn that ends without `factory board idle` keeps its job** (blocking 2): its lane idle
+  `board.stopped_minutes` with no `idle` is a session gone down. The job stays listed and waits `floor.grounding_hours`
+  whether or not anything was filed (the second review's planner 4 too), with one finding; after two such ends in a row
+  the kit holds the job and starts it no more until it leaves the list, and the finding says so.
+- **A half-filed orders job is resumed** (the second review's planner 3): a task with an order written and a
+  requirement neither covered nor met stays on the planner's list.
+- **A change order is the same one again by what it says** (spec 3): the commit carries `Digest:`, a hash of the text
+  from `# Change order` on; another change order under a name already used is applied, and the same text under
+  another name is refused. Older commits are matched by name, as before.
+- **A redraw is no turn** (4): record.py stamps `<agent>.turn-worked` beside `.turn-ended` on every tool call and
+  permission prompt, and a session's start or end takes it away. The millwright's pane, printing after its turn ended
+  with no work since, reads idle, so a new issue is typed to it.
+- **A goal held by the planner's job is named** (5): a goal ready to open that a waiting spec or phase job holds is one
+  Health finding after `floor.stall_hours`, naming the job; `factory board unplanned` says the same at once.
+- **Five requirement forms** (ruling 2) and **a built section's change as a pending callout** (ruling 3), above (K6,
+  K7). The deltas themselves are tested where they apply in place, on the same page with its section planned.
+- **The pages:** `method/spec-system.md` (the five forms; the callout names its change order; `Replaces:`),
+  `method/change-orders.md` (`Digest:`, `Replaces:`, the built section), the inspector's charter (a check order), the
+  planner's charter (`Replaces:`). The bold rule that left is listed (`tests/test_v19_3_review45_third_pages.py`).
+- Red: blocking 1 and 2, 4 failures and 2 errors of 9; planner 3, 2 of 4; spec 3, 1 failure and 1 error of 2; the
+  redraw 1 of 2 and the stamp 1 of 1; the held goal 1 of 2; the forms 2 of 2; the built section 3 failures and 1
+  error of 5; the pages 10 failures in 4 tests (`bin/tests/test_v19_3_review45_third.py`, `tests/...third_pages.py`).
+- **The planner's own orders count as filed** (the second review's planner 5, ported from v20's simulated day):
+  `factory board add order` logs the order under the planner, so a session that wrote only orders is no longer read as
+  "nothing filed" and its job parked. Red: 1 of 24 (`bin/tests/test_v19_3_planner.py`).
+- **Not done, optional in the review:** the second review's spec 4 (an item added after a requirement with an indented
+  fenced example), 6 (a removed requirement's ID given again), 7 (bytes outside the change: mixed line endings, no
+  final newline, a form feed) and 9 (an added item inside a comment or past an unclosed fence). Its scripts, run here
+  at `0e657eb`, print what each case does and assert no fault; the planner scripts S1 to S6 no longer reproduce.
+
+### Every rule retired
+
+- **The orchestrator,** as a type and a core agent: its charter, CLAUDE.md and settings template leave the kit; a table
+  of its type is read as retired. Its job list of tasks without orders (v19.2's Q3) is the planner's `orders` jobs;
+  `floor.orchestrator_pass` and `orchestrator_jobs` are the planner's (`planner_pass`, `planner_jobs`): started for
+  one job, stopped once idle, where the orchestrator was stopped after `floor.orchestrator_idle_minutes`.
+- **`floor.orchestrator_idle_minutes`,** and the `[fresh]`, `[idle_compaction]` and `[board.may]` rows that name a
+  retired agent (each ignored with a line).
+- **The vault's `add goal`, `add task` and `add requirement`;** the vault's `second-reader` subagent (the planner's now).
+- **The readiness review and `factory check vault --ready`** with their page sections, and the fence's READY gate on a
+  converted vault (K9).
+- **The gap hunt as the vault's:** the planner files a gap where its four questions get a "no" (K2), and
+  `method/gap-hunt.md` is a design session's, before a goal opens. The vault's `gap-hunt` skill stays installed, unused
+  by its charter (one edit to `SKILLS_BY_TYPE` retires it).
+- **The vault's board rules** (K8): one note per goal, a task's names, `replaces:` (the planner's now), and a design
+  gap as a question note.
+- **`board.current` and `review.misses`** (K9).
+- **Every bold rule a page lost is listed with what replaced it** (`tests/test_v19_2_pages.py`'s retired pages).
+
+### Defaults one edit can undo
+
+- **The planner's models:** `planner.spec_model = "opus"` for a spec or phase job, `planner.orders_model = "sonnet"` for
+  an orders or stuck job; **context 400,000.**
+- **`planner.settle_minutes = 5`:** spec commits within it of each other are one job, taken once the last has settled.
+- **`board.order_budget`** unset: nothing flagged.
+- **`vault.gap_section_limit = 2`:** a change the vault makes itself to close a gap touches at most two sections.
+- **`spec.requirement_form = "refuse"`;** `"warn"` reports and takes it.
+- **`[board.may]`, the planner's row:** `add goal`, `add task`, `add requirement`, `edit`, `add order`, `met`, `gap`,
+  `set`, `withdraw` and `idle`.
+- **`gate.escalate_to`** unset: the usage gate's letter goes to the owner.
+- **The install's gaps** are filed by `kit`, at level `order`, and close when the planner's orders land.
+- **The resolution doc** at `Board/Resolutions.md`, written on the floor's pass only when it changed, and not at all
+  while nothing is settled or provisional.
+- **A gap's `settled_by`:** the vault for a gap not escalated, whatever the letter's From; for an escalated gap the
+  change order's From, or `owner` when closed on the board; only the vault's are on the doc.
+- **`TURN_SLACK_SECONDS = 30`** (`bin/theloop.py`): a quiet pane is idle once its turn ended within 30 s of its last print.
+- **A job filed for twice and still listed** is named on Health (`planner repeat`).
+- **Openings are held** while a spec job runs or waits, and per phase while a phase job does; when the kit cannot
+  tell, nothing opens.
+- **A retired agent's mailbox and aliases** are old names for the vault's mailbox; **`gate.escalate_to` naming a
+  retired agent** goes to the owner.
+- **`BUDGET_SHOWN_SECONDS = 86400`** (`bin/floor.py`): a budget line stands a day; the last 5,000 orders reported are
+  kept, so each is found once.
+- **An `order` gap is named on Health** after `floor.stall_hours`; the kit's coverage rows stay on the unplanned board
+  only (every order written before v19.3 covers nothing).
+- **Escalated gaps** are in the design tool `questions` and on Health, not in the digest.
+- **The monitor's Health column** for the planner is short-named `plan`.
+- **Two ends before `idle` in a row** hold a planner job (a constant in `bin/floor.py`).
+- **A check order** for an all-met task is written on the floor's pass, to the inspector (`config.inspector`).
+- **A ready goal held by the planner's job** is named after `floor.stall_hours`.
+- **The five requirement forms,** each with a capital first word; "If" takes ", then".
+- **A built or pending section's change is a callout** naming the change order's file name; `Replaces:` is every
+  built requirement changed or removed.
+
+### What no hook enforces
+
+- **That the planner never rewords the spec or decides a gap:** its charter and `method/planning.md` say it; `[board.may]`
+  keeps the phase's sign and `gap escalate` from it, and `factory spec apply` is not its.
+- **That a requirement on a task is the spec's words:** `--spec` writes the ID it names; the words are the planner's to
+  copy.
+- **That the spec changes only by change order:** the vault may still commit a spec page by hand; the requirement form
+  is checked in its pre-commit hook all the same, and the planner reads the diff.
+- **The vault's first and third questions for a gap** (no way back from the answer; in doubt): its charter says to
+  escalate. Only the section count is the command's.
+- **That a resolution has its provisional decision:** the doc lists a gap with none, and nothing refuses it.
+- **That the planner copies `Replaces:` into the task's `replaces:`,** and that the vault folds a callout in when its
+  task is done: the pages say both; nothing checks them.
+- **That a refusal of a change order reaches its author:** the command prints the reply; sending it is the vault's.
+- **`git commit --no-verify`** skips the requirement form's pre-commit check; the fence has no rule against it, as it
+  had none for capcheck.
+- **That the planner files something each session:** an empty session is a line, and its job waits
+  `floor.grounding_hours`; started and silent that long is one Health finding.
+
+### What each agent will notice
+
+- **The planner (new):** started fresh for one job (a spec change, a phase to plan, an order stuck by denials, a task
+  nearing opening), never typed to and never cleared; stopped once it registers idle. Six subagents and three skills.
+- **The vault:** no `add goal`, `add task` or `add requirement`; change orders on its list, applied with `factory spec
+  apply`; a gap order for each gap that needs the spec's words, decided in its four steps; the limit of two sections;
+  the resolution doc; the requirement form checked in its pre-commit hook.
+- **A trade:** orders written by the planner; a question goes to the vault, as before; a requirement already true gets
+  no order.
+- **The inspector:** a check order (`kind: met`) for a task whose every requirement is met: confirm it only if each
+  `met::` place meets its requirement. The planner never directs it.
+- **The millwright:** a table of type `orchestrator` is read as retired, with a line; the orchestrator's waiting letters
+  are listed in the install's plan and wait for no reader.
+- **The owner:** `factory board unplanned` shows every gap and who has it; escalated gaps are the owner's; the usage
+  gate's letter comes to the owner; a phase is still opened and closed by the owner's sign.
+
+### Upgrading from v19.2
+
+1. `factory down`: the factory is down for the install.
+2. `git -C <kit> fetch --tags`, then `factory apply kit v19.3`. The plan lists the planner's folder steps, every task
+   that becomes an `order` gap, the phases that are the planner's first jobs, and each letter still waiting in the
+   orchestrator's mailbox; `y` to go on.
+3. Restart the monitor before the agents start (a planner session's cost counts against its job):
+   `tmux kill-session -t <slug>-monitor`, then `monitor/tools/factory-monitor.sh`.
+4. `factory verify`.
+5. `factory up`: the planner's first start comes here, for its first job. The orchestrator is not started again.
 
 ## v19.2
 

@@ -24,9 +24,9 @@ class Forms(C.Board):
     def setUp(self):
         super().setUp()
         self.write_config('\n[board.may]\ntrade = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\n')
-        r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", where="orchestrator")
+        r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", where="planner")
         self.wo = r.stdout.split()[0]
-        r = self.run_board("add", "order", "clock-t2", "builders", where="orchestrator")
+        r = self.run_board("add", "order", "clock-t2", "builders", where="planner")
         self.other = r.stdout.split()[0]
         self.assertEqual(self.run_board("pick", self.wo, where="builders").returncode, 0)
 

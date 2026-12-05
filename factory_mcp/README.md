@@ -38,7 +38,8 @@ the server. Both tables at once is refused.
   50 rows and 4 KB an answer, cut with the filter that narrows it; counts, names and times only; when the monitor is
   down, the time of the last figures. And `series`: one figure by the hour, day or week over a named period, as
   columns, at most 400 points and 8 KB.
-- **A design session** (`design_tools.py`): `goal`, `plan`, `questions`, `rule`, `propose`. A ruling is one letter in
+- **A design session** (`design_tools.py`): `goal`, `unplanned` (v19.3: the unplanned board), `plan`, `questions`,
+  `rule`, `propose`. A ruling is one letter in
   the form of `mail/templates/ruling.md`; a package arrives whole or not at all. `questions` answers every open
   question the caller has not ruled on, 20 at a time and 4 KB at most; an answer, a page and a package each have a
   cap (`design_tools.py`), refused with its number.

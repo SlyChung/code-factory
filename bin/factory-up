@@ -195,6 +195,8 @@ start_one() {
   [ -d "$dir" ] || { warn "$name: directory does not exist: $dir"; return 1; }
 
   if session_up "$s"; then printf '=  %s already up\n' "$name"; return 0; fi
+  # v19.3 (K1): the kit starts the planner with its job's model
+  [ -n "${FACTORY_START_MODEL:-}" ] && model="$FACTORY_START_MODEL"
   ensure_env "$env" "$dir" "$name" || { warn "$name: not started"; return 1; }
 
   local cmd; cmd="cd $(printf '%q' "$dir")"
@@ -309,7 +311,7 @@ stop_mcp() {
   tmux kill-session -t "$MCP_SESSION" 2>/dev/null && printf 'x  factory mcp stopped (%s)\n' "$MCP_SESSION"
 }
 
-# v18.2 (K7): an agent the floor pass starts and stops (agents.<stem>.standing = false: the orchestrator's default)
+# v18.2 (K7): an agent the floor pass starts and stops (agents.<stem>.standing = false: v19.3, the planner's, always)
 on_demand() { case " ${ON_DEMAND:-} " in *" $1 "*) return 0 ;; esac; return 1; }
 
 cmd_up() {

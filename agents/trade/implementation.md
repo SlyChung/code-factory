@@ -1,6 +1,6 @@
 ---
 name: implementation
-description: Writes the code for one work order in one repository until the order's frozen tests pass, against a brief from the trade. Use for the code stage only, after the orchestrator has released it.
+description: Writes the code for one work order in one repository until the order's frozen tests pass, against a brief from the trade. Use for the code stage only, after the kit has released it.
 model: inherit
 maxTurns: 40
 omitClaudeMd: true

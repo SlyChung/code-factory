@@ -7,7 +7,7 @@ owner-side loop v16.7 began). Every 2 minutes, while the usage gate is open:
            waiting: <slug>", the oldest unread letter named first; each poke is a line in <tools_dir>/watch/pokes.jsonl
   stuck    after watch.mail_pokes (3) unanswered pokes a letter is marked stuck, once: a line in pokes.jsonl, a letter to
            the vault for its digest, and Health's red line (monitor/tests/test_stuck_health.py); no poke after that
-  open     a task open on the board longer than watch.open_minutes (5) pokes an idle orchestrator: "open, unclaimed: ..."
+  open     a task open on the board longer than watch.open_minutes (5) poked an idle orchestrator; v19.3 (K1): no one
   gate     shut: no one is poked
 
     python3 -m unittest discover -s bin/tests -p 'test_fleetwatch.py'
@@ -43,9 +43,9 @@ history_db = "{root}/state/history.sqlite3"   # v19: the test's own, never ~/.lo
 type = "vault"
 dir = "vault"
 
-[agents.orchestrator]
-type = "orchestrator"
-dir = "orchestrator"
+[agents.planner]
+type = "planner"
+dir = "planner"
 
 [agents.builders]
 type = "trade"
@@ -63,8 +63,8 @@ class Watch(unittest.TestCase):
     def setUp(self):
         self.root = os.path.realpath(tempfile.mkdtemp(prefix="fleet-watch-"))
         self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
-        for d in ("vault/Board/Tasks/clock-g1", "orchestrator", "builders", "readers", "mail/builders/handled",
-                  "mail/readers", "mail/keeper", "mail/orchestrator", "mail/owner", "mail/runs/running"):
+        for d in ("vault/Board/Tasks/clock-g1", "orchestrator", "planner", "builders", "readers", "mail/builders/handled",
+                  "mail/readers", "mail/keeper", "mail/orchestrator", "mail/planner", "mail/owner", "mail/runs/running"):
             os.makedirs(os.path.join(self.root, d), exist_ok=True)
         self.write_config()
         self.poked, self.down, self.gate_shut = [], set(), False
@@ -89,13 +89,8 @@ class Watch(unittest.TestCase):
         import factory_config
         return factory_config.load(self.toml)
 
-    def standing(self):
-        """v18.2 (K7): the orchestrator as a standing session, as before v18.2 (the open pass pokes it with open tasks);
-        on demand, the floor pass starts it for each task instead."""
-        with open(self.toml) as h:
-            text = h.read()
-        with open(self.toml, "w") as h:
-            h.write(text.replace('type = "orchestrator"\n', 'type = "orchestrator"\nstanding = true\n', 1))
+    # v19.3 (K1): standing() is retired: it made the orchestrator a standing session, and the planner is never one
+    # (agents.<planner>.standing = true is refused: test_factory_up)
 
     def lane(self, idle_minutes=10):
         return {"context_tokens": 50000, "last_call": NOW - idle_minutes * 60, "state": "idle", "subs_running": 0}
@@ -210,8 +205,8 @@ class Mail(Watch):
         self.letter("builders", "clock-t4-tests-ready", 6)
         self.task("clock-t45")
         self.gate_shut = True
-        self.mail({"builders": self.lane(), "orchestrator": self.lane()})
-        self.open_pass({"orchestrator": self.lane()})
+        self.mail({"builders": self.lane(), "planner": self.lane()})
+        self.open_pass({"planner": self.lane()})
         self.assertEqual(self.poked, [])
         self.assertEqual(self.log(), [])
 
@@ -315,30 +310,23 @@ class WhatWaits(Watch):
 
 
 class OpenTasks(Watch):
-    def setUp(self):
-        super().setUp()
-        self.standing()           # v18.2 (K7): the open pass pokes a standing orchestrator only
+    """v19.3 (K1): the open pass poked a standing orchestrator with the open, unclaimed tasks. The planner is never typed
+    to: the floor starts it for a task nearing opening (test_v19_3_planner). The open pass pokes no one, idle or busy.
+    test_an_open_unclaimed_task_pokes_an_idle_orchestrator and test_a_busy_orchestrator_is_not_poked are retargeted."""
 
-    def test_an_open_unclaimed_task_pokes_an_idle_orchestrator(self):
+    def test_an_open_unclaimed_task_pokes_no_one_not_the_idle_planner(self):
         self.task("clock-t45")
         self.task("clock-t46")
         self.task("clock-t47", state="claimed")
         self.task("clock-t48", minutes_old=2)
-        self.open_pass({"orchestrator": self.lane()})
-        self.assertEqual(self.poked, [("orchestrator", "open, unclaimed: clock-t45, clock-t46")])
-        self.assertEqual([(e["kind"], e["tasks"]) for e in self.log()], [("open", ["clock-t45", "clock-t46"])])
-        self.open_pass({"orchestrator": self.lane()}, now=NOW + 120)
-        self.assertEqual(len(self.poked), 1, "not again within watch.open_minutes")
-
-    def test_a_busy_orchestrator_is_not_poked(self):
-        self.task("clock-t45")
-        self.open_pass({"orchestrator": self.lane(idle_minutes=1)})
+        self.open_pass({"planner": self.lane()})
         self.assertEqual(self.poked, [])
+        self.assertEqual([e for e in self.log() if e["kind"] == "open"], [])
 
     def test_the_pass_can_be_turned_off(self):
         self.write_config('\n[watch]\nopen_enabled = false\n')
         self.task("clock-t45")
-        self.open_pass({"orchestrator": self.lane()})
+        self.open_pass({"planner": self.lane()})
         self.assertEqual(self.poked, [])
 
 

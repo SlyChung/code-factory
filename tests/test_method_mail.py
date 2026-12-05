@@ -22,6 +22,7 @@ PAGES = (
     "naming.md",
     "code-style.md",
     "spec-system.md",
+    "planning.md",                  # v19.3 (K1): the planner's jobs
     "foundations.md",
     "working-with-the-owner.md",
     "vault-layout.md",
@@ -31,6 +32,7 @@ PAGES = (
     "board.md",            # v19.1: the board's record and its commands, read when a command is needed
     "the-loop.md",         # v19.2: the loop and its forms, each form a skill
     "vault-workers.md",      # v18.3 (K3): how the vault briefs its workers
+    "change-orders.md",      # v19.3 (K6): a change to the spec as a list of deltas, applied whole
 )
 TEMPLATES = ("issue.md", "install-report.md")   # v18.2: no report.md; v19.2 (K7): no done, blocked, work order or question
 PAGE_WORDS = 2000  # a method page or the protocol
@@ -153,7 +155,7 @@ class TestVaultLayout(unittest.TestCase):
                        "never moves", "`Conformance/<goal>/<task>.md`", "`Questions/<goal>/<title>.md`",
                        "`Questions/Later/`", "`git mv`", "`settled::`", "`Decisions/<goal>/D-nnnn <Title>.md`",
                        "`Decisions/Before phases/`", "`Specs/<Area>/<Page>.md`", "`Specs/Interfaces/`",
-                       "the owner approves them as a decision note", "`Design/<goal> readiness review.md`",
+                       "the owner approves them as a decision note",       # v19.3 (K9): the readiness review retired
                        "Nothing moves to an archive", "Links are by note name, never by path", "`layout.path-link`",
                        "`Specs/<Area>/<Area>.md`", "Goal folders sort by ID", "`Home.md`", "`layout.ungrouped`"):
             with self.subTest(needle=needle):
@@ -216,7 +218,7 @@ class TestMillwrightRunRequest(unittest.TestCase):
 class TestWorkingWithTheOwner(unittest.TestCase):
     """v14, K3: design is finished before a goal opens; the build asks nothing; one letter a day, the digest."""
 
-    CHARTERS = ("vault", "orchestrator", "trade", "inspector")
+    CHARTERS = ("vault", "planner", "trade", "inspector")       # v19.3: the planner in the orchestrator's place
 
     def setUp(self):
         self.path = METHOD / "working-with-the-owner.md"
@@ -235,10 +237,12 @@ class TestWorkingWithTheOwner(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle, ready)
 
-    def test_the_readiness_review_is_the_phase_gate(self):
-        for needle in ("`Design/<goal> readiness review.md`", "`- [ ]`", "`factory check vault --ready <goal>`",
-                       "`reviewed::`", "A goal cannot open while its review has an open item", "## Misses",
-                       "in phase order without asking"):
+    def test_a_goal_opens_when_it_is_planned(self):
+        # v19.3 (K9): the readiness review, the phase gate before it, retired
+        for needle in ("## A goal opens when it is planned", "`sign`", "Inside an open phase the kit opens a goal",
+                       "no open gap at goal or task level holds it", "`factory board unplanned`",
+                       "the owner for one the vault escalated", "A goal already open stays open",
+                       "`factory check vault --ready` retired in v19.3"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.text)
 
@@ -343,7 +347,8 @@ class TestDraft3(unittest.TestCase):
     def test_a_work_order_carries_the_task_s_replaces(self):
         # the owner, 2026-10-29 (OPEN Q11): the orchestrator copies replaces: into the order, as it does requirements
         # v19.2 (K7): the work-order letter is retired; the orchestrator's charter says it of the order itself
-        charter = " ".join(self.page("agents/orchestrator/charter.md").split())
+        # v19.3 (K1): the planner writes the orders now, and its charter says it
+        charter = " ".join(self.page("agents/planner/charter.md").split())
         self.assertIn("the task's `replaces:`, if it has one, into the order whose tests it changes", charter)
 
     def test_the_templates_carry_the_task_id(self):
@@ -435,8 +440,8 @@ class TestSetup(unittest.TestCase):
 
     def test_spec_system_describes_the_setup_block(self):
         text = " ".join((METHOD / "spec-system.md").read_text().split())
-        for needle in ("`setup::`", "`setup:: none`", "environment", "unit", "crontab", "promotion", "`reviewed::`",
-                       "method/working-with-the-owner.md", "readiness review"):
+        for needle in ("`setup::`", "`setup:: none`", "environment", "unit", "crontab", "promotion",
+                       "method/working-with-the-owner.md"):              # v19.3 (K9): `reviewed::` retired
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
 

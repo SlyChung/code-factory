@@ -9,11 +9,12 @@ and whether something is worth building are his. Everything else is decided by w
 
 ## A section is ready when
 
-A goal opens only when every spec section it builds is ready. **A section is ready when:**
+**Each condition a section fails is a gap on the unplanned board** (`method/board.md`), which holds its goal from
+opening. **A section is ready when:**
 
 - **every requirement that proves it is testable or checkable:** each task of the goal that builds it carries at
   least one requirement, and each `check:: vault` names notes of the vault. Whether a sentence can be tested as
-  written is the readiness review's call, made before the build, never the inspector's surprise during it;
+  written is settled before the build (an `untestable` gap), never the inspector's surprise during it;
 - **every contract it names exists in `Specs/Interfaces/`,** with its shapes, examples and failure behaviour. A
   section names its contracts on its state line with `contracts::`, as `contracts:: [[Store to Ledger]]`, and the interface page has a
   section headed `Shapes`, one headed `Examples` and one headed `Failure behaviour`, none of them empty;
@@ -30,44 +31,25 @@ vault` reports a decision note with no `by:` (`decision.by`), an interface page 
 (`interface.contract`), a section linking an open question (`section.question`; the question links the section
 instead) and a section linking an interface page its `contracts::` does not name (`section.contracts`).
 
-## The readiness review is the phase gate
+## A goal opens when it is planned
 
-**Before a goal opens, the vault writes `Design/<goal> readiness review.md`** (`type: review`, `goal:` linking the
-goal, `tags: [review]`). It lists every section the goal builds or leans on and every contract its tasks rely on,
-each as one checkbox item linking it. Every section it lists is held to the readiness test, whether or not a task
-builds it yet:
+**A phase opens and closes by the owner's `sign`. Inside an open phase the kit opens a goal** (`planned` to `working`,
+at its floor pass) **when every goal it comes after is accomplished and no open gap at goal or task level holds it.**
+A gap holds the goals and tasks it names, a task its goal, and a gap naming none every goal of its phase. Nothing is
+signed per goal: the readiness review, `reviewed::` and `factory check vault --ready` retired in v19.3.
 
-```markdown
-- [x] [[The Tick Clock#^clock-store-commits]] ready
-- [ ] [[Store to Ledger]] no failure behaviour for a full ledger. Options: drop the tick, or hold it and retry.
-  Default: hold and retry, three times
-```
-
-- **`- [x]` is settled: ready, decided, or moved out of the goal. `- [ ]` is open:** what is missing, the options and
-  the vault's default.
-- **The open items are the agenda for one design session with the owner.** Each is decided, and the decision
-  recorded on the section, or the section is moved out of the goal. Then the item is ticked.
-- **When he signs the review off, the vault writes `reviewed:: <date>` in the goal's note,** below its heading.
-- **A goal cannot open while its review has an open item.** `factory check vault --ready <goal>` reports the
-  review's open items, each section or contract it leaves out, every section and contract that fails the
-  readiness test, a goal with no `reviewed::`, and a goal whose `after:` phase is not accomplished. **While it
-  reports anything, the write fence refuses the vault's edit that opens the goal** (its state to `working`) **or any
-  of its tasks** (`planned` to `open`). Board notes are written with the Write and Edit tools, so the fence can read
-  the state.
-- **`## Gap hunt`** says which steps of `method/gap-hunt.md` ran before the review, and the gaps found per kind;
-  **`## Operations`** and **`## Survey`** say what the goal will need run on the machine and what it asks of the
-  machine first. `--ready` reports a review without any of the three.
-- **`## Misses`**, at the end of the review, records the gaps found during the build, for the next review to learn
-  from: one line per `found: build` question note with its kind, as `factory check vault --misses <goal>` prints it.
-  An item written by hand stays and is counted.
-
-**Ready goals are implemented in phase order without asking:** when the gate passes and the phase before is
-accomplished, the vault opens the goal's tasks, and the orchestrator takes them in rank order.
+- **The unplanned board** (`factory board unplanned`, or the factory MCP server's `unplanned`) lists every open gap:
+  its level (scope, goal, task, order), phase, kind, what is missing, what it holds up, and who has it since when: the
+  planner for a task with no work orders, the vault for a gap that needs words in the spec, the owner for one the
+  vault escalated. **It is a design session's agenda with the owner.**
+- **A gap closes when the change that fills it lands,** and keeps what closed it.
+- **A goal already open stays open** when a gap is filed after it; a task an open task gap names stays planned.
+- The goal's note carries **`## Operations`** and **`## Survey`** (`method/gap-hunt.md`, step 6).
 
 ## During a build, nothing reaches the owner as a question
 
 - **A gap found mid-build parks that task only,** and the others go on. Whoever finds it writes to the vault; the
-  task is held on that letter; the vault files the gap as a question note (`found: build`), lists it under the review's `## Misses` and settles it as it would
+  task is held on that letter; the vault files the gap as a question note (`found: build`) and on the unplanned board, and settles it as it would
   have before the build: its own call if reversible, the next design session's if not.
 - **Only an emergency reaches him at once:** his data at risk, or something irreversible that has already happened.
   It goes to the vault, which sends it to him the same hour as `an emergency`.
@@ -116,15 +98,14 @@ report, not a set of questions, in five parts:
 5. **Mail nobody serves:** each `issues` letter older than 2 days, one line each (its name and age), and each letter
    `factory watch` reports stuck after its pokes (the agent, the letter, its age).
 
-- **A pending readiness review is named in it with its path, never carried in it.**
 - **It is written for a design session to read with him:** dense, with `path:line` and decision IDs, no prose
   the reader would skip.
 - **A day with nothing in any part sends no digest.**
 
 ## No agent but the vault writes to the owner
 
-**A question for the owner goes to the vault, which carries it in the digest,** or in the next readiness review
-when it is a design question. A refusal of a job, a conflict, a disclosure and a stalled hold all go to the vault.
+**A question for the owner goes to the vault, which carries it in the digest,** or on the unplanned board when it
+is a design question. A refusal of a job, a conflict, a disclosure and a stalled hold all go to the vault.
 **Run requests are unchanged:** the queue is not a mailbox. The millwright's report of an install the owner started
 goes to him as before: it answers his own command; so does the millwright's morning summary of kit defects waiting in
 `issues` (v16.8), for the kit's maintainer.

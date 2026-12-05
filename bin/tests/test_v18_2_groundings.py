@@ -1,102 +1,12 @@
 #!/usr/bin/env python3
-"""The re-review of #35 (B, C): one grounding at a time must not stop the floor.
-
-  A grounding is under way only for a task that is claimed, in a working goal, with no order filed. A held task waits
-  on someone else: it blocks nothing, and is a grounding to resume once its hold lifts. Tasks to resume are handed in
-  turn to a running session as open tasks are, resumes first, by a line that says so. A claimed or held task with no
-  order in a goal that is not working is left, and counted on Health. The grounding clock runs from a hand as it does
-  from a start. v19.2 (K9): no hand: the orchestrator's job list holds them, resumes first, and it is told when the
-  list changes; the clock runs from the tell.
+"""The re-review of #35 (B, C): one grounding at a time must not stop the floor. v19.3 (K1, K10): retired with the
+orchestrator. Its tests were all of the orchestrator's job list and its tell: resumes in turn before the open task, a held
+task blocking nothing, a held task of a goal not working left and counted, and the grounding clock running from the tell.
+The planner has no tell and no groundings: it is started fresh for one job a session (test_v19_3_planner.py: Starts),
+a task near opening with no orders is a job on its list (Orders), and a session started and silent past
+floor.grounding_hours is one finding and the alarm path (Starts.test_started_and_silent_past_grounding_hours_is_a_
+finding_that_stands). The Health count of tasks left in goals that are not working was the orchestrator pass's, and
+retired with it.
 
     python3 -m unittest discover -s bin/tests -p 'test_v18_2_groundings.py'
 """
-import os
-import sys
-import unittest
-
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
-import test_v18_2_on_demand as OD  # noqa: E402
-
-NOW = OD.NOW
-MIN = 60
-HOUR = 3600
-
-
-class Groundings(OD.OnDemand):
-    def floor(self):
-        import floor
-        return floor
-
-    def set_state(self, tid, state, goal="clock-g1"):
-        path = os.path.join(self.vault, "Board", "Tasks", goal, tid + ".md") if tid != "clock-t2" else self.note
-        with open(path) as h:
-            text = h.read()
-        import re
-        with open(path, "w") as h:
-            h.write(re.sub(r"(?m)^state: .*$", "state: " + state, text, count=1))
-        self.git("commit", "-q", "-am", "%s %s" % (tid, state))
-
-    def dispatch(self, task, now):
-        n = self.floor().issue(self.config(), task, "builders", now=now)
-        self.work_order(n, task=task)
-        self.floor_pass(now=now)
-        return n
-
-    def hands(self, task):
-        return [line for _, line in self.handed if task in line]
-
-    def jobs(self):
-        return self.floor().orchestrator_jobs(self.config())
-
-    # v19.2 (K9): the kit hands nothing out; each test below is retargeted to the orchestrator's job list, and the
-    # third review's HandLine tests (the hand's own line) are retired with the hand.
-    def test_two_tasks_to_resume_are_handed_in_turn_then_the_open_task(self):
-        self.task_note("clock-t1", state="claimed", rank=5)
-        self.task_note("clock-t3", state="claimed", rank=6)
-        self.orch()
-        self.assertEqual(self.jobs(), ["clock-t1", "clock-t3", "clock-t2"], "resumes first, then the open task")
-        self.dispatch("clock-t1", NOW + MIN)
-        self.assertEqual(self.jobs(), ["clock-t3", "clock-t2"])
-        self.idle_for(30, now=NOW + HOUR)
-        self.orch(now=NOW + HOUR)
-        self.assertEqual(len(self.handed), 1, "told once its list changed")
-        self.assertEqual(self.task_state("clock-t2"), "open", "the kit claims nothing")
-        self.dispatch("clock-t3", NOW + HOUR + MIN)
-        self.assertEqual(self.jobs(), ["clock-t2"])
-
-    def test_a_task_held_on_a_question_blocks_nothing(self):
-        self.task_note("clock-t3", rank=3)
-        self.orch()
-        self.set_state("clock-t2", "held")                       # grounding is when questions get asked
-        self.assertEqual(self.jobs(), ["clock-t3"], "a held task blocks nothing")
-        self.set_state("clock-t2", "claimed")                    # its hold lifts: a grounding to resume
-        self.assertEqual(self.jobs(), ["clock-t2", "clock-t3"])
-
-    def test_a_held_task_with_no_order_in_a_goal_not_working_is_left_and_counted(self):
-        self.goal("clock-g0", "accomplished")
-        self.task_note("clock-t7", goal="clock-g0", state="held", rank=1)
-        self.orch()
-        self.assertEqual(len(self.started), 1)
-        self.assertEqual(self.jobs(), ["clock-t2"], "the working goal's open task, not the held one elsewhere")
-        self.assertTrue([f for f in self.floor().findings(self.config())
-                         if "not working" in f["what"] and "clock-t7" in f["what"]], self.floor().findings(self.config()))
-
-    def test_the_grounding_clock_runs_from_the_tell(self):
-        self.task_note("clock-t3", rank=3)
-        self.orch()
-        self.dispatch("clock-t2", NOW + MIN)                     # the first task's work: acted on since the start
-        self.idle_for(30, now=NOW + HOUR)
-        self.orch(now=NOW + HOUR)
-        self.assertEqual(len(self.handed), 1, "told: its list changed")
-        self.lanes["orchestrator"]["last_call"] = NOW + HOUR      # nothing done after the tell
-        self.orch(now=NOW + 2 * HOUR + 30 * MIN)
-        self.assertEqual(self.alarms, [], "not yet floor.grounding_hours from the tell")
-        self.orch(now=NOW + 3 * HOUR + MIN)
-        self.assertEqual(self.alarms, [("orchestrator", NOW + HOUR)], "from the tell, once")
-        self.orch(now=NOW + 72 * HOUR)
-        self.assertEqual(len(self.alarms), 1)
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -7,7 +7,7 @@
 
 **A trade answers for its crew, the repositories it is responsible for, and builds what the board needs in
 them.** A crew may be one repository or several. **Your work is the work orders on your job list, written by the
-orchestrator, each carrying the requirements it must satisfy, word for word;** nothing else releases work. **You do not
+planner, each carrying the requirements it must satisfy, word for word;** nothing else releases work. **You do not
 edit code yourself:** you brief subagents: a scout, a test-maker and an
 implementation for each order, review for read-only checks, triage for notices.
 
@@ -47,7 +47,7 @@ names.
   inspector refuses the commit if one is.
 
 **A generated file in the order's package:** install it with `factory table install`, unchanged, at a path you
-choose and name in your report; never edit one, and a file that looks wrong is a question to the orchestrator
+choose and name in your report; never edit one, and a file that looks wrong is a question to the vault
 (`method/generated-files.md`).
 
 **Add each new requirement ID to the repository's pending list,** except an ID whose every test is marked existing, as

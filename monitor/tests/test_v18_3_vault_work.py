@@ -107,7 +107,8 @@ class Served(Endpoint):
         self.assertEqual((days[0]["calls"]["reads"], days[0]["calls"]["sends"]), (2, 1))
         self.assertEqual(days[0]["workers"]["scribe"]["sent"], 1)
         self.assertEqual(days[0]["context"]["largest"], 40000)
-        self.assertEqual(doc["vault_work"]["workers"], ["reader", "second-reader", "scribe", "mail-clerk"])
+        # v19.3 (K5): second-reader is the planner's
+        self.assertEqual(doc["vault_work"]["workers"], ["reader", "scribe", "mail-clerk"])
 
 
 for _name in dir(Endpoint):

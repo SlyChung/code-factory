@@ -9,7 +9,7 @@ items kept; the vault writes it. Findings, reported and never failing:
 
   question.found   a question note in a working goal's folder with no `found:`, or one that is not build or review
   question.kind    a missing or unknown `kind:` there
-  review.misses    a `found: build` note its goal's review's `## Misses` does not list
+  review.misses    retired in v19.3 (K9) with the readiness review: none is reported
 
     python3 -m unittest discover -s bin/tests -p 'test_fleetcheck_gaps.py'
 """
@@ -81,18 +81,12 @@ class Checks(Gaps):
         self.write("Questions/Later/Some Day.md", question("Some Day", found=None, kind=None))
         self.assertEqual(self.found("question.found") + self.found("question.kind"), [])
 
-    def test_a_build_gap_the_review_s_misses_does_not_list_is_a_finding(self):
-        listed = self.gap("Listed One")
-        unlisted = self.gap("Unlisted One", kind="contradiction")
-        self.gap("Found Before", found="review")
-        self.write(REVIEW, review("- [[Listed One]] · silent\n- a gap noted by hand\n"))
-        self.assertEqual([p for p, _ in self.found("review.misses")], [unlisted])
-
-    def test_with_no_review_every_build_gap_is_one(self):
-        rel = self.gap("Listed One")
-        got = self.found("review.misses")
-        self.assertEqual([p for p, _ in got], [rel])
-        self.assertIn(REVIEW, got[0][1])
+    def test_a_build_gap_no_review_lists_is_no_finding(self):
+        # v19.3 (K9): review.misses retired with the readiness review (two cases retargeted here)
+        self.gap("Listed One")
+        self.gap("Unlisted One", kind="contradiction")
+        self.write(REVIEW, review("- [[Listed One]] · silent\n"))
+        self.assertEqual(self.found("review.misses"), [])
 
 
 class MissesList(Gaps):

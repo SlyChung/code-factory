@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Tests for `factory check vault --ready <goal>` (v14, K3): the readiness review is the phase gate.
+"""v19.3 (K9): `factory check vault --ready <goal>` and the readiness review retired: a goal opens when it is planned,
+worked out by the kit (bin/unplanned.py, test_v19_3_goal_opens.py). Its 27 cases retired with it.
 
-Each case copies the toy vault (test_fleetcheck.Vault) and adds a third goal, clock-g3, that is ready: its section names
-its contract, which has shapes, examples and failure behaviour; the owner's call on it is recorded as `approved::`; its
-goal states its setup and carries `reviewed::`; its readiness review lists everything, settled. Then one thing is
-broken, and the check must name it. method/working-with-the-owner.md says what ready means.
+What stays is the sample vault they were built on, which the design tools' tests (test_v18_7_design_tools.py) use: the
+toy vault (test_fleetcheck.Vault) with a third goal, clock-g3, whose section names its contract (shapes, examples,
+failure behaviour), with the owner's call recorded as `approved::` and its setup stated.
 
     python3 -m unittest discover -s bin/tests -p 'test_fleetcheck_ready.py'
 """
@@ -154,140 +154,6 @@ class Ready(Vault):
         self.write("Board/Tasks/clock-t7.md", TASK)
         self.write(REVIEW_REL, REVIEW)
 
-    def ready(self, goal="clock-g3"):
-        import fleetcheck
-        return fleetcheck.ready(self.config(), goal)
-
-    def assertNotReady(self, rule, path, found=None):
-        got = self.ready()
-        hits = [f for f in got if f["rule"] == rule and f["path"] == path and (found is None or found in f["found"])]
-        self.assertTrue(hits, "expected %s at %s%s, got %r" % (rule, path, " (%s)" % found if found else "", got))
-        return hits
-
-    # ------------------------------------------------------------------ a ready goal
-    def test_a_ready_goal_is_ready_and_the_vault_still_passes(self):
-        self.assertEqual(self.ready(), [])
-        self.assertEqual(self.failures(), [])
-
-    # ------------------------------------------------------------------ the brief's two broken goals
-    def test_a_goal_with_a_missing_contract(self):
-        os.remove(self.P("Specs/Interfaces/Clock to Bell.md"))
-        self.assertNotReady("ready.contract", "Specs/The Tick Clock.md", "Clock to Bell")
-
-    def test_a_contract_outside_the_interfaces_folder(self):
-        os.rename(self.P("Specs/Interfaces/Clock to Bell.md"), self.P("Specs/Clock to Bell.md"))
-        self.assertNotReady("ready.contract", "Specs/The Tick Clock.md", "Specs/Interfaces/")
-
-    def test_a_contract_with_no_failure_behaviour(self):
-        self.edit("Specs/Interfaces/Clock to Bell.md", "## Failure behaviour", "## When it fails")
-        self.assertNotReady("ready.contract", "Specs/Interfaces/Clock to Bell.md", "Failure behaviour")
-
-    def test_a_contract_with_an_empty_part(self):
-        self.edit("Specs/Interfaces/Clock to Bell.md", "`ring 14` at the tick of 14:00.\n", "")
-        self.assertNotReady("ready.contract", "Specs/Interfaces/Clock to Bell.md", "Examples")
-
-    def test_a_goal_with_an_unrecorded_owner_call(self):
-        self.edit("Specs/The Tick Clock.md", "approved:: [[D-0002 The Bell Rings Hourly]]\n", "")
-        self.assertNotReady("ready.approved", "Specs/The Tick Clock.md", "D-0002")
-
-    def test_an_owner_call_that_links_the_section_but_is_not_linked_from_it(self):
-        self.edit("Specs/The Tick Clock.md", ", as [[D-0002 The Bell Rings Hourly]] decided.", ".")
-        self.edit("Specs/The Tick Clock.md", "approved:: [[D-0002 The Bell Rings Hourly]]\n", "")
-        self.assertNotReady("ready.approved", "Specs/The Tick Clock.md", "D-0002")
-
-    def test_a_decision_that_says_not_who_decided(self):
-        self.edit("Decisions/D-0002 The Bell Rings Hourly.md", "by: owner\n", "")
-        self.assertNotReady("ready.approved", "Decisions/D-0002 The Bell Rings Hourly.md", "by:")
-
-    def test_approved_naming_a_note_that_is_no_owner_decision(self):
-        self.edit("Decisions/D-0002 The Bell Rings Hourly.md", "by: owner", "by: vault")
-        self.assertNotReady("ready.approved", "Specs/The Tick Clock.md", "not the owner's")
-
-    def test_a_review_without_a_gap_hunt(self):
-        # v17.1 (K2): the review says which steps of method/gap-hunt.md ran and what each kind found
-        self.edit(REVIEW_REL, "## Gap hunt\n\nSteps 1 to 8 run. Found: silent 1.\n\n", "")
-        self.assertNotReady("ready.gaphunt", REVIEW_REL, "## Gap hunt")
-
-    def test_a_working_goal_s_review_needs_no_gap_hunt(self):
-        # the review of #22, item 1: the hunt is a step before a goal opens; a goal already working (opened before v17.1)
-        # keeps opening its tasks, its signed review untouched
-        self.edit(REVIEW_REL, "## Gap hunt\n\nSteps 1 to 8 run. Found: silent 1.\n\n", "")
-        self.edit("Board/Goals/clock-g3.md", "state: planned", "state: working")
-        self.assertEqual([f for f in self.ready() if f["rule"] == "ready.gaphunt"], [])
-        self.assertEqual(self.ready(), [])
-
-    def test_a_reversible_call_needs_no_approval(self):
-        self.edit("Decisions/D-0002 The Bell Rings Hourly.md", "by: owner", "by: vault")
-        self.edit("Specs/The Tick Clock.md", "approved:: [[D-0002 The Bell Rings Hourly]]\n", "")
-        self.assertEqual(self.ready(), [])
-
-    # ------------------------------------------------------------------ the other conditions
-    def test_an_open_question_linked_from_the_section(self):
-        self.edit("Specs/The Tick Clock.md", "as [[D-0002 The Bell Rings Hourly]] decided.",
-                  "as [[D-0002 The Bell Rings Hourly]] decided. How loud: [[How Far May the Ledger Lag]].")
-        self.assertNotReady("ready.question", "Specs/The Tick Clock.md", "How Far May the Ledger Lag")
-
-    def test_a_task_with_no_requirement(self):
-        self.edit("Board/Tasks/clock-t7.md", "- The clock rings the bell once on the tick of each hour. ^clock-t7-r1\n", "")
-        self.assertNotReady("ready.requirements", "Board/Tasks/clock-t7.md")
-
-    def test_a_goal_with_no_tasks(self):
-        os.remove(self.P("Board/Tasks/clock-t7.md"))
-        self.assertNotReady("ready.requirements", "Board/Goals/clock-g3.md")
-
-    def test_a_goal_that_states_no_setup(self):
-        self.edit("Board/Goals/clock-g3.md", "setup::\n  - environment: store\n  - unit: clock-bell.service · store\n"
-                  "  - crontab: bell-check · store\n  - promotion: BELL_HOST · store\n", "")
-        self.assertNotReady("ready.setup", "Board/Goals/clock-g3.md")
-
-    def test_setup_none_is_a_statement(self):
-        self.edit("Board/Goals/clock-g3.md", "setup::\n  - environment: store\n  - unit: clock-bell.service · store\n"
-                  "  - crontab: bell-check · store\n  - promotion: BELL_HOST · store\n", "setup:: none\n")
-        self.assertEqual(self.ready(), [])
-
-    def test_a_setup_item_of_the_wrong_shape(self):
-        self.edit("Board/Goals/clock-g3.md", "  - unit: clock-bell.service · store\n", "  - a unit for the bell\n")
-        self.assertNotReady("ready.setup", "Board/Goals/clock-g3.md")
-        self.assertFails("board.setup", "Board/Goals/clock-g3.md")
-
-    def test_a_goal_not_reviewed(self):
-        self.edit("Board/Goals/clock-g3.md", "reviewed:: 2026-11-02\n", "")
-        self.assertNotReady("ready.reviewed", "Board/Goals/clock-g3.md")
-
-    def test_the_phase_before_not_accomplished(self):
-        self.edit("Board/Goals/clock-g3.md", 'after: ["[[clock-g1]]"]', 'after: ["[[clock-g2]]"]')
-        self.assertNotReady("ready.after", "Board/Goals/clock-g3.md", "clock-g2")
-
-    # ------------------------------------------------------------------ the review
-    def test_no_review(self):
-        os.remove(self.P(REVIEW_REL))
-        self.assertNotReady("ready.review", REVIEW_REL)
-
-    def test_an_open_item(self):
-        self.edit(REVIEW_REL, "- [x] [[Clock to Bell]]", "- [ ] [[Clock to Bell]]")
-        hit = self.assertNotReady("ready.item", REVIEW_REL)
-        self.assertEqual(hit[0]["line"], 10)
-
-    def test_a_section_or_contract_the_review_leaves_out(self):
-        self.edit(REVIEW_REL, "- [x] [[Clock to Bell]] ready: shapes, examples and what happens when the bell does not "
-                  "answer\n", "")
-        self.assertNotReady("ready.listed", REVIEW_REL, "Clock to Bell")
-        self.edit(REVIEW_REL, "- [x] [[The Tick Clock#^clock-bell]] ready\n", "")
-        self.assertNotReady("ready.listed", REVIEW_REL, "The Tick Clock#^clock-bell")
-
-    def test_a_review_of_another_goal(self):
-        self.edit(REVIEW_REL, 'goal: "[[clock-g3]]"', 'goal: "[[clock-g2]]"')
-        self.assertNotReady("ready.review", REVIEW_REL)
-
-    def test_a_miss_is_not_an_open_item(self):
-        with open(self.P(REVIEW_REL), "a") as h:
-            h.write("- the bell's volume was not in the contract; parked clock-t7 for a day\n")
-        self.assertEqual(self.ready(), [])
-
-    def test_no_such_goal(self):
-        self.assertTrue([f for f in self.ready("clock-g9") if f["rule"] == "ready.goal"])
-
-    # ------------------------------------------------------------------ the command
     def run_main(self, *argv):
         import fleetcheck
         out, err = io.StringIO(), io.StringIO()
@@ -302,19 +168,19 @@ class Ready(Vault):
                 os.environ["FACTORY_TOML"] = old
         return code, out.getvalue(), err.getvalue()
 
-    def test_the_command(self):
-        code, out, _ = self.run_main("vault", "--ready", "clock-g3")
-        self.assertEqual((code, out.strip()), (0, "clock-g3 is ready"))
-        self.edit(REVIEW_REL, "- [x] [[Clock to Bell]]", "- [ ] [[Clock to Bell]]")
-        code, out, _ = self.run_main("vault", "--ready", "clock-g3")
-        self.assertEqual(code, 1)
-        self.assertIn("%s:10: ready.item:" % REVIEW_REL, out)
-        code, out, _ = self.run_main("vault", "--ready", "clock-g3", "--json")
-        data = json.loads(out)
-        self.assertEqual((code, data["ready"], data["ok"]), (1, "clock-g3", False))
-        for argv in (("vault", "--ready"), ("vault", "--ready", "clock-g3", "Home.md"), ("vault", "--ready", "../x")):
+
+class Retired(Ready):
+    def test_the_sample_vault_passes_the_everyday_check(self):
+        self.assertEqual(self.failures(), [])
+
+    def test_the_readiness_check_is_gone(self):
+        import fleetcheck
+        self.assertFalse(hasattr(fleetcheck, "ready") or hasattr(fleetcheck, "Readiness"))
+        for argv in (("vault", "--ready", "clock-g3"), ("vault", "--ready", "clock-g3", "--json")):
             with self.subTest(argv=argv):
-                self.assertEqual(self.run_main(*argv)[0], 2)
+                code, out, err = self.run_main(*argv)
+                self.assertEqual((code, out), (2, ""))
+                self.assertNotIn("--ready", err)
 
 
 if __name__ == "__main__":

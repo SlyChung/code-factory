@@ -31,7 +31,7 @@ class Third(Wd.Watched):
     sessions = True
 
     def new_order(self, stem="readers"):
-        r = self.run_board("add", "order", "clock-t2", stem, "--covers", "clock-t2-r1", where="orchestrator")
+        r = self.run_board("add", "order", "clock-t2", stem, "--covers", "clock-t2-r1", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.split()[0]
 

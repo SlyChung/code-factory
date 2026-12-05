@@ -19,7 +19,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 KIT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-TYPES = ("vault", "orchestrator", "inspector", "trade", "millwright")
+TYPES = ("vault", "planner", "inspector", "trade", "millwright")     # v19.3 (K1): the planner's charter, the orchestrator's gone
 
 
 def read(*rel):

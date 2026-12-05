@@ -63,6 +63,8 @@ def bold(text):
 class TheRulesStay(unittest.TestCase):
     def test_every_bold_sentence_survives_or_is_the_kit_s_now(self):
         for page, sentences in BEFORE.items():
+            if V19_2.retired(self, page):                                        # v19.3 (K10)
+                continue
             now = set(bold((ROOT / page).read_text()))
             for s in sentences:
                 with self.subTest(page=page, sentence=s[:60]):
@@ -71,6 +73,8 @@ class TheRulesStay(unittest.TestCase):
 
     def test_the_list_names_only_what_left(self):
         for page, gone in REMOVED.items():
+            if V19_2.retired(self, page):                                        # v19.3 (K10)
+                continue
             now = set(bold((ROOT / page).read_text()))
             for s in gone:
                 with self.subTest(page=page, sentence=s[:60]):
@@ -78,8 +82,9 @@ class TheRulesStay(unittest.TestCase):
                     self.assertNotIn(s, now)
 
     def test_the_orchestrator_keeps_one_sentence_saying_the_kit_holds_them(self):
-        page = (ROOT / "agents" / "orchestrator" / "charter.md").read_text()
-        self.assertIn("**The board holds each order's status and a task's state:**", page)     # v19.2 (K4)
+        # v19.3 (K10): the orchestrator's charter left the kit; the planner keeps no status either
+        self.assertTrue(V19_2.retired(self, "agents/orchestrator/charter.md"))
+        page = (ROOT / "agents" / "planner" / "charter.md").read_text()
         for gone in ("## Holds", "## Done", "## Tests first, then code", "tell the vault the claim"):
             self.assertNotIn(gone, page)
 
@@ -102,11 +107,9 @@ class TheRulesStay(unittest.TestCase):
 
     def test_the_orchestrator_is_started_per_task_and_ends_when_it_has_dispatched(self):
         # v18.2 (K8): what agents are told; trades and the inspector keep writing to its mailbox, nothing says standing
-        page = " ".join((ROOT / "agents" / "orchestrator" / "charter.md").read_text().split())
-        # v19.2 (K9): started for its job list, not per task, and the kit claims nothing
-        self.assertIn("The kit starts you, fresh, for your list", page)
-        self.assertIn("you end once your list and your inbox are empty", page)
-        self.assertIn("Started for your list, you keep no handoff note", page)
+        # v19.3 (K10): its charter left the kit; the planner's on-demand start is test_agents'
+        # (test_the_planner_plans_from_the_spec_one_job_a_session)
+        self.assertTrue(V19_2.retired(self, "agents/orchestrator/charter.md"))
         for other in ("trade", "inspector"):
             self.assertNotRegex((ROOT / "agents" / other / "charter.md").read_text(), r"(?i)orchestrator[^.]*standing")
 

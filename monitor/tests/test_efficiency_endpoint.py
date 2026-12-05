@@ -99,11 +99,17 @@ class Endpoint(Toy):
                                                    "orders-%s.csv" % day(10),        # v19.2 addendum (A5): each order's cost
                                                    "wakeups-%s.csv" % day(10)])      # v17.9 (K3): the day's wake-ups
 
-    def test_the_vault_the_orchestrator_and_the_inspector_are_measured_against_the_fleet(self):
-        # v15 re-review: by their roster type, so the screen can say so
+    def test_the_vault_the_planner_and_the_inspector_are_measured_against_the_fleet(self):
+        # v15 re-review: by their roster type, so the screen can say so; v19.3 (the review of #45, planner 13): the
+        # planner took the retired orchestrator's place
+        self.src = ES.EfficiencySource(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"),
+                                       roster=dict(self.roster, planner="planner"), owner="amelia",
+                                       crew={self.store_path(): "builders"}, kit=self.kit, tz=UTC, store=self.store,
+                                       clock=lambda: self.t[0], week_start=lambda: T0 + 2 * DAY)
+        self.src.poll()
         st, d = self.src.doc("")
         self.assertEqual(st, 200)
-        self.assertEqual(d["fleet_measured"], ["inspector", "orchestrator", "vault"])
+        self.assertEqual(d["fleet_measured"], ["inspector", "planner", "vault"])
 
     def test_each_pass_records_the_kit_s_release_in_force_and_the_requirements(self):
         # v15 review: the release from the factory: lines Health reads, to today; the requirements from the vault

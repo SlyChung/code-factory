@@ -104,13 +104,13 @@ It never opens a mailbox but yours, never the owner's, and never edits a letter.
 ### Example
 
 > Digest my inbox. Then file 2026-11-24-builders-clock-t4-which-table.md and
-> 2026-11-24-inspector-clock-t4-done-accepted.md. Then place, in `orchestrator/`:
+> 2026-11-24-inspector-clock-t4-done-accepted.md. Then place, in `builders/`:
 > - name: 2026-11-25-vault-clock-t5-alarm-owner.md
 > - text (verbatim):
 >
 >   ```
 >   **From:** vault
->   **To:** orchestrator
+>   **To:** builders
 >   **Date:** 2026-11-25 09:10 -05:00
 >   **Subject:** clock-t5: whose alarm is it
 >   **Asking for:** awareness, no action
@@ -118,7 +118,7 @@ It never opens a mailbox but yours, never the owner's, and never edits a letter.
 >
 >   An alarm belongs to the account that set it; Spec/Clock.md ^clock-alarm says so as of today.
 >   ```
-> - poke: "orchestrator: a letter from the vault on clock-t5 is in your mailbox."
+> - poke: "builders: a letter from the vault on clock-t5 is in your mailbox."
 
 ## A dirty tree
 

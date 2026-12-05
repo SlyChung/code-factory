@@ -124,7 +124,8 @@ class NoLane(Base):
         self.assertEqual(self.poked, [])
 
     def test_one_nolane_record_per_agent_not_one_per_pass(self):
-        lanes = {"keeper": self.lane(), "orchestrator": self.lane(), "readers": self.lane(), "inspector": self.lane()}
+        # v19.3 (K1): the planner is the core agent where the orchestrator was
+        lanes = {"keeper": self.lane(), "planner": self.lane(), "readers": self.lane(), "inspector": self.lane()}
         for i in range(5):
             self.run_pass(NOW + i * 120, lanes)
         self.assertEqual([(e["kind"], e["agent"]) for e in self.log(every=True) if e["kind"] in ("nolane", "lane")],
@@ -185,9 +186,7 @@ NINE = "".join('\n[agents.t%d]\ntype = "trade"\ndir = "t%d"\n' % (i, i) for i in
 class Silent(Base):
     """A2 (1-3): an agent that doesn't answer."""
 
-    def setUp(self):
-        super().setUp()
-        self.standing()           # v18.2 (K7): these probe a standing orchestrator, as before
+    # v19.3 (K1): no standing orchestrator to make (W.Watch.standing() retired); these probe trades and the vault
 
     def reads_at(self, agent, letter, t):
         import time as _t
@@ -244,17 +243,9 @@ class Silent(Base):
         self.run_pass(NOW + 9000, {"builders": self.lane()})
         self.assertEqual(self.kinds("down", "up"), [("down", "builders"), ("up", "builders")])
 
-    def test_the_fresh_and_open_passes_leave_a_silent_agent_alone(self):
-        self.letter("orchestrator", "clock-t4-a-question", 10, sender="keeper")
-        dead = {"orchestrator": {"last_call": NOW - 3600, "state": "idle", "context_tokens": 500000, "subs_running": 0}}
-        self.run_pass(NOW, dead)
-        self.run_pass(NOW + 600, dead)
-        self.assertEqual(fleetwatch.silent_agents(self.config(), NOW + 660), {"orchestrator": NOW})
-        self.task("clock-t45", minutes_old=60)
-        self.poked.clear()
-        got = fleetwatch.open_pass(self.config(), NOW + 660, lanes=dead, poke=lambda s, l: self.poked.append((s, l)),
-                                   running=lambda s: True, gate_shut=lambda: False)
-        self.assertEqual((self.poked, got), ([], [("orchestrator", "not: silent, waiting for it to answer a probe")]))
+    # v19.3 (K1): test_the_fresh_and_open_passes_leave_a_silent_agent_alone is retired: the open pass pokes no agent
+    # (no orchestrator; the planner is never typed to) and the fresh pass restarts none (test_fleetfresh.Conditions).
+    # An agent going silent is the tests above.
 
 
 class Alarm(Base):
@@ -272,7 +263,7 @@ class Alarm(Base):
     def lanes(self, answering=()):
         # The review of #24 (item 1) changed this: the four without mail work through every pass (a call 30 s before
         # it), so the roll call asks none of them and the alarm is judged at once, over the five silent of nine
-        out = {s: {"last_call": self.now - 30, "state": "working"} for s in ("keeper", "orchestrator", "inspector", "t4")}
+        out = {s: {"last_call": self.now - 30, "state": "working"} for s in ("keeper", "planner", "inspector", "t4")}
         for s in self.with_mail:
             out[s] = {"last_call": (self.now - 30) if s in answering else NOW - 3600, "state": "idle"}
         return out

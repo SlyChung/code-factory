@@ -27,6 +27,9 @@ CORE = {"keeper": "vault", "conductor": "orchestrator", "assessor": "inspector",
 TRADES = ["builders", "readers", "carvers", "weavers", "smiths", "tanners", "dyers"]
 KINDS = {"carvers": "memory", "weavers": "memory", "tanners": "daemon"}
 TYPES = dict(CORE, **{t: "trade" for t in TRADES})
+# v19.3 (K1): the agents the kit reads: an orchestrator's table is read as retired (factory_config.RETIRED_TYPES), and the
+# kit writes nothing for it, starts it never and sends it nothing; its folder and mailbox stay
+LIVE = {s: k for s, k in TYPES.items() if k != "orchestrator"}
 DIRS = {"keeper": "vault"}
 
 # what each type had installed at FROM besides its settings: (the kit's file, the agent's file)
@@ -140,13 +143,20 @@ class Factory(T.Kit):
                 src = os.path.join(d, n)
                 rel = os.path.relpath(src, fixture)
                 dest = os.path.join(self.kit, rel)
-                with open(dest, "rb") as h:
-                    saved[rel] = h.read()
+                try:                            # v19.3: a file the kit has since retired is FROM's alone, then gone
+                    with open(dest, "rb") as h:
+                        saved[rel] = h.read()
+                except FileNotFoundError:
+                    saved[rel] = None
+                    os.makedirs(os.path.dirname(dest), exist_ok=True)
                 shutil.copyfile(src, dest)
         return saved
 
     def swap_back(self, saved):
         for rel, data in saved.items():
+            if data is None:
+                os.remove(os.path.join(self.kit, rel))
+                continue
             with open(os.path.join(self.kit, rel), "wb") as h:
                 h.write(data)
 
@@ -178,11 +188,12 @@ class Factory(T.Kit):
         self.run_kit(
             "import fleetsettings, fleetagent\n"
             "for stem in config.agents:\n"
+            "    if stem not in %r: continue   # FROM's agents alone (a later kit implies one FROM never had)\n"
             "    want = fleetsettings.desired(config, stem)\n"
             "    path = fleetsettings.settings_path(config, stem)\n"
             "    open(path, 'w').write(fleetsettings.text_of(want))\n"
             "    fleetsettings.write_record(config, stem, want)\n"
-            "fleetagent.render_pages(config, apply=True)\n")
+            "fleetagent.render_pages(config, apply=True)\n" % sorted(TYPES))
 
     def installs_record(self):
         """installs.jsonl and applied.json as FROM's verify left them."""

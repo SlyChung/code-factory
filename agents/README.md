@@ -4,8 +4,8 @@ One base per agent type. A project's agent is the base plus a short overlay the 
 
 | Folder | Type | How many | Files |
 | --- | --- | --- | --- |
-| `vault/` | vault | one per factory | charter, `settings.template.json`, `CLAUDE.md`, and its two readers `reader.md`, `second-reader.md` (v17.6) |
-| `orchestrator/` | orchestrator | one per factory | charter, `settings.template.json`, `CLAUDE.md` |
+| `vault/` | vault | one per factory | charter, `settings.template.json`, `CLAUDE.md`, and its workers `reader.md`, `scribe.md`, `mail-clerk.md` |
+| `planner/` | planner | one per factory, started for one job a session (v19.3) | charter, `settings.template.json`, `CLAUDE.md`, its six subagents `spec-reader.md`, `second-reader.md`, `diff-reader.md`, `task-drafter.md`, `code-scout.md`, `order-writer.md`, and three skills |
 | `inspector/` | inspector | one per factory | charter, `settings.template.json`, `CLAUDE.md`; it is installed with the trade's `scout.md` (v17.6) |
 | `trade/` | trade | one per crew: the repositories it answers for, one or several | charter, `settings.template.json`, `CLAUDE.md`, and its five subagents `test-maker.md`, `implementation.md`, `review.md`, `triage.md`, `scout.md` (v17.6) |
 | `millwright/` | millwright | a standing session, idle until a letter in `issues` (v14) | charter, `settings.template.json`, `CLAUDE.md` |
@@ -51,7 +51,7 @@ string in an array, such as `"{{allow}}"`, expands to that many strings.
 | `{{rules_page}}` `{{may_do_page}}` | `vault.rules_page`, `vault.may_do_page`, absolute (both `Rules.md` by default) |
 | `{{model}}` `{{context}}` | the agent's `model` and `context`, else the type's default; a string that is exactly `{{context}}` renders as an integer (v15.4: Claude Code ignores a string) |
 | `{{hooks}}` | the kit checkout's `hooks/` (absolute), where the drain and the status line run from; the fence runs from the factory's pin (`fence.pin_dir`) |
-| `{{orchestrator}}` | the stem of the factory's orchestrator |
+| `{{planner}}` | the stem of the factory's planner |
 | `{{mailbox}}` | the agent's own mailbox: its stem, but the millwright's is `issues` (v17.4) |
 | `{{lane}}` | a millwright's lane, in the write fence's own words (`lane_text` in `hooks/write_fence/hook.py`, v17.4); empty for other types |
 | `{{allow}}` `{{deny}}` | the agent's extra permission rules (`agents.<stem>.allow`, `.deny`, `vault.deny_pages`) |
@@ -63,7 +63,7 @@ From the BRIEF. A project changes them per agent in `factory.toml`.
 | Type | Model | Context |
 | --- | --- | --- |
 | vault | opus | 400000 |
-| orchestrator | sonnet | 400000 |
+| planner | opus | 400000 |
 | inspector | sonnet | 400000 |
 | trade | sonnet | 150000 |
 | millwright | sonnet | 400000 |

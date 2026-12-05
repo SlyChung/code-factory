@@ -24,7 +24,7 @@ import efficiency_records
 import history_store
 
 CACHE_SECONDS = 60.0
-FLEET_TYPES = ("vault", "orchestrator", "inspector")   # serve every task: measured against the fleet's requirements
+FLEET_TYPES = ("vault", "planner", "inspector")   # serve every task: measured against the fleet's requirements
 
 
 def goals_from_roadmap(doc):

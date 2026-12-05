@@ -739,3 +739,30 @@ the CHANGELOG.
 - [x] The owner's fourth review of #44: the millwright's pane as its lane, one line a pass, told once a session, the
   findings' commands, the lanes' age, `git grep`'s pager, no letter to a list type, a late-ending failed clear.
 
+
+## v19.3 · A planner plans the board from the spec, a change order is a list of deltas, the vault keeps only the spec (claude_code_dev's V19.3 brief, 2026-12-03)
+
+From v19.2's branch, the third of five briefs that end in v20. The spec requirement's ID (`^<section>-r<N>`, a task's
+copy carrying `spec:: ^<id>`) is built at its default, the owner's question open.
+
+- [x] K1 · The planner: a type and a core agent; its job list (spec, phase, stuck, orders); started fresh for one job,
+  never typed to; its two models; nothing filed counted; `gate.escalate_to` the owner.
+- [x] K2 · The four questions on `method/planning.md`; a changed requirement reaches exactly the tasks that carry it.
+- [x] K3 · The unplanned board and its coverage rows.
+- [x] K4 · A task's orders: `met`, stuck by denials to the planner, `withdraw --replaced-by`, `board.order_budget`.
+- [x] K5 · Six subagents and three skills; the fence holds the six as read-only.
+- [x] K6 · A change order is a list of deltas; `factory spec apply`.
+- [x] K7 · One requirement form, checked by the kit.
+- [x] K8 · The vault keeps only the spec; `vault.gap_section_limit`; the resolution doc.
+- [x] K9 · A goal opens when it is planned; the readiness review retires.
+- [x] K10 · The orchestrator retires; the install on a running factory.
+- [x] Release: the CHANGELOG's v19.3 entry, `upgrades/v19.3.toml`, factory.toml.md, the upgrading steps, every suite
+  as kit, the pull request.
+- [x] The owner's review of #45 (five scripts), each red first.
+- [x] The owner's first written reviews of #45 (the planner 1 to 15, the spec 1 to 9) and #44's fifth review's scripts,
+  each red first; every suite as kit; the pull request's body. The second review's findings are not these: see below.
+- [x] The owner's third review of #45: blocking 1 and 2 (the second review's planner 1 and 2), the second review's
+  planner 3 and 4 and spec 3, and the third's 4, 5 and 6, each red first; the second review's spec 10 (line 96).
+- [x] The owner's three rulings of 2026-12-04: an all-met task's check order; five requirement forms; a built section's
+  change as a pending callout with `Replaces:`.
+- [ ] The second review's spec 4, 6, 7, 9 and planner 5: optional, not done (its scripts never reached this session).

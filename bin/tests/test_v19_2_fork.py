@@ -27,7 +27,7 @@ class Fork(F.Floor):
     def test_every_type_starts_its_subagents_clean_by_default(self):
         got = self.settings()
         self.assertEqual(sorted({self.config().agents[s]["type"] for s in got}),
-                         ["inspector", "millwright", "orchestrator", "trade", "vault"])
+                         ["inspector", "millwright", "planner", "trade", "vault"])     # v19.3 (K1): the planner's
         for stem, data in got.items():
             self.assertEqual(data.get("env", {}).get("CLAUDE_CODE_FORK_SUBAGENT"), "0", stem)
 

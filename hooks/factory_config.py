@@ -6,9 +6,10 @@ It never writes anything. A missing file, a TOML error or a missing required key
 caller decides what that means (the fence refuses, the statusline prints "??", the drain reports and lets
 the turn end).
 
-Every factory has exactly one vault, one orchestrator and one inspector, whether or not the file names them: an
-agent the file leaves out is added with its type as its stem (the vault in layout.vault, the orchestrator and the
-inspector in layout.factory). A table of one of those types only overrides its defaults; a second is an error.
+Every factory has exactly one vault, one planner and one inspector, whether or not the file names them: an agent the
+file leaves out is added with its type as its stem (the vault in layout.vault, the planner and the inspector in
+layout.factory). A table of one of those types only overrides its defaults; a second is an error. v19.3 (K10): the
+orchestrator is retired; a table that still names one is read into `retired`, never into `agents`.
 
 Where the file is: $FACTORY_TOML if set, else `factory.toml` beside the kit (the kit is this file's
 parent's parent). Paths inside it are relative to `project.root` unless absolute; `~` expands.
@@ -19,22 +20,26 @@ import tomllib
 
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV = "FACTORY_TOML"
-TYPES = ("vault", "orchestrator", "inspector", "trade", "millwright")
-CORE = ("vault", "orchestrator", "inspector")  # one of each in every factory, named or not
+TYPES = ("vault", "planner", "inspector", "trade", "millwright")
+CORE = ("vault", "planner", "inspector")  # one of each in every factory, named or not
+RETIRED_TYPES = {"orchestrator": "v19.3"}       # v19.3 (K10): read into Config.retired; the kit starts and writes it nothing
 # The vault's layout, the same in every factory (method/spec-system.md): `factory init` makes it, capcheck scopes by it.
 VAULT_PAGES = ("Home.md", "Rules.md", "Components.md", "Glossary.md")
 VAULT_FOLDERS = ("Specs", "Specs/Interfaces", "Board", "Board/Goals", "Board/Tasks", "Decisions", "Conformance",
                  "Questions", "Design")
 MONITOR_MOD = "<kit>/monitor/mod"     # the agents' mod, as launcher.plugin_dirs names it
 ISSUES = "issues"   # v14: the millwright's mailbox, where a fault in the kit or a stale rule is reported (K2)
-VAULT_DEFAULTS = {"rules_page": "Rules.md", "may_do_page": "Rules.md", "decisions": "Decisions"}  # decisions: v11, the monitor
+VAULT_DEFAULTS = {"rules_page": "Rules.md", "may_do_page": "Rules.md", "decisions": "Decisions",  # decisions: v11, the monitor
+                  "gap_section_limit": 2}   # v19.3 (K8): the spec sections a change the vault makes to close a gap may touch
 # [vault] keys v10 retired: the audience folders went with the read hook, which decides who reads what.
 VAULT_RETIRED = ("tiers", "audiences", "agent_folders")
 
 # The kit's defaults, section by section (docs/build/factory.toml.md). A key the file leaves out takes these.
 # v19.1 (K3): the `factory board` commands that write; reading (jobs, show) is anyone's
 BOARD_COMMANDS = ("add phase", "add goal", "add task", "add requirement", "add order", "set", "edit", "priority", "pick", "done",
-                  "stuck", "ask", "run", "wait", "rule", "answer", "result", "sign", "free", "gap", "idle")
+                  "stuck", "ask", "run", "wait", "rule", "answer", "result", "sign", "free", "gap", "idle",
+                  "withdraw", "met")       # v19.3 (K4): the planner's
+ORDER_KINDS = ("tests", "code", "single")   # v19.3 (K4): board.order_budget's keys (one order, two phases: single)
 DEFAULTS = {
     "layout": {
         "correspondence": "mail",
@@ -192,26 +197,41 @@ DEFAULTS = {
         "tests_and_code": "two",             # v19.2 (K4): two linked orders per trade's piece; "one": one order, two phases
         "denials_before_stuck": 1,           # v19.2's addendum (A1): denials that go back to the agent; the next is stuck
         "text_words": 300,       # the second review of #43: a free-text field past this many words is refused
+        "order_budget": None,    # v19.3 (K4): {kind of order: tokens}; an order that ended over it is a line on Health
         "may": {                             # v19.2 (K1, K2): the forms are the agents': each its own skills' commands
-            "vault": ["add goal", "add task", "add requirement", "set", "edit", "priority", "gap", "answer",
+            "vault": ["set", "edit", "priority", "gap", "answer",
                       "pick", "done", "stuck", "ask", "wait", "idle"],
-            "orchestrator": ["add order"],
+            # v19.3 (K10, K2): the planner writes the board's goals, tasks, their requirements (each with its spec ID)
+            # and orders, and keeps the gaps; the vault writes the spec
+            "planner": ["add goal", "add task", "add requirement", "edit", "add order", "gap", "set", "withdraw", "met",
+                        "idle"],
             "inspector": ["rule", "pick", "stuck", "ask", "run", "wait", "idle", "answer"],
             "trade": ["pick", "done", "stuck", "ask", "run", "wait", "idle", "answer"],
             "millwright": ["pick", "stuck", "ask", "run", "idle", "answer"],
         },
     },
+    # v19.3 (K7): a new or changed spec requirement out of the form "When <condition>, the <thing> shall <result>" with
+    # an example line: "refuse" refuses it (factory spec apply, the vault's pre-commit hook), "warn" reports and takes it
+    "spec": {
+        "requirement_form": "refuse",
+    },
     "floor": {
         "enabled": True,
         "stall_hours": 24,
-        "orchestrator_idle_minutes": 10,
-        "grounding_hours": 2,
+        "grounding_hours": 2,            # v19.3 (K1): the planner started for a job and nothing filed this long
     },
     # v16.3 (K1): an invalid run request is denied with its fix, through fleetruns.deny, when the console reads it
     # v18.5 (K1): a question that states its default and what undoes it is settled at once by a provisional decision,
     # which a design session confirms or overturns later; off, every question waits for its answer as before
     "questions": {
         "provisional": True,
+    },
+    # v19.3 (K1): the planner's models by job (a spec job; a task's orders and a stuck order) and how close spec
+    # commits must fall to make one job
+    "planner": {
+        "spec_model": "opus",
+        "orders_model": "sonnet",
+        "settle_minutes": 5,
     },
     "runs": {
         "auto_deny_invalid": True,
@@ -243,7 +263,7 @@ CONTEXT_MIN, CONTEXT_MAX = 100000, 1000000
 # Model and context by agent type (the BRIEF's defaults); an [agents.<stem>] table may override either.
 TYPE_DEFAULTS = {
     "vault": ("opus", 400000),
-    "orchestrator": ("sonnet", 200000),   # v17.8 (K3)
+    "planner": ("opus", 400000),          # v19.3 (K1): its model by job is [planner]'s
     "inspector": ("sonnet", 200000),      # v17.8 (K3)
     "trade": ("sonnet", 150000),      # v16.7 (K1): its main session coordinates; its subagents read
     "millwright": ("sonnet", 400000),
@@ -256,7 +276,6 @@ TYPE_DEFAULTS = {
 FRESH_TYPES = {
     "trade": {"idle_minutes": 5, "threshold": 80000, "note_words": 150},
     "vault": {"idle_minutes": 15, "threshold": 120000, "note_words": 300},
-    "orchestrator": {"idle_minutes": 15, "threshold": 120000, "note_words": 150},
     "inspector": {"idle_minutes": 15, "threshold": 120000, "note_words": 150},
 }
 # v17.9 (K2): Claude Code's idle compaction, by type ([idle_compaction.<type>]) or by agent ([agents.<stem>.idle_compaction]):
@@ -273,14 +292,18 @@ FRESH_RANGES = {"idle_minutes": (1, 1440), "threshold": (1000, 1000000), "note_w
 # v17.6 (K1, K2): the subagents of each type: the trade's scout, the vault's two readers, the inspector's scout (the
 # trade's file); a type not listed has none, and subagent_models is refused for it
 SUBAGENTS_BY_TYPE = {"trade": ("test-maker", "implementation", "review", "triage", "scout"),
-                     "vault": ("reader", "second-reader", "scribe", "mail-clerk"),     # v18.3 (K1): two workers
+                     "vault": ("reader", "scribe", "mail-clerk"),     # v19.3 (K5): second-reader is the planner's
+                     # v19.3 (K5): the planner's readers and drafters; its own session holds the plan
+                     "planner": ("spec-reader", "second-reader", "diff-reader", "task-drafter", "code-scout",
+                                 "order-writer"),
                      "inspector": ("scout",)}
 SUBAGENT_NAMES = SUBAGENTS_BY_TYPE["trade"]
 SUBAGENT_MODELS = ("opus", "sonnet", "haiku", "fable", "inherit")
 
 
 # v17.6 (K3): the kit's skills by type (agents/<type>/skills/<name>/SKILL.md), installed into .claude/skills/
-SKILLS_BY_TYPE = {"vault": ("gap-hunt",), "trade": ("tests-stage",)}
+SKILLS_BY_TYPE = {"vault": ("gap-hunt",), "trade": ("tests-stage",),
+                  "planner": ("plan-a-phase", "write-a-tasks-orders", "file-a-gap")}     # v19.3 (K5)
 
 
 def skills_of(kind):
@@ -335,6 +358,10 @@ class Config:
             if key in self.vault:
                 raise ConfigError("%s: vault.%s was retired in v10: the vault has no audience folders, and the read hook "
                                   "decides who reads what. Delete the line" % (self.path, key))
+        limit = self.vault["gap_section_limit"]
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            raise ConfigError("%s: vault.gap_section_limit is a whole number of spec sections, 1 or more (the default 2), "
+                              "not %r" % (self.path, limit))
         self.fence = self.section(data, "fence")
         # the release's hooks, pinned for this factory by `factory apply kit vN`: the fence the dispatcher runs
         self.fence.setdefault("pin_dir", self.layout["tools_dir"] + "/hooks")
@@ -461,13 +488,20 @@ class Config:
             raise ConfigError("%s: agents.fork_subagents is true or false (false: subagents start clean)" % self.path)
         pattern = re.compile(r"^(?:%s)$" % data.get("naming", {}).get("stem_pattern", "[a-z][a-z0-9_]{0,63}"))
         core_dirs = {"vault": self.layout["vault"],
-                     "orchestrator": os.path.normpath(os.path.join(self.layout["factory"], "orchestrator")),
+                     "planner": os.path.normpath(os.path.join(self.layout["factory"], "planner")),
                      "inspector": os.path.normpath(os.path.join(self.layout["factory"], "inspector"))}
         tables = {}
+        self.retired, self.retired_lines = {}, []        # v19.3 (K10)
         for stem, entry in agents.items():
             if not isinstance(entry, dict):
                 raise ConfigError("%s: agents.%s is not a table" % (self.path, stem))
-            kind = entry.get("type", stem if stem in CORE else None)
+            kind = entry.get("type", stem if stem in CORE or stem in RETIRED_TYPES else None)
+            if kind in RETIRED_TYPES:
+                self.retired[stem] = dict(entry, type=kind, dir=entry.get("dir", os.path.normpath(
+                    os.path.join(self.layout["factory"], stem)) if stem == kind else stem))
+                self.retired_lines.append("agents.%s: the %s was retired in %s; the kit starts it and writes to it "
+                                          "nothing, and its folder and mailbox stay" % (stem, kind, RETIRED_TYPES[kind]))
+                continue
             if kind == "specialist":
                 raise ConfigError('%s: agents.%s.type is "specialist", which v10 retired: a specialist is a trade whose crew '
                                   'is one repository. Write type = "trade"' % (self.path, stem))
@@ -519,11 +553,13 @@ class Config:
             if not isinstance(subs, dict) or any(k not in names or v not in SUBAGENT_MODELS for k, v in subs.items()):
                 raise ConfigError("%s: agents.%s.subagent_models is not a table of a %s's subagents (%s) to a model (%s)"
                                   % (self.path, stem, kind, ", ".join(names) or "it has none", ", ".join(SUBAGENT_MODELS)))
-            # v18.2 (K7): the orchestrator runs on demand, started per task by the floor pass; `standing = true` keeps it
-            # a standing session. Every other agent is standing.
-            standing = entry.get("standing", kind != "orchestrator")
+            # v19.3 (K1): the planner runs on demand, started fresh for one job a session; every other agent is standing
+            standing = entry.get("standing", kind != "planner")
             if not isinstance(standing, bool):
                 raise ConfigError("%s: agents.%s.standing is true or false" % (self.path, stem))
+            if kind == "planner" and standing:
+                raise ConfigError("%s: agents.%s.standing: the planner is started fresh for one job a session and "
+                                  "stopped when its work is filed; it is never a standing session" % (self.path, stem))
             self.agents[stem] = dict(entry, type=kind, dir=directory, also_dirs=list(also), subagent_models=dict(subs),
                                      standing=standing,
                                      kind=entry.get("kind", kind), aliases=list(aliases),
@@ -531,9 +567,16 @@ class Config:
                                      model=entry.get("model", model), context=context,
                                      env=env, poke=bool(entry.get("poke", True)), branch=branch)
         self.ops.setdefault("trades_dirs", [a["dir"] for a in self.agents.values() if a["type"] == "trade"])
-        self.vault_stem, self.orchestrator, self.inspector = (
+        self.vault_stem, self.planner, self.inspector = (
             next(s for s, a in self.agents.items() if a["type"] == kind) for kind in CORE)
-        self.gate.setdefault("escalate_to", self.orchestrator)
+        # v19.3 (K10): the gate's letter goes to the owner unless the file names an agent (it went to the orchestrator)
+        self.gate.setdefault("escalate_to", None)
+        gone = self.gate["escalate_to"]
+        if isinstance(gone, str) and gone in self.retired:     # the review of #45 (planner 10): never an unread mailbox
+            self.retired_lines.append("gate.escalate_to: %s, the %s, was retired in %s; the gate's letter goes to the "
+                                      "owner" % (gone, self.retired[gone]["type"],
+                                                 RETIRED_TYPES[self.retired[gone]["type"]]))
+            self.gate["escalate_to"] = None
         # v14 (K2): the issues mailbox is the millwright's inbox; a factory has at most one millwright
         millwrights = [s for s, a in self.agents.items() if a["type"] == "millwright"]
         if len(millwrights) > 1:
@@ -553,12 +596,22 @@ class Config:
             own = dict(base, **({"idle_minutes": f["idle_minutes"], "threshold": f["threshold"]} if kind == "trade" else {}))
             own.update(self.fresh_table(f.get(kind), "fresh.%s" % kind))
             self.fresh_types[kind] = own
-        for key in f:
+        for key in list(f):
+            if key in RETIRED_TYPES and isinstance(f[key], dict):
+                self.retired_lines.append("fresh.%s: the %s was retired in %s; the table is ignored" % (
+                    key, key, RETIRED_TYPES[key]))
+                continue
             if isinstance(f[key], dict) and key not in FRESH_TYPES:
-                raise ConfigError("%s: fresh.%s: the fresh pass restarts a trade, the vault, the orchestrator or the "
+                raise ConfigError("%s: fresh.%s: the fresh pass restarts a trade, the vault or the "
                                   "inspector, never a %s" % (self.path, key, key))
         for stem, a in self.agents.items():
             self.fresh_table(a.get("fresh"), "agents.%s.fresh" % stem)
+        if isinstance(f.get("agents"), list):        # the review of #45 (planner 10): a retired agent, dropped
+            gone = [a for a in f["agents"] if a in self.retired]
+            for a in gone:
+                self.retired_lines.append("fresh.agents: %s, the %s, was retired in %s; dropped from the list" % (
+                    a, self.retired[a]["type"], RETIRED_TYPES[self.retired[a]["type"]]))
+            f["agents"] = [a for a in f["agents"] if a not in self.retired]
         if f.get("agents") is not None and (not isinstance(f["agents"], list)
                                             or any(a not in self.agents for a in f["agents"])):
             raise ConfigError("%s: fresh.agents is a list of the agents' names (left out: every trade)" % self.path)
@@ -567,6 +620,10 @@ class Config:
             raise ConfigError("%s: idle_compaction is a table of [idle_compaction.<type>] tables" % self.path)
         self.idle_compaction_types = {}
         for kind, table in ic.items():
+            if kind in RETIRED_TYPES:
+                self.retired_lines.append("idle_compaction.%s: the %s was retired in %s; the table is ignored" % (
+                    kind, kind, RETIRED_TYPES[kind]))
+                continue
             if kind not in TYPES:
                 raise ConfigError("%s: idle_compaction.%s: a table is by agent type (%s)" % (self.path, kind, ", ".join(TYPES)))
             self.idle_compaction_types[kind] = self.idle_compaction_table(table, "idle_compaction.%s" % kind)
@@ -582,6 +639,11 @@ class Config:
         if type(v) is not int or v < 1:                      # the second review of #44 (F12)
             raise ConfigError("%s: board.denials_before_stuck is a whole number, 1 or more: how many denials go back to "
                               "the agent before the next makes the order stuck (not %r)" % (self.path, v))
+        budget = self.board.get("order_budget")
+        if budget is not None and (not isinstance(budget, dict) or any(
+                k not in ORDER_KINDS or type(v) is not int or v <= 0 for k, v in budget.items())):
+            raise ConfigError("%s: board.order_budget is a table of tokens by kind of order (%s), each a whole number "
+                              "above 0: [board.order_budget] code = 400000" % (self.path, ", ".join(ORDER_KINDS)))
         if self.board.get("tests_and_code") not in ("two", "one"):
             raise ConfigError('%s: board.tests_and_code is "two" (a tests order, then a code order) or "one"' % self.path)
         may = dict(DEFAULTS["board"]["may"])
@@ -589,6 +651,10 @@ class Config:
         if not isinstance(given, dict):
             raise ConfigError("%s: board.may is a table by agent type: [board.may] vault = [\"set\", ...]" % self.path)
         for kind, names in given.items():
+            if kind in RETIRED_TYPES:
+                self.retired_lines.append("board.may.%s: the %s was retired in %s; the row is ignored" % (
+                    kind, kind, RETIRED_TYPES[kind]))
+                continue
             if kind not in TYPES:
                 raise ConfigError("%s: board.may.%s: a row is an agent type (%s)" % (self.path, kind, ", ".join(TYPES)))
             if not isinstance(names, list) or [n for n in names if n not in BOARD_COMMANDS]:
@@ -597,13 +663,29 @@ class Config:
                     ", ".join(repr(n) for n in (names if isinstance(names, list) else [names]) if n not in BOARD_COMMANDS)))
             may[kind] = list(names)
         self.board["may"] = may
+        self.spec = self.section(data, "spec")               # v19.3 (K7)
+        if self.spec.get("requirement_form") not in ("refuse", "warn"):
+            raise ConfigError('%s: spec.requirement_form is "refuse" (a requirement out of the form is refused) or '
+                              '"warn" (reported and taken), not %r' % (self.path, self.spec.get("requirement_form")))
         self.floor = self.section(data, "floor")             # v18.2
         if not isinstance(self.floor.get("enabled"), bool):
             raise ConfigError("%s: floor.enabled is true or false" % self.path)
-        for key in ("stall_hours", "orchestrator_idle_minutes", "grounding_hours"):
+        if "orchestrator_idle_minutes" in self.floor:            # v19.3 (K1): the planner is stopped when its job is filed
+            del self.floor["orchestrator_idle_minutes"]
+            self.retired_lines.append("floor.orchestrator_idle_minutes: retired in v19.3 with the orchestrator; ignored")
+        for key in ("stall_hours", "grounding_hours"):
             v = self.floor.get(key)
             if isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0:
                 raise ConfigError("%s: floor.%s is a number above 0" % (self.path, key))
+        self.planner_settings = self.section(data, "planner")  # v19.3 (K1)
+        for key in ("spec_model", "orders_model"):
+            if self.planner_settings.get(key) not in SUBAGENT_MODELS[:-1]:
+                raise ConfigError("%s: planner.%s is one of %s, not %r" % (
+                    self.path, key, ", ".join(SUBAGENT_MODELS[:-1]), self.planner_settings.get(key)))
+        v = self.planner_settings.get("settle_minutes")
+        if type(v) is not int or not 1 <= v <= 1440:
+            raise ConfigError("%s: planner.settle_minutes is a whole number of minutes from 1 to 1440: spec commits "
+                              "this close make one job (not %r)" % (self.path, v))
         self.watch = self.section(data, "watch")             # v16.8 (K1)
         w = self.watch
         for key in ("mail_enabled", "open_enabled"):
@@ -720,6 +802,12 @@ class Config:
             for old in list(a.get("aliases") or []) + ([stem] if box != stem else []):
                 if old not in current and old != self.owner_mailbox:
                     out[old] = box
+        # the review of #45 (planner 7): a retired agent's mailbox is read by nothing; what it was sent goes to the vault
+        to = self.mailbox(self.vault_stem) if getattr(self, "vault_stem", None) else None
+        for stem, a in (getattr(self, "retired", None) or {}).items():
+            for old in [a.get("mailbox") or stem] + list(a.get("aliases") or []):
+                if to and old not in current and old != self.owner_mailbox:
+                    out.setdefault(old, to)
         return out
 
     def env_name(self, stem):

@@ -43,10 +43,10 @@ class Callers(W.Watch):
     def test_an_order_from_a_trade_s_folder_is_refused_without_the_fence(self):
         r = self.run_factory("order", "new", "clock-t2", "builders", where="builders")
         self.assertEqual(r.returncode, 2, r.stdout)
-        self.assertIn("`factory order` is the orchestrator's", r.stderr)
+        self.assertIn("`factory order` is the planner's", r.stderr)          # v19.3 (K1): the orchestrator's was
 
     def test_the_orchestrator_still_takes_its_number(self):
-        r = self.run_factory("order", "new", "clock-t2", "builders", where="orchestrator")
+        r = self.run_factory("order", "new", "clock-t2", "builders", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_a_window_from_a_trade_s_folder_is_refused(self):

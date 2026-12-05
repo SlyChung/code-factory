@@ -55,7 +55,7 @@ class Fourth(Wd.Watched):
         con.close()
 
     def new_order(self, stem="readers"):
-        r = self.run_board("add", "order", "clock-t2", stem, "--covers", "clock-t2-r1", where="orchestrator")
+        r = self.run_board("add", "order", "clock-t2", stem, "--covers", "clock-t2-r1", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.split()[0]
 
@@ -76,6 +76,10 @@ class Millwright(Fourth):
         os.makedirs(os.path.join(self.root, "millwright"), exist_ok=True)
         os.makedirs(os.path.join(self.root, "mail", "issues", "handled"), exist_ok=True)
         self.up.add("wright")
+        import theloop                    # the fifth review (S3): its Stop hook let its turn end when the pane printed
+        old = theloop.turn_ended
+        self.addCleanup(lambda: setattr(theloop, "turn_ended", old))
+        theloop.turn_ended = lambda config, stem: self.pane.get(stem)
 
     def issue(self, name):
         path = os.path.join(self.root, "mail", "issues", name)

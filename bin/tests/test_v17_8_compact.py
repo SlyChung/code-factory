@@ -21,7 +21,7 @@ import test_fleetmodels as M  # noqa: E402
 KIT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 KEEP = os.path.join(KIT, "hooks", "compact_keep", "keep.py")
 WANT = {"vault": ("job in hand", "rulings made and not yet written down", "letters read and not yet answered"),
-        "orchestrator": ("orders in flight", "what each waits on"),
+        "planner": ("job in hand", "what is filed", "gaps found"),       # v19.3 (K1): the orchestrator's text retired
         "inspector": ("inspection in hand", "its commit", "what is left to check"),
         "trade": ("order and stage in hand", "failing test", "what is uncommitted")}
 
@@ -30,8 +30,8 @@ class Windows(unittest.TestCase):
     def test_the_defaults(self):
         import factory_config
         self.assertEqual({k: v[1] for k, v in factory_config.TYPE_DEFAULTS.items()},
-                         {"vault": 400000, "orchestrator": 200000, "inspector": 200000, "trade": 150000,
-                          "millwright": 400000})
+                         {"vault": 400000, "planner": 400000, "inspector": 200000, "trade": 150000,
+                          "millwright": 400000})          # v19.3 (K1): the planner in the orchestrator's place
 
 
 class Installed(unittest.TestCase):
@@ -43,7 +43,7 @@ class Installed(unittest.TestCase):
 
     def test_the_rendered_settings_carry_the_window_and_the_hook(self):
         import fleetsettings
-        for kind, window in (("orchestrator", 200000), ("inspector", 200000), ("vault", 400000), ("trade", 150000)):
+        for kind, window in (("planner", 400000), ("inspector", 200000), ("vault", 400000), ("trade", 150000)):  # v19.3
             want = fleetsettings.desired(self.config(), self.stem_of(kind))
             with self.subTest(kind=kind):
                 self.assertEqual(want["autoCompactWindow"], window)
@@ -58,10 +58,10 @@ class Installed(unittest.TestCase):
 
     def test_apply_settings_reports_the_change(self):
         import fleetsettings
-        stem = self.stem_of("orchestrator")
+        stem = self.stem_of("planner")            # v19.3 (K1): the planner, whose window is 400,000, in the orchestrator's place
         cfg = self.config()
         old = fleetsettings.desired(cfg, stem)
-        old["autoCompactWindow"] = 400000
+        old["autoCompactWindow"] = 200000
         del old["hooks"]["PreCompact"]
         for path in (fleetsettings.settings_path(cfg, stem), fleetsettings.record_path(cfg, stem)):
             os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -71,7 +71,7 @@ class Installed(unittest.TestCase):
         self.assertEqual(st["state"], "toml")
         text = "\n".join(st["diff"])
         self.assertIn("PreCompact", text)
-        self.assertIn("200000", text)
+        self.assertIn("400000", text)
 
 
 class WhatIsKept(unittest.TestCase):

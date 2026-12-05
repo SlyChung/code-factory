@@ -87,6 +87,7 @@ def from_texts(items):
             "answered": when(props.get("answered")), "answered_by": props.get("answered_by") or None,
             "overturned_by": vn.board_id(over) if isinstance(over, str) and over else None,
             "by": props.get("by"), "by_default": str(props.get("by_default", "")).strip().lower() == "true",
+            "gap": (str(props.get("gap")).strip() or None) if props.get("gap") else None,     # v19.3 (K8)
             "questions": sorted(q["title"] for q in mine),
             "tasks": sorted({t for q in mine for t in q["tasks"]}),
             "goals": sorted({q["goal"] for q in mine if q["goal"]}),

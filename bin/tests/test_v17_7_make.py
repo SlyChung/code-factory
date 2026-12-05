@@ -137,14 +137,20 @@ class Make(Fixture):
         self.assertIn("names.json", r.stdout)
 
 
+
+
 class TheCharter(unittest.TestCase):
-    def test_the_orchestrator_s_line(self):
-        text = open(os.path.join(KIT, "agents", "orchestrator", "charter.md")).read()
+    def test_the_planner_s_line(self):
+        # v19.3 (K1): the planner writes the orders, so it makes a marked table's files (the orchestrator did)
+        text = open(os.path.join(KIT, "agents", "planner", "charter.md")).read()
         flat = " ".join(text.replace("**", "").split())
         self.assertIn("factory table make", flat)
         self.assertIn("method/generated-files.md", flat)
         self.assertIn("never write or edit one by hand", flat)
         self.assertLess(len(text.split()), 1500)
+        page = " ".join(open(os.path.join(KIT, "method", "generated-files.md")).read().replace("**", "").split())
+        self.assertIn("The planner makes the file while it writes the order", page)
+        self.assertNotIn("orchestrator", page)
 
 
 if __name__ == "__main__":
