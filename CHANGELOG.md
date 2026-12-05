@@ -159,7 +159,8 @@ on the order it worked.
 - **1. Housekeeping waited for nothing but an open order:** `factory housekeep start` now refuses while an order on
   the trade's list is open or waits for its verdict (`reported`), so a denial never lands in a run.
 - **2. The inspector's own session could read code by `git log -p`, `-L` and the other options that print a diff:**
-  the read hook allows `git log` and `shortlog` only when no option in the command prints code.
+  the read hook allows `git log` and `shortlog` only with options on a list known to print no code (since the
+  second review), judged after the subcommand.
 - **3. The inspector's subagents could rule:** the write fence (`INSPECTOR_SUBAGENT`) refuses `test-inspector`,
   `test-runner` and `code-checker` any `factory` command that writes, any git command that records (commit, push, tag,
   merge and the like), and any write outside the throwaway copy's temp folder and the scratchpad.
@@ -179,6 +180,21 @@ on the order it worked.
   `tests.py`, `test.py`, `testdata/`, `pytest.ini`, `tox.ini`, `tsconfig.json`, `jest.config.*`, `Jenkinsfile`,
   `.circleci/` and `.pre-commit-config.yaml`; the stuck text says "(failed ...)" only when a requirement failed.
 
+### Fixed on the way: the second review of #46, each red first
+
+- **1. The loop told the lowest-numbered order, not the top of the list:** what it types follows the list's rank, so a
+  verdict a trade waits for is told before a merge order with a lower number. The inspector's start and open lines say
+  "a reported order at the top, rule on it first"; `method/the-loop.md` step 2 says so too.
+- **2. The inspector's own session could still print code** by `git log --dd`, `--binary`, `--check`, or a
+  `GIT_DIR=<crew>/.git` assignment: `log` and `shortlog` take only options on a list known to print no code, judged
+  after the subcommand (so git's own `-c` is no longer read as log's); an assignment (`GIT_DIR`, `GIT_WORK_TREE`,
+  `env`, `export`) or an option's value naming a crew is refused.
+- **3. An order that came onto a trade's list during its housekeeping run** was told, its commit refused, and its work
+  stashed at the deadline: the loop tells no order while the trade's run is open (its pass says so), and a run past its
+  time while the trade has an order picked leaves the tree as it is, its Health line naming the order.
+- **4. A merge order waiting behind verdicts was named nowhere:** once one has been open `floor.stall_hours`, Health
+  names it until it is picked or closed.
+
 ### Defaults one edit can undo
 
 - **The five subagents' models:** `test-inspector` opus, `test-runner` haiku, `code-checker` sonnet, `housekeeper`
@@ -193,7 +209,11 @@ on the order it worked.
 - **The inspector's subagents write only in the throwaway copy's temp folder and the scratchpad** (`INSPECTOR_SUBAGENT`).
 - **The `test-runner` reads the pending list** for the code order and the merge.
 - **A security finding is a gap at level `task`, escalated at once;** a behaviour finding is at level `order`.
-- **A run past its time is stashed,** with a Health line for a day.
+- **A run past its time is stashed,** with a Health line for a day; **not while the trade has an order picked**
+  (the second review of #46), when the tree is left as it is.
+- **No order is told to a trade while its housekeeping run is open;** it is told once the run ends.
+- **The options the inspector's own `git log` and `shortlog` may take** (`hooks/read_fence/hook.py`, `LOG_FLAGS`,
+  `SHORTLOG_FLAGS`, `LOG_VALUED`): one an inspector needs and the list lacks is refused until it is added.
 - **The start-size window is 7 days** (`fleetcheck.START_DAYS`).
 - **The install's baseline** is the newest conformance commit on a repository's branch; a repository with none on
   record gets one order from nothing.
@@ -211,6 +231,9 @@ on the order it worked.
   could commit with it.
 - **That the inspector rules from what its subagents return,** and not on nothing: `method/inspection.md` says a subagent
   that returns nothing is briefed again once, then the order is reported stuck, naming it.
+- **The inspector's subagents' no-ruling rule stops `factory` commands, not the kit's scripts run by path:**
+  `python3 <kit>/bin/board.py rule ...` from a subagent is not refused; each subagent's definition says "never a
+  ruling", as Python importing `board` is listed in the earlier releases' "What no hook enforces".
 - **That a security finding outside the housekeeper's limits is quarantined, not fixed:** its definition says so; the
   fence refuses a deletion.
 
