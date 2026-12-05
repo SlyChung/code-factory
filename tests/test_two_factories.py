@@ -364,15 +364,24 @@ class TwoFactories(unittest.TestCase):
         return self.check(sh("git", "-C", repo, "-c", "user.name=Owner", "-c", "user.email=owner@example.invalid",
                              *args, env=self.env))
 
-    def pokes(self):
-        """The literal lines the fake tmux was asked to type, with the session each went to."""
+    def records(self, slug):
+        """v19.4 (K4): the merge trigger's records in a factory's merges folder: {file name: text}."""
+        folder = os.path.join(self.roots[slug], "_tools", "merges")
+        out = {}
+        for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+            with open(os.path.join(folder, name)) as h:
+                out[name] = h.read()
+        return out
+
+    def typed(self):
+        """The literal lines the fake tmux was asked to type."""
         out = []
         with open(self.log) as h:
             for line in h:
                 if line.startswith("tmux "):
                     args = json.loads(line[5:])
                     if args[:1] == ["send-keys"] and "-l" in args:
-                        out.append((args[args.index("-t") + 1], args[args.index("-l") + 1]))
+                        out.append(args[args.index("-l") + 1])
         return out
 
     def test_each_crew_repository_points_at_its_own_factory_s_hooks(self):
@@ -385,44 +394,44 @@ class TwoFactories(unittest.TestCase):
             planted = [n for n in os.listdir(os.path.join(shop, ".git", "hooks")) if not n.endswith(".sample")]
             self.assertEqual(planted, [], "no hook file lives in any repository")
 
-    def test_a_commit_on_the_tracked_branch_pokes_its_own_inspector_only(self):
+    def test_a_commit_on_the_tracked_branch_is_recorded_for_its_own_factory_only(self):
         shop = os.path.join(self.roots["alpha"], "shop")
-        before = len(self.pokes())
+        before, typed = self.records("beta"), len(self.typed())
         self.git(shop, "commit", "-q", "--allow-empty", "-m", "a change")
         sha = self.git(shop, "rev-parse", "HEAD").stdout.strip()
-        new = self.pokes()[before:]
-        self.assertEqual(new, [("alpha-inspector:", "New merge: %s %s" % (shop, sha))])
+        self.assertEqual(self.records("alpha")[shop.replace("/", "~")], "%s %s\n" % (sha, shop))
+        self.assertEqual(self.records("beta"), before)
+        self.assertEqual(self.typed()[typed:], [], "v19.4 (K4): nothing is typed into any session")
 
-    def test_another_branch_pokes_no_one_until_it_merges(self):
+    def test_another_branch_is_recorded_only_once_it_merges(self):
         shop = os.path.join(self.roots["beta"], "shop")
-        before = len(self.pokes())
         self.git(shop, "switch", "-q", "-c", "feature")
+        before = self.records("beta")
         self.git(shop, "commit", "-q", "--allow-empty", "-m", "on a branch")
-        self.assertEqual(self.pokes()[before:], [])
+        self.assertEqual(self.records("beta"), before)
         self.git(shop, "switch", "-q", "main")
         self.git(shop, "merge", "-q", "--ff-only", "feature")
         sha = self.git(shop, "rev-parse", "HEAD").stdout.strip()
-        self.assertEqual(self.pokes()[before:], [("beta-inspector:", "New merge: %s %s" % (shop, sha))])
+        self.assertEqual(self.records("beta"), dict(before, **{shop.replace("/", "~"): "%s %s\n" % (sha, shop)}))
 
-    def test_a_commit_from_a_linked_worktree_pokes_with_the_repository_s_own_path(self):
+    def test_a_commit_from_a_linked_worktree_is_recorded_with_the_repository_s_own_path(self):
         # the v10 review: show-toplevel names the worktree, which the hook did not know
         shop = os.path.join(self.roots["alpha"], "shop")
         worktree = os.path.join(self.tmp, "shop-worktree")
         self.git(shop, "switch", "-q", "-c", "side")
         self.git(shop, "worktree", "add", "-q", worktree, "main")
         try:
-            before = len(self.pokes())
             self.git(worktree, "commit", "-q", "--allow-empty", "-m", "from the worktree")
             sha = self.git(worktree, "rev-parse", "HEAD").stdout.strip()
-            self.assertEqual(self.pokes()[before:], [("alpha-inspector:", "New merge: %s %s" % (shop, sha))])
+            self.assertEqual(self.records("alpha")[shop.replace("/", "~")], "%s %s\n" % (sha, shop))
         finally:
             self.git(shop, "worktree", "remove", "--force", worktree)
             self.git(shop, "switch", "-q", "main")
 
-    def test_a_vault_commit_pokes_no_one(self):
-        before = len(self.pokes())
+    def test_a_vault_commit_is_recorded_nowhere(self):
+        before = self.records("alpha")
         self.git(os.path.join(self.roots["alpha"], "vault"), "commit", "-q", "--allow-empty", "-m", "a spec")
-        self.assertEqual(self.pokes()[before:], [])
+        self.assertEqual(self.records("alpha"), before)
 
     def test_a_session_outside_both_is_let_through(self):
         elsewhere = os.path.join(self.tmp, "home", "elsewhere")

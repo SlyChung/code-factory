@@ -188,6 +188,8 @@ class HistoryStore:
         self._schema()
         self.cur = {}          # agent id -> {"state", "info", "tokens", "task", "agent"}: what the store last saw
         self.live = {}         # subagent row id -> run key
+        self.subrun = {}       # v19.4 (K6): subagent row id -> {key, sized}: its run, against the order its parent had picked
+        self.sub_add = {}      # v19.4 (K6): run key -> [calls, input, output, cache_read, cache_write], buffered
         self.ops = []          # buffered statements, in order
         self.calls = {}        # (minute, agent) -> n, buffered
         self.usage = {}        # (minute, agent) -> weighted tokens, buffered
@@ -264,6 +266,11 @@ class HistoryStore:
                     sessions TEXT NOT NULL, start_sizes TEXT NOT NULL, picked REAL, ended REAL, how TEXT,
                     on_record INTEGER NOT NULL, calls INTEGER NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL,
                     cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL);
+                CREATE TABLE IF NOT EXISTS subagent_runs(key TEXT PRIMARY KEY, ord TEXT NOT NULL, agent TEXT NOT NULL,
+                    name TEXT, model TEXT, t0 REAL NOT NULL, start_size INTEGER, calls INTEGER NOT NULL DEFAULT 0,
+                    input INTEGER NOT NULL DEFAULT 0, output INTEGER NOT NULL DEFAULT 0,
+                    cache_read INTEGER NOT NULL DEFAULT 0, cache_write INTEGER NOT NULL DEFAULT 0);
+                CREATE INDEX IF NOT EXISTS subagent_runs_ord ON subagent_runs(ord);
                 CREATE TABLE IF NOT EXISTS ledger_anomalies(t REAL NOT NULL, agent TEXT NOT NULL, session TEXT,
                     kind TEXT NOT NULL, tokens INTEGER NOT NULL DEFAULT 0);
                 CREATE INDEX IF NOT EXISTS ledger_anomalies_t ON ledger_anomalies(t);
@@ -278,6 +285,8 @@ class HistoryStore:
             for table in ("ledger", "usage", "turns", "runs"):          # v19.2 (A8): rows the ledger fault wrote, marked
                 if "marked" not in {r[1] for r in self.db.execute("PRAGMA table_info(%s)" % table).fetchall()}:
                     self.db.execute("ALTER TABLE %s ADD COLUMN marked INTEGER NOT NULL DEFAULT 0" % table)
+            if "subagents" not in {r[1] for r in self.db.execute("PRAGMA table_info(orders)").fetchall()}:
+                self.db.execute("ALTER TABLE orders ADD COLUMN subagents TEXT")     # v19.4 (K6)
             lanes = {r[1] for r in self.db.execute("PRAGMA table_info(lanes_now)").fetchall()}
             for col, kind in (("session", "TEXT"), ("session_t0", "REAL")):       # v19.2 (A6): the lane's session
                 if col not in lanes:
@@ -448,6 +457,7 @@ class HistoryStore:
             title = task.get("title") if task and self.keep_titles else None
             self.ops.append(("INSERT OR IGNORE INTO runs(key, row, parent, name, t0, t1, calls, w, outcome, title) "
                              "VALUES (?, ?, ?, ?, ?, NULL, 0, 0, 'live', ?)", (key, aid, a.get("parent"), a.get("name"), t0, title)))
+            self._sub_run(aid, a, key, t0)
         self._state(aid, display_state(a, now), now)
         # v16.7 (K3): each lane as it stands now, for `factory fresh` (an owner-side watcher, reading this file)
         ctx = a.get("context_tokens") if isinstance(a.get("context_tokens"), int) else None
@@ -461,6 +471,10 @@ class HistoryStore:
         if a.get("kind") != "subagent" and ctx is not None and sid in self.started:
             self.started.discard(sid)    # v19.2 (A5): a new session's first reading, after its first call: its start size
             self.sess_ops.append(("UPDATE sessions SET start_size = ? WHERE session = ?", (ctx, sid)))
+        run = self.subrun.get(aid)
+        if run is not None and ctx is not None and not run["sized"]:
+            run["sized"] = True          # v19.4 (K6): a subagent's first reading: its start size
+            self.ops.append(("UPDATE subagent_runs SET start_size = ? WHERE key = ?", (ctx, run["key"])))
         if a.get("kind") != "subagent" and ctx is not None and ctx != c.get("ctx"):
             c["ctx"] = ctx           # v17.9 (K1): a main session's context, kept, for a compaction's before and after
             self.ops.append(("INSERT INTO context_samples(agent, t, tokens) VALUES (?, ?, ?)", (aid, now, ctx)))
@@ -473,6 +487,23 @@ class HistoryStore:
                 c["task"] = sig
                 if sig is not None:
                     self.ops.append(("INSERT INTO tasks(t, agent, title, done, total) VALUES (?, ?, ?, ?, ?)", (now, aid) + sig))
+
+    def _sub_run(self, aid, a, key, t0):
+        """v19.4 (K6): a subagent's run, recorded against the order its parent has picked as it begins ("" for none).
+        A row first seen without a token reading began here (a collector re-learns no subagent: tags of one it never
+        saw start are dropped), so its first reading is its own, from nothing."""
+        agent, sub, model = self._row(aid)
+        order = None
+        if self.order_of is not None:
+            try:
+                order = self.order_of(agent)
+            except Exception:
+                order = None
+        self.subrun[aid] = {"key": key, "sized": False}
+        if not isinstance(a.get("tokens"), dict):
+            self.fresh.add((aid, None))
+        self.ops.append(("INSERT OR IGNORE INTO subagent_runs(key, ord, agent, name, model, t0) VALUES (?, ?, ?, ?, ?, ?)",
+                         (key, order or "", agent, sub, model, t0)))
 
     def _state(self, aid, state, now):
         c = self.cur[aid]
@@ -591,6 +622,11 @@ class HistoryStore:
         key = self.live.get(aid)
         if key:
             self.run_add.setdefault(key, [0, 0])[1] += w
+        run = self.subrun.get(aid)
+        if run is not None:
+            add = self.sub_add.setdefault(run["key"], [0, 0, 0, 0, 0])
+            for i, v in enumerate(delta):
+                add[i + 1] += v
 
     # ------------------------------------------------------------------ the ledger (v15, K8)
     def _row(self, aid):
@@ -718,6 +754,9 @@ class HistoryStore:
         key = self.live.get(aid)
         if key:
             self.run_add.setdefault(key, [0, 0])[0] += 1
+        run = self.subrun.get(aid)
+        if run is not None:
+            self.sub_add.setdefault(run["key"], [0, 0, 0, 0, 0])[0] += 1
 
     def _removed(self, aid, now):
         self.relearned.discard(aid)
@@ -725,6 +764,8 @@ class HistoryStore:
         key = self.live.pop(aid, None)
         if key:
             self.ops.append(("UPDATE runs SET t1 = ?, outcome = 'done' WHERE key = ?", (now, key)))
+        self.subrun.pop(aid, None)
+        self.fresh.discard((aid, None))
         if aid in self.cur:
             self._state(aid, None, now)
             del self.cur[aid]
@@ -832,11 +873,12 @@ class HistoryStore:
     def flush(self):
         with self.lock:
             if not (self.ops or self.calls or self.usage or self.run_add or self.ledger or self.ledger_tools
-                    or self.anomaly_ops or self.smin or self.sess_ops):
+                    or self.anomaly_ops or self.smin or self.sess_ops or self.sub_add):
                 return
             ops, calls, usage, run_add = self.ops, self.calls, self.usage, self.run_add
             anomalies, self.anomaly_ops = self.anomaly_ops, []
             smin, self.smin = self.smin, {}
+            sub_add, self.sub_add = self.sub_add, {}
             ops = ops + self.sess_ops
             self.sess_ops = []
             ledger, tools = self.ledger, self.ledger_tools
@@ -862,6 +904,9 @@ class HistoryStore:
                     "cache_write = cache_write + excluded.cache_write, calls = calls + excluded.calls, "
                     "starts = starts + excluded.starts, no_usage = no_usage + excluded.no_usage, w = w + excluded.w",
                     [k + tuple(v) + (row_weight(k[3], v[:4]),) for k, v in ledger.items()])
+                self.db.executemany("UPDATE subagent_runs SET calls = calls + ?, input = input + ?, output = output + ?, "
+                                    "cache_read = cache_read + ?, cache_write = cache_write + ? WHERE key = ?",
+                                    [tuple(v) + (k,) for k, v in sub_add.items()])
                 self.db.executemany("INSERT INTO ledger_tools(minute, agent, sub, tool, n) VALUES (?, ?, ?, ?, ?) "
                                     "ON CONFLICT(minute, agent, sub, tool) DO UPDATE SET n = n + excluded.n",
                                     [k + (n,) for k, n in tools.items()])
@@ -990,12 +1035,16 @@ class HistoryStore:
         return [{"day": d, "agent": a, "n": n} for (d, a), n in sorted(out.items())]
 
     ORDER_COLS = ("order", "agent", "type", "model", "sessions", "start_sizes", "picked", "ended", "how",
-                  "sessions_on_record", "calls", "input", "output", "cache_read", "cache_write")
+                  "sessions_on_record", "calls", "input", "output", "cache_read", "cache_write", "subagents")
+    SUBAGENT_COLS = ("name", "model", "start_size", "calls", "input", "output", "cache_read", "cache_write")
 
     def refresh_orders(self, info):
         """v19.2 (A5): one row per order whose tokens the store holds, from those tokens and `info` (order_costs:
         {order: {agent, type, picked, ended, how}}), written to the orders table; -> the rows, by when picked. The
-        sessions, in the order they began on it, with each one's start size (None: a session only re-learned)."""
+        sessions, in the order they began on it, with each one's start size (None: a session only re-learned).
+        v19.4 (K6): and its subagents' runs, by when each began: [{name, model, start_size, calls, the four kinds,
+        tokens}], each the subagent's own (never in the session's figures). An order only its subagents spent on has
+        a row too."""
         self.flush()
         with self.lock:
             since = self.db.execute("SELECT v FROM meta WHERE k = 'orders_since'").fetchone()
@@ -1006,6 +1055,15 @@ class HistoryStore:
             first = self.db.execute("SELECT m.ord, m.session, MIN(m.minute), s.t0, s.start_size FROM session_minutes m "
                                     "LEFT JOIN sessions s ON s.session = m.session WHERE m.ord != '' "
                                     "GROUP BY m.ord, m.session").fetchall()
+            subs = self.db.execute("SELECT ord, agent, name, model, start_size, calls, input, output, cache_read, "
+                                   "cache_write FROM subagent_runs WHERE ord != '' ORDER BY t0, key").fetchall()
+        runs = {}
+        for o, agent_, *vals in subs:
+            r = dict(zip(self.SUBAGENT_COLS, vals))
+            r["tokens"] = r["input"] + r["output"] + r["cache_read"] + r["cache_write"]
+            runs.setdefault((o, agent_), []).append(r)
+        have = {(r[0], r[1]) for r in sums}
+        sums = list(sums) + [(o, a, None, 0, 0, 0, 0, 0) for (o, a) in runs if (o, a) not in have]
         sess = {}
         for o, sid, minute, t0, size in sorted(first, key=lambda r: (r[0], r[2], r[3] if r[3] is not None else 0)):
             sess.setdefault(o, []).append((sid, size))
@@ -1017,19 +1075,37 @@ class HistoryStore:
                          "sessions": [x[0] for x in sess.get(o, [])], "start_sizes": [x[1] for x in sess.get(o, [])],
                          "picked": picked, "ended": meta.get("ended"), "how": meta.get("how"),
                          "sessions_on_record": bool(picked is not None and since is not None and picked >= since),
-                         "calls": calls, "input": i, "output": out, "cache_read": cr, "cache_write": cw})
+                         "calls": calls, "input": i, "output": out, "cache_read": cr, "cache_write": cw,
+                         "subagents": runs.get((o, agent_), [])})
         rows.sort(key=lambda r: (r["picked"] is None, r["picked"] or 0, r["order"]))
         import json as _json
         with self.lock:
             self.db.execute("BEGIN")
             self.db.executemany("INSERT OR REPLACE INTO orders(ord, agent, type, model, sessions, start_sizes, picked, "
-                                "ended, how, on_record, calls, input, output, cache_read, cache_write) VALUES "
-                                "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                                "ended, how, on_record, calls, input, output, cache_read, cache_write, subagents) VALUES "
+                                "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                 [(r["order"], r["agent"], r["type"], r["model"], _json.dumps(r["sessions"]),
                                   _json.dumps(r["start_sizes"]), r["picked"], r["ended"], r["how"],
                                   int(r["sessions_on_record"]), r["calls"], r["input"], r["output"], r["cache_read"],
-                                  r["cache_write"]) for r in rows])
+                                  r["cache_write"], _json.dumps(r["subagents"])) for r in rows])
             self.db.execute("COMMIT")
+        return rows
+
+    def order_rows(self):
+        """v19.4 (K6): the orders table as refresh_orders last wrote it, by when picked (for the data tools)."""
+        self.flush()
+        import json as _json
+        with self.lock:
+            got = self.db.execute("SELECT ord, agent, type, model, sessions, start_sizes, picked, ended, how, on_record, "
+                                  "calls, input, output, cache_read, cache_write, subagents FROM orders").fetchall()
+        rows = []
+        for g in got:
+            r = dict(zip(self.ORDER_COLS, g))
+            r["sessions"], r["start_sizes"] = _json.loads(r["sessions"]), _json.loads(r["start_sizes"])
+            r["sessions_on_record"] = bool(r["sessions_on_record"])
+            r["subagents"] = _json.loads(r["subagents"]) if r["subagents"] else []
+            rows.append(r)
+        rows.sort(key=lambda r: (r["picked"] is None, r["picked"] or 0, r["order"]))
         return rows
 
     def order_day_rows(self, tz, frm=None, to=None):
@@ -1043,7 +1119,7 @@ class HistoryStore:
             got = self.db.execute("SELECT minute, agent, session, model, ord, input, output, cache_read, cache_write, "
                                   "calls FROM session_minutes WHERE minute >= ? AND minute < ?", (lo, hi)).fetchall()
             meta = {r[0]: r for r in self.db.execute("SELECT ord, type, sessions, start_sizes, picked, ended, how, "
-                                                       "on_record FROM orders").fetchall()}
+                                                       "on_record, subagents FROM orders").fetchall()}
         out = {}
         for minute, agent_, sid, model, o, i, op, cr, cw, calls in got:
             day = datetime.datetime.fromtimestamp(minute * 60.0, tz).date().isoformat()
@@ -1055,7 +1131,7 @@ class HistoryStore:
                     "sessions": _json.loads(m[2]) if m else [], "start_sizes": _json.loads(m[3]) if m else [],
                     "picked": m[4] if m else None, "ended": m[5] if m else None, "how": m[6] if m else None,
                     "sessions_on_record": bool(m[7]) if m else None, "calls": 0, "input": 0, "output": 0,
-                    "cache_read": 0, "cache_write": 0}
+                    "cache_read": 0, "cache_write": 0, "subagents": _json.loads(m[8]) if m and m[8] else []}
             r["model"].add(model)
             for k, v in (("input", i), ("output", op), ("cache_read", cr), ("cache_write", cw), ("calls", calls)):
                 r[k] += v

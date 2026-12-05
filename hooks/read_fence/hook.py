@@ -22,6 +22,11 @@ The dispatcher runs it after the write fence has allowed a Read, Grep, Glob, LS 
   serves (hooks/never_served.py): not by a read tool, a search of a folder that holds one, or a command naming one, and
   an unparsable command naming one is refused. Letter bodies addressed to others, and what a script it runs opens, stay
   its charter's.
+- **The inspector's own session** (v19.4, K2: a call with no agent_id, which the CLI gives every call made inside a
+  subagent) reads no file in a trade's crew, searches no folder that holds one, and runs no command in one or naming a
+  path in one (INSPECTOR_OWN), but a listing (`ls`, LS, Glob), `git` that reads what changed and never the code
+  (GIT_META, but `git log`'s flags that print a commit's content: PRINTS_CODE) and the kit's own `factory`; command text it cannot read that names a crew is refused. Its subagents read
+  and run as before. What a script opens without naming it is not seen: its charter carries that part.
 - **No agent** reads the monitor's remembered devices, <tools_dir>/monitor/devices.json (v16.4, OWNER_FILE): not by a
   read tool, not a search of a folder that holds it, not a command whose text names it.
 - **No agent but its owner** reads an agent's handoff note, <agent dir>/.factory/handoff.md (v16.7, HANDOFF): not by a
@@ -58,6 +63,7 @@ RULES = {
     "OWNER_FILE": "the monitor's remembered devices (<tools_dir>/monitor/devices.json) and the watcher's records (<tools_dir>/watch/) are the owner's: no agent reads them",
     "MILLWRIGHT_READS": "the millwright reads nothing under project.data_dir, no session transcript (~/.claude/projects/) and no secret (the never-served names): its charter's limits, held by the hook (v17.4; fence.millwright_read_limits = false turns it off)",
     "HANDOFF": "an agent's handoff note (<agent dir>/.factory/handoff.md) is its own: no other agent reads it",
+    "INSPECTOR_OWN": "the inspector reads no repository's code or tests and runs nothing in one in its own session: its subagents do (v19.4)",
 }
 HANDOFF_NOTE = os.path.join(".factory", "handoff.md")     # v16.7 (K3), as bin/fleetfresh.py writes it
 OWNER_FILES = ("monitor/devices.json", "watch/reads.jsonl", "watch/pokes.jsonl",      # below tools_dir (v16.4, v16.8)
@@ -217,6 +223,27 @@ def check_options(name, args, spec, numeric=False):
     return operands
 
 
+# v19.4 (K2): git that reads what changed in a crew, never its code: the inspector's own session may run these
+GIT_META = ("log", "rev-parse", "rev-list", "merge-base", "status", "branch", "symbolic-ref", "describe", "shortlog")
+# the review of #46 (2): the flags by which `git log` prints a commit's content, never what changed: a patch, a line
+# range, a word diff, a merge's diff. Given one, `git log` is judged as any command run in or naming a crew.
+PRINTS_CODE = ("-p", "-u", "-m", "-c", "-W", "--cc", "--remerge-diff", "--function-context")
+PRINTS_CODE_PREFIXES = ("--patch", "-U", "-L", "--unified", "--word-diff", "--color-words", "--diff-merges")
+TAKES_A_VALUE = ("-S", "-G", "-n", "-L", "-U")       # a short option whose value may hold any letter
+
+
+def prints_code(args):
+    """Whether `git log` (or shortlog) with these arguments prints a commit's content."""
+    for a in args:
+        if not isinstance(a, str) or not a.startswith("-") or a == "--":
+            continue
+        if a in PRINTS_CODE or a.startswith(PRINTS_CODE_PREFIXES):
+            return True
+        if not a.startswith("--") and not a.startswith(TAKES_A_VALUE) and set(a[1:].lstrip("0123456789")) & set("pumcW"):
+            return True                                # a cluster, `-1p`
+    return False
+
+
 class Refusal(Exception):
     def __init__(self, rule, why):
         Exception.__init__(self, why)
@@ -262,6 +289,8 @@ class Reader:
         self.transcripts = os.path.realpath(os.path.join(home, ".claude", "projects"))
         self.reads = os.path.join(tools, READS)
         self.opened = []                       # v16.8 (K2): the files this call reads, recorded once it is allowed
+        self.own = True                        # v19.4 (K2): the agent's own session, until the call says a subagent
+        self.exempt = set()                    # v19.4 (K2): paths named by a listing, git's GIT_META or `factory`
         # the vault check's two names: `factory` on the PATH (install.sh) and the kit's own bin/factory
         self.factory = {"factory"} | ({os.path.join(os.path.realpath(kit), "bin", "factory")} if kit else set())
 
@@ -292,6 +321,8 @@ class Reader:
                     if under(path, crew) or (under(crew, path) and (content or recursive)):
                         raise Refusal("CODE_BLIND", "%s %s %s, a repository in a trade's crew" % (
                             path, "is in" if under(path, crew) else "holds", crew))
+            elif self.kind == "inspector" and self.own and content and path not in self.exempt:
+                self.judge_inspector(path, recursive)
             elif self.kind == "trade" and content:
                 for other in self.others:
                     if path == other or (recursive and under(other, path) and os.path.exists(other)):
@@ -299,6 +330,14 @@ class Reader:
                                       "folder that holds none" % (path, "is" if path == other else "holds", other, self.agent))
 
     LIMIT_WALK = 20000            # entries a search's folder is walked for a secret before the hook gives up (refuses)
+
+    def judge_inspector(self, path, recursive):
+        """v19.4 (K2): in its own session the inspector reads nothing in a crew, nor searches a folder holding one."""
+        for crew in self.crews:
+            if under(path, crew) or (recursive and under(crew, path)):
+                raise Refusal("INSPECTOR_OWN", "%s %s %s, a repository in a trade's crew: brief a subagent "
+                              "(test-inspector, test-runner, code-checker, method/inspection.md) and rule from what it "
+                              "returns" % (path, "is in" if under(path, crew) else "holds", crew))
 
     def judge_millwright(self, path, recursive, content):
         """v17.4 (K5): data_dir, the session transcripts and secrets, refused to the millwright."""
@@ -381,6 +420,8 @@ class Reader:
 
     def judge_payload(self, payload, scanner):
         tool, inp = payload.get("tool_name"), payload.get("tool_input")
+        sub = payload.get("agent_id")                 # v19.4 (K2): a name only inside a subagent; anything else is own
+        self.own = not (isinstance(sub, str) and sub.strip())
         if tool not in READ_TOOLS:
             return
         if not isinstance(inp, dict):
@@ -422,11 +463,16 @@ class Reader:
                               "transcript or a secret. Do not read it: report the fault as needing that read" % problem)
             if self.kind == "vault":
                 raise Refusal("VAULT_BASH", "the command text could not be read (%s)" % problem)
+            if self.kind == "inspector" and self.own and any(c in command for c in self.crews):
+                raise Refusal("INSPECTOR_OWN", "the command text could not be read (%s) and names a repository in a "
+                              "trade's crew: brief a subagent (test-runner, code-checker) instead" % problem)
             if any(os.path.basename(f) in command for f in self.owner_files):
                 raise Refusal("OWNER_FILE", "the command names the owner's record of the monitor's devices and its text "
                               "could not be read (%s)" % problem)
             return
         if self.kind not in ("vault", "trade"):    # v16.4: the planner, the inspector, the millwright: only that file
+            if self.kind == "inspector" and self.own:
+                self.judge_inspector_bash(scan)
             for access in scan.accesses:
                 literal = os.path.normpath(access.path)
                 self.judge_path(literal, os.path.realpath(literal), access.recursive or access.operation == "search",
@@ -447,6 +493,33 @@ class Reader:
             literal = os.path.normpath(access.path)
             self.judge_path(literal, os.path.realpath(literal), recursive, content)
         self.saw(scan)
+
+    def judge_inspector_bash(self, scan):
+        """v19.4 (K2): the inspector's own session runs nothing in a crew and names no path in one, but a listing, git
+        that reads what changed (GIT_META) and the kit's `factory`. The command's own accesses are judged after."""
+        def paths(seen):
+            return {os.path.normpath(os.path.join(seen.cwd, os.path.expanduser(a))) for a in seen.args
+                    if isinstance(a, str) and not a.startswith("-")}
+
+        for seen in scan.commands:
+            if seen.name in ("factory", "ls"):
+                self.exempt |= paths(seen)
+                continue
+            if seen.name == "git":
+                sub = next((a for i, a in enumerate(seen.args) if not a.startswith("-") and
+                            (i == 0 or seen.args[i - 1] not in ("-C", "-c", "--git-dir", "--work-tree"))), None)
+                if sub in GIT_META and not (sub in ("log", "shortlog") and prints_code(seen.args)):
+                    self.exempt |= paths(seen)
+                    continue
+            where = [c for c in self.crews if under(os.path.realpath(seen.cwd), c)]
+            named = [a for a in seen.args if isinstance(a, str) and any(
+                under(os.path.realpath(os.path.join(seen.cwd, os.path.expanduser(a))), c) or
+                under(c, os.path.realpath(os.path.join(seen.cwd, os.path.expanduser(a)))) for c in self.crews)
+                if a.startswith(("/", ".", "~")) or os.sep in a]
+            if where or named:
+                raise Refusal("INSPECTOR_OWN", "`%s` %s a repository in a trade's crew (%s): brief a subagent "
+                              "(test-runner runs tests, code-checker reads code; method/inspection.md)" % (
+                                  seen.name, "runs in" if where else "names", (where or named)[0]))
 
     def judge_vault_command(self, seen):
         name, args = seen.name, seen.args

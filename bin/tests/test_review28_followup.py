@@ -25,8 +25,9 @@ class NotAsked(unittest.TestCase):
         self.assertLess(len(page.split()), 2000)
 
     def test_the_inspector_fails_a_carried_file_not_asked(self):
-        text = flat("agents", "inspector", "charter.md")
-        step = text.split("5. Run `factory table check`", 1)[1].split("Then confirm", 1)[0]
+        # v19.4 (K1): the code order's checklist moved from the charter to method/inspection.md, its own skill
+        text = flat("method", "inspection.md")
+        step = text.split("4. Run `factory table check`", 1)[1].split("5. Then rule", 1)[0]
         self.assertIn('"installed: not asked"', step)
         self.assertIn("fails the task", step)
         self.assertLess(len(open(os.path.join(KIT, "agents", "inspector", "charter.md")).read().split()), 1500)

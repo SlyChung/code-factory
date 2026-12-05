@@ -172,7 +172,12 @@ class DataRule(Base):
                                 "cache_write", "calls"],
             "sessions": ["session", "agent", "t0", "start_size"],
             "orders": ["ord", "agent", "type", "model", "sessions", "start_sizes", "picked", "ended", "how", "on_record",
-                       "calls", "input", "output", "cache_read", "cache_write"],
+                       "calls", "input", "output", "cache_read", "cache_write",
+                       "subagents"],     # v19.4 (K6): its subagent runs, as below (names, a model, counts), JSON
+            # v19.4 (K6): each subagent run against the order its parent had picked: a key, ids, a type, a model, a time,
+            # counts
+            "subagent_runs": ["key", "ord", "agent", "name", "model", "t0", "start_size", "calls", "input", "output",
+                              "cache_read", "cache_write"],
             # v19.2 (A6): a reading the ledger did not add: a time, an agent, a session id, a kind, a count
             "ledger_anomalies": ["t", "agent", "session", "kind", "tokens"],
             # v17.9 (K1): a main session's context over time, for a compaction's before and after: a name, a time, a count

@@ -33,9 +33,9 @@ class Orders(Wd.Watched):
     def denied_past(self):
         """The fixture's picked order reported and denied twice: stuck by denials (board.denials_before_stuck 1)."""
         self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one", where="builders")
-        self.b("rule", self.wo, "deny", "the test does not prove r1", where="inspector")
+        self.b("rule", self.wo, "deny", "--failed", "clock-t2-r1", "the test does not prove r1", where="inspector")
         self.b("done", self.wo, "--commit", "abc1235", "--test", "clock-t2-r1=test_one", where="builders")
-        self.b("rule", self.wo, "deny", "still not", where="inspector")
+        self.b("rule", self.wo, "deny", "--failed", "clock-t2-r1", "still not", where="inspector")
         self.assertEqual(self.status(self.wo), "stuck")
 
     def planner_jobs(self):

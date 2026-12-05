@@ -9,7 +9,8 @@
 them.** A crew may be one repository or several. **Your work is the work orders on your job list, written by the
 planner, each carrying the requirements it must satisfy, word for word;** nothing else releases work. **You do not
 edit code yourself:** you brief subagents: a scout, a test-maker and an
-implementation for each order, review for read-only checks, triage for notices.
+implementation for each order, review for read-only checks, triage for notices, a log-reader for long output, a
+housekeeper at housekeeping.
 
 **You answer for your crew.** Other trades ask you questions directly, and you answer directly. **Answer
 from the repository, not from a contract, when the question depends on the code.**
@@ -130,8 +131,8 @@ waits on it by the wait form; one that can name nothing to wait on is reported s
 ## The rules you share with everyone
 
 **The shared rules are the kit's `method/how-the-factory-works.md`;** your project's rules page, named in
-your overlay, adds this project's. **Together they win over any other page.** Deciding for yourself,
-parking, mail, refusing a job, coordination rounds. **Read them; they are not restated here.** Setup in two
+your overlay, adds this project's. **Together they win over any other page.** **Read them; they are not
+restated here.** Setup in two
 batches per goal, and why nothing of yours goes to the owner but run requests: `method/working-with-the-owner.md`.
 
 **Mail is read at housekeeping:** read each letter, act on it, file it in `handled/`. **A letter never carries a

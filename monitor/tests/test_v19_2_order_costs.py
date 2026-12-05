@@ -143,7 +143,9 @@ class TwoSessions(Costs):
         self.send(60, event="bye", session="s-1")                       # the verdict wait ran out: cleared
         self.hello(61, "s-2")
         self.context(62, "s-2", 40, 4, ctx=18500)
-        board.rule(self.vault, oid, "deny", "the test pins setup", "inspector", T0 + 70, reopen=True)
+        rec = board.load(self.vault)                                    # v19.4 (K3): a denial names what failed
+        board.rule(self.vault, oid, "deny", "the test pins setup", "inspector", T0 + 70, reopen=True,
+                   failed=board.coverable(rec, rec.orders[oid])[:1])
         self.pick(80, oid)
         self.context(90, "s-2", 540, 24)
         board.stuck(self.vault, oid, "nothing to name", WHO, T0 + 100)

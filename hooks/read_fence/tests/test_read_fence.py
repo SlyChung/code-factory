@@ -325,11 +325,13 @@ class ATradeReadsOnlyItsOwnOverlay(ReadFence):
 class TheRestReadEverything(ReadFence):
     def test_planner_inspector_millwright(self):
         for agent in ("planner", "inspector", "millwright"):
+            # v19.4 (K2): the inspector reads a crew only inside a subagent (test_v19_4_inspector.py)
+            sub = {"extra": {"agent_id": "a1", "agent_type": "test-runner"}} if agent == "inspector" else {}
             for path in ("vault/_roots/store.md", "shop/app.py", "vault/Specs/Clock.md"):
                 with self.subTest(agent=agent, path=path):
-                    self.allowed(agent, "Read", {"file_path": self.P(path)})
-            self.allowed(agent, "Grep", {"pattern": "x", "path": self.root})
-            self.allowed(agent, "Bash", {"command": "python3 x.py && cat %s" % self.P("shop/app.py")})
+                    self.allowed(agent, "Read", {"file_path": self.P(path)}, **sub)
+            self.allowed(agent, "Grep", {"pattern": "x", "path": self.root}, **sub)
+            self.allowed(agent, "Bash", {"command": "python3 x.py && cat %s" % self.P("shop/app.py")}, **sub)
 
 
 class Managed(ReadFence):

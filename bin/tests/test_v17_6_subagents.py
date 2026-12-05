@@ -63,7 +63,7 @@ class Definitions(unittest.TestCase):
         self.assertNotIn("second-reader", factory_config.subagents_of("vault"))   # v19.3 (K5): the planner's now
         self.assertIn("second-reader", factory_config.subagents_of("planner"))
         self.assertIn("scout", factory_config.subagents_of("trade"))
-        self.assertEqual(factory_config.subagents_of("inspector"), ("scout",))
+        self.assertEqual(factory_config.subagents_of("inspector")[:1], ("scout",))   # v19.4 (K1): + its three
         self.assertEqual(factory_config.subagents_of("orchestrator"), ())
 
 
@@ -156,7 +156,8 @@ class Charters(unittest.TestCase):
     def test_the_inspector_s_line(self):
         n, text = self.words("inspector")
         self.assertLess(n, 1500)
-        self.assertRegex(text, r"(?i)scout.{0,120}run a suite")
+        # v19.4 (K2): the test-runner runs every suite now; the scout stays, and the verdict is still the inspector's
+        self.assertRegex(text, r"(?i)test-runner.{0,120}runs? tests")
         self.assertRegex(text, r"(?i)verdict (stays|is) yours")
 
 

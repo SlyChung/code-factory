@@ -84,7 +84,7 @@ class Endings(Loop):
         self.run_pass()
         self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
         self.run_pass(NOW + MIN)
-        r = self.run_board("rule", self.wo, "deny", "the test does not prove r1", where="inspector")
+        r = self.run_board("rule", self.wo, "deny", "--failed", "clock-t2-r1", "the test does not prove r1", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.run_pass(NOW + 2 * MIN)
         self.assertEqual(self.clears(), [])
@@ -97,7 +97,7 @@ class Endings(Loop):
         self.run_pass(NOW + MIN)
         self.run_pass(NOW + 31 * MIN)
         self.assertEqual(self.clears(), ["/clear"], "board.verdict_wait_minutes (30)")
-        r = self.run_board("rule", self.wo, "deny", "the test does not prove r1", where="inspector")
+        r = self.run_board("rule", self.wo, "deny", "--failed", "clock-t2-r1", "the test does not prove r1", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         o = self.board.load(self.vault).orders[self.wo]
         self.assertEqual(o["status"], "open", "open again, with its notes")

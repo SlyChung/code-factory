@@ -28,7 +28,8 @@ SCRIPTS = {
 # every command `factory` knows; `init` and `help` are answered before a factory is looked for
 COMMANDS = ("init", "help") + tuple(SCRIPTS) + ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor",
                                                "fresh", "watch", "mail", "table", "window", "order", "floor", "here",
-                                               "poke", "standing", "mailbox", "mcp", "board", "ledger", "spec")
+                                               "poke", "standing", "mailbox", "mcp", "board", "ledger", "spec",
+                                               "housekeep")
 
 USAGE = """usage: factory <command> [arguments]
 
@@ -103,6 +104,9 @@ USAGE = """usage: factory <command> [arguments]
                                     the vault's: apply a change order (method/change-orders.md) whole to the spec
                                     pages, or change nothing and print the reply to send; committed alone, its
                                     trailers listing the requirements that moved
+  housekeep start | done [--fixed W]... [--behaviour W]... [--security W]...
+                                    a trade's: the repository its housekeeper tidies (one a housekeeping, each at
+                                    most once in housekeeping.every_days), and what it returned (v19.4)
   ledger repair [--apply]           mark the ledger rows the fault before v19.2 wrote (one agent's minute above
                                     monitor.ledger_minute_bound): kept, and left out of every figure; a dry run unless
                                     --apply
@@ -166,6 +170,9 @@ def run(command, argv, prog=None):
     if command == "spec":                # v19.3 (K6): a change order applied whole; the vault's, or the owner's
         import changeorder
         return fleetagent.main(prog or "factory spec", changeorder.spec_body, argv, agents_run_it=("vault",))
+    if command == "housekeep":           # v19.4 (K5): a trade's housekeeper, bounded by the kit; the trade's
+        import housekeep
+        return fleetagent.main(prog or "factory housekeep", housekeep.housekeep_body, argv, agents_run_it=("trade",))
     if command == "ledger":              # v19.2 addendum (A8): the rows the ledger fault wrote, marked; the owner's
         import ledgerrepair
         return fleetagent.main(prog or "factory ledger", ledgerrepair.ledger_body, argv)

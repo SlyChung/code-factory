@@ -30,10 +30,10 @@ class A1TwoDenials(Ls.Lists):
 
     def test_the_first_denial_returns_it_the_second_makes_it_stuck(self):
         self.report()
-        self.assertEqual(self.run_board("rule", self.wo, "deny", "the test pins setup", where="inspector").returncode, 0)
+        self.assertEqual(self.run_board("rule", self.wo, "deny", "--failed", "clock-t2-r1", "the test pins setup", where="inspector").returncode, 0)
         self.assertEqual(self.order()["status"], "picked")
         self.report()
-        r = self.run_board("rule", self.wo, "deny", "still pins setup", where="inspector")
+        r = self.run_board("rule", self.wo, "deny", "--failed", "clock-t2-r1", "still pins setup", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         o = self.order()
         self.assertEqual(o["status"], "stuck")

@@ -115,7 +115,9 @@ class TheInspector(unittest.TestCase):
         text = open(os.path.join(M.KIT, "agents", "inspector", "charter.md")).read()
         flat = " ".join(text.replace("**", "").split())
         self.assertIn("factory table check", flat)
-        self.assertIn('a mismatch, a file not installed by the command, or "installed: not asked", fails the task', flat)
+        # v19.4 (K2): the procedure moved to the inspector's method page
+        page = " ".join(open(os.path.join(M.KIT, "method", "inspection.md")).read().replace("**", "").split())
+        self.assertIn('a mismatch, a file not installed by the command, or "installed: not asked", fails the task', page)
         history = flat.split("## The spec, not its history", 1)[1].split("##", 1)[0]
         self.assertIn("factory table check", history)
         self.assertLess(len(text.split()), 1500)

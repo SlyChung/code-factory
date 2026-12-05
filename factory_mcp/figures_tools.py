@@ -28,7 +28,8 @@ DESCRIPTIONS = {
              "(a ledger fault's rows, marked and left out).",
     "efficiency": "What the spending bought: tokens per task and per proven requirement, rework and overhead shares, "
                   "mistakes, wake-ups that did nothing, start-up cost; by agent, phase or release (group_by), each with "
-                  "its change from the one before.",
+                  "its change from the one before; or by order: each order's tokens, its sessions' start sizes, and "
+                  "each subagent run on it (name, model, start size, its own tokens).",
     "agents": "Each agent's state and since when, last activity, model, context in use, compactions and fresh "
               "starts. Filter by agent.",
     "mail_flow": "Who wrote to whom and how often, what waits unread, replies owed. Filter by mailbox.",
@@ -329,8 +330,13 @@ def efficiency(doc, group_by="agent", now=None):
     elif group_by == "phase":
         rows = [{k: p.get(k) for k in ("goal", "phase", "per_task", "per_req", "proven", "requirements", "gaps_per_req")}
                 for p in eff.get("phases") or []]
+    elif group_by == "order":
+        # v19.4 (K6): each order's cost, its sessions' start sizes, and each subagent run on it, its own tokens apart
+        rows = [{k: o.get(k) for k in ("order", "agent", "type", "model", "sessions", "start_sizes", "picked", "ended",
+                                       "how", "calls", "input", "output", "cache_read", "cache_write", "subagents")}
+                for o in eff.get("orders") or []]
     else:
-        raise ValueError("group_by is one of agent, phase, release")
+        raise ValueError("group_by is one of agent, order, phase, release")
     head = eff.get("headline") or {}
     return answer(doc, rows, "efficiency(group_by=...)", {"this_week": head.get("this"), "change": head.get("change")},
                   now=now, sources=("efficiency",))

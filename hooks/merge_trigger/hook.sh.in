@@ -1,8 +1,10 @@
 #!/bin/sh
-# The code factory's merge trigger for @SLUG@ (V7). `factory apply` fills this in, installs it root-owned as
+# The code factory's merge trigger for @SLUG@ (V7; v19.4, K4). `factory apply` fills this in, installs it root-owned as
 # post-commit and post-merge in one folder, and makes that folder core.hooksPath of every repository in a trade's crew;
-# no hook file lives in any repository. On a commit or a merge to the branch the repository's trade tracks, it types one
-# line into the inspector's session: the repository and the commit, nothing from the commit itself. It never fails git.
+# no hook file lives in any repository. On a commit or a merge to the branch the repository's trade tracks, it records
+# the repository and the commit, nothing else and nothing from the commit itself, in one file for the repository in
+# the kit's merges folder, written whole (a temporary file, then a rename). The kit makes the inspector's merge order
+# from it; nothing is typed into any session. It never fails git and never waits.
 branch=$(git symbolic-ref --quiet --short HEAD 2>/dev/null) || exit 0
 # the repository by its own .git, so a commit from a linked worktree names the repository, not the worktree
 common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || exit 0
@@ -14,9 +16,9 @@ esac
 [ "$branch" = "$want" ] || exit 0
 sha=$(git rev-parse --verify --quiet HEAD) || exit 0
 case "$sha" in *[!0-9a-f]*|"") exit 0 ;; esac
-# bounded, so a hung tmux server never hangs a commit
-limit=""
-command -v timeout >/dev/null 2>&1 && limit="timeout 2"
-$limit tmux has-session -t "=@SESSION@" 2>/dev/null || exit 0
-$limit tmux send-keys -t "@SESSION@:" -l "New merge: $repo $sha" 2>/dev/null && $limit tmux send-keys -t "@SESSION@:" Enter 2>/dev/null
+records="@RECORDS@"
+(
+  tmp="$records/.$key.$$"
+  printf '%s %s\n' "$sha" "$repo" > "$tmp" && mv -f "$tmp" "$records/$key" || rm -f "$tmp"
+) >/dev/null 2>&1
 exit 0

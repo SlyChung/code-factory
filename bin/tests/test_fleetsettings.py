@@ -122,7 +122,9 @@ class Settings(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("not overwritten", out)
         self.assertEqual(self.allow(), ["Bash(git commit *)", "Agent(test-maker)", "Agent(implementation)", "Agent(review)",
-                                        "Agent(triage)", "Agent(scout)", "Bash(make test)", "Bash(make lint)", "Bash(make deploy)"])
+                                        "Agent(triage)", "Agent(scout)",
+                                        "Agent(housekeeper)", "Agent(log-reader)",      # v19.4 (K5): the trade's two
+                                        "Bash(make test)", "Bash(make lint)", "Bash(make deploy)"])
 
     def test_settings_already_in_line_by_hand_are_recorded_as_they_stand(self):
         # an upgrade's update window wrote what the toml now gives: nothing to apply, and the record catches up

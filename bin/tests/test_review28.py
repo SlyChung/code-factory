@@ -99,7 +99,9 @@ class ThePageAndTheInspector(unittest.TestCase):
         self.assertIn("installed", page.split("## Checking it", 1)[1])
         self.assertIn("git clone", page)
         self.assertLess(len(page.split()), 700)
-        inspector = " ".join(read("agents", "inspector", "charter.md").replace("**", "").split())
+        # v19.4 (K2): the inspector's procedure is its method page; the charter points to it
+        inspector = " ".join((read("agents", "inspector", "charter.md") + read("method", "inspection.md"))
+                             .replace("**", "").split())
         self.assertIn("a file not installed by the command", inspector)
         self.assertLess(len(read("agents", "inspector", "charter.md").split()), 1500)
 
