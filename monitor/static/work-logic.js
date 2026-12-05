@@ -55,7 +55,8 @@
           order: h.order };
       case "stuck":
         return { tone: "stuck", kind: "stuck", kicker: "STUCK, SHOWN TO YOU" + at, text: h.why || "",
-          sub: h.by === "denials" ? "stuck by denials: the planner writes its replacement" : "yours: factory board free" };
+          sub: h.by === "denials" ? "stuck by denials: the planner writes its replacement"
+            : "yours: factory board free " + (h.order || h.held || "<wo>"), order: h.order || h.held || null };
       default:
         return { tone: "other", kind: "unnamed", kicker: "HELD" + at, text: "held on nothing it can name", sub: "" };
     }

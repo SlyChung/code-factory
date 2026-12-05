@@ -34,6 +34,10 @@ test("each what-holds-it case, in words and in its tone", () => {
   assert.deepEqual([box("store-t4").kicker, box("store-t4").tone], ["HELD ON THE VAULT · 2h", "other"]);
   assert.deepEqual([box("gauge-t1").kicker, box("gauge-t1").text], ["HELD ON job-4 · 6h", "job-4 (builders) is picked"]);
   assert.deepEqual([box("gauge-t2").kicker, box("gauge-t2").tone], ["STUCK, SHOWN TO YOU · 4h", "stuck"]);
+  // the review of #47 (screens 3): the command names the order, as `factory board free <wo>` needs
+  assert.equal(box("gauge-t2").sub, "yours: factory board free job-12");
+  assert.equal(W.holdBox({ kind: "stuck", by: "denials", order: "job-12", age: 60 }).sub,
+    "stuck by denials: the planner writes its replacement");
   assert.deepEqual([box("gauge-t5").kicker, box("gauge-t5").tone], ["HELD ON BUILDERS · 2d 2h", "other"]);
   assert.equal(W.holdBox({ kind: "unnamed", age: 3600 }).text, "held on nothing it can name");
 });
