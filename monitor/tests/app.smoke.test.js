@@ -1673,9 +1673,20 @@ test("Board from the record (screens 6): what needs the owner sits on top, above
   const wrap = cls(bd(ids), "bd")[0];
   assert.ok(wrap.children.indexOf(p) >= 0 && wrap.children.indexOf(p) < wrap.children.indexOf(cls(bd(ids), "wk-views-root")[0]),
     "above the views");
-  assert.match(text(p), /^Needs you · 3/);
-  assert.deepEqual(p.all((n) => n.tag === "a").map((a) => a.attrs.href), ["#/board/store-t3", "#/board/store-t2", "#/board/gauge-t2"]);
+  assert.match(text(p), /^Needs you · 5/);
+  assert.deepEqual(p.all((n) => n.tag === "a").map((a) => a.attrs.href), ["#/board/store-t3", "#/board/store-t2",
+    "#/board/:unplanned", "#/board/:unplanned", "#/board/gauge-t2"]);
   assert.match(text(p), /job-6 · store-t3 · run request R-4 · 1d 6h · factory run R-4/);
+  assert.match(text(p), /gap-1 · gap: store-t1 and store-t4 both name the reading's key · 2d · rule it in a design session/);
+});
+
+test("Board from the record (the second review, screens 1): a gap's link opens Unplanned, the remembered view left", async () => {
+  const saved = { "fleet.boardView": "agent" };
+  const storage = { getItem: (k) => (k in saved ? saved[k] : null), setItem: (k, v) => { saved[k] = String(v); } };
+  const { ids, settle } = await boot(null, { hash: "#/board/:unplanned", work: okWork(), storage });
+  await settle();
+  assert.ok(cls(bd(ids), "wk-unplanned")[0], "the Unplanned view is drawn");
+  assert.equal(saved["fleet.boardView"], "agent");
 });
 
 test("Board from the record (screens 7): a task in the hash opens By goal and scrolls once the record is drawn", async () => {

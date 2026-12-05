@@ -613,8 +613,12 @@
   window.FleetBoard = {
     show: function (ctx, id) {
       S.ctx = ctx;
-      if (id) { S.open[id] = true; S.want = id; }
-      S.linkView = id ? "goal" : null;            // the review of #47 (screens 7); the remembered view is left as it is
+      if (id === ":unplanned") {                  // the second review of #47 (screens 1): a gap with the owner
+        S.linkView = "unplanned";
+      } else {
+        if (id) { S.open[id] = true; S.want = id; }
+        S.linkView = id ? "goal" : null;          // the review of #47 (screens 7); the remembered view is left as it is
+      }
       if (!S.doc || S.state === "fail" || !S.readAt || ctx.mono() - S.readAt >= RELOAD_MS || behind(ctx)) fetchDoc(); else render();
     },
     // v16.6 (K1): the collector's `board` event, or the other screen's read, named a newer build: read it now if shown

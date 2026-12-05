@@ -110,14 +110,35 @@ test("an empty phase says so in words", () => {
 // the review of #47 (screens 6): what needs the owner first: run requests, questions held on him, stuck orders
 test("what needs you: each run request, question and stuck order, with its age and action, oldest first in each", () => {
   const v = W.ownerView(doc());
-  assert.equal(v.title, "Needs you · 3");
-  assert.deepEqual(v.items.map((i) => [i.order, i.href, i.tone, i.what, i.age, i.action]), [
+  assert.equal(v.title, "Needs you · 5");
+  assert.deepEqual(v.items.filter((i) => i.kind !== "gap").map((i) => [i.order, i.href, i.tone, i.what, i.age, i.action]), [
     ["job-6", "#/board/store-t3", "you", "run request R-4", "1d 6h", 'factory run R-4, or factory deny R-4 "<reason>"'],
     ["job-5", "#/board/store-t2", "you", "your answer to q-1: Which clock does the store read: the tick clock or the wall clock?",
       "5h", 'factory board answer q-1 "<answer>"'],
     ["job-12", "#/board/gauge-t2", "stuck", "stuck: the stale clock cannot be faked in a test", "4h", "factory board free job-12"]]);
   const d = doc();
   d.orders.forEach((o) => { o.hold = null; });
+  d.unplanned.with_you = [];
+  assert.deepEqual([W.ownerView(d).items, W.ownerView(d).empty], [[], "Nothing on the board waits on you."]);
+});
+
+// the second review of #47 (screens 1): the gaps escalated to the owner wait on him too
+test("what needs you counts the gaps with you, each with what is missing, its age and the action", () => {
+  const v = W.ownerView(doc());
+  assert.equal(v.title, "Needs you · 5");
+  const gaps = v.items.filter((i) => i.kind === "gap");
+  assert.deepEqual(gaps.map((i) => [i.order, i.href, i.tone, i.what, i.age, i.action]), [
+    ["gap-1", "#/board/:unplanned", "you", "gap: store-t1 and store-t4 both name the reading's key", "2d",
+      "rule it in a design session"],
+    ["gap-7", "#/board/:unplanned", "you", "gap: forward within a second, or within a tick?", "20h",
+      "rule it in a design session"]]);
+  const d = doc();
+  d.orders.forEach((o) => { o.hold = null; o.status = o.status === "stuck" ? "picked" : o.status; });
+  const none = W.ownerView(d);
+  assert.equal(none.title, "Needs you · 2");
+  assert.equal(none.empty, null);
+  assert.deepEqual(none.items.map((i) => i.order), ["gap-1", "gap-7"]);
+  d.unplanned.with_you = [];
   assert.deepEqual([W.ownerView(d).items, W.ownerView(d).empty], [[], "Nothing on the board waits on you."]);
 });
 

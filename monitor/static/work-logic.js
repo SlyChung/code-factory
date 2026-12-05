@@ -538,10 +538,17 @@
   // The review of #47 (screens 6): the Board's top panel, what needs the owner: the orders held on a run request, then
   // on a question put to him, then the stuck ones; the oldest first in each
   var MINE = ["run", "you", "stuck"];
+  // the second review of #47 (screens 1): each gap escalated to the owner too, after his questions, before stuck orders
+  var OWNER_ORDER = ["run", "you", "gap", "stuck"];
   function ownerView(w) {
     var items = ((w && w.orders) || []).filter(function (o) { return o.hold && MINE.indexOf(o.hold.kind) >= 0; })
       .map(function (o) { return orderItem(w, o.id); })
-      .sort(function (a, b) { return MINE.indexOf(a.kind) - MINE.indexOf(b.kind) || b.seconds - a.seconds; });
+      .concat((((w && w.unplanned) || {}).with_you || []).map(function (r) {
+        return { order: r.gap, task: null, href: "#/board/:unplanned", tone: "you", kind: "gap",
+          what: "gap: " + readableLinks(r.missing || "what is missing is not recorded"), age: dur(r.age),
+          action: "rule it in a design session", seconds: r.age || 0 };
+      }))
+      .sort(function (a, b) { return OWNER_ORDER.indexOf(a.kind) - OWNER_ORDER.indexOf(b.kind) || b.seconds - a.seconds; });
     return { title: "Needs you · " + items.length, items: items, empty: items.length ? null : "Nothing on the board waits on you." };
   }
 
