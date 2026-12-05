@@ -708,3 +708,11 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   Green, as kit: monitor Python 1,034 OK, node 574/0, mod 95/0.
 - 2026-12-05 review #47, the release text: the CHANGELOG's "Fixed on the way", finding 18's lines and six defaults.
   The owner's decisions are listed as waiting.
+- 2026-12-05 v20, merging v19.4's review forward:
+  - `fleetkit verify` keeps v20's manifest read-back.
+  - v19.4's trigger check is renamed `trigger_read_back`, because `test_verify_calls_it` splits the file at the first
+    "def verify" (red 1, then green).
+  - The rehearsal's sample day moves to tomorrow's noon once today's has passed. The make logs each order at the real
+    clock, so after noon the sample's pick came before the orders. It failed at 2955487 too; red 1 after noon, then
+    green.
+- 2026-12-05 v20, merged v19.5's #47 review (one PLAN conflict: v19.5's tick kept above v20's section).
