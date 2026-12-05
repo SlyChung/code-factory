@@ -1,7 +1,8 @@
 # Housekeeping a repository
 
-A trade's housekeeper tidies one of its repositories while the trade has nothing open, within limits the kit holds.
-This page is the trade's procedure; the housekeeper's own definition (`agents/trade/housekeeper.md`) is what it is told.
+A trade's housekeeper tidies one of its repositories while the trade has nothing open or waiting for its verdict,
+within limits the kit holds. This page is the trade's procedure; the housekeeper's own definition
+(`agents/trade/housekeeper.md`) is what it is told.
 The settings are `housekeeping.every_days` and `housekeeping.minutes` (`docs/build/factory.toml.md`).
 
 ## When

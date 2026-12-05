@@ -1041,6 +1041,28 @@ class VerifyTests(Kit):
         self.assertEqual(code, 1, out)
         self.assertIn("FAIL merge trigger %s" % builders, out)
 
+    def test_verify_reads_the_hooks_and_the_merges_folder_back(self):
+        # the review of #46 (finding 9): the hook path alone does not say the trigger and commit-msg are this release's
+        self.repo("builders")
+        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        self.do_the_changes()
+        self.assertEqual(self.kit_cmd("verify")[0], 0)
+        folder = self.P("lib/code-factory/githooks/toyworks")
+        for name in ("commit-msg", "post-commit"):
+            with open(os.path.join(folder, name)) as h:
+                was = h.read()
+            with open(os.path.join(folder, name), "w") as h:
+                h.write("#!/bin/sh\nexit 0\n")
+            code, out = self.kit_cmd("verify")
+            self.assertEqual(code, 1, out)
+            self.assertIn("FAIL merge trigger hook %s" % name, out)
+            with open(os.path.join(folder, name), "w") as h:
+                h.write(was)
+        os.rmdir(self.P("_tools/merges"))
+        code, out = self.kit_cmd("verify")
+        self.assertEqual(code, 1, out)
+        self.assertIn("FAIL the merges folder %s" % self.P("_tools/merges"), out)
+
     def calls_text(self):
         with open(self.calls) as h:
             return h.read()

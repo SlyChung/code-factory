@@ -25,7 +25,7 @@ The dispatcher runs it after the write fence has allowed a Read, Grep, Glob, LS 
 - **The inspector's own session** (v19.4, K2: a call with no agent_id, which the CLI gives every call made inside a
   subagent) reads no file in a trade's crew, searches no folder that holds one, and runs no command in one or naming a
   path in one (INSPECTOR_OWN), but a listing (`ls`, LS, Glob), `git` that reads what changed and never the code
-  (GIT_META) and the kit's own `factory`; command text it cannot read that names a crew is refused. Its subagents read
+  (GIT_META, but `git log`'s flags that print a commit's content: PRINTS_CODE) and the kit's own `factory`; command text it cannot read that names a crew is refused. Its subagents read
   and run as before. What a script opens without naming it is not seen: its charter carries that part.
 - **No agent** reads the monitor's remembered devices, <tools_dir>/monitor/devices.json (v16.4, OWNER_FILE): not by a
   read tool, not a search of a folder that holds it, not a command whose text names it.
@@ -225,6 +225,23 @@ def check_options(name, args, spec, numeric=False):
 
 # v19.4 (K2): git that reads what changed in a crew, never its code: the inspector's own session may run these
 GIT_META = ("log", "rev-parse", "rev-list", "merge-base", "status", "branch", "symbolic-ref", "describe", "shortlog")
+# the review of #46 (2): the flags by which `git log` prints a commit's content, never what changed: a patch, a line
+# range, a word diff, a merge's diff. Given one, `git log` is judged as any command run in or naming a crew.
+PRINTS_CODE = ("-p", "-u", "-m", "-c", "-W", "--cc", "--remerge-diff", "--function-context")
+PRINTS_CODE_PREFIXES = ("--patch", "-U", "-L", "--unified", "--word-diff", "--color-words", "--diff-merges")
+TAKES_A_VALUE = ("-S", "-G", "-n", "-L", "-U")       # a short option whose value may hold any letter
+
+
+def prints_code(args):
+    """Whether `git log` (or shortlog) with these arguments prints a commit's content."""
+    for a in args:
+        if not isinstance(a, str) or not a.startswith("-") or a == "--":
+            continue
+        if a in PRINTS_CODE or a.startswith(PRINTS_CODE_PREFIXES):
+            return True
+        if not a.startswith("--") and not a.startswith(TAKES_A_VALUE) and set(a[1:].lstrip("0123456789")) & set("pumcW"):
+            return True                                # a cluster, `-1p`
+    return False
 
 
 class Refusal(Exception):
@@ -491,7 +508,7 @@ class Reader:
             if seen.name == "git":
                 sub = next((a for i, a in enumerate(seen.args) if not a.startswith("-") and
                             (i == 0 or seen.args[i - 1] not in ("-C", "-c", "--git-dir", "--work-tree"))), None)
-                if sub in GIT_META:
+                if sub in GIT_META and not (sub in ("log", "shortlog") and prints_code(seen.args)):
                     self.exempt |= paths(seen)
                     continue
             where = [c for c in self.crews if under(os.path.realpath(seen.cwd), c)]

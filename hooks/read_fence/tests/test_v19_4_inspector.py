@@ -69,6 +69,33 @@ class ItsOwnSession(Inspector):
         self.refused("inspector", "Bash", {"command": "cat %s/app.py | (" % self.P("shop")}, "INSPECTOR_OWN")
 
 
+
+class Review46(Inspector):
+    """The review of #46 (finding 2): `git log` is allowed for what changed, never for the code. Its flags that print a
+    commit's content (a patch, a line range, a word diff, a merge's diff) are refused in the inspector's own session,
+    in a crew's folder or naming one; its subagents still run them."""
+
+    PRINTS_CODE = ("log -p -1", "log --patch HEAD~1..HEAD -- tests", "log -L 1,40:app.py", "log -L:f:app.py",
+                   "log -u -1", "log -U5 -1", "log --unified=3 -1", "log --word-diff -1", "log --color-words -1",
+                   "log --cc -1", "log -m -1", "log -c -1", "log --diff-merges=on -1", "log --remerge-diff -1",
+                   "log -1p", "log --patch-with-stat -1", "shortlog -p")
+
+    def test_the_flags_that_print_code_are_refused(self):
+        for args in self.PRINTS_CODE:
+            with self.subTest(args=args):
+                self.refused("inspector", "Bash", {"command": "git -C %s %s" % (self.P("shop"), args)}, "INSPECTOR_OWN")
+        self.refused("inspector", "Bash", {"command": "git log -p -1"}, "INSPECTOR_OWN", cwd=self.P("shop"))
+
+    def test_what_changed_is_still_read(self):
+        for args in ("log --oneline -5", "log --stat -1", "log --name-only -3", "log --name-status -1",
+                     "log --format=%H%x09%s -n 5", "log -S needle --oneline", "log --since=2.days --author=x --oneline",
+                     "log -1 --no-patch"):
+            with self.subTest(args=args):
+                self.allowed("inspector", "Bash", {"command": "git -C %s %s" % (self.P("shop"), args)})
+
+    def test_its_subagents_still_run_them(self):
+        self.allowed("inspector", "Bash", {"command": "git -C %s log -p -1" % self.P("shop")}, extra=SUB)
+
 class ItsSubagents(Inspector):
     def test_the_same_reads_from_a_subagent_are_allowed(self):
         self.allowed("inspector", "Read", {"file_path": self.P("shop/app.py")}, extra=SUB)

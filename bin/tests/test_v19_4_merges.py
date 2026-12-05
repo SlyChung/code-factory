@@ -216,5 +216,45 @@ class TheOrder(Merges):
         self.assertEqual(self.merge_orders(), [])
 
 
+
+class Review46(Merges):
+    """The review of #46: a verdict a trade's session waits for ranks above an open merge order on the inspector's list
+    (finding 6, the owner's ruling); a merge order picked after the pass read the record is skipped, not raised
+    (finding 8)."""
+
+    def test_a_verdict_ranks_above_an_open_merge_order(self):
+        self.turn(NOW)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.commit("builders")
+        self.turn(NOW + MIN)
+        lines = self.inspector("jobs", "inspector").stdout.strip().splitlines()
+        self.assertEqual(len(lines), 2, lines)
+        self.assertIn(self.wo, lines[0])
+        self.assertIn("merge of", lines[1])
+
+    def test_a_picked_merge_order_still_ranks_first(self):
+        self.commit("builders")
+        self.turn(NOW)
+        (o,) = self.merge_orders()
+        self.assertEqual(self.inspector("pick", o["id"]).returncode, 0)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.turn(NOW + MIN)
+        lines = self.inspector("jobs", "inspector").stdout.strip().splitlines()
+        self.assertIn(o["id"], lines[0])
+
+    def test_a_merge_order_picked_after_the_pass_read_the_record_is_left_alone(self):
+        import theloop
+        a, _ = self.commit("builders")
+        self.turn(NOW)
+        (o,) = self.merge_orders()
+        stale = self.board.load(self.vault)                 # the pass's read, before the inspector picks
+        self.assertEqual(self.inspector("pick", o["id"]).returncode, 0)
+        self.commit("builders")
+        self.assertEqual(theloop.merge_orders(self.config(), stale, NOW + MIN), [])
+        self.assertEqual(self.board.load(self.vault).orders[o["id"]]["commit"], a)
+        self.turn(NOW + 2 * MIN)                            # the passes after it still run
+        self.assertEqual(self.board.load(self.vault).orders[o["id"]]["status"], "picked")
+
+
 if __name__ == "__main__":
     unittest.main()

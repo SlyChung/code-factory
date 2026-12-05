@@ -470,6 +470,36 @@ def crew(config):
     return found
 
 
+def verify_trigger(config, release):
+    """The review of #46 (9): each hook in the trigger's folder is the text this release fills in, and the folders it
+    writes into are there (a missing merges folder drops every merge unseen). -> the failures."""
+    import housekeep
+    import theloop
+    repos = crew_repositories(config)
+    want = {}
+    trigger = os.path.join(KIT, "hooks", "merge_trigger", "hook.sh.in")
+    if os.path.isfile(trigger):
+        with open(trigger, encoding="utf-8") as h:
+            text = trigger_text(config, h.read(), repos)
+        want = {n: text for n in ("post-commit", "post-merge")}
+        commit_msg = os.path.join(KIT, "hooks", "merge_trigger", "commit-msg.sh.in")
+        if os.path.isfile(commit_msg):
+            with open(commit_msg, encoding="utf-8") as h:
+                want["commit-msg"] = commit_msg_text(config, h.read(), repos)
+    failures = []
+    for name, text in sorted(want.items()):
+        if installed_text(os.path.join(trigger_dir(config), name)) != text:
+            print("  FAIL merge trigger hook %s is not this release's  -> %s" % (name, OWNER_RELEASE % release))
+            failures.append("hook " + name)
+    for folder, what in ((theloop.merges_dir(config), "every merge is dropped unseen"),
+                         (housekeep.open_dir(config), "no housekeeping run can be marked")):
+        if not os.path.isdir(folder):
+            print("  FAIL the %s folder %s is missing: %s  -> %s" % (
+                "merges" if folder == theloop.merges_dir(config) else "housekeeping", folder, what, OWNER_RELEASE % release))
+            failures.append(folder)
+    return failures
+
+
 def hooks_path_of(repo):
     r = subprocess.run(["git", "-C", repo, "config", "--local", "--get", "core.hooksPath"], capture_output=True, text=True)
     return r.stdout.strip() or None
@@ -1829,6 +1859,8 @@ def verify(argv, ctx, config):
         for line in lines + repo_lines:
             print(line)
         failures += failed + repo_failed
+    if os.path.isdir(trigger_dir(config)):     # the review of #46 (9): the hooks themselves, and where they write
+        failures.extend(verify_trigger(config, release))
     if config.monitor.get("enabled"):
         import factory_up_settings     # puts the kit's hooks/ on the path, for factory_config
         import factory_config

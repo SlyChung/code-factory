@@ -534,6 +534,31 @@ on the order it worked.
 - **From the trade's charter:** "Deciding for yourself, parking, mail, refusing a job, coordination rounds." (the line
   naming its other pages) left to make room for its two subagents; each page is still named where it applies.
 
+### Fixed on the way: the review of #46, each red first
+
+- **1. Housekeeping waited for nothing but an open order:** `factory housekeep start` now refuses while an order on
+  the trade's list is open or waits for its verdict (`reported`), so a denial never lands in a run.
+- **2. The inspector's own session could read code by `git log -p`, `-L` and the other options that print a diff:**
+  the read hook allows `git log` and `shortlog` only when no option in the command prints code.
+- **3. The inspector's subagents could rule:** the write fence (`INSPECTOR_SUBAGENT`) refuses `test-inspector`,
+  `test-runner` and `code-checker` any `factory` command that writes, any git command that records (commit, push, tag,
+  merge and the like), and any write outside the throwaway copy's temp folder and the scratchpad.
+- **4. The page asked the inspector's own session for the pending list,** which the read hook refuses: the
+  `test-runner` now reads it and returns its IDs, and each test with no requirement tag at a merge.
+- **5. The run's time held only while the run was open:** once the loop stops a run, the marker reads `stopped` until
+  the next run; the fence refuses the housekeeper any command but `git` and `factory`, and `commit-msg` refuses a late
+  housekeeping commit, while the trade's own commits go through.
+- **6. Merge orders ranked above verdicts:** on the owner's ruling, a reported order comes first; an open merge order
+  follows.
+- **7. The Stop hook told an inspector with a merge order picked to file `done`:** it names
+  `factory board checked <wo> <commit>` and the stuck ending.
+- **8. The loop could move a merge order the inspector had just picked, and the pass raised:** it skips that one and
+  goes on.
+- **9. Small things:** `factory verify` reads back the merge trigger's hooks and the merges and housekeeping folders;
+  Health says what a stopped run's stash did, and says "not put back" when `git stash` fails; `NEVER_PATHS` gains
+  `tests.py`, `test.py`, `testdata/`, `pytest.ini`, `tox.ini`, `tsconfig.json`, `jest.config.*`, `Jenkinsfile`,
+  `.circleci/` and `.pre-commit-config.yaml`; the stuck text says "(failed ...)" only when a requirement failed.
+
 ### Defaults one edit can undo
 
 - **The five subagents' models:** `test-inspector` opus, `test-runner` haiku, `code-checker` sonnet, `housekeeper`
@@ -541,7 +566,12 @@ on the order it worked.
 - **`housekeeping.every_days = 7`**, **`housekeeping.minutes = 20`**, **`trade.log_lines = 200`.**
 - **`agents.start_size_warn`** unset: no warning, until the owner sets one from a month of figures.
 - **The paths housekeeping never changes** (`hooks/housekeeping_runs.py`, `NEVER_PATHS`, and the hook's patterns): a
-  test, the CI's, the build's, a manifest, a lockfile.
+  test, the CI's, the build's, a manifest, a lockfile, and since the review of #46 the ten it named.
+- **A reported order ranks above an open merge order** on the inspector's list (the owner's ruling on #46).
+- **A stopped run's marker reads `stopped` until the next run starts,** holding the housekeeper to `git` and
+  `factory` and refusing a late housekeeping commit.
+- **The inspector's subagents write only in the throwaway copy's temp folder and the scratchpad** (`INSPECTOR_SUBAGENT`).
+- **The `test-runner` reads the pending list** for the code order and the merge.
 - **A security finding is a gap at level `task`, escalated at once;** a behaviour finding is at level `order`.
 - **A run past its time is stashed,** with a Health line for a day.
 - **The start-size window is 7 days** (`fleetcheck.START_DAYS`).
@@ -555,6 +585,8 @@ on the order it worked.
 - **A linter run by Bash writes files the fence cannot name.** The `commit-msg` hook refuses a housekeeping commit
   staging a test or a behaviour file by its path, and the trade reads the diff and puts back what is not tidying; what a
   change does inside a file it may change is the housekeeper's charter and the trade's review.
+- **The housekeeper itself is not stopped past its time:** the kit puts back what it changed and the fence holds its
+  Bash to `git` and `factory`; a subagent still running ends when the trade's session does.
 - **`git commit --no-verify`** skips the `commit-msg` hook; the fence refuses the housekeeper's commits, but the trade
   could commit with it.
 - **That the inspector rules from what its subagents return,** and not on nothing: `method/inspection.md` says a subagent
@@ -859,10 +891,13 @@ Five repro scripts, run through the watcher's own pass as `kit`:
 - Red: blocking 1 and 2, 4 failures and 2 errors of 9; planner 3, 2 of 4; spec 3, 1 failure and 1 error of 2; the
   redraw 1 of 2 and the stamp 1 of 1; the held goal 1 of 2; the forms 2 of 2; the built section 3 failures and 1
   error of 5; the pages 10 failures in 4 tests (`bin/tests/test_v19_3_review45_third.py`, `tests/...third_pages.py`).
+- **The planner's own orders count as filed** (the second review's planner 5, ported from v20's simulated day):
+  `factory board add order` logs the order under the planner, so a session that wrote only orders is no longer read as
+  "nothing filed" and its job parked. Red: 1 of 24 (`bin/tests/test_v19_3_planner.py`).
 - **Not done, optional in the review:** the second review's spec 4 (an item added after a requirement with an indented
   fenced example), 6 (a removed requirement's ID given again), 7 (bytes outside the change: mixed line endings, no
-  final newline, a form feed), 9 (an added item inside a comment or past an unclosed fence) and planner 5 (the planner's
-  orders not counted as filed). Its scripts never reached this session, so none was reproduced here.
+  final newline, a form feed) and 9 (an added item inside a comment or past an unclosed fence). Its scripts, run here
+  at `0e657eb`, print what each case does and assert no fault; the planner scripts S1 to S6 no longer reproduce.
 
 ### Every rule retired
 

@@ -1117,8 +1117,8 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
             if denied >= denials_before_stuck:  # v19.2's addendum (A1): past the setting, the order is stuck, the owner's
                 _move(o, "stuck", "rule", now)
                 o["stuck_by"] = "denials"       # v19.3 (K4): a job on the planner's list, which writes its replacement
-                o["stuck"] = "denied %s (failed %s): %s" % ("twice" if denied == 1 else "%d times" % (denied + 1),
-                                                            ", ".join(failed), notes.strip())
+                o["stuck"] = "denied %s%s: %s" % ("twice" if denied == 1 else "%d times" % (denied + 1),
+                                                  " (failed %s)" % ", ".join(failed) if failed else "", notes.strip())
             else:
                 _move(o, "open" if reopen else "picked", "rule", now)   # reopen: its session was cleared (K5)
             o.setdefault("notes", []).append(notes.strip())
@@ -2110,7 +2110,9 @@ def board_body(argv, ctx):
 
 GROUPS = (("picked", True), ("picked", False), ("open", True), ("open", "mail"), ("open", False), ("held", True),
           ("held", False),
-          ("reported", True), ("reported", False), ("stuck", True), ("stuck", False), ("new", True), ("new", False))
+          ("reported", True), ("reported", False),
+          ("open", "merge"),        # the review of #46 (6), the owner's ruling: a verdict a trade waits for comes first
+          ("stuck", True), ("stuck", False), ("new", True), ("new", False))
 
 
 def linked(rec, order):
@@ -2135,6 +2137,8 @@ def jobs(rec, agent, rules=False):
     for o in mine:
         link = ("mail" if o.get("kind") in ("mail", "issue") else True if o.get("kind") in ("question", "gap", "merge")
                 else linked(rec, o))     # v19.2 (K7): after linked, before free; K9: an answer frees another's order
+        if o.get("kind") == "merge" and o["status"] == "open":
+            link = "merge"
         out.append({"order": o["id"], "status": o["status"],
                     "task": subject(o),
                     "rank": _rank(rec, o.get("task")),

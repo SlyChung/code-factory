@@ -56,6 +56,20 @@ class Endings(D.DrainCase):
         self.assertNotIn("hello", err)
 
 
+class MergeOrder(Endings):
+    """The review of #46 (finding 7): a picked merge order ends by recording the commit checked, `factory board checked`;
+    `done` is refused for it. The Stop hook names that ending, with the order's commit, and stuck."""
+
+    def test_a_picked_merge_order_is_told_its_own_ending(self):
+        f = self.factory(mail=False)
+        self.board(f, "picked", kind="merge", repo="/x/builders", commit="c" * 40)
+        code, err = f.run("s1")
+        self.assertEqual(code, 2, err)
+        self.assertIn("factory board checked %s %s" % (ORDER, "c" * 40), err)
+        self.assertIn("factory board stuck %s" % ORDER, err)
+        self.assertNotIn("factory board done", err)
+        self.assertEqual(f.run("s1")[0], 0, "told once")
+
 class FiledLetter(Endings):
     """The fifth review of #44 (H1, H2): a mail or issue order ends when its letter is filed, and the kit closes it on
     its next pass. Until then the hook does not ask for an ending the agent may not file (done is refused it, and stuck
