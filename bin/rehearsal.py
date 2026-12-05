@@ -73,6 +73,9 @@ ROWS = (
     ("planner", "A spec commit gives the planner one job and one start", "v19.3"),
     ("inspector", "The inspector rules without reading code in its own session", "v19.4"),
     ("screens", "Each screen draws from the rehearsal's record", "v19.5"),
+    ("pace", "At the pace line a new order is not told or picked, a picked one runs to its verdict, and picking resumes "
+             "without a hand on it", "v19.6"),
+    ("probe", "The probe records a start size for every subagent type, and Health names none as unmeasured", "v19.6"),
 )
 YOURS = {
     "error": "end a turn at a usage limit (or stop the network a moment) and watch its lane on the monitor's Lanes",
@@ -506,7 +509,69 @@ def row_planner(config, rec, log, db):
     return "not seen"
 
 
-READERS = {"clear": row_clear, "loop": row_loop, "denial": row_denial, "planner": row_planner}
+def pace_holds(config):
+    """V20 addendum (A4): the pace's record of each hold's start and lift (bin/fleetwatch.py), oldest first."""
+    import fleetwatch
+    got = fleetwatch._pace_record(config).get("holds") or []
+    return sorted((h for h in got if isinstance(h, dict) and isinstance(h.get("t"), (int, float))), key=lambda h: h["t"])
+
+
+def row_pace(config, rec, log, db):
+    """V20 addendum (A4): a hold in which no new order was picked (an order picked before it, or a merge, goes on) and an
+    order picked before it ran to its verdict; then its lift, and a pick after it with no owner's move on the board
+    since the hold began."""
+    holds, orders = pace_holds(config), order_log(log)
+    owner = [e["t"] for e in log if e.get("who") == "owner" and isinstance(e.get("t"), (int, float))]
+    for i, h in enumerate(holds):
+        if not h.get("holding"):
+            continue
+        start = h["t"]
+        lift = next((x["t"] for x in holds[i + 1:] if not x.get("holding")), None)
+        end = float("inf") if lift is None else lift
+        ran = False
+        for oid, entries in sorted(orders.items()):
+            picks = [t for t, what, _, _ in entries if what == "pick"]
+            during = [t for t in picks if start <= t < end]
+            if during and not any(t < start for t in picks) and (rec.orders.get(oid) or {}).get("kind") != "merge":
+                return "seen to fail %s: %s was picked during the hold" % (day(during[0]), oid)
+            ran = ran or (any(t < start for t in picks) and any(
+                str(what).startswith("rule") and t >= start for t, what, _, _ in entries))
+        if lift is None:
+            return "not seen: holding since %s" % datetime.datetime.fromtimestamp(start).strftime("%Y-%m-%d %H:%M")
+        after = [t for entries in orders.values() for t, what, _, _ in entries if what == "pick" and t >= lift]
+        if ran and after and not any(start <= t <= min(after) for t in owner):
+            return "seen %s" % day(min(after))
+    return "not seen"
+
+
+def row_probe(config, rec, log, db):
+    """V20 addendum (A4): `factory probe` recorded a start for every subagent definition, and Health (the monitor's
+    subagent_health, on the same history database) names none as unmeasured."""
+    if db is None:
+        return "not seen"
+    try:
+        got = db.execute("SELECT name, agent, t0, start_size, probe FROM subagent_runs ORDER BY t0").fetchall()
+    except sqlite3.Error:
+        return "not seen"
+    probes = [(n, t, s) for n, _, t, s, p in got if p]
+    if not probes:
+        return "not seen"
+    import fleetprobe
+    sys.path[:0] = [p for p in (os.path.join(KIT, "monitor", "collector"),) if p not in sys.path]
+    import work_source
+    starts = [{"name": n, "agent": a, "t": t, "start_size": s, "probe": bool(p)} for n, a, t, s, p in got]
+    unmeasured = work_source.subagent_health(fleetprobe.definitions(), starts)["unmeasured"]
+    empty = {n for n, _, s in probes if s is None}
+    failed = [d for d in unmeasured if d.split("/", 1)[1] in empty]
+    if failed:
+        return "seen to fail %s: the probe recorded no start for %s" % (day(probes[-1][1]), ", ".join(failed))
+    if unmeasured:
+        return "not seen: Health names %d unmeasured (%s)" % (len(unmeasured), ", ".join(unmeasured))
+    return "seen %s" % day(probes[-1][1])
+
+
+READERS = {"clear": row_clear, "loop": row_loop, "denial": row_denial, "planner": row_planner, "pace": row_pace,
+           "probe": row_probe}
 
 
 def read_rows(config):

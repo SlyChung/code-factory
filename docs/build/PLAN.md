@@ -858,7 +858,7 @@ v19.6 and v19.7 too, A2 to A5 in place of A1. Its v19.7 parts wait for v19.7's s
   `upgrades/v20.toml` folds in `upgrades/v19.7.toml` (that part waits for step 2).
 - [ ] A3 · The catch-up's two cases: installed mid-week (the line from the install's reading; nothing open held); the
   charters replaced under open work (waits for step 2).
-- [ ] A4 · The rehearsal's three rows: the pace line holds and resumes; the probe measures every subagent; each agent on
-  v19.7's charter reads its note once (waits for step 2).
+- [ ] A4 · The rehearsal's three rows: the pace line holds and resumes; the probe measures every subagent (both read; the
+  gate settings with the owner); each agent on v19.7's charter reads its note once (waits for step 2).
 - [ ] A5 · The way back restores the charters and settings from before the upgrade, the gate's included: no v19.6
   setting and no v19.7 charter left.

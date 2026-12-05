@@ -188,8 +188,12 @@ def gate_is_shut(config, now=None):
         return True
 
 
+PACE_HOLDS = 50          # V20 addendum (A4): the last starts and lifts the pace's record keeps
+
+
 def pace_path(config):
-    """v19.6 (K1): the pace's own record beside the meter: {holding, resets_at, anchor, t}."""
+    """v19.6 (K1): the pace's own record beside the meter: {holding, resets_at, anchor, t, holds}; holds (V20 addendum,
+    A4) the last PACE_HOLDS starts and lifts, [{t, holding, used, line}]."""
     return os.path.join(os.path.dirname(config.at_root(config.gate["meter_file"])), "pace.json")
 
 
@@ -227,7 +231,11 @@ def pace_now(config, now=None, write=False):
     got = usage_gate.pace(info, g, now, holding=was, anchor=saved.get("anchor"))
     changed = got["holding"] != was
     if write and (changed or not same):
-        _write_pace(config, dict(saved, holding=got["holding"], resets_at=week.get("resets_at"), t=now))
+        holds = [h for h in saved.get("holds") or [] if isinstance(h, dict)]
+        reset = not same and bool(saved.get("holding")) and not got["holding"]     # a hold the week's reset ended
+        if changed or reset:            # V20 addendum (A4): each start and lift, which the rehearsal's pace row reads
+            holds = (holds + [{"t": now, "holding": got["holding"], "used": got["used"], "line": got["line"]}])[-PACE_HOLDS:]
+        _write_pace(config, dict(saved, holding=got["holding"], resets_at=week.get("resets_at"), t=now, holds=holds))
     return dict(got, state=info["state"], changed=changed)
 
 

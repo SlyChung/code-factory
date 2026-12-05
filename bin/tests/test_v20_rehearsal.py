@@ -269,9 +269,10 @@ class Removed(unittest.TestCase):
 
 class Read(unittest.TestCase):
     """The rows read off the rehearsal's own records: the board's moves and log, the loop's clears and the monitor's
-    sessions. The four the records cannot answer say so."""
+    sessions; V20 addendum (A4): the pace's record of its holds and the monitor's subagent starts. The four the records
+    cannot answer say so."""
 
-    READABLE = ("clear", "loop", "denial", "planner")
+    READABLE = ("clear", "loop", "denial", "planner", "pace", "probe")
 
     def setUp(self):
         self.m = Machine(self.addCleanup)
@@ -291,7 +292,7 @@ class Read(unittest.TestCase):
                 self.assertTrue(found.startswith("yours to see: "), (key, found))
         r = self.m.factory("rehearsal", "read", "--dir", self.m.rh)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(r.stdout.count("| not seen |"), 4, r.stdout)
+        self.assertEqual(r.stdout.count("| not seen |"), 6, r.stdout)
 
     def sample(self):
         """A rehearsal's day, written as its agents and the kit write it."""
@@ -334,7 +335,33 @@ class Read(unittest.TestCase):
         with sqlite3.connect(db) as h:
             h.execute("CREATE TABLE sessions(session TEXT PRIMARY KEY, agent TEXT NOT NULL, t0 REAL, start_size INTEGER)")
             h.execute("INSERT INTO sessions VALUES ('s-2', ?, ?, 20000)", (trade, t + 500))
+        # V20 addendum (A4): the pace held while toy-t1's code order ran to its verdict, and lifted before toy-t2's pick;
+        # `factory probe` measured every subagent definition
+        self.hold(t + 330, t + 450)
+        self.probes(t + 1000)
         return t
+
+    def hold(self, start, lift=None):
+        import fleetwatch
+        holds = [{"t": start, "holding": True, "used": 40.0, "line": 39.5}]
+        if lift is not None:
+            holds.append({"t": lift, "holding": False, "used": 40.2, "line": 42.5})
+        path = fleetwatch.pace_path(self.config)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as h:
+            json.dump({"holding": lift is None, "holds": holds}, h)
+
+    def probes(self, t, unmeasured=()):
+        import fleetprobe
+        db = self.config.at_root(self.config.monitor["history_db"])
+        os.makedirs(os.path.dirname(db), exist_ok=True)
+        with sqlite3.connect(db) as h:
+            h.execute("CREATE TABLE IF NOT EXISTS subagent_runs(key TEXT PRIMARY KEY, ord TEXT, agent TEXT, name TEXT, "
+                      "model TEXT, t0 REAL, start_size INTEGER, probe INTEGER NOT NULL DEFAULT 0)")
+            for n, (kind, name) in enumerate(fleetprobe.definitions()):
+                size = None if "%s/%s" % (kind, name) in unmeasured else 9000 + n
+                h.execute("INSERT INTO subagent_runs VALUES (?, '', ?, ?, 'haiku', ?, ?, 1)",
+                          ("probe:%r:%s/%s" % (t + n, kind, name), kind, name, t + n, size))
 
     def test_a_sample_record_reads_each_row_it_can(self):
         t = self.sample()
@@ -359,6 +386,34 @@ class Read(unittest.TestCase):
         self.assertTrue(rows["clear"].startswith("seen to fail"), rows["clear"])
         self.assertTrue(rows["planner"].startswith("seen to fail"), rows["planner"])
         self.assertIn("2 times", rows["planner"])
+
+    def test_a_pick_during_a_hold_reads_seen_to_fail(self):
+        """V20 addendum (A4): a new order picked while the pace held is the pace row failing."""
+        import board
+        c, t = self.config, time.time()
+        new = sorted(oid for oid, o in board.load(c.vault_dir).orders.items() if o["task"] == "toy-t1")[0]
+        self.hold(t)
+        self.assertTrue(self.rows()["pace"].startswith("not seen"), self.rows()["pace"])
+        board.settle(c.vault_dir, t + 5)
+        board.run(["pick", new], c, rehearsal.TRADE, t + 10, out=lambda *_: None)
+        row = self.rows()["pace"]
+        self.assertTrue(row.startswith("seen to fail"), row)
+        self.assertIn(new, row)
+
+    def test_a_hold_lifted_by_a_hand_is_not_seen(self):
+        """The owner's hand on the board between the hold and the next pick: picking did not resume by itself."""
+        t = self.sample()
+        import board
+        board.idle(self.config.vault_dir, rehearsal.TRADE, "owner", t + 470)    # the owner's move on the board
+        self.assertEqual(self.rows()["pace"], "not seen")
+
+    def test_a_probe_that_measured_nothing_reads_seen_to_fail(self):
+        import fleetprobe
+        kind, name = fleetprobe.definitions()[0]
+        self.probes(time.time(), unmeasured=("%s/%s" % (kind, name),))
+        row = self.rows()["probe"]
+        self.assertTrue(row.startswith("seen to fail"), row)
+        self.assertIn("%s/%s" % (kind, name), row)
 
 
 if __name__ == "__main__":

@@ -844,3 +844,11 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `method/README.md`, `board.md`, `handoff.md` and `working-with-the-owner.md` differ, all four by v20's K3 (it retired
   `handoff.md`), none by step 1. Decided: on this branch the record is re-taken from the merged tree (101 files), so the
   guard holds what step 1 must not change here. Green: 2 OK. The table's rows for those four pages read v19.6's lines.
+- 2026-12-05 · V20 addendum A4 (v19.6's two rows). `factory rehearsal read` gains "pace" (a hold in which no new order
+  was picked and one picked before it ran to its verdict, then the lift and a pick with no owner's move on the board
+  since the hold began) and "probe" (every subagent definition has a probe's start in the history database and the
+  monitor's own `subagent_health` names none unmeasured). The pace's record had no history, so `pace_now` now keeps
+  the last 50 starts and lifts in `pace.json` (`holds`), a lift by the week's reset included. Red first: 6 of 16
+  (2 failures, 4 errors: no `pace` row, no `holds`). Green: `test_v20_rehearsal` and `test_v19_6_pace`, 35 OK. Decided:
+  an owner's `add` logs at the wall clock, so the "hand" test uses the owner's `idle`. The v19.7 row waits for step 2;
+  the rehearsal's gate settings are put to the owner (a low ceiling holds and never resumes before the reset).
