@@ -42,6 +42,24 @@ test("each what-holds-it case, in words and in its tone", () => {
   assert.equal(W.holdBox({ kind: "unnamed", age: 3600 }).text, "held on nothing it can name");
 });
 
+// the review of #47 (screens 4): a task with no orders that a gap holds says so, not "nothing holds it"
+test("a task held by a gap: HELD ON the gap, grey; amber when the gap is with the owner", () => {
+  const v = W.goalView(doc());
+  const h = task(v, "gauge-t3").hold;
+  assert.deepEqual([h.kicker, h.tone, h.kind], ["HELD ON gap-3 · 6h", "other", "gap"]);
+  assert.equal(h.text, "gauge-t3-r1 cannot be tested as written: an hour of readings in a test");
+  assert.equal(h.sub, "gap-3 · with the planner");
+  const d = doc();
+  const g = d.unplanned.planner.gaps.pop();
+  d.unplanned.with_you.push(Object.assign(g, { who: "owner" }));
+  const y = task(W.goalView(d), "gauge-t3").hold;
+  assert.deepEqual([y.kicker, y.tone, y.sub], ["HELD ON gap-3 · 6h", "you", "gap-3 · with you"]);
+  d.unplanned.with_you.pop();
+  const n = task(W.goalView(d), "gauge-t3").hold;          // the gap not in the record's tables: its name, grey
+  assert.deepEqual([n.kicker, n.tone], ["HELD ON gap-3", "other"]);
+  assert.equal(task(v, "gauge-t4").hold.kicker, "NOTHING HOLDS IT", "the planner writes its orders now");
+});
+
 test("a goal's bar adds up to its orders, and says each status in words", () => {
   const v = W.goalView(doc());
   for (const id of ["store-g2", "gauge-g3"]) {

@@ -113,6 +113,28 @@
     return "No work orders yet: " + (n.when === "now" ? "the planner writes them now (" + n.why + ")" : n.why);
   }
 
+  // The review of #47 (screens 4): a task with no orders that a gap holds (no_orders.when "gap"): the gap, from the
+  // unplanned board's tables (the one whose `holds` names the task), in a box like a hold's: amber when it is with the
+  // owner, grey otherwise. Not in the tables: its name from no_orders.why, grey.
+  var GAP_WITH = { owner: "with you", vault: "with the vault", planner: "with the planner" };
+  function gapHold(w, t) {
+    var u = (w && w.unplanned) || {}, n = t.no_orders || {};
+    var rows = (u.with_you || []).concat(u.with_vault || [], (u.planner || {}).gaps || []);
+    var named = (String(n.why || "").match(/^(\S+) holds it/) || [])[1] || null;
+    var g = rows.filter(function (r) { return (r.holds || []).indexOf(t.id) >= 0 && (!named || r.gap === named); })[0] ||
+      rows.filter(function (r) { return named && r.gap === named; })[0] || null;
+    var id = g ? g.gap : named || "a gap";
+    var age = g ? dur(g.age) : "";
+    return { tone: g && g.who === "owner" ? "you" : "other", kind: "gap", kicker: "HELD ON " + id + (age ? " · " + age : ""),
+      text: g ? g.missing || "" : n.why || "", sub: g ? id + " · " + (GAP_WITH[g.who] || "with " + (g.who || "no one named")) : "",
+      gap: id };
+  }
+
+  function taskHold(w, t, subjectOf) {
+    if (!t.hold && t.no_orders && t.no_orders.when === "gap") return gapHold(w, t);
+    return holdBox(t.hold, subjectOf);
+  }
+
   // The By goal view: each goal of the open phase with its tasks
   function goalView(w, subjectOf) {
     var p = openPhase(w);
@@ -128,7 +150,7 @@
         segments: segments(g.bar), proven: g.proven + " of " + plural(g.requirements, "requirement") + " proven",
         tasks: g.tasks.map(function (tid) {
           var t = tasks[tid];
-          return { id: t.id, title: t.title, state: t.state, hold: holdBox(t.hold, subjectOf), holdOrder: t.hold ? t.hold.held : null,
+          return { id: t.id, title: t.title, state: t.state, hold: taskHold(w, t, subjectOf), holdOrder: t.hold ? t.hold.held : null,
             orders: orderChips(t, orders), noOrders: noOrdersText(t) };
         })
       };
