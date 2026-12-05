@@ -552,7 +552,8 @@
     cd.forEach(function (d) { if (d.n > max) max = d.n; });
     var med = h.confirmed_median || 0;
     var confirmed = { axis: "orders confirmed", max: max,
-      days: cd.map(function (d, i) { return { day: d.day, n: d.n, frac: max ? d.n / max : 0, today: i === cd.length - 1 }; }),
+      days: cd.map(function (d, i) {
+        return { day: d.day, n: d.n, frac: max ? d.n / max : 0, today: i === cd.length - 1, up: upOn(w.upgrades, d.day) }; }),
       median: { n: med, frac: max ? med / max : 0, text: "middle day " + num(med) } };
     var hk = h.housekeeping || { read: false, rows: [] };
     var housekeeping = { every: hk.every_days ? "every " + plural(hk.every_days, "day") : "",
@@ -569,8 +570,27 @@
   // letters and words each of fourteen days (a day with no record is zero), letters in the wrong form this week, and
   // what waits unfiled: letters the watcher found unanswered over a day, and the owner's inbox.
   var ASK = ["hands", "decision", "awareness", "none"];
+  // The review of #47 (screens 10): the kit's upgrade on a day (the work document's `upgrades`), as History labels it
+  function upOn(ups, day) {
+    var u = (ups || []).filter(function (x) { return x.day === day; });
+    return u.length ? u.map(function (x) { return "kit " + x.version; }).join(" · ") : null;
+  }
+  // ... and on Efficiency's time axes: the ledger's timeline with each upgrade as a "kitup" mark at its day's start (UTC),
+  // but one the timeline already has as a release of that name on that day. A copy: the timeline is not written into.
+  function kitTimeline(tl, w) {
+    if (!w || !(w.upgrades || []).length) return tl;
+    var base = tl || { goals: [], releases: [], marks: [] };
+    var have = (base.releases || []).map(function (r) { return r.d + " " + r.short; });
+    var marks = (base.marks || []).concat(w.upgrades.filter(function (u) { return u.day && have.indexOf(u.day + " " + u.version) < 0; })
+      .map(function (u) { return { kind: "kitup", t: u.day + "T00:00:00Z", label: "kit " + u.version }; }));
+    marks.sort(function (a, b) { return a.t < b.t ? -1 : a.t > b.t ? 1 : 0; });
+    var out = {};
+    Object.keys(base).forEach(function (k) { out[k] = base[k]; });
+    out.marks = marks;
+    return out;
+  }
   function dayAdd(day, n) { return new Date(Date.parse(day + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10); }
-  function mailView(doc) {
+  function mailView(doc, ups) {
     var days = (doc.days || []).slice().sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
     if (!days.length) return { empty: "No letter recorded yet." };
     var by = {}, today = null;
@@ -588,7 +608,7 @@
     var list = [], ml = 0, mw = 0;
     for (var k = 13; k >= 0; k--) {
       var d = dayAdd(end, -k), r = by[d] || {};
-      list.push({ day: d, letters: r.files || 0, words: r.words || 0, today: !!(today && d === today.d) });
+      list.push({ day: d, letters: r.files || 0, words: r.words || 0, today: !!(today && d === today.d), up: upOn(ups, d) });
     }
     list.forEach(function (x) { ml = Math.max(ml, x.letters); mw = Math.max(mw, x.words); });
     list.forEach(function (x) { x.lettersFrac = ml ? x.letters / ml : 0; x.wordsFrac = mw ? x.words / mw : 0; });
@@ -640,7 +660,7 @@
     phaseLine: phaseLine, segments: segments, goalTone: goalTone, orderChips: orderChips, noOrdersText: noOrdersText, goalView: goalView,
     agentView: agentView, gapRow: gapRow, unplannedView: unplannedView, viewKey: viewKey, planSteps: planSteps,
     phaseSpine: phaseSpine, designView: designView, spendView: spendView, orderParts: orderParts, tok: tok,
-    healthView: healthView, orderItem: orderItem, ownerView: ownerView, mailView: mailView, laneOrder: laneOrder, subagentLabel: subagentLabel,
+    healthView: healthView, orderItem: orderItem, ownerView: ownerView, kitTimeline: kitTimeline, mailView: mailView, laneOrder: laneOrder, subagentLabel: subagentLabel,
     historyMarks: historyMarks };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.WorkLogic = api;

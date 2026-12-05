@@ -234,11 +234,21 @@
     append(plot, [axis, wrap]);
     // a narrow screen scrolls the bars inside their box: open it at today's end
     if (typeof setTimeout === "function") setTimeout(function () { wrap.scrollLeft = wrap.scrollWidth; }, 0);
-    // K9: the phases and releases behind the bars, over the days they cover
+    var tl = timelineNode(d, list[0].day, list[list.length - 1].day);
+    var key = el("div", "ef-key");
+    c.legend.forEach(function (l) {
+      append(key, [append(el("span"), [el("i", "ef-sw " + l.cls), l.activity])]);
+    });
+    return append(el("div"), [words, sw, tl, plot, key]);
+  }
+
+  // K9: the phases and releases behind a chart, over the days it covers (first to last, the factory's days). The review
+  // of #47 (screens 10): with the kit's upgrades from the work document (W.kitTimeline), and in the lines mode too.
+  function timelineNode(d, firstDay, lastDay) {
     var off = offsetMin() * 60000;
-    var from = Date.parse(list[0].day + "T00:00:00Z") - off, to = Date.parse(list[list.length - 1].day + "T00:00:00Z") + DAY - off;
+    var from = Date.parse(firstDay + "T00:00:00Z") - off, to = Date.parse(lastDay + "T00:00:00Z") + DAY - off;
     var b0 = body();
-    var g = E.timeline(d.timeline, from, to, nowMs(), offsetMin(), (b0 && b0.clientWidth) || 0);
+    var g = E.timeline(W ? W.kitTimeline(d.timeline, S.work) : d.timeline, from, to, nowMs(), offsetMin(), (b0 && b0.clientWidth) || 0);
     var tl = el("div", "ef-tl");
     tl.style.height = (24 + g.rows * 14) + "px";
     g.gaps.forEach(function (s) {   // v19.2 (A8): hours whose use was lost, behind everything else
@@ -266,11 +276,7 @@
       p.style.left = g.partial.pct.toFixed(2) + "%";
       tl.appendChild(p);
     }
-    var key = el("div", "ef-key");
-    c.legend.forEach(function (l) {
-      append(key, [append(el("span"), [el("i", "ef-sw " + l.cls), l.activity])]);
-    });
-    return append(el("div"), [words, sw, tl, plot, key]);
+    return tl;
   }
 
   // v17.2 (K1): stacked | lines, remembered per browser
@@ -372,6 +378,7 @@
     });
     append(wrap, [area, cols]);
     append(plot, [axis, wrap]);
+    var tl = timelineNode(d, c.total.points[0].day, c.total.points[c.total.points.length - 1].day);   // the review of #47 (10)
     var all = c.series.map(function (sr) { return sr.activity; });
     var key = el("div", "ef-key ef-lkey");
     c.series.forEach(function (sr) {
@@ -397,7 +404,7 @@
     tot.title = "Click to draw the day's total (its value is always in the line above)";
     tot.addEventListener("click", function () { S.showTotal = !S.showTotal; render(); });
     key.appendChild(append(el("span", "ef-lki"), [tot]));
-    return append(el("div"), [words, sw, plot, key]);
+    return append(el("div"), [words, sw, tl, plot, key]);
   }
 
   // v17.2 (K1): "<activity>, by agent": a bar per agent (its tokens, its share; ▸ its subagents) and a line a day for the

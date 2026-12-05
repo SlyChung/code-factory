@@ -53,3 +53,28 @@ test("an order with three subagents shows four parts", () => {
   assert.deepEqual(p.map((x) => x.own), [true, false, false, false]);
   assert.equal(p[1].text, "scout · Haiku · 26.5k weighted · started at 21k");
 });
+
+// the review of #47 (screens 10): the kit's upgrades from the work document on Efficiency's time axes, as History draws
+// them; one the ledger's timeline already has as a release on that day is not drawn twice
+test("Efficiency's timeline gains each kit upgrade from the work document, as a kitup mark", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const E = require("../static/efficiency-logic.js");
+  const tl = { goals: [], releases: [{ d: "2026-11-10", short: "v19.3", name: "", carried: [] }], marks: [] };
+  const merged = W.kitTimeline(tl, doc());
+  assert.deepEqual(merged.marks, [{ kind: "kitup", t: "2026-11-15T00:00:00Z", label: "kit v19.4" }]);
+  assert.deepEqual(tl.marks, [], "the ledger's timeline is not written into");
+  const T = Date.UTC(2026, 10, 7);
+  const g = E.timeline(merged, T, T + 14 * 86400000, T + 14 * 86400000, 0);
+  assert.deepEqual(g.ticks.map((t) => [t.kind, t.label]), [["release", "v19.3"], ["kitup", "kit v19.4"]]);
+  const same = W.kitTimeline({ releases: [{ d: "2026-11-15", short: "v19.4" }], marks: [] }, doc());
+  assert.deepEqual(same.marks, []);
+  assert.deepEqual(W.kitTimeline(null, doc()).marks.map((m) => m.label), ["kit v19.4"]);
+  assert.equal(W.kitTimeline(tl, null), tl);
+  const src = fs.readFileSync(path.join(__dirname, "..", "static", "efficiency.js"), "utf8");
+  const lines = src.slice(src.indexOf("function linesNode"), src.indexOf("function drillNode"));
+  assert.match(lines, /timelineNode\(/, "the lines mode draws the timeline too");
+  assert.match(src, /W\.kitTimeline\(/);
+  const css = fs.readFileSync(path.join(__dirname, "..", "static", "app.css"), "utf8");
+  assert.match(css, /#view-efficiency \.ef-tick\.kitup/);
+});

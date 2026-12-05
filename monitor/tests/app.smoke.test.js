@@ -1723,6 +1723,16 @@ test("Health from the record (screens 2): the top line names each order, with it
   assert.ok(top.all((n) => n.tag === "a" && n.attrs.href === "#/board").length, "the full lists, on the Board");
 });
 
+test("Health from the record (screens 10): the upgrade is marked on the orders-confirmed chart, on its day", async () => {
+  const { ids, settle } = await boot(null, { hash: "#/health", work: okWork() });
+  await settle();
+  const top = cls(ids["body-health"], "hw-top")[0];
+  const ups = cls(top, "hw-col").filter((c) => c.className.split(" ").includes("up"));
+  assert.ok(ups.length >= 1);
+  assert.equal(text(cls(ups[0], "hw-up")[0]), "kit v19.4");
+  assert.match(ups[0].title, /^2026-11-15: 0 · kit v19\.4/);
+});
+
 // ---------------------------------------------------------------- the Roadmap screen (v11)
 const rm = (ids) => ids["body-roadmap"];
 

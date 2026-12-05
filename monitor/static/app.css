@@ -1407,6 +1407,8 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-history .htl-tick .htl-tl { position: absolute; top: 0; left: 3px; font-family: var(--font-mono); font-size: 11px; color: var(--muted); white-space: nowrap; }
 #view-history .htl-tick.trial, #view-efficiency .ef-tick.trial { border-color: var(--good); }
 #view-history .htl-tick.model, #view-efficiency .ef-tick.model { border-color: var(--wait); }
+#view-efficiency .ef-tick.kitup { border-left: 2px dashed var(--good); }
+#view-efficiency .ef-tick.kitup .ef-tl-l { color: var(--good); }
 #view-history .htl-partial, #view-efficiency .ef-partial { position: absolute; bottom: 2px; font-size: 11px; color: var(--muted);
   border-left: 2px solid var(--bad); padding-left: 4px; white-space: nowrap; }
 /* v19.2 (A8): hours whose use was lost (the ledger fault's rows, marked and left out): hatched, never a quiet time */
@@ -1686,6 +1688,9 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-health .hw-v { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font-family: var(--font-mono); font-size: 10px; color: var(--fg); }
 #view-health .hw-d { height: 22px; line-height: 22px; text-align: center; font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
 #view-health .hw-col.today .hw-d { opacity: .6; }
+/* the review of #47 (screens 10): the kit's upgrade on its day, as History marks it */
+#view-health .hw-col.up .hw-area { border-left: 2px dashed var(--good); }
+#view-health .hw-up { position: absolute; top: 0; left: 4px; white-space: nowrap; font-size: 11px; color: var(--good); background: var(--panel); padding: 0 3px; z-index: 1; }
 #view-health .hw-med { position: absolute; left: 56px; right: 0; border-top: 1px dashed var(--good); pointer-events: none; }
 #view-health .hw-tbl { border-collapse: collapse; width: 100%; font-size: 13.5px; margin-top: 6px; }
 #view-health .hw-tbl td { padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); vertical-align: top; }

@@ -285,9 +285,9 @@
     days.forEach(function (d) {
       var bar = el("i", "hw-bar");
       bar.style.height = Math.round(fracOf(d) * 100) + "%";
-      cols.appendChild(append(el("div", "hw-col" + (d.today ? " today" : "")), [append(el("div", "hw-area"), [bar,
-        el("span", "hw-v", String(valueOf(d)))]), el("span", "hw-d", d.day.slice(8))]));
-      cols.lastChild.title = d.day + ": " + valueOf(d) + (d.today ? " so far today" : "");
+      cols.appendChild(append(el("div", "hw-col" + (d.today ? " today" : "") + (d.up ? " up" : "")), [append(el("div", "hw-area"), [bar,
+        el("span", "hw-v", String(valueOf(d))), d.up ? el("span", "hw-up", d.up) : null]), el("span", "hw-d", d.day.slice(8))]));
+      cols.lastChild.title = d.day + ": " + valueOf(d) + (d.today ? " so far today" : "") + (d.up ? " · " + d.up : "");
     });
     return append(n, [append(el("div", "hw-sy"), [el("span", "hw-sy-t", String(top)), el("span", "hw-sy-n", axis), el("span", "hw-sy-b", "0")]), cols]);
   }
@@ -339,7 +339,7 @@
       append(sec, [append(el("div", "hw-grid"), [hwPanel("Waiting now, by age", [waitNode(v.waiting)]),
         hwPanel("Orders confirmed each day", [confirmedNode(v.confirmed)]),
         hwPanel("Housekeeping", [housekeepingNode(v.housekeeping)]),
-        S.doc ? hwPanel("Mail", [mailNode(WL.mailView(S.doc))]) : null])]);
+        S.doc ? hwPanel("Mail", [mailNode(WL.mailView(S.doc, S.work.upgrades))]) : null])]);
     }
     return sec;
   }

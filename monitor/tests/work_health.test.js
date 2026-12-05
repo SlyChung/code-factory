@@ -71,6 +71,16 @@ test("orders confirmed each day, fourteen days, with the middle day; today is dr
   assert.deepEqual([c.max, c.median.text, c.median.frac], [1, "middle day 0", 0]);
 });
 
+// the review of #47 (screens 10): the kit's upgrades from the work document, marked on Health's charts over days
+test("an upgrade in the fourteen days is marked on its day, on the orders chart and on the mail chart", () => {
+  const c = W.healthView(doc()).confirmed;
+  assert.deepEqual(c.days.filter((x) => x.up).map((x) => [x.day, x.up]), [["2026-11-15", "kit v19.4"]]);
+  assert.equal(c.days[0].up, null);
+  const m = W.mailView(mail(), [{ day: "2026-10-06", version: "v10" }, { day: "2026-08-01", version: "v9" }]);
+  assert.deepEqual(m.days.filter((x) => x.up).map((x) => [x.day, x.up]), [["2026-10-06", "kit v10"]]);
+  assert.deepEqual(W.mailView(mail()).days.filter((x) => x.up), []);
+});
+
 test("housekeeping: each repository's last run against every_days, and what it returned; older than the limit is red", () => {
   const k = W.healthView(doc()).housekeeping;
   assert.equal(k.every, "every 7 days");
