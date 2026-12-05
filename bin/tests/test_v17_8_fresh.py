@@ -127,15 +127,10 @@ class TheNoteStaysOutside(unittest.TestCase):
 
 class ThePage(unittest.TestCase):
     def test_the_page_and_each_charter_s_line(self):
-        page = " ".join(open(os.path.join(KIT, "method", "handoff.md")).read().replace("**", "").split())
-        for needle in ("Write your handoff note now (at most N words), then stop.", ".factory/handoff.md", "never committed",
-                       "after its rules and before its inbox", "300 words", "150 words", "nothing that belongs in the vault",
-                       "Decisions/", "nothing but what it waits on"):     # v19.3 (K10): "about to dispatch" was the
-            #                                                                     orchestrator's line, retired with it
-            with self.subTest(needle=needle):
-                self.assertIn(needle, page)
-        self.assertLess(len(page.split()), 2000)
-        self.assertIn("handoff.md", open(os.path.join(KIT, "method", "README.md")).read())
+        # V20 (K3): the page went with the note, retired in v19.2 (K6) for every type the kit still has (a list type,
+        # or the planner, on demand); no page names it
+        self.assertFalse(os.path.exists(os.path.join(KIT, "method", "handoff.md")))
+        self.assertNotIn("handoff.md", open(os.path.join(KIT, "method", "README.md")).read())
         for kind in ("vault", "planner", "inspector", "trade", "millwright"):
             text = open(os.path.join(KIT, "agents", kind, "charter.md")).read()
             with self.subTest(charter=kind):

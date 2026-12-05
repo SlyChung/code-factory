@@ -65,24 +65,22 @@ USAGE = """usage: factory <command> [arguments]
                                     a marked spec table as a generated file: made into an unsent package, installed
                                     byte for byte, checked against the spec (method/generated-files.md)
   check [mail]                      the mail folder's folders nobody owns, and old names still holding letters
-  watch [--once [--dry-run]]        the owner-side loop, in this order: the fresh pass, then every 2 minutes the
-                                    runs pass (the run queue kept, the unasked runs, the owner's notice),
-                                    the floor pass (stages moved on typed letters, holds, then stall pokes, tasks
-                                    opened, a held order's trade told of its free one, the idle count, overturned
-                                    decisions, the notes written; then the orchestrator), the mail pass (an idle
-                                    agent with a letter waiting is poked; its notices batched), the open pass and the
-                                    morning pass; `factory up` starts it in its own tmux session
+  watch [--once [--dry-run]]        the owner-side loop, every 2 minutes in this order: the runs pass (the run
+                                    queue kept, the unasked runs, the owner's notice), the floor pass (goals and
+                                    tasks opened, overturned decisions, the worked-out states and notes written; the
+                                    planner started for its job), the loop (each agent's list: an order to pick, a
+                                    verdict told, a session cleared at its order's end, a stopped agent found), the
+                                    mail pass and the morning pass; `factory up` starts it in its own tmux session
   fresh --once [--dry-run] | --watch
-                                    restart an idle long-lived agent (a trade, the vault, the orchestrator, the
-                                    inspector) whose context is large, after its handoff note (--watch: the same
-                                    loop as `factory watch`)
+                                    each agent, and why none is restarted: the kit clears an agent that works orders
+                                    at each order's end and starts the planner for each job (--watch: the same loop
+                                    as `factory watch`)
   mcp settings [--from <file>]      the [mcp] table to paste, from the old mailroom.json; writes nothing
   mailbox new <name> [--apply]      a mailbox for a chat that reaches the factory through its MCP server, the name
                                     allowed to sign; a dry run unless --apply
-  order new <task> <trade>          the orchestrator's: the next work-order number, recorded against the task
-  order place <number> <stage>      the orchestrator's, once: an order the install could not place
-  order withdraw <number>           the orchestrator's: take an order back; its task is grounded again
-  floor move <number> <stage>       the owner's: move a work order by hand, for when the kit is stuck; logged
+  order new <task> <trade> | order place <number> <stage> | order withdraw <number> | floor move <number> <stage>
+                                    the work-order numbers and stages of a board not converted yet (v19.1); on a
+                                    converted board an order is `factory board add order`, `withdraw` and `free`
   board <command> ...               the board's record: jobs <agent>, show <id>; one command a change, run by
                                     the agent type board.may names (factory board, with no command, lists them)
   standing candidates | approve <C-n> [...] | list | suspend|resume|remove <name> | add <name> <blank> <value>

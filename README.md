@@ -1,9 +1,8 @@
 # code-factory
 
-A kit for running a fleet of persistent Claude Code agents that build a software project together. Each agent is
-a long-running Claude Code session in tmux with one job, its own working directory and its own mailbox. They
-coordinate by letters in a shared folder, not by sharing a context. You, the owner, set the goals and decide what
-can't be undone.
+A kit for running a fleet of Claude Code agents that build a software project together. Each agent is a Claude
+Code session in tmux with one job and its own working directory. They coordinate through a board of work orders and
+letters in a shared folder, not a shared context. You, the owner, set the goals and decide what can't be undone.
 
 ![The dashboard's Board screen, from the monitor's sample data](docs/images/board.png)
 
@@ -14,7 +13,7 @@ can't be undone.
 It is for someone who uses Claude Code and wants several agents on one project for weeks: a spec that outlives
 any session, work handed over in writing, tests accepted before code.
 
-It is **a personal project that one factory runs on**, published as it is. Settings, letter shapes and commands
+It is **a personal project that one factory runs on**, published as is. Settings, letter shapes and commands
 change between releases; [CHANGELOG.md](CHANGELOG.md) is the record. It runs on one Linux or macOS machine, under
 your own Claude Code account, with no hosted service.
 
@@ -30,11 +29,11 @@ your own Claude Code account, with no hosted service.
 - a **millwright**, idle until needed, installs kit releases and diagnoses faults.
 
 **The kit holds the floor.** It moves each order through its statuses on the agents' board commands, sets each
-task's state on the board, and starts each agent fresh for the next job on its list
+task's state, and clears each agent for the next job on its list
 ([method/board.md](method/board.md), [method/the-loop.md](method/the-loop.md)).
 
 **You decide what runs.** An agent never runs an install or anything as root: it files a run request, and you
-read it as it will run in `factory runs`, then run it or deny it; a shape you approved before can stand approved
+read it in `factory runs` as it will run, then run or deny it; a shape you approved before can stand approved
 (`factory standing`) ([method/how-the-factory-works.md](method/how-the-factory-works.md)).
 
 **What keeps it safe:** a write fence in Claude Code's managed settings keeps each agent in its lane, a read hook
@@ -63,29 +62,30 @@ happens on site, and the [architecture](docs/architecture.md) how the parts fit.
 ## A factory
 
 A factory lives in your project, never in the kit. `factory init` asks seven questions and writes
-`factory/factory.toml`, the whole configuration, and the three agents every factory has; `factory new trade` adds
+`factory/factory.toml`, the whole configuration, and the core agents every factory has; `factory new trade` adds
 the rest. The settings reference is [docs/build/factory.toml.md](docs/build/factory.toml.md).
 
 | `factory ...` | What it does |
 | --- | --- |
-| `init` | set up a factory: the questions, `factory.toml`, the three core agents |
-| `new trade` | add a trade for the folder you're in: one repository, or a folder of them |
-| `retire <name>` | retire one; nothing is deleted |
-| `up`, `down`, `status`, `attach <agent>` | the agents' tmux sessions |
-| `apply kit vN`, `verify` | install a kit release and the fence; read it back |
-| `runs`, `run <id>`, `deny <id> "<reason>"` | the commands agents asked you to run: read one as it will run, then run it or say no |
-| `run R-n --chain`, `run --batch <name>` | a request and what runs after it, or a whole batch, in one go |
-| `watch`, `fresh` | the loop `factory up` starts: fresh starts, the floor, pokes about waiting mail |
+| `init` | set up a factory: the questions, `factory.toml`, the core agents |
+| `new trade` | add a trade for the folder you're in: one repository or several |
+| `retire <name>` | retire one, deleting nothing |
+| `up`, `down`, `restart`, `status`, `envs`, `attach <agent>` | the agents' tmux sessions |
+| `apply kit vN`, `verify`, `window check` | install a kit release and the fence; read it back |
+| `runs`, `run <id>`, `deny <id> "<reason>"` | commands agents asked you to run: read one as it will run, then run it or say no |
+| `run R-n --chain`, `run --batch <name>` | a request and what follows it, or a batch, in one go |
+| `watch`, `fresh` | the loop `factory up` starts: the floor, each agent's list, mail |
+| `board <command>` | the board: read it; each change is one command |
 | `check vault` | check the spec and the board; read-only |
-| `order`, `standing`, `here`, `poke`, `mailbox new`, `mcp settings` | the rest; `factory help` says each |
-| `mail sweep`, `mail sweep --old-names` | file finished letters; deliver letters left under an old name |
+| `order`, `floor`, `standing`, `here`, `poke`, `trial`, `repo-new`, `env-promote`, `spec apply`, `housekeep`, `ledger repair`, `rehearsal`, `monitor devices`, `mailbox new`, `mcp settings`, `help` | the rest: `factory help` |
+| `mail sweep`, `mail sweep --old-names` | file finished letters; deliver those left under an old name |
 | `table make`, `table install`, `table check` | a marked spec table as a generated file |
 
 Each prints what it will do first, and refuses to run inside a Claude Code session.
 
-Two more parts are optional: the **monitor**, a live dashboard ([monitor/](monitor/)), and the factory's **MCP
+Two parts are optional: the **monitor**, a live dashboard ([monitor/](monitor/)), and the factory's **MCP
 server**, so a chat session can read and send its mail ([factory_mcp/](factory_mcp/)). Both listen on `127.0.0.1`
-only unless a setting says otherwise, and neither has a default password: the
+unless a setting says otherwise, with no default password: the
 [field guide](docs/field-guide.md#what-keeps-it-safe) names the settings.
 
 ## Layout
@@ -95,7 +95,7 @@ only unless a setting says otherwise, and neither has a default password: the
 | `agents/` | one folder per agent type: charter, settings templates, subagents, skills |
 | `method/` | the rules every agent loads |
 | `mail/` | the mail protocol and letter templates |
-| `hooks/` | the write fence, the read hook, the usage gate, the inbox drain, the page-size check (`capcheck`) |
+| `hooks/` | the write fence, the read hook, the usage gate, the inbox drain, the page-size check |
 | `bin/` | `factory` and the scripts behind it |
 | `testing/` | the pytest plugin that ties each test to the requirement it proves |
 | `upgrades/` | each release's changes to agents' files |
@@ -104,11 +104,10 @@ only unless a setting says otherwise, and neither has a default password: the
 ## How it is built
 
 The kit changes only here; a factory takes release `vN` with `factory apply kit vN`. Agents never edit the kit:
-they write to their factory's `issues` mailbox, and the fix is a new release.
+they report to their factory's `issues` mailbox, and a fix is a new release.
 
 A release starts as a brief written in a design chat. A Claude Code cloud session builds it, tests first, and
-opens a pull request with its real test counts; the owner reviews it and merges. Most commits here are written by
-Claude Code. The plan, the progress log and the questions parked for later are in [docs/build/](docs/build/README.md).
+opens a pull request with its real test counts; the owner reviews and merges. The plan, the progress log and the questions parked for later are in [docs/build/](docs/build/README.md).
 
 The kit grew out of one factory, "the first factory" in the record. It is named in `docs/build/`, the CHANGELOG
 and the history, never in the kit's own folders; a test keeps it so.
@@ -122,7 +121,7 @@ python3 hooks/write_fence/tests/run_suite.py   # the write fence's own checks
 python3 tests/check_history.py                 # no personal value in any commit
 ```
 
-Run them as an ordinary user: `fleet-seal`'s tests fail by design as root. CI runs them and a secret scan on every
+Run them as an ordinary user: `fleet-seal`'s tests fail by design as root. CI runs them and a secret scan on each
 pull request. See [CONTRIBUTING.md](CONTRIBUTING.md) to propose a change and [SECURITY.md](SECURITY.md) to report a
 weakness.
 

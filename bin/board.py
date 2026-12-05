@@ -1604,11 +1604,14 @@ USAGE = """usage: factory board <command> ...      (method/board.md)
             [--chore] | add requirement <task|goal> "<sentence>" [--run-owner] [--spec <id>] | set <id> <field>=<value> ... |
             edit <id> "<line>" "<new line>" | priority <task> <n> | gap add <phase> scope|goal|task|order "<what is missing>"
             [--kind <kind>] [--holds <id>,...] | gap close <gap-n> --by <what filled it> | gap escalate <gap-n>
-  orders    add order <task> <agent> [--after <wo>,...] [--covers <requirement>,...] [--text "<the order's text>"]
-  status    pick <wo> | done <wo> <commit> [<requirement>=<test> ...] | stuck <wo> "<what was tried>" |
-            ask <wo> <to> "<question>" | run <wo> --command "<command>" ... | wait <wo> <wo> | rule <wo> confirm |
-            rule <wo> deny --failed <requirement>[,...] "<notes>" | checked <wo> <commit> | answer <q-n> "<answer>" |
-            result <R-n> "<result>" | idle <agent>
+  orders    add order <task> <agent> [--after <wo>,...] [--covers <requirement>,...] [--text "<the order's text>"] |
+            withdraw <wo> --replaced-by <wo> | met <requirement> --where "<where the code meets it>"
+  status    pick <wo> | done <wo> --commit <commit> [--test <requirement>=<test> ...] |
+            stuck <wo> --where "<where it stopped>" --why "<what was tried>" |
+            ask <wo> --to <agent> --question "<question>" --where "<where it stopped>" [--default "<answer>"] |
+            wait <wo> --on <wo> --where "<where it stopped>" | run <wo> --command "<command>" --why --where --cwd
+            --user --changes --undo --batch ... | rule <wo> confirm | rule <wo> deny --failed <requirement>[,...]
+            "<notes>" | checked <wo> <commit> | answer <q-n> "<answer>" | result <R-n> "<result>" | idle <agent>
   owner     add phase <n> | sign <phase> open|close | free <wo>"""
 READS = ("jobs", "show", "unplanned")         # v19.3 (K3): the unplanned board is anyone's to read
 
@@ -2015,9 +2018,9 @@ SET_ELSEWHERE = {                    # the second review of #43: what moves each
     "gaps": "a gap closes by `factory board gap close <gap-n> --by <what filled it>`",
 }
 KIT_FIELDS = {                       # a task's fields the kit keeps as the work moves; the owner may set them
-    "state": "the kit moves a task's state from its orders (only `planned` to `open` is the vault's, through the "
-             "readiness gate, and its own chores' states)",
-    "orders": "a task's orders are the kit's: `factory board add order` (the orchestrator's) adds one",
+    "state": "the kit moves a task's state from its orders (only `planned` to `open` is set by hand, and the vault's "
+             "own chores' states)",
+    "orders": "a task's orders are the kit's: `factory board add order` (the planner's) adds one",
     "holds": "a task's holds are the kit's: it holds an order on a question or a run request (`ask`, `run`, `wait`)",
     "log": "a task's log is the kit's: its lines are written as the work moves",
 }

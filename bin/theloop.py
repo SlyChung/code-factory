@@ -640,7 +640,7 @@ def turn_worked(config, stem):
         return None
 
 
-def pane_lanes(config, lanes, now):
+def pane_lanes(config, lanes, now, activity=None):
     """The fourth review of #44 (1): the monitor leaves the millwright out of its roster, so it has no lane, and the
     loop never saw its turn end. Its tmux pane stands in: idle once it has printed nothing for PANE_QUIET_SECONDS and
     the Stop hook has let its turn end since it last printed (the fifth review, S3: a prompt or a long silent call is
@@ -652,7 +652,7 @@ def pane_lanes(config, lanes, now):
             continue
         try:
             import fleetwatch
-            t = fleetwatch.session_activity(config, stem)
+            t = (activity or (lambda s: fleetwatch.session_activity(config, s)))(stem)
         except Exception:
             t = None
         if t is None:
@@ -719,9 +719,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     stopped = state.setdefault("stopped", {})
     bound = config.board.get("stopped_minutes", 10) * 60
 
-    def turn_over(stem):
-        lane = lanes.get(stem) or {}
-        return lane.get("state") == "idle" and not lane.get("subs_running")
+    import fleetwatch                             # V20 (K3): the one notion of a turn being over, fleetwatch's
 
     def clear(stem, why, line=True):
         if stem in failed:                        # the third review of #44 (1): its clears did not take; it works on
@@ -737,7 +735,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             owed.pop(stem, None)
             out.append((stem, "starts clear at its next start: " + why))
             return
-        if not turn_over(stem):                   # the review of #44 (3a): never mid-turn; a second form still to come
+        if not fleetwatch.turn_over(lanes.get(stem)):     # the review of #44 (3a): never mid-turn
             owed[stem] = {"why": why, "line": line, "since": (owed.get(stem) or {}).get("since", now)}   # F8
             out.append((stem, "clear owed, its turn runs: " + why))
             return
@@ -898,7 +896,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             continue
         line = tell_line(rec, new[0], stem, new[0]["id"] in freed_now)
         if running(stem):
-            if not turn_over(stem):
+            if not fleetwatch.turn_over(lanes.get(stem)):
                 out.append((stem, "told at its turn's end: %s" % new[0]["id"]))
                 continue
             if stem not in idle and gate_shut():  # a stopped agent: never typed into while the gate is shut

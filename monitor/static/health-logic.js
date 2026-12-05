@@ -163,6 +163,7 @@
       out.push({ tone: "red", text: t.trade + ": idle " + t.hours + " h with a free order, " + t.free });
     });
     (f.findings || []).forEach(function (x) {
+      if (x.tone === "red") return;                // V20 (K3): an agent not working is a loop line (loopLines)
       out.push({ tone: "amber", text: /\.md$/.test(x.letter || "") ? "the floor left " + x.letter + ": " + x.what
         : "the floor: " + x.what });
     });
@@ -186,6 +187,12 @@
       }
     });
     return out;
+  }
+  // V20 (K3): the floor's red findings (an agent not working, a board nothing can move), served most urgent first:
+  // placed with the watcher's lines, each shown in full
+  function loopLines(f) {
+    return ((f && f.findings) || []).filter(function (x) { return x.tone === "red"; })
+      .map(function (x) { return { tone: "red", text: x.what }; });
   }
   function compactionLines(rows) {
     var out = [];
@@ -233,6 +240,7 @@
     function add(kind, tone, lines) { lines.forEach(function (t) { out.push({ kind: kind, tone: tone, text: t }); }); }
     add("failing", "red", failingLines(doc.failing));
     watchLines(doc.watch).forEach(function (w) { out.push({ kind: "watch", tone: w.tone, text: w.text }); });
+    loopLines(doc.floor).forEach(function (l) { out.push({ kind: "loop", tone: l.tone, text: l.text }); });
     meterLines(doc).forEach(function (m) { out.push({ kind: "meter", tone: m.tone, text: m.text }); });
     // v18.5 (K4): a session waiting at a permission prompt is stopped (red, urgent); refusals alone are amber
     (doc.permissions || []).forEach(function (p) { out.push({ kind: "permission", tone: p.tone, text: p.text }); });
@@ -269,9 +277,9 @@
     issues: "issues", mailbox: "mailboxes", noTokens: "calls without tokens", verdict: "verdict lines", vault: "the vault",
     meter: "the meter", failing: "failing", floor: "the floor", standing: "standing approvals",
     permission: "permission stops", provisional: "provisional decisions", mcp: "the MCP server",
-    owner: "your chores" };
+    owner: "your chores", loop: "agents not working" };
   function urgent(s) {
-    return s.kind === "failing" || (s.kind === "watch" && /^alarm/.test(s.text)) ||
+    return s.kind === "failing" || s.kind === "loop" || (s.kind === "watch" && /^alarm/.test(s.text)) ||
       (s.kind === "meter" && / not counted: /.test(s.text)) || (s.kind === "permission" && s.tone === "red");
   }
   function worst(lines) {
@@ -943,7 +951,7 @@
   }
   function owner() { return { mailbox: OWNER.mailbox, name: OWNER.name }; }
 
-  var api = { KIND_LABEL: KIND_LABEL, floorLines: floorLines, signals: signals, layoutSignals: layoutSignals, fold: fold, listBox: listBox, groupLetters: groupLetters, FOLD_ROWS: FOLD_ROWS, compactionLines: compactionLines, idleLine: idleLine, meterLines: meterLines, configure: configure, owner: owner, GROUPS: GROUPS, SHORT: SHORT, METRICS: METRICS, WINDOW_KEYS: WINDOW_KEYS, KIND_WORDS: KIND_WORDS,
+  var api = { KIND_LABEL: KIND_LABEL, floorLines: floorLines, loopLines: loopLines, signals: signals, layoutSignals: layoutSignals, fold: fold, listBox: listBox, groupLetters: groupLetters, FOLD_ROWS: FOLD_ROWS, compactionLines: compactionLines, idleLine: idleLine, meterLines: meterLines, configure: configure, owner: owner, GROUPS: GROUPS, SHORT: SHORT, METRICS: METRICS, WINDOW_KEYS: WINDOW_KEYS, KIND_WORDS: KIND_WORDS,
     prepare: prepare, windowOf: windowOf, windowLabel: windowLabel, setOf: setOf, value: value, fmt: fmt, change: change,
     niceTop: niceTop, scaleText: scaleText, tiles: tiles, headlineText: headlineText, sparkline: sparkline, columns: columns,
     xOf: xOf, badges: badges, stretches: stretches, freezes: freezes, status: status, axis: axis, series: series,

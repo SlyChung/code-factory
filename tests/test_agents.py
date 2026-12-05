@@ -190,16 +190,13 @@ class TestHandoffNote(unittest.TestCase):
         text = " ".join((AGENTS / "trade" / "charter.md").read_text().split())
         self.assertNotIn("`method/handoff.md`", text)
         self.assertIn("The board holds where each order stopped", text)
-        page = " ".join((REPO / "method" / "handoff.md").read_text().replace("**", "").split())
-        self.assertIn("`.factory/handoff.md`", page)
-        self.assertIn("before its inbox", page)
-        self.assertIn('"Write your handoff note now (at most N words), then stop."', page)
-        self.assertIn("at most 150 words", page)
+        # V20 (K3): no type keeps a note, so method/handoff.md is gone (tests/test_v20_names.py); the line stays
+        # the watcher's for a factory not yet on v19.2
         import sys
         sys.path.insert(0, str(REPO / "bin"))
         import fleetfresh
         self.assertEqual(fleetfresh.LINE % 150, "Write your handoff note now (at most 150 words), then stop.",
-                         "the page quotes the watcher's line")
+                         "the watcher's line")
 
 
 class TestDraft3Charters(unittest.TestCase):

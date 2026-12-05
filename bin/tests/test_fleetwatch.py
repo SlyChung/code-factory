@@ -148,7 +148,8 @@ class Mail(Watch):
 
     def test_a_busy_agent_is_not_poked(self):
         self.letter("builders", "clock-t4-tests-ready", 6)
-        self.mail({"builders": self.lane(idle_minutes=2)})
+        # V20 (K3): busy is a turn running (the monitor's state, from the mod), however long since its last call
+        self.mail({"builders": dict(self.lane(idle_minutes=10), state="working")})
         self.assertEqual(self.poked, [])
 
     def test_a_young_letter_waits(self):

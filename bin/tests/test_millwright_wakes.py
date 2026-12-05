@@ -29,6 +29,12 @@ class Base(W.Watch):
     def setUp(self):
         super().setUp()
         self.write_config(WRIGHT)
+        # V20 (K3): the millwright's lane is the loop's (theloop.pane_lanes): its pane quiet, and the Stop hook has let
+        # each turn end (drain-inbox.sh's stamp), here after its last print
+        import theloop
+        old = theloop.turn_ended
+        self.addCleanup(lambda: setattr(theloop, "turn_ended", old))
+        theloop.turn_ended = lambda config, stem: float("inf")
         self.issues = os.path.join(self.root, "mail", "issues")
         os.makedirs(os.path.join(self.issues, "waiting"), exist_ok=True)
         os.makedirs(os.path.join(self.issues, "handled"), exist_ok=True)

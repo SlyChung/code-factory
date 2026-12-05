@@ -389,6 +389,26 @@ def findings(config):
         return []
 
 
+# V20 (K3): the findings, most urgent first, by their cause's kind. The first seven are red: an agent that is not working
+# (the loop reads no lanes, a session stopped with work, the planner down, a clear that did not take or is owed, the
+# planner silent) or a board nothing can move; Health shows them with the watcher's lines. The rest are amber: what
+# waits on someone. A kind not listed comes after them, and a letter's own finding last.
+FINDING_RANK = ("board", "no lanes", "stopped", "planner down", "clear", "clear owed", "grounding",
+                "planner repeat", "planner up", "derive", "write", "note", "holds", "resolutions", "openings held",
+                "planner wait", "planner gap", "escalated", "task", "order", "budget", "housekeeping", "elsewhere")
+RED_FINDINGS = FINDING_RANK[:7]
+
+
+def finding_kind(f):
+    cause = f.get("cause")
+    return cause.get("kind") if isinstance(cause, dict) else None
+
+
+def finding_rank(f):
+    kind = finding_kind(f)
+    return (FINDING_RANK.index(kind) if kind in FINDING_RANK else len(FINDING_RANK) + (kind is None), f.get("t") or 0)
+
+
 def find(config, letter, what, now, cause=None):
     """A finding for Health, kept until its cause is gone (the review of #35, item 10). cause: what must still hold for
     it to stand (cause_stands); a letter's own finding needs none (the letter still in the orchestrator's mailbox). The
@@ -1902,9 +1922,11 @@ def health_at(where, stall_hours, tz, now, vault=None, held_limit=24):
     return {"stuck": stuck, "held": held, "idle_free": idle_free, "trades_today": trades_today,             # v18.5
             "waiting": waiting, "board": board_doc,
             "days": [days[d] for d in sorted(days)],
-            "findings": [{"letter": f.get("letter"), "what": f.get("what"), "since": iso(f["t"])}
-                         for f in (found if isinstance(found, list) else [])
-                         if isinstance(f, dict) and isinstance(f.get("t"), (int, float))]}
+            "findings": [{"letter": f.get("letter"), "what": f.get("what"), "since": iso(f["t"]),   # V20 (K3)
+                          "kind": finding_kind(f), "tone": "red" if finding_kind(f) in RED_FINDINGS else "amber"}
+                         for f in sorted((f for f in (found if isinstance(found, list) else [])
+                                          if isinstance(f, dict) and isinstance(f.get("t"), (int, float))),
+                                         key=finding_rank)]}
 
 
 # ---------------------------------------------------------------- K3: the kit sets a task's state
