@@ -821,7 +821,7 @@ agent's charter, method page or subagent prose: settings files and subagent fron
   rows record it; a moved model said once on Health.
 - [x] K4 · Each Opus seat's share of all the week's tokens; an order's cost in points (an estimate); tests and code
   orders apart; a denied order's two passes; cache-write weights as settings.
-- [ ] Release: the CHANGELOG's v19.6 entry and its defaults, factory.toml.md, every suite as kit, the pull request.
+- [x] Release: the CHANGELOG's v19.6 entry and its defaults, factory.toml.md, every suite as kit, the pull request.
 
 ## v19.7 · The charters are audited for the current models, in two steps, the owner signing a table of every rule before any agent's file changes (claude_code_dev's V19.7 brief, 2026-12-05)
 
