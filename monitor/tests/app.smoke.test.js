@@ -1830,6 +1830,30 @@ test("Roadmap: with /api/roadmap at 503 and the record served, the phases are dr
   assert.match(t, /kit v19\.4/);
 });
 
+// the second review of #47, the owner's ruling (screens 16): the record's Roadmap keeps the v11 Roadmap's tools
+test("Roadmap from the record: toggles with counts, the key, each goal's bar and %, and its spec coverage", async () => {
+  const saved = {};
+  const storage = { getItem: (k) => (k in saved ? saved[k] : null), setItem: (k, v) => { saved[k] = String(v); } };
+  const sample = S.load("fleet-monitor-board", "sample-roadmap.json");
+  sample.goals.find((g) => g.id === "clock-g2").id = "store-g2";            // the record's goal, with its coverage
+  const roadmap = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(sample) });
+  const { ids, settle } = await boot(null, { hash: "#/roadmap", roadmap, work: okWork(), storage });
+  await settle();
+  const btn = (re) => cls(rm(ids), "rm-tg").find((b) => re.test(b.textContent));
+  assert.deepEqual(cls(rm(ids), "rm-tg").map((b) => b.textContent), ["Finished 1", "Open 1", "To come 3"]);
+  assert.ok(cls(rm(ids), "bd-key")[0], "the key");
+  assert.match(text(cls(rm(ids), "bd-key")[0]), /held on you/);
+  const goal = cls(rm(ids), "rm-goal").find((g) => /store-g2/.test(text(g)));
+  assert.ok(cls(goal, "bd-track")[0], "its bar");
+  assert.match(text(goal), /0%/);
+  btn(/^Finished/).fire("click");
+  assert.equal(saved["fleet.roadmapShow"], "accomplished:0,current:1,planned:1");
+  assert.doesNotMatch(text(rm(ids)), /FINISHED · CLOSED/);
+  const x = cls(rm(ids), "rm-x").find((b) => /store-g2/.test(b.attrs["aria-label"]));
+  x.fire("click");
+  assert.match(text(rm(ids)), /The Tick Clock3 built · 1 pending · 0 planned/);
+});
+
 // ---------------------------------------------------------------- the run-queue panel (W4)
 const panel = (ids) => cls(bd(ids), "rq")[0];
 

@@ -282,6 +282,28 @@
     return "Open gaps: " + (o.owner || 0) + " with you · " + (o.vault || 0) + " with the vault · " + (o.planner || 0) + " with the planner";
   }
 
+  // the second review of #47, the owner's ruling (screens 16): each goal's bar (as the Board's) and its share of
+  // requirements proven, on every phase's card; and the key that says what each segment counts
+  var BAR_KEY = [{ cls: "seg-done", text: "done" }, { cls: "seg-prog", text: "in progress: picked or reported" },
+    { cls: "seg-todo", text: "to do: open or new" }, { cls: "seg-held tone-you", text: "held on you" },
+    { cls: "seg-held tone-other", text: "held on others" }, { cls: "seg-stuck", text: "stuck" }];
+  function goalBar(x) {
+    return { segments: segments(x.bar || {}, x.counts || {}),
+      pct: x.requirements ? Math.round(100 * (x.proven || 0) / x.requirements) + "%" : "–" };
+  }
+  function goalLine(goals, gid, text, planned) {
+    var x = goals[gid] || { id: gid, title: "", bar: {}, counts: { orders: 0 }, proven: 0, requirements: 0 };
+    var b = planned ? { segments: [], pct: "–" } : goalBar(x);   // a phase to come has nothing begun to draw
+    return { id: x.id, title: x.title, state: x.state, text: text ? text(x) : "", segments: b.segments, pct: b.pct,
+      proven: (x.proven || 0) + " of " + plural(x.requirements || 0, "requirement") + " proven" };
+  }
+  function place(p) { return p.state === "finished" ? "accomplished" : p.state === "open" ? "current" : "planned"; }
+  function phaseCounts(w) {
+    var n = { accomplished: 0, current: 0, planned: 0 };
+    ((w && w.phases) || []).forEach(function (p) { n[place(p)] += 1; });
+    return n;
+  }
+
   function phaseItem(p, goals) {
     var c = p.counts, g = p.gaps, v = p.verdicts;
     var it = { type: "phase", number: p.number, state: p.state, title: "Phase " + p.number, goals: [], steps: null, gaps: null,
@@ -298,6 +320,7 @@
         v.confirmed + v.denied ? "Verdicts: " + v.denied + " of " + (v.confirmed + v.denied) + " denied (" + pct(v.denied_share) + ")"
           : "Verdicts: none recorded"
       ];
+      it.goals = p.goals.map(function (gid) { return goalLine(goals, gid); });
       return it;
     }
     it.steps = planSteps(p.steps);
@@ -306,10 +329,9 @@
       it.fill = p.requirements ? p.proven / p.requirements : 0;     // the spine's marker: the share of requirements proven
       it.tone = "moving";
       it.goals = p.goals.map(function (gid) {
-        var x = goals[gid] || { id: gid, title: "", bar: {}, counts: { orders: 0 }, proven: 0, requirements: 0 };
-        return { id: x.id, title: x.title, state: x.state,
-          text: ((x.bar || {}).done || 0) + " of " + plural(x.counts.orders, "order") + " done · " + x.proven + " of " +
-            plural(x.requirements, "requirement") + " proven" };
+        return goalLine(goals, gid, function (x) {
+          return ((x.bar || {}).done || 0) + " of " + plural(x.counts.orders, "order") + " done · " + x.proven + " of " +
+            plural(x.requirements, "requirement") + " proven"; });
       });
       it.you = c.held_on_you ? { text: plural(c.held_on_you, "order") + " held on you" + (p.oldest_on_you ? " · the oldest " +
         dur(p.oldest_on_you) : ""), tone: "you" } : { text: "No order held on you", tone: "muted" };
@@ -318,21 +340,23 @@
     }
     it.kicker = p.state === "planned" ? "PLANNED" : "BEING PLANNED";
     it.tone = "other";
-    it.goals = p.goals.map(function (gid) { var x = goals[gid] || { id: gid, title: "" }; return { id: x.id, title: x.title, state: x.state, text: "" }; });
+    it.goals = p.goals.map(function (gid) { return goalLine(goals, gid, null, true); });
     it.gaps = openGaps(g.open);
     return it;
   }
 
   // The Roadmap's spine, oldest first: the finished phases (by the day each closed) and the kit's upgrades (by their
   // day) in the order of time, Now, the open phase, then the phases planned and being planned by number
-  function phaseSpine(w) {
+  function phaseSpine(w, show) {
     var phases = (w && w.phases) || [];
     if (!phases.length) return [{ type: "empty", text: "No phases in the board's record yet: the owner writes the first phase's scope." }];
+    var shown = function (p) { return !show || show[place(p)] !== false; };   // the toggles; the upgrades go with the finished
+    phases = phases.filter(shown);
     var goals = byId(w.goals);
     var past = phases.filter(function (p) { return p.state === "finished"; }).map(function (p) {
       return { day: p.closed || "", item: phaseItem(p, goals) };
     });
-    (w.upgrades || []).forEach(function (u) {
+    (show && show.accomplished === false ? [] : w.upgrades || []).forEach(function (u) {
       past.push({ day: u.day || "", item: { type: "upgrade", kicker: "FACTORY UPGRADE · " + (u.day || "day not recorded"),
         text: "kit " + u.version, tone: "muted" } });
     });
@@ -699,7 +723,7 @@
   var api = { VIEWS: VIEWS, STATUS: STATUS, LEVELS: LEVELS, dur: dur, plural: plural, holdBox: holdBox, openPhase: openPhase,
     phaseLine: phaseLine, segments: segments, goalTone: goalTone, orderChips: orderChips, noOrdersText: noOrdersText, goalView: goalView,
     agentView: agentView, gapRow: gapRow, readable: readable, unplannedView: unplannedView, viewKey: viewKey, planSteps: planSteps,
-    phaseSpine: phaseSpine, designView: designView, spendView: spendView, orderParts: orderParts, tok: tok,
+    phaseSpine: phaseSpine, phaseCounts: phaseCounts, BAR_KEY: BAR_KEY, designView: designView, spendView: spendView, orderParts: orderParts, tok: tok,
     healthView: healthView, orderItem: orderItem, ownerView: ownerView, kitTimeline: kitTimeline, mailView: mailView, laneOrder: laneOrder, subagentLabel: subagentLabel,
     historyMarks: historyMarks };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

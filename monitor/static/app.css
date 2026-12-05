@@ -1576,7 +1576,12 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 /* ---------------------------------------------------------------- the Roadmap by phase (v19.5, GET /api/work) */
 #view-roadmap .rm-phase .rm-card { background: var(--row); border-color: var(--line); }
 #view-roadmap .rm-goals { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
-#view-roadmap .rm-goals li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+#view-roadmap .rm-goals li.rm-goal { display: block; padding: 6px 0; border-top: 1px solid var(--line); }
+#view-roadmap .rm-goals li.rm-goal:first-child { border-top: 0; }
+#view-roadmap .rm-gh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+#view-roadmap .rm-goal .bd-barrow { margin-top: 6px; }
+#view-roadmap .rm-goal .rm-gx { display: block; margin-top: 4px; }
+#view-roadmap .rm-goal .rm-cov { margin-top: 6px; }
 #view-roadmap .rm-gx { font-family: var(--font-mono); font-size: 12.5px; color: var(--muted); }
 #view-roadmap .rm-steps { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 #view-roadmap .rm-steps li { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border: 1px solid var(--line2); }
