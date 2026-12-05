@@ -105,13 +105,23 @@ touch "$SEEN" 2>/dev/null || exit 0
 # has ended (the kit closes it on its next pass), so it asks for nothing (the fifth review of #44). During an order, mail holds no session open:
 # it is read at housekeeping.
 if [ -n "${VAULT:-}" ]; then
-  PICKED="$(python3 "$HERE/picked_order.py" "$VAULT" "$AGENT" "${CORR:-}" 2>/dev/null || true)"
+  PICKED_LINE="$(python3 "$HERE/picked_order.py" "$VAULT" "$AGENT" "${CORR:-}" 2>/dev/null || true)"
+  PICKED="${PICKED_LINE%% *}"
   if [ -n "$PICKED" ]; then
     TOLD="$STATE_DIR/${AGENT}.${SESSION_ID}.endings-${PICKED}"
     if [ -e "$TOLD" ]; then
       exit 0
     fi
     touch "$TOLD" 2>/dev/null || exit 0
+    case "$PICKED_LINE" in
+      *" merge "*)                # the review of #46 (7): a merge order ends by the commit checked
+        {
+          echo "You have $PICKED picked, a merge order, and nothing recorded for it. Before you stop (method/inspection.md):"
+          echo "  checked: factory board checked $PICKED ${PICKED_LINE##* }"
+          echo "  stuck:   factory board stuck $PICKED --where \"<where it stopped>\" --why \"<why nothing can be named>\""
+        } >&2
+        exit 2 ;;
+    esac
     {
       echo "You have $PICKED picked and nothing filed for it. Before you stop, file one ending (method/the-loop.md):"
       echo "  done:  factory board done $PICKED --commit <sha> --test <requirement>=<test> ..."

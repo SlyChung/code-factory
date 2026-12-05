@@ -11,8 +11,9 @@ description: The test-runner from the commit last checked to the newest, the row
 have not checked, and moves its commit while it waits. It is never reported done and never ruled on.
 
 1. **Brief the `test-runner`** with the repository, the commit you last checked there (the order's `from`), the
-   order's commit, the pending list's IDs, and the whole suite. **A requirement on its pending list is not built yet and
-   cannot break; a listed test that passes, or a listed ID with no test, is a red suite: report it.**
+   order's commit and the whole suite; it reads the pending list there and returns its IDs, and each test with no
+   requirement tag. **A requirement on its pending list is not built yet and cannot break; a listed test that passes,
+   or a listed ID with no test, is a red suite: report it.**
 2. **Write every requirement's row as it now stands, `failing` or `passing`, at that commit:** a failing one, **tell
    the vault** the requirement and the section it proves; one passing again clears the break.
 3. **A test with no requirement tag shouldn't exist:** report it to the vault. **A merge tied to no task is drift:**

@@ -291,6 +291,28 @@ class Starts(Planner):
         self.assertEqual([e["kind"] for e in floor.read_log(self.config()) if e.get("agent") == "planner"
                           and e.get("kind") == "empty"], ["empty"])
 
+    def test_a_session_that_writes_only_orders_filed_them(self):
+        """V20 (K2, the day): the orders `factory board add order` writes are the planner's in the record's log, so the
+        session that wrote its task's orders is counted as filed, not empty."""
+        import floor
+        self.phase_open()
+        self.task("clock-t5")
+        self.turn(NOW)
+        self.assertEqual([j["kind"] for j in self.jobs(NOW)], ["orders"])
+        self.up.add("planner")
+        r = self.run_board("add", "order", "clock-t5", "builders", where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        made = r.stdout.split()[:2]
+        self.assertEqual({e.get("who") for e in self.board.log_entries(self.vault)
+                          if e.get("id") in made and e.get("kind") == "order"}, {"planner"})
+        self.idle(NOW + 2 * MIN)
+        self.lane("planner", state="idle", last_call=NOW + 2 * MIN)
+        self.turn(NOW + 3 * MIN)
+        self.assertEqual([e["kind"] for e in floor.read_log(self.config()) if e.get("agent") == "planner"
+                          and e.get("kind") == "empty"], [])
+        stops = [e for e in self.board.log_entries(self.vault) if e.get("kind") == "job" and e.get("what") == "stop"]
+        self.assertEqual([(s.get("fields") or {}).get("how") for s in stops], ["filed"])
+
     def test_started_and_silent_past_grounding_hours_is_a_finding_that_stands(self):
         import floor
         self.phase_open()

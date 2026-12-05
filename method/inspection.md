@@ -11,7 +11,7 @@ the brief, is never ruled on: brief it again once, then report the order stuck, 
 | Subagent | Is given | Returns |
 | --- | --- | --- |
 | `test-inspector` | the requirements word for word, the tests commit and the one before it | each test: accepted, or the question it failed and why |
-| `test-runner` | the repository, a commit and which tests | pass or fail for each, the failing lines, the command and the commit |
+| `test-runner` | the repository, a commit and which tests | pass or fail for each, the failing lines, the command and the commit; the pending list's IDs, the frozen tests changed, the tests with no requirement tag |
 | `code-checker` | one requirement, its section, the commit and the commit the tests were accepted at | matches, or where it does not by file and line |
 
 ## Inspecting a tests order
@@ -28,10 +28,11 @@ the brief, is never ruled on: brief it again once, then report the order stuck, 
 A code order's done report puts it on your list, as the vault's report does for a `component: vault` chore; you rule
 on both the same way.
 
-1. **None of the task's requirements is still on the pending list.**
-2. **Brief the `test-runner`** on the task's frozen tests at the reported commit, and on the diff of those tests
-   against the commit you accepted: **a frozen test that changed fails the task,** unless the change came back
-   through you. Every test passes, at a named commit.
+1. **None of the task's requirements is still on the pending list.** The `test-runner` reads the list and returns
+   its IDs, as step 2 briefs it: you read neither the list nor the tests yourself.
+2. **Brief the `test-runner`** on the task's frozen tests at the reported commit, the pending list there, and the
+   diff of those tests against the commit you accepted: **a frozen test that changed fails the task,** unless the
+   change came back through you. Every test passes, at a named commit.
 3. **Brief one `code-checker` for each requirement of the order,** each a clean start. **Code doing something the
    sections don't explain is drift:** report it.
 4. **Run `factory table check` on each generated file its orders carried** (`method/generated-files.md`), as on one a
@@ -55,8 +56,9 @@ on both the same way.
 have not checked, and moves its commit while it waits. It is never reported done and never ruled on.
 
 1. **Brief the `test-runner`** with the repository, the commit you last checked there (the order's `from`), the
-   order's commit, the pending list's IDs, and the whole suite. **A requirement on its pending list is not built yet and
-   cannot break; a listed test that passes, or a listed ID with no test, is a red suite: report it.**
+   order's commit and the whole suite; it reads the pending list there and returns its IDs, and each test with no
+   requirement tag. **A requirement on its pending list is not built yet and cannot break; a listed test that passes,
+   or a listed ID with no test, is a red suite: report it.**
 2. **Write every requirement's row as it now stands, `failing` or `passing`, at that commit:** a failing one, **tell
    the vault** the requirement and the section it proves; one passing again clears the break.
 3. **A test with no requirement tag shouldn't exist:** report it to the vault. **A merge tied to no task is drift:**

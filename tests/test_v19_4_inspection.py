@@ -211,3 +211,33 @@ class TheCheckOrder(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Review46(unittest.TestCase):
+    """The review of #46 (finding 4): what the page asks before a ruling is read by a subagent, never by the inspector's
+    own session, whose read hook refuses a repository's files: the pending list, the tests with no requirement tag and
+    the frozen tests changed since the accepted commit are in the test-runner's brief and in what it returns."""
+
+    def read(self, rel):
+        with open(os.path.join(ROOT, rel), encoding="utf-8") as h:
+            return h.read()
+
+    @staticmethod
+    def words(text):
+        return " ".join(text.split())
+
+    def test_the_test_runner_returns_what_the_page_rules_on(self):
+        text = self.read("agents/inspector/test-runner.md")
+        returns = self.words(text.split("## What you return", 1)[1])
+        for words in ("pending list", "no requirement tag", "frozen test"):
+            with self.subTest(words=words):
+                self.assertIn(words, returns)
+
+    def test_the_page_has_a_subagent_read_the_pending_list(self):
+        page = self.read("method/inspection.md")
+        code = page.split("## Inspecting a code order", 1)[1].split("\n## ", 1)[0]
+        first = code.split("\n1. ", 1)[1].split("\n2. ", 1)[0]
+        self.assertIn("test-runner", self.words(first), "a code order's first step names who reads the pending list")
+        merge = page.split("## Working a merge order", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("no requirement tag", self.words(merge.split("\n1. ", 1)[1].split("\n2. ", 1)[0]),
+                      "the merge's brief asks the test-runner for the tests with no requirement tag")

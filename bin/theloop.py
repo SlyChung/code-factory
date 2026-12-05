@@ -222,7 +222,10 @@ def merge_orders(config, rec, now):
         if live:
             o = live[-1]
             if o["status"] == "open" and o.get("commit") != commit:
-                board.move_merge_order(config.vault_dir, o["id"], commit, now)
+                try:
+                    board.move_merge_order(config.vault_dir, o["id"], commit, now)
+                except board.Refused:
+                    continue        # the review of #46 (8): picked since the pass read the record; the next order follows
                 out.append((stem, "merge order %s moved to %s" % (o["id"], commit[:12])))
         elif commit != last:
             number = board.add_merge_order(config.vault_dir, stem, repo, commit, last, floor.reserve_number(config), now)

@@ -783,6 +783,8 @@ From v19.3's branch (#45, not yet merged), the fourth of five briefs that end in
   every suite as kit, the pull request.
 - [x] #45's third review and the owner's rulings, merged in; `method/inspection.md` says how a check order
   (`kind: met`) is inspected.
+- [x] The owner's first review of #46: findings 1 to 9, each red first; verdicts rank above merge orders (the owner's
+  ruling).
 
 ## v19.5 · The dashboard's eight screens show the new board: work orders and what holds them, the unplanned board, phases, and what each order costs (claude_code_dev's V19.5 brief, 2026-12-03)
 

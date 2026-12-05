@@ -59,6 +59,16 @@ class Refused(Denial):
         self.assertNotEqual(self.deny("--failed", "clock-t2-r1", "not this", oid=oid).returncode, 0)
         r = self.deny("the chore is half done", oid=oid)
         self.assertEqual(r.returncode, 0, r.stderr)
+        # the review of #46: denied again, it is stuck, and its text names no empty list of requirements
+        self.assertEqual(self.board.load(self.vault).orders[oid]["status"], "picked", "a denial returns it to its trade")
+        r = self.run_board("done", oid, "--commit", "abc1235", where="readers")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = self.deny("still half done", oid=oid)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        o = self.board.load(self.vault).orders[oid]
+        self.assertEqual(o["status"], "stuck")
+        self.assertNotIn("(failed", o["stuck"])
+        self.assertIn("still half done", o["stuck"])
 
     def test_a_confirm_needs_none(self):
         self.report()

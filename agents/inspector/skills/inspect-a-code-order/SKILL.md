@@ -10,10 +10,11 @@ description: The test-runner, a code-checker for each requirement, the table che
 A code order's done report puts it on your list, as the vault's report does for a `component: vault` chore; you rule
 on both the same way.
 
-1. **None of the task's requirements is still on the pending list.**
-2. **Brief the `test-runner`** on the task's frozen tests at the reported commit, and on the diff of those tests
-   against the commit you accepted: **a frozen test that changed fails the task,** unless the change came back
-   through you. Every test passes, at a named commit.
+1. **None of the task's requirements is still on the pending list.** The `test-runner` reads the list and returns
+   its IDs, as step 2 briefs it: you read neither the list nor the tests yourself.
+2. **Brief the `test-runner`** on the task's frozen tests at the reported commit, the pending list there, and the
+   diff of those tests against the commit you accepted: **a frozen test that changed fails the task,** unless the
+   change came back through you. Every test passes, at a named commit.
 3. **Brief one `code-checker` for each requirement of the order,** each a clean start. **Code doing something the
    sections don't explain is drift:** report it.
 4. **Run `factory table check` on each generated file its orders carried** (`method/generated-files.md`), as on one a
