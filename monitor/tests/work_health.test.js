@@ -16,8 +16,8 @@ function mail() {
 
 test("the top line from the sample record: stuck, held on you past the limit, held on others past it", () => {
   const t = W.healthView(doc()).top;
-  assert.equal(t.parts.map((p) => p.text).join(" · "), "1 stuck · none held on you past 24h · 2 held on others past 24h");
-  assert.deepEqual(t.parts.map((p) => p.tone), ["stuck", "muted", "other"]);
+  assert.equal(t.parts.map((p) => p.text).join(" · "), "1 stuck · 1 held on you past 24h · 1 held on others past 24h");
+  assert.deepEqual(t.parts.map((p) => p.tone), ["stuck", "you", "other"]);
   const d = doc();
   d.health.summary = { stuck: 0, you: 2, others: 0 };
   assert.deepEqual(W.healthView(d).top.parts.map((p) => [p.text, p.tone]),
@@ -28,7 +28,7 @@ test("waiting now, by age, in rows by what each waits on, with the usual wait an
   const v = W.healthView(doc()).waiting;
   assert.equal(v.axis, "waiting, 0 to 48h");
   assert.deepEqual(v.rows.map((r) => [r.label, r.tone, r.marks.map((m) => m.order)]), [
-    ["On you", "you", ["job-5"]], ["On a run", "other", ["job-6"]], ["On the vault", "other", ["job-8"]],
+    ["On you", "you", ["job-5"]], ["A run request, on you", "you", ["job-6"]], ["On the vault", "other", ["job-8"]],
     ["On another agent", "other", ["job-11"]], ["On another order", "other", ["job-9"]],
     ["On nothing it can name", "other", ["job-13"]], ["Stuck", "stuck", ["job-12"]]]);
   const m = v.rows[0].marks[0];

@@ -589,9 +589,9 @@
   },
   "limit": 86400,
   "summary": {
-   "others": 2,
+   "others": 1,
    "stuck": 1,
-   "you": 0
+   "you": 1
   },
   "usual": 18000.0,
   "waiting": [

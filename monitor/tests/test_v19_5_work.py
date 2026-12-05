@@ -364,11 +364,6 @@ class Tools(unittest.TestCase):
                                                                  "parts": 4})
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
-
 class Design(unittest.TestCase):
     """v19.5 (K4): the Design screen's figures, worked out once in the collector: open gaps over fourteen days with a
     mark at each change order, the open gaps by level and holder, and each open question with the orders it holds."""
@@ -484,9 +479,16 @@ class Waits(unittest.TestCase):
         self.assertEqual((self.h["usual"], self.h["limit"]), (5 * H, 24 * H))
 
     def test_the_top_line_counts_stuck_and_held_past_the_limit_on_you_and_on_others(self):
-        self.assertEqual(self.h["summary"], {"stuck": 1, "you": 0, "others": 2})
+        self.assertEqual(self.h["summary"], {"stuck": 1, "you": 1, "others": 1})
         h = build(held_limit_hours=4)["health"]
-        self.assertEqual(h["summary"], {"stuck": 1, "you": 1, "others": 3}, "the stuck order is not counted again as held")
+        self.assertEqual(h["summary"], {"stuck": 1, "you": 2, "others": 2}, "the stuck order is not counted again as held")
+
+    def test_a_run_request_past_the_limit_is_held_on_you_as_the_owner_s_list_says(self):
+        # the review of #47 (data 1, screens 1): Health's top line read "others" for a run request; one figure, once
+        for limit in (4, 24):
+            doc = build(held_limit_hours=limit)
+            self.assertEqual(doc["health"]["summary"]["you"], len(doc["summary"]["past_limit"]["you"]), limit)
+            self.assertEqual(doc["health"]["summary"]["others"], len(doc["summary"]["past_limit"]["others"]), limit)
 
     def test_orders_confirmed_each_day_fourteen_days_with_the_middle_day(self):
         days = self.h["confirmed_days"]
@@ -554,3 +556,7 @@ class Confirmed(unittest.TestCase):
         c = build()["confirmed"]
         self.assertEqual([x["order"] for x in c], ["job-1", "job-2", "job-3"], "the finished phase's orders too")
         self.assertEqual(c[-1]["at"], NOW - 2 * DAY)
+
+
+if __name__ == "__main__":
+    unittest.main()

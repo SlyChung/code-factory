@@ -435,8 +435,8 @@ def health_doc(rec, holds, now, held_limit_hours, housekeeping):
                            if r.get("returned") else None})
     limit = held_limit_hours * 3600
     past = [w for w in waiting if w["row"] != "stuck" and (w["age"] or 0) > limit]
-    summary = {"stuck": sum(w["row"] == "stuck" for w in waiting), "you": sum(w["row"] == "you" for w in past),
-               "others": sum(w["row"] != "you" for w in past)}
+    summary = {"stuck": sum(w["row"] == "stuck" for w in waiting), "you": sum(w["row"] in ON_YOU for w in past),
+               "others": sum(w["row"] not in ON_YOU for w in past)}     # the review of #47 (1): a run request is his
     return {"summary": summary, "waiting": waiting, "usual": _median([w["age"] for w in waiting if w["age"] is not None]),
             "limit": held_limit_hours * 3600, "confirmed_days": [{"day": d, "n": count[d]} for d in days],
             "confirmed_median": _median(list(count.values())), "housekeeping": hk}

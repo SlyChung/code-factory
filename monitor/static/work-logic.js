@@ -425,7 +425,7 @@
 
   // v19.5 (K6): the top of Health, what needs the owner, from the work document's `health`. The waits share one
   // scale, twice the held limit; a wait past it is drawn at its edge with its age. Amber is the owner's.
-  var WAIT_LABEL = { you: "On you", run: "On a run", vault: "On the vault", other: "On another agent",
+  var WAIT_LABEL = { you: "On you", run: "A run request, on you", vault: "On the vault", other: "On another agent",
     order: "On another order", unnamed: "On nothing it can name", stuck: "Stuck" };
   var WAIT_ORDER = ["you", "run", "vault", "other", "order", "unnamed", "stuck"];
   function hrs(s) { return Math.round(s / 3600) + "h"; }
@@ -453,7 +453,7 @@
     });
     var waiting = { axis: "waiting, 0 to " + hrs(scale),
       rows: WAIT_ORDER.filter(function (k) { return rows[k]; }).map(function (k) {
-        return { row: k, label: WAIT_LABEL[k], tone: k === "you" ? "you" : k === "stuck" ? "stuck" : "other", marks: rows[k] };
+        return { row: k, label: WAIT_LABEL[k], tone: k === "you" || k === "run" ? "you" : k === "stuck" ? "stuck" : "other", marks: rows[k] };
       }),
       usual: h.usual === null || h.usual === undefined ? null : { x: Math.min(1, h.usual / scale), text: "usual " + dur(h.usual) },
       limit: { x: limit / scale, text: "limit " + L },
