@@ -298,6 +298,8 @@ class Read(unittest.TestCase):
         import board
         import theloop
         c, t = self.config, time.mktime(time.localtime()[:3] + (12, 0, 0, 0, 0, -1))   # noon: one day's events
+        if t < time.time() + 60:        # after the make, which logs each order's making at the real clock: past noon,
+            t = time.mktime(time.localtime(t + 86400)[:3] + (12, 0, 0, 0, 0, -1))  # tomorrow's, or the making follows
         trade, inspector = rehearsal.TRADE, c.inspector
         rec = board.load(c.vault_dir)
         first = sorted(oid for oid, o in rec.orders.items() if o["task"] == "toy-t1")
