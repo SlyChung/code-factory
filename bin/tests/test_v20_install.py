@@ -26,7 +26,7 @@ C.real_kit_path()
 import board  # noqa: E402
 
 V18 = ["v18.%d" % n for n in range(1, 8)]
-SERIES = ["v19.1", "v19.2", "v19.3", "v19.4", "v19.5"]
+SERIES = ["v19.1", "v19.2", "v19.3", "v19.4", "v19.5", "v19.6"]     # V20 addendum (A2): v19.6 too; v19.7 at its step 2
 FLIGHT = {"clock-t19": 560, "clock-t20": 561, "clock-t21": 562, "clock-t22": 563, "clock-t23": 564, "clock-t24": 565,
           "clock-t25": 566}
 
@@ -228,13 +228,15 @@ def key(c):
 
 
 class TheOneFile(unittest.TestCase):
-    """upgrades/v20.toml is the state each type ends in after v19.1 to v19.4: their merge, nothing left out."""
+    """upgrades/v20.toml is the state each type ends in after v19.1 to v19.4 (v19.5 and v19.6 have no manifest): their
+    merge, nothing left out."""
 
     def test_it_carries_the_series_and_holds_each_of_their_changes_as_the_latest_has_it(self):
         v20 = manifest("v20")
         self.assertEqual(v20["release"], "v20")
         self.assertEqual(v20["carries"], ["v19.1", "v19.2", "v19.3", "v19.4"])
         self.assertIsNone(manifest("v19.5"), "v19.5 changed no agent's file")
+        self.assertIsNone(manifest("v19.6"), "v19.6 changed settings and front matter, rendered at the install, no file")
         latest = {}
         for r in v20["carries"]:
             for c in manifest(r)["change"]:

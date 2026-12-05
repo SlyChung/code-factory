@@ -5,7 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
-| v20 | at the tag | The release the first factory installs, carrying v19.0 to v19.5, with a way back | kit | proposed |
+| v20 | at the tag | The release the first factory installs, carrying v19.0 to v19.6 (v19.7 at its step 2), with a way back | kit | proposed |
 | v19.6 | at the tag | The week is paced to its reset, subagents are limited and measured, effort is a setting, and Efficiency shows what each Opus seat costs | kit | proposed |
 | v19.5 | at the tag | The dashboard's eight screens show the new board: work orders and what holds them, the unplanned board, phases, and what each order costs | monitor | proposed |
 | v19.4 | at the tag | The inspector rules from what its subagents return, a merge is an order, and a trade keeps its repositories tidy | kit | proposed |
@@ -66,8 +66,10 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 ## v20
 
-**v20: the release a factory installs, carrying v19.0 to v19.5.** From claude_code_dev's V20 brief, the last of the
-series. **It adds no feature.** It does for v19.1 to v19.5 what v19 did for v18.1 to v18.7:
+**v20: the release a factory installs, carrying v19.0 to v19.6.** From claude_code_dev's V20 brief, the last of the
+series, and its addendum of 2026-12-05 (package 04), which adds v19.6 and v19.7 to what it carries. **v19.7 joins once
+its step 2 is built from the owner's signed table; until then this entry and the release stop at v19.6.** **It adds no
+feature.** It does for v19.1 to v19.6 what v19 did for v18.1 to v18.7:
 - one walk and one window from v18 or v19.0;
 - the install run on a toy factory shaped as the first one, at rest and mid-flight, and a day lived through the
   watcher's own `turn()`;
@@ -88,14 +90,17 @@ series. **It adds no feature.** It does for v19.1 to v19.5 what v19 did for v18.
 - **v19.4:** the inspector rules from what its subagents return, a merge is an order, and a trade keeps its
   repositories tidy.
 - **v19.5:** the dashboard's eight screens show the new board.
+- **v19.6:** the week is paced to its reset, subagents are limited and measured, effort is a setting, and Efficiency
+  shows what each Opus seat costs.
 
 ### One release, one walk, one window (K1)
 
-`factory apply kit v20` takes a factory on v18 (15 releases) or on v19.0 (6) to v20:
+`factory apply kit v20` takes a factory on v18 (16 releases) or on v19.0 (7) to v20:
 - it converts the board once and opens one update window;
 - agents are never started on a release in between;
 - **`upgrades/v20.toml` is the one file for agents.** It carries v19.1 to v19.4: in a walk that holds v20, their
-  manifests are not read. It holds 57 changes by type, each marked with its point release. It retires the
+  manifests are not read. v19.5 and v19.6 have none (v19.6's settings and subagent front matter are rendered at the
+  install). It holds 57 changes by type, each marked with its point release. It retires the
   orchestrator and names each crew repository's hooks (post-commit, post-merge, commit-msg). `factory verify` reads
   both back.
 
@@ -136,6 +141,14 @@ with every agent type played by a script that does what its charter says. Six te
 - **A task of a goal that is not working said what was wrong and not what to do.** The finding now ends "-> the owner:
   open the goal once it is planned, `factory board set <goal> state=working`", naming each goal.
   (`test_v19_catchup.AfterInstall.test_8_the_accomplished_goal`, `test_v20_day`, every finding names what to do)
+
+**Installed mid-week (the addendum's A3).** A third shape installs with 70 of its week used three days before the
+reset, where a full week's line (61.7 with the defaults) would hold. The install takes that reading as the pace's
+anchor, so the week's line runs from 82 (the reading and the lead) to the ceiling at the reset. Through the day's
+`turn()` nothing holds: no hold is recorded, none is said, and every order open before the upgrade reaches an ending
+or is held on a named link, as on the other two shapes. Without the anchor the same day holds from its first pass and
+agents sit with work on their lists. (`test_v20_day.MidWeek`) The addendum's other case, the charters replaced under
+open work, waits for v19.7's step 2.
 
 ### What reading them together found (K3)
 
@@ -204,12 +217,20 @@ without its marker. `factory rehearsal read` reads the rows its records can answ
 | A spec commit gives the planner one job and one start | not seen |
 | The inspector rules without reading code in its own session | not seen |
 | Each screen draws from the rehearsal's record | not seen |
+| At the pace line a new order is not told or picked, a picked one runs to its verdict, and picking resumes without a hand on it | not seen |
+| The probe records a start size for every subagent type, and Health names none as unmeasured | not seen |
 
 **None is seen yet:** this session has no machine to run Claude Code sessions on. Each row is the owner's to see
 before installing on the first factory.
-- `factory rehearsal read` answers four rows from the rehearsal's records: the clear, the loop, the denial and the
-  planner.
+- `factory rehearsal read` answers six rows from the rehearsal's records: the clear, the loop, the denial, the
+  planner, the pace and the probe.
 - The other four are the owner's to look at, and the command says what to look for.
+- The pace row reads a new list in the pace's record (`pace.json`, `holds`: the last 50 starts and lifts, a lift by
+  the week's reset included). It is seen when a hold picked no new order, an order picked before it reached its
+  verdict, and a pick followed the lift with no owner's move on the board since the hold began.
+- The probe row is seen when every subagent definition has a probe's start in the monitor's history and the monitor's
+  own Health check names none unmeasured.
+- The addendum's third row (each agent on v19.7's charter reads its upgrade note once) waits for v19.7's step 2.
 - The clear is read from a new record, `<floor>/clears.jsonl`: one line for each clear the loop types and each it finds
   did not take.
 
@@ -229,7 +250,10 @@ from a sample record and "not seen" from an empty one.)
 **When an install stops part way,** at any step, its output names the one command that goes back:
 `python3 <factory>/way-back/back.py --apply`. `back.py` stands alone, because the installer handed over to may be older
 than the point. Run with no flag, it says what it would do. With the flag, it puts the factory back as it was:
-- the files are restored and the vault's commits since the point are undone by a new commit;
+- the files are restored and the vault's commits since the point are undone by a new commit; a vault page the owner
+  had changed or removed and not committed comes back that way, uncommitted (found while testing the addendum's A5);
+- the pace's record (`pace.json`, beside the meter), where an install crossing v19.6 takes its anchor, is restored or
+  removed;
 - the mail the install added is removed, and the hook paths are restored;
 - the root-owned parts are restored with `sudo`;
 - the kit's checkout goes back.
@@ -243,7 +267,9 @@ a new release is refused, naming both commands.
 
 The board's conversion and the vault's pages are inside the point, and nothing in the monitor's history is rewritten:
 `factory ledger repair` stays a command the owner runs. (`bin/tests/test_v20_wayback.py`: the install killed after each
-of its 17 steps, on the mid-flight shape; each ends back at the start, or names the command, which restores it.)
+of its 18 steps, on the mid-flight shape; each ends back at the start, or names the command, which restores it. And,
+from the addendum's A5: the way back from an install that crossed v19.6 leaves no pace record and no `effort:` in a
+subagent definition, and each agent's settings as they were.)
 
 ### Defaults one edit can undo, across the series
 
@@ -293,11 +319,19 @@ Each is a setting or a constant, and each release's own entry says why it was ch
   - a security finding a `task` gap escalated at once;
   - the start-size window of 7 days.
 - **v19.5:** none.
+- **v19.6** (its own entry's table): `gate.pace` true, `gate.pace_lead` 12, `gate.owner_reserve` 0,
+  `gate.pace_resume` 2; `subagents.concurrent` 3 and `subagents.depth` 1; `effort` medium for every type and
+  definition; the cache-write weights 1.25 and 2 and `monitor.cache_lifetime`; `SAME_WINDOW_SECONDS` 3,600; 14
+  subagent days read, 7 shown; a probe's 600 seconds and 3 turns.
 - **v20:**
   - the restore point at `way-back/`, kept until `factory apply kit forget`, with a new release refused while it is
     kept;
   - the rehearsal's folder, prefix, ports, model (haiku) and its four orders;
   - `<floor>/clears.jsonl`;
+  - from the addendum: the pace's record keeps its last 50 starts and lifts (`fleetwatch.PACE_HOLDS`); the pace row
+    counts any owner's entry in the board's log between a hold and the next pick as a hand; the probe row reads the
+    monitor's history database;
+  - from the addendum: the restore point keeps the pace's record and each vault page changed and not committed;
   - Health's order of findings (`floor.FINDING_RANK`) and which are red;
   - a turn over only when the lane says so, wherever the monitor gives a state (`fleetwatch.turn_over`); the old three
     minutes with no call stands only for a lane with no state;
@@ -353,7 +387,8 @@ told of its first job once, after `factory up`.
 Each step says what to check before the next.
 
 1. **Bring the factory to rest.** Open no new task, and let the orders in flight finish or be reported. Then run
-   `factory down`. Check: `factory status` shows no agent's session up.
+   `factory down`. Check: `factory status` shows no agent's session up. If `gate.owner_reserve` 0 and `gate.pace_lead`
+   12 do not suit (v19.6's pace line), set them in `factory.toml` now: the install renders the settings once.
 2. **Read the plan.** Run `git -C <kit> fetch --tags`, then `factory apply kit v20`, and answer `n`: the plan prints and
    nothing is written. Check, for this factory: the walk, each order in flight and what it becomes, each task that
    becomes a gap, the orchestrator's letters, each repository's hooks, the settings, and each agent's first job.
@@ -370,13 +405,17 @@ Each step says what to check before the next.
    the way back is kept.
 8. **Run `factory up`.** It never starts the orchestrator. Check: after the watcher's first two turns, Health has no
    red line, and each amber line names what to do.
-9. **Watch the first day.** Check that:
-   - an order goes picked, done, verdict and clear with no hand on it;
-   - a cleared session takes its next order;
-   - the planner takes one job for a spec commit.
+9. **Run `factory probe` once** (v19.6), and `factory probe --yes` to start its sessions: one short session for each
+   subagent definition, recording its start size. Check: Health names no subagent as unmeasured.
+10. **Watch the first day.** Check that:
+    - an order goes picked, done, verdict and clear with no hand on it;
+    - a cleared session takes its next order;
+    - the planner takes one job for a spec commit;
+    - Health says whether the factory runs under its pace line, and, if it holds, when picking resumes.
 
-   To go back: `factory down`, then `python3 <factory>/way-back/back.py --apply`. Once the factory runs well, run
-   `factory apply kit forget`.
+    To go back: `factory down`, then `python3 <factory>/way-back/back.py --apply`. Once the factory runs well, run
+    `factory apply kit forget`.
+
 ## v19.6
 
 **v19.6: the week is paced to its reset, subagents are limited and measured, effort is a setting, and Efficiency

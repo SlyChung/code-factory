@@ -1,9 +1,9 @@
-"""V20 (K3): the point releases read together. Nothing v19.0 to v19.5 retired is still named where an agent or the owner
-reads: the orchestrator, the readiness review, `factory check vault --ready`, the letter templates v19.2 retired, the
-floor passes the loop replaced, the handoff note. Checked over the charters, subagents and skills (agents/), the method
-pages, the protocol and templates (mail/), the README, `factory`'s and the board's usage text and the factory MCP
-server's tool descriptions. And every command `factory` and `factory board` take is in their usage text, and every
-`factory` command in the README's table.
+"""V20 (K3): the point releases read together. Nothing v19.0 to v19.6 retired (v19.6 retired none) is still named where
+an agent or the owner reads: the orchestrator, the readiness review, `factory check vault --ready`, the letter templates
+v19.2 retired, the floor passes the loop replaced, the handoff note. Checked over the charters, subagents and skills
+(agents/), the method pages, the protocol and templates (mail/), the README, `factory`'s and the board's usage text and
+the factory MCP server's tool descriptions. And every command `factory` and `factory board` take is in their usage text,
+and every `factory` command in the README's table.
 
     python3 -m unittest tests.test_v20_names
 """

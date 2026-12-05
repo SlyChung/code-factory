@@ -86,5 +86,40 @@ class AtRest(MidFlight):
         AT_REST = True
 
 
+class MidWeek(MidFlight):
+    """V20 addendum (A3): installed with part of its week used, above where a full week's line would be. The line runs
+    from the reading at the install to the ceiling at the reset, and no order open before the upgrade is held."""
+
+    class SHAPE(D.Day):
+        WEEK_USED = 70
+
+    def gate(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "hooks", "usage_gate"))
+        import usage_gate
+        return usage_gate
+
+    def test_the_reading_is_above_a_full_weeks_line(self):
+        ug, c = self.gate(), self.day.config()
+        info = ug.state(c.at_root(c.gate["meter_file"]), c.gate["threshold"], self.day.T_UP)
+        self.assertTrue(ug.pace(info, c.gate, self.day.T_UP)["holding"], "without the anchor the week would hold")
+
+    def test_the_line_runs_from_the_reading_at_the_install(self):
+        anchor = self.day.fleetwatch._pace_record(self.day.config()).get("anchor")
+        self.assertIsNotNone(anchor, self.day.install_out[-2000:])
+        self.assertEqual((anchor["used"], anchor["resets_at"]), (70.0, self.day.week["resets_at"]))
+        ug, c = self.gate(), self.day.config()
+        info = ug.state(c.at_root(c.gate["meter_file"]), c.gate["threshold"], self.day.T_UP)
+        at = lambda t: ug.pace(info, c.gate, t, anchor=anchor)["line"]
+        self.assertAlmostEqual(at(anchor["t"]), 70.0 + c.gate["pace_lead"], delta=0.01)
+        self.assertAlmostEqual(at(anchor["resets_at"] - 1), c.gate["threshold"] - c.gate["owner_reserve"], delta=0.01)
+
+    def test_no_order_open_before_the_upgrade_was_held(self):
+        rec = self.day.fleetwatch._pace_record(self.day.config())
+        self.assertEqual(rec.get("holds") or [], [])
+        self.assertFalse(rec.get("holding"))
+        said = [w for _, got in self.day.turns for _, w in got.get("pace", []) if "holding" in w]
+        self.assertEqual(said, [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -111,6 +111,8 @@ class Day(V.Install):
     """The install, then the day. Subclasses: AT_REST (the shape with no order in flight)."""
 
     AT_REST = False
+    WEEK_USED = None                # V20 addendum (A3): the week's reading at the install, three days before its reset
+    WEEK_LEFT = 3 * 86400.0
     STEP = 10 * MIN
     HOURS = 24
     DENY = "wo-%d" % 561                # the one order the inspector denies, once
@@ -127,6 +129,8 @@ class Day(V.Install):
             self.letter("issues", "2026-11-2%d-%s-a-fault-%d.md" % (i % 8, C.TRADES[i % 7], i),
                         [("From", C.TRADES[i % 7]), ("To", "issues"), ("Asking for", "a fix in your repo")],
                         hours_ago=10 + i)
+        if self.WEEK_USED is not None:
+            self.mid_week()
         self.install_out = self.install()
         self.letter("planner", "2026-12-01-builders-a-question-for-the-planner.md",     # a letter in every mailbox
                     [("From", "builders"), ("To", "planner"), ("Asking for", "a reply")], hours_ago=1)
@@ -136,6 +140,16 @@ class Day(V.Install):
         self.factory_up_out = self.factory_up("up")
         self.watch_fakes()
         self.config_cache = None
+
+    # ------------------------------------------------------------ installed mid-week (V20 addendum, A3)
+    def mid_week(self):
+        """The meter as the status line's writer keeps it: the weekly limit at WEEK_USED, its reset WEEK_LEFT away, read
+        a minute before the install; the gate open."""
+        week = {"used_percentage": float(self.WEEK_USED), "resets_at": time.time() + self.WEEK_LEFT,
+                "observed_at": time.time() - 60}
+        self.week = week
+        with open(self.P("usage/meter.json"), "w") as h:
+            json.dump(dict(week, limits={"seven_day": week}), h)
 
     # ------------------------------------------------------------ the shape at rest
     def to_rest(self):

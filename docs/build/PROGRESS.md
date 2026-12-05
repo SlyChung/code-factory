@@ -860,3 +860,15 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   the commit had it. The restore point now keeps those (`vault_dirty`) and puts them back after the way-back commit,
   uncommitted. Red first: 2 of 2 (`UncommittedVault`, `NoV196Left`), and `killed_after_pace` 1 of 1 without
   `pace.json` in the point. Green: `test_v20_wayback` 25 OK. The v19.7 part (no v19.7 charter left) waits for step 2.
+- 2026-12-05 · V20 addendum A3 (installed mid-week). `test_v20_day.MidWeek`: the first factory's mid-flight shape with 70
+  of its week used, three days before the reset, where a full week's line (61.7) would hold. The install's anchor runs
+  the line from 82 to the ceiling at the reset; through the day's `turn()` no hold is recorded or said, and every order
+  open before the upgrade reaches an ending or a named link. Red first, with the install's `pace_install` taken out: 3
+  of 9 (no anchor; the day holds; agents sit with work). Green: `test_v20_day` 21 OK (three shapes, 1,300 s). The
+  charters-replaced case waits for step 2.
+- 2026-12-05 · V20 addendum A2 (to v19.6). No installer code names the series' end: the walk takes the tags between
+  the two releases. `test_v20_install`'s series now holds v19.6 (from v18, 16 releases; from v19.0, 7) and v19.6 has no
+  manifest; `upgrades/v20.toml`'s comment, the read-together test's docstring and the CHANGELOG's v20 entry say v19.6
+  (its headline, the releases it carries, the walk's counts, the rehearsal's rows, the way back, the mid-week case,
+  v19.6's defaults and two upgrading steps: the pace settings before the install, `factory probe` after `up`). No
+  behaviour changed, so no red. v19.7 joins at its step 2.
