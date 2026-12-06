@@ -713,6 +713,43 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   Each is now written in pieces. Red, as kit: the kit suite failed 7 of 2,655, the four deny-list subtests and
   test_ci_without_secret, plus the two pty timing tests. Green: test_agents 66 OK (1 skip, the run with the secret);
   test_ci_without_secret 2 OK; test_v19_4_denial 8 OK; monitor test_v19_5_work 68 OK.
+- 2026-12-05 the second review of #46 (1): the loop types the top of the list in `board.jobs` rank, not the lowest
+  id as a string; the inspector's start and open lines say "a reported order at the top, rule on it first", and
+  `method/the-loop.md` step 2 says so (856 words). Red 2 of 2 (`Review46b`); merges, denial, loop 100 OK.
+- 2026-12-05 the second review of #46 (2): the inspector's `git log`/`shortlog` take an allow-list of options, read
+  after the subcommand; an assignment or `--opt=` value naming a crew is refused. Decided: the list is in the hook,
+  one edit adds an option. Red 11 subtests in 3 tests; read fence 68 OK.
+- 2026-12-05 the second review of #46 (3): no order is told while the trade's housekeeping run is open; a run past its
+  time with an order picked is not stashed. Both of the review's options, since each closes a different half. Red 2 of
+  2; housekeeping, merges, loop 55 OK.
+- 2026-12-05 the second review of #46 (4, optional): `floor.merge_waits` names a merge order open past
+  `floor.stall_hours`, run from the loop's pass (the floor's own pass is off in the loop's fixture). Red 1 of 1; 19 OK.
+- 2026-12-05 the second review of #46 (5): one line in v19.4's "What no hook enforces" (the kit's scripts run by path);
+  the item-2 line no longer overstates the hook; three defaults.
+- 2026-12-05 the second review of #47 (screens 1, blocking): "Needs you" lists the gaps with the owner, linked to
+  Unplanned, counted in the title. Red 1; node 143 in the two files.
+- 2026-12-05 the owner's ruling (data 6, screens 8): `gap escalate` requires `--why`, kept (400 characters) and shown
+  as "why it came"; a kit change in a screens release, the vault charter's usage line with it (1,491 words). Red 8.
+- 2026-12-05 the owner's ruling (data 3): each screen says under its figures what it counts. Red 2.
+- 2026-12-06 the owner's ruling (screens 16): the Roadmap's record toggles (saved under `fleet.roadmapShow`), key,
+  goal bars and % and the expand to spec coverage. A phase to come draws no bar. Red 4; node 582.
+- 2026-12-06 the second review of #47 (data 1-3): a phase opens at its sign line's hour, else the UTC day's start; an
+  order picked now is this week; the planner's phase jobs on By agent. Red 4 python, 1 node; monitor python 1038 OK
+  (skipped 1).
+- 2026-12-06 the second review of #47 (screens 2, 5, 6, 3): the factory's days on Design; a capped figure once;
+  commands do not wrap; the run box names deny; amber gaps on the Roadmap; a deep link scrolls after both parts and
+  the layout. Red 5 and 1; node 585.
+- 2026-12-06 the second review of #47 (data 5a-c): the change orders' and since's days in the factory's zone;
+  confirmed covers only per requirement; the subagent line from the v19.4 upgrade's day. Red 2 node, 3 python; node
+  586, v19.5 python 75 OK. The upgrade marks on Efficiency stay at the UTC day's start (decided: the ledger's axis).
+- 2026-12-06 the second review of #46, the counts: all six suites as `kit` on `c8ece16`: kit 2662 OK (skip 1, the
+  retired verdict template), fence 2505 checks 0 failed, bin/tests 1885 OK, monitor Python 956 OK (skip 1, no
+  Playwright for `kit`), node 511 of 511, mod 95 of 95.
+- 2026-12-06 the second review of #47, the counts. The first six-suite run was red: kit and bin/tests 1 failure and 5
+  errors in `test_v19_3_vault_spec` (the `--why` hint's unescaped quotes made the vault's `done` on a gap order die
+  with NameError; its escalations gave no `--why`). Fixed at `5b2fa7a`. All six as `kit` on `5b2fa7a`: kit 2665 OK
+  (skip 1, the retired verdict template), fence 2505 checks 0 failed, bin/tests 1888 OK, monitor Python 1041 OK (skip
+  1, no Playwright for `kit`), node 586 of 586, mod 95 of 95.
 - 2026-12-05 v20, merging v19.4's review forward:
   - `fleetkit verify` keeps v20's manifest read-back.
   - v19.4's trigger check is renamed `trigger_read_back`, because `test_verify_calls_it` splits the file at the first
@@ -812,6 +849,39 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   Every suite as kit, detached: kit 2,798 OK (1 skipped: `test_agents` on the retired verdict template); fence
   2,506 checks, 0 failed; bin/tests 1,999 OK; monitor Python 1,082 OK (1 skipped, `test_render`); node 585/0; mod
   95/0.
+- 2026-12-06 review of #49, gate 1, 2, 8 (`bin/theloop.py`, `bin/fleetwatch.py`, `bin/floor.py`): a clear in a hold
+  with nothing on the list that goes on is the clear alone, the agent `listening` and told once when it lifts; an agent
+  told before a hold, its pick refused, is not named on Health; a hold lifted by the reset is said; one "refused:"; the
+  planner's line names the pace; "not told" once a hold for the same orders. Red 6 of 6 (`test_v19_6_review49`), 4 of 5
+  shown again on the old loop alone; green 6/6.
+- 2026-12-06 review of #49, gate 3, 4 (`hooks/factory_config.py`, `hooks/usage_gate/usage_gate.py`,
+  `docs/build/factory.toml.md`, CHANGELOG's defaults row): `[gate]` pace values out of range refused at read, as effort
+  levels are; a line at 0 holds nothing; `pace = false` described as the pace off with every limit still read (the
+  first option, no new setting). Red 5 of 5; green 5/5.
+- 2026-12-06 review of #49, gate 5, 6 (`hooks/write_fence/hook.py`, `hooks/usage_gate/statusline_meter.py`): the fence
+  names the limit that shut it at its own reading, and a five-hour window alone is a refusal, not a crash; the rule
+  line names every limit; the status line drops a bad window other than the week's alone. Fence suite red 4 of 6 new
+  checks (2,512 checks, 4 failed); green 2,512, 0 failed. `bash_scan.py` unchanged, so its pin too.
+- 2026-12-06 review of #49, gate 7 (`bin/fleetprobe.py`): each probe session runs with `--settings
+  '{"disableAllHooks": true}'` in the agent's folder, and the gate and pace are read before each session. Red 2 of 2;
+  green 2/2. Decided: the override, not a scratch folder, so the start size keeps the agent's CLAUDE.md; the fence is
+  off for the probe too, which the CHANGELOG says.
+- 2026-12-06 review of #49, figures 7 (`bin/fleetwatch.py`, `monitor/tests/test_v19_6_health_pace.py`'s two pins):
+  the pace words say points, and "the gate is shut until <reset>" at or over the ceiling when that is the threshold;
+  with an owner's reserve a reading between the ceiling and the threshold is still a hold. Red 2 of 2; green 3/3.
+- 2026-12-06 The first review of #49, the figures half (`claude/v19-6-pace`), each red first:
+  1 a subagent's model for every type, from its trial, override or definition (3 errors); 2 a moved model per agent
+  lane, the planner by job kind, case-blind, standing a day (5 errors, 2 in the old file); 3 "could not be read:
+  <why>" without a store (2 Python, 1 node); 4 "Its tokens on an order" (1 node); 5 a partial estimate, and 10 "about
+  1 point" and the rest of the week (3 Python, 1 node); 6 a probe never reaches the ledger (the gate half's hooks off;
+  no code); 8 and 9 as CHANGELOG lines; 10c the sample draws every v19.6 figure (1 failure, 2 errors of 3), which
+  showed Health's four new lines drawn over each other (2 overlapping blocks, now 0) and the moved-model line naming a
+  type for a per-agent move (1 of 14). Decided: a moved model stands `MOVED_SHOWN_SECONDS` (a day); the column is
+  named for what it counts rather than recounted. node 587/0; the v19.5 and v19.6 Python files 132 OK.
+- 2026-12-06 · #49 with #47's second review merged in (ea50eb8): spend_doc keeps v19.6's figures and passes and #47's
+  day and upgrades; Health draws #47's counts line, then the pace, models and subagents notes; the sample regenerated.
+  The six suites as kit: kit 2847 OK (skip 1, the one known), fence 2512 checks 0 failed, bin 2045 OK, monitor Python
+  1105 OK (skip 1), node 599 pass 0 fail, mod 95 pass 0 fail. Health on the sample: 10 blocks, 0 overlapping.
 - 2026-12-05 v20, merged v19.6 (`6e26166`), by the owner's ruling on package 05 ("Keep #48, extend it"):
   - conflicts: the CHANGELOG (v20's entry above v19.6's), PLAN (v19.6's section, then v20's), PROGRESS (both, as
     written), `factorycli.py` (both commands: `rehearsal` and `probe`), and the install's steps in `fleetkit.py`: the

@@ -8,7 +8,9 @@ const W = require("../static/work-logic.js");
 const doc = () => S.load("fleet-monitor-work", "sample-work.json");
 
 test("since when the order costs count", () => {
-  assert.equal(W.spendView(doc()).since, "Order costs counted since 2026-10-29.");
+  // the sample's v19.4 upgrade is inside the marks' 28 days (the second review of #47, data 5c)
+  assert.equal(W.spendView(doc()).since, "Order costs counted since 2026-10-29. Subagent runs count from 2026-11-15 (v19.4): " +
+    "the marks before it are each its own session's cost.");
   const d = doc();
   d.spend = { counted: false, since: 1795089600, confirmed: { days: 28, marks: [], median: null, p85: null, by_type: {} },
     agents: [], figures: { by_model: {}, opus_share: null, denied: { denied: 0, of: 0, share: null }, start_sizes: {} } };
@@ -27,6 +29,21 @@ test("where the store holds no subagent run, the line says they count from v19.4
     "Order costs counted since 2026-10-29. Subagent runs count from v19.4: none recorded yet, so each cost is its own session's.");
 });
 
+test("the second review of #47 (data 5): the factory's days, and the marks from before subagents were counted", () => {
+  const d = doc();
+  d.spend.since_day = "2026-10-28";                 // the collector's day, in the factory's zone
+  d.spend.subagents_from = null;
+  d.spend.subagents_from_t = null;
+  assert.equal(W.spendView(d).since, "Order costs counted since 2026-10-28.");
+  const first = d.spend.confirmed.marks.map((m) => m.ended).sort()[0];
+  d.spend.subagents_from = "2026-11-15";
+  d.spend.subagents_from_t = first + 1;
+  assert.equal(W.spendView(d).since, "Order costs counted since 2026-10-28. Subagent runs count from 2026-11-15 (v19.4): " +
+    "the marks before it are each its own session's cost.");
+  d.spend.subagents_from_t = first - 1;
+  assert.equal(W.spendView(d).since, "Order costs counted since 2026-10-28.");
+});
+
 test("each order confirmed is one mark by its tokens, on one scale, with the middle and the 85th of 100", () => {
   const c = W.spendView(doc()).confirmed;
   assert.equal(c.axis, "weighted tokens per order");
@@ -40,8 +57,9 @@ test("agents this week, largest first, own session beside subagents, with tokens
   const eff = { agents: [{ agent: "builders", rework_share: 0.12 }] };
   const a = W.spendView(doc(), eff).agents.rows;
   assert.deepEqual(a.map((r) => [r.agent, r.own, r.subagents, r.perReq, r.rework]), [
-    ["builders", "592.5k", "125.55k in 3 runs", "359.02k", "12%"], ["inspector", "77k", "none", "—", "—"]]);
-  assert.deepEqual(a.map((r) => r.ownFrac + r.subFrac), [1, 77000 / 718050]);
+    ["builders", "592.5k", "125.55k in 3 runs", "359.02k", "12%"], ["gauges", "300.6k", "none", "—", "—"],
+    ["inspector", "77k", "none", "—", "—"]]);      // #49 first (10c): the sample's denied order, withdrawn this week
+  assert.deepEqual(a.map((r) => r.ownFrac + r.subFrac), [1, 300600 / 718050, 77000 / 718050]);
 });
 
 test("the figures the series was built to move", () => {
@@ -56,8 +74,8 @@ test("the figures the series was built to move", () => {
   assert.equal(f[0].text, "trade 441k");
   assert.equal(f[1].text, "70% of 1.62M (Sonnet 27%, Haiku 3%)");
   assert.equal(f[2].text, "the vault's own session 16% (255k) · the planner's spec and phase jobs 29% (470k) · " +
-    "the test-inspector subagent 9% (150k)");
-  assert.equal(f[4].text, "no order denied this week");
+    "the test-inspector subagent 9% (150k) · the rest of the week 46% (742.5k)");
+  assert.equal(f[4].text, "job-10 (gauges) 170.1k, then 130.5k");      // #49 first (10c): not "no order denied"
   assert.equal(f[5].text, "2 of 3 (67%)");
   assert.equal(f[6].text, "inspector 25k own · trade 40k own; subagents review 30k, scout 20k");
   assert.match(f[7].text, /^2026-11-16: /);
@@ -112,6 +130,8 @@ test("subagents by day: one row a type, the last seven days, and the share that 
   assert.equal(scout.cells[0], "—");
   assert.equal(scout.total, "40k in 3 runs");
   assert.equal(scout.served, "75%");
+  // the first review of #49 (figures 4): the column says what it counts, the share of the type's own tokens on an order
+  assert.equal(s.servedHead, "Its tokens on an order");
   d.spend.subagent_days = [];
   assert.equal(W.spendView(d).subagents.empty, "No subagent run recorded in the last 14 days.");
 });

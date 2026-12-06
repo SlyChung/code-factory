@@ -64,9 +64,9 @@ class Moved(Subagents):
         self.context(dt + 5, sid, 100, 10)
 
     def moved(self):
-        return work_source.moved_models(self.store.session_models(), {WHO: "trade"})
+        return work_source.moved_models(self.store.session_models(), {WHO: "trade"}, self.store.session_models()[-1]["t0"])
 
-    def test_a_changed_model_is_said_once_and_not_again(self):
+    def test_a_changed_model_is_said_once_and_stands(self):
         self.session(0, "s-1", "Sonnet")
         self.session(100, "s-2", "Sonnet")
         self.assertEqual(self.moved(), [])
@@ -74,14 +74,16 @@ class Moved(Subagents):
         (line,) = self.moved()
         self.assertEqual((line["type"], line["from"], line["to"], line["agent"]), ("trade", "Sonnet", "Opus", WHO))
         self.session(300, "s-4", "Opus")
-        self.assertEqual(self.moved(), [], "the next session on the same model raises nothing")
+        # the first review of #49 (figures 2): the move stands (a day), named at the session that moved, not raised again
+        self.assertEqual([m["session"] for m in self.moved()], ["s-3"])
 
-    def test_the_type_s_last_session_whichever_agent_ran_it(self):
+    def test_each_agent_against_its_own_last_session(self):
+        # the first review of #49 (figures 2): two agents of a type may run on different models
         self.session(0, "s-1", "Sonnet")
         got = work_source.moved_models(self.store.session_models() + [
             {"session": "s-9", "agent": "other-trade", "t0": self.store.session_models()[0]["t0"] + 50,
              "model": "Haiku"}], {WHO: "trade", "other-trade": "trade"})
-        self.assertEqual([(m["from"], m["to"]) for m in got], [("Sonnet", "Haiku")])
+        self.assertEqual(got, [])
 
     def test_a_session_with_no_model_reported_is_skipped(self):
         self.session(0, "s-1", "Sonnet")

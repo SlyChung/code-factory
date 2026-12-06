@@ -174,13 +174,15 @@ test("subagents never measured, and over the start-size warning", () => {
   assert.equal(W.healthView(d).subagents, null);
 });
 
-// v19.6 (K3): a type whose last session reported another model than the one before it, said for that session only
-test("a moved model is said, once per type", () => {
+// v19.6 (K3): an agent whose session reported another model than the one before it; the first review of #49
+// (figures 2): each agent against its own, so a trade is named, and the move stands a day, so not "its last session"
+test("a moved model is said, once per agent", () => {
   const d = doc();
   d.health.models = [{ type: "planner", agent: "planner", session: "s-3", from: "Opus 5", to: "Opus 5.5",
-    t: 1764000000 }];
+    t: 1764000000 }, { type: "trade", agent: "gauges", session: "s-4", from: "Sonnet", to: "Opus", t: 1764000000 }];
   assert.deepEqual(W.healthView(d).models,
-    ["The planner's model moved: its last session reported Opus 5.5, the one before Opus 5."]);
+    ["The planner's model moved: a session reported Opus 5.5, the one before it Opus 5.",
+     "The model of gauges (trade) moved: a session reported Opus, the one before it Sonnet."]);
   d.health.models = [];
   assert.deepEqual(W.healthView(d).models, []);
   delete d.health.models;
