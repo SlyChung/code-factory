@@ -1642,7 +1642,8 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 /* ---------------------------------------------------------------- Health: what needs the owner, on top (v19.5) */
 #view-health .hw-top { margin: 0 var(--gutter) 18px; }
 #view-health .hw-line1 { margin: 6px 0 14px; font-size: 16px; }
-#view-health .hw-pace { margin: -8px 0 14px; font-size: 13px; }   /* v19.6 (K1): the pace of the weekly limit */
+#view-health .hw-notes { margin: 0 0 14px; }     /* v19.6: pace, moved model, subagent definitions (#49 first, 10c) */
+#view-health .hw-pace { margin: 0; font-size: 13px; }   /* v19.6 (K1): the pace of the weekly limit */
 #view-health .hw-t.stuck { color: var(--stale); }
 #view-health .hw-t.you { color: var(--wait); }
 #view-health .hw-t.other { color: var(--fg); }

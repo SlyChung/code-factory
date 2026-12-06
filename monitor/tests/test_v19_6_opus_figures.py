@@ -221,7 +221,7 @@ class Wired(unittest.TestCase):
         self.assertAlmostEqual(vault["share"], 5000 / 11000)
         self.assertAlmostEqual(f["opus_share"], 5000 / 11000)
         job4 = {o["id"]: o for o in doc["orders"]}["job-4"]
-        self.assertEqual(job4["cost"]["points"], {"pct": 2.0, "shared": 0})
+        self.assertEqual(job4["cost"]["points"], {"pct": 2.0, "shared": 0, "partial": False})
         self.assertEqual(f["kinds"]["code"]["points"], 2.0)
         self.assertEqual(len(f["incomplete_days"]), 1)
         (_, frm, to), = [c for c in calls if c[0] == "ledger"]

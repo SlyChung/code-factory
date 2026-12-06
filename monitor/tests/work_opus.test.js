@@ -34,10 +34,31 @@ test("the headline is Opus's share of all the week's weighted tokens", () => {
   assert.equal(fig(W.spendView(d), "Opus's share of all the week's weighted tokens").text, "no tokens this week");
 });
 
+test("the first review of #49 (figures 3): a store that cannot be read is not a quiet week", () => {
+  const d = doc();
+  Object.assign(d.spend.figures, { week_tokens: 0, by_model: {}, opus_share: null, seats: [], kinds: {}, denied_passes: [],
+    unavailable: "the history store could not be read (database is locked)" });
+  const v = W.spendView(d);
+  ["Opus's share of all the week's weighted tokens", "Each Opus seat's share of all the week's weighted tokens",
+    "Tests orders and code orders this week, in weighted tokens"].forEach((label) => {
+    assert.equal(fig(v, label).text, "could not be read: the history store could not be read (database is locked)", label);
+  });
+});
+
+test("the first review of #49 (figures 5, 10): a partial estimate says so; one point; the rest of the week", () => {
+  const d = doc();
+  d.spend.confirmed.marks[0].points = { pct: 1.04, shared: 0, partial: true };
+  const m = W.spendView(d).confirmed.marks;
+  assert.equal(m[0].label.split(" · ").pop(), "about 1 point of the weekly limit (a partial estimate: the meter was not " +
+    "read across the whole order)");
+  const f = fig(W.spendView(doc()), "Each Opus seat's share of all the week's weighted tokens");
+  assert.match(f.text, / · the rest of the week 54% \(17\.8k\)$/);
+});
+
 test("each Opus seat's share of the week, apart", () => {
   const f = fig(W.spendView(doc()), "Each Opus seat's share of all the week's weighted tokens");
   assert.equal(f.text, "the vault's own session 15% (5k) · the planner's spec and phase jobs 30% (10k) · " +
-    "the test-inspector subagent none this week");
+    "the test-inspector subagent none this week · the rest of the week 54% (17.8k)");
   const d = doc();
   d.spend.figures.seats[0].models = ["sonnet"];
   assert.match(fig(W.spendView(d), "Each Opus seat's share of all the week's weighted tokens").text,

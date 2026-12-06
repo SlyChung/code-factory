@@ -817,3 +817,12 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-06 review of #49, figures 7 (`bin/fleetwatch.py`, `monitor/tests/test_v19_6_health_pace.py`'s two pins):
   the pace words say points, and "the gate is shut until <reset>" at or over the ceiling when that is the threshold;
   with an owner's reserve a reading between the ceiling and the threshold is still a hold. Red 2 of 2; green 3/3.
+- 2026-12-06 The first review of #49, the figures half (`claude/v19-6-pace`), each red first:
+  1 a subagent's model for every type, from its trial, override or definition (3 errors); 2 a moved model per agent
+  lane, the planner by job kind, case-blind, standing a day (5 errors, 2 in the old file); 3 "could not be read:
+  <why>" without a store (2 Python, 1 node); 4 "Its tokens on an order" (1 node); 5 a partial estimate, and 10 "about
+  1 point" and the rest of the week (3 Python, 1 node); 6 a probe never reaches the ledger (the gate half's hooks off;
+  no code); 8 and 9 as CHANGELOG lines; 10c the sample draws every v19.6 figure (1 failure, 2 errors of 3), which
+  showed Health's four new lines drawn over each other (2 overlapping blocks, now 0) and the moved-model line naming a
+  type for a per-agent move (1 of 14). Decided: a moved model stands `MOVED_SHOWN_SECONDS` (a day); the column is
+  named for what it counts rather than recounted. node 587/0; the v19.5 and v19.6 Python files 132 OK.

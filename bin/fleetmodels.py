@@ -101,6 +101,35 @@ def subagent_model(config, stem, name):
     return (config.agents[stem].get("subagent_models") or {}).get(name)
 
 
+def definition_model(kind, name):
+    """The first review of #49 (figures 1): the `model:` line of the kit's definition of subagent `name`, looked for
+    under its parent's type first, then wherever the kit keeps it (the inspector's scout is the trade's file). None when
+    there is no such definition or no line."""
+    agents = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "agents")
+    folders = [kind] + sorted(f for f in (os.listdir(agents) if os.path.isdir(agents) else []) if f != kind)
+    for folder in folders:
+        path = os.path.join(agents, folder, str(name) + ".md")
+        if not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8") as h:
+            for line in h.read().split("\n---", 1)[0].splitlines():
+                if line.startswith("model:"):
+                    return line.split(":", 1)[1].strip() or None
+        return None
+    return None
+
+
+def recorded_model(config, stem, name):
+    """The first review of #49 (figures 1): the model a subagent of agent `stem` runs on, for any type: a running
+    trial's, else `subagent_models`', else its definition's own `model:` line; None for `inherit` or no line (the
+    parent's). Unknown agent: None."""
+    a = config.agents.get(stem)
+    if not a or not name:
+        return None
+    m = subagent_model(config, stem, name) or definition_model(a.get("type"), name)
+    return None if m in (None, "inherit") else m
+
+
 def with_model(text, model):
     """A definition's text with its one `model:` line naming `model` (as released when model is None)."""
     if model is None:

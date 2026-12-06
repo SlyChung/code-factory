@@ -102,8 +102,9 @@ file:** no agent's files change in words, so no agent needs a letter about this 
   asks for nothing, and records what it loaded in v19.4's start-size record, marked as a probe and never an order's
   cost. Without `--yes` it says how many sessions it would start and starts none. It is refused while the gate is
   shut or the factory holds. It never runs on install or upgrade.
-- **Subagents by day (K2):** on Efficiency, each subagent type's runs, tokens and the tokens of the orders they
-  served, seven days, in the factory's time zone.
+- **Subagents by day (K2):** on Efficiency, each subagent type's runs and tokens, seven days, in the factory's time
+  zone, and over fourteen the share of its own tokens spent on an order ("Its tokens on an order"; not the tokens of
+  the orders it served).
 - **Effort (K3).** `[effort]` gives each agent type its level, rendered as the settings file's `effortLevel` (low,
   medium, high, xhigh), and `[effort.subagents.<type>]` each definition's `effort:` front matter (low to max). The
   default is `medium` for each, the level the models the kit names run at today, so nothing changes; the 19 released
@@ -143,6 +144,13 @@ file:** no agent's files change in words, so no agent needs a letter about this 
   move the same meter, and take their part of a rise.
 - **A probe session runs with every hook off** (`--settings '{"disableAllHooks": true}'`), the write fence's included:
   its brief asks for nothing and it has three turns, but nothing but the brief keeps it from writing.
+- **The effort recorded** beside a model is the level `factory.toml` held when the collector started: after a change
+  to `[effort]` and its rendering, the ledger, the sessions and the runs record the old level until the collector
+  restarts. The level a session ran at is the one rendered; the record is what lags.
+- **Some stored figures keep the weights of their time.** Efficiency's figures and an order's cost are weighed from the
+  ledger's token kinds when they are drawn, so they rise for the whole history at the install. History's per-minute
+  tokens (the store's `usage`) and a subagent run's stored total were weighed when written and keep the weights of
+  their time: a span across the install mixes a cache write's 1.25 and 2.
 
 ### Fixed on the way: the first review of #49, the gate half, each red first
 
@@ -176,6 +184,33 @@ Tests in `bin/tests/test_v19_6_review49.py` and the fence suite's `review_49_gat
   87"; at or over the ceiling it says "the gate is shut until <reset>", not "holding to the pace". With an owner's
   reserve the ceiling is under the threshold, and a reading between the two is still a hold to the pace.
 
+### Fixed on the way: the first review of #49, the figures half, each red first
+
+Tests in `monitor/tests/test_v19_6_review49_figures.py`, `work_opus.test.js`, `work_spend.test.js` and `work_health.test.js`.
+
+1. **A subagent's model is recorded for every type,** from its trial, its override or its definition's own `model:`
+   line, and only `inherit` takes the parent's. Before, only a trade's subagents were looked up, so the vault's reader
+   and scribe and the planner's readers were recorded on their parent's Opus.
+2. **A moved model compares each agent with its own last session,** and the planner's spec and phase jobs apart from
+   its orders, since they run on two configured models; names are compared without regard to case. Before, two
+   trades on two models raised "moved" at every alternation. A move stands on Health for a day from the session that
+   moved, and names the agent.
+3. **Figures that could not be read say so:** with no history store, or one that fails, the Opus share, the seats,
+   tests and code, and the denied passes read "could not be read: <why>", not "no tokens this week".
+4. **The subagents-by-day column is "Its tokens on an order":** the share of the type's own tokens spent on an order,
+   which is what it counts. The line above says so.
+5. **An order whose minutes the meter did not read across is "a partial estimate":** a reading that starts late, or a
+   reset in the middle, left part of its cost unpriced under the same label.
+6. **A probe's session never reaches the ledger.** The monitor hears a session only through the mod's hooks, loaded
+   from the plugin path `factory up` sets in an agent's pane; the probe runs from the owner's shell with every hook off
+   (the gate half, 7).
+7. **Health's pace line names its unit,** in the gate half: its words are the watcher's.
+8. **The recorded effort and the stored weights** are said above, under what the kit does not do.
+9. **Small things.** "about 1 point". The seats line adds the rest of the week, so the parts add to the whole. The
+   sample has a denied order's two passes, the subagent days, and Health's pace, a moved model and the subagent
+   definitions; drawn, it showed those four lines over each other and the order list, and they are now one block
+   under it.
+
 ### Defaults one edit can undo
 
 | Default | Where | Value |
@@ -197,6 +232,7 @@ Tests in `bin/tests/test_v19_6_review49.py` and the fence suite's `review_49_gat
 | A probe session's settings override | `fleetprobe.HOOKS_OFF` | `{"disableAllHooks": true}` (the review of #49) |
 | A pace line at or under 0 | `usage_gate.pace` | holds nothing (the review of #49) |
 | "Not told" during a hold | `theloop.loop_pass` (`held_untold`) | said once a hold for the same orders (the review of #49) |
+| How long a moved model stands on Health | `work_source.MOVED_SHOWN_SECONDS` | a day from the session that moved (the review of #49) |
 
 ### What each agent will notice
 

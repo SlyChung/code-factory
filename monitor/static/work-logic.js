@@ -424,12 +424,20 @@
   }
   function share(x) { return x === null || x === undefined ? "—" : Math.round(x * 100) + "%"; }
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  // #49 first (figures 10): beside the seats, the rest of the week, so they visibly add up to the whole
+  function restOfWeek(f, seats) {
+    if (!f.week_tokens) return [];
+    var used = seats.reduce(function (a, x) { return a + (x.weighted || 0); }, 0);
+    var rest = Math.max(0, f.week_tokens - used);
+    return ["the rest of the week " + share(rest / f.week_tokens) + " (" + tok(rest) + ")"];
+  }
   // v19.6 (K4): an order's points of the weekly limit, from the meter's movement while it ran: always said to be an
   // estimate (other sessions, the owner's too, move the same meter), and said to be shared when another order was
-  function points(p, shared) {
-    var n = p < 0.1 ? "under 0.1" : "about " + (Math.round(p * 10) / 10);
-    return n + " points of the weekly limit (an estimate" +
-      (shared ? ", shared with " + plural(shared, "other order") : "") + ")";
+  function points(p, shared, partial) {
+    var r = Math.round(p * 10) / 10;            // #49 first (figures 10): "about 1 point"
+    var n = p < 0.1 ? "under 0.1 points" : "about " + r + (r === 1 ? " point" : " points");
+    return n + " of the weekly limit (" + (partial ? "a partial estimate: the meter was not read across the whole order"
+      : "an estimate") + (shared ? ", shared with " + plural(shared, "other order") : "") + ")";     // figures 5
   }
 
   // An order's cost in its parts: its own session first, then each subagent run
@@ -456,7 +464,7 @@
       axis: "weighted tokens per order", unit: "weighted tokens", top: tok(top), days: c.days,
       marks: c.marks.map(function (m) {
         return { order: m.order, type: m.type, x: at(m.weighted), label: m.order + " · " + (m.agent || "?") + " · " + tok(m.weighted) +
-          " weighted · " + plural(m.parts, "part") + (m.points ? " · " + points(m.points.pct, m.points.shared) : "") };
+          " weighted · " + plural(m.parts, "part") + (m.points ? " · " + points(m.points.pct, m.points.shared, m.points.partial) : "") };
       }),
       median: c.median === null || c.median === undefined ? null : { x: at(c.median), text: "middle order " + tok(c.median) },
       p85: c.p85 === null || c.p85 === undefined ? null : { x: at(c.p85), text: "85 of 100 under " + tok(c.p85) },
@@ -490,29 +498,30 @@
     // decision 3); tests and code orders apart; a denied order's two passes; the days the ledger holds incomplete
     var seats = f.seats || [], kinds = f.kinds || {}, passes = f.denied_passes || [], gaps = f.incomplete_days || [];
     var anySeat = seats.some(function (x) { return x.share !== null && x.share !== undefined; });
+    var gone = f.unavailable ? "could not be read: " + f.unavailable : null;     // #49 first (figures 3): not a quiet week
     var figures = [
       { label: "Tokens for each order, by agent type", unit: "weighted tokens, the middle order",
         text: Object.keys(bt).length ? Object.keys(bt).sort().map(function (t) {
           return t + " " + tok(bt[t].median); }).join(" · ") : "no order confirmed yet" },
       { label: "Opus's share of all the week's weighted tokens", unit: "a share of the week's weighted tokens",
-        text: f.opus_share === null || f.opus_share === undefined ? "no tokens this week"
+        text: gone || (f.opus_share === null || f.opus_share === undefined) ? gone || "no tokens this week"
           : share(f.opus_share) + " of " + tok(f.week_tokens) +
             (models.length ? " (" + models.map(function (m) { return cap(m) + " " + share(f.by_model[m]); }).join(", ") + ")" : "") },
       { label: "Each Opus seat's share of all the week's weighted tokens", unit: "a share of the week's weighted tokens",
-        text: !anySeat ? "no tokens this week" : seats.map(function (x) {
+        text: gone || !anySeat ? gone || "no tokens this week" : seats.map(function (x) {
           if (!x.weighted) return x.label + " none this week";
           var other = (x.models || []).filter(function (m) { return m !== "opus"; });
           return x.label + " " + share(x.share) + " (" + tok(x.weighted) +
             (other.length ? ", on " + other.map(cap).join(" and ") : "") + ")";
-        }).join(" · ") },
+        }).concat(restOfWeek(f, seats)).join(" · ") },
       { label: "Tests orders and code orders this week, in weighted tokens", unit: "weighted tokens; points of the weekly limit",
-        text: Object.keys(kinds).length ? Object.keys(kinds).sort().map(function (k) {
+        text: gone ? gone : Object.keys(kinds).length ? Object.keys(kinds).sort().map(function (k) {
           var x = kinds[k];
           return k + " " + plural(x.orders, "order") + ", " + tok(x.weighted) + ", the middle " + tok(x.median) +
             (x.points !== null && x.points !== undefined ? ", " + points(x.points) : "");
         }).join(" · ") : "no tests or code order this week" },
       { label: "Denied orders this week, first pass and second, in weighted tokens", unit: "weighted tokens",
-        text: passes.length ? passes.map(function (x) {
+        text: gone && !passes.length ? gone : passes.length ? passes.map(function (x) {
           return x.order + " (" + (x.agent || "?") + ") " + tok(x.first) + ", then " + tok(x.second);
         }).join(" · ") : "no order denied this week" },
       { label: "Verdicts denied this week", unit: "verdicts",
@@ -542,6 +551,7 @@
     order.sort(function (a, b) { return by[b].tokens - by[a].tokens || (a < b ? -1 : 1); });
     var incomplete = days.map(function (d) { return (gaps || []).indexOf(d) >= 0; });
     return { days: days, incomplete: incomplete, unit: "tokens as counted (not weighted) and runs, each day",
+      servedHead: "Its tokens on an order",        // #49 first (figures 4): its own tokens' share, not the orders' tokens
       rows: order.map(function (n) {
       var b = by[n];
       return { name: n, cells: days.map(function (d, i) {
@@ -653,9 +663,11 @@
         return o.definition + " started at " + tok(o.start) + ", over the warning of " + tok(sb.warn) + (o.probe ? " (by a probe)" : ""); })
     } : null;
     var pace = h.pace && h.pace.words ? { text: "Pace: " + h.pace.words, tone: h.pace.holding ? "other" : "muted" } : null;
-    // v19.6 (K3): a type whose last session reported another model than the one before it (that session only)
+    // v19.6 (K3): an agent whose session reported another model than the one before it on the same configured model;
+    // it stands a day from that session (#49 first, figures 2)
     var models = (h.models || []).map(function (m) {
-      return "The " + m.type + "'s model moved: its last session reported " + m.to + ", the one before " + m.from + "."; });
+      var who = m.agent && m.agent !== m.type ? "The model of " + m.agent + " (" + m.type + ")" : "The " + m.type + "'s model";
+      return who + " moved: a session reported " + m.to + ", the one before it " + m.from + "."; });
     return { top: top, waiting: waiting, confirmed: confirmed, housekeeping: housekeeping, pace: pace,
       subagents: subagents, models: models };
   }
