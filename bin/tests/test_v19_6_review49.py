@@ -220,5 +220,35 @@ class ProbeHooks(PR.Probe):
         self.assertEqual(len(self.rows()), 3)
 
 
+class PaceWords(unittest.TestCase):
+    """Figures finding 7: the words name their unit, and at or over the ceiling they say the gate is shut until the
+    reset rather than "holding to the pace"."""
+
+    def config(self):
+        class C:
+            timezone = "UTC"
+        return C()
+
+    def words(self, **got):
+        import fleetwatch
+        base = {"line": 21.0, "ceiling": 87.0, "holding": False, "resumes_at": None, "used": 5.0, "resets_at": NOW + 3600}
+        base.update(got)
+        return fleetwatch.pace_words(self.config(), base, NOW)
+
+    def test_points_are_named(self):
+        self.assertIn("5 points of the week used", self.words())
+        self.assertIn("points", self.words(holding=True, used=60.0, resumes_at=NOW + 600))
+
+    def test_at_or_over_the_ceiling_the_gate_is_shut_until_the_reset(self):
+        for used in (87.0, 90.0):
+            w = self.words(holding=True, used=used, line=87.0, resumes_at=NOW + 3600)
+            self.assertTrue(w.startswith("the gate is shut until "), w)
+            self.assertNotIn("holding to the pace", w)
+
+    def test_with_a_reserve_the_ceiling_under_the_threshold_is_a_hold_not_a_shut_gate(self):
+        w = self.words(holding=True, used=82.0, line=81.0, ceiling=81.0, resumes_at=NOW + 3600)
+        self.assertTrue(w.startswith("holding to the pace: 82 points"), w)
+
+
 if __name__ == "__main__":
     unittest.main()

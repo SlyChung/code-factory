@@ -264,8 +264,8 @@ def starts_held(config, now=None):
 def pace_parts(config, got, now=None):
     """The pace in points of the weekly limit, and the time picking resumes in the factory's zone (with its day when
     that is not today; None when not holding). -> (head, when)."""
-    head = "%d of the week used, the line at %d, the ceiling %d" % (round(got["used"]), round(got["line"]),
-                                                                       round(got["ceiling"]))
+    head = "%d points of the week used, the line at %d, the ceiling %d" % (round(got["used"]), round(got["line"]),
+                                                                              round(got["ceiling"]))
     if not got["holding"] or got.get("resumes_at") is None:
         return head, None
     day, stamp = lib().letter_date(config, got["resumes_at"])
@@ -273,12 +273,21 @@ def pace_parts(config, got, now=None):
     return head, stamp[11:16] if day == today else "%s %s" % (day, stamp[11:16])
 
 
+def _threshold(config):
+    """The gate's threshold as the gate reads it (its default when the setting is missing or out of range)."""
+    sys.path[:0] = [p for p in (os.path.join(KIT, "hooks", "usage_gate"),) if p not in sys.path]
+    import usage_gate
+    return usage_gate.read_threshold((getattr(config, "gate", None) or {}).get("threshold"))
+
+
 def pace_words(config, got, now=None):
     """The pace as the owner reads it: holding (and when picking resumes) or running under it; None without a line."""
     if got.get("line") is None:
         return None
     head, when = pace_parts(config, got, now)
-    if got["holding"]:
+    if got["holding"] and got.get("used") is not None and got["used"] >= max(got["ceiling"], _threshold(config)):
+        return "the gate is shut until %s: %s" % (when, head)    # figures 7 of the first review of #49: at the ceiling
+    if got["holding"]:                                          # with no reserve, the threshold; with one, a hold to it
         return "holding to the pace: %s; picking resumes at %s" % (head, when)
     return "running under the pace: %s" % head
 
