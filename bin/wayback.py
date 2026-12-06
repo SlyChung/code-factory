@@ -10,18 +10,30 @@ Before `factory apply kit vN` changes anything it makes a restore point beside f
   back.py     this file: the restore runs from here, whatever release the kit's checkout is at (an older installer
               takes no new command), with the standard library alone
 
-    python3 <factory folder>/way-back/back.py [--apply]
+    python3 <factory folder>/way-back/back.py [--apply [--accept-loss <token>]]
 
 puts every one of those back as it was, by sudo where a part is root-owned, commits the vault's files as they were
 (the install's commits stay in its history), takes away the letters, folders and files the install added, checks the
 kit out at its old commit, and removes the point: the factory starts on its old release. Without --apply it says what
 it would do. It refuses while any agent's session runs (factory down first) and inside a Claude Code session.
 
+The owner's rulings of 2026-12-05 (#48): the way back is allowed after v20 work exists, with a list and an explicit
+acceptance. An install that finishes stamps its end (`installed.json`: the letters, the vault's commit and its pages not
+committed, as they stood). From then on the dry run and the real run both list what going back loses since that end:
+each letter filed or moved, each vault page not committed (changed or new), each board record changed, each page
+committed. The list has a token, ten hex figures of its digest, which changes when the list does; --apply goes back only
+with `--accept-loss <that token>`, and refuses without it, changing nothing. The letters on the list are never deleted:
+they move, under their mailbox's path, to `way-back-letters-<date>/` beside factory.toml, outside the mailboxes, before
+anything else is done. A run stopped part way has no end stamped, so nothing of v20 work can be on it, and --apply
+alone goes back.
+
 The point is kept after an install that finishes: the board's conversion keeps what it replaced until `factory verify`
 has passed and the owner takes it away (`factory apply kit forget`). Nothing in the monitor's history is in it or
 touched by it: the ledger's repair stays a command the owner runs. The install refuses a new release while a point
 from another is kept.
 """
+import datetime
+import hashlib
 import json
 import os
 import shutil
@@ -30,6 +42,8 @@ import sys
 import time
 
 NAME = "way-back"
+INSTALLED = "installed.json"               # the install's end, stamped (the rulings of 2026-12-05)
+KEPT = "way-back-letters-"                 # + the date: the letters filed since the install, outside the mailboxes
 KILL = "FACTORY_TEST_KILL_AFTER"           # the tests' way to stop an install dead after a named step
 
 
@@ -174,6 +188,37 @@ def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of
     return folder, True
 
 
+def _sha(path):
+    try:
+        with open(path, "rb") as h:
+            return hashlib.sha256(h.read()).hexdigest()
+    except (FileNotFoundError, IsADirectoryError):
+        return None
+
+
+def stamp_installed(config):
+    """The install has come to its end: what the mail and the vault were then, so the way back can say what is lost
+    since (the rulings of 2026-12-05). Nothing when no point is kept. -> the stamp's path or None."""
+    folder = point_dir(config)
+    point = read_point(folder)
+    if point is None:
+        return None
+    vault = point["vault"]
+    head, pages = None, {}
+    if point.get("vault_head"):
+        r = _git(vault, "rev-parse", "HEAD")
+        head = r.stdout.strip() if r.returncode == 0 else None
+        for rel in _modified(vault) + _untracked(vault):
+            pages[rel] = _sha(os.path.join(vault, rel))
+    stamp = {"t": time.time(), "mail": _listing(point["mail"]) if os.path.isdir(point["mail"]) else {},
+             "vault_head": head, "pages": pages}
+    path = os.path.join(folder, INSTALLED)
+    with open(path + ".tmp", "w", encoding="utf-8") as h:
+        json.dump(stamp, h, indent=1, sort_keys=True)
+    os.replace(path + ".tmp", path)
+    return path
+
+
 def forget(config, applied):
     """The owner takes the point away, once the install's read-back has passed."""
     folder = point_dir(config)
@@ -223,6 +268,90 @@ def added_mail(point):
     return sorted((rel for rel in now if rel not in had), key=lambda r: (-r.count(os.sep), r))
 
 
+def read_stamp(folder):
+    try:
+        with open(os.path.join(folder, INSTALLED), encoding="utf-8") as h:
+            stamp = json.load(h)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as e:
+        raise RuntimeError("the install's end, %s, cannot be read (%s)" % (os.path.join(folder, INSTALLED), e))
+    if not isinstance(stamp, dict):
+        raise RuntimeError("the install's end, %s, is not a stamp" % os.path.join(folder, INSTALLED))
+    return stamp
+
+
+def losses(point, folder):
+    """What going back loses since the install's end: [(kind, rel, words)], kind letter, page or record. [] when the
+    install did not come to its end (no stamp)."""
+    stamp = read_stamp(folder)
+    if stamp is None:
+        return []
+    out = []
+    had, filed = point["mail_had"], stamp.get("mail") or {}
+    now = _listing(point["mail"]) if os.path.isdir(point["mail"]) else {}
+    for rel in sorted(r for r, k in now.items() if k == "f" and r not in had and r not in filed):
+        out.append(("letter", rel, "filed or moved since the install: kept in %s<date>/%s, outside the mailboxes"
+                    % (KEPT, rel)))
+    vault, then = point["vault"], stamp.get("vault_head")
+    if point.get("vault_head") and then:
+        record = os.path.join("Board", "record") + os.sep
+        pages = stamp.get("pages") or {}
+        loose = set(point.get("vault_untracked") or [])
+        seen, new = set(), set(r for r in _untracked(vault) if r not in loose)
+        for rel in sorted(set(_modified(vault)) | new):
+            path = os.path.join(vault, rel)
+            if pages.get(rel, "-") == _sha(path):
+                continue                           # as the install left it: not v20 work
+            seen.add(rel)
+            kind = "record" if rel.startswith(record) else "page"
+            out.append((kind, rel, "%s since the install and not committed: lost" % (
+                "made" if rel in new else "changed" if os.path.lexists(path) else "removed")))
+        r = _git(vault, "diff", "--name-only", "-z", then, "HEAD")
+        for rel in sorted(p for p in r.stdout.split("\0") if p and p not in seen):
+            kind = "record" if rel.startswith(record) else "page"
+            out.append((kind, rel, "committed since the install: goes back to what it was before it; the vault's "
+                                   "history keeps this"))
+    return out
+
+
+def loss_token(lost):
+    """Ten hex figures naming the list: it changes when the list does."""
+    return hashlib.sha256("\n".join("%s %s" % (k, rel) for k, rel, _ in sorted(lost)).encode()).hexdigest()[:10]
+
+
+def loss_lines(lost, folder):
+    if not lost:
+        return []
+    out = ["lost since the install, by going back (%d):" % len(lost)]
+    out += ["  %s %s: %s" % (k, rel, words) for k, rel, words in lost]
+    out.append("to go back and accept that list: python3 %s --apply --accept-loss %s"
+               % (os.path.join(folder, "back.py"), loss_token(lost)))
+    return out
+
+
+def keep_letters(point, folder, lost, out=print):
+    """Move the letters on the list out of the mailboxes, to way-back-letters-<date>/ beside the point: never deleted.
+    -> the folder, or None when there were none."""
+    letters = [rel for k, rel, _ in lost if k == "letter"]
+    if not letters:
+        return None
+    base = os.path.join(os.path.dirname(folder), KEPT + datetime.date.today().isoformat())
+    mail = os.path.realpath(point["mail"])
+    if os.path.realpath(base) == mail or os.path.realpath(base).startswith(mail + os.sep):
+        raise RuntimeError("%s would be inside the mailboxes (%s): nothing was moved" % (base, point["mail"]))
+    kept, n = base, 1
+    while os.path.lexists(kept):
+        n += 1
+        kept = "%s-%d" % (base, n)
+    for rel in letters:
+        dest = os.path.join(kept, rel)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        shutil.move(os.path.join(point["mail"], rel), dest)
+    out("kept: %d letter%s filed since the install, in %s" % (len(letters), "" if len(letters) == 1 else "s", kept))
+    return kept
+
+
 def sessions_up(point):
     up = []
     for s in point["sessions"]:
@@ -241,7 +370,8 @@ def sudo(argv, stdin=None):
         raise RuntimeError("sudo %s failed (exit %d)" % (" ".join(argv), r.returncode))
 
 
-def restore(point, folder, out=print):
+def restore(point, folder, out=print, lost=()):
+    keep_letters(point, folder, lost, out)       # first: the letters filed since the install leave the mailboxes whole
     kit = point["kit"]
     target = point["kit_branch"] or point["kit_commit"]
     r = _git(kit, "checkout", "--quiet", *([] if point["kit_branch"] else ["--detach"]), target)
@@ -323,9 +453,15 @@ def restore(point, folder, out=print):
 
 def main(argv):
     folder = os.path.dirname(os.path.abspath(__file__))
+    argv = list(argv)
+    accepted = None
+    if "--accept-loss" in argv:
+        i = argv.index("--accept-loss")
+        accepted = argv[i + 1] if i + 1 < len(argv) else ""
+        del argv[i:i + 2]
     apply = "--apply" in argv
-    if [a for a in argv if a != "--apply"]:
-        print("usage: python3 %s [--apply]" % os.path.join(folder, "back.py"), file=sys.stderr)
+    if [a for a in argv if a != "--apply"] or (accepted is not None and not (apply and accepted)):
+        print("usage: python3 %s [--apply [--accept-loss <token>]]" % os.path.join(folder, "back.py"), file=sys.stderr)
         return 2
     if "CLAUDECODE" in os.environ:
         print("way back: refused: CLAUDECODE is set: this runs only from the owner's own shell", file=sys.stderr)
@@ -343,13 +479,27 @@ def main(argv):
         print("way back: refused: %s %s up: factory down first; nothing was changed" % (
             ", ".join(up), "is" if len(up) == 1 else "are"), file=sys.stderr)
         return 2
-    for line in plan(point, folder):
-        print(line)
-    if not apply:
-        print("(a dry run: nothing was changed; --apply goes back)")
-        return 0
     try:
-        restore(point, folder)
+        lost = losses(point, folder)
+    except RuntimeError as e:
+        print("way back: refused: %s; nothing was changed" % e, file=sys.stderr)
+        return 2
+    for line in plan(point, folder) + loss_lines(lost, folder):
+        print(line)
+    token = loss_token(lost)
+    if not apply:
+        print("(a dry run: nothing was changed; %s)" % (
+            "--apply --accept-loss %s goes back and accepts the list" % token if lost else "--apply goes back"))
+        return 0
+    if (lost or accepted is not None) and accepted != token:
+        print("way back: refused: going back loses what is listed above, and %s: nothing was changed. Read the list; "
+              "to accept it, run python3 %s --apply --accept-loss %s" % (
+                  "no --accept-loss was given" if accepted is None else
+                  "--accept-loss %s does not name it (the list has changed, or the token is not its own)" % accepted,
+                  os.path.join(folder, "back.py"), token), file=sys.stderr)
+        return 2
+    try:
+        restore(point, folder, lost=lost)
     except Exception as e:
         print("way back: error: %s: %s; what is done is said above, and running it again goes on" % (
             type(e).__name__, e), file=sys.stderr)

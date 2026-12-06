@@ -1568,9 +1568,11 @@ def apply_release(argv, ctx, config):
         window = write_window(config, release, millwright, changes, time.time(), releases)
         spawn_millwright(config, millwright, release, window, closes)
         wayback.step("window")
+        wayback.stamp_installed(config)        # the rulings of 2026-12-05: the install's end, for the way back's list
         print("window open until %s. When the millwright reports, run: kit verify" % time.strftime("%Y-%m-%d %H:%M", time.localtime(window["expires_at"])))
     else:
         print("installed %s; reading it back" % release)
+        wayback.stamp_installed(config)
         config.kit_release = release
         verify([], ctx, config)
         if closes:

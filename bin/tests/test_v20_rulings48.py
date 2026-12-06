@@ -4,13 +4,18 @@
   Clone      (1) the rehearsal runs from a second clone of the kit: make refuses the checkout a registered factory runs on
   ReadsOnly  (4) make reads each registered factory's factory.toml, read only, and nothing else of it
   Asks       (5) make says the rehearsal spends the account's usage, shows its gate and pace, and asks before a session
+  Loss       (2) the way back after v20 work: the dry run and the real run list what is lost since the install (each
+             letter filed or moved, each uncommitted vault page, each board record); nothing goes until the owner
+             accepts that list by --accept-loss <its token>; letters filed since go to a dated folder outside the mail
 
 Run as an ordinary user, outside a Claude Code session's process tree (tests/run_detached.py):
     python3 -m unittest discover -s bin/tests -p 'test_v20_rulings48.py'
 """
 import builtins
+import glob
 import json
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -156,6 +161,116 @@ class Asks(unittest.TestCase):
         self.assertEqual(self.run_make("--apply", "--yes", ask=never), 0, self.err)
         self.assertEqual(self.calls, ["apply kit v20", "up"])
         self.assertIn("the usage gate:", "\n".join(self.out))
+
+
+from test_v20_wayback import Base as WayBackBase  # noqa: E402
+
+
+class Loss(WayBackBase):
+    """A finished install of v20, then a day of v20 work, then the way back."""
+
+    def setUp(self):
+        super().setUp()
+        code, out = self.kit_cmd("v20", "--yes")
+        self.assertEqual(code, 0, out[-3000:])
+
+    def vgit(self, *args):
+        return subprocess.run(["git", "-C", self.P("vault"), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+                              + list(args), capture_output=True, text=True, check=True).stdout
+
+    def work(self):
+        """v20 work: a letter filed, a letter moved to handled/, a page edited and not committed, a page made and not
+        committed, a board record changed and committed."""
+        box = self.P("correspondence/keeper")
+        letters = sorted(n for n in os.listdir(box) if n.endswith(".md"))
+        self.filed = "correspondence/keeper/2026-12-05-planner-a-question.md"
+        with open(self.P(self.filed), "w") as h:
+            h.write("**From:** planner\n\nA question.\n")
+        os.makedirs(os.path.join(box, "handled"), exist_ok=True)
+        self.moved = "correspondence/keeper/handled/" + letters[0]
+        os.rename(os.path.join(box, letters[0]), self.P(self.moved))
+        pages = [t for t in self.vgit("ls-files").split() if t.endswith(".md") and not t.startswith("Board/")]
+        self.edited = pages[0]
+        with open(self.P("vault/" + self.edited), "a") as h:
+            h.write("\nv20 work, not committed\n")
+        self.made = "Notes/a-new-page.md"
+        os.makedirs(self.P("vault/Notes"), exist_ok=True)
+        with open(self.P("vault/" + self.made), "w") as h:
+            h.write("# a new page\n")
+        records = sorted(glob.glob(self.P("vault/Board/record/orders/*.json")))
+        self.record = os.path.relpath(records[0], self.P("vault"))
+        with open(records[0]) as h:
+            data = json.load(h)
+        data["notes"] = (data.get("notes") or []) + ["v20 work"]
+        with open(records[0], "w") as h:
+            json.dump(data, h)
+        self.vgit("add", self.record)
+        self.vgit("commit", "-q", "-m", "v20 work on the board")
+
+    def token(self, said):
+        m = re.search(r"--accept-loss ([0-9a-f]{10})", said)
+        self.assertTrue(m, said[-3000:])
+        return m.group(1)
+
+    def test_the_dry_run_names_each_loss_and_its_token(self):
+        self.work()
+        before = self.state()
+        code, said = self.back()
+        self.assertEqual(code, 0, said[-3000:])
+        for rel in (self.filed[len("correspondence/"):], self.moved[len("correspondence/"):], self.edited, self.made,
+                    self.record):
+            self.assertIn(rel, said)
+        self.token(said)
+        self.assertEqual(self.differ(before, self.state()), [])
+
+    def test_nothing_goes_until_the_list_is_accepted_by_its_token(self):
+        self.work()
+        before = self.state()
+        for args in (("--apply",), ("--apply", "--accept-loss", "0123456789")):
+            code, said = self.back(*args)
+            self.assertEqual(code, 2, said[-3000:])
+            self.assertIn("--accept-loss", said)
+            self.assertEqual(self.differ(before, self.state()), [], args)
+        code, said = self.back("--apply", "--accept-loss", self.token(self.back()[1]))
+        self.assertEqual(code, 0, said[-3000:])
+        self.assertEqual(self.release_now(), "v18")
+
+    def test_a_changed_list_changes_its_token(self):
+        self.work()
+        first = self.token(self.back()[1])
+        with open(self.P("vault/Notes/another.md"), "w") as h:
+            h.write("# another\n")
+        second = self.token(self.back()[1])
+        self.assertNotEqual(first, second)
+        code, said = self.back("--apply", "--accept-loss", first)
+        self.assertEqual(code, 2, said[-3000:])
+
+    def test_letters_filed_since_are_kept_outside_the_mailboxes(self):
+        self.work()
+        with open(self.P(self.filed), "rb") as h:
+            filed = h.read()
+        with open(self.P(self.moved), "rb") as h:
+            moved = h.read()
+        code, said = self.back("--apply", "--accept-loss", self.token(self.back()[1]))
+        self.assertEqual(code, 0, said[-3000:])
+        kept = glob.glob(os.path.join(self.root, "way-back-letters-*"))
+        self.assertEqual(len(kept), 1, kept)
+        self.assertFalse(kept[0].startswith(self.P("correspondence") + os.sep))
+        rel = lambda p: os.path.join(kept[0], p[len("correspondence/"):])     # noqa: E731
+        with open(rel(self.filed), "rb") as h:
+            self.assertEqual(h.read(), filed)
+        with open(rel(self.moved), "rb") as h:
+            self.assertEqual(h.read(), moved)
+        self.assertFalse(os.path.exists(self.P(self.filed)))
+        self.assertFalse(os.path.exists(self.P(self.moved)))
+
+    def test_no_work_since_needs_no_acceptance(self):
+        code, said = self.back()
+        self.assertEqual(code, 0, said[-3000:])
+        self.assertNotIn("--accept-loss", said)
+        code, said = self.back("--apply")
+        self.assertEqual(code, 0, said[-3000:])
+        self.assertEqual(self.release_now(), "v18")
 
 
 if __name__ == "__main__":

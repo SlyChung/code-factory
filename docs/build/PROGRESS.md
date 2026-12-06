@@ -876,3 +876,17 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   (skip 1, the retired verdict template), fence 2506 checks 0 failed, bin/tests 2085 OK, monitor Python 1082 OK (skip
   1, no Playwright for `kit`), node 588 of 588, mod 95 of 95. The #46, #47 and #49 review fixes join when they merge
   forward.
+- 2026-12-06 · #48, the owner's rulings of 2026-12-05, 1, 4 and 5 (`51655b0`). `factory rehearsal make` refuses the kit
+  checkout a registered factory runs on (the registry's `kit`, real paths, or a checkout inside its folder), naming the
+  factory and saying to clone the kit elsewhere. Reading each registered factory's factory.toml, read only, was built;
+  now pinned. Make says the rehearsal spends the account's usage, shows the usage gate and the pace line, and asks
+  before `apply kit` and `up`; `--yes` skips the question; no terminal and no `--yes` refuses before anything is made.
+  `test_v20_rulings48`: red 1 failure 8 errors of 10, green 10 OK; `test_v20_rehearsal` 20 OK.
+- 2026-12-06 · #48 ruling 2, the way back after v20 work. A finished install stamps its end (`way-back/installed.json`:
+  the letters, the vault's commit, its pages not committed). From then on the dry run and the real run list what going
+  back loses: each letter filed or moved since, each page or board record not committed, each committed since. The list
+  has a token (ten hex figures of its digest, changing when the list does); `--apply` needs `--accept-loss <token>` and
+  refuses without it or with another, changing nothing. The letters move first to `way-back-letters-<date>/` beside
+  factory.toml, outside the mailboxes; never deleted. A run stopped part way has no stamp, no list, and `--apply` alone
+  (decided: v20 work cannot exist before the install's end). `test_v20_rulings48.Loss`: red 4 failures of 5, green 5
+  OK; with `test_v20_wayback`, 40 OK.
