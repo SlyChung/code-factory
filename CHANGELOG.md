@@ -102,8 +102,9 @@ file:** no agent's files change in words, so no agent needs a letter about this 
   asks for nothing, and records what it loaded in v19.4's start-size record, marked as a probe and never an order's
   cost. Without `--yes` it says how many sessions it would start and starts none. It is refused while the gate is
   shut or the factory holds. It never runs on install or upgrade.
-- **Subagents by day (K2):** on Efficiency, each subagent type's runs, tokens and the tokens of the orders they
-  served, seven days, in the factory's time zone.
+- **Subagents by day (K2):** on Efficiency, each subagent type's runs and tokens, seven days, in the factory's time
+  zone, and over fourteen the share of its own tokens spent on an order ("Its tokens on an order"; not the tokens of
+  the orders it served).
 - **Effort (K3).** `[effort]` gives each agent type its level, rendered as the settings file's `effortLevel` (low,
   medium, high, xhigh), and `[effort.subagents.<type>]` each definition's `effort:` front matter (low to max). The
   default is `medium` for each, the level the models the kit names run at today, so nothing changes; the 19 released

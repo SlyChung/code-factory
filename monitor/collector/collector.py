@@ -1135,6 +1135,16 @@ def subagent_model_of(lookup):
     return model_of
 
 
+def subagent_lookup(config):
+    """The first review of #49 (figures 1): lookup(parent, subagent type) -> the model the subagent runs on, for every
+    type (fleetmodels.recorded_model: a trial, the override, its definition's line), or None (its parent's). Rows
+    already stored keep the model they were recorded with."""
+    def lookup(parent, name):
+        import fleetmodels
+        return fleetmodels.recorded_model(config, parent, name)
+    return lookup
+
+
 USAGE_BY = ("agent", "worker", "model", "activity")
 
 
@@ -1194,11 +1204,7 @@ def efficiency_of(config, vault_dir, history, app):
         import fleetmodels
         return fleetmodels.running(config)
 
-    def subagent_model(parent, name):
-        import fleetmodels
-        a = config.agents.get(parent)
-        return fleetmodels.subagent_model(config, parent, name) if a and a["type"] == "trade" else None
-    history.model_of = subagent_model_of(subagent_model)
+    history.model_of = subagent_model_of(subagent_lookup(config))
 
     def effort_of(agent, sub):
         """v19.6 (K3): the effort factory.toml gives an agent's own session (its type's) or one of its subagents."""

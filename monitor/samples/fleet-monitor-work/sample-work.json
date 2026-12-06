@@ -767,6 +767,7 @@
     ],
     "picked": 1795165200.0,
     "points": {
+     "partial": false,
      "pct": 1.0,
      "shared": 0
     },
@@ -1043,6 +1044,7 @@
     ],
     "picked": 1795172400.0,
     "points": {
+     "partial": false,
      "pct": 0.6000000000000014,
      "shared": 0
     },
@@ -1625,6 +1627,7 @@
      }
     }
    },
+   "unavailable": null,
    "week_tokens": 1617500.0
   },
   "since": 1793275200.0,

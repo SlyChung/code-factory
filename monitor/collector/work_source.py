@@ -175,7 +175,7 @@ def _chain(orders):
 
 def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, held_limit_hours=24,
          token_weights=None, model_weights=None, resolution=None, change_orders=None, upgrades=None, costs_since=None, housekeeping=None,
-         planner_jobs=None, tz=None, ledger_week=None, passes=None):
+         planner_jobs=None, tz=None, ledger_week=None, passes=None, week_unavailable=None):
     """The document. rec: board.Record; log: its entries; agents: [{name, type, model, doing}] (the roster, with what
     the snapshot says of each), or None for the agents the orders name; costs: the history store's order rows, or None
     (no store); resolution: (open lines, closed lines) or None; change_orders: change_order_rows(), or None; upgrades:
@@ -407,7 +407,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
                                                                                          model_weights, rec)},
             "design": design_doc(rec, log, now, owners, vault, change_orders, tz),
             "spend": spend_doc(rec, costs, now, week, costs_since, token_weights, model_weights, figures=ledger_week,
-                               passes=passes),
+                               passes=passes, unavailable=week_unavailable),
             "health": health_doc(rec, holds, now, held_limit_hours, housekeeping, tz),
             "confirmed": confirmed_list(rec)}
 
@@ -477,21 +477,39 @@ def subagent_health(definitions, starts, warn=None):
     return {"unmeasured": ["%s/%s" % (k, n) for k, n in definitions if n not in last], "over": over, "warn": warn}
 
 
-def moved_models(sessions, types):
-    """v19.6 (K3): a type whose last session reported another model than the one before it, whichever of the type's
-    agents ran each. sessions: the store's session_models() (by when each began; one with no model reported yet is
-    skipped); types: {agent: type}. -> [{type, agent, session, from, to, t}], one per type that moved. It is said for
-    that session only: the next session on the same model raises nothing."""
-    by_type = {}
+MOVED_SHOWN_SECONDS = 86400.0      # a moved model stands on Health this long from the session that moved
+
+
+def _lane(s, kind):
+    """The first review of #49 (figures 2): the sessions one configured model runs: an agent's own, and the planner's
+    by job kind (spec and phase jobs on spec_model, the rest on orders_model, floor.py)."""
+    if kind == "planner":
+        job = str(s.get("order") or "")
+        return (s.get("agent"), "spec" if job.startswith(("spec@", "phase@")) else "orders")
+    return (s.get("agent"), "")
+
+
+def moved_models(sessions, types, now=None):
+    """v19.6 (K3): an agent whose session reported another model than the session before it on the same configured
+    model. The first review of #49 (figures 2): like is compared with like (each agent by its stem, the planner by job
+    kind), names without regard to case, and a move stands MOVED_SHOWN_SECONDS from the session that moved, named at
+    that session, never raised again. sessions: the store's session_models() (by when each began; one with no model
+    reported yet is skipped); types: {agent: type}. -> [{type, agent, session, from, to, t}], one per lane that moved."""
+    lanes = {}
     for s in sorted(sessions or [], key=lambda r: (r.get("t0") or 0, r.get("session") or "")):
         kind = types.get(s.get("agent"))
         if kind and s.get("model"):
-            by_type.setdefault(kind, []).append(s)
+            lanes.setdefault((kind,) + _lane(s, kind), []).append(s)
     out = []
-    for kind, runs in sorted(by_type.items()):
-        if len(runs) >= 2 and runs[-1]["model"] != runs[-2]["model"]:
-            out.append({"type": kind, "agent": runs[-1]["agent"], "session": runs[-1]["session"],
-                        "from": runs[-2]["model"], "to": runs[-1]["model"], "t": runs[-1].get("t0")})
+    for key, runs in sorted(lanes.items()):
+        moved = [i for i in range(1, len(runs)) if str(runs[i]["model"]).lower() != str(runs[i - 1]["model"]).lower()]
+        if not moved:
+            continue
+        i = moved[-1]
+        if now is not None and (runs[i].get("t0") or 0) < now - MOVED_SHOWN_SECONDS:
+            continue
+        out.append({"type": key[0], "agent": runs[i]["agent"], "session": runs[i]["session"],
+                    "from": runs[i - 1]["model"], "to": runs[i]["model"], "t": runs[i].get("t0")})
     return out
 
 
@@ -569,16 +587,19 @@ def week_figures(ledger, timeline, ends, samples, now, vault, token_weights, mod
             if w:
                 seats[seat]["models"].add(m)
     shares = {m: v / total for m, v in by_model.items()} if total else {}
-    points, others = {}, {}
+    points, others, covered = {}, {}, {}
     minutes = [x[0] for x in rows]
     reads = sorted(samples or ())
     for (t0, u0, r0), (t1, u1, r1) in zip(reads, reads[1:]):
-        if r0 != r1 or u1 is None or u0 is None or u1 <= u0:
-            continue        # a reset, a fall or a reading of another week moves nothing
+        if r0 != r1 or u1 is None or u0 is None or u1 < u0:
+            continue        # a reset, a fall or a reading of another week moves nothing, and covers nothing
         part = rows[bisect.bisect_right(minutes, t0 / 60.0):bisect.bisect_right(minutes, t1 / 60.0)]
         part = [x for x in part if t0 < x[0] * 60.0 <= t1]
+        for _, _, w, oid in part:   # the first review of #49 (figures 5): minutes between two readings of one week are
+            if oid:                 # read, a reading that did not move too
+                covered[oid] = covered.get(oid, 0.0) + w
         spent = sum(w for _, _, w, _ in part)
-        if not spent:
+        if u1 == u0 or not spent:
             continue
         mine = {}
         for _, _, w, oid in part:
@@ -587,12 +608,18 @@ def week_figures(ledger, timeline, ends, samples, now, vault, token_weights, mod
         for oid, w in mine.items():
             points[oid] = points.get(oid, 0.0) + (u1 - u0) * w / spent
             others.setdefault(oid, set()).update(o for o in mine if o != oid)
+    whole = {}
+    for _, _, w, oid in rows:
+        if oid in points:
+            whole[oid] = whole.get(oid, 0.0) + w
     days = sorted({_utc_day(m * 60.0, tz) for m in marked or () if lo <= m * 60.0 < now})
     return {"week_tokens": total, "by_model": shares, "opus_share": shares.get("opus", 0.0) if shares else None,
             "seats": [{"seat": k, "label": label, "weighted": seats[k]["weighted"],
                        "share": seats[k]["weighted"] / total if total else None, "models": sorted(seats[k]["models"])}
                       for k, label in SEATS],
-            "points": {o: {"pct": p, "shared": len(others.get(o, ()))} for o, p in points.items()},
+            "points": {o: {"pct": p, "shared": len(others.get(o, ())),                  # figures 5: not every
+                           "partial": covered.get(o, 0.0) < whole.get(o, 0.0) - 1e-9}   # minute of it read
+                       for o, p in points.items()},
             "incomplete_days": days}
 
 
@@ -610,7 +637,7 @@ def first_denial(o):
                 None)
 
 
-def spend_doc(rec, costs, now, week, since, token_weights, model_weights, figures=None, passes=None):
+def spend_doc(rec, costs, now, week, since, token_weights, model_weights, figures=None, passes=None, unavailable=None):
     """v19.5 (K5): what the orders cost, from the history store's order rows (every row, a finished phase's too).
     confirmed: each order that ended done in the last four weeks, one mark by its weighted tokens, by when it ended, with the middle order
     and the 85th of 100, and the same by agent type. agents: this week (an order counts in the week it ended, or now
@@ -696,7 +723,7 @@ def spend_doc(rec, costs, now, week, since, token_weights, model_weights, figure
             "agents": sorted(agents.values(), key=lambda a: (-(a["own"] + a["subagents"]), a["agent"] or "")),
             "figures": {"by_model": fig["by_model"], "opus_share": fig["opus_share"], "week_tokens": fig["week_tokens"],
                         "seats": fig["seats"], "kinds": kinds, "denied_passes": denied_passes,
-                        "incomplete_days": fig["incomplete_days"],
+                        "incomplete_days": fig["incomplete_days"], "unavailable": None if figures else unavailable,
                         "denied": {"denied": week["denied"], "of": judged,
                                    "share": week["denied"] / judged if judged else None},
                         "start_sizes": {t: {"own": _median(v["own"]),
@@ -970,7 +997,7 @@ class WorkSource:
             return None
         try:
             types = {stem: a.get("type") for stem, a in (getattr(self.config, "agents", None) or {}).items()}
-            return moved_models(store.session_models(), types)
+            return moved_models(store.session_models(), types, self.clock())
         except Exception:
             return None
 
@@ -1016,7 +1043,9 @@ class WorkSource:
         before the week (an order begun then is priced whole), the order timeline, the meter's readings and the
         marked minutes over the same span, and a denied order's two passes."""
         store = self.store
+        self.week_unavailable = None            # the first review of #49 (figures 3): why, when there are no figures
         if store is None or not hasattr(store, "ledger_rows"):
+            self.week_unavailable = "the monitor keeps no history store"
             return None, None
         frm = now - WEEK - 86400.0
         ends = {r["order"]: r.get("ended") for r in rows or () if r.get("order")}
@@ -1027,8 +1056,9 @@ class WorkSource:
             cuts = {oid: first_denial(o) for oid, o in rec.orders.items()
                     if first_denial(o) is not None and (o.get("since") or 0) >= now - 2 * WEEK}
             return fig, store.order_passes(cuts) if cuts else {}
-        except Exception:
-            return None, None       # a store that cannot answer leaves the figures out, never the document
+        except Exception as e:      # a store that cannot answer leaves the figures out, never the document, and says so
+            self.week_unavailable = "the history store could not be read (%s)" % (str(e) or type(e).__name__)
+            return None, None
 
     def _work(self, rec, log, now, vault, rows, since, res):
         mon = getattr(self.config, "monitor", None) or {}
@@ -1040,7 +1070,7 @@ class WorkSource:
                    token_weights=mon.get("token_weights"), model_weights=mon.get("model_weights"), resolution=res,
                    change_orders=change_order_rows(applied_change_orders(vault), rec.gaps),
                    upgrades=self.upgrades(), costs_since=since, housekeeping=self.housekeeping(), tz=self.tz,
-                   ledger_week=fig, passes=passes)
+                   ledger_week=fig, passes=passes, week_unavailable=getattr(self, "week_unavailable", None))
 
     def doc(self):
         with self.lock:

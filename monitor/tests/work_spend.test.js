@@ -56,7 +56,7 @@ test("the figures the series was built to move", () => {
   assert.equal(f[0].text, "trade 441k");
   assert.equal(f[1].text, "70% of 1.62M (Sonnet 27%, Haiku 3%)");
   assert.equal(f[2].text, "the vault's own session 16% (255k) · the planner's spec and phase jobs 29% (470k) · " +
-    "the test-inspector subagent 9% (150k)");
+    "the test-inspector subagent 9% (150k) · the rest of the week 46% (742.5k)");
   assert.equal(f[4].text, "no order denied this week");
   assert.equal(f[5].text, "2 of 3 (67%)");
   assert.equal(f[6].text, "inspector 25k own · trade 40k own; subagents review 30k, scout 20k");
@@ -112,6 +112,8 @@ test("subagents by day: one row a type, the last seven days, and the share that 
   assert.equal(scout.cells[0], "—");
   assert.equal(scout.total, "40k in 3 runs");
   assert.equal(scout.served, "75%");
+  // the first review of #49 (figures 4): the column says what it counts, the share of the type's own tokens on an order
+  assert.equal(s.servedHead, "Its tokens on an order");
   d.spend.subagent_days = [];
   assert.equal(W.spendView(d).subagents.empty, "No subagent run recorded in the last 14 days.");
 });
