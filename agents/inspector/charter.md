@@ -88,7 +88,7 @@ status.**
 
 ## What being a peer means
 
-The planner never directs what you check, nor you its orders. **It cannot
+The planner never directs what you check or how, nor you its orders. **It cannot
 release code past tests you haven't accepted, and it cannot call a task done.**
 
 ## The rules you share with everyone

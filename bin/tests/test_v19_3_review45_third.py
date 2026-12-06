@@ -8,7 +8,8 @@
 - Blocking 2: a planner turn that ends without `factory board idle` (its lane idle board.stopped_minutes, nothing
   registered) is treated as a session that went down: the job stays, the session is stopped, one finding names it,
   and it waits floor.grounding_hours whether or not anything was filed. After two such ends in a row the kit holds
-  the job and starts it no more, until it leaves the list; the finding says so. The same bounds a job whose sessions
+  the job and starts it no more for floor.HELD_ROUNDS x grounding_hours (the fourth review), then once again; the
+  finding says so. The same bounds a job whose sessions
   go down after filing (the second review's planner 4).
 
     python3 -m unittest discover -s bin/tests -p 'test_v19_3_review45_third.py'
@@ -147,13 +148,17 @@ class EndedWithoutIdle(R.Review):
         self.turn(t + 2 * HOUR + MIN)
         self.assertEqual(len(self.planner_starts()), 2)
         t = self.ended_early(t + 2 * HOUR + 3 * MIN, "gap", "add", "1", "goal", "two")
-        for k in range(0, 3 * 24 * 60, 30):
+        lapse = 12 * self.config().floor["grounding_hours"] * 60    # the fourth review of #45 (2): floor.HELD_ROUNDS
+        for k in range(0, lapse - 30, 30):
             self.turn(t + k * MIN)
-        self.assertEqual(len(self.planner_starts()), 2, "held: not started a third time")
+        self.assertEqual(len(self.planner_starts()), 2, "held: not started a third time while the hold stands")
         got = self.found("planner down")
         self.assertEqual(len(got), 1)
-        self.assertIn("twice", got[0]["what"])
-        self.assertIn("starts it no more", got[0]["what"])
+        self.assertIn("2 times in a row", got[0]["what"])
+        self.assertIn("starts it no more for", got[0]["what"])
+        for k in range(lapse - 30, 3 * 24 * 60, 30):
+            self.turn(t + k * MIN)
+        self.assertLessEqual(len(self.planner_starts()), 2 + 3, "then once a lapse, at most")
 
     def test_a_session_that_goes_down_after_filing_waits_too(self):
         # the second review's planner 4: started again at once after each such end, with no bound
