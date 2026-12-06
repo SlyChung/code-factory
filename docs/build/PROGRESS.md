@@ -1019,6 +1019,17 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   change is not amended; the five forms in the pre-commit and the setting's comment; PLAN and CHANGELOG lines; the
   inspector's two rule words back at 1,492). 6 and 7 left as OPEN.md Q30 (6 is a new hook event across five settings
   templates and the upgrade, rated low). Green: the fourth-review file 10 OK; the spec and planner modules 67 OK.
+- 2026-12-06 merge: #45's fourth review merged into v19.4 (`1ed1576`); `merge_waits` and `met_waits` both kept. All six
+  suites as `kit`: kit 2672 OK (skip 1, the retired verdict template), fence 2505 checks 0 failed, bin/tests 1895 OK,
+  monitor Python 956 OK (skip 1, no Playwright for `kit`), node 511 of 511, mod 95 of 95.
+- 2026-12-06 merge: #46 (with #45's fourth review) merged into v19.5 (`b49513f`). All six suites as `kit`: kit 2675 OK
+  (skip 1, the retired verdict template), fence 2505 checks 0 failed, bin/tests 1898 OK, monitor Python 1041 OK (skip
+  1, no Playwright for `kit`), node 586 of 586, mod 95 of 95.
+- 2026-12-06 merge: #47 (with #45's fourth review) merged into v19.6 (`5cc5c1d`, `247da96`). All six suites as `kit`:
+  kit 2857 OK (skip 1, the retired verdict template), fence 2512 checks 0 failed, bin/tests 2055 OK, monitor Python
+  1105 OK (skip 1, no Playwright for `kit`), node 599 of 599, mod 95 of 95. The first kit run read 4 failures and 75
+  errors: a killed earlier run on the same copy was still replacing files under it. Run again alone on a fresh copy,
+  green.
 - 2026-12-06 merge: #49 (with #45's fourth review, through #46 and #47) merged into v20. `met wait` has its place in
   `floor.FINDING_RANK`, after `budget` (red: `test_v20_health.Order` 1 of 1). The v19.7 freeze record is retaken
   from the merged tree (the inspector's charter, "or how"; `method/change-orders.md`, a pending change). Green:
