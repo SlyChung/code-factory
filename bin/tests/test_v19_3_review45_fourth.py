@@ -80,5 +80,94 @@ for _n in dir(T3.AllMet):
     if _n.startswith("test_") and _n not in CheckOrderTold.__dict__:
         setattr(CheckOrderTold, _n, None)
 
+class HeldPlanner(T3.EndedWithoutIdle):
+    def spec_starts(self, jid):
+        return [s for s in self.planner_starts() if jid in s[1]]
+
+    def hold(self, page="page-a", t0=NOW):
+        """A spec job ended before `idle` twice in a row: held. -> (its id, the time)."""
+        self.spec_commit(page, t0)
+        self.turn(t0 + 10 * MIN)
+        jid = [j["id"] for j in self.spec_jobs(t0 + 10 * MIN)][-1]
+        t = self.ended_early(t0 + 12 * MIN)
+        self.turn(t + 2 * HOUR + MIN)
+        t = self.ended_early(t + 2 * HOUR + 3 * MIN)
+        self.assertIn(jid, self.state().get("held") or {})
+        return jid, t
+
+    def clean_end(self, t):
+        self.up.add("planner")
+        self.lane("planner", state="working", last_call=t)
+        self.turn(t)
+        self.idle(t + MIN)
+        self.lane("planner", state="idle", last_call=t + MIN)
+        self.turn(t + 2 * MIN)
+
+    def test_a_held_job_is_started_once_more_when_the_hold_lapses_and_a_clean_end_takes_it(self):
+        self.phase_open()
+        for args in (("add", "goal", "clock-g9", "A goal", "--phase", "1"),
+                     ("add", "task", "clock-t9", "clock-g9", "Its first task")):
+            r = self.run_board(*args, where="planner")
+            self.assertEqual(r.returncode, 0, r.stderr)
+        jid, t = self.hold()
+        lapse = self.config().floor["grounding_hours"] * 12 * HOUR
+        for k in range(0, int(lapse // MIN) - 30, 30):
+            self.turn(t + k * MIN)
+        self.assertEqual(len(self.spec_starts(jid)), 2, "held: not started again before the hold lapses")
+        self.assertTrue([f for f in self.found("planner down") if jid in f["what"]], "named while held")
+        for k in range(int(lapse // MIN) - 30, int(lapse // MIN) + 61, 10):
+            if len(self.spec_starts(jid)) == 3:
+                break
+            self.turn(t + k * MIN)
+        self.assertEqual(len(self.spec_starts(jid)), 3, "the hold lapsed: started once more")
+        t2 = t + (k + 5) * MIN
+        self.clean_end(t2)
+        self.assertEqual(self.spec_jobs(t2 + 3 * MIN), [], "a clean end takes it")
+        self.assertNotIn(jid, self.state().get("held") or {})   # (the goal's orders job, never brought up, is held too)
+        for k in range(3, 40, 10):
+            self.turn(t2 + k * MIN)
+        self.assertEqual([f for f in self.found("planner down") if jid in f["what"]], [], "its finding goes")
+        self.assertNotEqual(self.board.load(self.vault).goals["clock-g9"]["front"].get("state"), "planned",
+                            "the goal opens once no spec job holds openings")
+
+    def test_a_later_spec_jobs_clean_end_does_not_take_the_held_one(self):
+        a, t = self.hold()
+        self.spec_commit("page-b", t + HOUR)
+        k = 70
+        while not [s for s in self.planner_starts() if "page-b" in s[1]] and k < 120:
+            self.turn(t + k * MIN)
+            k += 1
+        self.assertTrue([s for s in self.planner_starts() if "page-b" in s[1]], "B is started past the held A")
+        self.clean_end(t + (k + 1) * MIN)
+        self.assertEqual([j["id"] for j in self.spec_jobs(t + (k + 4) * MIN)], [a], "A is still listed, B taken")
+        self.assertIn(a, self.state().get("held") or {})
+        self.assertTrue([f for f in self.found("planner down") if a in f["what"]], "A's finding stands")
+        lapse = self.config().floor["grounding_hours"] * 12 * HOUR
+        for k2 in range(k + 5, int((lapse + 2 * HOUR) // MIN), 30):
+            if self.spec_starts(a)[2:]:
+                break
+            self.turn(t + k2 * MIN)
+        self.assertEqual(len(self.spec_starts(a)), 3, "A, once its hold lapses")
+        self.clean_end(t + (k2 + 5) * MIN)
+        self.assertEqual(self.spec_jobs(t + (k2 + 9) * MIN), [], "A taken, and B with it: seen passes both")
+
+    def test_two_jobs_down_are_two_findings(self):
+        a, t = self.hold()
+        self.spec_commit("page-b", t + HOUR)
+        k = 70
+        while not [s for s in self.planner_starts() if "page-b" in s[1]] and k < 120:
+            self.turn(t + k * MIN)
+            k += 1
+        self.ended_early(t + (k + 1) * MIN)
+        named = [f["what"] for f in self.found("planner down")]
+        self.assertEqual(len(named), 2, named)
+        self.assertTrue([w for w in named if a in w])
+
+
+for _n in dir(T3.EndedWithoutIdle):
+    if _n.startswith("test_") and _n not in HeldPlanner.__dict__:
+        setattr(HeldPlanner, _n, None)
+
+
 if __name__ == "__main__":
     unittest.main()

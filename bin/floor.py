@@ -439,7 +439,10 @@ def cause_stands(config, f, now=None):
     if kind == "resolutions":                                  # v19.3 (K8): the resolution doc not yet written
         return bool(read(config).get("resolutions_failed"))
     if kind == "planner down":                                 # the review of #45: a job its session ended before filing
-        return bool((read(config).get("planner") or {}).get("down"))
+        st = read(config).get("planner") or {}
+        if c.get("job"):                                       # the fourth review (2): one a job, while it is counted
+            return c["job"] in (st.get("early") or {})
+        return bool(st.get("down"))
     if kind == "planner up":                                   # ... and its session up with no job of the kit's
         return bool((read(config).get("planner") or {}).get("up_since"))
     if kind == "planner repeat":                               # ... and a job filed for twice, still listed
@@ -1405,7 +1408,8 @@ def planner_jobs(config, now=None, state=None):
                  "order (%s): the kit starts none of them" % (len(elsewhere), "" if len(elsewhere) == 1 else "s",
                                                                ", ".join(elsewhere)), now, cause={"kind": "elsewhere"})
     st = state if state is not None else (read(config).get("planner") or {})
-    jobs = spec_jobs(config, st.get("seen"), now)
+    taken = st.get("taken") or []              # the fourth review of #45 (2): ended cleanly, behind one not taken
+    jobs = [j for j in spec_jobs(config, st.get("seen"), now) if j["id"] not in taken]
     if board.exists(config.vault_dir):
         try:
             rec = board.load(config.vault_dir)
@@ -1553,6 +1557,31 @@ def _planner_ended(config, stem, entries, since, lane, now):
     return None
 
 
+HELD_ROUNDS = 12   # the fourth review of #45 (2): a held planner job is started once more after 12 x grounding_hours
+
+
+def take_spec(config, st, cur):
+    """The fourth review of #45 (2): a spec job ended cleanly is taken. `seen` (a high-water mark) moves past it, and
+    past each taken job after it, only when no job before it is still listed (held, parked or waiting); otherwise it
+    is noted taken and `seen` stays, so the earlier job is never passed over."""
+    taken = [j for j in st.get("taken") or [] if j != cur["id"]] + [cur["id"]]
+    seen = st.get("seen")
+    for j in spec_jobs(config, seen):
+        if j["id"] not in taken:
+            break
+        seen = j["commits"][-1]
+        taken.remove(j["id"])
+    else:
+        if cur["id"] in taken:                 # not among the groups (none listed since seen): as before
+            seen = cur["commits"][-1]
+            taken.remove(cur["id"])
+    st["seen"] = seen
+    if taken:
+        st["taken"] = taken
+    else:
+        st.pop("taken", None)
+
+
 def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, gate_shut=None, alarm=None):
     """v19.3 (K1): the planner, started fresh for the job at the top of its list (planner_jobs), never while the usage
     gate is shut, the start naming the job and taking its model; never typed to or cleared mid-job. It is stopped once
@@ -1604,7 +1633,7 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
             stop(stem)
         down = ended in ("down", "stopped")    # the third review of #45: ended without `idle`, as a session gone down
         if cur["kind"] == "spec" and not down:
-            st["seen"] = cur["commits"][-1]
+            take_spec(config, st, cur)
         if cur["kind"] == "phase" and filed and not down:   # K10: planned, or its scope gap filed: off the list
             st["first"] = [p for p in st.get("first") or [] if p != cur["phase"]]
         how = "filed" if filed else "nothing filed"
@@ -1635,19 +1664,22 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
                          else "its session went down")
             if early[cur["id"]] >= 2:          # the third review of #45: twice in a row, held until it leaves the list
                 st.setdefault("held", {})[cur["id"]] = now
-                find(config, "planner", "the planner's session for %s ended before `factory board idle` twice in a "
-                     "row (%s; %s): the job stays on its list and the kit starts it no more until it leaves the list; "
-                     "factory board jobs planner names it, and factory up planner gives you a session to finish it" % (
-                         cur["id"], how_ended, "something filed" if filed else "nothing filed"),
-                     now, cause={"kind": "planner down"})
+                find(config, "planner", "the planner's session for %s ended before `factory board idle` %d times "
+                     "in a row (%s; %s): the job stays on its list and the kit starts it no more for %d h (%d x "
+                     "floor.grounding_hours), then once again; factory board jobs planner names it. A session you "
+                     "bring up with factory up planner is yours: it does not take the job" % (
+                         cur["id"], early[cur["id"]], how_ended, "something filed" if filed else "nothing filed",
+                         HELD_ROUNDS * config.floor["grounding_hours"], HELD_ROUNDS),
+                     now, cause={"kind": "planner down", "job": cur["id"]})
             else:
                 find(config, "planner", "the planner's session for %s ended before `factory board idle` (%s; %s): "
                      "the job stays on its list and is started again after floor.grounding_hours" % (
                          cur["id"], how_ended, "something filed" if filed else "nothing filed"),
-                     now, cause={"kind": "planner down"})
+                     now, cause={"kind": "planner down", "job": cur["id"]})
         else:
             st.pop("down", None)
             early.pop(cur["id"], None)          # a clean end: the count starts again
+            (st.get("held") or {}).pop(cur["id"], None)
         board.job_log(config.vault_dir, "stop", cur["id"], stem, now, how=how if ended != "down" else "down")
         log(config, {"kind": "stop", "agent": stem, "job": cur["id"], "how": how, "t": now})
         for k in ("job", "started_at", "told", "log_at_start"):
@@ -1658,10 +1690,14 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
     wait = config.floor["grounding_hours"] * 3600
     held = st.get("held") or {}
     jobs = [j for j in planner_jobs(config, now, st) if now - parked.get(j["id"], -wait) >= wait
-            and j["id"] not in held]
+            and now - held.get(j["id"], -HELD_ROUNDS * wait) >= HELD_ROUNDS * wait]   # the fourth review: it lapses
     listed = [j["id"] for j in planner_jobs(config, None, st)]
+    all_spec = [j["id"] for j in spec_jobs(config, st.get("seen"))]
     if st.get("down") and st["down"]["job"] not in listed:
         st.pop("down", None)                   # the job it ended in left the list another way
+        save()
+    if any(j not in all_spec for j in st.get("taken") or []):   # a taken job seen passed, or regrouped
+        st["taken"] = [j for j in st["taken"] if j in all_spec]
         save()
     for key in ("early", "held"):              # the third review of #45: a job off the list is counted afresh
         if any(j not in listed for j in st.get(key) or {}):

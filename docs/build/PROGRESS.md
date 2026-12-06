@@ -635,3 +635,13 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   floor.stall_hours on Health (cause `met wait`, gone once ruled). The existing told-then-idle line (S4) may stand
   beside it. Red: `test_v19_3_review45_fourth` 4 of 4 (an idle-refusal test dropped: v19.3's inspector may not run
   `idle`). Green: it and `_third` 30 OK, the loop's modules 109 OK.
+- 2026-12-06: #45 fourth review, blocking 2. A planner job held after two ends before `idle` had no way out, and a
+  later spec job's clean end set `seen` past a held or parked spec job, dropping it from the list and Health. The hold
+  now lapses after `floor.HELD_ROUNDS` (12) x floor.grounding_hours (24 h at the default): the job is started once
+  more, the finding kept, and two more early ends hold it again. A spec job's clean end is noted `taken`, and `seen`
+  moves only past the taken jobs at the front (`floor.take_spec`). The "planner down" finding is one a job (cause
+  `job`, standing while the job's early count does). Its words no longer say `factory up planner` finishes the job.
+  Decided: the lapse rather than a release through `factory up` (no change to the command; one constant undoes it).
+  Red: `HeldPlanner` 3 of 3. The third review's held test now bounds the starts at once a lapse. Green: the four
+  planner modules 72 OK; the package's `held_forever.py`: H1 started once a lapse, both jobs named; H2 A listed and
+  named after B's clean end.
