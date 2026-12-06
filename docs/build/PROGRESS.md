@@ -895,3 +895,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-06 merge: #46 (with #45's fourth review) merged into v19.5 (`b49513f`). All six suites as `kit`: kit 2675 OK
   (skip 1, the retired verdict template), fence 2505 checks 0 failed, bin/tests 1898 OK, monitor Python 1041 OK (skip
   1, no Playwright for `kit`), node 586 of 586, mod 95 of 95.
+- 2026-12-06 merge: #47 (with #45's fourth review) merged into v19.6 (`5cc5c1d`, `247da96`). All six suites as `kit`:
+  kit 2857 OK (skip 1, the retired verdict template), fence 2512 checks 0 failed, bin/tests 2055 OK, monitor Python
+  1105 OK (skip 1, no Playwright for `kit`), node 599 of 599, mod 95 of 95. The first kit run read 4 failures and 75
+  errors: a killed earlier run on the same copy was still replacing files under it. Run again alone on a fresh copy,
+  green.
