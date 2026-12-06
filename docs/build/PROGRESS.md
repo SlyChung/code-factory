@@ -645,3 +645,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   Red: `HeldPlanner` 3 of 3. The third review's held test now bounds the starts at once a lapse. Green: the four
   planner modules 72 OK; the package's `held_forever.py`: H1 started once a lapse, both jobs named; H2 A listed and
   named after B's clean end.
+- 2026-12-06: #45 fourth review, items 3 to 10. 3: a pending callout's IDs are taken (red 1 of 1). 4: `Replaces:` goes
+  with the spec job and its start (red 2 of 2). 10: `met_pass` in a try (red 1 of 1). 5, 8, 9: the pages (a pending
+  change is not amended; the five forms in the pre-commit and the setting's comment; PLAN and CHANGELOG lines; the
+  inspector's two rule words back at 1,492). 6 and 7 left as OPEN.md Q30 (6 is a new hook event across five settings
+  templates and the upgrade, rated low). Green: the fourth-review file 10 OK; the spec and planner modules 67 OK.

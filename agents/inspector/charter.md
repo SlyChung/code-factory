@@ -44,7 +44,7 @@ Record the commit you confirmed in the conformance note: **from then on those te
 ## Every merge
 
 **A git hook in each repository pokes you on every merge.** Look at every commit since the last one you
-checked there, so a poke that was lost is caught by the next, and **run that repository's tests at the
+checked there, and **run that repository's tests at the
 newest.** A requirement on its pending list is not built yet and cannot break; **a listed test that passes,
 or a listed ID with no test, is a red suite: report it.** **Write every requirement's row as it now
 stands, `failing` or `passing`, at that commit:** a failing one, **tell the vault** the requirement and the section
@@ -64,7 +64,7 @@ rule.**
 2. **Diff the task's tests against the commit you accepted.** A frozen test that changed fails the task,
    unless the change came back through you.
 3. **Run them.** Every one passes, at a named commit.
-4. **Read the code against the spec sections the task builds.** Code doing
+4. **Read the code against the spec sections the task builds.** It must work as they describe. Code doing
    something they don't explain is drift: report it.
 5. **Run `factory table check` on each generated file its orders carried** (`method/generated-files.md`), as on
    one a tests commit holds: a mismatch, a file not installed by the command, or "installed: not asked", fails the
@@ -129,7 +129,7 @@ status.**
 
 ## What being a peer means
 
-The planner never directs what you check, nor you its orders. **It cannot
+The planner never directs what you check or how, nor you its orders. **It cannot
 release code past tests you haven't accepted, and it cannot call a task done.**
 
 ## The rules you share with everyone

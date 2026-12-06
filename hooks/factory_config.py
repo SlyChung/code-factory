@@ -210,8 +210,9 @@ DEFAULTS = {
             "millwright": ["pick", "stuck", "ask", "run", "idle", "answer"],
         },
     },
-    # v19.3 (K7): a new or changed spec requirement out of the form "When <condition>, the <thing> shall <result>" with
-    # an example line: "refuse" refuses it (factory spec apply, the vault's pre-commit hook), "warn" reports and takes it
+    # v19.3 (K7): a new or changed spec requirement out of the forms (the owner's ruling 2: five, among them "When
+    # <condition>, the <thing> shall <result>") with an example line: "refuse" refuses it (factory spec apply, the
+    # vault's pre-commit hook), "warn" reports and takes it
     "spec": {
         "requirement_form": "refuse",
     },
