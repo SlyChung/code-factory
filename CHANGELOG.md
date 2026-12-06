@@ -142,6 +142,13 @@ file:** no agent's files change in words, so no agent needs a letter about this 
   a definition can take it.
 - **An order's points** are the meter's movement shared by tokens: the owner's own sessions and work outside any order
   move the same meter, and take their part of a rise.
+- **The effort recorded** beside a model is the level `factory.toml` held when the collector started: after a change
+  to `[effort]` and its rendering, the ledger, the sessions and the runs record the old level until the collector
+  restarts. The level a session ran at is the one rendered; the record is what lags.
+- **Some stored figures keep the weights of their time.** Efficiency's figures and an order's cost are weighed from the
+  ledger's token kinds when they are drawn, so they rise for the whole history at the install. History's per-minute
+  tokens (the store's `usage`) and a subagent run's stored total were weighed when written and keep the weights of
+  their time: a span across the install mixes a cache write's 1.25 and 2.
 
 ### Defaults one edit can undo
 
