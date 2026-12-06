@@ -1021,6 +1021,46 @@ def tell_the_vault(config, release, place=""):
     return ["letter to %s: %s" % (config.vault_stem, path), fleetagent.poke(config, config.vault_stem, None, path)]
 
 
+ONE_LETTER = "v20"     # the owner's rulings of 2026-12-05 on #48: a walk to this release or later files one letter
+
+
+def one_letter(release):
+    """Whether the install to release files one letter for its whole walk (v20 on), not one a release."""
+    return number(release) >= number(ONE_LETTER)
+
+
+def notes_place(target, release):
+    """Where a release's notes are: the kit's CHANGELOG.md under its heading, as the target's CHANGELOG has it."""
+    try:
+        text = kit_file(target, "CHANGELOG.md").decode("utf-8", "replace")
+    except FileNotFoundError:
+        text = ""
+    if any(line.strip() == "## " + release for line in text.splitlines()):
+        return "the kit's CHANGELOG.md, under `## %s`" % release
+    return "the kit's CHANGELOG.md (no section of its own: it is named in another's)"
+
+
+def tell_the_vault_once(config, target, releases):
+    """The owner's rulings of 2026-12-05 on #48 (claude_code_dev's pick; the owner can reverse it): the one letter to the
+    vault for an install's whole walk, listing each release, its decision line and where its notes are. -> the lines
+    to print."""
+    import datetime
+    import fleetagent
+    today = datetime.date.today().isoformat()
+    rows = "\n".join("- %s: notes in %s\n  %s" % (r, notes_place(target, r), factory_line(r, today)) for r in releases)
+    body = ("The kit's install `factory apply kit %s` walked %d release%s, each now installed in this factory. Record each "
+            "as a decision note, as `method/spec-system.md` says, with its line below in its body:\n\n%s"
+            % (target, len(releases), "" if len(releases) == 1 else "s", rows))
+    try:
+        path = fleetagent.file_letter(config, config.vault_stem, "factory upgrade %s" % target,
+                                      "factory upgrade %s installed, with the releases it walked" % target,
+                                      "a vault update", body, next_free=True)
+    except OSError as problem:
+        raise lib().Failed("cannot file the vault's letter for %s (%s); kit_release is unchanged, so run kit %s again "
+                           "once the vault's mailbox can be written" % (target, problem.strerror or problem, target))
+    return ["letter to %s: %s" % (config.vault_stem, path), fleetagent.poke(config, config.vault_stem, None, path)]
+
+
 def write_window(config, release, agent, changes, now, releases=None):
     path = window_path(config)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -1279,7 +1319,10 @@ def apply_release(argv, ctx, config):
             print("  " + line)
     print("  kit_release in %s: %s" % (config.path, release))
     upgrade = config.kit_release != release
-    if upgrade:
+    if upgrade and one_letter(release):          # the owner's rulings of 2026-12-05 on #48
+        print("  letter to %s: factory upgrade %s, one letter for the walk, listing %s with each one's decision line "
+              "and where its notes are" % (config.vault_stem, release, ", ".join(releases)))
+    elif upgrade:
         print("  letters to %s: factory upgrade %s, one per release, each for its decision note"
               % (config.vault_stem, ", ".join(releases)))
     for line in new_files:                   # V20 (K1): each agent's new files, the new agent's among them
@@ -1466,7 +1509,20 @@ def apply_release(argv, ctx, config):
     # unchanged, so the next run still sees a new release and sends it; everything before this is safe to repeat
     # v14 (K6): one letter per release, in order; what went is recorded, so a run that stops partway continues and never
     # sends one twice; kit_release becomes the target only after the last
-    if upgrade:
+    if upgrade and one_letter(release):
+        progress = read_json(progress_path(config), {"sent": []})
+        sent = [r for r in progress.get("sent", []) if isinstance(r, str)]
+        if all(r in sent for r in releases):
+            print("  the letter for the walk went in an earlier run")
+        else:
+            if os.environ.get("FACTORY_TEST_FAIL_LETTER") in releases:     # the tests' way to stop a run at the letter
+                raise lib().Failed("cannot file the vault's letter for %s (a test stop); run kit %s again"
+                                   % (release, release))
+            for line in tell_the_vault_once(config, release, [r for r in releases if r not in sent]):
+                print(line)
+            write_json(progress_path(config), {"to": release, "sent": list(releases)})
+        wayback.step("letter " + release)
+    elif upgrade:
         progress = read_json(progress_path(config), {"sent": []})
         sent = [r for r in progress.get("sent", []) if isinstance(r, str)]
         places = letter_places(releases)

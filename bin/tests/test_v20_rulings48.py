@@ -6,6 +6,8 @@
   Asks       (5) make says the rehearsal spends the account's usage, shows its gate and pace, and asks before a session
   OwnerOnly  (3) the rehearsal and the way back refuse a caller with Claude Code among its parents, however each is run
              (the fence's cases are in hooks/write_fence/tests/run_suite.py, rulings_48_owner_only)
+  OneLetter  (6) the install files one letter to the vault, listing each release walked, its decision line and where
+             its notes are (claude_code_dev's pick; the owner can reverse it)
   Loss       (2) the way back after v20 work: the dry run and the real run list what is lost since the install (each
              letter filed or moved, each uncommitted vault page, each board record); nothing goes until the owner
              accepts that list by --accept-loss <its token>; letters filed since go to a dated folder outside the mail
@@ -235,6 +237,43 @@ class OwnerOnly(unittest.TestCase):
         r = self.run_it([sys.executable, self.back], under=False)
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("holds no point.json", r.stderr)
+
+
+from test_v20_install import Install as V20Install  # noqa: E402
+
+
+class OneLetter(V20Install):
+
+    def upgrades(self):
+        box = self.P("correspondence/keeper")
+        return sorted(n for n in os.listdir(box) if "-factory-upgrade-" in n)
+
+    def test_one_letter_lists_each_release_walked_and_where_its_notes_are(self):
+        code, out = self.kit_cmd("v20", "--yes")
+        self.assertEqual(code, 0, out[-3000:])
+        letters = self.upgrades()
+        self.assertEqual(len(letters), 1, letters)
+        self.assertTrue(letters[0].endswith("-factory-upgrade-v20.md"), letters)
+        with open(self.P("correspondence/keeper/" + letters[0])) as h:
+            body = h.read()
+        for r in self.walk:
+            self.assertRegex(body, r"factory: %s \|" % re.escape(r), r)
+            self.assertIn("`## %s`" % r, body, r)
+        self.assertIn("CHANGELOG.md", body)
+        self.assertIn("a decision note", body)
+
+    def test_the_plan_says_one_letter(self):
+        code, out = self.kit_cmd("v20")
+        self.assertIn("one letter for the walk", out)
+        self.assertNotIn("one per release", out)
+
+    def test_a_run_stopped_before_it_files_it_once(self):
+        code, out = self.kit_cmd("v20", "--yes", env_extra={"FACTORY_TEST_FAIL_LETTER": "v19.2"})
+        self.assertEqual(code, 1, out[-2000:])
+        self.assertEqual(self.upgrades(), [])
+        code, out = self.kit_cmd("v20", "--yes")
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertEqual(len(self.upgrades()), 1)
 
 
 from test_v20_wayback import Base as WayBackBase  # noqa: E402

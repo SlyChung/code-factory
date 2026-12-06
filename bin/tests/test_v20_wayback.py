@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from test_v20_install import Install  # noqa: E402
 
-STEPS = ["point", "checkout", "pin", "root", "settings", "letter v18.1", "letter v20", "place", "convert", "finish",
+STEPS = ["point", "checkout", "pin", "root", "settings", "letter v20", "place", "convert", "finish",
          "planner folder", "planner", "merges", "pace", "release", "pages", "applied", "window"]
 
 # the restore's root-owned parts: install from a file or stdin, and rm
