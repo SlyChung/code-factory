@@ -624,7 +624,10 @@ def floor_pass(config, now, poke=None):
         out += stall_pass(config, now, poke)                          # K4: one poke per window
     out += opens_pass(config, now)                                    # K3.1: planned -> open, where the notes say
     if b:
-        out += met_pass(config, now)                                  # the third review of #45: nothing to build
+        try:
+            out += met_pass(config, now)                              # the third review of #45: nothing to build
+        except Exception:                                             # the fourth (10): the vault refused; the pass
+            pass                                                      # goes on, and it is tried on the next
     if letters:
         out += free_order_pass(config, now, poke)                     # v18.5 (K10): a held order's trade, its next
         try:

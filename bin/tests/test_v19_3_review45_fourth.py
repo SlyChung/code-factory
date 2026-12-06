@@ -169,5 +169,48 @@ for _n in dir(T3.EndedWithoutIdle):
         setattr(HeldPlanner, _n, None)
 
 
+import test_v19_3_review45_spec as S  # noqa: E402
+
+
+class TwoPendingAdds(S.Spec):
+    """The fourth review of #45 (3): two change orders adding to one built section before its task is done give two
+    IDs: the IDs a pending callout names are taken."""
+    A1 = ("- When the store restarts, the store shall read its last commit first.\n"
+          "  example:: when the store starts after a stop, then its first read is the last commit")
+    A2 = ("- When the disk is full, the store shall refuse the commit.\n"
+          "  example:: when the disk is full and a tick ends, then no commit is made and a line is logged")
+
+    def test_the_second_gets_the_next_id(self):
+        T = S.T
+        g1 = self.apply(T.letter(T.section(added=[self.A1]), subject="restart"))
+        g2 = S.CO().apply(self.config(), self.file(T.letter(T.section(added=[self.A2]), subject="disk full"),
+                                                   name="2026-12-03-claude_design-disk-full.md"), now=T.W.NOW)
+        self.assertEqual(g1["added"], ["clock-store-commits-r4"])
+        self.assertEqual(g2["added"], ["clock-store-commits-r5"])
+        self.assertEqual(self.page().count("Added, as clock-store-commits-r4:"), 1)
+
+
+class MetPassTried(T3.AllMet):
+    """The fourth review of #45 (10): the vault refusing while a check order is written skips only that: the rest of
+    the floor's pass runs."""
+    def test_a_failing_met_pass_leaves_the_rest_of_the_pass(self):
+        import floor
+        ran = []
+        old = floor.met_pass, floor.overturned_pass
+        self.addCleanup(lambda: (setattr(floor, "met_pass", old[0]), setattr(floor, "overturned_pass", old[1])))
+
+        def refuses(config, now):
+            raise OSError("the vault refused")
+        floor.met_pass = refuses
+        floor.overturned_pass = lambda config, now: ran.append(now) or []
+        floor.floor_pass(self.config(), NOW)
+        self.assertEqual(ran, [NOW])
+
+
+for _n in dir(T3.AllMet):
+    if _n.startswith("test_") and _n not in MetPassTried.__dict__:
+        setattr(MetPassTried, _n, None)
+
+
 if __name__ == "__main__":
     unittest.main()
