@@ -768,3 +768,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-06 merge: #45's fourth review merged into v19.4 (`1ed1576`); `merge_waits` and `met_waits` both kept. All six
   suites as `kit`: kit 2672 OK (skip 1, the retired verdict template), fence 2505 checks 0 failed, bin/tests 1895 OK,
   monitor Python 956 OK (skip 1, no Playwright for `kit`), node 511 of 511, mod 95 of 95.
+- 2026-12-06 merge: #46 (with #45's fourth review) merged into v19.5 (`b49513f`). All six suites as `kit`: kit 2675 OK
+  (skip 1, the retired verdict template), fence 2505 checks 0 failed, bin/tests 1898 OK, monitor Python 1041 OK (skip
+  1, no Playwright for `kit`), node 586 of 586, mod 95 of 95.
