@@ -63,12 +63,12 @@ class Weight(Store):
     def test_a_day_with_no_meter_samples_still_has_w_from_the_price_ratios_marked_estimated(self):
         self.see(0, tokens=toks(0, 0))
         self.call(10)
-        self.see(20, tokens=toks(100, 10, 1000, 40))                 # Opus: (100 + 50 + 100 + 50) x 5
+        self.see(20, tokens=toks(100, 10, 1000, 40))     # Opus: (100 + 50 + 100 + 80) x 5 (v19.6: a 1h write, 2)
         self.call(70, aid="parcels")
         self.see(80, aid="parcels", model="Sonnet", tokens=toks(0, 0))
         self.see(90, aid="parcels", model="Sonnet", tokens=toks(10, 2))   # Sonnet: (10 + 10) x 3
         got = {(a, act): (w, estimated) for a, act, w, estimated in self.rows("agent, activity, w, estimated") if w}
-        self.assertEqual(got[("vault", "code")], (1500, 1))
+        self.assertEqual(got[("vault", "code")], (1650, 1))
         self.assertEqual(got[("parcels", "code")], (60, 1))
         self.assertEqual(self.store.meter_samples(), [], "no meter sample at all")
 

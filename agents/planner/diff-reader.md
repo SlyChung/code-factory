@@ -2,6 +2,7 @@
 name: diff-reader
 description: Reads a spec commit that carries no list of changes and returns the changed sections, a line each. Changes nothing. Use for a spec job whose commits name no moved requirements.
 model: haiku
+effort: medium
 maxTurns: 20
 tools: Read, Grep, Glob, Bash
 omitClaudeMd: true
