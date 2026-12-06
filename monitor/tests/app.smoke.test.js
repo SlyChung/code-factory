@@ -1697,10 +1697,11 @@ test("Board from the record (screens 7): a task in the hash opens By goal and sc
   let release;
   const gate = new Promise((r) => { release = r; });
   const work = () => gate.then(() => ({ ok: true, json: () => Promise.resolve(workSample()) }));
-  const { ids, settle } = await boot(null, { hash: "#/board/store-t4", work, storage });
+  const { ids, settle, advance } = await boot(null, { hash: "#/board/store-t4", work, storage });
   await settle();                                   // the v11 board is drawn; the record not yet
   release();
   await settle();
+  advance(0);                                       // the second review of #47 (screens 3): after the layout settles
   const row = boardRow(ids, "store-t4");
   assert.ok(row, "the task is on the page");
   assert.equal(cls(bd(ids), "wk-views")[0].children.find((b) => /\bon\b/.test(b.className)).textContent, "By goal");
@@ -1833,6 +1834,26 @@ test("Roadmap: with /api/roadmap at 503 and the record served, the phases are dr
   // the second review of #47 (screens 6): the gaps with the owner in amber, as the mock-up drew them
   const you = cls(rm(ids), "rm-gaps-you").map((n) => [n.textContent, n.className]);
   assert.deepEqual(you, [["1 with you", "rm-gaps-you tone-you"], ["1 with you", "rm-gaps-you tone-you"]], "phase 2's gap-1, phase 3's gap-7");
+});
+
+// the second review of #47 (screens 3): from another screen the row was scrolled to before /api/board's part was drawn,
+// so the page grew under it and the row ended at the bottom; it waits for both, then for the layout to settle
+test("Board: a deep link from another screen scrolls once both the record and /api/board are drawn, after layout", async () => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const board = () => gate.then(() => ({ ok: true, json: () => Promise.resolve(boardSample()) }));
+  const h = await boot(null, { hash: "#/health", work: okWork(), board });
+  await h.settle();
+  await hashTo(h, "#/board/store-t4");
+  h.advance(0);
+  const row = () => boardRow(h.ids, "store-t4");
+  assert.ok(row(), "the record's row is drawn");
+  assert.equal(row().scrolled || 0, 0, "not yet: /api/board has not answered, and its part will move the row");
+  release();
+  await h.settle();
+  assert.equal(row().scrolled || 0, 0, "not in the same pass as the drawing");
+  h.advance(0);
+  assert.equal(row().scrolled, 1, "once, after the layout");
 });
 
 // the second review of #47, the owner's ruling (screens 16): the record's Roadmap keeps the v11 Roadmap's tools

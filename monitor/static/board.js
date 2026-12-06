@@ -118,12 +118,21 @@
     if (S.doc) wrap.appendChild(sources(d));
     if (S.state === "fail") wrap.appendChild(el("p", "bd-note bad", "Refresh failed: " + S.error + " (showing the last board read)"));
     b.appendChild(wrap);
-    // the review of #47 (screens 7): a task asked for by the hash waits for the record's view, which draws its row
-    if (S.want && !(W && !S.work && (S.workState === "loading" || S.workState === "idle"))) {
-      var target = document.getElementById("task-" + S.want);
-      if (target && target.scrollIntoView) target.scrollIntoView({ block: "center" });
+    // the review of #47 (screens 7): a task asked for by the hash waits for the record's view, which draws its row; the
+    // second review (screens 3): and for /api/board's part, which draws below it and moves it, then for the layout
+    if (S.want && !(W && !S.work && (S.workState === "loading" || S.workState === "idle")) && (S.doc || S.state === "fail")) {
+      var want = S.want;
       S.want = null;
+      afterLayout(function () {
+        var target = document.getElementById("task-" + want);
+        if (target && target.scrollIntoView) target.scrollIntoView({ block: "center" });
+      });
     }
+  }
+
+  function afterLayout(f) {          // two frames: the one that lays the page out, then the one after it
+    if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(function () { window.requestAnimationFrame(f); });
+    else window.setTimeout(f, 0);
   }
 
   // ---------------------------------------------------------------- v19.5 (K2): the three views
