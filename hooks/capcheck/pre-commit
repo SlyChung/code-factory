@@ -29,7 +29,8 @@ if [ "$rc" -ne 0 ]; then
         echo "reqform: commit REFUSED - the requirements could not be checked." >&2
     else
         echo "reqform: commit REFUSED - a new or changed requirement above is not in the form" >&2
-        echo "\"When <condition>, the <thing> shall <result>\" with an example line (method/spec-system.md)." >&2
+        echo "of method/spec-system.md (one of its five forms, as \"When <condition>, the <thing> shall <result>\")," >&2
+        echo "with an example line." >&2
     fi
     exit 1
 fi
