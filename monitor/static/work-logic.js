@@ -182,20 +182,25 @@
       counts: BOARD_COUNTS };
   }
 
+  // the second review of #47 (data 3): the planner's jobs the record holds; its spec jobs read git, and are not here
+  var PLANNER_JOB = { phase: "plan its goals: write their tasks", stuck: "stuck by denials: write its replacement",
+    orders: "write its orders" };
+  var PLANNER_NONE = "No jobs on the record: no phase to plan, no stuck order, no task to order.";
+
   // The By agent view: each agent's job list as the kit ranks it, its model and what it is doing above it
   function agentView(w) {
     var agents = (w.agents || []).map(function (a) {
       return {
         name: a.name, head: [a.model || "model unknown", a.doing || "not running"].join(" · "),
         jobs: (a.jobs || []).map(function (j) {
-          if (j.job) return { order: j.order, status: j.status, task: j.task || "", tone: "moving",   // the planner's
-            waits: j.status === "stuck" ? "stuck by denials: write its replacement" : "write its orders" };  // jobs
+          if (j.job) return { order: j.order, status: j.status, task: j.task && j.task !== j.order ? j.task : "",
+            tone: "moving", waits: PLANNER_JOB[j.status] || "write its orders" };       // the planner's jobs
           var h = holdBox(j.hold);
           return { order: j.order, status: j.status, task: j.task || "",
             waits: j.hold ? (h.kind === "unnamed" ? h.text + (j.hold.age ? " · " + dur(j.hold.age) : "") : h.kicker.toLowerCase()) : (j.waits && j.waits.length ? "waits on " + j.waits.join(", ") : ""),
             tone: j.hold ? h.tone : "moving" };
         }),
-        empty: (a.jobs || []).length ? null : a.type === "planner" ? "No jobs." : "No work orders."
+        empty: (a.jobs || []).length ? null : a.type === "planner" ? PLANNER_NONE : "No work orders."
       };
     });
     var k = w.week || {};

@@ -154,6 +154,20 @@ test("By agent: each agent's jobs in the kit's rank, its model and state above, 
   assert.equal(v.week, "Last 7 days: 1 run request · 1 question answered · 1 verdict confirmed · 2 denied");
 });
 
+test("By agent, the second review of #47: the planner's phase job, and a task not named twice", () => {
+  // data 3: its phase jobs were left out and the list said "No jobs."; screens 5: "gauge-t4 orders · gauge-t4 · ..."
+  const d = doc();
+  const planner = d.agents.find((a) => a.name === "planner");
+  planner.jobs = [{ order: "phase 4", job_id: "phase@4", status: "phase", task: "panel-g9", job: true, hold: null },
+    { order: "gauge-t4", job_id: "orders@gauge-t4", status: "orders", task: "gauge-t4", job: true, hold: null }];
+  const p = W.agentView(d).agents.find((a) => a.name === "planner");
+  assert.deepEqual(p.jobs.map((j) => [j.order, j.task, j.waits]), [
+    ["phase 4", "panel-g9", "plan its goals: write their tasks"], ["gauge-t4", "", "write its orders"]]);
+  planner.jobs = [];
+  assert.equal(W.agentView(d).agents.find((a) => a.name === "planner").empty,
+    "No jobs on the record: no phase to plan, no stuck order, no task to order.");
+});
+
 test("Unplanned: counts, the three tables in order, and what else the planner found", () => {
   const v = W.unplannedView(doc());
   assert.deepEqual(v.counts, ["2 gaps with you", "3 gaps with the vault", "1 gap with the planner", "4 tasks without orders"]);

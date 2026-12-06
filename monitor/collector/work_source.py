@@ -68,6 +68,16 @@ def _day_start(day, tz=None):
         return None
 
 
+def _opened_at(p, signed):
+    """the second review of #47 (data 1): when a phase opened. The log's sign line gives the hour; with none, the start
+    of the day the kit wrote, which is a UTC day (board.sign) in any factory's zone."""
+    at = signed.get(p.get("id"))
+    day = p.get("opened")
+    if at is not None and day and datetime.datetime.fromtimestamp(at, datetime.timezone.utc).strftime("%Y-%m-%d") == day:
+        return at
+    return _day_start(day)
+
+
 def _phase_key(n):
     try:
         return (0, float(n), n)
@@ -230,13 +240,20 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             planner_jobs = [j["task"] for j in floor.order_jobs(rec)]
         except Exception:
             planner_jobs = []
-    try:                                # the planner's own job list from the record: orders stuck by denials, then
-        import floor                    # tasks nearing opening (floor.planner_jobs' record half; its spec jobs read git)
-        planner_list = [{"order": j.get("order") or j.get("task"), "job_id": j["id"], "status": j["kind"],
-                         "task": j.get("task"), "job": True, "hold": None}
-                        for j in floor.stuck_jobs(rec) + floor.order_jobs(rec)]
+    try:                                # the planner's own job list from the record: the phases with a goal not planned
+        import floor                    # (the second review of #47, data 3), orders stuck by denials, then tasks nearing
+        planner_list = [{"order": "phase " + j["phase"], "job_id": j["id"], "status": j["kind"],   # opening: floor's
+                         "task": ", ".join(j.get("goals") or []), "job": True, "hold": None}       # record half; its
+                        for j in floor.phase_jobs(rec, [])]                                        # spec jobs read git
+        planner_list += [{"order": j.get("order") or j.get("task"), "job_id": j["id"], "status": j["kind"],
+                          "task": j.get("task"), "job": True, "hold": None}
+                         for j in floor.stuck_jobs(rec) + floor.order_jobs(rec)]
     except Exception:
         planner_list = []
+    signed = {}                         # the second review of #47 (data 1): the hour each phase was signed open
+    for e in log or []:
+        if e.get("what") == "sign open" and e.get("kind") == "phase" and e.get("t"):
+            signed[e.get("id")] = e["t"]
     open_gaps = [g for g in rec.gaps.values() if not g.get("closed")]
     gapped = {}
     for g in sorted(open_gaps, key=lambda g: _n(g["id"])):
@@ -320,7 +337,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             holding = [g for g in mine_gaps if not g.get("closed") and g.get("level") in ("scope", "goal", "task")]
             state = "planned" if scope["defined"] and steps["tasks"]["done"] == steps["tasks"]["of"] and not holding \
                 else "planning"
-        opened_at = _day_start((p or {}).get("opened"), tz) if p else None
+        opened_at = _opened_at(p, signed) if p else None
         build = [g for g in mine_gaps if opened_at is not None and (g.get("opened") or 0) >= opened_at]
         reqs = sum(g["requirements"] for g in gs)
         rulings = [r for o in rec.orders.values() if order_phase(o) == n for r in o.get("rulings") or []]
@@ -496,11 +513,12 @@ def spend_doc(rec, costs, now, week, since, token_weights, model_weights):
         by_type.setdefault(m["type"] or "unknown", []).append(m["weighted"])
     def ended(r, c):
         """the review of #47 (data 2): an order the cost record never saw end (a merge's `checked`, a mail order closed
-        by the kit, an answer) ended at its last move in the record, unless it is picked now."""
-        if c["ended"]:
-            return c["ended"]
+        by the kit, an answer) ended at its last move in the record. One picked now is worked now, whatever its row
+        says: a denial sends it back to picked with no pick line, so its row keeps the denial as its end."""
         o = rec.orders.get(r["order"]) or {}
-        return now if o.get("status") == "picked" else (o.get("since") or r.get("picked") or 0)
+        if o.get("status") == "picked":        # the second review of #47 (data 2): denied and worked on since
+            return now
+        return c["ended"] or o.get("since") or r.get("picked") or 0
     in_week = [(r, c) for r, c in priced if ended(r, c) >= now - WEEK]
     agents = {}
     for r, c in in_week:
