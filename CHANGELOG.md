@@ -141,6 +141,40 @@ file:** no agent's files change in words, so no agent needs a letter about this 
   a definition can take it.
 - **An order's points** are the meter's movement shared by tokens: the owner's own sessions and work outside any order
   move the same meter, and take their part of a rise.
+- **A probe session runs with every hook off** (`--settings '{"disableAllHooks": true}'`), the write fence's included:
+  its brief asks for nothing and it has three turns, but nothing but the brief keeps it from writing.
+
+### Fixed on the way: the first review of #49, the gate half, each red first
+
+Tests in `bin/tests/test_v19_6_review49.py` and the fence suite's `review_49_gate` group.
+
+1. **A clear in a hold, with nothing on the agent's list that goes on, is the clear alone.** The loop typed "pick the
+   top open order" after it, and the pick was refused; the agent is now `listening` and told once when the hold lifts.
+2. **An agent told just before a hold, its pick then refused, is not named "told of X, nothing picked" on Health.**
+   During a hold only work that goes on (picked, reported, a merge) counts as told.
+3. **`[gate]` values out of their range are refused when `factory.toml` is read**, as effort levels are: `pace` not
+   true or false; `pace_lead`, `owner_reserve` or `pace_resume` not a number of 0 or more; `owner_reserve` not under
+   `threshold`. **A pace line at 0** (no lead at the week's start, no ceiling) holds nothing.
+4. **`pace = false` is described as it is**: the pace off, every limit still read. The CHANGELOG, `factory.toml.md`
+   and the settings' comment said it gave the gate as v19.5 had it; a five-hour window at the threshold shuts the gate
+   either way. Whether `false` should also leave the five-hour window unread is the owner's to decide.
+5. **The fence's refusal names the limit that shut the gate, at its own reading**: "Factory stopped at 95% of its
+   five_hour limit", not the week's 40%. A five-hour window alone in the meter refused with "the fence itself failed:
+   TypeError"; it is now the usage gate's refusal. The week's shut reads as before; the rule line names every limit.
+6. **One bad window no longer throws away the reading.** The status line checks each window alone and drops a bad one
+   other than the week's (a null field, an ISO `resets_at`), so the week is still written; only a bad seven-day
+   reading prints `week ??`.
+7. **`factory probe` runs each session with the agent's hooks off**, in the agent's folder (its CLAUDE.md, so the start
+   size is the agent's): the Stop hook no longer hands the probe the agent's letters, and its start and end are not
+   stamped as the agent's. The gate and the pace are read before each session; one that shuts mid-run stops the rest,
+   refused, with how many were not started.
+8. **Small things.** A hold that ends at the weekly reset is said ("the hold lifted: the weekly limit reset"). A pick
+   refused in a hold says "refused:" once. The planner's floor line in a hold says the factory holds to its pace, not
+   that the gate is shut. "Not told, the factory holds to its pace" is said once a hold for the same orders, not every
+   pass.
+- **Health's pace line names its unit** (figures finding 7): "60 points of the week used, the line at 21, the ceiling
+  87"; at or over the ceiling it says "the gate is shut until <reset>", not "holding to the pace". With an owner's
+  reserve the ceiling is under the threshold, and a reading between the two is still a hold to the pace.
 
 ### Defaults one edit can undo
 
@@ -160,11 +194,16 @@ file:** no agent's files change in words, so no agent needs a letter about this 
 | A reset that moved by less than this is the same window | `usage_gate.SAME_WINDOW_SECONDS` | 3,600 seconds |
 | Subagent days on Efficiency | `work_source.SUBAGENT_DAYS` | 14 days read, 7 shown |
 | A probe session's limits | `fleetprobe.TIMEOUT`, `--max-turns` | 600 seconds, 3 turns |
+| A probe session's settings override | `fleetprobe.HOOKS_OFF` | `{"disableAllHooks": true}` (the review of #49) |
+| A pace line at or under 0 | `usage_gate.pace` | holds nothing (the review of #49) |
+| "Not told" during a hold | `theloop.loop_pass` (`held_untold`) | said once a hold for the same orders (the review of #49) |
 
 ### What each agent will notice
 
 - An agent told no new order during a hold, then told once when it lifts; a pick in a hold refused with the reason and
-  the time picking resumes. An order it already picked goes on.
+  the time picking resumes. An order it already picked goes on. A clear in a hold is the clear alone, with no line
+  asking it to pick.
+- A refusal of the usage gate names the limit that shut it and its reading.
 - No session waits at a usage limit and continues by itself.
 - At most three subagents at once, and none nested, unless its type's settings say otherwise.
 

@@ -797,3 +797,23 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   Every suite as kit, detached: kit 2,798 OK (1 skipped: `test_agents` on the retired verdict template); fence
   2,506 checks, 0 failed; bin/tests 1,999 OK; monitor Python 1,082 OK (1 skipped, `test_render`); node 585/0; mod
   95/0.
+- 2026-12-06 review of #49, gate 1, 2, 8 (`bin/theloop.py`, `bin/fleetwatch.py`, `bin/floor.py`): a clear in a hold
+  with nothing on the list that goes on is the clear alone, the agent `listening` and told once when it lifts; an agent
+  told before a hold, its pick refused, is not named on Health; a hold lifted by the reset is said; one "refused:"; the
+  planner's line names the pace; "not told" once a hold for the same orders. Red 6 of 6 (`test_v19_6_review49`), 4 of 5
+  shown again on the old loop alone; green 6/6.
+- 2026-12-06 review of #49, gate 3, 4 (`hooks/factory_config.py`, `hooks/usage_gate/usage_gate.py`,
+  `docs/build/factory.toml.md`, CHANGELOG's defaults row): `[gate]` pace values out of range refused at read, as effort
+  levels are; a line at 0 holds nothing; `pace = false` described as the pace off with every limit still read (the
+  first option, no new setting). Red 5 of 5; green 5/5.
+- 2026-12-06 review of #49, gate 5, 6 (`hooks/write_fence/hook.py`, `hooks/usage_gate/statusline_meter.py`): the fence
+  names the limit that shut it at its own reading, and a five-hour window alone is a refusal, not a crash; the rule
+  line names every limit; the status line drops a bad window other than the week's alone. Fence suite red 4 of 6 new
+  checks (2,512 checks, 4 failed); green 2,512, 0 failed. `bash_scan.py` unchanged, so its pin too.
+- 2026-12-06 review of #49, gate 7 (`bin/fleetprobe.py`): each probe session runs with `--settings
+  '{"disableAllHooks": true}'` in the agent's folder, and the gate and pace are read before each session. Red 2 of 2;
+  green 2/2. Decided: the override, not a scratch folder, so the start size keeps the agent's CLAUDE.md; the fence is
+  off for the probe too, which the CHANGELOG says.
+- 2026-12-06 review of #49, figures 7 (`bin/fleetwatch.py`, `monitor/tests/test_v19_6_health_pace.py`'s two pins):
+  the pace words say points, and "the gate is shut until <reset>" at or over the ceiling when that is the threshold;
+  with an owner's reserve a reading between the ceiling and the threshold is still a hold. Red 2 of 2; green 3/3.
