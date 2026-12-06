@@ -150,6 +150,33 @@ file:** no agent's files change in words, so no agent needs a letter about this 
   tokens (the store's `usage`) and a subagent run's stored total were weighed when written and keep the weights of
   their time: a span across the install mixes a cache write's 1.25 and 2.
 
+### Fixed on the way: the first review of #49, the figures half, each red first
+
+Tests in `monitor/tests/test_v19_6_review49.py`, `work_opus.test.js`, `work_spend.test.js` and `work_health.test.js`.
+
+1. **A subagent's model is recorded for every type,** from its trial, its override or its definition's own `model:`
+   line, and only `inherit` takes the parent's. Before, only a trade's subagents were looked up, so the vault's reader
+   and scribe and the planner's readers were recorded on their parent's Opus.
+2. **A moved model compares each agent with its own last session,** and the planner's spec and phase jobs apart from
+   its orders, since they run on two configured models; names are compared without regard to case. Before, two
+   trades on two models raised "moved" at every alternation. A move stands on Health for a day from the session that
+   moved, and names the agent.
+3. **Figures that could not be read say so:** with no history store, or one that fails, the Opus share, the seats,
+   tests and code, and the denied passes read "could not be read: <why>", not "no tokens this week".
+4. **The subagents-by-day column is "Its tokens on an order":** the share of the type's own tokens spent on an order,
+   which is what it counts. The line above says so.
+5. **An order whose minutes the meter did not read across is "a partial estimate":** a reading that starts late, or a
+   reset in the middle, left part of its cost unpriced under the same label.
+6. **A probe's session never reaches the ledger.** The monitor hears a session only through the mod's hooks, loaded
+   from the plugin path `factory up` sets in an agent's pane; the probe runs from the owner's shell with every hook off
+   (the gate half, 7).
+7. **Health's pace line names its unit,** in the gate half: its words are the watcher's.
+8. **The recorded effort and the stored weights** are said above, under what the kit does not do.
+9. **Small things.** "about 1 point". The seats line adds the rest of the week, so the parts add to the whole. The
+   sample has a denied order's two passes, the subagent days, and Health's pace, a moved model and the subagent
+   definitions; drawn, it showed those four lines over each other and the order list, and they are now one block
+   under it.
+
 ### Defaults one edit can undo
 
 | Default | Where | Value |
@@ -168,6 +195,7 @@ file:** no agent's files change in words, so no agent needs a letter about this 
 | A reset that moved by less than this is the same window | `usage_gate.SAME_WINDOW_SECONDS` | 3,600 seconds |
 | Subagent days on Efficiency | `work_source.SUBAGENT_DAYS` | 14 days read, 7 shown |
 | A probe session's limits | `fleetprobe.TIMEOUT`, `--max-turns` | 600 seconds, 3 turns |
+| How long a moved model stands on Health | `work_source.MOVED_SHOWN_SECONDS` | a day from the session that moved (the review of #49) |
 
 ### What each agent will notice
 
