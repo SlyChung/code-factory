@@ -75,6 +75,8 @@ test("a change order that closed three gaps and opened one says so", () => {
   const d = doc();
   d.change_orders = [{ name: "Board/Changes/co-9.md", t: 1795000000, from: "design", closed: 3, opened: 1, commit: "c0ffee" }];
   assert.deepEqual(W.designView(d).changeOrders.map((c) => c.text), ["co-9.md · from design · 2026-11-18 · closed 3 gaps · opened 1"]);
+  d.change_orders[0].day = "2026-11-17";          // the second review of #47 (data 5a): the collector's day, the zone's
+  assert.deepEqual(W.designView(d).changeOrders.map((c) => c.text), ["co-9.md · from design · 2026-11-17 · closed 3 gaps · opened 1"]);
   d.change_orders = [];
   assert.equal(W.designView(d).changeOrdersEmpty, "No change order applied yet.");
 });

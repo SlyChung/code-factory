@@ -414,11 +414,12 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             "unplanned": unplanned_doc(rec, log, now, tasks_out, open_phase, phases_out),
             "resolution": {"open": list((resolution or ([], []))[0]), "closed": len((resolution or ([], []))[1]),
                            "read": resolution is not None},
-            "change_orders": list(change_orders or []), "upgrades": list(upgrades or []),
+            "change_orders": [dict(c, day=_utc_day(c["t"], tz) if c.get("t") else None)    # the second review of #47
+                              for c in change_orders or []], "upgrades": list(upgrades or []),  # (data 5a): its day
             "costs": {"counted": bool(costs), "since": costs_since, "costliest": costliest(costs, token_weights,
                                                                                          model_weights, rec)},
             "design": design_doc(rec, log, now, owners, vault, change_orders, tz),
-            "spend": spend_doc(rec, costs, now, week, costs_since, token_weights, model_weights),
+            "spend": spend_doc(rec, costs, now, week, costs_since, token_weights, model_weights, tz, upgrades),
             "health": health_doc(rec, holds, now, held_limit_hours, housekeeping, tz),
             "confirmed": confirmed_list(rec)}
 
@@ -491,7 +492,18 @@ def _rank(xs, q):
 MARK_DAYS = 28                     # the confirmed orders drawn: the last four weeks, as the days chart
 
 
-def spend_doc(rec, costs, now, week, since, token_weights, model_weights):
+def _subagents_from(upgrades):
+    """the second review of #47 (data 5c): the day of the first upgrade to v19.4 or later, which records subagent runs"""
+    def version(v):
+        try:
+            return tuple(int(x) for x in str(v).lstrip("v").split("."))
+        except ValueError:
+            return ()
+    days = sorted(u.get("day") for u in upgrades or [] if u.get("day") and version(u.get("version")) >= (19, 4))
+    return days[0] if days else None
+
+
+def spend_doc(rec, costs, now, week, since, token_weights, model_weights, tz=None, upgrades=None):
     """v19.5 (K5): what the orders cost, from the history store's order rows (every row, a finished phase's too).
     confirmed: each order that ended done in the last four weeks, one mark by its weighted tokens, by when it ended, with the middle order
     and the 85th of 100, and the same by agent type. agents: this week (an order counts in the week it ended, or now
@@ -528,7 +540,7 @@ def spend_doc(rec, costs, now, week, since, token_weights, model_weights):
         a["subagents"] += sum(p["weighted"] for p in c["parts"][1:])
         a["subagent_runs"] += len(c["parts"]) - 1
         a["orders"] += 1
-        if c["how"] == "done":
+        if r["order"] in confirms:      # the second review of #47 (data 5b): confirmed, not only reported done
             a["requirements"] += len((rec.orders.get(r["order"]) or {}).get("covers") or [])
     for a in agents.values():
         total = a["own"] + a["subagents"]
@@ -549,7 +561,9 @@ def spend_doc(rec, costs, now, week, since, token_weights, model_weights):
             if p["start_size"] is not None:
                 t["subagents"].setdefault(p["name"], []).append(p["start_size"])
     judged = week["confirmed"] + week["denied"]
-    return {"counted": bool(rows), "since": since,
+    sub_from = _subagents_from(upgrades)
+    return {"counted": bool(rows), "since": since, "since_day": _utc_day(since, tz) if since else None,
+            "subagents_from": sub_from, "subagents_from_t": _day_start(sub_from, tz) if sub_from else None,
             "subagents": any(r.get("subagents") for r in rows),     # the review of #47 (data 4): from v19.4 only
             "confirmed": {"days": MARK_DAYS, "marks": marks, "median": _median([m["weighted"] for m in marks]),
                           "p85": _rank([m["weighted"] for m in marks], 0.85),

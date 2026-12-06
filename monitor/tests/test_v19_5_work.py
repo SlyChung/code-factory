@@ -872,3 +872,33 @@ class Review47b(unittest.TestCase):
         self.assertIn("phase@4", jobs)
         self.assertEqual((jobs["phase@4"]["status"], jobs["phase@4"]["order"]), ("phase", "phase 4"))
         self.assertIn("panel-g9", jobs["phase@4"]["task"])
+
+    def test_the_days_the_screens_print_are_the_factory_s(self):
+        # data 5a: Design's change-order list and Efficiency's "counted since" printed UTC days beside the zone's marks
+        import datetime
+        west = datetime.timezone(datetime.timedelta(hours=-5))
+        at = datetime.datetime(2026, 11, 19, 4, 6, tzinfo=datetime.timezone.utc).timestamp()
+        doc = build(change_orders=[{"name": "Board/Changes/co-9.md", "t": at, "from": "design"}], costs_since=at, tz=west)
+        self.assertEqual(doc["change_orders"][0]["day"], "2026-11-18")
+        self.assertEqual(doc["spend"]["since_day"], "2026-11-18")
+        self.assertEqual(build(change_orders=[{"name": "co-9.md", "t": at}], costs_since=at)["spend"]["since_day"],
+                         "2026-11-19")
+
+    def test_cost_per_requirement_counts_the_covers_of_confirmed_orders_only(self):
+        # data 5b: a reported order's covers (its row says done, the inspector has not ruled) counted as requirements
+        base = {a["agent"]: a for a in build(costs_since=NOW - 30 * DAY)["spend"]["agents"]}["builders"]
+        rec = WS.record()
+        rec.orders["job-95"] = {"id": "job-95", "kind": "code", "status": "reported", "since": NOW - DAY,
+                                "agent": "builders", "task": "store-t1", "covers": ["store-t1-r1", "store-t1-r2"]}
+        row = dict(WS.costs()[0], order="job-95", agent="builders", type="trade", model="Sonnet", sessions=["s-95"],
+                   picked=NOW - 2 * DAY, ended=NOW - DAY, how="done")
+        got = {a["agent"]: a for a in build(rec=rec, costs=WS.costs() + [row],
+                                            costs_since=NOW - 30 * DAY)["spend"]["agents"]}["builders"]
+        self.assertEqual((got["orders"], got["requirements"]), (base["orders"] + 1, base["requirements"]))
+
+    def test_the_day_subagent_runs_count_from_is_the_upgrade_s(self):
+        # data 5c: for 28 days after v19.4 the marks mix costs with and without subagents, and nothing said so
+        s = build(upgrades=[{"version": "v19.3", "day": "2026-10-01"}, {"version": "v19.4", "day": "2026-11-15"},
+                            {"version": "v19.5", "day": "2026-11-18"}])["spend"]
+        self.assertEqual(s["subagents_from"], "2026-11-15")
+        self.assertIsNone(build(upgrades=[])["spend"]["subagents_from"])

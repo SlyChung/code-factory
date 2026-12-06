@@ -443,7 +443,7 @@
         tone: q.holder === "you" ? "you" : "other", letter: q.letter || null };
     });
     var cos = (w.change_orders || []).slice().sort(function (a, b) { return (b.t || 0) - (a.t || 0); }).map(function (c) {
-      return { name: base(c.name), text: base(c.name) + " · from " + (c.from || "design") + " · " + (c.t ? utcDay(c.t) : "day not recorded") +
+      return { name: base(c.name), text: base(c.name) + " · from " + (c.from || "design") + " · " + (c.day || (c.t ? utcDay(c.t) : "day not recorded")) +
         " · closed " + plural(c.closed || 0, "gap") + " · opened " + (c.opened || 0) };
     });
     return { headline: headline, phases: table, unplanned: small, series: series, kinds: kinds, resolution: resolution,
@@ -474,9 +474,12 @@
   function spendView(w, eff) {
     var s = (w && w.spend) || { counted: false, since: null, confirmed: { days: 28, marks: [], by_type: {} }, agents: [],
       figures: { by_model: {}, opus_share: null, denied: { denied: 0, of: 0, share: null }, start_sizes: {} } };
-    var from = s.since ? utcDay(s.since) : null;
+    var from = s.since_day || (s.since ? utcDay(s.since) : null);       // #47 second (data 5a): the factory's day
+    var before = s.subagents_from && s.subagents_from_t && ((s.confirmed || {}).marks || []).some(function (m) { return m.ended < s.subagents_from_t; });
     var since = s.counted ? "Order costs counted since " + (from || "a day not recorded") + "." +
-        (s.subagents === false ? " Subagent runs count from v19.4: none recorded yet, so each cost is its own session's." : "")
+        (s.subagents === false ? " Subagent runs count from v19.4: none recorded yet, so each cost is its own session's."
+          : before ? " Subagent runs count from " + s.subagents_from + " (v19.4): the marks before it are each its own session's cost."
+          : "")
       : "No order cost yet: the monitor counts them from " + (from ? from + ", as each order ends." : "the upgrade that records them.");
     var tail = from ? " Order costs count from " + from + "." : "";
     var c = s.confirmed, top = 0;
