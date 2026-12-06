@@ -674,3 +674,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `floor.stall_hours`, run from the loop's pass (the floor's own pass is off in the loop's fixture). Red 1 of 1; 19 OK.
 - 2026-12-05 the second review of #46 (5): one line in v19.4's "What no hook enforces" (the kit's scripts run by path);
   the item-2 line no longer overstates the hook; three defaults.
+- 2026-12-06 the second review of #46, the counts: all six suites as `kit` on `c8ece16`: kit 2662 OK (skip 1, the
+  retired verdict template), fence 2505 checks 0 failed, bin/tests 1885 OK, monitor Python 956 OK (skip 1, no
+  Playwright for `kit`), node 511 of 511, mod 95 of 95.
