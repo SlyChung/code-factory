@@ -970,6 +970,8 @@ def turn(config, now):
     try:                                  # v19.6 (K1): the pace, kept once a turn; its line in the turn's record,
         got = pace_now(config, now, write=True)       # said when a hold starts or lifts ("not:" lines are not printed)
         words = pace_words(config, got, now)
+        if words is None and got.get("changed") and not got["holding"]:     # the first review of #49 (gate 8): a
+            words = "the hold lifted: the weekly limit reset"                # hold that ends at the reset is said
         words = words if got.get("changed") or not words else "not: " + words
     except Exception as problem:
         words = "the pace cannot be read (%s): nothing holds" % type(problem).__name__
