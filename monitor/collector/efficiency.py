@@ -3,8 +3,11 @@ stored. Pure functions here; the collector feeds them. Standard library only.
 
 K1 · Weighted tokens
   A weighted token is each kind of token times its weight (monitor.token_weights: input 1, output 5, cache read 0.1,
-  cache write 1.25, the API's price ratios as a stand-in) times the model's (monitor.model_weights: Opus 5, Sonnet 3,
-  Haiku 1). Applied here, when a figure is computed: changing a weight recomputes every week that has passed.
+  the API's price ratios) times the model's (monitor.model_weights: Opus 5, Sonnet 3, Haiku 1). v19.6 (K4): a cache
+  write is weighed by its lifetime, the documented charges (five minutes 1.25, one hour 2); which lifetime a row's
+  writes had is monitor.cache_lifetime (an agent's own session 1h, a subagent 5m: Claude Code's defaults on a
+  subscription within its plan's usage). Applied here, when a figure is computed: changing a weight recomputes every
+  week that has passed.
 
   The fit: weekly-limit points per million weighted tokens. Over each pair of consecutive meter readings in one week,
   the meter moved by Δ points while the fleet spent x weighted tokens in h hours:
@@ -54,12 +57,29 @@ def model_weight(model, model_weights):
     return float(w.get((model or "").lower(), w.get("default", 3)))
 
 
+# v19.6 (K4): which lifetime a cache write had: an agent's own session's, and a subagent's (monitor.cache_lifetime;
+# the collector sets it from factory.toml)
+CACHE_LIFETIME = {"agent": "1h", "subagent": "5m"}
+
+
+def kind_weight(token_weights, kind, sub=""):
+    """A kind's weight for a row of an agent's own session (sub "") or a subagent's: a cache write's is its lifetime's
+    (cache_write_5m or cache_write_1h); a table that has only the single `cache_write` of v15 to v19.5 weighs every
+    write with it."""
+    if kind == "cache_write":
+        key = "cache_write_" + CACHE_LIFETIME["subagent" if sub else "agent"]
+        if key in token_weights:
+            return float(token_weights[key])
+    return float(token_weights.get(kind, 0))
+
+
 def weigh(row, token_weights, model_weights):
-    """One ledger row ({model, input, output, cache_read, cache_write} or a weighted_only row with its `w`) -> weighted
-    tokens."""
+    """One ledger row ({model, sub, input, output, cache_read, cache_write} or a weighted_only row with its `w`) ->
+    weighted tokens."""
     if row.get("weighted_only"):
         return row.get("w") or 0
-    kinds = sum(float(token_weights.get(k, 0)) * (row.get(k) or 0) for k in KINDS)
+    sub = row.get("sub") or ""
+    kinds = sum(kind_weight(token_weights, k, sub) * (row.get(k) or 0) for k in KINDS)
     return kinds * model_weight(row.get("model"), model_weights)
 
 
@@ -69,7 +89,13 @@ def _num(v):
 
 def weights_text(token_weights, model_weights):
     """The weights in use, as the screen names them."""
-    kinds = " · ".join("%s %s" % (KIND_NAMES[k], _num(token_weights.get(k, 0))) for k in KINDS)
+    if "cache_write" in token_weights:
+        kinds = " · ".join("%s %s" % (KIND_NAMES[k], _num(token_weights.get(k, 0))) for k in KINDS)
+    else:
+        kinds = " · ".join("%s %s" % (KIND_NAMES[k], _num(token_weights.get(k, 0))) for k in KINDS[:3])
+        kinds += " · cache write 1h %s · cache write 5m %s (an agent's own writes %s, a subagent's %s)" % (
+            _num(token_weights.get("cache_write_1h", 0)), _num(token_weights.get("cache_write_5m", 0)),
+            CACHE_LIFETIME["agent"], CACHE_LIFETIME["subagent"])
     mw = model_weights or {}
     models = " · ".join("%s %s" % (m.capitalize(), _num(mw[m])) for m in MODELS if m in mw)
     other = (" · other %s" % _num(mw["default"])) if "default" in mw else ""

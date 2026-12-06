@@ -28,7 +28,6 @@ PAGES = (
     "vault-layout.md",
     "gap-hunt.md",
     "generated-files.md",
-    "handoff.md",
     "board.md",            # v19.1: the board's record and its commands, read when a command is needed
     "the-loop.md",         # v19.2: the loop and its forms, each form a skill
     "vault-workers.md",      # v18.3 (K3): how the vault briefs its workers
@@ -244,7 +243,7 @@ class TestWorkingWithTheOwner(unittest.TestCase):
         for needle in ("## A goal opens when it is planned", "`sign`", "Inside an open phase the kit opens a goal",
                        "no open gap at goal or task level holds it", "`factory board unplanned`",
                        "the owner for one the vault escalated", "A goal already open stays open",
-                       "`factory check vault --ready` retired in v19.3"):
+                       "Nothing is signed per goal."):          # V20 (K3): what retired is named nowhere
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.text)
 

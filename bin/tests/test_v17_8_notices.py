@@ -56,7 +56,7 @@ class TheBatch(W.Watch):
 
     def test_none_for_a_busy_agent(self):
         self.notices(2, 90)
-        self.mail({"builders": self.lane(idle_minutes=2)})
+        self.mail({"builders": dict(self.lane(idle_minutes=10), state="working")})   # V20 (K3): a turn running
         self.assertEqual(self.poked, [])
 
     def test_never_stuck_and_never_a_poke_on_a_letter(self):

@@ -2,6 +2,7 @@
 name: reader
 description: Finds what the vault's pages say about one question, against a brief from the vault, and changes nothing. Use for any search or reading at length.
 model: haiku
+effort: medium
 maxTurns: 30
 tools: Read, Grep, Glob
 omitClaudeMd: true

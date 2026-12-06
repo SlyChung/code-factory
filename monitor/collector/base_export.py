@@ -85,14 +85,14 @@ def wake_rows(store, ledger, day, lo, hi, tz):
 
 
 ORDER_COLS = ("day", "order", "agent", "type", "model", "sessions", "start_sizes", "picked", "ended", "how",
-              "sessions_on_record", "calls", "input", "output", "cache_read", "cache_write", "subagents")
+              "sessions_on_record", "calls", "input", "output", "cache_read", "cache_write", "subagents", "effort")
 
 
 def order_rows(store, lo, hi, tz):
     """v19.2 (A5): the day's main-session tokens by order, and one no-order row per agent (order empty): together,
     the day's ledger for its main sessions. Sessions and start sizes space-separated, times ISO, how as recorded.
     v19.4 (K6): the order's subagent runs, space-separated, each name:model:tokens:start size (their tokens are theirs,
-    not in the row's)."""
+    not in the row's). v19.6 (K3): the effort, last, beside the columns a reader of v19.5's export knows."""
     if not hasattr(store, "order_day_rows"):
         return []
 
@@ -106,7 +106,8 @@ def order_rows(store, lo, hi, tz):
                     r["how"] or "", "" if r["sessions_on_record"] is None else int(r["sessions_on_record"]),
                     r["calls"], r["input"], r["output"], r["cache_read"], r["cache_write"],
                     " ".join("%s:%s:%s:%s" % (s["name"], s["model"], s["tokens"], "" if s["start_size"] is None
-                                              else s["start_size"]) for s in r.get("subagents") or ())])
+                                              else s["start_size"]) for s in r.get("subagents") or ()),
+                    r.get("effort") or ""])                     # v19.6 (K3): the level its last session began at
     return out
 
 

@@ -208,6 +208,15 @@ update window is open, the millwright may write exactly the files it lists (docs
 | `hold_seconds` | 600 | 600 |
 | `meter_file` | `"<tools_dir>/usage/meter.json"` | `_tools/write_fence/usage/meter.json` |
 | `escalate_to` | none: the owner's mailbox (v19.3; it was the orchestrator) | the owner |
+| `pace` | true | v19.6: the weekly limit is paced to its reset. At any moment the factory may have used the share of the week elapsed × (`threshold` - `owner_reserve`) + `pace_lead` points; at or over that line, and under the threshold, it holds: what was picked goes on, nothing new starts. false: the pace off; every limit is still read, so a five-hour window at `threshold` still shuts the gate (v19.5 read the weekly limit alone). true or false; anything else is refused when the file is read. |
+| `pace_lead` | 12 | v19.6: points the line runs ahead of an even spread. A number, 0 or more; anything else is refused when the file is read. A line at 0 (no lead, at the week's start) holds nothing. |
+| `owner_reserve` | 0 | v19.6: points under the threshold kept for the owner's own sessions; the line's ceiling is `threshold` - `owner_reserve`. A number, 0 or more and under `threshold`; anything else is refused when the file is read. |
+| `pace_resume` | 2 | v19.6: a hold lifts this many points under the line. A number, 0 or more; anything else is refused when the file is read. |
+
+Installed mid-week (v19.6), the line runs from the reading `factory apply kit` takes to the ceiling at the reset, so a
+week already ahead of an even spread is not held for it. Every agent's settings carry
+`autoContinueAtUsageLimit: false`; a user or managed settings file that sets it true wins over them, and
+`factory check` names it.
 
 ## `[drain]` (inbox drain)
 
@@ -295,7 +304,8 @@ are `<tools_dir>/monitor/figures.json`, both owner files.
 | `working_day_files` | 20 | 20 |
 | `pace_tolerance` | 1.0 | 1.0 |
 | `model_weights` | `{opus=5, fable=5, sonnet=3, haiku=1, default=3}` | same |
-| `token_weights` | `{input=1, output=5, cache_read=0.1, cache_write=1.25}` (v15) | same |
+| `token_weights` | `{input=1, output=5, cache_read=0.1, cache_write_5m=1.25, cache_write_1h=2}` (v15; v19.6: a cache write weighs by its lifetime, at the documented charges. A table that leaves a kind out keeps its default; the old single `cache_write` still weighs both lifetimes unless one is given; an unknown kind or a weight that is not a number of 0 or more is refused) | same |
+| `cache_lifetime` | `{agent="1h", subagent="5m"}` (v19.6: which lifetime a row's cache writes are weighed at: an agent's own session's and a subagent's, as Claude Code's prompt-caching page gives for a subscription within its plan's usage; the usage ledger does not carry the split. Each is `"5m"` or `"1h"`) | same |
 | `history_retention_days` | 0 (v15: keep everything; a number of days prunes History's tables) | 0 |
 | `ledger_retention_days` | 0 (v15: the ledger is kept; a number of days prunes it) | 0 |
 | `ledger_minute_bound` | 50000000 (v19.2: the most one session adds to the ledger in a minute, the four kinds of token together; a reading above it, times the minutes since that session's last, is an anomaly on Health and is never added; `factory ledger repair` marks the rows written before v19.2 that are above it, one agent's minute) | 50000000 |
@@ -344,12 +354,14 @@ or subagent per minute per activity) is never pruned by `history_retention_days`
 
 **v19.2: ignored for a type that works from a list** (trade, inspector, vault, millwright): the kit clears its session
 at each order's end instead (`method/the-loop.md`). The keys are read, and a bare `factory check` names each one set
-for such a type as ignored. They still apply to the orchestrator.
+for such a type as ignored. **V20: so they restart no agent:** every type the pass covered works from a list, the
+planner is started for one job a session and the millwright is never restarted; `factory fresh` says so for each.
+What follows is the pass as it ran before v19.2.
 
 | Key | Default | Notes |
 | --- | --- | --- |
 | `enabled` | true | The fresh pass of `factory watch` (v16.8; `factory fresh --watch` runs the same loop). |
-| `agents` | every trade, the vault, the orchestrator and the inspector (v17.8) | The agents the watcher restarts. The millwright is never restarted. |
+| `agents` | unset: every trade, the vault and the inspector (v17.8) | The agents the watcher restarts. The millwright is never restarted. |
 | `threshold` | 80000 | The trade's: a context over this many tokens is large. 1000 to 1000000. Same as `[fresh.trade] threshold`. |
 | `idle_minutes` | 5 | The trade's: no tool call for this long is idle. 1 to 1440. Same as `[fresh.trade] idle_minutes`. |
 
@@ -407,8 +419,8 @@ it pokes no one and restarts no one.
 | `mail_minutes` | 5 | A whole number from 1 to 1440. v19.2: a letter at the top of a list-working agent's mailbox this long becomes one mail order on its list, after its linked orders and before its free ones (never in the owner's mailbox, never for a letter the kit wrote); counted from the install for letters already waiting. |
 | `notice_minutes` | 60 | v17.8: a notice (a letter that asks nothing) is never poked on its own; when an idle agent's oldest unread notice is older than this, the mail pass pokes it once, "N notices waiting", however many there are, and not again for as long. Never a stuck letter, never the alarm. 1 to 1440. |
 | `mail_pokes` | 3 | Pokes about one letter before it is stuck: shown red on Health, reported to the vault for its digest, never poked about again. 1 to 50. |
-| `open_enabled` | true | The open pass: tasks open on the board longer than `open_minutes` (by their notes' file times) poke an idle orchestrator, "open, unclaimed: ...". |
-| `open_minutes` | 5 | A whole number from 1 to 1440. |
+| `open_enabled` | true | V20: ignored. The open pass poked an idle orchestrator about tasks open longer than `open_minutes`; the orchestrator is retired (v19.3) and an open task's orders are the planner's jobs. |
+| `open_minutes` | 5 | V20: ignored, with `open_enabled`. A whole number from 1 to 1440. |
 | `reports_per_day` | 6 | v17.3: the most letters the watcher writes a day (its stuck reports, to the vault or, for the vault's own letters, to the owner, and its alarms), counted together. Past it, one red line on Health and nothing written. 0 to 100. |
 | `answer_minutes` | 10 | v17.3: after a poke, the minutes an agent has to show a sign of life (a tool call in its lane, or a first read); with neither it is silent. 1 to 1440, and at most `mail_minutes` × `mail_pokes` (refused above it: a letter would go stuck before its agent is known to be silent). |
 | `silent_minutes` | 30 | v17.3: a silent agent is poked once in this many minutes, as a probe, mail or none; none of its letters goes stuck meanwhile. 1 to 1440. |
@@ -422,16 +434,16 @@ Both are the owner's: no agent reads or writes them.
 
 ## `[floor]` (the floor pass, v18.2)
 
-The kit holds the work orders' stages and the board's task states. The floor pass runs in `factory watch`'s loop,
-after the runs pass and before the mail pass. It reads the typed lines of the letters in the orchestrator's
-mailbox and each newly filed work order. It moves the stages, sends the inspector `an inspection` and a trade its
-code stage, and writes and commits a task note's `state`, `orders`, `holds` and log. Its record is
-`<tools_dir>/floor/` (`orders.json`, the log `floor.jsonl`, `findings.json`), which is the owner's: no agent writes
-it. `factory order` is the orchestrator's; `factory floor move` is the owner's.
+The kit holds the board's goal and task states. The floor pass runs in `factory watch`'s loop, after the runs pass
+and before the loop and the mail pass. On a converted board (v19.1) it opens goals and tasks where the board's rules
+say, writes each task's and goal's worked-out state and the notes, and starts the planner for its job; an order's
+status moves only by the agents' board commands (v19.2). Its record is `<tools_dir>/floor/` (`orders.json`, the log
+`floor.jsonl`, `findings.json`), which is the owner's: no agent writes it. `factory order` and `factory floor move`
+are for a board not converted yet.
 
 | Key | Default | Notes |
 | --- | --- | --- |
-| `enabled` | true | The pass. Off: nothing moves a stage or a task's state, and the orchestrator stages and reports by hand as before v18.2. |
+| `enabled` | true | The pass. Off: no goal or task opens and no worked-out state is written. |
 | `stall_hours` | 24 | An order whose stage has not moved in this many hours gets one poke to whoever it waits on, once per window; from the second window it is on Health's stuck list. A dirty task note waits this long before Health says so (a vault not converted yet; a converted vault's notes are the record's, and a write the vault's repository does not take waits this long). |
 | `orchestrator_idle_minutes` | retired (v19.3) | Read as ignored, with a line: the planner is stopped when its job's work is filed. |
 | `grounding_hours` | 2 | v19.3: the planner started for a job that has filed nothing in this many hours: Health says so once, and the watcher's alarm path is used. A session that filed nothing waits this long before it is started again for the same job (a spec job excepted). |
@@ -504,6 +516,36 @@ limits.
 | Key | Default | Notes |
 | --- | --- | --- |
 | `log_lines` | 200 | A trade gives any output longer than this many lines to its `log-reader` subagent, which returns the failing lines, each with its place and a one-line cause. A whole number, 1 or more. |
+
+## `[subagents]` (v19.6)
+
+How many subagents an agent runs at once and how deep they nest, rendered into the type's settings as Claude Code's
+own `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` and `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` (Claude Code 2.1.217 and later;
+an older CLI ignores them). A `[subagents.<type>]` table sets one type's over the table's own.
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `concurrent` | 3 | Subagents running at once. A whole number, 1 or more. |
+| `depth` | 1 | How deep they nest: 1, a subagent starts none. A whole number, 1 or more. |
+
+## `[effort]` (v19.6)
+
+Effort is fixed at a session's start. `<type> = "<level>"` gives an agent type its `effortLevel` (low, medium, high,
+xhigh: the settings file takes no max). An `[effort.subagents.<type>]` table gives that type's subagent definitions
+their `effort:` front matter (low, medium, high, xhigh, max), by the definition's name. Unset, every level is medium,
+the level the kit's models run at by default, so v19.6 changes no behaviour. A level Claude Code does not document is
+refused when the file is read. `factory apply settings` writes a changed level. An agent reads `effortLevel` once,
+at its session's start (code.claude.com/docs/en/settings, "When edits take effect"); Claude Code watches
+`.claude/agents/`, so a definition's new level is used from the next delegation, itself a new subagent session
+(code.claude.com/docs/en/sub-agents).
+
+```toml
+[effort]
+inspector = "high"
+
+[effort.subagents.inspector]
+test-inspector = "xhigh"
+```
 
 ## `[ops]` (the `fleet-*` commands)
 

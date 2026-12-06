@@ -653,6 +653,13 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-04 V19.5 release, the counts. v19.4's head (`9a1a315`) merged in first, so the branch carries its deny-list fix. All six suites as kit, detached, on `5a7fc4e`: kit 2,602 OK, 1 skipped (`TestVerdictLine.test_the_template`); fence 2,453 checks, 0 failed; bin/tests 1,844 OK; monitor python 1,012 OK, 1 skipped (`test_render`); node 555 of 555; mod 95 of 95. A first run was void: the copy for kit was made from a git worktree, whose `.git` only points at the main repository, so every test that runs git failed (8); the copy now gets a repository of its own at the same commit. Screenshots of the ten views from the sample server in `docs/build/screens/v19.5/`.
 - 2026-12-04 merge: v19.4's head (`aeb9364`, #45's third review merged in) into v19.5. PLAN and PROGRESS conflicted (v19.4's lines first). One thing the dashboard missed: v19.3's check order (`kind: met`) was not among a task's work orders (`work_source.WORK_KINDS`), so an all-met task showed no orders and a denied check never reached its goal's bar. Red first, `test_v19_5_work.Figures.test_an_all_met_task_s_check_order_is_one_of_its_orders` 1 of 1; `met` added; the file 49 OK.
 - 2026-12-04 merge, the counts. All six suites as kit, detached, on `08f5186`: kit 2,635 OK, 1 skipped (`TestVerdictLine.test_the_template`); fence 2,453 checks, 0 failed; bin/tests 1,871 OK; monitor python 1,013 OK, 1 skipped (`test_render`); node 555/0; mod 95/0. v19.4's counts line merged in after.
+- 2026-12-04 V20 K1: one release, one walk, one window. The walk from v18 (15 releases) and from v19.0 (6) already converted once and opened one window; what was missing is v20's own part. `upgrades/v20.toml` carries v19.1 to v19.4 (`carries`: in a walk that holds v20 their manifests are not read, so the window is one list and no change is read twice), 57 changes by type (vault, planner, inspector, trade, millwright, each marked with its point release), `[[retired]]` the orchestrator and `[repositories]` hooks post-commit, post-merge, commit-msg; `factory verify` reads both back (`bin/rollup.py`: no agent of the type, no session up; each crew repository's hooksPath and each hook). The plan adds, for this factory: each agent's new files, each order in flight and the status it becomes, each repository whose hook path changes, the settings a point release retired or reads differently (said once; plannerinstall no longer repeats them), and each agent's first job after `factory up`. A re-apply of the installed release with nothing due writes nothing, the install record included (it added a line before). `docs/upgrade-toml.md` documents the three keys. Red first: `test_v20_install` 4 of 6 failed and 1 errored on the install (no v20.toml, no plan lines, a second apply wrote `applied.json` and `installs.jsonl`), and `TheOneFile` 2 of 2 errored (no file); the one-file test then found nothing missing once it counted the manifests a v18 factory already ran (v10's review and triage). As kit: `test_v20_install` 8 OK; `test_fleetkit*` 94, `test_v19_catchup` 16, `test_v19_0_install` 3, `test_v19_3_catchup` 1, `test_v19_4_merge_install` 8, `test_v19_1_convert` 7, `test_v19_2_review44_install` 2, all OK; in tests/, `test_upgrades` 152, `test_agents` 66 (1 skipped), `test_method_mail` 65, the v19.1 and v19.4 release tests 17, all OK.
+
+- 2026-12-05 V20 K2: the catch-up through the watcher. `bin/tests/day.py` builds the first factory's shape (counts and kinds only, synthetic names) at rest and mid-flight, installs v20, verifies, goes down and up, and lives a day through `fleetwatch.turn()` with every type played by a script; `bin/tests/test_v20_day.py` checks the brief's six outcomes on each shape. Found and fixed, each red first: the planner's `add order` logged as the kit's (`025fb80`), the plan giving the retired orchestrator work and naming first jobs the kit does not give (`ad3e7c5`), and the finding for a task of a goal not working naming no step (now "open the goal once it is planned, `factory board set <goal> state=working`", the task's own goal; `test_v19_catchup` test 8 red, then green). Decided: the day's fixture keeps its own `XDG_STATE_HOME` and `XDG_RUNTIME_DIR` (a run beside another shared the history database: "attempt to write a readonly database"); an agent waiting for its verdict is not "sat with work". Red: the day on the tree before the fixes, 2 failures of 12. Green: 12 of 12.
+- 2026-12-05 V20 K3: the point releases read together. Retired names gone from `factory`'s and the board's usage and messages, `fleet-agent-new`'s usage, the `send_letter`, `goal` and `agents` tool descriptions, the method pages and the toy's README; `method/handoff.md` removed. The board's usage gives each status command in the form it takes, with `withdraw` and `met`. A setting of the wrong kind is refused when `factory.toml` is read (`factory_config.check_kinds`), and every setting with a default is in `docs/build/factory.toml.md`. Health's findings are served most urgent first with kind and tone (`floor.FINDING_RANK`), the red ones placed with the watcher's lines. One notion of a turn being over (`fleetwatch.turn_over`), the millwright's lane from `theloop.pane_lanes` for every pass. Confirmed one lock on the board (`board.locked`; the floor's `orders.lock` always taken first, never under it) and one caller. Kept: the `order`, `floor` and `fresh` commands (still the owner's). `gate.threshold` is left out of the kind check (`FALLS_BACK`): the usage gate falls back to 87 by design, and the fence suite's ten cases say so (they failed closed on the first full run). The first full run also found five older tests on the old notions, brought to the one: a "busy" lane is one whose turn runs (`state = "working"`), not one with a call two minutes ago; the millwright's tests stamp the Stop hook's turn end; and two tests of the retired handoff page now check it is gone. Red on the committed code: `test_v20_names` and `test_v20_settings` 9 failures and 1 error of 12; `test_v20_health` and `test_v20_one_turn` 4 failures and 4 errors of 10; `health_v20.test.js` 3 of 3. Green: 12, 10, 3.
+- 2026-12-05 V20 K4: `factory rehearsal make|remove|read` (`bin/rehearsal.py`). Decided: `~/factory-rehearsal`, prefix `rehearsal-`, monitor 8776 and MCP 8777, haiku for every agent and subagent, one trade (`workshop`), one goal with two tasks and four orders; a marker file written first, and `remove` refuses a folder without it; root-owned parts listed and removed only through `sudo`. `read` answers the clear, the loop, the denial and the planner from the records; the clear from a new `<floor>/clears.jsonl` the loop appends to. The other four rows are the owner's. Red: 1 error (no module). Green: 17.
+- 2026-12-05 V20 K5: a way back (`bin/wayback.py`, the install's step marks). The point is written after the owner's yes and before anything else; `back.py` is copied into it and stands alone, because the installer handed over to may be older than the point. Kept until `verify` has passed and `factory apply kit forget`; a new release is refused while a point from another is kept (my default: the brief keeps it until the owner removes it). The restore removes the vault's untracked files the install added as well as its commits. Six older `test_fleetkit*` tests, `test_v20_install`'s v19.0 fixture and `test_two_factories` install twice: each now runs the owner's `forget` between. Red: 22 of 22 (the old installer runs through every kill point). Green: 22; `test_fleetkit*` 94, `test_v20_install` 9, `test_v19_catchup` 16.
+- 2026-12-05 V20 release, the counts. All six suites as kit, detached, on the code of `3248355` (the release commit adds only text, whose tests were run again on it): kit 2,718 OK, 1 skipped (`TestVerdictLine.test_the_template`, the verdict template retired in v19.2); fence 2,453 checks, 0 failed; bin/tests 1,942 OK; monitor python 1,013 OK, 1 skipped (`test_render`: no Playwright for kit); node 558 of 558; mod 95 of 95. A first full run was red (kit 7 failures and 2 errors, the fence's ten usage-threshold cases), each fixed as the K3 and K5 lines say. Caps by `wc -w`: charters trade 1,497, vault 1,489, millwright 1,453, planner 1,096, inspector 1,002; the protocol 1,952; the largest method pages board 1,993, spec-system 1,988, how-the-factory-works 1,800; this CLAUDE.md 912; README 1,198.
 - 2026-12-05 review #46 (1, 5, 9): `factory housekeep start` refuses while an order waits for its verdict
   (`reported` is live); once the loop stops a run its marker reads `stopped` until the next, the fence holds the
   housekeeper to `git` and `factory`, `commit-msg` refuses a late housekeeping commit and lets the trade's own through;
@@ -743,3 +750,250 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   with NameError; its escalations gave no `--why`). Fixed at `5b2fa7a`. All six as `kit` on `5b2fa7a`: kit 2665 OK
   (skip 1, the retired verdict template), fence 2505 checks 0 failed, bin/tests 1888 OK, monitor Python 1041 OK (skip
   1, no Playwright for `kit`), node 586 of 586, mod 95 of 95.
+- 2026-12-05 v20, merging v19.4's review forward:
+  - `fleetkit verify` keeps v20's manifest read-back.
+  - v19.4's trigger check is renamed `trigger_read_back`, because `test_verify_calls_it` splits the file at the first
+    "def verify" (red 1, then green).
+  - The rehearsal's sample day moves to tomorrow's noon once today's has passed. The make logs each order at the real
+    clock, so after noon the sample's pick came before the orders. It failed at 2955487 too; red 1 after noon, then
+    green.
+- 2026-12-05 v20, merged v19.5's #47 review (one PLAN conflict: v19.5's tick kept above v20's section).
+- 2026-12-05 v19.6 K1 (105f056, its line written at the release): the meter keeps every window the status line
+  reports (`five_hour`, `seven_day`), each merged on its own, and the gate shuts on whichever is at `gate.threshold`;
+  a window of another shape (`spend_limit`) is skipped; a meter of the old shape reads as before. `usage_gate.pace()`:
+  the share of the week elapsed x (threshold - owner_reserve) + pace_lead, capped; holding at the line, lifting
+  pace_resume under it; when picking resumes; a mid-week install's line from its first reading to the ceiling.
+  Red: 17 of 40 (1 failure, 16 errors). Green as kit: 40 OK.
+- 2026-12-05 v19.6 K1, the rest:
+  - a hold is said once when it starts and once when it lifts (`pace_now` returns `changed`); a reading whose reset
+    moved by seconds is the same window (`usage_gate.same_window`, under an hour);
+  - the anchor is taken when `factory apply kit` crosses v19.6 (`fleetkit.pace_install`, before the release is set);
+  - every agent's settings carry `autoContinueAtUsageLimit: false`; `factory check` names a user or managed settings
+    file that sets it true, since those win over a project file (code.claude.com/docs/en/settings);
+  - Health shows the pace line.
+  Red: told-once 1 of 1, same window 1 of 41, settings 2 of 20 and 3 errors, install 5 errors, monitor 3 of 4,
+  node 1 of 12. Green as kit: usage gate 41 OK, v19.6 bin 34 OK, v19.2 183, v19.3 205, v19.4 71, fleetwatch 46,
+  fleetkit 95, fleetsettings 6, monitor node 95/0.
+- 2026-12-05 v19.6 K2:
+  - `[subagents]` concurrent (3) and depth (1), with `[subagents.<type>]`, rendered as
+    `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` and `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` (Claude Code 2.1.217 on);
+  - `factory probe [--yes]`: one headless session per definition (19), the start size read from the first message
+    with `parent_tool_use_id`, rows in `<tools_dir>/watch/probes.jsonl`; a dry run without --yes; refused while the
+    gate is shut or the pace holds;
+  - the monitor adds probe rows to `subagent_runs` marked `probe` (never an order's cost);
+  - Health names definitions never measured and starts over `start_size_warn`;
+  - Efficiency shows subagents by day (7 days, the factory's time zone).
+  Red: limits 3 failures and 1 error, probe 7 errors, monitor 8 and 2 errors, node 2 of 21. Green: limits 22 OK,
+  probe 25 OK, monitor v19.6 14 OK, node 21/0.
+- 2026-12-05 v19.6: two monitor test modules shared their names with bin's (`test_v19_6_pace`, `test_v19_6_subagents`).
+  `monitor/tests/test_v19_2_order_costs.py` puts `bin/tests` first on the path, so a full monitor run imported bin's and
+  stopped at discovery; the runs by pattern never met it. Renamed `test_v19_6_health_pace` and
+  `test_v19_6_subagent_rows`; `tests/test_test_names.py` refuses a new shared name (the three older ones are listed).
+  Red: 1 of 1 on b98fe3f's names. Green: 1 OK.
+- 2026-12-05 v19.6 K3, effort as a setting:
+  - `[effort]` gives each agent type its `effortLevel` (low, medium, high, xhigh; the settings file takes no max) and
+    `[effort.subagents.<type>]` each definition's `effort:` front matter (low to max), medium unset: the default of the
+    models the kit names, so nothing changes. An undocumented level, max for an agent, an unknown type or definition
+    are refused when factory.toml is read.
+  - Rendered by `settings_json`, by `factory init`/`new` (the effort only; the model stays as released) and by
+    `fleetmodels.rendered` (install, `factory apply settings`, verify). A definition differing only in its model or
+    effort line is the toml's to write, never "edited by hand"; verify's line says "model or effort".
+  - The monitor fixes each session's (and subagent run's) effort when it begins (`effort_of`, from factory.toml) and
+    records it on the ledger, the sessions, the orders and subagent runs tables, the order rows and the export's last
+    column. Health says once when a type's last session reported another model than the one before it.
+  - When a level takes effect, from the docs: `effortLevel` is read once at a session's start (settings, "When edits
+    take effect"); `.claude/agents/` is watched, so a definition's level is used from the next delegation.
+  Red: bin 7 failures and 2 errors of 10, monitor 7 errors of 7, node 1 of 14. My first rendering broke three older
+  tests (fleetmodels 2, fleetsettings 1: `factory init` wrote definitions without the line); fixed. Green as kit:
+  bin effort 28 OK (10 its own), fleetsettings and fleetmodels 39 OK, monitor 7 OK, node 14/0.
+  The monitor's schema guard (`test_collector_history`'s DataRule) failed 1 of 34 on the four new `effort` columns
+  and on K2's `probe` column, which it never listed: the name collision had kept full discovery from reaching it.
+  Both now listed, each with what it holds; 34 OK.
+  The whole bin suite then failed 28 of 1,999 (install, catch-up and verify): every rendered definition carried
+  `effort: medium` and the kit's did not, so each read as changed. Decided: the default is written out in the
+  release itself, `effort: medium` after `model:` in the front matter of the 19 definitions (the inspector's scout is
+  the trade's file), as the brief says ("written out"); a default factory renders the release's bytes. Front matter
+  only, no prose: no upgrades file. The nine failing modules then 113 OK (and the effort module 28 OK).
+- 2026-12-05 v19.6 K4, cache weights: `monitor.token_weights` weighs a cache write by its lifetime
+  (`cache_write_5m` 1.25, `cache_write_1h` 2, the documented charges) and `monitor.cache_lifetime` says which a row's
+  writes had (an agent's own session 1h, a subagent's 5m, the prompt-caching page's defaults for a subscription within
+  its plan's usage; the ledger does not carry the split). The old single `cache_write` still weighs both unless one is
+  given; an unknown kind, a weight that is not a number of 0 or more, or a lifetime other than 5m or 1h is refused. The
+  ledger's stored weight, History's turns, an order's parts and the screen's weights line all follow it
+  (`efficiency.kind_weight`, `collector.apply_weights`). Red: `test_v19_6_cache_weights` 6 failures and 4 errors of 11.
+  Green: 11 OK. Expected moves: `test_collector_history`'s Query (a 1h write) and `test_ledger_weights` (1,650); the
+  sample work document regenerated, and its order and agent figures in `work_spend.test.js` move with it (job-1
+  373.5k to 441k; subagents unchanged at 125.55k, being 5m writes). Decided: lifetimes inferred from the documented
+  defaults, not measured.
+- 2026-12-05 v19.6 K4, the Opus figures: `WorkSource.week` reads the ledger's week, each agent's order timeline
+  (`order_timeline`: its own minutes and its subagents' runs) and the meter's readings, and `week_figures` gives the
+  week's weighted tokens, the share by model (now of all the week's tokens, data decision 3), each Opus seat's share
+  (the vault's own session; the planner's spec and phase jobs with their subagents; the `test-inspector`), each
+  order's points of the weekly limit (each rise between two readings of one reset week shared by weighted tokens, with
+  how many other orders shared it; an estimate), and the days holding marked rows; `order_passes` splits a denied
+  order's tokens at its denial. Efficiency shows eight figures, each with its unit; a mark and the code orders' line
+  say "about X points ... (an estimate)"; a day with marked rows reads incomplete. Red: `test_v19_6_opus_figures` 15
+  errors (16 tests; the Wired test 1 error with the module but no wiring); `work_opus.test.js` 7 of 7. Green: 16 OK,
+  7 pass; `test_v19_5_work` 68 OK (its Opus share test rewritten: no store gives no share), `work_spend.test.js` 8
+  pass. Decided: a row goes to the order its agent last had unless that order ended before the row's minute; tokens
+  outside any order take their part of a rise; with no store there is no Opus share.
+  The whole monitor as kit after merging v19.5's review fixes: Python 1,082 OK (1 skipped, `test_render`), node
+  585/0, mod 95/0.
+- 2026-12-05 v19.6 K1, the fence suite's statusline fixture (5f24ea5): the release run failed one fence check, "a
+  lower reading replaces once the higher one is old". The meter now keeps each window under `limits`, which is what
+  `parse_meter` reads, and the check aged only the top-level copy. Decided: the code stays; the fixture ages the
+  window under `limits`, and a new check shows that ageing the top-level copy alone changes nothing. Red as kit: fence
+  1 of 2,505 failed (kit 1 of 2,798, the fence suite). Green: fence 2,506 checks, 0 failed.
+- 2026-12-05 v19.6 release: the CHANGELOG's v19.6 entry with its defaults, what the CLI could not enforce, what
+  each agent will notice and the upgrade's order; no `upgrades/` file, as the brief says, and the CHANGELOG says so.
+  Every suite as kit, detached: kit 2,798 OK (1 skipped: `test_agents` on the retired verdict template); fence
+  2,506 checks, 0 failed; bin/tests 1,999 OK; monitor Python 1,082 OK (1 skipped, `test_render`); node 585/0; mod
+  95/0.
+- 2026-12-06 review of #49, gate 1, 2, 8 (`bin/theloop.py`, `bin/fleetwatch.py`, `bin/floor.py`): a clear in a hold
+  with nothing on the list that goes on is the clear alone, the agent `listening` and told once when it lifts; an agent
+  told before a hold, its pick refused, is not named on Health; a hold lifted by the reset is said; one "refused:"; the
+  planner's line names the pace; "not told" once a hold for the same orders. Red 6 of 6 (`test_v19_6_review49`), 4 of 5
+  shown again on the old loop alone; green 6/6.
+- 2026-12-06 review of #49, gate 3, 4 (`hooks/factory_config.py`, `hooks/usage_gate/usage_gate.py`,
+  `docs/build/factory.toml.md`, CHANGELOG's defaults row): `[gate]` pace values out of range refused at read, as effort
+  levels are; a line at 0 holds nothing; `pace = false` described as the pace off with every limit still read (the
+  first option, no new setting). Red 5 of 5; green 5/5.
+- 2026-12-06 review of #49, gate 5, 6 (`hooks/write_fence/hook.py`, `hooks/usage_gate/statusline_meter.py`): the fence
+  names the limit that shut it at its own reading, and a five-hour window alone is a refusal, not a crash; the rule
+  line names every limit; the status line drops a bad window other than the week's alone. Fence suite red 4 of 6 new
+  checks (2,512 checks, 4 failed); green 2,512, 0 failed. `bash_scan.py` unchanged, so its pin too.
+- 2026-12-06 review of #49, gate 7 (`bin/fleetprobe.py`): each probe session runs with `--settings
+  '{"disableAllHooks": true}'` in the agent's folder, and the gate and pace are read before each session. Red 2 of 2;
+  green 2/2. Decided: the override, not a scratch folder, so the start size keeps the agent's CLAUDE.md; the fence is
+  off for the probe too, which the CHANGELOG says.
+- 2026-12-06 review of #49, figures 7 (`bin/fleetwatch.py`, `monitor/tests/test_v19_6_health_pace.py`'s two pins):
+  the pace words say points, and "the gate is shut until <reset>" at or over the ceiling when that is the threshold;
+  with an owner's reserve a reading between the ceiling and the threshold is still a hold. Red 2 of 2; green 3/3.
+- 2026-12-06 The first review of #49, the figures half (`claude/v19-6-pace`), each red first:
+  1 a subagent's model for every type, from its trial, override or definition (3 errors); 2 a moved model per agent
+  lane, the planner by job kind, case-blind, standing a day (5 errors, 2 in the old file); 3 "could not be read:
+  <why>" without a store (2 Python, 1 node); 4 "Its tokens on an order" (1 node); 5 a partial estimate, and 10 "about
+  1 point" and the rest of the week (3 Python, 1 node); 6 a probe never reaches the ledger (the gate half's hooks off;
+  no code); 8 and 9 as CHANGELOG lines; 10c the sample draws every v19.6 figure (1 failure, 2 errors of 3), which
+  showed Health's four new lines drawn over each other (2 overlapping blocks, now 0) and the moved-model line naming a
+  type for a per-agent move (1 of 14). Decided: a moved model stands `MOVED_SHOWN_SECONDS` (a day); the column is
+  named for what it counts rather than recounted. node 587/0; the v19.5 and v19.6 Python files 132 OK.
+- 2026-12-06 · #49 with #47's second review merged in (ea50eb8): spend_doc keeps v19.6's figures and passes and #47's
+  day and upgrades; Health draws #47's counts line, then the pace, models and subagents notes; the sample regenerated.
+  The six suites as kit: kit 2847 OK (skip 1, the one known), fence 2512 checks 0 failed, bin 2045 OK, monitor Python
+  1105 OK (skip 1), node 599 pass 0 fail, mod 95 pass 0 fail. Health on the sample: 10 blocks, 0 overlapping.
+- 2026-12-05 v20, merged v19.6 (`6e26166`), by the owner's ruling on package 05 ("Keep #48, extend it"):
+  - conflicts: the CHANGELOG (v20's entry above v19.6's), PLAN (v19.6's section, then v20's), PROGRESS (both, as
+    written), `factorycli.py` (both commands: `rehearsal` and `probe`), and the install's steps in `fleetkit.py`: the
+    pace's anchor after the merges, now its own way-back step, `pace`.
+  - Red on the merge, as kit: `test_v20_wayback` 4 of 39 (killed after `release`, `pages`, `applied` and `window`,
+    the way back left `usage/pace.json: added`), `test_v20_names` 1 of 8 (`probe` missing from the README's table).
+  - Fixed in the merge: the restore point keeps the pace's record as it was, or not there, so the way back takes away
+    the anchor an install wrote (the addendum's A5 for v19.6); the README's table lists `probe`. Green: 39 OK and 8 OK.
+- 2026-12-05 v19.7 K1, the CLI's audit: `claude -p "/doctor prompt-audit <folder>"` for `agents`, `method` and
+  `mail`, one run each on a clean checkout of `dfe8284`, Claude Code 2.1.337, each run on Opus 5.5, default permission
+  mode; each exited 0 and the tree's status was empty before and after. Each run asked to dry-run its patch and was
+  refused, so no patch has been applied or checked. The reports and diffs are in `docs/build/v19.7/` byte for byte.
+  Decided: the method run's final reply and the fuller report it wrote are both kept. Disclosed in the README: this
+  session's own working files sat in the checkout during part of the `agents` run; no transcript names them.
+- 2026-12-05 v19.7, step 1's guard: `tests/test_v19_7_step1.py` holds every file under `agents/`, `method/` and
+  `mail/` (102) to its hash in `docs/build/v19.7/frozen.sha256`. Red before the record existed: 2 errors of 2. Green:
+  2 OK; a copy with one line added to `method/board.md` fails it, naming that file.
+- 2026-12-05 v19.7 K2, the table: 1,413 rows (every bolded span, and every plain sentence a test's string holds, in
+  50 files): keep 854, label 394, to code 69, reason 66, new hook 18, drop 12. 86 corrections, apart; the two
+  additions; words now and applied. Decided: a bolded heading or lead-in is a row marked "label" (bold off or keep
+  bold), not left out, so the bold-list tests and the table count the same spans; an unmarked row counts as
+  refused. Six groups were classified against `enforce.md` (what code enforces, by ID) and `guidance.md` (quoted).
+  Applied, the trade charter would be 1,542 words and the vault's 1,513, over the cap; marked in the table.
+- 2026-12-05 v19.7 step 1 closes, with v19.6's release merged in (`3b019bc`): every suite as kit, detached: kit 2,800
+  OK (1 skipped: `test_agents` on the retired verdict template); fence 2,506 checks, 0 failed; bin/tests 1,999 OK;
+  monitor Python 1,082 OK (1 skipped, `test_render`); node 585/0; mod 95/0. No file under `agents/`, `method/` or
+  `mail/` changed. Step 2 waits for the owner's signed table.
+- 2026-12-05 v20, merged v19.7's step 1 (`a173202`): PLAN and PROGRESS conflicted (both kept: v19.7's
+  section above v20's, which now lists the addendum's A2 to A5). Step 1's guard was red on v20's tree: 1 failure,
+  `method/README.md`, `board.md`, `handoff.md` and `working-with-the-owner.md` differ, all four by v20's K3 (it retired
+  `handoff.md`), none by step 1. Decided: on this branch the record is re-taken from the merged tree (101 files), so the
+  guard holds what step 1 must not change here. Green: 2 OK. The table's rows for those four pages read v19.6's lines.
+- 2026-12-05 · V20 addendum A4 (v19.6's two rows). `factory rehearsal read` gains "pace" (a hold in which no new order
+  was picked and one picked before it ran to its verdict, then the lift and a pick with no owner's move on the board
+  since the hold began) and "probe" (every subagent definition has a probe's start in the history database and the
+  monitor's own `subagent_health` names none unmeasured). The pace's record had no history, so `pace_now` now keeps
+  the last 50 starts and lifts in `pace.json` (`holds`), a lift by the week's reset included. Red first: 6 of 16
+  (2 failures, 4 errors: no `pace` row, no `holds`). Green: `test_v20_rehearsal` and `test_v19_6_pace`, 35 OK. Decided:
+  an owner's `add` logs at the wall clock, so the "hand" test uses the owner's `idle`. The v19.7 row waits for step 2;
+  the rehearsal's gate settings are put to the owner (a low ceiling holds and never resumes before the reset).
+- 2026-12-05 · V20 addendum A5 (v19.6's part). The way back from an install killed after its last step leaves no pace
+  record and no `effort:` in a subagent definition, and each agent's settings as they were (the fixture's settings are
+  rendered by today's kit and the install refuses them edited by hand, so they are held to their bytes; its
+  definitions lose their effort line first). `pace` joins the steps an install is killed after. Found on the way: the
+  way back reset the vault to its commit, so a page the owner had changed or removed and not committed came back as
+  the commit had it. The restore point now keeps those (`vault_dirty`) and puts them back after the way-back commit,
+  uncommitted. Red first: 2 of 2 (`UncommittedVault`, `NoV196Left`), and `killed_after_pace` 1 of 1 without
+  `pace.json` in the point. Green: `test_v20_wayback` 25 OK. The v19.7 part (no v19.7 charter left) waits for step 2.
+- 2026-12-05 · V20 addendum A3 (installed mid-week). `test_v20_day.MidWeek`: the first factory's mid-flight shape with 70
+  of its week used, three days before the reset, where a full week's line (61.7) would hold. The install's anchor runs
+  the line from 82 to the ceiling at the reset; through the day's `turn()` no hold is recorded or said, and every order
+  open before the upgrade reaches an ending or a named link. Red first, with the install's `pace_install` taken out: 3
+  of 9 (no anchor; the day holds; agents sit with work). Green: `test_v20_day` 21 OK (three shapes, 1,300 s). The
+  charters-replaced case waits for step 2.
+- 2026-12-05 · V20 addendum A2 (to v19.6). No installer code names the series' end: the walk takes the tags between
+  the two releases. `test_v20_install`'s series now holds v19.6 (from v18, 16 releases; from v19.0, 7) and v19.6 has no
+  manifest; `upgrades/v20.toml`'s comment, the read-together test's docstring and the CHANGELOG's v20 entry say v19.6
+  (its headline, the releases it carries, the walk's counts, the rehearsal's rows, the way back, the mid-week case,
+  v19.6's defaults and two upgrading steps: the pace settings before the install, `factory probe` after `up`). No
+  behaviour changed, so no red. v19.7 joins at its step 2.
+- 2026-12-06 V20 addendum, the counts: all six suites as `kit` on `d046147` (A2 to A5, v19.6 carried): kit 2898 OK
+  (skip 1, the retired verdict template), fence 2506 checks 0 failed, bin/tests 2085 OK, monitor Python 1082 OK (skip
+  1, no Playwright for `kit`), node 588 of 588, mod 95 of 95. The #46, #47 and #49 review fixes join when they merge
+  forward.
+- 2026-12-06 · #48, the owner's rulings of 2026-12-05, 1, 4 and 5 (`51655b0`). `factory rehearsal make` refuses the kit
+  checkout a registered factory runs on (the registry's `kit`, real paths, or a checkout inside its folder), naming the
+  factory and saying to clone the kit elsewhere. Reading each registered factory's factory.toml, read only, was built;
+  now pinned. Make says the rehearsal spends the account's usage, shows the usage gate and the pace line, and asks
+  before `apply kit` and `up`; `--yes` skips the question; no terminal and no `--yes` refuses before anything is made.
+  `test_v20_rulings48`: red 1 failure 8 errors of 10, green 10 OK; `test_v20_rehearsal` 20 OK.
+- 2026-12-06 · #48 ruling 2, the way back after v20 work. A finished install stamps its end (`way-back/installed.json`:
+  the letters, the vault's commit, its pages not committed). From then on the dry run and the real run list what going
+  back loses: each letter filed or moved since, each page or board record not committed, each committed since. The list
+  has a token (ten hex figures of its digest, changing when the list does); `--apply` needs `--accept-loss <token>` and
+  refuses without it or with another, changing nothing. The letters move first to `way-back-letters-<date>/` beside
+  factory.toml, outside the mailboxes; never deleted. A run stopped part way has no stamp, no list, and `--apply` alone
+  (decided: v20 work cannot exist before the install's end). `test_v20_rulings48.Loss`: red 4 failures of 5, green 5
+  OK; with `test_v20_wayback`, 40 OK.
+- 2026-12-06 · #48 ruling 3, the rehearsal and the way back are commands an agent may not run. A fence rule,
+  `OWNER_ONLY`, refuses `factory rehearsal`, `rehearsal.py` and any `way-back/back.py` (as the command word or a
+  script given to an interpreter, `hook.RUNNERS`) to every agent type; reading them passes. `bash_scan.py` is
+  unchanged, and so is its pin. The managed settings deny and refuse `factory rehearsal` (`FACTORY_SUBCOMMANDS`).
+  `back.py` and `rehearsal.py`, each run by its own file, refuse a Claude Code parent; `back.py` has its own stdlib
+  walk, which fails closed. The charters' lists of commands an agent may not run gain the rehearsal and the way back
+  in v19.7's step 2, as a row of its table; until then the fence refuses them and its refusal names the rule. No page
+  under `agents/`, `method/` or `mail/` changes (step 1's freeze held them: the kit run was red 4 of 2,921 with them
+  edited), and the trade's charter stays as it was. The test that the lists named both now reads the fence's
+  `OWNER_ONLY` text and `bin/fleetruns.py` instead. Red: the fence 100 failed of 2,608; `OwnerOnly` 2 of 4, the
+  managed settings 1 of 1. Green: the fence 2,610 checks, 0 failed; `OwnerOnly` 6 OK.
+- 2026-12-06 · #48 ruling 2, found by the touched bin tests as kit: an apply again after a finished install rewrote
+  `way-back/installed.json`, so `test_v20_install.FromV18.test_a_second_apply_changes_nothing` failed (red: 1 of
+  252). Now the first end is the end: a stamp already there is kept. Green: that test, `Loss` and `Kept`, 11 OK.
+- 2026-12-06 · #48 ruling 6, one install letter (claude_code_dev's pick; the owner can reverse it). A walk to v20 or
+  later (`fleetkit.ONE_LETTER`) files one letter, `factory upgrade v20`. It lists each release, its `factory:` line,
+  and its notes under the CHANGELOG's heading. A stop before it files it once on the run again. Older targets keep one
+  letter a release, so the catch-up tests of v16 to v19.6 stand. The way back's step list loses "letter v18.1".
+  `OneLetter`: red 3 failures of 3, green 3 OK; with `test_v20_wayback`, 48 OK. Ruling 7 confirmed as built: the
+  plan's "no stage the kit can read … opens it on <trade>'s job list", pinned by `test_v20_install`.
+- 2026-12-06 · #48, the owner's rulings of 2026-12-05, as kit on `ab25bd0`'s tree: the kit suite 2,921 tests, OK, 1
+  skip (`test_agents`, the retired verdict template), exit 0; `bin/tests` 2,108 tests, OK; the fence 2,610 checks, 0
+  failed. Commits: rulings 1, 4, 5 `51655b0`; ruling 2 `02a11ec`, its stamp `e051411`; ruling 3 `06438d5`; ruling 6
+  `342f3b3`; the release text `ab25bd0`.
+- 2026-12-06 · v20, found merging #49 (`c0756ed`): the kit and bin suites failed 3 (the day mid-flight and mid-week,
+  `test_v20_health.Order`). Two in-flight orders stayed reported all day: #46's second review tells the inspector the
+  top of its list in rank, and verdicts were ranked by task priority and linked before free, so while the trades kept
+  reporting, a low or free task's verdict never reached the top. `board.jobs` now puts every reported order in one
+  group, the longest waiting first, then by number; the open groups keep task priority; `method/board.md` gives no
+  order within the reported group, so no page changes. Health's "merge wait" gets its place after "budget", not red.
+  Red: `test_v20_merge49` 2 of 3, then the linked case 1 of 4; green: with the jobs, merges, mail-order and denial
+  tests, 43 OK; the day's three shapes, 21 OK. The freeze record of v19.7's step 1 re-taken at the merge (four lower
+  pages: the vault's charter, board, change-orders, the-loop): red 1 of 2, green 2.
+- 2026-12-06 · v20 with #49 merged in (carrying #46's and #47's second reviews) and the owner's rulings of 2026-12-05,
+  on `95de50c`. The six suites as kit: kit 2974 OK (skip 1, the retired verdict template), fence 2616 checks 0
+  failed, bin 2158 OK, monitor Python 1105 OK (skip 1, no Playwright for kit), node 602 pass 0 fail, mod 95 pass 0
+  fail.

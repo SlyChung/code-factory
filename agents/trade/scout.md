@@ -2,6 +2,7 @@
 name: scout
 description: Finds the files a work order touches, reads the sections it cites, runs the tests, and reports paths, lines, counts and failures. Writes nothing. Use first, before a test-maker or implementation brief.
 model: haiku
+effort: medium
 maxTurns: 30
 tools: Read, Grep, Glob, Bash
 omitClaudeMd: true

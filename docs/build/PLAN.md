@@ -810,3 +810,70 @@ agent's files.
 - [x] The owner's rulings of 2026-12-05 (`gap escalate --why`; kit-made orders counted on Health; the Roadmap's
   bars, %, toggles, key and expand), and the second review of #47: screens 1 (blocking), 2, 3, 5, 6; data 1, 2, 3,
   5a-c; each red first. Screens 14 and 19 stand as built.
+
+## v19.6 · The week is paced to its reset, subagents are limited and measured, effort is a setting, and Efficiency shows what each Opus seat costs (claude_code_dev's V19.6 brief, 2026-12-05)
+
+From v19.5's branch (pull request 47, not yet merged), the sixth of seven briefs that end in v20. It changes no
+agent's charter, method page or subagent prose: settings files and subagent front matter only.
+
+- [x] K1 · Every limit read and stored; the weekly limit's pace line: a hold stops new work and lets what was picked
+  finish; said once when it starts and once when it lifts; the anchor taken at install; `autoContinueAtUsageLimit`
+  off in every agent's settings, and `factory check` names a user or managed setting that turns it back on.
+- [x] K2 · Subagent limits per type (`[subagents]`), `factory probe`, Health's unmeasured and over-size lines,
+  subagents by day on Efficiency.
+- [x] K3 · Effort per agent type and per subagent definition, rendered at a session's start; the ledger and order
+  rows record it; a moved model said once on Health.
+- [x] K4 · Each Opus seat's share of all the week's tokens; an order's cost in points (an estimate); tests and code
+  orders apart; a denied order's two passes; cache-write weights as settings.
+- [x] Release: the CHANGELOG's v19.6 entry and its defaults, factory.toml.md, every suite as kit, the pull request.
+
+## v19.7 · The charters are audited for the current models, in two steps, the owner signing a table of every rule before any agent's file changes (claude_code_dev's V19.7 brief, 2026-12-05)
+
+From v19.6's branch (not yet merged), the last brief before v20. Step 1 changes no file under `agents/`, `method/`
+or `mail/`; step 2 begins only from the owner's signed table.
+
+- [x] K1 · The CLI's `/doctor prompt-audit` run on `agents`, `method` and `mail`, one run each on a clean tree; its
+  reports and diffs attached unedited, with the CLI's version and the model (`docs/build/v19.7/`).
+- [x] K2 · A row for every bolded rule and every plain rule a test holds, with what holds it and a proposal; the two
+  additions; the corrections apart; words now and applied (`docs/build/v19.7/table.md`).
+- [x] Step 1's guard: no file under the three folders changes (`tests/test_v19_7_step1.py`).
+- [x] Step 1 closes: a draft pull request, every suite as kit, a line saying step 2 waits for the owner.
+- [ ] K3 · Apply the signed table row by row (waits for the owner's signature).
+- [ ] K4 · `upgrades/v19.7.toml` by agent type.
+- [ ] Release: the CHANGELOG's v19.7 entry, the counts, the word counts against the caps.
+
+## v20 · The release a factory installs, carrying v19.0 to v19.5, proved on the first factory's shape and rehearsed on a throwaway one (claude_code_dev's V20 brief, 2026-12-03)
+
+From v19.5's branch (#47, not yet merged; #46 and #45 under it), the last of the series. It adds no feature.
+
+- [x] K1 · One release, one walk, one window: `upgrades/v20.toml` carries v19.1 to v19.4, retires the orchestrator and
+  names each repository's hooks, each read back by `factory verify`; the plan names each item for this factory.
+- [x] K2 · The catch-up through the watcher: at rest and mid-flight, a simulated day.
+- [x] K3 · The point releases read together.
+- [x] K4 · A rehearsal on a throwaway factory, and three facts seen live.
+- [x] K5 · A way back.
+- [x] Release: the CHANGELOG's v20 entry, one upgrading list, README and docs, every suite as kit, the pull request.
+
+The V20 addendum (package 04, 2026-12-05), by the owner's ruling on package 05 ("Keep #48, extend it"): v20 carries
+v19.6 and v19.7 too, A2 to A5 in place of A1. Its v19.7 parts wait for v19.7's step 2 (the owner's signed table).
+
+- [x] Merge v19.6, and v19.7's step 1.
+- [ ] A2 · "to v19.7" everywhere: the title, the walk and the window, the catch-up, the read-together, the CHANGELOG;
+  `upgrades/v20.toml` folds in `upgrades/v19.7.toml` (that part waits for step 2). To v19.6: done.
+- [ ] A3 · The catch-up's two cases: installed mid-week (the line from the install's reading; nothing open held: done);
+  the charters replaced under open work (waits for step 2).
+- [ ] A4 · The rehearsal's three rows: the pace line holds and resumes; the probe measures every subagent (both read; the
+  gate settings with the owner); each agent on v19.7's charter reads its note once (waits for step 2).
+- [ ] A5 · The way back restores the charters and settings from before the upgrade, the gate's included: no v19.6
+  setting (done) and no v19.7 charter left (waits for step 2).
+
+The owner's rulings of 2026-12-05 on #48 (package 07):
+
+- [x] 1 · The rehearsal from a second clone: `make` refuses the checkout a registered factory runs on.
+- [x] 2 · The way back after v20 work: the loss list, `--accept-loss <token>`, the letters kept outside the mailboxes.
+- [x] 3 · The rehearsal and the way back among the commands an agent may not run (fence `OWNER_ONLY`, the managed
+  settings, each one's own caller check). The charters' lists gain both in v19.7's step 2.
+- [x] 4 · Reading each registered factory's `factory.toml`, read only, and nothing else: pinned.
+- [x] 5 · `make` says it spends the account's usage, shows the gate and the pace line, and asks (`--yes`).
+- [x] 6 · One install letter for the walk (claude_code_dev's pick; the owner can reverse it).
+- [x] 7 · An in-flight order the kit cannot place restarts as new on its trade: accepted as built, confirmed.

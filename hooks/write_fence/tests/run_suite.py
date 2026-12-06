@@ -426,6 +426,32 @@ def v18_2_orders():
         B("v18.2 orders: refused to %s" % agent, agent, "factory order new clock-t2 builders", 2, "ORDERS")
 
 
+def rulings_48_owner_only():
+    """The owner's rulings of 2026-12-05 on #48 (3): the rehearsal and the way back are the owner's alone. The fence
+    refuses them to every agent type, by `factory rehearsal`, by the rehearsal's own file, and by any way-back/back.py,
+    however it is run; a command that only reads them, or a file of another name, passes."""
+    run = [
+        "factory rehearsal make --apply --yes",
+        "factory rehearsal remove --apply",
+        "factory rehearsal read",
+        "bash -c 'factory rehearsal make --apply --yes'",
+        "python3 %s/bin/rehearsal.py make --apply" % P(AGENTS["millwright"]),
+        "python3 %s --apply --accept-loss 0123456789" % P("way-back/back.py"),
+        "python3 -I %s --apply" % P("way-back/back.py"),
+        "cd %s && python3 way-back/back.py --apply" % P(""),
+        "cd %s && ./back.py" % P("way-back"),
+        "%s --apply" % P("way-back/back.py"),
+    ]
+    for agent in AGENTS:
+        for cmd in run:
+            B("rulings 48: the owner's alone: %s" % cmd[:48], agent, cmd, 2, "OWNER_ONLY")
+    B("rulings 48: a back.py of another folder is not the way back", "builders",
+      "python3 %s/tools/back.py" % P(AGENTS["builders"]), 0)
+    B("rulings 48: grep for the word passes", "builders", "grep -rn rehearsal %s" % P(AGENTS["builders"]), 0)
+    B("rulings 48: reading the way back passes", "millwright", "cat %s" % P("way-back/back.py"), 0)
+    B("rulings 48: reading the rehearsal passes", "millwright", "sed -n 1,20p %s/bin/rehearsal.py" % P(AGENTS["millwright"]), 0)
+
+
 def v18_2_task_note():
     """v18.2 (K3.4): the kit writes a task note's `state`, `orders`, `holds` and log; the fence refuses the vault a change
     to those four parts of an existing note, reading the new text as the gate does. A new note is the vault's."""
@@ -1314,7 +1340,12 @@ def statusline_and_status():
     record("statusline: a lower reading of the same window is ignored while the higher one is fresh", stored() and stored()["used_percentage"] == 90, str(stored()))
     run(reading(95, fut))
     record("statusline: a higher reading replaces", stored()["used_percentage"] == 95, str(stored()))
+    old = dict(stored(), observed_at=NOW - 10_000_000)    # v19.6 (K1): only the top-level copy aged; limits is what is read
+    json.dump(old, open(target, "w"))
+    run(reading(40, fut))
+    record("statusline: the window under limits decides, not its top-level copy", stored()["used_percentage"] == 95, str(stored()))
     old = dict(stored(), observed_at=NOW - 10_000_000)
+    old["limits"]["seven_day"]["observed_at"] = NOW - 10_000_000
     json.dump(old, open(target, "w"))
     run(reading(40, fut))
     record("statusline: a lower reading replaces once the higher one is old", stored()["used_percentage"] == 40, str(stored()))
@@ -2646,10 +2677,60 @@ def review_46_inspector_subagents():
     W("review 46 and writes its conformance note", "inspector", P(conf + "/clock-t2.md"), 0)
 
 
+def review_49_gate():
+    """The first review of #49, the gate half (items 5 and 6). The fence's refusal names the limit that shut the gate
+    and that limit's own reading, and a five-hour window alone in the meter is a refusal, not a crash; the status line
+    drops a bad window other than the week's and still writes the week."""
+    gate_config = write_config(os.path.join(SB, "gate_49.toml"), threshold="87")
+    fut = NOW + 86400
+    baseline = {"used_percentage": 10, "resets_at": fut, "observed_at": NOW - 30}
+    own = P(AGENTS["indexer"] + "/notes.md")
+
+    def gated(name, limits, has, hasnt=()):
+        set_meter(ROOT, {"limits": {k: {"used_percentage": v, "resets_at": fut, "observed_at": NOW - 30} for k, v in limits.items()}})
+        try:
+            got, err = drive("indexer", {"tool_name": "Write", "tool_input": {"file_path": own}, "cwd": ROOT}, extra=["--now", str(NOW)], config=gate_config)
+        finally:
+            set_meter(ROOT, baseline)
+        first = err.splitlines()[0] if err else ""
+        record("review 49 gate: %s" % name, got == 2 and "[USAGE_GATE]" in first and all(t in err for t in has)
+               and not any(t in err for t in hasnt) and "fence itself failed" not in err, "exit %s; %s" % (got, err))
+
+    gated("a five-hour window alone at the threshold is a refusal naming it", {"five_hour": 90},
+          ["Factory stopped at 90% of its five_hour limit", "Write nothing else"])
+    gated("a five-hour shut with the week stored names the five-hour reading, not the week's", {"five_hour": 95, "seven_day": 40},
+          ["Factory stopped at 95% of its five_hour limit"], ["40%", "at 95% weekly usage"])
+    gated("the week's shut still reads as weekly usage", {"five_hour": 20, "seven_day": 90}, ["Factory stopped at 90% weekly usage"])
+
+    script = os.path.join(KIT_HOOKS, "usage_gate", "statusline_meter.py")
+    target = os.path.join(SB, "statusline_49.json")
+    for label, five in (("a five-hour window with a null field", {"used_percentage": None, "resets_at": fut}),
+                        ("a five-hour window with an ISO resets_at", {"used_percentage": 30, "resets_at": "2026-12-06T10:00:00Z"})):
+        if os.path.exists(target):
+            os.remove(target)
+        doc = {"rate_limits": {"seven_day": {"used_percentage": 42, "resets_at": fut}, "five_hour": five}, "model": {"id": "x"}}
+        r = subprocess.run([sys.executable, script], input=json.dumps(doc), capture_output=True, text=True,
+                           env=clean_env(FACTORY_METER_FILE=target), timeout=60)
+        try:
+            m = json.load(open(target))
+        except (OSError, ValueError):
+            m = None
+        record("review 49 statusline: %s still writes the week and drops it" % label,
+               r.returncode == 0 and r.stdout.strip() == "week 42%" and m is not None and m["limits"]["seven_day"]["used_percentage"] == 42
+               and "five_hour" not in m["limits"], r.stdout + r.stderr + str(m))
+    if os.path.exists(target):
+        os.remove(target)
+    bad = {"rate_limits": {"seven_day": {"used_percentage": None, "resets_at": fut}, "five_hour": {"used_percentage": 30, "resets_at": fut}}}
+    r = subprocess.run([sys.executable, script], input=json.dumps(bad), capture_output=True, text=True,
+                       env=clean_env(FACTORY_METER_FILE=target), timeout=60)
+    record("review 49 statusline: a bad seven-day window is still week ?? and writes nothing",
+           r.stdout.strip() == "week ??" and not os.path.exists(target), r.stdout + r.stderr)
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper, review_46_inspector_subagents):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, rulings_48_owner_only, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper, review_46_inspector_subagents, review_49_gate):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

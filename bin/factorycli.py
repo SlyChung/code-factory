@@ -29,7 +29,7 @@ SCRIPTS = {
 COMMANDS = ("init", "help") + tuple(SCRIPTS) + ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor",
                                                "fresh", "watch", "mail", "table", "window", "order", "floor", "here",
                                                "poke", "standing", "mailbox", "mcp", "board", "ledger", "spec",
-                                               "housekeep")
+                                               "housekeep", "rehearsal", "probe")
 
 USAGE = """usage: factory <command> [arguments]
 
@@ -40,8 +40,9 @@ USAGE = """usage: factory <command> [arguments]
   retire <name> [--apply]           retire one; nothing is deleted
   up | down | restart | status | envs | attach [agent...]
                                     the agents' tmux sessions
-  apply kit vN[.M] [--downgrade] | apply <repo>
-                                    install a kit release (every release since this factory's, in order), or
+  apply kit vN[.M] [--downgrade] | apply kit forget | apply <repo>
+                                    install a kit release (every release since this factory's, in order; the way
+                                    back it names undoes it, until `apply kit forget` once verify has passed), or
                                     one repository's cron block or units
   trial <agent>[.<subagent>] <model> <days>  |  trial end <agent>[.<subagent>] keep|revert
                                     switch one model for a fixed time, asking first; the next up, restart or status
@@ -65,24 +66,22 @@ USAGE = """usage: factory <command> [arguments]
                                     a marked spec table as a generated file: made into an unsent package, installed
                                     byte for byte, checked against the spec (method/generated-files.md)
   check [mail]                      the mail folder's folders nobody owns, and old names still holding letters
-  watch [--once [--dry-run]]        the owner-side loop, in this order: the fresh pass, then every 2 minutes the
-                                    runs pass (the run queue kept, the unasked runs, the owner's notice),
-                                    the floor pass (stages moved on typed letters, holds, then stall pokes, tasks
-                                    opened, a held order's trade told of its free one, the idle count, overturned
-                                    decisions, the notes written; then the orchestrator), the mail pass (an idle
-                                    agent with a letter waiting is poked; its notices batched), the open pass and the
-                                    morning pass; `factory up` starts it in its own tmux session
+  watch [--once [--dry-run]]        the owner-side loop, every 2 minutes in this order: the runs pass (the run
+                                    queue kept, the unasked runs, the owner's notice), the floor pass (goals and
+                                    tasks opened, overturned decisions, the worked-out states and notes written; the
+                                    planner started for its job), the loop (each agent's list: an order to pick, a
+                                    verdict told, a session cleared at its order's end, a stopped agent found), the
+                                    mail pass and the morning pass; `factory up` starts it in its own tmux session
   fresh --once [--dry-run] | --watch
-                                    restart an idle long-lived agent (a trade, the vault, the orchestrator, the
-                                    inspector) whose context is large, after its handoff note (--watch: the same
-                                    loop as `factory watch`)
+                                    each agent, and why none is restarted: the kit clears an agent that works orders
+                                    at each order's end and starts the planner for each job (--watch: the same loop
+                                    as `factory watch`)
   mcp settings [--from <file>]      the [mcp] table to paste, from the old mailroom.json; writes nothing
   mailbox new <name> [--apply]      a mailbox for a chat that reaches the factory through its MCP server, the name
                                     allowed to sign; a dry run unless --apply
-  order new <task> <trade>          the orchestrator's: the next work-order number, recorded against the task
-  order place <number> <stage>      the orchestrator's, once: an order the install could not place
-  order withdraw <number>           the orchestrator's: take an order back; its task is grounded again
-  floor move <number> <stage>       the owner's: move a work order by hand, for when the kit is stuck; logged
+  order new <task> <trade> | order place <number> <stage> | order withdraw <number> | floor move <number> <stage>
+                                    the work-order numbers and stages of a board not converted yet (v19.1); on a
+                                    converted board an order is `factory board add order`, `withdraw` and `free`
   board <command> ...               the board's record: jobs <agent>, show <id>; one command a change, run by
                                     the agent type board.may names (factory board, with no command, lists them)
   standing candidates | approve <C-n> [...] | list | suspend|resume|remove <name> | add <name> <blank> <value>
@@ -110,6 +109,14 @@ USAGE = """usage: factory <command> [arguments]
   ledger repair [--apply]           mark the ledger rows the fault before v19.2 wrote (one agent's minute above
                                     monitor.ledger_minute_bound): kept, and left out of every figure; a dry run unless
                                     --apply
+  rehearsal make | remove | read [--dir D] [--apply]
+                                    a throwaway factory beside any real one, to rehearse a release on (V20): make
+                                    [--prefix P] [--port N] [--release vN] [--no-start] refuses names or ports in use;
+                                    remove takes all of it away; read reads the checklist off its records
+  probe [--yes]                     start each subagent definition once, with a brief that asks for nothing, and
+                                    record its start size, marked as a probe; says first how many sessions it will
+                                    start, starts none without --yes or while the gate is shut or the pace holds
+                                    (v19.6)
   help                              this list
 
 Run from the owner's own shell, anywhere inside the project. Exit 0 ok, 2 refused (nothing changed), 1 error."""
@@ -136,6 +143,13 @@ def run(command, argv, prog=None):
     if command not in COMMANDS:
         print("factory: unknown command %r\n\n%s" % (command, USAGE), file=sys.stderr)
         return 2
+    if command == "rehearsal":           # V20 (K4): never inside a factory, so it locates none
+        why = "CLAUDECODE is set" if "CLAUDECODE" in os.environ else fleetagent.lib().owner_shell_refusal()
+        if why:
+            print("factory rehearsal: refused: %s: this runs only from the owner's own shell" % why, file=sys.stderr)
+            return 2
+        import rehearsal
+        return rehearsal.main(argv)
     try:
         locate()
     except fleetagent.lib().Failed as failure:
@@ -176,6 +190,9 @@ def run(command, argv, prog=None):
     if command == "ledger":              # v19.2 addendum (A8): the rows the ledger fault wrote, marked; the owner's
         import ledgerrepair
         return fleetagent.main(prog or "factory ledger", ledgerrepair.ledger_body, argv)
+    if command == "probe":               # v19.6 (K2): each subagent's start size, measured once; the owner's
+        import fleetprobe
+        return fleetagent.main(prog or "factory probe", fleetprobe.probe_body, argv)
     if command == "mcp":                 # the review of #40: the [mcp] table from the old mailroom.json, writes nothing
         import mcpsettings
         return fleetagent.main(prog or "factory mcp", mcpsettings.mcp_body, argv)

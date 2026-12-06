@@ -48,6 +48,23 @@ def state_path(config):
     return os.path.join(floor.folder(config), "loop.json")
 
 
+def clears_path(config):
+    """V20 (K4): one line for each clear the loop types and each it finds did not take, {t, agent, what, why}: what the
+    rehearsal's checklist reads a clear off (bin/rehearsal.py)."""
+    import floor
+    return os.path.join(floor.folder(config), "clears.jsonl")
+
+
+def record_clear(config, stem, what, why, now):
+    try:
+        path = clears_path(config)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a", encoding="utf-8") as h:
+            h.write(json.dumps({"t": now, "agent": stem, "what": what, "why": why}, sort_keys=True) + "\n")
+    except OSError:
+        pass                                      # the record is for reading back; a clear never waits on it
+
+
 def read_state(config):
     try:
         with open(state_path(config), encoding="utf-8") as h:
@@ -383,12 +400,41 @@ ONE_A_SESSION = ("pick: one order a session (method/the-loop.md): %s; stop now, 
                  "your turn ends (/clear, then a line naming your job list); your next session picks")
 
 
-def pick_refused(config, stem, oid):
+PACE_REFUSED = ("the factory holds to its pace (%s); an order picked before the hold goes on, a new one "
+                "waits; picking resumes at %s, or when the reading is under the line (gate.pace_resume)")
+
+
+def goes_on(o):
+    """v19.6 (K1): what a hold lets go on: an order picked before it (its verdict, its fix after a denial), one waiting
+    for its verdict, and a merge order (an accepted order's merge). Anything else is new work, and waits."""
+    return bool(o.get("picked_at")) or o.get("status") in ("picked", "reported") or o.get("kind") == "merge"
+
+
+def pace_refused(config, oid, now=None):
+    """v19.6 (K1): why a pick of `oid` waits for the pace, or None."""
+    import board
+    import fleetwatch
+    try:
+        got = fleetwatch.pace_now(config, now)
+    except Exception:
+        return None
+    if not got["holding"]:
+        return None
+    o = board.load(config.vault_dir).orders.get(oid)
+    if o is None or goes_on(o):
+        return None
+    return PACE_REFUSED % fleetwatch.pace_parts(config, got, now)
+
+
+def pick_refused(config, stem, oid, now=None):
     """The second review of #44 (F4): why `factory board pick` is refused to an agent's session, or None. One order a
     session: not while another order of its own is picked; not once its session has ended an order (a form, or a
     ruling, in the board's log since the loop's last pass), nor while the loop owes it a clear or the order its session
     worked waits for its verdict or has moved off it."""
     import board
+    paced = pace_refused(config, oid, now)
+    if paced:
+        return paced
     rec = board.load(config.vault_dir)
     other = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked"
                    and o["id"] != oid)
@@ -522,7 +568,8 @@ def took(check, lane):
         check.get("ctx") is None or (lane.get("context_tokens") or 0) < check["ctx"] * CLEAR_TOOK)
 
 
-def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_now, bound, now, listening):
+def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_now, bound, now, listening,
+                   holding=lambda: False):
     """The third review of #44 (2): the kit goes by the monitor's lane and the board, not only by what an agent
     registers. A list-working agent whose session is up and whose lane has read idle (its turn over) for
     board.stopped_minutes has stopped:
@@ -573,7 +620,8 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
             told_at = (state.get("told_at") or {}).get(stem)
             if ((state.get("told_session") or {}).get(stem) == lane.get("session") and told_at is not None
                     and now - max(told_at, s["since"]) >= bound):
-                work = [o["id"] for o in work_on_list(config, rec, stem)]
+                work = [o["id"] for o in work_on_list(config, rec, stem)    # the first review of #49 (gate 2): in a
+                        if not holding() or goes_on(o)]                      # hold, only what goes on is its to take
                 if work:                              # the fifth review of #44 (S4): told once, nothing taken since
                     floor.find(config, stem, "%s was told of %s on its job list and its turn ended with nothing "
                                "picked: its session has sat idle over %d min since, and it is told once a session; "
@@ -650,7 +698,7 @@ def turn_worked(config, stem):
         return None
 
 
-def pane_lanes(config, lanes, now):
+def pane_lanes(config, lanes, now, activity=None):
     """The fourth review of #44 (1): the monitor leaves the millwright out of its roster, so it has no lane, and the
     loop never saw its turn end. Its tmux pane stands in: idle once it has printed nothing for PANE_QUIET_SECONDS and
     the Stop hook has let its turn end since it last printed (the fifth review, S3: a prompt or a long silent call is
@@ -662,7 +710,7 @@ def pane_lanes(config, lanes, now):
             continue
         try:
             import fleetwatch
-            t = fleetwatch.session_activity(config, stem)
+            t = (activity or (lambda s: fleetwatch.session_activity(config, s)))(stem)
         except Exception:
             t = None
         if t is None:
@@ -676,7 +724,7 @@ def pane_lanes(config, lanes, now):
     return out
 
 
-def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=None, lanes=None):
+def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=None, lanes=None, holding=None):
     """One pass over every list-working agent. -> [(stem, what)]. send(stem, keys) types a line into the session;
     running(stem) says whether its session is up (a session that is down starts clear at its next start); start(stem,
     line) starts an idle agent's session with the line; gate_shut() is the usage gate (shut: nobody is started).
@@ -698,6 +746,9 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     if gate_shut is None:
         import fleetwatch
         gate_shut = lambda: fleetwatch.gate_is_shut(config, now)               # noqa: E731
+    if holding is None:                           # v19.6 (K1): the pace; a hold tells of no new order
+        import fleetwatch
+        holding = lambda: fleetwatch.pace_holds(config, now)                   # noqa: E731
     vault = config.vault_dir
     if not board.exists(vault):
         return []
@@ -729,9 +780,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     stopped = state.setdefault("stopped", {})
     bound = config.board.get("stopped_minutes", 10) * 60
 
-    def turn_over(stem):
-        lane = lanes.get(stem) or {}
-        return lane.get("state") == "idle" and not lane.get("subs_running")
+    import fleetwatch                             # V20 (K3): the one notion of a turn being over, fleetwatch's
 
     def clear(stem, why, line=True):
         if stem in failed:                        # the third review of #44 (1): its clears did not take; it works on
@@ -747,11 +796,14 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             owed.pop(stem, None)
             out.append((stem, "starts clear at its next start: " + why))
             return
-        if not turn_over(stem):                   # the review of #44 (3a): never mid-turn; a second form still to come
+        if not fleetwatch.turn_over(lanes.get(stem)):     # the review of #44 (3a): never mid-turn
             owed[stem] = {"why": why, "line": line, "since": (owed.get(stem) or {}).get("since", now)}   # F8
             out.append((stem, "clear owed, its turn runs: " + why))
             return
-        owed.pop(stem, None)
+        if line and holding() and not any(goes_on(o) for o in work_on_list(config, board.load(vault), stem)):
+            line = False                          # the first review of #49 (gate 1): in a hold with nothing on its list
+            state.setdefault("idle", {})[stem] = now      # that goes on, the clear alone; it waits among the idle
+        owed.pop(stem, None)                      # agents and is told once when the hold lifts
         cleared_now.add(stem)
         stopped.pop(stem, None)                   # a new session starts: its stop is counted afresh
         told_in.pop(stem, None)                   # the fourth review (3): ... and is told afresh
@@ -762,6 +814,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                         else START_LINE) % (stem, stem))
             lane = lanes.get(stem) or {}
             checks[stem] = {"at": now, "ctx": lane.get("context_tokens"), "session": lane.get("session"), "why": why}
+        record_clear(config, stem, "cleared", why, now)
         out.append((stem, "cleared: " + why))
 
     for stem in sorted(failed):                   # the third review of #44 (1): a newer session seen ends the failure
@@ -807,6 +860,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                        "works on in this one, and the kit types it no clear until a newer session is seen; "
                        "factory restart %s starts one" % (stem, c.get("why"), seen, stem), now,
                        cause={"kind": "clear", "agent": stem})
+            record_clear(config, stem, "did not take", c.get("why"), now)
             out.append((stem, "clear did not take: on Health"))
     for stem, o in list(owed.items()):            # a clear owed at the last pass, its turn over now
         if stem not in failed:
@@ -898,11 +952,21 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     rec = board.load(vault)                       # with the orders this pass made
     listening = set(idle)
     out.extend(stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_now | typed_now, bound,
-                              now, listening))
+                              now, listening, holding))
     freed_now = {t["order"] for t in tells}
     told = state.setdefault("told", {})
     for stem in sorted(listening):                # F3: an idle agent with work on its list; the third review (2b): or
         work = [o for o in work_on_list(config, rec, stem)]   # one whose lane has read idle board.stopped_minutes
+        untold = state.setdefault("held_untold", {})
+        if work and holding():                    # v19.6 (K1): new work waits, untold, and is told once it lifts
+            kept = [o for o in work if goes_on(o)]
+            waits = [o["id"] for o in work if not goes_on(o)]
+            if waits and untold.get(stem) != waits:       # the first review of #49 (gate 8): said once a hold
+                out.append((stem, "not told, the factory holds to its pace: %s" % ", ".join(waits)))
+            untold[stem] = waits
+            work = kept
+        else:
+            untold.pop(stem, None)
         session = (lanes.get(stem) or {}).get("session")
         if stem not in idle and stem in told_in and told_in[stem] != session:
             told[stem], _ = [], told_in.pop(stem)  # the fourth review (3): a new session is told afresh
@@ -920,7 +984,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         line = tell_line(rec, new[0], stem, new[0]["id"] in freed_now,
                          (config.agents.get(stem) or {}).get("type") == "inspector")
         if running(stem):
-            if not turn_over(stem):
+            if not fleetwatch.turn_over(lanes.get(stem)):
                 out.append((stem, "told at its turn's end: %s" % new[0]["id"]))
                 continue
             if stem not in idle and gate_shut():  # a stopped agent: never typed into while the gate is shut

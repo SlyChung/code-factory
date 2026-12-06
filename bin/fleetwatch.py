@@ -188,6 +188,118 @@ def gate_is_shut(config, now=None):
         return True
 
 
+PACE_HOLDS = 50          # V20 addendum (A4): the last starts and lifts the pace's record keeps
+
+
+def pace_path(config):
+    """v19.6 (K1): the pace's own record beside the meter: {holding, resets_at, anchor, t, holds}; holds (V20 addendum,
+    A4) the last PACE_HOLDS starts and lifts, [{t, holding, used, line}]."""
+    return os.path.join(os.path.dirname(config.at_root(config.gate["meter_file"])), "pace.json")
+
+
+def _pace_record(config):
+    try:
+        with open(pace_path(config), encoding="utf-8") as h:
+            got = json.load(h)
+        return got if isinstance(got, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_pace(config, data):
+    path = pace_path(config)
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as h:
+        json.dump(data, h)
+    os.replace(path + ".tmp", path)
+
+
+def pace_now(config, now=None, write=False):
+    """v19.6 (K1): the weekly limit against its pace line (usage_gate.pace) -> {line, ceiling, holding, resumes_at, used,
+    state}. A hold lifts only gate.pace_resume under the line, so the last pass's holding is read from the record;
+    write (the watcher's turn, once a pass) keeps it. With pace off, no weekly reading or a reading past its reset:
+    never holding, as the gate decides today."""
+    now = time.time() if now is None else now
+    sys.path[:0] = [p for p in (os.path.join(KIT, "hooks", "usage_gate"),) if p not in sys.path]
+    import usage_gate
+    g = config.gate
+    info = usage_gate.state(config.at_root(g["meter_file"]), g["threshold"], now)
+    week = (info.get("limits") or {}).get(usage_gate.WEEK) or {}
+    saved = _pace_record(config)
+    same = usage_gate.same_window(saved.get("resets_at"), week.get("resets_at"))
+    was = bool(saved.get("holding")) and same
+    got = usage_gate.pace(info, g, now, holding=was, anchor=saved.get("anchor"))
+    changed = got["holding"] != was
+    if write and (changed or not same):
+        holds = [h for h in saved.get("holds") or [] if isinstance(h, dict)]
+        reset = not same and bool(saved.get("holding")) and not got["holding"]     # a hold the week's reset ended
+        if changed or reset:            # V20 addendum (A4): each start and lift, which the rehearsal's pace row reads
+            holds = (holds + [{"t": now, "holding": got["holding"], "used": got["used"], "line": got["line"]}])[-PACE_HOLDS:]
+        _write_pace(config, dict(saved, holding=got["holding"], resets_at=week.get("resets_at"), t=now, holds=holds))
+    return dict(got, state=info["state"], changed=changed)
+
+
+def pace_anchor(config, now=None):
+    """v19.6 (K1), at the install: the weekly reading now, so the line of the week the factory is installed in runs from
+    it to the ceiling at the reset and a week already ahead of the line holds nothing. -> the anchor, or None (no
+    weekly reading)."""
+    now = time.time() if now is None else now
+    sys.path[:0] = [p for p in (os.path.join(KIT, "hooks", "usage_gate"),) if p not in sys.path]
+    import usage_gate
+    info = usage_gate.state(config.at_root(config.gate["meter_file"]), config.gate["threshold"], now)
+    week = (info.get("limits") or {}).get(usage_gate.WEEK)
+    if not week or now >= week["resets_at"]:
+        return None
+    anchor = {"resets_at": week["resets_at"], "t": now, "used": week["used_percentage"]}
+    _write_pace(config, dict(_pace_record(config), anchor=anchor))
+    return anchor
+
+
+def pace_holds(config, now=None):
+    """v19.6 (K1): whether the factory holds to its pace now (read only); a pace that cannot be read holds nothing:
+    the gate itself decides then, as it does today."""
+    try:
+        return pace_now(config, now)["holding"]
+    except Exception:
+        return False
+
+
+def starts_held(config, now=None):
+    """Nothing new starts: the gate is shut, or the factory holds to its pace (v19.6, K1)."""
+    return gate_is_shut(config, now) or pace_holds(config, now)
+
+
+def pace_parts(config, got, now=None):
+    """The pace in points of the weekly limit, and the time picking resumes in the factory's zone (with its day when
+    that is not today; None when not holding). -> (head, when)."""
+    head = "%d points of the week used, the line at %d, the ceiling %d" % (round(got["used"]), round(got["line"]),
+                                                                              round(got["ceiling"]))
+    if not got["holding"] or got.get("resumes_at") is None:
+        return head, None
+    day, stamp = lib().letter_date(config, got["resumes_at"])
+    today = lib().letter_date(config, time.time() if now is None else now)[0]
+    return head, stamp[11:16] if day == today else "%s %s" % (day, stamp[11:16])
+
+
+def _threshold(config):
+    """The gate's threshold as the gate reads it (its default when the setting is missing or out of range)."""
+    sys.path[:0] = [p for p in (os.path.join(KIT, "hooks", "usage_gate"),) if p not in sys.path]
+    import usage_gate
+    return usage_gate.read_threshold((getattr(config, "gate", None) or {}).get("threshold"))
+
+
+def pace_words(config, got, now=None):
+    """The pace as the owner reads it: holding (and when picking resumes) or running under it; None without a line."""
+    if got.get("line") is None:
+        return None
+    head, when = pace_parts(config, got, now)
+    if got["holding"] and got.get("used") is not None and got["used"] >= max(got["ceiling"], _threshold(config)):
+        return "the gate is shut until %s: %s" % (when, head)    # figures 7 of the first review of #49: at the ceiling
+    if got["holding"]:                                          # with no reserve, the threshold; with one, a hold to it
+        return "holding to the pace: %s; picking resumes at %s" % (head, when)
+    return "running under the pace: %s" % head
+
+
 def loop_started(config):
     """The review of #41: when the running watcher's loop started ({t}, written as the loop starts, so after each
     `factory up`); 0 when there is none."""
@@ -287,10 +399,21 @@ def slug_of(name):
     return name[:-3][len(named["date"]) + 1 + len(named["sender"]) + 1:]
 
 
+def turn_over(lane):
+    """V20 (K3): the one notion of an agent's turn being over, the loop's and every pass's: its lane reads idle (the
+    monitor's, from the Stop hook; the millwright's, theloop.pane_lanes) and none of its subagents is running."""
+    lane = lane or {}
+    return lane.get("state") == "idle" and not lane.get("subs_running")
+
+
 def idle(lane, now):
-    """No tool call for MAIL_IDLE. v17.3 (A3): an agent with no lane (no last call in the monitor's history) is idle:
-    its session's running decides, and the answer to the poke (A2) says the rest."""
-    last = (lane or {}).get("last_call")
+    """Whether a line may be typed into an agent's session: its turn is over (turn_over). v17.3 (A3): an agent with no
+    lane (no last call in the monitor's history) is idle: its session's running decides, and the answer to the poke
+    (A2) says the rest. A lane that reads no state (a monitor before v19.2) is idle after MAIL_IDLE with no tool call."""
+    lane = lane or {}
+    if lane.get("state") is not None:
+        return turn_over(lane)
+    last = lane.get("last_call")
     return last is None or now - last >= MAIL_IDLE
 
 
@@ -516,16 +639,13 @@ def session_activity(config, stem):
         return None
 
 
-def with_millwright_lanes(config, lanes, activity):
-    """The lanes, with each millwright that has none given its session's last output as its last call (v17.4, K2), for
-    whether it is idle: marked `pane`, it is never a sign of life (the review of #25, item 4)."""
-    out = dict(lanes or {})
-    for stem, entry in config.agents.items():
-        if entry["type"] == "millwright" and not has_lane(out.get(stem)):
-            t = (activity or (lambda s: session_activity(config, s)))(stem)
-            if t is not None:
-                out[stem] = {"last_call": t, "state": "idle", "pane": True}   # idleness only (the review of #25, 4)
-    return out
+def with_millwright_lanes(config, lanes, activity, now=None):
+    """The lanes, with each millwright that has none given its pane's lane (v17.4, K2), for whether its turn is over:
+    marked `pane`, it is never a sign of life (the review of #25, item 4). V20 (K3): the loop's own reading
+    (theloop.pane_lanes: quiet, and the Stop hook has let the turn end), so a poke waits for the turn's end as a clear
+    does."""
+    import theloop
+    return theloop.pane_lanes(config, lanes, time.time() if now is None else now, activity=activity)
 
 
 def issues_held(config):
@@ -554,21 +674,21 @@ def morning_pass(config, now, poke=None, running=None, gate_shut=None, lanes=Non
         return []
     poke = poke or (lambda stem, line: __import__("fleetagent").poke(config, stem, None, None, line=line))
     running = running or (lambda stem: fresh().is_running(config, stem))
-    gate_shut = gate_shut or (lambda: gate_is_shut(config, now))
+    gate_shut = gate_shut or (lambda: starts_held(config, now))      # v19.6 (K1): no morning pass in a hold
     day, stamp = lib().letter_date(config, now)
     if stamp[11:16] < config.watch["morning"]:
         return []
     if any(e.get("kind") == "morning" and e.get("day") == day for e in read_log(config, now)):
         return []
     if gate_shut():
-        return [("*", "not: the usage gate is shut")]
+        return [("*", "not: the usage gate is shut, or the factory holds to its pace")]
     top, waiting, oldest = issues_held(config)
     if not top and not waiting:
         return []
     stem = stems[0]
     if not running(stem):
         return [(stem, "not: its session is not running")]
-    lanes = with_millwright_lanes(config, lanes, activity)
+    lanes = with_millwright_lanes(config, lanes, activity, now)
     if not idle(lanes.get(stem), now):
         return [(stem, "not: busy")]
     line = "issues: %d at the top, %d waiting on the kit, the oldest %d d" % (top, waiting, int((now - oldest) // 86400))
@@ -598,7 +718,7 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
     lanes, poke, running, gate_shut = defaults(config, lanes, poke, running, gate_shut, now)
     if gate_shut():
         return [("*", "not: the usage gate is shut")]
-    lanes = with_millwright_lanes(config, lanes, activity)
+    lanes = with_millwright_lanes(config, lanes, activity, now)
     asked = {}
     ask_running = running
     running = lambda stem: asked[stem] if stem in asked else asked.setdefault(stem, bool(ask_running(stem)))  # noqa: E731
@@ -839,7 +959,8 @@ def open_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
 def floor_pass(config, now):
     """v18.2 (K2): the kit holds the floor: work orders' stages moved on typed letters (bin/floor.py)."""
     import floor
-    return (floor.floor_pass(config, now) + floor.planner_pass(config, now)    # v19.3 (K1): then the planner
+    return (floor.floor_pass(config, now)                                    # v19.3 (K1): then the planner, none
+            + floor.planner_pass(config, now, gate_shut=lambda: starts_held(config, now))   # in a hold (v19.6, K1)
             + floor.budget_pass(config, now))                                # v19.3 (K4): orders over budget
 
 
@@ -871,6 +992,16 @@ def turn(config, now):
     gate is shut. -> [(name, [(stem, outcome)])], a generator, so a pass that raises stops the ones after it."""
     if gate_is_shut(config, now):
         return
+    try:                                  # v19.6 (K1): the pace, kept once a turn; its line in the turn's record,
+        got = pace_now(config, now, write=True)       # said when a hold starts or lifts ("not:" lines are not printed)
+        words = pace_words(config, got, now)
+        if words is None and got.get("changed") and not got["holding"]:     # the first review of #49 (gate 8): a
+            words = "the hold lifted: the weekly limit reset"                # hold that ends at the reset is said
+        words = words if got.get("changed") or not words else "not: " + words
+    except Exception as problem:
+        words = "the pace cannot be read (%s): nothing holds" % type(problem).__name__
+    if words:
+        yield "pace", [("*", words)]
     for name in PASSES:
         yield name, globals()[name + "_pass"](config, now)
 

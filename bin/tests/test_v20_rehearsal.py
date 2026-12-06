@@ -1,0 +1,420 @@
+"""V20 (K4): a rehearsal on a throwaway factory. `factory rehearsal make` refuses a prefix or a port in use (and a folder
+or a name taken) and makes nothing; what it makes has its own sessions, ports and cheapest models and a board of small
+orders, and writes nothing a registered factory owns. `remove` leaves nothing of it and touches nothing else. `read`
+reports each row it can from a sample record, and "not seen" from an empty one.
+
+Run as an ordinary user, outside a Claude Code session's process tree (tests/run_detached.py):
+    python3 -m unittest bin.tests.test_v20_rehearsal
+"""
+import json
+import os
+import shutil
+import socket
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+KIT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(KIT, "bin"))
+sys.path.insert(0, os.path.join(KIT, "hooks"))
+sys.path.insert(0, os.path.join(KIT, "tests"))
+import factory_config  # noqa: E402
+import rehearsal  # noqa: E402
+from test_factory_mcp_settings import BASE  # noqa: E402
+
+# a fake tmux: list-sessions prints $FAKE_SESSIONS (one a line); kill-session appends its target to $FAKE_KILLS
+FAKE_TMUX = """#!/bin/sh
+case "$1" in
+  list-sessions) [ -s "$FAKE_SESSIONS" ] && cat "$FAKE_SESSIONS" && exit 0; exit 1 ;;
+  has-session) exit 1 ;;
+  kill-session) echo "$3" >> "$FAKE_KILLS"; exit 0 ;;
+esac
+exit 0
+"""
+FAKE_SUDO = '#!/bin/sh\nexec "$@"\n'          # the machine's parts are the test's own folders
+
+
+def busy_port():
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.bind(("127.0.0.1", 0))
+    s.listen(1)
+    return s, s.getsockname()[1]
+
+
+def free_port():
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port if port < 65000 else 18776
+
+
+class Machine:
+    """A machine of its own: HOME, state folders, a dispatch folder with a registry holding one real factory."""
+
+    def __init__(self, cleanup):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="v20-rehearsal-"))
+        cleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        for d in ("home", "fakes", "dispatch", "state", "run", "tmp"):
+            os.makedirs(os.path.join(self.tmp, d))
+        for name, text in (("tmux", FAKE_TMUX), ("sudo", FAKE_SUDO)):
+            path = os.path.join(self.tmp, "fakes", name)
+            with open(path, "w") as h:
+                h.write(text)
+            os.chmod(path, 0o755)
+        self.sessions = os.path.join(self.tmp, "sessions")
+        self.kills = os.path.join(self.tmp, "kills")
+        self.env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "FACTORY_TOML", "FACTORY_BIN_DIR")}
+        self.env.update(HOME=os.path.join(self.tmp, "home"), XDG_STATE_HOME=os.path.join(self.tmp, "state"),
+                        XDG_RUNTIME_DIR=os.path.join(self.tmp, "run"), TMPDIR=os.path.join(self.tmp, "tmp"),
+                        GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.path.join(self.tmp, "home", "gitconfig"),
+                        USER="owner", TZ="UTC", FAKE_SESSIONS=self.sessions, FAKE_KILLS=self.kills,
+                        PATH=os.path.join(self.tmp, "fakes") + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"))
+        # a real factory, registered: its own folder, prefix `realfac-`, monitor 8766, MCP 8765
+        self.real = os.path.join(self.tmp, "realfac")
+        os.makedirs(os.path.join(self.real, "factory"))
+        self.real_toml = os.path.join(self.real, "factory", "factory.toml")
+        with open(self.real_toml, "w") as h:
+            h.write(BASE.format(root=self.real).replace('session_prefix = "toy-"', 'session_prefix = "realfac-"'))
+        self.dispatch = os.path.join(self.tmp, "dispatch")
+        self.registry = os.path.join(self.dispatch, "factories.json")
+        slug = factory_config.load(self.real_toml).slug
+        self.real_slug = slug
+        with open(self.registry, "w") as h:
+            json.dump({"dispatcher": "v19.5", "factories": {slug: {"root": self.real, "config": self.real_toml}}}, h)
+        self.rh = os.path.join(self.tmp, "rh")
+
+    def factory(self, *args):
+        return subprocess.run([sys.executable, os.path.join(KIT, "bin", "factory")] + list(args), cwd=self.tmp,
+                              env=self.env, capture_output=True, text=True, timeout=600)
+
+    def make(self, port):
+        r = self.factory("rehearsal", "make", "--dir", self.rh, "--port", str(port), "--dispatch-dir", self.dispatch,
+                         "--no-start", "--apply")
+        if r.returncode != 0:
+            raise AssertionError("make exited %d: %s" % (r.returncode, r.stdout[-3000:] + r.stderr[-3000:]))
+        with open(os.path.join(self.rh, rehearsal.MARKER)) as h:
+            return json.load(h)
+
+    def snapshot(self, *roots):
+        """{path: (size, mtime)} of every file under the roots."""
+        out = {}
+        for root in roots:
+            for d, _, files in os.walk(root):
+                for f in files:
+                    p = os.path.join(d, f)
+                    st = os.lstat(p)
+                    out[p] = (st.st_size, st.st_mtime_ns)
+        return out
+
+
+class Refuses(unittest.TestCase):
+
+    def setUp(self):
+        self.m = Machine(self.addCleanup)
+
+    def why(self, prefix="rehearsal-", ports=(18776, 18777), sessions=(), root=None, free=lambda p: True):
+        return rehearsal.refusals(root or self.m.rh, prefix, ports, self.m.dispatch, sessions=list(sessions), free=free)
+
+    def test_nothing_collides(self):
+        self.assertEqual(self.why(), [])
+
+    def test_a_port_in_use(self):
+        sock, port = busy_port()
+        self.addCleanup(sock.close)
+        why = rehearsal.refusals(self.m.rh, "rehearsal-", (port, port + 1), self.m.dispatch, sessions=[])
+        self.assertTrue(any("port %d is in use" % port in w for w in why), why)
+
+    def test_a_port_a_registered_factory_has(self):
+        why = self.why(ports=(8766, 8767))
+        self.assertTrue(any("port 8766 is factory %s's" % self.m.real_slug in w for w in why), why)
+
+    def test_a_prefix_a_tmux_session_has(self):
+        why = self.why(sessions=["rehearsal-vault", "other"])
+        self.assertTrue(any("rehearsal-vault" in w and "--prefix" in w for w in why), why)
+
+    def test_a_prefix_a_registered_factory_has(self):
+        for prefix in ("realfac-", "real"):
+            why = self.why(prefix=prefix)
+            self.assertTrue(any("would reach them" in w for w in why), (prefix, why))
+
+    def test_a_folder_not_empty_or_inside_a_factory(self):
+        os.makedirs(self.m.rh)
+        with open(os.path.join(self.m.rh, "x"), "w") as h:
+            h.write("x")
+        self.assertTrue(any("not empty" in w for w in self.why()))
+        inside = os.path.join(self.m.real, "rehearsal")
+        self.assertTrue(any("nests with factory" in w for w in self.why(root=inside)))
+
+    def test_a_registry_that_cannot_be_read(self):
+        with open(self.m.registry, "w") as h:
+            h.write("{not json")
+        with self.assertRaises(rehearsal.Refused):
+            self.why()
+
+    def test_make_refused_makes_nothing(self):
+        sock, port = busy_port()
+        self.addCleanup(sock.close)
+        with open(self.m.sessions, "w") as h:
+            h.write("rehearsal-vault\n")
+        before = self.m.snapshot(self.m.tmp)
+        r = self.m.factory("rehearsal", "make", "--dir", self.m.rh, "--port", str(port), "--dispatch-dir",
+                           self.m.dispatch, "--apply")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("port %d is in use" % port, r.stderr)
+        self.assertIn("rehearsal-vault", r.stderr)
+        self.assertFalse(os.path.exists(self.m.rh))
+        self.assertEqual(self.m.snapshot(self.m.tmp), before)
+
+
+class Made(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.m = Machine(cls.addClassCleanup)
+        cls.before = cls.m.snapshot(cls.m.real, cls.m.dispatch)
+        cls.marker = cls.m.make(free_port())
+        cls.config = factory_config.load(cls.marker["config"])
+
+    def test_its_own_sessions_ports_and_cheapest_models(self):
+        c = self.config
+        self.assertEqual(c.launcher["session_prefix"], "rehearsal-")
+        self.assertEqual(c.monitor["port"], self.marker["port"])
+        self.assertEqual(c.mcp["port"], self.marker["port"] + 1)
+        self.assertEqual(sorted(a["type"] for a in c.agents.values()), ["inspector", "planner", "trade", "vault"])
+        for stem, a in c.agents.items():
+            self.assertEqual(a["model"], rehearsal.CHEAPEST, stem)
+            subs = factory_config.subagents_of(a["type"])
+            self.assertEqual(a["subagent_models"], {s: rehearsal.CHEAPEST for s in subs}, stem)
+        self.assertNotEqual(c.slug, self.m.real_slug)
+
+    def test_a_board_of_small_orders(self):
+        import board
+        rec = board.load(self.config.vault_dir)
+        orders = sorted((oid, o["task"], o["agent"]) for oid, o in rec.orders.items())
+        self.assertEqual([o[2] for o in orders], [rehearsal.TRADE] * 4)
+        self.assertEqual(sorted({o[1] for o in orders}), ["toy-t1", "toy-t2"])
+        self.assertEqual(rec.goals["toy-g1"]["front"]["state"], "working")
+
+    def test_nothing_a_registered_factory_owns_is_written(self):
+        self.assertEqual(self.m.snapshot(self.m.real, self.m.dispatch), self.before)
+
+
+class Removed(unittest.TestCase):
+
+    def setUp(self):
+        self.m = Machine(self.addCleanup)
+        self.marker = self.m.make(free_port())
+        config = factory_config.load(self.marker["config"])
+        slug = self.marker["slug"]
+        m = self.m
+        # what a run of the rehearsal leaves outside its folder, and the same for the real factory beside it
+        self.its = [os.path.join(m.tmp, "state", slug + "-drain"), os.path.join(m.tmp, "state", slug + "-monitor"),
+                    os.path.join(m.tmp, "run", slug + "-monitor"), os.path.join(m.tmp, "tmp", slug + "-env-logs"),
+                    os.path.join(m.tmp, "home", ".claude", "projects", factory_config.slug_of(config.vault_dir)),
+                    os.path.join(m.tmp, "home", ".claude", "projects",
+                                 factory_config.slug_of(config.at_root(config.agents[rehearsal.TRADE]["dir"]))),
+                    os.path.join(m.dispatch, "githooks", slug)]
+        self.others = [os.path.join(m.tmp, "state", m.real_slug + "-drain"),
+                       os.path.join(m.tmp, "state", m.real_slug + "-monitor"),
+                       os.path.join(m.tmp, "home", ".claude", "projects", factory_config.slug_of(m.real)),
+                       os.path.join(m.dispatch, "githooks", m.real_slug), os.path.join(m.tmp, "beside")]
+        for d in self.its + self.others:
+            os.makedirs(d, exist_ok=True)
+            with open(os.path.join(d, "f"), "w") as h:
+                h.write("x")
+        with open(m.registry) as h:
+            data = json.load(h)
+        data["factories"][slug] = {"root": self.marker["root"], "config": self.marker["config"]}
+        with open(m.registry, "w") as h:
+            json.dump(data, h)
+        with open(m.sessions, "w") as h:
+            h.write("rehearsal-vault\nrehearsal-workshop\nrehearsal-monitor\nrealfac-vault\nrealfac-monitor\n")
+
+    def test_a_dry_run_changes_nothing(self):
+        before = self.m.snapshot(self.m.tmp)
+        r = self.m.factory("rehearsal", "remove", "--dir", self.m.rh)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("rehearsal-workshop", r.stdout)
+        self.assertNotIn("realfac", r.stdout)
+        self.assertEqual(self.m.snapshot(self.m.tmp), before)
+        self.assertFalse(os.path.exists(self.m.kills))
+
+    def test_it_leaves_nothing_and_touches_nothing_else(self):
+        others = self.m.snapshot(*self.others)
+        real = self.m.snapshot(self.m.real)
+        r = self.m.factory("rehearsal", "remove", "--dir", self.m.rh, "--apply")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse(os.path.exists(self.m.rh))
+        self.assertEqual([p for p in self.its if os.path.exists(p)], [])
+        with open(self.m.registry) as h:
+            self.assertEqual(sorted(json.load(h)["factories"]), [self.m.real_slug])
+        with open(self.m.kills) as h:
+            self.assertEqual(sorted(h.read().split()), ["=rehearsal-monitor", "=rehearsal-vault",
+                                                        "=rehearsal-workshop"])
+        self.assertEqual(self.m.snapshot(*self.others), others)
+        self.assertEqual(self.m.snapshot(self.m.real), real)
+
+    def test_a_folder_it_did_not_make_is_refused(self):
+        os.remove(os.path.join(self.m.rh, rehearsal.MARKER))
+        before = self.m.snapshot(self.m.tmp)
+        r = self.m.factory("rehearsal", "remove", "--dir", self.m.rh, "--apply")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("only a rehearsal that make made", r.stderr)
+        self.assertEqual(self.m.snapshot(self.m.tmp), before)
+
+
+class Read(unittest.TestCase):
+    """The rows read off the rehearsal's own records: the board's moves and log, the loop's clears and the monitor's
+    sessions; V20 addendum (A4): the pace's record of its holds and the monitor's subagent starts. The four the records
+    cannot answer say so."""
+
+    READABLE = ("clear", "loop", "denial", "planner", "pace", "probe")
+
+    def setUp(self):
+        self.m = Machine(self.addCleanup)
+        self.marker = self.m.make(free_port())
+        self.config = factory_config.load(self.marker["config"])
+
+    def rows(self):
+        return {k: found for k, _, _, found in rehearsal.read_rows(self.config)}
+
+    def test_an_empty_record_reads_not_seen(self):
+        rows = self.rows()
+        self.assertEqual([k for k, _, _ in rehearsal.ROWS], list(rows))
+        for key, found in rows.items():
+            if key in self.READABLE:
+                self.assertEqual(found, "not seen", key)
+            else:
+                self.assertTrue(found.startswith("yours to see: "), (key, found))
+        r = self.m.factory("rehearsal", "read", "--dir", self.m.rh)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.stdout.count("| not seen |"), 6, r.stdout)
+
+    def sample(self):
+        """A rehearsal's day, written as its agents and the kit write it."""
+        import board
+        import theloop
+        c, t = self.config, time.mktime(time.localtime()[:3] + (12, 0, 0, 0, 0, -1))   # noon: one day's events
+        if t < time.time() + 60:        # after the make, which logs each order's making at the real clock: past noon,
+            t = time.mktime(time.localtime(t + 86400)[:3] + (12, 0, 0, 0, 0, -1))  # tomorrow's, or the making follows
+        trade, inspector = rehearsal.TRADE, c.inspector
+        rec = board.load(c.vault_dir)
+        first = sorted(oid for oid, o in rec.orders.items() if o["task"] == "toy-t1")
+        other = sorted(oid for oid, o in rec.orders.items() if o["task"] == "toy-t2")
+
+        def as_(who, *argv, at):
+            board.run(list(argv), c, who, at, out=lambda *_: None)
+
+        def head(repo):
+            return subprocess.run(["git", "-C", os.path.join(c.root, trade, repo), "rev-parse", "HEAD"],
+                                  capture_output=True, text=True).stdout.strip()
+
+        # toy-t1: its tests, accepted; its code in the same session, confirmed; the session cleared; the next order
+        for n, oid in enumerate(first):
+            at = t + n * 300
+            board.settle(c.vault_dir, at)
+            as_(trade, "pick", oid, at=at + 10)
+            as_(trade, "done", oid, "--commit", head("widgets"), "--test", "toy-t1-r1=test_widgets.py", at=at + 60)
+            as_(inspector, "rule", oid, "confirm", at=at + 120)
+        theloop.record_clear(c, trade, "cleared", "%s confirmed" % first[1], t + 480)
+        # toy-t2's tests: denied, and denied again past board.denials_before_stuck
+        board.settle(c.vault_dir, t + 500)
+        as_(trade, "pick", other[0], at=t + 540)
+        for n in range(c.board["denials_before_stuck"] + 1):
+            as_(trade, "done", other[0], "--commit", head("gadgets"), "--test", "toy-t2-r1=test_gadgets.py",
+                at=t + 600 + n * 60)
+            as_(inspector, "rule", other[0], "deny", "--failed", "toy-t2-r1", "the total of an empty list is not 0",
+                at=t + 630 + n * 60)
+        board.job_log(c.vault_dir, "start", "spec@0a1b2c3d", c.planner, t + 900)
+        db = c.at_root(c.monitor["history_db"])
+        os.makedirs(os.path.dirname(db), exist_ok=True)
+        with sqlite3.connect(db) as h:
+            h.execute("CREATE TABLE sessions(session TEXT PRIMARY KEY, agent TEXT NOT NULL, t0 REAL, start_size INTEGER)")
+            h.execute("INSERT INTO sessions VALUES ('s-2', ?, ?, 20000)", (trade, t + 500))
+        # V20 addendum (A4): the pace held while toy-t1's code order ran to its verdict, and lifted before toy-t2's pick;
+        # `factory probe` measured every subagent definition
+        self.hold(t + 330, t + 450)
+        self.probes(t + 1000)
+        return t
+
+    def hold(self, start, lift=None):
+        import fleetwatch
+        holds = [{"t": start, "holding": True, "used": 40.0, "line": 39.5}]
+        if lift is not None:
+            holds.append({"t": lift, "holding": False, "used": 40.2, "line": 42.5})
+        path = fleetwatch.pace_path(self.config)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as h:
+            json.dump({"holding": lift is None, "holds": holds}, h)
+
+    def probes(self, t, unmeasured=()):
+        import fleetprobe
+        db = self.config.at_root(self.config.monitor["history_db"])
+        os.makedirs(os.path.dirname(db), exist_ok=True)
+        with sqlite3.connect(db) as h:
+            h.execute("CREATE TABLE IF NOT EXISTS subagent_runs(key TEXT PRIMARY KEY, ord TEXT, agent TEXT, name TEXT, "
+                      "model TEXT, t0 REAL, start_size INTEGER, probe INTEGER NOT NULL DEFAULT 0)")
+            for n, (kind, name) in enumerate(fleetprobe.definitions()):
+                size = None if "%s/%s" % (kind, name) in unmeasured else 9000 + n
+                h.execute("INSERT INTO subagent_runs VALUES (?, '', ?, ?, 'haiku', ?, ?, 1)",
+                          ("probe:%r:%s/%s" % (t + n, kind, name), kind, name, t + n, size))
+
+    def test_a_sample_record_reads_each_row_it_can(self):
+        t = self.sample()
+        day = time.strftime("%Y-%m-%d", time.localtime(t))
+        rows = self.rows()
+        import board
+        orders = rehearsal.order_log(board.log_entries(self.config.vault_dir))
+        for key in self.READABLE:
+            self.assertTrue(rows[key].startswith("seen "), (key, rows[key], orders, rehearsal.clears(self.config)))
+            self.assertIn(day, rows[key], key)
+        for key in set(rows) - set(self.READABLE):
+            self.assertTrue(rows[key].startswith("yours to see: "), key)
+
+    def test_what_went_wrong_reads_seen_to_fail(self):
+        import board
+        import theloop
+        c, t = self.config, time.time()
+        theloop.record_clear(c, rehearsal.TRADE, "did not take", "wo confirmed", t)
+        board.job_log(c.vault_dir, "start", "spec@0a1b2c3d", c.planner, t)
+        board.job_log(c.vault_dir, "start", "spec@0a1b2c3d", c.planner, t + 60)
+        rows = self.rows()
+        self.assertTrue(rows["clear"].startswith("seen to fail"), rows["clear"])
+        self.assertTrue(rows["planner"].startswith("seen to fail"), rows["planner"])
+        self.assertIn("2 times", rows["planner"])
+
+    def test_a_pick_during_a_hold_reads_seen_to_fail(self):
+        """V20 addendum (A4): a new order picked while the pace held is the pace row failing."""
+        import board
+        c, t = self.config, time.time()
+        new = sorted(oid for oid, o in board.load(c.vault_dir).orders.items() if o["task"] == "toy-t1")[0]
+        self.hold(t)
+        self.assertTrue(self.rows()["pace"].startswith("not seen"), self.rows()["pace"])
+        board.settle(c.vault_dir, t + 5)
+        board.run(["pick", new], c, rehearsal.TRADE, t + 10, out=lambda *_: None)
+        row = self.rows()["pace"]
+        self.assertTrue(row.startswith("seen to fail"), row)
+        self.assertIn(new, row)
+
+    def test_a_hold_lifted_by_a_hand_is_not_seen(self):
+        """The owner's hand on the board between the hold and the next pick: picking did not resume by itself."""
+        t = self.sample()
+        import board
+        board.idle(self.config.vault_dir, rehearsal.TRADE, "owner", t + 470)    # the owner's move on the board
+        self.assertEqual(self.rows()["pace"], "not seen")
+
+    def test_a_probe_that_measured_nothing_reads_seen_to_fail(self):
+        import fleetprobe
+        kind, name = fleetprobe.definitions()[0]
+        self.probes(time.time(), unmeasured=("%s/%s" % (kind, name),))
+        row = self.rows()["probe"]
+        self.assertTrue(row.startswith("seen to fail"), row)
+        self.assertIn("%s/%s" % (kind, name), row)
+
+
+if __name__ == "__main__":
+    unittest.main()

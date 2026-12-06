@@ -2,6 +2,7 @@
 name: mail-clerk
 description: Digests the vault's inbox in one line per waiting letter; files the letters a brief from the vault names; places a letter whose full text the brief gives, and pokes its reader. Writes no letter's words. Use for any inbox read or filing of three letters or more.
 model: haiku
+effort: medium
 maxTurns: 30
 tools: Read, Grep, Glob, Write, Bash, SendMessage
 omitClaudeMd: true
