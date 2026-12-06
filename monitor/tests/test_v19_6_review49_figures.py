@@ -8,7 +8,7 @@
   SampleFigures  (10c) the sample shows every figure v19.6 added: a denied order's passes, the subagent days, and
                  Health's pace, moved model and subagent definitions
 
-    python3 -m unittest discover -s tests -p 'test_v19_6_review49.py'     (in monitor/)
+    python3 -m unittest discover -s tests -p 'test_v19_6_review49_figures.py'     (in monitor/)
 """
 import json
 import os

@@ -152,7 +152,7 @@ file:** no agent's files change in words, so no agent needs a letter about this 
 
 ### Fixed on the way: the first review of #49, the figures half, each red first
 
-Tests in `monitor/tests/test_v19_6_review49.py`, `work_opus.test.js`, `work_spend.test.js` and `work_health.test.js`.
+Tests in `monitor/tests/test_v19_6_review49_figures.py`, `work_opus.test.js`, `work_spend.test.js` and `work_health.test.js`.
 
 1. **A subagent's model is recorded for every type,** from its trial, its override or its definition's own `model:`
    line, and only `inherit` takes the parent's. Before, only a trade's subagents were looked up, so the vault's reader
