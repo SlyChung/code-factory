@@ -699,3 +699,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   change is not amended; the five forms in the pre-commit and the setting's comment; PLAN and CHANGELOG lines; the
   inspector's two rule words back at 1,492). 6 and 7 left as OPEN.md Q30 (6 is a new hook event across five settings
   templates and the upgrade, rated low). Green: the fourth-review file 10 OK; the spec and planner modules 67 OK.
+- 2026-12-06 merge: #45's fourth review merged into v19.4 (`1ed1576`); `merge_waits` and `met_waits` both kept. All six
+  suites as `kit`: kit 2672 OK (skip 1, the retired verdict template), fence 2505 checks 0 failed, bin/tests 1895 OK,
+  monitor Python 956 OK (skip 1, no Playwright for `kit`), node 511 of 511, mod 95 of 95.
