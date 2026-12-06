@@ -719,3 +719,19 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `floor.stall_hours`, run from the loop's pass (the floor's own pass is off in the loop's fixture). Red 1 of 1; 19 OK.
 - 2026-12-05 the second review of #46 (5): one line in v19.4's "What no hook enforces" (the kit's scripts run by path);
   the item-2 line no longer overstates the hook; three defaults.
+- 2026-12-05 the second review of #47 (screens 1, blocking): "Needs you" lists the gaps with the owner, linked to
+  Unplanned, counted in the title. Red 1; node 143 in the two files.
+- 2026-12-05 the owner's ruling (data 6, screens 8): `gap escalate` requires `--why`, kept (400 characters) and shown
+  as "why it came"; a kit change in a screens release, the vault charter's usage line with it (1,491 words). Red 8.
+- 2026-12-05 the owner's ruling (data 3): each screen says under its figures what it counts. Red 2.
+- 2026-12-06 the owner's ruling (screens 16): the Roadmap's record toggles (saved under `fleet.roadmapShow`), key,
+  goal bars and % and the expand to spec coverage. A phase to come draws no bar. Red 4; node 582.
+- 2026-12-06 the second review of #47 (data 1-3): a phase opens at its sign line's hour, else the UTC day's start; an
+  order picked now is this week; the planner's phase jobs on By agent. Red 4 python, 1 node; monitor python 1038 OK
+  (skipped 1).
+- 2026-12-06 the second review of #47 (screens 2, 5, 6, 3): the factory's days on Design; a capped figure once;
+  commands do not wrap; the run box names deny; amber gaps on the Roadmap; a deep link scrolls after both parts and
+  the layout. Red 5 and 1; node 585.
+- 2026-12-06 the second review of #47 (data 5a-c): the change orders' and since's days in the factory's zone;
+  confirmed covers only per requirement; the subagent line from the v19.4 upgrade's day. Red 2 node, 3 python; node
+  586, v19.5 python 75 OK. The upgrade marks on Efficiency stay at the UTC day's start (decided: the ledger's axis).

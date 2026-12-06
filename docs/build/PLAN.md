@@ -806,4 +806,7 @@ agent's files.
 - [x] v19.4's head with #45's third review merged in (the check order, five requirement forms, a built section's
   pending callout); no screen changes for it.
 - [x] The owner's first review of #47: data findings 1, 2 and 4 to 10, screens findings 1 to 7, 9 to 13, 15, 17
-  and 18, each red first. Data 3 and screens 8, 14 (Next goal), 16 and 19 wait on the owner.
+  and 18, each red first. Data 3 and screens 8, 14 (Next goal), 16 and 19 waited on the owner.
+- [x] The owner's rulings of 2026-12-05 (`gap escalate --why`; kit-made orders counted on Health; the Roadmap's
+  bars, %, toggles, key and expand), and the second review of #47: screens 1 (blocking), 2, 3, 5, 6; data 1, 2, 3,
+  5a-c; each red first. Screens 14 and 19 stand as built.
