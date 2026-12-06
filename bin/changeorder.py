@@ -434,6 +434,8 @@ def _apply_section(lines, s, page, problems, moved, done=None):
         have = _requirements(lines, s["block"], lo, hi)
         taken = [_rnum(r) for r in have] + [_rnum(r) for r in moved["removed"] if r.startswith(s["block"] + "-r")]
         taken += [int(n) for n in re.findall(r"\^%s-r([0-9]+)\b" % re.escape(s["block"]), "\n".join(lines))]
+        taken += [int(n) for l in lines if l.startswith(">")      # the fourth review of #45 (3): an ID a pending
+                  for n in re.findall(r"\b%s-r([0-9]+)\b" % re.escape(s["block"]), l)]   # callout names is taken
         taken += [_rnum(item_id(i)) for i in s["added"] if item_id(i)]
         block = []
         for item in s["added"]:
@@ -703,7 +705,7 @@ def gap_check(config, rec, order, result):
         problems.append("it touches %d spec sections (%s) to close %s, past vault.gap_section_limit (%d): a change that "
                         "large is the owner's. Escalate it: %s" % (
                             len(result["sections"]), ", ".join(result["sections"]), ", ".join(order["gaps"]), limit,
-                            "; ".join("`factory board gap escalate %s`" % g for g in order["gaps"])))
+                            "; ".join("`factory board gap escalate %s --why \"<why>\"`" % g for g in order["gaps"])))
     if problems:
         raise Refused(problems)
     return list(order.get("gaps") or [])

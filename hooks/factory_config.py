@@ -65,7 +65,8 @@ DEFAULTS = {
         "threshold": 87,
         "stop_margin": 5,
         "hold_seconds": 600,
-        # v19.6 (K1): the weekly limit's pace line; pace = false restores v19.5's gate exactly
+        # v19.6 (K1): the weekly limit's pace line; pace = false: the pace off, every limit still read (the gate shuts
+        # on the five-hour window too, which v19.5 did not read)
         "pace": True,
         "pace_lead": 12,
         "owner_reserve": 0,
@@ -219,8 +220,9 @@ DEFAULTS = {
             "millwright": ["pick", "stuck", "ask", "run", "idle", "answer"],
         },
     },
-    # v19.3 (K7): a new or changed spec requirement out of the form "When <condition>, the <thing> shall <result>" with
-    # an example line: "refuse" refuses it (factory spec apply, the vault's pre-commit hook), "warn" reports and takes it
+    # v19.3 (K7): a new or changed spec requirement out of the forms (the owner's ruling 2: five, among them "When
+    # <condition>, the <thing> shall <result>") with an example line: "refuse" refuses it (factory spec apply, the
+    # vault's pre-commit hook), "warn" reports and takes it
     "spec": {
         "requirement_form": "refuse",
     },
@@ -365,6 +367,10 @@ def subagent_source(kind, name):
     return "%s/%s.md" % (kind if os.path.isfile(own) else "trade", name)
 
 
+def _gate_number(value):
+    return not isinstance(value, bool) and isinstance(value, (int, float)) and value == value and 0 <= value < float("inf")
+
+
 class ConfigError(ValueError):
     """The file is missing, is not TOML, or lacks something a hook needs."""
 
@@ -412,6 +418,7 @@ class Config:
             raise ConfigError("%s: fence.millwright_read_limits is true or false" % self.path)
         self.gate = self.section(data, "gate")
         self.gate.setdefault("meter_file", self.layout["tools_dir"] + "/usage/meter.json")
+        self.check_gate()
         self.drain = self.section(data, "drain")
         self.drain.setdefault("state_dir", "$XDG_STATE_HOME/%s-drain" % self.slug)
         self.caps = self.section(data, "caps")
@@ -845,6 +852,21 @@ class Config:
                 raise ConfigError("%s: subagents.%s: a table is by agent type (%s)" % (self.path, kind, ", ".join(TYPES)))
             out[kind].update(checked(own, "subagents.%s" % kind))
         return out
+
+    def check_gate(self):
+        """The first review of #49 (gate 3): the pace's settings are refused when read, as effort levels are: a pace
+        given as a string or a number, or a number out of its range, would silently keep the pace on or hold all week."""
+        g = self.gate
+        if not isinstance(g.get("pace"), bool):
+            raise ConfigError("%s: gate.pace is true or false (false: the pace off; every limit is still read)" % self.path)
+        for key in ("pace_lead", "owner_reserve", "pace_resume"):
+            if not _gate_number(g.get(key)):
+                raise ConfigError("%s: gate.%s is a number, 0 or more, not %r" % (self.path, key, g.get(key)))
+        t = g.get("threshold")
+        threshold = t if _gate_number(t) and 1 <= t <= 100 else 87
+        if g["owner_reserve"] >= threshold:
+            raise ConfigError("%s: gate.owner_reserve (%s) is under gate.threshold (%s): at or over it, the pace's "
+                              "ceiling is 0 and the factory would hold all week" % (self.path, g["owner_reserve"], threshold))
 
     def effort_table(self, table):
         """v19.6 (K3): [effort] (<type> = level) and its [effort.subagents.<type>] tables (<definition> = level).

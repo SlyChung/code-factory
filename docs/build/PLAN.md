@@ -765,7 +765,9 @@ copy carrying `spec:: ^<id>`) is built at its default, the owner's question open
   planner 3 and 4 and spec 3, and the third's 4, 5 and 6, each red first; the second review's spec 10 (line 96).
 - [x] The owner's three rulings of 2026-12-04: an all-met task's check order; five requirement forms; a built section's
   change as a pending callout with `Replaces:`.
-- [ ] The second review's spec 4, 6, 7, 9 and planner 5: optional, not done (its scripts never reached this session).
+- [ ] The second review's spec 4, 6, 7 and 9: optional, not done. Its planner 5 is done (the fourth review: S6).
+- [x] The owner's fourth review of #45: blocking 1 and 2, and items 3, 4, 5, 8, 9 and 10, each red first; 6 and 7
+  left (OPEN.md Q30).
 
 ## v19.4 · The inspector rules from what its subagents return, a merge is an order, a denial names its requirement, a trade gets a housekeeper and a log-reader (claude_code_dev's V19.4 brief, 2026-12-03)
 
@@ -785,6 +787,7 @@ From v19.3's branch (#45, not yet merged), the fourth of five briefs that end in
   (`kind: met`) is inspected.
 - [x] The owner's first review of #46: findings 1 to 9, each red first; verdicts rank above merge orders (the owner's
   ruling).
+- [x] The second review of #46 (package 07): findings 1 to 5, each red first; the told line follows the list's rank.
 
 ## v19.5 · The dashboard's eight screens show the new board: work orders and what holds them, the unplanned board, phases, and what each order costs (claude_code_dev's V19.5 brief, 2026-12-03)
 
@@ -805,7 +808,10 @@ agent's files.
 - [x] v19.4's head with #45's third review merged in (the check order, five requirement forms, a built section's
   pending callout); no screen changes for it.
 - [x] The owner's first review of #47: data findings 1, 2 and 4 to 10, screens findings 1 to 7, 9 to 13, 15, 17
-  and 18, each red first. Data 3 and screens 8, 14 (Next goal), 16 and 19 wait on the owner.
+  and 18, each red first. Data 3 and screens 8, 14 (Next goal), 16 and 19 waited on the owner.
+- [x] The owner's rulings of 2026-12-05 (`gap escalate --why`; kit-made orders counted on Health; the Roadmap's
+  bars, %, toggles, key and expand), and the second review of #47: screens 1 (blocking), 2, 3, 5, 6; data 1, 2, 3,
+  5a-c; each red first. Screens 14 and 19 stand as built.
 
 ## v19.6 · The week is paced to its reset, subagents are limited and measured, effort is a setting, and Efficiency shows what each Opus seat costs (claude_code_dev's V19.6 brief, 2026-12-05)
 

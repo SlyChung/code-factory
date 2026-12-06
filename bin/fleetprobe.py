@@ -4,7 +4,10 @@ it read is recorded in the watcher's folder, <tools_dir>/watch/probes.jsonl, mar
 to v19.4's start-size record (the history's subagent_runs), with no order: a probe is never an order's cost.
 
 It says first how many sessions it will start and starts none without --yes. It starts none while the usage gate is
-shut or the factory holds to its pace (bin/fleetwatch.py). It runs only when the owner asks: never on install or upgrade.
+shut or the factory holds to its pace (bin/fleetwatch.py), read again before each session: one that shuts mid-run stops
+the rest. It runs only when the owner asks: never on install or upgrade. The first review of #49 (gate 7): each session
+runs with the agent's hooks off (HOOKS_OFF), so the agent's Stop hook hands it no letters and its start and end are not
+stamped as the agent's; the folder, and so its CLAUDE.md and the start size, are the agent's.
 
 The start size is the subagent's first call, input + cache creation + cache read, read from the session's stream-json
 output: the first assistant message whose parent_tool_use_id is set (code.claude.com/docs/en/headless, "Follow subagent
@@ -23,6 +26,7 @@ USAGE = "usage: factory probe [--yes]"
 LOG = os.path.join("watch", "probes.jsonl")
 BRIEF = "Reply with the single word ready. Do nothing else."
 TIMEOUT = 600          # seconds one probe's session may take
+HOOKS_OFF = json.dumps({"disableAllHooks": True})     # the settings override each probe session runs with
 
 
 def lib():
@@ -81,8 +85,8 @@ def run_claude(config, stem, kind, name):
     """One probe: a headless session in the agent's folder that starts the subagent once. -> its start size or None."""
     prompt = ("This is the kit's probe of one subagent (factory probe), not work. Start the `%s` subagent once, with "
               "exactly this brief: \"%s\" When it returns, reply done and stop." % (name, BRIEF))
-    got = subprocess.run(["claude", "-p", "--output-format", "stream-json", "--verbose", "--forward-subagent-text",
-                          "--max-turns", "3", prompt], cwd=config.at_root(config.agents[stem]["dir"]),
+    got = subprocess.run(["claude", "-p", "--settings", HOOKS_OFF, "--output-format", "stream-json", "--verbose",
+                          "--forward-subagent-text", "--max-turns", "3", prompt], cwd=config.at_root(config.agents[stem]["dir"]),
                          capture_output=True, text=True, timeout=TIMEOUT)
     return start_size_of(got.stdout.splitlines())
 
@@ -102,7 +106,8 @@ def probe(config, argv, run=run_claude, now=None, say=print):
     if argv not in ([], ["--yes"]):
         say(USAGE)
         return 2
-    now = time.time() if now is None else now
+    clock = time.time if now is None else (lambda: now)
+    now = clock()
     todo = plan(config)
     absent = [(k, n) for s, k, n in todo if s is None]
     todo = [t for t in todo if t[0] is not None]
@@ -119,7 +124,11 @@ def probe(config, argv, run=run_claude, now=None, say=print):
     path = probes_path(config)
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
     missed = 0
-    for stem, kind, name in todo:
+    for done, (stem, kind, name) in enumerate(todo):
+        why = held(config, clock()) if done else None     # the first review of #49 (gate 7): read before each session
+        if why:
+            say("refused: %s; %d not started (%d started, %d measured)" % (why, len(todo) - done, done, done - missed))
+            return 2
         try:
             size, outcome = run(config, stem, kind, name), "measured"
         except Exception as problem:

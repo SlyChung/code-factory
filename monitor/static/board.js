@@ -118,12 +118,21 @@
     if (S.doc) wrap.appendChild(sources(d));
     if (S.state === "fail") wrap.appendChild(el("p", "bd-note bad", "Refresh failed: " + S.error + " (showing the last board read)"));
     b.appendChild(wrap);
-    // the review of #47 (screens 7): a task asked for by the hash waits for the record's view, which draws its row
-    if (S.want && !(W && !S.work && (S.workState === "loading" || S.workState === "idle"))) {
-      var target = document.getElementById("task-" + S.want);
-      if (target && target.scrollIntoView) target.scrollIntoView({ block: "center" });
+    // the review of #47 (screens 7): a task asked for by the hash waits for the record's view, which draws its row; the
+    // second review (screens 3): and for /api/board's part, which draws below it and moves it, then for the layout
+    if (S.want && !(W && !S.work && (S.workState === "loading" || S.workState === "idle")) && (S.doc || S.state === "fail")) {
+      var want = S.want;
       S.want = null;
+      afterLayout(function () {
+        var target = document.getElementById("task-" + want);
+        if (target && target.scrollIntoView) target.scrollIntoView({ block: "center" });
+      });
     }
+  }
+
+  function afterLayout(f) {          // two frames: the one that lays the page out, then the one after it
+    if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(function () { window.requestAnimationFrame(f); });
+    else window.setTimeout(f, 0);
   }
 
   // ---------------------------------------------------------------- v19.5 (K2): the three views
@@ -151,13 +160,14 @@
     var n = el("section", "wk-you" + (v.items.length ? " some" : ""));
     n.setAttribute("aria-label", "What needs you");
     n.appendChild(el("h3", "wk-th", v.title));
-    if (v.empty) { n.appendChild(el("p", "bd-note", v.empty)); return n; }
+    if (v.empty) { n.appendChild(el("p", "bd-note", v.empty)); n.appendChild(el("p", "bd-note wk-counts", v.counts)); return n; }
     var ul = el("ul", "wk-you-l");
     v.items.forEach(function (it) {
       ul.appendChild(append(el("li", "tone-" + it.tone), [link(it.href, "bd-id", it.order + (it.task ? " · " + it.task : "")), " · ",
         el("span", null, it.what), it.age ? " · " + it.age : "", " · ", el("code", "wk-act", it.action)]));
     });
     n.appendChild(ul);
+    n.appendChild(el("p", "bd-note wk-counts", v.counts));
     return n;
   }
 
@@ -187,6 +197,7 @@
     var v = W.goalView(w, subjectOf);
     var n = el("div", "wk-goal");
     if (v.line) n.appendChild(append(el("div", "bd-bar"), [line(v.line)]));
+    if (v.counts) n.appendChild(el("p", "bd-note wk-counts", v.counts));
     if (v.empty) { n.appendChild(el("p", "bd-note", v.empty)); return n; }
     v.goals.forEach(function (g) {
       var card = el("section", "bd-goal wk-card tone-" + g.tone);       // the review of #47 (screens 5)
@@ -613,8 +624,12 @@
   window.FleetBoard = {
     show: function (ctx, id) {
       S.ctx = ctx;
-      if (id) { S.open[id] = true; S.want = id; }
-      S.linkView = id ? "goal" : null;            // the review of #47 (screens 7); the remembered view is left as it is
+      if (id === ":unplanned") {                  // the second review of #47 (screens 1): a gap with the owner
+        S.linkView = "unplanned";
+      } else {
+        if (id) { S.open[id] = true; S.want = id; }
+        S.linkView = id ? "goal" : null;          // the review of #47 (screens 7); the remembered view is left as it is
+      }
       if (!S.doc || S.state === "fail" || !S.readAt || ctx.mono() - S.readAt >= RELOAD_MS || behind(ctx)) fetchDoc(); else render();
     },
     // v16.6 (K1): the collector's `board` event, or the other screen's read, named a newer build: read it now if shown

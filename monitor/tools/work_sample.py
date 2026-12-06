@@ -12,6 +12,7 @@ after denials, and costs for an order with subagents. SYNTHETIC: invented names,
 
 The tests (monitor/tests/test_v19_5_*.py) and the dev server (tools/serve_sample.py --work) read it; nothing writes it.
 """
+import datetime
 import os
 import sys
 
@@ -143,7 +144,8 @@ def record():
     rec.gaps = {
         "gap-1": {"id": "gap-1", "phase": "2", "level": "task", "kind": "contradiction",
                   "missing": "store-t1 and store-t4 both name the reading's key", "holds": ["store-t4"],
-                  "opened": NOW - 3 * DAY, "escalated": NOW - 2 * DAY, "closed": None},
+                  "opened": NOW - 3 * DAY, "escalated": NOW - 2 * DAY, "closed": None,
+                  "escalated_why": "two tasks cannot both own the key, and the format has no way back"},
         "gap-2": {"id": "gap-2", "phase": "2", "level": "goal", "kind": "silent",
                   "missing": "nothing says how long a gauge keeps its history", "holds": ["gauge-g3"],
                   "opened": NOW - 1 * DAY, "closed": None},
@@ -196,7 +198,34 @@ def costs():
             sub("scout", "Haiku", 400, 1500, 40000, 6000, 19000),
             sub("review", "Sonnet", 300, 2500, 50000, 7000, 30000))),
         row("job-14", "inspector", "inspector", "Opus", NOW - 1 * H, 400, 1200, 30000, 3000, how=None, starts=(25000,)),
+        row("job-10", "gauges", "trade", "Sonnet", NOW - 44 * H, 1200, 7000, 280000, 18000, how="withdrawn",
+            ended=NOW - 26 * H),
     ]
+
+
+def passes():
+    """v19.6 (K4): the denied order's two passes as the history store splits them at its first denial (job-10)."""
+    def part(i, o, cr, cw):
+        return {"agent": "gauges", "model": "Sonnet", "input": i, "output": o, "cache_read": cr, "cache_write": cw,
+                "subagents": []}
+    return {"job-10": {"first": part(700, 4000, 160000, 10000), "second": part(500, 3000, 120000, 8000)}}
+
+
+def live():
+    """v19.6: what the collector adds from the watcher and the store after the document (work_source.WorkSource.build):
+    Health's pace, a moved model and the subagent definitions, and Efficiency's subagent days (invented counts)."""
+    def day(n):
+        return datetime.datetime.fromtimestamp(NOW - n * DAY, datetime.timezone.utc).strftime("%Y-%m-%d")
+    return {"pace": {"used": 41.6, "line": 52.0, "ceiling": 87.0, "holding": False, "resumes_at": None,
+                     "words": "running under the pace: 42 points of the week used, the line at 52, the ceiling 87"},
+            "models": [{"type": "trade", "agent": "gauges", "session": "s-job-12", "from": "Sonnet", "to": "Opus",
+                        "t": NOW - 4 * H}],
+            "subagents": {"unmeasured": ["planner/diff-reader", "vault/mail-clerk"],
+                          "over": [{"definition": "trade/review", "start": 30000, "probe": False}], "warn": 28000},
+            "subagent_days": [{"day": day(1), "name": "scout", "runs": 3, "tokens": 98000, "served": 98000},
+                              {"day": day(1), "name": "reader", "runs": 2, "tokens": 41000, "served": 0},
+                              {"day": day(0), "name": "scout", "runs": 2, "tokens": 116500, "served": 116500},
+                              {"day": day(0), "name": "review", "runs": 1, "tokens": 59800, "served": 59800}]}
 
 
 AGENTS = [{"name": "builders", "type": "trade", "model": "Sonnet", "doing": "working"},
@@ -255,7 +284,12 @@ def document():
     doc = work_source.work(rec, log(), NOW, owners=(OWNER,), vault=VAULT, agents=AGENTS, costs=costs(),
                            resolution=RESOLUTION, change_orders=work_source.change_order_rows(CHANGE_ORDERS, rec.gaps),
                            upgrades=UPGRADES, costs_since=NOW - 22 * DAY, housekeeping=HOUSEKEEPING,
-                           ledger_week=week(work_source))
+                           ledger_week=week(work_source), passes=passes())
+    got = live()
+    for k in ("pace", "models", "subagents"):
+        doc["health"][k] = got[k]
+    doc["spend"]["subagent_days"] = got["subagent_days"]
+    doc["spend"]["subagent_today"] = datetime.datetime.fromtimestamp(NOW, datetime.timezone.utc).strftime("%Y-%m-%d")
     doc["now"] = datetime.datetime.fromtimestamp(NOW, datetime.timezone.utc).isoformat(timespec="seconds")
     return doc
 

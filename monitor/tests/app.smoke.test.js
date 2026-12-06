@@ -1673,9 +1673,22 @@ test("Board from the record (screens 6): what needs the owner sits on top, above
   const wrap = cls(bd(ids), "bd")[0];
   assert.ok(wrap.children.indexOf(p) >= 0 && wrap.children.indexOf(p) < wrap.children.indexOf(cls(bd(ids), "wk-views-root")[0]),
     "above the views");
-  assert.match(text(p), /^Needs you · 3/);
-  assert.deepEqual(p.all((n) => n.tag === "a").map((a) => a.attrs.href), ["#/board/store-t3", "#/board/store-t2", "#/board/gauge-t2"]);
+  assert.match(text(p), /^Needs you · 5/);
+  assert.deepEqual(p.all((n) => n.tag === "a").map((a) => a.attrs.href), ["#/board/store-t3", "#/board/store-t2",
+    "#/board/:unplanned", "#/board/:unplanned", "#/board/gauge-t2"]);
   assert.match(text(p), /job-6 · store-t3 · run request R-4 · 1d 6h · factory run R-4/);
+  assert.match(text(p), /gap-1 · gap: store-t1 and store-t4 both name the reading's key · 2d · rule it in a design session/);
+  assert.match(text(p), /Counts every order held on you or stuck, the kit's own too, and each gap with you\./);
+  assert.match(text(cls(bd(ids), "wk-goal")[0]), /Counts the phase's work orders only; the kit's own orders/);
+});
+
+test("Board from the record (the second review, screens 1): a gap's link opens Unplanned, the remembered view left", async () => {
+  const saved = { "fleet.boardView": "agent" };
+  const storage = { getItem: (k) => (k in saved ? saved[k] : null), setItem: (k, v) => { saved[k] = String(v); } };
+  const { ids, settle } = await boot(null, { hash: "#/board/:unplanned", work: okWork(), storage });
+  await settle();
+  assert.ok(cls(bd(ids), "wk-unplanned")[0], "the Unplanned view is drawn");
+  assert.equal(saved["fleet.boardView"], "agent");
 });
 
 test("Board from the record (screens 7): a task in the hash opens By goal and scrolls once the record is drawn", async () => {
@@ -1684,10 +1697,11 @@ test("Board from the record (screens 7): a task in the hash opens By goal and sc
   let release;
   const gate = new Promise((r) => { release = r; });
   const work = () => gate.then(() => ({ ok: true, json: () => Promise.resolve(workSample()) }));
-  const { ids, settle } = await boot(null, { hash: "#/board/store-t4", work, storage });
+  const { ids, settle, advance } = await boot(null, { hash: "#/board/store-t4", work, storage });
   await settle();                                   // the v11 board is drawn; the record not yet
   release();
   await settle();
+  advance(0);                                       // the second review of #47 (screens 3): after the layout settles
   const row = boardRow(ids, "store-t4");
   assert.ok(row, "the task is on the page");
   assert.equal(cls(bd(ids), "wk-views")[0].children.find((b) => /\bon\b/.test(b.className)).textContent, "By goal");
@@ -1733,6 +1747,8 @@ test("Health from the record (screens 11): a 1580-letter day is drawn at the top
   await settle();
   const bars = cls(cls(ids["body-health"], "hw-top")[0], "hw-bars").find((b) => /^Letters each day/.test(b.attrs["aria-label"]));
   assert.deepEqual(cls(bars, "hw-brk").map((b) => b.textContent), ["1580"]);
+  // the second review of #47 (screens 5): the figure once, at the top, not again at the bar's foot
+  assert.equal(cls(bars, "hw-v").filter((v) => v.textContent === "1580").length, 0);
   assert.notEqual(cls(bars, "hw-sy-t")[0].textContent, "1580");
 });
 
@@ -1815,6 +1831,53 @@ test("Roadmap: with /api/roadmap at 503 and the record served, the phases are dr
   assert.ok(cls(rm(ids), "rm-spine").length, "the spine is drawn");
   assert.match(t, /Phase 2/);
   assert.match(t, /kit v19\.4/);
+  // the second review of #47 (screens 6): the gaps with the owner in amber, as the mock-up drew them
+  const you = cls(rm(ids), "rm-gaps-you").map((n) => [n.textContent, n.className]);
+  assert.deepEqual(you, [["1 with you", "rm-gaps-you tone-you"], ["1 with you", "rm-gaps-you tone-you"]], "phase 2's gap-1, phase 3's gap-7");
+});
+
+// the second review of #47 (screens 3): from another screen the row was scrolled to before /api/board's part was drawn,
+// so the page grew under it and the row ended at the bottom; it waits for both, then for the layout to settle
+test("Board: a deep link from another screen scrolls once both the record and /api/board are drawn, after layout", async () => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const board = () => gate.then(() => ({ ok: true, json: () => Promise.resolve(boardSample()) }));
+  const h = await boot(null, { hash: "#/health", work: okWork(), board });
+  await h.settle();
+  await hashTo(h, "#/board/store-t4");
+  h.advance(0);
+  const row = () => boardRow(h.ids, "store-t4");
+  assert.ok(row(), "the record's row is drawn");
+  assert.equal(row().scrolled || 0, 0, "not yet: /api/board has not answered, and its part will move the row");
+  release();
+  await h.settle();
+  assert.equal(row().scrolled || 0, 0, "not in the same pass as the drawing");
+  h.advance(0);
+  assert.equal(row().scrolled, 1, "once, after the layout");
+});
+
+// the second review of #47, the owner's ruling (screens 16): the record's Roadmap keeps the v11 Roadmap's tools
+test("Roadmap from the record: toggles with counts, the key, each goal's bar and %, and its spec coverage", async () => {
+  const saved = {};
+  const storage = { getItem: (k) => (k in saved ? saved[k] : null), setItem: (k, v) => { saved[k] = String(v); } };
+  const sample = S.load("fleet-monitor-board", "sample-roadmap.json");
+  sample.goals.find((g) => g.id === "clock-g2").id = "store-g2";            // the record's goal, with its coverage
+  const roadmap = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(sample) });
+  const { ids, settle } = await boot(null, { hash: "#/roadmap", roadmap, work: okWork(), storage });
+  await settle();
+  const btn = (re) => cls(rm(ids), "rm-tg").find((b) => re.test(b.textContent));
+  assert.deepEqual(cls(rm(ids), "rm-tg").map((b) => b.textContent), ["Finished 1", "Open 1", "To come 3"]);
+  assert.ok(cls(rm(ids), "bd-key")[0], "the key");
+  assert.match(text(cls(rm(ids), "bd-key")[0]), /held on you/);
+  const goal = cls(rm(ids), "rm-goal").find((g) => /store-g2/.test(text(g)));
+  assert.ok(cls(goal, "bd-track")[0], "its bar");
+  assert.match(text(goal), /0%/);
+  btn(/^Finished/).fire("click");
+  assert.equal(saved["fleet.roadmapShow"], "accomplished:0,current:1,planned:1");
+  assert.doesNotMatch(text(rm(ids)), /FINISHED · CLOSED/);
+  const x = cls(rm(ids), "rm-x").find((b) => /store-g2/.test(b.attrs["aria-label"]));
+  x.fire("click");
+  assert.match(text(rm(ids)), /The Tick Clock3 built · 1 pending · 0 planned/);
 });
 
 // ---------------------------------------------------------------- the run-queue panel (W4)

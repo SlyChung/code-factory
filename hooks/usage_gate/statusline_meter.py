@@ -4,7 +4,8 @@ statusline_meter.py -- the usage meter's writer. Installed as the `statusLine` c
 
 Claude Code pipes the statusline a JSON document on stdin. rate_limits.seven_day and .five_hour, each with
 used_percentage (0-100) and resets_at (epoch seconds), are present for Pro, Max and Ultra after a session's first API
-response, each independently (code.claude.com/docs/en/statusline.md). v19.6 (K1): every window is stored.
+response, each independently (code.claude.com/docs/en/statusline.md). v19.6 (K1): every window is stored; a window
+other than the seven-day one that does not read (a null field, a resets_at that is not a number) is dropped alone.
 This script stores them, with the time they were observed, in the factory's gate.meter_file, and prints a
 short status line. It writes only when both fields are present and valid, writes atomically, and never exits
 non-zero or prints a traceback: a statusline that fails must not disturb the session it sits in.
@@ -33,8 +34,13 @@ def main():
         windows = {}                     # v19.6 (K1): every window with a reading; another shape (spend_limit) skipped
         for name, w in limits.items():
             if isinstance(w, dict) and ("used_percentage" in w and "resets_at" in w or name == "seven_day"):
-                windows[name] = {"used_percentage": w.get("used_percentage"), "resets_at": w.get("resets_at"),
-                                 "observed_at": now}
+                window = {"used_percentage": w.get("used_percentage"), "resets_at": w.get("resets_at"), "observed_at": now}
+                try:                     # the first review of #49 (gate 6): each window alone; a bad one other than the
+                    usage_gate._window(window)          # week's is dropped, and the week is still written
+                except (ValueError, TypeError):
+                    if name != "seven_day":
+                        continue
+                windows[name] = window
         if not windows:
             print("week --")
             return

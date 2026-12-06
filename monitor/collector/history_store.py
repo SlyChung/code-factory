@@ -1223,14 +1223,17 @@ class HistoryStore:
         return out
 
     def session_models(self):
-        """v19.6 (K3): every main session the store saw begin, by when: [{session, agent, t0, model}], the model the
-        one it first spent on (session_minutes), None while it has spent nothing."""
+        """v19.6 (K3): every main session the store saw begin, by when: [{session, agent, t0, model, order}], the model
+        and the order of the minute it first spent in (session_minutes), None while it has spent nothing. The first
+        review of #49 (figures 2): the order tells the planner's jobs apart."""
         self.flush()
         with self.lock:
             got = self.db.execute(
                 "SELECT s.session, s.agent, s.t0, (SELECT m.model FROM session_minutes m WHERE m.session = s.session "
+                "ORDER BY m.minute LIMIT 1), (SELECT m.ord FROM session_minutes m WHERE m.session = s.session "
                 "ORDER BY m.minute LIMIT 1) FROM sessions s ORDER BY s.t0, s.session").fetchall()
-        return [{"session": sid, "agent": agent, "t0": t0, "model": model or None} for sid, agent, t0, model in got]
+        return [{"session": sid, "agent": agent, "t0": t0, "model": model or None, "order": order or None}
+                for sid, agent, t0, model, order in got]
 
     def orders_since(self):
         """The review of #47 (data 4): when the store began counting order costs (meta orders_since), or None."""

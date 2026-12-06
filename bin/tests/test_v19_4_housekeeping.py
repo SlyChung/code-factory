@@ -165,6 +165,8 @@ class Findings(Housekeeping):
         self.assertTrue(any(g == rows[0]["gap"] for g, _ in floor.escalated_gaps(self.config(), NOW + 2 * MIN)))
         self.assertEqual((self.head(), self.status()), (head, ""))
         self.assertTrue(os.path.exists(os.path.join(self.repos["builders"], ".env.local")), "nothing deleted")
+        g = self.board.load(self.vault).gaps[rows[0]["gap"]]          # the second review of #47: its own reason
+        self.assertIn("security finding", g.get("escalated_why") or "")
 
     def test_done_with_no_run_open_is_refused(self):
         with self.assertRaises(self.hk.Refused):
@@ -293,10 +295,8 @@ class TheLoop(M.Merges):
 
 
 
-class Review46(M.Merges):
-    """The review of #46, through the watcher's own turn(): housekeeping waits while an order waits for its verdict
-    (finding 1); a housekeeping commit after the loop stopped the run is refused, and the trade's own is not (finding
-    5); a put-back that did not stash is not reported as stashed (finding 9)."""
+class Housekept(M.Merges):
+    """The commit hook installed, and a first commit in each trade's repository."""
 
     def setUp(self):
         super().setUp()
@@ -319,6 +319,12 @@ class Review46(M.Merges):
             h.write(text)
         git(self.repos[stem], "add", "README.md")
         return git(self.repos[stem], "commit", "-q", "-m", message, check=False)
+
+
+class Review46(Housekept):
+    """The review of #46, through the watcher's own turn(): housekeeping waits while an order waits for its verdict
+    (finding 1); a housekeeping commit after the loop stopped the run is refused, and the trade's own is not (finding
+    5); a put-back that did not stash is not reported as stashed (finding 9)."""
 
     def test_an_order_waiting_for_its_verdict_starts_no_housekeeper(self):
         rec = self.board.load(self.vault)
@@ -362,6 +368,56 @@ class Review46(M.Merges):
         self.assertNotIn("stashed (", said[0])
         self.assertIn("not put back", said[0])
         self.assertIn("README.md", git(repo, "status", "--porcelain").stdout)
+
+class Review46b(Housekept):
+    """The second review of #46 (3): an order that comes onto a trade's list while its housekeeping run is open is not
+    told until the run ends; and a run stopped while the trade has an order picked leaves the tree as it is."""
+
+    def setUp(self):
+        super().setUp()
+        rec = self.board.load(self.vault)
+        for oid, o in rec.orders.items():
+            if o.get("agent") == "builders" and oid != self.wo:
+                self.board._order_change(self.vault, oid, "kit", NOW - 60, "withdrawn (test)",
+                                         lambda rec, o: o.__setitem__("status", "withdrawn"))
+
+        def stick(rec, o):
+            o["status"] = "stuck"
+            o["stuck"] = "test"
+        self.board._order_change(self.vault, self.wo, "kit", NOW - 60, "stuck (test)", stick)
+
+    def told(self):
+        return [t for t in self.typed_to("builders") if t.startswith(self.wo)]
+
+    def test_an_order_freed_during_a_run_is_told_once_the_run_ends(self):
+        self.turn(NOW)
+        repo, why = self.hk.start(self.config(), "builders", NOW + MIN)
+        self.assertEqual(repo, self.repos["builders"], why)
+        self.board.free(self.vault, self.wo, "owner", NOW + 2 * MIN)
+        self.lane("builders", "idle", last_call=NOW + 2 * MIN)
+        self.turn(NOW + 3 * MIN)
+        self.turn(NOW + 14 * MIN)
+        self.assertEqual(self.told(), [], "told while its housekeeping run is open")
+        self.hk.done(self.config(), "builders", NOW + 15 * MIN)
+        self.turn(NOW + 16 * MIN)
+        self.assertEqual(len(self.told()), 1, self.typed_to("builders"))
+
+    def test_a_run_stopped_with_an_order_picked_leaves_the_tree(self):
+        self.turn(NOW)
+        repo, why = self.hk.start(self.config(), "builders", NOW + MIN)
+        self.assertEqual(repo, self.repos["builders"], why)
+        self.board.free(self.vault, self.wo, "owner", NOW + 2 * MIN)
+        self.assertEqual(self.b("pick", self.wo).returncode, 0)
+        with open(os.path.join(repo, "README.md"), "w") as h:
+            h.write("# the order's work\n")
+        self.turn(NOW + 30 * MIN)
+        self.assertEqual(self.hk.last_runs(self.config())[repo]["outcome"], "stopped")
+        self.assertEqual(git(repo, "stash", "list").stdout.strip(), "")
+        self.assertIn("README.md", git(repo, "status", "--porcelain").stdout)
+        import floor
+        said = [f["what"] for f in floor.findings(self.config()) if f.get("letter") == "housekeeping " + repo]
+        self.assertIn(self.wo, said[-1])
+
 
 class Paths(unittest.TestCase):
     def test_the_commit_hook_and_the_fence_refuse_the_same_paths(self):

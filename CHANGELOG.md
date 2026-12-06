@@ -102,8 +102,9 @@ file:** no agent's files change in words, so no agent needs a letter about this 
   asks for nothing, and records what it loaded in v19.4's start-size record, marked as a probe and never an order's
   cost. Without `--yes` it says how many sessions it would start and starts none. It is refused while the gate is
   shut or the factory holds. It never runs on install or upgrade.
-- **Subagents by day (K2):** on Efficiency, each subagent type's runs, tokens and the tokens of the orders they
-  served, seven days, in the factory's time zone.
+- **Subagents by day (K2):** on Efficiency, each subagent type's runs and tokens, seven days, in the factory's time
+  zone, and over fourteen the share of its own tokens spent on an order ("Its tokens on an order"; not the tokens of
+  the orders it served).
 - **Effort (K3).** `[effort]` gives each agent type its level, rendered as the settings file's `effortLevel` (low,
   medium, high, xhigh), and `[effort.subagents.<type>]` each definition's `effort:` front matter (low to max). The
   default is `medium` for each, the level the models the kit names run at today, so nothing changes; the 19 released
@@ -141,12 +142,80 @@ file:** no agent's files change in words, so no agent needs a letter about this 
   a definition can take it.
 - **An order's points** are the meter's movement shared by tokens: the owner's own sessions and work outside any order
   move the same meter, and take their part of a rise.
+- **A probe session runs with every hook off** (`--settings '{"disableAllHooks": true}'`), the write fence's included:
+  its brief asks for nothing and it has three turns, but nothing but the brief keeps it from writing.
+- **The effort recorded** beside a model is the level `factory.toml` held when the collector started: after a change
+  to `[effort]` and its rendering, the ledger, the sessions and the runs record the old level until the collector
+  restarts. The level a session ran at is the one rendered; the record is what lags.
+- **Some stored figures keep the weights of their time.** Efficiency's figures and an order's cost are weighed from the
+  ledger's token kinds when they are drawn, so they rise for the whole history at the install. History's per-minute
+  tokens (the store's `usage`) and a subagent run's stored total were weighed when written and keep the weights of
+  their time: a span across the install mixes a cache write's 1.25 and 2.
+
+### Fixed on the way: the first review of #49, the gate half, each red first
+
+Tests in `bin/tests/test_v19_6_review49.py` and the fence suite's `review_49_gate` group.
+
+1. **A clear in a hold, with nothing on the agent's list that goes on, is the clear alone.** The loop typed "pick the
+   top open order" after it, and the pick was refused; the agent is now `listening` and told once when the hold lifts.
+2. **An agent told just before a hold, its pick then refused, is not named "told of X, nothing picked" on Health.**
+   During a hold only work that goes on (picked, reported, a merge) counts as told.
+3. **`[gate]` values out of their range are refused when `factory.toml` is read**, as effort levels are: `pace` not
+   true or false; `pace_lead`, `owner_reserve` or `pace_resume` not a number of 0 or more; `owner_reserve` not under
+   `threshold`. **A pace line at 0** (no lead at the week's start, no ceiling) holds nothing.
+4. **`pace = false` is described as it is**: the pace off, every limit still read. The CHANGELOG, `factory.toml.md`
+   and the settings' comment said it gave the gate as v19.5 had it; a five-hour window at the threshold shuts the gate
+   either way. Whether `false` should also leave the five-hour window unread is the owner's to decide.
+5. **The fence's refusal names the limit that shut the gate, at its own reading**: "Factory stopped at 95% of its
+   five_hour limit", not the week's 40%. A five-hour window alone in the meter refused with "the fence itself failed:
+   TypeError"; it is now the usage gate's refusal. The week's shut reads as before; the rule line names every limit.
+6. **One bad window no longer throws away the reading.** The status line checks each window alone and drops a bad one
+   other than the week's (a null field, an ISO `resets_at`), so the week is still written; only a bad seven-day
+   reading prints `week ??`.
+7. **`factory probe` runs each session with the agent's hooks off**, in the agent's folder (its CLAUDE.md, so the start
+   size is the agent's): the Stop hook no longer hands the probe the agent's letters, and its start and end are not
+   stamped as the agent's. The gate and the pace are read before each session; one that shuts mid-run stops the rest,
+   refused, with how many were not started.
+8. **Small things.** A hold that ends at the weekly reset is said ("the hold lifted: the weekly limit reset"). A pick
+   refused in a hold says "refused:" once. The planner's floor line in a hold says the factory holds to its pace, not
+   that the gate is shut. "Not told, the factory holds to its pace" is said once a hold for the same orders, not every
+   pass.
+- **Health's pace line names its unit** (figures finding 7): "60 points of the week used, the line at 21, the ceiling
+  87"; at or over the ceiling it says "the gate is shut until <reset>", not "holding to the pace". With an owner's
+  reserve the ceiling is under the threshold, and a reading between the two is still a hold to the pace.
+
+### Fixed on the way: the first review of #49, the figures half, each red first
+
+Tests in `monitor/tests/test_v19_6_review49_figures.py`, `work_opus.test.js`, `work_spend.test.js` and `work_health.test.js`.
+
+1. **A subagent's model is recorded for every type,** from its trial, its override or its definition's own `model:`
+   line, and only `inherit` takes the parent's. Before, only a trade's subagents were looked up, so the vault's reader
+   and scribe and the planner's readers were recorded on their parent's Opus.
+2. **A moved model compares each agent with its own last session,** and the planner's spec and phase jobs apart from
+   its orders, since they run on two configured models; names are compared without regard to case. Before, two
+   trades on two models raised "moved" at every alternation. A move stands on Health for a day from the session that
+   moved, and names the agent.
+3. **Figures that could not be read say so:** with no history store, or one that fails, the Opus share, the seats,
+   tests and code, and the denied passes read "could not be read: <why>", not "no tokens this week".
+4. **The subagents-by-day column is "Its tokens on an order":** the share of the type's own tokens spent on an order,
+   which is what it counts. The line above says so.
+5. **An order whose minutes the meter did not read across is "a partial estimate":** a reading that starts late, or a
+   reset in the middle, left part of its cost unpriced under the same label.
+6. **A probe's session never reaches the ledger.** The monitor hears a session only through the mod's hooks, loaded
+   from the plugin path `factory up` sets in an agent's pane; the probe runs from the owner's shell with every hook off
+   (the gate half, 7).
+7. **Health's pace line names its unit,** in the gate half: its words are the watcher's.
+8. **The recorded effort and the stored weights** are said above, under what the kit does not do.
+9. **Small things.** "about 1 point". The seats line adds the rest of the week, so the parts add to the whole. The
+   sample has a denied order's two passes, the subagent days, and Health's pace, a moved model and the subagent
+   definitions; drawn, it showed those four lines over each other and the order list, and they are now one block
+   under it.
 
 ### Defaults one edit can undo
 
 | Default | Where | Value |
 | --- | --- | --- |
-| The pace line in force | `gate.pace` | `true` (`false` restores v19.5's gate exactly) |
+| The pace line in force | `gate.pace` | `true` (`false`: the pace off; every limit is still read, so a five-hour window at the threshold still shuts the gate, which v19.5 did not read) |
 | Points the factory may run ahead of the line | `gate.pace_lead` | 12 |
 | Points held back for the owner | `gate.owner_reserve` | 0 |
 | Points under the line before a hold lifts | `gate.pace_resume` | 2 |
@@ -160,11 +229,17 @@ file:** no agent's files change in words, so no agent needs a letter about this 
 | A reset that moved by less than this is the same window | `usage_gate.SAME_WINDOW_SECONDS` | 3,600 seconds |
 | Subagent days on Efficiency | `work_source.SUBAGENT_DAYS` | 14 days read, 7 shown |
 | A probe session's limits | `fleetprobe.TIMEOUT`, `--max-turns` | 600 seconds, 3 turns |
+| A probe session's settings override | `fleetprobe.HOOKS_OFF` | `{"disableAllHooks": true}` (the review of #49) |
+| A pace line at or under 0 | `usage_gate.pace` | holds nothing (the review of #49) |
+| "Not told" during a hold | `theloop.loop_pass` (`held_untold`) | said once a hold for the same orders (the review of #49) |
+| How long a moved model stands on Health | `work_source.MOVED_SHOWN_SECONDS` | a day from the session that moved (the review of #49) |
 
 ### What each agent will notice
 
 - An agent told no new order during a hold, then told once when it lifts; a pick in a hold refused with the reason and
-  the time picking resumes. An order it already picked goes on.
+  the time picking resumes. An order it already picked goes on. A clear in a hold is the clear alone, with no line
+  asking it to pick.
+- A refusal of the usage gate names the limit that shut it and its reading.
 - No session waits at a usage limit and continues by itself.
 - At most three subagents at once, and none nested, unless its type's settings say otherwise.
 
@@ -228,10 +303,9 @@ unchanged: the same tokens, type and colours, amber the owner's, red stuck, purp
 - **Board with a record:** the colour key under the summary, the summary's "waiting on a stale agent" and "in a loop"
   counts, and the phase card's week change are gone. A task row's expand opens its requirements only where
   `/api/board` has the same task id.
-- **Roadmap with a record:** the Accomplished / Working / Planned toggles, the key, each goal's bar and %, the
-  "waiting on you" box, the month headers and targets, and a goal's expand to its spec coverage are gone. Each goal
-  is a line of orders done and requirements proven. The open phase says how many orders are held on you and the
-  oldest. Whether any of this comes back is the owner's call (the review of #47, screens 16).
+- **Roadmap with a record:** the "waiting on you" box, the month headers and the targets are gone; the open phase
+  says how many orders are held on you and the oldest. The toggles, the key, each goal's bar and % and its expand to
+  spec coverage came back by the owner's ruling (below).
 - **Design with a record:** the old phases table's catch rate, gap hunt and backfilled columns, and the by-kind chart
   over goals, are gone. The by-kind view is the open (or last) phase's only.
 - **Health:** the mail panel's "Unanswered over a day" reads "Unfiled over a day" (a word, not a loss).
@@ -277,15 +351,44 @@ The screens half:
 - **17:** the brief's words, and spec links read as words.
 - **18:** this section's missing lines, above.
 
-Waiting on the owner:
-- data 3 (kit-made orders on the Board's counts);
-- screens 8 (why a gap came: `gap escalate` records no reason);
-- screens 14's "Next goal" panel;
-- screens 16 (the Roadmap's toggles and bars);
-- screens 19 (stripes);
-- the other decisions at the end of each report.
-
 Data decision 3 (Opus's share of all the week's tokens) is settled in v19.6.
+
+### The owner's rulings of 2026-12-05, built
+
+- **`gap escalate <gap-n> --why "<why>"`:** the reason is required, kept on the gap (cut at 400 characters), and
+  shown as "why it came" on the Unplanned board, in `factory board unplanned` and in the data tools. A security
+  finding the housekeeper escalates gives its own reason. **This is a kit change in a screens release:** `bin/`,
+  `method/board.md`, `method/change-orders.md` and `agents/vault/charter.md` change their usage lines. No
+  `upgrades/v19.5.toml`: the charter reaches a factory through its import.
+- **Kit-made orders** (merge, mail, answer, gap) are counted on Health only, not in the Board's totals. Each screen
+  says under its figures what it counts.
+- **The Roadmap from the record** has its toggles back (Finished, Open, To come, each with its count, saved as
+  before), the key, each goal's bar (as the Board's) with its share of requirements proven, and the expand to its
+  spec coverage from `/api/roadmap`.
+- Screens 14 ("Next goal") and 19 (stripes) stand as built: the owner's "go with your defaults".
+
+### Fixed on the way: the second review of #47, each red first
+
+The screens half:
+- **1 (blocking):** the Board's "Needs you" lists each gap escalated to the owner, with what is missing, its age, a
+  link to Unplanned and the action; its count includes them.
+- **2:** Design's chart says its days are the factory's, not UTC.
+- **3:** a deep link scrolls once both the record's view and `/api/board`'s part are drawn, then after the layout.
+- **5:** a capped day's figure is drawn once; the commands on Needs you and Health's list do not break inside; the run
+  request's hold box names `factory deny` beside `factory run`.
+- **6:** the Roadmap's open gaps "with you" are amber.
+- **On the way:** the `--why` hint in the vault's refusal of `done` on a gap order had unescaped quotes, so the
+  refusal crashed with NameError instead of naming `gap escalate`; the kit suite caught it.
+
+The data half:
+- **1:** a phase opens at the hour of its sign line in the log, else at the start of the UTC day the kit wrote; never
+  that day read in the factory's zone.
+- **2:** an order picked now is worked now, even when its cost row ended at a denial.
+- **3:** the planner's list on By agent carries its phase jobs; a row names its task once; the empty text says what
+  the record's list holds (its spec jobs read git and are not shown).
+- **5a–c:** the change orders and "counted since" print the factory's days; cost per requirement counts confirmed
+  orders' covers only; where v19.4 falls inside the marks' 28 days, Efficiency says subagent runs count from its day.
+  The upgrade marks on Efficiency's time axis stay at the UTC day's start.
 
 ### Defaults one edit can undo
 
@@ -293,9 +396,13 @@ Data decision 3 (Opus's share of all the week's tokens) is settled in v19.6.
   (`PARTS_SHOWN` in `factory_mcp/figures_tools.py`).
 - The work document's fold, in order: done orders, then finished phases' tasks, then confirms over a year old.
 - A goal card's edge: held on you, then stuck, then moving or done, then held on others.
-- The Board's "Needs you" panel: run requests, then questions, then stuck orders, oldest first in each.
+- The Board's "Needs you" panel: run requests, then the rest held on the owner, then the gaps with the owner, then
+  stuck orders, oldest first in each (`OWNER_ORDER` in `work-logic.js`).
 - Health's charts take Efficiency's outlier rule (scale-logic).
 - A task in the address opens By goal for that visit, and the remembered view is unchanged.
+- An escalated gap's reason is cut at 400 characters (`unplanned.py`).
+- The Roadmap's record toggles are saved under the v11 toggles' key, `fleet.roadmapShow`.
+- A deep link scrolls two frames after both parts of the Board are drawn.
 
 ### What each agent will notice
 
@@ -405,7 +512,8 @@ on the order it worked.
 - **1. Housekeeping waited for nothing but an open order:** `factory housekeep start` now refuses while an order on
   the trade's list is open or waits for its verdict (`reported`), so a denial never lands in a run.
 - **2. The inspector's own session could read code by `git log -p`, `-L` and the other options that print a diff:**
-  the read hook allows `git log` and `shortlog` only when no option in the command prints code.
+  the read hook allows `git log` and `shortlog` only with options on a list known to print no code (since the
+  second review), judged after the subcommand.
 - **3. The inspector's subagents could rule:** the write fence (`INSPECTOR_SUBAGENT`) refuses `test-inspector`,
   `test-runner` and `code-checker` any `factory` command that writes, any git command that records (commit, push, tag,
   merge and the like), and any write outside the throwaway copy's temp folder and the scratchpad.
@@ -425,6 +533,21 @@ on the order it worked.
   `tests.py`, `test.py`, `testdata/`, `pytest.ini`, `tox.ini`, `tsconfig.json`, `jest.config.*`, `Jenkinsfile`,
   `.circleci/` and `.pre-commit-config.yaml`; the stuck text says "(failed ...)" only when a requirement failed.
 
+### Fixed on the way: the second review of #46, each red first
+
+- **1. The loop told the lowest-numbered order, not the top of the list:** what it types follows the list's rank, so a
+  verdict a trade waits for is told before a merge order with a lower number. The inspector's start and open lines say
+  "a reported order at the top, rule on it first"; `method/the-loop.md` step 2 says so too.
+- **2. The inspector's own session could still print code** by `git log --dd`, `--binary`, `--check`, or a
+  `GIT_DIR=<crew>/.git` assignment: `log` and `shortlog` take only options on a list known to print no code, judged
+  after the subcommand (so git's own `-c` is no longer read as log's); an assignment (`GIT_DIR`, `GIT_WORK_TREE`,
+  `env`, `export`) or an option's value naming a crew is refused.
+- **3. An order that came onto a trade's list during its housekeeping run** was told, its commit refused, and its work
+  stashed at the deadline: the loop tells no order while the trade's run is open (its pass says so), and a run past its
+  time while the trade has an order picked leaves the tree as it is, its Health line naming the order.
+- **4. A merge order waiting behind verdicts was named nowhere:** once one has been open `floor.stall_hours`, Health
+  names it until it is picked or closed.
+
 ### Defaults one edit can undo
 
 - **The five subagents' models:** `test-inspector` opus, `test-runner` haiku, `code-checker` sonnet, `housekeeper`
@@ -439,7 +562,11 @@ on the order it worked.
 - **The inspector's subagents write only in the throwaway copy's temp folder and the scratchpad** (`INSPECTOR_SUBAGENT`).
 - **The `test-runner` reads the pending list** for the code order and the merge.
 - **A security finding is a gap at level `task`, escalated at once;** a behaviour finding is at level `order`.
-- **A run past its time is stashed,** with a Health line for a day.
+- **A run past its time is stashed,** with a Health line for a day; **not while the trade has an order picked**
+  (the second review of #46), when the tree is left as it is.
+- **No order is told to a trade while its housekeeping run is open;** it is told once the run ends.
+- **The options the inspector's own `git log` and `shortlog` may take** (`hooks/read_fence/hook.py`, `LOG_FLAGS`,
+  `SHORTLOG_FLAGS`, `LOG_VALUED`): one an inspector needs and the list lacks is refused until it is added.
 - **The start-size window is 7 days** (`fleetcheck.START_DAYS`).
 - **The install's baseline** is the newest conformance commit on a repository's branch; a repository with none on
   record gets one order from nothing.
@@ -457,6 +584,9 @@ on the order it worked.
   could commit with it.
 - **That the inspector rules from what its subagents return,** and not on nothing: `method/inspection.md` says a subagent
   that returns nothing is briefed again once, then the order is reported stuck, naming it.
+- **The inspector's subagents' no-ruling rule stops `factory` commands, not the kit's scripts run by path:**
+  `python3 <kit>/bin/board.py rule ...` from a subagent is not refused; each subagent's definition says "never a
+  ruling", as Python importing `board` is listed in the earlier releases' "What no hook enforces".
 - **That a security finding outside the housekeeper's limits is quarantined, not fixed:** its definition says so; the
   fence refuses a deletion.
 
@@ -763,7 +893,33 @@ Five repro scripts, run through the watcher's own pass as `kit`:
 - **Not done, optional in the review:** the second review's spec 4 (an item added after a requirement with an indented
   fenced example), 6 (a removed requirement's ID given again), 7 (bytes outside the change: mixed line endings, no
   final newline, a form feed) and 9 (an added item inside a comment or past an unclosed fence). Its scripts, run here
-  at `0e657eb`, print what each case does and assert no fault; the planner scripts S1 to S6 no longer reproduce.
+  at `0e657eb`, print what each case does and assert no fault; the planner scripts S1, S2, S2b, S3 and S6 no
+  longer reproduce; S4 (an all-met task never done) did, and is the fourth review's blocking 1.
+
+### The owner's fourth review of #45, each red first
+
+- **The inspector is told of a check order** (blocking 1). The check order is reported on the inspector's own list, so
+  the loop told it nothing and counted it busy waiting for that same verdict. An idle inspector is now typed the rule
+  line naming it, once. A check order unruled for `floor.stall_hours` is a Health line (`met wait`) until it is
+  ruled; the told-then-idle line may stand beside it.
+- **A held planner job has a way out, and is never passed over** (blocking 2). The hold lapses after `HELD_ROUNDS`
+  (12) x `floor.grounding_hours`: the job is started once more, the finding kept, and two more early ends hold it again.
+  The finding no longer says `factory up planner` finishes the job (a session the owner brings up is not the kit's).
+  A spec job that ends cleanly while an earlier one is still listed (held, parked or waiting) is noted `taken`; `seen`
+  moves only past the taken jobs at the front, so a later change never drops an earlier one. The "planner down"
+  finding is one per job, standing while that job's early count does.
+- **A pending callout's IDs are taken** (3): a second addition to one built section gets the next ID.
+- **`Replaces:` goes with the spec job** (4), and its start says each built requirement's change is a new task carrying
+  `replaces:`, never the done task that carries it.
+- **A pending change is not amended** (5): `method/change-orders.md` says so.
+- **The text** (8): the vault's pre-commit refusal and the `spec` setting's comment name the five forms; PLAN's
+  planner 5 line; the S1 to S6 line above.
+- **The inspector's charter** (9) has "It must work as they describe." and "or how" back, at 1,492 words.
+- **`met_pass` is tried** (10): the vault refusing a check order skips only that, and it is tried on the next pass.
+- **Not done:** 6 (stamp the turn on `UserPromptSubmit`: a new hook event in every type's settings and the upgrade, for
+  a case the review rates low) and 7 (the plain form's optional tightening). Both are in OPEN.md as Q30.
+- Red: blocking 1, 4 of 4; blocking 2, 3 of 3; items 3, 4 and 10, 1, 2 and 1
+  (`bin/tests/test_v19_3_review45_fourth.py`). The third review's held test now bounds the starts at one per lapse.
 
 ### Every rule retired
 
@@ -812,7 +968,9 @@ Five repro scripts, run through the watcher's own pass as `kit`:
   only (every order written before v19.3 covers nothing).
 - **Escalated gaps** are in the design tool `questions` and on Health, not in the digest.
 - **The monitor's Health column** for the planner is short-named `plan`.
-- **Two ends before `idle` in a row** hold a planner job (a constant in `bin/floor.py`).
+- **Two ends before `idle` in a row** hold a planner job (a constant in `bin/floor.py`); **the hold lapses after
+  `HELD_ROUNDS = 12`** x `floor.grounding_hours`, and the job is started once more.
+- **A check order unruled** is named after `floor.stall_hours` (`met wait`).
 - **A check order** for an all-met task is written on the floor's pass, to the inspector (`config.inspector`).
 - **A ready goal held by the planner's job** is named after `floor.stall_hours`.
 - **The five requirement forms,** each with a capital first word; "If" takes ", then".

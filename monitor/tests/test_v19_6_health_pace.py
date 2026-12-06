@@ -42,7 +42,7 @@ class Health(unittest.TestCase):
         self.meter(60.0, 0.1)
         p = self.pace()
         self.assertEqual((p["holding"], round(p["used"]), round(p["line"]), round(p["ceiling"])), (True, 60, 21, 87))
-        self.assertIn("holding to the pace: 60 of the week used, the line at 21, the ceiling 87", p["words"])
+        self.assertIn("holding to the pace: 60 points of the week used, the line at 21, the ceiling 87", p["words"])
         self.assertIn("picking resumes at 2026-", p["words"])
         self.assertGreater(p["resumes_at"], NOW)
 
@@ -50,7 +50,7 @@ class Health(unittest.TestCase):
         self.meter(5.0, 0.1)
         p = self.pace()
         self.assertFalse(p["holding"])
-        self.assertEqual(p["words"], "running under the pace: 5 of the week used, the line at 21, the ceiling 87")
+        self.assertEqual(p["words"], "running under the pace: 5 points of the week used, the line at 21, the ceiling 87")
 
     def test_no_reading_and_no_gate_show_none(self):
         self.assertIsNone(self.pace())

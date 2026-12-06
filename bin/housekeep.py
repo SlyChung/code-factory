@@ -160,8 +160,15 @@ def _close(config, repo, outcome, now, returned=None):
 
 
 def _stopped(config, repo, now):
+    import board
     import floor
-    said = _put_back(repo)
+    trade = (last_runs(config).get(repo) or {}).get("trade")
+    picked = sorted(oid for oid, o in board.load(config.vault_dir).orders.items()
+                    if o.get("agent") == trade and o.get("status") == "picked")
+    if picked:                                    # the second review of #46 (3): the tree holds an order's work too
+        said = "the tree left as it is: %s is picked there, so nothing is stashed" % ", ".join(picked)
+    else:
+        said = _put_back(repo)
     _close(config, repo, "stopped", now)
     marker = os.path.join(open_dir(config), record_name(repo))    # the review of #46 (5): a late commit is refused
     with open(marker + ".tmp", "w") as h:
@@ -202,6 +209,8 @@ def done(config, stem, now, fixed=(), behaviour=(), security=()):
                  "closed": None, "housekeeping": repo}
             if security_finding:
                 g["escalated"] = now               # quarantined: the owner's at once, nothing deleted or rewritten
+                g["escalated_why"] = ("a security finding of housekeeping in %s, outside the housekeeper's limits: "
+                                      "quarantined, nothing changed" % repo)
             return g
         filed.append(board.add(config.vault_dir, "gaps", make, stem, now, why="housekeeping")["id"])
     _close(config, repo, "returned", now, {"fixed": [" ".join(str(f).split()) for f in fixed],
