@@ -3,6 +3,7 @@
 off its own records. The owner's, from his own shell. Standard library only.
 
   factory rehearsal make [--dir D] [--prefix P] [--port N] [--release vN] [--dispatch-dir D] [--no-start] [--apply]
+                         [--yes]
   factory rehearsal remove [--dir D] [--apply]
   factory rehearsal read [--dir D]
 
@@ -12,7 +13,11 @@ port (the next one), the cheapest model for every agent and subagent, and a boar
 `factory apply kit <release>` and `factory up` on it, unless --no-start. It refuses, before anything is made, a folder
 that is not empty or nests with a registered factory's, a name another factory is registered under, a session prefix
 any tmux session or registered factory already uses, and a port in use or set for a registered factory. It reads the
-machine's registry and each registered factory's settings; it writes none of them.
+machine's registry and each registered factory's factory.toml, read only, and nothing else of any factory; it writes
+none of them. The owner's rulings of 2026-12-05 (#48): it runs from a second clone of the kit, and refuses the checkout
+a registered factory runs on; and before `apply kit` and `up` start the rehearsal's sessions it says they spend the
+account's usage, shows the rehearsal's usage gate and pace line, and asks (--yes: no question). Without a terminal and
+without --yes it refuses before it makes anything; --no-start starts no session and asks nothing.
 
 remove: only a folder `make` wrote its marker in. Every tmux session under its prefix, its slug's state outside the
 folder (the drain's, the monitor's history and socket, the environments' logs), its Claude Code project folders, its
@@ -151,8 +156,9 @@ def slug_for(root):
     return re.sub(r"[^a-z0-9]+", "_", os.path.basename(root).lower()).strip("_") or "factory"
 
 
-def refusals(root, prefix, ports, dispatch_dir, sessions=None, free=port_free):
-    """-> [why] make refuses; empty when nothing collides."""
+def refusals(root, prefix, ports, dispatch_dir, sessions=None, free=port_free, kit=KIT):
+    """-> [why] make refuses; empty when nothing collides. kit: the checkout this runs from (the owner's ruling of
+    2026-12-05: a registered factory's own checkout never rehearses, so it never moves under a running factory)."""
     out = []
     if os.path.exists(root) and (not os.path.isdir(root) or os.listdir(root)):
         out.append("%s is there and not empty: the rehearsal is made only in a new folder" % root)
@@ -160,6 +166,13 @@ def refusals(root, prefix, ports, dispatch_dir, sessions=None, free=port_free):
         out.append("the prefix %r may hold only letters, digits, _ and -" % prefix)
     registry = read_registry(dispatch_dir)
     slug = slug_for(root)
+    for other, entry in sorted(registry.items()):
+        theirs = entry.get("kit") if isinstance(entry, dict) else None
+        if (isinstance(theirs, str) and os.path.realpath(theirs) == os.path.realpath(kit)) or (
+                isinstance(entry, dict) and isinstance(entry.get("root"), str) and nested(kit, entry["root"])):
+            out.append("factory %s runs on this kit's checkout (%s): clone the kit elsewhere (git clone %s "
+                       "<another folder>) and rehearse from that clone, so this one never moves under the factory" % (
+                           other, os.path.realpath(kit), os.path.realpath(kit)))
     for other, other_root, other_prefix, *other_ports in registered_settings(registry):
         if other == slug:
             out.append("a factory is registered as %s already, at %s: give the rehearsal another folder name" % (
@@ -252,7 +265,38 @@ def seed_board(config, now):
     board.run(["set", "toy-g1", "state=working"], config, "owner", now, out=lambda *_: None)
 
 
-def make(root, prefix, port, release, dispatch_dir, start, run=subprocess.run, now=None):
+SPENDS = ("The rehearsal's sessions spend this account's usage: the same weekly and five-hour limits as every factory "
+          "on it, and your own sessions.")
+
+
+def gate_lines(config, now=None):
+    """The rehearsal's usage gate and pace line, as its fence and watcher will read them (the owner's ruling of
+    2026-12-05, #48). Read only: nothing is written."""
+    import fleetwatch
+    sys.path[:0] = [p for p in (os.path.join(KIT, "hooks", "usage_gate"),) if p not in sys.path]
+    import usage_gate
+    now = time.time() if now is None else now
+    g = config.gate
+    st = usage_gate.state(config.at_root(g["meter_file"]), g["threshold"], now)
+    if st["state"] == "ok":
+        gate = "open: %s%% of the week used, the threshold %s%%" % (round(st["used"]), round(st["threshold"]))
+    elif st["state"] == "gated":
+        gate = "shut: the %s limit is at the threshold %s%%" % (st["limit"], round(st["threshold"]))
+    else:
+        gate = ("no reading yet (%s): its fence holds new work until a session's status line writes the account's "
+                "usage; the threshold %s%%" % (st["state"], round(st["threshold"])))
+    if not g.get("pace", True):
+        pace = "off"
+    else:
+        try:
+            words = fleetwatch.pace_words(config, fleetwatch.pace_now(config, now), now)
+        except Exception as e:               # read only, and never a reason not to ask
+            words = "cannot be read (%s: %s)" % (type(e).__name__, e)
+        pace = words or "none until a weekly reading"
+    return ["  the usage gate: %s" % gate, "  the pace line: %s" % pace]
+
+
+def make(root, prefix, port, release, dispatch_dir, start, run=subprocess.run, now=None, ask=None, out=print):
     import factory_config
     now = time.time() if now is None else now
     env = {k: v for k, v in os.environ.items() if k not in ("FACTORY_TOML", "CLAUDECODE")}
@@ -282,6 +326,19 @@ def make(root, prefix, port, release, dispatch_dir, start, run=subprocess.run, n
         git(vault, "add", ".")
         git(vault, "commit", "-q", "-m", "the vault as factory init made it")
     seed_board(config, now)
+    if start and ask is not None:            # the owner's ruling of 2026-12-05 (#48): said, shown, asked
+        out(SPENDS)
+        for line in gate_lines(config, now):
+            out(line)
+        answer = ask("Start the rehearsal's sessions now (factory apply kit %s, then factory up)? [y/N] " % release)
+        if str(answer or "").strip().lower() not in ("y", "yes"):
+            out("made, not started: factory apply kit %s and factory up, with FACTORY_TOML=%s, start it" % (
+                release, toml))
+            return marker
+    elif start:
+        out(SPENDS)
+        for line in gate_lines(config, now):
+            out(line)
     if start:
         env["FACTORY_TOML"] = toml
         factory(["apply", "kit", release], root, env, run=run)
@@ -622,9 +679,18 @@ def option(args, name, default=None, flag=False):
     return args[:i] + args[i + 2:], args[i + 1]
 
 
-def main(argv, out=print, err=None):
+def terminal_ask():
+    """input() when the owner is at a terminal; None when there is none to ask at."""
+    try:
+        return input if sys.stdin.isatty() and sys.stdout.isatty() else None
+    except (AttributeError, ValueError):
+        return None
+
+
+def main(argv, out=print, err=None, ask="terminal", run=subprocess.run):
     import factory_config
     err = err or (lambda m: print(m, file=sys.stderr))
+    ask = terminal_ask() if ask == "terminal" else ask
     try:
         if not argv or argv[0] not in ("make", "remove", "read"):
             raise Refused(__doc__.split("\n\n")[1])
@@ -638,6 +704,7 @@ def main(argv, out=print, err=None):
             args, release = option(args, "--release", DEFAULT_RELEASE)
             args, dispatch_dir = option(args, "--dispatch-dir", factory_config.DEFAULTS["ops"]["dispatch_dir"])
             args, no_start = option(args, "--no-start", False, flag=True)
+            args, yes = option(args, "--yes", False, flag=True)
             if args:
                 raise Refused("make: what is %s?" % " ".join(args))
             if not re.fullmatch(r"[0-9]{2,5}", port) or not 1024 <= int(port) <= 65534:
@@ -647,11 +714,18 @@ def main(argv, out=print, err=None):
             why = refusals(root, prefix, (port, port + 1), dispatch_dir)
             if why:
                 raise Refused("make: " + "; ".join(why) + ". Nothing was made")
+            if apply and not no_start and not yes and ask is None:
+                raise Refused("make starts sessions that spend this account's usage, and asks first: there is no "
+                              "terminal to ask at, so run it with --yes to start them, or --no-start. Nothing was made")
             out("make a rehearsal factory%s:" % ("" if apply else " (dry run: nothing is made)"))
             for n, step in enumerate(plan(root, prefix, port, release, not no_start), 1):
                 out("  %d. %s" % (n, step))
+            if not no_start:
+                out(SPENDS + " make shows its usage gate and pace line and asks before it starts a session (--yes: "
+                    "no question; --no-start: no session)")
             if apply:
-                make(root, prefix, port, release, dispatch_dir, not no_start)
+                make(root, prefix, port, release, dispatch_dir, not no_start, run=run, ask=None if yes else ask,
+                     out=out)
                 out("made: factory rehearsal read --dir %s reads its checklist; factory rehearsal remove --dir %s "
                     "--apply takes it all away" % (root, root))
             return 0
