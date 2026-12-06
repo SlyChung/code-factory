@@ -872,3 +872,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   (its headline, the releases it carries, the walk's counts, the rehearsal's rows, the way back, the mid-week case,
   v19.6's defaults and two upgrading steps: the pace settings before the install, `factory probe` after `up`). No
   behaviour changed, so no red. v19.7 joins at its step 2.
+- 2026-12-06 V20 addendum, the counts: all six suites as `kit` on `d046147` (A2 to A5, v19.6 carried): kit 2898 OK
+  (skip 1, the retired verdict template), fence 2506 checks 0 failed, bin/tests 2085 OK, monitor Python 1082 OK (skip
+  1, no Playwright for `kit`), node 588 of 588, mod 95 of 95. The #46, #47 and #49 review fixes join when they merge
+  forward.
