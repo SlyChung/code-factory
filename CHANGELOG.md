@@ -146,7 +146,7 @@ file:** no agent's files change in words, so no agent needs a letter about this 
 
 | Default | Where | Value |
 | --- | --- | --- |
-| The pace line in force | `gate.pace` | `true` (`false` restores v19.5's gate exactly) |
+| The pace line in force | `gate.pace` | `true` (`false`: the pace off; every limit is still read, so a five-hour window at the threshold still shuts the gate, which v19.5 did not read) |
 | Points the factory may run ahead of the line | `gate.pace_lead` | 12 |
 | Points held back for the owner | `gate.owner_reserve` | 0 |
 | Points under the line before a hold lifts | `gate.pace_resume` | 2 |

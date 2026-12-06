@@ -195,6 +195,9 @@ def pace(info, settings, now, holding=False, anchor=None):
             line = max(line, anchor["used"] + run * max(0.0, ceiling - anchor["used"]) + lead)
         return min(ceiling, line)
     line = line_at(now)
+    if line <= 0:                          # the first review of #49 (gate 3): a line at 0 (no lead at the week's start,
+        out.update(line=line)              # or no ceiling) holds nothing
+        return out
     held = used > line - resume if holding else used >= line
     out.update(line=line, holding=held)
     if held:

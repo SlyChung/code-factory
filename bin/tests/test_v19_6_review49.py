@@ -74,6 +74,55 @@ class Stopped(Wd.Watched):
         self.assertFalse([w for w in out if "on Health" in w], sorted(set(out)))
 
 
+class Settings(Wd.Watched):
+    def refused(self, extra):
+        import factory_config
+        self.write_config(Wd.CONFIG + "\n[gate]\n" + extra + "\n")
+        with self.assertRaises(factory_config.ConfigError) as got:
+            self.config()
+        return str(got.exception)
+
+    def test_pace_is_true_or_false(self):
+        for v in ('"false"', "0", "1", '"no"'):
+            self.assertIn("gate.pace", self.refused("pace = %s" % v))
+
+    def test_the_numbers_are_numbers_of_0_or_more(self):
+        for key in ("pace_lead", "owner_reserve", "pace_resume"):
+            for v in ('"a lot"', "-5", "true"):
+                self.assertIn("gate.%s" % key, self.refused("%s = %s" % (key, v)))
+
+    def test_the_reserve_is_under_the_threshold(self):
+        self.assertIn("gate.owner_reserve", self.refused("owner_reserve = 90"))
+        self.assertIn("gate.owner_reserve", self.refused("threshold = 80\nowner_reserve = 80"))
+        self.write_config(Wd.CONFIG + "\n[gate]\nowner_reserve = 10\npace_lead = 0\n")
+        self.assertEqual(self.config().gate["owner_reserve"], 10)
+
+    def test_a_line_at_0_holds_nothing(self):
+        sys.path[:0] = [os.path.join(KIT, "hooks", "usage_gate")]
+        import usage_gate as U
+        info = {"limits": {"seven_day": {"used_percentage": 0.0, "resets_at": NOW + WEEK, "observed_at": NOW}}}
+        got = U.pace(info, {"threshold": 87, "pace_lead": 0}, NOW, holding=False)
+        self.assertEqual((got["line"], got["holding"]), (0.0, False))
+
+
+class PaceOff(unittest.TestCase):
+    def test_pace_off_still_reads_every_limit_and_the_texts_say_so(self):
+        import tempfile
+        sys.path[:0] = [os.path.join(KIT, "hooks", "usage_gate")]
+        import usage_gate as U
+        d = tempfile.mkdtemp()
+        m = os.path.join(d, "meter.json")
+        week = {"used_percentage": 50.0, "resets_at": NOW + 3 * 86400, "observed_at": NOW}
+        with open(m, "w") as h:
+            json.dump(dict(week, limits={"seven_day": week, "five_hour": {"used_percentage": 90.0,
+                                                                         "resets_at": NOW + 3600, "observed_at": NOW}}), h)
+        self.assertEqual(U.state(m, 87, NOW)["state"], "gated", "a five-hour window at the threshold shuts the gate")
+        for path in ("CHANGELOG.md", "docs/build/factory.toml.md", "hooks/factory_config.py"):
+            with open(os.path.join(KIT, path), encoding="utf-8") as h:
+                text = h.read()
+            self.assertFalse("v19.5's gate exactly" in text, path + " still promises v19.5's gate exactly")
+
+
 class Small(Wd.Watched):
     def test_a_hold_that_ends_at_the_reset_is_said_to_lift(self):
         config = self.config()
