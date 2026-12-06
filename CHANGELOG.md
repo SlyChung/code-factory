@@ -893,7 +893,33 @@ Five repro scripts, run through the watcher's own pass as `kit`:
 - **Not done, optional in the review:** the second review's spec 4 (an item added after a requirement with an indented
   fenced example), 6 (a removed requirement's ID given again), 7 (bytes outside the change: mixed line endings, no
   final newline, a form feed) and 9 (an added item inside a comment or past an unclosed fence). Its scripts, run here
-  at `0e657eb`, print what each case does and assert no fault; the planner scripts S1 to S6 no longer reproduce.
+  at `0e657eb`, print what each case does and assert no fault; the planner scripts S1, S2, S2b, S3 and S6 no
+  longer reproduce; S4 (an all-met task never done) did, and is the fourth review's blocking 1.
+
+### The owner's fourth review of #45, each red first
+
+- **The inspector is told of a check order** (blocking 1). The check order is reported on the inspector's own list, so
+  the loop told it nothing and counted it busy waiting for that same verdict. An idle inspector is now typed the rule
+  line naming it, once. A check order unruled for `floor.stall_hours` is a Health line (`met wait`) until it is
+  ruled; the told-then-idle line may stand beside it.
+- **A held planner job has a way out, and is never passed over** (blocking 2). The hold lapses after `HELD_ROUNDS`
+  (12) x `floor.grounding_hours`: the job is started once more, the finding kept, and two more early ends hold it again.
+  The finding no longer says `factory up planner` finishes the job (a session the owner brings up is not the kit's).
+  A spec job that ends cleanly while an earlier one is still listed (held, parked or waiting) is noted `taken`; `seen`
+  moves only past the taken jobs at the front, so a later change never drops an earlier one. The "planner down"
+  finding is one per job, standing while that job's early count does.
+- **A pending callout's IDs are taken** (3): a second addition to one built section gets the next ID.
+- **`Replaces:` goes with the spec job** (4), and its start says each built requirement's change is a new task carrying
+  `replaces:`, never the done task that carries it.
+- **A pending change is not amended** (5): `method/change-orders.md` says so.
+- **The text** (8): the vault's pre-commit refusal and the `spec` setting's comment name the five forms; PLAN's
+  planner 5 line; the S1 to S6 line above.
+- **The inspector's charter** (9) has "It must work as they describe." and "or how" back, at 1,492 words.
+- **`met_pass` is tried** (10): the vault refusing a check order skips only that, and it is tried on the next pass.
+- **Not done:** 6 (stamp the turn on `UserPromptSubmit`: a new hook event in every type's settings and the upgrade, for
+  a case the review rates low) and 7 (the plain form's optional tightening). Both are in OPEN.md as Q30.
+- Red: blocking 1, 4 of 4; blocking 2, 3 of 3; items 3, 4 and 10, 1, 2 and 1
+  (`bin/tests/test_v19_3_review45_fourth.py`). The third review's held test now bounds the starts at one per lapse.
 
 ### Every rule retired
 
@@ -942,7 +968,9 @@ Five repro scripts, run through the watcher's own pass as `kit`:
   only (every order written before v19.3 covers nothing).
 - **Escalated gaps** are in the design tool `questions` and on Health, not in the digest.
 - **The monitor's Health column** for the planner is short-named `plan`.
-- **Two ends before `idle` in a row** hold a planner job (a constant in `bin/floor.py`).
+- **Two ends before `idle` in a row** hold a planner job (a constant in `bin/floor.py`); **the hold lapses after
+  `HELD_ROUNDS = 12`** x `floor.grounding_hours`, and the job is started once more.
+- **A check order unruled** is named after `floor.stall_hours` (`met wait`).
 - **A check order** for an all-met task is written on the floor's pass, to the inspector (`config.inspector`).
 - **A ready goal held by the planner's job** is named after `floor.stall_hours`.
 - **The five requirement forms,** each with a capital first word; "If" takes ", then".

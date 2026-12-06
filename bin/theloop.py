@@ -463,14 +463,16 @@ def closing(config, rec, o):
 
 def work_on_list(config, rec, stem):
     """The second review of #44 (F3): what an agent's job list has for it to take up: each order of its own open or
-    picked, and for the inspector each order reported by another; none the kit is about to close."""
+    picked, and for the inspector each order reported by another, and each check order (`kind: met`) the kit wrote
+    on its list, already reported (the fourth review of #45, blocking 1); none the kit is about to close."""
     import board
     rules = (config.agents.get(stem) or {}).get("type") == "inspector"
     place = {j["order"]: n for n, j in enumerate(board.jobs(rec, stem, rules))}   # the second review of #46 (1): in
     out = []                                                                    # the list's rank, not by number
     for o in sorted(rec.orders.values(), key=lambda o: (place.get(o["id"], len(place)), o["id"])):
         mine = o.get("agent") == stem and o["status"] in ("open", "picked")
-        if (mine or (rules and o["status"] == "reported" and o.get("agent") != stem)) and not closing(config, rec, o):
+        to_rule = rules and o["status"] == "reported" and (o.get("agent") != stem or o.get("kind") == "met")
+        if (mine or to_rule) and not closing(config, rec, o):
             out.append(o)
     return out
 
@@ -575,7 +577,8 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
         lane = lanes.get(stem) or {}
         up = running(stem)
         picked = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked")
-        busy = picked or [o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "reported"]
+        busy = picked or [o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "reported"
+                          and o.get("kind") != "met"]    # a check order waits on its own ruling (#45, fourth review)
         if not up:
             stopped.pop(stem, None)
             if picked:
@@ -926,7 +929,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                 idle.pop(stem, None)
             continue
         busy = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem
-                      and o["status"] in ("picked", "reported"))
+                      and o["status"] in ("picked", "reported") and not (
+                          o["status"] == "reported" and o.get("kind") == "met"))   # #45 fourth review: its to rule
         if busy:                                  # F10: never while it has an order picked or waiting for its verdict
             out.append((stem, "idle, not cleared: %s %s" % (busy[0], rec.orders[busy[0]]["status"])))
         else:
