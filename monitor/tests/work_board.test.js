@@ -30,7 +30,7 @@ test("each what-holds-it case, in words and in its tone", () => {
     ["HELD ON YOU · 5h", "you", "Which clock does the store read: the tick clock or the wall clock?"]);
   assert.equal(box("store-t2").sub, "q-1 · put to you");
   assert.deepEqual([box("store-t3").kicker, box("store-t3").tone, box("store-t3").sub],
-    ["RUN REQUEST ON YOU · 1d 6h", "you", "factory run R-4"]);
+    ["RUN REQUEST ON YOU · 1d 6h", "you", 'factory run R-4, or factory deny R-4 "<reason>"']);
   assert.deepEqual([box("store-t4").kicker, box("store-t4").tone], ["HELD ON THE VAULT · 2h", "other"]);
   assert.deepEqual([box("gauge-t1").kicker, box("gauge-t1").text], ["HELD ON job-4 · 6h", "job-4 (builders) is picked"]);
   assert.deepEqual([box("gauge-t2").kicker, box("gauge-t2").tone], ["STUCK, SHOWN TO YOU · 4h", "stuck"]);

@@ -286,7 +286,7 @@
       var bar = el("i", "hw-bar");
       bar.style.height = Math.round(fracOf(d) * 100) + "%";
       cols.appendChild(append(el("div", "hw-col" + (d.today ? " today" : "") + (d.up ? " up" : "")), [append(el("div", "hw-area"), [bar,
-        el("span", "hw-v", String(valueOf(d))), d.up ? el("span", "hw-up", d.up) : null,
+        overOf && overOf(d) ? null : el("span", "hw-v", String(valueOf(d))), d.up ? el("span", "hw-up", d.up) : null,
         overOf && overOf(d) ? el("span", "hw-brk", overOf(d)) : null]), el("span", "hw-d", d.day.slice(8))]));   // #47 (11)
       cols.lastChild.title = d.day + ": " + valueOf(d) + (d.today ? " so far today" : "") + (d.up ? " · " + d.up : "");
     });

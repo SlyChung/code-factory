@@ -43,7 +43,7 @@
           sub: h.question + " · put to you" + (letter ? " · " + letter : ""), question: h.question, letter: h.letter || null };
       case "run":
         return { tone: "you", kind: "run", kicker: "RUN REQUEST ON YOU" + at, text: h.run + " waits for you to run it or deny it",
-          sub: "factory run " + h.run, run: h.run };
+          sub: "factory run " + h.run + ", or factory deny " + h.run + ' "<reason>"', run: h.run };   // as Needs you says
       case "vault":
         return { tone: "other", kind: "vault", kicker: "HELD ON THE VAULT" + at, text: h.text || "",
           sub: h.question + " · put to " + (h.to || "the vault"), question: h.question };
@@ -286,6 +286,7 @@
   function openGaps(o) {
     return "Open gaps: " + (o.owner || 0) + " with you · " + (o.vault || 0) + " with the vault · " + (o.planner || 0) + " with the planner";
   }
+  function openGapsYou(o) { return (o.owner || 0) + " with you"; }     // #47 second (screens 6): drawn amber when not 0
 
   // the second review of #47, the owner's ruling (screens 16): each goal's bar (as the Board's) and its share of
   // requirements proven, on every phase's card; and the key that says what each segment counts
@@ -341,12 +342,14 @@
       it.you = c.held_on_you ? { text: plural(c.held_on_you, "order") + " held on you" + (p.oldest_on_you ? " · the oldest " +
         dur(p.oldest_on_you) : ""), tone: "you" } : { text: "No order held on you", tone: "muted" };
       it.gaps = openGaps(g.open);
+      it.gapsYou = g.open.owner ? openGapsYou(g.open) : null;
       return it;
     }
     it.kicker = p.state === "planned" ? "PLANNED" : "BEING PLANNED";
     it.tone = "other";
     it.goals = p.goals.map(function (gid) { return goalLine(goals, gid, null, true); });
     it.gaps = openGaps(g.open);
+    it.gapsYou = g.open.owner ? openGapsYou(g.open) : null;
     return it;
   }
 
@@ -419,6 +422,9 @@
     var max = 0;
     (d.open_series || []).forEach(function (r) { if (r.open > max) max = r.open; });
     var series = { axis: "open gaps", unit: "gaps", max: max,
+      under: (d.open_series || []).length ? "Day of the month, " + d.open_series[0].day + " to " +       // #47 second (screens 2)
+        d.open_series[d.open_series.length - 1].day + ", in the factory's time zone; each bar is the gaps open at the day's end, " +
+        "today's now." : "",
       days: (d.open_series || []).map(function (r) { return { day: r.day, open: r.open, frac: max ? r.open / max : 0 }; }),
       marks: (d.marks || []).map(function (m) {
         return { day: m.day, text: m.name + ": closed " + plural(m.closed, "gap") + ", opened " + m.opened };

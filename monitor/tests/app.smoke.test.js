@@ -1746,6 +1746,8 @@ test("Health from the record (screens 11): a 1580-letter day is drawn at the top
   await settle();
   const bars = cls(cls(ids["body-health"], "hw-top")[0], "hw-bars").find((b) => /^Letters each day/.test(b.attrs["aria-label"]));
   assert.deepEqual(cls(bars, "hw-brk").map((b) => b.textContent), ["1580"]);
+  // the second review of #47 (screens 5): the figure once, at the top, not again at the bar's foot
+  assert.equal(cls(bars, "hw-v").filter((v) => v.textContent === "1580").length, 0);
   assert.notEqual(cls(bars, "hw-sy-t")[0].textContent, "1580");
 });
 
@@ -1828,6 +1830,9 @@ test("Roadmap: with /api/roadmap at 503 and the record served, the phases are dr
   assert.ok(cls(rm(ids), "rm-spine").length, "the spine is drawn");
   assert.match(t, /Phase 2/);
   assert.match(t, /kit v19\.4/);
+  // the second review of #47 (screens 6): the gaps with the owner in amber, as the mock-up drew them
+  const you = cls(rm(ids), "rm-gaps-you").map((n) => [n.textContent, n.className]);
+  assert.deepEqual(you, [["1 with you", "rm-gaps-you tone-you"], ["1 with you", "rm-gaps-you tone-you"]], "phase 2's gap-1, phase 3's gap-7");
 });
 
 // the second review of #47, the owner's ruling (screens 16): the record's Roadmap keeps the v11 Roadmap's tools

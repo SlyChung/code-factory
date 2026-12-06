@@ -231,7 +231,14 @@
       });
       card.appendChild(ol);
     }
-    if (item.gaps) card.appendChild(el("p", "rm-cost", item.gaps));
+    if (item.gaps) {
+      var gp = el("p", "rm-cost");
+      if (item.gapsYou && item.gaps.indexOf(item.gapsYou) >= 0) {   // the second review of #47 (screens 6): amber
+        var at = item.gaps.indexOf(item.gapsYou);
+        append(gp, [item.gaps.slice(0, at), el("span", "rm-gaps-you tone-you", item.gapsYou), item.gaps.slice(at + item.gapsYou.length)]);
+      } else gp.textContent = item.gaps;
+      card.appendChild(gp);
+    }
     if (place === "current") {
       var go = el("a", "rm-go", "Open in Board →");
       go.setAttribute("href", "#/board");

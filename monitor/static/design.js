@@ -218,8 +218,7 @@
     });
     append(plot, [axis, cols]);
     n.appendChild(plot);
-    n.appendChild(el("p", "dz-sx", "Day of the month, " + s.days[0].day + " to " + s.days[s.days.length - 1].day + " (UTC); each bar is the " +
-      s.unit + " open at the day's end, today's now."));
+    n.appendChild(el("p", "dz-sx", s.under));
     if (s.marks.length) {
       var ul = el("ul", "dz-marks");
       s.marks.forEach(function (m) { ul.appendChild(append(el("li"), [el("span", "dz-mk", "▲ " + m.day), " change order " + m.text])); });
