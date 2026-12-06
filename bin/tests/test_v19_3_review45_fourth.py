@@ -212,5 +212,37 @@ for _n in dir(T3.AllMet):
         setattr(MetPassTried, _n, None)
 
 
+import test_v19_3_planner as P  # noqa: E402
+
+
+class ReplacesInTheStart(P.Planner):
+    """The fourth review of #45 (4): a change order's `Replaces:` goes with the spec job, and its start says a built
+    requirement's change is a new task carrying `replaces:`."""
+    def test_replaces_goes_with_the_job_and_into_its_start(self):
+        import floor
+        path = os.path.join(self.vault, "Specs", "clock.md")
+        with open(path, "w") as h:
+            h.write("A page.\n")
+        self.vgit(NOW, "add", path)
+        self.vgit(NOW, "commit", "-q", "-m", "spec: a change order applied\n\nChange-order: x.md\nMoved: "
+                  "clock-store-commits-r1, clock-store-commits-r4\nReplaces: clock-store-commits-r1")
+        job = self.jobs(NOW + 10 * MIN)[0]
+        self.assertEqual(job["replaces"], ["clock-store-commits-r1"])
+        words = floor.moved_words(job, {"clock-store-commits-r1": ["clock-t2"]})
+        self.assertIn("pending callout: clock-store-commits-r1, each changed by a new task", words)
+        self.assertIn("a new task", words)
+        self.assertIn("`replaces:`", words)
+        self.turn(NOW + 10 * MIN)
+        self.assertIn("a new task", self.planner_starts()[-1][1])
+
+    def test_replaces_none_is_none(self):
+        path = os.path.join(self.vault, "Specs", "clock.md")
+        with open(path, "w") as h:
+            h.write("A page.\n")
+        self.vgit(NOW, "add", path)
+        self.vgit(NOW, "commit", "-q", "-m", "spec: x\n\nChange-order: x.md\nMoved: none\nReplaces: none")
+        self.assertEqual(self.jobs(NOW + 10 * MIN)[0]["replaces"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

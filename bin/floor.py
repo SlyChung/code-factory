@@ -1143,12 +1143,13 @@ def spec_jobs(config, seen, now=None):
         if len(parts) < 4:
             continue
         sha, t, body, names = parts[0], int(parts[1]), parts[2], [n for n in parts[3].split("\n") if n.strip()]
-        moved = [m.strip() for line in body.splitlines() if line.startswith("Moved:")
-                 for m in line[len("Moved:"):].split(",") if m.strip() and m.strip() != "none"]
+        moved, replaces = ([m.strip() for line in body.splitlines() if line.startswith(key)
+                            for m in line[len(key):].split(",") if m.strip() and m.strip() != "none"]
+                           for key in ("Moved:", "Replaces:"))   # the fourth review of #45 (4): and Replaces
         if groups and t - groups[-1]["t"] <= settle:
             g = groups[-1]
         else:
-            g = {"commits": [], "names": [], "moved": [], "t": t, "hand": 0}
+            g = {"commits": [], "names": [], "moved": [], "replaces": [], "t": t, "hand": 0}
             groups.append(g)
         if not any(line.startswith("Change-order:") for line in body.splitlines()):
             g["hand"] += 1                    # the review of #45 (spec 9): a commit whose Moved list the kit cannot know
@@ -1156,14 +1157,22 @@ def spec_jobs(config, seen, now=None):
         g["t"] = t
         g["names"] += [n for n in names if n not in g["names"]]
         g["moved"] += [m for m in moved if m not in g["moved"]]
+        g["replaces"] += [m for m in replaces if m not in g["replaces"]]
     return [{"id": "spec@" + g["commits"][-1][:8], "kind": "spec", "commits": g["commits"], "names": g["names"],
-             "moved": g["moved"], "hand": g["hand"]} for g in groups if now is None or now - g["t"] >= settle]
+             "moved": g["moved"], "replaces": g["replaces"], "hand": g["hand"]} for g in groups if now is None or now - g["t"] >= settle]
 
 
 def moved_words(job, carried):
     """The spec job's start, on what moved (the review of #45, spec 9): the change orders' Moved lists, each with the
     tasks that carry it; exactly those only when no commit came by hand; and a change order that moved nothing says
     so, which no list cannot."""
+    built = job.get("replaces") or []          # the fourth review of #45 (4): a built section's change waits in a callout
+    tail = ("; built, so its change waits in the page's pending callout: %s, each changed by a new task carrying "
+            "`replaces:` with it, never by the done task that carries it" % ", ".join(built)) if built else ""
+    return _moved_words(job, carried) + tail
+
+
+def _moved_words(job, carried):
     hand = job.get("hand") or 0
     n = len(job.get("commits") or [])
     by_hand = "%d commit%s by hand, which name nothing moved: read %s diff%s too" % (
