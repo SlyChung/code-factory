@@ -457,7 +457,9 @@ class Spend(unittest.TestCase):
 
     def test_agents_this_week_own_session_beside_subagents_largest_first(self):
         a = {r["agent"]: r for r in self.s["agents"]}
-        self.assertEqual([r["agent"] for r in self.s["agents"]], ["builders", "inspector"])
+        # the first review of #49 (10c): the sample's denied order, job-10, was withdrawn this week
+        self.assertEqual([r["agent"] for r in self.s["agents"]], ["builders", "gauges", "inspector"])
+        self.assertEqual((a["gauges"]["own"], a["gauges"]["subagents"]), (self.w["job-10"]["parts"][0]["weighted"], 0))
         own = self.w["job-3"]["parts"][0]["weighted"] + self.w["job-4"]["parts"][0]["weighted"]
         subs = sum(p["weighted"] for p in self.w["job-4"]["parts"][1:])
         self.assertEqual((a["builders"]["own"], a["builders"]["subagents"], a["builders"]["orders"]), (own, subs, 2))

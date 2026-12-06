@@ -40,8 +40,9 @@ test("agents this week, largest first, own session beside subagents, with tokens
   const eff = { agents: [{ agent: "builders", rework_share: 0.12 }] };
   const a = W.spendView(doc(), eff).agents.rows;
   assert.deepEqual(a.map((r) => [r.agent, r.own, r.subagents, r.perReq, r.rework]), [
-    ["builders", "592.5k", "125.55k in 3 runs", "359.02k", "12%"], ["inspector", "77k", "none", "—", "—"]]);
-  assert.deepEqual(a.map((r) => r.ownFrac + r.subFrac), [1, 77000 / 718050]);
+    ["builders", "592.5k", "125.55k in 3 runs", "359.02k", "12%"], ["gauges", "300.6k", "none", "—", "—"],
+    ["inspector", "77k", "none", "—", "—"]]);      // #49 first (10c): the sample's denied order, withdrawn this week
+  assert.deepEqual(a.map((r) => r.ownFrac + r.subFrac), [1, 300600 / 718050, 77000 / 718050]);
 });
 
 test("the figures the series was built to move", () => {
@@ -57,7 +58,7 @@ test("the figures the series was built to move", () => {
   assert.equal(f[1].text, "70% of 1.62M (Sonnet 27%, Haiku 3%)");
   assert.equal(f[2].text, "the vault's own session 16% (255k) · the planner's spec and phase jobs 29% (470k) · " +
     "the test-inspector subagent 9% (150k) · the rest of the week 46% (742.5k)");
-  assert.equal(f[4].text, "no order denied this week");
+  assert.equal(f[4].text, "job-10 (gauges) 170.1k, then 130.5k");      // #49 first (10c): not "no order denied"
   assert.equal(f[5].text, "2 of 3 (67%)");
   assert.equal(f[6].text, "inspector 25k own · trade 40k own; subagents review 30k, scout 20k");
   assert.match(f[7].text, /^2026-11-16: /);

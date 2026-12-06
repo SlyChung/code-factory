@@ -3,6 +3,10 @@
   SubagentModel  (blocking 1) a subagent's row takes its running trial's or override's model, else its definition's
                  own `model:` line, else its parent's; for every type, not trades only
   MovedModel     (blocking 2) the moved-model line compares like with like, ignores case, stands a day, once a move
+  Unavailable    (3) a store that cannot answer, or none, says why instead of "no tokens this week"
+  Partial        (5) an order whose minutes the meter did not read across is a partial estimate
+  SampleFigures  (10c) the sample shows every figure v19.6 added: a denied order's passes, the subagent days, and
+                 Health's pace, moved model and subagent definitions
 
     python3 -m unittest discover -s tests -p 'test_v19_6_review49.py'     (in monitor/)
 """
@@ -202,3 +206,34 @@ class Partial(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SampleFigures(unittest.TestCase):
+    """(10c) The committed sample draws every new figure, and a denied verdict this week has its order's passes."""
+
+    def setUp(self):
+        import sys
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
+        import work_sample
+        self.d = json.loads(work_sample.text())
+
+    def test_a_denied_order_this_week_has_its_two_passes(self):
+        f = self.d["spend"]["figures"]
+        self.assertTrue(f["denied"]["denied"])
+        self.assertTrue(f["denied_passes"], "verdicts denied this week, and no order denied")
+        p = f["denied_passes"][0]
+        self.assertGreater(p["first"], 0)
+        self.assertGreater(p["second"], 0)
+
+    def test_the_subagent_days_are_drawn(self):
+        days = self.d["spend"]["subagent_days"]
+        self.assertTrue(days)
+        self.assertTrue(any(r["served"] for r in days) and any(not r["served"] for r in days))
+        self.assertEqual(self.d["spend"]["subagent_today"], self.d["now"][:10])
+
+    def test_health_has_its_pace_a_moved_model_and_the_subagent_definitions(self):
+        h = self.d["health"]
+        self.assertTrue(h["pace"]["words"])
+        self.assertEqual(len(h["models"]), 1)
+        self.assertTrue(h["subagents"]["unmeasured"])
+        self.assertTrue(h["subagents"]["over"])

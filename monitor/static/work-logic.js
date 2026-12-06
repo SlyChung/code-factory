@@ -663,9 +663,11 @@
         return o.definition + " started at " + tok(o.start) + ", over the warning of " + tok(sb.warn) + (o.probe ? " (by a probe)" : ""); })
     } : null;
     var pace = h.pace && h.pace.words ? { text: "Pace: " + h.pace.words, tone: h.pace.holding ? "other" : "muted" } : null;
-    // v19.6 (K3): a type whose last session reported another model than the one before it (that session only)
+    // v19.6 (K3): an agent whose session reported another model than the one before it on the same configured model;
+    // it stands a day from that session (#49 first, figures 2)
     var models = (h.models || []).map(function (m) {
-      return "The " + m.type + "'s model moved: its last session reported " + m.to + ", the one before " + m.from + "."; });
+      var who = m.agent && m.agent !== m.type ? "The model of " + m.agent + " (" + m.type + ")" : "The " + m.type + "'s model";
+      return who + " moved: a session reported " + m.to + ", the one before it " + m.from + "."; });
     return { top: top, waiting: waiting, confirmed: confirmed, housekeeping: housekeeping, pace: pace,
       subagents: subagents, models: models };
   }
