@@ -993,3 +993,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   Red: `test_v20_merge49` 2 of 3, then the linked case 1 of 4; green: with the jobs, merges, mail-order and denial
   tests, 43 OK; the day's three shapes, 21 OK. The freeze record of v19.7's step 1 re-taken at the merge (four lower
   pages: the vault's charter, board, change-orders, the-loop): red 1 of 2, green 2.
+- 2026-12-06 · v20 with #49 merged in (carrying #46's and #47's second reviews) and the owner's rulings of 2026-12-05,
+  on `95de50c`. The six suites as kit: kit 2974 OK (skip 1, the retired verdict template), fence 2616 checks 0
+  failed, bin 2158 OK, monitor Python 1105 OK (skip 1, no Playwright for kit), node 602 pass 0 fail, mod 95 pass 0
+  fail.
