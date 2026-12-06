@@ -183,7 +183,8 @@ class Unplanned(unittest.TestCase):
         self.assertEqual((r["level"], r["kind"], r["holds"], r["age"], r["phase"]),
                          ("task", "contradiction", ["store-t4"], 2 * DAY, "2"))
         self.assertEqual(r["where"], ["The Store#^store-t4-section"])
-        self.assertEqual(r["why"], None)                # the escalation records none (v19.3's `gap escalate`)
+        self.assertEqual(r["why"], "two tasks cannot both own the key, and the format has no way back")
+        self.assertEqual(self.u["with_you"][1]["why"], None)   # escalated before `--why` (the second review of #47)
 
     def test_counts_and_what_else_the_planner_found(self):
         self.assertEqual(self.u["counts"], {"with_you": 2, "with_vault": 3, "planner_gaps": 1, "tasks_without_orders": 4})
@@ -821,3 +822,88 @@ class Review47Small(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Review47b(unittest.TestCase):
+    """The second review of #47's data half: findings 1 to 3, each red first."""
+
+    def _opened(self, log=()):
+        import datetime
+        rec = WS.record()
+        opened = datetime.datetime(2026, 11, 11, 2, 0, tzinfo=datetime.timezone.utc).timestamp()
+        rec.phases["phase-2"] = dict(rec.phases["phase-2"], opened="2026-11-11")
+        for gid, at in (("gap-1", opened + 2 * H), ("gap-2", opened - 3 * H), ("gap-3", opened + 3 * DAY)):
+            rec.gaps[gid] = dict(rec.gaps[gid], opened=at)
+        return rec, opened
+
+    def test_a_phase_s_opening_day_is_the_kit_s_utc_day_in_any_factory_zone(self):
+        # data 1: the kit signs the day in UTC; read in the factory's zone, a gap filed 2 h after opening moved bucket
+        import datetime
+        rec, _ = self._opened()
+        for hours in (-5, 0, 9):
+            tz = datetime.timezone(datetime.timedelta(hours=hours))
+            g = by_id(build(rec=rec, tz=tz)["phases"], "number")["2"]["gaps"]
+            self.assertEqual((g["found_build"], g["found_planning"]), (2, 1), "UTC%+d" % hours)
+
+    def test_the_sign_line_in_the_log_gives_the_hour_it_opened(self):
+        # data 1, the better fix: a gap filed an hour before the phase was signed open, the same UTC day, is planning
+        rec, opened = self._opened()
+        rec.gaps["gap-2"] = dict(rec.gaps["gap-2"], opened=opened - H)
+        log = WS.log() + [{"what": "sign open", "kind": "phase", "id": "phase-2", "who": "owner", "t": opened}]
+        g = by_id(build(rec=rec, log=log)["phases"], "number")["2"]["gaps"]
+        self.assertEqual((g["found_build"], g["found_planning"]), (2, 1))
+
+    def test_an_order_denied_long_ago_and_worked_now_is_this_week(self):
+        # data 2: deny moves reported back to picked with no pick line, so the cost row keeps the denial as its end
+        orders = [{"id": "job-96", "kind": "code", "status": "picked", "since": NOW - 8 * DAY, "agent": "gauges",
+                   "task": "store-t1"}]
+        row = dict(WS.costs()[0], order="job-96", agent="gauges", type="trade", model="Sonnet", sessions=["s-job-96"],
+                   picked=NOW - 9 * DAY, ended=NOW - 8 * DAY, how="denied")
+        rec = WS.record()
+        for o in orders:
+            rec.orders[o["id"]] = o
+        s = build(rec=rec, costs=WS.costs() + [row], costs_since=NOW - 30 * DAY)["spend"]
+        self.assertIn("gauges", [a["agent"] for a in s["agents"]])
+
+    def test_a_goal_with_no_task_in_a_phase_not_closed_is_on_the_planner_s_list(self):
+        # data 3: "By agent" left out the planner's phase jobs and said "No jobs." while a phase was being planned
+        rec = WS.record()
+        gid = next(g for g in sorted(rec.goals) if str(rec.goals[g]["front"].get("phase")) == "4")
+        rec.goals["panel-g9"] = json.loads(json.dumps(dict(rec.goals[gid], id="panel-g9")))
+        rec.goals["panel-g9"]["front"].update({"state": "planned", "phase": 4})
+        agents = AGENTS + [{"name": "planner", "type": "planner", "model": "Opus", "doing": "idle"}]
+        planner = {a["name"]: a for a in build(rec=rec, agents=agents)["agents"]}["planner"]
+        jobs = {j["job_id"]: j for j in planner["jobs"]}
+        self.assertIn("phase@4", jobs)
+        self.assertEqual((jobs["phase@4"]["status"], jobs["phase@4"]["order"]), ("phase", "phase 4"))
+        self.assertIn("panel-g9", jobs["phase@4"]["task"])
+
+    def test_the_days_the_screens_print_are_the_factory_s(self):
+        # data 5a: Design's change-order list and Efficiency's "counted since" printed UTC days beside the zone's marks
+        import datetime
+        west = datetime.timezone(datetime.timedelta(hours=-5))
+        at = datetime.datetime(2026, 11, 19, 4, 6, tzinfo=datetime.timezone.utc).timestamp()
+        doc = build(change_orders=[{"name": "Board/Changes/co-9.md", "t": at, "from": "design"}], costs_since=at, tz=west)
+        self.assertEqual(doc["change_orders"][0]["day"], "2026-11-18")
+        self.assertEqual(doc["spend"]["since_day"], "2026-11-18")
+        self.assertEqual(build(change_orders=[{"name": "co-9.md", "t": at}], costs_since=at)["spend"]["since_day"],
+                         "2026-11-19")
+
+    def test_cost_per_requirement_counts_the_covers_of_confirmed_orders_only(self):
+        # data 5b: a reported order's covers (its row says done, the inspector has not ruled) counted as requirements
+        base = {a["agent"]: a for a in build(costs_since=NOW - 30 * DAY)["spend"]["agents"]}["builders"]
+        rec = WS.record()
+        rec.orders["job-95"] = {"id": "job-95", "kind": "code", "status": "reported", "since": NOW - DAY,
+                                "agent": "builders", "task": "store-t1", "covers": ["store-t1-r1", "store-t1-r2"]}
+        row = dict(WS.costs()[0], order="job-95", agent="builders", type="trade", model="Sonnet", sessions=["s-95"],
+                   picked=NOW - 2 * DAY, ended=NOW - DAY, how="done")
+        got = {a["agent"]: a for a in build(rec=rec, costs=WS.costs() + [row],
+                                            costs_since=NOW - 30 * DAY)["spend"]["agents"]}["builders"]
+        self.assertEqual((got["orders"], got["requirements"]), (base["orders"] + 1, base["requirements"]))
+
+    def test_the_day_subagent_runs_count_from_is_the_upgrade_s(self):
+        # data 5c: for 28 days after v19.4 the marks mix costs with and without subagents, and nothing said so
+        s = build(upgrades=[{"version": "v19.3", "day": "2026-10-01"}, {"version": "v19.4", "day": "2026-11-15"},
+                            {"version": "v19.5", "day": "2026-11-18"}])["spend"]
+        self.assertEqual(s["subagents_from"], "2026-11-15")
+        self.assertIsNone(build(upgrades=[])["spend"]["subagents_from"])

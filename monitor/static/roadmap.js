@@ -12,6 +12,8 @@
   var RELOAD_MS = 60000;
   var KEY_SHOW = "fleet.roadmapShow";
   var PLACES = [["accomplished", "Accomplished"], ["current", "Working"], ["planned", "Planned"]];
+  // the second review of #47, the owner's ruling (screens 16): the record's toggles, saved under the same key
+  var RECORD_PLACES = [["accomplished", "Finished"], ["current", "Open"], ["planned", "To come"]];
 
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
   function append(p, kids) { kids.forEach(function (k) { if (k) p.appendChild(typeof k === "string" ? document.createTextNode(k) : k); }); return p; }
@@ -75,11 +77,13 @@
     var wrap = el("div", "rm");
     // the review of #47 (screens 15): the record first, whether /api/roadmap answers or not, as the Board and Design do
     if (S.work && W) {
-      wrap.appendChild(append(el("div", "rm-bar"), [el("p", "rm-legend", "By phase, oldest first: the finished phases by the day " +
-        "each closed and the kit's upgrades by their day, Now, the open phase, then the phases to come.")]));
+      wrap.appendChild(append(el("div", "rm-bar"), [toggles(RECORD_PLACES, W.phaseCounts(S.work)),
+        el("p", "rm-legend", "By phase, oldest first: the finished phases by the day " +
+        "each closed and the kit's upgrades by their day, Now, the open phase, then the phases to come. Each goal's bar " +
+        "counts its orders; the figure beside it is the share of its requirements proven."), recordKey()]));
       var ps = el("ol", "rm-spine");
       ps.setAttribute("aria-label", "Phases, oldest first");
-      W.phaseSpine(S.work).forEach(function (item) { ps.appendChild(phaseNode(item)); });
+      W.phaseSpine(S.work, S.show).forEach(function (item) { ps.appendChild(phaseNode(item)); });
       wrap.appendChild(ps);
       b.appendChild(wrap);
       return;
@@ -95,23 +99,71 @@
     b.appendChild(wrap);
   }
 
-  function bar(d) {
-    var n = el("div", "rm-bar");
-    var counts = B.placeCounts(d);
+  function toggles(places, counts) {
     var group = el("div", "rm-toggles");
     group.setAttribute("role", "group");
     group.setAttribute("aria-label", "Show");
-    PLACES.forEach(function (p) {
+    places.forEach(function (p) {
       var btn = el("button", "rm-tg" + (S.show[p[0]] ? " on" : ""), p[1] + " " + counts[p[0]]);
       btn.type = "button";
       btn.setAttribute("aria-pressed", S.show[p[0]] ? "true" : "false");
       btn.addEventListener("click", function () {
         S.show[p[0]] = !S.show[p[0]];
-        store(KEY_SHOW, PLACES.map(function (q) { return q[0] + ":" + (S.show[q[0]] ? 1 : 0); }).join(","));
+        store(KEY_SHOW, places.map(function (q) { return q[0] + ":" + (S.show[q[0]] ? 1 : 0); }).join(","));
         render();
       });
       group.appendChild(btn);
     });
+    return group;
+  }
+
+  function recordKey() {              // what each segment of a goal's bar counts, as the Board's
+    var key = el("p", "bd-key");
+    W.BAR_KEY.forEach(function (k) {
+      var sw = el("span", "bd-sw " + k.cls); sw.setAttribute("aria-hidden", "true");
+      key.appendChild(append(el("span", "bd-ki"), [sw, k.text]));
+    });
+    return key;
+  }
+
+  function goalBar(segs, label) {
+    var track = el("div", "bd-track");
+    track.setAttribute("role", "img");
+    track.setAttribute("aria-label", label);
+    segs.forEach(function (s) {
+      var seg = el("span", "bd-seg " + s.cls);
+      seg.style.flexGrow = String(s.n);
+      seg.setAttribute("title", s.label);
+      track.appendChild(seg);
+    });
+    return track;
+  }
+
+  // one goal on a phase's card: its bar and share proven, and its spec coverage behind the toggle (from /api/roadmap)
+  function recordGoal(g) {
+    var open = !!S.open[g.id];
+    var x = el("button", "rm-x", open ? "▾" : "▸");
+    x.type = "button";
+    x.setAttribute("aria-expanded", open ? "true" : "false");
+    x.setAttribute("aria-label", (open ? "Hide " : "Show ") + g.id + "'s spec coverage");
+    x.addEventListener("click", function () { S.open[g.id] = !S.open[g.id]; render(); });
+    var li = append(el("li", "rm-goal" + (open ? " open" : "")), [append(el("div", "rm-gh"), [x, el("span", "rm-id", g.id), " ",
+      el("span", "rm-gt", g.title)])]);
+    var labels = g.segments.map(function (s) { return s.label; }).join(", ");
+    li.appendChild(append(el("div", "bd-barrow"), [goalBar(g.segments, "orders by status: " + (labels || "none")),
+      el("span", "bd-pct", g.pct)]));
+    if (g.text) li.appendChild(el("p", "rm-gx", g.text));
+    if (open) {
+      var spec = S.doc && (S.doc.goals || []).filter(function (d) { return d.id === g.id; })[0];
+      li.appendChild(spec ? coverage(spec) : el("p", "rm-cov-none", S.doc ? "No spec coverage in the roadmap for " + g.id + "."
+        : "The spec coverage comes from the roadmap, not read yet."));
+    }
+    return li;
+  }
+
+  function bar(d) {
+    var n = el("div", "rm-bar");
+    var group = toggles(PLACES, B.placeCounts(d));
     var note = el("p", "rm-legend", "Oldest first. Accomplished by the day it was signed off, the current phase at Now, planned along after:.");
     var P = parts();
     return append(n, [group, note, P && P.barKey ? P.barKey() : null]);     // v16.6: the bars' key, the Board's
@@ -167,9 +219,7 @@
     if (item.goals.length) {
       var ul = el("ul", "rm-goals");
       ul.setAttribute("aria-label", item.title + "'s goals");
-      item.goals.forEach(function (g) {
-        ul.appendChild(append(el("li"), [el("span", "rm-id", g.id), " ", el("span", "rm-gt", g.title), g.text ? el("span", "rm-gx", g.text) : null]));
-      });
+      item.goals.forEach(function (g) { ul.appendChild(recordGoal(g)); });
       card.appendChild(ul);
     }
     if (item.you) card.appendChild(el("p", "rm-cost tone-" + item.you.tone, item.you.text));
@@ -181,7 +231,14 @@
       });
       card.appendChild(ol);
     }
-    if (item.gaps) card.appendChild(el("p", "rm-cost", item.gaps));
+    if (item.gaps) {
+      var gp = el("p", "rm-cost");
+      if (item.gapsYou && item.gaps.indexOf(item.gapsYou) >= 0) {   // the second review of #47 (screens 6): amber
+        var at = item.gaps.indexOf(item.gapsYou);
+        append(gp, [item.gaps.slice(0, at), el("span", "rm-gaps-you tone-you", item.gapsYou), item.gaps.slice(at + item.gapsYou.length)]);
+      } else gp.textContent = item.gaps;
+      card.appendChild(gp);
+    }
     if (place === "current") {
       var go = el("a", "rm-go", "Open in Board →");
       go.setAttribute("href", "#/board");

@@ -30,7 +30,7 @@ test("each what-holds-it case, in words and in its tone", () => {
     ["HELD ON YOU · 5h", "you", "Which clock does the store read: the tick clock or the wall clock?"]);
   assert.equal(box("store-t2").sub, "q-1 · put to you");
   assert.deepEqual([box("store-t3").kicker, box("store-t3").tone, box("store-t3").sub],
-    ["RUN REQUEST ON YOU · 1d 6h", "you", "factory run R-4"]);
+    ["RUN REQUEST ON YOU · 1d 6h", "you", 'factory run R-4, or factory deny R-4 "<reason>"']);
   assert.deepEqual([box("store-t4").kicker, box("store-t4").tone], ["HELD ON THE VAULT · 2h", "other"]);
   assert.deepEqual([box("gauge-t1").kicker, box("gauge-t1").text], ["HELD ON job-4 · 6h", "job-4 (builders) is picked"]);
   assert.deepEqual([box("gauge-t2").kicker, box("gauge-t2").tone], ["STUCK, SHOWN TO YOU · 4h", "stuck"]);
@@ -110,14 +110,35 @@ test("an empty phase says so in words", () => {
 // the review of #47 (screens 6): what needs the owner first: run requests, questions held on him, stuck orders
 test("what needs you: each run request, question and stuck order, with its age and action, oldest first in each", () => {
   const v = W.ownerView(doc());
-  assert.equal(v.title, "Needs you · 3");
-  assert.deepEqual(v.items.map((i) => [i.order, i.href, i.tone, i.what, i.age, i.action]), [
+  assert.equal(v.title, "Needs you · 5");
+  assert.deepEqual(v.items.filter((i) => i.kind !== "gap").map((i) => [i.order, i.href, i.tone, i.what, i.age, i.action]), [
     ["job-6", "#/board/store-t3", "you", "run request R-4", "1d 6h", 'factory run R-4, or factory deny R-4 "<reason>"'],
     ["job-5", "#/board/store-t2", "you", "your answer to q-1: Which clock does the store read: the tick clock or the wall clock?",
       "5h", 'factory board answer q-1 "<answer>"'],
     ["job-12", "#/board/gauge-t2", "stuck", "stuck: the stale clock cannot be faked in a test", "4h", "factory board free job-12"]]);
   const d = doc();
   d.orders.forEach((o) => { o.hold = null; });
+  d.unplanned.with_you = [];
+  assert.deepEqual([W.ownerView(d).items, W.ownerView(d).empty], [[], "Nothing on the board waits on you."]);
+});
+
+// the second review of #47 (screens 1): the gaps escalated to the owner wait on him too
+test("what needs you counts the gaps with you, each with what is missing, its age and the action", () => {
+  const v = W.ownerView(doc());
+  assert.equal(v.title, "Needs you · 5");
+  const gaps = v.items.filter((i) => i.kind === "gap");
+  assert.deepEqual(gaps.map((i) => [i.order, i.href, i.tone, i.what, i.age, i.action]), [
+    ["gap-1", "#/board/:unplanned", "you", "gap: store-t1 and store-t4 both name the reading's key", "2d",
+      "rule it in a design session"],
+    ["gap-7", "#/board/:unplanned", "you", "gap: forward within a second, or within a tick?", "20h",
+      "rule it in a design session"]]);
+  const d = doc();
+  d.orders.forEach((o) => { o.hold = null; o.status = o.status === "stuck" ? "picked" : o.status; });
+  const none = W.ownerView(d);
+  assert.equal(none.title, "Needs you · 2");
+  assert.equal(none.empty, null);
+  assert.deepEqual(none.items.map((i) => i.order), ["gap-1", "gap-7"]);
+  d.unplanned.with_you = [];
   assert.deepEqual([W.ownerView(d).items, W.ownerView(d).empty], [[], "Nothing on the board waits on you."]);
 });
 
@@ -133,13 +154,28 @@ test("By agent: each agent's jobs in the kit's rank, its model and state above, 
   assert.equal(v.week, "Last 7 days: 1 run request · 1 question answered · 1 verdict confirmed · 2 denied");
 });
 
+test("By agent, the second review of #47: the planner's phase job, and a task not named twice", () => {
+  // data 3: its phase jobs were left out and the list said "No jobs."; screens 5: "gauge-t4 orders · gauge-t4 · ..."
+  const d = doc();
+  const planner = d.agents.find((a) => a.name === "planner");
+  planner.jobs = [{ order: "phase 4", job_id: "phase@4", status: "phase", task: "panel-g9", job: true, hold: null },
+    { order: "gauge-t4", job_id: "orders@gauge-t4", status: "orders", task: "gauge-t4", job: true, hold: null }];
+  const p = W.agentView(d).agents.find((a) => a.name === "planner");
+  assert.deepEqual(p.jobs.map((j) => [j.order, j.task, j.waits]), [
+    ["phase 4", "panel-g9", "plan its goals: write their tasks"], ["gauge-t4", "", "write its orders"]]);
+  planner.jobs = [];
+  assert.equal(W.agentView(d).agents.find((a) => a.name === "planner").empty,
+    "No jobs on the record: no phase to plan, no stuck order, no task to order.");
+});
+
 test("Unplanned: counts, the three tables in order, and what else the planner found", () => {
   const v = W.unplannedView(doc());
   assert.deepEqual(v.counts, ["2 gaps with you", "3 gaps with the vault", "1 gap with the planner", "4 tasks without orders"]);
   assert.deepEqual(v.tables.map((t) => t.title), ["With you", "With the vault", "The planner fills, from the code"]);
   const r = v.tables[0].rows[0];
   assert.deepEqual([r.gap, r.level, r.where, r.kind, r.holds, r.age, r.why],
-    ["gap-1", "task", "The Store", "contradiction", "store-t4", "2d", "not recorded"]);   // #47 (17): readable
+    ["gap-1", "task", "The Store", "contradiction", "store-t4", "2d",
+      "two tasks cannot both own the key, and the format has no way back"]);   // #47 (17): readable
   assert.deepEqual(v.tables[2].tasks.map((t) => t.task), ["gauge-t3", "gauge-t4", "relay-t1", "panel-t1"]);
   assert.equal(v.tables[2].tasks[1].found, "0 gaps filed · 1 already true");
   // the review of #47 (screens 9): what the planner found, as four tiles
@@ -162,4 +198,20 @@ test("the three views read one payload: no view needs another document", () => {
   const frozen = JSON.stringify(d);
   W.goalView(d); W.agentView(d); W.unplannedView(d);
   assert.equal(JSON.stringify(d), frozen, "nothing written into the payload");
+});
+
+// the second review of #47, the owner's ruling: the escalation's reason is "why it came"; one escalated before it says so
+test("why a gap came to the owner: its escalation's reason, or not recorded", () => {
+  const rows = W.unplannedView(doc()).tables.find((t) => t.key === "you").rows;
+  assert.deepEqual(rows.map((r) => [r.gap, r.why]), [
+    ["gap-1", "two tasks cannot both own the key, and the format has no way back"], ["gap-7", "not recorded"]]);
+});
+
+
+// the second review of #47, the owner's ruling: kit-made orders count on Health only; each screen says what it counts
+test("each screen says what it counts", () => {
+  assert.equal(W.goalView(doc()).counts,
+    "Counts the phase's work orders only; the kit's own orders (merge, mail, answer, gap) are counted on Health.");
+  assert.equal(W.ownerView(doc()).counts, "Counts every order held on you or stuck, the kit's own too, and each gap with you.");
+  assert.equal(W.healthView(doc()).top.counts, "Counts every order, the kit's own (merge, mail, answer, gap) too.");
 });

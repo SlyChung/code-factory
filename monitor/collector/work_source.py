@@ -70,6 +70,16 @@ def _day_start(day, tz=None):
         return None
 
 
+def _opened_at(p, signed):
+    """the second review of #47 (data 1): when a phase opened. The log's sign line gives the hour; with none, the start
+    of the day the kit wrote, which is a UTC day (board.sign) in any factory's zone."""
+    at = signed.get(p.get("id"))
+    day = p.get("opened")
+    if at is not None and day and datetime.datetime.fromtimestamp(at, datetime.timezone.utc).strftime("%Y-%m-%d") == day:
+        return at
+    return _day_start(day)
+
+
 def _phase_key(n):
     try:
         return (0, float(n), n)
@@ -235,13 +245,20 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             planner_jobs = [j["task"] for j in floor.order_jobs(rec)]
         except Exception:
             planner_jobs = []
-    try:                                # the planner's own job list from the record: orders stuck by denials, then
-        import floor                    # tasks nearing opening (floor.planner_jobs' record half; its spec jobs read git)
-        planner_list = [{"order": j.get("order") or j.get("task"), "job_id": j["id"], "status": j["kind"],
-                         "task": j.get("task"), "job": True, "hold": None}
-                        for j in floor.stuck_jobs(rec) + floor.order_jobs(rec)]
+    try:                                # the planner's own job list from the record: the phases with a goal not planned
+        import floor                    # (the second review of #47, data 3), orders stuck by denials, then tasks nearing
+        planner_list = [{"order": "phase " + j["phase"], "job_id": j["id"], "status": j["kind"],   # opening: floor's
+                         "task": ", ".join(j.get("goals") or []), "job": True, "hold": None}       # record half; its
+                        for j in floor.phase_jobs(rec, [])]                                        # spec jobs read git
+        planner_list += [{"order": j.get("order") or j.get("task"), "job_id": j["id"], "status": j["kind"],
+                          "task": j.get("task"), "job": True, "hold": None}
+                         for j in floor.stuck_jobs(rec) + floor.order_jobs(rec)]
     except Exception:
         planner_list = []
+    signed = {}                         # the second review of #47 (data 1): the hour each phase was signed open
+    for e in log or []:
+        if e.get("what") == "sign open" and e.get("kind") == "phase" and e.get("t"):
+            signed[e.get("id")] = e["t"]
     open_gaps = [g for g in rec.gaps.values() if not g.get("closed")]
     gapped = {}
     for g in sorted(open_gaps, key=lambda g: _n(g["id"])):
@@ -325,7 +342,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             holding = [g for g in mine_gaps if not g.get("closed") and g.get("level") in ("scope", "goal", "task")]
             state = "planned" if scope["defined"] and steps["tasks"]["done"] == steps["tasks"]["of"] and not holding \
                 else "planning"
-        opened_at = _day_start((p or {}).get("opened"), tz) if p else None
+        opened_at = _opened_at(p, signed) if p else None
         build = [g for g in mine_gaps if opened_at is not None and (g.get("opened") or 0) >= opened_at]
         reqs = sum(g["requirements"] for g in gs)
         rulings = [r for o in rec.orders.values() if order_phase(o) == n for r in o.get("rulings") or []]
@@ -402,12 +419,13 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             "unplanned": unplanned_doc(rec, log, now, tasks_out, open_phase, phases_out),
             "resolution": {"open": list((resolution or ([], []))[0]), "closed": len((resolution or ([], []))[1]),
                            "read": resolution is not None},
-            "change_orders": list(change_orders or []), "upgrades": list(upgrades or []),
+            "change_orders": [dict(c, day=_utc_day(c["t"], tz) if c.get("t") else None)    # the second review of #47
+                              for c in change_orders or []], "upgrades": list(upgrades or []),  # (data 5a): its day
             "costs": {"counted": bool(costs), "since": costs_since, "costliest": costliest(costs, token_weights,
                                                                                          model_weights, rec)},
             "design": design_doc(rec, log, now, owners, vault, change_orders, tz),
             "spend": spend_doc(rec, costs, now, week, costs_since, token_weights, model_weights, figures=ledger_week,
-                               passes=passes, unavailable=week_unavailable),
+                               passes=passes, unavailable=week_unavailable, tz=tz, upgrades=upgrades),
             "health": health_doc(rec, holds, now, held_limit_hours, housekeeping, tz),
             "confirmed": confirmed_list(rec)}
 
@@ -637,7 +655,19 @@ def first_denial(o):
                 None)
 
 
-def spend_doc(rec, costs, now, week, since, token_weights, model_weights, figures=None, passes=None, unavailable=None):
+def _subagents_from(upgrades):
+    """the second review of #47 (data 5c): the day of the first upgrade to v19.4 or later, which records subagent runs"""
+    def version(v):
+        try:
+            return tuple(int(x) for x in str(v).lstrip("v").split("."))
+        except ValueError:
+            return ()
+    days = sorted(u.get("day") for u in upgrades or [] if u.get("day") and version(u.get("version")) >= (19, 4))
+    return days[0] if days else None
+
+
+def spend_doc(rec, costs, now, week, since, token_weights, model_weights, figures=None, passes=None, unavailable=None,
+               tz=None, upgrades=None):
     """v19.5 (K5): what the orders cost, from the history store's order rows (every row, a finished phase's too).
     confirmed: each order that ended done in the last four weeks, one mark by its weighted tokens, by when it ended, with the middle order
     and the 85th of 100, and the same by agent type. agents: this week (an order counts in the week it ended, or now
@@ -659,11 +689,12 @@ def spend_doc(rec, costs, now, week, since, token_weights, model_weights, figure
         by_type.setdefault(m["type"] or "unknown", []).append(m["weighted"])
     def ended(r, c):
         """the review of #47 (data 2): an order the cost record never saw end (a merge's `checked`, a mail order closed
-        by the kit, an answer) ended at its last move in the record, unless it is picked now."""
-        if c["ended"]:
-            return c["ended"]
+        by the kit, an answer) ended at its last move in the record. One picked now is worked now, whatever its row
+        says: a denial sends it back to picked with no pick line, so its row keeps the denial as its end."""
         o = rec.orders.get(r["order"]) or {}
-        return now if o.get("status") == "picked" else (o.get("since") or r.get("picked") or 0)
+        if o.get("status") == "picked":        # the second review of #47 (data 2): denied and worked on since
+            return now
+        return c["ended"] or o.get("since") or r.get("picked") or 0
     in_week = [(r, c) for r, c in priced if ended(r, c) >= now - WEEK]
     agents = {}
     for r, c in in_week:
@@ -673,7 +704,7 @@ def spend_doc(rec, costs, now, week, since, token_weights, model_weights, figure
         a["subagents"] += sum(p["weighted"] for p in c["parts"][1:])
         a["subagent_runs"] += len(c["parts"]) - 1
         a["orders"] += 1
-        if c["how"] == "done":
+        if r["order"] in confirms:      # the second review of #47 (data 5b): confirmed, not only reported done
             a["requirements"] += len((rec.orders.get(r["order"]) or {}).get("covers") or [])
     for a in agents.values():
         total = a["own"] + a["subagents"]
@@ -714,7 +745,9 @@ def spend_doc(rec, costs, now, week, since, token_weights, model_weights, figure
             if p["start_size"] is not None:
                 t["subagents"].setdefault(p["name"], []).append(p["start_size"])
     judged = week["confirmed"] + week["denied"]
-    return {"counted": bool(rows), "since": since,
+    sub_from = _subagents_from(upgrades)
+    return {"counted": bool(rows), "since": since, "since_day": _utc_day(since, tz) if since else None,
+            "subagents_from": sub_from, "subagents_from_t": _day_start(sub_from, tz) if sub_from else None,
             "subagents": any(r.get("subagents") for r in rows),     # the review of #47 (data 4): from v19.4 only
             "confirmed": {"days": MARK_DAYS, "marks": marks, "median": _median([m["weighted"] for m in marks]),
                           "p85": _rank([m["weighted"] for m in marks], 0.85),

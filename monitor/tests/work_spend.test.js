@@ -8,7 +8,9 @@ const W = require("../static/work-logic.js");
 const doc = () => S.load("fleet-monitor-work", "sample-work.json");
 
 test("since when the order costs count", () => {
-  assert.equal(W.spendView(doc()).since, "Order costs counted since 2026-10-29.");
+  // the sample's v19.4 upgrade is inside the marks' 28 days (the second review of #47, data 5c)
+  assert.equal(W.spendView(doc()).since, "Order costs counted since 2026-10-29. Subagent runs count from 2026-11-15 (v19.4): " +
+    "the marks before it are each its own session's cost.");
   const d = doc();
   d.spend = { counted: false, since: 1795089600, confirmed: { days: 28, marks: [], median: null, p85: null, by_type: {} },
     agents: [], figures: { by_model: {}, opus_share: null, denied: { denied: 0, of: 0, share: null }, start_sizes: {} } };
@@ -25,6 +27,21 @@ test("where the store holds no subagent run, the line says they count from v19.4
   d.spend.subagents = false;
   assert.equal(W.spendView(d).since,
     "Order costs counted since 2026-10-29. Subagent runs count from v19.4: none recorded yet, so each cost is its own session's.");
+});
+
+test("the second review of #47 (data 5): the factory's days, and the marks from before subagents were counted", () => {
+  const d = doc();
+  d.spend.since_day = "2026-10-28";                 // the collector's day, in the factory's zone
+  d.spend.subagents_from = null;
+  d.spend.subagents_from_t = null;
+  assert.equal(W.spendView(d).since, "Order costs counted since 2026-10-28.");
+  const first = d.spend.confirmed.marks.map((m) => m.ended).sort()[0];
+  d.spend.subagents_from = "2026-11-15";
+  d.spend.subagents_from_t = first + 1;
+  assert.equal(W.spendView(d).since, "Order costs counted since 2026-10-28. Subagent runs count from 2026-11-15 (v19.4): " +
+    "the marks before it are each its own session's cost.");
+  d.spend.subagents_from_t = first - 1;
+  assert.equal(W.spendView(d).since, "Order costs counted since 2026-10-28.");
 });
 
 test("each order confirmed is one mark by its tokens, on one scale, with the middle and the 85th of 100", () => {

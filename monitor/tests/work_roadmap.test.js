@@ -71,3 +71,27 @@ test("no phases says so in words", () => {
   assert.deepEqual(W.phaseSpine({ phases: [], upgrades: [] }).map((i) => [i.type, i.text]),
     [["empty", "No phases in the board's record yet: the owner writes the first phase's scope."]]);
 });
+
+// the second review of #47, the owner's ruling (screens 16): the Roadmap's goal bars, percentage, toggles, key and expand
+test("each goal's bar, split as the Board's, and its percentage of requirements proven", () => {
+  const seg = (g) => g.segments.map((s) => s.key + "/" + s.n);
+  assert.deepEqual(phase("2").goals.map((g) => [g.id, g.pct, seg(g)]), [
+    ["gauge-g3", "17%", ["held/3", "stuck/1"]],
+    ["store-g2", "0%", ["done/1", "picked/1", "open/1", "held-you/2", "held/1"]]]);
+  assert.deepEqual(phase("1").goals.map((g) => [g.id, g.pct, seg(g)]), [["clock-g1", "100%", ["done/2"]]]);
+  assert.deepEqual(phase("4").goals.map((g) => [g.id, g.pct, seg(g)]), [["panel-g5", "–", []]]);
+});
+
+test("the toggles: finished, open and to come, each with its count; Now is always shown", () => {
+  assert.deepEqual(W.phaseCounts(doc()), { accomplished: 1, current: 1, planned: 3 });
+  const kinds = (show) => W.phaseSpine(doc(), show).map((i) => (i.type === "phase" ? "phase " + i.number : i.type));
+  assert.deepEqual(kinds({ accomplished: false, current: true, planned: true }), ["now", "phase 2", "phase 3", "phase 4", "phase 5"]);
+  assert.deepEqual(kinds({ accomplished: true, current: false, planned: false }), ["phase 1", "upgrade", "now"]);
+  assert.deepEqual(kinds({ accomplished: false, current: false, planned: false }), ["now"]);
+});
+
+test("the key says what each segment of a goal's bar counts", () => {
+  assert.deepEqual(W.BAR_KEY.map((k) => [k.cls, k.text]), [
+    ["seg-done", "done"], ["seg-prog", "in progress: picked or reported"], ["seg-todo", "to do: open or new"],
+    ["seg-held tone-you", "held on you"], ["seg-held tone-other", "held on others"], ["seg-stuck", "stuck"]]);
+});

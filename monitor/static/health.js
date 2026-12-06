@@ -286,7 +286,7 @@
       var bar = el("i", "hw-bar");
       bar.style.height = Math.round(fracOf(d) * 100) + "%";
       cols.appendChild(append(el("div", "hw-col" + (d.today ? " today" : "") + (d.up ? " up" : "")), [append(el("div", "hw-area"), [bar,
-        el("span", "hw-v", String(valueOf(d))), d.up ? el("span", "hw-up", d.up) : null,
+        overOf && overOf(d) ? null : el("span", "hw-v", String(valueOf(d))), d.up ? el("span", "hw-up", d.up) : null,
         overOf && overOf(d) ? el("span", "hw-brk", overOf(d)) : null]), el("span", "hw-d", d.day.slice(8))]));   // #47 (11)
       cols.lastChild.title = d.day + ": " + valueOf(d) + (d.today ? " so far today" : "") + (d.up ? " · " + d.up : "");
     });
@@ -340,6 +340,7 @@
       sec.appendChild(append(el("p", "hw-line1"), v.top.parts.map(function (p, i) {
         return append(el("span"), [i ? " · " : "", el("b", "hw-t " + p.tone, p.text)]); })));
       if (v.top.items.length) sec.appendChild(itemsNode(v.top));     // the review of #47 (screens 2): each one, named
+      sec.appendChild(el("p", "hw-note", v.top.counts));            // the second review of #47: what it counts
       // v19.6: the pace (K1), a moved model (K3) and the subagent definitions (K2), under the orders the top line counts;
       // the first review of #49 (10c): its sample showed them drawn over each other and over the list
       var notes = [v.pace ? append(el("p", "hw-pace"), [el("b", "hw-t " + v.pace.tone, v.pace.text)]) : null]

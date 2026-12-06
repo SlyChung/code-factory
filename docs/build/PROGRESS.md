@@ -706,6 +706,43 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   Each is now written in pieces. Red, as kit: the kit suite failed 7 of 2,655, the four deny-list subtests and
   test_ci_without_secret, plus the two pty timing tests. Green: test_agents 66 OK (1 skip, the run with the secret);
   test_ci_without_secret 2 OK; test_v19_4_denial 8 OK; monitor test_v19_5_work 68 OK.
+- 2026-12-05 the second review of #46 (1): the loop types the top of the list in `board.jobs` rank, not the lowest
+  id as a string; the inspector's start and open lines say "a reported order at the top, rule on it first", and
+  `method/the-loop.md` step 2 says so (856 words). Red 2 of 2 (`Review46b`); merges, denial, loop 100 OK.
+- 2026-12-05 the second review of #46 (2): the inspector's `git log`/`shortlog` take an allow-list of options, read
+  after the subcommand; an assignment or `--opt=` value naming a crew is refused. Decided: the list is in the hook,
+  one edit adds an option. Red 11 subtests in 3 tests; read fence 68 OK.
+- 2026-12-05 the second review of #46 (3): no order is told while the trade's housekeeping run is open; a run past its
+  time with an order picked is not stashed. Both of the review's options, since each closes a different half. Red 2 of
+  2; housekeeping, merges, loop 55 OK.
+- 2026-12-05 the second review of #46 (4, optional): `floor.merge_waits` names a merge order open past
+  `floor.stall_hours`, run from the loop's pass (the floor's own pass is off in the loop's fixture). Red 1 of 1; 19 OK.
+- 2026-12-05 the second review of #46 (5): one line in v19.4's "What no hook enforces" (the kit's scripts run by path);
+  the item-2 line no longer overstates the hook; three defaults.
+- 2026-12-05 the second review of #47 (screens 1, blocking): "Needs you" lists the gaps with the owner, linked to
+  Unplanned, counted in the title. Red 1; node 143 in the two files.
+- 2026-12-05 the owner's ruling (data 6, screens 8): `gap escalate` requires `--why`, kept (400 characters) and shown
+  as "why it came"; a kit change in a screens release, the vault charter's usage line with it (1,491 words). Red 8.
+- 2026-12-05 the owner's ruling (data 3): each screen says under its figures what it counts. Red 2.
+- 2026-12-06 the owner's ruling (screens 16): the Roadmap's record toggles (saved under `fleet.roadmapShow`), key,
+  goal bars and % and the expand to spec coverage. A phase to come draws no bar. Red 4; node 582.
+- 2026-12-06 the second review of #47 (data 1-3): a phase opens at its sign line's hour, else the UTC day's start; an
+  order picked now is this week; the planner's phase jobs on By agent. Red 4 python, 1 node; monitor python 1038 OK
+  (skipped 1).
+- 2026-12-06 the second review of #47 (screens 2, 5, 6, 3): the factory's days on Design; a capped figure once;
+  commands do not wrap; the run box names deny; amber gaps on the Roadmap; a deep link scrolls after both parts and
+  the layout. Red 5 and 1; node 585.
+- 2026-12-06 the second review of #47 (data 5a-c): the change orders' and since's days in the factory's zone;
+  confirmed covers only per requirement; the subagent line from the v19.4 upgrade's day. Red 2 node, 3 python; node
+  586, v19.5 python 75 OK. The upgrade marks on Efficiency stay at the UTC day's start (decided: the ledger's axis).
+- 2026-12-06 the second review of #46, the counts: all six suites as `kit` on `c8ece16`: kit 2662 OK (skip 1, the
+  retired verdict template), fence 2505 checks 0 failed, bin/tests 1885 OK, monitor Python 956 OK (skip 1, no
+  Playwright for `kit`), node 511 of 511, mod 95 of 95.
+- 2026-12-06 the second review of #47, the counts. The first six-suite run was red: kit and bin/tests 1 failure and 5
+  errors in `test_v19_3_vault_spec` (the `--why` hint's unescaped quotes made the vault's `done` on a gap order die
+  with NameError; its escalations gave no `--why`). Fixed at `5b2fa7a`. All six as `kit` on `5b2fa7a`: kit 2665 OK
+  (skip 1, the retired verdict template), fence 2505 checks 0 failed, bin/tests 1888 OK, monitor Python 1041 OK (skip
+  1, no Playwright for `kit`), node 586 of 586, mod 95 of 95.
 - 2026-12-05 v19.6 K1 (105f056, its line written at the release): the meter keeps every window the status line
   reports (`five_hour`, `seven_day`), each merged on its own, and the gate shuts on whichever is at `gate.threshold`;
   a window of another shape (`spend_limit`) is skipped; a meter of the old shape reads as before. `usage_gate.pace()`:

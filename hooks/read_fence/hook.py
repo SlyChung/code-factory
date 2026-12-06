@@ -225,22 +225,56 @@ def check_options(name, args, spec, numeric=False):
 
 # v19.4 (K2): git that reads what changed in a crew, never its code: the inspector's own session may run these
 GIT_META = ("log", "rev-parse", "rev-list", "merge-base", "status", "branch", "symbolic-ref", "describe", "shortlog")
-# the review of #46 (2): the flags by which `git log` prints a commit's content, never what changed: a patch, a line
-# range, a word diff, a merge's diff. Given one, `git log` is judged as any command run in or naming a crew.
-PRINTS_CODE = ("-p", "-u", "-m", "-c", "-W", "--cc", "--remerge-diff", "--function-context")
-PRINTS_CODE_PREFIXES = ("--patch", "-U", "-L", "--unified", "--word-diff", "--color-words", "--diff-merges")
-TAKES_A_VALUE = ("-S", "-G", "-n", "-L", "-U")       # a short option whose value may hold any letter
+# the second review of #46 (2): `git log` and `shortlog` take only the options known to print what changed, never a
+# commit's content: an allow-list, judged after the subcommand (git's own `-c`, `-C` are git's). Any other option
+# (`-p`, `--dd`, `--binary`, `--check`, one git adds later) has the command judged as any run in or naming a crew.
+LOG_FLAGS = frozenset((
+    "--oneline", "--stat", "--shortstat", "--numstat", "--name-only", "--name-status", "--summary", "--no-patch", "-s",
+    "--all", "--branches", "--tags", "--remotes", "--first-parent", "--no-merges", "--merges", "--reverse", "--graph",
+    "--decorate", "--no-decorate", "--abbrev-commit", "--no-abbrev-commit", "--topo-order", "--date-order",
+    "--author-date-order", "--left-right", "--cherry-pick", "--cherry-mark", "--ancestry-path", "--boundary",
+    "--relative-date", "--follow", "--no-color", "--color", "--pretty", "-i", "--regexp-ignore-case", "--all-match",
+    "--invert-grep", "-F", "--fixed-strings", "-E", "--extended-regexp", "--basic-regexp", "--no-walk", "--count",
+    "--no-renames", "--mailmap", "--no-mailmap"))
+SHORTLOG_FLAGS = frozenset(("-s", "--summary", "-n", "--numbered", "-e", "--email", "-c", "--committer"))
+LOG_VALUED = ("--author", "--committer", "--grep", "--since", "--until", "--after", "--before", "--max-count",
+              "--skip", "--format", "--pretty", "--date", "--decorate", "--color", "--abbrev", "--stat", "--group",
+              "--max-age", "--min-age", "--encoding")
+LOG_TAKES_NEXT = ("--author", "--committer", "--grep", "--since", "--until", "--after", "--before", "--max-count",
+                  "--skip", "-n", "-S", "-G", "--group")
 
 
-def prints_code(args):
-    """Whether `git log` (or shortlog) with these arguments prints a commit's content."""
-    for a in args:
-        if not isinstance(a, str) or not a.startswith("-") or a == "--":
-            continue
-        if a in PRINTS_CODE or a.startswith(PRINTS_CODE_PREFIXES):
+def prints_code(sub, args):
+    """Whether `git log` (or shortlog), its arguments after the subcommand, may print a commit's content: any option
+    off the lists."""
+    flags = LOG_FLAGS | (SHORTLOG_FLAGS if sub == "shortlog" else frozenset())
+    takes = tuple(t for t in LOG_TAKES_NEXT if not (sub == "shortlog" and t == "-n"))
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if not isinstance(a, str):
             return True
-        if not a.startswith("--") and not a.startswith(TAKES_A_VALUE) and set(a[1:].lstrip("0123456789")) & set("pumcW"):
-            return True                                # a cluster, `-1p`
+        if a == "--":
+            return False                               # paths follow
+        if not a.startswith("-") or a == "-":
+            i += 1
+            continue
+        if a in flags or a.lstrip("-").isdigit() and a.startswith("-") and not a.startswith("--"):
+            i += 1
+            continue
+        if a in takes:
+            i += 2
+            continue
+        if a.startswith(tuple(v + "=" for v in LOG_VALUED)) or (
+                a[:2] in ("-n", "-S", "-G") and len(a) > 2 and not a.startswith("--") and
+                (a[:2] != "-n" or sub != "shortlog")):
+            i += 1
+            continue
+        if sub == "shortlog" and not a.startswith("--") and len(a) > 2 and all(
+                "-" + c in SHORTLOG_FLAGS for c in a[1:]):
+            i += 1                                     # a cluster, `-sn`
+            continue
+        return True
     return False
 
 
@@ -502,13 +536,25 @@ class Reader:
                     if isinstance(a, str) and not a.startswith("-")}
 
         for seen in scan.commands:
+            values = [w.split("=", 1)[1] for w in list(seen.assignments) + [a for a in seen.args if isinstance(a, str)
+                      and (seen.name in ("export", "env", "declare", "typeset", "local", "readonly") or
+                           a.startswith("--") and seen.name != "factory") and "=" in a]]
+            crew = next((v for v in values if v and any(
+                under(os.path.realpath(os.path.join(seen.cwd, os.path.expanduser(v))), c) for c in self.crews)), None)
+            if crew:                                    # the second review of #46 (2): GIT_DIR=<crew>/.git, --git-dir=
+                raise Refusal("INSPECTOR_OWN", "`%s` sets a value naming a repository in a trade's crew (%s): brief a "
+                              "subagent (test-runner runs tests, code-checker reads code; method/inspection.md)" % (
+                                  seen.name or "an assignment", crew))
             if seen.name in ("factory", "ls"):
                 self.exempt |= paths(seen)
                 continue
             if seen.name == "git":
-                sub = next((a for i, a in enumerate(seen.args) if not a.startswith("-") and
-                            (i == 0 or seen.args[i - 1] not in ("-C", "-c", "--git-dir", "--work-tree"))), None)
-                if sub in GIT_META and not (sub in ("log", "shortlog") and prints_code(seen.args)):
+                at = next((i for i, a in enumerate(seen.args) if not a.startswith("-") and
+                           (i == 0 or seen.args[i - 1] not in ("-C", "-c", "--git-dir", "--work-tree"))), None)
+                sub = seen.args[at] if at is not None else None
+                if sub in GIT_META and not (sub in ("log", "shortlog") and prints_code(sub, seen.args[at + 1:])) \
+                        and not any(o == "--git-dir" or o.startswith("--git-dir=") or o == "--work-tree" or
+                                    o.startswith("--work-tree=") for o in seen.args[:at]):
                     self.exempt |= paths(seen)
                     continue
             where = [c for c in self.crews if under(os.path.realpath(seen.cwd), c)]

@@ -64,16 +64,16 @@ class Levels(Rows):
 
     def test_an_escalated_gap_is_the_owner_s_from_its_escalation(self):
         gid = add_gap(self.vault, "1", "goal", "no way back from the store's format", "--holds", "clock-g1")
-        board.gap(self.vault, ["escalate", gid], who="keeper", now=NOW + HOUR)
+        board.gap(self.vault, ["escalate", gid, "--why", "the format cannot be undone"], who="keeper", now=NOW + HOUR)
         (r,) = self.gap_rows()
         self.assertEqual((r["who"], r["since"]), ("owner", NOW + HOUR))
         with self.assertRaises(board.Refused):
-            board.gap(self.vault, ["escalate", gid], who="keeper", now=NOW + HOUR)      # once
+            board.gap(self.vault, ["escalate", gid, "--why", "again"], who="keeper", now=NOW + HOUR)      # once
 
     def test_a_work_order_gap_is_not_the_vault_s_to_escalate(self):
         gid = add_gap(self.vault, "1", "order", "clock-t2 has no work orders", "--holds", "clock-t2")
         with self.assertRaises(board.Refused) as e:
-            board.gap(self.vault, ["escalate", gid], who="keeper", now=NOW)
+            board.gap(self.vault, ["escalate", gid, "--why", "x"], who="keeper", now=NOW)
         self.assertIn("planner", str(e.exception))
 
     def test_only_open_gaps_show_unless_closed_ones_are_asked_for(self):
@@ -162,7 +162,7 @@ class Command(C.Board):
 
     def test_the_vault_escalates_and_closes(self):
         self.run_board("gap", "add", "1", "goal", "no way back", "--holds", "clock-g1")
-        r = self.run_board("gap", "escalate", "gap-1")
+        r = self.run_board("gap", "escalate", "gap-1", "--why", "no way back")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("the owner's since", self.run_board("unplanned", where="builders").stdout)
         r = self.run_board("gap", "close", "gap-1", "--by", "co-%d" % 3)
@@ -173,7 +173,7 @@ class Command(C.Board):
     def test_only_the_vault_escalates(self):
         self.write_config('\n[board.may]\ntrade = ["gap", "pick", "idle"]\n')
         self.run_board("gap", "add", "1", "goal", "no way back", "--holds", "clock-g1")
-        r = self.run_board("gap", "escalate", "gap-1", where="builders")
+        r = self.run_board("gap", "escalate", "gap-1", "--why", "x", where="builders")
         self.assertEqual(r.returncode, 2)
         self.assertIn("the vault's", r.stderr)
         self.assertIsNone(self.board.load(self.vault).gaps["gap-1"].get("escalated"))
@@ -199,7 +199,7 @@ class Escalated(C.Board):
     `questions`, and as one Health line until it is settled."""
     def escalate(self):
         self.run_board("gap", "add", "1", "goal", "no way back from a bad tick", "--holds", "clock-g1")
-        r = self.run_board("gap", "escalate", "gap-1")
+        r = self.run_board("gap", "escalate", "gap-1", "--why", "a bad tick cannot be taken back")
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_the_design_tool_questions_lists_it(self):
@@ -226,6 +226,28 @@ class Escalated(C.Board):
         floor.clear_findings(self.config(), NOW + 60)
         self.assertEqual([f for f in floor.findings(self.config()) if (f.get("cause") or {}).get("kind") == "escalated"],
                          [])
+
+
+class Review47b(C.Board):
+    """The second review of #47, the owner's ruling: `gap escalate` takes a reason (`--why`), recorded on the gap and
+    shown as "why it came"; one with no reason is refused. A housekeeping security finding gives its own."""
+
+    def test_an_escalation_without_a_reason_is_refused(self):
+        self.run_board("gap", "add", "1", "goal", "no way back", "--holds", "clock-g1")
+        r = self.run_board("gap", "escalate", "gap-1")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("--why", r.stderr)
+        self.assertIsNone(self.board.load(self.vault).gaps["gap-1"].get("escalated"))
+        r = self.run_board("gap", "escalate", "gap-1", "--why", "  ")
+        self.assertEqual(r.returncode, 2)
+
+    def test_the_reason_is_recorded_and_shown(self):
+        self.run_board("gap", "add", "1", "goal", "no way back", "--holds", "clock-g1")
+        r = self.run_board("gap", "escalate", "gap-1", "--why", "the store's  format cannot be undone")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        g = self.board.load(self.vault).gaps["gap-1"]
+        self.assertEqual(g.get("escalated_why"), "the store's format cannot be undone")
+        self.assertIn("why: the store's format cannot be undone", self.run_board("unplanned", where="vault").stdout)
 
 
 if __name__ == "__main__":

@@ -96,6 +96,41 @@ class Review46(Inspector):
     def test_its_subagents_still_run_them(self):
         self.allowed("inspector", "Bash", {"command": "git -C %s log -p -1" % self.P("shop")}, extra=SUB)
 
+
+class Review46b(Inspector):
+    """The second review of #46 (2): `git log` and `shortlog` in the inspector's own session take only options known to
+    print no code (an allow-list, not a list of bad flags), judged after the subcommand, so git's own `-c` is no
+    option of log's; and a variable assignment or an option's value that names a crew is refused, as a path is."""
+
+    def test_options_off_the_list_are_refused(self):
+        shop = self.P("shop")
+        for args in ("log --dd -1", "log --binary -1", "log --check -1", "log --full-diff -p -1", "log --raw -1",
+                     "log --ext-diff -1", "log --some-new-option -1", "shortlog -p"):
+            with self.subTest(args=args):
+                self.refused("inspector", "Bash", {"command": "git -C %s %s" % (shop, args)}, "INSPECTOR_OWN")
+
+    def test_an_assignment_or_a_value_naming_a_crew_is_refused(self):
+        shop = self.P("shop")
+        for command in ("GIT_DIR=%s/.git git show HEAD:app.py" % shop,
+                        "env GIT_DIR=%s/.git git show HEAD:app.py" % shop,
+                        "export GIT_DIR=%s/.git; git show HEAD:app.py" % shop,
+                        "GIT_WORK_TREE=%s git log --oneline" % shop,
+                        "git --git-dir=%s/.git show HEAD:app.py" % shop,
+                        "git --work-tree=%s --git-dir=%s/.git cat-file -p HEAD:app.py" % (shop, shop)):
+            with self.subTest(command=command):
+                self.refused("inspector", "Bash", {"command": command}, "INSPECTOR_OWN")
+
+    def test_what_changed_is_still_read_and_git_s_own_options_are_its_own(self):
+        shop = self.P("shop")
+        for args in ("-c color.ui=never -C %s log --oneline -1" % shop, "-C %s shortlog -sn HEAD" % shop,
+                     "-C %s shortlog -s -n -e" % shop, "-C %s log --author x --grep y --oneline" % shop,
+                     "-C %s log -n 5 --pretty=format:%%h --date=short -- tests" % shop,
+                     "-C %s log -G pattern --oneline --since 2.days" % shop, "-C %s log -3 --decorate" % shop,
+                     "-C %s log --format=%%H --first-parent main..HEAD" % shop):
+            with self.subTest(args=args):
+                self.allowed("inspector", "Bash", {"command": "git " + args})
+
+
 class ItsSubagents(Inspector):
     def test_the_same_reads_from_a_subagent_are_allowed(self):
         self.allowed("inspector", "Read", {"file_path": self.P("shop/app.py")}, extra=SUB)

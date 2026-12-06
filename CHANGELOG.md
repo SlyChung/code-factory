@@ -303,10 +303,9 @@ unchanged: the same tokens, type and colours, amber the owner's, red stuck, purp
 - **Board with a record:** the colour key under the summary, the summary's "waiting on a stale agent" and "in a loop"
   counts, and the phase card's week change are gone. A task row's expand opens its requirements only where
   `/api/board` has the same task id.
-- **Roadmap with a record:** the Accomplished / Working / Planned toggles, the key, each goal's bar and %, the
-  "waiting on you" box, the month headers and targets, and a goal's expand to its spec coverage are gone. Each goal
-  is a line of orders done and requirements proven. The open phase says how many orders are held on you and the
-  oldest. Whether any of this comes back is the owner's call (the review of #47, screens 16).
+- **Roadmap with a record:** the "waiting on you" box, the month headers and the targets are gone; the open phase
+  says how many orders are held on you and the oldest. The toggles, the key, each goal's bar and % and its expand to
+  spec coverage came back by the owner's ruling (below).
 - **Design with a record:** the old phases table's catch rate, gap hunt and backfilled columns, and the by-kind chart
   over goals, are gone. The by-kind view is the open (or last) phase's only.
 - **Health:** the mail panel's "Unanswered over a day" reads "Unfiled over a day" (a word, not a loss).
@@ -352,15 +351,44 @@ The screens half:
 - **17:** the brief's words, and spec links read as words.
 - **18:** this section's missing lines, above.
 
-Waiting on the owner:
-- data 3 (kit-made orders on the Board's counts);
-- screens 8 (why a gap came: `gap escalate` records no reason);
-- screens 14's "Next goal" panel;
-- screens 16 (the Roadmap's toggles and bars);
-- screens 19 (stripes);
-- the other decisions at the end of each report.
-
 Data decision 3 (Opus's share of all the week's tokens) is settled in v19.6.
+
+### The owner's rulings of 2026-12-05, built
+
+- **`gap escalate <gap-n> --why "<why>"`:** the reason is required, kept on the gap (cut at 400 characters), and
+  shown as "why it came" on the Unplanned board, in `factory board unplanned` and in the data tools. A security
+  finding the housekeeper escalates gives its own reason. **This is a kit change in a screens release:** `bin/`,
+  `method/board.md`, `method/change-orders.md` and `agents/vault/charter.md` change their usage lines. No
+  `upgrades/v19.5.toml`: the charter reaches a factory through its import.
+- **Kit-made orders** (merge, mail, answer, gap) are counted on Health only, not in the Board's totals. Each screen
+  says under its figures what it counts.
+- **The Roadmap from the record** has its toggles back (Finished, Open, To come, each with its count, saved as
+  before), the key, each goal's bar (as the Board's) with its share of requirements proven, and the expand to its
+  spec coverage from `/api/roadmap`.
+- Screens 14 ("Next goal") and 19 (stripes) stand as built: the owner's "go with your defaults".
+
+### Fixed on the way: the second review of #47, each red first
+
+The screens half:
+- **1 (blocking):** the Board's "Needs you" lists each gap escalated to the owner, with what is missing, its age, a
+  link to Unplanned and the action; its count includes them.
+- **2:** Design's chart says its days are the factory's, not UTC.
+- **3:** a deep link scrolls once both the record's view and `/api/board`'s part are drawn, then after the layout.
+- **5:** a capped day's figure is drawn once; the commands on Needs you and Health's list do not break inside; the run
+  request's hold box names `factory deny` beside `factory run`.
+- **6:** the Roadmap's open gaps "with you" are amber.
+- **On the way:** the `--why` hint in the vault's refusal of `done` on a gap order had unescaped quotes, so the
+  refusal crashed with NameError instead of naming `gap escalate`; the kit suite caught it.
+
+The data half:
+- **1:** a phase opens at the hour of its sign line in the log, else at the start of the UTC day the kit wrote; never
+  that day read in the factory's zone.
+- **2:** an order picked now is worked now, even when its cost row ended at a denial.
+- **3:** the planner's list on By agent carries its phase jobs; a row names its task once; the empty text says what
+  the record's list holds (its spec jobs read git and are not shown).
+- **5a–c:** the change orders and "counted since" print the factory's days; cost per requirement counts confirmed
+  orders' covers only; where v19.4 falls inside the marks' 28 days, Efficiency says subagent runs count from its day.
+  The upgrade marks on Efficiency's time axis stay at the UTC day's start.
 
 ### Defaults one edit can undo
 
@@ -368,9 +396,13 @@ Data decision 3 (Opus's share of all the week's tokens) is settled in v19.6.
   (`PARTS_SHOWN` in `factory_mcp/figures_tools.py`).
 - The work document's fold, in order: done orders, then finished phases' tasks, then confirms over a year old.
 - A goal card's edge: held on you, then stuck, then moving or done, then held on others.
-- The Board's "Needs you" panel: run requests, then questions, then stuck orders, oldest first in each.
+- The Board's "Needs you" panel: run requests, then the rest held on the owner, then the gaps with the owner, then
+  stuck orders, oldest first in each (`OWNER_ORDER` in `work-logic.js`).
 - Health's charts take Efficiency's outlier rule (scale-logic).
 - A task in the address opens By goal for that visit, and the remembered view is unchanged.
+- An escalated gap's reason is cut at 400 characters (`unplanned.py`).
+- The Roadmap's record toggles are saved under the v11 toggles' key, `fleet.roadmapShow`.
+- A deep link scrolls two frames after both parts of the Board are drawn.
 
 ### What each agent will notice
 
@@ -480,7 +512,8 @@ on the order it worked.
 - **1. Housekeeping waited for nothing but an open order:** `factory housekeep start` now refuses while an order on
   the trade's list is open or waits for its verdict (`reported`), so a denial never lands in a run.
 - **2. The inspector's own session could read code by `git log -p`, `-L` and the other options that print a diff:**
-  the read hook allows `git log` and `shortlog` only when no option in the command prints code.
+  the read hook allows `git log` and `shortlog` only with options on a list known to print no code (since the
+  second review), judged after the subcommand.
 - **3. The inspector's subagents could rule:** the write fence (`INSPECTOR_SUBAGENT`) refuses `test-inspector`,
   `test-runner` and `code-checker` any `factory` command that writes, any git command that records (commit, push, tag,
   merge and the like), and any write outside the throwaway copy's temp folder and the scratchpad.
@@ -500,6 +533,21 @@ on the order it worked.
   `tests.py`, `test.py`, `testdata/`, `pytest.ini`, `tox.ini`, `tsconfig.json`, `jest.config.*`, `Jenkinsfile`,
   `.circleci/` and `.pre-commit-config.yaml`; the stuck text says "(failed ...)" only when a requirement failed.
 
+### Fixed on the way: the second review of #46, each red first
+
+- **1. The loop told the lowest-numbered order, not the top of the list:** what it types follows the list's rank, so a
+  verdict a trade waits for is told before a merge order with a lower number. The inspector's start and open lines say
+  "a reported order at the top, rule on it first"; `method/the-loop.md` step 2 says so too.
+- **2. The inspector's own session could still print code** by `git log --dd`, `--binary`, `--check`, or a
+  `GIT_DIR=<crew>/.git` assignment: `log` and `shortlog` take only options on a list known to print no code, judged
+  after the subcommand (so git's own `-c` is no longer read as log's); an assignment (`GIT_DIR`, `GIT_WORK_TREE`,
+  `env`, `export`) or an option's value naming a crew is refused.
+- **3. An order that came onto a trade's list during its housekeeping run** was told, its commit refused, and its work
+  stashed at the deadline: the loop tells no order while the trade's run is open (its pass says so), and a run past its
+  time while the trade has an order picked leaves the tree as it is, its Health line naming the order.
+- **4. A merge order waiting behind verdicts was named nowhere:** once one has been open `floor.stall_hours`, Health
+  names it until it is picked or closed.
+
 ### Defaults one edit can undo
 
 - **The five subagents' models:** `test-inspector` opus, `test-runner` haiku, `code-checker` sonnet, `housekeeper`
@@ -514,7 +562,11 @@ on the order it worked.
 - **The inspector's subagents write only in the throwaway copy's temp folder and the scratchpad** (`INSPECTOR_SUBAGENT`).
 - **The `test-runner` reads the pending list** for the code order and the merge.
 - **A security finding is a gap at level `task`, escalated at once;** a behaviour finding is at level `order`.
-- **A run past its time is stashed,** with a Health line for a day.
+- **A run past its time is stashed,** with a Health line for a day; **not while the trade has an order picked**
+  (the second review of #46), when the tree is left as it is.
+- **No order is told to a trade while its housekeeping run is open;** it is told once the run ends.
+- **The options the inspector's own `git log` and `shortlog` may take** (`hooks/read_fence/hook.py`, `LOG_FLAGS`,
+  `SHORTLOG_FLAGS`, `LOG_VALUED`): one an inspector needs and the list lacks is refused until it is added.
 - **The start-size window is 7 days** (`fleetcheck.START_DAYS`).
 - **The install's baseline** is the newest conformance commit on a repository's branch; a repository with none on
   record gets one order from nothing.
@@ -532,6 +584,9 @@ on the order it worked.
   could commit with it.
 - **That the inspector rules from what its subagents return,** and not on nothing: `method/inspection.md` says a subagent
   that returns nothing is briefed again once, then the order is reported stuck, naming it.
+- **The inspector's subagents' no-ruling rule stops `factory` commands, not the kit's scripts run by path:**
+  `python3 <kit>/bin/board.py rule ...` from a subagent is not refused; each subagent's definition says "never a
+  ruling", as Python importing `board` is listed in the earlier releases' "What no hook enforces".
 - **That a security finding outside the housekeeper's limits is quarantined, not fixed:** its definition says so; the
   fence refuses a deletion.
 

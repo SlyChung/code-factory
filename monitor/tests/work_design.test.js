@@ -37,6 +37,9 @@ test("open gaps over fourteen days, one scale from zero, a mark at each change t
   const s = W.designView(doc()).series;
   assert.equal(s.days.length, 14);
   assert.deepEqual([s.max, s.axis, s.unit], [6, "open gaps", "gaps"]);
+  // the second review of #47 (screens 2): the days are the factory's since data 8, so the label no longer says UTC
+  assert.equal(s.under, "Day of the month, 2026-11-07 to 2026-11-20, in the factory's time zone; each bar is the gaps open " +
+    "at the day's end, today's now.");
   assert.deepEqual(s.days.slice(-2).map((d) => [d.day, d.open, d.frac]), [["2026-11-19", 5, 5 / 6], ["2026-11-20", 6, 1]]);
   assert.deepEqual(s.marks.map((m) => [m.day, m.text]), [["2026-11-16", "co-2.md: closed 0 gaps, opened 6"]]);
   const d = doc();
@@ -72,8 +75,16 @@ test("a change order that closed three gaps and opened one says so", () => {
   const d = doc();
   d.change_orders = [{ name: "Board/Changes/co-9.md", t: 1795000000, from: "design", closed: 3, opened: 1, commit: "c0ffee" }];
   assert.deepEqual(W.designView(d).changeOrders.map((c) => c.text), ["co-9.md · from design · 2026-11-18 · closed 3 gaps · opened 1"]);
+  d.change_orders[0].day = "2026-11-17";          // the second review of #47 (data 5a): the collector's day, the zone's
+  assert.deepEqual(W.designView(d).changeOrders.map((c) => c.text), ["co-9.md · from design · 2026-11-17 · closed 3 gaps · opened 1"]);
   d.change_orders = [];
   assert.equal(W.designView(d).changeOrdersEmpty, "No change order applied yet.");
+});
+
+test("the second review of #47 (screens 5): a command on Needs you and on Health's list does not break inside", () => {
+  const css = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "static", "app.css"), "utf8");
+  assert.match(css, /\.wk-act[^{]*\{[^}]*white-space:\s*nowrap/);
+  assert.match(css, /\.hw-it-a[^{]*\{[^}]*white-space:\s*nowrap/);
 });
 
 test("no amber where nothing needs the owner: the waits chart's limit line and the Design headline's \"more\"", () => {

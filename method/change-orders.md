@@ -114,7 +114,7 @@ The chime marks the half hour
   by the change order, and keeps who settled it: the vault, or for an escalated gap the change order's `**From:**`. A
   gap it names that is closed, or none of the board's, refuses it.
 - **A change the vault makes itself to close a gap touches at most `vault.gap_section_limit` spec sections** (2). A
-  larger one is refused, naming `factory board gap escalate <gap-n>`: it is the owner's. A change order that
+  larger one is refused, naming `factory board gap escalate <gap-n> --why "<why>"`: it is the owner's. A change order that
   closes only escalated gaps (a design session's answer) has no limit.
 - **The vault's own resolution goes on the resolution doc,** `Board/Resolutions.md`, which the kit writes: every gap
   the vault settled and every provisional decision, each open until a design session confirms or overturns it with

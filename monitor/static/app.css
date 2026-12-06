@@ -1533,7 +1533,7 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-board .wk-you-l li.tone-stuck { border-left-color: var(--stale); }
 #view-board .wk-you-l li.tone-you .bd-id { color: var(--wait); }
 #view-board .wk-you-l li.tone-stuck .bd-id { color: var(--stale); }
-#view-board .wk-act { font-family: var(--font-mono); font-size: 12.5px; color: var(--muted); }
+#view-board .wk-act { font-family: var(--font-mono); font-size: 12.5px; color: var(--muted); white-space: nowrap; }
 #view-board .wk-order { font-family: var(--font-mono); font-size: 12.5px; }
 #view-board .wk-order.st-done { color: var(--good); }
 #view-board .wk-order.st-held { color: var(--fg); }
@@ -1576,7 +1576,12 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 /* ---------------------------------------------------------------- the Roadmap by phase (v19.5, GET /api/work) */
 #view-roadmap .rm-phase .rm-card { background: var(--row); border-color: var(--line); }
 #view-roadmap .rm-goals { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
-#view-roadmap .rm-goals li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+#view-roadmap .rm-goals li.rm-goal { display: block; padding: 6px 0; border-top: 1px solid var(--line); }
+#view-roadmap .rm-goals li.rm-goal:first-child { border-top: 0; }
+#view-roadmap .rm-gh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+#view-roadmap .rm-goal .bd-barrow { margin-top: 6px; }
+#view-roadmap .rm-goal .rm-gx { display: block; margin-top: 4px; }
+#view-roadmap .rm-goal .rm-cov { margin-top: 6px; }
 #view-roadmap .rm-gx { font-family: var(--font-mono); font-size: 12.5px; color: var(--muted); }
 #view-roadmap .rm-steps { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 #view-roadmap .rm-steps li { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border: 1px solid var(--line2); }
@@ -1642,7 +1647,7 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 /* ---------------------------------------------------------------- Health: what needs the owner, on top (v19.5) */
 #view-health .hw-top { margin: 0 var(--gutter) 18px; }
 #view-health .hw-line1 { margin: 6px 0 14px; font-size: 16px; }
-#view-health .hw-notes { margin: 0 0 14px; }     /* v19.6: pace, moved model, subagent definitions (#49 first, 10c) */
+#view-health .hw-notes { margin: 6px 0 14px; }     /* v19.6: pace, moved model, subagent definitions (#49 first, 10c) */
 #view-health .hw-pace { margin: 0; font-size: 13px; }   /* v19.6 (K1): the pace of the weekly limit */
 #view-health .hw-t.stuck { color: var(--stale); }
 #view-health .hw-t.you { color: var(--wait); }
@@ -1656,7 +1661,7 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-health .hw-it-o { font-family: var(--font-mono); color: var(--fg); }
 #view-health .hw-it.you .hw-it-o { color: var(--wait); }
 #view-health .hw-it.stuck .hw-it-o { color: var(--stale); }
-#view-health .hw-it-a { font-family: var(--font-mono); font-size: 12.5px; color: var(--muted); }
+#view-health .hw-it-a { font-family: var(--font-mono); font-size: 12.5px; color: var(--muted); white-space: nowrap; }
 #view-health .hw-it-more { display: inline-block; margin: 0 0 14px; font-size: 12.5px; color: var(--muted); }
 #view-health .hw-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
 @media (max-width: 1100px) { #view-health .hw-grid { grid-template-columns: minmax(0, 1fr); } }

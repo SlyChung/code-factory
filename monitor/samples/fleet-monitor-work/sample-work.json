@@ -206,6 +206,7 @@
   {
    "closed": 1,
    "commit": "c0ffee000000",
+   "day": "2026-10-01",
    "from": "design",
    "name": "Board/Changes/co-0.md",
    "opened": 1,
@@ -214,6 +215,7 @@
   {
    "closed": 1,
    "commit": "c0ffee000001",
+   "day": "2026-10-29",
    "from": "design",
    "name": "Board/Changes/co-1.md",
    "opened": 0,
@@ -222,6 +224,7 @@
   {
    "closed": 0,
    "commit": "c0ffee000002",
+   "day": "2026-11-16",
    "from": "design",
    "name": "Board/Changes/co-2.md",
    "opened": 6,
@@ -1705,6 +1708,7 @@
    "week_tokens": 1617500.0
   },
   "since": 1793275200.0,
+  "since_day": "2026-10-29",
   "subagent_days": [
    {
     "day": "2026-11-19",
@@ -1736,7 +1740,9 @@
    }
   ],
   "subagent_today": "2026-11-20",
-  "subagents": true
+  "subagents": true,
+  "subagents_from": "2026-11-15",
+  "subagents_from_t": 1794700800.0
  },
  "summary": {
   "past_limit": {
@@ -2190,7 +2196,7 @@
      "The Store#^store-t4-section"
     ],
     "who": "owner",
-    "why": null
+    "why": "two tasks cannot both own the key, and the format has no way back"
    },
    {
     "age": 72000.0,

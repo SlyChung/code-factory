@@ -112,7 +112,7 @@ class ItsList(VaultSpec):
         self.loop_orders()
         import unplanned
         unplanned.gap(self.vault, ["close", a, "--by", "co-1"], VAULT, NOW)
-        unplanned.gap(self.vault, ["escalate", b], VAULT, NOW)
+        unplanned.gap(self.vault, ["escalate", b, "--why", "the owner decides it"], VAULT, NOW)
         self.loop_orders(NOW + 60)
         self.assertEqual(sorted(s for _, _, _, s in self.vault_jobs()), ["done", "done"])
         g = self.gaps()[b]
@@ -125,7 +125,7 @@ class ItsList(VaultSpec):
         r = self.run_board("pick", oid, where="vault")
         self.assertEqual(r.returncode, 0, r.stderr)
         r = self.run_board("done", oid, "--commit", "abc1234", where="vault")
-        self.assertEqual(r.returncode, 2)
+        self.assertEqual(r.returncode, 2, r.stderr + r.stdout)
         self.assertIn("gap", r.stderr)
 
 
@@ -143,7 +143,7 @@ class NobodyAnswers(VaultSpec):
     def test_the_owner_away_an_escalation_is_listed_and_nothing_is_decided(self):
         import unplanned
         gid = self.gap()
-        unplanned.gap(self.vault, ["escalate", gid], VAULT, NOW)
+        unplanned.gap(self.vault, ["escalate", gid, "--why", "the owner decides it"], VAULT, NOW)
         for k in range(5):
             self.loop_orders(NOW + k * 24 * 3600)
         g = self.gaps()[gid]
@@ -179,7 +179,7 @@ class TheLimit(VaultSpec):
     def test_a_design_sessions_change_order_answering_an_escalated_gap_has_no_limit(self):
         import unplanned
         gid = self.gap()
-        unplanned.gap(self.vault, ["escalate", gid], VAULT, NOW)
+        unplanned.gap(self.vault, ["escalate", gid, "--why", "the owner decides it"], VAULT, NOW)
         self.apply(gap_letter(three_sections(), sender=K6.SENDER))
         g = self.gaps()[gid]
         self.assertEqual((bool(g["closed"]), g["settled_by"]), (True, K6.SENDER))
@@ -239,7 +239,7 @@ class TheDoc(VaultSpec):
     def test_an_escalated_gap_closed_on_the_board_is_the_owners(self):
         import unplanned
         gid = self.gap()
-        unplanned.gap(self.vault, ["escalate", gid], VAULT, NOW)
+        unplanned.gap(self.vault, ["escalate", gid, "--why", "the owner decides it"], VAULT, NOW)
         unplanned.gap(self.vault, ["close", gid, "--by", "clock-t2"], VAULT, NOW)
         self.assertEqual(self.gaps()[gid]["settled_by"], "owner")
         self.assertNotIn("%s · settled by" % gid, self.doc())
@@ -251,7 +251,7 @@ class TheDoc(VaultSpec):
     def test_a_gap_a_design_session_settled_is_not(self):
         import unplanned
         gid = self.gap()
-        unplanned.gap(self.vault, ["escalate", gid], VAULT, NOW)
+        unplanned.gap(self.vault, ["escalate", gid, "--why", "the owner decides it"], VAULT, NOW)
         self.apply(gap_letter(three_sections(), sender=K6.SENDER))
         self.assertNotIn("%s · settled by" % gid, self.doc())
 

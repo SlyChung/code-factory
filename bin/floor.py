@@ -450,6 +450,8 @@ def cause_stands(config, f, now=None):
         return c.get("gap") in (read(config).get("planner_gaps") or {})
     if kind == "openings held":                                # the third review of #45 (5): a goal still held
         return c.get("goal") in (read(config).get("openings_held") or {})
+    if kind == "merge wait":                                   # the second review of #46 (4): still open
+        return c.get("order") in (read(config).get("merge_waits") or {})
     if kind == "planner wait":                                 # v19.3: a task still waiting on the planner
         return c.get("task") in (read(config).get("planner_waits") or {})
     if kind == "holds":                                        # the holds unread at the last holds pass
@@ -1301,6 +1303,31 @@ def planner_waits(config, now):
             find(config, t, "%s nears opening with no work orders and has waited %d h for the planner" % (t, hours),
                  now, cause={"kind": "planner wait", "task": t})
             out.append((t, "waited on the planner"))
+    return out
+
+
+def merge_waits(config, now):
+    """The second review of #46 (4): verdicts rank above merge orders, so a merge order can wait behind them; once one
+    has been open floor.stall_hours, it is named on Health, once, until it is picked or closed. The kit writes nothing
+    for it."""
+    b = _board(config)
+    rec = b.load(config.vault_dir) if b else None
+    if rec is None:
+        return []
+    open_ = {oid: o for oid, o in rec.orders.items() if o.get("kind") == "merge" and o.get("status") == "open"}
+    with Locked(config) as data:
+        seen = {k: s for k, s in (data.get("merge_waits") or {}).items() if k in open_}
+        for k in open_:
+            seen.setdefault(k, now)
+        data["merge_waits"] = seen
+    out = []
+    for k in sorted(open_):
+        if now - seen[k] >= config.floor["stall_hours"] * 3600:
+            find(config, k, "%s, the merge order on %s, has waited %d h open on %s's list behind its verdicts" % (
+                k, open_[k].get("repository") or open_[k].get("repo") or "a crew repository",
+                int((now - seen[k]) // 3600), open_[k].get("agent") or "the inspector"), now,
+                cause={"kind": "merge wait", "order": k})
+            out.append((k, "a merge order waiting"))
     return out
 
 
