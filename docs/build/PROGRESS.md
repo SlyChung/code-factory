@@ -919,3 +919,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   1105 OK (skip 1, no Playwright for `kit`), node 599 of 599, mod 95 of 95. The first kit run read 4 failures and 75
   errors: a killed earlier run on the same copy was still replacing files under it. Run again alone on a fresh copy,
   green.
+- 2026-12-06 merge: #49 (with #45's fourth review, through #46 and #47) merged into v19.7 step 1 (`4bb2b73`,
+  `34d337c`, `512e9c2`); the freeze record retaken at `4bb2b73` (the inspector's and vault's charters, `board.md`,
+  `the-loop.md`, `change-orders.md`). As `kit`: the kit suite 2859 OK (skip 1, the retired verdict template), which is
+  #49's 2857 and this branch's `test_v19_7_step1` 2. The other five suites read nothing this branch adds (docs and one
+  kit test); they are #49's, green on `940175b`.
