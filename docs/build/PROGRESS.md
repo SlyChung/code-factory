@@ -735,3 +735,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-06 the second review of #47 (data 5a-c): the change orders' and since's days in the factory's zone;
   confirmed covers only per requirement; the subagent line from the v19.4 upgrade's day. Red 2 node, 3 python; node
   586, v19.5 python 75 OK. The upgrade marks on Efficiency stay at the UTC day's start (decided: the ledger's axis).
+- 2026-12-06 the second review of #46, the counts: all six suites as `kit` on `c8ece16`: kit 2662 OK (skip 1, the
+  retired verdict template), fence 2505 checks 0 failed, bin/tests 1885 OK, monitor Python 956 OK (skip 1, no
+  Playwright for `kit`), node 511 of 511, mod 95 of 95.
