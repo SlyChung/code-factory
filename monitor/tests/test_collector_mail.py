@@ -69,7 +69,7 @@ class Parsing(MailBase):
         self.assertEqual(m["received_at"], "2026-10-08T13:45:10-04:00")      # the Date line + the mtime's time of day
         self.assertEqual((m["handled"], m["handled_at"]), (False, None))
         self.assertEqual(m["body_md"], LETTER)
-        self.assertEqual(set(m), {"id", "from", "from_name", "from_kind", "from_model", "subject", "tag", "received_at",
+        self.assertEqual(set(m), {"id", "from", "from_name", "from_kind", "from_model", "subject", "tag", "kind", "received_at",
                                   "handled", "handled_at", "body_md", "body_truncated"})
         h = by["old-one"]
         self.assertEqual((h["handled"], h["handled_at"]), (True, "2026-10-08T13:45:10-04:00"))

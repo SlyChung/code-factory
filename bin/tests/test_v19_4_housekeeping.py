@@ -165,6 +165,8 @@ class Findings(Housekeeping):
         self.assertTrue(any(g == rows[0]["gap"] for g, _ in floor.escalated_gaps(self.config(), NOW + 2 * MIN)))
         self.assertEqual((self.head(), self.status()), (head, ""))
         self.assertTrue(os.path.exists(os.path.join(self.repos["builders"], ".env.local")), "nothing deleted")
+        g = self.board.load(self.vault).gaps[rows[0]["gap"]]          # the second review of #47: its own reason
+        self.assertIn("security finding", g.get("escalated_why") or "")
 
     def test_done_with_no_run_open_is_refused(self):
         with self.assertRaises(self.hk.Refused):

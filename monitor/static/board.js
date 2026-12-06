@@ -1,10 +1,16 @@
 // The Board screen (v11). Reads GET /api/board and draws the current phase: its goal, its bar, and its tasks in rank
-// order with what holds each one. createElement only (no markup strings). A reading screen: nothing animates. app.js
+// order with what holds each one. v19.5 (K2): it reads GET /api/work too, and draws three views by a switch, By goal,
+// By agent and Unplanned, all from that one document (static/work-logic.js); the run requests, the sign-off banner,
+// the handled list and the sources stay where they were. With no record to read it draws the v11 rows as before. createElement only (no markup strings). A reading screen: nothing animates. app.js
 // calls FleetBoard.show(ctx, id) when the view opens (id: a task to open, from #/board/<id>) and FleetBoard.tick(ctx)
 // once a second while it is shown; ctx.subjectOf(mailId) gives a letter's subject as Mail shows it.
 (function () {
   "use strict";
   var B = window.BoardLogic;
+  var W = window.WorkLogic;
+  var VIEW_KEY = "fleet.boardView";
+  function remembered() { try { return localStorage.getItem(VIEW_KEY); } catch (e) { return null; } }
+  function remember(v) { try { localStorage.setItem(VIEW_KEY, v); } catch (e) { /* storage unavailable */ } }
   var RELOAD_MS = 60000;          // the collector rebuilds the board at most every 10 s; the page reads it each minute
 
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
@@ -13,11 +19,33 @@
   function link(href, cls, text) { var a = el("a", cls, text); a.setAttribute("href", href); return a; }
 
   var S = { qOpen: false, gOpen: {}, doc: null, state: "idle", error: null, readAt: null, seq: 0, open: {}, fresh: true, want: null, ctx: null,
-    runs: {} };   // runs: request id -> {state: "loading" | "ok" | "fail", doc, error}: the requests opened on the panel
+    runs: {}, work: null, workState: "idle", workError: null, workSeq: 0, view: null, linkView: null };   // runs: request id -> {state: "loading" | "ok" | "fail", doc, error}: the requests opened on the panel
 
   // ---------------------------------------------------------------- data
+  // v19.5 (K2): the one document of work the three views read
+  function fetchWork() {
+    var seq = ++S.workSeq;
+    if (!S.work) S.workState = "loading";
+    fetch("/api/work", { cache: "no-store" }).then(function (r) {
+      return r.json().then(function (j) { return j; }, function () { return null; }).then(function (j) {
+        if (!r.ok) throw new Error((j && j.error) || "status " + r.status);
+        return j;
+      });
+    }).then(function (w) {
+      if (seq !== S.workSeq) return;
+      if (!w || !Array.isArray(w.phases) || !Array.isArray(w.orders)) throw new Error("bad work document");
+      S.work = w; S.workState = "ok"; S.workError = null;
+      render();
+    }).catch(function (e) {
+      if (seq !== S.workSeq) return;
+      S.workState = "fail"; S.workError = (e && e.message) || "unavailable";
+      render();
+    });
+  }
+
   function fetchDoc() {
     if (typeof fetch !== "function") return;
+    if (W) fetchWork();
     var seq = ++S.seq;
     S.readAt = S.ctx ? S.ctx.mono() : 0;
     if (!S.doc) S.state = "loading";
@@ -54,16 +82,24 @@
     var b = body();
     if (!b) return;
     clear(b);
-    if (S.state === "fail" && !S.doc) { b.appendChild(el("p", "bd-note bad", "Board unavailable: " + S.error)); return; }
-    if (!S.doc) { b.appendChild(el("p", "bd-note", "Reading the board…")); return; }
-    var d = S.doc, day = B.today(d);
+    if (S.state === "fail" && !S.doc && !S.work) { b.appendChild(el("p", "bd-note bad", "Board unavailable: " + S.error)); return; }
+    if (!S.doc && !S.work) { b.appendChild(el("p", "bd-note", "Reading the board…")); return; }
+    var d = S.doc || { tasks: [], sources: {} }, day = B.today(d);
     var wrap = el("div", "bd");
-    wrap.appendChild(bar(d));
+    var views = !!(S.work && W);
+    if (!views) wrap.appendChild(bar(d));
     if (d.goal && d.goal.signoff) wrap.appendChild(banner(d.goal, day));
+    if (views) wrap.appendChild(ownerPanel(S.work));         // the review of #47 (screens 6): what needs you, first
     if (d.queue && d.queue.length) wrap.appendChild(queuePanel(d, day));
-    if (d.goal) wrap.appendChild(goalCard(d.goal, day));
-    else wrap.appendChild(el("p", "bd-note", "No phase is under way: every goal is accomplished or still planned."));
-    if (d.tasks.length) {
+    if (views) {
+      wrap.appendChild(workViews(S.work));
+    } else {
+      if (W && S.workState === "fail") wrap.appendChild(el("p", "bd-note", "The board's record could not be read (" + S.workError +
+        "): the tasks below are the vault's notes, as before v19.5."));
+      if (d.goal) wrap.appendChild(goalCard(d.goal, day));
+      else wrap.appendChild(el("p", "bd-note", "No phase is under way: every goal is accomplished or still planned."));
+    }
+    if (!views && d.tasks.length) {
       wrap.appendChild(append(el("div", "bd-head"), [el("span", null, "Task"), el("span", null, "State"),
         el("span", null, "What's holding it up"), el("span", null, "Work orders")]));
       var rows = el("div", "bd-rows");
@@ -79,14 +115,201 @@
       numbers.forEach(function (t) { box.appendChild(el("p", "rq-after", t)); });
       wrap.appendChild(box);
     }
-    wrap.appendChild(sources(d));
+    if (S.doc) wrap.appendChild(sources(d));
     if (S.state === "fail") wrap.appendChild(el("p", "bd-note bad", "Refresh failed: " + S.error + " (showing the last board read)"));
     b.appendChild(wrap);
-    if (S.want) {
-      var target = document.getElementById("task-" + S.want);
-      if (target && target.scrollIntoView) target.scrollIntoView({ block: "center" });
+    // the review of #47 (screens 7): a task asked for by the hash waits for the record's view, which draws its row; the
+    // second review (screens 3): and for /api/board's part, which draws below it and moves it, then for the layout
+    if (S.want && !(W && !S.work && (S.workState === "loading" || S.workState === "idle")) && (S.doc || S.state === "fail")) {
+      var want = S.want;
       S.want = null;
+      afterLayout(function () {
+        var target = document.getElementById("task-" + want);
+        if (target && target.scrollIntoView) target.scrollIntoView({ block: "center" });
+      });
     }
+  }
+
+  function afterLayout(f) {          // two frames: the one that lays the page out, then the one after it
+    if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(function () { window.requestAnimationFrame(f); });
+    else window.setTimeout(f, 0);
+  }
+
+  // ---------------------------------------------------------------- v19.5 (K2): the three views
+  function workViews(w) {
+    var key = W.viewKey(S.linkView || S.view || remembered());     // a task in the hash: By goal, which shows it
+    var n = el("div", "wk-views-root");
+    var ctl = el("div", "seg-ctl wk-views");
+    ctl.setAttribute("role", "group");
+    ctl.setAttribute("aria-label", "Board view");
+    W.VIEWS.forEach(function (v) {
+      var btn = el("button", v.key === key ? "on" : null, v.label);
+      btn.type = "button";
+      btn.setAttribute("aria-pressed", v.key === key ? "true" : "false");
+      btn.addEventListener("click", function () { S.view = v.key; S.linkView = null; remember(v.key); render(); });
+      ctl.appendChild(btn);
+    });
+    n.appendChild(append(el("div", "wk-bar"), [ctl, el("span", "wk-asof", "from the board's record · " + String(w.now || "").replace("T", " ").slice(0, 16))]));
+    n.appendChild(key === "agent" ? byAgent(w) : key === "unplanned" ? unplannedView(w) : byGoal(w));
+    return n;
+  }
+
+  // the review of #47 (screens 6): each run request, question and stuck order of the owner's, linked to its task
+  function ownerPanel(w) {
+    var v = W.ownerView(w);
+    var n = el("section", "wk-you" + (v.items.length ? " some" : ""));
+    n.setAttribute("aria-label", "What needs you");
+    n.appendChild(el("h3", "wk-th", v.title));
+    if (v.empty) { n.appendChild(el("p", "bd-note", v.empty)); n.appendChild(el("p", "bd-note wk-counts", v.counts)); return n; }
+    var ul = el("ul", "wk-you-l");
+    v.items.forEach(function (it) {
+      ul.appendChild(append(el("li", "tone-" + it.tone), [link(it.href, "bd-id", it.order + (it.task ? " · " + it.task : "")), " · ",
+        el("span", null, it.what), it.age ? " · " + it.age : "", " · ", el("code", "wk-act", it.action)]));
+    });
+    n.appendChild(ul);
+    n.appendChild(el("p", "bd-note wk-counts", v.counts));
+    return n;
+  }
+
+  function line(parts, cls) {
+    var p = el("p", cls || "bd-summary");
+    parts.forEach(function (part, i) {
+      if (i) p.appendChild(document.createTextNode(" · "));
+      p.appendChild(el("span", "tone-" + part.tone, part.text));
+    });
+    return p;
+  }
+
+  function workBar(segs, label) {
+    var track = el("div", "bd-track");
+    track.setAttribute("role", "img");
+    track.setAttribute("aria-label", label);
+    segs.forEach(function (s) {
+      var seg = el("span", "bd-seg " + s.cls);
+      seg.style.flexGrow = String(s.n);
+      seg.setAttribute("title", s.label);
+      track.appendChild(seg);
+    });
+    return track;
+  }
+
+  function byGoal(w) {
+    var v = W.goalView(w, subjectOf);
+    var n = el("div", "wk-goal");
+    if (v.line) n.appendChild(append(el("div", "bd-bar"), [line(v.line)]));
+    if (v.counts) n.appendChild(el("p", "bd-note wk-counts", v.counts));
+    if (v.empty) { n.appendChild(el("p", "bd-note", v.empty)); return n; }
+    v.goals.forEach(function (g) {
+      var card = el("section", "bd-goal wk-card tone-" + g.tone);       // the review of #47 (screens 5)
+      card.setAttribute("aria-label", g.id);
+      var labels = g.segments.map(function (s) { return s.label; }).join(", ");
+      append(card, [append(el("div", "bd-goal-h"), [el("span", "bd-id", g.id), el("h3", "bd-goal-t", g.title),
+        el("span", "bd-goal-m", g.state + " · " + g.counts)]),
+        append(el("div", "bd-barrow"), [workBar(g.segments, "orders by status: " + (labels || "none")), el("span", "bd-pct", g.proven)]),
+        el("p", "bd-under", labels ? "Orders: " + labels : "No work orders yet.")]);
+      n.appendChild(card);
+      var rows = el("div", "bd-rows");
+      g.tasks.forEach(function (t) { rows.appendChild(workRow(t)); });
+      n.appendChild(rows);
+    });
+    return n;
+  }
+
+  function workRow(t) {
+    var open = !!S.open[t.id];
+    var old = S.doc && (S.doc.tasks || []).filter(function (x) { return x.id === t.id; })[0];
+    var n = el("article", "bd-row wk-row tone-" + t.hold.tone + (open ? " open" : ""));
+    n.setAttribute("id", "task-" + t.id);
+    var x = el("button", "bd-x", open ? "▾" : "▸");
+    x.type = "button";
+    x.disabled = !old;
+    x.setAttribute("aria-expanded", open ? "true" : "false");
+    x.setAttribute("aria-label", (open ? "Hide " : "Show ") + t.id + "'s requirements");
+    x.addEventListener("click", function () { S.open[t.id] = !S.open[t.id]; render(); });
+    var task = append(el("div", "bd-task"), [x, el("span", "bd-id", t.id), el("span", "bd-title", t.title)]);
+    var state = el("div", "bd-state st-" + String(t.state || "").replace(" ", "-"), t.state || "");
+    var holds = el("div", "bd-holds");
+    holds.appendChild(holdNode({ tone: t.hold.tone, kicker: t.hold.kicker, text: t.hold.text, sub: t.hold.sub,
+      href: t.hold.letter ? "#/mail/" + encodeURIComponent(t.hold.letter) : null }));
+    var orders = el("div", "bd-orders");
+    if (t.noOrders) orders.appendChild(el("div", "bd-order wk-none", t.noOrders));
+    t.orders.forEach(function (o) {
+      orders.appendChild(el("div", "bd-order wk-order st-" + o.status, (o.joined ? "↳ " : "") + o.text + (o.free ? " · free" : "")));
+    });
+    append(n, [task, state, holds, orders]);
+    if (open && old) n.appendChild(more(old));
+    return n;
+  }
+
+  function byAgent(w) {
+    var v = W.agentView(w);
+    var n = el("div", "wk-agents");
+    v.agents.forEach(function (a) {
+      var card = el("section", "wk-agent");
+      card.setAttribute("aria-label", a.name);
+      append(card, [append(el("div", "bd-goal-h"), [el("h3", "bd-goal-t", a.name), el("span", "bd-goal-m", a.head)])]);
+      if (a.empty) card.appendChild(el("p", "bd-note", a.empty));
+      else {
+        var ol = el("ol", "wk-jobs");
+        a.jobs.forEach(function (j) {
+          ol.appendChild(append(el("li", "tone-" + j.tone), [el("span", "bd-id", j.order), " ", el("span", "wk-st", j.status), " · ",
+            el("span", null, j.task), j.waits ? " · " : null, j.waits ? el("span", "wk-wait", j.waits) : null]));
+        });
+        card.appendChild(ol);
+      }
+      n.appendChild(card);
+    });
+    n.appendChild(el("p", "wk-week", v.week));
+    return n;
+  }
+
+  function gapTable(t) {
+    var sec = el("section", "wk-table tone-" + t.tone);
+    sec.appendChild(el("h3", "wk-th", t.title + " · " + (t.rows.length + (t.tasks ? t.tasks.length : 0))));
+    if (!t.rows.length && !(t.tasks && t.tasks.length)) { sec.appendChild(el("p", "bd-note", t.none)); return sec; }
+    if (t.rows.length) {
+      var heads = ["Gap", "Level", "Where in the spec", "What is missing", "Kind", "Holds up", "Open for"].concat(t.key === "you" ? ["Why it came"] : []);
+      var table = el("table", "wk-gaps");
+      table.appendChild(append(el("thead"), [append(el("tr"), heads.map(function (h) { return el("th", null, h); }))]));
+      var tb = el("tbody");
+      t.rows.forEach(function (r) {
+        var cells = [r.gap, r.level, r.where, r.missing, r.kind, r.holds, r.age].concat(t.key === "you" ? [r.why] : []);
+        tb.appendChild(append(el("tr"), cells.map(function (c, i) { return el("td", i === 0 ? "bd-id" : null, c); })));
+      });
+      table.appendChild(tb);
+      sec.appendChild(table);
+    }
+    if (t.tasks && t.tasks.length) {
+      var tt = el("table", "wk-gaps");
+      tt.appendChild(append(el("thead"), [append(el("tr"), ["Task with no orders", "Phase", "When the planner writes them", "Found so far"]
+        .map(function (h) { return el("th", null, h); }))]));
+      var tbody = el("tbody");
+      t.tasks.forEach(function (r) {
+        tbody.appendChild(append(el("tr"), [append(el("td"), [el("span", "bd-id", r.task), " ", r.title]), el("td", null, r.phase),
+          el("td", null, r.when), el("td", null, r.found)]));
+      });
+      tt.appendChild(tbody);
+      sec.appendChild(tt);
+    }
+    return sec;
+  }
+
+  function unplannedView(w) {
+    var v = W.unplannedView(w);
+    var n = el("div", "wk-unplanned");
+    n.appendChild(append(el("div", "bd-bar"), [el("p", "bd-summary", v.counts.join(" · "))]));
+    if (v.empty) { n.appendChild(el("p", "bd-note", v.empty)); return n; }
+    v.tables.forEach(function (t) { n.appendChild(gapTable(t)); });
+    if (v.found) {                                     // the review of #47 (screens 9): tiles, not one muted line
+      var box = el("section", "wk-found");
+      box.setAttribute("aria-label", v.found.title);
+      box.appendChild(el("h3", "wk-th", v.found.title));
+      box.appendChild(append(el("div", "wk-tiles"), v.found.tiles.map(function (t) {
+        return append(el("div", "wk-tile" + (t.n ? "" : " none")), [el("b", "wk-tn", String(t.n)), el("span", "wk-tt", t.text)]);
+      })));
+      n.appendChild(box);
+    }
+    return n;
   }
 
   function bar(d) {
@@ -401,7 +624,12 @@
   window.FleetBoard = {
     show: function (ctx, id) {
       S.ctx = ctx;
-      if (id) { S.open[id] = true; S.want = id; }
+      if (id === ":unplanned") {                  // the second review of #47 (screens 1): a gap with the owner
+        S.linkView = "unplanned";
+      } else {
+        if (id) { S.open[id] = true; S.want = id; }
+        S.linkView = id ? "goal" : null;          // the review of #47 (screens 7); the remembered view is left as it is
+      }
       if (!S.doc || S.state === "fail" || !S.readAt || ctx.mono() - S.readAt >= RELOAD_MS || behind(ctx)) fetchDoc(); else render();
     },
     // v16.6 (K1): the collector's `board` event, or the other screen's read, named a newer build: read it now if shown
