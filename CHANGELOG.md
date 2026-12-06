@@ -188,6 +188,8 @@ The screens half:
 - **5:** a capped day's figure is drawn once; the commands on Needs you and Health's list do not break inside; the run
   request's hold box names `factory deny` beside `factory run`.
 - **6:** the Roadmap's open gaps "with you" are amber.
+- **On the way:** the `--why` hint in the vault's refusal of `done` on a gap order had unescaped quotes, so the
+  refusal crashed with NameError instead of naming `gap escalate`; the kit suite caught it.
 
 The data half:
 - **1:** a phase opens at the hour of its sign line in the log, else at the start of the UTC day the kit wrote; never

@@ -738,3 +738,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-06 the second review of #46, the counts: all six suites as `kit` on `c8ece16`: kit 2662 OK (skip 1, the
   retired verdict template), fence 2505 checks 0 failed, bin/tests 1885 OK, monitor Python 956 OK (skip 1, no
   Playwright for `kit`), node 511 of 511, mod 95 of 95.
+- 2026-12-06 the second review of #47, the counts. The first six-suite run was red: kit and bin/tests 1 failure and 5
+  errors in `test_v19_3_vault_spec` (the `--why` hint's unescaped quotes made the vault's `done` on a gap order die
+  with NameError; its escalations gave no `--why`). Fixed at `5b2fa7a`. All six as `kit` on `5b2fa7a`: kit 2665 OK
+  (skip 1, the retired verdict template), fence 2505 checks 0 failed, bin/tests 1888 OK, monitor Python 1041 OK (skip
+  1, no Playwright for `kit`), node 586 of 586, mod 95 of 95.
