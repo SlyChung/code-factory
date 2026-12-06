@@ -2130,8 +2130,8 @@ def _rank(rec, task):
 
 def jobs(rec, agent, rules=False):
     """The agent's orders in rank, worked out, never stored: in progress, then those it can take (linked before free),
-    then held, reported, stuck, new; by task priority within each, then by number. rules: also every order reported,
-    for the agent that rules on them. -> [{"order", "status", "task", "rank", "linked", "waits"}]"""
+    then held, reported, stuck, new; by task priority within each, then by number; reported orders, linked or free,
+    by how long they have waited (v20). rules: also every order reported, for the agent that rules on them. -> [{"order", "status", "task", "rank", "linked", "waits"}]"""
     mine = [o for o in rec.orders.values() if o.get("status") not in ("done", "withdrawn")
             and (o.get("agent") == agent or (rules and o.get("status") == "reported"))]
     out = []
@@ -2144,9 +2144,12 @@ def jobs(rec, agent, rules=False):
                     "task": subject(o),
                     "rank": _rank(rec, o.get("task")),
                     "linked": link, "waits": [i for _, i in unresolved(rec, o)],
-                    "key": (GROUPS.index((o["status"], link)) if (o["status"], link) in GROUPS else len(GROUPS),
-                            _rank(rec, o.get("task")), int(ORDER_RE.match(o["id"]).group(1)) if ORDER_RE.match(o["id"])
-                            else 0)})
+                    # v20, found merging #49: a verdict waits its turn, linked or free, the longest waiting first,
+                    # so a report on a low or a free task is not passed over while the trades keep reporting
+                    "key": (GROUPS.index(("reported", True)) if o["status"] == "reported" else
+                            GROUPS.index((o["status"], link)) if (o["status"], link) in GROUPS else len(GROUPS),
+                            (o.get("since") or 0) if o["status"] == "reported" else _rank(rec, o.get("task")),
+                            int(ORDER_RE.match(o["id"]).group(1)) if ORDER_RE.match(o["id"]) else 0)})
     out.sort(key=lambda j: j["key"])
     for j in out:
         del j["key"]

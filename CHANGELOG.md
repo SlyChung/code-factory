@@ -322,6 +322,18 @@ The owner ruled on this pull request's rehearsal and install reviews on 2026-12-
 7. **An in-flight order the kit cannot place restarts as new on its own trade, named in the plan: accepted as
    built.** (`floor.place` and the plan's line for it are unchanged.)
 
+### Found merging #49 (with #46's and #47's second reviews), each red first
+
+1. **Verdicts wait their turn.** The second review of #46 tells the inspector the top of its job list in rank, and
+   in the reported group the rank was the task's priority. With the trades reporting all day, a verdict on a
+   low-priority task never reached the top: the simulated day ended with two orders in flight at the install still
+   reported. The job list now puts reported orders in one group, linked or free, by how long they have waited, then
+   by number; every other group keeps task priority. `method/board.md` gives no order within the reported group, so
+   no page changes. (`test_v20_merge49`: 1 of 2 red, then the linked case 1 of 4; the day mid-flight and mid-week,
+   1 of 9 each.)
+2. **Health's "merge wait" has a place** in its order of findings, after a budget and before housekeeping, and is not
+   red. (`test_v20_health.Order` and `test_v20_merge49`: 2 red.)
+
 ### Defaults one edit can undo, across the series
 
 Each is a setting or a constant, and each release's own entry says why it was chosen.
@@ -397,6 +409,8 @@ Each is a setting or a constant, and each release's own entry says why it was ch
     - the fence's interpreters for `OWNER_ONLY` (`hook.RUNNERS`);
     - one install letter for a walk to v20 or later (`fleetkit.ONE_LETTER`), the notes named by the CHANGELOG's
       heading.
+  - from merging #49: reported orders on the inspector's list, linked or free, by how long they have waited
+    (`board.jobs`); "merge wait" after "budget" in `floor.FINDING_RANK`.
 
 ### What no hook enforces
 

@@ -984,3 +984,12 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   skip (`test_agents`, the retired verdict template), exit 0; `bin/tests` 2,108 tests, OK; the fence 2,610 checks, 0
   failed. Commits: rulings 1, 4, 5 `51655b0`; ruling 2 `02a11ec`, its stamp `e051411`; ruling 3 `06438d5`; ruling 6
   `342f3b3`; the release text `ab25bd0`.
+- 2026-12-06 · v20, found merging #49 (`c0756ed`): the kit and bin suites failed 3 (the day mid-flight and mid-week,
+  `test_v20_health.Order`). Two in-flight orders stayed reported all day: #46's second review tells the inspector the
+  top of its list in rank, and verdicts were ranked by task priority and linked before free, so while the trades kept
+  reporting, a low or free task's verdict never reached the top. `board.jobs` now puts every reported order in one
+  group, the longest waiting first, then by number; the open groups keep task priority; `method/board.md` gives no
+  order within the reported group, so no page changes. Health's "merge wait" gets its place after "budget", not red.
+  Red: `test_v20_merge49` 2 of 3, then the linked case 1 of 4; green: with the jobs, merges, mail-order and denial
+  tests, 43 OK; the day's three shapes, 21 OK. The freeze record of v19.7's step 1 re-taken at the merge (four lower
+  pages: the vault's charter, board, change-orders, the-loop): red 1 of 2, green 2.

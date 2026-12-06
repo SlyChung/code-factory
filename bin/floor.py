@@ -395,7 +395,8 @@ def findings(config):
 # waits on someone. A kind not listed comes after them, and a letter's own finding last.
 FINDING_RANK = ("board", "no lanes", "stopped", "planner down", "clear", "clear owed", "grounding",
                 "planner repeat", "planner up", "derive", "write", "note", "holds", "resolutions", "openings held",
-                "planner wait", "planner gap", "escalated", "task", "order", "budget", "housekeeping", "elsewhere")
+                "planner wait", "planner gap", "escalated", "task", "order", "budget", "merge wait", "housekeeping",
+                "elsewhere")
 RED_FINDINGS = FINDING_RANK[:7]
 
 
