@@ -173,5 +173,52 @@ class PlannerInAHold(P.Planner):
         self.assertTrue(any("pace" in w for w in lines), lines)
 
 
+class ProbeHooks(PR.Probe):
+    def test_a_probe_session_runs_with_the_agent_s_hooks_off(self):
+        import fleetprobe
+        config = self.config()
+        stem, kind, name = [t for t in fleetprobe.plan(config) if t[0]][0]
+        os.makedirs(config.at_root(config.agents[stem]["dir"]), exist_ok=True)
+        import shutil
+        import tempfile
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        stand = os.path.join(tmp, "standin")
+        os.makedirs(stand)
+        record = os.path.join(tmp, "argv.json")
+        with open(os.path.join(stand, "claude"), "w") as h:
+            h.write("#!%s\nimport json, sys\njson.dump(sys.argv[1:], open(%r, 'w'))\n"
+                    "print(json.dumps({'type': 'assistant', 'parent_tool_use_id': 't1', 'message': {'usage': "
+                    "{'input_tokens': 7, 'cache_creation_input_tokens': 0, 'cache_read_input_tokens': 0}}}))\n"
+                    % (sys.executable, record))
+        os.chmod(os.path.join(stand, "claude"), 0o755)
+        old = os.environ["PATH"]
+        os.environ["PATH"] = stand + os.pathsep + old
+        try:
+            self.assertEqual(fleetprobe.run_claude(config, stem, kind, name), 7)
+        finally:
+            os.environ["PATH"] = old
+        with open(record) as h:
+            argv = json.load(h)
+        self.assertIn("--settings", argv, argv)
+        self.assertEqual(json.loads(argv[argv.index("--settings") + 1]), {"disableAllHooks": True})
+
+    def test_a_gate_shut_after_the_third_probe_stops_the_fourth(self):
+        import fleetprobe
+        lines, started = [], []
+
+        def run(config, stem, kind, name):
+            started.append(name)
+            if len(started) == 3:
+                T.write_meter(config, 90, T.NOW, share=0.5)
+            return 12000
+        code = fleetprobe.probe(self.config(), ["--yes"], run=run, now=T.NOW, say=lines.append)
+        self.assertEqual(len(started), 3, lines)
+        self.assertEqual(code, 2)
+        self.assertTrue(lines[-1].startswith("refused: the usage gate is shut"), lines)
+        self.assertIn("16 not started", lines[-1])
+        self.assertEqual(len(self.rows()), 3)
+
+
 if __name__ == "__main__":
     unittest.main()
