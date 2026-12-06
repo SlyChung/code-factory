@@ -198,11 +198,15 @@ def _sha(path):
 
 def stamp_installed(config):
     """The install has come to its end: what the mail and the vault were then, so the way back can say what is lost
-    since (the rulings of 2026-12-05). Nothing when no point is kept. -> the stamp's path or None."""
+    since (the rulings of 2026-12-05). Nothing when no point is kept; a stamp already there is kept. -> the stamp's
+    path or None."""
     folder = point_dir(config)
     point = read_point(folder)
     if point is None:
         return None
+    path = os.path.join(folder, INSTALLED)
+    if os.path.exists(path):                   # the first end is the end: an apply again after it writes nothing
+        return path
     vault = point["vault"]
     head, pages = None, {}
     if point.get("vault_head"):
@@ -212,7 +216,6 @@ def stamp_installed(config):
             pages[rel] = _sha(os.path.join(vault, rel))
     stamp = {"t": time.time(), "mail": _listing(point["mail"]) if os.path.isdir(point["mail"]) else {},
              "vault_head": head, "pages": pages}
-    path = os.path.join(folder, INSTALLED)
     with open(path + ".tmp", "w", encoding="utf-8") as h:
         json.dump(stamp, h, indent=1, sort_keys=True)
     os.replace(path + ".tmp", path)
