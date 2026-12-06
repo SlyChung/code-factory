@@ -863,3 +863,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   showed Health's four new lines drawn over each other (2 overlapping blocks, now 0) and the moved-model line naming a
   type for a per-agent move (1 of 14). Decided: a moved model stands `MOVED_SHOWN_SECONDS` (a day); the column is
   named for what it counts rather than recounted. node 587/0; the v19.5 and v19.6 Python files 132 OK.
+- 2026-12-06 · #49 with #47's second review merged in (ea50eb8): spend_doc keeps v19.6's figures and passes and #47's
+  day and upgrades; Health draws #47's counts line, then the pace, models and subagents notes; the sample regenerated.
+  The six suites as kit: kit 2847 OK (skip 1, the one known), fence 2512 checks 0 failed, bin 2045 OK, monitor Python
+  1105 OK (skip 1), node 599 pass 0 fail, mod 95 pass 0 fail. Health on the sample: 10 blocks, 0 overlapping.
