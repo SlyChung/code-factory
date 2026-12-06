@@ -450,6 +450,8 @@ def cause_stands(config, f, now=None):
         return c.get("gap") in (read(config).get("planner_gaps") or {})
     if kind == "openings held":                                # the third review of #45 (5): a goal still held
         return c.get("goal") in (read(config).get("openings_held") or {})
+    if kind == "met wait":                                     # the fourth review of #45 (1): still unruled
+        return c.get("order") in (read(config).get("met_waits") or {})
     if kind == "planner wait":                                 # v19.3: a task still waiting on the planner
         return c.get("task") in (read(config).get("planner_waits") or {})
     if kind == "holds":                                        # the holds unread at the last holds pass
@@ -652,6 +654,10 @@ def floor_pass(config, now, poke=None):
             pass
         try:
             escalated_gaps(config, now)                               # ... (spec 6): and the owner's
+        except Exception:
+            pass
+        try:
+            met_waits(config, now)                                    # the fourth review of #45 (1): a check order
         except Exception:
             pass
     try:                                                              # the review of #41: a skipped task is never silent
@@ -1301,6 +1307,32 @@ def planner_waits(config, now):
             find(config, t, "%s nears opening with no work orders and has waited %d h for the planner" % (t, hours),
                  now, cause={"kind": "planner wait", "task": t})
             out.append((t, "waited on the planner"))
+    return out
+
+
+def met_waits(config, now):
+    """The fourth review of #45 (blocking 1): an all-met task's check order is on the inspector's list, reported, from
+    the moment the kit writes it. Unruled for floor.stall_hours, it is named on Health, once, with its task, until it
+    is ruled. -> [(order, what)]"""
+    b = _board(config)
+    rec = b.load(config.vault_dir) if b else None
+    if rec is None:
+        return []
+    waiting = {oid: o for oid, o in rec.orders.items() if o.get("kind") == "met" and o.get("status") == "reported"}
+    with Locked(config) as data:
+        seen = {k: s for k, s in (data.get("met_waits") or {}).items() if k in waiting}
+        for k, o in waiting.items():
+            seen.setdefault(k, o.get("since") or now)
+        data["met_waits"] = seen
+    out = []
+    for k in sorted(waiting):
+        if now - seen[k] >= config.floor["stall_hours"] * 3600:
+            o = waiting[k]
+            find(config, k, "%s, the check order of %s (every requirement already met), has waited %d h for %s to "
+                 "rule on it: factory board rule %s confirm, or deny" % (
+                     k, o.get("task"), int((now - seen[k]) // 3600), o.get("agent") or "the inspector", k), now,
+                 cause={"kind": "met wait", "order": k})
+            out.append((k, "a check order waiting"))
     return out
 
 

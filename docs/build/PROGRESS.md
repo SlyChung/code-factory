@@ -628,3 +628,10 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `board.issue_order` passes the caller, so the planner's `add order` is its own filing in the record's log; ported
   from v20 (`025fb80`). Red: `test_v19_3_planner` 1 of 24. Green: bin/tests v19.3 205 OK. The handoff's planner
   scripts S1 to S6 no longer reproduce at this head; the spec scripts assert no fault (spec 4, 6, 7, 9 stay optional).
+- 2026-12-06: #45 fourth review, blocking 1. An all-met task's check order (`kind: met`) is reported on the
+  inspector's own list, so the loop never told the inspector of it (it told only of orders another reported) and
+  counted the inspector busy waiting for that same verdict. `theloop.work_on_list` now lists a reported check order
+  for the inspector, and neither busy test counts one. `floor.met_waits` names a check order unruled for
+  floor.stall_hours on Health (cause `met wait`, gone once ruled). The existing told-then-idle line (S4) may stand
+  beside it. Red: `test_v19_3_review45_fourth` 4 of 4 (an idle-refusal test dropped: v19.3's inspector may not run
+  `idle`). Green: it and `_third` 30 OK, the loop's modules 109 OK.
