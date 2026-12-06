@@ -765,7 +765,9 @@ copy carrying `spec:: ^<id>`) is built at its default, the owner's question open
   planner 3 and 4 and spec 3, and the third's 4, 5 and 6, each red first; the second review's spec 10 (line 96).
 - [x] The owner's three rulings of 2026-12-04: an all-met task's check order; five requirement forms; a built section's
   change as a pending callout with `Replaces:`.
-- [ ] The second review's spec 4, 6, 7, 9 and planner 5: optional, not done (its scripts never reached this session).
+- [ ] The second review's spec 4, 6, 7 and 9: optional, not done. Its planner 5 is done (the fourth review: S6).
+- [x] The owner's fourth review of #45: blocking 1 and 2, and items 3, 4, 5, 8, 9 and 10, each red first; 6 and 7
+  left (OPEN.md Q30).
 
 ## v19.4 · The inspector rules from what its subagents return, a merge is an order, a denial names its requirement, a trade gets a housekeeper and a log-reader (claude_code_dev's V19.4 brief, 2026-12-03)
 

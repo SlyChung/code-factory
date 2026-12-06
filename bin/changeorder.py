@@ -434,6 +434,8 @@ def _apply_section(lines, s, page, problems, moved, done=None):
         have = _requirements(lines, s["block"], lo, hi)
         taken = [_rnum(r) for r in have] + [_rnum(r) for r in moved["removed"] if r.startswith(s["block"] + "-r")]
         taken += [int(n) for n in re.findall(r"\^%s-r([0-9]+)\b" % re.escape(s["block"]), "\n".join(lines))]
+        taken += [int(n) for l in lines if l.startswith(">")      # the fourth review of #45 (3): an ID a pending
+                  for n in re.findall(r"\b%s-r([0-9]+)\b" % re.escape(s["block"]), l)]   # callout names is taken
         taken += [_rnum(item_id(i)) for i in s["added"] if item_id(i)]
         block = []
         for item in s["added"]:

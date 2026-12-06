@@ -101,7 +101,9 @@ The chime marks the half hour
    - the vault's pre-commit hook refuses the commit (a page over its cap, the form).
 4. **A built section keeps its built text:** its deltas go in a `> [!pending]` callout naming the change order, IDs
    in plain text, and its state line reads `pending` until the task that builds it is done. A planned section changes
-   in place.
+   in place. **A pending change is not amended:** a later change order's `Old:` matches only the built text, so one
+   naming a pending requirement is refused ("..., to change, is not in the section"); what it adds takes the next ID
+   no callout names. Change pending text once its task is done and the callout is folded in.
 5. **Applied:** the pages it touched are committed alone, whatever else is staged, and the commit lists what moved
    (below). Then file the letter: the kit closes the order.
 6. **Refused: nothing in the spec changed.** The command prints the reply, every reason in it, with the text the spec

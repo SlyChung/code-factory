@@ -395,8 +395,8 @@ def findings(config):
 # waits on someone. A kind not listed comes after them, and a letter's own finding last.
 FINDING_RANK = ("board", "no lanes", "stopped", "planner down", "clear", "clear owed", "grounding",
                 "planner repeat", "planner up", "derive", "write", "note", "holds", "resolutions", "openings held",
-                "planner wait", "planner gap", "escalated", "task", "order", "budget", "merge wait", "housekeeping",
-                "elsewhere")
+                "planner wait", "planner gap", "escalated", "task", "order", "budget", "met wait", "merge wait",
+                "housekeeping", "elsewhere")
 RED_FINDINGS = FINDING_RANK[:7]
 
 
@@ -460,7 +460,10 @@ def cause_stands(config, f, now=None):
     if kind == "resolutions":                                  # v19.3 (K8): the resolution doc not yet written
         return bool(read(config).get("resolutions_failed"))
     if kind == "planner down":                                 # the review of #45: a job its session ended before filing
-        return bool((read(config).get("planner") or {}).get("down"))
+        st = read(config).get("planner") or {}
+        if c.get("job"):                                       # the fourth review (2): one a job, while it is counted
+            return c["job"] in (st.get("early") or {})
+        return bool(st.get("down"))
     if kind == "planner up":                                   # ... and its session up with no job of the kit's
         return bool((read(config).get("planner") or {}).get("up_since"))
     if kind == "planner repeat":                               # ... and a job filed for twice, still listed
@@ -473,6 +476,8 @@ def cause_stands(config, f, now=None):
         return c.get("goal") in (read(config).get("openings_held") or {})
     if kind == "merge wait":                                   # the second review of #46 (4): still open
         return c.get("order") in (read(config).get("merge_waits") or {})
+    if kind == "met wait":                                     # the fourth review of #45 (1): still unruled
+        return c.get("order") in (read(config).get("met_waits") or {})
     if kind == "planner wait":                                 # v19.3: a task still waiting on the planner
         return c.get("task") in (read(config).get("planner_waits") or {})
     if kind == "holds":                                        # the holds unread at the last holds pass
@@ -642,7 +647,10 @@ def floor_pass(config, now, poke=None):
         out += stall_pass(config, now, poke)                          # K4: one poke per window
     out += opens_pass(config, now)                                    # K3.1: planned -> open, where the notes say
     if b:
-        out += met_pass(config, now)                                  # the third review of #45: nothing to build
+        try:
+            out += met_pass(config, now)                              # the third review of #45: nothing to build
+        except Exception:                                             # the fourth (10): the vault refused; the pass
+            pass                                                      # goes on, and it is tried on the next
     if letters:
         out += free_order_pass(config, now, poke)                     # v18.5 (K10): a held order's trade, its next
         try:
@@ -675,6 +683,10 @@ def floor_pass(config, now, poke=None):
             pass
         try:
             escalated_gaps(config, now)                               # ... (spec 6): and the owner's
+        except Exception:
+            pass
+        try:
+            met_waits(config, now)                                    # the fourth review of #45 (1): a check order
         except Exception:
             pass
     try:                                                              # the review of #41: a skipped task is never silent
@@ -1166,12 +1178,13 @@ def spec_jobs(config, seen, now=None):
         if len(parts) < 4:
             continue
         sha, t, body, names = parts[0], int(parts[1]), parts[2], [n for n in parts[3].split("\n") if n.strip()]
-        moved = [m.strip() for line in body.splitlines() if line.startswith("Moved:")
-                 for m in line[len("Moved:"):].split(",") if m.strip() and m.strip() != "none"]
+        moved, replaces = ([m.strip() for line in body.splitlines() if line.startswith(key)
+                            for m in line[len(key):].split(",") if m.strip() and m.strip() != "none"]
+                           for key in ("Moved:", "Replaces:"))   # the fourth review of #45 (4): and Replaces
         if groups and t - groups[-1]["t"] <= settle:
             g = groups[-1]
         else:
-            g = {"commits": [], "names": [], "moved": [], "t": t, "hand": 0}
+            g = {"commits": [], "names": [], "moved": [], "replaces": [], "t": t, "hand": 0}
             groups.append(g)
         if not any(line.startswith("Change-order:") for line in body.splitlines()):
             g["hand"] += 1                    # the review of #45 (spec 9): a commit whose Moved list the kit cannot know
@@ -1179,14 +1192,22 @@ def spec_jobs(config, seen, now=None):
         g["t"] = t
         g["names"] += [n for n in names if n not in g["names"]]
         g["moved"] += [m for m in moved if m not in g["moved"]]
+        g["replaces"] += [m for m in replaces if m not in g["replaces"]]
     return [{"id": "spec@" + g["commits"][-1][:8], "kind": "spec", "commits": g["commits"], "names": g["names"],
-             "moved": g["moved"], "hand": g["hand"]} for g in groups if now is None or now - g["t"] >= settle]
+             "moved": g["moved"], "replaces": g["replaces"], "hand": g["hand"]} for g in groups if now is None or now - g["t"] >= settle]
 
 
 def moved_words(job, carried):
     """The spec job's start, on what moved (the review of #45, spec 9): the change orders' Moved lists, each with the
     tasks that carry it; exactly those only when no commit came by hand; and a change order that moved nothing says
     so, which no list cannot."""
+    built = job.get("replaces") or []          # the fourth review of #45 (4): a built section's change waits in a callout
+    tail = ("; built, so its change waits in the page's pending callout: %s, each changed by a new task carrying "
+            "`replaces:` with it, never by the done task that carries it" % ", ".join(built)) if built else ""
+    return _moved_words(job, carried) + tail
+
+
+def _moved_words(job, carried):
     hand = job.get("hand") or 0
     n = len(job.get("commits") or [])
     by_hand = "%d commit%s by hand, which name nothing moved: read %s diff%s too" % (
@@ -1364,6 +1385,32 @@ def merge_waits(config, now):
     return out
 
 
+def met_waits(config, now):
+    """The fourth review of #45 (blocking 1): an all-met task's check order is on the inspector's list, reported, from
+    the moment the kit writes it. Unruled for floor.stall_hours, it is named on Health, once, with its task, until it
+    is ruled. -> [(order, what)]"""
+    b = _board(config)
+    rec = b.load(config.vault_dir) if b else None
+    if rec is None:
+        return []
+    waiting = {oid: o for oid, o in rec.orders.items() if o.get("kind") == "met" and o.get("status") == "reported"}
+    with Locked(config) as data:
+        seen = {k: s for k, s in (data.get("met_waits") or {}).items() if k in waiting}
+        for k, o in waiting.items():
+            seen.setdefault(k, o.get("since") or now)
+        data["met_waits"] = seen
+    out = []
+    for k in sorted(waiting):
+        if now - seen[k] >= config.floor["stall_hours"] * 3600:
+            o = waiting[k]
+            find(config, k, "%s, the check order of %s (every requirement already met), has waited %d h for %s to "
+                 "rule on it: factory board rule %s confirm, or deny" % (
+                     k, o.get("task"), int((now - seen[k]) // 3600), o.get("agent") or "the inspector", k), now,
+                 cause={"kind": "met wait", "order": k})
+            out.append((k, "a check order waiting"))
+    return out
+
+
 def planner_gaps(config, now):
     """The review of #45 (spec 3): an `order` gap, the planner's on the unplanned board, makes no job, so nothing
     brings the planner back to it. Once it has been open floor.stall_hours, it is named on Health, once, until it
@@ -1444,7 +1491,8 @@ def planner_jobs(config, now=None, state=None):
                      "; ".join("`factory board set %s state=working`" % g for g in goals)),   # V20 (K2): what to do
                  now, cause={"kind": "elsewhere"})
     st = state if state is not None else (read(config).get("planner") or {})
-    jobs = spec_jobs(config, st.get("seen"), now)
+    taken = st.get("taken") or []              # the fourth review of #45 (2): ended cleanly, behind one not taken
+    jobs = [j for j in spec_jobs(config, st.get("seen"), now) if j["id"] not in taken]
     if board.exists(config.vault_dir):
         try:
             rec = board.load(config.vault_dir)
@@ -1592,6 +1640,31 @@ def _planner_ended(config, stem, entries, since, lane, now):
     return None
 
 
+HELD_ROUNDS = 12   # the fourth review of #45 (2): a held planner job is started once more after 12 x grounding_hours
+
+
+def take_spec(config, st, cur):
+    """The fourth review of #45 (2): a spec job ended cleanly is taken. `seen` (a high-water mark) moves past it, and
+    past each taken job after it, only when no job before it is still listed (held, parked or waiting); otherwise it
+    is noted taken and `seen` stays, so the earlier job is never passed over."""
+    taken = [j for j in st.get("taken") or [] if j != cur["id"]] + [cur["id"]]
+    seen = st.get("seen")
+    for j in spec_jobs(config, seen):
+        if j["id"] not in taken:
+            break
+        seen = j["commits"][-1]
+        taken.remove(j["id"])
+    else:
+        if cur["id"] in taken:                 # not among the groups (none listed since seen): as before
+            seen = cur["commits"][-1]
+            taken.remove(cur["id"])
+    st["seen"] = seen
+    if taken:
+        st["taken"] = taken
+    else:
+        st.pop("taken", None)
+
+
 def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, gate_shut=None, alarm=None):
     """v19.3 (K1): the planner, started fresh for the job at the top of its list (planner_jobs), never while the usage
     gate is shut, the start naming the job and taking its model; never typed to or cleared mid-job. It is stopped once
@@ -1643,7 +1716,7 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
             stop(stem)
         down = ended in ("down", "stopped")    # the third review of #45: ended without `idle`, as a session gone down
         if cur["kind"] == "spec" and not down:
-            st["seen"] = cur["commits"][-1]
+            take_spec(config, st, cur)
         if cur["kind"] == "phase" and filed and not down:   # K10: planned, or its scope gap filed: off the list
             st["first"] = [p for p in st.get("first") or [] if p != cur["phase"]]
         how = "filed" if filed else "nothing filed"
@@ -1674,19 +1747,22 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
                          else "its session went down")
             if early[cur["id"]] >= 2:          # the third review of #45: twice in a row, held until it leaves the list
                 st.setdefault("held", {})[cur["id"]] = now
-                find(config, "planner", "the planner's session for %s ended before `factory board idle` twice in a "
-                     "row (%s; %s): the job stays on its list and the kit starts it no more until it leaves the list; "
-                     "factory board jobs planner names it, and factory up planner gives you a session to finish it" % (
-                         cur["id"], how_ended, "something filed" if filed else "nothing filed"),
-                     now, cause={"kind": "planner down"})
+                find(config, "planner", "the planner's session for %s ended before `factory board idle` %d times "
+                     "in a row (%s; %s): the job stays on its list and the kit starts it no more for %d h (%d x "
+                     "floor.grounding_hours), then once again; factory board jobs planner names it. A session you "
+                     "bring up with factory up planner is yours: it does not take the job" % (
+                         cur["id"], early[cur["id"]], how_ended, "something filed" if filed else "nothing filed",
+                         HELD_ROUNDS * config.floor["grounding_hours"], HELD_ROUNDS),
+                     now, cause={"kind": "planner down", "job": cur["id"]})
             else:
                 find(config, "planner", "the planner's session for %s ended before `factory board idle` (%s; %s): "
                      "the job stays on its list and is started again after floor.grounding_hours" % (
                          cur["id"], how_ended, "something filed" if filed else "nothing filed"),
-                     now, cause={"kind": "planner down"})
+                     now, cause={"kind": "planner down", "job": cur["id"]})
         else:
             st.pop("down", None)
             early.pop(cur["id"], None)          # a clean end: the count starts again
+            (st.get("held") or {}).pop(cur["id"], None)
         board.job_log(config.vault_dir, "stop", cur["id"], stem, now, how=how if ended != "down" else "down")
         log(config, {"kind": "stop", "agent": stem, "job": cur["id"], "how": how, "t": now})
         for k in ("job", "started_at", "told", "log_at_start"):
@@ -1697,10 +1773,14 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
     wait = config.floor["grounding_hours"] * 3600
     held = st.get("held") or {}
     jobs = [j for j in planner_jobs(config, now, st) if now - parked.get(j["id"], -wait) >= wait
-            and j["id"] not in held]
+            and now - held.get(j["id"], -HELD_ROUNDS * wait) >= HELD_ROUNDS * wait]   # the fourth review: it lapses
     listed = [j["id"] for j in planner_jobs(config, None, st)]
+    all_spec = [j["id"] for j in spec_jobs(config, st.get("seen"))]
     if st.get("down") and st["down"]["job"] not in listed:
         st.pop("down", None)                   # the job it ended in left the list another way
+        save()
+    if any(j not in all_spec for j in st.get("taken") or []):   # a taken job seen passed, or regrouped
+        st["taken"] = [j for j in st["taken"] if j in all_spec]
         save()
     for key in ("early", "held"):              # the third review of #45: a job off the list is counted afresh
         if any(j not in listed for j in st.get(key) or {}):

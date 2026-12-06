@@ -997,3 +997,29 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   on `95de50c`. The six suites as kit: kit 2974 OK (skip 1, the retired verdict template), fence 2616 checks 0
   failed, bin 2158 OK, monitor Python 1105 OK (skip 1, no Playwright for kit), node 602 pass 0 fail, mod 95 pass 0
   fail.
+- 2026-12-06: #45 fourth review, blocking 1. An all-met task's check order (`kind: met`) is reported on the
+  inspector's own list, so the loop never told the inspector of it (it told only of orders another reported) and
+  counted the inspector busy waiting for that same verdict. `theloop.work_on_list` now lists a reported check order
+  for the inspector, and neither busy test counts one. `floor.met_waits` names a check order unruled for
+  floor.stall_hours on Health (cause `met wait`, gone once ruled). The existing told-then-idle line (S4) may stand
+  beside it. Red: `test_v19_3_review45_fourth` 4 of 4 (an idle-refusal test dropped: v19.3's inspector may not run
+  `idle`). Green: it and `_third` 30 OK, the loop's modules 109 OK.
+- 2026-12-06: #45 fourth review, blocking 2. A planner job held after two ends before `idle` had no way out, and a
+  later spec job's clean end set `seen` past a held or parked spec job, dropping it from the list and Health. The hold
+  now lapses after `floor.HELD_ROUNDS` (12) x floor.grounding_hours (24 h at the default): the job is started once
+  more, the finding kept, and two more early ends hold it again. A spec job's clean end is noted `taken`, and `seen`
+  moves only past the taken jobs at the front (`floor.take_spec`). The "planner down" finding is one a job (cause
+  `job`, standing while the job's early count does). Its words no longer say `factory up planner` finishes the job.
+  Decided: the lapse rather than a release through `factory up` (no change to the command; one constant undoes it).
+  Red: `HeldPlanner` 3 of 3. The third review's held test now bounds the starts at once a lapse. Green: the four
+  planner modules 72 OK; the package's `held_forever.py`: H1 started once a lapse, both jobs named; H2 A listed and
+  named after B's clean end.
+- 2026-12-06: #45 fourth review, items 3 to 10. 3: a pending callout's IDs are taken (red 1 of 1). 4: `Replaces:` goes
+  with the spec job and its start (red 2 of 2). 10: `met_pass` in a try (red 1 of 1). 5, 8, 9: the pages (a pending
+  change is not amended; the five forms in the pre-commit and the setting's comment; PLAN and CHANGELOG lines; the
+  inspector's two rule words back at 1,492). 6 and 7 left as OPEN.md Q30 (6 is a new hook event across five settings
+  templates and the upgrade, rated low). Green: the fourth-review file 10 OK; the spec and planner modules 67 OK.
+- 2026-12-06 merge: #49 (with #45's fourth review, through #46 and #47) merged into v20. `met wait` has its place in
+  `floor.FINDING_RANK`, after `budget` (red: `test_v20_health.Order` 1 of 1). The v19.7 freeze record is retaken
+  from the merged tree (the inspector's charter, "or how"; `method/change-orders.md`, a pending change). Green:
+  `test_v20_merge49`, `test_v20_health`, `test_v20_day` 28 OK; the shared modules 115 OK; `test_v19_7_step1` 2 OK.
