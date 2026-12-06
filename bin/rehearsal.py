@@ -742,5 +742,15 @@ def main(argv, out=print, err=None, ask="terminal", run=subprocess.run):
         return 1
 
 
+def owner_only():
+    """The rulings of 2026-12-05 (3): run by its own file, as by `factory rehearsal`, only from the owner's own shell."""
+    import fleetlib
+    why = "CLAUDECODE is set" if "CLAUDECODE" in os.environ else fleetlib.owner_shell_refusal()
+    if why:
+        print("factory rehearsal: refused: %s: this runs only from the owner's own shell" % why, file=sys.stderr)
+        return 2
+    return None
+
+
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(owner_only() or main(sys.argv[1:]))

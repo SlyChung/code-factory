@@ -426,6 +426,32 @@ def v18_2_orders():
         B("v18.2 orders: refused to %s" % agent, agent, "factory order new clock-t2 builders", 2, "ORDERS")
 
 
+def rulings_48_owner_only():
+    """The owner's rulings of 2026-12-05 on #48 (3): the rehearsal and the way back are the owner's alone. The fence
+    refuses them to every agent type, by `factory rehearsal`, by the rehearsal's own file, and by any way-back/back.py,
+    however it is run; a command that only reads them, or a file of another name, passes."""
+    run = [
+        "factory rehearsal make --apply --yes",
+        "factory rehearsal remove --apply",
+        "factory rehearsal read",
+        "bash -c 'factory rehearsal make --apply --yes'",
+        "python3 %s/bin/rehearsal.py make --apply" % P(AGENTS["millwright"]),
+        "python3 %s --apply --accept-loss 0123456789" % P("way-back/back.py"),
+        "python3 -I %s --apply" % P("way-back/back.py"),
+        "cd %s && python3 way-back/back.py --apply" % P(""),
+        "cd %s && ./back.py" % P("way-back"),
+        "%s --apply" % P("way-back/back.py"),
+    ]
+    for agent in AGENTS:
+        for cmd in run:
+            B("rulings 48: the owner's alone: %s" % cmd[:48], agent, cmd, 2, "OWNER_ONLY")
+    B("rulings 48: a back.py of another folder is not the way back", "builders",
+      "python3 %s/tools/back.py" % P(AGENTS["builders"]), 0)
+    B("rulings 48: grep for the word passes", "builders", "grep -rn rehearsal %s" % P(AGENTS["builders"]), 0)
+    B("rulings 48: reading the way back passes", "millwright", "cat %s" % P("way-back/back.py"), 0)
+    B("rulings 48: reading the rehearsal passes", "millwright", "sed -n 1,20p %s/bin/rehearsal.py" % P(AGENTS["millwright"]), 0)
+
+
 def v18_2_task_note():
     """v18.2 (K3.4): the kit writes a task note's `state`, `orders`, `holds` and log; the fence refuses the vault a change
     to those four parts of an existing note, reading the new text as the gate does. A new note is the vault's."""
@@ -2654,7 +2680,7 @@ def review_46_inspector_subagents():
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper, review_46_inspector_subagents):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, rulings_48_owner_only, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper, review_46_inspector_subagents):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

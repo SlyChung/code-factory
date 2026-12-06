@@ -61,7 +61,8 @@ RELEASE = re.compile(r"^v([0-9]{1,4})(?:\.([0-9]{1,4}))?\Z")
 CHECKS = ("first_line", "contains", "settings_hook", "exists", "same_as", "settings_value")
 FLEET_COMMANDS = ("fleet-apply", "fleet-repo-new", "fleet-env-promote", "fleet-seal")
 # the same commands under `factory` (factorycli.py): the owner's alone, refused like their old names
-FACTORY_SUBCOMMANDS = ("apply", "verify", "repo-new", "env-promote", "runs", "run", "deny", "floor")   # v18.2: floor
+FACTORY_SUBCOMMANDS = ("apply", "verify", "repo-new", "env-promote", "runs", "run", "deny", "floor",   # v18.2: floor
+                       "rehearsal")              # the owner's rulings of 2026-12-05 on #48 (3)
 # the dispatcher's bound and the harness's: a factory's fence.timeout_seconds must stay under the first
 DISPATCH_TIMEOUT = 25
 HARNESS_TIMEOUT = 30

@@ -454,6 +454,54 @@ def restore(point, folder, out=print, lost=()):
         point["from"], point["from"], point["kit_commit"][:12]))
 
 
+def claude_caller(proc="/proc", ps="ps"):
+    """-> a line naming a Claude Code process among this process's parents, or None. Fails closed: parents that cannot
+    be read at all are a reason too (the rulings of 2026-12-05: the way back is the owner's alone). The standard
+    library's copy of fleetlib.claude_ancestor, as back.py runs without the kit."""
+    def from_proc(pid):
+        try:
+            with open(os.path.join(proc, str(pid), "stat"), encoding="utf-8", errors="replace") as h:
+                text = h.read()
+            comm, ppid = text[text.index("(") + 1:text.rindex(")")], int(text[text.rindex(")") + 2:].split()[1])
+        except (OSError, ValueError, IndexError):
+            return None
+        try:
+            with open(os.path.join(proc, str(pid), "cmdline"), "rb") as h:
+                argv = [a.decode("utf-8", "replace") for a in h.read().split(b"\0") if a]
+        except OSError:
+            argv = []
+        return ppid, comm, argv
+
+    def from_ps(pid):
+        try:
+            r = subprocess.run([ps, "-o", "ppid=,comm=", "-p", str(pid)], capture_output=True, text=True, timeout=5)
+            a = subprocess.run([ps, "-o", "args=", "-p", str(pid)], capture_output=True, text=True, timeout=5)
+            ppid, comm = r.stdout.strip().split(None, 1)
+            return int(ppid), comm, a.stdout.split()[:2]
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return None
+
+    read = from_proc
+    first = read(os.getpid())
+    if first is None:
+        read = from_ps
+        first = read(os.getpid())
+    if first is None:
+        return "this command's parents cannot be read (no %s, and `ps` did not answer)" % proc
+    seen, current = {os.getpid()}, first[0]
+    while current > 0 and current not in seen and len(seen) < 256:
+        seen.add(current)
+        e = read(current)
+        if e is None:
+            return None
+        ppid, comm, argv = e
+        names = {os.path.basename(comm or "")} | {os.path.basename(a) for a in argv[:2] if a}
+        if "claude" in names or any("@anthropic-ai/claude-code" in a for a in argv[:2]):
+            return "%s, process %d" % (" ".join(argv[:2]) or comm, current)
+        current = ppid
+    return None
+
+
 def main(argv):
     folder = os.path.dirname(os.path.abspath(__file__))
     argv = list(argv)
@@ -468,6 +516,11 @@ def main(argv):
         return 2
     if "CLAUDECODE" in os.environ:
         print("way back: refused: CLAUDECODE is set: this runs only from the owner's own shell", file=sys.stderr)
+        return 2
+    found = claude_caller()
+    if found:
+        print("way back: refused: a Claude Code session (%s) is among this command's callers, or they cannot be read: "
+              "this runs only from the owner's own shell; nothing was changed" % found, file=sys.stderr)
         return 2
     try:
         point = read_point(folder)

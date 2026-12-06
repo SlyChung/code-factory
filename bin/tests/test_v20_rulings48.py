@@ -4,6 +4,8 @@
   Clone      (1) the rehearsal runs from a second clone of the kit: make refuses the checkout a registered factory runs on
   ReadsOnly  (4) make reads each registered factory's factory.toml, read only, and nothing else of it
   Asks       (5) make says the rehearsal spends the account's usage, shows its gate and pace, and asks before a session
+  OwnerOnly  (3) the rehearsal and the way back refuse a caller with Claude Code among its parents, however each is run
+             (the fence's cases are in hooks/write_fence/tests/run_suite.py, rulings_48_owner_only)
   Loss       (2) the way back after v20 work: the dry run and the real run list what is lost since the install (each
              letter filed or moved, each uncommitted vault page, each board record); nothing goes until the owner
              accepts that list by --accept-loss <its token>; letters filed since go to a dated folder outside the mail
@@ -161,6 +163,78 @@ class Asks(unittest.TestCase):
         self.assertEqual(self.run_make("--apply", "--yes", ask=never), 0, self.err)
         self.assertEqual(self.calls, ["apply kit v20", "up"])
         self.assertIn("the usage gate:", "\n".join(self.out))
+
+
+class OwnerOnly(unittest.TestCase):
+    """Run with no CLAUDECODE, no terminal and a stand-in `claude` among the parents: refused, nothing done."""
+
+    def setUp(self):
+        import shutil
+        import stat
+        import tempfile
+        self.tmp = tempfile.mkdtemp(prefix="owner-only-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.fake = os.path.join(self.tmp, "fakebin", "claude")
+        os.makedirs(os.path.dirname(self.fake))
+        with open(self.fake, "w") as h:
+            h.write('#!/bin/sh\n"$@"\nexit $?\n')           # runs the command as its child, never exec
+        os.chmod(self.fake, os.stat(self.fake).st_mode | stat.S_IXUSR)
+        self.back = os.path.join(self.tmp, "way-back", "back.py")
+        os.makedirs(os.path.dirname(self.back))
+        shutil.copyfile(os.path.join(KIT, "bin", "wayback.py"), self.back)
+
+    def run_it(self, argv, under=True):
+        env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "CLAUDE_PROJECT_DIR")}
+        return subprocess.run(([self.fake] if under else []) + argv, capture_output=True, text=True, env=env,
+                              cwd=self.tmp, stdin=subprocess.DEVNULL, timeout=60)
+
+    def test_factory_rehearsal_is_refused(self):
+        r = self.run_it([sys.executable, os.path.join(KIT, "bin", "factory"), "rehearsal", "read"])
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("Claude Code", r.stderr)
+
+    def test_the_rehearsal_s_own_file_is_refused(self):
+        r = self.run_it([sys.executable, os.path.join(KIT, "bin", "rehearsal.py"), "read"])
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("Claude Code", r.stderr)
+
+    def test_the_way_back_is_refused(self):
+        r = self.run_it([sys.executable, self.back, "--apply"])
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("Claude Code", r.stderr)
+        self.assertTrue(os.path.isfile(self.back))
+
+    def test_the_fence_s_rule_and_the_run_console_name_both(self):
+        """The pages under agents/, method/ and mail/ are held by v19.7's step 1 (docs/build/v19.7/frozen.sha256): their
+        lists gain both commands in step 2, as a row of its table. Until then the fence's rule names both, and so
+        does the run console's list in bin/fleetruns.py."""
+        sys.path.insert(0, os.path.join(KIT, "hooks", "write_fence"))
+        with open(os.path.join(KIT, "hooks", "write_fence", "hook.py")) as h:
+            hook = h.read()
+        rule = re.search(r'"OWNER_ONLY": "([^"]+)"', hook)
+        self.assertTrue(rule, "the fence's OWNER_ONLY rule")
+        self.assertIn("factory rehearsal", rule.group(1))
+        self.assertIn("way-back/back.py", rule.group(1))
+        with open(os.path.join(KIT, "bin", "fleetruns.py")) as h:
+            self.assertIn("a rehearsal, the way back", " ".join(h.read().split()))
+
+    def test_the_machine_s_managed_settings_refuse_factory_rehearsal(self):
+        import types
+        sys.path.insert(0, os.path.join(KIT, "bin"))
+        import fleetkit
+        managed = fleetkit.managed_settings(types.SimpleNamespace(ops={"dispatch_dir": self.tmp}))
+        self.assertIn("Bash(factory rehearsal:*)", managed["permissions"]["deny"])
+        refusal = managed["hooks"]["PreToolUse"][1]["hooks"][0]["command"]
+        for command, want in (("factory rehearsal make --apply --yes", 2), ("cd x && factory rehearsal remove", 2),
+                              ("factory status", 0), ("grep -rn rehearsal docs", 0)):
+            payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}})
+            r = subprocess.run(["sh", "-c", refusal], input=payload, capture_output=True, text=True, timeout=30)
+            self.assertEqual(r.returncode, want, "%s: %s" % (command, r.stderr))
+
+    def test_the_owner_s_shell_reaches_the_way_back(self):
+        r = self.run_it([sys.executable, self.back], under=False)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("holds no point.json", r.stderr)
 
 
 from test_v20_wayback import Base as WayBackBase  # noqa: E402
