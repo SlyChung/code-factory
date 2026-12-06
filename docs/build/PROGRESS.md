@@ -910,3 +910,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   letter a release, so the catch-up tests of v16 to v19.6 stand. The way back's step list loses "letter v18.1".
   `OneLetter`: red 3 failures of 3, green 3 OK; with `test_v20_wayback`, 48 OK. Ruling 7 confirmed as built: the
   plan's "no stage the kit can read … opens it on <trade>'s job list", pinned by `test_v20_install`.
+- 2026-12-06 · #48, the owner's rulings of 2026-12-05, as kit on `ab25bd0`'s tree: the kit suite 2,921 tests, OK, 1
+  skip (`test_agents`, the retired verdict template), exit 0; `bin/tests` 2,108 tests, OK; the fence 2,610 checks, 0
+  failed. Commits: rulings 1, 4, 5 `51655b0`; ruling 2 `02a11ec`, its stamp `e051411`; ruling 3 `06438d5`; ruling 6
+  `342f3b3`; the release text `ab25bd0`.
