@@ -96,9 +96,9 @@ class TestsAcceptedIsNotADenial(Review):
 
     def test_a_real_denial_is_still_told_as_one(self):
         self.report()
-        self.assertEqual(self.run_board("rule", self.one, "deny", "the tests pin setup", where="inspector").returncode, 0)
+        self.assertEqual(self.run_board("rule", self.one, "deny", "--failed", "clock-t2-r1", "the tests pin setup", where="inspector").returncode, 0)
         self.run_pass(NOW + 2 * MIN)
-        self.assertIn("%s was denied: the tests pin setup" % self.one, " ".join(self.typed_to("readers")))
+        self.assertIn("%s was denied: failed clock-t2-r1: the tests pin setup" % self.one, " ".join(self.typed_to("readers")))
 
 
 class ClearsWaitAndAreChecked(Review):

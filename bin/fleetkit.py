@@ -470,6 +470,36 @@ def crew(config):
     return found
 
 
+def trigger_read_back(config, release):
+    """The review of #46 (9): each hook in the trigger's folder is the text this release fills in, and the folders it
+    writes into are there (a missing merges folder drops every merge unseen). -> the failures."""
+    import housekeep
+    import theloop
+    repos = crew_repositories(config)
+    want = {}
+    trigger = os.path.join(KIT, "hooks", "merge_trigger", "hook.sh.in")
+    if os.path.isfile(trigger):
+        with open(trigger, encoding="utf-8") as h:
+            text = trigger_text(config, h.read(), repos)
+        want = {n: text for n in ("post-commit", "post-merge")}
+        commit_msg = os.path.join(KIT, "hooks", "merge_trigger", "commit-msg.sh.in")
+        if os.path.isfile(commit_msg):
+            with open(commit_msg, encoding="utf-8") as h:
+                want["commit-msg"] = commit_msg_text(config, h.read(), repos)
+    failures = []
+    for name, text in sorted(want.items()):
+        if installed_text(os.path.join(trigger_dir(config), name)) != text:
+            print("  FAIL merge trigger hook %s is not this release's  -> %s" % (name, OWNER_RELEASE % release))
+            failures.append("hook " + name)
+    for folder, what in ((theloop.merges_dir(config), "every merge is dropped unseen"),
+                         (housekeep.open_dir(config), "no housekeeping run can be marked")):
+        if not os.path.isdir(folder):
+            print("  FAIL the %s folder %s is missing: %s  -> %s" % (
+                "merges" if folder == theloop.merges_dir(config) else "housekeeping", folder, what, OWNER_RELEASE % release))
+            failures.append(folder)
+    return failures
+
+
 def hooks_path_of(repo):
     r = subprocess.run(["git", "-C", repo, "config", "--local", "--get", "core.hooksPath"], capture_output=True, text=True)
     return r.stdout.strip() or None
@@ -493,11 +523,32 @@ def check_repositories(config, repos):
 
 
 def trigger_text(config, template, repos):
-    session = config.session(config.inspector)
-    if not re.fullmatch(r"[A-Za-z0-9_-]+", session):
-        lib().refuse("the inspector's session name %r cannot be written into the merge trigger" % session)
-    cases = "\n".join("  %s) want=%s ;;" % (repo, branch) for repo, branch in repos)
-    return template.replace("@SLUG@", config.slug).replace("@SESSION@", session).replace("@CASES@", cases)
+    import theloop
+    records = theloop.merges_dir(config)              # v19.4 (K4): the hook records each merge there; it types nothing
+    if not PLAIN_PATH.match(records):
+        lib().refuse("the merges folder %r cannot be written into the merge trigger (letters, digits and _ . / - only)"
+                     % records)
+    cases = "\n".join("  %s) want=%s key=%s ;;" % (repo, branch, record_name(repo)) for repo, branch in repos)
+    return template.replace("@SLUG@", config.slug).replace("@CASES@", cases) \
+        .replace("@RECORDS@", records)
+
+
+def commit_msg_text(config, template, repos):
+    """v19.4 (K5): the commit-msg hook, filled in: each crew repository's marker name, and the folder the markers are
+    in (housekeep.open_dir)."""
+    import housekeep
+    markers = housekeep.open_dir(config)
+    if not PLAIN_PATH.match(markers):
+        lib().refuse("the housekeeping folder %r cannot be written into the commit-msg hook (letters, digits and "
+                     "_ . / - only)" % markers)
+    cases = "\n".join("  %s) key=%s ;;" % (repo, record_name(repo)) for repo, _ in repos)
+    return template.replace("@SLUG@", config.slug).replace("@CASES@", cases).replace("@OPEN@", markers)
+
+
+def record_name(repo):
+    """v19.4 (K4): a repository's record file in the merges folder: its path with each / as ~, which no path the
+    trigger carries has (PLAIN_PATH), so two repositories never share one."""
+    return repo.replace("/", "~")
 
 
 def set_hooks_paths(config, repos):
@@ -1163,8 +1214,11 @@ def apply_release(argv, ctx, config):
     repos = crew_repositories(config) if template is not None else []
     check_repositories(config, repos)
     trigger = trigger_text(config, template.decode("utf-8"), repos) if template is not None else None
-    trigger_due = trigger is not None and any(installed_text(os.path.join(trigger_dir(config), n)) != trigger
-                                              for n in ("post-commit", "post-merge"))
+    hook_files = {n: trigger for n in ("post-commit", "post-merge")} if trigger is not None else {}
+    commit_msg = hooks.get("merge_trigger/commit-msg.sh.in", (None,))[0]      # v19.4 (K5): housekeeping's limits
+    if trigger is not None and commit_msg is not None:
+        hook_files["commit-msg"] = commit_msg_text(config, commit_msg.decode("utf-8"), repos)
+    trigger_due = any(installed_text(os.path.join(trigger_dir(config), n)) != text for n, text in hook_files.items())
 
     # 3. the plan
     print("kit %s (%s) at %s" % (release, ctx.commit, KIT))
@@ -1269,6 +1323,10 @@ def apply_release(argv, ctx, config):
             rec = board.load(config.vault_dir) if plan.get("already") else plan["record"]
             for line in plannerinstall.plan_lines(config, plannerinstall.found_in(config, rec)):
                 print("  " + line)
+        if "v19.4" in releases:              # v19.4 (K4): merges before the install, one merge order a repository
+            import mergeinstall
+            for line in mergeinstall.plan_lines(mergeinstall.found(config)):
+                print("  " + line)
     except (board.Unreadable, board.Refused) as problem:
         lib().refuse(str(problem))
     for stem, steps in new_agents.items():
@@ -1320,8 +1378,12 @@ def apply_release(argv, ctx, config):
         if trigger_due:
             sudo_folder(os.path.dirname(trigger_dir(config)))
             sudo_folder(trigger_dir(config))
-            for name in ("post-commit", "post-merge"):
-                sudo_install(trigger, os.path.join(trigger_dir(config), name), "0755")
+            for name, text in hook_files.items():
+                sudo_install(text, os.path.join(trigger_dir(config), name), "0755")
+        import housekeep
+        import theloop
+        os.makedirs(theloop.merges_dir(config), exist_ok=True)    # v19.4 (K4): the owner's, where each merge is recorded
+        os.makedirs(housekeep.open_dir(config), exist_ok=True)    # v19.4 (K5): where a housekeeping run's marker is
         failed = set_hooks_paths(config, repos)
         if failed:
             raise lib().Failed("the hook path did not read back in %s" % ", ".join(failed))
@@ -1401,6 +1463,13 @@ def apply_release(argv, ctx, config):
             plannerinstall.apply(config, time.time())
         except Exception as problem:
             raise lib().Failed("handing the planner its gaps and first jobs failed (%s: %s); run kit %s again"
+                               % (type(problem).__name__, problem, release))
+    if "v19.4" in releases:                  # v19.4 (K4), as the plan said: the loop's next pass makes the orders
+        try:
+            import mergeinstall
+            mergeinstall.apply(config, mergeinstall.found(config))
+        except Exception as problem:
+            raise lib().Failed("recording the merges before the install failed (%s: %s); run kit %s again"
                                % (type(problem).__name__, problem, release))
     set_release(config, release)
     if os.path.exists(progress_path(config)):
@@ -1695,6 +1764,8 @@ def verify(argv, ctx, config):
             failures.append(repo)
         else:
             print("  ok   merge trigger %s" % repo)
+    if os.path.isdir(trigger_dir(config)):     # the review of #46 (9): the hooks themselves, and where they write
+        failures.extend(trigger_read_back(config, release))
     if config.monitor.get("enabled"):
         import factory_up_settings     # puts the kit's hooks/ on the path, for factory_config
         import factory_config

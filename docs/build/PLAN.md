@@ -766,3 +766,23 @@ copy carrying `spec:: ^<id>`) is built at its default, the owner's question open
 - [x] The owner's three rulings of 2026-12-04: an all-met task's check order; five requirement forms; a built section's
   change as a pending callout with `Replaces:`.
 - [ ] The second review's spec 4, 6, 7, 9 and planner 5: optional, not done (its scripts never reached this session).
+
+## v19.4 · The inspector rules from what its subagents return, a merge is an order, a denial names its requirement, a trade gets a housekeeper and a log-reader (claude_code_dev's V19.4 brief, 2026-12-03)
+
+From v19.3's branch (#45, not yet merged), the fourth of five briefs that end in v20.
+
+- [x] K1 · Three subagents for the inspector (`test-inspector`, `test-runner`, `code-checker`); the checklist moves
+  word for word into the `test-inspector`.
+- [x] K2 · `method/inspection.md` and its three skills; the charter cut; the read hook keeps code and tests out of the
+  inspector's own session.
+- [x] K3 · A denial names the requirement that failed (`deny --failed`).
+- [x] K4 · A merge is an order: the hook records, the kit makes the order, `factory board checked` closes it.
+- [x] K5 · A trade's housekeeper and log-reader.
+- [x] K6 · Every subagent's model; what each subagent run costs, on its order; `agents.start_size_warn`.
+- [x] Release: the CHANGELOG's v19.4 entry, `upgrades/v19.4.toml`, factory.toml.md, the install on a running factory,
+  every suite as kit, the pull request.
+- [x] #45's third review and the owner's rulings, merged in; `method/inspection.md` says how a check order
+  (`kind: met`) is inspected.
+- [x] The owner's first review of #46: findings 1 to 9, each red first; verdicts rank above merge orders (the owner's
+  ruling).
+- [x] The second review of #46 (package 07): findings 1 to 5, each red first; the told line follows the list's rank.

@@ -421,7 +421,7 @@ def cause_stands(config, f, now=None):
             return True                                        # nothing to look at: it stands, as before
         return os.path.exists(os.path.join(config.correspondence, legacy_orchestrator(config), f["letter"]))
     kind = c.get("kind")
-    if kind == "budget":                                       # the review of #45 (planner 14): shown for a day
+    if kind in ("budget", "housekeeping"):                     # the review of #45 (planner 14); v19.4 (K5): a day
         return (time.time() if now is None else now) < float(c.get("until") or 0)
     if kind == "order":                                        # an order still at the stage it was found at
         o = orders(config).get(c["order"])
@@ -450,6 +450,8 @@ def cause_stands(config, f, now=None):
         return c.get("gap") in (read(config).get("planner_gaps") or {})
     if kind == "openings held":                                # the third review of #45 (5): a goal still held
         return c.get("goal") in (read(config).get("openings_held") or {})
+    if kind == "merge wait":                                   # the second review of #46 (4): still open
+        return c.get("order") in (read(config).get("merge_waits") or {})
     if kind == "planner wait":                                 # v19.3: a task still waiting on the planner
         return c.get("task") in (read(config).get("planner_waits") or {})
     if kind == "holds":                                        # the holds unread at the last holds pass
@@ -1086,7 +1088,7 @@ PLANNER_PROMPTS = {
               "tasks, and a gap for what you cannot plan. When your work is filed, `factory board idle %(stem)s`: you "
               "are stopped, and started fresh for the next job."),
     "stuck": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, order %(order)s of "
-              "task %(task)s is stuck by denials. Read the inspector's notes (factory board show %(order)s) and write "
+              "task %(task)s is stuck by denials%(failed)s. Read the inspector's notes (factory board show %(order)s) and write "
               "its replacement as method/planning.md says. When your work is filed, `factory board idle %(stem)s`: you "
               "are stopped, and started fresh for the next job."),
 }
@@ -1304,6 +1306,31 @@ def planner_waits(config, now):
     return out
 
 
+def merge_waits(config, now):
+    """The second review of #46 (4): verdicts rank above merge orders, so a merge order can wait behind them; once one
+    has been open floor.stall_hours, it is named on Health, once, until it is picked or closed. The kit writes nothing
+    for it."""
+    b = _board(config)
+    rec = b.load(config.vault_dir) if b else None
+    if rec is None:
+        return []
+    open_ = {oid: o for oid, o in rec.orders.items() if o.get("kind") == "merge" and o.get("status") == "open"}
+    with Locked(config) as data:
+        seen = {k: s for k, s in (data.get("merge_waits") or {}).items() if k in open_}
+        for k in open_:
+            seen.setdefault(k, now)
+        data["merge_waits"] = seen
+    out = []
+    for k in sorted(open_):
+        if now - seen[k] >= config.floor["stall_hours"] * 3600:
+            find(config, k, "%s, the merge order on %s, has waited %d h open on %s's list behind its verdicts" % (
+                k, open_[k].get("repository") or open_[k].get("repo") or "a crew repository",
+                int((now - seen[k]) // 3600), open_[k].get("agent") or "the inspector"), now,
+                cause={"kind": "merge wait", "order": k})
+            out.append((k, "a merge order waiting"))
+    return out
+
+
 def planner_gaps(config, now):
     """The review of #45 (spec 3): an `order` gap, the planner's on the unplanned board, makes no job, so nothing
     brings the planner back to it. Once it has been open floor.stall_hours, it is named on Health, once, until it
@@ -1355,7 +1382,8 @@ def escalated_gaps(config, now):
 
 def stuck_jobs(rec):
     """The orders made stuck by denials (K4), not yet replaced; one the stuck form made stays the owner's."""
-    return [{"id": "stuck@" + o["id"], "kind": "stuck", "order": o["id"], "task": o.get("task")}
+    return [{"id": "stuck@" + o["id"], "kind": "stuck", "order": o["id"], "task": o.get("task"),
+             "failed": list(((o.get("rulings") or [{}])[-1]).get("failed") or [])}       # v19.4 (K3)
             for o in sorted(rec.orders.values(), key=lambda o: order_key(o["id"]))
             if o.get("status") == "stuck" and (o.get("stuck_by") == "denials" or (
                 "stuck_by" not in o and str(o.get("stuck") or "").startswith("denied ")))]
@@ -1663,7 +1691,7 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
     carried = job.get("carried") or {}
     prompt = PLANNER_PROMPTS[job["kind"]] % dict(
         job, stem=stem, n=n, s="" if n == 1 else "s", names=", ".join(job.get("names") or []) or "-",
-        moved=moved_words(job, carried))
+        moved=moved_words(job, carried), failed=" (failed %s)" % ", ".join(job["failed"]) if job.get("failed") else "")
     start(stem, prompt, model)
     board.job_log(config.vault_dir, "start", job["id"], stem, now)
     st.update(job=job, started_at=now, log_at_start=board.log_since(config.vault_dir, None)[1])

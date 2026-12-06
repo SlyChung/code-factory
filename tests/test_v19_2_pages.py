@@ -142,10 +142,11 @@ def removed_by_v19_2(page, sentence):
     flat_s = " ".join(sentence.replace("**", "").split())
     import test_v19_3_k9_pages as K9                    # and v19.3 (K9), which lists the rules the review took with it
     import test_v19_3_planner_pages as K10              # and v19.3 (K10), the orchestrator's
+    import test_v19_4_inspection as V194               # and v19.4 (K1, K2), the inspector's procedures
     import test_v19_3_review45_third_pages as R3        # and the owner's rulings on the third review of #45
     return (gone.get(sentence) or next((why for s, why in gone.items() if flat_s and flat_s in s), None)
             or K9.removed_by_k9(page, sentence) or K10.removed_by_k10(page, sentence)
-            or R3.removed_by_ruling(page, sentence))
+            or V194.removed_by_v19_4(page, sentence) or R3.removed_by_ruling(page, sentence))
 
 
 # v19.3 (K10): a page that left the kit with its agent type. Its rules went with it or moved to the planner's charter

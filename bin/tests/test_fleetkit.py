@@ -563,7 +563,8 @@ class ApplyTests(Kit):
         self.assertNotIn("@SEAL_ROOT@", seal)
         calls = self.calls_text()
         # the folder, dispatcher, registry, settings, seal; then the merge trigger's two folders and its two hooks (V7)
-        self.assertEqual(calls.count("sudo install"), 9, calls)
+        # v19.4 (K5): the repository hooks' folder holds commit-msg beside post-commit and post-merge
+        self.assertEqual(calls.count("sudo install"), 10, calls)
         self.assertEqual(calls.count("githooks/toyworks/post-"), 2, calls)
         self.assertIn('factory-up [["up", "wright"]', calls)
         self.assertIn("upgrades/v1.toml", calls)
@@ -954,11 +955,12 @@ class VerifyTests(Kit):
             with open(path) as h:
                 text = h.read()
             self.assertTrue(os.access(path, os.X_OK), name)
-            self.assertIn("toyworks-inspector", text)
-            self.assertIn("timeout 2", text, "a hung tmux server never hangs a commit")
+            self.assertNotIn("tmux", text, "v19.4 (K4): a merge types nothing; it is recorded")
+            self.assertIn('records="%s"' % self.P("_tools/merges"), text)
             for repo in crews:
-                self.assertIn("%s) want=main" % repo, text)
+                self.assertIn("%s) want=main key=%s ;;" % (repo, repo.replace("/", "~")), text)
             self.assertNotIn(vault + ")", text)
+        self.assertTrue(os.path.isdir(self.P("_tools/merges")), "the install makes the merges folder")
         self.assertIn("sudo install -o root -g root -m 0755", self.calls_text())
 
     def test_a_trade_s_branch_is_the_one_its_hook_watches(self):
@@ -1031,6 +1033,28 @@ class VerifyTests(Kit):
         code, out = self.kit_cmd("verify")
         self.assertEqual(code, 1, out)
         self.assertIn("FAIL merge trigger %s" % builders, out)
+
+    def test_verify_reads_the_hooks_and_the_merges_folder_back(self):
+        # the review of #46 (finding 9): the hook path alone does not say the trigger and commit-msg are this release's
+        self.repo("builders")
+        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        self.do_the_changes()
+        self.assertEqual(self.kit_cmd("verify")[0], 0)
+        folder = self.P("lib/code-factory/githooks/toyworks")
+        for name in ("commit-msg", "post-commit"):
+            with open(os.path.join(folder, name)) as h:
+                was = h.read()
+            with open(os.path.join(folder, name), "w") as h:
+                h.write("#!/bin/sh\nexit 0\n")
+            code, out = self.kit_cmd("verify")
+            self.assertEqual(code, 1, out)
+            self.assertIn("FAIL merge trigger hook %s" % name, out)
+            with open(os.path.join(folder, name), "w") as h:
+                h.write(was)
+        os.rmdir(self.P("_tools/merges"))
+        code, out = self.kit_cmd("verify")
+        self.assertEqual(code, 1, out)
+        self.assertIn("FAIL the merges folder %s" % self.P("_tools/merges"), out)
 
     def calls_text(self):
         with open(self.calls) as h:

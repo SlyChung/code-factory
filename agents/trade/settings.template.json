@@ -16,6 +16,8 @@
       "Agent(review)",
       "Agent(triage)",
       "Agent(scout)",
+      "Agent(housekeeper)",
+      "Agent(log-reader)",
       "{{allow}}"
     ],
     "deny": [

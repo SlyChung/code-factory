@@ -82,9 +82,11 @@ class TheTwo(unittest.TestCase):
 
     def test_skills_by_type(self):
         import factory_config
-        self.assertEqual(factory_config.skills_of("vault"), ("gap-hunt",))
-        self.assertEqual(factory_config.skills_of("trade"), ("tests-stage",))
-        self.assertEqual(factory_config.skills_of("inspector"), ())
+        forms = factory_config.FORMS_BY_TYPE      # v19.4: an agent is installed with its type's forms too
+        self.assertEqual(factory_config.skills_of("vault"), ("gap-hunt",) + forms["vault"])
+        self.assertEqual(factory_config.skills_of("trade"), ("tests-stage",) + forms["trade"])
+        self.assertEqual(factory_config.skills_of("inspector"),          # v19.4 (K2): its three, from inspection.md
+                         ("inspect-a-tests-order", "inspect-a-code-order", "work-a-merge") + forms["inspector"])
 
 
 class Installed(unittest.TestCase):
@@ -99,8 +101,9 @@ class Installed(unittest.TestCase):
         self.assertEqual(read(self.installed("builders", "tests-stage")), read(skill_path("trade", "tests-stage")))
         self.assertFalse(os.path.exists(self.installed("builders", "gap-hunt")))
         self.assertFalse(os.path.exists(self.installed("vault", "tests-stage")))
-        self.assertFalse(os.path.exists(os.path.join(self.config().at_root(self.config().agents["inspector"]["dir"]),
-                                                     ".claude", "skills")))
+        import factory_config                     # v19.4 (K2): the inspector has its own now, and no other type's
+        folder = os.path.join(self.config().at_root(self.config().agents["inspector"]["dir"]), ".claude", "skills")
+        self.assertEqual(sorted(os.listdir(folder)), sorted(factory_config.skills_of("inspector")))
 
     def test_verify_reports_a_skill_that_differs(self):
         import io

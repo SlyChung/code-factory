@@ -30,6 +30,12 @@ NOW = R.NOW
 HOUR = 3600
 
 
+def FAILED(vault, oid):
+    """v19.4 (K3): a requirement the order may be denied on, or none for one with none to name."""
+    rec = board.load(vault)
+    return board.coverable(rec, rec.orders[oid])[:1]
+
+
 class Status(R.Base):
     def setUp(self):
         super().setUp()
@@ -104,8 +110,9 @@ class EveryRow(Status):
         self.assertEqual(board.rule(self.vault, a, "confirm", None, who="inspector", now=NOW), [])
         self.assertEqual(self.status(a), "done")
         with self.assertRaises(board.Refused):
-            board.rule(self.vault, b, "deny", "", who="inspector", now=NOW)        # a denial says why
-        warned = board.rule(self.vault, b, "deny", " ".join(["word"] * 151), who="inspector", now=NOW)
+            board.rule(self.vault, b, "deny", "", who="inspector", now=NOW, failed=FAILED(self.vault, b))  # says why
+        warned = board.rule(self.vault, b, "deny", " ".join(["word"] * 151), who="inspector", now=NOW,
+                            failed=FAILED(self.vault, b))     # v19.4 (K3): a denial names what failed
         self.assertTrue(warned and "151" in warned[0], warned)
         o = board.load(self.vault).orders[b]
         self.assertEqual(o["status"], "picked")

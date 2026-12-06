@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v19.4 | at the tag | The inspector rules from what its subagents return, a merge is an order, and a trade keeps its repositories tidy | kit | proposed |
 | v19.3 | at the tag | A planner plans the board from the spec and keeps the list of what it could not plan; change orders are deltas; the vault keeps only the spec | kit | proposed |
 | v19.2 | at the tag | One loop for every agent that works orders: a job list, one order a session, each ending a form, a clean session after | kit | proposed |
 | v19.1 | at the tag | The board is one record of phases, goals, tasks and work orders, changed only by board commands, with a ranked job list for every agent | kit | proposed |
@@ -59,6 +60,204 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v19.4
+
+**v19.4: the inspector rules from what its subagents return, a merge is an order, and a trade keeps its repositories
+tidy.** From claude_code_dev's V19.4 brief, the fourth of five that end in v20. **The inspector's own session reads no
+code and runs no suite:** three subagents read the tests, run them and read the code, and it rules from what they
+return. Every subagent's model is a default the owner can change, and the monitor records what each subagent run costs
+on the order it worked.
+
+### What changed
+
+### The inspector's three subagents and its page (K1, K2)
+
+- **`test-inspector` (opus)** reads a tests commit against its requirements, with the checklist moved word for word
+  from the charter; **`test-runner` (haiku)** runs a suite in a throwaway copy, with the command and the commit
+  recorded; **`code-checker` (sonnet)** reads a code commit against its order, one requirement a brief. The `scout`
+  stays (haiku).
+- **`method/inspection.md`** is the inspector's procedure, with three skills rendered from it: inspect a tests order,
+  inspect a code order, work a merge. The charter keeps what the inspector is and is shorter than before. v19.3's
+  check order (`kind: met`, an all-met task's) has its section there, carried by the code-order skill: one
+  `code-checker` for each requirement at its `met::` place, confirmed only if each meets.
+- **The inspector reads no code and runs no suite in its own session, and the read hook enforces it** (`INSPECTOR_OWN`):
+  no file in a trade's crew, no search of a folder holding one, no command run in one or naming a path in one, but a
+  listing, `git` that reads what changed and never the code, and the kit's own `factory`. A call made inside a
+  subagent carries the CLI's `agent_id` and is read as before.
+- **A type's forms are installed with its skills** (`FORMS_BY_TYPE`): an agent made new had none.
+
+### A denial names its requirement (K3)
+
+- **`factory board rule <wo> deny --failed <id>[,...] "<notes>"`:** refused without one, or naming one the order does
+  not cover (an order covering none: its task's). An order with no requirement to name (a chore's) is denied without.
+  The field leads the agent's line (`failed <id>: <notes>`), the stuck text and the planner's job. An old ruling with
+  none still reads. The write fence's verdict hint names `--failed`.
+
+### A merge is an order (K4)
+
+- **The merge trigger records, it no longer types:** one file a repository in `<tools_dir>/merges/`, the commit and the
+  repository, written whole; it never fails git and never waits.
+- **The loop makes one merge order a repository** on the inspector's list naming the newest commit and the one it last
+  checked there (`from`); a merge before it is picked moves its commit; none for a commit already checked.
+  `factory board checked <wo> <commit>` (the picked order's own commit only) closes it; it is never reported done and
+  never ruled on.
+- **The install covers the merges before it:** the commit the inspector last checked in each crew repository is the
+  newest commit of its conformance record on that repository's branch, recorded as the repository's baseline
+  (`merges/.baseline.json`); the branch's head is recorded as the trigger records a merge. The loop's next pass makes
+  one order from the baseline to the head, and none when the head is checked. The plan lists each repository.
+
+### A trade's housekeeper and log-reader (K5)
+
+- **`factory housekeep start`** (a trade's, at housekeeping) names one repository of its crew not tidied within
+  `housekeeping.every_days`, never tidied first; one a housekeeping, none while an order is on its list or a tree is
+  not clean. **`factory housekeep done`** records the run with what it fixed and files each behaviour finding as a
+  work-order gap for the planner and each security finding as a gap escalated to the owner, on Health at once.
+- **The housekeeper (sonnet)** changes formatting, comments, documentation and what the linter fixes, never a test or
+  behaviour, never a deletion, never a commit. **The write fence holds it** (`HOUSEKEEPER`) to its run's repository and
+  time; **the `commit-msg` hook** (beside the merge trigger) refuses a housekeeping commit that stages a test or a file
+  that sets behaviour by its path, one past the run's time, and, while a run is open, any commit that does not say
+  housekeeping. **A run past `housekeeping.minutes`** is put back by `git stash` (nothing lost, nothing committed),
+  with a Health line for a day.
+- **The log-reader (haiku)** reads an output longer than `trade.log_lines` and returns the failing lines, each with its
+  place and a one-line cause; it is read-only.
+- **`method/housekeeping.md`** is the trade's procedure; the housekeeping form names it.
+
+### Every subagent's model and what each costs (K6)
+
+- **One table in `docs/build/factory.toml.md`** lists every subagent, its type and its default model, held to the
+  definitions by a test: `scout` and `triage` haiku; `test-maker`, `implementation` and `review` the trade's own
+  (`inherit`); the vault's `reader` and `mail-clerk` haiku, `scribe` sonnet; the planner's as v19.3 set them; the five
+  above.
+- **The monitor records each subagent run against the order its parent had picked as it began:** its name, model,
+  start size (its first context reading), calls and tokens by kind, never in the session's own figures. An order's row
+  lists them (`orders.subagents`); the daily `orders-<day>.csv` has a `subagents` column (`name:model:tokens:start
+  size`); `/api/efficiency` carries the orders table; the data tool `efficiency(group_by="order")` gives them.
+- **A bare `factory check`** names each agent whose sessions, and each subagent type whose runs, started larger than
+  `agents.start_size_warn` in the last 7 days, with the count and the largest. Unset, nothing.
+- **Fixed on the way:** a subagent's first token reading was a dropped baseline, so the ledger missed each subagent's
+  first request. A subagent row first seen without tokens began here and counts from nothing; one first seen carrying
+  tokens stays a baseline.
+
+### Every rule moved or retired
+
+- **From the inspector's charter, moved:** the tests checklist (`Confirm a tests order only if`, a test able to pass,
+  a requirement that can't be tested, tests follow the spec, a frozen test changed, the conformance commit) to
+  `test-inspector.md` and `method/inspection.md`; the code order's steps (the pending list, `factory table check`,
+  `replaces:` on done, the phase's goal check) and every merge's (a red suite, each requirement's row, tell the vault, a
+  test with no tag, drift, `factory check citations`) to `method/inspection.md` and its three skills; running tests in
+  a throwaway copy, recording the command and the commit, to each definition and the page.
+- **Retired:** the hook that "pokes you on every merge" (a merge is an order); "run that repository's tests at the
+  newest", "Run them", "Diff the task's tests against the commit you accepted" (the test-runner's); "Read the code
+  against the spec sections" (the code-checker's, one a requirement); "Then rule on the board: confirm, or deny with
+  why" and `deny` with reasons only (a denial names its requirement). `tests/test_v19_4_inspection.py` lists each.
+- **From the trade's charter:** "Deciding for yourself, parking, mail, refusing a job, coordination rounds." (the line
+  naming its other pages) left to make room for its two subagents; each page is still named where it applies.
+
+### Fixed on the way: the review of #46, each red first
+
+- **1. Housekeeping waited for nothing but an open order:** `factory housekeep start` now refuses while an order on
+  the trade's list is open or waits for its verdict (`reported`), so a denial never lands in a run.
+- **2. The inspector's own session could read code by `git log -p`, `-L` and the other options that print a diff:**
+  the read hook allows `git log` and `shortlog` only with options on a list known to print no code (since the
+  second review), judged after the subcommand.
+- **3. The inspector's subagents could rule:** the write fence (`INSPECTOR_SUBAGENT`) refuses `test-inspector`,
+  `test-runner` and `code-checker` any `factory` command that writes, any git command that records (commit, push, tag,
+  merge and the like), and any write outside the throwaway copy's temp folder and the scratchpad.
+- **4. The page asked the inspector's own session for the pending list,** which the read hook refuses: the
+  `test-runner` now reads it and returns its IDs, and each test with no requirement tag at a merge.
+- **5. The run's time held only while the run was open:** once the loop stops a run, the marker reads `stopped` until
+  the next run; the fence refuses the housekeeper any command but `git` and `factory`, and `commit-msg` refuses a late
+  housekeeping commit, while the trade's own commits go through.
+- **6. Merge orders ranked above verdicts:** on the owner's ruling, a reported order comes first; an open merge order
+  follows.
+- **7. The Stop hook told an inspector with a merge order picked to file `done`:** it names
+  `factory board checked <wo> <commit>` and the stuck ending.
+- **8. The loop could move a merge order the inspector had just picked, and the pass raised:** it skips that one and
+  goes on.
+- **9. Small things:** `factory verify` reads back the merge trigger's hooks and the merges and housekeeping folders;
+  Health says what a stopped run's stash did, and says "not put back" when `git stash` fails; `NEVER_PATHS` gains
+  `tests.py`, `test.py`, `testdata/`, `pytest.ini`, `tox.ini`, `tsconfig.json`, `jest.config.*`, `Jenkinsfile`,
+  `.circleci/` and `.pre-commit-config.yaml`; the stuck text says "(failed ...)" only when a requirement failed.
+
+### Fixed on the way: the second review of #46, each red first
+
+- **1. The loop told the lowest-numbered order, not the top of the list:** what it types follows the list's rank, so a
+  verdict a trade waits for is told before a merge order with a lower number. The inspector's start and open lines say
+  "a reported order at the top, rule on it first"; `method/the-loop.md` step 2 says so too.
+- **2. The inspector's own session could still print code** by `git log --dd`, `--binary`, `--check`, or a
+  `GIT_DIR=<crew>/.git` assignment: `log` and `shortlog` take only options on a list known to print no code, judged
+  after the subcommand (so git's own `-c` is no longer read as log's); an assignment (`GIT_DIR`, `GIT_WORK_TREE`,
+  `env`, `export`) or an option's value naming a crew is refused.
+- **3. An order that came onto a trade's list during its housekeeping run** was told, its commit refused, and its work
+  stashed at the deadline: the loop tells no order while the trade's run is open (its pass says so), and a run past its
+  time while the trade has an order picked leaves the tree as it is, its Health line naming the order.
+- **4. A merge order waiting behind verdicts was named nowhere:** once one has been open `floor.stall_hours`, Health
+  names it until it is picked or closed.
+
+### Defaults one edit can undo
+
+- **The five subagents' models:** `test-inspector` opus, `test-runner` haiku, `code-checker` sonnet, `housekeeper`
+  sonnet, `log-reader` haiku (`agents.<stem>.subagent_models` changes one).
+- **`housekeeping.every_days = 7`**, **`housekeeping.minutes = 20`**, **`trade.log_lines = 200`.**
+- **`agents.start_size_warn`** unset: no warning, until the owner sets one from a month of figures.
+- **The paths housekeeping never changes** (`hooks/housekeeping_runs.py`, `NEVER_PATHS`, and the hook's patterns): a
+  test, the CI's, the build's, a manifest, a lockfile, and since the review of #46 the ten it named.
+- **A reported order ranks above an open merge order** on the inspector's list (the owner's ruling on #46).
+- **A stopped run's marker reads `stopped` until the next run starts,** holding the housekeeper to `git` and
+  `factory` and refusing a late housekeeping commit.
+- **The inspector's subagents write only in the throwaway copy's temp folder and the scratchpad** (`INSPECTOR_SUBAGENT`).
+- **The `test-runner` reads the pending list** for the code order and the merge.
+- **A security finding is a gap at level `task`, escalated at once;** a behaviour finding is at level `order`.
+- **A run past its time is stashed,** with a Health line for a day; **not while the trade has an order picked**
+  (the second review of #46), when the tree is left as it is.
+- **No order is told to a trade while its housekeeping run is open;** it is told once the run ends.
+- **The options the inspector's own `git log` and `shortlog` may take** (`hooks/read_fence/hook.py`, `LOG_FLAGS`,
+  `SHORTLOG_FLAGS`, `LOG_VALUED`): one an inspector needs and the list lacks is refused until it is added.
+- **The start-size window is 7 days** (`fleetcheck.START_DAYS`).
+- **The install's baseline** is the newest conformance commit on a repository's branch; a repository with none on
+  record gets one order from nothing.
+
+### What no hook enforces
+
+- **What a script opens without naming it:** the read hook sees command text only; the inspector's charter carries
+  "nothing in a crew in your own session" for that part.
+- **A linter run by Bash writes files the fence cannot name.** The `commit-msg` hook refuses a housekeeping commit
+  staging a test or a behaviour file by its path, and the trade reads the diff and puts back what is not tidying; what a
+  change does inside a file it may change is the housekeeper's charter and the trade's review.
+- **The housekeeper itself is not stopped past its time:** the kit puts back what it changed and the fence holds its
+  Bash to `git` and `factory`; a subagent still running ends when the trade's session does.
+- **`git commit --no-verify`** skips the `commit-msg` hook; the fence refuses the housekeeper's commits, but the trade
+  could commit with it.
+- **That the inspector rules from what its subagents return,** and not on nothing: `method/inspection.md` says a subagent
+  that returns nothing is briefed again once, then the order is reported stuck, naming it.
+- **The inspector's subagents' no-ruling rule stops `factory` commands, not the kit's scripts run by path:**
+  `python3 <kit>/bin/board.py rule ...` from a subagent is not refused; each subagent's definition says "never a
+  ruling", as Python importing `board` is listed in the earlier releases' "What no hook enforces".
+- **That a security finding outside the housekeeper's limits is quarantined, not fixed:** its definition says so; the
+  fence refuses a deletion.
+
+### What each agent will notice
+
+- **The inspector:** three subagents; its own session cannot read a crew's code or run its suite; merges arrive as
+  merge orders on its list, closed with `factory board checked`; a denial names its requirement.
+- **A trade:** at housekeeping, `factory housekeep start`, then its housekeeper by `method/housekeeping.md`; a long
+  output to its log-reader; a denial's line starts with the requirement that failed.
+- **The planner:** a stuck order's job names the requirement; behaviour findings arrive as `order` gaps.
+- **The vault and the millwright:** the housekeeping form renumbered; nothing else.
+- **The owner:** a security finding from housekeeping on Health at once; `efficiency(group_by="order")`; nothing new
+  in the mailbox.
+
+### Upgrading from v19.3
+
+1. `factory down`: the factory is down for the install.
+2. `git -C <kit> fetch --tags`, then `factory apply kit v19.4`. The plan lists each repository's merge order (from
+   its conformance baseline to its head, or none) and each agent's new files; `y` to go on. The install replaces every
+   crew repository's merge trigger and adds its `commit-msg` hook, root-owned, before any agent starts.
+3. Restart the monitor before the agents start (its store gains the subagent runs):
+   `tmux kill-session -t <slug>-monitor`, then `monitor/tools/factory-monitor.sh`.
+4. `factory verify`.
+5. `factory up`.
 
 ## v19.3
 

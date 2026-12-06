@@ -50,6 +50,7 @@ import json
 import os
 import re
 import sys
+import time
 
 BIN = os.path.dirname(os.path.realpath(__file__))
 KIT = os.path.dirname(BIN)
@@ -1064,6 +1065,42 @@ def check_ignored(config):
     return out
 
 
+START_DAYS = 7      # v19.4 (K6): the starts a bare check reads, by when they began
+
+
+def check_start_sizes(config, now=None):
+    """v19.4 (K6): each agent's sessions, and each of its subagent types, that started larger than
+    agents.start_size_warn tokens within the last START_DAYS days, from the monitor's history (read-only). ->
+    [(rule, line)]. Nothing when the setting is unset, or the history is missing, unreadable or has no such table."""
+    warn = getattr(config, "start_size_warn", None)
+    if warn is None:
+        return []
+    import sqlite3
+    import fleetfresh
+    path = fleetfresh.history_db(config)
+    if not os.path.isfile(path):
+        return []
+    since = (time.time() if now is None else now) - START_DAYS * 86400.0
+    found = []
+    try:
+        con = sqlite3.connect("file:%s?mode=ro" % path, uri=True)
+        try:
+            for table, who, what in (("sessions", "agent", "session"),
+                                     ("subagent_runs", "agent || '/' || name", "subagent run")):
+                try:
+                    rows = con.execute("SELECT %s, COUNT(*), MAX(start_size) FROM %s WHERE start_size > ? AND t0 >= ? "
+                                       "GROUP BY 1 ORDER BY 1" % (who, table), (warn, since)).fetchall()
+                except sqlite3.Error:
+                    rows = []           # a history older than v19.4 has no subagent_runs
+                found += [(w, n, top, what) for w, n, top in rows]
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return []
+    return [("start.size", "%s: %d %s%s in the last %d days started over %d tokens (largest %d)"
+             % (w, n, what, "" if n == 1 else "s", START_DAYS, warn, top)) for w, n, top, what in found]
+
+
 def main_mail(out, err, pages=False):
     import factory_config
     try:
@@ -1071,7 +1108,8 @@ def main_mail(out, err, pages=False):
     except (factory_config.ConfigError, ValueError, KeyError, TypeError) as problem:
         print("factory check mail: cannot read the factory's settings: %s" % problem, file=err)
         return 2
-    found = check_mail(config) + (check_pages(config) + check_ignored(config) if pages else [])
+    found = check_mail(config) + (check_pages(config) + check_ignored(config) + check_start_sizes(config) if pages
+                                  else [])
     for rule, line in found:
         out.write("%s: %s\n" % (rule, line))
     where = "in the mail folder and the agents' pages" if pages else "in the mail folder"

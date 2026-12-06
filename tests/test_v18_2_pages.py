@@ -97,7 +97,8 @@ class TheRulesStay(unittest.TestCase):
     def test_the_inspector_has_one_address_for_verdicts(self):
         page = (ROOT / "agents" / "inspector" / "charter.md").read_text()
         # v19.2 (K5): one address still: the board; a done report puts the order on its list, and it rules there
-        self.assertIn("puts it on your list", page)
+        # v19.4 (K2): said where the inspector works a code order, method/inspection.md
+        self.assertIn("puts it on your list", (ROOT / "method" / "inspection.md").read_text())
         self.assertNotIn("confirm the task done to the vault", page)
 
     def test_the_method_table_says_what_the_kit_reads(self):
