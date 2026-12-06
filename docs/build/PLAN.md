@@ -862,3 +862,14 @@ v19.6 and v19.7 too, A2 to A5 in place of A1. Its v19.7 parts wait for v19.7's s
   gate settings with the owner); each agent on v19.7's charter reads its note once (waits for step 2).
 - [ ] A5 · The way back restores the charters and settings from before the upgrade, the gate's included: no v19.6
   setting (done) and no v19.7 charter left (waits for step 2).
+
+The owner's rulings of 2026-12-05 on #48 (package 07):
+
+- [x] 1 · The rehearsal from a second clone: `make` refuses the checkout a registered factory runs on.
+- [x] 2 · The way back after v20 work: the loss list, `--accept-loss <token>`, the letters kept outside the mailboxes.
+- [x] 3 · The rehearsal and the way back among the commands an agent may not run (fence `OWNER_ONLY`, the managed
+  settings, each one's own caller check). The charters' lists gain both in v19.7's step 2.
+- [x] 4 · Reading each registered factory's `factory.toml`, read only, and nothing else: pinned.
+- [x] 5 · `make` says it spends the account's usage, shows the gate and the pace line, and asks (`--yes`).
+- [x] 6 · One install letter for the walk (claude_code_dev's pick; the owner can reverse it).
+- [x] 7 · An in-flight order the kit cannot place restarts as new on its trade: accepted as built, confirmed.

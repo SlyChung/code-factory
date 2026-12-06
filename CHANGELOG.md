@@ -190,7 +190,7 @@ open work, waits for v19.7's step 2.
 
 ### A rehearsal on a throwaway factory (K4)
 
-`factory rehearsal make [--dir D] [--prefix P] [--port N] [--release vN] [--no-start]` builds a throwaway factory from the kit's
+`factory rehearsal make [--dir D] [--prefix P] [--port N] [--release vN] [--no-start] [--yes]` builds a throwaway factory from the kit's
 sample project:
 - in its own folder (`~/factory-rehearsal`);
 - with its own tmux prefix (`rehearsal-`) and monitor port (8776, and 8777 for the MCP server);
@@ -271,6 +271,57 @@ of its 18 steps, on the mid-flight shape; each ends back at the start, or names 
 from the addendum's A5: the way back from an install that crossed v19.6 leaves no pace record and no `effort:` in a
 subagent definition, and each agent's settings as they were.)
 
+### The owner's rulings of 2026-12-05, built
+
+The owner ruled on this pull request's rehearsal and install reviews on 2026-12-05. Each is built here, red first
+(`bin/tests/test_v20_rulings48.py`, and the fence's `rulings_48_owner_only`).
+
+1. **The rehearsal runs from a second clone of the kit.** `factory rehearsal make` refuses the checkout a registered
+   factory runs on: the registry's `kit`, compared by real path, or a checkout inside a registered factory's folder.
+   The refusal names the factory and says to clone the kit elsewhere and rehearse from that clone. Nothing is made.
+2. **The way back after v20 work, with a list and an acceptance.**
+   - An install that finishes stamps its end: `way-back/installed.json` keeps the mail's listing, the vault's
+     commit and a digest of each vault page not committed, as they stood.
+   - From then on, the dry run and the real run both list what going back loses since that end: each letter filed
+     or moved; each vault page or board record changed, made or removed and not committed; each page or record
+     committed since.
+   - The list has a token, ten hex figures of its digest, so it changes when the list does. The dry run prints it.
+     `--apply` goes back only with `--accept-loss <token>`. Without it, or with another, it refuses, prints the list
+     and the token again, and changes nothing.
+   - The letters on the list are never deleted. Before anything else, they move under their mailbox's path to
+     `way-back-letters-<date>/` beside `factory.toml`, outside the mailboxes (`-2`, `-3` when that folder exists).
+   - A run that stopped part way stamped no end, so v20 work cannot be on a list: `--apply` alone goes back from it,
+     as before. A list with nothing on it needs no token.
+3. **The rehearsal and the way back join the commands an agent may not run.**
+   - The machine's managed settings deny `factory rehearsal` and refuse it in their command hook, with the other
+     owner's commands (`FACTORY_SUBCOMMANDS`).
+   - A new fence rule, `OWNER_ONLY`, refuses for every agent type `factory rehearsal`, the rehearsal's own file
+     (`rehearsal.py`), and any `way-back/back.py`. It reads them as the command word or as a script given to an
+     interpreter (python, sh, bash, env and the like). Reading their text is not refused. `bash_scan.py` is
+     unchanged, so its pin is too.
+   - `rehearsal.py` run by its own file, and `back.py`, refuse a caller with Claude Code among its parents, as
+     `factory rehearsal` already did. `back.py` carries its own standard-library copy of the parent walk, and fails
+     closed when the parents cannot be read.
+   - The charters' lists of commands an agent may not run gain the rehearsal and the way back in v19.7's step 2, as
+     a row of its table; until then the fence refuses them and its refusal names the rule. Step 1 holds `agents/`,
+     `method/` and `mail/` as they are (`docs/build/v19.7/frozen.sha256`), so no page changes here; the run console's
+     list in `bin/fleetruns.py` names both.
+4. **Reading every registered factory's `factory.toml`, read only, is accepted.** It was built; it is now pinned:
+   `make` opens the registry and each factory's `factory.toml`, for reading, and nothing else of a real factory.
+5. **`make` warns and asks.** Before it starts a session, it says the rehearsal spends the account's usage (the same
+   weekly and five-hour limits as every factory on it), shows the usage gate's state and the pace line, and asks.
+   - `--yes` skips the question; `--no-start` makes it without a session.
+   - Anything but `y` makes it and starts nothing, and says how to start it.
+   - With no terminal and no `--yes`, it refuses before anything is made.
+   - The dry run says the same.
+6. **One install letter.** An install to v20 or later files one letter to the vault, `factory upgrade v20`, not one
+   per walked release. It lists each release walked, its `factory:` line for the decision note, and where its notes
+   are (the kit's `CHANGELOG.md`, under its heading). A run stopped before the letter files it once when run again.
+   A walk to a release before v20 keeps one letter a release. **This is claude_code_dev's pick, not a default put to
+   the owner: he can reverse it** (one edit: `fleetkit.ONE_LETTER`).
+7. **An in-flight order the kit cannot place restarts as new on its own trade, named in the plan: accepted as
+   built.** (`floor.place` and the plan's line for it are unchanged.)
+
 ### Defaults one edit can undo, across the series
 
 Each is a setting or a constant, and each release's own entry says why it was chosen.
@@ -337,6 +388,15 @@ Each is a setting or a constant, and each release's own entry says why it was ch
     minutes with no call stands only for a lane with no state;
   - a setting of the wrong kind refused when `factory.toml` is read, except `gate.threshold`, which falls back to 87
     as before (`factory_config.FALLS_BACK`).
+  - from the owner's rulings of 2026-12-05:
+    - the way back's flag `--accept-loss <token>`, its token ten hex figures of the list's sha256, and the list
+      counted from the install's end (`way-back/installed.json`);
+    - the letters filed since kept in `way-back-letters-<date>/` beside `factory.toml` (`wayback.KEPT`);
+    - an uncommitted page as the install left it (same digest) not counted as lost;
+    - `rehearsal make --yes`, and no terminal without `--yes` refused;
+    - the fence's interpreters for `OWNER_ONLY` (`hook.RUNNERS`);
+    - one install letter for a walk to v20 or later (`fleetkit.ONE_LETTER`), the notes named by the CHANGELOG's
+      heading.
 
 ### What no hook enforces
 
@@ -349,7 +409,9 @@ The six releases' lists, as they stand in v20.
   - `systemctl --user`;
   - Python importing `board` and calling it directly.
 - **Some commands have no owner guard:** `factory up`, `down`, `restart`, `status`, `envs`, `attach`, `watch`,
-  `fresh`, `check`, `table` and `monitor`. This includes `factory rehearsal` beyond its CLAUDECODE refusal.
+  `fresh`, `check`, `table` and `monitor`.
+- **The rehearsal and the way back run by a name the fence cannot read:** a computed path, a copy under another
+  name, Python running them by import. Each refuses a caller with Claude Code among its parents itself.
 - **What a board command does.** The fence reads the command's name. The command checks its own values, and refuses
   itself when it runs under an agent's session inside a script.
 - **That an agent works one order a session, and keeps no note.** The kit refuses a second pick and clears the session
@@ -374,6 +436,7 @@ The six releases' lists, as they stand in v20.
 
 Their files change as `upgrades/v20.toml` says, by type, in one window:
 - **the vault:** its scribe and its mail clerk, the board commands, the gap rules, and the spec's change orders;
+  one letter for the whole walk, with each release's decision line;
 - **the planner:** it is new, with its subagents and skills;
 - **the inspector:** its three subagents and its checklist;
 - **a trade:** the loop, its forms, and its housekeeper and log-reader;
@@ -413,8 +476,9 @@ Each step says what to check before the next.
     - the planner takes one job for a spec commit;
     - Health says whether the factory runs under its pace line, and, if it holds, when picking resumes.
 
-    To go back: `factory down`, then `python3 <factory>/way-back/back.py --apply`. Once the factory runs well, run
-    `factory apply kit forget`.
+    To go back: `factory down`, then `python3 <factory>/way-back/back.py`. Read its list of what is lost since the
+    install, then run `python3 <factory>/way-back/back.py --apply --accept-loss <the token it printed>`. The letters
+    on the list move to `way-back-letters-<date>/`. Once the factory runs well, run `factory apply kit forget`.
 
 ## v19.6
 

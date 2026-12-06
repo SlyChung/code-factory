@@ -890,3 +890,23 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   factory.toml, outside the mailboxes; never deleted. A run stopped part way has no stamp, no list, and `--apply` alone
   (decided: v20 work cannot exist before the install's end). `test_v20_rulings48.Loss`: red 4 failures of 5, green 5
   OK; with `test_v20_wayback`, 40 OK.
+- 2026-12-06 · #48 ruling 3, the rehearsal and the way back are commands an agent may not run. A fence rule,
+  `OWNER_ONLY`, refuses `factory rehearsal`, `rehearsal.py` and any `way-back/back.py` (as the command word or a
+  script given to an interpreter, `hook.RUNNERS`) to every agent type; reading them passes. `bash_scan.py` is
+  unchanged, and so is its pin. The managed settings deny and refuse `factory rehearsal` (`FACTORY_SUBCOMMANDS`).
+  `back.py` and `rehearsal.py`, each run by its own file, refuse a Claude Code parent; `back.py` has its own stdlib
+  walk, which fails closed. The charters' lists of commands an agent may not run gain the rehearsal and the way back
+  in v19.7's step 2, as a row of its table; until then the fence refuses them and its refusal names the rule. No page
+  under `agents/`, `method/` or `mail/` changes (step 1's freeze held them: the kit run was red 4 of 2,921 with them
+  edited), and the trade's charter stays as it was. The test that the lists named both now reads the fence's
+  `OWNER_ONLY` text and `bin/fleetruns.py` instead. Red: the fence 100 failed of 2,608; `OwnerOnly` 2 of 4, the
+  managed settings 1 of 1. Green: the fence 2,610 checks, 0 failed; `OwnerOnly` 6 OK.
+- 2026-12-06 · #48 ruling 2, found by the touched bin tests as kit: an apply again after a finished install rewrote
+  `way-back/installed.json`, so `test_v20_install.FromV18.test_a_second_apply_changes_nothing` failed (red: 1 of
+  252). Now the first end is the end: a stamp already there is kept. Green: that test, `Loss` and `Kept`, 11 OK.
+- 2026-12-06 · #48 ruling 6, one install letter (claude_code_dev's pick; the owner can reverse it). A walk to v20 or
+  later (`fleetkit.ONE_LETTER`) files one letter, `factory upgrade v20`. It lists each release, its `factory:` line,
+  and its notes under the CHANGELOG's heading. A stop before it files it once on the run again. Older targets keep one
+  letter a release, so the catch-up tests of v16 to v19.6 stand. The way back's step list loses "letter v18.1".
+  `OneLetter`: red 3 failures of 3, green 3 OK; with `test_v20_wayback`, 48 OK. Ruling 7 confirmed as built: the
+  plan's "no stage the kit can read … opens it on <trade>'s job list", pinned by `test_v20_install`.
