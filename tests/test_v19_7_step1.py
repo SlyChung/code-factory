@@ -4,15 +4,26 @@ agents/, method/ and mail/ is held to the hash it had when step 1 began (docs/bu
 of step 1 that touches one fails here. Step 2 begins only from the owner's signed table, and replaces this test with
 the table's outcomes.
 
+The hashes alone can be retaken by any commit, so the record is also tied to a base (package 10, finding 3):
+docs/build/v19.7/base names the commit of v19.6's branch last merged in. Where the history is here (CI's history job,
+a full clone), the record must be that commit's tree, and that commit must have come in by a merge, not been made on
+this branch. A shallow checkout has no history: those two tests skip there, and the history job runs them.
+
     python3 -m unittest tests.test_v19_7_step1
 """
 import hashlib
 import os
+import subprocess
 import unittest
 
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FROZEN = os.path.join(KIT, "docs", "build", "v19.7", "frozen.sha256")
 FOLDERS = ("agents", "method", "mail")
+BASE = os.path.join(KIT, "docs", "build", "v19.7", "base")
+
+
+def git(*args):
+    return subprocess.run(["git", "-C", KIT] + list(args), capture_output=True, text=True)
 
 
 def tree():
@@ -47,6 +58,29 @@ class StepOne(unittest.TestCase):
     def test_the_record_holds_every_file_of_the_three_folders(self):
         self.assertTrue(frozen())
         self.assertEqual({p.split("/", 1)[0] for p in frozen()}, set(FOLDERS))
+
+
+
+class TheBase(unittest.TestCase):
+    def setUp(self):
+        with open(BASE, encoding="utf-8") as fh:
+            self.base = fh.read().strip()
+        self.assertRegex(self.base, r"^[0-9a-f]{40}$")
+        if git("cat-file", "-e", self.base + "^{commit}").returncode != 0:
+            self.skipTest("no history in this checkout (shallow): CI's history job runs this")
+
+    def test_the_record_is_the_base_s_tree(self):
+        listed = git("ls-tree", "-r", "--name-only", self.base, "--", *FOLDERS).stdout.split()
+        self.assertEqual(sorted(listed), sorted(frozen()), "the record lists the base's files")
+        for path, digest in frozen().items():
+            blob = subprocess.run(["git", "-C", KIT, "cat-file", "blob", "%s:%s" % (self.base, path)],
+                                  capture_output=True).stdout
+            self.assertEqual(hashlib.sha256(blob).hexdigest(), digest, "%s differs from the base's" % path)
+
+    def test_the_base_came_in_by_a_merge(self):
+        self.assertEqual(git("merge-base", "--is-ancestor", self.base, "HEAD").returncode, 0, "the base is in HEAD")
+        own = git("rev-list", "--first-parent", "HEAD").stdout.split()
+        self.assertNotIn(self.base, own, "the base is a commit merged in, never one made on this branch")
 
 
 if __name__ == "__main__":
