@@ -56,7 +56,7 @@ type = "vault"
 dir = "vault"
 
 [agents.boss]
-type = "orchestrator"
+type = "planner"
 dir = "boss"
 
 [agents.builders]
@@ -149,8 +149,10 @@ class NewTests(Factory):
         made = [os.path.relpath(os.path.join(d, n), self.P("vault")) for d, dirs, _ in os.walk(self.P("vault")) for n in dirs]
         self.assertEqual(sorted(made), ["_roots", "public", "public/shared"], "no per-agent vault folders since v10")
         self.assertEqual(self.agents()["readers"], {"type": "trade", "dir": "readers"})
-        letters = os.listdir(self.P("correspondence/keeper")) + os.listdir(self.P("correspondence/boss"))
-        self.assertEqual(len(letters), 2)
+        # v19.3 (K10): the letter goes to the vault only; the planner (boss) reads the agents from factory.toml at each job
+        letters = os.listdir(self.P("correspondence/keeper"))
+        self.assertEqual(len(letters), 1)
+        self.assertEqual(os.listdir(self.P("correspondence/boss")), [], "no letter to the planner")
         self.assertTrue(all(name.endswith("-owner-agent-new-readers.md") for name in letters), letters)
         self.assertIn("poke owed to keeper", out)
         self.assertIn("environment toyworks_readers: not yet", out)
@@ -195,7 +197,8 @@ class NewTests(Factory):
         code, out = self.run_cmd("fleet-agent-new", "trade", "t2_x", "--dir", "t2x", "--apply")
         self.assertEqual(code, 0, out)
         names = os.listdir(self.P("correspondence/keeper")) + os.listdir(self.P("correspondence/boss"))
-        self.assertEqual(len([n for n in names if n.endswith(".md")]), 2, names)
+        # v19.3 (K10): one letter, the vault's; none to the planner
+        self.assertEqual(len([n for n in names if n.endswith(".md")]), 1, names)
         for name in names:
             if name.endswith(".md"):
                 with self.subTest(name=name):
@@ -247,19 +250,21 @@ class NewTests(Factory):
 
     def test_running_session_is_poked(self):
         with open(self.sessions, "w") as h:
-            h.write("boss\nkeeper\n")  # another factory's bare-named keeper: not this factory's session
+            # v19.3 (K10): the letter's one recipient is the vault (keeper), so the keeper is the session poked
+            h.write("keeper\nboss\n")  # another factory's bare-named keeper: not this factory's session
         code, out = self.run_cmd("fleet-agent-new", "trade", "readers", "--dir", "readers", "--apply")
         self.assertEqual(code, 0, out)
-        self.assertIn("poke owed to boss", out)
+        self.assertIn("poke owed to keeper", out)
         with open(self.sessions, "w") as h:
-            h.write("toyworks-boss\n")
+            h.write("toyworks-keeper\ntoyworks-boss\n")
         code, out = self.run_cmd("fleet-agent-new", "trade", "writers", "--dir", "writers", "--apply")
         self.assertEqual(code, 0, out)
-        self.assertIn("poked toyworks-boss", out)
+        self.assertIn("poked toyworks-keeper", out)
         with open(self.calls) as h:
             calls = h.read()
-        self.assertIn("send-keys -t toyworks-boss:", calls)
+        self.assertIn("send-keys -t toyworks-keeper:", calls)
         self.assertNotIn("send-keys -t keeper:", calls)
+        self.assertNotIn("send-keys -t toyworks-boss:", calls, "the planner is never typed to")
 
     def test_component_page_in_each_repository(self):
         os.makedirs(self.P("readers/alpha/.git"))
@@ -335,18 +340,27 @@ class PokeTests(Factory):
         import factory_config
         import fleetagent
         with open(self.sessions, "w") as h:
-            h.write("toyworks-boss\n")
-        path = self.P("correspondence/boss/2026-10-27-owner-x.md")
+            h.write("toyworks-boss\ntoyworks-builders\n")
+        path = self.P("correspondence/builders/2026-10-27-owner-x.md")
         env = dict(os.environ, FAKE_CALLS=self.calls, FAKE_SESSIONS=self.sessions,
                    PATH=self.fakes + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"))
         with mock.patch.dict(os.environ, env, clear=True):
-            said = fleetagent.poke(factory_config.load(self.toml), "boss", "x $(touch /tmp/pwned); rm -rf ~\nEnter", path)
-        self.assertEqual(said, "poked toyworks-boss")
+            said = fleetagent.poke(factory_config.load(self.toml), "builders", "x $(touch /tmp/pwned); rm -rf ~\nEnter", path)
+        self.assertEqual(said, "poked toyworks-builders")
         with open(self.calls) as h:
             typed = h.read()
-        self.assertIn("send-keys -t toyworks-boss: -l New mail: %s\n" % path, typed)
+        self.assertIn("send-keys -t toyworks-builders: -l New mail: %s\n" % path, typed)
         for fragment in ("touch", "rm -rf", "$(", "New mail from"):
             self.assertNotIn(fragment, typed)
+
+    def test_the_planner_is_never_poked(self):
+        # the review of #45 (planner 8): the planner is started for one job, never typed to; the test above poked it
+        sys.path.insert(0, BIN)
+        sys.path.insert(0, os.path.join(KIT, "hooks"))
+        import factory_config
+        import fleetagent
+        said = fleetagent.poke(factory_config.load(self.toml), "boss", "x", self.P("correspondence/boss/x.md"))
+        self.assertTrue(said.startswith("not poked: the planner"), said)
 
 
 class RetireTests(Factory):
@@ -364,14 +378,15 @@ class RetireTests(Factory):
         self.assertTrue(os.path.isdir(self.P("builders")), "the agent's directory is never deleted")
         self.assertRegex(self.read("factory.toml"), r"# retired \d{4}-\d\d-\d\d: \[agents\.builders\]")
         self.assertEqual(len(os.listdir(self.P("correspondence/keeper"))), 1)
-        self.assertEqual(len(os.listdir(self.P("correspondence/boss"))), 1)
+        # v19.3 (K10): no letter to the planner, which reads the agents from factory.toml at each job
+        self.assertEqual(os.listdir(self.P("correspondence/boss")), [])
 
     def test_retire_refusals(self):
         with open(self.sessions, "w") as h:
             h.write("toyworks-builders\n")
         code, out = self.run_cmd("fleet-agent-retire", "builders", "--apply")
         self.assertEqual((code, "is running" in out), (2, True), out)
-        code, out = self.run_cmd("fleet-agent-retire", "boss", "--apply")
+        code, out = self.run_cmd("fleet-agent-retire", "boss", "--apply")    # v19.3 (K1): boss is the planner
         self.assertEqual((code, "only trades are retired" in out), (2, True), out)
         code, out = self.run_cmd("fleet-agent-retire", "nobody", "--apply")
         self.assertEqual(code, 2, out)

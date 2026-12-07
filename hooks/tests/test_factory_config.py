@@ -61,16 +61,17 @@ class TestDefaults(ConfigCase):
         c = self.load('[agents.vault]\ntype = "vault"\ndir = "docs/vault"\n')
         self.assertTrue(c.agents["vault"]["all_correspondence"])
 
-    def test_the_orchestrator_is_found_and_escalation_defaults_to_it(self):
-        c = self.load('[agents.orch]\ntype = "orchestrator"\n[agents.b]\ntype = "trade"\n')
-        self.assertEqual(c.orchestrator, "orch")
-        self.assertEqual(c.gate["escalate_to"], "orch")
+    def test_the_planner_is_found_and_escalation_defaults_to_the_owner(self):
+        # v19.3 (K10): the gate's letter went to the orchestrator; the planner writes no letters, so the owner's
+        c = self.load('[agents.plans]\ntype = "planner"\n[agents.b]\ntype = "trade"\n')
+        self.assertEqual(c.planner, "plans")
+        self.assertIsNone(c.gate["escalate_to"])
 
     def test_the_three_core_agents_are_always_there(self):
         c = self.load("")
-        self.assertEqual(list(c.agents), ["vault", "orchestrator", "inspector"])
-        self.assertEqual([c.agents[s]["dir"] for s in c.agents], ["docs/vault", "orchestrator", "inspector"])
-        self.assertEqual((c.vault_stem, c.orchestrator, c.inspector), ("vault", "orchestrator", "inspector"))
+        self.assertEqual(list(c.agents), ["vault", "planner", "inspector"])
+        self.assertEqual([c.agents[s]["dir"] for s in c.agents], ["docs/vault", "planner", "inspector"])
+        self.assertEqual((c.vault_stem, c.planner, c.inspector), ("vault", "planner", "inspector"))
         self.assertEqual(c.agents["vault"]["model"], "opus")
         self.assertTrue(c.agents["vault"]["all_correspondence"])
 
@@ -79,16 +80,16 @@ class TestDefaults(ConfigCase):
         self.path = os.path.join(self.sb, "factory", "factory.toml")
         c = self.load("", root="..")
         self.assertEqual(c.layout["factory"], "factory")
-        self.assertEqual(c.at_root(c.agents["orchestrator"]["dir"]), os.path.join(os.path.realpath(self.sb), "factory", "orchestrator"))
+        self.assertEqual(c.at_root(c.agents["planner"]["dir"]), os.path.join(os.path.realpath(self.sb), "factory", "planner"))
         self.assertEqual(c.agents["inspector"]["dir"], "factory/inspector")
 
     def test_a_core_table_only_overrides_its_defaults(self):
-        c = self.load('[agents.orchestrator]\nmodel = "opus"\n[agents.keeper]\ntype = "vault"\ndir = "k"\n'
+        c = self.load('[agents.planner]\nmodel = "sonnet"\n[agents.keeper]\ntype = "vault"\ndir = "k"\n'
                       '[agents.b]\ntype = "trade"\n')
-        self.assertEqual(list(c.agents), ["inspector", "orchestrator", "keeper", "b"])
-        self.assertEqual(c.agents["orchestrator"]["type"], "orchestrator")
-        self.assertEqual(c.agents["orchestrator"]["model"], "opus")
-        self.assertEqual(c.agents["orchestrator"]["dir"], "orchestrator")
+        self.assertEqual(list(c.agents), ["inspector", "planner", "keeper", "b"])
+        self.assertEqual(c.agents["planner"]["type"], "planner")
+        self.assertEqual(c.agents["planner"]["model"], "sonnet")
+        self.assertEqual(c.agents["planner"]["dir"], "planner")
         self.assertEqual(c.vault_stem, "keeper")
         self.assertNotIn("vault", c.agents)
 
@@ -126,12 +127,13 @@ class TradeWindow(ConfigCase):
     150,000-token window; the core agents stay at 400,000; an agent's own context still wins."""
 
     def test_a_trade_defaults_to_150k_and_the_core_agents_to_their_own(self):
-        # v17.8 (K3): the orchestrator and the inspector compact at 200k; the vault and the millwright stay at 400k
+        # v17.8 (K3): the inspector compacts at 200k; the vault and the millwright stay at 400k; v19.3 (K1): the
+        # planner (the orchestrator's place, at 200k) at 400k
         c = self.load('[agents.builders]\ntype = "trade"\n[agents.keeper]\ntype = "vault"\n'
-                      '[agents.orchestrator]\ntype = "orchestrator"\n[agents.inspector]\ntype = "inspector"\n'
+                      '[agents.planner]\ntype = "planner"\n[agents.inspector]\ntype = "inspector"\n'
                       '[agents.wright]\ntype = "millwright"\n')
         self.assertEqual(c.agents["builders"]["context"], 150000)
-        for stem, n in (("keeper", 400000), ("orchestrator", 200000), ("inspector", 200000), ("wright", 400000)):
+        for stem, n in (("keeper", 400000), ("planner", 400000), ("inspector", 200000), ("wright", 400000)):
             self.assertEqual(c.agents[stem]["context"], n, stem)
 
     def test_an_agent_s_own_context_still_wins(self):
@@ -209,8 +211,8 @@ class TestRefusals(ConfigCase):
     def test_bad_also_dirs(self):
         self.assertRefused('[agents.x]\ntype = "trade"\nalso_dirs = "site"\n', "also_dirs")
 
-    def test_two_orchestrators(self):
-        self.assertRefused('[agents.a]\ntype = "orchestrator"\n[agents.b]\ntype = "orchestrator"\n', "more than one orchestrator")
+    def test_two_planners(self):
+        self.assertRefused('[agents.a]\ntype = "planner"\n[agents.b]\ntype = "planner"\n', "more than one planner")
 
     def test_a_second_vault_or_inspector(self):
         self.assertRefused('[agents.vault]\n[agents.b]\ntype = "vault"\n', "more than one vault (vault, b)")

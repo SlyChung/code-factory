@@ -66,7 +66,7 @@
   var ON_DEMAND = [];           // v18.2 (K7): the agents started per task: a stopped one reads "on demand", not offline
   // The roster's order within each section and the owner's mailbox and name, from the snapshot's `factory` block
   // (configure). Until one arrives: the three core roles in their usual order, everyone else by name, owner "owner".
-  var CORE_ORDER = ["vault", "orchestrator", "inspector"];
+  var CORE_ORDER = ["vault", "planner", "inspector"];
   var TRADE_ORDER = [];
   var DAEMON_ORDER = [];
   var MEMORY_ORDER = [];

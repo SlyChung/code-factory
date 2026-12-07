@@ -37,13 +37,16 @@ def front(path):
 
 class Definitions(unittest.TestCase):
     def test_the_vault_s_two_readers(self):
-        for name, model in (("reader", "haiku"), ("second-reader", "sonnet")):
+        # v19.3 (K5): the second-reader is the planner's now (agents/planner/), still sonnet, read and search only
+        for kind, name, model in (("vault", "reader", "haiku"), ("planner", "second-reader", "sonnet")):
             with self.subTest(name=name):
-                fm, text = front(os.path.join(KIT, "agents", "vault", name + ".md"))
+                fm, text = front(os.path.join(KIT, "agents", kind, name + ".md"))
                 self.assertEqual((fm["name"], fm["model"]), (name, model))
                 self.assertEqual([t.strip() for t in fm["tools"].split(",")], ["Read", "Grep", "Glob"],
                                  "read and search only")
-                self.assertRegex(text, r"(?i)never (decide|write)")
+                self.assertRegex(text, r"(?i)you change nothing")
+                if kind == "vault":
+                    self.assertRegex(text, r"(?i)never (decide|write)")
 
     def test_the_scout(self):
         fm, text = front(os.path.join(KIT, "agents", "trade", "scout.md"))
@@ -56,7 +59,9 @@ class Definitions(unittest.TestCase):
     def test_the_names_by_type(self):
         sys.path.insert(0, os.path.join(KIT, "hooks"))
         import factory_config
-        self.assertEqual(factory_config.subagents_of("vault")[:2], ("reader", "second-reader"))   # v18.3: + two workers
+        self.assertEqual(factory_config.subagents_of("vault")[:1], ("reader",))   # v18.3: + two workers
+        self.assertNotIn("second-reader", factory_config.subagents_of("vault"))   # v19.3 (K5): the planner's now
+        self.assertIn("second-reader", factory_config.subagents_of("planner"))
         self.assertIn("scout", factory_config.subagents_of("trade"))
         self.assertEqual(factory_config.subagents_of("inspector"), ("scout",))
         self.assertEqual(factory_config.subagents_of("orchestrator"), ())
@@ -75,7 +80,9 @@ class Installed(unittest.TestCase):
         s = self.settings("vault")
         allow, deny = s["permissions"]["allow"], s["permissions"]["deny"]
         self.assertIn("Agent(reader)", allow)
-        self.assertIn("Agent(second-reader)", allow)
+        self.assertNotIn("Agent(second-reader)", allow)          # v19.3 (K5): the planner's now
+        with open(os.path.join(self.planner_dir(), ".claude", "settings.json")) as h:
+            self.assertIn("Agent(second-reader)", json.load(h)["permissions"]["allow"])
         for name in BUILT_IN:
             with self.subTest(name=name):
                 self.assertIn("Agent(%s)" % name, deny)
@@ -83,9 +90,14 @@ class Installed(unittest.TestCase):
         self.assertEqual(s["env"]["CLAUDE_CODE_SUBAGENT_MODEL"], "sonnet")
         self.assertNotIn("CLAUDE_CODE_SUBAGENT_MODEL_FORCE", s["env"], "forcing would override the reader's haiku")
 
+    def planner_dir(self):
+        return self.config().at_root(self.config().agents["planner"]["dir"])
+
     def test_the_vault_s_definitions_are_installed(self):
-        for name in ("reader", "second-reader"):
-            self.assertTrue(os.path.isfile(self.P("vault", ".claude", "agents", name + ".md")), name)
+        self.assertTrue(os.path.isfile(self.P("vault", ".claude", "agents", "reader.md")))
+        # v19.3 (K5): the second-reader is installed in the planner's folder, not the vault's
+        self.assertFalse(os.path.exists(self.P("vault", ".claude", "agents", "second-reader.md")))
+        self.assertTrue(os.path.isfile(os.path.join(self.planner_dir(), ".claude", "agents", "second-reader.md")))
 
     def test_a_trade_and_the_inspector_get_the_scout(self):
         self.assertIn("Agent(scout)", self.settings("builders")["permissions"]["allow"])
@@ -102,7 +114,8 @@ class Installed(unittest.TestCase):
         self.write_toml('\n[agents.vault]\ntype = "vault"\ndir = "vault"\nsubagent_models = { scout = "haiku" }\n')
         with self.assertRaises(factory_config.ConfigError):
             self.config()
-        self.write_toml('\n[agents.boss]\ntype = "orchestrator"\ndir = "boss"\nsubagent_models = { reader = "haiku" }\n')
+        # v19.3 (K1): the orchestrator was the type with none; the millwright has none either
+        self.write_toml('\n[agents.wright]\ntype = "millwright"\ndir = "wright"\nsubagent_models = { reader = "haiku" }\n')
         with self.assertRaises(factory_config.ConfigError) as got:
             self.config()
         self.assertIn("subagent_models", str(got.exception))
@@ -113,7 +126,7 @@ class Installed(unittest.TestCase):
         found = {(s["stem"], s["definition"]): s["state"] for s in
                  [fleetsettings.definition_status(self.config(), st, n, p) for st, n, p in fleetsettings.definitions(self.config())]}
         self.assertEqual(found[("vault", "reader")], "toml")
-        self.assertEqual(found[("vault", "second-reader")], "in line")
+        self.assertEqual(found[("planner", "second-reader")], "in line")      # v19.3 (K5): the planner's
         self.assertEqual(found[("builders", "scout")], "in line")
         code, out = self.factory("apply", "settings", "--yes")
         self.assertEqual(code, 0, out)

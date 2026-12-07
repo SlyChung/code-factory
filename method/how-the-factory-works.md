@@ -8,8 +8,8 @@ adds what is only that project's; where another page disagrees with these two, t
 | | |
 | --- | --- |
 | **The owner and the design sessions** | **decisions. The only source of new work.** Each design session signs from its own mailbox and **sends decisions and goals to the vault, and nothing that releases work.** The owner signs off each phase before the next opens. Read-only questions to any agent stay open to them |
-| **vault** | **keeps the spec and the board.** Writes each decision into the spec, the finished system's manual, and breaks the gap into goals and tasks, each task carrying its requirements. **The board's only writer; it sets a state only on a report.** Never reads code, never writes, numbers or releases a work order, never names the trade. Writes every agent's overlay but its own |
-| **orchestrator** | the front door between the board and the code, started by the kit for its job list (v19.2). **Grounds the top-ranked open task in the current phase, and writes and dispatches the work orders, numbered by the kit,** each carrying its requirements word for word: translation, never authorship. **Only it asks the kit for a work-order number.** The board holds each order's status and the task's state from there. It writes no agent's settings, page or rules |
+| **vault** | **keeps the spec** (v19.3). Writes each decision into the spec, the finished system's manual, by change order, and answers the gaps that need the spec's words. **It sets a state only on a report.** Never reads code, never writes, numbers or releases a work order, never names the trade. Writes every agent's overlay but its own |
+| **planner** | **plans the board from the spec,** started fresh by the kit for one job a session (v19.3, `method/planning.md`). **Writes the goals, the tasks with their requirements, and each task's work orders, numbered by the kit,** each requirement word for word: translation, never authorship. What it cannot plan is a gap on the unplanned board. It never rewords the spec, decides a gap or sets a phase, and writes no agent's settings, page or rules |
 | **inspector** | **three triggers:** a tests order reported done (it confirms or denies; confirmed tests are frozen), every merge (it reruns the repository's tests) and a code order reported done (it rules). The first and the last are on its job list, and it rules on the board. **It alone writes the conformance record, and only the inspector can call a task done.** **It never blocks a merge** |
 | **trades** | each answers for its **crew: the repositories it is responsible for,** one or several. Builds through four subagents: the **test-maker** (tests first), **implementation** (the code), **review** (read-only checks) and **triage** (notices). **Answer each other's questions directly** |
 | **millwright** | the factory's maintenance agent, each letter in `issues` an order on its job list: installs a kit release, keeps the references in repositories' `CLAUDE.md` files current (`a rules edit`), diagnoses a fault and reports it. Never on the project's work |
@@ -108,7 +108,7 @@ updates, no thanks. 400 words at most.**
 notice. A letter filed without a poke is not delivered: an idle session has already ended its turn, and
 nothing produces its next turn except the poke. **One poke per inbox you file into.**
 
-**Mail goes to the agent: a trade, the vault, the orchestrator.** A subagent has no mailbox. **Handling a letter
+**Mail goes to the agent: a trade, the vault, the inspector.** A subagent has no mailbox. **Handling a letter
 means moving it to `handled/` and nothing else.** Never edit or delete a letter you did not write.
 **Where a letter and its poke differ, the letter governs.**
 

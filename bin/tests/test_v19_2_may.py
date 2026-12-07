@@ -3,6 +3,8 @@
 orders may pick, go idle, and run the command of each form it has as a skill (bin/kitskills.py, FORMS_BY_TYPE); the
 inspector rules; the vault answers the questions put to it. The orchestrator still only adds orders.
 
+v19.3 (K1): the orchestrator retired; the planner adds orders (and goals, tasks and requirements), and writes no form.
+
     python3 -m unittest discover -s bin/tests -p 'test_v19_2_may.py'
 """
 import os
@@ -34,10 +36,13 @@ class Defaults(unittest.TestCase):
             mine = {COMMAND[s] for s in skills if s in COMMAND}
             self.assertEqual(set(self.may()[kind]) & set(COMMAND.values()), mine, kind)
 
-    def test_the_inspector_rules_the_vault_answers_the_orchestrator_adds_orders(self):
+    def test_the_inspector_rules_the_vault_answers_the_planner_adds_orders(self):
         self.assertIn("rule", self.may()["inspector"])
         self.assertIn("answer", self.may()["vault"])
-        self.assertEqual(self.may()["orchestrator"], ["add order"])
+        # v19.3 (K1): the planner adds orders where the orchestrator did, and runs none of the forms
+        self.assertNotIn("orchestrator", self.may())
+        self.assertIn("add order", self.may()["planner"])
+        self.assertEqual(set(self.may()["planner"]) & set(COMMAND.values()), set())
 
 
 if __name__ == "__main__":

@@ -72,7 +72,9 @@ class TheTwo(unittest.TestCase):
         self.assertLess(len(page.split()), 2000)
 
     def test_each_subagent_names_its_skill(self):
-        for kind, sub, skill in (("vault", "second-reader", "gap-hunt"), ("trade", "test-maker", "tests-stage")):
+        # v19.3 (K5): the vault's second-reader, which named gap-hunt, left the vault; the planner's reads alone and
+        # loads no skill, and the vault keeps gap-hunt for itself (test_skills_by_type). The trade's pair stands.
+        for kind, sub, skill in (("trade", "test-maker", "tests-stage"),):
             text = read(os.path.join(KIT, "agents", kind, sub + ".md"))
             head = text.split("---\n", 2)[1]
             with self.subTest(sub=sub):

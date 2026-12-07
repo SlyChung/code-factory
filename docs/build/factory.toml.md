@@ -70,6 +70,7 @@ layout is the kit's** (`method/spec-system.md`; `factory_config.VAULT_PAGES` and
 | `decision_log` | none: not read | `"01 Method/shared/Decision Log.md"` (monitor Health and roadmap: a factory part-way through moving its vault; v11 reads no default path) |
 | `moved_paths` | none: not read | `"03 Registers/shared/Moved Paths.md"` (monitor Health; v11 reads no default path; `aliases` give old names) |
 | `decisions` | `"Decisions"` | the folder of decision notes whose `factory:` lines are the upgrades (monitor, v11) |
+| `gap_section_limit` | 2 | the spec sections a change the vault makes itself to close a gap may touch (v19.3, K8); a larger one is refused, naming `factory board gap escalate`. A whole number from 1 (`method/change-orders.md`) |
 | `deny_pages` | `[]` | `["03 Registers/Where This Is Going and What Gates It.md"]` (orchestrator, inspector) |
 
 ## `[agents.<stem>]`
@@ -77,22 +78,25 @@ layout is the kit's** (`method/spec-system.md`; `factory_config.VAULT_PAGES` and
 One table per agent. Replaces `agents.conf`, the policy's `agents`, `install.sh`'s list, the monitor's
 `ROSTER`, the mailroom's poke map and the five `settings.json` model lines.
 
-**The core three are implicit (M7b).** Every factory has exactly one vault, one orchestrator and one
-inspector. One the file leaves out is added with its type as its stem: the vault in `layout.vault`, the
-orchestrator in `<layout.factory>/orchestrator`, the inspector in `<layout.factory>/inspector`. A table of
+**The core three are implicit (M7b).** Every factory has exactly one vault, one planner (v19.3, in the
+orchestrator's place) and one inspector. One the file leaves out is added with its type as its stem: the vault in
+`layout.vault`, the planner in `<layout.factory>/planner`, the inspector in `<layout.factory>/inspector`. A table of
 one of those types only overrides those defaults (its `type` may be left out when the table is named for it,
-`[agents.orchestrator]`); a second of any of them is a config error, and so is a core type's default stem
-taken by another type. Agents the file leaves out come first in the roster. ELIOT names all three with their
-`dir`s, so nothing changes for it.
+`[agents.planner]`); a second of any of them is a config error, and so is a core type's default stem
+taken by another type. Agents the file leaves out come first in the roster.
+
+**v19.3 (K10): a table of type `orchestrator` is read as retired,** with a line: the kit never starts it, sends it
+nothing and writes nothing for it, and its folder and mailbox stay. `factory apply kit v19.3` makes the planner's
+folder as `factory new` makes an agent, and writes its `[agents.planner]` table.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `type` | required, except in a table named `vault`, `orchestrator` or `inspector` | `vault`, `orchestrator`, `inspector`, `trade`, `millwright`. `specialist` is refused since v10: write `trade` (a crew of one repository) |
+| `type` | required, except in a table named `vault`, `planner` or `inspector` | `vault`, `planner`, `inspector`, `trade`, `millwright`. `specialist` is refused since v10: write `trade` (a crew of one repository); `orchestrator` is read as retired since v19.3 |
 | `dir` | `"<stem>"`; the core three: as above | working directory and fence lane |
 | `also_dirs` | `[]` | further lanes the agent owns |
 | `env` | `"auto"` for a trade, else `"-"` | `auto` = `<slug>_<stem>`; `-` = none; else that env |
-| `model` | by type (BRIEF) | `opus` for vault, `sonnet` otherwise |
-| `context` | by type (BRIEF) | 400000 for the vault and the millwright; 200000 for the orchestrator and the inspector (v17.8: the two on Sonnet re-read less each request); 150000 for a trade (v16.7: its main session coordinates, its subagents do the heavy reading). A whole number from 100000 to 1000000 (v15.4: Claude Code ignores any other window) |
+| `model` | by type (BRIEF) | `opus` for the vault and the planner, `sonnet` otherwise; the planner's model by job is `[planner]`'s |
+| `context` | by type (BRIEF) | 400000 for the vault, the planner (v19.3) and the millwright; 200000 for the inspector (v17.8: the two on Sonnet re-read less each request); 150000 for a trade (v16.7: its main session coordinates, its subagents do the heavy reading). A whole number from 100000 to 1000000 (v15.4: Claude Code ignores any other window) |
 | `subagent_models` | none (v15): a subagent's model, `{ review = "haiku" }`: a trade's (`test-maker`, `implementation`, `review`, `triage`, `scout`), the vault's (`reader`, `second-reader`, v17.6; `scribe`, `mail-clerk`, v18.3) or the inspector's (`scout`); refused for a type with none; `opus`, `sonnet`, `haiku`, `fable` or `inherit`. `factory apply settings` writes the definition with that one `model:` line; `verify` checks it so | none |
 | `all_correspondence` | `true` for vault | may write any mailbox |
 | `poke` | `true` | mailroom may wake it in tmux |
@@ -100,7 +104,7 @@ taken by another type. Agents the file leaves out come first in the roster. ELIO
 | `kind` | from `type` | monitor grouping; ELIOT overrides trunk, graph to `memory`, dragoman, sandman to `daemon` |
 | `aliases` | `[]` | old names the monitor folds in (`vault_agent`, `memory_trunk`, ...) |
 | `fork_subagents` | `false` | v19.2: in the `[agents]` table itself, for every agent. `false`: every type's settings turn Claude Code's fork mode off (env `CLAUDE_CODE_FORK_SUBAGENT=0`), so a subagent starts without its parent's conversation. `true` leaves Claude Code's default (fork mode on). |
-| `standing` | `false` for the orchestrator, `true` for every other agent (v18.2) | the orchestrator runs on demand: the floor pass starts it fresh per task, or for a letter it left, and stops it when it is done; a bare `factory up` leaves it, and `factory status` shows it `on demand`. `true` makes it a standing session again (the open pass pokes it with open tasks; the fresh pass restarts it). Read only while `floor.enabled` is on | none |
+| `standing` | `false` for the planner, `true` for every other agent (v18.2; v19.3) | the planner runs on demand: the floor pass starts it fresh for one job a session and stops it once its work is filed; a bare `factory up` leaves it, and `factory status` shows it `on demand`. `true` is refused for the planner. Read only while `floor.enabled` is on | none |
 | `allow` | `[]` | extra permission allow rules for this agent's settings (ELIOT's inspector: `Edit(<correspondence>/vault/*)`) |
 | `deny` | `[]` | extra deny rules, added to `vault.deny_pages` |
 
@@ -170,7 +174,7 @@ update window is open, the millwright may write exactly the files it lists (docs
 | `stop_margin` | 5 | 5 (orchestrator holds at threshold - 5) |
 | `hold_seconds` | 600 | 600 |
 | `meter_file` | `"<tools_dir>/usage/meter.json"` | `_tools/write_fence/usage/meter.json` |
-| `escalate_to` | the `orchestrator`-type agent | `orchestrator` |
+| `escalate_to` | none: the owner's mailbox (v19.3; it was the orchestrator) | the owner |
 
 ## `[drain]` (inbox drain)
 
@@ -396,8 +400,8 @@ it. `factory order` is the orchestrator's; `factory floor move` is the owner's.
 | --- | --- | --- |
 | `enabled` | true | The pass. Off: nothing moves a stage or a task's state, and the orchestrator stages and reports by hand as before v18.2. |
 | `stall_hours` | 24 | An order whose stage has not moved in this many hours gets one poke to whoever it waits on, once per window; from the second window it is on Health's stuck list. A dirty task note waits this long before Health says so (a vault not converted yet; a converted vault's notes are the record's, and a write the vault's repository does not take waits this long). |
-| `orchestrator_idle_minutes` | 10 | Part B: an on-demand orchestrator, idle with an empty inbox and nothing it started unfinished, is stopped after this many minutes. |
-| `grounding_hours` | 2 | Part B: an on-demand orchestrator started that has dispatched or filed nothing in this many hours: Health says so, and the watcher's alarm path is used. |
+| `orchestrator_idle_minutes` | retired (v19.3) | Read as ignored, with a line: the planner is stopped when its job's work is filed. |
+| `grounding_hours` | 2 | v19.3: the planner started for a job that has filed nothing in this many hours: Health says so once, and the watcher's alarm path is used. A session that filed nothing waits this long before it is started again for the same job (a spec job excepted). |
 
 ## `[board]` (the board's record, v19.1)
 
@@ -413,20 +417,43 @@ into it, with the factory down.
 | `verdict_wait_minutes` | 30 | v19.2: after a done report, the reporter's session waits this long for the inspector's verdict; past it the kit clears the session, and a later denial returns the order open, with its notes. The prompt cache lives an hour on a Claude subscription within its plan, five minutes on an API key (Claude Code's `promptCacheTtl`): the wait is the reporter's, not the cache's. |
 | `clear_owed_minutes` | 60 | v19.2: the kit types a clear only once the session's turn has ended (its monitor lane reads idle). A clear owed this long is on Health, kept until it is typed; so is the loop reading no monitor lanes at all for this long. An hour: longer than any turn that ends on a form should run, and short enough that a session held at a prompt, or a monitor not running after the upgrade, is seen the same morning. |
 | `stopped_minutes` | 10 | v19.2 (the third review of #44): a list-working agent whose monitor lane has read idle this long, in a session that is up, has stopped. With work on its list and no order picked or awaiting its verdict, it is told as an agent registered idle is, registered or not. With an order picked, it is typed one line naming the order and its three endings, once for that order in that session; still picked and idle the same time again, it is on Health, kept while that holds. A session not up with an order picked is on Health after the same time. Nothing is typed while the usage gate is shut. Ten minutes: the same as the wait before a clear is judged; a turn that has ended is waiting for input, so the wait only covers the monitor's lag. |
-| `denials_before_stuck` | 1 | v19.2 (A1): how many of an order's denials go back to its agent; the next one makes the order stuck, the owner's, with its notes as why. Counted again from the owner's `free`. A whole number, 1 or more. |
+| `denials_before_stuck` | 1 | v19.2 (A1): how many of an order's denials go back to its agent; the next one makes the order stuck, with its notes as why. v19.3 (K4): stuck so, it is the planner's job, which writes its replacement and withdraws it (`factory board withdraw <wo> --replaced-by <wo>`); one stuck by the stuck form stays the owner's. Counted again from the owner's `free`. A whole number, 1 or more. |
+| `order_budget` | none | v19.3 (K4): tokens by kind of order, a table of `tests`, `code` and `single` to a whole number above 0 (`[board.order_budget]`, `tests = 200000`). An order that ended over its kind's budget is one line on Health, from the monitor's record of each order's cost (input, output, cache reads and cache writes together); nothing is refused or stopped. The planner splits an order it expects to exceed it. None set: nothing is flagged. |
 | `tests_and_code` | `"two"` | v19.2: `"two"`: `factory board add order` writes two linked orders for a trade's piece, tests then code; the code order opens once the tests order is confirmed, which freezes its tests. `"one"`: one order that reports tests, then code. An order in flight at the install finishes as one. |
 | `text_words` | 300 | A free-text field of a board command (a title, a requirement, an edited line, a question, an answer, a note) past this many words is refused. The run log keeps each as its word count, never its text. |
 | `may` | the table below | Who may run which writing command, by agent type. Reading (`jobs`, `show`) is anyone's; the owner, in their own shell, may run any; the kit resolves links and closes the orders it makes. A type left out keeps its default row; a row names only board commands. |
 
 ```toml
 [board.may]                     # v19.2: each type that works orders runs its own forms (method/the-loop.md)
-vault = ["add goal", "add task", "add requirement", "set", "edit", "priority", "gap", "answer",
-         "pick", "done", "stuck", "ask", "wait", "idle"]
-orchestrator = ["add order"]
+vault = ["set", "edit", "priority", "gap", "answer", "pick", "done", "stuck", "ask", "wait", "idle"]
+planner = ["add goal", "add task", "add requirement", "edit", "add order", "gap", "set", "withdraw", "met",
+           "idle"]                # v19.3: the planner writes the board from the spec; the vault the spec
 inspector = ["rule", "pick", "stuck", "ask", "run", "wait", "idle", "answer"]
 trade = ["pick", "done", "stuck", "ask", "run", "wait", "idle", "answer"]
 millwright = ["pick", "stuck", "ask", "run", "idle", "answer"]
 ```
+
+## `[planner]` (v19.3)
+
+The planner is started fresh for one job a session (`method/planning.md`): a spec job, a phase the install left it,
+an order stuck by denials, or a task nearing opening with no work orders.
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `spec_model` | `"opus"` | The model for a spec job or a phase job. `opus`, `sonnet`, `haiku` or `fable`. |
+| `orders_model` | `"sonnet"` | The model for an orders job or a stuck job. |
+| `settle_minutes` | 5 | Spec commits within this many minutes of each other are one job, started this long after the last. 1 to 1440. |
+
+## `[spec]` (the requirement form, v19.3)
+
+A spec requirement reads "When <condition>, the <thing> shall <result>", with at least one `example:: when <...>,
+then <...>` line (`method/spec-system.md`). The kit checks every requirement a change adds or changes: in
+`factory spec apply` (a change order, `method/change-orders.md`) and in the vault's pre-commit hook
+(`hooks/capcheck/reqform.py`, after capcheck).
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `requirement_form` | `"refuse"` | `"refuse"`: a new or changed requirement out of the form refuses the change order whole, or the commit. `"warn"`: it is reported and taken. A requirement that exists unchanged is only ever warned about, either way. |
 
 ## `[ops]` (the `fleet-*` commands)
 

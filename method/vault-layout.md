@@ -25,7 +25,6 @@ inspector files that.
 | a decision | `Decisions/<goal>/D-nnnn <Title>.md`, or `Decisions/Before phases/` |
 | a spec page | `Specs/<Area>/<Page>.md` |
 | a contract | `Specs/Interfaces/<Page>.md`, as now |
-| a readiness review | `Design/<goal> readiness review.md`, as now |
 
 ### The board and its record
 
@@ -42,12 +41,12 @@ inspector files that.
 ### Questions
 
 - **`Questions/<goal>/<title>.md`** holds a question a goal must settle before or during its build, so a goal's
-  folder is its readiness review's agenda.
+  folder is its design session's agenda.
 - **`Questions/Later/`** holds a question no goal has taken yet. When a goal takes one, it moves to that goal's
   folder: the one move the layout allows, made with `git mv` so the history follows it.
 - **A settled question stays where it is.** It carries a `settled::` line naming the decision note that settled it:
   `settled:: [[D-0042 The store keeps raw ticks]]`. A question with no `settled::` line is open, and an open
-  question in a goal's folder holds that goal's readiness check, as a link to one from a section does.
+  question in a goal's folder is a gap of that goal, filed on the unplanned board (`method/board.md`).
 - **A design gap is a question note in its goal's folder, filed before any letter about it,** with `found: build`
   (found while the goal is `working`) or `found: review` (found before it opened), and a `kind:` from
   `method/gap-hunt.md`. The kit counts them; `factory check vault` names one without either.
@@ -64,8 +63,8 @@ inspector files that.
 - **`Specs/<Area>/<Page>.md`.** A system area is a part of the finished system, named the way the spec names it:
   the parts a person would point at on a diagram of the running system, not the phases that build them.
 - **The vault proposes its areas, and the owner approves them as a decision note,** before any page moves.
-- **A page lives in one area and never moves when a later phase builds more of it.** Each goal's readiness review
-  lists the sections the goal builds: that list is the phase's view of the spec.
+- **A page lives in one area and never moves when a later phase builds more of it.** Each goal's tasks
+  name the sections the goal builds: that list is the phase's view of the spec.
 - **One map page per area is allowed:** `Specs/<Area>/<Area>.md`, linking the area's pages in reading order, for
   Obsidian's folder view. Its absence is not a finding.
 - **`Specs/Interfaces/`** stays where it is: a contract belongs to the two parts it joins, not to either one.
@@ -75,7 +74,7 @@ inspector files that.
 - **Goal folders sort by ID, not by phase,** in Obsidian's file tree. **`Home.md`** keeps the phase line in order,
   with a link to each goal: that is where a person starts.
 - **A goal's story is its folders:** its tasks, their conformance, its questions and its decisions, each under its
-  ID, and its readiness review in `Design/`.
+  ID.
 
 ## Moving a vault into this layout
 

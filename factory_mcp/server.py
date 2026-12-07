@@ -429,6 +429,7 @@ Read beyond your own mail only what your work needs. This is a rule, not a check
 Vault and files: read-only, live; lists and searches answer 20 at a time (offset pages, count_only gives the total).
 Only the vault agent changes the vault; if a page is wrong, write to vault, or send a ruling or a package (rule,
 propose), which the vault applies as written. Secrets, keys and .git are never served.
+The unplanned board (unplanned): every open gap, who has it and since when, and the kit's coverage rows.
 Figures (status, usage, efficiency, agents, mail_flow, tasks, orders, runs, times): small answers from the figures
 the dashboard shows; each says when it was taken, and when it is cut, which filter narrows it.
 """
@@ -1122,8 +1123,17 @@ def _poked(project: str, sent: dict) -> dict:
 
 @tool()
 def goal(project: str, goal: str) -> dict:
-    """One phase's readiness: the readiness check's own result, its open questions, its gaps by kind."""
+    """One goal's state and, read from the unplanned board, what holds it from opening (the goals it comes after, its
+    phase, the gaps at goal or task level); its open questions, its gaps by kind."""
     return _design(project, design_tools.goal, goal)
+
+
+@tool()
+def unplanned(project: str, phase: Optional[str] = None, closed: bool = False, offset: int = 0) -> dict:
+    """The unplanned board: every open gap (closed: the closed ones, each with what closed it) and the kit's coverage
+    rows, each with its level (scope, goal, task, order), phase, kind, what is missing, what it holds up, who has it
+    (planner, vault or owner) and since when. 20 rows at a time (offset pages; total says how many), at most 4 KB."""
+    return _design(project, design_tools.unplanned, phase=phase, closed=closed, offset=offset)
 
 
 @tool()
@@ -1137,7 +1147,8 @@ def plan(project: str, goal: str) -> dict:
 def questions(project: str, sender: str, goal: Optional[str] = None, offset: int = 0) -> dict:
     """Every open question in the vault you (sender) have not yet ruled on, of one goal when named, 20 at a time
     (offset pages; total says how many), each as one packet (the question, its options, the vault's default, what it
-    touches, what undoing it costs); and the provisional decisions you are to confirm. At most 4 KB an answer."""
+    touches, what undoing it costs); the provisional decisions you are to confirm; and the gaps escalated to the owner
+    (escalated: what is missing, what it holds), which a ruling settles. At most 4 KB an answer."""
     return _design(project, design_tools.questions, sender, goal=goal, offset=offset)
 
 
@@ -1151,10 +1162,13 @@ def rule(project: str, sender: str, question: Optional[str] = None, confirm: Opt
 
 
 @tool()
-def propose(project: str, sender: str, subject: str, cover: str, changes: list[dict]) -> dict:
+def propose(project: str, sender: str, subject: str, cover: str, changes: Optional[list[dict]] = None,
+            sections: Optional[list[dict]] = None) -> dict:
     """Changes to vault pages as one package with its cover letter, to the vault: changes is [{page, text}], each a
-    page's whole new text. It arrives whole or not at all; the vault applies it."""
-    return _poked(project, _design(project, design_tools.propose, sender, subject, cover, changes))
+    page's whole new text. It arrives whole or not at all; the vault applies it. A spec page that exists changes by a
+    change order instead: sections is [{page, block, new, heading, added, changed: [{old, new}], removed,
+    prose: [{old, new}]}], each requirement a list item ending in its ID (method/change-orders.md)."""
+    return _poked(project, _design(project, design_tools.propose, sender, subject, cover, changes, sections=sections))
 
 
 def main() -> None:

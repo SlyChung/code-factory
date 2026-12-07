@@ -59,8 +59,9 @@ def _board(config):
 class Locked:
     """The record, read and written under one lock (fcntl.flock on orders.lock)."""
 
-    def __init__(self, config):
+    def __init__(self, config, who="kit"):
         self.config = config
+        self.who = who                  # V20 (K2): whose command changed the orders, as the record's log names it
 
     def __enter__(self):
         os.makedirs(folder(self.config), exist_ok=True)
@@ -80,7 +81,7 @@ class Locked:
                     pending = dict(self.data.get("orders_pending") or {})
                     pending.update(changed)
                     try:
-                        self.board.put_floor_orders(self.config.vault_dir, pending, time.time())
+                        self.board.put_floor_orders(self.config.vault_dir, pending, time.time(), who=self.who)
                         pending = {}
                     except (self.board.Refused, self.board.Unreadable, OSError):
                         pass            # the vault's repository did not take it (its index held): kept, tried again
@@ -153,6 +154,13 @@ def order_key(value):
     return "wo-%d" % n if n else None
 
 
+def legacy_orchestrator(config):
+    """v19.3 (K10): the retired orchestrator's mailbox: the one a factory.toml still names, else `orchestrator`. Only an
+    unconverted vault's letter stages read or write it; a converted factory sends it nothing."""
+    return next((s for s, a in (getattr(config, "retired", None) or {}).items() if a.get("type") == "orchestrator"),
+                "orchestrator")
+
+
 def waits_on(config, order):
     """Whom an order at its stage waits on: the trade, the inspector, or nobody once its code is done. v18.5 (K9): a
     held order waits on whoever holds it: the owner, or the reader of the letter it waits on."""
@@ -163,7 +171,7 @@ def waits_on(config, order):
     if order["stage"] in ("code done", WITHDRAWN):
         return None
     if order["stage"] == UNPLACED or order.get("kit_stopped"):     # rejected twice: the orchestrator's (K4)
-        return config.orchestrator
+        return legacy_orchestrator(config)
     return order["trade"]
 
 
@@ -185,15 +193,16 @@ def used_numbers(config, data):
     return used
 
 
-def issue(config, task, trade, now=None, extra=None, record=None):
+def issue(config, task, trade, now=None, extra=None, record=None, who="kit"):
     """The next work-order number, recorded against task (and the trade it goes to): 'wo-N'. record: the board record's
     own fields of the new order (what it comes after, what it covers), in it before its status is first worked out.
-    extra: the board's own fields of the order from its start (v19.2: kind, after, covers, phase)."""
+    extra: the board's own fields of the order from its start (v19.2: kind, after, covers, phase). who: whose command
+    issued it, as the record's log names it (V20, K2: the planner's `add order` is its own filing)."""
     if trade not in config.agents or config.agents[trade]["type"] != "trade":
         raise Refused("%s is not a trade of this factory" % trade)
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*-[tg][0-9]+", task or ""):
         raise Refused("%r is not a task's ID (words and hyphens ending in t<n>, like clock-t2)" % task)
-    with Locked(config) as data:
+    with Locked(config, who=who) as data:
         n = max([data.get("next") or 1] + [u + 1 for u in used_numbers(config, data)] + [highest_in_mail(config) + 1])
         number = "wo-%d" % n
         now = time.time() if now is None else now
@@ -404,14 +413,16 @@ def write_findings(config, items):
     os.replace(tmp, findings_path(config))
 
 
-def cause_stands(config, f):
+def cause_stands(config, f, now=None):
     """Whether a finding's cause is still there. A letter's: the letter in the orchestrator's mailbox, unfiled."""
     c = f.get("cause")
     if not c:
         if not str(f.get("letter", "")).endswith(".md"):
             return True                                        # nothing to look at: it stands, as before
-        return os.path.exists(os.path.join(config.correspondence, config.mailbox(config.orchestrator), f["letter"]))
+        return os.path.exists(os.path.join(config.correspondence, legacy_orchestrator(config), f["letter"]))
     kind = c.get("kind")
+    if kind == "budget":                                       # the review of #45 (planner 14): shown for a day
+        return (time.time() if now is None else now) < float(c.get("until") or 0)
     if kind == "order":                                        # an order still at the stage it was found at
         o = orders(config).get(c["order"])
         return bool(o) and o["stage"] == c["stage"]
@@ -423,8 +434,29 @@ def cause_stands(config, f):
         return task_path(config, c["task"]) is None
     if kind == "elsewhere":                                    # tasks of goals that are not working, left
         return bool(left_elsewhere(config))
-    if kind == "grounding":                                    # the orchestrator started and silent, not yet stopped
-        return bool((read(config).get("on_demand") or {}).get("told"))
+    if kind == "grounding":                                    # v19.3 (K1): the planner started, silent, not yet stopped
+        return bool((read(config).get("planner") or {}).get("told"))
+    if kind == "resolutions":                                  # v19.3 (K8): the resolution doc not yet written
+        return bool(read(config).get("resolutions_failed"))
+    if kind == "planner down":                                 # the review of #45: a job its session ended before filing
+        st = read(config).get("planner") or {}
+        if c.get("job"):                                       # the fourth review (2): one a job, while it is counted
+            return c["job"] in (st.get("early") or {})
+        return bool(st.get("down"))
+    if kind == "planner up":                                   # ... and its session up with no job of the kit's
+        return bool((read(config).get("planner") or {}).get("up_since"))
+    if kind == "planner repeat":                               # ... and a job filed for twice, still listed
+        return ((read(config).get("planner") or {}).get("repeat") or {}).get(c.get("job"), 0) >= 2
+    if kind == "escalated":                                    # ... (spec 6): a gap escalated, still open
+        return c.get("gap") in (read(config).get("escalated") or [])
+    if kind == "planner gap":                                  # the review of #45 (spec 3): a gap still open
+        return c.get("gap") in (read(config).get("planner_gaps") or {})
+    if kind == "openings held":                                # the third review of #45 (5): a goal still held
+        return c.get("goal") in (read(config).get("openings_held") or {})
+    if kind == "met wait":                                     # the fourth review of #45 (1): still unruled
+        return c.get("order") in (read(config).get("met_waits") or {})
+    if kind == "planner wait":                                 # v19.3: a task still waiting on the planner
+        return c.get("task") in (read(config).get("planner_waits") or {})
     if kind == "holds":                                        # the holds unread at the last holds pass
         return bool(read(config).get("holds_unread"))
     if kind == "clear":                                        # v19.2, the review of #44: a clear that did not take
@@ -451,10 +483,10 @@ def cause_stands(config, f):
     return True
 
 
-def clear_findings(config):
+def clear_findings(config, now=None):
     """Each finding whose cause is gone, cleared: the end of every pass."""
     have = findings(config)
-    keep = [f for f in have if cause_stands(config, f)]
+    keep = [f for f in have if cause_stands(config, f, now)]
     if len(keep) != len(have):
         write_findings(config, keep)
 
@@ -558,7 +590,7 @@ def floor_pass(config, now, poke=None):
         for where in (box, os.path.join(box, config.layout["handled"])):
             for name, path in letters_in(where):
                 named = mailnames.parse(name)
-                if not named or named["sender"] != config.orchestrator or not named["wo"]:
+                if not named or named["sender"] != legacy_orchestrator(config) or not named["wo"]:
                     continue
                 number = "wo-%d" % named["wo"]
                 o = recorded.get(number)
@@ -567,7 +599,7 @@ def floor_pass(config, now, poke=None):
                     on_dispatched(config, number, now)                # K3: open -> claimed, the order in `orders`
                     out.append((number, "tests out"))
     # 2. the typed letters in the orchestrator's mailbox
-    box = os.path.join(config.correspondence, config.mailbox(config.orchestrator))
+    box = os.path.join(config.correspondence, legacy_orchestrator(config))
     for name, path in letters_in(box, since) if letters else ():
         f = typed(path)
         if f.get("From") == "factory" or (mailnames.parse(name) or {}).get("sender") == "factory":
@@ -591,6 +623,11 @@ def floor_pass(config, now, poke=None):
         #                                                               v19 (K2): before the stall pokes
         out += stall_pass(config, now, poke)                          # K4: one poke per window
     out += opens_pass(config, now)                                    # K3.1: planned -> open, where the notes say
+    if b:
+        try:
+            out += met_pass(config, now)                              # the third review of #45: nothing to build
+        except Exception:                                             # the fourth (10): the vault refused; the pass
+            pass                                                      # goes on, and it is tried on the next
     if letters:
         out += free_order_pass(config, now, poke)                     # v18.5 (K10): a held order's trade, its next
         try:
@@ -598,6 +635,37 @@ def floor_pass(config, now, poke=None):
         except Exception:                                             # a measure: the pass goes on without it
             pass
     out += overturned_pass(config, now)                               # v18.5 (K1): an overturned default's task, again
+    if b:
+        try:                                                          # v19.3 (K8): the resolution doc, when it changed
+            import resolutions
+            resolutions.write(config, now)
+            failed = False
+        except Exception as problem:                                  # a page: the pass goes on, and Health says so
+            failed = True
+            find(config, "resolutions", "the kit could not write the resolution doc: %s" % str(problem)[:200], now,
+                 cause={"kind": "resolutions"})
+        with Locked(config) as data:                                  # the finding stands until a write succeeds
+            data["resolutions_failed"] = failed
+        try:
+            planner_waits(config, now)                                # v19.3: a task the planner has not reached
+        except Exception:
+            pass
+        try:
+            planner_gaps(config, now)                                 # the review of #45 (spec 3): ... and its gaps
+        except Exception:
+            pass
+        try:
+            openings_waits(config, now)                               # the third review of #45 (5): the goals held
+        except Exception:
+            pass
+        try:
+            escalated_gaps(config, now)                               # ... (spec 6): and the owner's
+        except Exception:
+            pass
+        try:
+            met_waits(config, now)                                    # the fourth review of #45 (1): a check order
+        except Exception:
+            pass
     try:                                                              # the review of #41: a skipped task is never silent
         waits = waiting_open(config)
         with Locked(config) as data:
@@ -607,7 +675,7 @@ def floor_pass(config, now, poke=None):
     out += apply_writes(config, now)                                  # K3: each note written and committed alone
     if b:                                       # v19.2 (K8): a task with orders, and a goal, at its worked-out state
         try:
-            for c in b.derive(config.vault_dir, now):
+            for c in b.derive(config.vault_dir, now, hold=planning(config)):
                 out.append((c["id"], c["worked_out"]))
             with Locked(config) as data:
                 data.pop("derive_waiting", None)
@@ -617,7 +685,7 @@ def floor_pass(config, now, poke=None):
             if now - first >= config.floor["stall_hours"] * 3600:
                 find(config, "board", "the kit's worked-out states have waited %d h for the vault's repository: %s"
                      % ((now - first) // 3600, str(problem)[:200]), now, cause={"kind": "derive"})
-    clear_findings(config)                                            # #35 (item 10): until the cause is gone
+    clear_findings(config, now)                                       # #35 (item 10): until the cause is gone
     return out
 
 
@@ -684,8 +752,8 @@ def on_verdict(config, name, path, f, now, poke):
     verdicts = list(o.get("verdicts") or []) + [name]
     if len(verdicts) >= 2:                                # a second rejection is the orchestrator's
         if sent_once(config, number, "rejected-twice"):
-            send(config, config.orchestrator, "rejected-twice.md", "rejected-twice", task, number,
-                        {"trade": o["trade"], "orchestrator": config.orchestrator, "commit": commit,
+            send(config, legacy_orchestrator(config), "rejected-twice.md", "rejected-twice", task, number,
+                        {"trade": o["trade"], "orchestrator": legacy_orchestrator(config), "commit": commit,
                          "verdicts": "\n".join("- `%s`" % v for v in verdicts)},
                         poke)
         move(config, number, "tests returned", "kit", why=name, verdicts=verdicts, kit_stopped=True, now=now)
@@ -720,14 +788,14 @@ def in_flight(config):
         for where in (box, os.path.join(box, config.layout["handled"])):
             for name, path in letters_in(where):
                 named = mailnames.parse(name)
-                if not named or named["sender"] != config.orchestrator or not named["wo"] or not named["task"]:
+                if not named or named["sender"] != legacy_orchestrator(config) or not named["wo"] or not named["task"]:
                     continue
                 number = "wo-%d" % named["wo"]
                 if number in recorded or number in found or task_state(config, named["task"], pending=False) == "done":
                     continue
                 found[number] = {"order": number, "task": named["task"], "trade": stem, "stage": "tests out",
                                  "commits": {}, "letter": name, "why": None}
-    box = os.path.join(config.correspondence, config.mailbox(config.orchestrator))
+    box = os.path.join(config.correspondence, legacy_orchestrator(config))
     about = []
     for where in (box, os.path.join(box, config.layout["handled"])):
         for name, path in letters_in(where):
@@ -796,26 +864,14 @@ def plan_lines(found, resume=()):
     return out
 
 
-# ---------------------------------------------------------------- K7: the orchestrator runs per task
-JOBS_PROMPT = ("The kit started you for your job list: factory board jobs %s, the tasks to write orders for, top first. "
-               "For each, ground it and write its orders by `factory board add order` (method/board.md); the kit claims "
-               "nothing for you. You are stopped once your list and your inbox are empty.")
-JOBS_TOLD = ("Your job list changed: factory board jobs %s. Write the orders for the top task; the kit claims nothing "
-             "for you.")
-INSTALL_LETTER_PROMPT = ("The kit started you for the letters in your mailbox (%d waiting), the first since the kit "
-                         "installed a release. %d of them predate the install, and the stages of the work orders they "
-                         "report on are already placed by the kit: file each of those in your handled/, and act only on "
-                         "one that still asks something of you. You are stopped once your inbox is empty and nothing "
-                         "you started is unfinished.")
-LETTER_PROMPT = ("The kit started you for a letter it left you: %s (%d waiting in your mailbox). Read and act on each; "
-                 "you are stopped once your inbox is empty and nothing you started is unfinished.")
-
-
-def session_start(config, stem, prompt):
-    """Start the agent's session fresh, `factory-up up <stem>`, with prompt as its first (CLAUDE_ARGS, one argument)."""
+def session_start(config, stem, prompt, model=None):
+    """Start the agent's session fresh, `factory-up up <stem>`, with prompt as its first (CLAUDE_ARGS, one argument).
+    model (v19.3, K1): this start's model, in place of the agent's (FACTORY_START_MODEL)."""
     import shlex
     import subprocess
     env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
+    if model:
+        env["FACTORY_START_MODEL"] = model
     subprocess.run([os.path.join(KIT, "bin", "factory-up"), "up", stem], capture_output=True, env=env)
 
 
@@ -887,26 +943,6 @@ def board_tasks(config):
             goals[goal] = goal_state(config, goal) if goal else None
         out.append((task_rank(props), task, task_state(config, task), goals[goal]))
     return sorted(out, key=lambda r: (r[1] not in carried, r[0], r[1]))
-
-
-def orchestrator_jobs(config, now=None):
-    """v19.2 (K9, the owner's Q3 default A): the orchestrator's job list, the tasks it has to write orders for, in the
-    board's order: a claimed task of the working goal with no order first (a grounding to resume), then the working
-    goal's open tasks by rank (the review of #35, item 2), a chore of the vault's or the owner's and a task whose wait is
-    not met left out. A task with an order, in the kit's record or the board's, is off it. With now: an open task of a
-    goal that is not working is left, and Health says how many, once. The kit hands out nothing and claims nothing."""
-    tasks = board_tasks(config)
-    elsewhere = left_elsewhere(config)
-    if elsewhere and now is not None:
-        find(config, "open tasks", "%d task%s of goals that are not working, open or claimed or held with no work order "
-             "(%s): the kit starts none of them" % (len(elsewhere), "" if len(elsewhere) == 1 else "s", ", ".join(elsewhere)),
-             now, cause={"kind": "elsewhere"})
-    have = tasks_with_orders(config)
-    resume = [t for _, t, state, goal in tasks if state == "claimed" and goal == "working" and t not in have
-              and task_props(config, t).get("component") not in NOT_A_TRADE]
-    opened = [t for _, t, state, goal in tasks if state == "open" and goal == "working" and t not in have
-              and kit_hands(config, t)]
-    return resume + opened
 
 
 def tasks_with_orders(config):
@@ -1046,99 +1082,729 @@ def open_waits(config, now):
                  cause={"kind": "task", "task": t, "state": "open"})
 
 
-def acted_since(config, t):
-    """A number taken or a letter filed from the orchestrator's mailbox since t."""
-    if any((o.get("issued_at") or 0) >= t for o in orders(config).values()):
+# ---------------------------------------------------------------- v19.3 (K1): the planner, one job a session
+SPEC_DIR = "Specs"
+PLANNER_PROMPTS = {
+    "spec": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, the spec changed in "
+             "%(n)d commit%(s)s (%(names)s)%(moved)s. Plan from it as method/planning.md says: the phases' goals and "
+             "tasks it moves, and a gap for what you cannot plan. When your work is filed, `factory board idle "
+             "%(stem)s`: you are stopped, and started fresh for the next job."),
+    "orders": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, task %(task)s nears "
+               "opening with no work orders. Write its orders as method/planning.md says, or a gap for what you cannot "
+               "write. When your work is filed, `factory board idle %(stem)s`: you are stopped, and started fresh for "
+               "the next job."),
+    "phase": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, phase %(phase)s "
+              "%(what)s. Plan it as method/planning.md says (Planning a phase): its goals and "
+              "tasks, and a gap for what you cannot plan. When your work is filed, `factory board idle %(stem)s`: you "
+              "are stopped, and started fresh for the next job."),
+    "stuck": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, order %(order)s of "
+              "task %(task)s is stuck by denials. Read the inspector's notes (factory board show %(order)s) and write "
+              "its replacement as method/planning.md says. When your work is filed, `factory board idle %(stem)s`: you "
+              "are stopped, and started fresh for the next job."),
+}
+PICKED_ONCE = ("picked", "reported", "done", "stuck")
+
+
+def read_log(config):
+    """The floor's log, oldest first."""
+    try:
+        with open(log_path(config), encoding="utf-8") as h:
+            return [json.loads(line) for line in h if line.strip()]
+    except (OSError, ValueError):
+        return []
+
+
+def _vault_git(config, *args):
+    import subprocess
+    r = subprocess.run(["git", "-C", config.vault_dir] + list(args), capture_output=True, text=True)
+    return r.stdout if r.returncode == 0 else None
+
+
+def vault_head(config):
+    out = _vault_git(config, "rev-parse", "HEAD")
+    return out.strip() if out else None
+
+
+def spec_jobs(config, seen, now=None):
+    """The spec commits since seen, oldest first, grouped: a commit within planner.settle_minutes of the one before it
+    joins its job; a job is on the list once its last commit is settle_minutes old. A commit that touches no spec page
+    (the board's record, a note the kit renders, a decision) is none of them. `Moved: <id>, ...` lines in a commit's
+    message (the vault's change-order command writes them) name the requirements it moved."""
+    if not seen:
+        return []
+    out = _vault_git(config, "log", "--reverse", "--format=%x1e%H%x1f%ct%x1f%B%x1f", "--name-only",
+                     "%s..HEAD" % seen, "--", SPEC_DIR)
+    if not out:
+        return []
+    settle = config.planner_settings["settle_minutes"] * 60
+    groups = []
+    for chunk in out.split("\x1e")[1:]:
+        parts = chunk.split("\x1f")
+        if len(parts) < 4:
+            continue
+        sha, t, body, names = parts[0], int(parts[1]), parts[2], [n for n in parts[3].split("\n") if n.strip()]
+        moved, replaces = ([m.strip() for line in body.splitlines() if line.startswith(key)
+                            for m in line[len(key):].split(",") if m.strip() and m.strip() != "none"]
+                           for key in ("Moved:", "Replaces:"))   # the fourth review of #45 (4): and Replaces
+        if groups and t - groups[-1]["t"] <= settle:
+            g = groups[-1]
+        else:
+            g = {"commits": [], "names": [], "moved": [], "replaces": [], "t": t, "hand": 0}
+            groups.append(g)
+        if not any(line.startswith("Change-order:") for line in body.splitlines()):
+            g["hand"] += 1                    # the review of #45 (spec 9): a commit whose Moved list the kit cannot know
+        g["commits"].append(sha)
+        g["t"] = t
+        g["names"] += [n for n in names if n not in g["names"]]
+        g["moved"] += [m for m in moved if m not in g["moved"]]
+        g["replaces"] += [m for m in replaces if m not in g["replaces"]]
+    return [{"id": "spec@" + g["commits"][-1][:8], "kind": "spec", "commits": g["commits"], "names": g["names"],
+             "moved": g["moved"], "replaces": g["replaces"], "hand": g["hand"]} for g in groups if now is None or now - g["t"] >= settle]
+
+
+def moved_words(job, carried):
+    """The spec job's start, on what moved (the review of #45, spec 9): the change orders' Moved lists, each with the
+    tasks that carry it; exactly those only when no commit came by hand; and a change order that moved nothing says
+    so, which no list cannot."""
+    built = job.get("replaces") or []          # the fourth review of #45 (4): a built section's change waits in a callout
+    tail = ("; built, so its change waits in the page's pending callout: %s, each changed by a new task carrying "
+            "`replaces:` with it, never by the done task that carries it" % ", ".join(built)) if built else ""
+    return _moved_words(job, carried) + tail
+
+
+def _moved_words(job, carried):
+    hand = job.get("hand") or 0
+    n = len(job.get("commits") or [])
+    by_hand = "%d commit%s by hand, which name nothing moved: read %s diff%s too" % (
+        hand, "" if hand == 1 else "s", "its" if hand == 1 else "their", "" if hand == 1 else "s")
+    if job.get("moved"):
+        listed = ", ".join("%s (on %s)" % (m, ", ".join(carried.get(m) or []) or "no task") for m in job["moved"])
+        if hand:
+            return "; the requirements its change orders moved, each with the tasks that carry it: %s; and %s" % (
+                listed, by_hand)
+        return "; the requirements it moved, each with the tasks that carry it (change exactly those): %s" % listed
+    if n and not hand:
+        return "; its change order%s moved no requirement (prose only): read the diff for what else it changes" % (
+            "" if n == 1 else "s")
+    return ""
+
+
+def _picked_once(o):
+    if o.get("picked_at") or o.get("status") in PICKED_ONCE:
         return True
+    return o.get("status") == "held" and any(l.get("kind") in ("question", "run") or
+                                             (l.get("kind") == "order" and l.get("id") not in (o.get("after") or []))
+                                             for l in o.get("links") or [])
+
+
+def _last_orders(orders):
+    """A task's last orders: those no other order of the task comes after (its code orders, in tests-and-code)."""
+    before = {a for o in orders for a in o.get("after") or []}
+    return [o for o in orders if o["id"] not in before]
+
+
+def phase_open(rec, goal):
+    """Whether a goal's phase is signed open and not closed; a goal that names no phase the board has, or a board with
+    no phases, goes by the goal working (a factory before phases were signed)."""
+    g = rec.goals.get(goal) or {}
+    number = str((g.get("front") or {}).get("phase") or "")
+    p = next((p for p in rec.phases.values() if str(p.get("number")) == number), None) if number else None
+    if p is None:
+        return (g.get("front") or {}).get("state") == "working"
+    return bool(p.get("opened")) and not p.get("closed")
+
+
+def order_jobs(rec):
+    """The tasks nearing opening with no work orders: in an open phase, not done, not a chore of the vault's or the
+    owner's, with no order and no open gap holding it, and every task it waits for with its last order picked (each of
+    its last orders: none comes after them); none waiting: near once its phase opens. By rank."""
     import board
+    by_task = {}
+    for o in rec.orders.values():
+        if o.get("task") and o.get("status") != "withdrawn":
+            by_task.setdefault(o["task"], []).append(o)
+    import plannerinstall           # the install's own gaps (K10) leave the task on the list: they are this job's
+    gapped = {h for g in rec.gaps.values() if not g.get("closed") and not plannerinstall.kit_gap(g)
+              for h in g.get("holds") or []}
+    out = []
+
+    def passed(w):                   # the review of #45: done, or every last order picked, or nothing to order
+        front = (rec.tasks[w].get("front") or {})
+        if front.get("state") in ("done", "proposed done"):
+            return True
+        if by_task.get(w):
+            return all(_picked_once(o) for o in _last_orders(by_task[w]))
+        return all_met(rec.tasks[w])
+
+    for tid, t in rec.tasks.items():
+        front = t.get("front") or {}
+        if (front.get("state") in ("done", "proposed done") or (tid in by_task and not half_planned(t, by_task[tid]))
+                or tid in gapped or all_met(t)):
+            continue
+        if front.get("type") == "chore" and front.get("component") in NOT_A_TRADE:
+            continue
+        if not phase_open(rec, board._goal_of(t)):
+            continue
+        waits = [w.strip("[]") for w in front.get("waits_for") or [] if not str(w).startswith("setup:")]
+        if all(w in rec.tasks and passed(w) for w in waits):
+            out.append((board._rank(rec, tid), tid))
+    return [{"id": "orders@" + tid, "kind": "orders", "task": tid} for _, tid in sorted(out)]
+
+
+def half_planned(task, orders):
+    """The third review of #45 (the second review's planner 3): the planner wrote orders for the task (each covering
+    requirements, as since v19.3) and left a requirement neither covered nor met: its orders job is not done. An order
+    covering nothing (before v19.3) leaves the task to whoever wrote it, as before."""
+    import board
+    import unplanned
+    work = [o for o in orders if o.get("kind") in unplanned.WORK and o.get("status") != "withdrawn"]
+    if not any(o.get("covers") for o in work):
+        return False
+    covered = {c for o in orders for c in o.get("covers") or []}
+    return any(r["id"] not in covered and not unplanned._met(r) for r in board.requirements(task))
+
+
+def met_pass(config, now):
+    """The third review of #45 (the owner's ruling, 2026-12-04): a task whose every requirement the planner recorded as
+    already met (`met::`), open in a working goal, with no work order, reaches done through the inspector. The kit
+    writes it one check order (`kind: met`), on the inspector's list and already reported, covering each requirement
+    with where it is met: the task is proposed done. Confirmed, it is done; denied, the order is stuck by denials at
+    once and the planner writes its replacement. -> [(order, what)]"""
+    import board
+    if not getattr(config, "inspector", None):
+        return []
+    rec = board.load(config.vault_dir)
+    out = []
+    for tid in sorted(rec.tasks):
+        t = rec.tasks[tid]
+        if t["front"].get("state") != "open" or board.task_orders(rec, tid) or not all_met(t):
+            continue
+        gid = board._goal_of(t)
+        g = rec.goals.get(gid)
+        if not g or (board.goal_state(rec, gid) or g["front"].get("state")) != "working":
+            continue
+        reqs = board.requirements(t)
+        where = {r["id"]: [str(l).strip()[len("met::"):].strip() for l in r.get("lines") or []
+                           if str(l).strip().startswith("met::")][-1] for r in reqs}
+        oid = board.add_order(config.vault_dir, tid, config.inspector, now, who="kit",
+                              covers=[r["id"] for r in reqs],
+                              extra={"kind": "met", "status": "reported", "report": {"met": where}})
+        log(config, {"kind": "met", "task": tid, "order": oid, "t": now})
+        out.append((oid, "check order for %s: every requirement already met" % tid))
+    return out
+
+
+def all_met(task):
+    """The review of #45: a task with requirements, each already met by the code (`met::`, K4): no order to write."""
+    import board
+    reqs = board.requirements(task)
+    return bool(reqs) and all(any(str(l).strip().startswith("met::") for l in r.get("lines") or []) for r in reqs)
+
+
+def planner_waits(config, now):
+    """v19.3 (the brief's "nobody answers"): with the planner down, a task nearing opening with no work orders waits on
+    its list; once it has waited floor.stall_hours, it is named on Health, once, until its orders land or it leaves the
+    list. The kit writes nothing for it: the planner, or the owner, writes its orders."""
+    b = _board(config)
+    rec = b.load(config.vault_dir) if b else None
+    if rec is None:
+        return []
+    near = [j["task"] for j in order_jobs(rec)]
+    with Locked(config) as data:
+        seen = {t: s for t, s in (data.get("planner_waits") or {}).items() if t in near}
+        for t in near:
+            seen.setdefault(t, now)
+        data["planner_waits"] = seen
+    out = []
+    for t in near:
+        hours = int((now - seen[t]) // 3600)
+        if now - seen[t] >= config.floor["stall_hours"] * 3600:
+            find(config, t, "%s nears opening with no work orders and has waited %d h for the planner" % (t, hours),
+                 now, cause={"kind": "planner wait", "task": t})
+            out.append((t, "waited on the planner"))
+    return out
+
+
+def met_waits(config, now):
+    """The fourth review of #45 (blocking 1): an all-met task's check order is on the inspector's list, reported, from
+    the moment the kit writes it. Unruled for floor.stall_hours, it is named on Health, once, with its task, until it
+    is ruled. -> [(order, what)]"""
+    b = _board(config)
+    rec = b.load(config.vault_dir) if b else None
+    if rec is None:
+        return []
+    waiting = {oid: o for oid, o in rec.orders.items() if o.get("kind") == "met" and o.get("status") == "reported"}
+    with Locked(config) as data:
+        seen = {k: s for k, s in (data.get("met_waits") or {}).items() if k in waiting}
+        for k, o in waiting.items():
+            seen.setdefault(k, o.get("since") or now)
+        data["met_waits"] = seen
+    out = []
+    for k in sorted(waiting):
+        if now - seen[k] >= config.floor["stall_hours"] * 3600:
+            o = waiting[k]
+            find(config, k, "%s, the check order of %s (every requirement already met), has waited %d h for %s to "
+                 "rule on it: factory board rule %s confirm, or deny" % (
+                     k, o.get("task"), int((now - seen[k]) // 3600), o.get("agent") or "the inspector", k), now,
+                 cause={"kind": "met wait", "order": k})
+            out.append((k, "a check order waiting"))
+    return out
+
+
+def planner_gaps(config, now):
+    """The review of #45 (spec 3): an `order` gap, the planner's on the unplanned board, makes no job, so nothing
+    brings the planner back to it. Once it has been open floor.stall_hours, it is named on Health, once, until it
+    closes. The kit writes nothing for it. The kit's coverage rows stay on the board only: every order written before
+    v19.3 covers nothing, and Health would fill at the install."""
+    import unplanned
+    b = _board(config)
+    rec = b.load(config.vault_dir) if b else None
+    if rec is None:
+        return []
+    rows = {r["gap"]: r for r in unplanned.gap_rows(rec) if r["who"] == "planner"}
+    with Locked(config) as data:
+        seen = {k: s for k, s in (data.get("planner_gaps") or {}).items() if k in rows}
+        for k, r in rows.items():
+            seen.setdefault(k, now)                           # from the first pass that saw it, as planner_waits
+        data["planner_gaps"] = seen
+    out = []
+    for k, r in sorted(rows.items()):
+        if now - seen[k] >= config.floor["stall_hours"] * 3600:
+            what = "%s (%s, holds %s): %s; it has been the planner's %d h and no job of the kit's brings the planner " \
+                   "back to it: close it, or escalate it to the owner" % (
+                       r["gap"], r["level"],
+                       ", ".join(r["holds"]) or "nothing", r["missing"], int((now - seen[k]) // 3600))
+            find(config, k, what, now, cause={"kind": "planner gap", "gap": k})
+            out.append((k, "the planner's, no job"))
+    return out
+
+
+def escalated_gaps(config, now):
+    """The review of #45 (spec 6): each gap escalated to the owner, one line on Health until it closes; the design tool
+    `questions` lists them too. The kit writes nothing for it."""
+    import unplanned
+    b = _board(config)
+    rec = b.load(config.vault_dir) if b else None
+    if rec is None:
+        return []
+    rows = [r for r in unplanned.gap_rows(rec) if r["who"] == "owner"]
+    with Locked(config) as data:
+        data["escalated"] = [r["gap"] for r in rows]
+    out = []
+    for r in rows:
+        find(config, r["gap"], "%s (%s, holds %s): %s; escalated to the owner: rule on it in a design session (the "
+             "design tool `questions`), and the vault closes it with the change order" % (
+                 r["gap"], r["level"], ", ".join(r["holds"]) or "nothing", r["missing"]),
+             now, cause={"kind": "escalated", "gap": r["gap"]})
+        out.append((r["gap"], "escalated"))
+    return out
+
+
+def stuck_jobs(rec):
+    """The orders made stuck by denials (K4), not yet replaced; one the stuck form made stays the owner's."""
+    return [{"id": "stuck@" + o["id"], "kind": "stuck", "order": o["id"], "task": o.get("task")}
+            for o in sorted(rec.orders.values(), key=lambda o: order_key(o["id"]))
+            if o.get("status") == "stuck" and (o.get("stuck_by") == "denials" or (
+                "stuck_by" not in o and str(o.get("stuck") or "").startswith("denied ")))]
+
+
+def planner_jobs(config, now=None, state=None):
+    """v19.3 (K1): the planner's job list: spec jobs, the phases the install left it (K10), then orders stuck by
+    denials, then tasks nearing opening. With now: a task of a goal that is not working, left (left_elsewhere), is
+    counted on Health once, as the orchestrator's list counted it until v19.3."""
+    import board
+    if now is not None:
+        elsewhere = left_elsewhere(config)
+        if elsewhere:
+            find(config, "open tasks", "%d task%s of goals that are not working, open or claimed or held with no work "
+                 "order (%s): the kit starts none of them" % (len(elsewhere), "" if len(elsewhere) == 1 else "s",
+                                                               ", ".join(elsewhere)), now, cause={"kind": "elsewhere"})
+    st = state if state is not None else (read(config).get("planner") or {})
+    taken = st.get("taken") or []              # the fourth review of #45 (2): ended cleanly, behind one not taken
+    jobs = [j for j in spec_jobs(config, st.get("seen"), now) if j["id"] not in taken]
     if board.exists(config.vault_dir):
         try:
-            if any((o.get("since") or 0) >= t and o.get("kind") != "mail" for o in board.load(config.vault_dir).orders.values()):
-                return True
+            rec = board.load(config.vault_dir)
         except board.Unreadable:
-            pass
-    handled = os.path.join(config.correspondence, config.mailbox(config.orchestrator), config.layout["handled"])
-    for name, path in letters_in(handled):
-        try:
-            if os.stat(path).st_ctime >= t:
-                return True
-        except OSError:
-            continue
-    return False
+            return jobs
+        for j in jobs:                          # K2: each moved requirement with the tasks that carry it
+            if j.get("moved"):
+                j["carried"] = carriers(rec, j["moved"])
+        jobs += phase_jobs(rec, st.get("first") or []) + stuck_jobs(rec) + order_jobs(rec)
+    return jobs
 
 
-def orchestrator_pass(config, now, running=None, start=None, stop=None, lanes=None, gate_shut=None, alarm=None,
-                      poke=None):
-    """K7, v19.2 (K9): an on-demand orchestrator, started fresh for a letter the floor pass left in its mailbox or, with
-    none, for its job list (orchestrator_jobs), never while the usage gate is shut; up and idle, told in one line, once,
-    each time its list changes; stopped once idle for floor.orchestrator_idle_minutes with its inbox and its list empty
-    and no number it took unfiled; started or told and no order written or letter filed within floor.grounding_hours: a
-    finding and the alarm path, once. The kit claims no task and hands none out. -> [(stem, outcome)]."""
-    if not config.floor["enabled"] or config.orchestrator not in config.on_demand():
+def carriers(rec, spec_ids):
+    """{spec requirement ID: [the tasks whose requirement carries it, `spec:: ^<id>`]}, in the order given."""
+    import board
+    want = {i: [] for i in spec_ids}
+    for tid in sorted(rec.tasks):
+        for r in board.requirements(rec.tasks[tid]):
+            for line in r.get("lines") or []:
+                m = re.match(r"^\s*spec::\s*\^?(\S+)\s*$", line)
+                if m and m.group(1) in want and tid not in want[m.group(1)]:
+                    want[m.group(1)].append(tid)
+    return want
+
+
+def phase_jobs(rec, first):
+    """K10: each phase the install found not yet open with no goals, until a goal names it or it opens. The review of
+    #45 (planner 6): and each phase not closed with a goal not yet open that has no task and no open gap holding it (a
+    phase job that ended half planned)."""
+    import plannerinstall
+    still = set(plannerinstall.first_phases(rec))
+    out = [n for n in first if n in still]
+    bare = {}
+    for phase, gid in taskless_goals(rec):
+        bare.setdefault(phase, []).append(gid)
+        if phase not in out:
+            out.append(phase)
+    return [{"id": "phase@" + n, "kind": "phase", "phase": n, "goals": bare.get(n, []),
+             "what": ("has goals with no task and no gap holding them (%s)" % ", ".join(bare[n])) if n in bare
+             else "is not yet open and has no goals"} for n in out]
+
+
+def taskless_goals(rec):
+    """The goals not yet open, of a phase not closed, with no task and no open gap holding them. -> [(phase, goal)]."""
+    import board
+    import unplanned
+    have = {board._goal_of(t) for t in rec.tasks.values()}
+    out = []
+    for gid in sorted(rec.goals):
+        front = rec.goals[gid]["front"]
+        phase = str(front.get("phase") or "")
+        p = rec.phases.get(board.phase_id(phase)) if phase else None
+        if (front.get("state") in (None, "planned") and p is not None and not p.get("closed") and gid not in have
+                and not unplanned.holding(rec, gid)):
+            out.append((phase, gid))
+    return out
+
+
+def planning(config):
+    """The review of #45 (spec 7): while the planner writes a phase, none of its goals opens on a first task. -> "all"
+    while a spec job runs or waits (its phases are not known), else the phases with a phase job running or waiting,
+    else None."""
+    stem = getattr(config, "planner", None)
+    if not stem or stem not in config.on_demand():
+        return None
+    st = read(config).get("planner") or {}
+    jobs = [st["job"]] if st.get("job") else []
+    try:
+        jobs += planner_jobs(config, None, st)
+    except Exception:
+        return "all"                           # it cannot tell: no goal opens on a guess (fails closed)
+    if any(j.get("kind") == "spec" for j in jobs):
+        return "all"
+    phases = {str(j.get("phase")) for j in jobs if j.get("kind") == "phase"}
+    return phases or None
+
+
+def openings_held(config, rec=None):
+    """The third review of #45 (5): the planned goals that would open now but wait while the planner writes
+    (planning()), and the planner's jobs that hold them. -> (goals, job ids); ([], []) when no goal waits."""
+    hold = planning(config)
+    if not hold:
+        return [], []
+    import board
+    import unplanned
+    rec = rec if rec is not None else board.load_cached(config.vault_dir)
+    goals = sorted(gid for gid, g in rec.goals.items() if g["front"].get("state") in (None, "planned")
+                   and (hold == "all" or str(g["front"].get("phase") or "") in hold) and unplanned.opens(rec, gid))
+    if not goals:
+        return [], []
+    st = read(config).get("planner") or {}
+    jobs = [st["job"]] if st.get("job") else []
+    try:
+        jobs += planner_jobs(config, None, st)
+    except Exception:
+        pass
+    kinds = ("spec",) if hold == "all" else ("phase",)
+    ids = []
+    for j in jobs:
+        if j.get("kind") in kinds and j.get("id") not in ids:
+            ids.append(j.get("id"))
+    return goals, ids
+
+
+def openings_waits(config, now):
+    """The third review of #45 (5): a goal ready to open that the planner's job has held floor.stall_hours is a line
+    on Health, naming the job, until it opens or the hold lifts."""
+    goals, jobs = openings_held(config)
+    with Locked(config) as data:
+        seen = {g: t for g, t in (data.get("openings_held") or {}).items() if g in goals}
+        for g in goals:
+            seen.setdefault(g, now)
+        data["openings_held"] = seen
+    planner = getattr(config, "planner", None) or "planner"
+    for g in goals:
+        if now - seen[g] >= config.floor["stall_hours"] * 3600:
+            find(config, g, "%s is ready to open and has waited %d h: no goal opens while the planner's job %s waits "
+                 "(factory board jobs %s names it; factory up %s gives it a session)" % (
+                     g, (now - seen[g]) // 3600, ", ".join(jobs) or "(none listed)", planner, planner),
+                 now, cause={"kind": "openings held", "goal": g})
+
+
+def _since_start(config, st):
+    """The record's log entries written since the planner's start (by position, not by clock)."""
+    import board
+    return board.log_since(config.vault_dir, st.get("log_at_start") or {})[0]
+
+
+def _planner_filed(entries, stem):
+    """The planner's own writes to the record among entries, its `idle` and the kit's job lines aside."""
+    return [e for e in entries if e.get("who") == stem and e.get("what") != "idle" and e.get("kind") != "job"]
+
+
+def _planner_ended(config, stem, entries, since, lane, now):
+    """It registered idle since its start, or its lane has read idle board.stopped_minutes since it started."""
+    if any(e.get("kind") == "agent" and e.get("what") == "idle" and e.get("id") == stem for e in entries):
+        return "idle"
+    last = (lane or {}).get("last_call")
+    wait = config.board["stopped_minutes"] * 60
+    if (lane or {}).get("state") == "idle" and isinstance(last, (int, float)) and last >= since and now - last >= wait:
+        return "stopped"
+    if (lane or {}).get("state") == "offline" and now - since >= wait and not (
+            isinstance(last, (int, float)) and now - last < wait):
+        return "down"                    # the review of #45: Claude gone from a session still up
+    return None
+
+
+HELD_ROUNDS = 12   # the fourth review of #45 (2): a held planner job is started once more after 12 x grounding_hours
+
+
+def take_spec(config, st, cur):
+    """The fourth review of #45 (2): a spec job ended cleanly is taken. `seen` (a high-water mark) moves past it, and
+    past each taken job after it, only when no job before it is still listed (held, parked or waiting); otherwise it
+    is noted taken and `seen` stays, so the earlier job is never passed over."""
+    taken = [j for j in st.get("taken") or [] if j != cur["id"]] + [cur["id"]]
+    seen = st.get("seen")
+    for j in spec_jobs(config, seen):
+        if j["id"] not in taken:
+            break
+        seen = j["commits"][-1]
+        taken.remove(j["id"])
+    else:
+        if cur["id"] in taken:                 # not among the groups (none listed since seen): as before
+            seen = cur["commits"][-1]
+            taken.remove(cur["id"])
+    st["seen"] = seen
+    if taken:
+        st["taken"] = taken
+    else:
+        st.pop("taken", None)
+
+
+def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, gate_shut=None, alarm=None):
+    """v19.3 (K1): the planner, started fresh for the job at the top of its list (planner_jobs), never while the usage
+    gate is shut, the start naming the job and taking its model; never typed to or cleared mid-job. It is stopped once
+    it registers idle (or its lane has read idle board.stopped_minutes), and started fresh for the next job. Started and
+    nothing filed in floor.grounding_hours: a finding and the alarm path, once. A session that files nothing is counted
+    (an `empty` line in the floor's log) and its job waits floor.grounding_hours before it is started for it again; a
+    spec job is taken either way. Each start and stop is a line in the record's log against the job. -> [(stem, what)]."""
+    import board
+    stem = getattr(config, "planner", None)
+    if not config.floor["enabled"] or stem not in config.on_demand() or not board.exists(config.vault_dir):
         return []
     import fleetwatch
-    orch = config.orchestrator
     running = running or (lambda s: fleetwatch.fresh().is_running(config, s))
-    start = start or (lambda s, prompt: session_start(config, s, prompt))
+    start = start or (lambda s, prompt, model=None: session_start(config, s, prompt, model=model))
     stop = stop or (lambda s: session_stop(config, s))
     gate_shut = gate_shut or (lambda: fleetwatch.gate_is_shut(config, now))
     alarm = alarm or (lambda s, since: fleetwatch.record(config, {"kind": "silent", "agent": s, "since": since, "t": now}))
-    if lanes is None:
-        lanes = fleetwatch.fresh().read_lanes(config)
-    poke = poke or (lambda s, line: fleetagent_poke(config, s, line))
-    st = dict(read(config).get("on_demand") or {})
-    waiting = [n for n, _ in letters_in(os.path.join(config.correspondence, config.mailbox(orch)))]
-    open_waits(config, now)
-    jobs = orchestrator_jobs(config, now)
+    st = dict(read(config).get("planner") or {})
 
-    def save(state):
+    def save():
         with Locked(config) as data:
-            data["on_demand"] = state
+            data["planner"] = st
 
-    if running(orch):
-        started = st.get("told_at") or st.get("started_at")
-        if started and jobs and not st.get("told") and now - started >= config.floor["grounding_hours"] * 3600 \
-                and not acted_since(config, started):
-            find(config, "orchestrator", "the orchestrator, started or told for its job list (%s), has written or filed "
-                 "nothing in %s hours" % (", ".join(jobs[:5]), config.floor["grounding_hours"]), now,
-                 cause={"kind": "grounding"})
-            alarm(orch, started)
-            st["told"] = True
-            save(st)
-        last = (lanes.get(orch) or {}).get("last_call")
-        idle = isinstance(last, (int, float)) and now - last >= config.floor["orchestrator_idle_minutes"] * 60
-        unfinished = any(o["stage"] == ISSUED for o in orders(config).values())
-        if idle and jobs and jobs != st.get("jobs"):
-            poke(orch, JOBS_TOLD % orch)
-            st.update(jobs=jobs, told_at=now, told=False)
-            save(st)
-            log(config, {"kind": "told", "agent": orch, "jobs": len(jobs), "t": now})
-            return [(orch, "told: its job list (%d)" % len(jobs))]
-        if idle and not waiting and not unfinished and not jobs:
-            stop(orch)
-            log(config, {"kind": "stop", "agent": orch, "t": now})
-            save({})
-            return [(orch, "stopped: idle, its inbox and its job list empty")]
+    if "seen" not in st:                       # the first look: the vault as it is makes no spec job
+        st["seen"] = vault_head(config)
+        save()
+    open_waits(config, now)
+    import plannerinstall
+    plannerinstall.close_filled(config, now)    # K10: the install's gaps whose orders the planner has written
+    cur = st.get("job")
+    up = running(stem)
+    if cur:
+        if lanes is None:
+            lanes = fleetwatch.fresh().read_lanes(config)
+        started = st.get("started_at") or now
+        entries = _since_start(config, st)
+        ended = _planner_ended(config, stem, entries, started, lanes.get(stem), now) if up else (
+            "down" if now - started >= 120 else None)
+        filed = _planner_filed(entries, stem)
+        if not ended:
+            if not filed and not st.get("told") and now - started >= config.floor["grounding_hours"] * 3600:
+                find(config, "planner", "the planner, started for %s, has filed nothing in %s hours" % (
+                    cur["id"], config.floor["grounding_hours"]), now, cause={"kind": "grounding"})
+                alarm(stem, started)
+                st["told"] = True
+                save()
+            return []
+        if up:
+            stop(stem)
+        down = ended in ("down", "stopped")    # the third review of #45: ended without `idle`, as a session gone down
+        if cur["kind"] == "spec" and not down:
+            take_spec(config, st, cur)
+        if cur["kind"] == "phase" and filed and not down:   # K10: planned, or its scope gap filed: off the list
+            st["first"] = [p for p in st.get("first") or [] if p != cur["phase"]]
+        how = "filed" if filed else "nothing filed"
+        if not filed:
+            log(config, {"kind": "empty", "agent": stem, "job": cur["id"], "t": now})
+            if cur["kind"] != "spec" or down:
+                st.setdefault("parked", {})[cur["id"]] = now
+        elif down:                              # the third review of #45 (planner 4): filed, then down: it waits too
+            st.setdefault("parked", {})[cur["id"]] = now
+        elif not down:                          # the review of #45 (planner 3): filed, and still on the list
+            repeat = st.setdefault("repeat", {})
+            if cur["id"] in [j["id"] for j in planner_jobs(config, None, st)]:
+                st.setdefault("parked", {})[cur["id"]] = now
+                repeat[cur["id"]] = repeat.get(cur["id"], 0) + 1
+                if repeat[cur["id"]] >= 2:
+                    find(config, "planner", "the planner has filed for %s %d sessions in a row and it is still on "
+                         "its list: what it files does not take the job off (a gap with no --holds, a replacement not "
+                         "withdrawn, a goal with no task); it is started again every floor.grounding_hours. "
+                         "factory board unplanned, and factory board jobs planner" % (cur["id"], repeat[cur["id"]]),
+                         now, cause={"kind": "planner repeat", "job": cur["id"]})
+            else:
+                repeat.pop(cur["id"], None)
+        early = st.setdefault("early", {})
+        if down:        # the review of #45: ended before it registered idle; the job is not taken, and is named
+            early[cur["id"]] = early.get(cur["id"], 0) + 1
+            st["down"] = {"job": cur["id"], "t": now}
+            how_ended = ("its lane read idle board.stopped_minutes with no `factory board idle`" if ended == "stopped"
+                         else "its session went down")
+            if early[cur["id"]] >= 2:          # the third review of #45: twice in a row, held until it leaves the list
+                st.setdefault("held", {})[cur["id"]] = now
+                find(config, "planner", "the planner's session for %s ended before `factory board idle` %d times "
+                     "in a row (%s; %s): the job stays on its list and the kit starts it no more for %d h (%d x "
+                     "floor.grounding_hours), then once again; factory board jobs planner names it. A session you "
+                     "bring up with factory up planner is yours: it does not take the job" % (
+                         cur["id"], early[cur["id"]], how_ended, "something filed" if filed else "nothing filed",
+                         HELD_ROUNDS * config.floor["grounding_hours"], HELD_ROUNDS),
+                     now, cause={"kind": "planner down", "job": cur["id"]})
+            else:
+                find(config, "planner", "the planner's session for %s ended before `factory board idle` (%s; %s): "
+                     "the job stays on its list and is started again after floor.grounding_hours" % (
+                         cur["id"], how_ended, "something filed" if filed else "nothing filed"),
+                     now, cause={"kind": "planner down", "job": cur["id"]})
+        else:
+            st.pop("down", None)
+            early.pop(cur["id"], None)          # a clean end: the count starts again
+            (st.get("held") or {}).pop(cur["id"], None)
+        board.job_log(config.vault_dir, "stop", cur["id"], stem, now, how=how if ended != "down" else "down")
+        log(config, {"kind": "stop", "agent": stem, "job": cur["id"], "how": how, "t": now})
+        for k in ("job", "started_at", "told", "log_at_start"):
+            st.pop(k, None)
+        save()
+        return [(stem, "stopped: %s, %s (%s)" % (cur["id"], how, ended))]
+    parked = st.get("parked") or {}
+    wait = config.floor["grounding_hours"] * 3600
+    held = st.get("held") or {}
+    jobs = [j for j in planner_jobs(config, now, st) if now - parked.get(j["id"], -wait) >= wait
+            and now - held.get(j["id"], -HELD_ROUNDS * wait) >= HELD_ROUNDS * wait]   # the fourth review: it lapses
+    listed = [j["id"] for j in planner_jobs(config, None, st)]
+    all_spec = [j["id"] for j in spec_jobs(config, st.get("seen"))]
+    if st.get("down") and st["down"]["job"] not in listed:
+        st.pop("down", None)                   # the job it ended in left the list another way
+        save()
+    if any(j not in all_spec for j in st.get("taken") or []):   # a taken job seen passed, or regrouped
+        st["taken"] = [j for j in st["taken"] if j in all_spec]
+        save()
+    for key in ("early", "held"):              # the third review of #45: a job off the list is counted afresh
+        if any(j not in listed for j in st.get(key) or {}):
+            st[key] = {j: n for j, n in st[key].items() if j in listed}
+            save()
+    if any(j not in listed for j in st.get("repeat") or {}):
+        st["repeat"] = {j: n for j, n in st["repeat"].items() if j in listed}
+        save()
+    if up:                                     # up with no job of the kit's: the owner's session; nothing typed
+        if jobs and not st.get("up_since"):
+            st["up_since"] = now
+            save()
+        elif not jobs and st.get("up_since"):
+            st.pop("up_since", None)
+            save()
+        if st.get("up_since") and now - st["up_since"] >= config.board["stopped_minutes"] * 60:
+            find(config, "planner", "the planner's session is up with no job of the kit's, and %d job%s wait (%s): "
+                 "the kit starts none while it is up; factory down planner ends it" % (
+                     len(jobs), "" if len(jobs) == 1 else "s", ", ".join(j["id"] for j in jobs[:5])),
+                 now, cause={"kind": "planner up"})
+        return []
+    if st.pop("up_since", None) is not None:
+        save()
+    if not jobs:
         return []
     if gate_shut():
-        return [(orch, "not started: the usage gate is shut")]
-    if waiting:
-        # v19: letters older than the install's placing are about stages already placed; the prompt says so
-        placed_at = read(config).get("since") or 0
-        old = [n for n, p in letters_in(os.path.join(config.correspondence, config.mailbox(orch)))
-               if os.path.getmtime(p) < placed_at]
-        start(orch, INSTALL_LETTER_PROMPT % (len(waiting), len(old)) if old else LETTER_PROMPT % (waiting[0], len(waiting)))
-        st = {"started_at": now, "letter": waiting[0], "jobs": jobs}
-        what = "a letter: %s" % waiting[0]
-    elif jobs:
-        start(orch, JOBS_PROMPT % orch)
-        st = {"started_at": now, "jobs": jobs}
-        what = "its job list (%d)" % len(jobs)
-    else:
+        return [(stem, "not started: the usage gate is shut")]
+    job = jobs[0]
+    model = config.planner_settings["spec_model" if job["kind"] in ("spec", "phase") else "orders_model"]
+    n = len(job.get("commits") or [])
+    carried = job.get("carried") or {}
+    prompt = PLANNER_PROMPTS[job["kind"]] % dict(
+        job, stem=stem, n=n, s="" if n == 1 else "s", names=", ".join(job.get("names") or []) or "-",
+        moved=moved_words(job, carried))
+    start(stem, prompt, model)
+    board.job_log(config.vault_dir, "start", job["id"], stem, now)
+    st.update(job=job, started_at=now, log_at_start=board.log_since(config.vault_dir, None)[1])
+    st.pop("told", None)
+    save()
+    log(config, {"kind": "start", "agent": stem, "job": job["id"], "model": model, "t": now})
+    return [(stem, "started for %s (%s)" % (job["id"], model))]
+
+
+# ---------------------------------------------------------------- v19.3 (K4): the order budget
+BUDGET_SHOWN_SECONDS = 86400      # the review of #45 (planner 14): a budget line stands a day, once an order
+
+
+def budget_findings(config, costs, now):
+    """costs: {order: (its kind, the tokens it ended with)}. With board.order_budget set, each order that ended over its
+    kind's budget is one finding on Health, standing BUDGET_SHOWN_SECONDS and never found again; with none set,
+    nothing. Nothing is refused or stopped. -> [the findings]."""
+    budget = config.board.get("order_budget") or {}
+    out = []
+    with Locked(config) as data:
+        told = data.setdefault("budget_told", [])
+        for oid, (kind, tokens) in sorted(costs.items(), key=lambda kv: order_key(kv[0])):
+            cap = budget.get(kind)
+            if cap and tokens > cap and oid not in told:
+                told.append(oid)
+                out.append({"letter": oid, "what": "%s, a %s order, ended at %d tokens, over board.order_budget's %d"
+                            % (oid, kind, tokens, cap)})
+        del told[:-5000]
+    for f in out:
+        find(config, f["letter"], f["what"], now,
+             cause={"kind": "budget", "order": f["letter"], "until": now + BUDGET_SHOWN_SECONDS})
+    return out
+
+
+def budget_pass(config, now):
+    """The orders that ended, from the monitor's record of each order's cost (v19.2's addendum), against the budget:
+    tokens are a row's input, output, cache reads and cache writes together. No budget, no monitor record: nothing."""
+    import board
+    if not config.board.get("order_budget") or not board.exists(config.vault_dir):
         return []
-    save(st)
-    log(config, {"kind": "start", "agent": orch, "for": what, "t": now})
-    return [(orch, "started for %s" % what)]
+    import sqlite3
+    import fleetfresh
+    path = fleetfresh.history_db(config)
+    if not path or not os.path.exists(path):
+        return []
+    try:
+        con = sqlite3.connect("file:%s?mode=ro" % path, uri=True)
+        try:
+            rows = con.execute("SELECT ord, input + output + cache_read + cache_write FROM orders "
+                               "WHERE ended IS NOT NULL").fetchall()
+        finally:
+            con.close()
+        rec = board.load(config.vault_dir)
+    except Exception:
+        return []
+    costs = {}
+    for oid, tokens in rows:
+        o = rec.orders.get(oid)
+        if o is not None:
+            costs[oid] = (o.get("kind") or "single", int(tokens or 0))
+    return [(f["letter"], "over budget") for f in budget_findings(config, costs, now)]
 
 
 # ---------------------------------------------------------------- K4: stalls, and what Health counts
@@ -1211,9 +1877,9 @@ def issued_too_long(config, number, o, now, poke):
     line = "%s (%s) was issued %d hours ago and its work order is not filed: dispatch it or withdraw it" % (
         number, o["task"], hours)
     if poke is not None:
-        poke(config.orchestrator, line)
+        poke(legacy_orchestrator(config), line)
     else:
-        fleetagent_poke(config, config.orchestrator, line)
+        fleetagent_poke(config, legacy_orchestrator(config), line)
     log(config, {"kind": "issued", "order": number, "t": now})
     return [(number, "issued too long: the orchestrator told")]
 
@@ -1443,12 +2109,33 @@ def overturned_pass(config, now):
     for d in found:
         if d["title"] in seen:
             continue
+        if d.get("gap"):                            # v19.3 (K8): an overturned resolution reopens the gap it settled
+            reopen_gap(config, d["gap"], d["title"], now)
         for task in d["tasks"]:
             if task_state(config, task) in ("done", "proposed done"):
                 queue_write(config, task, now, state="open", log="%s open: %s overturned" % (today_mmdd(config, now),
                                                                                                 d["title"][:6]))
                 out.append((task, "open"))
     return out
+
+
+def reopen_gap(config, gid, title, now):
+    """v19.3 (K8): the gap a provisional decision settled, opened again when a design session overturns it: the vault
+    has it again (a gap order on its list), and the change order that overturns it closes it. -> True when reopened."""
+    b = _board(config)
+    if not b:
+        return False
+    with b.locked(config.vault_dir):
+        rec = b.load(config.vault_dir)
+        g = rec.gaps.get(gid)
+        if g is None or not g.get("closed"):
+            return False
+        new = dict(g, closed=None, closed_by=None, opened=now, reopened_by=title,
+                   was_closed_by=g.get("closed_by"))
+        new.pop("settled_by", None)
+        b._save(config.vault_dir, rec, "gaps", new, "kit", now, "gap reopen",
+                {"reopened_by": title, "was_closed_by": g.get("closed_by")})
+    return True
 
 
 def hold_kinds(found):
@@ -1645,13 +2332,16 @@ def opens_pass(config, now):
     import vaultnotes
     out = []
     carried = carried_home(config)              # v18.5 (K6): a carried task opens when its receiving goal is working
+    import unplanned                            # v19.3 (K9): a task an open task gap names does not open
+    b = _board(config)
+    held = unplanned.held_tasks(b.load_cached(config.vault_dir)) if b else set()
     base = os.path.join(config.vault_dir, "Board", "Tasks")
     for d, _, files in os.walk(base):
         for f in sorted(files):
             if not f.endswith(".md"):
                 continue
             task = f[:-3]
-            if task_state(config, task) != "planned":
+            if task_state(config, task) != "planned" or task in held:
                 continue
             props = task_props(config, task)
             if props.get("after") or not props.get("goal") or props.get("component") == "vault":   # a chore: the vault's

@@ -74,7 +74,7 @@ class TestsAcceptedIsNotADenial(Review):
         super().setUp()
         self.launched = []
         self.write_config(CONFIG + '\n[board]\ntests_and_code = "one"\n')
-        r = self.run_board("add", "order", "clock-t2", "readers", "--covers", "clock-t2-r1", where="orchestrator")
+        r = self.run_board("add", "order", "clock-t2", "readers", "--covers", "clock-t2-r1", where="planner")
         self.one = r.stdout.split()[0]
         self.board.settle(self.vault, NOW)
         self.assertEqual(self.run_board("pick", self.one, where="readers").returncode, 0)

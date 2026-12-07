@@ -9,7 +9,11 @@
   the page   method/handoff.md: "no letter that asks anything is waiting"
 
 v19.2 (K6): the vault, the inspector and a trade work from their job lists and are no longer restarted (the kit clears
-their sessions at each order's end), so these rows run on the standing orchestrator, the one type the pass restarts.
+their sessions at each order's end), so these rows ran on the standing orchestrator, the one type the pass restarted.
+v19.3 (K1, K10): the orchestrator retired and the planner is never the fresh pass's, so no agent is restarted fresh: the
+rows that needed a restart (a notice waiting does not stop one, an asking letter or one with no asking line does, the
+batch held for watch.notice_minutes after one) retired with it. Kept: the vault and the inspector are told nothing,
+whatever waits; the loop's order; the page.
 
     python3 -m unittest discover -s bin/tests -p 'test_v17_8_review_notices.py'
 """
@@ -31,41 +35,21 @@ ASKING = "a reply: which zone the clock uses"
 class Clear(F.Fresh):
     def setUp(self):
         super().setUp()
-        for d in ("inspector", "kit", "mail/keeper", "mail/orchestrator", "mail/inspector", "mail/issues"):
+        for d in ("inspector", "kit", "mail/keeper", "mail/planner", "mail/inspector", "mail/issues"):
             os.makedirs(os.path.join(self.root, d), exist_ok=True)
         self.write_config(V.INSPECTOR)
-        self.standing()           # v19.2 (K6): the orchestrator, standing, is the one the fresh pass restarts
 
     def put(self, box, slug, ask):
-        with open(os.path.join(self.root, "mail", box, "2026-11-20-orchestrator-%s.md" % slug), "w") as h:
-            h.write("**From:** orchestrator\n" + ("**Asking for:** %s\n" % ask if ask else ""))
+        with open(os.path.join(self.root, "mail", box, "2026-11-20-planner-%s.md" % slug), "w") as h:
+            h.write("**From:** planner\n" + ("**Asking for:** %s\n" % ask if ask else ""))
 
-    def orchestrator(self):
-        """v19.2 (K6): the orchestrator's outcome, idle and large on its own numbers (15 minutes, 120,000)."""
-        return dict(self.run_pass({"orchestrator": self.lane(ctx=130000, idle_minutes=20)}))["orchestrator"]
-
-    def test_an_idle_large_vault_with_one_notice_waiting_is_restarted(self):
-        # v19.2 (K6): the vault works from its job list and is not restarted, notice or not; the orchestrator with one
-        # notice waiting is
+    def test_an_idle_large_vault_with_one_notice_waiting_is_not_restarted(self):
+        # v19.2 (K6): the vault works from its job list and is not restarted, notice or not; v19.3 (K10): the
+        # orchestrator's half of this test, the one restart, retired with it
         self.put("keeper", "release-out", NOTICE)
         out = dict(self.run_pass({"keeper": self.lane(ctx=130000, idle_minutes=20)}))
         self.assertEqual(out["keeper"], F.LISTED)
-        self.assertEqual(self.restarted, [])
-        self.put("orchestrator", "release-out", NOTICE)
-        self.assertEqual(self.orchestrator(), "restarted")
-        self.assertEqual(self.restarted, ["orchestrator"])
-
-    def test_with_one_asking_letter_it_is_not(self):
-        # v19.2 (K6): on the orchestrator, which the pass still restarts
-        self.put("orchestrator", "release-out", NOTICE)
-        self.put("orchestrator", "clock-zone", ASKING)
-        self.assertEqual(self.orchestrator(), "not: a letter waiting")
-        self.assertEqual(self.restarted, [])
-
-    def test_a_letter_with_no_asking_line_still_stops_it(self):
-        # v19.2 (K6): on the orchestrator, which the pass still restarts
-        self.put("orchestrator", "clock-zone", None)
-        self.assertEqual(self.orchestrator(), "not: a letter waiting")
+        self.assertEqual((self.said, self.restarted), ([], []))
 
     def test_the_inspector_with_a_notice_and_an_inspection_is_held_by_the_inspection(self):
         # v19.2 (K6): the inspector works from its job list and is never restarted, so its inspection is never cut short:
@@ -100,27 +84,12 @@ class OnePass(W.Watch):
     def big(self):
         return {"context_tokens": 130000, "last_call": W.NOW - 20 * 60, "state": "idle", "subs_running": 0}
 
-    def test_an_agent_due_both_gets_the_fresh_start_and_no_batch_poke(self):
-        # v19.2 (K6): on the standing orchestrator; a trade works from its job list and is not restarted
-        self.standing()
-        self.letter("orchestrator", "release-out", 90, sender="keeper", ask=NOTICE)
-        fresh, restarted, _ = self.turn({"orchestrator": self.big(), "builders": self.big()})
-        self.assertEqual((fresh["orchestrator"], restarted), ("restarted", ["orchestrator"]))
-        self.assertEqual(fresh["builders"], F.LISTED)
-        self.assertEqual(self.poked, [], "the new session reads its notices after its note")
-        self.assertNotIn("notice_batch", [e["kind"] for e in self.log()])
-
-    def test_the_batch_comes_again_once_notice_minutes_have_passed_since_the_restart(self):
-        # v19.2 (K6): on the standing orchestrator, the one the fresh pass still restarts
-        self.standing()
-        self.letter("orchestrator", "release-out", 90, sender="keeper", ask=NOTICE)
-        _, restarted, _ = self.turn({"orchestrator": self.big()})
-        self.assertEqual(restarted, ["orchestrator"])
-        small = {"orchestrator": {"context_tokens": 20000, "last_call": W.NOW + 50 * 60, "state": "idle", "subs_running": 0}}
-        self.turn(small, now=W.NOW + 59 * 60)
-        self.assertEqual(self.poked, [])
-        self.turn(small, now=W.NOW + 61 * 60)
-        self.assertEqual(self.poked, [("orchestrator", "1 notice waiting: read it, then file it")])
+    def test_a_trade_due_both_gets_no_fresh_start(self):
+        # v19.2 (K6): a trade works from its job list and is not restarted; v19.3 (K10): the standing orchestrator's
+        # fresh start, and the batch held after it, retired with it
+        self.letter("builders", "release-out", 90, sender="keeper", ask=NOTICE)
+        fresh, restarted, _ = self.turn({"builders": self.big()})
+        self.assertEqual((fresh["builders"], restarted), (F.LISTED, []))
 
     def test_the_loop_runs_the_fresh_pass_before_the_mail_pass(self):
         with open(os.path.join(KIT, "bin", "fleetwatch.py")) as h:

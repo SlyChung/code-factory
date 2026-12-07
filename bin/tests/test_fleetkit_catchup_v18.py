@@ -18,7 +18,8 @@ import subprocess
 import sys
 import unittest
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # tests/test_bin.py loads this file by its path
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)   # tests/test_bin.py loads this file by its path
 import test_fleetkit as T  # noqa: E402
 
 POINTS = ["v17.%d" % n for n in range(1, 12)]
@@ -28,6 +29,9 @@ TRADES = ["builders", "readers", "carvers", "weavers", "smiths", "tanners"]
 KINDS = {"carvers": "memory", "weavers": "memory", "tanners": "daemon"}
 CORE = {"keeper": "vault", "conductor": "orchestrator", "assessor": "inspector", "wright": "millwright"}
 TYPES = dict(CORE, **{t: "trade" for t in TRADES})
+# v19.3 (K1): the kit reads an orchestrator's table as retired (factory_config.RETIRED_TYPES): it writes nothing for it,
+# so the window, the settings and the pages are the other agents'
+LIVE = {s: k for s, k in TYPES.items() if k != "orchestrator"}
 
 # what `factory apply settings` wrote at v17, before v17.6's subagents, v17.8's windows and hooks, v17.9's PostCompact
 V17_SETTINGS = {"permissions": {"deny": ["WebFetch"]}, "hooks": {"Stop": [{"hooks": [{"type": "command",
@@ -57,6 +61,11 @@ class CatchUpV18(T.Kit):
             shutil.copytree(os.path.join(T.KIT, part), os.path.join(self.kit, part),
                             ignore=shutil.ignore_patterns("tests", "__pycache__"))
         shutil.copyfile(os.path.join(T.KIT, "CHANGELOG.md"), os.path.join(self.kit, "CHANGELOG.md"))   # each line
+        # v19.3 (K5): the toy kit's v18 is v18's agents' files, kept beside the tests (fixtures/v18/, as catchup.py
+        # uses them): the vault's second-reader, which left the kit for the planner, and the settings templates that
+        # allowed it, which v17.6's and v17.7's manifests expect
+        shutil.copytree(os.path.join(HERE, "fixtures", "v18", "agents"), os.path.join(self.kit, "agents"),
+                        dirs_exist_ok=True)
         for release in ["v16", "v17"] + POINTS + ["v18"]:
             path = os.path.join(T.KIT, "upgrades", release + ".toml")
             if release in POINTS and release not in NO_MANIFEST:
@@ -97,9 +106,11 @@ class CatchUpV18(T.Kit):
         code = ("import json, sys; sys.path[:0] = [%r, %r]\n"
                 "import factory_config, fleetsettings\n"
                 "config = factory_config.load(%r)\n"
-                "for stem in config.agents:\n"
+                "for stem in [s for s in config.agents if s in %r]:\n"
                 "    fleetsettings.write_record(config, stem, json.load(open(fleetsettings.settings_path(config, stem))))\n"
-                % (os.path.join(self.kit, "bin"), os.path.join(self.kit, "hooks"), self.toml))
+                % (os.path.join(self.kit, "bin"), os.path.join(self.kit, "hooks"), self.toml, sorted(TYPES)))
+        # v19.3 (K1): the kit's factory_config adds the planner as a core agent a v17 factory never had; it has no
+        # settings at v17, so no record is written for it
         r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                            env=dict(os.environ, FACTORY_TOML=self.toml))
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -140,16 +151,17 @@ class CatchUpV18(T.Kit):
         lines = self.plan_lines(out)
         charters = [(s, p) for s, p, _ in lines if p.endswith("CLAUDE.md")]
         self.assertEqual(sorted(charters), sorted(set(charters)), "each agent's charter once")
-        self.assertEqual(sorted(s for s, _ in charters), sorted(TYPES), "every agent's charter, once")
+        self.assertEqual(sorted(s for s, _ in charters), sorted(LIVE), "every agent's charter, once")
         said = {(s, p): w for s, p, w in lines}
         self.assertIn("steps that must run in order", said[("assessor", "assessor/CLAUDE.md")], "the later release's")
-        self.assertIn("its handoff note", said[("conductor", "conductor/CLAUDE.md")], "the orchestrator's last is v17.8")
+        # v19.3 (K1): the retired orchestrator's v17.8 charter line is gone with it: nothing in the window is its
+        self.assertEqual([p for s, p, _ in lines if s == "conductor"], [], "the retired orchestrator: nothing")
         settings = lambda stem: [w for s, p, w in lines if s == stem and p.endswith(".claude/settings.json")]
         vault = " | ".join(settings("keeper"))
         for item in ("deny a fork", "default subagent model is sonnet", "allow its second reader", "PreCompact",
                      "PostCompact"):
             self.assertIn(item, vault, "the vault's settings: " + item + " not in the window")
-        for stem in ("conductor", "assessor"):
+        for stem in ("assessor",):     # v19.3 (K1): the orchestrator's window and hooks retired with it
             got = " | ".join(settings(stem))
             self.assertIn("compaction window, 200000", got, stem)
             self.assertIn("PreCompact", got, stem)
@@ -185,7 +197,7 @@ class CatchUpV18(T.Kit):
 
         # (4) the pages: every agent's gains the kit's block, the millwright's is the kit's whole; the vault asked once
         import overlay_block as ob
-        for stem in TYPES:
+        for stem in LIVE:             # v19.3 (K1): the kit writes no page for the retired orchestrator
             with open(self.P("vault/_roots/%s.md" % stem)) as h:
                 text = h.read()
             self.assertIsNotNone(ob.block_of(text), stem)
@@ -265,12 +277,12 @@ class CatchUpV18(T.Kit):
         self.assertEqual(len(self.records()), 3, "a second verify writes no second line")
 
         # (11) every agent type's settings carry the compaction-counting hook; (2) the windows as v17.8 set them
-        for stem, kind in TYPES.items():
+        for stem, kind in LIVE.items():   # v19.3 (K1): the retired orchestrator's settings are not the kit's to write
             with open(os.path.join(self.P("vault" if stem == "keeper" else stem), ".claude", "settings.json")) as h:
                 data = json.load(h)
             commands = [x["command"] for e in data["hooks"].get("PostCompact", []) for x in e["hooks"]]
             self.assertTrue(any("compact_record/record.py" in c for c in commands), stem)
-            want = {"trade": 150000, "orchestrator": 200000, "inspector": 200000}.get(kind)
+            want = {"trade": 150000, "inspector": 200000}.get(kind)
             if want:
                 self.assertEqual(data["autoCompactWindow"], want, stem)
 

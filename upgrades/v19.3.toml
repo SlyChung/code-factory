@@ -1,0 +1,108 @@
+# What the millwright installs inside v19.3's update window, in any factory, and how `factory verify` reads it back
+# (docs/upgrade-toml.md). The planner (new) plans the board from the spec, one job a session: its charter through its
+# one import, six subagents and three skills rendered from method/planning.md. The install itself creates the
+# planner's folder as `factory new` does, so in a factory that had none these checks are already in place. The vault
+# keeps only the spec: it writes no goals or tasks and hunts no gaps. The orchestrator retires: its table is read as
+# retired, its folder and mailbox stay, and nothing here names it. Agents by type only.
+release = "v19.3"
+
+# The `issues` letters this release closes, by slug. None.
+closes = []
+
+[[change]]
+what = "the planner plans the board from the spec, one job a session, by method/planning.md, through its one import"
+agents = "type:planner"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the planner's spec-reader subagent"
+agents = "type:planner"
+path = "{dir}/.claude/agents/spec-reader.md"
+check = "same_as"
+expect = "agents/planner/spec-reader.md"
+
+[[change]]
+what = "the planner's second-reader subagent"
+agents = "type:planner"
+path = "{dir}/.claude/agents/second-reader.md"
+check = "same_as"
+expect = "agents/planner/second-reader.md"
+
+[[change]]
+what = "the planner's diff-reader subagent"
+agents = "type:planner"
+path = "{dir}/.claude/agents/diff-reader.md"
+check = "same_as"
+expect = "agents/planner/diff-reader.md"
+
+[[change]]
+what = "the planner's task-drafter subagent"
+agents = "type:planner"
+path = "{dir}/.claude/agents/task-drafter.md"
+check = "same_as"
+expect = "agents/planner/task-drafter.md"
+
+[[change]]
+what = "the planner's code-scout subagent"
+agents = "type:planner"
+path = "{dir}/.claude/agents/code-scout.md"
+check = "same_as"
+expect = "agents/planner/code-scout.md"
+
+[[change]]
+what = "the planner's order-writer subagent"
+agents = "type:planner"
+path = "{dir}/.claude/agents/order-writer.md"
+check = "same_as"
+expect = "agents/planner/order-writer.md"
+
+[[change]]
+what = "the plan a phase skill, rendered from method/planning.md"
+agents = "type:planner"
+path = "{dir}/.claude/skills/plan-a-phase/SKILL.md"
+check = "same_as"
+expect = "agents/planner/skills/plan-a-phase/SKILL.md"
+
+[[change]]
+what = "the write a task's orders skill, rendered from method/planning.md"
+agents = "type:planner"
+path = "{dir}/.claude/skills/write-a-tasks-orders/SKILL.md"
+check = "same_as"
+expect = "agents/planner/skills/write-a-tasks-orders/SKILL.md"
+
+[[change]]
+what = "the file a gap skill, rendered from method/planning.md"
+agents = "type:planner"
+path = "{dir}/.claude/skills/file-a-gap/SKILL.md"
+check = "same_as"
+expect = "agents/planner/skills/file-a-gap/SKILL.md"
+
+[[change]]
+what = "the vault keeps only the spec: change orders, the gaps that need the spec's words decided in four steps, questions; through its one import"
+agents = "type:vault"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "a trade's work orders are the planner's, and a generated file that looks wrong is a question to the vault; through its one import"
+agents = "type:trade"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the planner, not the orchestrator, writes the orders the inspector never directs; through its one import"
+agents = "type:inspector"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "a trade's implementation subagent: the kit, not the retired orchestrator, releases the code stage"
+agents = "type:trade"
+path = "{dir}/.claude/agents/implementation.md"
+check = "same_as"
+expect = "agents/trade/implementation.md"

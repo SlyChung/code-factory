@@ -20,7 +20,7 @@ sys.path.insert(0, T.BIN)
 sys.path.insert(0, os.path.join(T.KIT, "hooks"))
 import fleetagent  # noqa: E402
 
-TYPES = ("vault", "orchestrator", "inspector", "trade", "millwright")
+TYPES = ("vault", "planner", "inspector", "trade", "millwright")     # v19.3 (K1): the planner's where the orchestrator's was
 
 
 class Rendered(unittest.TestCase):
@@ -87,18 +87,21 @@ class Verify(T.Kit):
         self.commit("v15.4", manifest=True, text=text)
         self.at_release("v1")
         self.do_the_changes()
-        for stem in self.agents():
+        # v19.3 (K1): the kit implies a planner where it implied the orchestrator; v15.4's changes name v15's types,
+        # the planner none of them, and a v15 factory had no planner: the walk is the other agents'
+        agents = {s: a for s, a in self.agents().items() if a[0] != "planner"}
+        for stem in agents:
             self.settings(stem, "400000")                       # what every factory has had since v10
         code, out = self.kit_cmd("v15.4", "--yes")
         self.assertEqual(code, 0, out)
         window = self.window()
         self.assertEqual(window["releases"], ["v15.4"])
-        want = sorted(self.settings(s, "400000") for s in self.agents())
+        want = sorted(self.settings(s, "400000") for s in agents)
         self.assertEqual(sorted(p for p in window["paths"] if p.endswith("settings.json")), want)
         code, out = self.kit_cmd("verify")
         self.assertNotEqual(code, 0, out)                       # the millwright did nothing
         # v18.1 (K4): the failed verify leaves the window open; the fix goes in it, no second install
-        for stem, (kind, _, context) in self.agents().items():
+        for stem, (kind, _, context) in agents.items():
             self.settings(stem, context)
         code, out = self.kit_cmd("verify")
         self.assertEqual(code, 0, out)

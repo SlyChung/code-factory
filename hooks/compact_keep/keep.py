@@ -12,8 +12,8 @@ KEEP = {
     "vault": "Keep, word for word where it matters: the job in hand and where it stands; rulings made and not yet "
              "written down in Decisions/ or Questions/; letters read and not yet answered, by file name. Drop what the "
              "vault's pages already hold: they are re-read from disk.",
-    "orchestrator": "Keep: the orders in flight, by number and task, and what each waits on (the inspector's verdict, a "
-                    "trade's report, a hold's file). Drop what the board or a letter already holds: re-read it.",
+    "planner": "Keep: the job in hand (a spec change, a task's orders, a stuck order), what is filed and what is left to "
+               "file, and the gaps found. Drop what the spec and the board already hold: re-read them.",
     "inspector": "Keep: the inspection in hand, its commit, and what is left to check; the verdicts given and not yet "
                  "reported. Drop the suite output already ruled on.",
     "trade": "Keep: the order and stage in hand, the failing test and its error, and what is uncommitted, by path. Drop "

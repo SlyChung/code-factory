@@ -74,10 +74,12 @@ class RunLog(C.Board):
         self.assertEqual(got, ["add", "order", "clock-t2", "builders", "--after", ORDER, "--text", "<7 words>"])
 
     def test_titles_and_gaps_keep_their_options(self):
-        self.assertEqual(self.logged("add", "task", "clock-t5", "clock-g1", "The", "store", "--rank", "4", "--chore"),
+        # v19.3 (K1): `add task` is the planner's now
+        self.assertEqual(self.logged("add", "task", "clock-t5", "clock-g1", "The", "store", "--rank", "4", "--chore",
+                                     where="planner"),
                          ["add", "task", "clock-t5", "clock-g1", "--rank", "4", "--chore", "<2 words>"])
-        self.assertEqual(self.logged("gap", "add", "1", "spec", SECRETISH, "--holds", "clock-t2"),
-                         ["gap", "add", "1", "spec", "--holds", "clock-t2", "<7 words>"])
+        self.assertEqual(self.logged("gap", "add", "1", "scope", SECRETISH, "--holds", "clock-t2"),
+                         ["gap", "add", "1", "scope", "--holds", "clock-t2", "<7 words>"])
 
     def test_a_command_with_no_free_text_is_logged_whole(self):
         self.assertEqual(self.logged("set", "clock-t2", "rank=3"), ["set", "clock-t2", "rank=3"])

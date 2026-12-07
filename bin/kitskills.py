@@ -23,6 +23,17 @@ SKILLS = {
                                "the inspector refuses. Use when writing a tests order's tests."),
 }
 
+# v19.3 (K5): the planner's three, from its procedures page
+SKILLS[("planner", "plan-a-phase")] = ("method/planning.md", ["Planning a phase"],
+                                       "The four questions for a phase, each no a gap. Use for a spec job, to write a "
+                                       "phase's goals and tasks from the spec.")
+SKILLS[("planner", "write-a-tasks-orders")] = ("method/planning.md", ["Writing a task's orders"],
+                                               "The table each requirement goes through, and how an order is filed. "
+                                               "Use for an orders job or a stuck job.")
+SKILLS[("planner", "file-a-gap")] = ("method/planning.md", ["Filing a gap"],
+                                     "What a gap is and the one command that files it: level, kind, what it holds. Use "
+                                     "for anything you cannot plan.")
+
 # v19.2 (K2): the loop's forms, one skill each, rendered from method/the-loop.md to every type that uses it
 FORMS = {
     "report-done": ("Report done", "The done form: one board command with the order, the commit and a test for each "

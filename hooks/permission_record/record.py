@@ -17,6 +17,11 @@ the CLI's hook events (code.claude.com/docs/en/hooks, read 2026-11-25):
 The documentation does not say whether either event fires for a session nobody is attached to (a `-p` run, or a tmux
 session with no client); it says the same events fire wherever Claude Code runs.
 
+The third review of #45 (4): a tool call (PostToolUse) and a permission prompt stamp `<drain.state_dir>/<stem>.turn-worked`,
+beside the Stop hook's `.turn-ended`; SessionStart and SessionEnd take it away. The millwright has no monitor lane, and
+its pane prints without a turn (a redraw when someone attaches): the loop calls a print after the turn ended no turn
+unless work was stamped since (theloop.pane_lanes).
+
 It never asks for a retry: nothing on stdout. It exits 0 whatever happens to it (no config, a record it cannot write,
 a payload it cannot read): it only records, so it does not fail closed. Both files are the owner's: the read hook
 refuses them to every agent (OWNER_FILE).
@@ -56,6 +61,29 @@ def update_prompts(path, change):
         os.replace(tmp, path)
 
 
+def stamp_work(config, stem, event):
+    """The third review of #45 (4): a tool ran or a prompt waits: the turn has worked; a session begins or ends: no
+    work yet. Never lets a failure reach the records below it."""
+    if event not in ("PostToolUse", "Notification", "SessionStart", "SessionEnd") or not stem.replace("-", "").replace(
+            "_", "").isalnum():
+        return
+    try:
+        sys.path.insert(0, os.path.join(os.path.dirname(HERE), "drain_inbox"))
+        import drain_settings
+        where = drain_settings.state_dir(config.drain["state_dir"])
+        stamp = os.path.join(where, stem + ".turn-worked")
+        if event in ("SessionStart", "SessionEnd"):
+            if os.path.exists(stamp):
+                os.remove(stamp)
+            return
+        os.makedirs(where, exist_ok=True)
+        with open(stamp, "a"):
+            pass
+        os.utime(stamp, None)
+    except Exception:
+        pass
+
+
 def main(argv, stdin_text):
     args = list(argv)
     if len(args) != 3 or args[0] != "--config":
@@ -76,6 +104,7 @@ def main(argv, stdin_text):
         return
     tools = config.at_root(config.layout["tools_dir"])
     now = round(time.time(), 3)
+    stamp_work(config, stem, event)
     if event == "PermissionDenied":
         tool = payload.get("tool_name")
         out = os.path.join(tools, REFUSALS)

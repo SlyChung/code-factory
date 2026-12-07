@@ -7,7 +7,7 @@ keeps that toy and adds the first factory's shapes (every name invented):
 
   - a trade whose folder is a repository with a tracked CLAUDE.md and a relative import line of its own page, as the
     factory was made; and one whose import names a page that is no longer there (a listed edit for the millwright);
-  - the orchestrator's settings already holding part of the release's changes (v17.8's and v17.9's hooks, added by
+  - the inspector's settings (the orchestrator's until v19.3 retired it) already holding part of the release's changes (v17.8's and v17.9's hooks, added by
     hand toward what factory.toml gives) with its window left at the old default, its settings record v17's;
   - the window's work done through the fence as the millwright: each write passes hook.py first, and a refusal fails
     the test; one deliberate miss, a failed verify, the fix inside the same window, and a passing verify.
@@ -25,6 +25,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # tests/test_bi
 import test_fleetkit_catchup_v18 as V18  # noqa: E402
 
 T = V18.T
+# v19.3 (K1): the agent whose settings are half-written by hand was the orchestrator, whose table the kit now reads as
+# retired; the inspector takes the same v17.8 and v17.9 changes (its 200000 window, both hooks), so it carries the shape
+HALF = "assessor"
 SOURCES = {                                 # a window's shipped file -> the kit file it is the same as
     ".claude/agents/reader.md": "agents/vault/reader.md",
     ".claude/agents/second-reader.md": "agents/vault/second-reader.md",
@@ -42,9 +45,9 @@ class FirstFactory(V18.CatchUpV18):
         # readers: a repository whose import names a page that is gone: the window lists it, the millwright fixes it
         self.crew("builders", "@../vault/_roots/builders.md\n\nThe builders' own notes.\n")
         self.crew("readers", "@../vault/_roots/readers-before-the-move.md\n\nThe readers' own notes.\n")
-        # the orchestrator's settings, half-written by hand toward factory.toml: both hooks in, the window left as v17's
-        want = self.desired("conductor")
-        path = self.P("conductor/.claude/settings.json")
+        # the inspector's settings, half-written by hand toward factory.toml: both hooks in, the window left as v17's
+        want = self.desired(HALF)
+        path = self.P(HALF + "/.claude/settings.json")
         with open(path) as h:
             data = json.load(h)
         data.setdefault("hooks", {})
@@ -163,8 +166,8 @@ class FirstFactory(V18.CatchUpV18):
     def test_cause_2_a_half_written_settings_file_is_brought_in_line_by_the_install(self):
         code, out = self.kit_cmd("v18", "--yes")
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.settings("conductor"), self.desired("conductor"), "the kit wrote it: no hand edit stuck")
-        self.assertEqual(self.settings("conductor")["autoCompactWindow"], 200000)
+        self.assertEqual(self.settings(HALF), self.desired(HALF), "the kit wrote it: no hand edit stuck")
+        self.assertEqual(self.settings(HALF)["autoCompactWindow"], 200000)
         self.assertEqual([p for p in self.window_paths() if p.endswith("settings.json")], [],
                          "a settings change factory.toml gives is in place: the window never lists it")
 

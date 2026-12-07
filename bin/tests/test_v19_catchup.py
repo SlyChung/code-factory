@@ -40,7 +40,8 @@ class Install(C.Factory):
         # (2) the merged window: each charter once; the files the kit gives whole, each type's, from every release
         charters = [(s, p) for s, p, _, _ in lines if p.endswith("CLAUDE.md")]
         self.assertEqual(sorted(charters), sorted(set(charters)), "each agent's charter once")
-        self.assertEqual(sorted(s for s, _ in charters), sorted(C.TYPES), "every agent's charter")
+        # v19.3 (K1): every agent's but the retired orchestrator's, for which the kit writes nothing (C.LIVE)
+        self.assertEqual(sorted(s for s, _ in charters), sorted(C.LIVE), "every agent's charter")
         window = {(s, p) for s, p, _, done in lines if not done}
         for stem, rel in (("keeper", "vault/.claude/agents/scribe.md"), ("keeper", "vault/.claude/agents/mail-clerk.md"),
                           ("keeper", "vault/.claude/skills/gap-hunt/SKILL.md")):
@@ -52,7 +53,7 @@ class Install(C.Factory):
         # (3) the install wrote every agent's settings itself, as `factory apply settings` would, record and all
         states = json.loads(self.run_kit(          # the toy kit's own code: its {{hooks}} is the toy kit's
             "import fleetsettings\nprint(json.dumps({s: fleetsettings.status(config, s)['state'] for s in config.agents}))"))
-        for stem in C.TYPES:
+        for stem in C.LIVE:                       # v19.3 (K1): the retired orchestrator's are not the kit's to write
             self.assertEqual(states[stem], "in line", stem)
             self.assertIn("settings %s: written" % stem, out)
         self.kit_path()
@@ -63,7 +64,7 @@ class Install(C.Factory):
             self.assertIn(worker, allow, "v18.3's allow line")
         asked = self.settings_hooks()
         self.assertTrue(asked, "the walk asks for settings hooks")
-        for stem, kind in C.TYPES.items():
+        for stem, kind in C.LIVE.items():        # v19.3 (K1): as above
             hooks = self.settings_of(stem).get("hooks", {})
             events = {e for e, entries in hooks.items()
                       if any("permission_record/record.py" in x.get("command", "") for en in entries for x in en["hooks"])}
@@ -179,28 +180,22 @@ class AfterInstall(C.Running):
         self.assertEqual(self.sent_by_the_kit(), [], "no inspection asked for")
         self.assertIn("2026-11-26-assessor-clock-t21-tests-accepted.md", self.box("conductor"), "left where it was")
 
-    # ------------------------------------------------------------ (6) the orchestrator, once
-    def test_6_the_orchestrator_is_started_once_for_its_fifty_letters(self):
+    # ------------------------------------------------------------ (6) the orchestrator's letters
+    def test_6_the_retired_orchestrator_s_fifty_letters_stay_and_it_is_never_started(self):
+        """v19.3 (K1): retargeted. At v19 the floor started the orchestrator once for its fifty letters; it retired, and
+        the letters wait in its mailbox for no reader (test_v19_3_catchup lists them in the install's plan). The floor
+        files none of them, and the planner's pass never starts the orchestrator."""
         import floor
         starts = []
         waiting = len(self.box("conductor"))
         self.assertEqual(waiting, 50)
-        args = dict(start=lambda s, p: starts.append((s, p)), stop=lambda s: self.fail("stopped"), gate_shut=lambda: False,
-                    alarm=lambda *a: self.fail("an alarm"), poke=lambda s, l: self.pokes.append((s, l)))
-        floor.orchestrator_pass(self.config, self.now, running=lambda s: False, lanes={}, **args)
-        self.assertEqual(len(starts), 1)
-        self.assertIn("(%d waiting)" % waiting, starts[0][1])
-        # what becomes of the 50: every one predates the install, and every order it reports on is placed already;
-        # the prompt says so, so the orchestrator files each in its handled/ and acts only on one that still asks
-        # something of it. The floor files none of them (below), and starts it once, not once per letter.
-        for words in ("predate the install", "already placed", "file", "still asks"):
-            self.assertIn(words, starts[0][1])
-        for k in range(1, 4):              # up and working: never started again, never handed a task while busy
-            floor.orchestrator_pass(self.config, self.now + k * 60, running=lambda s: True,
-                                    lanes={"conductor": {"last_call": self.now + k * 60 - 5}}, **args)
-        self.assertEqual(len(starts), 1, "once, not once per letter")
+        args = dict(start=lambda s, p, model=None: starts.append((s, p)), stop=lambda s: None, gate_shut=lambda: False,
+                    alarm=lambda *a: self.fail("an alarm"))
+        for k in range(4):
+            floor.planner_pass(self.config, self.now + k * 60, running=lambda s: False, lanes={}, **args)
+        self.assertNotIn("conductor", [s for s, _ in starts], "the retired orchestrator is never started")
         self.floor_pass(self.now + 300)
-        self.assertEqual(len(self.box("conductor")), waiting, "the letters stay its to read: the floor files none of "
+        self.assertEqual(len(self.box("conductor")), waiting, "the letters stay where they are: the floor files none of "
                                                               "those from before the install")
 
     # ------------------------------------------------------------ (7) the working goal goes on
@@ -211,9 +206,12 @@ class AfterInstall(C.Running):
         self.assertNotIn("clock-t27", floor.to_resume(self.config), "a held task blocks nothing")
         self.assertEqual(floor.task_state(self.config, "clock-t28"), "proposed done", "left to its rulings")
         self.assertEqual(floor.task_state(self.config, "clock-t41"), "planned", "a planned goal's task is not started")
-        self.assertEqual(floor.orchestrator_jobs(self.config, self.now)[:2], ["clock-t26", "clock-t32"],
-                         "v19.2 (K9): its job list: the grounding to resume, then the working goal's first open task, "
-                         "its owner's step ticked; never the owner's chore")
+        # v19.3 (K1): the planner's list, where the orchestrator's was: the claimed task with no order gets its orders
+        # written; never the owner's chore
+        jobs = [j["id"] for j in floor.planner_jobs(self.config, self.now)]
+        self.assertIn("orders@clock-t26", jobs)
+        self.assertNotIn("orders@clock-t30", jobs, "never the owner's chore")
+        self.assertNotIn("orders@clock-t31", jobs, "never the owner's chore")
 
     def test_7_a_wait_on_an_owner_s_step(self):
         """The review of #41, item 1: a wait is read as the check reads it: a task's, met when that task is done;
@@ -233,8 +231,10 @@ class AfterInstall(C.Running):
             with open(path, "w") as h:
                 h.write(text.replace(" · done 2026-11-20", ""))
         self.assertFalse(floor.kit_hands(self.config, "clock-t32"))
-        self.assertNotIn("clock-t32", floor.orchestrator_jobs(self.config, self.now))     # v19.2 (K9)
-        self.assertIn("clock-t3", floor.orchestrator_jobs(self.config, self.now))
+        # v19.3 (K1): the orchestrator's list, which left clock-t32 off, retired; the planner writes a task's orders
+        # whatever its owner's step, and the hand-out waits on it (kit_hands, above). The planner's list still holds
+        # the next open task.
+        self.assertIn("orders@clock-t3", [j["id"] for j in floor.planner_jobs(self.config, self.now)])
         self.floor_pass(self.now + 60)
         waiting = floor.health(self.config, self.now + 120).get("waiting") or []
         self.assertIn({"task": "clock-t32", "on": ["setup:fence-key"]}, waiting, "named on Health, with its wait")
@@ -248,12 +248,12 @@ class AfterInstall(C.Running):
         for box in ("conductor",):                         # the orchestrator has read and filed its letters
             for n in self.box(box):
                 os.rename(self.P("correspondence/%s/%s" % (box, n)), self.P("correspondence/%s/handled/%s" % (box, n)))
-        args = dict(start=lambda s, p: starts.append((s, p)), stop=lambda s: None, gate_shut=lambda: False,
-                    alarm=lambda *a: None, poke=lambda s, l: self.pokes.append((s, l)))
-        for k in range(4):
+        args = dict(start=lambda s, p, model=None: starts.append((s, p)), stop=lambda s: None, gate_shut=lambda: False,
+                    alarm=lambda *a: None)
+        for k in range(4):                                 # v19.3 (K1): the planner's pass, where the orchestrator's was
             self.floor_pass(self.now + 60 * k)
-            floor.orchestrator_pass(self.config, self.now + 60 * k + 1, running=lambda s: False, lanes={}, **args)
-        self.assertTrue(starts, "the orchestrator was started for its next grounding")
+            floor.planner_pass(self.config, self.now + 60 * k + 1, running=lambda s: False, lanes={}, **args)
+        self.assertTrue(starts, "the planner was started for its next job")
         self.assertFalse([p for _, p in starts if "clock-t30" in p or "clock-t31" in p], starts)
         self.assertEqual((floor.task_state(self.config, "clock-t30"), floor.task_state(self.config, "clock-t31")),
                          ("open", "held"), "never claimed by the kit")
@@ -285,13 +285,16 @@ class AfterInstall(C.Running):
         before = {t: floor.task_state(self.config, t) for t in ("clock-t7", "clock-t40")}
         for k in range(3):
             self.floor_pass(self.now + 60 * k)
-            floor.orchestrator_jobs(self.config, self.now + 60 * k)                     # v19.2 (K9)
+            floor.planner_jobs(self.config, self.now + 60 * k)          # v19.3 (K1): the planner's list, read
         self.assertEqual({t: floor.task_state(self.config, t) for t in before}, before, "the floor moves nothing")
         self.assertEqual(floor.left_elsewhere(self.config), ["clock-t40"])
         said = [f for f in floor.health(self.config, self.now + 300)["findings"] if "clock-t40" in f.get("what", "")]
+        # v19.3: kept red on purpose. The finding was raised in floor.orchestrator_pass, which retired; nothing raises it
+        # now (floor.left_elsewhere is still read by cause_stands). A kit regression to decide, not a stale test.
         self.assertEqual(len(said), 1, "counted on Health once")
-        self.assertNotIn("clock-t40", floor.to_resume(self.config) + floor.orchestrator_jobs(self.config),
-                         "not on the orchestrator's list")
+        self.assertNotIn("clock-t40", floor.to_resume(self.config))
+        self.assertNotIn("orders@clock-t40", [j["id"] for j in floor.planner_jobs(self.config, self.now)],
+                         "not on the planner's list (v19.3, K1: the orchestrator's was)")
 
     # ------------------------------------------------------------ (9, 13) held orders; the script's letters
     def test_9_held_orders_and_13_the_script_s_letters(self):
@@ -427,11 +430,13 @@ class Server(C.Running):
                     os.environ[k] = v
         return module
 
-    def test_6_factory_up_leaves_the_orchestrator_to_the_floor(self):
+    def test_6_factory_up_leaves_the_planner_to_the_floor(self):
         code, out, err = self.factory_up("up")
         self.assertEqual(code, 0, err)
-        self.assertIn("conductor: on demand, started by the floor pass", out)
+        # v19.3 (K1): the planner is the on-demand agent; the retired orchestrator is never started
+        self.assertIn("planner: on demand, started by the floor pass", out)
         self.assertNotIn("toyworks-conductor", self.sessions())
+        self.assertNotIn("toyworks-planner", self.sessions())
 
     def test_14_the_server_in_the_order_the_owner_meets_it(self):
         import socket
@@ -505,11 +510,12 @@ class FirstPasses(C.Running):
         self.poked, self.said, self.restarted, self.started = [], [], [], []
 
     def lanes(self, now):
-        """Every standing session just started: a new context, idle half an hour; the orchestrator not up."""
+        """Every standing session just started: a new context, idle half an hour; the planner not up (v19.3, K1: the
+        on-demand agent, where the orchestrator was)."""
         out = {stem: {"context_tokens": 20000, "last_call": now - 1800, "state": "idle", "subs_running": 0}
-               for stem in self.config.agents if stem != "conductor"}
-        if self.started:                                    # started by the floor pass, and at work on its letters
-            out["conductor"] = {"context_tokens": 20000, "last_call": now - 30, "state": "working", "subs_running": 0}
+               for stem in self.config.agents if stem != "planner"}
+        if self.started:                                    # started by the planner's pass, and at work on its job
+            out["planner"] = {"context_tokens": 20000, "last_call": now - 30, "state": "working", "subs_running": 0}
         return out
 
     def turn(self, now, starting=()):
@@ -519,16 +525,15 @@ class FirstPasses(C.Running):
         config = self.config
         lanes = self.lanes(now)
         poke = lambda stem, line: self.poked.append((stem, line))           # noqa: E731
-        running = lambda stem: stem not in starting and (stem != "conductor" or bool(self.started))  # noqa: E731
+        running = lambda stem: stem not in starting and (stem != "planner" or bool(self.started))  # noqa: E731
         return {
             "fresh": fleetfresh.pass_once(config, now, lanes=lanes, say=lambda s, l: self.said.append((s, l)),
                                           restart=lambda s: self.restarted.append(s), running=running,
                                           wait_for_note=lambda *a: True, silent=fleetwatch.silent_agents(config, now)),
             "runs": fleetwatch.runs_pass(config, now),
-            "floor": floor.floor_pass(config, now, poke=poke) + floor.orchestrator_pass(
-                config, now, running=running, start=lambda s, p: self.started.append((s, p)),
-                stop=lambda s: None, lanes=lanes, gate_shut=lambda: False, alarm=lambda *a: self.fail("an alarm"),
-                poke=poke),
+            "floor": floor.floor_pass(config, now, poke=poke) + floor.planner_pass(      # v19.3 (K1): the planner's
+                config, now, running=running, start=lambda s, p, model=None: self.started.append((s, p)),
+                stop=lambda s: None, lanes=lanes, gate_shut=lambda: False, alarm=lambda *a: self.fail("an alarm")),
             "mail": fleetwatch.mail_pass(config, now, lanes=lanes, poke=poke, running=running, gate_shut=lambda: False,
                                          reads=set(), file_letter=lambda *a, **k: self.fail("a report letter: %r" % (a,)),
                                          alarm_run=lambda *a, **k: self.fail("the alarm ran")),

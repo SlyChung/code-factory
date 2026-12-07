@@ -15,7 +15,7 @@
 | work order | `orders/wo-<n>.json` | one agent's piece of a task: its status, what it comes after, its links, the requirements it covers, its report |
 | question | `questions/q-<n>.json` | what was asked, by whom, of whom, the answer; the orders it holds |
 | run request | `runs/R-<n>.json` | a run request an order waits on, and its result |
-| gap | `gaps/gap-<n>.json` | what could not be planned: the phase, the level, what is missing, what it holds up |
+| gap | `gaps/gap-<n>.json` | what could not be planned: the phase, the level, the kind, what is missing, what it holds up, when it was filed, escalated and closed, and what closed it |
 | log | `log/<YYYY-MM>.jsonl` | every change: what, who, when |
 
 `board.json` carries the schema version. **A change to one task rewrites no other goal's data.** Every number that
@@ -47,8 +47,10 @@ below and no other way:
 | reported | stuck | denied once more than `board.denials_before_stuck` (1: the second denial), counted since the owner last freed it: the owner's (A1) | `rule` |
 | picked | stuck | the stuck form is filed: nothing can be named | `stuck` |
 | stuck | open | the owner frees it | `free` |
+| stuck | withdrawn | stuck by denials, replaced by an order of the same task, the two linked (v19.3) | `withdraw` |
 | open | done | a mail, issue or answer order: its letter filed, its question answered | the kit |
 | picked | done | the same, once picked | the kit |
+| stuck | done | the same, once stuck | the kit |
 
 - **A question is resolved when it has its answer; a run request when it has its result; an order when it is done.**
 - **A loop of orders waiting on each other is refused as it is filed,** by name.
@@ -92,15 +94,18 @@ change alone; reading is a command too.
 
 | Command | What it does | Whose (`board.may`, by agent type) |
 | --- | --- | --- |
-| `jobs <agent>`, `show <id>` | read | anyone's |
-| `add goal <id> "<title>" [--phase <n>]` | a goal | the vault |
-| `add task <id> <goal> "<title>" [--component <repo>] [--rank <n>] [--chore]` | a task | the vault |
-| `add requirement <task or goal> "<sentence>" [--run-owner]` | a requirement, `<owner>-r<n>` | the vault |
-| `set <id> <field>=<value> ...` | named fields of a goal or task | the vault |
-| `edit <id> "<line>" "<new line>"` | one body line of a goal or task (a `setup::` tick, `reviewed::`, `carried forward::`, prose, a requirement's sentence with its block ID kept); the log is the kit's | the vault |
+| `jobs <agent>`, `show <id>`, `unplanned [--phase <n>] [--closed]` | read | anyone's |
+| `add goal <id> "<title>" [--phase <n>]` | a goal | the planner (v19.3) |
+| `add task <id> <goal> "<title>" [--component <repo>] [--rank <n>] [--chore]` | a task | the planner |
+| `add requirement <task or goal> "<sentence>" [--run-owner] [--spec <id>]` | a requirement, `<owner>-r<n>`, with `spec:: ^<id>` under it | the planner |
+| `set <id> <field>=<value> ...` | named fields of a goal or task | the vault and the planner |
+| `edit <id> "<line>" "<new line>"` | one body line of a goal or task (a `setup::` tick, `carried forward::`, prose, a requirement's sentence with its block ID kept); the log is the kit's | the vault and the planner |
 | `priority <task> <n>` | a task's rank | the vault |
-| `gap add <phase> <level> "<what is missing>" [--holds <id>,...]`, `gap close <gap-n>` | a gap | the vault |
-| `add order <task> <trade> [--after <wo>,...] [--covers <requirement>,...]` | a work order, numbered by the kit | the orchestrator |
+| `gap add <phase> <level> "<what is missing>" [--kind <kind>] [--holds <id>,...]`, `gap close <gap-n> --by <what filled it>` | a gap | the vault and the planner |
+| `gap escalate <gap-n>` | a gap the owner decides | the vault |
+| `add order <task> <trade> [--after <wo>,...] [--covers <requirement>,...] [--text "<text>"]` | a work order, numbered by the kit | the planner |
+| `met <requirement> --where "<where>"` | a requirement already true in the code: no order, `met::` under it | the planner |
+| `withdraw <wo> --replaced-by <wo>` | an order stuck by denials, replaced | the planner |
 | `rule <wo> confirm` or `rule <wo> deny "<notes>"` | the ruling on a reported order | the inspector |
 | `pick <wo>`, `idle <agent>`, and the forms `done`, `stuck`, `ask`, `run`, `wait` (`method/the-loop.md`) | an order's status | the agent the order is for: each type its own forms |
 | `answer <q-n> "<answer>"` | a question put to the vault | the vault |
@@ -110,12 +115,28 @@ change alone; reading is a command too.
 - **`set` checks each value and says the fix:** a rank is a whole number, a state one of the states, a wait a task of
   the board or `setup:<id>`, a goal one of the board's. It takes a goal or a task only; a task's `state`, `orders`,
   `holds` and log are the kit's (the vault's own chores aside), but `planned` to `open`.
-- **A goal to `working`, or a task from `planned` to `open`, is set only while `factory check vault --ready <goal>`
-  reports nothing.**
+- **A goal to `working`, or a task from `planned` to `open`, is set by hand only where the kit would open it**
+  (v19.3: the unplanned board's rule below; `factory check vault --ready` retired).
 - **The fence refuses a command to a type `board.may` does not name.** Where a hook cannot see what a command will do,
   the command checks it itself, and the CHANGELOG says so.
 - **An agent never runs an owner's command, by any route:** past the fence and the command's parent check, a process
   that clears its environment and leaves its parents, `ssh localhost` or `systemctl --user` is beyond any hook.
+
+## The unplanned board
+
+`factory board unplanned` lists every open gap: its level (`scope`, `goal`, `task`, or `order`: a task with no work
+orders), its phase, its kind (`method/gap-hunt.md`'s, `other` when unsaid), what is missing, what it holds up, **who
+has it and since when, worked out:** the owner for one the vault escalated, from then; the planner for a work-order
+gap; the vault for any other, which needs words in the spec. **A kit check adds rows of its own, never stored,** each
+the planner's: a requirement of a task with orders that no order covers, an order that covers no requirement, and a
+requirement reported done that no order names a test for. A done task adds none.
+
+- **A gap closes when the change that fills it lands,** `--by` naming it (a change order, a board part or a commit);
+  `--closed` lists the closed with what closed them.
+- **A goal opens when it is planned:** in a phase signed open, once the goals it comes after are accomplished and no
+  open gap at goal or task level holds it (one naming it or a task of it; one naming nothing holds its phase). The kit
+  works it out at each floor pass; a gap filed later never closes an open goal. A task an open task gap names stays
+  planned.
 
 ## When the record cannot be read
 

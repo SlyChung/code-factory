@@ -71,8 +71,9 @@ class TheCharters(unittest.TestCase):
         import test_v19_2_pages as V19_2        # v19.2 lists what it replaced, with reasons
         self.assertEqual({b for b in bold(old) - bold(new) if not V19_2.removed_by_v19_2("agents/vault/charter.md", b)},
                          set(), "every rule kept, word for word")
-        self.assertIn("**The board is the kit's record:** change it with `factory board`.",
-                      flat(new))
+        # v19.3 (K8): the planner writes the board; the vault still changes it only with `factory board`
+        self.assertIn("**The board is the kit's record:** the planner writes its goals, tasks and requirements", flat(new))
+        self.assertIn("rank them with `factory board`.", flat(new))
 
     def test_the_vault_s_cut_and_its_cap(self):
         new = read("agents/vault/charter.md")
@@ -80,8 +81,8 @@ class TheCharters(unittest.TestCase):
         self.assertLess(len(new.split()), 1500)
 
     def test_the_orchestrator_takes_its_number_by_board_command(self):
-        text = read("agents/orchestrator/charter.md")
-        self.assertIn("`factory board add order <task> <trade>", text)       # v19.2: with --covers and --text
+        text = read("agents/planner/charter.md")       # v19.3 (K1): the planner writes the orders now
+        self.assertIn("`factory board add order", text)
         self.assertNotIn("factory order new", text)
         self.assertLess(len(text.split()), 1500)
         self.assertNotIn("factory order new", read("bin/letters/rejected-twice.md"))   # v19.2: the kit's own letter
@@ -99,7 +100,7 @@ class TheMethodPage(unittest.TestCase):
             self.assertIn("`%s" % name.split()[0], text, name)
 
     def test_it_is_not_read_at_start(self):
-        for kind in ("vault", "orchestrator", "inspector", "trade", "millwright"):
+        for kind in ("vault", "planner", "inspector", "trade", "millwright"):       # v19.3: the planner
             governs = read("agents/%s/charter.md" % kind)
             head = governs[governs.find("## What governs"):]
             head = head[:head.find("\n## ", 5)]

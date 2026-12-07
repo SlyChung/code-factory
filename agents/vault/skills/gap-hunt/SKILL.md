@@ -7,10 +7,10 @@ description: The gap hunt's nine steps for one goal before it opens. Use when re
 
 ## The steps
 
-Run them in order, for the goal whose review you are writing. Each gap you find is filed as above, `found: review`.
+Run them in order, for a goal before it opens. Each gap you find is filed as above, `found: review`.
 
 1. **Scope.** Every section the goal builds or leans on, every contract its tasks use, and every requirement of its
-   tasks. The review lists the sections and contracts already; the requirements are on the task notes.
+   tasks. The tasks name the sections they build; the requirements are on the task notes.
 
 2. **Build it in your head, one requirement at a time.** For each, answer:
    - where each input comes from, and whether it exists;
@@ -30,7 +30,7 @@ Run them in order, for the goal whose review you are writing. Each gap you find 
 
 5. **Interfaces.** In every contract the goal uses: every condition it names has a producer, every field has a
    consumer, and every example parses against its shapes. Each miss is an `interface` gap. When a rule is switched
-   on for every producer of a record, the review lists the producers, and each one's builder is checked against the
+   on for every producer of a record, the hunt lists the producers, and each one's builder is checked against the
    rule; a producer left out is an `interface` gap. This is a page's rule: no check sees it.
 
 6. **What isn't a task.** Every owner file, install, credential, data set or other party a task needs is named in
@@ -48,9 +48,10 @@ Run them in order, for the goal whose review you are writing. Each gap you find 
    says so, and asks the owning trade for the list first. A broad ruling made without reading is how one gap becomes
    five; when it happens, the gaps it caused are `ruling`.
 
-8. **Each gap becomes a review item.** An open checkbox in the review, with what is missing, the options and your
-   default, linking its question note. The design session with the owner settles it as any other open item.
+8. **Each gap becomes a row of the unplanned board:** `factory board gap add <phase> <level> "<what is missing>"
+   --kind <kind> --holds <ids>`, naming its question note. One at goal or task level holds its goal from opening.
+   The design session with the owner settles it; the change that fills it closes it (`gap close <gap-n> --by`).
 
-9. **After the build.** When the goal is accomplished, compare the kinds under its review's `## Misses` with the
-   kinds this hunt found. A kind that keeps getting through, found in build more than in review, earns a step on
+9. **After the build.** When the goal is accomplished, compare the kinds under its `## Misses` with the kinds this
+   hunt found. A kind that keeps getting through, found in build more than in review, earns a step on
    this page: a letter to the factory's `issues` mailbox asking for it. That is how the page grows.

@@ -3,10 +3,10 @@
 (function () {
   "use strict";
   // The routing groups; the last is the owner's mailbox (configure), "owner" until a factory block arrives.
-  var GROUPS = ["vault", "orchestrator", "inspector", "trades", "daemons", "design", "owner"];
-  var SHORT = { vault: "vault", orchestrator: "orch", inspector: "insp", trades: "trades", daemons: "daemons", design: "design", owner: "owner" };
+  var GROUPS = ["vault", "planner", "inspector", "trades", "daemons", "design", "owner"];
+  var SHORT = { vault: "vault", planner: "plan", inspector: "insp", trades: "trades", daemons: "daemons", design: "design", owner: "owner" };
   var OWNER = { mailbox: "owner", name: "Owner" };
-  var FLEET = [0, 1, 2, 3, 4];               // §6: between fleet agents = vault, orchestrator, inspector, trades, daemons & memory
+  var FLEET = [0, 1, 2, 3, 4];               // §6: between fleet agents = vault, planner, inspector, trades, daemons & memory
   var BEFORE_WD = 4;                          // §4.8 / §4.1: up to 4 working days on each side
   var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

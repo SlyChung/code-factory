@@ -76,7 +76,9 @@ def values_for(config, stem, kind, directory, model, context):
         "rules_page": os.path.join(config.vault_dir, vault.get("rules_page", "")),
         "may_do_page": os.path.join(config.vault_dir, vault.get("may_do_page", "")),
         "model": model, "context": str(context), "hooks": os.path.join(KIT, "hooks"),
-        "orchestrator": config.orchestrator or "",
+        "planner": config.planner or "",
+        # v19.3 (K10): an older release's template names the orchestrator; its mailbox, read as retired, stays
+        "orchestrator": next(iter(getattr(config, "retired", {})), "orchestrator"),
         "mailbox": config.mailbox(stem) if stem in config.agents else stem,     # v17.4 (K1): the millwright's is issues
         "lane": lane_text(config, stem) if entry.get("type") == "millwright" else "",
         "allow": list(entry.get("allow", [])),
@@ -402,7 +404,10 @@ def issues_status(config, sessions=False):
 def poke(config, to, subject, path, line=None):
     """The one-line notice in the agent's session (launcher.session_prefix + stem): the letter's path only, never its
     subject, which stays in the letter. Reports when it is owed instead (the session is not running). line: the
-    watcher's own line instead (v16.8, K1: "N letters waiting: <slug>")."""
+    watcher's own line instead (v16.8, K1: "N letters waiting: <slug>"). The review of #45 (planner 8): the planner is
+    never typed to; the kit starts it fresh for one job, and nothing it is sent is a job."""
+    if (config.agents.get(to) or {}).get("type") == "planner":
+        return "not poked: the planner is never typed to (one job a session, started by the kit: method/planning.md)"
     session = config.session(to)
     if session not in tmux_sessions():
         return "poke owed to %s (not running)" % to
@@ -524,10 +529,6 @@ def plan_new(config, kind, stem, directory, adopt, model, context):
                         "`%s` is a new %s, working in `%s`. Its overlay `%s` is the kit's template: fill in what it owns and "
                         "the contracts that bind it, then tell me it needs a restart. Add it wherever the vault lists agents "
                         "and components, and record the decision." % (stem, kind, directory, overlay)))
-    if config.orchestrator:
-        letters.append((config.orchestrator, "agent-new-%s" % stem.replace("_", "-"), "New %s ready for orders: %s" % (kind, stem),
-                        "awareness, no action", "`%s` is a new %s, working in `%s`, mailbox `%s`. It is ready for orders once "
-                        "the vault has filled in its overlay and it has been started." % (stem, kind, directory, mailbox)))
     for to, slug, subject, asking, body in letters:
         done = {}
 
@@ -649,8 +650,7 @@ def retire_body(argv, ctx):
             (next((s for s, a in config.agents.items() if a["type"] == "vault"), None), "a vault update",
              "`%s` is retired. Its mailbox is frozen at `%s`. Its overlay `%s` and its vault folders are yours to retire; "
              "record the decision." % (stem, frozen, overlay)),
-            (config.orchestrator, "awareness, no action",
-             "`%s` is retired: send it no more orders. Its mailbox is frozen at `%s`." % (stem, frozen))):
+            ):      # v19.3 (K10): no letter to the planner, which reads the agents from factory.toml at each job
         if not to:
             continue
         done = {}
@@ -897,7 +897,7 @@ def init_toml(cwd, a):
     root = os.path.relpath(cwd, os.path.join(cwd, a["factory"]))
     slug = re.sub(r"[^a-z0-9]+", "_", a["name"].lower()).strip("_") or "factory"
     lines = ["# The factory's settings. Every key and its default: the kit's docs/build/factory.toml.md.",
-             "# The vault, the orchestrator and the inspector are always there; a table such as [agents.orchestrator]",
+             "# The vault, the planner and the inspector are always there; a table such as [agents.planner]",
              "# only changes their defaults. `factory new trade` adds a table for each trade.",
              "", "[project]", "name = %s" % toml_string(a["name"])]
     if slug != a["name"].lower():

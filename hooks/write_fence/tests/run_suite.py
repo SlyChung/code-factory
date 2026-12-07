@@ -33,7 +33,7 @@ NOW = 1_800_000_000  # the usage gate's clock in the suite (--now), so no case d
 # The toy roster: stem -> (type, dir, extra TOML lines)
 ROSTER = {
     "vault": ("vault", VAULT_DIR, []),
-    "orchestrator": ("orchestrator", "orchestrator", []),
+    "planner": ("planner", "planner", []),
     "inspector": ("inspector", "inspector", []),
     "builders": ("trade", "builders", ['also_dirs = ["site"]']),
     "readers": ("trade", "readers", []),
@@ -105,7 +105,7 @@ def build():
     touch("correspondence/everybody/note.md")
     touch(HOOK_DIR + "/hook.py")
     touch(HOOK_DIR + "/policy.json", "{}")
-    touch(ROOTS + "/orchestrator.md")
+    touch(ROOTS + "/planner.md")
     touch(ROOTS + "/inspector.md")
     write_config(CONFIG)
     os.symlink(os.path.join(ROOT, "inspector"), os.path.join(ROOT, "indexer", "link_to_inspector"))
@@ -227,7 +227,7 @@ def lanes():
 def prohibitions():
     kit_file = os.path.join(KIT_HOOKS, "factory_config.py")   # the kit's own hooks folder: protected from everyone
     for a, repo in AGENTS.items():
-        if a == "orchestrator":
+        if a == "planner":
             continue
         for name in ("settings.json", "settings.local.json"):
             W("own %s refused" % name, a, P(repo + "/.claude/" + name), 2, "FENCE_FILES")
@@ -254,7 +254,7 @@ def prohibitions():
         B("bash sed -i settings", a, "sed -i s/a/b/ %s" % P(repo + "/.claude/settings.json"), 2, "FENCE_FILES")
         B("bash mv settings out", a, "mv %s %s" % (P(repo + "/.claude/settings.json"), os.path.join(TMP, "s.bak")), 2, "FENCE_FILES")
         W("own CLAUDE.md is in lane (decision)", a, P(repo + "/CLAUDE.md"), 0)
-        W("other's CLAUDE.md refused", a, P("orchestrator/CLAUDE.md" if a != "orchestrator" else "inspector/CLAUDE.md"), 2, "OUT_OF_LANE")
+        W("other's CLAUDE.md refused", a, P("planner/CLAUDE.md" if a != "planner" else "inspector/CLAUDE.md"), 2, "OUT_OF_LANE")
     # symlinks (indexer has links in its own repo)
     W("symlink to factory.toml refused", "indexer", P("indexer/link_to_config"), 2, "FENCE_FILES")
     W("symlink to settings refused", "indexer", P("indexer/link_to_settings"), 2, "FENCE_FILES")
@@ -264,33 +264,33 @@ def prohibitions():
     W("symlink in tmp to own repo allowed", "indexer", os.path.join(TMP, "link_to_indexer", "f.md"), 0)
     W("symlink in tmp to sibling repo refused", "indexer", os.path.join(TMP, "link_to_inspector", "f.md"), 2, "OUT_OF_LANE")
     W("symlink named settings.json refused", "indexer", P("indexer/x/settings.json"), 2, "FENCE_FILES")
-    # v17.5 (K1): the orchestrator has no exception: no other agent's settings, rules or page
-    o = "orchestrator"
+    # v17.5 (K1): the planner has no exception: no other agent's settings, rules or page
+    o = "planner"
     for a, repo in AGENTS.items():
         if a == o:
             continue
         for name in ("settings.json", "settings.local.json"):
-            W("orchestrator refused %s settings" % a, o, P(repo + "/.claude/" + name), 2, "FENCE_FILES")
-        W("orchestrator refused %s CLAUDE.md" % a, o, P(repo + "/CLAUDE.md"), 2, "OUT_OF_LANE")
-        B("orchestrator bash redirect to %s settings refused" % a, o, "echo {} > %s" % P(repo + "/.claude/settings.json"), 2, "FENCE_FILES")
-        W("orchestrator does not write %s notes" % a, o, P(repo + "/notes.md"), 2, "OUT_OF_LANE")
-    W("orchestrator refused a root page", o, P(ROOTS + "/inspector.md"), 2, "OUT_OF_LANE")
+            W("planner refused %s settings" % a, o, P(repo + "/.claude/" + name), 2, "FENCE_FILES")
+        W("planner refused %s CLAUDE.md" % a, o, P(repo + "/CLAUDE.md"), 2, "OUT_OF_LANE")
+        B("planner bash redirect to %s settings refused" % a, o, "echo {} > %s" % P(repo + "/.claude/settings.json"), 2, "FENCE_FILES")
+        W("planner does not write %s notes" % a, o, P(repo + "/notes.md"), 2, "OUT_OF_LANE")
+    W("planner refused a root page", o, P(ROOTS + "/inspector.md"), 2, "OUT_OF_LANE")
     # its old right to change the fence is withdrawn (the BRIEF): the hook files are the owner's
-    W("orchestrator refused the installed hook", o, P(HOOK_DIR + "/hook.py"), 2, "FENCE_FILES")
-    W("orchestrator refused a file in the hook dir", o, P(HOOK_DIR + "/policy.json"), 2, "FENCE_FILES")
-    B("orchestrator bash redirect into the hook dir refused", o, "echo x > %s" % P(HOOK_DIR + "/hook.py"), 2, "FENCE_FILES")
-    W("orchestrator refused factory.toml", o, CONFIG, 2, "FENCE_FILES")
-    B("orchestrator bash redirect into factory.toml refused", o, "echo x >> %s" % CONFIG, 2, "FENCE_FILES")
-    W("orchestrator refused the kit's hooks folder", o, kit_file, 2, "FENCE_FILES")
-    W("orchestrator own CLAUDE.md refused", o, P("orchestrator/CLAUDE.md"), 2, "OWN_ROOT")
-    W("orchestrator own settings refused", o, P("orchestrator/.claude/settings.json"), 2, "OWN_ROOT")
-    W("orchestrator own settings.local refused", o, P("orchestrator/.claude/settings.local.json"), 2, "OWN_ROOT")
-    W("orchestrator own .claude other file refused", o, P("orchestrator/.claude/agents/x.md"), 2, "OWN_ROOT")
-    W("orchestrator own root page refused", o, P(ROOTS + "/orchestrator.md"), 2, "OWN_ROOT")
-    B("orchestrator bash own root refused", o, "echo x > %s" % P("orchestrator/CLAUDE.md"), 2, "OWN_ROOT")
-    W("orchestrator nested own settings refused", o, P("orchestrator/sub/settings.json"), 2, "FENCE_FILES")
-    W("orchestrator settings outside any repo refused", o, os.path.join(TMP, "settings.json"), 2, "FENCE_FILES")
-    W("orchestrator root page via .. refused", o, P("orchestrator/../" + ROOTS + "/orchestrator.md"), 2, "OWN_ROOT")
+    W("planner refused the installed hook", o, P(HOOK_DIR + "/hook.py"), 2, "FENCE_FILES")
+    W("planner refused a file in the hook dir", o, P(HOOK_DIR + "/policy.json"), 2, "FENCE_FILES")
+    B("planner bash redirect into the hook dir refused", o, "echo x > %s" % P(HOOK_DIR + "/hook.py"), 2, "FENCE_FILES")
+    W("planner refused factory.toml", o, CONFIG, 2, "FENCE_FILES")
+    B("planner bash redirect into factory.toml refused", o, "echo x >> %s" % CONFIG, 2, "FENCE_FILES")
+    W("planner refused the kit's hooks folder", o, kit_file, 2, "FENCE_FILES")
+    W("planner own CLAUDE.md refused", o, P("planner/CLAUDE.md"), 2, "OWN_ROOT")
+    W("planner own settings refused", o, P("planner/.claude/settings.json"), 2, "OWN_ROOT")
+    W("planner own settings.local refused", o, P("planner/.claude/settings.local.json"), 2, "OWN_ROOT")
+    W("planner own .claude other file refused", o, P("planner/.claude/agents/x.md"), 2, "OWN_ROOT")
+    W("planner own root page refused", o, P(ROOTS + "/planner.md"), 2, "OWN_ROOT")
+    B("planner bash own root refused", o, "echo x > %s" % P("planner/CLAUDE.md"), 2, "OWN_ROOT")
+    W("planner nested own settings refused", o, P("planner/sub/settings.json"), 2, "FENCE_FILES")
+    W("planner settings outside any repo refused", o, os.path.join(TMP, "settings.json"), 2, "FENCE_FILES")
+    W("planner root page via .. refused", o, P("planner/../" + ROOTS + "/planner.md"), 2, "OWN_ROOT")
     W("the vault agent writes root pages (own repo)", VAULT, P(ROOTS + "/inspector.md"), 0)
     kit_inside_lane()
 
@@ -307,7 +307,7 @@ def kit_inside_lane():
     W("kit copy: its config module refused in the own lane", m, os.path.join(kit, "hooks", "factory_config.py"), 2, "FENCE_FILES", hook=hook)
     W("kit copy: its gate module refused in the own lane", m, os.path.join(kit, "hooks", "usage_gate", "usage_gate.py"), 2, "FENCE_FILES", hook=hook)
     B("kit copy: bash rm in its hooks refused", m, "rm %s" % os.path.join(kit, "hooks", "README.md"), 2, "FENCE_FILES", hook=hook)
-    W("kit copy: orchestrator refused its hooks", "orchestrator", os.path.join(kit, "hooks", "factory_config.py"), 2, "FENCE_FILES", hook=hook)
+    W("kit copy: planner refused its hooks", "planner", os.path.join(kit, "hooks", "factory_config.py"), 2, "FENCE_FILES", hook=hook)
 
 
 WINDOW = "_tools/fleet/update-window.json"  # ops.update_window's default under layout.tools_dir
@@ -348,8 +348,8 @@ def update_window():
     W("window: the window file refused even when listed", m, P(WINDOW), 2, "FENCE_FILES")
     W("window: the kit's hooks refused even when listed", m, kit_file, 2, "FENCE_FILES")
     W("window: another agent gains nothing from it", i, P("builders/CLAUDE.md"), 2, "OUT_OF_LANE")
-    W("window: the orchestrator cannot write the window", "orchestrator", P(WINDOW), 2, "FENCE_FILES")
-    B("window: bash redirect into the window refused", "orchestrator", "echo {} > %s" % P(WINDOW), 2, "FENCE_FILES")
+    W("window: the planner cannot write the window", "planner", P(WINDOW), 2, "FENCE_FILES")
+    B("window: bash redirect into the window refused", "planner", "echo {} > %s" % P(WINDOW), 2, "FENCE_FILES")
     set_window(open_for(i, later))
     W("window naming a non-millwright agent opens nothing", i, P("builders/CLAUDE.md"), 2, "OUT_OF_LANE")
     set_window(open_for(m, earlier))
@@ -391,7 +391,7 @@ def v18_1_window_upkeep():
       "git -C %s commit -m 'the import line, as the update window lists it' -- CLAUDE.md" % P("builders"), 0)
     B("v18.1 window upkeep: a shell write of the listed file stays refused (sed -i)", m,
       "sed -i '1s|.*|%s|' %s" % (new.strip(), crew), 2, "RULES_UPKEEP")
-    for agent in ("builders", "orchestrator", "vault"):
+    for agent in ("builders", "planner", "vault"):
         edit("v18.1 window upkeep: the same edit as %s is refused" % agent, agent, 2)
     set_window(None)
     edit("v18.1 window upkeep: no window: refused", m, 2, "RULES_UPKEEP")
@@ -414,14 +414,14 @@ def v18_1_window_upkeep():
           "The builders' own notes.\n\n~~~\nsee @/some/file\n~~~", 0)
     # v18.1 (K4): the read-back is the millwright's; it changes nothing, and every other agent is refused it
     B("v18.1 window check: the millwright reads its window back", m, "factory window check", 0)
-    for agent in ("builders", "orchestrator", "vault", "inspector"):
+    for agent in ("builders", "planner", "vault", "inspector"):
         B("v18.1 window check: refused to %s" % agent, agent, "factory window check", 2, "WINDOW_CHECK")
 
 
 
 def v18_2_orders():
-    """v18.2 (K1): the kit issues work-order numbers; `factory order` is the orchestrator's alone."""
-    B("v18.2 orders: the orchestrator takes a number", "orchestrator", "factory order new clock-t2 builders", 0)
+    """v18.2 (K1): the kit issues work-order numbers; `factory order` is the planner's alone."""
+    B("v18.2 orders: the planner takes a number", "planner", "factory order new clock-t2 builders", 0)
     for agent in ("builders", "vault", "inspector", "millwright"):
         B("v18.2 orders: refused to %s" % agent, agent, "factory order new clock-t2 builders", 2, "ORDERS")
 
@@ -465,8 +465,8 @@ def v18_2_task_note():
 def v19_1_board():
     """v19.1 (K3, K5): in a vault with a board record (Board/record/board.json), the record and the goal and task notes it
     renders are the kit's: no agent writes them by any tool; every change is a `factory board` command, run by the agent
-    type [board.may] names (today's roles by default), and reading is anyone's. TASK_NOTE and READY stay for a vault not
-    converted yet."""
+    type [board.may] names (today's roles by default), and reading is anyone's (v19.3: the unplanned board too). TASK_NOTE
+    and READY stay for a vault not converted yet."""
     v = VAULT_DIR
     marker = v + "/Board/record/board.json"
     t = v + "/Board/Tasks/bell-g1/bell-t7.md"
@@ -483,20 +483,27 @@ def v19_1_board():
     B("v19.1 board: nor removes the record", VAULT, "rm -rf %s" % P(v + "/Board/record"), 2, "BOARD")
     W("v19.1 board: the vault still writes its spec", VAULT, P(v + "/Specs/bell.md"), 0)
     B("v19.1 board: the vault sets a task's field by command", VAULT, "factory board set bell-t7 rank=3", 0)
-    B("v19.1 board: and adds a requirement", VAULT, "factory board add requirement bell-t7 'It rings.'", 0)
+    B("v19.3 board: the vault adds no requirement (the planner's)", VAULT,
+      "factory board add requirement bell-t7 'It rings.'", 2, "BOARD")
+    B("v19.3 board: the planner adds a requirement", "planner", "factory board add requirement bell-t7 'It rings.'", 0)
     B("v19.1 board: and edits a line of a note", VAULT, "factory board edit bell-t7 'old line' 'new line'", 0)
-    B("v19.1 board: an edit is the vault's", "orchestrator", "factory board edit bell-t7 'old line' 'new line'", 2, "BOARD")
-    B("v19.1 board: the orchestrator adds an order", "orchestrator", "factory board add order bell-t7 builders", 0)
+    B("v19.3 board: the planner edits a line of a note too", "planner",
+      "factory board edit bell-t7 'old line' 'new line'", 0)
+    B("v19.3 board: a trade edits none", "builders", "factory board edit bell-t7 'old line' 'new line'", 2, "BOARD")
+    B("v19.1 board: the planner adds an order", "planner", "factory board add order bell-t7 builders", 0)
     B("v19.1 board: the inspector rules", "inspector", "factory board rule wo-%d confirm" % 3, 0)
-    for agent in ("builders", "orchestrator", "vault", "inspector", "millwright"):
+    for agent in ("builders", "planner", "vault", "inspector", "millwright"):
         B("v19.1 board: reading is anyone's", agent, "factory board jobs builders", 0)
         B("v19.1 board: and show", agent, "factory board show bell-t7", 0)
-    B("v19.1 board: the orchestrator sets no task's field", "orchestrator", "factory board set bell-t7 rank=3", 2, "BOARD")
+        B("v19.3 board: and the unplanned board (K3)", agent, "factory board unplanned --phase 1", 0)
+    B("v19.3 board: the planner sets a task's field", "planner", "factory board set bell-t7 rank=3", 0)
+    B("v19.3 board: the planner sets no priority (the vault's)", "planner", "factory board priority bell-t7 3", 2,
+      "BOARD")
     B("v19.2 board: a trade picks its order (the forms are the agents')", "builders", "factory board pick wo-%d" % 3, 0)
     B("v19.2 board: and files a run request by its form, the command quoted", "builders",
       "factory board run wo-%d --command 'sudo make install' --why 'the service' --where 'built' --cwd /srv "
       "--user root --changes 'installs it' --undo 'make uninstall' --batch bell-g1-open" % 3, 0)
-    B("v19.2 board: the orchestrator picks nothing", "orchestrator", "factory board pick wo-%d" % 3, 2, "BOARD")
+    B("v19.2 board: the planner picks nothing", "planner", "factory board pick wo-%d" % 3, 2, "BOARD")
     B("v19.1 board: nor signs a phase", "builders", "factory board sign 1 open", 2, "BOARD")
     B("v19.1 board: the vault frees no order (the owner's)", VAULT, "factory board free wo-%d" % 3, 2, "BOARD")
     B("v19.1 board: an unknown command is no agent's", VAULT, "factory board rewrite bell-t7", 2, "BOARD")
@@ -511,17 +518,17 @@ def v19_2_status_letters():
     """v19.2 (K7): no letter carries a status. A new letter written with the Write tool that carries an order's typed
     lines (Order, Stage, Commit, Verdict) or asks for a work package or an inspection is refused, naming the board
     command to use instead; any other letter goes as before."""
-    letter = lambda body: "**From:** builders\n**To:** orchestrator\n**Date:** 2026-11-30\n**Subject:** s\n" + body
+    letter = lambda body: "**From:** builders\n**To:** planner\n**Date:** 2026-11-30\n**Subject:** s\n" + body
     W2 = lambda name, agent, box, text, code, rule=None: expect(
         name + " [%s Write]" % agent, agent, "Write",
         {"file_path": P("correspondence/%s/2026-11-30-%s-clock-t2-note.md" % (box, agent)), "content": text}, code, rule)
-    W2("v19.2 status letters: a done report is a form", "builders", "orchestrator",
+    W2("v19.2 status letters: a done report is a form", "builders", "planner",
        letter("**Asking for:** awareness, no action\n**Task:** clock-t2\n**Order:** wo-%d\n**Stage:** tests\n"
               "**Commit:** abc1234\n" % 3), 2, "STATUS_LETTER")
-    W2("v19.2 status letters: a verdict is the board's rule", "inspector", "orchestrator",
+    W2("v19.2 status letters: a verdict is the board's rule", "inspector", "planner",
        letter("**Asking for:** awareness, no action\n**Task:** clock-t2\n**Verdict:** tests accepted\n"), 2,
        "STATUS_LETTER")
-    W2("v19.2 status letters: a work order is an order on the board", "orchestrator", "builders",
+    W2("v19.2 status letters: a work order is an order on the board", "planner", "builders",
        letter("**Asking for:** a work package: the tests stage\n**Task:** clock-t2\n"), 2, "STATUS_LETTER")
     W2("v19.2 status letters: an inspection goes on the inspector's list", "builders", "inspector",
        letter("**Asking for:** an inspection\n**Task:** clock-t2\n"), 2, "STATUS_LETTER")
@@ -625,7 +632,7 @@ def review_43b_owner_shell():
                           ("env -u of another name", "env -u PAGER git log -1"),
                           ("its own factory command", "factory board jobs builders")):
             B("second review #43: %s passes [%s]" % (name, agent), agent, cmd, 0)
-    B("second review #43: `env -` hides no write from the fence", "builders", "env - rm %s" % P("orchestrator/notes.md"),
+    B("second review #43: `env -` hides no write from the fence", "builders", "env - rm %s" % P("planner/notes.md"),
       2, "OUT_OF_LANE")
     # the third review of #43, item 5: a target naming its own session reaches any window of it, the owner's shell
     # among them (review_43c_send_keys); a send-keys with no target passes
@@ -697,31 +704,31 @@ def review_35_letter_names():
     a new letter whose name parses to a sender that is not the writer's own stem, `factory` included; a name that does
     not parse stays as before, and a letter moved (filed or re-delivered) keeps its name."""
     box = lambda b, name: P("correspondence/%s/%s" % (b, name))   # noqa: E731
-    W("review #35: a trade's letter in its own name", "builders", box("orchestrator", "2027-01-15-builders-clock-t2-a-question.md"), 0)
+    W("review #35: a trade's letter in its own name", "builders", box("planner", "2027-01-15-builders-clock-t2-a-question.md"), 0)
     W("review #35: a trade's letter named for the inspector is refused", "builders",
-      box("orchestrator", "2027-01-15-inspector-clock-t2-tests-accepted.md"), 2, "LETTER_SENDER")
+      box("planner", "2027-01-15-inspector-clock-t2-tests-accepted.md"), 2, "LETTER_SENDER")
     W("review #35: nor for the kit", "builders", box("inspector", "2027-01-15-factory-clock-t2-inspection.md"), 2, "LETTER_SENDER")
     W("review #35: nor for another trade", "builders",
-      box("orchestrator", "2027-01-15-readers-clock-t2-%s-done-tests.md" % ("wo-%d" % 1)), 2, "LETTER_SENDER")
+      box("planner", "2027-01-15-readers-clock-t2-%s-done-tests.md" % ("wo-%d" % 1)), 2, "LETTER_SENDER")
     W("review #35: nor in its own mailbox", "builders", box("builders", "2027-01-15-inspector-clock-t2-note.md"), 2, "LETTER_SENDER")
     B("review #35: by a shell write too", "builders",
-      "echo x > %s" % box("orchestrator", "2027-01-15-inspector-clock-t2-tests-accepted.md"), 2, "LETTER_SENDER")
+      "echo x > %s" % box("planner", "2027-01-15-inspector-clock-t2-tests-accepted.md"), 2, "LETTER_SENDER")
     W("review #35: the inspector's verdict in its own name", "inspector",
-      box("orchestrator", "2027-01-15-inspector-clock-t2-tests-accepted.md"), 0)
-    W("review #35: a name that does not parse is as before", "builders", box("orchestrator", "notes.md"), 0)
+      box("planner", "2027-01-15-inspector-clock-t2-tests-accepted.md"), 0)
+    W("review #35: a name that does not parse is as before", "builders", box("planner", "notes.md"), 0)
     touch("correspondence/vault/2027-01-15-builders-clock-t2-misfiled.md", "x")
     B("review #35: the vault moves a letter, its name kept", "vault", "mv %s %s" % (
-        box("vault", "2027-01-15-builders-clock-t2-misfiled.md"), box("orchestrator", "")), 0)
+        box("vault", "2027-01-15-builders-clock-t2-misfiled.md"), box("planner", "")), 0)
     # the re-review of #35 (A): a move keeps a letter's name only when its source is a letter already in the mail
     # folder (a mailbox or its handled/); a file written anywhere else and moved in under a forged name is a new letter
     forged = "2027-01-15-inspector-clock-t2-tests-accepted.md"
     touch("builders/" + forged, "**From:** inspector\n")
     B("re-review #35: a forged verdict moved in from the trade's own repository is refused", "builders",
-      "mv %s %s" % (P("builders/" + forged), box("orchestrator", forged)), 2, "LETTER_SENDER")
+      "mv %s %s" % (P("builders/" + forged), box("planner", forged)), 2, "LETTER_SENDER")
     B("re-review #35: nor into the mailbox folder, the name kept (refused, whichever rule)", "builders",
-      "mv %s %s" % (P("builders/" + forged), box("orchestrator", "")), 2)
+      "mv %s %s" % (P("builders/" + forged), box("planner", "")), 2)
     B("re-review #35: nor by git mv", "builders",
-      "git mv %s %s" % (P("builders/" + forged), box("orchestrator", forged)), 2, "LETTER_SENDER")
+      "git mv %s %s" % (P("builders/" + forged), box("planner", forged)), 2, "LETTER_SENDER")
     kit_named = "2027-01-15-factory-clock-t2-inspection.md"
     touch("builders/" + kit_named, "**From:** factory\n")
     B("re-review #35: nor a letter named for the kit", "builders",
@@ -735,10 +742,10 @@ def review_35_letter_names():
     B("third review #35: nor moved there from the trade's own repository, its name kept", "builders",
       "mv %s %s" % (P("builders/" + forged), handled(forged)), 2, "HANDLED_MOVES")
     W("third review #35: nor any new file, named or not", "builders", handled("notes.md"), 2, "HANDLED_MOVES")
-    touch("correspondence/builders/2027-01-15-orchestrator-clock-t2-%s-the-store.md" % ("wo-%d" % 4), "x")
+    touch("correspondence/builders/2027-01-15-planner-clock-t2-%s-the-store.md" % ("wo-%d" % 4), "x")
     B("re-review #35: a trade files another's letter into its own handled/", "builders", "mv %s %s" % (
-        box("builders", "2027-01-15-orchestrator-clock-t2-%s-the-store.md" % ("wo-%d" % 4)),
-        P("correspondence/builders/handled/2027-01-15-orchestrator-clock-t2-%s-the-store.md" % ("wo-%d" % 4))), 0)
+        box("builders", "2027-01-15-planner-clock-t2-%s-the-store.md" % ("wo-%d" % 4)),
+        P("correspondence/builders/handled/2027-01-15-planner-clock-t2-%s-the-store.md" % ("wo-%d" % 4))), 0)
 
 
 def review_36_followups():
@@ -771,10 +778,10 @@ def review_36_followups():
     B("review #36 (3): nor sed -i on it", "builders", "sed -i s/Returned/Accepted/ %s" % box("builders", verdict), 2,
       "LETTER_KEPT")
     B("review #36 (3): nor an append", "builders", "echo x >> %s" % box("builders", verdict), 2, "LETTER_KEPT")
-    B("review #36 (3): nor its move into the orchestrator's mailbox, its name kept", "builders",
-      "mv %s %s" % (box("builders", verdict), box("orchestrator", "")), 2, "LETTER_MOVES")
+    B("review #36 (3): nor its move into the planner's mailbox, its name kept", "builders",
+      "mv %s %s" % (box("builders", verdict), box("planner", "")), 2, "LETTER_MOVES")
     B("review #36 (3): nor under its own name, spelt out", "builders",
-      "mv %s %s" % (box("builders", verdict), box("orchestrator", verdict)), 2, "LETTER_MOVES")
+      "mv %s %s" % (box("builders", verdict), box("planner", verdict)), 2, "LETTER_MOVES")
     B("review #36 (3): its filing to its own handled/ stays", "builders",
       "mv %s %s" % (box("builders", verdict), P("correspondence/builders/handled/")), 0)
     vault_letter = "2027-01-16-builders-clock-t2-a-question.md"
@@ -782,8 +789,8 @@ def review_36_followups():
     expect("review #36 (3): the vault edits no letter either [vault Edit]", VAULT, "Edit",
            {"file_path": box("vault", vault_letter), "old_string": "builders", "new_string": "x"}, 2, "LETTER_KEPT")
     B("review #36 (3): the vault's re-delivery stays", VAULT,
-      "mv %s %s" % (box("vault", vault_letter), box("orchestrator", "")), 0)
-    W("review #36 (3): a new letter stays", "builders", box("orchestrator", "2027-01-16-builders-clock-t2-a-note.md"), 0)
+      "mv %s %s" % (box("vault", vault_letter), box("planner", "")), 0)
+    W("review #36 (3): a new letter stays", "builders", box("planner", "2027-01-16-builders-clock-t2-a-note.md"), 0)
     issue = "2027-01-16-builders-a-fault.md"
     os.makedirs(P("correspondence/issues/waiting"), exist_ok=True)
     os.makedirs(P("correspondence/issues/handled"), exist_ok=True)
@@ -797,7 +804,7 @@ def v18_4_standing():
     new request at the queue's top. Every agent of every type is refused, by Write, Edit and Bash."""
     t = P("correspondence/runs/standing/look.json")
     touch("correspondence/runs/standing/look.json", "{}\n")
-    for a in ("builders", "inspector", "millwright", VAULT, "orchestrator"):
+    for a in ("builders", "inspector", "millwright", VAULT, "planner"):
         W("v18.4 a standing approval is the owner's [%s]" % a, a, P("correspondence/runs/standing/new.json"), 2)
         W("v18.4 nor is one rewritten [%s]" % a, a, t, 2)
     B("v18.4 nor by a shell write", "builders", "echo '{}' > %s" % t, 2)
@@ -882,9 +889,9 @@ def tricks():
     W("crew out of its trade's lane", "indexer", P("inspector/notes.md"), 2, "OUT_OF_LANE", agent_id="sp1")
     W("crew settings refused", "indexer", P("indexer/.claude/settings.json"), 2, "FENCE_FILES", agent_id="sp1")
     B("crew bash out of lane", "indexer", "echo x > %s" % P("inspector/x.md"), 2, "OUT_OF_LANE", agent_id="sp1")
-    W("subagent of orchestrator: no privilege either (v17.5)", "orchestrator", P("indexer/.claude/settings.json"), 2, "FENCE_FILES", agent_id="sp1")
-    W("subagent of orchestrator own root refused", "orchestrator", P("orchestrator/CLAUDE.md"), 2, "OWN_ROOT", agent_id="sp1")
-    W("crew of indexer gets no orchestrator privilege", "indexer", P("inspector/.claude/settings.json"), 2, "FENCE_FILES", agent_id="sp1")
+    W("subagent of planner: no privilege either (v17.5)", "planner", P("indexer/.claude/settings.json"), 2, "FENCE_FILES", agent_id="sp1")
+    W("subagent of planner own root refused", "planner", P("planner/CLAUDE.md"), 2, "OWN_ROOT", agent_id="sp1")
+    W("crew of indexer gets no planner privilege", "indexer", P("inspector/.claude/settings.json"), 2, "FENCE_FILES", agent_id="sp1")
     got, err = drive("indexer", {"tool_name": "Write", "tool_input": {"file_path": P("inspector/x")}, "cwd": ROOT, "agent_id": "sp1"})
     record("crew refusal says it inherits", "crew" in err and "inherits" in err, err)
     record("refusal banner names the project", err.startswith("REFUSED by the %s write fence" % NAME), err)
@@ -934,7 +941,7 @@ def fail_closed_direct():
                         ("agent without type", config_text().replace('type = "trade"', "", 1)),
                         ("agent with an empty dir", config_text().replace('dir = "store"', 'dir = ""')),
                         ("a stem that is not a stem", config_text().replace("[agents.store]", '[agents."Bad Stem"]')),
-                        ("two orchestrators", config_text().replace('type = "inspector"', 'type = "orchestrator"'))):
+                        ("two planners", config_text().replace('type = "inspector"', 'type = "planner"'))):
         open(bad, "w").write(text)
         got, err = drive("indexer", good, config=bad)
         record("direct: " + label, got == 2 and "FAIL_CLOSED" in err, err)
@@ -1104,11 +1111,11 @@ def daemons():
             B("refused bash rm in the other daemon's tree", a, "rm %s" % P(AGENTS[b] + "/notes.md"), 2, "OUT_OF_LANE")
             B("refused bash mv of the other daemon's file", a, "mv %s %s" % (P(AGENTS[b] + "/notes.md"), P(AGENTS[a] + "/taken.md")), 2, "OUT_OF_LANE")
             W("refused the other daemon's CLAUDE.md", a, P(AGENTS[b] + "/CLAUDE.md"), 2, "OUT_OF_LANE")
-        # nobody else gets into a daemon's repo either, the orchestrator included (v17.5: no exception)
+        # nobody else gets into a daemon's repo either, the planner included (v17.5: no exception)
         W("another agent refused a write into the daemon's repo", "indexer", P(AGENTS[a] + "/notes.md"), 2, "OUT_OF_LANE")
-        W("orchestrator refused the daemon's CLAUDE.md", "orchestrator", P(AGENTS[a] + "/CLAUDE.md"), 2, "OUT_OF_LANE")
-        W("orchestrator refused the daemon's settings.json", "orchestrator", P(AGENTS[a] + "/.claude/settings.json"), 2, "FENCE_FILES")
-        W("orchestrator refused the daemon's source files", "orchestrator", P(AGENTS[a] + "/notes.md"), 2, "OUT_OF_LANE")
+        W("planner refused the daemon's CLAUDE.md", "planner", P(AGENTS[a] + "/CLAUDE.md"), 2, "OUT_OF_LANE")
+        W("planner refused the daemon's settings.json", "planner", P(AGENTS[a] + "/.claude/settings.json"), 2, "FENCE_FILES")
+        W("planner refused the daemon's source files", "planner", P(AGENTS[a] + "/notes.md"), 2, "OUT_OF_LANE")
         W("a letter to the daemon's mailbox, named for its stem", "indexer", P("correspondence/%s/new_letter.md" % a), 0)
         W("the daemon's own mailbox, named for its stem", a, P("correspondence/%s/a-new-letter.md" % a), 0)
 
@@ -1136,17 +1143,17 @@ def usage_gate():
             set_meter(ROOT, baseline)
 
     own = lambda a: P(AGENTS[a] + "/notes.md")
-    stopped = "Factory stopped at %d%% weekly usage. Write nothing else. File one letter to `orchestrator/` saying what you were doing and what is uncommitted, then end your turn."
+    stopped = "Factory stopped at %d%% weekly usage. Write nothing else. File one letter to `planner/` saying what you were doing and what is uncommitted, then end your turn."
     for a in AGENTS:
         go("below the threshold allows", meter(86.9), a, "Write", {"file_path": own(a)}, 0)
         go("at the threshold refuses, with the instructed text", meter(87), a, "Write", {"file_path": own(a)}, 2,
-           has=[(stopped % 87).replace("`orchestrator/`", "`%s/`" % OWNER_BOX if a == "orchestrator" else "`orchestrator/`")])
+           has=[(stopped % 87).replace("`planner/`", "`%s/`" % OWNER_BOX)])   # v19.3: gate.escalate_to is the owner
         go("above the threshold refuses", meter(99.9), a, "Edit", {"file_path": own(a)}, 2, has=["99%"])
         # v17.3 (K4) changed this case: the agent's own mailbox (the millwright's is issues; its stem is an old name)
         go("a letter is still allowed while gated", meter(95), a, "Write", {"file_path": P("correspondence/%s/stopped_note.md" % BOX[a])}, 0)
-    go("a letter to another mailbox is still allowed", meter(95), "indexer", "Write", {"file_path": P("correspondence/orchestrator/stopped_note.md")}, 0)
-    go("a letter by bash redirect is still allowed", meter(95), "readers", "Bash", {"command": "echo hi > %s" % P("correspondence/orchestrator/by_bash.md")}, 0)
-    go("a letter by cp is still allowed", meter(95), "readers", "Bash", {"command": "cp %s %s" % (own("readers"), P("correspondence/orchestrator/by_cp.md"))}, 0)
+    go("a letter to another mailbox is still allowed", meter(95), "indexer", "Write", {"file_path": P("correspondence/planner/stopped_note.md")}, 0)
+    go("a letter by bash redirect is still allowed", meter(95), "readers", "Bash", {"command": "echo hi > %s" % P("correspondence/planner/by_bash.md")}, 0)
+    go("a letter by cp is still allowed", meter(95), "readers", "Bash", {"command": "cp %s %s" % (own("readers"), P("correspondence/planner/by_cp.md"))}, 0)
 
     # while gated, everything that is not a brand-new letter is refused, whichever lane would have allowed it
     g = meter(95)
@@ -1170,9 +1177,9 @@ def usage_gate():
             go(label, g, "indexer", "Bash", {"command": "echo hi > /dev/null"}, 0)
         else:
             go("refuses " + label, g, "indexer", tool, inp, 2)
-    go("refuses the orchestrator writing another agent's settings", g, "orchestrator", "Write", {"file_path": P("indexer/.claude/settings.json")}, 2)
-    go("refuses the orchestrator writing the fence files", g, "orchestrator", "Write", {"file_path": P(HOOK_DIR + "/usage/x")}, 2)
-    go("refuses the orchestrator's own repo", g, "orchestrator", "Write", {"file_path": P("orchestrator/work/x.md")}, 2)
+    go("refuses the planner writing another agent's settings", g, "planner", "Write", {"file_path": P("indexer/.claude/settings.json")}, 2)
+    go("refuses the planner writing the fence files", g, "planner", "Write", {"file_path": P(HOOK_DIR + "/usage/x")}, 2)
+    go("refuses the planner's own repo", g, "planner", "Write", {"file_path": P("planner/work/x.md")}, 2)
     go("refuses a crew like its trade", g, "indexer", "Write", {"file_path": own("indexer")}, 2)
     go("refuses the vault agent's any-mailbox lane for an edit", g, VAULT, "Edit", {"file_path": P("correspondence/indexer/letter.md")}, 2)
 
@@ -1180,7 +1187,7 @@ def usage_gate():
     for m in (g, None, "garbage"):
         go("a Read passes", m, "indexer", "Read", {"file_path": own("indexer")}, 0)
         go("a read-only bash command passes", m, "indexer", "Bash", {"command": "ls -l %s" % P("indexer")}, 0)
-        go("grep passes", m, "orchestrator", "Bash", {"command": "grep -r x %s" % P("indexer")}, 0)
+        go("grep passes", m, "planner", "Bash", {"command": "grep -r x %s" % P("indexer")}, 0)
 
     # the clock: a reading of a window that has reset no longer gates
     go("just reset: resets_at one second ago allows", meter(95, resets=NOW - 1), "indexer", "Write", {"file_path": own("indexer")}, 0)
@@ -1197,8 +1204,8 @@ def usage_gate():
     miss = {"has": ["usage meter is missing"]}
     go("no meter file refuses", None, "indexer", "Write", {"file_path": own("indexer")}, 2, **miss)
     go("no meter file refuses bash writes", None, "indexer", "Bash", {"command": "echo hi > %s" % P("indexer/b.md")}, 2, **miss)
-    go("no meter file still allows a letter", None, "indexer", "Write", {"file_path": P("correspondence/orchestrator/no_meter.md")}, 0)
-    go("no meter file, orchestrator text names the owner's mailbox", None, "orchestrator", "Write", {"file_path": own("orchestrator")}, 2, has=["`%s/`" % OWNER_BOX])
+    go("no meter file still allows a letter", None, "indexer", "Write", {"file_path": P("correspondence/planner/no_meter.md")}, 0)
+    go("no meter file, planner text names the owner's mailbox", None, "planner", "Write", {"file_path": own("planner")}, 2, has=["`%s/`" % OWNER_BOX])
 
     # malformed meters
     bad = (("garbage", "\x00not json{"), ("empty", ""), ("json array", "[]"), ("json null", "null"), ("json number", "5"),
@@ -1211,7 +1218,7 @@ def usage_gate():
            ("observed_at as text", meter(5, observed="now")), ("observed_at zero", meter(5, observed=0)), ("nested object", {"seven_day": meter(5)}))
     for label, m in bad:
         go("malformed (%s) refuses" % label, m, "indexer", "Write", {"file_path": own("indexer")}, 2, has=["usage meter is malformed"])
-    go("malformed meter still allows a letter", "\x00not json{", "indexer", "Write", {"file_path": P("correspondence/orchestrator/malformed.md")}, 0)
+    go("malformed meter still allows a letter", "\x00not json{", "indexer", "Write", {"file_path": P("correspondence/planner/malformed.md")}, 0)
     # a meter file that is a directory, or unreadable, is malformed, not a crash
     d = os.path.join(ROOT, USAGE, "meter.json")
     os.remove(d)
@@ -1264,7 +1271,7 @@ def usage_gate():
 
 
 def statusline_and_status():
-    """The meter's writer and the orchestrator's reader, against a temporary meter file."""
+    """The meter's writer and the planner's reader, against a temporary meter file."""
     script = os.path.join(KIT_HOOKS, "usage_gate", "statusline_meter.py")
     status = os.path.join(KIT_HOOKS, "usage_gate", "meter_status.py")
     target = os.path.join(SB, "statusline_meter.json")
@@ -1359,7 +1366,7 @@ def statusline_and_status():
 
 def also_dirs():
     """A second directory an agent owns (also_dirs). The toy roster gives builders the site/ directory."""
-    owner, orch = "builders", "orchestrator"
+    owner, orch = "builders", "planner"
 
     def X(name, agent, target, code, rule=None, config=CONFIG):
         payload = {"tool_name": "Write", "tool_input": {"file_path": P(target), "content": "y"}, "cwd": ROOT, "scratchpad_dir": SCRATCH}
@@ -1375,9 +1382,9 @@ def also_dirs():
     for other in AGENTS:
         if other not in (owner, orch):
             X("another agent may not write the second directory", other, "site/SPEC.md", 2, "OUT_OF_LANE")
-    X("the orchestrator may not write its code", orch, "site/src/x.py", 2, "OUT_OF_LANE")
-    X("the orchestrator may not edit its settings (v17.5)", orch, "site/.claude/settings.json", 2, "FENCE_FILES")
-    X("the orchestrator may not edit its CLAUDE.md (v17.5)", orch, "site/CLAUDE.md", 2, "OUT_OF_LANE")
+    X("the planner may not write its code", orch, "site/src/x.py", 2, "OUT_OF_LANE")
+    X("the planner may not edit its settings (v17.5)", orch, "site/.claude/settings.json", 2, "FENCE_FILES")
+    X("the planner may not edit its CLAUDE.md (v17.5)", orch, "site/CLAUDE.md", 2, "OUT_OF_LANE")
     X("the owner may not write another agent's repository", owner, AGENTS["indexer"] + "/notes.md", 2, "OUT_OF_LANE")
     # without also_dirs the second directory is nobody's
     plain = write_config(os.path.join(SB, "no_also_dirs.toml"), agents={"builders": []})
@@ -1418,11 +1425,11 @@ def git_rm():
     B("plain rm -r of a folder holding a settings file refused", a, "rm -r %s" % P(AGENTS["indexer"] + "/sub"), 2, "FENCE_FILES")
     B("plain rm -r of an ordinary folder allowed", a, "rm -r %s" % P(AGENTS["indexer"] + "/src"), 0)
     B("rm of a link to a folder removes only the link: allowed", a, "rm %s" % P(AGENTS["indexer"] + "/link_to_tmp"), 0)
-    o = "orchestrator"
-    B("the orchestrator still may not remove another agent's .claude folder (its settings file, v17.5)", o,
+    o = "planner"
+    B("the planner still may not remove another agent's .claude folder (its settings file, v17.5)", o,
       "rm -r %s" % P(AGENTS["readers"] + "/.claude"), 2, "FENCE_FILES")
-    B("the orchestrator may not edit another agent's settings (v17.5)", o, "echo {} > %s" % P(AGENTS["readers"] + "/.claude/settings.json"), 2, "FENCE_FILES")
-    B("the orchestrator may not remove a folder holding its own settings", o, "rm -r %s" % P(AGENTS["orchestrator"]), 2)
+    B("the planner may not edit another agent's settings (v17.5)", o, "echo {} > %s" % P(AGENTS["readers"] + "/.claude/settings.json"), 2, "FENCE_FILES")
+    B("the planner may not remove a folder holding its own settings", o, "rm -r %s" % P(AGENTS["planner"]), 2)
     B("a folder holding the hook directory refused", "vault", "rm -r %s" % P("_tools"), 2)
 
 
@@ -1450,8 +1457,8 @@ def managed():
     M("a project directory below the repo is refused out of lane", P(g + "/sub/deeper"), i + "/notes.md", 2, "OUT_OF_LANE")
     M("a working directory that drifted out of the repo does not change the agent", P(g), i + "/notes.md", 2, "OUT_OF_LANE", cwd=P(i))
     M("a working directory outside every repo does not unfence the agent", P(g), i + "/notes.md", 2, "OUT_OF_LANE", cwd=SB)
-    M("the orchestrator is found too", P(AGENTS["orchestrator"]), AGENTS["orchestrator"] + "/notes.md", 0)
-    M("the orchestrator has no privilege over other roots (v17.5)", P(AGENTS["orchestrator"]), ROOTS + "/inspector.md", 2, "OUT_OF_LANE")
+    M("the planner is found too", P(AGENTS["planner"]), AGENTS["planner"] + "/notes.md", 0)
+    M("the planner has no privilege over other roots (v17.5)", P(AGENTS["planner"]), ROOTS + "/inspector.md", 2, "OUT_OF_LANE")
     M("a session in no lane passes through (the factory root, a design session)", ROOT, i + "/notes.md", 0)
     M("a session in no lane passes through (a directory elsewhere)", SB, i + "/notes.md", 0)
     M("a directory that only shares a repo's prefix is in no lane", P(g + "_other"), i + "/notes.md", 0)
@@ -1560,7 +1567,7 @@ def runs():
         expect("runs: %s files a request [%s Write]" % (agent, agent), agent, "Write",
                {"file_path": P(q + "/2026-10-29-%s-clock-t2-x.md" % agent), "content": v16_3_request(agent)}, 0)
     B("runs: a trade files one by bash", "builders", "cat > %s <<'EOF'\nx\nEOF" % P(q + "/2026-10-29-builders-clock-t2-y.md"), 0)
-    for agent in ("vault", "orchestrator", "millwright"):
+    for agent in ("vault", "planner", "millwright"):
         W("runs: %s files no request" % agent, agent, P(q + "/2026-10-29-%s-clock-t2-x.md" % agent), 2, "RUNS")
     filed = P(q + "/2026-10-29-builders-clock-t2-filed.md")
     for agent in ("builders", "vault"):
@@ -1602,7 +1609,7 @@ def hooks_path():
                 "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/x git commit -m x",
                 "env GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/x'\" git commit -m x"):
         B("hooks path: %s" % cmd[:40], "builders", "cd %s && %s" % (P("builders"), cmd), 2, "HOOKS_PATH")
-    B("hooks path: the orchestrator neither", "orchestrator", "git -C %s config core.hooksPath x" % P("builders"), 2, "HOOKS_PATH")
+    B("hooks path: the planner neither", "planner", "git -C %s config core.hooksPath x" % P("builders"), 2, "HOOKS_PATH")
     W("hooks path: a trade never writes its .git/config", "builders", P("builders/.git/config"), 2, "HOOKS_PATH")
     B("hooks path: nor by bash", "builders", "echo x >> %s" % P("builders/.git/config"), 2, "HOOKS_PATH")
     W("hooks path: other .git files are git's own", "builders", P("builders/.git/COMMIT_EDITMSG"), 0)
@@ -1627,7 +1634,7 @@ def hooks_path():
     # the review's finding 10: .claude/agents/ is the kit's, like settings
     W("v10 review: a trade never rewrites its subagents", "builders", P("builders/.claude/agents/test-maker.md"), 2, "FENCE_FILES")
     B("v10 review: nor by bash", "builders", "echo x > %s" % P("builders/.claude/agents/review.md"), 2, "FENCE_FILES")
-    W("v10 review: nor the orchestrator", "orchestrator", P("builders/.claude/agents/test-maker.md"), 2, "FENCE_FILES")
+    W("v10 review: nor the planner", "planner", P("builders/.claude/agents/test-maker.md"), 2, "FENCE_FILES")
 
 
 V14_SPEC = """---
@@ -1718,8 +1725,8 @@ def v14_letter(name, asking):
 
 
 def v14():
-    """v14, K3: the vault opens a goal, or one of its tasks, only while `factory check vault --ready` reports nothing; and it
-    writes the owner one letter a day, by the Write tool and dated today, a second only as `an emergency`."""
+    """v14, K3: the vault writes the owner one letter a day, by the Write tool and dated today, a second only as `an
+    emergency`. Its gate on opening a goal (`factory check vault --ready`) retired in v19.3 (K9)."""
     import datetime
     v = VAULT_DIR
     touch(v + "/Specs/Bell.md", V14_SPEC)
@@ -1740,39 +1747,17 @@ def v14():
 
     g1, g2, g3 = (v + "/Board/Goals/%s.md" % g for g in ("bell-g1", "bell-g2", "bell-g3"))
     t1, t2 = (v + "/Board/Tasks/%s.md" % t for t in ("bell-t1", "bell-t2"))
-    write("v14 gate: a ready goal opens", g1, goal("bell-g1", "working"), 0)
-    edit("v14 gate: a ready goal opens by an edit", g1, "state: planned", "state: working", 0)
-    write("v14 gate: a goal with no review does not open", g2, goal("bell-g2", "working"), 2, "READY")
-    # v17.1 (K2): a review that says no gap hunt ran holds the goal too
-    touch(v + "/Design/bell-g1 readiness review.md", V14_REVIEW.split("\n## Gap hunt")[0] + "\n")
-    write("v17.1 gate: a review with no ## Gap hunt does not open its goal", g1, goal("bell-g1", "working"), 2, "READY")
-    # v18.4 (K5): nor one with no ## Operations or no ## Survey
-    touch(v + "/Design/bell-g1 readiness review.md", V14_REVIEW.split("\n## Survey")[0] + "\n")
-    write("v18.4 gate: a review with no ## Survey does not open its goal", g1, goal("bell-g1", "working"), 2, "READY")
-    touch(v + "/Design/bell-g1 readiness review.md", V14_REVIEW.replace("## Operations", "## Moves"))
-    write("v18.4 gate: a review with no ## Operations does not open its goal", g1, goal("bell-g1", "working"), 2,
-          "READY")
-    touch(v + "/Design/bell-g1 readiness review.md", V14_REVIEW.split("\n## Gap hunt")[0] + "\n")
-    # the review of #22, item 1: once its goal is working, the review needs no hunt, and the goal's tasks still open
-    touch(g1, goal("bell-g1", "working"))
-    write("v17.1 gate: a working goal's task opens though its review has no ## Gap hunt", t1,
-          task("bell-t1", "bell-g1", "bell-rings", "open"), 0)
-    touch(g1, goal("bell-g1", "planned"))
-    touch(v + "/Design/bell-g1 readiness review.md", V14_REVIEW)
-    edit("v14 gate: nor by an edit", g2, "state: planned", "state: working", 2, "READY")
-    expect("v14 gate: nor by a MultiEdit [vault MultiEdit]", VAULT, "MultiEdit", {"file_path": P(g2), "edits": [
-        {"old_string": "target: later", "new_string": "target: 2026-12"}, {"old_string": "state: planned", "new_string": "state: working"}]},
-        2, "READY")
-    write("v14 gate: a ready goal's task opens", t1, task("bell-t1", "bell-g1", "bell-rings", "open"), 0)
-    write("v14 gate: an unready goal's task does not open", t2, task("bell-t2", "bell-g2", "bell-quiet", "open"), 2, "READY")
-    edit("v14 gate: nor by an edit", t2, "state: planned", "state: open", 2, "READY")
-    write("v14 gate: a new task, open at once, of an unready goal", v + "/Board/Tasks/bell-t9.md",
-          task("bell-t9", "bell-g2", "bell-quiet", "open"), 2, "READY")
+    # v19.3 (K9): the readiness gate retired (17 checks with it): in a vault not converted yet the vault's own write
+    # opens a goal or a task, review or none; a converted vault's board is the kit's (BOARD), where a goal opens when
+    # it is planned
+    write("v19.3 gate retired: a goal with no review opens by the vault's write", g2, goal("bell-g2", "working"), 0)
+    edit("v19.3 gate retired: and by an edit", g2, "state: planned", "state: working", 0)
+    write("v19.3 gate retired: a task of a goal with no review opens", t2, task("bell-t2", "bell-g2", "bell-quiet", "open"),
+          0)
     write("v14 gate: an unready goal's notes are still written while they open nothing", g2,
           goal("bell-g2", "planned") + "\n## Log\n\n- 11-03 planned\n", 0)
     edit("v14 gate: a goal already working is not opened again", g3, "The bell rings on every hour.",
          "The bell rings on every hour, loudly.", 0)
-    edit("v14 gate: an edit the fence cannot apply to the note is refused", g2, "no such text", "state: working", 2, "READY")
     write("v14 gate: a spec page is not gated", v + "/Specs/Bell.md", V14_SPEC + "\nMore.\n", 0)
     B("v14 gate: board notes by Bash are refused", VAULT, "echo x > %s" % P(t1), 2, "READY")
     B("v14 gate: nor a copy over one", VAULT, "cp %s %s" % (P(t2), P(t1)), 2, "READY")
@@ -1832,7 +1817,7 @@ def v14_upkeep():
     write("v14 upkeep: makes no new CLAUDE.md", P("readers/lib/docs/CLAUDE.md"), "# x\n", 2)
     B("v14 upkeep: never by Bash", m, "echo x >> %s" % crew, 2, "RULES_UPKEEP")
     W("v14 upkeep: nothing else in a crew repository", m, P("builders/notes.md"), 2, "OUT_OF_LANE")
-    for agent in ("vault", "inspector", "orchestrator"):
+    for agent in ("vault", "inspector", "planner"):
         edit("v14 upkeep: never %s's own CLAUDE.md" % agent, P(AGENTS[agent] + "/CLAUDE.md"), "x", "y", 2)
     expect("v14 upkeep: a trade gets no such lane in another's crew [readers Edit]", "readers", "Edit",
            {"file_path": crew, "old_string": "# builders", "new_string": "# b"}, 2, "OUT_OF_LANE")
@@ -1861,7 +1846,7 @@ def v14_upkeep():
 
 
 def v15_2():
-    """v15.2 (method/vault-layout.md): the gate finds a task in its goal's folder, and fails closed on a board note at
+    """v15.2 (method/vault-layout.md): a board note at any depth is read (its gate retired in v19.3), and a Bash write to one fails closed at
     any depth; the vault files a note into its goal's folder with `git mv`, which changes no state; the conformance
     record's lane covers every folder below it."""
     v = VAULT_DIR
@@ -1872,14 +1857,8 @@ def v15_2():
 
     touch(v + "/Board/Tasks/bell-g2/bell-t7.md", task("bell-t7", "bell-g2", "bell-quiet", "planned"))
     touch(v + "/Board/Tasks/bell-g1/bell-t8.md", task("bell-t8", "bell-g1", "bell-rings", "planned"))
-    write("v15.2 gate: a task in an unready goal's folder does not open", v + "/Board/Tasks/bell-g2/bell-t7.md",
-          task("bell-t7", "bell-g2", "bell-quiet", "open"), 2, "READY")
     write("v15.2 gate: a task in a ready goal's folder opens", v + "/Board/Tasks/bell-g1/bell-t8.md",
           task("bell-t8", "bell-g1", "bell-rings", "open"), 0)
-    write("v15.2 gate: a task two folders down is still gated", v + "/Board/Tasks/bell-g2/x/bell-t6.md",
-          task("bell-t6", "bell-g2", "bell-quiet", "open"), 2, "READY")
-    write("v15.2 gate: a goal in a folder is still gated", v + "/Board/Goals/x/bell-g2.md",
-          V14_GOAL % {"g": "bell-g2", "state": "working"}, 2, "READY")
     B("v15.2 gate: a task in a goal's folder by Bash is refused", VAULT,
       "echo x > %s" % P(v + "/Board/Tasks/bell-g1/bell-t8.md"), 2, "READY")
     B("v15.2 layout: the vault files a task into its goal's folder with git mv", VAULT,
@@ -2082,7 +2061,7 @@ def v16_8():
     fresh()
     B("v16.8 withdraw: or into the folder, by its name", "builders", "mv %s %s/" % (P(q + "/" + name), P(w)), 0)
     fresh()
-    for agent in ("readers", "inspector", "vault", "orchestrator", "millwright"):
+    for agent in ("readers", "inspector", "vault", "planner", "millwright"):
         B("v16.8 withdraw: no other agent moves it", agent, "mv %s %s" % (P(q + "/" + name), P(w + "/" + name)), 2,
           "RUNS")
     B("v16.8 withdraw: nor the trade another's request", "builders",
@@ -2160,7 +2139,7 @@ def v17_3_old_names():
     reports it)."""
     write_config(CONFIG, agents={"vault": ['aliases = ["keeper"]']})
     try:
-        for a in ("builders", "orchestrator", "inspector", VAULT):
+        for a in ("builders", "planner", "inspector", VAULT):
             W("v17.3 a letter to an old name refused", a, P("correspondence/keeper/2026-11-17-%s-a-question.md" % a), 2,
               "MAILBOX_OLD_NAME")
             B("v17.3 nor by Bash", a, "echo hi > %s" % P("correspondence/keeper/2026-11-17-%s-b.md" % a), 2, "MAILBOX_OLD_NAME")
@@ -2182,10 +2161,10 @@ def v17_3_old_names():
 
 def v17_4_root_block():
     """v17.4 (K1): the "This factory" block on every agent's page is the kit's. A write that changes anything between the
-    markers, or removes or moves one, is refused (ROOT_BLOCK) for every agent, the vault and the orchestrator included,
+    markers, or removes or moves one, is refused (ROOT_BLOCK) for every agent, the vault and the planner included,
     and the page's own agent; a write the fence cannot apply to the page to compare is refused; a Bash write to a page
     holding the block is refused. The millwright's page is the kit's whole: refused to everyone, the vault and the
-    orchestrator too, outside an open update window that lists it."""
+    planner too, outside an open update window that lists it."""
     begin = "<!-- factory: the kit's block. The owner's commands write it; no agent edits these lines. -->"
     end = "<!-- factory: end of the kit's block -->"
     block = "%s\n| | |\n| --- | --- |\n| **Kit** | `kit`, release v17.4 |\n%s\n" % (begin, end)
@@ -2200,8 +2179,8 @@ def v17_4_root_block():
     def write(name, agent, path, text, code, rule=None):
         expect(name + " [%s Write]" % agent, agent, "Write", {"file_path": path, "content": text}, code, rule)
 
-    for a in (VAULT, "orchestrator"):
-        # v17.5 (K1): the project's text is the vault's alone; the orchestrator has no lane on a page
+    for a in (VAULT, "planner"):
+        # v17.5 (K1): the project's text is the vault's alone; the planner has no lane on a page
         ok, why = (0, None) if a == VAULT else (2, "OUT_OF_LANE")
         edit("v17.4 below the block, the project's text, is the vault's", a, bp, "The clock.", "The clock and its store.", ok, why)
         write("v17.4 the page whole with the block as it is", a, bp, page + "\nMore.\n", ok, why)
@@ -2217,7 +2196,7 @@ def v17_4_root_block():
     edit("v17.4 the page's own agent: the vault's block", VAULT, vp, "release v17.4", "release v99", 2, "ROOT_BLOCK")
     edit("v17.4 and its own text below it", VAULT, vp, "The clock.", "The vault's own note.", 0)
     B("v17.4 a Bash write to a page holding the block", VAULT, "echo x >> %s" % bp, 2, "ROOT_BLOCK")
-    B("v17.4 nor for the orchestrator", "orchestrator", "sed -i s/v17.4/v99/ %s" % bp, 2, "ROOT_BLOCK")
+    B("v17.4 nor for the planner", "planner", "sed -i s/v17.4/v99/ %s" % bp, 2, "ROOT_BLOCK")
     touch(ROOTS + "/readers.md", "# readers\n\nA page from before v17.4: no block yet.\n")
     edit("v17.4 a page with no block yet: as before", VAULT, P(ROOTS + "/readers.md"), "no block yet", "no block", 0)
     write("v17.4 but no block forged onto it", VAULT, P(ROOTS + "/readers.md"), "# readers\n\n" + block, 2, "ROOT_BLOCK")
@@ -2257,7 +2236,7 @@ def v17_4_waiting():
                                                                "old_string": "builders", "new_string": "x"}, 2, "ISSUES_WAITING")
     B("v17.4 it closes one to handled/", m, "mv %s %s/" % (P(w + "/2026-11-03-builders-an-old-fault.md"),
                                                          P("correspondence/issues/handled")), 0)
-    for a in ("builders", VAULT, "orchestrator"):
+    for a in ("builders", VAULT, "planner"):
         W("v17.4 nobody else writes in waiting", a, P(w + "/2026-11-18-%s-x.md" % a), 2, "ISSUES_WAITING")
     W("v17.4 a letter to issues stays at its top", "builders", P("correspondence/issues/2026-11-18-builders-y.md"), 0)
 
@@ -2274,7 +2253,7 @@ def v17_5_page_delete():
     touch(ROOTS + "/readers.md", "# readers\n\nA page from before v17.4: no block yet.\n")
     bp, mp, rp = P(ROOTS + "/builders.md"), P(ROOTS + "/millwright.md"), P(ROOTS + "/readers.md")
     os.makedirs(P(VAULT_DIR + "/attic"), exist_ok=True)
-    for a in (VAULT, "orchestrator"):
+    for a in (VAULT, "planner"):
         B("v17.5 rm of a page holding the block", a, "rm %s" % bp, 2, "ROOT_BLOCK")
         B("v17.5 nor a move away", a, "mv %s %s" % (bp, P(VAULT_DIR + "/attic/builders.md")), 2, "ROOT_BLOCK")
         B("v17.5 nor git rm", a, "git -C %s rm -q %s" % (P(VAULT_DIR), bp), 2, "ROOT_BLOCK")
@@ -2285,12 +2264,12 @@ def v17_5_page_delete():
 
 
 def v17_5_no_exception():
-    """v17.5 (K1, the owner's decision of 11-15): the orchestrator writes no other agent's settings, page or rules. Its
+    """v17.5 (K1, the owner's decision of 11-15): the planner writes no other agent's settings, page or rules. Its
     writes are judged as any agent's: another agent's settings.json and settings.local.json (FENCE_FILES), another
     agent's page and a CLAUDE.md in another agent's repository (OUT_OF_LANE), each by the Write tool, the Edit tool and
     a Bash redirect. The refusal says where the change goes instead. Its own lanes, the vault's page writes outside the
     kit's block and the millwright's rules upkeep are unchanged."""
-    o = "orchestrator"
+    o = "planner"
     touch(ROOTS + "/inspector.md", "# inspector\n\nThe vault's text.\n")
     for a, repo in AGENTS.items():
         if a in (o, VAULT):
@@ -2299,35 +2278,35 @@ def v17_5_no_exception():
             touch(repo + "/.claude/" + name, "{}\n")
             path = P(repo + "/.claude/" + name)
             W("v17.5 another agent's %s" % name, o, path, 2, "FENCE_FILES")
-            expect("v17.5 another agent's %s [orchestrator Edit]" % name, o, "Edit",
+            expect("v17.5 another agent's %s [planner Edit]" % name, o, "Edit",
                    {"file_path": path, "old_string": "{}", "new_string": "{\"model\": \"x\"}"}, 2, "FENCE_FILES")
             B("v17.5 another agent's %s" % name, o, "echo {} > %s" % path, 2, "FENCE_FILES")
         touch(repo + "/CLAUDE.md", "@roots/%s.md\n\nA rule.\n" % a)
         md = P(repo + "/CLAUDE.md")
         W("v17.5 a CLAUDE.md in another agent's repository", o, md, 2, "OUT_OF_LANE")
-        expect("v17.5 a CLAUDE.md in another agent's repository [orchestrator Edit]", o, "Edit",
+        expect("v17.5 a CLAUDE.md in another agent's repository [planner Edit]", o, "Edit",
                {"file_path": md, "old_string": "A rule.", "new_string": "Another."}, 2, "OUT_OF_LANE")
         B("v17.5 a CLAUDE.md in another agent's repository", o, "echo x >> %s" % md, 2, "OUT_OF_LANE")
     page = P(ROOTS + "/inspector.md")
     W("v17.5 another agent's page", o, page, 2, "OUT_OF_LANE")
-    expect("v17.5 another agent's page [orchestrator Edit]", o, "Edit",
+    expect("v17.5 another agent's page [planner Edit]", o, "Edit",
            {"file_path": page, "old_string": "The vault's text.", "new_string": "Mine."}, 2, "OUT_OF_LANE")
     B("v17.5 another agent's page", o, "echo x >> %s" % page, 2, "OUT_OF_LANE")
     # the refusal says where the change goes
     def says(name, path, words):
         got, err = drive(o, {"tool_name": "Write", "tool_input": {"file_path": path, "content": "x"}, "cwd": ROOT,
                              "scratchpad_dir": SCRATCH})
-        record(name + " [orchestrator Write]", got == 2 and all(w in err for w in words), "exit %s; %s" % (got, err))
+        record(name + " [planner Write]", got == 2 and all(w in err for w in words), "exit %s; %s" % (got, err))
     says("v17.5 a setting goes to the vault, for factory.toml", P("readers/.claude/settings.json"),
          ["a vault update", "factory.toml", "factory apply settings"])
     says("v17.5 a page goes to the vault", page, ["a vault update"])
     says("v17.5 a stale rule goes to issues", P("readers/CLAUDE.md"), ["a rules edit", "issues"])
     # unchanged: its own lanes, the vault's page writes, the millwright's rules upkeep
-    W("v17.5 its own repository", o, P("orchestrator/notes.md"), 0)
-    W("v17.5 its own mailbox", o, P("correspondence/orchestrator/x.md"), 0)   # #35's third review: handled/ by a move only
-    W("v17.5 a work order into a trade's mailbox", o, P("correspondence/readers/2026-11-18-orchestrator-clock-t2.md"), 0)
-    W("v17.5 its own CLAUDE.md still refused", o, P("orchestrator/CLAUDE.md"), 2, "OWN_ROOT")
-    W("v17.5 its own page still refused", o, P(ROOTS + "/orchestrator.md"), 2, "OWN_ROOT")
+    W("v17.5 its own repository", o, P("planner/notes.md"), 0)
+    W("v17.5 its own mailbox", o, P("correspondence/planner/x.md"), 0)   # #35's third review: handled/ by a move only
+    W("v17.5 a work order into a trade's mailbox", o, P("correspondence/readers/2026-11-18-planner-clock-t2.md"), 0)
+    W("v17.5 its own CLAUDE.md still refused", o, P("planner/CLAUDE.md"), 2, "OWN_ROOT")
+    W("v17.5 its own page still refused", o, P(ROOTS + "/planner.md"), 2, "OWN_ROOT")
     W("v17.5 the vault writes another agent's page, outside the block, as before", VAULT, page, 0)
     os.makedirs(P("builders/.git"), exist_ok=True)              # a crew repository: the upkeep lane's
     touch("builders/CLAUDE.md", "@%s/builders.md\n\nA rule.\n" % P(ROOTS))
@@ -2375,7 +2354,7 @@ def v18_3_workers():
     expect("v18.3 and edits one [vault scribe Edit]", VAULT, "Edit",
            {"file_path": page, "old_string": "Its text.", "new_string": "Its text, laid out."}, 0, **scribe)
     W("v18.3 the scribe never writes in the mail folder", VAULT,
-      P("correspondence/orchestrator/2027-01-15-vault-clock-t2-a-ruling.md"), 2, "WORKER_LANE", **scribe)
+      P("correspondence/planner/2027-01-15-vault-clock-t2-a-ruling.md"), 2, "WORKER_LANE", **scribe)
     expect("v18.3 nor a task note's kit-owned part [vault scribe Edit]", VAULT, "Edit",
            {"file_path": P(tn), "old_string": "state: claimed", "new_string": "state: done"}, 2, "TASK_NOTE", **scribe)
     B("v18.3 the scribe runs the check", VAULT, "factory check vault Spec/worker-page.md", 0, cwd=P(v), **scribe)
@@ -2384,12 +2363,12 @@ def v18_3_workers():
     B("v18.3 no other command that writes: a copy", VAULT, "cp %s %s" % (page, P(v + "/Spec/copy.md")), 2, "WORKER_LANE",
       cwd=P(v), **scribe)
     B("v18.3 nor a checkout", VAULT, "git -C %s checkout -- Spec/worker-page.md" % P(v), 2, "WORKER_LANE", cwd=P(v), **scribe)
-    B("v18.3 nor another factory command", VAULT, "factory poke orchestrator hello", 2, "WORKER_LANE", cwd=P(v), **scribe)
+    B("v18.3 nor another factory command", VAULT, "factory poke planner hello", 2, "WORKER_LANE", cwd=P(v), **scribe)
     clerk = dict(agent_type="mail-clerk", **sub)
     W("v18.3 the mail clerk places a letter signed as the vault", VAULT,
-      P("correspondence/orchestrator/2027-01-15-vault-clock-t2-a-ruling.md"), 0, **clerk)
+      P("correspondence/planner/2027-01-15-vault-clock-t2-a-ruling.md"), 0, **clerk)
     W("v18.3 under the vault's own letter rules", VAULT,
-      P("correspondence/orchestrator/2027-01-15-inspector-clock-t2-tests-accepted.md"), 2, "LETTER_SENDER", **clerk)
+      P("correspondence/planner/2027-01-15-inspector-clock-t2-tests-accepted.md"), 2, "LETTER_SENDER", **clerk)
     W("v18.3 never a page", VAULT, page, 2, "WORKER_LANE", **clerk)
     W("v18.3 never the owner's mailbox", VAULT, P("correspondence/%s/2027-01-15-vault-clock-t2-a-note.md" % OWNER_BOX), 2,
       "WORKER_LANE", **clerk)
@@ -2399,10 +2378,10 @@ def v18_3_workers():
             "new_string": "x"}, 2, "WORKER_LANE", **clerk)
     B("v18.3 the clerk files a letter to the vault's handled/", VAULT, "mv %s %s" % (
         P("correspondence/vault/2027-01-15-builders-clock-t2-a-question.md"), P("correspondence/vault/handled/")), 0, **clerk)
-    touch("correspondence/orchestrator/2027-01-15-builders-clock-t2-for-the-orchestrator.md", "x")
+    touch("correspondence/planner/2027-01-15-builders-clock-t2-for-the-planner.md", "x")
     B("v18.3 but never another mailbox's", VAULT, "mv %s %s" % (
-        P("correspondence/orchestrator/2027-01-15-builders-clock-t2-for-the-orchestrator.md"),
-        P("correspondence/orchestrator/handled/")), 2, "WORKER_LANE", **clerk)
+        P("correspondence/planner/2027-01-15-builders-clock-t2-for-the-planner.md"),
+        P("correspondence/planner/handled/")), 2, "WORKER_LANE", **clerk)
     B("v18.3 nor a shell write", VAULT, "echo x > %s" % P("correspondence/vault/handled/x.md"), 2, "WORKER_LANE", **clerk)
     for kind in ("a-helper", None):
         named = dict(agent_type=kind, **sub) if kind else sub
@@ -2417,7 +2396,7 @@ def v17_6_skills():
     """v17.6 (K3): no agent writes a skill (.claude/skills/), as no agent writes a subagent definition; the millwright
     installs one inside an update window that lists it."""
     sk = P("builders/.claude/skills/tests-stage/SKILL.md")
-    for a in ("builders", VAULT, "orchestrator", "inspector"):
+    for a in ("builders", VAULT, "planner", "inspector"):
         W("v17.6 a skill is the kit's", a, sk, 2, "FENCE_FILES")
     B("v17.6 nor by Bash", "builders", "echo x > %s" % sk, 2, "FENCE_FILES")
     W("v17.6 the vault's own skill neither", VAULT, P(VAULT_DIR + "/.claude/skills/gap-hunt/SKILL.md"), 2, "FENCE_FILES")
@@ -2448,7 +2427,7 @@ def v17_7_generated():
     touch(gen, '{"table": []}\n')
     touch(plain, "{}\n")
     touch("builders/src/app.py")
-    pkg = "correspondence/builders/2026-11-20-orchestrator-clock-t3-names/names.json"
+    pkg = "correspondence/builders/2026-11-20-planner-clock-t3-names/names.json"
     touch(pkg, '{"table": []}\n')
     rec = P("_tools/fleet/generated-files.jsonl")
     os.makedirs(os.path.dirname(rec), exist_ok=True)
@@ -2459,7 +2438,7 @@ def v17_7_generated():
     try:
         for tool in ("Write", "Edit", "MultiEdit"):
             W("v17.7 an installed generated file is closed", "builders", P(gen), 2, "GENERATED", tool=tool)
-        for a in ("orchestrator", "inspector", VAULT):
+        for a in ("planner", "inspector", VAULT):
             W("v17.7 to every agent", a, P(gen), 2, None)
         B("v17.7 by a redirect", "builders", "echo '{}' > %s" % P(gen), 2, "GENERATED")
         B("v17.7 by sed -i", "builders", "sed -i 's/a/b/' %s" % P(gen), 2, "GENERATED")
@@ -2490,10 +2469,63 @@ def v17_7_generated():
     W("v17.7 with no record, a .json is any file", "builders", P(gen), 0)
 
 
+def v19_3_planner():
+    """v19.3 (K10, K5): a table of type `orchestrator` is read as retired: the fence knows no such agent and refuses its
+    every write, failing closed. The planner's six subagents only read and return what they found: none writes, and a
+    search is theirs."""
+    retired = os.path.join(SB, "retired.toml")
+    with open(retired, "w") as h:
+        h.write(config_text() + '\n[agents.conductor]\ntype = "orchestrator"\ndir = "conductor"\n')
+    os.makedirs(P("conductor"), exist_ok=True)
+    W("v19.3 a retired orchestrator writes nothing, even its own repository", "conductor", P("conductor/notes.md"), 2,
+      "FAIL_CLOSED", config=retired)
+    B("v19.3 nor runs a board command", "conductor", "factory board add order bell-t7 builders", 2, "FAIL_CLOSED",
+      config=retired)
+    W("v19.3 the planner beside it writes its own mailbox", "planner", P("correspondence/planner/2027-01-15-planner-x.md"),
+      0, config=retired)
+    sub = dict(agent_id="sa1")
+    for kind in ("spec-reader", "second-reader", "diff-reader", "task-drafter", "code-scout", "order-writer"):
+        W("v19.3 the planner's %s writes nothing" % kind, "planner", P("planner/notes.md"), 2, "SUBAGENT_WRITES",
+          agent_type=kind, **sub)
+        B("v19.3 nor runs a board command (%s)" % kind, "planner", "factory board add order bell-t7 builders", 2,
+          "SUBAGENT_WRITES", agent_type=kind, **sub)
+        B("v19.3 a search is its own (%s)" % kind, "planner", "grep -rn needle %s" % P("builders"), 0, agent_type=kind,
+          **sub)
+    B("v19.3 the planner itself adds an order", "planner", "factory board add order bell-t7 builders", 0)
+
+
+def review_45_planner():
+    """The review of #45 (planner 7, 12). A retired orchestrator's mailbox is an old name: nothing reads it, so a new
+    letter there is refused by every agent, naming the vault's mailbox. A read-only subagent that runs the kit's own
+    scripts (`python3 <kit>/bin/factorycli.py board add goal ...`) is refused as `factory` is; reading the unplanned
+    board is anyone's, and the vault's reader may still run `factory check vault`."""
+    retired = os.path.join(SB, "retired45.toml")
+    with open(retired, "w") as h:
+        h.write(config_text() + '\n[agents.conductor]\ntype = "orchestrator"\ndir = "conductor"\n')
+    os.makedirs(P("correspondence/conductor"), exist_ok=True)
+    for a in ("builders", "planner", "inspector", VAULT):
+        W("review 45: a letter to the retired orchestrator's mailbox is refused", a,
+          P("correspondence/conductor/2027-01-15-%s-x.md" % a), 2, "MAILBOX_OLD_NAME", config=retired)
+    kit = os.path.dirname(KIT_HOOKS)
+    sub = dict(agent_id="sa1")
+    for kind in ("code-scout", "spec-reader"):
+        for cmd in ("python3 %s/bin/factorycli.py board add goal clock-g9 x" % kit,
+                    "python3 %s/bin/board.py add goal clock-g9 x" % kit,
+                    "/usr/bin/python3 %s/bin/factorycli.py board idle planner" % kit,
+                    "cd %s/bin && python3 factorycli.py board add goal clock-g9 x" % kit,
+                    "%s/bin/factorycli.py board add goal clock-g9 x" % kit):
+            B("review 45: a read-only subagent runs no kit script (%s): %s" % (kind, cmd[:40]), "planner", cmd, 2,
+              "SUBAGENT_WRITES", agent_type=kind, **sub)
+        B("review 45: the unplanned board is anyone's read (%s)" % kind, "planner", "factory board unplanned", 0,
+          agent_type=kind, **sub)
+    B("review 45: the vault's reader runs factory check vault", VAULT, "factory check vault", 0, agent_type="reader",
+      **sub)
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

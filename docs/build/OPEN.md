@@ -54,14 +54,6 @@ charter, V5's read hook.
 `hooks/read_fence/hook.py` (file and text commands, `git` with a list of subcommands, no interpreter, shell, `sed`,
 `awk`, `xargs` or wrapper). Choosing the sandbox instead would add it to that list behind a root-owned wrapper.
 
-### Q13 · Whether every readiness review needs the owner's sign-off (raised v14, K3, 2026-11-03)
-
-**The gap.** The brief makes the review the agenda of one design session and has the vault write `reviewed::` from
-the owner's sign-off, but does not say whether a review with no open item still waits for him. **Until decided
-(default):** `factory check vault --ready` requires `reviewed:: <date>` on every goal, so no goal opens without his
-sign-off. **The other option:** a review whose items the vault settled itself (all `[x]`) opens without one, and
-the digest names it. One line in `bin/fleetcheck.py` (`ready.reviewed`) and one in the page.
-
 ### Q14 · The millwright's install report (raised v14, K3, 2026-11-03)
 
 **The conflict.** "No other agent writes to the owner", but the millwright's job from `factory apply` ends "in one
@@ -176,8 +168,22 @@ its cost grows with the square of the number of model changes: a sample that cha
 figures file takes it at most every 15 minutes (v18.7). **Until decided:** as is. **What would change it:** each
 change's two sides summed from the rows once, by agent and time, rather than for each change.
 
+### Q30 · Two small items of the fourth review of #45, left (2026-12-06)
+
+- **6, the millwright's first long tool call reads idle.** Only PostToolUse and a permission prompt stamp
+  `.turn-worked`, so a turn whose first tool call is still running keeps the last turn's stamp; its quiet pane reads
+  idle and Health can say it was told and picked nothing. The fix stamps on `UserPromptSubmit` too: a new hook event
+  in every type's settings, the v19.3 upgrade and its catch-up tests. Until decided: as now (the spinner usually
+  keeps the pane printing; nothing is typed, as nothing is picked).
+- **7, the plain form passes any "The ... shall ..." sentence.** Optional: no comma in `<thing>`, one sentence an item.
+  Until decided: as ruled (ruling 2), with the review's six false passes.
+
 ## Closed
 
+- **Q13 · Whether every readiness review needs the owner's sign-off** (raised v14, K3 → closed 2026-12-03, retired by
+  v19.3's K9): the readiness review, `reviewed::` and `factory check vault --ready` (with its `ready.reviewed`) are
+  gone. A goal opens when it is planned: in a phase the owner signed open, once the goals it comes after are
+  accomplished and no open gap at goal or task level holds it, worked out by the kit; nothing is signed per goal.
 - **M6's mailroom settings in `mailroom.json`** (decided M6, "because one mailroom serves several factories" →
   superseded 2026-11-26 by the owner, built in v18.7): "i think its time we bring the mcp server into the factory ...
   we can rename it from the mailroom as well, probably just factory mcp." Each factory runs its own server, the factory's

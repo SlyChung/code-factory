@@ -21,7 +21,7 @@ FIRST = "wo-%d" % 1                 # the first number the kit issues, built: no
 
 
 class InsideASession(W.Watch):
-    def run_factory(self, *args, where="orchestrator"):
+    def run_factory(self, *args, where="planner"):
         env = dict(os.environ, FACTORY_TOML=self.toml, CLAUDECODE="1")
         return subprocess.run([sys.executable, FACTORY] + list(args), capture_output=True, text=True, env=env,
                               cwd=os.path.join(self.root, where))

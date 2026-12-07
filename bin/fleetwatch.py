@@ -583,9 +583,10 @@ def on_lists(config):
     its notice batches never type into their sessions; the loop alone does."""
     import theloop
     import floor
+    planners = {s for s, a in config.agents.items() if a["type"] == "planner"}     # v19.3 (K1): never typed to
     if not floor._board(config):
-        return set()
-    return {s for s, a in config.agents.items() if a["type"] in theloop.LIST_TYPES}
+        return planners
+    return planners | {s for s, a in config.agents.items() if a["type"] in theloop.LIST_TYPES}
 
 
 def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, reads=None, file_letter=None,
@@ -624,6 +625,8 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
     listed = on_lists(config)
     for stem in config.agents:
         if stem in on_demand and not running(stem):   # v18.2 (K8): stopped on demand: the floor starts it for its mail
+            continue
+        if config.agents[stem]["type"] == "planner":  # v19.3 (K1): started for one job, never typed to, mail or none
             continue
         no_lane(config, stem, lanes.get(stem), st["lanes"].get(stem), running, now)
         if stem in st["down"] and running(stem):
@@ -836,7 +839,8 @@ def open_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
 def floor_pass(config, now):
     """v18.2 (K2): the kit holds the floor: work orders' stages moved on typed letters (bin/floor.py)."""
     import floor
-    return floor.floor_pass(config, now) + floor.orchestrator_pass(config, now)    # v18.2 (K7): then the orchestrator
+    return (floor.floor_pass(config, now) + floor.planner_pass(config, now)    # v19.3 (K1): then the planner
+            + floor.budget_pass(config, now))                                # v19.3 (K4): orders over budget
 
 
 def runs_pass(config, now):

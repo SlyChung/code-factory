@@ -37,7 +37,8 @@ import letters_source
 import factory_site as site  # noqa: E402
 
 # The routing groups, in column order. The last is the owner's mailbox (site.SITE.owner), so groups() builds the tuple.
-CORE_GROUPS = ("vault", "orchestrator", "inspector")
+CORE_GROUPS = ("vault", "planner", "inspector")
+SUCCEEDED_BY = {"orchestrator": "planner"}   # v19.3: a retired type's letters count in its successor's column
 KIND_GROUP = {"trade": "trades"}   # core agents are groups of their own (by type); any other kind counts with daemons
 HANDLED = "handled"
 BYTES_PER_WORD = 6.3
@@ -143,7 +144,7 @@ def parse_name(name, known, aliases):
 
 
 def groups():
-    """The routing groups in column order: vault, orchestrator, inspector, trades, daemons, design, the owner."""
+    """The routing groups in column order: vault, planner, inspector, trades, daemons, design, the owner."""
     return CORE_GROUPS + ("trades", "daemons", "design", site.SITE.owner)
 
 
@@ -168,7 +169,7 @@ def not_a_group():
 
 
 def group_of(name, roster):
-    """vault | orchestrator | inspector | trades | daemons | design | <owner>: a name that is neither on the roster nor
+    """vault | planner | inspector | trades | daemons | design | <owner>: a name that is neither on the roster nor
     the owner is a design session. A core agent's group is its type."""
     if name == site.SITE.owner:
         return site.SITE.owner
@@ -177,6 +178,7 @@ def group_of(name, roster):
         return "design"
     if kind == "core":
         kind_type = site.SITE.types.get(name, name)
+        kind_type = SUCCEEDED_BY.get(kind_type, kind_type)
         return kind_type if kind_type in CORE_GROUPS else "daemons"
     return KIND_GROUP.get(kind, "daemons")
 

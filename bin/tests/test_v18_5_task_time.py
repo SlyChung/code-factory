@@ -106,7 +106,7 @@ class Buckets(unittest.TestCase):
 class TheFloorWritesIt(unittest.TestCase):
     def test_a_queued_task_change_is_a_line_in_the_log(self):
         import test_v18_2_on_demand as OD
-        t = OD.OnDemand("test_started_for_its_job_list_and_the_kit_claims_nothing")
+        t = OD.OnDemand("test_a_task_claimed_before_the_install_with_no_order_is_found_to_resume")
         t.setUp()
         self.addCleanup(t.doCleanups)
         import floor

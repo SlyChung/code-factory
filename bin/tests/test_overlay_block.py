@@ -42,7 +42,7 @@ type = "vault"
 dir = "vault"
 
 [agents.boss]
-type = "orchestrator"
+type = "planner"
 dir = "boss"
 
 [agents.builders]
@@ -207,7 +207,7 @@ class Pages(unittest.TestCase):
         self.write("keeper", self.old().replace("builders", "keeper"))
         fleetagent.render_pages(self.config(), apply=True)
         self.write("keeper", self.read("keeper").replace("release v17.4", "release v99"))
-        self.write("boss", self.old().replace("builders", "boss"))
+        self.write("boss", self.old().replace("builders", "boss"))     # v19.3 (K1): boss is the planner
         found = {(s, what) for s, _, what in fleetagent.block_findings(self.config())}
         self.assertIn(("keeper", "differs"), found)
         self.assertIn(("boss", "no block"), found)

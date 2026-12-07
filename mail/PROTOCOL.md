@@ -35,7 +35,7 @@ letter that releases, opens, unblocks or permits anything is not a notice.**
 <correspondence>/
   README.md        # points here; the project's notes, kept by the vault
   everybody/       # broadcasts (layout.broadcast)
-  <owner>/  vault/  orchestrator/  inspector/  issues/
+  <owner>/  vault/  planner/  inspector/  issues/
   <trade>/  <design session>/
   runs/            # run requests (layout.runs): not a mailbox; written by `factory board run`
   _frozen/         # retired mailboxes; never written
@@ -96,8 +96,8 @@ prose after it is what the reader acts on.
 | `an emergency` | the owner's data is at risk, or something irreversible has already happened | **the vault only,** to the owner |
 
 **Design sessions and the owner send decisions and goals to the vault under any stem but `a work package`,
-`an inspection` or `an emergency`;** the MCP server refuses those three. **Tasks are not letters:** the vault posts them on the board, and the orchestrator
-writes their orders there.
+`an inspection` or `an emergency`;** the MCP server refuses those three. **Tasks are not letters:** the planner writes them and their orders on the
+board.
 
 **The kit works a task's state out from its orders;** nobody reports one. A done report puts the order on the
 inspector's list, which rules on the board; a task done puts a `built` order on the vault's list (v19.2).
@@ -184,7 +184,7 @@ its `built` orders, not from letters.**
 | between you and one other agent | **that agent.** Trades answer each other |
 | a spec, a contract, or the picture across components | the vault |
 | above what the vault can settle | the vault, `a decision`, naming the owner |
-| when or in what order a job is done | the orchestrator; whether it is worth doing is the owner's |
+| when or in what order a job is done | the board: the planner's orders, the kit's routing; whether it is worth doing is the owner's |
 | a problem with the kit, the hooks or the fence, or a stale line of your rules | **`issues`**, the millwright's mailbox |
 | anything for the owner | **the vault**, which carries it in its daily digest (`method/working-with-the-owner.md`) |
 

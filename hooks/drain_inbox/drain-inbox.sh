@@ -50,6 +50,18 @@ if ! SETTINGS="$(python3 "$HERE/drain_settings.py" "$AGENT")"; then
 fi
 eval "$SETTINGS"
 
+# The fifth review of #44 (S3): each time this hook lets a turn end (any exit but 2), it stamps
+# $STATE_DIR/<agent>.turn-ended. The millwright has no monitor lane, and a quiet pane is not a turn over (a permission
+# prompt or a long silent call is quiet too); the loop reads this stamp beside the pane (theloop.turn_ended).
+stamp_turn_end() {
+  local rc=$?
+  if [ "$rc" != 2 ] && [[ "$AGENT" =~ ^[A-Za-z0-9_-]+$ ]]; then
+    mkdir -p "$STATE_DIR" 2>/dev/null && touch "$STATE_DIR/${AGENT}.turn-ended" 2>/dev/null
+  fi
+  exit "$rc"
+}
+trap stamp_turn_end EXIT
+
 payload="$(cat)"
 
 # While the weekly-usage gate is shut the write fence lets an agent write only new letters, so it cannot move mail
@@ -89,10 +101,11 @@ touch "$SEEN" 2>/dev/null || exit 0
 #   - a message the agent cannot act on is surfaced once, not forever
 #   - a fresh session is told about outstanding mail again, which is correct
 # v19.2 (K1, K7): an agent with a picked order and nothing filed for it is told, once a session for that order, the three
-# endings; the next stop is let through, so the line never answers itself. During an order, mail holds no session open:
+# endings; the next stop is let through, so the line never answers itself. A mail or issue order whose letter is filed
+# has ended (the kit closes it on its next pass), so it asks for nothing (the fifth review of #44). During an order, mail holds no session open:
 # it is read at housekeeping.
 if [ -n "${VAULT:-}" ]; then
-  PICKED="$(python3 "$HERE/picked_order.py" "$VAULT" "$AGENT" 2>/dev/null || true)"
+  PICKED="$(python3 "$HERE/picked_order.py" "$VAULT" "$AGENT" "${CORR:-}" 2>/dev/null || true)"
   if [ -n "$PICKED" ]; then
     TOLD="$STATE_DIR/${AGENT}.${SESSION_ID}.endings-${PICKED}"
     if [ -e "$TOLD" ]; then

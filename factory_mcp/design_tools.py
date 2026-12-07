@@ -3,8 +3,10 @@ composing letters by hand. Read from the vault and the kit's own records; everyt
 (mail/PROTOCOL.md), signed by the calling name, to the vault, as "a vault update". The session never writes the vault:
 the vault (and its scribe) applies what the letter carries, in the form of mail/templates/ruling.md, as written.
 
-  goal       one phase's readiness: the readiness check's own result, its open questions, its gaps by kind
-  plan       the phase as rows: each task, what it waits for, its rank and its trade; the review's operations
+  goal       one goal's state and, read from the unplanned board, what holds it from opening (v19.3, K9: the
+             readiness check retired); its open questions, its gaps by kind
+  unplanned  the unplanned board (v19.3, K3): every open gap and the kit check's rows, who has each and since when
+  plan      the phase as rows: each task, what it waits for, its rank and its trade; the review's operations
   questions  what waits on the calling name, each as one packet; the provisional decisions it is to confirm
   rule       answer one question, confirm a list of provisional decisions, or overturn one with a ruling
   propose    changes to vault pages as one package with its cover letter, whole or not at all
@@ -136,18 +138,52 @@ def ruled(config, name):
 # ---------------------------------------------------------------- the read tools
 
 def goal(config, gid):
-    import fleetcheck
-    failures = fleetcheck.ready(config, gid)
+    """v19.3 (K9): a goal's state and what holds it from opening, read from the unplanned board (the readiness check
+    retired); its open questions and gaps by kind, as before."""
     qs = [q for q in _questions(config) if q["goal"] == gid]
     kinds = {}
     for q in qs:
         kinds[q["kind"] or "none"] = kinds.get(q["kind"] or "none", 0) + 1
-    return {"goal": gid, "ready": not failures,
-            "failures": [{k: f.get(k) for k in ("rule", "path", "found")} for f in failures],
-            "open_questions": sorted(q["title"] for q in qs if not q["settled"]), "gaps_by_kind": kinds}
+    out = {"goal": gid, "state": None, "opens": None, "held_by": [],
+           "open_questions": sorted(q["title"] for q in qs if not q["settled"]), "gaps_by_kind": kinds}
+    import board
+    if board.exists(config.vault_dir):
+        import unplanned
+        rec = board.load(config.vault_dir)
+        g = rec.goals.get(gid)
+        out["state"] = (g or {}).get("front", {}).get("state")
+        out["opens"] = out["state"] not in (None, "planned") or unplanned.opens(rec, gid)
+        out["held_by"] = [] if out["state"] not in (None, "planned") else unplanned.why_not(rec, gid)
+    return out
+
+
+def unplanned(config, phase=None, closed=False, offset=0):
+    """v19.3 (K3): the unplanned board as rows (bin/unplanned.py), PAGE at a time from offset and at most MAX_BYTES:
+    every open gap (or closed, with how) and the kit check's rows: level, phase, kind, what is missing, what it holds,
+    who has it and since when."""
+    import board
+    import unplanned as u
+    if not board.exists(config.vault_dir):
+        raise Refused("the vault has no board record yet: the unplanned board comes with it")
+    rows = u.view(board.load(config.vault_dir), board.log_entries(config.vault_dir), phase=phase, closed=closed)
+    out = {"total": len(rows), "offset": offset, "rows": []}
+    for r in rows[offset:offset + PAGE]:
+        row = dict(r, since=u.when(r["since"]), closed=u.when(r["closed"]) if r["closed"] else None)
+        if _size(dict(out, rows=out["rows"] + [row])) > MAX_BYTES:
+            out["cut"] = "at %d bytes: page on with offset %d" % (MAX_BYTES, offset + len(out["rows"]))
+            break
+        out["rows"].append(row)
+    return out
 
 
 def _review_operations(config, gid):
+    """The goal note's `## Operations` (v19.3: the readiness review retired), else an old review's."""
+    for rel, path in _notes(config, "Board/Goals"):
+        if os.path.splitext(os.path.basename(rel))[0] == gid:
+            body = _front(_read(path))[1]
+            if "## Operations" in body:
+                section = body.split("## Operations", 1)[1].split("\n## ", 1)[0]
+                return [l.strip("- ").strip() for l in section.splitlines() if l.strip()]
     for rel, path in _notes(config, "Design"):
         props, body = _front(_read(path))
         if props.get("type") == "review" and gid in str(props.get("goal")):
@@ -196,9 +232,21 @@ def _short(text, limit=MAX_OPTIONS):
     return text if len(text) <= limit else text[:limit - 1].rstrip() + "\u2026"
 
 
+def _escalated(config):
+    """The open gaps escalated to the owner (`factory board gap escalate`), from the unplanned board; none without a
+    board record."""
+    import board
+    import unplanned as u
+    if not board.exists(config.vault_dir):
+        return []
+    return [{"gap": r["gap"], "level": r["level"], "phase": r["phase"], "kind": r["kind"], "missing": r["missing"],
+             "holds": r["holds"], "since": u.when(r["since"])}
+            for r in u.gap_rows(board.load(config.vault_dir)) if r["who"] == "owner"]
+
+
 def questions(config, name, goal=None, offset=0):
     """Every open question in the vault (of one goal when named) that name has not yet ruled on, PAGE at a time from
-    offset and at most MAX_BYTES; and the provisional decisions name is to confirm."""
+    offset and at most MAX_BYTES; the provisional decisions name is to confirm; and the gaps escalated to the owner."""
     done = ruled(config, name)
     packets = [{"question": q["title"], "goal": q["goal"], "kind": q["kind"], "options": _short(q["options"]),
                 "default": q["default"], "undo": q["undo"], "touches": q["touches"][:5]}
@@ -207,14 +255,17 @@ def questions(config, name, goal=None, offset=0):
     provisional = [{"decision": t, "made": d.get("made")}
                    for t, d in sorted(_decisions(config).items())
                    if d.get("provisional") == "true" and d.get("confirm_by") == name and t not in done["decisions"]]
+    escalated = _escalated(config)                    # the review of #45 (spec 6): the gaps that wait on the owner
     offset = max(0, int(offset or 0))
     out = {"name": name, "total": len(packets), "offset": offset, "provisional_total": len(provisional),
-           "provisional": provisional[:PAGE]}
+           "provisional": provisional[:PAGE], "escalated_total": len(escalated), "escalated": escalated[:PAGE]}
     shown = packets[offset:offset + PAGE]
     narrow = "goal" if goal is None else "offset"
 
     def whole(rows):
         return dict(out, questions=rows, cut={"of": len(packets), "shown": len(rows), "narrow": narrow})
+    while out["escalated"] and _size(whole([])) > MAX_BYTES:
+        out["escalated"].pop()
     while out["provisional"] and _size(whole([])) > MAX_BYTES:
         out["provisional"].pop()
     while shown and _size(whole(shown)) > MAX_BYTES:
@@ -362,10 +413,44 @@ def rule(config, name, question=None, confirm=None, overturn=None, answer=None):
     return dict(send(config, name, subject, "\n".join(lines)), subject=subject)
 
 
-def propose(config, name, subject, cover, changes):
+def propose_change_order(config, name, subject, cover, sections):
+    """v19.3 (K6): a change to the spec as a change order (method/change-orders.md): sections, each {page, block, new,
+    heading, added, changed: [{old, new}], removed, prose: [{old, new}]}. Read back before it is filed: a form the vault
+    could not apply is refused here, and nothing is filed."""
+    import changeorder
+    if not isinstance(sections, list) or not all(isinstance(s, dict) for s in sections):
+        raise Refused("sections is a list of {page, block, added, changed, removed, prose}")
+    body = changeorder.render(subject, sections, intro=cover or "")
+    if len(body.encode("utf-8")) > MAX_PACKAGE:
+        raise Refused("a change order is at most %d bytes; this one is %d: send it as more than one"
+                      % (MAX_PACKAGE, len(body.encode("utf-8"))))
+    try:
+        changeorder.parse(body)
+    except changeorder.Refused as why:
+        problems = why.args[0] if isinstance(why.args[0], list) else [why.args[0]]
+        raise Refused("the change order cannot be read, nothing was filed: %s" % "; ".join(problems))
+    box = config.mailbox(config.vault_stem)
+    try:
+        filed = letterfile.write(config.correspondence, name, [box], subject, changeorder.ASKING, body, _now(config))
+    except letterfile.WriteError as e:
+        raise Refused("the change order could not be filed: %s" % e)
+    return {"file": "%s/%s" % filed[0], "sections": [s.get("block") for s in sections]}
+
+
+def propose(config, name, subject, cover, changes, sections=None):
     """changes: [{page, text}], each a vault page's whole new text. One package: a folder of the pages beside its cover
-    letter, in the vault's mailbox; it arrives whole or not at all."""
+    letter, in the vault's mailbox; it arrives whole or not at all. v19.3 (K6): a spec page that exists changes by a
+    change order instead (sections, propose_change_order)."""
     may_sign(config, name)
+    if sections:
+        if changes:
+            raise Refused("one at a time: a change order (sections) or a package of whole pages (changes)")
+        return propose_change_order(config, name, subject, cover, sections)
+    for c in changes or []:
+        page = str(c.get("page") or "").replace("\\", "/").lstrip("/") if isinstance(c, dict) else ""
+        if page.startswith("Specs/") and os.path.lexists(os.path.join(config.vault_dir, page)):
+            raise Refused("%s is a spec page: it changes by a change order, as deltas (sections: added, changed, "
+                          "removed, prose; method/change-orders.md), never as its whole text" % page)
     if not changes or not all(isinstance(c, dict) and c.get("page") and isinstance(c.get("text"), str)
                               for c in changes):
         raise Refused("a package carries at least one change: {page, text}")
