@@ -788,3 +788,4 @@ From v19.3's branch (#45, not yet merged), the fourth of five briefs that end in
 - [x] The owner's first review of #46: findings 1 to 9, each red first; verdicts rank above merge orders (the owner's
   ruling).
 - [x] The second review of #46 (package 07): findings 1 to 5, each red first; the told line follows the list's rank.
+- [x] Package 10: verdicts wait their turn (from v20); #45's fifth review, items 1, 2 and 4, after #45 merged.

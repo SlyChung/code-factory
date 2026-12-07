@@ -687,7 +687,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-06: #45 fourth review, blocking 2. A planner job held after two ends before `idle` had no way out, and a
   later spec job's clean end set `seen` past a held or parked spec job, dropping it from the list and Health. The hold
   now lapses after `floor.HELD_ROUNDS` (12) x floor.grounding_hours (24 h at the default): the job is started once
-  more, the finding kept, and two more early ends hold it again. A spec job's clean end is noted `taken`, and `seen`
+  more, the finding kept, and one more early end holds it again. A spec job's clean end is noted `taken`, and `seen`
   moves only past the taken jobs at the front (`floor.take_spec`). The "planner down" finding is one a job (cause
   `job`, standing while the job's early count does). Its words no longer say `factory up planner` finishes the job.
   Decided: the lapse rather than a release through `factory up` (no change to the command; one constant undoes it).
@@ -705,3 +705,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-06 merge: #45's fourth review merged into v19.4 (`1ed1576`); `merge_waits` and `met_waits` both kept. All six
   suites as `kit`: kit 2672 OK (skip 1, the retired verdict template), fence 2505 checks 0 failed, bin/tests 1895 OK,
   monitor Python 956 OK (skip 1, no Playwright for `kit`), node 511 of 511, mod 95 of 95.
+- 2026-12-07 package 10: verdicts wait their turn, brought down from v20 (`board.jobs` sorts reported orders, linked or
+  free, by how long they have waited; `test_v19_4_verdict_rank`, red 2 of 3 first); #45's fifth review items 1, 2 and 4
+  (one advice line naming `factory board jobs`, a failing check-order pass told as a finding after the stall hours, the
+  CHANGELOG's hold wording; `test_v19_4_review45_fifth`, red 2 of 2 first); items 3 and 5 left, as the review allows.
+  Targeted run as `kit`: 159 OK.
