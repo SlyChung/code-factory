@@ -940,3 +940,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-07 v19.7, CI: the step-1 check in the history job ran after the history scan, which is red on `main`'s old
   history (30 pattern-5 hits), so it never ran (seen on #48's run at `7164d19`: the job stopped at the scan). It now
   runs whatever the scan found (`if: ${{ !cancelled() }}`).
+- 2026-12-07 v19.7, CI: `test_the_base_came_in_by_a_merge` failed in #50's history job (`0ddf736`): CI checks out a pull
+  request as its merge into the target branch, whose first parent is the target's tip, `99b42b9`, the base itself.
+  Reproduced on such a merge (1 of 4 red). The test judges `STEP1_HEAD` when set, and the job sets it to the pull
+  request's head: 4 OK on the merge with it, and on the branch.

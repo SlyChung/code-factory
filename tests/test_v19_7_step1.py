@@ -7,7 +7,9 @@ the table's outcomes.
 The hashes alone can be retaken by any commit, so the record is also tied to a base (package 10, finding 3):
 docs/build/v19.7/base names the commit of v19.6's branch last merged in. Where the history is here (CI's history job,
 a full clone), the record must be that commit's tree, and that commit must have come in by a merge, not been made on
-this branch. A shallow checkout has no history: those two tests skip there, and the history job runs them.
+this branch. A shallow checkout has no history: those two tests skip there, and the history job runs them. CI checks
+out a pull request as its merge into the target branch, whose first parent is the target's tip; STEP1_HEAD names the
+branch's own head there (the history job sets it), and HEAD is judged otherwise.
 
     python3 -m unittest tests.test_v19_7_step1
 """
@@ -78,8 +80,9 @@ class TheBase(unittest.TestCase):
             self.assertEqual(hashlib.sha256(blob).hexdigest(), digest, "%s differs from the base's" % path)
 
     def test_the_base_came_in_by_a_merge(self):
-        self.assertEqual(git("merge-base", "--is-ancestor", self.base, "HEAD").returncode, 0, "the base is in HEAD")
-        own = git("rev-list", "--first-parent", "HEAD").stdout.split()
+        head = os.environ.get("STEP1_HEAD") or "HEAD"
+        self.assertEqual(git("merge-base", "--is-ancestor", self.base, head).returncode, 0, "the base is in " + head)
+        own = git("rev-list", "--first-parent", head).stdout.split()
         self.assertNotIn(self.base, own, "the base is a commit merged in, never one made on this branch")
 
 
