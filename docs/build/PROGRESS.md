@@ -1034,3 +1034,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `floor.FINDING_RANK`, after `budget` (red: `test_v20_health.Order` 1 of 1). The v19.7 freeze record is retaken
   from the merged tree (the inspector's charter, "or how"; `method/change-orders.md`, a pending change). Green:
   `test_v20_merge49`, `test_v20_health`, `test_v20_day` 28 OK; the shared modules 115 OK; `test_v19_7_step1` 2 OK.
+- 2026-12-07 merge: #49's head (`940175b`) merged into v20 (`2309a26`). All six suites as `kit` on that tree: kit 2984
+  OK (skip 1, the retired verdict template), fence 2616 checks 0 failed, bin/tests 2168 OK, monitor Python 1105 OK (skip
+  1, no Playwright for `kit`), node 602 of 602, mod 95 of 95. The first run stopped at its two-hour limit as the monitor
+  suite began (the kit and bin suites took an hour each on a slow machine); the monitor's three ran again alone.
