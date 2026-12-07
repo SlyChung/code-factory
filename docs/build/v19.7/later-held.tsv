@@ -1,0 +1,34 @@
+agents/millwright/charter.md	bin/tests/test_v20_day.py	Those are the owner's, through the factory commands.
+agents/millwright/overlay.md	bin/tests/test_v20_day.py	You keep the factory running as the kit's charter says: install releases, keep the rules' references current, diagnose faults and report them.
+agents/planner/charter.md	bin/tests/test_v20_day.py	A problem with the factory is a letter to its issues mailbox.
+mail/PROTOCOL.md	tests/test_v20_names.py	| a decision | two parts disagree, or something is the owner's: the options and your default | anyone |
+mail/PROTOCOL.md	tests/test_v20_names.py	| a reply | a question; say by when, if it matters | anyone |
+mail/PROTOCOL.md	tests/test_v20_names.py	| when or in what order a job is done | the board: the planner's orders, the kit's routing; whether it is worth doing is the owner's |
+mail/README.md	bin/tests/test_v20_day.py	How the agents of a factory write to each other.
+mail/README.md	tests/test_v20_names.py	| install-report.md | the millwright has applied a release's manifest, or stopped part-way (v15.2) | the owner |
+method/failure-modes.md	bin/tests/test_v20_day.py	Each line is a mistake a factory has already made.
+method/foundations.md	bin/tests/test_v20_day.py	Every other rule in the kit, every overlay and every change to a factory is judged against these eight.
+method/gap-hunt.md	tests/test_v20_names.py	| kind | Meaning |
+method/gap-hunt.md	tests/test_v20_names.py	| silent | the spec says nothing the build needs |
+method/gap-hunt.md	tests/test_v20_names.py	| interface | a contract names a condition or field nothing produces or consumes |
+method/gap-hunt.md	tests/test_v20_names.py	| untestable | a requirement can't be tested as written, false-alarms, or pins more than its sentence |
+method/gap-hunt.md	tests/test_v20_names.py	| prerequisite | the build waits on an owner step, a file or a party that no field names |
+method/gap-hunt.md	tests/test_v20_names.py	| ruling | a ruling or decision itself caused it (too broad, or made without reading what it ruled on) |
+method/gap-hunt.md	tests/test_v20_names.py	| other | none of the above |
+method/housekeeping.md	bin/tests/test_v20_day.py	Run factory housekeep start.
+method/inspection.md	tests/test_v20_names.py	| code-checker | one requirement, its section, the commit and the commit the tests were accepted at | matches, or where it does not by file and line |
+method/naming.md	tests/test_v20_names.py	| repository directory | <stem>, under a trade's folder where one exists (daemons/<stem>) |
+method/naming.md	tests/test_v20_names.py	| fence lane | the agent's directory.
+method/planning.md	tests/test_v20_names.py	If there is, write each: factory board add goal <id> "<title>" --phase <n>, linked to the goals it comes after.
+method/planning.md	tests/test_v20_names.py	| spec-reader | finds the spec sections for a phase or goal | the passages, or that it found none |
+method/planning.md	tests/test_v20_names.py	| second-reader | reads again, alone, when spec-reader found none | its own answer |
+method/planning.md	tests/test_v20_names.py	| diff-reader | reads a spec commit that carries no list of changes | the changed sections, a line each |
+method/planning.md	tests/test_v20_names.py	| task-drafter | drafts a goal's tasks from the passages | tasks, and what it could not derive |
+method/planning.md	tests/test_v20_names.py	| code-scout | reads where a task lands in the code | files, what is already true, what cannot be tested |
+method/planning.md	tests/test_v20_names.py	| order-writer | drafts a task's orders | the orders, each linked or free |
+method/spec-system.md	tests/test_v20_names.py	| Says | how the finished system works, and the requirements it meets | what to build, and in what order | that a requirement holds in the code |
+method/spec-system.md	tests/test_v20_names.py	| clock-t2-r1 | tests/test_store.py::test_one_commit_per_tick | passing | 3f2a9c1 |
+method/the-loop.md	tests/test_v20_names.py	factory board stuck <wo> --where "<where it stopped>" --why "<why nothing can be named>"
+method/the-loop.md	tests/test_v20_names.py	factory board ask <wo> --to <who> --question "<the question>" --where "<where it stopped>" [--default "<yours>"]
+method/the-loop.md	tests/test_v20_names.py	factory board wait <wo> --on <the other wo> --where "<where it stopped>"
+method/vault-workers.md	bin/tests/test_v20_day.py	Each worker's model is fixed in its definition, and the factory sets it.

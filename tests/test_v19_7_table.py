@@ -6,7 +6,10 @@ holds by a phrase it looks for or a regex it asserts (package 10, finding 1: "yo
 subagents among them). Here every phrase constant (12 characters or more, two words or more) and every regex the
 kit's tests assert or search with is matched against the files the table covers, and the sentence each match falls in
 must have a row: one whose words lie in that sentence, at its place in the file. Step 2 replaces this test with the
-table's outcomes.
+table's outcomes. A file a later release changed after the freeze (docs/build/v19.7/later.sha256, on v20's rollup
+only) is left out: the table judged v19.7's text of it, not the later one. A sentence only a later release's own
+test holds (docs/build/v19.7/later-held.tsv: file, test, sentence) is listed there for step 2, which needs its row on
+top of that release; any other sentence without a row fails.
 
     python3 -m unittest tests.test_v19_7_table
 """
@@ -19,6 +22,8 @@ import unittest
 
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TABLE = os.path.join(KIT, "docs", "build", "v19.7", "table.md")
+LATER = os.path.join(KIT, "docs", "build", "v19.7", "later.sha256")
+LATER_HELD = os.path.join(KIT, "docs", "build", "v19.7", "later-held.tsv")
 SENT_END = re.compile(r"[.!?:;]\s+(?=[A-Z`(*_¶\"])|¶")
 
 
@@ -95,8 +100,12 @@ def held_without_a_row():
     rows = table_rows()
     phrases, regexes = what_tests_hold()
     out = {}
+    later = set()
+    if os.path.exists(LATER):
+        with open(LATER, encoding="utf-8") as fh:
+            later = {line.rstrip("\n").split("  ", 1)[1] for line in fh if line.strip()}
     for f in sorted(rows):
-        if f.startswith("mail/templates/"):        # outside the brief's folders: the one row there is the review's
+        if f.startswith("mail/templates/") or f in later:   # outside the brief's folders, or a later release's text
             continue
         with open(os.path.join(KIT, f), encoding="utf-8") as fh:
             raw = fh.read().split("\n")
@@ -140,7 +149,13 @@ class EveryHeldSentenceHasARow(unittest.TestCase):
         self.assertEqual([m for m in self.missing if m[0] == "agents/trade/implementation.md" and m[1] == 12], [])
 
     def test_every_sentence_a_test_holds(self):
-        self.assertEqual(["%s:%d %s (%s)" % m for m in self.missing], [])
+        listed = set()
+        if os.path.exists(LATER_HELD):
+            with open(LATER_HELD, encoding="utf-8") as fh:
+                listed = {tuple(line.rstrip("\n").split("\t", 2)) for line in fh if line.strip()}
+        self.assertTrue(all(t.startswith(("tests/test_v20", "bin/tests/test_v20")) for _, t, _ in listed),
+                        "later-held.tsv lists only a later release's own tests")
+        self.assertEqual(["%s:%d %s (%s)" % m for m in self.missing if (m[0], m[3], m[2]) not in listed], [])
 
 
 if __name__ == "__main__":

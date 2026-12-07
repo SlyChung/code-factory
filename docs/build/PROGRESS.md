@@ -1075,3 +1075,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `docs/build/v19.7/later.sha256` (three pages changed, `handoff.md` taken away), which `test_v19_7_step1` reads
   (1 of 4 red on the merged tree first). Decided: a list of later changes rather than retaking the record, since the
   record must be the merged-in base's tree.
+- 2026-12-07 v20, #50's table test on v20: it read `method/handoff.md`, which v20 took away (1 error), and on v20 it
+  found 34 sentences that only v20's own tests hold (`test_v20_names` 26, `test_v20_day` 8) without a row. It now
+  leaves out the files in `later.sha256`, and the 34 are listed in `docs/build/v19.7/later-held.tsv` for step 2,
+  which needs their rows on top of v20; any other sentence without a row still fails. 7 OK.
