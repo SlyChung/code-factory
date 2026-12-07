@@ -11,7 +11,9 @@ The dispatcher runs it after the write fence has allowed a Read, Grep, Glob, LS 
   option runs a program, follows a link or reads a file named in its value; no assignment, no run-time value. What a
   script would open cannot be seen, so the vault runs none (OPEN Q9's default). The one program it runs is the vault
   check (v12, the owner's call of 2026-10-31): `factory check vault [path ...] [--json]` (v19.3: `--ready` retired), as `factory` or the kit's
-  own bin/factory, every path inside the vault (a relative one is the vault's, as the check reads it).
+  own bin/factory, every path inside the vault (a relative one is the vault's, as the check reads it). And the
+  commands its charter names (v19.4, C45): `factory board ...`, and `factory spec apply <change-order> [--dry-run]`,
+  the change order a bare name or a path inside the mail folder.
 - **A trade** never reads another agent's overlay (<roots>/<stem>.md for any stem but its own), nor searches a folder
   that holds one, nor runs git against the vault's repository, whose history holds every overlay. A reading command
   given a word the hook cannot resolve is refused. Otherwise its Bash is read as the write fence reads it: the paths
@@ -317,6 +319,7 @@ class Reader:
         self.handoffs = sorted(os.path.join(os.path.realpath(config.at_root(a["dir"])), HANDOFF_NOTE)
                                for stem, a in config.agents.items() if stem != agent)
         self.inbox = os.path.realpath(os.path.join(config.correspondence, config.mailbox(agent)))
+        self.mail = os.path.realpath(config.correspondence)   # where `factory spec apply` takes a change order from
         # v17.4 (K5): the millwright's limits, the owner's call (fence.millwright_read_limits, on by default)
         self.limits = self.kind == "millwright" and config.fence.get("millwright_read_limits", True)
         self.data = os.path.realpath(config.at_root(config.data_dir))
@@ -597,11 +600,27 @@ class Reader:
                           "none runs a program, follows a link or reads a file named in its value" % option)
 
     def judge_vault_check(self, seen):
-        """`factory check vault [path ...] [--json]` or `--misses <goal>` (v17.1), and nothing else of `factory` (v19.3:
-        `--ready` retired, refused as any unlisted option); every path inside the vault, and a goal a board ID."""
+        """`factory check vault [path ...] [--json]` or `--misses <goal>` (v17.1) (v19.3: `--ready` retired, refused as
+        any unlisted option); every path inside the vault, and a goal a board ID. And the commands the vault's charter
+        names (package 10, C45): `factory board ...`, which reads the board's record and no file it is given (its own
+        [board.may] says which the vault may run), and `factory spec apply <change-order> [--dry-run]`, the change
+        order a bare name or a path inside the mail folder. Nothing else of `factory`."""
+        if seen.args[:1] == ["board"] and len(seen.args) > 1:
+            return
+        if seen.args[:2] == ["spec", "apply"]:
+            rest = [a for a in seen.args[2:] if a != "--dry-run"]
+            if len(rest) != 1 or rest[0].startswith("-"):
+                raise Refusal("VAULT_BASH", "`factory spec apply %s`: one change order, and --dry-run" % " ".join(
+                    seen.args[2:]))
+            name = rest[0]
+            if "/" in name:
+                literal, real = self.resolve(name, self.mail)
+                if not under(real, self.mail) or not under(literal, self.mail):
+                    raise Refusal("VAULT_BASH", "`factory spec apply %s`: a change order is in the mail folder" % name)
+            return
         if seen.args[:2] != ["check", "vault"]:
-            raise Refusal("VAULT_BASH", "`factory %s`: the vault runs `factory check vault` and no other factory command"
-                          % " ".join(seen.args[:2]))
+            raise Refusal("VAULT_BASH", "`factory %s`: the vault runs `factory check vault`, `factory board` and "
+                          "`factory spec apply`, and no other factory command" % " ".join(seen.args[:2]))
         rest = [a for a in seen.args[2:] if a != "--json"]
         if "--misses" in rest:                # v17.1 (K1): one goal's ## Misses, built from its notes
             if rest.count("--misses") != 1 or len(rest) != 2 or not READY_GOAL.fullmatch(rest[1 - rest.index("--misses")]):
