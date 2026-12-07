@@ -840,6 +840,16 @@ or `mail/`; step 2 begins only from the owner's signed table.
   additions; the corrections apart; words now and applied (`docs/build/v19.7/table.md`).
 - [x] Step 1's guard: no file under the three folders changes (`tests/test_v19_7_step1.py`).
 - [x] Step 1 closes: a draft pull request, every suite as kit, a line saying step 2 waits for the owner.
+- [x] The table's first review (package 10), each red first:
+  - [x] 1 · every sentence a test holds by a phrase or a regex has a row (R1414 on; `tests/test_v19_7_table.py`).
+  - [x] 2 · FENCE-LANES, -FILES, -OWN-ROOT and -GENERATED marked [text] for Bash; their thirteen to-code rows are reasons.
+  - [x] 3 · the freeze record tied to a merged-in base (`base`), run with the history in CI's history job.
+  - [x] 4 · words counted from the files, additions included; cap rows say what gives.
+  - [x] 5 · R0006's reason and enforce.md's BOARD-DONE line.
+  - [x] 6 · IDs and an Owner column on corrections and additions; behaviour changes marked apart.
+  - [x] 7-10 · where the stray files were; each drop's model; "new hook" stays in prose; eleven clipped rows whole.
+  - [x] 11 · C45 fixed as a defect on #46 (the vault runs its board commands), merged in.
+  - [x] `changes.md`: what changes, risky first; keep and label rows signable as two blocks.
 - [ ] K3 · Apply the signed table row by row (waits for the owner's signature).
 - [ ] K4 · `upgrades/v19.7.toml` by agent type.
 - [ ] Release: the CHANGELOG's v19.7 entry, the counts, the word counts against the caps.
