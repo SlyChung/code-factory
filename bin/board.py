@@ -2131,7 +2131,8 @@ def _rank(rec, task):
 def jobs(rec, agent, rules=False):
     """The agent's orders in rank, worked out, never stored: in progress, then those it can take (linked before free),
     then held, reported, stuck, new; by task priority within each, then by number; reported orders, linked or free,
-    by how long they have waited (v20). rules: also every order reported, for the agent that rules on them. -> [{"order", "status", "task", "rank", "linked", "waits"}]"""
+    by how long they have waited (v20). rules: also every order reported, for the agent that rules on them.
+    -> [{"order", "status", "task", "rank", "linked", "waits"}]"""
     mine = [o for o in rec.orders.values() if o.get("status") not in ("done", "withdrawn")
             and (o.get("agent") == agent or (rules and o.get("status") == "reported"))]
     out = []

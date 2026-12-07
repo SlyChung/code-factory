@@ -11,10 +11,12 @@ the owner signs in `table.md`.
 | `audit-agents.md`, `audit-agents.diff` | `/doctor prompt-audit agents`: the session's report and the diff it proposed |
 | `audit-method.md`, `audit-method-report.md`, `audit-method.diff` | `/doctor prompt-audit method`: the session's reply, the fuller report it wrote, and its diff |
 | `audit-mail.md`, `audit-mail.diff` | `/doctor prompt-audit mail`: the report and its diff |
-| `table.md` | Every rule, with what is proposed for it; the corrections apart; word counts now and applied |
+| `table.md` | Every rule, with what is proposed for it; the corrections and behaviour changes apart; word counts now and applied; the cap rows |
+| `changes.md` | The rows that change something, the behaviour changes, the additions and the cap rows, risky first: what the owner signs row by row |
 | `enforce.md` | What the kit enforces in code, one ID per rule (the IDs in the table's Held by), and where the code stops |
 | `guidance.md` | The current-model guidance the proposals rest on, quoted from Anthropic's pages |
-| `frozen.sha256` | The hash of each of the 102 files under `agents/`, `method/` and `mail/` when step 1 began |
+| `frozen.sha256` | The hash of each file under `agents/`, `method/` and `mail/`: the tree of `base` |
+| `base` | The commit of v19.6's branch last merged in, whose three folders step 1 holds (`tests/test_v19_7_step1.py`) |
 
 The reports and diffs are unedited: each is byte for byte what the run printed or wrote to its own scratch folder.
 The paths they name under `/tmp` are those scratch folders, gone with the session that ran them.
@@ -44,16 +46,22 @@ The paths they name under `/tmp` are those scratch folders, gone with the sessio
   - the trade, inspector and millwright charters: sonnet, not the audit's model;
   - the subagent definitions: the model each pins, haiku, sonnet, opus or inherit. The agents audit names this;
   - the method pages and the protocol: whichever agent reads them.
-- **One slip on this session's side:** while the `agents` run was under way, two of this session's own working
-  files (step 1's guard test and the script that lists the rows) were written into the audited checkout, and a
-  `__pycache__` with them. They were moved out before the run ended. No run's transcript names them, and the
-  status after each run was clean. The audit itself wrote nothing to the tree.
+- **One slip on this session's side:** while the `agents` run was under way, this session wrote into the audited
+  checkout step 1's guard test, at `tests/test_v19_7_step1.py`, an empty `docs/build/v19.7/` folder, and the
+  `__pycache__` folders a run of that test makes. None was under `agents/`, `method/` or `mail/`, so none was in the
+  folder the run audited. They were moved out before the run ended. No run's transcript names them, and the status
+  after each run was clean. The audit itself wrote nothing to the tree. The agents report's "79 instruction files"
+  is the CLI's own count: the folder held 71 `.md` files and 5 settings templates.
 
 ## How the table was made
 
 1. Every bolded span, and every plain sentence whose words a test's string constant holds, across the five charters,
    `agents/overlay.md`, every `CLAUDE.md` and subagent definition under `agents/`, `method/*.md` and
-   `mail/{PROTOCOL,README}.md`, became a row (1,413).
+   `mail/{PROTOCOL,README}.md`, became a row (1,413). The review (package 10) found that this missed the rules a test
+   holds by a phrase it looks for or a regex it asserts. Every phrase constant of two words or more and every regex
+   the tests assert or search with is now matched against those files, and each sentence a match falls in that had
+   no row became one (R1414 on, classified the same way). `tests/test_v19_7_table.py` holds it: every sentence a test
+   holds has a row. Eleven step-1 rows that were cut at a `.` in a path or a version now quote their whole sentence.
 2. What code enforces was catalogued from every hook and every board command that refuses (the IDs in Held by).
    That catalogue's last section, where the code stops, gave the "new hook" rows.
 3. Each row was classified against the rule's own lines, the catalogue, the audit and the current guidance, quoted

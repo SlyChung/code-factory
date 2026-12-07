@@ -1007,7 +1007,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-06: #45 fourth review, blocking 2. A planner job held after two ends before `idle` had no way out, and a
   later spec job's clean end set `seen` past a held or parked spec job, dropping it from the list and Health. The hold
   now lapses after `floor.HELD_ROUNDS` (12) x floor.grounding_hours (24 h at the default): the job is started once
-  more, the finding kept, and two more early ends hold it again. A spec job's clean end is noted `taken`, and `seen`
+  more, the finding kept, and one more early end holds it again. A spec job's clean end is noted `taken`, and `seen`
   moves only past the taken jobs at the front (`floor.take_spec`). The "planner down" finding is one a job (cause
   `job`, standing while the job's early count does). Its words no longer say `factory up planner` finishes the job.
   Decided: the lapse rather than a release through `factory up` (no change to the command; one constant undoes it).
@@ -1019,6 +1019,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   change is not amended; the five forms in the pre-commit and the setting's comment; PLAN and CHANGELOG lines; the
   inspector's two rule words back at 1,492). 6 and 7 left as OPEN.md Q30 (6 is a new hook event across five settings
   templates and the upgrade, rated low). Green: the fourth-review file 10 OK; the spec and planner modules 67 OK.
+- 2026-12-06: #45 fourth review, the counts. All six suites as `kit` on `82f25a0`: kit 2557 OK (skip 1, the retired
+  verdict template), fence 2422 checks 0 failed, bin/tests 1819 OK, monitor Python 947 OK (skip 1, no Playwright for
+  `kit`), node 511 of 511, mod 95 of 95.
 - 2026-12-06 merge: #45's fourth review merged into v19.4 (`1ed1576`); `merge_waits` and `met_waits` both kept. All six
   suites as `kit`: kit 2672 OK (skip 1, the retired verdict template), fence 2505 checks 0 failed, bin/tests 1895 OK,
   monitor Python 956 OK (skip 1, no Playwright for `kit`), node 511 of 511, mod 95 of 95.
@@ -1054,3 +1057,21 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   With nobody else in it, the folder goes as before. Decided myself (one edit undoes it): keeping an entry is safer
   than taking it. `RegistryKeepsOthers` 1 of 3 red, then 3 OK; way back and N8 as `kit`: 27 OK; day, install and
   second review as `kit`: 58 OK.
+- 2026-12-06 merge: #49 (with #45's fourth review, through #46 and #47) merged into v19.7 step 1 (`4bb2b73`,
+  `34d337c`, `512e9c2`); the freeze record retaken at `4bb2b73` (the inspector's and vault's charters, `board.md`,
+  `the-loop.md`, `change-orders.md`). As `kit`: the kit suite 2859 OK (skip 1, the retired verdict template), which is
+  #49's 2857 and this branch's `test_v19_7_step1` 2. The other five suites read nothing this branch adds (docs and one
+  kit test); they are #49's, green on `940175b`.
+- 2026-12-07 package 10: verdicts wait their turn, brought down from v20 (`board.jobs` sorts reported orders, linked or
+  free, by how long they have waited; `test_v19_4_verdict_rank`, red 2 of 3 first); #45's fifth review items 1, 2 and 4
+  (one advice line naming `factory board jobs`, a failing check-order pass told as a finding after the stall hours, the
+  CHANGELOG's hold wording; `test_v19_4_review45_fifth`, red 2 of 2 first); items 3 and 5 left, as the review allows.
+  Targeted run as `kit`: 159 OK.
+- 2026-12-07 (#46, C45 from #50's table): the read hook let the vault run only `factory check vault`, so the board commands and `factory spec apply` its charter names were refused (seen live with a probe). It now allows `factory board ...` and `factory spec apply` with one change order, a bare name or a path in the mail folder; the rest stays refused. `test_vault_board_commands` red 2 of 4 (9 subtests) first, then 4 OK; the read hook's three test files OK.
+- 2026-12-07 (#50, the table's first review, package 10): the extraction now takes every phrase constant (two words, 12 characters or more) and every regex the tests assert or search with; `test_v19_7_table` failed 2 of 2 first on step 1's table (253 held sentences with no row, implementation.md:12 among them), then OK. 248 new rows classified by three agents on step 1's brief with the review's two corrections; 3 left out as repeats of step-1 rows, so 245 (keep 191, label 46, reason 5, to code 3); 2 added for lines step 1's clipped rows had swept in, and 1 for the inspector's restored "or how" sentence: 1,661 rows. FENCE-LANES, -FILES, -OWN-ROOT and -GENERATED marked [text] for Bash and their thirteen to-code rows made reasons; R0601 and R0027 keep; R0006's reason and BOARD-DONE's line fixed. Words counted from the files with the additions: the trade charter (1,602) and the protocol (2,016) go over, and cap rows K1 and K2 say what gives. Corrections and additions carry IDs and an Owner column; 13 marked behaviour changes, C45 fixed in code. The guard now ties `frozen.sha256` to a merged-in base (`base`, v19.6's head): with an edited charter and the record retaken, the old test passed and the new one failed 1 of 4; CI's history job runs it and fails on a skip. `changes.md` lists what changes, risky first.
+- 2026-12-07 merge: #50's head (`1eca5db`: the table's first review, with #46's C45 fix through #47 and #49) into v20.
+  `floor.FINDING_RANK` places "met failing" (from #46) after "met wait" (`test_v20_health`, 1 of 3 red after the
+  merge). The freeze record and its base stay v19.7's; v20's own changes to `method/` after the freeze are listed in
+  `docs/build/v19.7/later.sha256` (three pages changed, `handoff.md` taken away), which `test_v19_7_step1` reads
+  (1 of 4 red on the merged tree first). Decided: a list of later changes rather than retaking the record, since the
+  record must be the merged-in base's tree.
