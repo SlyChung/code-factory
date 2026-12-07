@@ -1079,3 +1079,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   found 34 sentences that only v20's own tests hold (`test_v20_names` 26, `test_v20_day` 8) without a row. It now
   leaves out the files in `later.sha256`, and the 34 are listed in `docs/build/v19.7/later-held.tsv` for step 2,
   which needs their rows on top of v20; any other sentence without a row still fails. 7 OK.
+- 2026-12-07 (#46): the C45 test named an order as a literal `wo-` number, which the generic-folders check reads as a
+  concrete work-order number (the kit suite as `kit`: 3 failures, `test_agents.TestDenylist` twice and
+  `test_ci_without_secret`). It builds the name as the fence suite does; those checks 3 OK.
