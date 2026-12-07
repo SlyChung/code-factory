@@ -780,3 +780,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   CHANGELOG's hold wording; `test_v19_4_review45_fifth`, red 2 of 2 first); items 3 and 5 left, as the review allows.
   Targeted run as `kit`: 159 OK.
 - 2026-12-07 (#46, C45 from #50's table): the read hook let the vault run only `factory check vault`, so the board commands and `factory spec apply` its charter names were refused (seen live with a probe). It now allows `factory board ...` and `factory spec apply` with one change order, a bare name or a path in the mail folder; the rest stays refused. `test_vault_board_commands` red 2 of 4 (9 subtests) first, then 4 OK; the read hook's three test files OK.
+- 2026-12-07 (#46): the C45 test named an order as a literal `wo-` number, which the generic-folders check reads as a
+  concrete work-order number (the kit suite as `kit`: 3 failures, `test_agents.TestDenylist` twice and
+  `test_ci_without_secret`). It builds the name as the fence suite does; those checks 3 OK.

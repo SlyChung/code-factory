@@ -19,9 +19,10 @@ import test_read_fence as T  # noqa: E402
 
 class VaultBoard(T.ReadFence):
     def test_the_board_commands_its_charter_names_run(self):
-        for command in ("factory board jobs vault", "factory board pick wo-7", "factory board done wo-7",
+        order = "wo-%d" % 7                       # an invented order, never a concrete number in the text
+        for command in ("factory board jobs vault", "factory board pick " + order, "factory board done " + order,
                         'factory board gap escalate gap-3 --why "no way back"', "factory board unplanned",
-                        "factory board idle vault", "factory board show wo-7"):
+                        "factory board idle vault", "factory board show " + order):
             with self.subTest(command=command):
                 self.allowed("vault", "Bash", {"command": command})
 
