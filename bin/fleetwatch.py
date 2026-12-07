@@ -226,6 +226,18 @@ def pace_now(config, now=None, write=False):
     info = usage_gate.state(config.at_root(g["meter_file"]), g["threshold"], now)
     week = (info.get("limits") or {}).get(usage_gate.WEEK) or {}
     saved = _pace_record(config)
+    wanted = saved.get("anchor_wanted")             # the second review of #48 (install 2): no fresh reading at install
+    if isinstance(wanted, dict):
+        if _fresh(week, g, now):
+            if wanted.get("resets_at") is None or usage_gate.same_window(wanted["resets_at"], week["resets_at"]):
+                saved = dict(saved, anchor={"resets_at": week["resets_at"], "t": now,
+                                            "used": week["used_percentage"]})
+            saved = {k: v for k, v in saved.items() if k != "anchor_wanted"}
+            if write:
+                _write_pace(config, saved)
+        else:                                       # until the watcher's first fresh reading, the pace holds nothing
+            return {"line": None, "ceiling": g["threshold"] - g.get("owner_reserve", 0), "holding": False,
+                    "resumes_at": None, "used": week.get("used_percentage"), "state": info["state"], "changed": False}
     same = usage_gate.same_window(saved.get("resets_at"), week.get("resets_at"))
     was = bool(saved.get("holding")) and same
     got = usage_gate.pace(info, g, now, holding=was, anchor=saved.get("anchor"))
@@ -239,20 +251,46 @@ def pace_now(config, now=None, write=False):
     return dict(got, state=info["state"], changed=changed)
 
 
-def pace_anchor(config, now=None):
+def _fresh(week, g, now):
+    """A weekly reading the pace may anchor on: there, before its reset, and observed within gate.hold_seconds."""
+    seen = (week or {}).get("observed_at")
+    return bool(week) and now < week["resets_at"] and seen is not None and now - seen <= g["hold_seconds"]
+
+
+def pace_anchor(config, now=None, out=None):
     """v19.6 (K1), at the install: the weekly reading now, so the line of the week the factory is installed in runs from
-    it to the ceiling at the reset and a week already ahead of the line holds nothing. -> the anchor, or None (no
-    weekly reading)."""
+    it to the ceiling at the reset and a week already ahead of the line holds nothing. The second review of #48
+    (install 2): with no weekly reading, or one older than gate.hold_seconds, no anchor is taken from it; the record
+    asks for one at the watcher's first fresh reading, and until then the pace holds nothing. out, when given, is
+    told which. -> the anchor, or None."""
     now = time.time() if now is None else now
+    out = out or (lambda line: None)
     sys.path[:0] = [p for p in (os.path.join(KIT, "hooks", "usage_gate"),) if p not in sys.path]
     import usage_gate
-    info = usage_gate.state(config.at_root(config.gate["meter_file"]), config.gate["threshold"], now)
+    g = config.gate
+    info = usage_gate.state(config.at_root(g["meter_file"]), g["threshold"], now)
     week = (info.get("limits") or {}).get(usage_gate.WEEK)
-    if not week or now >= week["resets_at"]:
+    if week and now >= week["resets_at"]:
+        week = None                                 # a reading past its reset: no week to anchor
+    if not _fresh(week, g, now):
+        why = ("no weekly reading" if not week else "the weekly reading is %d h old (%s used)" % (
+            (now - (week.get("observed_at") or 0)) // 3600, _pct(week["used_percentage"])))
+        out("the pace: %s at the install, so this week's line is anchored at the watcher's first fresh reading; "
+            "until then the pace holds nothing" % why)
+        _write_pace(config, dict(_pace_record(config), anchor_wanted={
+            "t": now, "resets_at": week["resets_at"] if week else None}))
         return None
     anchor = {"resets_at": week["resets_at"], "t": now, "used": week["used_percentage"]}
-    _write_pace(config, dict(_pace_record(config), anchor=anchor))
+    record = {k: v for k, v in _pace_record(config).items() if k != "anchor_wanted"}
+    _write_pace(config, dict(record, anchor=anchor))
+    out("the pace: this week's line runs from %s at the install to %s at the reset (%s)" % (
+        _pct(anchor["used"]), _pct(g["threshold"] - g.get("owner_reserve", 0)),
+        time.strftime("%Y-%m-%d %H:%M", time.localtime(anchor["resets_at"]))))
     return anchor
+
+
+def _pct(x):
+    return ("%.1f" % x).rstrip("0").rstrip(".")
 
 
 def pace_holds(config, now=None):

@@ -1163,7 +1163,7 @@ def pace_install(config, release, now):
         return None
     try:
         import fleetwatch
-        return fleetwatch.pace_anchor(config, now)
+        return fleetwatch.pace_anchor(config, now, out=print)   # the second review of #48: said, either way
     except Exception as problem:
         print("the pace's anchor was not taken (%s): the week's line is the usual one" % type(problem).__name__)
         return None
@@ -1188,6 +1188,16 @@ def apply_release(argv, ctx, config):
         refuse("the kit at %s is not a git checkout" % KIT)
     if status.stdout.strip():
         refuse("the kit has uncommitted changes to tracked files")
+    # V20, the second review of #48 (2): this checkout is another factory's, at another release; moving it would change
+    # that factory's code under it (a rehearsal applied with the `factory` install.sh linked, the real factory's)
+    for slug, entry in sorted(read_registry(registry_path(config))["factories"].items()):
+        theirs = entry.get("kit") if isinstance(entry, dict) else None
+        if slug != config.slug and isinstance(theirs, str) and os.path.realpath(theirs) == os.path.realpath(KIT) \
+                and entry.get("release") != release:
+            refuse("factory %s runs on this kit's checkout (%s) at %s: applying %s from it would move that factory's code "
+                   "under it; run the factory command of the kit this factory is meant to run on (a rehearsal: its "
+                   "clone's bin/factory, by its path); nothing has been written" % (
+                       slug, os.path.realpath(KIT), entry.get("release"), release))
     tag = git_ok("rev-parse", "--verify", "--quiet", "refs/tags/%s^{commit}" % release)
     if tag.returncode != 0:
         refuse("the kit has no release %s (no tag)" % release)

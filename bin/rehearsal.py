@@ -112,7 +112,8 @@ def read_registry(dispatch_dir):
 
 
 def registered_settings(registry):
-    """[(slug, root, prefix, monitor port, mcp port)] of each registered factory, from its own factory.toml."""
+    """[(slug, root, prefix, sessions, monitor port, mcp port)] of each registered factory, from its own factory.toml;
+    sessions: every tmux session it runs (its agents, the watcher, the MCP server, the monitor)."""
     import factory_config
     out = []
     for slug, entry in sorted(registry.items()):
@@ -122,7 +123,10 @@ def registered_settings(registry):
         except Exception as e:                       # fails closed: a factory whose names cannot be read may be any
             raise Refused("factory %s's settings (%s) cannot be read (%s): its sessions and ports cannot be told"
                           % (slug, path, e))
-        out.append((slug, c.root, c.launcher["session_prefix"], c.monitor["port"], c.mcp["port"]))
+        prefix = c.launcher["session_prefix"]
+        sessions = sorted({prefix + stem for stem in c.agents} | {prefix + "watch", prefix + "fresh",
+                                                                   c.mcp["tmux_session"], c.monitor["tmux_session"]})
+        out.append((slug, c.root, prefix, sessions, c.monitor["port"], c.mcp["port"]))
     return out
 
 
@@ -173,15 +177,18 @@ def refusals(root, prefix, ports, dispatch_dir, sessions=None, free=port_free, k
             out.append("factory %s runs on this kit's checkout (%s): clone the kit elsewhere (git clone %s "
                        "<another folder>) and rehearse from that clone, so this one never moves under the factory" % (
                            other, os.path.realpath(kit), os.path.realpath(kit)))
-    for other, other_root, other_prefix, *other_ports in registered_settings(registry):
+    for other, other_root, other_prefix, other_sessions, *other_ports in registered_settings(registry):
         if other == slug:
             out.append("a factory is registered as %s already, at %s: give the rehearsal another folder name" % (
                 slug, other_root))
         if nested(other_root, root):
             out.append("%s nests with factory %s's folder %s" % (root, other, other_root))
-        if other_prefix.startswith(prefix) or prefix.startswith(other_prefix):
-            out.append("factory %s's sessions are named %s<agent>: the prefix %s would reach them" % (
-                other, other_prefix, prefix))
+        # the second review of #48 (1): a factory with no prefix (the first factory's shape) has sessions named by
+        # its stems alone; "".startswith(...) is always true, so its own session names are what a prefix can reach
+        reached = [s for s in other_sessions if s.startswith(prefix)]
+        if reached or (other_prefix and (other_prefix.startswith(prefix) or prefix.startswith(other_prefix))):
+            out.append("factory %s's sessions are named %s<agent>%s: the prefix %s would reach them" % (
+                other, other_prefix, " (%s)" % ", ".join(reached) if reached else "", prefix))
         for port in ports:
             if port in other_ports:
                 out.append("port %d is factory %s's" % (port, other))
@@ -205,6 +212,8 @@ def settings_text(prefix, port, dispatch_dir, default_dispatch):
              "[mcp]", "port = %d" % (port + 1), ""]
     if os.path.realpath(dispatch_dir) != os.path.realpath(os.path.expanduser(default_dispatch)):
         lines += ["[ops]", "dispatch_dir = %s" % json.dumps(dispatch_dir), ""]
+    # the second review of #48 (N2): the planner's jobs run on its own two models, not its agent's
+    lines += ["[planner]", 'spec_model = "%s"' % CHEAPEST, 'orders_model = "%s"' % CHEAPEST, ""]
     for stem, kind in (("vault", "vault"), ("planner", "planner"), ("inspector", "inspector")):
         subs = factory_config.subagents_of(kind)
         lines += ["[agents.%s]" % stem, 'model = "%s"' % CHEAPEST]
@@ -227,7 +236,7 @@ def trade_models(text):
     return text.replace(head, head + "\n".join(add) + "\n", 1)
 
 
-def plan(root, prefix, port, release, start):
+def plan(root, prefix, port, release, start, dispatch_dir=None):
     steps = ["copy the kit's sample project (examples/toy-factory) to %s; a git repository for each component" % root,
              "factory init --yes, there (its name: %s)" % os.path.basename(root),
              "factory new trade --yes --apply --model %s, in %s/%s" % (CHEAPEST, root, TRADE),
@@ -237,6 +246,12 @@ def plan(root, prefix, port, release, start):
              "%s: what was made, for remove and read" % os.path.join(root, MARKER)]
     if start:
         steps += ["factory apply kit %s (it shows what it changes and asks)" % release, "factory up"]
+        import factory_config
+        default = os.path.expanduser(factory_config.DEFAULTS["ops"]["dispatch_dir"])
+        if dispatch_dir is None or os.path.realpath(os.path.expanduser(dispatch_dir)) == os.path.realpath(default):
+            steps.append("the machine's dispatcher and managed settings (%s) become %s's, for every factory on this "
+                         "machine: its install puts them there, and remove does not put them back (the second review "
+                         "of #48, 6)" % (default, release))
     return steps
 
 
@@ -332,8 +347,9 @@ def make(root, prefix, port, release, dispatch_dir, start, run=subprocess.run, n
             out(line)
         answer = ask("Start the rehearsal's sessions now (factory apply kit %s, then factory up)? [y/N] " % release)
         if str(answer or "").strip().lower() not in ("y", "yes"):
-            out("made, not started: factory apply kit %s and factory up, with FACTORY_TOML=%s, start it" % (
-                release, toml))
+            mine = os.path.join(KIT, "bin", "factory")    # the second review of #48 (2): this clone's, by its path
+            out("made, not started: FACTORY_TOML=%s %s apply kit %s, then FACTORY_TOML=%s %s up, start it (this "
+                "clone's factory, never the one on your PATH)" % (toml, mine, release, toml, mine))
             return marker
     elif start:
         out(SPENDS)
@@ -420,16 +436,39 @@ def run_sudo(argv, stdin=None):
         raise RuntimeError("sudo %s exited %d" % (" ".join(argv), r.returncode))
 
 
+def own_sessions(config):
+    """The rehearsal's own tmux sessions, by name: its agents, the watcher, the clean starts, the MCP server and the
+    monitor (the second review of #48, N6: never every session that merely begins with its prefix)."""
+    prefix = config.launcher["session_prefix"]
+    return sorted({config.session(s) for s in config.agents} |
+                  {prefix + "watch", prefix + "fresh", config.mcp["tmux_session"], config.monitor["tmux_session"]})
+
+
 def remove(root, apply, tmux="tmux", home=None, sudo=run_sudo, out=print):
     import factory_config
     root = os.path.realpath(root)
     marker = read_marker(root)
-    config = factory_config.load(marker["config"])
-    sessions = [s for s in tmux_sessions(tmux) if s.startswith(marker["prefix"])]
+    own = os.path.join(root, "factory", "factory.toml")
+    if os.path.realpath(str(marker.get("config") or "")) != os.path.realpath(own):   # N7
+        raise Refused("%s names the settings %r, not this rehearsal's own (%s): nothing is removed" % (
+            os.path.join(root, MARKER), marker.get("config"), own))
+    try:
+        config = factory_config.load(own)
+    except Exception as e:                       # N5: a make stopped before its settings were whole
+        out("remove the rehearsal %s%s:" % (root, "" if apply else " (dry run: nothing is changed)"))
+        out("  its settings cannot be read (%s): make stopped before them, so no session ran and nothing outside the "
+            "folder is looked for" % e)
+        out("  remove the folder %s" % root)
+        if apply:
+            shutil.rmtree(root)
+            out("removed")
+        return 0
+    running = set(tmux_sessions(tmux))
+    sessions = [s for s in own_sessions(config) if s in running]
     there = outside(config, marker, home or os.path.expanduser("~"))
     parts = machine(config, marker)
     out("remove the rehearsal %s%s:" % (root, "" if apply else " (dry run: nothing is changed)"))
-    out("  stop %d tmux session(s) under %s: %s" % (len(sessions), marker["prefix"], ", ".join(sessions) or "none"))
+    out("  stop %d of its tmux sessions: %s" % (len(sessions), ", ".join(sessions) or "none"))
     for path, what in there:
         out("  remove %s: %s" % (what, path))
     for what, _ in parts:
@@ -544,11 +583,11 @@ def row_denial(config, rec, log, db):
         rules = [(t, status) for t, what, _, status in entries if str(what).startswith("rule") and status != "done"]
         back = [t for t, status in rules if status in ("picked", "open")]
         stuck = [t for t, status in rules if status == "stuck"]
-        if back and stuck:
-            return "seen %s" % day(stuck[0])
-        if len(back) > bound:
+        if len(back) > bound:                    # the second review of #48 (N3): the rule broken, whatever came after
             return "seen to fail %s: %s was denied %d times and went back to its agent each time" % (
                 day(back[-1]), oid, len(back))
+        if back and stuck:
+            return "seen %s" % day(stuck[0])
     return "not seen"
 
 
@@ -690,6 +729,10 @@ def terminal_ask():
 def main(argv, out=print, err=None, ask="terminal", run=subprocess.run):
     import factory_config
     err = err or (lambda m: print(m, file=sys.stderr))
+    why = owner_refusal()                        # the second review of #48 (7): imported too, not only run by its file
+    if why:
+        err("factory rehearsal: refused: %s: this runs only from the owner's own shell" % why)
+        return 2
     ask = terminal_ask() if ask == "terminal" else ask
     try:
         if not argv or argv[0] not in ("make", "remove", "read"):
@@ -718,7 +761,7 @@ def main(argv, out=print, err=None, ask="terminal", run=subprocess.run):
                 raise Refused("make starts sessions that spend this account's usage, and asks first: there is no "
                               "terminal to ask at, so run it with --yes to start them, or --no-start. Nothing was made")
             out("make a rehearsal factory%s:" % ("" if apply else " (dry run: nothing is made)"))
-            for n, step in enumerate(plan(root, prefix, port, release, not no_start), 1):
+            for n, step in enumerate(plan(root, prefix, port, release, not no_start, dispatch_dir), 1):
                 out("  %d. %s" % (n, step))
             if not no_start:
                 out(SPENDS + " make shows its usage gate and pace line and asks before it starts a session (--yes: "
@@ -742,10 +785,15 @@ def main(argv, out=print, err=None, ask="terminal", run=subprocess.run):
         return 1
 
 
+def owner_refusal():
+    """Why the caller is not the owner's own shell, or None."""
+    import fleetlib
+    return "CLAUDECODE is set" if "CLAUDECODE" in os.environ else fleetlib.owner_shell_refusal()
+
+
 def owner_only():
     """The rulings of 2026-12-05 (3): run by its own file, as by `factory rehearsal`, only from the owner's own shell."""
-    import fleetlib
-    why = "CLAUDECODE is set" if "CLAUDECODE" in os.environ else fleetlib.owner_shell_refusal()
+    why = owner_refusal()
     if why:
         print("factory rehearsal: refused: %s: this runs only from the owner's own shell" % why, file=sys.stderr)
         return 2

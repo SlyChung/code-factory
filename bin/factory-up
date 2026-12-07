@@ -216,6 +216,9 @@ start_one() {
     cmd="$cmd && export FACTORY_ACTIVITY_PATHS=$(printf '%q' "$act")"
   fi
   cmd="$cmd && export $AGENT_VAR=$(printf '%q' "$name")"
+  # V20, the second review of #48 (2): `factory` is this kit's, not whatever the tmux server's PATH finds first (the
+  # one checkout install.sh linked), so a rehearsal's agents run the clone that started them
+  cmd="$cmd && export PATH=$(printf '%q' "$HERE"):\$PATH"
   # The monitor's mod reports on this socket (monitor.socket, expanded); none when the monitor is off.
   if [ -n "$MONITOR_SOCKET" ]; then
     cmd="$cmd && export FACTORY_MONITOR_SOCKET=$(printf '%q' "$MONITOR_SOCKET")"
