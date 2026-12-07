@@ -1038,3 +1038,19 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   OK (skip 1, the retired verdict template), fence 2616 checks 0 failed, bin/tests 2168 OK, monitor Python 1105 OK (skip
   1, no Playwright for `kit`), node 602 of 602, mod 95 of 95. The first run stopped at its two-hour limit as the monitor
   suite began (the kit and bin suites took an hour each on a slow machine); the monitor's three ran again alone.
+- 2026-12-07 package 10, #48's second review (`test_v20_review48_second`, every class red first as `kit`): blocking
+  1, an empty prefix refused every rehearsal (2 red); blocking 2, the rehearsal's agents ran the real checkout (each
+  agent's PATH starts with its kit's bin, make names the clone's `factory`, `apply kit` refuses another factory's
+  checkout at another release; 3 red). The way back never deletes a letter (3 red), names crew commits and leaves out
+  a kept `.claude/` and its own commit (3 red), goes to the old tag and reads HEAD back (1 red; found on the way: the
+  last line printed the vault's head), keeps other factories' registry entries (2 red); make's plan says the
+  machine-wide part (2 red); `main()` checks its caller (1 red); N2, N3, N5-N7 (5 red); the install says its pace
+  anchor, and a missing or stale reading waits for the watcher's first fresh one (3 red; the owner's default, asked).
+  Decided: `test_v20_wayback`'s state leaves the kept letters' folder out, its fake sudo reads a pipe, and
+  `test_v20_rulings48.Loss` picks a page outside `.claude/`. Targeted as `kit`: 93 OK (way back, rulings, rehearsal,
+  second review), 106 OK (factory-up, fleetkit, install), 23 OK (anchor and pace).
+- 2026-12-07 V20, #48 second review N8, the folder: a registry the install made, and its folder, stay while another
+  factory is registered in it, with only the others' entries; the install's dispatcher goes and the plan says so.
+  With nobody else in it, the folder goes as before. Decided myself (one edit undoes it): keeping an entry is safer
+  than taking it. `RegistryKeepsOthers` 1 of 3 red, then 3 OK; way back and N8 as `kit`: 27 OK; day, install and
+  second review as `kit`: 58 OK.

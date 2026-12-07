@@ -194,17 +194,20 @@ open work, waits for v19.7's step 2.
 sample project:
 - in its own folder (`~/factory-rehearsal`);
 - with its own tmux prefix (`rehearsal-`) and monitor port (8776, and 8777 for the MCP server);
-- on the cheapest model (haiku) for every agent and subagent;
-- with a board of one goal, two tasks and four orders.
+- on the cheapest model (haiku) for every agent and subagent, and for the planner's two jobs (`[planner]`
+  `spec_model` and `orders_model`);
+- with a board of one goal, two tasks and four orders;
+- run from a second clone of the kit: its agents' sessions find that clone's `factory` first on their path.
 
 It installs v20 and starts it. Before writing anything, it refuses any of these:
 - a folder that is not empty;
-- a prefix, a slug or a port a registered factory uses;
+- a prefix one of a registered factory's sessions begins with, or a slug or a port a registered factory uses;
 - a port in use;
 - tmux sessions already under its prefix.
 
-`factory rehearsal remove [--apply]` lists, then removes, everything it made: its sessions, its folder, its state and
-Claude project folders, and its registry entry. Only the root-owned parts go through `sudo`. It refuses a folder
+`factory rehearsal remove [--apply]` lists, then removes, everything it made: its own sessions, by name, its folder,
+its state and Claude project folders, and its registry entry. A make stopped before its settings were whole is
+removed too: its folder only. Only the root-owned parts go through `sudo`. It refuses a folder
 without its marker. `factory rehearsal read` reads the rows its records can answer.
 
 | To see | Seen |
@@ -254,9 +257,12 @@ than the point. Run with no flag, it says what it would do. With the flag, it pu
   had changed or removed and not committed comes back that way, uncommitted (found while testing the addendum's A5);
 - the pace's record (`pace.json`, beside the meter), where an install crossing v19.6 takes its anchor, is restored or
   removed;
-- the mail the install added is removed, and the hook paths are restored;
-- the root-owned parts are restored with `sudo`;
-- the kit's checkout goes back.
+- every letter the mail did not have at the point moves to `way-back-letters-<date>/`, never deleted; the folders the
+  install added go once empty; the hook paths are restored;
+- the root-owned parts are restored with `sudo`; the machine's registry gets this factory's own entry back and keeps
+  every other factory's as it is;
+- the kit is checked out at the old release's tag, detached (the commit it was at when there is no tag), and its HEAD
+  is read back.
 
 It refuses while an agent's session is up ("factory down first"). The factory restored is on its old release and
 installs again from it. A run again after a stop keeps the first point.
@@ -288,8 +294,9 @@ The owner ruled on this pull request's rehearsal and install reviews on 2026-12-
    - The list has a token, ten hex figures of its digest, so it changes when the list does. The dry run prints it.
      `--apply` goes back only with `--accept-loss <token>`. Without it, or with another, it refuses, prints the list
      and the token again, and changes nothing.
-   - The letters on the list are never deleted. Before anything else, they move under their mailbox's path to
-     `way-back-letters-<date>/` beside `factory.toml`, outside the mailboxes (`-2`, `-3` when that folder exists).
+   - No letter is ever deleted. Before anything else, every letter the mail did not have at the point, those on the
+     list and the install's own alike, moves under its mailbox's path to `way-back-letters-<date>/` beside
+     `factory.toml`, outside the mailboxes (`-2`, `-3` when that folder exists).
    - A run that stopped part way stamped no end, so v20 work cannot be on a list: `--apply` alone goes back from it,
      as before. A list with nothing on it needs no token.
 3. **The rehearsal and the way back join the commands an agent may not run.**
@@ -318,7 +325,7 @@ The owner ruled on this pull request's rehearsal and install reviews on 2026-12-
    per walked release. It lists each release walked, its `factory:` line for the decision note, and where its notes
    are (the kit's `CHANGELOG.md`, under its heading). A run stopped before the letter files it once when run again.
    A walk to a release before v20 keeps one letter a release. **This is claude_code_dev's pick, not a default put to
-   the owner: he can reverse it** (one edit: `fleetkit.ONE_LETTER`).
+   the owner: the owner can reverse it** (one edit: `fleetkit.ONE_LETTER`).
 7. **An in-flight order the kit cannot place restarts as new on its own trade, named in the plan: accepted as
    built.** (`floor.place` and the plan's line for it are unchanged.)
 
@@ -333,6 +340,62 @@ The owner ruled on this pull request's rehearsal and install reviews on 2026-12-
    1 of 9 each.)
 2. **Health's "merge wait" has a place** in its order of findings, after a budget and before housekeeping, and is not
    red. (`test_v20_health.Order` and `test_v20_merge49`: 2 red.)
+
+### Fixed on the way: the second review of #48 (package 10), each red first
+
+`bin/tests/test_v20_review48_second.py`, run as `kit`: each class red on the code before it, with its count.
+
+**The rehearsal half, blocking:**
+1. **A factory with an empty session prefix, the first factory's shape, made every `--prefix` refused:** an empty
+   prefix begins every name. A rehearsal is now refused only when one of that factory's own sessions (its agents, the
+   watcher, the clean starts, the MCP server, the monitor) begins with the rehearsal's prefix, and the refusal names
+   them. (`EmptyPrefix`: 2 of 2 red.)
+2. **The rehearsal's agents ran the real factory's checkout:** a session took the tmux server's `PATH`, where
+   `factory` is the checkout `install.sh` linked. Now:
+   - each agent's command puts its own kit's `bin/` first on its `PATH` (`OwnKitFirst`: 1 red);
+   - make's "made, not started" line names the clone's own `factory` by its path (`NotStartedLine`: 1 red);
+   - `factory apply kit` refuses to move a checkout another registered factory runs on at another release, naming it
+     (`AnotherFactorysCheckout`: 1 of 3 red; its own checkout and the same release are let through).
+
+**The rehearsal half, not blocking:**
+3. **The way back deleted mail.** With no end stamped, every letter the point did not have was deleted, unlisted. No
+   mail file is deleted now: every one moves to `way-back-letters-<date>/`, the install's own included, and the plan
+   names each. (`MailNeverDeleted`: 3 of 3 red. `test_v20_wayback`'s state leaves the kept folder out.)
+4. **The way back's list.**
+   - It names each crew repository's commits since the install, by repository: they stay, but their orders go back
+     on the board and are worked again.
+   - It leaves out an agent's `.claude/` inside the vault, which the point puts back: the window's own edits.
+   - A run again after one that stopped at `sudo` lists from the way back's own vault commit, not from the install.
+   (`LossList`: 3 of 3 red. `test_v20_rulings48.Loss` now picks a page outside `.claude/`.)
+5. **The kit goes back to the old release's tag,** detached, wherever a branch went since; the commit it was at when
+   there is no tag. HEAD is read back, and the last line names it. (`KitBackToItsTag`: 1 red.)
+6. **Make's plan says the machine-wide part:** with the machine's dispatch folder, the rehearsal's install makes the
+   dispatcher and managed settings v20's for every factory on it, and remove does not put them back.
+   (`MakesPlanSaysMachineWide`: 2 red.)
+7. **`rehearsal.main()` imported checks its caller** itself, not only when run as a file. (`MainChecksItsCaller`: 1
+   red.)
+8. **The earlier items still open:**
+   - N2: the planner's two job models are haiku in a rehearsal (`PlannerJobsCheapest`: 1 red);
+   - N3: the denial row reads "seen to fail" when an order went back past the bound (`DenialRow`: 1 of 2 red);
+   - N5: a make stopped before its settings is removed;
+   - N6: remove stops the rehearsal's own sessions, by name;
+   - N7: remove refuses a marker naming settings outside its folder (`RemoveEdges`: 3 of 3 red);
+   - N8: the way back keeps the registry entries of factories registered since (`RegistryKeepsOthers`: 2 of 2 red).
+     When the install made the registry and its folder, they stay while another factory is in it: the registry with
+     only the others' entries, the install's dispatcher gone, and the plan says so. With nobody else in it, the folder
+     goes as before (the owner's default, a further 1 of 3 red).
+   - N12: this entry's statements on haiku, the kit's checkout and the monitor's session; `CLEAR_SESSION_SECONDS`
+     in the defaults; `clears.jsonl` in `docs/build/factory.toml.md`.
+
+**The install half:**
+- **2. The pace's anchor at the install is said.** "This week's line runs from N at the install to C at the reset."
+  With no weekly reading, or one older than `gate.hold_seconds`, the install says so and takes no anchor. The watcher
+  takes it at its first fresh reading, and until then the pace holds nothing. That is the default put to the owner:
+  nothing is held, and the factory is not refused. (`InstallAnchor`: 3 of 3 red.)
+- **Optional 3,** a mid-week day whose meter rises until a hold, is not built.
+
+**Two factories on one checkout** now upgrade from separate clones: `apply kit` from a shared checkout refuses while
+the other factory is at another release.
 
 ### Defaults one edit can undo, across the series
 
@@ -411,6 +474,18 @@ Each is a setting or a constant, and each release's own entry says why it was ch
       heading.
   - from merging #49: reported orders on the inspector's list, linked or free, by how long they have waited
     (`board.jobs`); "merge wait" after "budget" in `floor.FINDING_RANK`.
+  - from the second review of #48:
+    - a clear counted when its agent's next session began within `rehearsal.CLEAR_SESSION_SECONDS` (600);
+    - a rehearsal refused only when a registered factory's own session begins with its prefix;
+    - each agent's session with its kit's `bin/` first on its `PATH`;
+    - `apply kit` refused on a checkout another factory runs at another release;
+    - every letter the mail did not have moved by the way back, never deleted;
+    - the way back's list naming crew commits by repository, and leaving out a `.claude/` the point keeps;
+    - the kit back at the old release's tag, detached (`wayback.kit_target`);
+    - the registry's other entries kept (`wayback.registry_text`), and a registry the install made, with its
+      folder, kept while another factory is in it (`wayback._held`);
+    - a reading older than `gate.hold_seconds` at the install not anchoring the pace, the watcher's first fresh one
+      anchoring it, and the pace holding nothing until then.
 
 ### What no hook enforces
 
@@ -473,11 +548,14 @@ Each step says what to check before the next.
    back (step 4); this copy is the owner's.
 4. **Install.** Run `factory apply kit v20` again, and answer `y`. It prints the way back it keeps, then walks, and
    the millwright works its one window. Check: the output ends with the window. If it stops part way, run the command
-   it names (`python3 <factory>/way-back/back.py --apply`): the factory is back on its old release.
+   it names (`python3 <factory>/way-back/back.py --apply`): the factory is back on its old release. Check too the
+   pace's line: the install says where this week's line runs from, or that the meter had no fresh reading and the
+   watcher takes the anchor at its first.
 5. **Repair the ledger.** Run `factory ledger repair` and read it, then `factory ledger repair --apply`. This is the
    owner's alone. Check: the marked rows are those of the fault's days.
-6. **Restart the monitor, before the agents start:** `tmux kill-session -t <slug>-monitor`, then
-   `monitor/tools/factory-monitor.sh`. Check: Health reads "kit v20 · latest v20 · 0 behind".
+6. **Restart the monitor, before the agents start:** `tmux kill-session -t <session prefix>monitor` (the first
+   factory's prefix is empty: `monitor`), then `monitor/tools/factory-monitor.sh`. Check: Health reads "kit v20 ·
+   latest v20 · 0 behind".
 7. **Run `factory verify`,** once the millwright reports. Check: it passes, writes the install's line, and says where
    the way back is kept.
 8. **Run `factory up`.** It never starts the orchestrator. Check: after the watcher's first two turns, Health has no
@@ -491,8 +569,8 @@ Each step says what to check before the next.
     - Health says whether the factory runs under its pace line, and, if it holds, when picking resumes.
 
     To go back: `factory down`, then `python3 <factory>/way-back/back.py`. Read its list of what is lost since the
-    install, then run `python3 <factory>/way-back/back.py --apply --accept-loss <the token it printed>`. The letters
-    on the list move to `way-back-letters-<date>/`. Once the factory runs well, run `factory apply kit forget`.
+    install, then run `python3 <factory>/way-back/back.py --apply --accept-loss <the token it printed>`. Every
+    letter the mail did not have before the install moves to `way-back-letters-<date>/`. Once the factory runs well, run `factory apply kit forget`.
 
 ## v19.6
 

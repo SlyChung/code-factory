@@ -214,7 +214,9 @@ update window is open, the millwright may write exactly the files it lists (docs
 | `pace_resume` | 2 | v19.6: a hold lifts this many points under the line. A number, 0 or more; anything else is refused when the file is read. |
 
 Installed mid-week (v19.6), the line runs from the reading `factory apply kit` takes to the ceiling at the reset, so a
-week already ahead of an even spread is not held for it. Every agent's settings carry
+week already ahead of an even spread is not held for it. The install says where the line runs from. With no weekly
+reading, or one older than `hold_seconds`, it says so and the watcher takes the anchor at its first fresh reading;
+until then the pace holds nothing (V20, the second review of #48). Every agent's settings carry
 `autoContinueAtUsageLimit: false`; a user or managed settings file that sets it true wins over them, and
 `factory check` names it.
 
@@ -438,7 +440,8 @@ The kit holds the board's goal and task states. The floor pass runs in `factory 
 and before the loop and the mail pass. On a converted board (v19.1) it opens goals and tasks where the board's rules
 say, writes each task's and goal's worked-out state and the notes, and starts the planner for its job; an order's
 status moves only by the agents' board commands (v19.2). Its record is `<tools_dir>/floor/` (`orders.json`, the log
-`floor.jsonl`, `findings.json`), which is the owner's: no agent writes it. `factory order` and `factory floor move`
+`floor.jsonl`, `findings.json`, and from V20 `clears.jsonl`: one line for each clear the loop types and each it finds
+did not take, which a rehearsal's checklist reads), which is the owner's: no agent writes it. `factory order` and `factory floor move`
 are for a board not converted yet.
 
 | Key | Default | Notes |

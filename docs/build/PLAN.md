@@ -879,3 +879,11 @@ The owner's rulings of 2026-12-05 on #48 (package 07):
 - [x] 5 · `make` says it spends the account's usage, shows the gate and the pace line, and asks (`--yes`).
 - [x] 6 · One install letter for the walk (claude_code_dev's pick; the owner can reverse it).
 - [x] 7 · An in-flight order the kit cannot place restarts as new on its trade: accepted as built, confirmed.
+
+The second review of #48 (package 10, 2026-12-06):
+
+- [x] Rehearsal blocking 1 (an empty prefix) and 2 (the agents run the clone's `factory`; make names it; `apply kit`
+  refuses another factory's checkout), each red first.
+- [x] Rehearsal 3 to 7 and N2, N3, N5 to N8, N12; install 2 (the anchor said, a stale or missing reading anchored at
+  the watcher's first fresh one).
+- [ ] Install's optional 3 (a mid-week day whose meter rises until a hold): not built.
