@@ -6,7 +6,7 @@ Mark each row **A** (accepted), **C** followed by the new words (changed) or **R
 
 To sign the unchanging rows as two blocks, mark here: all **keep** rows ____ ; all **label** rows (bold off or kept as each row says) ____ . A row marked on its own overrides its block.
 
-A row is each bolded rule and each plain sentence a test holds: by a string constant, by a phrase it looks for, or by a regex it asserts (1660 rows, 51 files). Held by names the code that enforces the behaviour (IDs from `enforce.md`) and, apart, a test that holds only the words. Proposals: **keep**; **reason** (keep, with the clause given); **to code** (the code named holds it fully, so it leaves the prose); **new hook** (no exceptions and could be enforced; not built here: **it stays in prose until the hook is built**); **drop** (the model does it unasked: the evidence, and the model it is for, are in Why); **label** (not a rule: a bolded heading, term or lead-in, or a plain sentence a test matches that is a pointer, an example or a table cell; for bold the only question is whether it stays). The audit column cites the CLI's report (`audit-*.md`) by its finding id.
+A row is each bolded rule and each plain sentence a test holds: by a string constant, by a phrase it looks for, or by a regex it asserts (1661 rows, 51 files). Held by names the code that enforces the behaviour (IDs from `enforce.md`) and, apart, a test that holds only the words. Proposals: **keep**; **reason** (keep, with the clause given); **to code** (the code named holds it fully, so it leaves the prose); **new hook** (no exceptions and could be enforced; not built here: **it stays in prose until the hook is built**); **drop** (the model does it unasked: the evidence, and the model it is for, are in Why); **label** (not a rule: a bolded heading, term or lead-in, or a plain sentence a test matches that is a pointer, an example or a table cell; for bold the only question is whether it stays). The audit column cites the CLI's report (`audit-*.md`) by its finding id.
 
 Rows R0001-R1413 are step 1's. R1414 on are the review's (package 10, finding 1): the sentences a test holds by a phrase or a regex, which step 1's extraction missed, and two more the review named. Left out as repeats of a step-1 row: R1444 (R0177), R1513 (R0689), R1544 (R0751).
 
@@ -14,18 +14,18 @@ Rows R0001-R1413 are step 1's. R1414 on are the review's (package 10, finding 1)
 
 | Proposal | Rows |
 | --- | --- |
-| keep | 1047 |
+| keep | 1048 |
 | reason | 84 |
 | to code | 57 |
 | new hook | 18 |
 | drop | 12 |
 | label | 442 |
-| all | 1660 |
+| all | 1661 |
 
 | File | Rows | keep | reason | to code | new hook | drop | label |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `agents/component/CLAUDE.md` | 11 | 7 | 1 | 0 | 0 | 0 | 3 |
-| `agents/inspector/charter.md` | 48 | 37 | 6 | 1 | 1 | 0 | 3 |
+| `agents/inspector/charter.md` | 49 | 38 | 6 | 1 | 1 | 0 | 3 |
 | `agents/inspector/code-checker.md` | 15 | 6 | 2 | 1 | 0 | 0 | 6 |
 | `agents/inspector/test-inspector.md` | 22 | 15 | 3 | 0 | 0 | 0 | 4 |
 | `agents/inspector/test-runner.md` | 23 | 10 | 2 | 0 | 0 | 0 | 11 |
@@ -315,6 +315,7 @@ A correction fixes a stale path or command or a contradiction and changes no beh
 | R0040 | :86 **Install anything.** | prose only (behaviour); test (words): v18_1_bold.json, v19_1_bold.json, test_v19_4_inspection.py | reason: an install is a run request for the owner | no code stops a package install from the shell; the-loop.md names installs as run requests | M1 bold everywhere (charters) | |
 | R0041 | :87 **Fix the factory.** | FENCE-FILES, FENCE-LANES; test (words): v18_1_bold.json, v19_1_bold.json, test_v19_4_inspection.py (a direct write only: [text] for Bash, enforce.md) | reason: the fence refuses a direct write, not what a program you run writes | Was to code. The fence judges Bash by its text (package 10, finding 2): a script or a test run can still write there, so the sentence stays, with the reason. hooks, settings, factory.toml and the kit are outside every inspector lane; keep the redirect to an `issues` letter | M1 bold everywhere (charters) | |
 | R0042 | :91 **It cannot release code past tests you haven't accepted, and it cannot call a task done.** | BOARD-MAY, BOARD-ADD-ORDER, BOARD-RULE; test (words): v18_1_bold.json, v19_1_bold.json, test_v19_4_inspection.py | to code | describes code: the planner has no rule and its code order waits on the tests order the inspector freezes | M1 bold everywhere (charters) | |
+| R1664 | :91 The planner never directs what you check or how, nor you its orders. | prose only | keep | Came with #45's fourth review after the table was made ("or how" restored); not test-held. It keeps the planner out of the inspector's method; no code sees a brief's content. |  | |
 | R0043 | :96 **The shared rules are the kit's `method/how-the-factory-works.md`;** | prose only (behaviour); test (words): test_v17_9_replace.py, test_v18_5_held_orders.py, test_drain_inbox.py, v18_1_bold.json, v18_2_vault_bold.json, v19_1_bold.json, test_agents.py, test_method_mail.py, test_v19_2_pages.py, test_v19_3_planner_pages.py, test_v19_4_inspection.py | keep | kit path | M1 bold everywhere (charters) | |
 | R0044 | :97 **Together they win over any other page.** | prose only (behaviour); test (words): v18_1_bold.json, v19_1_bold.json, test_v19_4_inspection.py | keep | precedence between pages; nothing else says it | M1 bold everywhere (charters) | |
 | R0045 | :97 **Read them.** | prose only | keep | the shared page is not imported, so the model must be told to open it | M1 bold everywhere (charters) | |
