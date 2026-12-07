@@ -779,3 +779,4 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   (one advice line naming `factory board jobs`, a failing check-order pass told as a finding after the stall hours, the
   CHANGELOG's hold wording; `test_v19_4_review45_fifth`, red 2 of 2 first); items 3 and 5 left, as the review allows.
   Targeted run as `kit`: 159 OK.
+- 2026-12-07 (#46, C45 from #50's table): the read hook let the vault run only `factory check vault`, so the board commands and `factory spec apply` its charter names were refused (seen live with a probe). It now allows `factory board ...` and `factory spec apply` with one change order, a bare name or a path in the mail folder; the rest stays refused. `test_vault_board_commands` red 2 of 4 (9 subtests) first, then 4 OK; the read hook's three test files OK.
