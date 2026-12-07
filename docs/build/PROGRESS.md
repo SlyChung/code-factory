@@ -937,3 +937,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-07 (#46): the C45 test named an order as a literal `wo-` number, which the generic-folders check reads as a
   concrete work-order number (the kit suite as `kit`: 3 failures, `test_agents.TestDenylist` twice and
   `test_ci_without_secret`). It builds the name as the fence suite does; those checks 3 OK.
+- 2026-12-07 v19.7, CI: the step-1 check in the history job ran after the history scan, which is red on `main`'s old
+  history (30 pattern-5 hits), so it never ran (seen on #48's run at `7164d19`: the job stopped at the scan). It now
+  runs whatever the scan found (`if: ${{ !cancelled() }}`).
