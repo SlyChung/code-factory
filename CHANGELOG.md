@@ -383,7 +383,7 @@ The owner ruled on this pull request's rehearsal and install reviews on 2026-12-
    - N8: the way back keeps the registry entries of factories registered since (`RegistryKeepsOthers`: 2 of 2 red).
      When the install made the registry and its folder, they stay while another factory is in it: the registry with
      only the others' entries, the install's dispatcher gone, and the plan says so. With nobody else in it, the folder
-     goes as before (the owner's default, a further 1 of 3 red).
+     goes as before (my default, which one edit undoes; a further 1 of 3 red).
    - N12: this entry's statements on haiku, the kit's checkout and the monitor's session; `CLEAR_SESSION_SECONDS`
      in the defaults; `clears.jsonl` in `docs/build/factory.toml.md`.
 
