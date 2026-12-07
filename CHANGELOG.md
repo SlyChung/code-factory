@@ -212,6 +212,12 @@ on the order it worked.
   - **The release text** (2): one more early end, not two, holds a lapsed planner job again.
   - Left, both optional: a held spec job started after a later one does not say so (3); the built-change start names
     a `Replaces:` requirement in both of its lists (5).
+- **The vault runs the commands its charter names** (#50's table, C45: a live defect since v19.3). The read hook let
+  the vault run `factory check vault` and no other `factory` command, so `factory board jobs vault`, `pick`, `done`
+  and `gap escalate`, and `factory spec apply`, all of which its charter tells it to run, were refused. It now allows
+  `factory board ...` (the board's own `[board.may]` says which the vault may run, and the command opens no file it is
+  given) and `factory spec apply <change-order> [--dry-run]`, the change order a bare name or a path inside the mail
+  folder. Every other `factory` command stays refused. (`test_vault_board_commands`: 2 of 4 red, 9 subtests.)
 
 ### Defaults one edit can undo
 
