@@ -476,6 +476,8 @@ def cause_stands(config, f, now=None):
         return theloop.read_state(config).get("no_lanes_since") == c.get("since")
     if kind == "derive":                                       # v19.2: the worked-out states still waiting
         return bool(read(config).get("derive_waiting"))
+    if kind == "met failing":                                  # the fifth review of #45 (4): still refused
+        return bool(read(config).get("met_failing"))
     if kind == "board":                                        # v19.1: the board's record unreadable
         b = _board(config)
         try:
@@ -628,8 +630,15 @@ def floor_pass(config, now, poke=None):
     if b:
         try:
             out += met_pass(config, now)                              # the third review of #45: nothing to build
-        except Exception:                                             # the fourth (10): the vault refused; the pass
-            pass                                                      # goes on, and it is tried on the next
+            with Locked(config) as data:
+                data.pop("met_failing", None)
+        except Exception as problem:                                  # the fourth (10): the vault refused; the pass
+            with Locked(config) as data:                              # goes on, and it is tried on the next; the
+                first = data.setdefault("met_failing", now)           # fifth (4): named after floor.stall_hours
+            if now - first >= config.floor["stall_hours"] * 3600:
+                find(config, "board", "the kit's check orders (tasks whose every requirement is already met) have "
+                     "not been written for %d h: %s" % ((now - first) // 3600, str(problem)[:200]), now,
+                     cause={"kind": "met failing"})
     if letters:
         out += free_order_pass(config, now, poke)                     # v18.5 (K10): a held order's trade, its next
         try:
@@ -1567,8 +1576,8 @@ def openings_waits(config, now):
     for g in goals:
         if now - seen[g] >= config.floor["stall_hours"] * 3600:
             find(config, g, "%s is ready to open and has waited %d h: no goal opens while the planner's job %s waits "
-                 "(factory board jobs %s names it; factory up %s gives it a session)" % (
-                     g, (now - seen[g]) // 3600, ", ".join(jobs) or "(none listed)", planner, planner),
+                 "(factory board jobs %s names it)" % (                # the fifth review of #45 (1): one advice
+                     g, (now - seen[g]) // 3600, ", ".join(jobs) or "(none listed)", planner),
                  now, cause={"kind": "openings held", "goal": g})
 
 
