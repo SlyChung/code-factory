@@ -548,6 +548,24 @@ on the order it worked.
 - **4. A merge order waiting behind verdicts was named nowhere:** once one has been open `floor.stall_hours`, Health
   names it until it is picked or closed.
 
+### Fixed on the way: package 10, each red first
+
+- **Verdicts wait their turn** (the second review of #48, finding 1: v20 found it first). The second review of #46
+  tells the inspector the top of its list, and in the reported group the rank was the task's priority, linked before
+  free: while the trades kept reporting, a verdict on a low-priority or a free task never reached the top, and its
+  trade's order sat reported. Reported orders are now one group, linked or free, the longest waiting first, then by
+  number; every other group keeps task priority, and a reported order still ranks above an open merge order.
+  (`test_v19_4_verdict_rank`: 2 of 3 red.)
+- **#45's fifth review, after #45 merged:**
+  - **One piece of advice** (1): the goal held behind a spec job no longer says `factory up planner` gives the job a
+    session, which the planner-down line beside it says such a session does not take; it names `factory board jobs
+    planner`. (`test_v19_4_review45_fifth.OneAdvice`: 1 red.)
+  - **A met pass refused every time is named** (4): the kit's check orders not written for `floor.stall_hours`, with
+    the reason, until the pass runs again. (`MetPassTold`: 1 red.)
+  - **The release text** (2): one more early end, not two, holds a lapsed planner job again.
+  - Left, both optional: a held spec job started after a later one does not say so (3); the built-change start names
+    a `Replaces:` requirement in both of its lists (5).
+
 ### Defaults one edit can undo
 
 - **The five subagents' models:** `test-inspector` opus, `test-runner` haiku, `code-checker` sonnet, `housekeeper`
@@ -557,6 +575,7 @@ on the order it worked.
 - **The paths housekeeping never changes** (`hooks/housekeeping_runs.py`, `NEVER_PATHS`, and the hook's patterns): a
   test, the CI's, the build's, a manifest, a lockfile, and since the review of #46 the ten it named.
 - **A reported order ranks above an open merge order** on the inspector's list (the owner's ruling on #46).
+- **Reported orders, linked or free, the longest waiting first** (`board.jobs`; package 10).
 - **A stopped run's marker reads `stopped` until the next run starts,** holding the housekeeper to `git` and
   `factory` and refusing a late housekeeping commit.
 - **The inspector's subagents write only in the throwaway copy's temp folder and the scratchpad** (`INSPECTOR_SUBAGENT`).
@@ -903,7 +922,7 @@ Five repro scripts, run through the watcher's own pass as `kit`:
   line naming it, once. A check order unruled for `floor.stall_hours` is a Health line (`met wait`) until it is
   ruled; the told-then-idle line may stand beside it.
 - **A held planner job has a way out, and is never passed over** (blocking 2). The hold lapses after `HELD_ROUNDS`
-  (12) x `floor.grounding_hours`: the job is started once more, the finding kept, and two more early ends hold it again.
+  (12) x `floor.grounding_hours`: the job is started once more, the finding kept, and one more early end holds it again.
   The finding no longer says `factory up planner` finishes the job (a session the owner brings up is not the kit's).
   A spec job that ends cleanly while an earlier one is still listed (held, parked or waiting) is noted `taken`; `seen`
   moves only past the taken jobs at the front, so a later change never drops an earlier one. The "planner down"

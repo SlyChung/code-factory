@@ -828,3 +828,4 @@ agent's charter, method page or subagent prose: settings files and subagent fron
 - [x] K4 · Each Opus seat's share of all the week's tokens; an order's cost in points (an estimate); tests and code
   orders apart; a denied order's two passes; cache-write weights as settings.
 - [x] Release: the CHANGELOG's v19.6 entry and its defaults, factory.toml.md, every suite as kit, the pull request.
+- [x] Package 10: verdicts wait their turn (from v20); #45's fifth review, items 1, 2 and 4, after #45 merged.
