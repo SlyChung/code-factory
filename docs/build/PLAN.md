@@ -843,3 +843,4 @@ or `mail/`; step 2 begins only from the owner's signed table.
 - [ ] K3 · Apply the signed table row by row (waits for the owner's signature).
 - [ ] K4 · `upgrades/v19.7.toml` by agent type.
 - [ ] Release: the CHANGELOG's v19.7 entry, the counts, the word counts against the caps.
+- [x] Package 10: verdicts wait their turn (from v20); #45's fifth review, items 1, 2 and 4, after #45 merged.
