@@ -302,7 +302,8 @@ class Loss(WayBackBase):
         os.makedirs(os.path.join(box, "handled"), exist_ok=True)
         self.moved = "correspondence/keeper/handled/" + letters[0]
         os.rename(os.path.join(box, letters[0]), self.P(self.moved))
-        pages = [t for t in self.vgit("ls-files").split() if t.endswith(".md") and not t.startswith("Board/")]
+        pages = [t for t in self.vgit("ls-files").split() if t.endswith(".md")      # a page, not an agent's .claude/
+                 and not t.startswith(("Board/", ".claude/"))]                       # (the point puts that back)
         self.edited = pages[0]
         with open(self.P("vault/" + self.edited), "a") as h:
             h.write("\nv20 work, not committed\n")

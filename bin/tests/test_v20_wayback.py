@@ -42,7 +42,10 @@ if "-d" in args:
     os.makedirs(args[-1], exist_ok=True)
     sys.exit(0)
 os.makedirs(os.path.dirname(args[-1]), exist_ok=True)
-shutil.copyfile(args[-2], args[-1])
+if args[-2] == "/dev/stdin":                   # a pipe: read it, as install does
+    open(args[-1], "w").write(sys.stdin.read())
+else:
+    shutil.copyfile(args[-2], args[-1])
 os.chmod(args[-1], int(args[args.index("-m") + 1], 8))
 """
 
@@ -57,11 +60,13 @@ class Base(Install):
 
     def state(self):
         """The factory as the owner would compare it: every file under its root but the kit's checkout, git's own
-        folders and the run log (each run is logged); each crew repository's hook path; the kit's commit."""
+        folders, the run log (each run is logged) and the letters a way back kept outside the mailboxes (the
+        second review of #48: never deleted); each crew repository's hook path; the kit's commit."""
         files = {}
         for d, dirs, names in os.walk(self.root):
             dirs[:] = [x for x in dirs if os.path.join(d, x) not in (self.kit, self.run_log)
-                       and x not in (".git", "__pycache__")]
+                       and x not in (".git", "__pycache__")
+                       and not (d == self.root and x.startswith("way-back-letters-"))]   # the letters kept, not mail
             for n in names:
                 p = os.path.join(d, n)
                 if os.path.islink(p) or not os.path.isfile(p):

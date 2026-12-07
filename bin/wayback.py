@@ -13,19 +13,22 @@ Before `factory apply kit vN` changes anything it makes a restore point beside f
     python3 <factory folder>/way-back/back.py [--apply [--accept-loss <token>]]
 
 puts every one of those back as it was, by sudo where a part is root-owned, commits the vault's files as they were
-(the install's commits stay in its history), takes away the letters, folders and files the install added, checks the
-kit out at its old commit, and removes the point: the factory starts on its old release. Without --apply it says what
-it would do. It refuses while any agent's session runs (factory down first) and inside a Claude Code session.
+(the install's commits stay in its history), moves every letter the mailboxes did not have out of them (never
+deleted: the second review of #48), takes away the folders and files the install added, checks the kit out at the old
+release's tag, detached (the commit it was at when there is no tag), reads HEAD back, and removes the point: the
+factory starts on its old release. Without --apply it says what it would do. It refuses while any agent's session
+runs (factory down first) and inside a Claude Code session.
 
 The owner's rulings of 2026-12-05 (#48): the way back is allowed after v20 work exists, with a list and an explicit
 acceptance. An install that finishes stamps its end (`installed.json`: the letters, the vault's commit and its pages not
 committed, as they stood). From then on the dry run and the real run both list what going back loses since that end:
 each letter filed or moved, each vault page not committed (changed or new), each board record changed, each page
 committed. The list has a token, ten hex figures of its digest, which changes when the list does; --apply goes back only
-with `--accept-loss <that token>`, and refuses without it, changing nothing. The letters on the list are never deleted:
-they move, under their mailbox's path, to `way-back-letters-<date>/` beside factory.toml, outside the mailboxes, before
-anything else is done. A run stopped part way has no end stamped, so nothing of v20 work can be on it, and --apply
-alone goes back.
+with `--accept-loss <that token>`, and refuses without it, changing nothing. No mail file is ever deleted: every
+letter the mailboxes did not have at the point, the install's own and those on the list alike, moves under its
+mailbox's path to `way-back-letters-<date>/` beside factory.toml, outside the mailboxes, before anything else is done,
+and the plan names each. A run stopped part way has no end stamped, so nothing on the list can be told from the
+install's own work, and --apply alone goes back; a letter filed since is still kept, and named.
 
 The point is kept after an install that finishes: the board's conversion keeps what it replaced until `factory verify`
 has passed and the owner takes it away (`factory apply kit forget`). Nothing in the monitor's history is in it or
@@ -43,6 +46,8 @@ import time
 
 NAME = "way-back"
 INSTALLED = "installed.json"               # the install's end, stamped (the rulings of 2026-12-05)
+VAULT_BACK = "vault-back"                  # the way back's own vault commit, so a run again does not list it
+REGISTRY = "factories.json"              # the machine's registry: only this factory's entry goes back
 KEPT = "way-back-letters-"                 # + the date: the letters filed since the install, outside the mailboxes
 KILL = "FACTORY_TEST_KILL_AFTER"           # the tests' way to stop an install dead after a named step
 
@@ -188,6 +193,16 @@ def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of
     return folder, True
 
 
+def _heads(repo):
+    """Every commit a crew repository's branches and HEAD point at: what its work was at the install's end."""
+    r = _git(repo, "for-each-ref", "--format=%(objectname)", "refs/heads")
+    out = set(r.stdout.split()) if r.returncode == 0 else set()
+    r = _git(repo, "rev-parse", "-q", "--verify", "HEAD")
+    if r.returncode == 0 and r.stdout.strip():
+        out.add(r.stdout.strip())
+    return sorted(out)
+
+
 def _sha(path):
     try:
         with open(path, "rb") as h:
@@ -215,7 +230,8 @@ def stamp_installed(config):
         for rel in _modified(vault) + _untracked(vault):
             pages[rel] = _sha(os.path.join(vault, rel))
     stamp = {"t": time.time(), "mail": _listing(point["mail"]) if os.path.isdir(point["mail"]) else {},
-             "vault_head": head, "pages": pages}
+             "vault_head": head, "pages": pages,
+             "repos": {repo: _heads(repo) for repo in sorted(point["repos"])}}
     with open(path + ".tmp", "w", encoding="utf-8") as h:
         json.dump(stamp, h, indent=1, sort_keys=True)
     os.replace(path + ".tmp", path)
@@ -237,10 +253,67 @@ def forget(config, applied):
 
 # ---------------------------------------------------------------- the way back (from the point's own folder)
 
+def kit_target(point):
+    """-> (commit, words): where the kit goes back to. The old release's tag, detached, wherever a branch went since
+    (the second review of #48); the commit the point recorded when there is no such tag."""
+    kit, tag = point["kit"], point.get("from")
+    r = _git(kit, "rev-parse", "--verify", "-q", "refs/tags/%s^{commit}" % tag) if tag else None
+    if r is not None and r.returncode == 0 and r.stdout.strip():
+        return r.stdout.strip(), "%s's tag" % tag
+    return point["kit_commit"], "the commit it was at (no tag %s)" % tag
+
+
+def _own(point, entry):
+    return isinstance(entry, dict) and os.path.realpath(str(entry.get("config") or "")) == \
+        os.path.realpath(point["config"])
+
+
+def registry_text(point, part):
+    """-> (the registry's text to put back, the other factories it keeps). The second review of #48 (N8): this
+    factory's own entry as it was at the point (none, when it had none) and every other factory's as it is now, so a
+    factory registered since the install, a rehearsal made since, keeps its entry. A registry the install made goes
+    only when no other factory is in it; with others it keeps theirs, and its folder stays (the owner's default)."""
+    try:
+        old = json.loads(part["text"]) if part["text"] is not None else {}
+    except ValueError:
+        return part["text"], []
+    try:
+        with open(part["path"], encoding="utf-8") as h:
+            now = json.load(h)
+    except (OSError, ValueError):
+        return part["text"], []
+    others = {slug: e for slug, e in (now.get("factories") or {}).items() if not _own(point, e)}
+    if part["text"] is None and not others:                # the install made it and nobody else is in it
+        return None, []
+    data = dict(old) if part["text"] is not None else {k: v for k, v in now.items() if k != "factories"}
+    mine = {slug: e for slug, e in (old.get("factories") or {}).items() if _own(point, e)}
+    data["factories"] = dict(others, **mine)
+    return json.dumps(data, indent=1, sort_keys=True) + "\n", sorted(others)
+
+
+def _root_text(point, part):
+    if os.path.basename(part["path"]) == REGISTRY:
+        return registry_text(point, part)
+    return part["text"], []
+
+
+def _held(point, d):
+    """-> the factories whose entries keep the folder d, one the install made: a registry in it kept for them (N8)."""
+    held = []
+    for r in point["root"]:
+        if r["text"] is None and os.path.realpath(r["path"]).startswith(os.path.realpath(d) + os.sep):
+            text, others = _root_text(point, r)
+            if text is not None:
+                held += others
+    return held
+
+
 def plan(point, folder):
     out = ["go back from the install of %s to %s:" % (point["to"], point["from"])]
-    out.append("  the kit checked out at %s%s" % (point["kit_commit"][:12], (" (%s)" % point["kit_branch"])
-                                                   if point.get("kit_branch") else ""))
+    commit, words = kit_target(point)
+    out.append("  the kit checked out at %s, detached: %s%s" % (
+        commit[:12], words, ("; the branch %s stays where it is" % point["kit_branch"]) if point.get("kit_branch")
+        else ""))
     for s in point["saved"]:
         out.append("  %s put back as it was" % s["path"])
     for p in point["absent"]:
@@ -249,18 +322,33 @@ def plan(point, folder):
     if point.get("vault_head"):
         out.append("  the vault's files as at its commit %s, committed (its history keeps the install's)"
                    % point["vault_head"][:12])
-    added = added_mail(point)
-    if added:
-        out.append("  %d letter%s or folder%s the install added to %s taken away" % (
-            len(added), "" if len(added) == 1 else "s", "" if len(added) == 1 else "s", point["mail"]))
+    letters = new_letters(point)
+    if letters:
+        out.append("  %d letter%s the mailboxes did not have moved, never deleted, to %s<date>/ beside factory.toml, "
+                   "outside the mailboxes:" % (len(letters), "" if len(letters) == 1 else "s", KEPT))
+        out += ["    %s" % rel for rel in letters]
+    folders = [rel for rel in added_mail(point) if rel not in letters]
+    if folders:
+        out.append("  %d folder%s the install added to %s taken away once empty" % (
+            len(folders), "" if len(folders) == 1 else "s", point["mail"]))
     for repo, hp in sorted(point["repos"].items()):
         out.append("  %s: core.hooksPath %s" % (repo, hp or "unset"))
     for r in point["root"]:
-        if _text(r["path"]) != r["text"]:
-            out.append("  %s %s (sudo)" % (r["path"], "put back" if r["text"] is not None else "taken away"))
+        text, others = _root_text(point, r)
+        if _text(r["path"]) != text:
+            if r["text"] is None and text is not None:     # N8: the install made it; others registered since
+                out.append("  %s kept (sudo): the install made it; this factory's entry taken out, and %s, registered "
+                           "since, kept as now (they have no dispatcher until one is installed again)"
+                           % (r["path"], ", ".join(others)))
+                continue
+            out.append("  %s %s (sudo)%s" % (r["path"], "put back" if text is not None else "taken away", (
+                ": this factory's entry as it was; %s, registered since, kept as now (they run on the dispatcher put "
+                "back too)" % ", ".join(others)) if others and text is not None else ""))
     for d in point["root_dirs"]:
         if os.path.isdir(d):
-            out.append("  %s taken away (sudo)" % d)
+            held = _held(point, d)
+            out.append("  %s kept (sudo): it holds the registry of %s" % (d, ", ".join(held)) if held
+                       else "  %s taken away (sudo)" % d)
     out.append("  %s taken away, once all of that is done" % folder)
     return out
 
@@ -269,6 +357,13 @@ def added_mail(point):
     had = point["mail_had"]
     now = _listing(point["mail"]) if os.path.isdir(point["mail"]) else {}
     return sorted((rel for rel in now if rel not in had), key=lambda r: (-r.count(os.sep), r))
+
+
+def new_letters(point):
+    """Every file under the mailboxes that the point did not have: the install's letters and any filed since."""
+    had = point["mail_had"]
+    now = _listing(point["mail"]) if os.path.isdir(point["mail"]) else {}
+    return sorted(rel for rel, k in now.items() if k == "f" and rel not in had)
 
 
 def read_stamp(folder):
@@ -301,8 +396,11 @@ def losses(point, folder):
         record = os.path.join("Board", "record") + os.sep
         pages = stamp.get("pages") or {}
         loose = set(point.get("vault_untracked") or [])
+        kept = _kept_in_vault(point)              # an agent's .claude/ in the vault: the point puts it back, not work
         seen, new = set(), set(r for r in _untracked(vault) if r not in loose)
         for rel in sorted(set(_modified(vault)) | new):
+            if any(rel.startswith(k) for k in kept):
+                continue
             path = os.path.join(vault, rel)
             if pages.get(rel, "-") == _sha(path):
                 continue                           # as the install left it: not v20 work
@@ -310,11 +408,38 @@ def losses(point, folder):
             kind = "record" if rel.startswith(record) else "page"
             out.append((kind, rel, "%s since the install and not committed: lost" % (
                 "made" if rel in new else "changed" if os.path.lexists(path) else "removed")))
-        r = _git(vault, "diff", "--name-only", "-z", then, "HEAD")
-        for rel in sorted(p for p in r.stdout.split("\0") if p and p not in seen):
+        since = then
+        try:                                       # a way back that stopped after its own vault commit: from there
+            with open(os.path.join(folder, VAULT_BACK), encoding="utf-8") as h:
+                since = h.read().strip() or then
+        except FileNotFoundError:
+            pass
+        r = _git(vault, "diff", "--name-only", "-z", since, "HEAD")
+        for rel in sorted(p for p in r.stdout.split("\0") if p and p not in seen and
+                          not any(p.startswith(k) for k in kept)):
             kind = "record" if rel.startswith(record) else "page"
             out.append((kind, rel, "committed since the install: goes back to what it was before it; the vault's "
                                    "history keeps this"))
+    for repo, heads in sorted((stamp.get("repos") or {}).items()):
+        if not os.path.isdir(repo):
+            continue
+        r = _git(repo, "log", "--format=%H %s", "--branches", "HEAD", "--not", *heads, "--")
+        for line in (r.stdout.splitlines() if r.returncode == 0 else []):
+            sha, _, subject = line.partition(" ")
+            out.append(("commit", "%s %s" % (repo, sha[:12]), "%s: made since the install; it stays in the "
+                        "repository, but its order goes back on the board with the vault and is worked again on %s"
+                        % (subject, point["from"])))
+    return out
+
+
+def _kept_in_vault(point):
+    """-> the vault-relative prefixes of the trees the point keeps and puts back that lie inside the vault."""
+    vault = os.path.realpath(point["vault"]) + os.sep
+    out = []
+    for s in point["saved"]:
+        p = os.path.realpath(s["path"])
+        if s["tree"] and p.startswith(vault):
+            out.append(os.path.relpath(p, vault.rstrip(os.sep)) + os.sep)
     return out
 
 
@@ -334,9 +459,11 @@ def loss_lines(lost, folder):
 
 
 def keep_letters(point, folder, lost, out=print):
-    """Move the letters on the list out of the mailboxes, to way-back-letters-<date>/ beside the point: never deleted.
-    -> the folder, or None when there were none."""
-    letters = [rel for k, rel, _ in lost if k == "letter"]
+    """Move every letter the mailboxes did not have at the point out of them, to way-back-letters-<date>/ beside the
+    point: never deleted (the second review of #48), whether the list names it or it is the install's own. -> the
+    folder, or None when there were none."""
+    letters = new_letters(point)
+    since = len([1 for k, _, _ in lost if k == "letter"])
     if not letters:
         return None
     base = os.path.join(os.path.dirname(folder), KEPT + datetime.date.today().isoformat())
@@ -351,7 +478,8 @@ def keep_letters(point, folder, lost, out=print):
         dest = os.path.join(kept, rel)
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         shutil.move(os.path.join(point["mail"], rel), dest)
-    out("kept: %d letter%s filed since the install, in %s" % (len(letters), "" if len(letters) == 1 else "s", kept))
+    out("kept: %d letter%s the mailboxes did not have before the install (%d on the list), in %s" % (
+        len(letters), "" if len(letters) == 1 else "s", since, kept))
     return kept
 
 
@@ -374,13 +502,17 @@ def sudo(argv, stdin=None):
 
 
 def restore(point, folder, out=print, lost=()):
-    keep_letters(point, folder, lost, out)       # first: the letters filed since the install leave the mailboxes whole
+    keep_letters(point, folder, lost, out)       # first: every letter the point did not have leaves the mailboxes whole
     kit = point["kit"]
-    target = point["kit_branch"] or point["kit_commit"]
-    r = _git(kit, "checkout", "--quiet", *([] if point["kit_branch"] else ["--detach"]), target)
+    target, words = kit_target(point)
+    r = _git(kit, "checkout", "--quiet", "--detach", target)
     if r.returncode != 0:
         raise RuntimeError("git checkout %s in %s failed: %s" % (target, kit, r.stderr.strip()))
-    out("kit: at %s" % point["kit_commit"][:12])
+    kit_head = _git(kit, "rev-parse", "HEAD").stdout.strip()  # read back: never say where it is from the point alone
+    if kit_head != target:
+        raise RuntimeError("the kit at %s is at %s after checking out %s (%s)" % (
+            kit, kit_head[:12], target[:12], words))
+    out("kit: at %s, %s" % (kit_head[:12], words))
     for s in point["saved"]:
         copy = os.path.join(folder, "files", s["copy"])
         if s["tree"]:
@@ -415,6 +547,8 @@ def restore(point, folder, out=print, lost=()):
                      "-m", "way back: the vault as it was before the install of %s" % point["to"])
             if r.returncode != 0:
                 raise RuntimeError("the vault's way-back commit: %s" % (r.stderr.strip() or r.stdout.strip()))
+            with open(os.path.join(folder, VAULT_BACK), "w", encoding="utf-8") as h:   # a run again lists from here
+                h.write(_git(vault, "rev-parse", "HEAD").stdout.strip() + "\n")
         for d in point.get("vault_dirty") or []:   # as the owner had them: changed, not committed
             path = os.path.join(vault, d["rel"])
             if d["copy"] is None:
@@ -424,34 +558,34 @@ def restore(point, folder, out=print, lost=()):
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 shutil.copy2(os.path.join(folder, "files", d["copy"]), path)
         out("vault: its files as at %s" % head[:12])
-    for rel in added_mail(point):
+    for rel in added_mail(point):                # folders only, once empty: no mail file is ever deleted here
         p = os.path.join(point["mail"], rel)
-        if os.path.isdir(p) and not os.path.islink(p):
-            if not os.listdir(p):
-                os.rmdir(p)
-        elif os.path.lexists(p):
-            os.remove(p)
+        if os.path.isdir(p) and not os.path.islink(p) and not os.listdir(p):
+            os.rmdir(p)
     for repo, hp in sorted(point["repos"].items()):
         if hp:
             _git(repo, "config", "core.hooksPath", hp)
         else:
             _git(repo, "config", "--unset", "core.hooksPath")
     for part in point["root"]:
-        if _text(part["path"]) == part["text"]:
+        text, _ = _root_text(point, part)
+        if _text(part["path"]) == text:
             continue
-        if part["text"] is None:
+        if text is None:
             sudo(["rm", "-f", "--", part["path"]])
         else:
-            sudo(["install", "-o", "root", "-g", "root", "-m", part["mode"], "/dev/stdin", part["path"]],
-                 stdin=part["text"])
+            sudo(["install", "-o", "root", "-g", "root", "-m", part["mode"] or "0644", "/dev/stdin",
+                  part["path"]], stdin=text)
         out("put back (sudo): %s" % part["path"])
     for d in point["root_dirs"]:
-        if os.path.isdir(d):
+        if os.path.isdir(d) and _held(point, d):
+            out("kept (sudo): %s, for the registry of %s" % (d, ", ".join(_held(point, d))))
+        elif os.path.isdir(d):
             sudo(["rm", "-rf", "--", d])
             out("taken away (sudo): %s" % d)
     shutil.rmtree(folder)
     out("back at %s: factory.toml says %s and the kit is at %s; factory up starts it" % (
-        point["from"], point["from"], point["kit_commit"][:12]))
+        point["from"], point["from"], _git(kit, "rev-parse", "HEAD").stdout.strip()[:12]))   # read back again
 
 
 def claude_caller(proc="/proc", ps="ps"):
