@@ -1085,3 +1085,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-07 v19.7, CI: the step-1 check in the history job ran after the history scan, which is red on `main`'s old
   history (30 pattern-5 hits), so it never ran (seen on #48's run at `7164d19`: the job stopped at the scan). It now
   runs whatever the scan found (`if: ${{ !cancelled() }}`).
+- 2026-12-07 V20, CI on `fe4f033` (tests 3.11): `test_two_factories` ran two factories at v9 and v10 on one checkout of
+  the kit, which the second review's blocking item 2 now refuses (setUpClass error); each factory now runs its own
+  clone, as the CHANGELOG tells the owner, and a third clone serves the registry's refusals. The second review's
+  test named an order as a literal `wo-` number, which the deny-list check reads as a concrete one (2 failures); it
+  builds the name. As `kit`: those three files 22 OK.

@@ -122,7 +122,13 @@ class TwoFactories(unittest.TestCase):
             h.write(text.replace(rule, rule + MARK))
         cls.check(sh(*git, "commit", "-q", "-am", "v10", env=env))
         cls.check(sh(*git, "tag", "v10", env=env))
-        cls.factory = os.path.join(cls.kit, "bin", "factory")
+        # V20, the second review of #48 (2): two factories at two releases run separate clones of the kit, as the
+        # CHANGELOG tells the owner; `apply kit` refuses to move a checkout another factory runs at another release
+        cls.factories = {}
+        for name in ("alpha", "beta", "other"):
+            clone = os.path.join(tmp, "kit-" + name)
+            cls.check(sh("git", "clone", "-q", cls.kit, clone, env=env))
+            cls.factories[name] = os.path.join(clone, "bin", "factory")
 
         cls.roots = {}
         for slug, release in (("alpha", "v9"), ("beta", "v10")):
@@ -167,7 +173,9 @@ class TwoFactories(unittest.TestCase):
 
     @classmethod
     def run_factory(cls, cwd, *args):
-        return sh(cls.factory, *args, cwd=cwd, env=cls.env)
+        mine = [slug for slug, root in getattr(cls, "roots", {}).items()     # a factory's root or its trade's folder
+                if os.path.realpath(cwd) in (os.path.realpath(root), os.path.realpath(os.path.join(root, "shop")))]
+        return sh(cls.factories[mine[0] if mine else "other"], *args, cwd=cwd, env=cls.env)
 
     def registry(self):
         with open(os.path.join(self.lib, "factories.json")) as h:

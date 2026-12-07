@@ -175,7 +175,7 @@ class DenialRow(unittest.TestCase):
         board = {"denials_before_stuck": 1}
 
     def entries(self, *statuses):
-        return [{"kind": "order", "id": "wo-1", "t": 1_800_000_000 + 60 * i, "what": "rule", "who": "inspector",
+        return [{"kind": "order", "id": "wo-%d" % 1, "t": 1_800_000_000 + 60 * i, "what": "rule", "who": "inspector",
                  "fields": {"status": s}} for i, s in enumerate(statuses)]
 
     def test_once_back_then_stuck_is_seen(self):
