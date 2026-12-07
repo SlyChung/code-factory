@@ -812,3 +812,4 @@ agent's files.
 - [x] The owner's rulings of 2026-12-05 (`gap escalate --why`; kit-made orders counted on Health; the Roadmap's
   bars, %, toggles, key and expand), and the second review of #47: screens 1 (blocking), 2, 3, 5, 6; data 1, 2, 3,
   5a-c; each red first. Screens 14 and 19 stand as built.
+- [x] Package 10: verdicts wait their turn (from v20); #45's fifth review, items 1, 2 and 4, after #45 merged.
