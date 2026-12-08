@@ -77,10 +77,11 @@ know which release `base` should be:
 
 ## Step 2: what its guard holds
 
-Step 2's guard holds **a hash of the signed `table.md`**, committed with step 2, beside the hashes of the files it
-changes: a mark edited after signing, or a table swapped for another, fails the guard, and step 2 applies the rows as
-that hashed file marks them. Nothing of it is built in step 1 (review 3, finding 7); what else it holds is for step
-2's brief.
+**The hash is taken when the owner signs, not with step 2** (review 4, finding 3). The sha256 of `table.md` as
+signed is recorded in the pull request with the signature, and step 2's first test compares the file with that
+recorded value: a row reworded afterwards fails it, at the same length or not, and so does a table swapped for
+another. Step 2 applies the rows as that file marks them, and its guard holds the hashes of the files it changes
+beside it. Nothing of it is built in step 1; what else it holds is for step 2's brief.
 
 ## How the table was made
 

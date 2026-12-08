@@ -494,5 +494,23 @@ class WordsAndCaps(unittest.TestCase):
                     self.assertEqual(saves, k["saves"])
 
 
+README = os.path.join(KIT, "docs", "build", "v19.7", "README.md")
+
+
+class TheHashIsTakenAtSigning(unittest.TestCase):
+    """Review 4, finding 3: a hash "committed with step 2" lets step 2's builder hash whatever table.md it then has.
+    The sha256 of table.md as signed is recorded in the pull request with the signature, and step 2's first test
+    compares the file with that recorded value."""
+
+    def test_readme_and_table_say_so(self):
+        for path in (README, TABLE):
+            with open(path, encoding="utf-8") as fh:
+                text = re.sub(r"\s+", " ", fh.read())
+            with self.subTest(path=os.path.basename(path)):
+                self.assertIn("recorded in the pull request with the signature", text)
+                self.assertIn("step 2's first test compares", text)
+                self.assertNotIn("committed with step 2", text)
+
+
 if __name__ == "__main__":
     unittest.main()
