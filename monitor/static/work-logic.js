@@ -550,15 +550,19 @@
       { label: "Each Opus seat's share of all the week's weighted tokens", unit: "a share of the week's weighted tokens",
         text: gone || !anySeat ? gone || "no tokens this week" : seats.map(function (x) {
           if (!x.weighted) return x.label + " none this week";
-          var other = (x.models || []).filter(function (m) { return m !== "opus"; });
+          var other = (x.models || []).filter(function (m) { return m !== "opus"; }).map(cap);
+          var opus = other.length && (x.models || []).indexOf("opus") >= 0;
+          // #49 second (figures 1): a seat partly on Opus names its Opus part, and whose the rest is
           return x.label + " " + share(x.share) + " (" + tok(x.weighted) +
-            (other.length ? ", on " + other.map(cap).join(" and ") : "") + ")";
+            (!other.length ? "" : !opus ? ", on " + other.join(" and ")
+              : typeof x.opus !== "number" ? ", on " + ["Opus"].concat(other.slice(0, -1)).join(", ") + " and " + other[other.length - 1]
+              : ": " + tok(x.opus) + " on Opus, " + (x.rest_subagents ? "its subagents" : "the rest") + " on " + other.join(" and ")) + ")";
         }).concat(restOfWeek(f, seats)).join(" · ") },
       { label: "Tests orders and code orders this week, in weighted tokens", unit: "weighted tokens; points of the weekly limit",
         text: gone ? gone : Object.keys(kinds).length ? Object.keys(kinds).sort().map(function (k) {
           var x = kinds[k];
           return k + " " + plural(x.orders, "order") + ", " + tok(x.weighted) + ", the middle " + tok(x.median) +
-            (x.points !== null && x.points !== undefined ? ", " + points(x.points) : "");
+            (x.points !== null && x.points !== undefined ? ", " + points(x.points, 0, x.partial) : "");     // #49 second (figures 4)
         }).join(" · ") : "no tests or code order this week" },
       { label: "Denied orders this week, first pass and second, in weighted tokens", unit: "weighted tokens",
         text: gone && !passes.length ? gone : passes.length ? passes.map(function (x) {
@@ -570,14 +574,18 @@
         text: starts.length ? starts.join(" · ") : "none recorded yet" },
       { label: "Days the ledger holds incomplete", unit: "days",
         text: gaps.length ? gaps.join(", ") + ": rows the ledger fault wrote are left out, so the day's figures are " +
-          "incomplete, not quiet" : "none this week" }
+          "incomplete, not quiet" : gone || "none this week" }          // #49 second (figures 5): not quiet either
     ];
-    return { since: since, confirmed: confirmed, agents: agents, figures: figures, subagents: subagentDays(w, gaps) };
+    // #49 second (figures 5): the collector says when the subagent days alone could not be read (null when they were);
+    // a document without that word takes the week's
+    var daysGone = !("subagent_days_unavailable" in s) ? gone
+      : s.subagent_days_unavailable ? "could not be read: " + s.subagent_days_unavailable : null;
+    return { since: since, confirmed: confirmed, agents: agents, figures: figures, subagents: subagentDays(w, gaps, daysGone) };
   }
 
   // v19.6 (K2): per subagent type per day, one row a type: the last seven days (the factory's), tokens and runs a day,
   // and over the fourteen the collector sends the tokens, the runs and the share that served an order
-  function subagentDays(w, gaps) {
+  function subagentDays(w, gaps, gone) {
     var s = (w && w.spend) || {}, rows = s.subagent_days || [];
     var end = s.subagent_today || String(w.now || "").slice(0, 10), days = [];
     var t = Date.parse(end + "T00:00:00Z");
@@ -599,7 +607,7 @@
         return (x ? tok(x.tokens) + " · " + x.runs : "—") + (incomplete[i] ? " (incomplete)" : "");
       }),
         total: tok(b.tokens) + " in " + plural(b.runs, "run"), served: b.tokens ? share(b.served / b.tokens) : "—" };
-    }), empty: rows.length ? null : "No subagent run recorded in the last 14 days." };
+    }), empty: rows.length ? null : gone || "No subagent run recorded in the last 14 days." };    // #49 second (figures 5)
   }
 
   // v19.5 (K6): the top of Health, what needs the owner, from the work document's `health`. The waits share one
