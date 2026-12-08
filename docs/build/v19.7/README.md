@@ -75,6 +75,13 @@ know which release `base` should be:
 - **Once v19.7 is merged, any release that touches `agents/`, `method/` or `mail/` fails this guard** until step 2
   replaces it with the table's outcomes.
 
+## Step 2: what its guard holds
+
+Step 2's guard holds **a hash of the signed `table.md`**, committed with step 2, beside the hashes of the files it
+changes: a mark edited after signing, or a table swapped for another, fails the guard, and step 2 applies the rows as
+that hashed file marks them. Nothing of it is built in step 1 (review 3, finding 7); what else it holds is for step
+2's brief.
+
 ## How the table was made
 
 1. Every bolded span, and every plain sentence whose words a test's string constant holds, across the five charters,

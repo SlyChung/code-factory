@@ -134,6 +134,8 @@ Counted from the files: every word, front matter included, split on white space 
 | `method/vault-workers.md` | 1249 | 1254 | 1264 | 1153 | 2000 |
 | `method/working-with-the-owner.md` | 1744 | 1721 | 1721 | 1722 | 2000 |
 
+A recount that takes the quoted words out as a string and splits what is left counts a mark the cut leaves alone as a word: the vault's charter comes to 1533 that way, not 1531 (the `;` after R0522's and R0523's words), and `method/board.md` to 1894, not 1893 (the `.` after R0707's parenthetical). Step 2 takes such a mark with the words before it; the table counts words only (review 3, finding 9).
+
 ## Cap rows: what gives where a file would go over (package 10, finding 4; review 2, finding 1; review 3, finding 1)
 
 Each proposes refusing reason clauses of that file, which hold no rule, and where they are not enough, cutting description lines: a sentence that says what the kit does, holds no rule, has no row and no word a test holds (listed below). Never a rule; the clauses guarding data and letters (R0603, R0613 in the protocol) are left. Counted from "With corrections": every row's and correction's default words in. K1-K4 are recounted on it; K1 and K2 refuse more than before and cut description lines. Sign it like a row; refusing it means those reasons are added, those lines stay, and step 2 must find another cut. `tests/test_v19_7_table.py` holds each figure: the reasons are that file's, none guarded, and Saves is their clauses, the lines and the move.
