@@ -14,11 +14,11 @@ Rows R0001-R1413 are step 1's. R1414 on are the review's (package 10, finding 1)
 
 | Proposal | Rows |
 | --- | --- |
-| keep | 1078 |
-| reason | 73 |
+| keep | 1080 |
+| reason | 72 |
 | to code | 50 |
 | new hook | 18 |
-| drop | 3 |
+| drop | 2 |
 | label | 442 |
 | all | 1664 |
 
@@ -32,7 +32,7 @@ Rows R0001-R1413 are step 1's. R1414 on are the review's (package 10, finding 1)
 | `agents/millwright/charter.md` | 63 | 50 | 2 | 0 | 2 | 0 | 9 |
 | `agents/millwright/overlay.md` | 12 | 3 | 0 | 0 | 0 | 0 | 9 |
 | `agents/overlay.md` | 14 | 3 | 0 | 0 | 0 | 0 | 11 |
-| `agents/planner/charter.md` | 61 | 47 | 2 | 3 | 2 | 1 | 6 |
+| `agents/planner/charter.md` | 61 | 48 | 2 | 3 | 2 | 0 | 6 |
 | `agents/planner/code-scout.md` | 11 | 3 | 1 | 0 | 0 | 0 | 7 |
 | `agents/planner/diff-reader.md` | 6 | 3 | 0 | 0 | 0 | 0 | 3 |
 | `agents/planner/order-writer.md` | 10 | 6 | 0 | 1 | 0 | 0 | 3 |
@@ -61,7 +61,7 @@ Rows R0001-R1413 are step 1's. R1414 on are the review's (package 10, finding 1)
 | `method/failure-modes.md` | 33 | 33 | 0 | 0 | 0 | 0 | 0 |
 | `method/foundations.md` | 11 | 10 | 0 | 0 | 0 | 0 | 1 |
 | `method/gap-hunt.md` | 28 | 12 | 0 | 0 | 0 | 0 | 16 |
-| `method/generated-files.md` | 31 | 22 | 1 | 0 | 0 | 0 | 8 |
+| `method/generated-files.md` | 31 | 23 | 0 | 0 | 0 | 0 | 8 |
 | `method/handoff.md` | 17 | 14 | 0 | 0 | 0 | 0 | 3 |
 | `method/housekeeping.md` | 17 | 10 | 2 | 1 | 0 | 0 | 4 |
 | `method/how-the-factory-works.md` | 93 | 69 | 4 | 3 | 1 | 0 | 16 |
@@ -78,11 +78,11 @@ Rows R0001-R1413 are step 1's. R1414 on are the review's (package 10, finding 1)
 
 ## Words, now and if every proposal were applied
 
-Counted from the files: every word, front matter included, split on white space as `wc -w` splits. Applied: a reason adds its clause; to code and drop take out exactly the words the row quotes (bold and code marks aside), and what its Why says to keep stays (review 2, finding 1: the first count took out the whole sentence, or more, and so cut clauses the Whys keep); a label changes no words. With additions: the additions placed in that file, as worded below (A1 17 words in the trade's charter and its 'add nothing' half, 7, in `implementation.md`; A2, A3, A5, A6 10 each, A3 also in `method/vault-workers.md`). Caps: a charter 1,500; a method page or the protocol 2,000. `tests/test_v19_7_table.py` recounts Now and Applied from the files and the rows, and holds a cap row to every file over its cap.
+Counted from the files: every word, front matter included, split on white space as `wc -w` splits. Applied: a reason adds its clause; to code and drop take out exactly the words the row quotes (bold and code marks aside), and what its Why says to keep stays (review 2, finding 1: the first count took out the whole sentence, or more, and so cut clauses the Whys keep); a label changes no words. With additions: the additions placed in that file, as worded below (A1 17 words in the trade's charter and its 'add nothing' half, 7, in `implementation.md`; A2, A3, A5, A6 10 each, A3 also in `method/vault-workers.md` and A5 in `method/planning.md`: "Where each addition goes"). Caps: a charter 1,500; a method page or the protocol 2,000. `tests/test_v19_7_table.py` recounts Now and Applied from the files and the rows, and holds a cap row to every file over its cap.
 
 | File | Now | Applied | With additions | Cap |
 | --- | --- | --- | --- | --- |
-| `agents/component/CLAUDE.md` | 316 | 334 | 334 |  |
+| `agents/component/CLAUDE.md` | 316 | 324 | 324 |  |
 | `agents/inspector/charter.md` | 1005 | 1036 | 1046 | 1500 |
 | `agents/inspector/code-checker.md` | 274 | 291 | 291 |  |
 | `agents/inspector/test-inspector.md` | 496 | 524 | 524 |  |
@@ -90,7 +90,7 @@ Counted from the files: every word, front matter included, split on white space 
 | `agents/millwright/charter.md` | 1453 | 1482 | 1482 | 1500 |
 | `agents/millwright/overlay.md` | 195 | 195 | 195 |  |
 | `agents/overlay.md` | 177 | 177 | 177 |  |
-| `agents/planner/charter.md` | 1096 | 1081 | 1091 | 1500 |
+| `agents/planner/charter.md` | 1096 | 1097 | 1107 | 1500 |
 | `agents/planner/code-scout.md` | 230 | 240 | 240 |  |
 | `agents/planner/diff-reader.md` | 171 | 171 | 171 |  |
 | `agents/planner/order-writer.md` | 237 | 231 | 231 |  |
@@ -113,20 +113,20 @@ Counted from the files: every word, front matter included, split on white space 
 | `mail/README.md` | 438 | 438 | 438 |  |
 | `mail/templates/issue.md` | 141 | 141 | 141 |  |
 | `method/README.md` | 354 | 354 | 354 | 2000 |
-| `method/board.md` | 1997 | 1870 | 1870 | 2000 |
+| `method/board.md` | 1997 | 1893 | 1893 | 2000 |
 | `method/change-orders.md` | 1502 | 1488 | 1488 | 2000 |
 | `method/code-style.md` | 843 | 886 | 886 | 2000 |
 | `method/failure-modes.md` | 635 | 635 | 635 | 2000 |
 | `method/foundations.md` | 327 | 327 | 327 | 2000 |
 | `method/gap-hunt.md` | 1065 | 1065 | 1065 | 2000 |
-| `method/generated-files.md` | 697 | 710 | 710 | 2000 |
+| `method/generated-files.md` | 697 | 697 | 697 | 2000 |
 | `method/handoff.md` | 439 | 439 | 439 | 2000 |
 | `method/housekeeping.md` | 506 | 524 | 524 | 2000 |
 | `method/how-the-factory-works.md` | 1800 | 1811 | 1811 | 2000 |
 | `method/inspection.md` | 962 | 962 | 962 | 2000 |
 | `method/may-do-without-asking.md` | 582 | 566 | 566 | 2000 |
 | `method/naming.md` | 367 | 367 | 367 | 2000 |
-| `method/planning.md` | 1229 | 1223 | 1223 | 2000 |
+| `method/planning.md` | 1229 | 1223 | 1233 | 2000 |
 | `method/spec-system.md` | 1997 | 2006 | 2006 **over the cap** | 2000 |
 | `method/testing.md` | 1118 | 1126 | 1126 | 2000 |
 | `method/the-loop.md` | 856 | 849 | 849 | 2000 |
@@ -154,9 +154,10 @@ review's list, brought up to date):
 - R0514, R0515 (the vault's lanes, to code): whole for the vault, whose Bash is an allow-list; the next sentence (an `issues` letter) stays.
 - R0558 (mail clerk, to code): renaming is not held; the filing sentence that follows covers it.
 - R0051, R0245, R0137, R0602, R0649, R0694, R0961: were to code on a fence that reads command text; now keep.
-- R0037: the one reason left of the twelve that named where the fence stops; the other eleven are keep.
+- R0037: the one reason left of the twelve that named where the fence stops; the other eleven are keep. R0885 (generated-files.md, read by every type) is keep too, with no clause, and R0006's reason no longer says what `factory board done` misses (review 3, finding 2).
 - R1247 and R0807, R0808, R0809, R0811, R0813, R0814, R0815, R0833: were drops on pages the sonnet types and their subagents read; now keep, since the self-check evidence covers Opus only. To drop them after all, mark **C** drop.
-- R0543 (vault, drop "That includes your own checks"): the vault is on opus.
+- R0543 (vault, drop "That includes your own checks"): the vault is on opus. R0214 (the planner's "Brief each with ...") is keep: the planner's charter is read by sonnet for order jobs (review 3, finding 5).
+- R0706, R0707 (board.md:120-121): R0706 takes the rule's words to code; R0707 drops only the parenthetical tag after them (review 3, finding 4).
 - R1466, R1475 ("you never commit" in implementation and test-maker): prose is all that holds it; the trade pre-allows `git commit`.
 - R1323 ("Never name a model", to code): rests on a settings deny of `Agent(model:*)` not verified here (C14, C63).
 - K1-K4: each refuses reason clauses so its file fits its cap; refused, step 2 needs another cut.
@@ -165,7 +166,7 @@ review's list, brought up to date):
 - A2, A3, A5: "no subagent checks its own work", and what counts as its own work.
 - C45: done in code, but `factory check vault --provisional` is still refused to the vault.
 
-## The two additions, as rows of their own
+## The additions, as rows of their own
 
 | Row | Addition | Where | Note | Owner |
 | --- | --- | --- | --- | --- |
@@ -175,6 +176,21 @@ review's list, brought up to date):
 | A4 | No subagent is started to check that agent's own work. | agents/millwright/charter.md: not proposed; if wanted, a line under 'What you never do' (:104-116) | The millwright's charter briefs no subagent and names none, so the addition does not apply by its own test. Its settings allow or deny no Agent type (SET-MILLWRIGHT), so built-in subagents fall to the permission prompt; the read-back at :31 (F3) and `factory window check` at :33 are its own checks, done by itself, and would not conflict. | |
 | A5 | No subagent is started to check that agent's own work. (planner) | agents/planner/charter.md, 'Your context is a resource' list after :76 (and method/planning.md 'Your subagents'). | Conflicts with :74-75 (R0216): `second-reader` re-reads after `spec-reader` before a 'not found' gap, which is a re-check of the planner's own reading if 'own work' covers what its subagents return (audit F2). Needs an exception naming `second-reader`, or the owner retires it. No conflict with :74 'a subagent's answer is a claim until you check it' or planning.md:68 'order-writer drafts; you check each draft': the planner does those checks itself. | |
 | A6 | No subagent is started to check that agent's own work. (inspector) | agents/inspector/charter.md, 'How you inspect' after :32, or 'What you never do'. | No conflict if 'own work' means the inspector's rulings, conformance rows and letters: `test-inspector`, `test-runner` and `code-checker` check the trade's tests and code, which is the inspector's job. Word it that way, or it reads as forbidding them. method/inspection.md:9 ('brief it again once' when a subagent returns nothing) is a re-brief, not a check, and stays. | |
+
+### Where each addition goes
+
+The words each addition puts in each file, as the Words table counts them (its "With additions"); a tag in brackets is not a word of the addition. A cap row that moves an addition says so (K1).
+
+| Row | File | Words placed | Count |
+| --- | --- | --- | --- |
+| A1 | `agents/trade/charter.md` | When the order is done and checked, stop and report; add nothing that was not asked for. | 17 |
+| A1 | `agents/trade/implementation.md` | add nothing that was not asked for. | 7 |
+| A2 | `agents/trade/charter.md` | No subagent is started to check that agent's own work. | 10 |
+| A3 | `agents/vault/charter.md` | No subagent is started to check that agent's own work. | 10 |
+| A3 | `method/vault-workers.md` | No subagent is started to check that agent's own work. | 10 |
+| A5 | `agents/planner/charter.md` | No subagent is started to check that agent's own work. | 10 |
+| A5 | `method/planning.md` | No subagent is started to check that agent's own work. | 10 |
+| A6 | `agents/inspector/charter.md` | No subagent is started to check that agent's own work. | 10 |
 
 ## Corrections and behaviour changes
 
@@ -210,7 +226,7 @@ A correction fixes a stale path or command or a contradiction and changes no beh
 | C26 | correction | planner-inspector | agents/planner/charter.md:66 | 'Where `board.order_budget` is set' - it is keyed by kind of order (factory_config.py:43, 209), as method/planning.md:66 says, and is only a Health line when exceeded. | 'Where `board.order_budget` names the order's kind'. | |
 | C27 | behaviour change | method-a | method/handoff.md (whole page); method/README.md:17; handoff.md:5 | Stale as a whole. The fresh pass skips every list type (bin/fleetfresh.py:272-274) and covers only trade, vault and inspector (:154), which are all list types; the planner is never restarted (:158) and the millwright never asked. CHANGELOG v19.2 K6 ('No handoff note for a type that works orders', :897, :1076). 'each charter points here' (:5) is false: tests/test_v19_2_pages.py:205 asserts no list-working charter cites the page. | Retire the page and its README row (with the read hook's HANDOFF kept or retired by decision), or say in one line that no type in the kit's roster is asked for a note. Owner's call. | |
 | C28 | correction | method-a | method/board.md:61-63 | 'Until v19.2 the record also keeps each task's and goal's state ... Health counts the tasks ... whose two states disagree': v19.2 ended both (CHANGELOG v19.2 K8; bin/board.py task_state). | Delete that sentence; keep 'A task with no orders keeps the state it was recorded with.' (audit #3). | |
-| C29 | correction | method-a | method/board.md:50, :99, :121; change-orders.md:111; how-the-factory-works.md:11, :12, :83; gap-hunt.md:3 | Version tags and history inside rules: '(v19.3)', '(v19.3, K8)', '(v18.5; ...)', '`factory check vault --ready` retired'. | Drop the tags; board.md:121 becomes '(the unplanned board's rule below)'. The CHANGELOG keeps the history (audit #7). how-the-factory-works.md:83 and board.md's tags are in v19.1-pinned bold only where the bold span itself changes; check tests/test_v19_2_pages.py. | |
+| C29 | correction | method-a | method/board.md:50, :99, :121; change-orders.md:111; how-the-factory-works.md:11, :12, :83; gap-hunt.md:3 | Version tags and history inside rules: '(v19.3)', '(v19.3, K8)', '(v18.5; ...)', '`factory check vault --ready` retired'. | Drop the tags; board.md:121's parenthetical goes whole with R0707 (drop), so C29 leaves it. The CHANGELOG keeps the history (audit #7). how-the-factory-works.md:83 and board.md's tags are in v19.1-pinned bold only where the bold span itself changes; check tests/test_v19_2_pages.py. | |
 | C30 | correction | method-a | method/board.md:149-153 | 'The conversion': `factory apply kit v19.1` reading the floor into the record is a one-time migration, history in a page agents read as current rules. | Move to the CHANGELOG or cut; check whether board.md:66-82 (orders converted from the floor) is still live before cutting it too. | |
 | C31 | correction | method-a | method/foundations.md:8, :16; gap-hunt.md:5; how-the-factory-works.md:81 | One owner's pronouns in a kit foundations rule 7 says names no person: 'his data', 'stays his', 'reaches him', 'to him'. | 'the owner's data', 'stays the owner's', 'reaches the owner', 'to the owner'; update the needle in tests/test_method_mail.py:106 (audit #8). | |
 | C32 | correction | method-a | method/how-the-factory-works.md:33 vs method/board.md:43-44 (BOARD-MOVES) | 'An order is done when its trade has committed it green': on the board a green commit with `done` makes the order 'reported'; 'done' comes only with the inspector's `rule confirm`. | 'An order is reported when its trade has committed it green, and done when the inspector confirms it.' Pinned by v19_1_bold.json: needs a REMOVED entry (audit #11). | |
@@ -289,7 +305,7 @@ A correction fixes a stale path or command or a contradiction and changes no beh
 | R0003 | :22 **An untagged test is a finding,** | testing/factory_req.py:101,131 lists each untagged test (report only) | keep | Short; reason already given ("not a safety net"); says how to read the plugin's summary line. |  | |
 | R0004 | :24 **A test that needs root, a network or real data** | testing/factory_req.py:110 skips run=owner unless --run-owner; test (words): test_v19_4_inspection.py; bold fixtures v18_1_bold.json, v19_1_bold.json | keep | Kit marker and flag the code reads; the run-request route is a kit sequence. |  | |
 | R0005 | :26 **`pending-requirements.txt`** | testing/factory_req.py:108 strict xfail on listed IDs, :113-119 usage errors; test (words): test_agents.py, test_factory_req.py, test_method_mail.py, test_v17_6_skills.py, test_v19_4_housekeeping.py, test_vaultnotes.py; bold fixtures v19_1_bold.json | label | bold off: a file name lead-in, the code span already marks it; the sentence after it stays. |  | |
-| R0006 | :28 **A frozen test is never edited to make the list right.** | BOARD-DONE compares only the --test names with the frozen map: an edited frozen test file passes done | reason: a frozen test belongs to the inspector's ruling; `factory board done` does not see an edit to one | The old reason was false (package 10, finding 5): nothing in the code stops the edit, so the rule does. |  | |
+| R0006 | :28 **A frozen test is never edited to make the list right.** | BOARD-DONE compares only the --test names with the frozen map: an edited frozen test file passes done | reason: a frozen test belongs to the inspector's ruling | The old reason was false (package 10, finding 5): nothing in the code stops the edit, so the rule does. Review 3, finding 2: the clause no longer says what `factory board done` does not see, which told the agent what the check misses. |  | |
 | R1416 | :31 How requirements and tests are written: {{kit}}/method/spec-system.md. | prose only; test (words): test_agents.py | keep | pointer to the kit page on how requirements and tests are written |  | |
 | R1417 | :35 _(Links to the spec sections this repository builds, by block ID: [[Page#^block-id]], and to the interface pages it implements. | prose only; test (words): test_v19_1_rendered.py | label | not a rule: fill-in placeholder for the project's spec links (shows the `[[Page#^block-id]]` form); no bold to change |  | |
 | R1418 | :41 _(What this repository must never write, import or change, and whose it is instead.)_ | prose only; test (words): test_v17_6_subagents.py | label | not a rule: fill-in placeholder for the repository's prohibitions; no bold to change |  | |
@@ -569,7 +585,7 @@ A correction fixes a stale path or command or a contradiction and changes no beh
 | R0211 | :65 **Never in a letter.** | prose only | keep | the reason is on the line before (its agent reads the text at the pick) | M1 bold everywhere (charters) | |
 | R0212 | :66 **Where `board.order_budget` is set,** | prose only (behaviour); test (words): test_v19_3_orders.py, test_agents.py | keep | a factory.toml setting; over it is only a Health line | M1 bold everywhere (charters) | |
 | R0213 | :70 **Your session holds the plan and the answers; your subagents do the reading,** | prose only | keep | context split with its subagents named; not a call-count threshold like the vault's | M1; not among the delegation findings (M2, M3) | |
-| R0214 | :73 **Brief each with the phase, goal or task, the pages or paths, and what to return.** | prose only | drop | each subagent file's 'What the brief gives you' and planning.md:87-88 already say it; PB: 'These models can recognize when tasks would benefit from delegating... without requiring explicit instruction' Evidence: guidance written for Opus 5; this file is read by opus (the planner charter). | M1 bold everywhere (charters) | |
+| R0214 | :73 **Brief each with the phase, goal or task, the pages or paths, and what to return.** | prose only | keep | Was drop, on the guidance for Opus 5. The planner's charter is read by sonnet for order jobs (bin/floor.py starts the planner on `planner.orders_model`, "sonnet" by default, hooks/factory_config.py) and by opus for spec and phase jobs, so the line stays (review 3, finding 5). | M1 bold everywhere (charters) | |
 | R0215 | :74 **A subagent's answer is a claim until you check it.** | prose only | keep | checks a subagent's claim, not its own work; spec-reader and diff-reader run on haiku | M1 bold everywhere (charters) | |
 | R0216 | :74 **A gap for "not found" is filed only after `second-reader`, reading alone, agrees.** | prose only (behaviour); test (words): test_review27.py, test_v17_6_subagents.py, test_read_fence.py, test_v19_3_planner_config.py, run_suite.py, test_upgrades.py | reason: spec-reader runs on haiku and can miss a section | a re-check subagent kept for a named failure; conflicts with the proposed addition (see additions) | F2: re-check subagent flagged, no edit; count what second-reader finds that spec-reader missed | |
 | R0217 | :76 **Hand over any read longer than you need to keep.** | prose only | keep | matches PB's damping: delegate when a task needs isolated context | M1; not among the delegation findings | |
@@ -1264,7 +1280,7 @@ A correction fixes a stale path or command or a contradiction and changes no beh
 | R0705 | :117 **`set` checks each value and says the fix:** | BOARD-SET | to code | `set` type-checks each value, refuses the kit's fields with the fix; the bullet restates board.py. |  | |
 | R1530 | :118 It takes a goal or a task only; a task's state, orders, holds and log are the kit's (the vault's own chores aside), but planned to open. | BOARD-SET; test (words): bin/tests/test_review43_set.py holds 'a goal or a task' | to code | BOARD-SET refuses any id but a goal or task and the kit's fields (state but planned to open, orders, holds, log) with the fix; board.py's own check, not a fence on text, so it holds for the vault and the planner alike. Follows R0705 (to code). |  | |
 | R0706 | :120 **A goal to `working`, or a task from `planned` to `open`, is set by hand only where the kit would open it** | BOARD-OPENING | to code | `set` refuses a goal to working or a task planned to open wherever the kit's own rule would not open it. | #7 Medium: '(v19.3: ...; --ready retired)' tag | |
-| R0707 | :120 - A goal to working, or a task from planned to open, is set by hand only where the kit would open it (v19.3: the unplanned board's rule below; factory check vault --ready retired). | prose only (test_read_fence.py holds the command `factory check vault --ready`, refused by READ-VAULT-BASH, not this wording) | drop | History, not a rule: the audit's #7 says drop version tags and 'retired' notes; the read hook already refuses `--ready`. Evidence: guidance written for Opus 5; this file is read by whichever agent reads it (opus or sonnet by type). (The row now quotes its whole sentence; step 1 cut it at a '.' in a path.) | #7 Medium: '`--ready` retired in v19.3' | |
+| R0707 | :121 (v19.3: the unplanned board's rule below; `factory check vault --ready` retired) | prose only (test_read_fence.py holds the command `factory check vault --ready`, refused by READ-VAULT-BASH, not this wording) | drop | History, not a rule: the audit's #7 says drop version tags and 'retired' notes; the read hook already refuses `--ready`, and the unplanned board's rule is the next section. The row quotes the parenthetical only, so the bullet ends at 'open it.' (review 3, finding 4: it quoted the whole bullet, R0706's rule words among them, which the Words table then took out twice). | #7 Medium: '`--ready` retired in v19.3' | |
 | R0708 | :122 **The fence refuses a command to a type `board.may` does not name.** | FENCE-BOARD-CMD, BOARD-MAY | to code | Fence and board.py both refuse a command `board.may` does not give the caller's type; the second sentence is a note for kit authors. |  | |
 | R0709 | :124 **An agent never runs an owner's command, by any route:** | CMD-OWNER-ONLY, CMD-OWNER-SHELL, MANAGED-FLEET-DENY, MANAGED-FLEET-REGEX, FENCE-OWNER-SHELL-* (part); test (words): tests/test_v19_2_pages.py | keep | The sentence names the routes no hook sees (ssh localhost, systemctl --user); that remainder is the page's. |  | |
 | R0710 | :130 **who has it and since when, worked out:** | prose only | label | bold off: emphasis inside a description of the unplanned board's columns. | #16 bold density | |
@@ -1498,7 +1514,7 @@ A correction fixes a stale path or command or a contradiction and changes no beh
 | R0882 | :37 **Nobody writes one by hand;** | TABLE-INSTALL (verifies the digest), FENCE-GENERATED (part) | keep | The page itself says no hook sees who runs `make`. |  | |
 | R0883 | :42 **`factory table install <file in the package> <destination>`** | TABLE-INSTALL, SCAN-TABLE-INSTALL; tests hold the command | keep | The kit command. |  | |
 | R0884 | :44 **The kit records each install** | TABLE-INSTALL (writes the record) | label | bold off: describes what the kit does. | #16 bold density | |
-| R0885 | :47 **An installed file is closed to every agent:** | FENCE-GENERATED (a direct write only: [text] for Bash, enforce.md) | reason: the fence refuses a direct write, not what a program you run writes | Was to code. The fence judges Bash by its text (package 10, finding 2): a script or a test run can still write there, so the sentence stays, with the reason. The fence refuses an edit, overwrite, move or delete of an installed file by any tool; the next sentence keeps the route. |  | |
+| R0885 | :47 **An installed file is closed to every agent:** | FENCE-GENERATED (a direct write only: [text] for Bash, enforce.md) | keep | Was to code, then a reason that named where the fence stops, which in a page every type reads names the way round it (review 3, finding 2, as review 2's finding 4 for the other eleven). The fence judges Bash by its text (package 10, finding 2), so the sentence stays, with no clause. The fence refuses an edit, overwrite, move or delete of an installed file by any tool; the next sentence keeps the route. |  | |
 | R0886 | :48 **A change is a letter to the vault.** | prose only; test (words): bin/tests/test_v17_7_tables.py | keep | The route a refused agent takes. |  | |
 | R1558 | :48 The one way to replace the file is factory table install with a newer file that verifies. | TABLE-INSTALL, FENCE-GENERATED (direct writes only for the trade, planner, inspector, millwright: [text] for Bash); tests hold 'factory table install' | keep | The only route to replace an installed file; the fence refuses a direct write but a program run by Bash is judged by its text, so the route stays prose. |  | |
 | R0887 | :49 **git's own writes** | prose only (test_upgrades.py holds the phrase) | label | bold off: emphasis inside the sentence that says where the fence stops. | #16 bold density | |

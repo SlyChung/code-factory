@@ -42,7 +42,10 @@ The paths they name under `/tmp` are those scratch folders, gone with the sessio
   model.
 - **Who reads what in a factory** (`hooks/factory_config.py` `TYPE_DEFAULTS`; an `[agents.<stem>]` table can
   change it):
-  - the vault and the planner charters: opus, the audit's model;
+  - the vault's charter: opus, the audit's model;
+  - the planner's charter: opus for a spec or phase job, sonnet for an order job (`[planner]` `spec_model` and
+    `orders_model`, which `bin/floor.py` starts it on), so a proposal resting on the guidance for Opus 5 does not
+    stand there (review 3, finding 5);
   - the trade, inspector and millwright charters: sonnet, not the audit's model;
   - the subagent definitions: the model each pins, haiku, sonnet, opus or inherit. The agents audit names this;
   - the method pages and the protocol: whichever agent reads them.

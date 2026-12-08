@@ -221,6 +221,79 @@ class ToCodeOnlyWhereTheCodeHoldsIt(unittest.TestCase):
         self.assertEqual(wrong, [])
 
 
+def located(f, rows):
+    """[(start, end, row id, proposal)]: where each row's quoted words lie in the file (bold and code marks aside), the
+    match nearest the row's line where the words occur more than once."""
+    with open(os.path.join(KIT, f), encoding="utf-8") as fh:
+        raw = re.sub(r"\*\*|`", "", fh.read())
+    out = []
+    for rid, line, words, proposal in rows:
+        toks = [x for x in norm(words.replace("\\|", "|").replace(" > ", " ")).split() if x != ">"]
+        rx = re.compile(r"(?<![\w])" + r"[\s>]+".join(re.escape(x) for x in toks))
+        ms = list(rx.finditer(raw))
+        if ms:
+            m = min(ms, key=lambda m: abs(raw.count("\n", 0, m.start()) + 1 - line))
+            out.append((m.start(), m.end(), rid, proposal))
+    return sorted(out)
+
+
+class RulesTheThirdReviewNamed(unittest.TestCase):
+    # Two rows of one file whose quotes overlap, both changing no word: a bolded span and the plain sentence a test
+    # holds it in, or a block and a line of it (review 3, finding 4: every other overlap fails).
+    SAME_WORDS = {("R0135", "R0136"), ("R0488", "R1481"), ("R0502", "R0503"), ("R0592", "R0594"), ("R0596", "R0598"),
+                  ("R0724", "R1535"), ("R0725", "R1535"), ("R0725", "R1537"), ("R0726", "R1540"), ("R0899", "R1560"),
+                  ("R1015", "R1016"), ("R1100", "R1101"), ("R1162", "R1163"), ("R1181", "R1608"), ("R1295", "R1624"),
+                  ("R1344", "R1632"), ("R1345", "R1632"), ("R1346", "R1632"), ("R1347", "R1632"), ("R1348", "R1632"),
+                  ("R1349", "R1632"), ("R0492", "R1667")}
+
+    def test_no_two_quotes_of_one_file_overlap(self):
+        """Review 3, finding 4: R0707 (drop) quoted the whole bullet, R0706's rule words (to code) among them, so the
+        Words table took them out twice, and refusing R0706 while accepting R0707 took the rule's words anyway."""
+        by = collections.defaultdict(list)
+        for f, rid, line, words, _, proposal in rows_with_cells():
+            by[f].append((rid, line, words, proposal))
+        wrong = []
+        for f, rows in sorted(by.items()):
+            spans = located(f, rows)
+            for i, (s1, e1, r1, p1) in enumerate(spans):
+                for s2, e2, r2, p2 in spans[i + 1:]:
+                    if s2 < e1:
+                        pair = tuple(sorted((r1, r2)))
+                        if pair not in self.SAME_WORDS or {p1.split(":")[0], p2.split(":")[0]} & {"to code", "drop"}:
+                            wrong.append("%s %s (%s) %s (%s)" % (f, r1, p1[:20], r2, p2[:20]))
+        self.assertEqual(wrong, [])
+
+    def test_no_reason_names_the_way_round_a_check(self):
+        """Review 3, finding 2: R0885 kept the clause the other eleven lost ("not what a program you run writes"), and
+        R0006 told the agent that `factory board done` does not see an edited frozen test."""
+        wrong = [rid for _, rid, _, _, _, p in rows_with_cells() if p.startswith("reason:")
+                 and re.search(r"program you run|does not see|not what .* writes|cannot see", p)]
+        self.assertEqual(wrong, [])
+
+    def test_a_drop_on_one_models_evidence_is_in_a_file_only_it_reads(self):
+        """Review 3, finding 5: the planner's charter is read by sonnet for order jobs (bin/floor.py starts it on
+        `planner.orders_model`), so a drop resting on the guidance for Opus 5 cannot stand there. A charter is read
+        by its type's model, and the planner's by each of its job models; any other file by more than one type."""
+        import sys
+        sys.path.insert(0, os.path.join(KIT, "hooks"))
+        import factory_config
+        def models(f):
+            m = re.match(r"agents/(\w+)/charter\.md$", f)
+            if not m or m.group(1) not in factory_config.TYPE_DEFAULTS:
+                return {"opus", "sonnet"}
+            if m.group(1) == "planner":
+                return {factory_config.DEFAULTS["planner"][k] for k in ("spec_model", "orders_model")}
+            return {factory_config.TYPE_DEFAULTS[m.group(1)][0]}
+        wrong = []
+        with open(TABLE, encoding="utf-8") as fh:
+            whys = {c[0]: c[4] for c in ([x.strip() for x in re.split(r"(?<!\\)\|", l.strip())[1:-1]] for l in fh)
+                    if c and re.fullmatch(r"R\d{4}", c[0])}
+        for f, rid, _, _, _, p in rows_with_cells():
+            if p.split(":")[0] == "drop" and "guidance written for Opus 5" in whys[rid] and models(f) != {"opus"}:
+                wrong.append("%s %s %s" % (rid, f, sorted(models(f))))
+        self.assertEqual(wrong, [])
+
+
 class WordsAndCaps(unittest.TestCase):
     """Package 11, finding 1: "to code" and "drop" take out the quoted words only, and what a Why keeps stays. The
     Words table holds each file's figures on that reading (now; applied, with each reason clause added and each
@@ -252,6 +325,28 @@ class WordsAndCaps(unittest.TestCase):
                           if g == f and p.split(":")[0] in ("to code", "drop"))
                 self.assertIn(f, self.words)
                 self.assertEqual(self.words[f][:2], (now, now + add - cut))
+
+    def test_with_additions_is_applied_and_each_addition_placed(self):
+        """Review 3, finding 9: A5 is placed in method/planning.md too, and was not counted there. Each placement
+        is a line of "Where each addition goes", its words the addition's own (or a part of it), and With additions
+        is Applied and those words."""
+        adds = {}
+        for line in section(self.text, "The additions, as rows").split("\n### ")[0].split("\n"):
+            c = [x.strip() for x in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
+            if c and re.fullmatch(r"A\d+", c[0]):
+                adds[c[0]] = norm(c[1])
+        placed = collections.Counter()
+        part = self.text.split("\n### Where each addition goes", 1)[1].split("\n## ", 1)[0]
+        for line in part.split("\n"):
+            c = [x.strip() for x in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
+            if c and re.fullmatch(r"A\d+", c[0]):
+                with self.subTest(addition=c[0], file=c[1]):
+                    self.assertIn(norm(c[2]), adds[c[0]])
+                    self.assertEqual(int(c[3]), len(norm(c[2]).split()))
+                    placed[c[1].strip("`")] += int(c[3])
+        for f, (_, applied, added, _) in sorted(self.words.items()):
+            with self.subTest(file=f):
+                self.assertEqual(added, applied + placed[f])
 
     def test_a_file_over_its_cap_has_a_cap_row(self):
         for f, (_, applied, added, cap) in sorted(self.words.items()):
