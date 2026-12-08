@@ -11,7 +11,7 @@ the owner signs in `table.md`, the one record: a mark anywhere else, `changes.md
 | `audit-agents.md`, `audit-agents.diff` | `/doctor prompt-audit agents`: the session's report and the diff it proposed |
 | `audit-method.md`, `audit-method-report.md`, `audit-method.diff` | `/doctor prompt-audit method`: the session's reply, the fuller report it wrote, and its diff |
 | `audit-mail.md`, `audit-mail.diff` | `/doctor prompt-audit mail`: the report and its diff |
-| `table.md` | Every rule, with what is proposed for it; the corrections and behaviour changes apart; word counts now and applied; the cap rows |
+| `table.md` | Every rule, with what is proposed for it; the corrections and behaviour changes apart, with the words each writes by default; word counts now, applied, with the additions and with the corrections; the cap rows |
 | `changes.md` | The rows that change something, the behaviour changes, the additions and the cap rows, risky first: the order to read them in; each is signed in `table.md` |
 | `enforce.md` | What the kit enforces in code, one ID per rule (the IDs in the table's Held by), and where the code stops |
 | `guidance.md` | The current-model guidance the proposals rest on, quoted from Anthropic's pages |

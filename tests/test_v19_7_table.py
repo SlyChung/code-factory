@@ -160,8 +160,8 @@ def rows_with_cells():
 
 
 def section(text, title):
-    """The lines of the table.md section whose heading starts with title."""
-    return text.split("\n## " + title, 1)[1].split("\n## ", 1)[0]
+    """The lines of the table.md section whose heading starts with title ("" when there is none)."""
+    return text.split("\n## " + title, 1)[1].split("\n## ", 1)[0] if "\n## " + title in text else ""
 
 
 class RulesTheSecondReviewNamed(unittest.TestCase):
@@ -294,25 +294,62 @@ class RulesTheThirdReviewNamed(unittest.TestCase):
         self.assertEqual(wrong, [])
 
 
+def cells(line):
+    return [x.strip() for x in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
+
+
+def unescape(s):
+    return s.replace("\\|", "|")
+
+
+def stripped(f):
+    """The file with bold and code marks out (line breaks kept, so a line number still points at its line)."""
+    with open(os.path.join(KIT, f), encoding="utf-8") as fh:
+        return re.sub(r"\*\*|`", "", fh.read())
+
+
+def span_of_lines(raw, a, b):
+    starts = [0] + [m.end() for m in re.finditer(r"\n", raw)]
+    return starts[a - 1], (starts[b] - 1 if b < len(starts) else len(raw))
+
+
 class WordsAndCaps(unittest.TestCase):
     """Package 11, finding 1: "to code" and "drop" take out the quoted words only, and what a Why keeps stays. The
     Words table holds each file's figures on that reading (now; applied, with each reason clause added and each
-    quoted span of a "to code" or "drop" row taken out), and a file over its cap with its additions has a cap row
-    that saves at least what it is over by."""
+    quoted span of a "to code" or "drop" row taken out). Review 3, finding 1: and with what each correction and
+    behaviour change writes by default ("Correction words"), so that a file over its cap once they are counted has a
+    cap row that saves at least what it is over by, refusing only reason clauses and description lines."""
+    GUARDED = {"R0603", "R0613"}    # the clauses guarding letters and data (mail/PROTOCOL.md), never refused for room
 
     def setUp(self):
         with open(TABLE, encoding="utf-8") as fh:
             self.text = fh.read()
         self.words = {}
         for line in section(self.text, "Words").split("\n"):
-            m = re.match(r"\| `([^`]+)` \| (\d+) \| (\d+) \| (\d+)[^|]*\| ?(\d*) ?\|", line)
+            m = re.match(r"\| `([^`]+)` \| (\d+) \| (\d+) \| (\d+) \| (\d+)[^|]*\| ?(\d*) ?\|", line)
             if m:
                 self.words[m.group(1)] = tuple(int(x) if x else None for x in m.groups()[1:])
         self.caps = {}
-        for line in section(self.text, "Cap rows").split("\n"):
-            c = [x.strip() for x in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
+        for line in section(self.text, "Cap rows").split("\n### ")[0].split("\n"):
+            c = cells(line)
             if c and re.fullmatch(r"K\d+", c[0]):
-                self.caps.setdefault(c[1].strip("`"), []).append((c[0], int(c[2]), int(c[3]), int(c[4]), int(c[6])))
+                num = [int(x) if x.isdigit() else -1 for x in c[2:5] + c[7:8]] + [-1]
+                self.caps.setdefault(c[1].strip("`"), []).append(dict(
+                    id=c[0], total=num[0], cap=num[1], over=num[2], reasons=re.findall(r"R\d{4}", c[5]),
+                    move=c[6], saves=num[3]))
+        self.cuts = collections.defaultdict(list)
+        for line in (section(self.text, "Cap rows").split("\n### ", 1) + [""])[1].split("\n"):
+            c = cells(line)
+            if c and re.fullmatch(r"K\d+", c[0]):
+                m = re.fullmatch(r"`([^`]+)`:(\d+)", c[1])
+                self.cuts[c[0]].append((m.group(1), int(m.group(2)), unescape(c[2]), int(c[3])))
+        self.fixes = {}
+        for line in section(self.text, "Corrections and behaviour changes").split("\n"):
+            c = cells(line)
+            if c and re.fullmatch(r"C\d+", c[0]):
+                self.fixes[c[0]] = (c[1], c[5])
+        self.edits = [cells(line) for line in section(self.text, "Correction words").split("\n")
+                      if cells(line) and re.fullmatch(r"C\d+", cells(line)[0])]
 
     def test_every_file_is_counted_on_the_quoted_words(self):
         rows = rows_with_cells()
@@ -332,30 +369,129 @@ class WordsAndCaps(unittest.TestCase):
         is Applied and those words."""
         adds = {}
         for line in section(self.text, "The additions, as rows").split("\n### ")[0].split("\n"):
-            c = [x.strip() for x in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
+            c = cells(line)
             if c and re.fullmatch(r"A\d+", c[0]):
                 adds[c[0]] = norm(c[1])
         placed = collections.Counter()
         part = self.text.split("\n### Where each addition goes", 1)[1].split("\n## ", 1)[0]
         for line in part.split("\n"):
-            c = [x.strip() for x in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
+            c = cells(line)
             if c and re.fullmatch(r"A\d+", c[0]):
                 with self.subTest(addition=c[0], file=c[1]):
                     self.assertIn(norm(c[2]), adds[c[0]])
                     self.assertEqual(int(c[3]), len(norm(c[2]).split()))
                     placed[c[1].strip("`")] += int(c[3])
-        for f, (_, applied, added, _) in sorted(self.words.items()):
+        for f, (_, applied, added, _, _) in sorted(self.words.items()):
             with self.subTest(file=f):
                 self.assertEqual(added, applied + placed[f])
 
+    def edit_words(self):
+        """{file: words} from "Correction words", each line checked: its old words are in the file at its line (or are
+        its whole lines), its new words are in the correction's Fix, and its count is the new words less the old ones
+        still there once the "to code" and "drop" rows inside them are out. No two lines of one file touch the same
+        words, and a line that touches a "to code" or "drop" row's words holds all of them."""
+        rows = collections.defaultdict(list)
+        for f, rid, line, words, _, proposal in rows_with_cells():
+            rows[f].append((rid, line, words, proposal))
+        total, spans, wrong = collections.Counter(), collections.defaultdict(list), []
+        for c in self.edits:
+            rid, where, old, new, count, note = c
+            self.assertIn(rid, self.fixes, rid)
+            if where == "—":
+                if (old, new, count) != ("—", "—", "0") or not note:
+                    wrong.append("%s: a line with no file changes no counted words and says why" % rid)
+                continue
+            m = re.fullmatch(r"`([^`]+)`:(\d+)", where)
+            f, line = m.group(1), int(m.group(2))
+            if f not in self.words:
+                wrong.append("%s: %s is not in the Words table" % (rid, f))
+                continue
+            raw = stripped(f)
+            nn = 0 if new == "—" else len(norm(unescape(new)).split())
+            if new != "—" and norm(unescape(new)) not in norm(unescape(self.fixes[rid][1])):
+                wrong.append("%s %s: its new words are not in its Fix: %s" % (rid, f, new[:60]))
+            span = None
+            lm = re.fullmatch(r"lines (\d+)-(\d+)", old)
+            if old == "—":
+                on = 0
+            elif lm:
+                a, b = int(lm.group(1)), int(lm.group(2))
+                on = len(" ".join(raw.split("\n")[a - 1:b]).split())
+                span = span_of_lines(raw, a, b)
+            else:
+                hit = located(f, [(rid, line, unescape(old), "")])
+                if not hit or abs(raw.count("\n", 0, hit[0][0]) + 1 - line) > 2:
+                    wrong.append("%s %s:%d: old words not found at their line: %s" % (rid, f, line, old[:60]))
+                    continue
+                on = len(norm(unescape(old)).split())
+                span = hit[0][:2]
+            inside = 0
+            if span:
+                for s, e, r, p in located(f, rows[f]):
+                    if p.split(":")[0] in ("to code", "drop") and s < span[1] and span[0] < e:
+                        if not (span[0] <= s and e <= span[1]):
+                            wrong.append("%s %s: touches part of %s's quoted words" % (rid, f, r))
+                        inside += len(norm(next(w for x, _, w, _ in rows[f] if x == r)).split())
+                for s, e, r in spans[f]:
+                    if s < span[1] and span[0] < e:
+                        wrong.append("%s and %s: both touch the same words of %s" % (r, rid, f))
+                spans[f].append((span[0], span[1], rid))
+            n = nn - (on - inside)
+            if int(count) != n:
+                wrong.append("%s %s:%d: counted %s, the words give %d" % (rid, f, line, count, n))
+            total[f] += n
+        return total, spans, wrong
+
+    def test_every_correction_has_its_words_counted(self):
+        """Review 3, finding 1: a correction's or behaviour change's default words are counted in the file they go in,
+        and a Fix reworded later changes a count this test checks."""
+        total, _, wrong = self.edit_words()
+        self.assertEqual(wrong, [])
+        self.assertEqual(sorted(set(self.fixes) - {c[0] for c in self.edits}), [])
+        for f, (_, _, added, withc, _) in sorted(self.words.items()):
+            with self.subTest(file=f):
+                self.assertEqual(withc, added + total[f])
+
+    def test_each_correction_has_one_default(self):
+        """Review 3, finding 3: no Fix leaves the choice open, or points at a way that no longer exists."""
+        wrong = [k for k, (_, fix) in sorted(self.fixes.items())
+                 if re.search(r"owner to pick|owner's call|owner decides|\bor leave it\b|or drop it|\boptional\b", fix, re.I)]
+        self.assertEqual(wrong, [])
+
     def test_a_file_over_its_cap_has_a_cap_row(self):
-        for f, (_, applied, added, cap) in sorted(self.words.items()):
-            if cap and added > cap:
+        rows = {r[1]: r for r in rows_with_cells()}
+        _, spans, _ = self.edit_words()
+        phrases, regexes = what_tests_hold()
+        for f, (_, _, _, withc, cap) in sorted(self.words.items()):
+            if cap and withc > cap:
                 with self.subTest(file=f):
                     self.assertIn(f, self.caps)
-                    _, total, kcap, over, saves = self.caps[f][0]
-                    self.assertEqual((total, kcap, over), (added, cap, added - cap))
-                    self.assertGreaterEqual(saves, over)
+                    k = self.caps[f][0]
+                    self.assertEqual((k["total"], k["cap"], k["over"]), (withc, cap, withc - cap))
+                    self.assertGreaterEqual(k["saves"], k["over"])
+                    saves = 0
+                    for rid in k["reasons"]:
+                        g, _, _, _, _, p = rows[rid]
+                        self.assertEqual(g, f, rid)
+                        self.assertTrue(p.startswith("reason:"), rid)
+                        self.assertNotIn(rid, self.GUARDED)
+                        saves += len(p.split(":", 1)[1].split())
+                    m = re.search(r"(\d+) words", k["move"])
+                    saves += int(m.group(1)) if m else 0
+                    for g, line, words, count in self.cuts[k["id"]]:
+                        self.assertEqual(g, f)
+                        hit = located(f, [("D", line, words, "")])
+                        self.assertTrue(hit, words)
+                        s, e = hit[0][:2]
+                        self.assertEqual(count, len(norm(words).split()))
+                        for s2, e2, r, _ in located(f, [(r[1], r[2], r[3], r[5]) for r in rows.values() if r[0] == f]):
+                            self.assertFalse(s2 < e and s < e2, "%s cuts words of %s" % (k["id"], r))
+                        for s2, e2, r in spans[f]:
+                            self.assertFalse(s2 < e and s < e2, "%s cuts words %s rewrites" % (k["id"], r))
+                        held = [p for p in phrases if p in norm(words)] + [x for x in regexes if re.search(x, norm(words))]
+                        self.assertEqual(held, [], words)
+                        saves += count
+                    self.assertEqual(saves, k["saves"])
 
 
 if __name__ == "__main__":
