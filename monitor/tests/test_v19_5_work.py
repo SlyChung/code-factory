@@ -458,17 +458,22 @@ class Spend(unittest.TestCase):
 
     def test_agents_this_week_own_session_beside_subagents_largest_first(self):
         a = {r["agent"]: r for r in self.s["agents"]}
-        self.assertEqual([r["agent"] for r in self.s["agents"]], ["builders", "inspector"])
+        # the first review of #49 (10c): the sample's denied order, job-10, was withdrawn this week
+        self.assertEqual([r["agent"] for r in self.s["agents"]], ["builders", "gauges", "inspector"])
+        self.assertEqual((a["gauges"]["own"], a["gauges"]["subagents"]), (self.w["job-10"]["parts"][0]["weighted"], 0))
         own = self.w["job-3"]["parts"][0]["weighted"] + self.w["job-4"]["parts"][0]["weighted"]
         subs = sum(p["weighted"] for p in self.w["job-4"]["parts"][1:])
         self.assertEqual((a["builders"]["own"], a["builders"]["subagents"], a["builders"]["orders"]), (own, subs, 2))
         self.assertEqual(a["builders"]["subagent_runs"], 3)
 
     def test_the_opus_share_adds_to_the_week(self):
+        # v19.6 (K4, data decision 3): the shares are of all the week's tokens, the ledger's, not the orders' only
+        # (test_v19_6_opus_figures.py); without a store the document has none
         f = self.s["figures"]
+        self.assertEqual((f["by_model"], f["opus_share"]), ({}, None))
+        import work_source
+        f = build(ledger_week=WS.week(work_source))["spend"]["figures"]
         self.assertAlmostEqual(sum(f["by_model"].values()), 1.0)
-        week = sum(self.w[o]["weighted"] for o in ("job-3", "job-4", "job-14"))
-        self.assertAlmostEqual(f["by_model"]["opus"], self.w["job-14"]["weighted"] / week)
         self.assertEqual(f["opus_share"], f["by_model"]["opus"])
 
     def test_the_share_of_verdicts_denied_and_the_start_sizes(self):

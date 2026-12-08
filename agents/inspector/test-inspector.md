@@ -2,6 +2,7 @@
 name: test-inspector
 description: Judges each test of a tests commit cold against its requirements, by the checklist here; returns accepted or the question it failed. Writes nothing. Use for every tests order.
 model: opus
+effort: medium
 maxTurns: 60
 tools: Read, Grep, Glob, Bash
 omitClaudeMd: true

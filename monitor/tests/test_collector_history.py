@@ -159,7 +159,8 @@ class DataRule(Base):
             # v15 (K8): the ledger, counts and names only (an agent stem, a subagent type, a model, an activity, a task ID)
             "ledger": ["minute", "agent", "sub", "model", "activity", "task", "input", "output", "cache_read", "cache_write",
                        "calls", "starts", "weighted_only", "w", "no_usage", "estimated",     # v16.7 (K2): two counts
-                       "marked"],                   # v19.2 (A8): a row the ledger fault wrote, left out of every figure
+                       "marked",                    # v19.2 (A8): a row the ledger fault wrote, left out of every figure
+                       "effort"],                   # v19.6 (K3): the effort level the agent's settings gave, a word
             "ledger_tools": ["minute", "agent", "sub", "tool", "n"],
             # v15 (K8): a day's count of a named measure (base_measures.py)
             "base_days": ["day", "measure", "n", "backfilled"],
@@ -170,14 +171,17 @@ class DataRule(Base):
             # each session's start and start size; each order's row (ids, a type, times, how it ended, counts)
             "session_minutes": ["minute", "agent", "session", "model", "ord", "input", "output", "cache_read",
                                 "cache_write", "calls"],
-            "sessions": ["session", "agent", "t0", "start_size"],
+            "sessions": ["session", "agent", "t0", "start_size", "effort"],     # v19.6 (K3): a level, a word
             "orders": ["ord", "agent", "type", "model", "sessions", "start_sizes", "picked", "ended", "how", "on_record",
                        "calls", "input", "output", "cache_read", "cache_write",
-                       "subagents"],     # v19.4 (K6): its subagent runs, as below (names, a model, counts), JSON
+                       "subagents",      # v19.4 (K6): its subagent runs, as below (names, a model, counts), JSON
+                       "effort"],        # v19.6 (K3): its last session's effort level, a word
             # v19.4 (K6): each subagent run against the order its parent had picked: a key, ids, a type, a model, a time,
             # counts
             "subagent_runs": ["key", "ord", "agent", "name", "model", "t0", "start_size", "calls", "input", "output",
-                              "cache_read", "cache_write"],
+                              "cache_read", "cache_write",
+                              "probe",      # v19.6 (K2): 1 when the run was the probe's, a flag
+                              "effort"],    # v19.6 (K3): the level the definition gave, a word
             # v19.2 (A6): a reading the ledger did not add: a time, an agent, a session id, a kind, a count
             "ledger_anomalies": ["t", "agent", "session", "kind", "tokens"],
             # v17.9 (K1): a main session's context over time, for a compaction's before and after: a name, a time, a count
@@ -347,7 +351,8 @@ class Query(Base):
         s.observe("agent", agent(model="Sonnet", t=T0 + 30,
                                  tokens={"input": 100, "output": 20, "cache_read": 1000, "cache_write": 40}))
         d = self.q(T0, T0 + 60, 1)
-        self.assertEqual(d["agents"][0]["weighted_tokens"], (100 + 5 * 20 + 0.1 * 1000 + 1.25 * 40) * 3)
+        # v19.6 (K4): an agent's own session writes its cache for an hour, weighed 2
+        self.assertEqual(d["agents"][0]["weighted_tokens"], (100 + 5 * 20 + 0.1 * 1000 + 2 * 40) * 3)
 
     def test_daily_bins_for_the_long_spans(self):
         # v15, K9: 4 weeks and All at daily bins; the store's first record is where All starts

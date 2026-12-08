@@ -341,6 +341,14 @@
         return append(el("span"), [i ? " · " : "", el("b", "hw-t " + p.tone, p.text)]); })));
       if (v.top.items.length) sec.appendChild(itemsNode(v.top));     // the review of #47 (screens 2): each one, named
       sec.appendChild(el("p", "hw-note", v.top.counts));            // the second review of #47: what it counts
+      // v19.6: the pace (K1), a moved model (K3) and the subagent definitions (K2), under the orders the top line counts;
+      // the first review of #49 (10c): its sample showed them drawn over each other and over the list
+      var notes = [v.pace ? append(el("p", "hw-pace"), [el("b", "hw-t " + v.pace.tone, v.pace.text)]) : null]
+        .concat(v.models.map(function (m) { return el("p", "hw-small hw-model", m); }));
+      if (v.subagents && (v.subagents.unmeasured || v.subagents.over.length))
+        notes = notes.concat([v.subagents.unmeasured ? el("p", "hw-small", v.subagents.unmeasured) : null],
+          v.subagents.over.map(function (o) { return el("p", "hw-small", o); }));
+      if (notes.some(Boolean)) sec.appendChild(append(el("div", "hw-notes"), notes));
       append(sec, [append(el("div", "hw-grid"), [hwPanel("Waiting now, by age", [waitNode(v.waiting)]),
         hwPanel("Orders confirmed each day", [confirmedNode(v.confirmed)]),
         hwPanel("Housekeeping", [housekeepingNode(v.housekeeping)]),

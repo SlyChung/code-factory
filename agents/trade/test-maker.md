@@ -2,6 +2,7 @@
 name: test-maker
 description: Writes one tagged test for each requirement of one work order in one repository, before any code, against a brief from the trade. Use for the tests stage only.
 model: inherit
+effort: medium
 maxTurns: 40
 skills:
   - tests-stage

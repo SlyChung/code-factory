@@ -1778,8 +1778,9 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
         save()
     if not jobs:
         return []
-    if gate_shut():
-        return [(stem, "not started: the usage gate is shut")]
+    if gate_shut():                       # the first review of #49 (gate 8): a hold is named as the pace's
+        held = "the usage gate is shut" if fleetwatch.gate_is_shut(config, now) else "the factory holds to its pace"
+        return [(stem, "not started: %s" % held)]
     job = jobs[0]
     model = config.planner_settings["spec_model" if job["kind"] in ("spec", "phase") else "orders_model"]
     n = len(job.get("commits") or [])

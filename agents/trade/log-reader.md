@@ -2,6 +2,7 @@
 name: log-reader
 description: Reads one long output or log and returns the failing lines, each with its place and a one-line cause. Changes nothing. Use for any output over trade.log_lines lines.
 model: haiku
+effort: medium
 maxTurns: 15
 tools: Read, Grep, Glob
 omitClaudeMd: true
