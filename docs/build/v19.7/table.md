@@ -1,6 +1,6 @@
 # v19.7 step 1: every rule, and what this release proposes for each
 
-A proposal only. No file under `agents/`, `method/` or `mail/` changes in step 1. Step 2 applies only what the owner signs. The rows that change something, the corrections, the additions and the cap rows are also in `changes.md`, risky first: sign there, or here.
+A proposal only. No file under `agents/`, `method/` or `mail/` changes in step 1. Step 2 applies only what the owner signs. The rows that change something, the corrections, the additions and the cap rows are also listed in `changes.md`, risky first, to read in that order. **This file is the one record the owner signs: a mark anywhere else, `changes.md` included, is ignored** (review 2, finding 8).
 
 Mark each row **A** (accepted), **C** followed by the new words (changed) or **R** (refused) in its Owner column. What refused means: keep, nothing changes; label, the bold stays; reason, no clause is added; to code or drop, the quoted words stay; new hook, the rule stays in prose and no hook is built; a correction, the text stays as it is; a behaviour change, the behaviour stays; an addition, nothing is added; a cap row, that reason is added after all and step 2 needs another cut. A row left unmarked is refused.
 
@@ -144,6 +144,26 @@ Each proposes refusing reason clauses of that file, which hold no rule, until it
 | K2 | `mail/PROTOCOL.md` | 2060 | 2000 | 60 | R0592, R0606, R0621, R0619, R0666 | 62 | |
 | K3 | `agents/vault/charter.md` | 1541 | 1500 | 41 | R0533, R0526, R0517 | 44 | |
 | K4 | `method/spec-system.md` | 2006 | 2000 | 6 | R1142 | 9 | |
+
+## Rows to read before signing
+
+Where a row rests on something not shown here, or changes what an agent does more than its words suggest (the second
+review's list, brought up to date):
+
+- R0472 (vault, "You never read component code;", to code): only the quoted words leave; the clause after the semicolon stays.
+- R0514, R0515 (the vault's lanes, to code): whole for the vault, whose Bash is an allow-list; the next sentence (an `issues` letter) stays.
+- R0558 (mail clerk, to code): renaming is not held; the filing sentence that follows covers it.
+- R0051, R0245, R0137, R0602, R0649, R0694, R0961: were to code on a fence that reads command text; now keep.
+- R0037: the one reason left of the twelve that named where the fence stops; the other eleven are keep.
+- R1247 and R0807, R0808, R0809, R0811, R0813, R0814, R0815, R0833: were drops on pages the sonnet types and their subagents read; now keep, since the self-check evidence covers Opus only. To drop them after all, mark **C** drop.
+- R0543 (vault, drop "That includes your own checks"): the vault is on opus.
+- R1466, R1475 ("you never commit" in implementation and test-maker): prose is all that holds it; the trade pre-allows `git commit`.
+- R1323 ("Never name a model", to code): rests on a settings deny of `Agent(model:*)` not verified here (C14, C63).
+- K1-K4: each refuses reason clauses so its file fits its cap; refused, step 2 needs another cut.
+- C12, C76: what the letter rule becomes. C2, C18: where the import alarm goes instead of the owner. C75 with R0629: the millwright's two letters to the owner.
+- C27 (retire the handoff page; C19 goes with it), C34 (which page wins a conflict).
+- A2, A3, A5: "no subagent checks its own work", and what counts as its own work.
+- C45: done in code, but `factory check vault --provisional` is still refused to the vault.
 
 ## The two additions, as rows of their own
 

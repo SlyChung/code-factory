@@ -2,7 +2,7 @@
 
 Nothing here is read at run time and no agent is sent any of it. Step 1 changes no file under `agents/`, `method/`
 or `mail/` (`tests/test_v19_7_step1.py` holds each file to its hash in `frozen.sha256`). Step 2 applies only what
-the owner signs in `table.md`.
+the owner signs in `table.md`, the one record: a mark anywhere else, `changes.md` included, is ignored.
 
 ## What is here
 
@@ -12,7 +12,7 @@ the owner signs in `table.md`.
 | `audit-method.md`, `audit-method-report.md`, `audit-method.diff` | `/doctor prompt-audit method`: the session's reply, the fuller report it wrote, and its diff |
 | `audit-mail.md`, `audit-mail.diff` | `/doctor prompt-audit mail`: the report and its diff |
 | `table.md` | Every rule, with what is proposed for it; the corrections and behaviour changes apart; word counts now and applied; the cap rows |
-| `changes.md` | The rows that change something, the behaviour changes, the additions and the cap rows, risky first: what the owner signs row by row |
+| `changes.md` | The rows that change something, the behaviour changes, the additions and the cap rows, risky first: the order to read them in; each is signed in `table.md` |
 | `enforce.md` | What the kit enforces in code, one ID per rule (the IDs in the table's Held by), and where the code stops |
 | `guidance.md` | The current-model guidance the proposals rest on, quoted from Anthropic's pages |
 | `frozen.sha256` | The hash of each file under `agents/`, `method/` and `mail/`: the tree of `base` |
@@ -51,7 +51,26 @@ The paths they name under `/tmp` are those scratch folders, gone with the sessio
   `__pycache__` folders a run of that test makes. None was under `agents/`, `method/` or `mail/`, so none was in the
   folder the run audited. They were moved out before the run ended. No run's transcript names them, and the status
   after each run was clean. The audit itself wrote nothing to the tree. The agents report's "79 instruction files"
-  is the CLI's own count: the folder held 71 `.md` files and 5 settings templates.
+  is not the tree's count. At `dfe8284`, `agents/` held 76 files: 71 `.md` (32 skills, 19 subagent definitions, 6
+  `CLAUDE.md` files, 5 charters, 2 overlays, 4 vault skeleton pages, 2 vault templates and `agents/README.md`) and the
+  5 settings templates the report says it did not read. No set of the tree's files makes 79, and the run's
+  transcript went with its session, so the figure is the CLI's own, 8 more than the 71 files of the kinds it names;
+  the report stays unedited, and the table counts the tree.
+
+## What the guard holds, and what a reviewer checks
+
+`tests/test_v19_7_step1.py` holds the three folders to `frozen.sha256`, that record to the tree of `base`, and `base`
+to a commit that came in by a merge (an ancestor of the branch's head, off its first-parent chain). It does not
+know which release `base` should be:
+
+- **A reviewer checks that `base` is the lower release's head** (here v19.6's, `99b42b9`), not just any commit merged
+  in: an edit made on a side branch, merged in and named in `base`, with the record retaken, passes all four tests
+  (review 2, finding 3).
+- **CI's run on a push to `main` judges `main`:** `base` must be in `main`, off its first-parent chain. So the lower
+  release is merged by a merge commit: a fast-forward puts `base` on that chain, and a squash leaves it out of `main`
+  unless v19.7 itself comes in by a merge commit (it merged `base` in). Either way the history job fails.
+- **Once v19.7 is merged, any release that touches `agents/`, `method/` or `mail/` fails this guard** until step 2
+  replaces it with the table's outcomes.
 
 ## How the table was made
 
