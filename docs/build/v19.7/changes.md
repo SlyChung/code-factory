@@ -4,17 +4,13 @@ Every row of `table.md` that would change something, every behaviour change, the
 
 Mark each row **A** (accepted), **C** followed by the new words (changed) or **R** (refused) in its Owner column. What refused means: keep, nothing changes; label, the bold stays; reason, no clause is added; to code or drop, the sentence stays; new hook, the rule stays in prose and no hook is built; a correction, the text stays as it is; a behaviour change, the behaviour stays; an addition, nothing is added; a cap row, that reason is added after all and step 2 needs another cut. A row left unmarked is refused.
 
-## To code: the sentence leaves the prose (57)
+## To code: the sentence leaves the prose (50)
 
-Only where the code holds the rule fully for the agent who reads it. A fence that reads Bash text holds a direct write only (enforce.md's **[text]**), so those rows are reasons now.
+Only where the code holds the rule fully for every agent who reads it. For Bash, a fence or a read-hook entry judges the command's text and holds a direct write only (enforce.md's header), whole only for the vault and its subagents, whose Bash is an allow-list; so a rule a reader with other Bash could break by a program it runs stays in the prose, as a reason or kept (review 2, finding 2). `tests/test_v19_7_table.py` holds it.
 
 | Row | Agent | Where | Rule | Proposal | Why | Owner |
 | --- | --- | --- | --- | --- | --- | --- |
 | R0042 | inspector | `agents/inspector/charter.md`:91 | It cannot release code past tests you haven't accepted, and it cannot call a task done. | to code | describes code: the planner has no rule and its code order waits on the tests order the inspector freezes | |
-| R0051 | inspector | `agents/inspector/code-checker.md`:12 | You change nothing: | to code | it runs only git reads; any write outside temp/scratchpad and any commit is refused; keep the list of read commands | |
-| R0602 | mail | `mail/PROTOCOL.md`:25 | the mail folder's `README.md` | to code | Only the vault may write the mail folder's top (OUT_OF_LANE for others); the layout block at line 36 already says the vault keeps README.md. | |
-| R0649 | mail | `mail/PROTOCOL.md`:122 | Never edit a letter you did not write, | to code | The fence covers every edit of a letter fully, and more ('you did not write' is weaker than code); keep 'If it is wrong, reply saying so.' | |
-| R0694 | method | `method/board.md`:29 | The fence refuses a hand edit | to code | The fence refuses any tool's write, move or delete of the record and the notes under Board/Goals and Board/Tasks, naming BOARD. | |
 | R0697 | method | `method/board.md`:57 | A loop of orders waiting on each other is refused as it is filed, | to code | Every filing of a wait, an order's --after and a request's after: refuses a loop by name; nothing is left for the agent. | |
 | R0701 | method | `method/board.md`:64 | A phase opens and closes only by the owner's `sign`. | to code | No agent type may run `sign`; the fence and board.py refuse it. | |
 | R0705 | method | `method/board.md`:117 | `set` checks each value and says the fix: | to code | `set` type-checks each value, refuses the kit's fields with the fix; the bullet restates board.py. | |
@@ -26,7 +22,6 @@ Only where the code holds the rule fully for the agent who reads it. A fence tha
 | R0759 | method | `method/change-orders.md`:154 | A requirement that exists unchanged is only warned about, | to code | Same hook; the warning names the item. | |
 | R0912 | method | `method/housekeeping.md`:11 | one repository a housekeeping. | to code | The kit names one repository and the fence keeps the housekeeper in it; the tests listed match only 'housekeeping'. | |
 | R0953 | method | `method/how-the-factory-works.md`:40 | The code order opens only when the inspector has confirmed the tests order, | to code | The kit holds the code order until the tests order is done; the trade cannot pick it earlier. | |
-| R0961 | method | `method/how-the-factory-works.md`:53 | One literal `git` command per repository. | to code | The fence refuses any git whose repository the text does not fix, which is every loop-built one; the sentence already says so. Bold off or removal needs a REMOVED entry in tests/test_v19_2_pages.py. | |
 | R0966 | method | `method/how-the-factory-works.md`:64 | The order is held on it until it has run. | to code | The form itself holds the order; nothing for the agent to do. | |
 | R0967 | method | `method/how-the-factory-works.md`:64 | The form checks it as the console does | to code | The form refuses an invalid request with its fix; a request goes by the form, so the Write/Bash note is the code's business. | |
 | R1047 | method | `method/may-do-without-asking.md`:20 | Each has a named `Agent(...)` allow rule in your settings, so the spawn prompts no one | to code | SET-TRADE-ALLOW pre-allows each named subagent; the sentence describes settings the trade need not know. | |
@@ -42,11 +37,9 @@ Only where the code holds the rule fully for the agent who reads it. A fence tha
 | R1404 | method | `method/working-with-the-owner.md`:118 | The drain hook nudges any other agent that files in the owner's mailbox | to code | Describes the drain hook's nudge; R1399 keeps the rule. | |
 | R1413 | method | `method/working-with-the-owner.md`:138 | Never end a block by reporting `$?` | to code | RUNREQ-EXIT-REPORT refuses it via BOARD-RUN and FENCE-RUNS-VALIDATE. | |
 | R1659 | method | `method/working-with-the-owner.md`:138 | (echo "exit=$?"): the console refuses it, since it makes every run look green. | to code | Same sentence as R1413: the console refuses a block that reports $? and says why. | |
-| R0137 | millwright | `agents/millwright/charter.md`:67 | The import line stays the update window's. | to code | The fence refuses adding/removing an import outside a window; the sentence before already says no line at or above the import changes. | |
 | R0194 | planner | `agents/planner/charter.md`:35 | Only the kit issues an order's number. | to code | `add order` takes no number; the kit reserves it (floor.reserve_number) | |
 | R0221 | planner | `agents/planner/charter.md`:83 | Work an order, or brief a trade's subagents. | to code | no pick or done in its may-list, no crew in its lanes, and a trade's subagents are not defined in its session | |
 | R0222 | planner | `agents/planner/charter.md`:84 | Rule on an order. | to code | `rule` is the inspector's alone; 'you never direct it' stays in prose | |
-| R0245 | planner | `agents/planner/diff-reader.md`:12 | You change nothing: | to code | it runs only git show/log/diff; every write and unresolved write is refused; keep the command list | |
 | R0250 | planner | `agents/planner/order-writer.md`:12 | You write nothing to the board: | to code | no Bash and no write tool; keep 'the planner checks each draft' | |
 | R0261 | planner | `agents/planner/second-reader.md`:13 | You change nothing: | to code | the line itself says it has no tool that writes or runs a command | |
 | R0266 | planner | `agents/planner/spec-reader.md`:12 | You change nothing: | to code | the line itself says it has no tool that writes or runs a command | |

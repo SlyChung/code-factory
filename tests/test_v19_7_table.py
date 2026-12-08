@@ -143,5 +143,64 @@ class EveryHeldSentenceHasARow(unittest.TestCase):
         self.assertEqual(["%s:%d %s (%s)" % m for m in self.missing], [])
 
 
+def rows_with_cells():
+    """[(file, row id, line, words, held by, proposal)] for every row of the table's sections by file."""
+    out, cur = [], None
+    with open(TABLE, encoding="utf-8") as fh:
+        for line in fh:
+            h = re.match(r"### `(.+)`$", line.strip())
+            if h:
+                cur = h.group(1)
+                continue
+            c = [x.strip() for x in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
+            if cur and c and re.fullmatch(r"R\d{4}", c[0]):
+                m = re.match(r":(\d+) (.+)$", c[1])
+                out.append((cur, c[0], int(m.group(1)), m.group(2), c[2], c[3]))
+    return out
+
+
+class ToCodeOnlyWhereTheCodeHoldsIt(unittest.TestCase):
+    """Package 11, finding 2: a "to code" row takes its sentence out of the prose, so the code it names must hold the
+    rule for every reader. The write fence and the read hook judge a Bash command by its text (enforce.md's header):
+    a program the command runs is not judged. So where a reader has Bash beyond the vault's allow-list, a fence or a
+    read-hook entry holds nothing whole, unless it binds the vault or its subagents only; code that judges the act
+    itself (board.py, the vault's pre-commit, the settings, the kit's passes) does."""
+    ENFORCE = os.path.join(KIT, "docs", "build", "v19.7", "enforce.md")
+
+    def setUp(self):
+        with open(self.ENFORCE, encoding="utf-8") as fh:
+            self.entries = {m.group(1): (m.group(2).strip(), m.group(3)) for m in re.finditer(
+                r"^- `([A-Z0-9-]+)` · [^·]*· ([^·]*) · (.*)$", fh.read(), re.M)}
+
+    def holds(self, rid):
+        who, what = self.entries.get(rid, ("", ""))
+        if rid.startswith(("FENCE-", "READ-")):
+            return bool(re.match(r"(vault\b(?!.*\ball\b)|scribe$|mail-clerk$)", who))
+        return not rid.startswith(("SCAN-", "TOOLS-")) and "[text]" not in what
+
+    @staticmethod
+    def bash_beyond_the_list(f):
+        """Whether an agent or subagent whose Bash is not the vault's allow-list (READ-VAULT-BASH) reads the file."""
+        if f.startswith("agents/vault/"):
+            return False
+        if f.endswith("/charter.md"):
+            return True
+        with open(os.path.join(KIT, f), encoding="utf-8") as fh:
+            fm = re.match(r"---\n(.*?)\n---\n", fh.read(), re.S)
+        if fm and re.search(r"^name:", fm.group(1), re.M):          # a subagent: its tools line, or every tool
+            tools = re.search(r"^tools:(.*(?:\n[ -].*)*)", fm.group(1), re.M)
+            return tools is None or "Bash" in tools.group(1)
+        return True                                                  # a method page, the protocol: every type
+
+    def test_no_to_code_row_rests_on_command_text_alone(self):
+        wrong = []
+        for f, rid, _, words, held, proposal in rows_with_cells():
+            if proposal.startswith("to code") and self.bash_beyond_the_list(f):
+                ids = re.findall(r"\b[A-Z]+(?:-[A-Z0-9]+)+\b", held.split("; test")[0])
+                if not any(self.holds(i) for i in ids):
+                    wrong.append("%s %s %s (%s)" % (rid, f, words, ", ".join(ids)))
+        self.assertEqual(wrong, [])
+
+
 if __name__ == "__main__":
     unittest.main()

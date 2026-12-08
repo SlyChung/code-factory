@@ -14,9 +14,9 @@ Rows R0001-R1413 are step 1's. R1414 on are the review's (package 10, finding 1)
 
 | Proposal | Rows |
 | --- | --- |
-| keep | 1048 |
+| keep | 1055 |
 | reason | 84 |
-| to code | 57 |
+| to code | 50 |
 | new hook | 18 |
 | drop | 12 |
 | label | 442 |
@@ -26,15 +26,15 @@ Rows R0001-R1413 are step 1's. R1414 on are the review's (package 10, finding 1)
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `agents/component/CLAUDE.md` | 11 | 7 | 1 | 0 | 0 | 0 | 3 |
 | `agents/inspector/charter.md` | 49 | 38 | 6 | 1 | 1 | 0 | 3 |
-| `agents/inspector/code-checker.md` | 15 | 6 | 2 | 1 | 0 | 0 | 6 |
+| `agents/inspector/code-checker.md` | 15 | 7 | 2 | 0 | 0 | 0 | 6 |
 | `agents/inspector/test-inspector.md` | 22 | 15 | 3 | 0 | 0 | 0 | 4 |
 | `agents/inspector/test-runner.md` | 23 | 10 | 2 | 0 | 0 | 0 | 11 |
-| `agents/millwright/charter.md` | 63 | 48 | 3 | 1 | 2 | 0 | 9 |
+| `agents/millwright/charter.md` | 63 | 49 | 3 | 0 | 2 | 0 | 9 |
 | `agents/millwright/overlay.md` | 12 | 3 | 0 | 0 | 0 | 0 | 9 |
 | `agents/overlay.md` | 14 | 3 | 0 | 0 | 0 | 0 | 11 |
 | `agents/planner/charter.md` | 61 | 43 | 6 | 3 | 2 | 1 | 6 |
 | `agents/planner/code-scout.md` | 11 | 3 | 1 | 0 | 0 | 0 | 7 |
-| `agents/planner/diff-reader.md` | 6 | 2 | 0 | 1 | 0 | 0 | 3 |
+| `agents/planner/diff-reader.md` | 6 | 3 | 0 | 0 | 0 | 0 | 3 |
 | `agents/planner/order-writer.md` | 10 | 6 | 0 | 1 | 0 | 0 | 3 |
 | `agents/planner/second-reader.md` | 9 | 5 | 1 | 1 | 0 | 0 | 2 |
 | `agents/planner/spec-reader.md` | 8 | 2 | 1 | 1 | 0 | 0 | 4 |
@@ -51,11 +51,11 @@ Rows R0001-R1413 are step 1's. R1414 on are the review's (package 10, finding 1)
 | `agents/vault/mail-clerk.md` | 14 | 5 | 1 | 1 | 1 | 0 | 6 |
 | `agents/vault/reader.md` | 14 | 10 | 0 | 2 | 0 | 0 | 2 |
 | `agents/vault/scribe.md` | 14 | 7 | 0 | 1 | 0 | 0 | 6 |
-| `mail/PROTOCOL.md` | 104 | 72 | 10 | 2 | 0 | 0 | 20 |
+| `mail/PROTOCOL.md` | 104 | 74 | 10 | 0 | 0 | 0 | 20 |
 | `mail/README.md` | 12 | 11 | 0 | 0 | 0 | 0 | 1 |
 | `mail/templates/issue.md` | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | `method/README.md` | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
-| `method/board.md` | 43 | 17 | 0 | 7 | 0 | 1 | 18 |
+| `method/board.md` | 43 | 18 | 0 | 6 | 0 | 1 | 18 |
 | `method/change-orders.md` | 62 | 36 | 1 | 3 | 0 | 0 | 22 |
 | `method/code-style.md` | 42 | 36 | 4 | 0 | 0 | 0 | 2 |
 | `method/failure-modes.md` | 33 | 25 | 0 | 0 | 0 | 8 | 0 |
@@ -64,7 +64,7 @@ Rows R0001-R1413 are step 1's. R1414 on are the review's (package 10, finding 1)
 | `method/generated-files.md` | 31 | 22 | 1 | 0 | 0 | 0 | 8 |
 | `method/handoff.md` | 17 | 14 | 0 | 0 | 0 | 0 | 3 |
 | `method/housekeeping.md` | 17 | 10 | 2 | 1 | 0 | 0 | 4 |
-| `method/how-the-factory-works.md` | 93 | 67 | 5 | 4 | 1 | 0 | 16 |
+| `method/how-the-factory-works.md` | 93 | 68 | 5 | 3 | 1 | 0 | 16 |
 | `method/inspection.md` | 42 | 39 | 0 | 0 | 0 | 0 | 3 |
 | `method/may-do-without-asking.md` | 27 | 12 | 0 | 1 | 1 | 0 | 13 |
 | `method/naming.md` | 16 | 11 | 0 | 0 | 0 | 0 | 5 |
@@ -330,7 +330,7 @@ A correction fixes a stale path or command or a contradiction and changes no beh
 
 | Row | Where | Held by | Proposal | Why | The audit | Owner |
 | --- | --- | --- | --- | --- | --- | --- |
-| R0051 | :12 **You change nothing:** | FENCE-INSPECTOR-SUBAGENT, TOOLS-READ-BASH | to code | it runs only git reads; any write outside temp/scratchpad and any commit is refused; keep the list of read commands | M1 bold everywhere (notes the subagent definitions share the register) | |
+| R0051 | :12 **You change nothing:** | FENCE-INSPECTOR-SUBAGENT, TOOLS-READ-BASH | keep | Was to code (review 2, finding 2). FENCE-INSPECTOR-SUBAGENT judges a Bash command by its text, and the code-checker has Bash: a program it runs in a crew repository (`pytest`, `python3 x.py`) is not judged. The line and its list of read commands are the only limit on what its Bash runs, so they stay. | M1 bold everywhere (notes the subagent definitions share the register) | |
 | R0052 | :13 **never a ruling.** | FENCE-INSPECTOR-SUBAGENT (part); test (words): run_suite.py | keep | the fence stops the command, but the words shape the report: findings, not a verdict | M1 bold everywhere (notes the subagent definitions share the register) | |
 | R1423 | :14 You have no mailbox, and you end when you report. | FENCE-INSPECTOR-SUBAGENT (writes only temp/scratchpad, so no letter); test (words): test_v18_3_workers.py, test_agents.py | keep | kit fact: a subagent has no mailbox (its return is its only output) and its run ends at the report; no evidence the line is redundant |  | |
 | R0053 | :18 **One requirement, word for word,** | prose only (behaviour); test (words): test_agents.py | label | bold off: a brief or return field, not a rule | M1 bold everywhere (notes the subagent definitions share the register) | |
@@ -440,7 +440,7 @@ A correction fixes a stale path or command or a contradiction and changes no beh
 | R0134 | :62 **The edit touches a foundation, a charter, the kit, or the requester's own rules beyond a reference:** | FENCE-LANES, FENCE-RULES-UPKEEP (part); test (words): bold fixtures v19_1_bold.json | keep | Fence holds the write; the refusal-by-reply is prose. | M1 bold everywhere | |
 | R0135 | :65 **What you may write: repositories' `CLAUDE.md` files below their first import line, and nothing else new.** | FENCE-RULES-UPKEEP, FENCE-IMPORT-LINE; test (words): test_agents.py, test_citations.py; bold fixtures v19_1_bold.json | keep | States its one write power; the agent must know it exists, and the next sentence says the fence holds it. | M1 bold everywhere | |
 | R0136 | :65 What you may write: repositories' CLAUDE.md files below their first import line, and nothing else new. | FENCE-RULES-UPKEEP; test (words): test_agents.py | keep | Same sentence as R0135 (its plain tail). (The row now quotes its whole sentence; step 1 cut it at a '.' in a path.) |  | |
-| R0137 | :67 **The import line stays the update window's.** | FENCE-RULES-UPKEEP, FENCE-WINDOW; test (words): test_fleetkit.py; bold fixtures v19_1_bold.json | to code | The fence refuses adding/removing an import outside a window; the sentence before already says no line at or above the import changes. | M1 bold everywhere | |
+| R0137 | :67 **The import line stays the update window's.** | FENCE-RULES-UPKEEP, FENCE-WINDOW; test (words): test_fleetkit.py; bold fixtures v19_1_bold.json | keep | Was to code (review 2, finding 2). FENCE-RULES-UPKEEP holds the Write and Edit tools below the import, but judges Bash by its text: a program the millwright runs can still write the line. The sentence stays, with the one before it. | M1 bold everywhere | |
 | R0138 | :71 **When a step needs what you may not do, file one run request by its form, `factory board run`, on the order, `--batch fix`:** | BOARD-RUN, RUNREQ-MILLWRIGHT, FENCE-RUNS-MILLWRIGHT; test (words): test_method_mail.py | keep | Code validates the form; the agent needs the command and `--batch fix`. |  | |
 | R0139 | :73 `--refiles` replaces a waiting one, `--after` orders steps, and two purposes are never one request. | RUNREQ-REFILES-AFTER (refiles/after); test (words): test_v17_10_rule.py, test_v17_9_replace.py | keep | Flags are kit facts; 'two purposes never one request' is prose. |  | |
 | R0140 | :73 A request is for: - an edit or commit in your lane that the harness or the fence refuses: the diff, verbatim, as the block; - reading back the root-owned parts after an install: read-only commands, `sudo` only where a file is root's; - a fix the owner approved that needs root, such as a hook path. | prose only; test (words): test_method_mail.py | keep | Kit list of what a request is for; `sudo` here is the owner's run, consistent with :38. |  | |
@@ -591,7 +591,7 @@ A correction fixes a stale path or command or a contradiction and changes no beh
 
 | Row | Where | Held by | Proposal | Why | The audit | Owner |
 | --- | --- | --- | --- | --- | --- | --- |
-| R0245 | :12 **You change nothing:** | FENCE-SUBAGENT-READONLY, TOOLS-READ-BASH | to code | it runs only git show/log/diff; every write and unresolved write is refused; keep the command list | M1 bold everywhere (notes the subagent definitions share the register) | |
+| R0245 | :12 **You change nothing:** | FENCE-SUBAGENT-READONLY, TOOLS-READ-BASH | keep | Was to code (review 2, finding 2). FENCE-SUBAGENT-READONLY refuses the kit's own scripts and the writes a command's text shows, and the diff-reader has Bash: any other program passes. The line and its command list are the only limit on what its Bash runs, so they stay. | M1 bold everywhere (notes the subagent definitions share the register) | |
 | R1450 | :14 You have no mailbox, and you end when you report. | FENCE-SUBAGENT-READONLY [text], TOOLS-READ-BASH (no letter by a direct write); test (words): test_v18_3_workers.py, test_agents.py | keep | kit fact: a subagent has no mailbox (its return is its only output) and its run ends at the report; no evidence the line is redundant |  | |
 | R0246 | :18 **The commits,** | prose only | label | bold off: a brief or return field, not a rule | M1 bold everywhere (notes the subagent definitions share the register) | |
 | R0247 | :22 **requirement added, changed or removed** | prose only | label | keep bold: the exact result word the reader parses (or backticks) | M1 bold everywhere (notes the subagent definitions share the register) | |
@@ -1076,7 +1076,7 @@ A correction fixes a stale path or command or a contradiction and changes no beh
 | R0599 | :16 **A notice asks nothing:** | code classifies (bin/mailclosed.py is_notice, no enforce.md ID); test (words): tests/fixtures/v19_1_bold.json | keep | The sender needs the openings to write a notice; the drain, watcher, loop and sweep all classify by them. | 7 bold everywhere (flag only) | |
 | R0600 | :17 **A letter that releases, opens, unblocks or permits anything is not a notice.** | code classifies (bin/mailclosed.py ASKS_RE treats release/unblock/permit words as asking); test (behaviour + words): bin/tests/test_v17_8_notices.py, tests/fixtures/v19_1_bold.json | keep | The classifier only stops the kit treating it as a notice; the sender must still poke, which no code checks. | 7 bold everywhere (flag only) | |
 | R0601 | :24 **a new letter into any mailbox, and a move of a letter from your own inbox into your own `handled/`** | FENCE-OTHER-MAILBOX-NEW-ONLY, FENCE-OTHER-HANDLED, FENCE-HANDLED-MOVES, FENCE-LETTER-MOVES; test (words): tests/fixtures/v19_1_bold.json | keep | Was to code. The fence rules it names exempt the vault, and the vault's row says "the above": partial, so it stays. The fence allows exactly this and refuses the rest with a message naming the lane (MAILBOX_LETTER_ONLY, HANDLED_MOVES). | 7 bold everywhere (flag only) | |
-| R0602 | :25 **the mail folder's `README.md`** | FENCE-MAIL-ROOT; test (words): tests/fixtures/v19_1_bold.json | to code | Only the vault may write the mail folder's top (OUT_OF_LANE for others); the layout block at line 36 already says the vault keeps README.md. | 7 bold everywhere (flag only) | |
+| R0602 | :25 **the mail folder's `README.md`** | FENCE-MAIL-ROOT; test (words): tests/fixtures/v19_1_bold.json | keep | Was to code (review 2, finding 2). FENCE-MAIL-ROOT judges Bash by its text, so a program another agent runs can still write the mail folder's top; the cell says whose the README is, and stays. | 7 bold everywhere (flag only) | |
 | R0603 | :26 **an edit or a delete of any letter, author included** | FENCE-LETTER-KEPT (edits, every tool, author included); deletes: prose only (enforce.md 20); test (words): tests/fixtures/v19_1_bold.json | reason: the folder is not versioned, so a rewritten or deleted letter cannot be recovered | Code holds the edit half only; an rm in your own mailbox passes the fence. Contradicts broadcast amending (lines 199-200), see corrections. | 7 bold everywhere (flag only); 6 conflict with :199-200 | |
 | R0604 | :28 **Everyone may read the whole mail folder. The sender in a filename you create is your own stem, always.** | FENCE-LETTER-SENDER (sender half; owner's mailbox excluded, unparsable names pass); reading: prose (no read hook limits the mail folder); test (words): tests/fixtures/v19_1_bold.json | keep | Code covers the sender half except in the owner's mailbox, so the sentence stays. | 7 bold everywhere (flag only) | |
 | R0605 | :30 **Never write to another agent's repository or to the vault:** | FENCE-LANES (with FENCE-INSPECTOR-CONFORMANCE-LANE as its one exception); test (words): tests/fixtures/v19_1_bold.json (a direct write only: [text] for Bash, enforce.md) | reason: the fence refuses a direct write, not what a program you run writes | Was to code. The fence judges Bash by its text (package 10, finding 2): a script or a test run can still write there, so the sentence stays, with the reason. Every write outside an agent's own dirs is OUT_OF_LANE and the refusal names the lanes; keep 'send its owner a letter' as a plain clause on R0606's line. | 7 bold everywhere (flag only) | |
@@ -1129,7 +1129,7 @@ A correction fixes a stale path or command or a contradiction and changes no beh
 | R1498 | :117 Nobody adds to another's package. | FENCE-OTHER-MAILBOX-NEW-ONLY (trade, planner, inspector, millwright: direct writes only, Bash judged by text); the vault: prose only (all_correspondence); test (words): test_v18_7_pages.py | keep | Correction 1: for the trade, planner, inspector and millwright the fence holds a direct write only, and the vault may write any mailbox, so the line stays. |  | |
 | R0647 | :121 **A reply is a new letter in the original sender's mailbox,** | prose only; test (words): tests/fixtures/v19_1_bold.json | keep | Kit routing fact. | 7 bold everywhere (flag only) | |
 | R0648 | :122 **In reply to:** | test (words): bin/tests/test_v18_7_times.py, tests/fixtures/v19_1_bold.json | label | Header field name inside a code span; the bold is literal header markup; keep bold. | 7 bold everywhere (flag only) | |
-| R0649 | :122 **Never edit a letter you did not write,** | FENCE-LETTER-KEPT (no tool writes an existing letter, author included; its message says a correction is a new letter); test (words): tests/fixtures/v19_1_bold.json | to code | The fence covers every edit of a letter fully, and more ('you did not write' is weaker than code); keep 'If it is wrong, reply saying so.' | 7 bold everywhere (flag only) | |
+| R0649 | :122 **Never edit a letter you did not write,** | FENCE-LETTER-KEPT (no tool writes an existing letter, author included; its message says a correction is a new letter); test (words): tests/fixtures/v19_1_bold.json | keep | Was to code (review 2, finding 2). FENCE-LETTER-KEPT refuses an edit by the Write and Edit tools and a Bash write its text shows; a program an agent runs is not judged, and the protocol is read by agents whose Bash is not allow-listed. The sentence stays; C76 says what it becomes. | 7 bold everywhere (flag only) | |
 | R0650 | :125 **A changed request supersedes; it is not resent.** | prose only; test (words): tests/fixtures/v19_1_bold.json | keep | Kit sequence (new letter names the old one); nothing checks it. | 7 bold everywhere (flag only) | |
 | R0651 | :130 **The file is the letter and the record; the poke is the delivery:** | prose only; test (words): tests/fixtures/v19_1_bold.json | label | Lead-in to the poke's format block; it repeats rule 2; bold off. | 7 bold everywhere (flag only) | |
 | R0652 | :136 **Recipient running, idle or busy:** | prose only; test (words): tests/fixtures/v19_1_bold.json | label | List lead-in; bold off. | 7 bold everywhere (flag only) | |
@@ -1214,7 +1214,7 @@ A correction fixes a stale path or command or a contradiction and changes no beh
 | R0692 | :26 **The kit renders every goal and task note from the record at every change,** | prose only | label | bold off: describes what the kit does at every change; nothing for an agent to do. | #16 bold density | |
 | R0693 | :27 **A rendered note is never read back as the source:** | prose only | keep | Tells an agent that a note is output, so it reads the record through `factory board show`; a kit fact. |  | |
 | R1518 | :27 Each note says it is generated, after its front matter. | kit renders it (board.py GENERATED line); BOARD-EDIT (never the generated line); tests match only 'front matter' | label | not a rule: a description of the rendered note, like R0692; no bold to change. | #16 bold density (section) | |
-| R0694 | :29 **The fence refuses a hand edit** | FENCE-BOARD-RECORD | to code | The fence refuses any tool's write, move or delete of the record and the notes under Board/Goals and Board/Tasks, naming BOARD. |  | |
+| R0694 | :29 **The fence refuses a hand edit** | FENCE-BOARD-RECORD | keep | Was to code (review 2, finding 2). FENCE-BOARD-RECORD refuses every tool's write and a Bash write its text shows; a program run by an agent whose Bash is not allow-listed is not judged. The sentence stays. |  | |
 | R0695 | :33 **A work order waits only on things with a number:** | BOARD-MOVES, BOARD-ASK-WAIT (part) | keep | States the hold model (question, run request, order) an agent must use; the code refuses other moves but does not explain the model. |  | |
 | R1519 | :52 \| picked \| done \| a merge order, checked \| checked \| | BOARD-MOVES, BOARD-CHECKED; test (words): tests/test_agents.py holds 'a merge order' | keep | Kit fact: the one move that ends a merge order, which the inspector's `checked` makes. |  | |
 | R0696 | :56 **A question is resolved when it has its answer; a run request when it has its result; an order when it is done.** | prose only | keep | Defines when a link resolves, which the agent needs to read its job list; kit fact. |  | |
@@ -1581,7 +1581,7 @@ A correction fixes a stale path or command or a contradiction and changes no beh
 | R0958 | :49 **Green first,** | test (words): tests/fixtures/v19_1_bold.json via tests/test_v19_2_pages.py (bold pinned) | keep | Points at testing.md; red means no commit. |  | |
 | R0959 | :51 **Name the paths.** | SET-TRADE-DENY (part: `git commit -a/--all` as a prefix, trade only); test (words): tests/fixtures/v19_1_bold.json via tests/test_v19_2_pages.py (bold pinned) | reason: so nothing a subagent left in the tree rides along | Code catches only the prefix form; the reason covers the rest. |  | |
 | R0960 | :52 **Commit on the branch the repository is on.** | test (words): tests/fixtures/v19_1_bold.json via tests/test_v19_2_pages.py (bold pinned) | keep | Prose only; says what to do instead of switching. |  | |
-| R0961 | :53 **One literal `git` command per repository.** | FENCE-UNRESOLVED (SCAN-COMPUTED-PATH, SCAN-COMPUTED-NAME); test (words): tests/fixtures/v19_1_bold.json via tests/test_v19_2_pages.py (bold pinned) | to code | The fence refuses any git whose repository the text does not fix, which is every loop-built one; the sentence already says so. Bold off or removal needs a REMOVED entry in tests/test_v19_2_pages.py. |  | |
+| R0961 | :53 **One literal `git` command per repository.** | FENCE-UNRESOLVED (SCAN-COMPUTED-PATH, SCAN-COMPUTED-NAME); test (words): tests/fixtures/v19_1_bold.json via tests/test_v19_2_pages.py (bold pinned) | keep | Was to code (review 2, finding 2). FENCE-UNRESOLVED refuses a git command built in a loop in the command's text; a script the command runs is not read. The sentence stays. |  | |
 | R0962 | :54 **Write only in your own crew's repositories.** | FENCE-LANES; test (words): tests/fixtures/v19_1_bold.json via tests/test_v19_2_pages.py (bold pinned); tests/test_citations.py (a direct write only: [text] for Bash, enforce.md) | reason: the fence refuses a direct write, not what a program you run writes | Was to code. The fence judges Bash by its text (package 10, finding 2): a script or a test run can still write there, so the sentence stays, with the reason. The fence refuses any write outside the trade's dir/also_dirs; keep the route ('Another trade's is a letter to its trade'). Bold off or removal needs a REMOVED entry in tests/test_v19_2_pages.py. |  | |
 | R0963 | :55 **A diff that touches a `CLAUDE.md` may still be denied** | test (words): tests/fixtures/v19_1_bold.json via tests/test_v19_2_pages.py (bold pinned) | keep | Fact about the permission classifier, beyond the kit's code. |  | |
 | R0964 | :56 **That case is an `issues` letter asking `a rules edit`,** | FENCE-RULES-UPKEEP (the millwright's commit form); test (words): tests/fixtures/v19_1_bold.json via tests/test_v19_2_pages.py (bold pinned) | keep | The route; kit-specific. |  | |

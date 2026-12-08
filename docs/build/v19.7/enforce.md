@@ -5,6 +5,9 @@ the kit root. `<mail>` is the mail folder, `<vault>` the vault, `<tools>` `layou
 **[text]** marks a rule a hook judges from command text alone, so a script or program the command runs can still do
 what the rule forbids: that remainder is the charter's. "all" means every agent type and every subagent (a subagent
 is judged as its parent type unless an entry names it).
+For Bash, every write-fence and read-hook entry is judged from the command's text (`hooks/write_fence/bash_scan.py`),
+marked or not: a program the command runs is not judged. Such an entry holds a rule whole only for the vault and its
+subagents, whose Bash runs only the commands READ-VAULT-BASH lists (review 2, finding 2).
 
 ## 1. Dispatcher and the machine's managed settings
 
