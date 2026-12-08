@@ -89,11 +89,11 @@ class Problem(unittest.TestCase):
         rc(self.home, APPENDED)
         self.assertIsNone(self.problem())
 
-    def test_a_line_only_an_interactive_shell_reaches_is_named(self):
+    def test_a_line_only_an_interactive_shell_reaches_is_not_the_tool_s(self):
+        """The fourth review (3) reversed this: the tool's shell is a login shell, not an interactive one, so the line
+        is never reached (test_v20_review48_fourth_rehearsal.LoginShell)."""
         rc(self.home, 'case $- in *i*) ;; *) return;; esac\n' + PREPEND)    # the shape of Ubuntu's own ~/.bashrc
-        why = self.problem()
-        self.assertIsNotNone(why)
-        self.assertIn("interactive", why)
+        self.assertIsNone(self.problem())
 
     def test_an_alias_is_not_this_kit_s_factory(self):
         rc(self.home, "alias factory=/bin/true\n")

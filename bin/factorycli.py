@@ -155,6 +155,8 @@ def run(command, argv, prog=None):
     except fleetagent.lib().Failed as failure:
         print("%s: error: %s" % (prog or "factory " + command, failure), file=sys.stderr)
         return 1
+    import kitseen
+    kitseen.note_caller()                # V20, the fourth review of #48: which kit an agent's commands run, once
     if command == "check":
         if argv[:1] == ["citations"]:     # v16.2 (K4)
             import citations

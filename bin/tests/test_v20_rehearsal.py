@@ -272,7 +272,7 @@ class Read(unittest.TestCase):
     sessions; V20 addendum (A4): the pace's record of its holds and the monitor's subagent starts. The four the records
     cannot answer say so."""
 
-    READABLE = ("clear", "loop", "denial", "planner", "pace", "probe")
+    READABLE = ("kit", "clear", "loop", "denial", "planner", "pace", "probe")
 
     def setUp(self):
         self.m = Machine(self.addCleanup)
@@ -282,11 +282,22 @@ class Read(unittest.TestCase):
     def rows(self):
         return {k: found for k, _, _, found in rehearsal.read_rows(self.config)}
 
+    def unnoted(self):
+        """The make's own `factory` commands, run from an agent's folder in a Claude Code session, note this kit."""
+        import kitseen
+        try:
+            os.remove(kitseen.path(self.config))
+        except FileNotFoundError:
+            pass
+
     def test_an_empty_record_reads_not_seen(self):
+        self.unnoted()
         rows = self.rows()
         self.assertEqual([k for k, _, _ in rehearsal.ROWS], list(rows))
         for key, found in rows.items():
-            if key in self.READABLE:
+            if key == "kit":        # V20, the fourth review of #48: it names the agents with no note
+                self.assertTrue(found.startswith("not seen: "), found)
+            elif key in self.READABLE:
                 self.assertEqual(found, "not seen", key)
             else:
                 self.assertTrue(found.startswith("yours to see: "), (key, found))
@@ -339,6 +350,11 @@ class Read(unittest.TestCase):
         # `factory probe` measured every subagent definition
         self.hold(t + 330, t + 450)
         self.probes(t + 1000)
+        # the fourth review of #48: every agent's first `factory` command ran this clone's kit
+        import kitseen
+        self.unnoted()
+        for stem in c.agents:
+            kitseen.note(c, stem, t + 1100)
         return t
 
     def hold(self, start, lift=None):

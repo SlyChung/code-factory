@@ -71,6 +71,8 @@ ORDERS = [                           # each is two orders, its tests and then it
 ]
 
 ROWS = (
+    ("kit", "Each agent's `factory` commands run this clone's kit", "a rehearsal whose agents ran another kit has not "
+                                                                   "exercised v20 (the fourth review of #48)"),
     ("clear", "A real /clear gives the monitor's lane a new session id", "every clear is judged by it (v19.2)"),
     ("error", "A turn that ends on an error or a usage limit reads idle on the lane",
      "a stopped agent is found by it (v19.2)"),
@@ -697,7 +699,23 @@ def row_probe(config, rec, log, db):
     return "seen %s" % day(probes[-1][1])
 
 
-READERS = {"clear": row_clear, "loop": row_loop, "denial": row_denial, "planner": row_planner, "pace": row_pace,
+def row_kit(config, rec, log, db):
+    """Which kit each agent's first `factory` command ran (kitseen.py; a kit before v20 records nothing)."""
+    import kitseen
+    seen = kitseen.read(config)
+    mine = os.path.realpath(KIT)
+    other = sorted((a, e) for a, e in seen.items() if isinstance(e, dict) and e.get("kit") != mine)
+    if other:
+        return "seen to fail: %s" % "; ".join("%s ran %s (%s)" % (a, e.get("kit"), e.get("release")) for a, e in other)
+    missing = sorted(a for a in config.agents if a not in seen)
+    if missing:
+        return "not seen: no `factory` command of this clone's from %s (an agent that ran a kit before v20 leaves " \
+               "none)" % ", ".join(missing)
+    return "seen %s, every agent on %s (%s)" % (day(max(e["t"] for e in seen.values())), mine,
+                                               ", ".join(sorted({str(e.get("release")) for e in seen.values()})))
+
+
+READERS = {"kit": row_kit, "clear": row_clear, "loop": row_loop, "denial": row_denial, "planner": row_planner, "pace": row_pace,
            "probe": row_probe}
 
 
@@ -731,8 +749,15 @@ def read(root, out=print):
     out("")
     out("| To see | Why | Seen |")
     out("| --- | --- | --- |")
-    for _, see, why, found in read_rows(config):
+    rows = read_rows(config)
+    for _, see, why, found in rows:
         out("| %s | %s | %s |" % (see, why, found))
+    kit = [found for key, _, _, found in rows if key == "kit"]
+    if kit and not kit[0].startswith("seen "):
+        out("")
+        out("This rehearsal has not exercised v20: not every agent's `factory` ran this clone (the first row). Read "
+            "`own_factory.py`'s refusal, or run `PATH=%s:$PATH bash -l -c '. ~/.bashrc; command -v factory'`." %
+            os.path.join(KIT, "bin"))
     return 0
 
 

@@ -389,15 +389,15 @@ def findings(config):
         return []
 
 
-# V20 (K3): the findings, most urgent first, by their cause's kind. The first seven are red: an agent that is not working
-# (the loop reads no lanes, a session stopped with work, the planner down, a clear that did not take or is owed, the
-# planner silent) or a board nothing can move; Health shows them with the watcher's lines. The rest are amber: what
+# V20 (K3): the findings, most urgent first, by their cause's kind. The first eight are red: an agent that is not working
+# (the loop reads no lanes, a session stopped with work, a start refused, the planner down, a clear that did not take or
+# is owed, the planner silent) or a board nothing can move; Health shows them with the watcher's lines. The rest are amber: what
 # waits on someone. A kind not listed comes after them, and a letter's own finding last.
-FINDING_RANK = ("board", "no lanes", "stopped", "planner down", "clear", "clear owed", "grounding",
+FINDING_RANK = ("board", "no lanes", "stopped", "start refused", "planner down", "clear", "clear owed", "grounding",
                 "planner repeat", "planner up", "derive", "write", "note", "holds", "resolutions", "openings held",
                 "planner wait", "planner gap", "escalated", "task", "order", "budget", "met wait", "met failing",
                 "merge wait", "housekeeping", "elsewhere")
-RED_FINDINGS = FINDING_RANK[:7]
+RED_FINDINGS = FINDING_RANK[:8]       # the fourth review of #48 (2): a start refused, red
 
 
 def finding_kind(f):
@@ -464,6 +464,8 @@ def cause_stands(config, f, now=None):
         if c.get("job"):                                       # the fourth review (2): one a job, while it is counted
             return c["job"] in (st.get("early") or {})
         return bool(st.get("down"))
+    if kind == "start refused":                                # the fourth review of #48 (2): until a start goes through
+        return c.get("agent") in (read(config).get("start_refused") or {})
     if kind == "planner up":                                   # ... and its session up with no job of the kit's
         return bool((read(config).get("planner") or {}).get("up_since"))
     if kind == "planner repeat":                               # ... and a job filed for twice, still listed
@@ -916,7 +918,24 @@ def session_start(config, stem, prompt, model=None):
     env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
     if model:
         env["FACTORY_START_MODEL"] = model
-    subprocess.run([os.path.join(KIT, "bin", "factory-up"), "up", stem], capture_output=True, env=env)
+    r = subprocess.run([os.path.join(KIT, "bin", "factory-up"), "up", stem], capture_output=True, text=True, env=env)
+    start_result(config, stem, r.returncode, r.stdout, r.stderr)
+
+
+def start_result(config, stem, code, out, err, now=None):
+    """The fourth review of #48 (2): a start factory-up refused (its own factory check, a port, settings) is a red
+    finding on Health, with factory-up's words, kept until a start of that agent goes through."""
+    now = time.time() if now is None else now
+    with Locked(config) as data:
+        refused = data.setdefault("start_refused", {})
+        if code == 0:
+            refused.pop(stem, None)
+            return
+        lines = [ln.strip() for ln in ((err or "") + "\n" + (out or "")).splitlines() if ln.strip()]
+        why = lines[0] if lines else "factory-up exited %s and said nothing" % code
+        refused[stem] = {"t": now, "why": why[:400]}
+    find(config, stem, "the kit could not start %s: %s" % (stem, why[:400]), now,
+         cause={"kind": "start refused", "agent": stem})
 
 
 def fleetagent_poke(config, stem, line):
