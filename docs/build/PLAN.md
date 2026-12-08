@@ -898,3 +898,14 @@ The second review of #48 (package 10, 2026-12-06):
   the watcher's first fresh one).
 - [ ] Install's optional 3 (a mid-week day whose meter rises until a hold): not built.
 - [x] Package 10: verdicts wait their turn (from v20); #45's fifth review, items 1, 2 and 4, after #45 merged.
+
+Package 11 (2026-12-07): the third review of #48, and the second review of #49 built here, since #49 had merged into
+v19.5's branch:
+
+- [x] #48 blocking 1: an agent's `factory` is this kit's after the owner's rc file (`bin/own_factory.py`); `factory up`
+  and `rehearsal make` refuse otherwise. Non-blocking 2 to 5: the clone's command by its path, never `install.sh` in
+  the clone, the rehearsal's monitor, a prefix another rehearsal names.
+- [x] #49's gate: the owner's three decisions (answer and owner orders go on in a pace hold; one letter for a five-hour
+  shut; `medium`'s page named) and findings 1, 3 to 7.
+- [x] #49's figures: findings 1 to 8 (`v20-figures`, merged).
+- [x] #50's second review (the table, recounted) merged in; the recount leaves out the files v20 changes.
