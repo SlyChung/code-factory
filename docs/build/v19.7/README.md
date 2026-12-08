@@ -11,7 +11,7 @@ the owner signs in `table.md`, the one record: a mark anywhere else, `changes.md
 | `audit-agents.md`, `audit-agents.diff` | `/doctor prompt-audit agents`: the session's report and the diff it proposed |
 | `audit-method.md`, `audit-method-report.md`, `audit-method.diff` | `/doctor prompt-audit method`: the session's reply, the fuller report it wrote, and its diff |
 | `audit-mail.md`, `audit-mail.diff` | `/doctor prompt-audit mail`: the report and its diff |
-| `table.md` | Every rule, with what is proposed for it; the corrections and behaviour changes apart; word counts now and applied; the cap rows |
+| `table.md` | Every rule, with what is proposed for it; the corrections and behaviour changes apart, with the words each writes by default; word counts now, applied, with the additions and with the corrections; the cap rows |
 | `changes.md` | The rows that change something, the behaviour changes, the additions and the cap rows, risky first: the order to read them in; each is signed in `table.md` |
 | `enforce.md` | What the kit enforces in code, one ID per rule (the IDs in the table's Held by), and where the code stops |
 | `guidance.md` | The current-model guidance the proposals rest on, quoted from Anthropic's pages |
@@ -42,7 +42,10 @@ The paths they name under `/tmp` are those scratch folders, gone with the sessio
   model.
 - **Who reads what in a factory** (`hooks/factory_config.py` `TYPE_DEFAULTS`; an `[agents.<stem>]` table can
   change it):
-  - the vault and the planner charters: opus, the audit's model;
+  - the vault's charter: opus, the audit's model;
+  - the planner's charter: opus for a spec or phase job, sonnet for an order job (`[planner]` `spec_model` and
+    `orders_model`, which `bin/floor.py` starts it on), so a proposal resting on the guidance for Opus 5 does not
+    stand there (review 3, finding 5);
   - the trade, inspector and millwright charters: sonnet, not the audit's model;
   - the subagent definitions: the model each pins, haiku, sonnet, opus or inherit. The agents audit names this;
   - the method pages and the protocol: whichever agent reads them.
@@ -71,6 +74,13 @@ know which release `base` should be:
   unless v19.7 itself comes in by a merge commit (it merged `base` in). Either way the history job fails.
 - **Once v19.7 is merged, any release that touches `agents/`, `method/` or `mail/` fails this guard** until step 2
   replaces it with the table's outcomes.
+
+## Step 2: what its guard holds
+
+Step 2's guard holds **a hash of the signed `table.md`**, committed with step 2, beside the hashes of the files it
+changes: a mark edited after signing, or a table swapped for another, fails the guard, and step 2 applies the rows as
+that hashed file marks them. Nothing of it is built in step 1 (review 3, finding 7); what else it holds is for step
+2's brief.
 
 ## How the table was made
 
