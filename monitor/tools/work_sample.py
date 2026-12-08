@@ -12,6 +12,7 @@ after denials, and costs for an order with subagents. SYNTHETIC: invented names,
 
 The tests (monitor/tests/test_v19_5_*.py) and the dev server (tools/serve_sample.py --work) read it; nothing writes it.
 """
+import datetime
 import os
 import sys
 
@@ -197,7 +198,34 @@ def costs():
             sub("scout", "Haiku", 400, 1500, 40000, 6000, 19000),
             sub("review", "Sonnet", 300, 2500, 50000, 7000, 30000))),
         row("job-14", "inspector", "inspector", "Opus", NOW - 1 * H, 400, 1200, 30000, 3000, how=None, starts=(25000,)),
+        row("job-10", "gauges", "trade", "Sonnet", NOW - 44 * H, 1200, 7000, 280000, 18000, how="withdrawn",
+            ended=NOW - 26 * H),
     ]
+
+
+def passes():
+    """v19.6 (K4): the denied order's two passes as the history store splits them at its first denial (job-10)."""
+    def part(i, o, cr, cw):
+        return {"agent": "gauges", "model": "Sonnet", "input": i, "output": o, "cache_read": cr, "cache_write": cw,
+                "subagents": []}
+    return {"job-10": {"first": part(700, 4000, 160000, 10000), "second": part(500, 3000, 120000, 8000)}}
+
+
+def live():
+    """v19.6: what the collector adds from the watcher and the store after the document (work_source.WorkSource.build):
+    Health's pace, a moved model and the subagent definitions, and Efficiency's subagent days (invented counts)."""
+    def day(n):
+        return datetime.datetime.fromtimestamp(NOW - n * DAY, datetime.timezone.utc).strftime("%Y-%m-%d")
+    return {"pace": {"used": 41.6, "line": 52.0, "ceiling": 87.0, "holding": False, "resumes_at": None,
+                     "words": "running under the pace: 42 points of the week used, the line at 52, the ceiling 87"},
+            "models": [{"type": "trade", "agent": "gauges", "session": "s-job-12", "from": "Sonnet", "to": "Opus",
+                        "t": NOW - 4 * H}],
+            "subagents": {"unmeasured": ["planner/diff-reader", "vault/mail-clerk"],
+                          "over": [{"definition": "trade/review", "start": 30000, "probe": False}], "warn": 28000},
+            "subagent_days": [{"day": day(1), "name": "scout", "runs": 3, "tokens": 98000, "served": 98000},
+                              {"day": day(1), "name": "reader", "runs": 2, "tokens": 41000, "served": 0},
+                              {"day": day(0), "name": "scout", "runs": 2, "tokens": 116500, "served": 116500},
+                              {"day": day(0), "name": "review", "runs": 1, "tokens": 59800, "served": 59800}]}
 
 
 AGENTS = [{"name": "builders", "type": "trade", "model": "Sonnet", "doing": "working"},
@@ -225,6 +253,28 @@ HOUSEKEEPING = {"every_days": 7, "runs": {      # bin/housekeep.py's record: one
 PATH = os.path.join(os.path.dirname(HERE), "samples", "fleet-monitor-work", "sample-work.json")
 
 
+def week(work_source):
+    """v19.6 (K4): the week as the history store gives it (invented counts): the ledger's rows, the order timeline, the
+    meter's readings and one marked minute, made into the figures on all the week's tokens (work_source.week_figures)."""
+    def m(hours):
+        return int((NOW - hours * H) // 60)
+
+    def row(hours, agent, model, i, o, cw, sub=""):
+        return {"minute": m(hours), "agent": agent, "sub": sub, "model": model, "activity": "code", "task": "",
+                "input": i, "output": o, "cache_read": 0, "cache_write": cw, "calls": 4, "starts": 0,
+                "weighted_only": 0, "w": 0, "estimated": 0, "no_usage": 0, "marked": 0}
+    ledger = [row(50, VAULT, "Opus", 20000, 3000, 8000), row(30, "planner", "Opus", 40000, 6000, 12000),
+              row(2.5, "builders", "Sonnet", 60000, 9000, 20000), row(2.4, "builders", "Haiku", 30000, 2000, 6000, "scout"),
+              row(1.5, "inspector", "Opus", 15000, 2000, 4000, "test-inspector"),
+              row(1.4, "inspector", "Opus", 25000, 3000, 6000)]
+    timeline = {"planner": [(m(31), "spec@" + "1a2b3c4d")], "builders": [(m(3), "job-4")],
+                "inspector": [(m(2), "job-14")]}
+    ends = {r["order"]: r["ended"] for r in costs()}
+    samples = [(NOW - 3 * H, 40.0, NOW + 2 * DAY), (NOW - 2 * H, 41.0, NOW + 2 * DAY), (NOW - H, 41.6, NOW + 2 * DAY)]
+    return work_source.week_figures(ledger, timeline, ends, samples, NOW, VAULT, work_source.TOKEN_WEIGHTS,
+                                    work_source.MODEL_WEIGHTS, marked=[m(4 * 24)])
+
+
 def document():
     """The work document of the sample, as GET /api/work serves it (collector/work_source.py)."""
     import datetime
@@ -233,7 +283,13 @@ def document():
     rec = record()
     doc = work_source.work(rec, log(), NOW, owners=(OWNER,), vault=VAULT, agents=AGENTS, costs=costs(),
                            resolution=RESOLUTION, change_orders=work_source.change_order_rows(CHANGE_ORDERS, rec.gaps),
-                           upgrades=UPGRADES, costs_since=NOW - 22 * DAY, housekeeping=HOUSEKEEPING)
+                           upgrades=UPGRADES, costs_since=NOW - 22 * DAY, housekeeping=HOUSEKEEPING,
+                           ledger_week=week(work_source), passes=passes())
+    got = live()
+    for k in ("pace", "models", "subagents"):
+        doc["health"][k] = got[k]
+    doc["spend"]["subagent_days"] = got["subagent_days"]
+    doc["spend"]["subagent_today"] = datetime.datetime.fromtimestamp(NOW, datetime.timezone.utc).strftime("%Y-%m-%d")
     doc["now"] = datetime.datetime.fromtimestamp(NOW, datetime.timezone.utc).isoformat(timespec="seconds")
     return doc
 

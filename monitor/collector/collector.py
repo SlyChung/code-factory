@@ -46,6 +46,7 @@ import work_source        # noqa: E402
 import base_export       # noqa: E402
 import health_source     # noqa: E402
 import routes_source     # noqa: E402
+import efficiency        # noqa: E402
 import history_store     # noqa: E402
 import compactions       # noqa: E402  (v17.9, K1)
 import letters_source    # noqa: E402
@@ -1134,6 +1135,16 @@ def subagent_model_of(lookup):
     return model_of
 
 
+def subagent_lookup(config):
+    """The first review of #49 (figures 1): lookup(parent, subagent type) -> the model the subagent runs on, for every
+    type (fleetmodels.recorded_model: a trial, the override, its definition's line), or None (its parent's). Rows
+    already stored keep the model they were recorded with."""
+    def lookup(parent, name):
+        import fleetmodels
+        return fleetmodels.recorded_model(config, parent, name)
+    return lookup
+
+
 USAGE_BY = ("agent", "worker", "model", "activity")
 
 
@@ -1193,11 +1204,17 @@ def efficiency_of(config, vault_dir, history, app):
         import fleetmodels
         return fleetmodels.running(config)
 
-    def subagent_model(parent, name):
-        import fleetmodels
-        a = config.agents.get(parent)
-        return fleetmodels.subagent_model(config, parent, name) if a and a["type"] == "trade" else None
-    history.model_of = subagent_model_of(subagent_model)
+    history.model_of = subagent_model_of(subagent_lookup(config))
+
+    def effort_of(agent, sub):
+        """v19.6 (K3): the effort factory.toml gives an agent's own session (its type's) or one of its subagents."""
+        a = config.agents.get(agent)
+        if not a:
+            return None
+        if sub:
+            return (getattr(config, "subagent_effort", None) or {}).get(a["type"], {}).get(sub)
+        return (getattr(config, "effort", None) or {}).get(a["type"])
+    history.effort_of = effort_of
 
     def upgrades():
         return health_source.read_upgrades(vault_dir, config.vault["decisions"])[0] if vault_dir else []
@@ -1366,6 +1383,20 @@ def kit_standing(config):
     return standing
 
 
+def apply_weights(mon):
+    """The weights factory.toml gives (its [monitor] table, as factory_config resolved it) into the store's and the
+    figures' module settings: each model family's, each kind of token's (v19.6, K4: a cache write's by its lifetime,
+    cache_write_5m and cache_write_1h) and which lifetime an agent's own session and a subagent write at."""
+    weights = dict(mon.get("model_weights") or {})     # by model family, lower case; "default" for any other
+    if "default" in weights:
+        history_store.DEFAULT_MODEL_WEIGHT = float(weights.pop("default"))
+    if weights:
+        history_store.MODEL_WEIGHT = {k.capitalize(): float(v) for k, v in weights.items()}
+    kinds = dict(mon.get("token_weights") or {})       # v15 (K1): input, output, cache_read; the cache writes
+    history_store.TOKEN_WEIGHT.update({k: float(v) for k, v in kinds.items() if k in history_store.TOKEN_WEIGHT})
+    efficiency.CACHE_LIFETIME.update(mon.get("cache_lifetime") or {})
+
+
 def main(argv=None):
     global COOKIE_NAME
     args = build_parser().parse_args(argv)
@@ -1389,14 +1420,7 @@ def main(argv=None):
     if recompute:
         health_source.RECOMPUTE_AT = (int(recompute.group(1)), int(recompute.group(2)))
     health_source.WORKING_DAY_FILES = int(mon.get("working_day_files", health_source.WORKING_DAY_FILES))
-    weights = dict(mon.get("model_weights") or {})     # by model family, lower case; "default" for any other
-    if "default" in weights:
-        history_store.DEFAULT_MODEL_WEIGHT = float(weights.pop("default"))
-    if weights:
-        history_store.MODEL_WEIGHT = {k.capitalize(): float(v) for k, v in weights.items()}
-    kinds = dict(mon.get("token_weights") or {})       # v15 (K1): input, output, cache_read, cache_write
-    history_store.TOKEN_WEIGHT = dict(history_store.TOKEN_WEIGHT, **{k: float(v) for k, v in kinds.items()
-                                                                     if k in history_store.TOKEN_KINDS})
+    apply_weights(mon)
     retention, ledger_retention = retention_of(args, mon)
     meter = args.meter or config.at_root(config.gate["meter_file"])
     cmd = args.status_cmd if args.status_cmd is not None else (mon.get("status_cmd") or "")

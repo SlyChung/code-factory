@@ -812,4 +812,20 @@ agent's files.
 - [x] The owner's rulings of 2026-12-05 (`gap escalate --why`; kit-made orders counted on Health; the Roadmap's
   bars, %, toggles, key and expand), and the second review of #47: screens 1 (blocking), 2, 3, 5, 6; data 1, 2, 3,
   5a-c; each red first. Screens 14 and 19 stand as built.
+
+## v19.6 · The week is paced to its reset, subagents are limited and measured, effort is a setting, and Efficiency shows what each Opus seat costs (claude_code_dev's V19.6 brief, 2026-12-05)
+
+From v19.5's branch (pull request 47, not yet merged), the sixth of seven briefs that end in v20. It changes no
+agent's charter, method page or subagent prose: settings files and subagent front matter only.
+
+- [x] K1 · Every limit read and stored; the weekly limit's pace line: a hold stops new work and lets what was picked
+  finish; said once when it starts and once when it lifts; the anchor taken at install; `autoContinueAtUsageLimit`
+  off in every agent's settings, and `factory check` names a user or managed setting that turns it back on.
+- [x] K2 · Subagent limits per type (`[subagents]`), `factory probe`, Health's unmeasured and over-size lines,
+  subagents by day on Efficiency.
+- [x] K3 · Effort per agent type and per subagent definition, rendered at a session's start; the ledger and order
+  rows record it; a moved model said once on Health.
+- [x] K4 · Each Opus seat's share of all the week's tokens; an order's cost in points (an estimate); tests and code
+  orders apart; a denied order's two passes; cache-write weights as settings.
+- [x] Release: the CHANGELOG's v19.6 entry and its defaults, factory.toml.md, every suite as kit, the pull request.
 - [x] Package 10: verdicts wait their turn (from v20); #45's fifth review, items 1, 2 and 4, after #45 merged.

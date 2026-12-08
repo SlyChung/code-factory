@@ -65,6 +65,12 @@ DEFAULTS = {
         "threshold": 87,
         "stop_margin": 5,
         "hold_seconds": 600,
+        # v19.6 (K1): the weekly limit's pace line; pace = false: the pace off, every limit still read (the gate shuts
+        # on the five-hour window too, which v19.5 did not read)
+        "pace": True,
+        "pace_lead": 12,
+        "owner_reserve": 0,
+        "pace_resume": 2,
     },
     "drain": {
         "max_listed": 8,
@@ -130,8 +136,11 @@ DEFAULTS = {
         "working_day_files": 20,
         "pace_tolerance": 1.0,
         "model_weights": {"opus": 5, "fable": 5, "sonnet": 3, "haiku": 1, "default": 3},
-        # v15: each kind of token's weight (K1); how long the history is kept, 0 = everything, and the ledger (K8)
-        "token_weights": {"input": 1, "output": 5, "cache_read": 0.1, "cache_write": 1.25},
+        # v15: each kind of token's weight (K1); how long the history is kept, 0 = everything, and the ledger (K8).
+        # v19.6 (K4): a cache write's weight by its lifetime, the documented charges (a five-minute write 1.25 times an
+        # input token, a one-hour write 2 times), and which lifetime an agent's own session and a subagent write at
+        "token_weights": {"input": 1, "output": 5, "cache_read": 0.1, "cache_write_5m": 1.25, "cache_write_1h": 2},
+        "cache_lifetime": {"agent": "1h", "subagent": "5m"},
         "history_retention_days": 0,
         "ledger_retention_days": 0,
         # v19.2 (A6): the most one session adds to the ledger in a minute, all four kinds of token together; above it a
@@ -295,6 +304,15 @@ FRESH_TYPES = {
 # silence (code.claude.com/docs/en/env-vars), so the kit refuses one instead.
 IDLE_COMPACT_MIN = 100000
 IDLE_COMPACTION_KEYS = ("enabled", "min_tokens")
+# v19.6 (K2): each type's subagent limits and their defaults: how many at once; how deep (1: a subagent starts none)
+SUBAGENT_LIMITS = {"concurrent": 3, "depth": 1}
+# v19.6 (K3): effort, fixed at a session's start. An agent's level is its settings file's `effortLevel`, which takes
+# these four (code.claude.com/docs/en/settings); a subagent's is its definition's `effort:`, which takes max too
+# (code.claude.com/docs/en/sub-agents). The default is the level every model the kit names runs at today
+# (code.claude.com/docs/en/model-config), so the release changes no behaviour.
+AGENT_EFFORTS = ("low", "medium", "high", "xhigh")
+SUBAGENT_EFFORTS = AGENT_EFFORTS + ("max",)
+EFFORT_DEFAULT = "medium"
 
 FRESH_RANGES = {"idle_minutes": (1, 1440), "threshold": (1000, 1000000), "note_words": (50, 1000)}
 
@@ -349,6 +367,10 @@ def subagent_source(kind, name):
     return "%s/%s.md" % (kind if os.path.isfile(own) else "trade", name)
 
 
+def _gate_number(value):
+    return not isinstance(value, bool) and isinstance(value, (int, float)) and value == value and 0 <= value < float("inf")
+
+
 class ConfigError(ValueError):
     """The file is missing, is not TOML, or lacks something a hook needs."""
 
@@ -396,6 +418,7 @@ class Config:
             raise ConfigError("%s: fence.millwright_read_limits is true or false" % self.path)
         self.gate = self.section(data, "gate")
         self.gate.setdefault("meter_file", self.layout["tools_dir"] + "/usage/meter.json")
+        self.check_gate()
         self.drain = self.section(data, "drain")
         self.drain.setdefault("state_dir", "$XDG_STATE_HOME/%s-drain" % self.slug)
         self.caps = self.section(data, "caps")
@@ -485,6 +508,8 @@ class Config:
         self.monitor.setdefault("tmux_session", self.launcher["session_prefix"] + "monitor")
         self.monitor.setdefault("socket", "$XDG_RUNTIME_DIR/%s-monitor/mod.sock" % self.slug)
         self.monitor.setdefault("history_db", "$XDG_STATE_HOME/%s-monitor/history.sqlite3" % self.slug)
+        self.monitor["token_weights"], self.monitor["cache_lifetime"] = self.weights_table(
+            (data.get("monitor") or {}).get("token_weights"), (data.get("monitor") or {}).get("cache_lifetime"))
         days = self.monitor["device_days"]
         if not (days == "never" or (type(days) is int and 1 <= days <= 3650)):
             raise ConfigError('%s: monitor.device_days %r is a whole number of days from 1 to 3650, or "never"'
@@ -647,6 +672,8 @@ class Config:
         if f.get("agents") is not None and (not isinstance(f["agents"], list)
                                             or any(a not in self.agents for a in f["agents"])):
             raise ConfigError("%s: fresh.agents is a list of the agents' names (left out: every trade)" % self.path)
+        self.subagent_limits = self.subagent_limits_table(data.get("subagents", {}))    # v19.6 (K2)
+        self.effort, self.subagent_effort = self.effort_table(data.get("effort", {}))     # v19.6 (K3)
         ic = data.get("idle_compaction", {}) or {}          # v17.9 (K2)
         if not isinstance(ic, dict):
             raise ConfigError("%s: idle_compaction is a table of [idle_compaction.<type>] tables" % self.path)
@@ -769,6 +796,113 @@ class Config:
         merged = dict(DEFAULTS.get(name, {}))
         merged.update(data.get(name, {}) or {})
         return merged
+
+    def weights_table(self, weights, lifetime):
+        """v19.6 (K4): monitor.token_weights over the kit's (a kind left out keeps its default; the single `cache_write`
+        of v15 to v19.5 weighs both lifetimes unless one is given) and monitor.cache_lifetime over the kit's."""
+        kit = DEFAULTS["monitor"]
+        out, life = dict(kit["token_weights"]), dict(kit["cache_lifetime"])
+        if weights is not None and not isinstance(weights, dict):
+            raise ConfigError("%s: monitor.token_weights is a table of %s" % (self.path, ", ".join(out)))
+        weights = dict(weights or {})
+        if "cache_write" in weights:
+            out["cache_write_5m"] = out["cache_write_1h"] = weights.pop("cache_write")
+        for k, v in weights.items():
+            if k not in out:
+                raise ConfigError("%s: monitor.token_weights.%s is not a kind of token: the kinds are %s" % (
+                    self.path, k, ", ".join(out)))
+            out[k] = v
+        for k, v in out.items():
+            if type(v) not in (int, float) or v < 0:
+                raise ConfigError("%s: monitor.token_weights.%s %r is a number, 0 or more" % (self.path, k, v))
+        if lifetime is not None and not isinstance(lifetime, dict):
+            raise ConfigError('%s: monitor.cache_lifetime is a table: agent and subagent, each "5m" or "1h"' % self.path)
+        for k, v in (lifetime or {}).items():
+            if k not in life:
+                raise ConfigError('%s: monitor.cache_lifetime.%s is not a setting: agent and subagent, each "5m" or '
+                                  '"1h"' % (self.path, k))
+            if v not in ("5m", "1h"):
+                raise ConfigError('%s: monitor.cache_lifetime.%s %r is "5m" or "1h", the two lifetimes Claude Code '
+                                  "documents for a cache write" % (self.path, k, v))
+            life[k] = v
+        return out, life
+
+    def subagent_limits_table(self, table):
+        """v19.6 (K2): [subagents] (concurrent, depth) and its [subagents.<type>] tables. -> {type: {concurrent, depth}}
+        for every type: a type's own table over the [subagents] keys over the kit's defaults (3 at once; depth 1, a
+        subagent starts none)."""
+        if not isinstance(table, dict):
+            raise ConfigError("%s: subagents is a table of %s and [subagents.<type>] tables" % (
+                self.path, ", ".join(SUBAGENT_LIMITS)))
+
+        def checked(t, where):
+            for key, value in t.items():
+                if key not in SUBAGENT_LIMITS:
+                    raise ConfigError("%s: %s.%s is not a setting (%s)" % (self.path, where, key, ", ".join(SUBAGENT_LIMITS)))
+                if type(value) is not int or value < 1:
+                    raise ConfigError("%s: %s.%s is a whole number, 1 or more" % (self.path, where, key))
+            return t
+        common = dict(SUBAGENT_LIMITS)
+        common.update(checked({k: v for k, v in table.items() if not isinstance(v, dict)}, "subagents"))
+        out = {kind: dict(common) for kind in TYPES}
+        for kind, own in table.items():
+            if not isinstance(own, dict):
+                continue
+            if kind not in TYPES:
+                raise ConfigError("%s: subagents.%s: a table is by agent type (%s)" % (self.path, kind, ", ".join(TYPES)))
+            out[kind].update(checked(own, "subagents.%s" % kind))
+        return out
+
+    def check_gate(self):
+        """The first review of #49 (gate 3): the pace's settings are refused when read, as effort levels are: a pace
+        given as a string or a number, or a number out of its range, would silently keep the pace on or hold all week."""
+        g = self.gate
+        if not isinstance(g.get("pace"), bool):
+            raise ConfigError("%s: gate.pace is true or false (false: the pace off; every limit is still read)" % self.path)
+        for key in ("pace_lead", "owner_reserve", "pace_resume"):
+            if not _gate_number(g.get(key)):
+                raise ConfigError("%s: gate.%s is a number, 0 or more, not %r" % (self.path, key, g.get(key)))
+        t = g.get("threshold")
+        threshold = t if _gate_number(t) and 1 <= t <= 100 else 87
+        if g["owner_reserve"] >= threshold:
+            raise ConfigError("%s: gate.owner_reserve (%s) is under gate.threshold (%s): at or over it, the pace's "
+                              "ceiling is 0 and the factory would hold all week" % (self.path, g["owner_reserve"], threshold))
+
+    def effort_table(self, table):
+        """v19.6 (K3): [effort] (<type> = level) and its [effort.subagents.<type>] tables (<definition> = level).
+        -> ({type: level} for every type, {type: {definition: level}} for every type's definitions), medium where
+        unset. A level the CLI does not document is refused, and max for an agent (effortLevel does not take it)."""
+        if not isinstance(table, dict):
+            raise ConfigError("%s: effort is a table of <type> = level and [effort.subagents.<type>] tables" % self.path)
+
+        def level(value, where, allowed):
+            if value not in allowed:
+                raise ConfigError("%s: %s is one of %s (the levels Claude Code documents for %s)" % (
+                    self.path, where, ", ".join(allowed), "an agent's effortLevel" if allowed == AGENT_EFFORTS
+                    else "a subagent's effort"))
+            return value
+        agents = {kind: EFFORT_DEFAULT for kind in TYPES}
+        subs = {kind: {name: EFFORT_DEFAULT for name in subagents_of(kind)} for kind in TYPES}
+        for key, value in table.items():
+            if key == "subagents":
+                if not isinstance(value, dict):
+                    raise ConfigError("%s: effort.subagents is a table of [effort.subagents.<type>] tables" % self.path)
+                for kind, own in value.items():
+                    if kind not in TYPES or not isinstance(own, dict):
+                        raise ConfigError("%s: effort.subagents.%s: a table is by agent type (%s)" % (
+                            self.path, kind, ", ".join(TYPES)))
+                    for name, v in own.items():
+                        where = "effort.subagents.%s.%s" % (kind, name)
+                        if name not in subs[kind]:
+                            raise ConfigError("%s: %s: a %s has no subagent of that name (%s)" % (
+                                self.path, where, kind, ", ".join(subagents_of(kind)) or "none"))
+                        subs[kind][name] = level(v, where, SUBAGENT_EFFORTS)
+            elif key in TYPES:
+                agents[key] = level(value, "effort.%s" % key, AGENT_EFFORTS)
+            else:
+                raise ConfigError("%s: effort.%s is not a setting (an agent type: %s; or subagents)" % (
+                    self.path, key, ", ".join(TYPES)))
+        return agents, subs
 
     def fresh_table(self, table, where):
         """v17.8 (K2): a [fresh.<type>] or an agent's `fresh` table, checked. -> its numbers."""

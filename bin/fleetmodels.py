@@ -101,11 +101,75 @@ def subagent_model(config, stem, name):
     return (config.agents[stem].get("subagent_models") or {}).get(name)
 
 
+def definition_model(kind, name):
+    """The first review of #49 (figures 1): the `model:` line of the kit's definition of subagent `name`, looked for
+    under its parent's type first, then wherever the kit keeps it (the inspector's scout is the trade's file). None when
+    there is no such definition or no line."""
+    agents = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "agents")
+    folders = [kind] + sorted(f for f in (os.listdir(agents) if os.path.isdir(agents) else []) if f != kind)
+    for folder in folders:
+        path = os.path.join(agents, folder, str(name) + ".md")
+        if not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8") as h:
+            for line in h.read().split("\n---", 1)[0].splitlines():
+                if line.startswith("model:"):
+                    return line.split(":", 1)[1].strip() or None
+        return None
+    return None
+
+
+def recorded_model(config, stem, name):
+    """The first review of #49 (figures 1): the model a subagent of agent `stem` runs on, for any type: a running
+    trial's, else `subagent_models`', else its definition's own `model:` line; None for `inherit` or no line (the
+    parent's). Unknown agent: None."""
+    a = config.agents.get(stem)
+    if not a or not name:
+        return None
+    m = subagent_model(config, stem, name) or definition_model(a.get("type"), name)
+    return None if m in (None, "inherit") else m
+
+
 def with_model(text, model):
     """A definition's text with its one `model:` line naming `model` (as released when model is None)."""
     if model is None:
         return text
     return MODEL_LINE.sub("model: %s" % model, text, count=1)
+
+
+EFFORT_LINE = re.compile(r"^effort:[^\n]*$", re.M)
+EFFORT_LINES = re.compile(r"^effort:[^\n]*\n", re.M)      # the line and its end, to compare definitions without it
+
+
+def with_effort(text, level):
+    """v19.6 (K3): a definition's text with one `effort:` line naming `level`: the line replaced where the release has
+    one, else added after its `model:` line (else as the front matter's last line). None: as released."""
+    if level is None:
+        return text
+    line = "effort: %s" % level
+    if EFFORT_LINE.search(text.split("\n---", 1)[0]):
+        return EFFORT_LINE.sub(line, text, count=1)
+    head, sep, rest = text.partition("\n---")
+    if MODEL_LINE.search(head):
+        return MODEL_LINE.sub(lambda m: m.group(0) + "\n" + line, head, count=1) + sep + rest
+    return head + "\n" + line + sep + rest
+
+
+def effort_for(config, kind, name):
+    """v19.6 (K3): the effort a subagent's definition names in an agent of this type: [effort.subagents.<type>],
+    medium unset; None for a config read without it."""
+    return (getattr(config, "subagent_effort", None) or {}).get(kind, {}).get(name)
+
+
+def subagent_effort(config, stem, name):
+    """v19.6 (K3): effort_for this agent's type."""
+    return effort_for(config, config.agents[stem]["type"], name)
+
+
+def rendered(config, stem, name, text):
+    """A subagent's definition as the kit writes it in this agent: the release's text with the model in force
+    (with_model) and the effort factory.toml gives (with_effort)."""
+    return with_effort(with_model(text, subagent_model(config, stem, name)), subagent_effort(config, stem, name))
 
 
 def definition_of(path):
@@ -133,7 +197,7 @@ def write_agent(config, stem, sub):
     if sub:
         import fleetagent
         path = os.path.join(config.at_root(config.agents[stem]["dir"]), ".claude", "agents", sub + ".md")
-        text = with_model(fleetagent.template("trade", sub + ".md"), subagent_model(config, stem, sub))
+        text = rendered(config, stem, sub, fleetagent.template("trade", sub + ".md"))
         with open(path + ".tmp", "w", encoding="utf-8") as h:
             h.write(text)
         os.replace(path + ".tmp", path)

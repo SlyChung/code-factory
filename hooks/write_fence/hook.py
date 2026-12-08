@@ -67,7 +67,7 @@ RULES = {
     "VAULT_GIT": "the vault never writes its repository's git hooks or config: what git runs there would read past the read hook",
     "HOOKS_PATH": "core.hooksPath is the factory's (`factory apply` sets it): no agent writes git config by any route (git config, git -c, GIT_CONFIG_*, GIT_DIR), edits a .git/config*, or deletes a crew repository's .git",
     "RUNS": "only a trade or the inspector files a run request, as a NEW .md directly in <mail folder>/<layout.runs>/, and the millwright one with `batch: fix` naming its issues letter (`letter:`), by the Write tool (v15.2); nobody edits, moves or deletes one, but its requester withdraws its own waiting one (v16.8): a plain `mv` into <runs>/withdrawn/ under the same name, then one line `withdrawn: <reason>` appended by the Write or Edit tool",
-    "USAGE_GATE": "while weekly usage is at or above the owner's threshold, or the meter cannot be read, the only write allowed is a new letter in a mailbox",
+    "USAGE_GATE": "while usage of any limit (the week's, the five hours') is at or above the owner's threshold, or the meter cannot be read, the only write allowed is a new letter in a mailbox",
     "READY": "in a vault not converted yet, the vault writes goal and task notes with the Write and Edit tools, never by a shell command, so the fence can read what a write changes (TASK_NOTE); the readiness gate this rule held retired in v19.3 (K9): a goal opens when it is planned, worked out by the kit",
     "ISSUES_WAITING": "issues/waiting/ holds the kit defects the millwright diagnosed and reported: only the millwright writes there, a letter moved from the top of issues under the same name or its own new report, never onto a letter there, never an edit (v17.4)",
     "GENERATED": "an installed generated file (method/generated-files.md) is closed to every agent: no edit, overwrite, move or delete, by any tool; the one way to replace it is `factory table install` with a newer file that verifies; the fence knows one by the kit's record and refuses when it cannot read it (v17.7)",
@@ -265,8 +265,13 @@ class Fence:
         escalate = self.config.gate["escalate_to"]
         to = (self.config.owner_mailbox if self.agent == escalate or not escalate else escalate) + "/"
         letter = "File one letter to `%s` saying what you were doing and what is uncommitted, then end your turn." % to
-        if info["state"] == "gated":
-            return "Factory stopped at %d%% weekly usage. Write nothing else. %s" % (int(info["used"]), letter)
+        if info["state"] == "gated":       # the first review of #49 (gate 5): the limit that shut it, at its own reading
+            limit = info.get("limit") or "seven_day"
+            used = ((info.get("limits") or {}).get(limit) or {}).get("used_percentage", info.get("used"))
+            used = "%d%%" % int(used) if isinstance(used, (int, float)) else "the threshold"
+            if limit == "seven_day":
+                return "Factory stopped at %s weekly usage. Write nothing else. %s" % (used, letter)
+            return "Factory stopped at %s of its %s limit. Write nothing else. %s" % (used, limit, letter)
         return "Factory stopped: the usage meter is %s (%s), so the fence cannot tell that usage is below the limit. Write nothing else. %s" % (
             info["state"], info["detail"], letter)
 

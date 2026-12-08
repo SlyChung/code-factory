@@ -1628,6 +1628,7 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-efficiency .ef-strip-x { display: flex; justify-content: space-between; margin: 4px 0 0; font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
 #view-efficiency .ef-strip-n { font-family: var(--font-sans); }
 #view-efficiency .ef-tbl { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+#view-efficiency .ef-subdays { overflow-x: auto; }   /* v19.6 (K2): seven days and two totals, scrolled on a phone */
 #view-efficiency .ef-tbl th { text-align: left; font-weight: 500; color: var(--muted); padding: 4px 8px 4px 0; border-bottom: 1px solid var(--line2); }
 #view-efficiency .ef-tbl td { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 #view-efficiency .ef-tbl td.num { font-family: var(--font-mono); text-align: right; }
@@ -1637,6 +1638,7 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-efficiency .ef-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin: 0; }
 #view-efficiency .ef-figs div { border: 1px solid var(--line); padding: 8px 10px; background: var(--row); }
 #view-efficiency .ef-figs dt { font-size: 12px; color: var(--muted); }
+#view-efficiency .ef-figs dt .ef-unit { display: block; font-size: 11px; opacity: .8; }   /* v19.6 (K4): each figure's unit */
 #view-efficiency .ef-figs dd { margin: 4px 0 0; font-family: var(--font-mono); font-size: 14px; overflow-wrap: anywhere; }
 #view-efficiency .ef-fold { padding: 14px 0; border-bottom: 1px solid var(--line); }
 #view-efficiency .ef-fold > summary { cursor: pointer; margin: 0; }
@@ -1645,6 +1647,8 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 /* ---------------------------------------------------------------- Health: what needs the owner, on top (v19.5) */
 #view-health .hw-top { margin: 0 var(--gutter) 18px; }
 #view-health .hw-line1 { margin: 6px 0 14px; font-size: 16px; }
+#view-health .hw-notes { margin: 6px 0 14px; }     /* v19.6: pace, moved model, subagent definitions (#49 first, 10c) */
+#view-health .hw-pace { margin: 0; font-size: 13px; }   /* v19.6 (K1): the pace of the weekly limit */
 #view-health .hw-t.stuck { color: var(--stale); }
 #view-health .hw-t.you { color: var(--wait); }
 #view-health .hw-t.other { color: var(--fg); }

@@ -2,6 +2,7 @@
 name: implementation
 description: Writes the code for one work order in one repository until the order's frozen tests pass, against a brief from the trade. Use for the code stage only, after the kit has released it.
 model: inherit
+effort: medium
 maxTurns: 40
 omitClaudeMd: true
 hooks: {}
