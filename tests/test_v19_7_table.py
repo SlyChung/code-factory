@@ -95,15 +95,20 @@ def line_of(lines, sentence):
     return 0
 
 
+def later_files():
+    """The files a later release changed or removed after the freeze (later.sha256; v20's rollup only)."""
+    if not os.path.exists(LATER):
+        return set()
+    with open(LATER, encoding="utf-8") as fh:
+        return {line.rstrip("\n").split("  ", 1)[1] for line in fh if line.strip()}
+
+
 def held_without_a_row():
     """[(file, line, sentence, a test that holds it)] for each held sentence no row lies in."""
     rows = table_rows()
     phrases, regexes = what_tests_hold()
     out = {}
-    later = set()
-    if os.path.exists(LATER):
-        with open(LATER, encoding="utf-8") as fh:
-            later = {line.rstrip("\n").split("  ", 1)[1] for line in fh if line.strip()}
+    later = later_files()
     for f in sorted(rows):
         if f.startswith("mail/templates/") or f in later:   # outside the brief's folders, or a later release's text
             continue
@@ -258,7 +263,8 @@ class WordsAndCaps(unittest.TestCase):
 
     def test_every_file_is_counted_on_the_quoted_words(self):
         rows = rows_with_cells()
-        for f in sorted({r[0] for r in rows}):
+        later = later_files()                       # v19.7's text was counted, not a later release's
+        for f in sorted({r[0] for r in rows} - later):
             with self.subTest(file=f):
                 with open(os.path.join(KIT, f), encoding="utf-8") as fh:
                     now = len(fh.read().split())
