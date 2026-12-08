@@ -2,11 +2,11 @@
 
 A proposal only. No file under `agents/`, `method/` or `mail/` changes in step 1. Step 2 applies only what the owner signs. The rows that change something, the corrections, the additions and the cap rows are also in `changes.md`, risky first: sign there, or here.
 
-Mark each row **A** (accepted), **C** followed by the new words (changed) or **R** (refused) in its Owner column. What refused means: keep, nothing changes; label, the bold stays; reason, no clause is added; to code or drop, the sentence stays; new hook, the rule stays in prose and no hook is built; a correction, the text stays as it is; a behaviour change, the behaviour stays; an addition, nothing is added; a cap row, that reason is added after all and step 2 needs another cut. A row left unmarked is refused.
+Mark each row **A** (accepted), **C** followed by the new words (changed) or **R** (refused) in its Owner column. What refused means: keep, nothing changes; label, the bold stays; reason, no clause is added; to code or drop, the quoted words stay; new hook, the rule stays in prose and no hook is built; a correction, the text stays as it is; a behaviour change, the behaviour stays; an addition, nothing is added; a cap row, that reason is added after all and step 2 needs another cut. A row left unmarked is refused.
 
 To sign the unchanging rows as two blocks, mark here: all **keep** rows ____ ; all **label** rows (bold off or kept as each row says) ____ . A row marked on its own overrides its block.
 
-A row is each bolded rule and each plain sentence a test holds: by a string constant, by a phrase it looks for, or by a regex it asserts (1664 rows, 51 files). Held by names the code that enforces the behaviour (IDs from `enforce.md`) and, apart, a test that holds only the words. Proposals: **keep**; **reason** (keep, with the clause given); **to code** (the code named holds it fully, so it leaves the prose); **new hook** (no exceptions and could be enforced; not built here: **it stays in prose until the hook is built**); **drop** (the model does it unasked: the evidence, and the model it is for, are in Why); **label** (not a rule: a bolded heading, term or lead-in, or a plain sentence a test matches that is a pointer, an example or a table cell; for bold the only question is whether it stays). The audit column cites the CLI's report (`audit-*.md`) by its finding id.
+A row is each bolded rule and each plain sentence a test holds: by a string constant, by a phrase it looks for, or by a regex it asserts (1664 rows, 51 files). Held by names the code that enforces the behaviour (IDs from `enforce.md`) and, apart, a test that holds only the words. Proposals: **keep**; **reason** (keep, with the clause given); **to code** (the code named holds it fully, so the words the row quotes leave the prose, and what its Why says to keep stays); **new hook** (no exceptions and could be enforced; not built here: **it stays in prose until the hook is built**); **drop** (the model does it unasked, so the words the row quotes leave: the evidence, and the model it is for, are in Why); **label** (not a rule: a bolded heading, term or lead-in, or a plain sentence a test matches that is a pointer, an example or a table cell; for bold the only question is whether it stays). The audit column cites the CLI's report (`audit-*.md`) by its finding id.
 
 Rows R0001-R1413 are step 1's. R1414 on are the review's (package 10, finding 1): the sentences a test holds by a phrase or a regex, which step 1's extraction missed, and two more the review named. Left out as repeats of a step-1 row: R1444 (R0177), R1513 (R0689), R1544 (R0751). R1665-R1667 are the second review's (package 11, finding 5): three rule sentences a test holds that lay inside a longer row's sentence.
 
@@ -78,70 +78,72 @@ Rows R0001-R1413 are step 1's. R1414 on are the review's (package 10, finding 1)
 
 ## Words, now and if every proposal were applied
 
-Counted from the files: every word, front matter included. Applied: a reason adds its clause; to code and drop take out the sentence the rule is in; a label changes no words. With additions: the additions placed in that file, as worded below. Caps: a charter 1,500; a method page or the protocol 2,000.
+Counted from the files: every word, front matter included, split on white space as `wc -w` splits. Applied: a reason adds its clause; to code and drop take out exactly the words the row quotes (bold and code marks aside), and what its Why says to keep stays (review 2, finding 1: the first count took out the whole sentence, or more, and so cut clauses the Whys keep); a label changes no words. With additions: the additions placed in that file, as worded below (A1 17 words in the trade's charter and its 'add nothing' half, 7, in `implementation.md`; A2, A3, A5, A6 10 each, A3 also in `method/vault-workers.md`). Caps: a charter 1,500; a method page or the protocol 2,000. `tests/test_v19_7_table.py` recounts Now and Applied from the files and the rows, and holds a cap row to every file over its cap.
 
 | File | Now | Applied | With additions | Cap |
 | --- | --- | --- | --- | --- |
 | `agents/component/CLAUDE.md` | 316 | 334 | 334 |  |
-| `agents/inspector/charter.md` | 1005 | 1052 | 1063 | 1500 |
-| `agents/inspector/code-checker.md` | 274 | 257 | 257 |  |
+| `agents/inspector/charter.md` | 1005 | 1036 | 1046 | 1500 |
+| `agents/inspector/code-checker.md` | 274 | 291 | 291 |  |
 | `agents/inspector/test-inspector.md` | 496 | 524 | 524 |  |
 | `agents/inspector/test-runner.md` | 435 | 455 | 455 |  |
-| `agents/millwright/charter.md` | 1453 | 1461 | 1461 | 1500 |
+| `agents/millwright/charter.md` | 1453 | 1482 | 1482 | 1500 |
 | `agents/millwright/overlay.md` | 195 | 195 | 195 |  |
 | `agents/overlay.md` | 177 | 177 | 177 |  |
-| `agents/planner/charter.md` | 1096 | 1059 | 1070 | 1500 |
+| `agents/planner/charter.md` | 1096 | 1081 | 1091 | 1500 |
 | `agents/planner/code-scout.md` | 230 | 240 | 240 |  |
-| `agents/planner/diff-reader.md` | 171 | 126 | 126 |  |
-| `agents/planner/order-writer.md` | 237 | 212 | 212 |  |
-| `agents/planner/second-reader.md` | 222 | 198 | 198 |  |
-| `agents/planner/spec-reader.md` | 213 | 192 | 192 |  |
-| `agents/planner/task-drafter.md` | 250 | 227 | 227 |  |
-| `agents/trade/charter.md` | 1497 | 1575 | 1602 **over the cap** | 1500 |
+| `agents/planner/diff-reader.md` | 171 | 171 | 171 |  |
+| `agents/planner/order-writer.md` | 237 | 231 | 231 |  |
+| `agents/planner/second-reader.md` | 222 | 227 | 227 |  |
+| `agents/planner/spec-reader.md` | 213 | 218 | 218 |  |
+| `agents/planner/task-drafter.md` | 250 | 251 | 251 |  |
+| `agents/trade/charter.md` | 1497 | 1550 | 1577 **over the cap** | 1500 |
 | `agents/trade/housekeeper.md` | 381 | 387 | 387 |  |
-| `agents/trade/implementation.md` | 570 | 578 | 578 |  |
-| `agents/trade/log-reader.md` | 245 | 229 | 229 |  |
-| `agents/trade/review.md` | 334 | 312 | 312 |  |
+| `agents/trade/implementation.md` | 570 | 578 | 585 |  |
+| `agents/trade/log-reader.md` | 245 | 248 | 248 |  |
+| `agents/trade/review.md` | 334 | 331 | 331 |  |
 | `agents/trade/scout.md` | 247 | 253 | 253 |  |
 | `agents/trade/test-maker.md` | 685 | 721 | 721 |  |
-| `agents/trade/triage.md` | 255 | 232 | 232 |  |
-| `agents/vault/charter.md` | 1495 | 1407 | 1417 | 1500 |
-| `agents/vault/mail-clerk.md` | 438 | 424 | 424 |  |
-| `agents/vault/reader.md` | 285 | 220 | 220 |  |
-| `agents/vault/scribe.md` | 430 | 414 | 414 |  |
-| `mail/PROTOCOL.md` | 1952 | 2016 | 2016 **over the cap** | 2000 |
+| `agents/trade/triage.md` | 255 | 252 | 252 |  |
+| `agents/vault/charter.md` | 1495 | 1531 | 1541 **over the cap** | 1500 |
+| `agents/vault/mail-clerk.md` | 438 | 438 | 438 |  |
+| `agents/vault/reader.md` | 285 | 274 | 274 |  |
+| `agents/vault/scribe.md` | 430 | 419 | 419 |  |
+| `mail/PROTOCOL.md` | 1952 | 2060 | 2060 **over the cap** | 2000 |
 | `mail/README.md` | 438 | 438 | 438 |  |
 | `mail/templates/issue.md` | 141 | 141 | 141 |  |
 | `method/README.md` | 354 | 354 | 354 | 2000 |
-| `method/board.md` | 1997 | 1764 | 1764 | 2000 |
-| `method/change-orders.md` | 1502 | 1396 | 1396 | 2000 |
+| `method/board.md` | 1997 | 1870 | 1870 | 2000 |
+| `method/change-orders.md` | 1502 | 1488 | 1488 | 2000 |
 | `method/code-style.md` | 843 | 886 | 886 | 2000 |
-| `method/failure-modes.md` | 635 | 489 | 489 | 2000 |
+| `method/failure-modes.md` | 635 | 635 | 635 | 2000 |
 | `method/foundations.md` | 327 | 327 | 327 | 2000 |
 | `method/gap-hunt.md` | 1065 | 1065 | 1065 | 2000 |
 | `method/generated-files.md` | 697 | 710 | 710 | 2000 |
 | `method/handoff.md` | 439 | 439 | 439 | 2000 |
-| `method/housekeeping.md` | 506 | 489 | 489 | 2000 |
-| `method/how-the-factory-works.md` | 1800 | 1718 | 1718 | 2000 |
+| `method/housekeeping.md` | 506 | 524 | 524 | 2000 |
+| `method/how-the-factory-works.md` | 1800 | 1811 | 1811 | 2000 |
 | `method/inspection.md` | 962 | 962 | 962 | 2000 |
-| `method/may-do-without-asking.md` | 582 | 526 | 526 | 2000 |
+| `method/may-do-without-asking.md` | 582 | 566 | 566 | 2000 |
 | `method/naming.md` | 367 | 367 | 367 | 2000 |
-| `method/planning.md` | 1229 | 1202 | 1202 | 2000 |
-| `method/spec-system.md` | 1997 | 1964 | 1964 | 2000 |
-| `method/testing.md` | 1118 | 1087 | 1087 | 2000 |
-| `method/the-loop.md` | 856 | 793 | 793 | 2000 |
+| `method/planning.md` | 1229 | 1223 | 1223 | 2000 |
+| `method/spec-system.md` | 1997 | 2006 | 2006 **over the cap** | 2000 |
+| `method/testing.md` | 1118 | 1126 | 1126 | 2000 |
+| `method/the-loop.md` | 856 | 849 | 849 | 2000 |
 | `method/vault-layout.md` | 1031 | 1031 | 1031 | 2000 |
-| `method/vault-workers.md` | 1249 | 1240 | 1240 | 2000 |
-| `method/working-with-the-owner.md` | 1744 | 1695 | 1695 | 2000 |
+| `method/vault-workers.md` | 1249 | 1254 | 1264 | 2000 |
+| `method/working-with-the-owner.md` | 1744 | 1721 | 1721 | 2000 |
 
-## Cap rows: what gives where a file would go over (finding 4)
+## Cap rows: what gives where a file would go over (package 10, finding 4; review 2, finding 1)
 
-Each proposes refusing the longest reason clauses of that file until it fits. Sign it like a row; refusing it means those reasons are added and step 2 must find another cut.
+Each proposes refusing reason clauses of that file, which hold no rule, until it fits; the clauses guarding data and letters (R0603, R0613 in the protocol) are left. K1 and K2 are recounted on the quoted-words reading, K3 and K4 are new. Sign it like a row; refusing it means those reasons are added and step 2 must find another cut.
 
 | Row | File | Applied, with additions | Cap | Over by | Refuse the reasons of | Saves | Owner |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| K1 | `agents/trade/charter.md` | 1602 | 1500 | 103 | R0286, R0288, R0336, R0344, R0293, R0341, R0306, A1 placed in the other file its Where names, or not added | 106 | |
-| K2 | `mail/PROTOCOL.md` | 2016 | 2000 | 17 | R0592 | 17 | |
+| K1 | `agents/trade/charter.md` | 1577 | 1500 | 77 | R0286, R0288, R0293, R0341, R0306, and A1 placed only in `agents/trade/implementation.md` (the other file its Where names), or not added | 80 | |
+| K2 | `mail/PROTOCOL.md` | 2060 | 2000 | 60 | R0592, R0606, R0621, R0619, R0666 | 62 | |
+| K3 | `agents/vault/charter.md` | 1541 | 1500 | 41 | R0533, R0526, R0517 | 44 | |
+| K4 | `method/spec-system.md` | 2006 | 2000 | 6 | R1142 | 9 | |
 
 ## The two additions, as rows of their own
 

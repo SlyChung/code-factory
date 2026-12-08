@@ -159,6 +159,11 @@ def rows_with_cells():
     return out
 
 
+def section(text, title):
+    """The lines of the table.md section whose heading starts with title."""
+    return text.split("\n## " + title, 1)[1].split("\n## ", 1)[0]
+
+
 class RulesTheSecondReviewNamed(unittest.TestCase):
     def test_three_held_rule_sentences_have_rows_of_their_own(self):
         """Package 11, finding 5: each lay in a sentence that had a row, so the test above counted it covered."""
@@ -214,6 +219,48 @@ class ToCodeOnlyWhereTheCodeHoldsIt(unittest.TestCase):
                 if not any(self.holds(i) for i in ids):
                     wrong.append("%s %s %s (%s)" % (rid, f, words, ", ".join(ids)))
         self.assertEqual(wrong, [])
+
+
+class WordsAndCaps(unittest.TestCase):
+    """Package 11, finding 1: "to code" and "drop" take out the quoted words only, and what a Why keeps stays. The
+    Words table holds each file's figures on that reading (now; applied, with each reason clause added and each
+    quoted span of a "to code" or "drop" row taken out), and a file over its cap with its additions has a cap row
+    that saves at least what it is over by."""
+
+    def setUp(self):
+        with open(TABLE, encoding="utf-8") as fh:
+            self.text = fh.read()
+        self.words = {}
+        for line in section(self.text, "Words").split("\n"):
+            m = re.match(r"\| `([^`]+)` \| (\d+) \| (\d+) \| (\d+)[^|]*\| ?(\d*) ?\|", line)
+            if m:
+                self.words[m.group(1)] = tuple(int(x) if x else None for x in m.groups()[1:])
+        self.caps = {}
+        for line in section(self.text, "Cap rows").split("\n"):
+            c = [x.strip() for x in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
+            if c and re.fullmatch(r"K\d+", c[0]):
+                self.caps.setdefault(c[1].strip("`"), []).append((c[0], int(c[2]), int(c[3]), int(c[4]), int(c[6])))
+
+    def test_every_file_is_counted_on_the_quoted_words(self):
+        rows = rows_with_cells()
+        for f in sorted({r[0] for r in rows}):
+            with self.subTest(file=f):
+                with open(os.path.join(KIT, f), encoding="utf-8") as fh:
+                    now = len(fh.read().split())
+                add = sum(len(p.split(":", 1)[1].split()) for g, _, _, _, _, p in rows if g == f and p.startswith("reason:"))
+                cut = sum(len(norm(w.replace("\\|", "|").replace(" > ", " ")).split()) for g, _, _, w, _, p in rows
+                          if g == f and p.split(":")[0] in ("to code", "drop"))
+                self.assertIn(f, self.words)
+                self.assertEqual(self.words[f][:2], (now, now + add - cut))
+
+    def test_a_file_over_its_cap_has_a_cap_row(self):
+        for f, (_, applied, added, cap) in sorted(self.words.items()):
+            if cap and added > cap:
+                with self.subTest(file=f):
+                    self.assertIn(f, self.caps)
+                    _, total, kcap, over, saves = self.caps[f][0]
+                    self.assertEqual((total, kcap, over), (added, cap, added - cap))
+                    self.assertGreaterEqual(saves, over)
 
 
 if __name__ == "__main__":

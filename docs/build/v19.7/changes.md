@@ -2,9 +2,9 @@
 
 Every row of `table.md` that would change something, every behaviour change, the additions and the cap rows, risky first. The keep and label rows are signed as two blocks in `table.md`; the corrections that change no behaviour are at the end. Each row's full line, with its Held by and audit, is in `table.md` under its file.
 
-Mark each row **A** (accepted), **C** followed by the new words (changed) or **R** (refused) in its Owner column. What refused means: keep, nothing changes; label, the bold stays; reason, no clause is added; to code or drop, the sentence stays; new hook, the rule stays in prose and no hook is built; a correction, the text stays as it is; a behaviour change, the behaviour stays; an addition, nothing is added; a cap row, that reason is added after all and step 2 needs another cut. A row left unmarked is refused.
+Mark each row **A** (accepted), **C** followed by the new words (changed) or **R** (refused) in its Owner column. What refused means: keep, nothing changes; label, the bold stays; reason, no clause is added; to code or drop, the quoted words stay; new hook, the rule stays in prose and no hook is built; a correction, the text stays as it is; a behaviour change, the behaviour stays; an addition, nothing is added; a cap row, that reason is added after all and step 2 needs another cut. A row left unmarked is refused.
 
-## To code: the sentence leaves the prose (50)
+## To code: the quoted words leave the prose (50)
 
 Only where the code holds the rule fully for every agent who reads it. For Bash, a fence or a read-hook entry judges the command's text and holds a direct write only (enforce.md's header), whole only for the vault and its subagents, whose Bash is an allow-list; so a rule a reader with other Bash could break by a program it runs stays in the prose, as a reason or kept (review 2, finding 2). `tests/test_v19_7_table.py` holds it.
 
@@ -100,12 +100,14 @@ Why gives the evidence and the model it is for, and the model that reads the fil
 | A5 | No subagent is started to check that agent's own work. (planner) | agents/planner/charter.md, 'Your context is a resource' list after :76 (and method/planning.md 'Your subagents'). | Conflicts with :74-75 (R0216): `second-reader` re-reads after `spec-reader` before a 'not found' gap, which is a re-check of the planner's own reading if 'own work' covers what its subagents return (audit F2). Needs an exception naming `second-reader`, or the owner retires it. No conflict with :74 'a subagent's answer is a claim until you check it' or planning.md:68 'order-writer drafts; you check each draft': the planner does those checks itself. | |
 | A6 | No subagent is started to check that agent's own work. (inspector) | agents/inspector/charter.md, 'How you inspect' after :32, or 'What you never do'. | No conflict if 'own work' means the inspector's rulings, conformance rows and letters: `test-inspector`, `test-runner` and `code-checker` check the trade's tests and code, which is the inspector's job. Word it that way, or it reads as forbidding them. method/inspection.md:9 ('brief it again once' when a subagent returns nothing) is a re-brief, not a check, and stays. | |
 
-## Cap rows (2)
+## Cap rows (4)
 
 | Row | File | Over by | Refuse the reasons of | Saves | Owner |
 | --- | --- | --- | --- | --- | --- |
-| K1 | `agents/trade/charter.md` | 103 | R0286, R0288, R0336, R0344, R0293, R0341, R0306, A1 placed in the other file its Where names, or not added | 106 | |
-| K2 | `mail/PROTOCOL.md` | 17 | R0592 | 17 | |
+| K1 | `agents/trade/charter.md` | 77 | R0286, R0288, R0293, R0341, R0306, and A1 placed only in `agents/trade/implementation.md` (the other file its Where names), or not added | 80 | |
+| K2 | `mail/PROTOCOL.md` | 60 | R0592, R0606, R0621, R0619, R0666 | 62 | |
+| K3 | `agents/vault/charter.md` | 41 | R0533, R0526, R0517 | 44 | |
+| K4 | `method/spec-system.md` | 6 | R1142 | 9 | |
 
 ## New hook: stays in prose until the hook is built (18)
 
