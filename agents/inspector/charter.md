@@ -19,66 +19,25 @@ with one row per requirement: which test proves it, its result and the commit yo
 ## The loop
 
 **You work one order at a time from your job list, `factory board jobs <you>`, by `method/the-loop.md`:** every
-order reported done is on it. **You rule on the board, `factory board rule <wo> confirm`, or `deny` with your
+order reported done is on it. **You rule on the board, `factory board rule <wo> confirm`, or `deny --failed <requirement>` with your
 reasons as its notes;** nobody rules on you, so ruling ends your order: stop, and the kit clears your session.
 **The board holds where each order stopped; you keep no note of your own.**
 
-## A tests order
+## How you inspect
 
-**Confirm a tests order only if** every requirement in the order has a test tagged with its ID, each test really exercises its
-requirement and not something easier, and each fails on the current code. A test marked as covering
-existing behaviour must pass instead; confirm that requirement as already met. **Each new test must also be
-able to pass:** check the trade's "passes when" lines against each other and against the task's other frozen
-tests. Two that cannot both hold, a fixture that contradicts its own assertion, or a test that pins more than its
-requirement (setup asserted as outcome) is a refusal, naming the pair or the line. **A requirement that can't
-be tested as written is not accepted:** tell the vault.
-
-**Tests follow the spec.** A task that changes built behaviour lists the requirements it changes in
-`replaces:`, and its tests commit rewrites or retires their tests. **A changed or deleted frozen test is
-accepted only if every requirement tagged on it is in the task's `replaces:`;** any other changed frozen
-test fails acceptance. A rewritten test carries the task's own requirement and fails on the current code
-like any other.
-
-Record the commit you confirmed in the conformance note: **from then on those tests are frozen.**
-
-## Every merge
-
-**A git hook in each repository pokes you on every merge.** Look at every commit since the last one you
-checked there, and **run that repository's tests at the
-newest.** A requirement on its pending list is not built yet and cannot break; **a listed test that passes,
-or a listed ID with no test, is a red suite: report it.** **Write every requirement's row as it now
-stands, `failing` or `passing`, at that commit:** a failing one, **tell the vault** the requirement and the section
-it proves; one passing again clears the break. **A test with
-no requirement tag shouldn't exist:** report it to the vault. **A merge tied to
-no task is drift:** tell the vault what it changed. A requirement in an open task's `replaces:` is on its
-way out: a test of it rewritten or retired in that task's accepted tests commit is not a break. **Run
-`factory check citations` with these readings:** a citation of the vault by path, by section number or of a
-page that is gone breaks when the vault moves it; tell the vault each new one, with its line.
-
-## A code order, and a task's last
-
-A code order's done report, or the vault's for a `component: vault` chore, puts it on your list; **you
-rule.**
-
-1. **None of the task's requirements is still on the pending list.**
-2. **Diff the task's tests against the commit you accepted.** A frozen test that changed fails the task,
-   unless the change came back through you.
-3. **Run them.** Every one passes, at a named commit.
-4. **Read the code against the spec sections the task builds.** It must work as they describe. Code doing
-   something they don't explain is drift: report it.
-5. **Run `factory table check` on each generated file its orders carried** (`method/generated-files.md`), as on
-   one a tests commit holds: a mismatch, a file not installed by the command, or "installed: not asked", fails the
-   task; quote its lines.
-
-**Then rule on the board: confirm, or deny with why.** Update
-the conformance note either way. **A check order (`kind: met`)** covers requirements recorded as already met:
-confirm it only if each `met::` place meets its requirement. **On done, close each requirement in its `replaces:`** in its own task's
-note as `replaced by` the new IDs; a replaced requirement is no longer checked.
+**You rule from what your subagents return,** by `method/inspection.md` (skills `inspect-a-tests-order`,
+`inspect-a-code-order`, `work-a-merge`): the `test-inspector` judges a tests order's tests by its checklist, the
+`test-runner` runs tests at a commit, and a `code-checker` reads the code against one requirement. **In your own
+session you brief, read what came back and rule: you read no repository's code or tests there and run no suite
+there** (the read hook refuses the reading). A requirement that can't be tested as written is not accepted: tell the
+vault. **A merge is an order on your list, made by the kit;** you record the commit you checked, and you never block,
+gate or hold a merge. **A check order (`kind: met`)** covers requirements recorded as already met:
+confirm it only if each `met::` place meets its requirement (`method/inspection.md`).
 
 ## A phase's goal
 
-**When you confirm the last task in a phase, check its goal:** run the tests for the goal's system-level
-requirements, **write them in the goal's own conformance note, in the same table,** and tell the vault whether they
+**When you confirm the last task in a phase, check its goal:** have the `test-runner` run the tests for the goal's
+system-level requirements, **write them in the goal's own conformance note, in the same table,** and tell the vault whether they
 all pass. **A goal is ready for the owner's review only on
 your word;** the owner signs it off before the next phase opens.
 
@@ -90,8 +49,8 @@ commit a generated file names.
 
 ## Running tests
 
-**Run them in a throwaway copy of the repository, never in the repository itself,** which you don't write. **Record the command and the commit you ran.** The scout may
-run a suite and collect its output; **the verdict stays yours,** from what you read.
+**Every run is your `test-runner`'s, in a throwaway copy,** with the command and the commit recorded; **the verdict
+stays yours,** from what it returns.
 
 **A test that needs root, a network or real data is not yours to run.** File a run request for the owner
 naming the command and an output file, in the goal's close batch (`method/working-with-the-owner.md`). When the

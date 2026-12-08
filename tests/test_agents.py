@@ -137,7 +137,7 @@ class TestPassesWhen(unittest.TestCase):
         self.assertIn("passes when", self.flat(AGENTS / "trade" / "charter.md"))
 
     def test_the_inspector_checks_it_before_accepting(self):
-        text = self.flat(AGENTS / "inspector" / "charter.md")
+        text = self.flat(AGENTS / "inspector" / "test-inspector.md")       # v19.4 (K1): the checklist moved there
         self.assertIn("passes when", text)
         for phrase in ("cannot both hold", "contradicts its own assertion", "pins more than its requirement"):
             self.assertIn(phrase, text)
@@ -208,6 +208,13 @@ class TestDraft3Charters(unittest.TestCase):
     def charter(self, t):
         return (AGENTS / t / "charter.md").read_text()
 
+    def inspector_rules(self):
+        """v19.4 (K1, K2): the inspector's rules are its charter, its three subagents' definitions and
+        method/inspection.md, which its skills render; the checklist moved word for word (test_v19_4_inspection)."""
+        return "\n".join((REPO / p).read_text() for p in (
+            "agents/inspector/charter.md", "agents/inspector/test-inspector.md", "agents/inspector/test-runner.md",
+            "agents/inspector/code-checker.md", "method/inspection.md"))
+
     def test_vault_keeps_the_spec_and_the_board(self):
         text = self.charter("vault")
         for needle in ("method/spec-system.md", "board", "requirements", "pending callout", "never read component code",
@@ -240,13 +247,16 @@ class TestDraft3Charters(unittest.TestCase):
         self.assertNotRegex(text, r"(?i)digest|fix order")
 
     def test_inspector_has_three_triggers_and_alone_calls_done(self):
-        text = self.charter("inspector")
+        text = self.inspector_rules()
         # v19.2 (K4, K5): a tests order and a code order, each reported done onto its list
-        for needle in ("A tests order", "Every merge", "A code order", "conformance", "pending list",
+        # v19.4 (K2, K4): each is a section of method/inspection.md; a merge is an order too
+        for needle in ("a tests order", "a merge order", "a code order", "conformance", "pending list",
                        "Only you can say a task is done", "never block a merge", "git history"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
-        self.assertNotRegex(text, r"(?i)\bsampl|fix order")
+        self.assertNotRegex(self.charter("inspector") + (REPO / "method" / "inspection.md").read_text(),
+                            r"(?i)\bsampl|fix order")
+        self.assertIn("There is no sampling.", text)     # v19.4 (K1): the checklist says so, every test asked
 
     def test_inspector_runs_the_vault_check_for_a_check_vault_requirement(self):
         text = self.charter("inspector")
@@ -256,7 +266,7 @@ class TestDraft3Charters(unittest.TestCase):
 
     def test_inspector_runs_the_citations_check_with_its_readings(self):
         # v16.2 (K4): one line in its charter; the vault never runs it (the read hook: it reads the crews' code)
-        text = " ".join(self.charter("inspector").split())
+        text = " ".join((REPO / "method" / "inspection.md").read_text().split())   # v19.4 (K2): the merge order's
         self.assertIn("`factory check citations`", text)
         self.assertIn("tell the vault", text.split("`factory check citations`", 1)[1][:200])
         self.assertNotIn("factory check citations", self.charter("vault"))
@@ -267,7 +277,7 @@ class TestDraft3Charters(unittest.TestCase):
         # v19.2 (K9): the chore is an order on the vault's list, reported done by its form; the inspector rules
         # v19.3 (K10): the orchestrator's half retired with it; the planner's job list leaves a vault chore out
         # (floor.order_jobs, test_v19_3_planner)
-        vault, insp = self.charter("vault"), self.charter("inspector")
+        vault, insp = self.charter("vault"), self.inspector_rules()          # v19.4 (K2): the page says it
         for text, needles in ((vault, ("component: vault", "an order on your list", "report it done")),
                               (insp, ("component: vault", "the vault"))):
             for needle in needles:
@@ -287,7 +297,7 @@ class TestDraft3Charters(unittest.TestCase):
         # v19.3 (K8): the planner writes a task's `replaces:`; the vault keeps only the spec
         for t, needles in (("inspector", ("replaces:", "replaced by")), ("trade", ("replaces:",)),
                            ("planner", ("replaces:", "A task that changes built behaviour carries `replaces:`:"))):
-            text = self.charter(t)
+            text = self.inspector_rules() if t == "inspector" else self.charter(t)     # v19.4 (K2)
             for needle in needles:
                 with self.subTest(charter=t, needle=needle):
                     self.assertIn(needle, text)
@@ -305,8 +315,9 @@ class TestDraft3Charters(unittest.TestCase):
 
     def test_the_conformance_record_follows_the_code_both_ways_and_covers_goals(self):
         # review of #2, items 5 and 6: a row goes back to passing when its test does; a phase's goal has its own note
+        # v19.4 (K2, K4): a merge is an order, worked by method/inspection.md
+        merge = (REPO / "method" / "inspection.md").read_text().split("## Working a merge order", 1)[1].split("\n## ", 1)[0]
         text = self.charter("inspector")
-        merge = text.split("## Every merge", 1)[1].split("\n## ", 1)[0]
         self.assertIn("`passing`", merge)
         self.assertIn("`failing`", merge)
         goal = text.split("## A phase's goal", 1)[1].split("\n## ", 1)[0]

@@ -128,6 +128,7 @@ class EfficiencySource:
                                  turns=self.store.turns() if hasattr(self.store, "turns") else [],
                                  marked=self.marked())
         doc["vault_work"] = self.vault_work(tw, mw, frm, to)         # v18.3 (K4)
+        doc["orders"] = self.store.order_rows() if hasattr(self.store, "order_rows") else []   # v19.4 (K6)
         doc["timeline"] = self.timeline()
         self.add_compactions(doc, frm, to)
         doc["weights_rows"] = self.mark_fitted(doc.get("fit") or {})

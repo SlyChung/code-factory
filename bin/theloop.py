@@ -24,6 +24,9 @@ LIST_TYPES = ("trade", "inspector", "vault", "millwright")
 CLEAR = "/clear"
 START_LINE = ("Your session is clear. Read your job list, factory board jobs %s, and pick the top open order "
               "(method/the-loop.md); with nothing open: housekeeping, then factory board idle %s.")
+START_INSPECTOR_LINE = ("Your session is clear. Read your job list, factory board jobs %s: a reported order at the top, "
+                        "rule on it first; otherwise pick the top open order (method/the-loop.md); with nothing on it: "
+                        "housekeeping, then factory board idle %s.")   # the second review of #46 (1): verdicts before merges
 DENIED_LINE = "%s was denied: %s Work on it in this session, then report done again."
 TESTS_ACCEPTED_LINE = ("%s: tests accepted, code next. The tests are frozen; write the code in this session, then "
                        "report done again with the commit they pass at.")
@@ -152,6 +155,84 @@ def mail_orders(config, rec, now, first):
                     os.path.join(config.correspondence, rel)):
                 board.close_mail_order(config.vault_dir, o["id"], now)
                 out.append((stem, "mail order %s done: filed" % o["id"]))
+    return out
+
+
+def merges_dir(config):
+    """v19.4 (K4): where the merge trigger records each crew repository's newest commit on its tracked branch, one file
+    for each repository, "<commit> <repository>"."""
+    return config.at_root(os.path.join(config.layout["tools_dir"], "merges"))
+
+
+def merge_records(config):
+    """{repository: commit} from the merge trigger's records: a record naming no crew repository, or no commit, is
+    passed over."""
+    import board
+    import fleetkit
+    crew = {repo for repo, _ in fleetkit.crew_repositories(config)}
+    folder, out = merges_dir(config), {}
+    names = sorted(n for n in os.listdir(folder) if not n.startswith(".")) if os.path.isdir(folder) else []
+    for name in names:
+        try:
+            with open(os.path.join(folder, name), encoding="utf-8") as h:
+                parts = h.read(4096).split()
+        except (OSError, UnicodeDecodeError):
+            continue
+        if len(parts) == 2 and board.COMMIT_RE.match(parts[0]) and parts[1] in crew:
+            out[parts[1]] = parts[0]
+    return out
+
+
+def baseline_path(config):
+    """v19.4 (K4): {repository: the commit the inspector last checked there before the install} (mergeinstall)."""
+    return os.path.join(merges_dir(config), ".baseline.json")
+
+
+def baselines(config):
+    """The install's baselines; {} with none, or one that cannot be read (a merge order then starts from nothing)."""
+    try:
+        with open(baseline_path(config), encoding="utf-8") as h:
+            got = json.load(h)
+    except (OSError, ValueError):
+        return {}
+    return {k: v for k, v in got.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(got, dict) else {}
+
+
+def housekeeping_overdue(config, now):
+    """v19.4 (K5): each housekeeping run past housekeeping.minutes, put back (what it changed stashed) and closed, with
+    a Health finding for a day. -> [(stem, what)]"""
+    import housekeep
+    return [(trade, "housekeeping in %s past its time: put back" % repo) for repo, trade in housekeep.overdue(config, now)]
+
+
+def merge_orders(config, rec, now):
+    """v19.4 (K4): each crew repository whose newest commit the inspector has not checked is one merge order on its
+    list, as a mail order is made: one for each repository, naming that commit and the one it last checked there
+    (`from`). A merge before the order is picked moves its commit and makes no second; one after waits for the order to
+    close, and the next starts from the commit it checked. -> [(stem, what)]"""
+    import board
+    import floor
+    stem = config.inspector
+    if not stem or stem not in config.agents:
+        return []
+    out = []
+    base = baselines(config)            # the install's: what the inspector checked before merge orders
+    for repo, commit in sorted(merge_records(config).items()):
+        mine = sorted((o for o in rec.orders.values() if o.get("kind") == "merge" and o.get("repo") == repo),
+                      key=lambda o: floor.number_of(o["id"]) or 0)
+        live = [o for o in mine if o["status"] not in ("done", "withdrawn")]
+        last = ([o.get("checked") for o in mine if o["status"] == "done" and o.get("checked")] or [base.get(repo)])[-1]
+        if live:
+            o = live[-1]
+            if o["status"] == "open" and o.get("commit") != commit:
+                try:
+                    board.move_merge_order(config.vault_dir, o["id"], commit, now)
+                except board.Refused:
+                    continue        # the review of #46 (8): picked since the pass read the record; the next order follows
+                out.append((stem, "merge order %s moved to %s" % (o["id"], commit[:12])))
+        elif commit != last:
+            number = board.add_merge_order(config.vault_dir, stem, repo, commit, last, floor.reserve_number(config), now)
+            out.append((stem, "merge order %s: %s at %s" % (number, repo, commit[:12])))
     return out
 
 
@@ -334,6 +415,8 @@ def pick_refused(config, stem, oid):
         return ONE_A_SESSION % ("this session ended %s (%s)" % (ended[-1].get("id"), ended[-1].get("what")))
     return None
 OPEN_LINE = "%s is open on your job list (%s). factory board jobs %s, and pick the top open order (method/the-loop.md)."
+OPEN_INSPECTOR_LINE = ("%s is open on your job list (%s). factory board jobs %s: a reported order at the top, rule on "
+                       "it first; otherwise pick the top open order (method/the-loop.md).")
 REOPENED_LINE = ("%s was denied after your session was cleared: %s It is open on your job list again. "
                  "factory board jobs %s")
 RULE_LINE = "%s is reported, on your job list to rule on (%s). factory board jobs %s"
@@ -353,9 +436,11 @@ def work_on_list(config, rec, stem):
     """The second review of #44 (F3): what an agent's job list has for it to take up: each order of its own open or
     picked, and for the inspector each order reported by another, and each check order (`kind: met`) the kit wrote
     on its list, already reported (the fourth review of #45, blocking 1); none the kit is about to close."""
+    import board
     rules = (config.agents.get(stem) or {}).get("type") == "inspector"
-    out = []
-    for o in sorted(rec.orders.values(), key=lambda o: o["id"]):
+    place = {j["order"]: n for n, j in enumerate(board.jobs(rec, stem, rules))}   # the second review of #46 (1): in
+    out = []                                                                    # the list's rank, not by number
+    for o in sorted(rec.orders.values(), key=lambda o: (place.get(o["id"], len(place)), o["id"])):
         mine = o.get("agent") == stem and o["status"] in ("open", "picked")
         to_rule = rules and o["status"] == "reported" and (o.get("agent") != stem or o.get("kind") == "met")
         if (mine or to_rule) and not closing(config, rec, o):
@@ -368,10 +453,11 @@ def told_key(o):
     return "%s@%s" % (o["id"], o.get("since"))
 
 
-def tell_line(rec, o, stem, freed=False):
-    task = o.get("task") or o.get("letter") or o.get("question")
+def tell_line(rec, o, stem, freed=False, rules=False):
+    import board
+    task = board.subject(o)
     last = ((o.get("rulings") or [{}])[-1]).get("verdict")
-    note = (o.get("notes") or [""])[-1]
+    note = board.failed_words(o)                        # v19.4 (K3): led by the requirements that failed
     if o["status"] == "reported":
         return RULE_LINE % (o["id"], task, stem)
     if o["status"] == "picked" and last == "confirm":
@@ -382,7 +468,7 @@ def tell_line(rec, o, stem, freed=False):
         return REOPENED_LINE % (o["id"], note, stem)
     if freed:
         return FREE_LINE % (o["id"], task, stem)
-    return OPEN_LINE % (o["id"], task, stem)
+    return (OPEN_INSPECTOR_LINE if rules else OPEN_LINE) % (o["id"], task, stem)
 
 
 def overdue(config, state, lanes, failed, now):
@@ -675,7 +761,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         state.setdefault("told", {}).pop(stem, None)
         send(stem, CLEAR)
         if line:                                  # the review of #44 (1): after an idle, the clear alone
-            send(stem, START_LINE % (stem, stem))
+            send(stem, (START_INSPECTOR_LINE if (config.agents.get(stem) or {}).get("type") == "inspector"
+                        else START_LINE) % (stem, stem))
             lane = lanes.get(stem) or {}
             checks[stem] = {"at": now, "ctx": lane.get("context_tokens"), "session": lane.get("session"), "why": why}
         out.append((stem, "cleared: " + why))
@@ -759,7 +846,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                 if last == "confirm":                 # the review of #44 (2): one order, its tests accepted
                     line, what = TESTS_ACCEPTED_LINE % st["order"], "tests accepted, code next: told"
                 else:
-                    line, what = DENIED_LINE % (st["order"], (order.get("notes") or [""])[-1]), "denied: told"
+                    line, what = DENIED_LINE % (st["order"], board.failed_words(order)), "denied: told"
                 if running(stem):
                     send(stem, line)
                     typed_now.add(stem)               # the fourth review (2): its stop is counted afresh
@@ -788,6 +875,13 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     out.extend(mail_orders(config, rec, now, first))
     out.extend(question_orders(config, rec, now))
     out.extend(gap_orders(config, rec, now))
+    out.extend(merge_orders(config, rec, now))
+    try:
+        import floor
+        floor.merge_waits(config, now)            # the second review of #46 (4): one waiting behind the verdicts
+    except Exception:
+        pass
+    out.extend(housekeeping_overdue(config, now))
     out.extend(vault_orders(config, rec, now, first))
     for e in log:                                 # idle, in the log's order: a later pick or form ends it
         stem = e.get("id") if e.get("what") == "idle" else e.get("who")
@@ -822,7 +916,13 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         told[stem] = had
         if not new:
             continue
-        line = tell_line(rec, new[0], stem, new[0]["id"] in freed_now)
+        import housekeep
+        run = housekeep.open_run(config, stem)   # the second review of #46 (3): never into a housekeeping run, whose
+        if run:                                   # commit refusal and put-back would take the order's work
+            out.append((stem, "not told, its housekeeping run in %s is open: %s" % (run[0], new[0]["id"])))
+            continue
+        line = tell_line(rec, new[0], stem, new[0]["id"] in freed_now,
+                         (config.agents.get(stem) or {}).get("type") == "inspector")
         if running(stem):
             if not turn_over(stem):
                 out.append((stem, "told at its turn's end: %s" % new[0]["id"]))

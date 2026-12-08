@@ -11,6 +11,9 @@
     "allow": [
       "Edit(/{{correspondence}}/{{stem}}/**)",
       "Agent(scout)",
+      "Agent(test-inspector)",
+      "Agent(test-runner)",
+      "Agent(code-checker)",
       "{{allow}}"
     ],
     "deny": [

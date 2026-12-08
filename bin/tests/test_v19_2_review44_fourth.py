@@ -176,7 +176,7 @@ class OneLineAPass(Fourth):
     def test_a_denial_is_the_one_line_at_its_pass(self):
         wo = self.reported()
         before = len(self.typed_to("readers"))
-        r = self.run_board("rule", wo, "deny", "the test does not prove r1", where="inspector")
+        r = self.run_board("rule", wo, "deny", "--failed", "clock-t2-r1", "the test does not prove r1", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.L("idle")
         self.turn(NOW + 19 * MIN)

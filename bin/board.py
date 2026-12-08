@@ -693,7 +693,7 @@ MOVES = {                                   # (from, to): what moves it; no othe
     ("stuck", "withdrawn"): "withdraw: the planner's, an order stuck by denials, with its replacement",     # v19.3 (K4)
     ("reported", "open"): "rule, denied after the reporter's session was cleared past the verdict wait",   # v19.2 (K5)
     ("open", "done"): "the kit: a mail order's letter filed",                                              # v19.2 (K7)
-    ("picked", "done"): "the kit: a mail order's letter filed",
+    ("picked", "done"): "the kit: a mail order's letter filed; or checked: a merge order's commit recorded (v19.4)",
     ("stuck", "done"): "the kit: a mail order's letter filed",     # the fifth review of #44 (H1): stuck after filing
 }
 ORDER_RE = re.compile(r"^wo-([0-9]+)$")
@@ -791,8 +791,18 @@ def _check_orders(rec, names, what):
             raise Refused("%s: %s is no work order of the board" % (what, n))
 
 
-LIST_KINDS = ("mail", "issue", "question", "gap")    # v19.2 (K7, K9): orders the kit makes and closes; never reported
-                                                   # done. v19.3 (K8): a gap the vault has, done when it closes
+LIST_KINDS = ("mail", "issue", "question", "gap", "merge")  # v19.2 (K7, K9): orders the kit makes and closes; never
+                                        # reported done. v19.3 (K8): a gap the vault has, done when it closes. v19.4
+                                        # (K4): a merge the inspector has not checked, done when it records the commit
+COMMIT_RE = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
+
+
+def subject(o):
+    """What an order is about, in a job line or a line told: its task, letter, question or gap; a merge order's
+    repository and commit."""
+    if o.get("kind") == "merge":
+        return "merge of %s at %s" % (o.get("repo"), str(o.get("commit") or "")[:12])
+    return o.get("task") or o.get("letter") or o.get("question") or o.get("gap")
 
 
 def add_mail_order(vault, agent, letter, number, now, who="kit", kind="mail", extra=None):
@@ -815,6 +825,41 @@ def add_gap_order(vault, agent, gid, number, now, who="kit"):
     after the gap closes (a change order that names it) or is escalated (the owner's)."""
     return add(vault, "orders", {"id": number, "kind": "gap", "agent": agent, "task": None, "gap": gid,
                                  "status": "open", "since": now, "after": [], "links": [], "covers": []}, who, now)["id"]
+
+
+def add_merge_order(vault, agent, repo, commit, since_checked, number, now, who="kit"):
+    """v19.4 (K4): a commit in a crew repository the inspector has not checked is one merge order on its list, naming
+    the repository and its newest commit; from: the commit it last checked there (None: none yet). It is done when the
+    inspector records the commit it checked (`checked`), never reported and never ruled on."""
+    return add(vault, "orders", {"id": number, "kind": "merge", "agent": agent, "task": None, "repo": repo,
+                                 "commit": commit, "from": since_checked, "status": "open", "since": now, "after": [],
+                                 "links": [], "covers": []}, who, now)["id"]
+
+
+def move_merge_order(vault, oid, commit, now, who="kit"):
+    """v19.4 (K4): a merge before the order is picked moves its commit; it makes no second order. Its status and since
+    are kept, so the inspector is not told of it again."""
+    def apply(rec, o):
+        if o.get("kind") != "merge" or o["status"] != "open":
+            raise Refused("%s is no open merge order: only an open one's commit moves" % oid)
+        o["commit"] = commit
+    _order_change(vault, oid, who, now, "merge moved", apply)
+
+
+def checked(vault, oid, commit, who, now):
+    """v19.4 (K4): the inspector records the commit it checked on a merge order it picked: the order's own commit.
+    picked -> done; the next merge order in that repository starts from it."""
+    def apply(rec, o):
+        if o.get("kind") != "merge":
+            raise Refused("checked: %s is no merge order; a work order is reported with `done`, and ruled on" % oid)
+        if o["status"] != "picked":
+            raise Refused("checked: %s is %s: pick it, then record the commit you checked" % (oid, o["status"]))
+        if commit != o.get("commit"):
+            raise Refused("checked: %s names %s, not %r: record the commit the order names, the one you checked"
+                          % (oid, o.get("commit"), commit))
+        o["checked"] = commit
+        _move(o, "done", "checked", now)
+    _order_change(vault, oid, who, now, "checked", apply)
 
 
 def close_mail_order(vault, oid, now, who="kit"):
@@ -997,6 +1042,9 @@ def report_done(vault, oid, commit, tests, who, now):
         if o.get("kind") == "question":
             raise Refused("done: %s is an answer order; `factory board answer %s \"<answer>\"` ends it"
                           % (oid, o.get("question")))
+        if o.get("kind") == "merge":
+            raise Refused("done: %s is a merge order; `factory board checked %s <commit>` records the commit you "
+                          "checked and ends it (method/inspection.md)" % (oid, oid))
         if o.get("kind") == "gap":
             raise Refused("done: %s is a gap order; the change order that closes %s (`**Gap:** %s`, applied with "
                           "`factory spec apply`) or `factory board gap escalate %s` ends it (method/change-orders.md)"
@@ -1019,11 +1067,30 @@ def report_done(vault, oid, commit, tests, who, now):
     _order_change(vault, oid, who, now, "done", apply)
 
 
-def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reopen=False, denials_before_stuck=1):
+def coverable(rec, o):
+    """v19.4 (K3): the requirements a denial of this order may name: those it covers; for one that covers none, its
+    task's."""
+    if o.get("covers"):
+        return list(o["covers"])
+    task = rec.tasks.get(o.get("task") or "")
+    return [r["id"] for r in requirements(task)] if task else []
+
+
+def failed_words(o):
+    """v19.4 (K3): the last denial's notes, led by the requirements it names; a ruling from before has none."""
+    last = (o.get("rulings") or [{}])[-1]
+    note = (o.get("notes") or [""])[-1]
+    return ("failed %s: %s" % (", ".join(last["failed"]), note)) if last.get("failed") else note
+
+
+def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reopen=False, denials_before_stuck=1,
+         failed=None):
     """The inspector's ruling on a reported order: confirm (done) or deny with notes (back to picked). -> warnings.
     denials_before_stuck (board.denials_before_stuck): the denials that go back to the agent, counted since the order
-    was last freed by the owner; the next one makes it stuck, the owner's."""
+    was last freed by the owner; the next one makes it stuck, the owner's. failed (v19.4, K3): the requirements a
+    denial names, each one the order covers (one that covers none: its task's); a denial without one is refused."""
     warnings = []
+    failed = [r.strip() for r in (failed or []) if r.strip()]
 
     def apply(rec, o):
         if verdict not in ("confirm", "deny"):
@@ -1031,6 +1098,14 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
         if o["status"] != "reported":
             raise Refused("%s is %s: only a reported order is ruled on" % (oid, o["status"]))
         if verdict == "deny":
+            may = coverable(rec, o)
+            if not failed and may:          # an order with no requirement to name (a chore's), none is asked of it
+                raise Refused("rule: a denial names the requirement that failed: `rule %s deny --failed <requirement>"
+                              "[,...] \"<notes>\"`" % oid)
+            wrong = [r for r in failed if r not in may]
+            if wrong:
+                raise Refused("rule: %s %s not a requirement %s covers (%s)" % (
+                    ", ".join(wrong), "is" if len(wrong) == 1 else "are", oid, ", ".join(may) or "none"))
             if not (notes or "").strip():
                 raise Refused("rule: a denial says why, in its notes")
             words = len(notes.split())
@@ -1042,7 +1117,8 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
             if denied >= denials_before_stuck:  # v19.2's addendum (A1): past the setting, the order is stuck, the owner's
                 _move(o, "stuck", "rule", now)
                 o["stuck_by"] = "denials"       # v19.3 (K4): a job on the planner's list, which writes its replacement
-                o["stuck"] = "denied %s: %s" % ("twice" if denied == 1 else "%d times" % (denied + 1), notes.strip())
+                o["stuck"] = "denied %s%s: %s" % ("twice" if denied == 1 else "%d times" % (denied + 1),
+                                                  " (failed %s)" % ", ".join(failed) if failed else "", notes.strip())
             else:
                 _move(o, "open" if reopen else "picked", "rule", now)   # reopen: its session was cleared (K5)
             o.setdefault("notes", []).append(notes.strip())
@@ -1053,7 +1129,8 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
                                                "tests": report.get("tests", {})}
         else:
             _move(o, "done", "rule", now)
-        o.setdefault("rulings", []).append({"verdict": verdict, "by": who, "at": now})
+        o.setdefault("rulings", []).append(dict({"verdict": verdict, "by": who, "at": now},
+                                                **({"failed": failed} if verdict == "deny" else {})))
         extra = []
         if verdict == "confirm" and o.get("kind") == "tests":                  # the tests freeze onto the code order
             for c in rec.orders.values():
@@ -1529,8 +1606,9 @@ USAGE = """usage: factory board <command> ...      (method/board.md)
             [--kind <kind>] [--holds <id>,...] | gap close <gap-n> --by <what filled it> | gap escalate <gap-n>
   orders    add order <task> <agent> [--after <wo>,...] [--covers <requirement>,...] [--text "<the order's text>"]
   status    pick <wo> | done <wo> <commit> [<requirement>=<test> ...] | stuck <wo> "<what was tried>" |
-            ask <wo> <to> "<question>" | run <wo> --command "<command>" ... | wait <wo> <wo> | rule <wo> confirm|deny ["<notes>"] |
-            answer <q-n> "<answer>" | result <R-n> "<result>" | idle <agent>
+            ask <wo> <to> "<question>" | run <wo> --command "<command>" ... | wait <wo> <wo> | rule <wo> confirm |
+            rule <wo> deny --failed <requirement>[,...] "<notes>" | checked <wo> <commit> | answer <q-n> "<answer>" |
+            result <R-n> "<result>" | idle <agent>
   owner     add phase <n> | sign <phase> open|close | free <wo>"""
 READS = ("jobs", "show", "unplanned")         # v19.3 (K3): the unplanned board is anyone's to read
 
@@ -1755,7 +1833,8 @@ def run(argv, config, who, now, out=print):
                     j["moved"]) if j["moved"] else ""),
                 "phase": lambda: ("phase %s, not yet open, has no goals: plan it" % j["phase"]) if not j.get("goals")
                 else "phase %s: %s with no task: plan them" % (j["phase"], ", ".join(j["goals"])),  # the review of #45
-                "stuck": lambda: "%s of %s stuck by denials: write its replacement" % (j["order"], j["task"]),
+                "stuck": lambda: "%s of %s stuck by denials%s: write its replacement" % (
+                    j["order"], j["task"], " (failed %s)" % ", ".join(j["failed"]) if j.get("failed") else ""),
                 "orders": lambda: "%s nears opening with no work orders" % j["task"]}[j["kind"]]()))
         if not found:
             out("%s: no jobs" % a[1])
@@ -1851,11 +1930,19 @@ def run(argv, config, who, now, out=print):
         out("%s held on %s" % (f["order"], f["--on"]))
     elif name == "rule" and len(a) >= 3:
         import theloop
-        for w in rule(vault, a[1], a[2], " ".join(a[3:]) or None, who, now, note_words=config.board["denial_note_words"],
+        rest, failed = list(a[3:]), []
+        if rest[:1] == ["--failed"]:                          # v19.4 (K3): the requirements that failed
+            if len(rest) < 2:
+                raise Refused("rule: --failed names a requirement, or several joined by commas")
+            failed, rest = rest[1].split(","), rest[2:]
+        for w in rule(vault, a[1], a[2], " ".join(rest) or None, who, now, note_words=config.board["denial_note_words"],
                       reopen=theloop.cleared_waiting(config, a[1]),
-                      denials_before_stuck=config.board["denials_before_stuck"]):
+                      denials_before_stuck=config.board["denials_before_stuck"], failed=failed):
             out("warning: " + w)
         out("%s %s by %s" % (a[1], "confirmed" if a[2] == "confirm" else "denied", who))
+    elif name == "checked" and len(a) == 3:          # v19.4 (K4): a merge order's commit, checked
+        checked(vault, a[1], a[2], who, now)
+        out("%s checked at %s by %s" % (a[1], a[2], who))
     elif name == "answer" and len(a) >= 3:
         answer(vault, a[1], " ".join(a[2:]), who, now)
         out("%s answered by %s" % (a[1], who))
@@ -2020,7 +2107,9 @@ def board_body(argv, ctx):
 
 GROUPS = (("picked", True), ("picked", False), ("open", True), ("open", "mail"), ("open", False), ("held", True),
           ("held", False),
-          ("reported", True), ("reported", False), ("stuck", True), ("stuck", False), ("new", True), ("new", False))
+          ("reported", True), ("reported", False),
+          ("open", "merge"),        # the review of #46 (6), the owner's ruling: a verdict a trade waits for comes first
+          ("stuck", True), ("stuck", False), ("new", True), ("new", False))
 
 
 def linked(rec, order):
@@ -2037,21 +2126,27 @@ def _rank(rec, task):
 
 def jobs(rec, agent, rules=False):
     """The agent's orders in rank, worked out, never stored: in progress, then those it can take (linked before free),
-    then held, reported, stuck, new; by task priority within each, then by number. rules: also every order reported,
-    for the agent that rules on them. -> [{"order", "status", "task", "rank", "linked", "waits"}]"""
+    then held, reported, stuck, new; by task priority within each, then by number; reported orders, linked or free,
+    by how long they have waited. rules: also every order reported, for the agent that rules on them.
+    -> [{"order", "status", "task", "rank", "linked", "waits"}]"""
     mine = [o for o in rec.orders.values() if o.get("status") not in ("done", "withdrawn")
             and (o.get("agent") == agent or (rules and o.get("status") == "reported"))]
     out = []
     for o in mine:
-        link = ("mail" if o.get("kind") in ("mail", "issue") else True if o.get("kind") in ("question", "gap")
+        link = ("mail" if o.get("kind") in ("mail", "issue") else True if o.get("kind") in ("question", "gap", "merge")
                 else linked(rec, o))     # v19.2 (K7): after linked, before free; K9: an answer frees another's order
+        if o.get("kind") == "merge" and o["status"] == "open":
+            link = "merge"
         out.append({"order": o["id"], "status": o["status"],
-                    "task": o.get("task") or o.get("letter") or o.get("question") or o.get("gap"),
+                    "task": subject(o),
                     "rank": _rank(rec, o.get("task")),
                     "linked": link, "waits": [i for _, i in unresolved(rec, o)],
-                    "key": (GROUPS.index((o["status"], link)) if (o["status"], link) in GROUPS else len(GROUPS),
-                            _rank(rec, o.get("task")), int(ORDER_RE.match(o["id"]).group(1)) if ORDER_RE.match(o["id"])
-                            else 0)})
+                    # a verdict waits its turn, linked or free, the longest waiting first, so a report on a low or a
+                    # free task is not passed over while the trades keep reporting (brought down from v20)
+                    "key": (GROUPS.index(("reported", True)) if o["status"] == "reported" else
+                            GROUPS.index((o["status"], link)) if (o["status"], link) in GROUPS else len(GROUPS),
+                            (o.get("since") or 0) if o["status"] == "reported" else _rank(rec, o.get("task")),
+                            int(ORDER_RE.match(o["id"]).group(1)) if ORDER_RE.match(o["id"]) else 0)})
     out.sort(key=lambda j: j["key"])
     for j in out:
         del j["key"]

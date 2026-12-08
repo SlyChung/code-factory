@@ -7,7 +7,8 @@
 ## The loop
 
 1. **Start with a clear session.** Read your job list: `factory board jobs <you>`.
-2. **Pick the top open order:** `factory board pick <wo>`. **One order a session:** a second pick is refused.
+2. **Pick the top open order:** `factory board pick <wo>`. **One order a session:** a second pick is refused. The
+   inspector: a reported order at the top of its list is ruled on first (`method/inspection.md`).
 3. **Work it.** It ends one of three ways: **reported done**, **held** on a link you filed (a question, a run request,
    another order), or **reported stuck**. File the form; never stop with an order picked and nothing filed.
 4. **Then stop: the kit clears your session** once your turn ends (`/clear`, then a line naming your job list), and
@@ -100,4 +101,5 @@ and a verdict are forms.
 
 1. **Your mailbox:** read each letter, act on it, file it in `handled/`. Leave nothing at the top.
 2. **Your repositories:** each tree clean, on its branch; anything else is an order to file, never a quiet fix.
-3. **Then register idle:** `factory board idle <you>`.
+3. **A trade, its housekeeper:** `factory housekeep start`, then by `method/housekeeping.md`.
+4. **Then register idle:** `factory board idle <you>`.

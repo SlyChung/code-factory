@@ -177,7 +177,7 @@ class Item2Stopped(Third):
         t0 = NOW + (wait + 4) * MIN + 5
         self.lane("readers", state="idle", last_call=t0 + 30, session="b", session_t0=t0)
         self.turn(NOW + (wait + 6) * MIN)
-        r = self.run_board("rule", wo, "deny", "the store is not read", where="inspector")
+        r = self.run_board("rule", wo, "deny", "--failed", "clock-t2-r1", "the store is not read", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.status(wo), "open")
         self.stay_idle([wait + k for k in (7, 20, 60, 200)], t0=t0, last=t0 + 30)

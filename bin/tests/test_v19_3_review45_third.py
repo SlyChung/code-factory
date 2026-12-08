@@ -87,7 +87,8 @@ class AllMet(R.Review):
         self.turn(NOW)
         self.turn(NOW + 10 * MIN)
         oid = self.checks("clock-t5")[0]["id"]
-        r = self.run_board("rule", oid, "deny", "store/x.py:1 does not meet it: the lock is never taken",
+        rid = self.board.requirements(self.board.load(self.vault).tasks["clock-t5"])[0]["id"]
+        r = self.run_board("rule", oid, "deny", "--failed", rid, "store/x.py:1 does not meet it: the lock is never taken",
                            where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.status(oid), "stuck")

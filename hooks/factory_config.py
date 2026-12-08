@@ -38,7 +38,8 @@ VAULT_RETIRED = ("tiers", "audiences", "agent_folders")
 # v19.1 (K3): the `factory board` commands that write; reading (jobs, show) is anyone's
 BOARD_COMMANDS = ("add phase", "add goal", "add task", "add requirement", "add order", "set", "edit", "priority", "pick", "done",
                   "stuck", "ask", "run", "wait", "rule", "answer", "result", "sign", "free", "gap", "idle",
-                  "withdraw", "met")       # v19.3 (K4): the planner's
+                  "withdraw", "met",       # v19.3 (K4): the planner's
+                  "checked")               # v19.4 (K4): the inspector's, on a merge order
 ORDER_KINDS = ("tests", "code", "single")   # v19.3 (K4): board.order_budget's keys (one order, two phases: single)
 DEFAULTS = {
     "layout": {
@@ -205,7 +206,7 @@ DEFAULTS = {
             # and orders, and keeps the gaps; the vault writes the spec
             "planner": ["add goal", "add task", "add requirement", "edit", "add order", "gap", "set", "withdraw", "met",
                         "idle"],
-            "inspector": ["rule", "pick", "stuck", "ask", "run", "wait", "idle", "answer"],
+            "inspector": ["rule", "checked", "pick", "stuck", "ask", "run", "wait", "idle", "answer"],
             "trade": ["pick", "done", "stuck", "ask", "run", "wait", "idle", "answer"],
             "millwright": ["pick", "stuck", "ask", "run", "idle", "answer"],
         },
@@ -229,6 +230,15 @@ DEFAULTS = {
     },
     # v19.3 (K1): the planner's models by job (a spec job; a task's orders and a stuck order) and how close spec
     # commits must fall to make one job
+    # v19.4 (K5): a trade's housekeeper tidies one repository a housekeeping, each at most once in every_days, and is
+    # put back past minutes; a trade hands its log-reader any output over trade.log_lines lines
+    "housekeeping": {
+        "every_days": 7,
+        "minutes": 20,
+    },
+    "trade": {
+        "log_lines": 200,
+    },
     "planner": {
         "spec_model": "opus",
         "orders_model": "sonnet",
@@ -292,24 +302,39 @@ FRESH_RANGES = {"idle_minutes": (1, 1440), "threshold": (1000, 1000000), "note_w
 # v15 (K6): a trade's subagents (agents/trade/<name>.md) and the models agents.<stem>.subagent_models may name.
 # v17.6 (K1, K2): the subagents of each type: the trade's scout, the vault's two readers, the inspector's scout (the
 # trade's file); a type not listed has none, and subagent_models is refused for it
-SUBAGENTS_BY_TYPE = {"trade": ("test-maker", "implementation", "review", "triage", "scout"),
+SUBAGENTS_BY_TYPE = {"trade": ("test-maker", "implementation", "review", "triage", "scout",
+                               "housekeeper", "log-reader"),          # v19.4 (K5)
                      "vault": ("reader", "scribe", "mail-clerk"),     # v19.3 (K5): second-reader is the planner's
                      # v19.3 (K5): the planner's readers and drafters; its own session holds the plan
                      "planner": ("spec-reader", "second-reader", "diff-reader", "task-drafter", "code-scout",
                                  "order-writer"),
-                     "inspector": ("scout",)}
+                     # v19.4 (K1): the inspector rules from what its three return; the scout stays
+                     "inspector": ("scout", "test-inspector", "test-runner", "code-checker")}
 SUBAGENT_NAMES = SUBAGENTS_BY_TYPE["trade"]
 SUBAGENT_MODELS = ("opus", "sonnet", "haiku", "fable", "inherit")
 
 
 # v17.6 (K3): the kit's skills by type (agents/<type>/skills/<name>/SKILL.md), installed into .claude/skills/
 SKILLS_BY_TYPE = {"vault": ("gap-hunt",), "trade": ("tests-stage",),
-                  "planner": ("plan-a-phase", "write-a-tasks-orders", "file-a-gap")}     # v19.3 (K5)
+                  "planner": ("plan-a-phase", "write-a-tasks-orders", "file-a-gap"),     # v19.3 (K5)
+                  "inspector": ("inspect-a-tests-order", "inspect-a-code-order", "work-a-merge")}    # v19.4 (K2)
+
+
+# v19.2 (K2): the loop's forms each type uses, rendered from method/the-loop.md by bin/kitskills.py. v19.4: installed
+# with the type's own skills; until then only upgrades/v19.2.toml put them in place, so an agent made new had none.
+FORMS_BY_TYPE = {
+    "trade": ("report-done", "report-stuck", "ask-a-question", "file-a-run-request", "wait-on-an-order", "send-mail",
+              "housekeeping"),
+    "inspector": ("report-stuck", "ask-a-question", "file-a-run-request", "wait-on-an-order", "send-mail",
+                  "housekeeping"),
+    "vault": ("report-done", "report-stuck", "ask-a-question", "wait-on-an-order", "send-mail", "housekeeping"),
+    "millwright": ("report-stuck", "ask-a-question", "file-a-run-request", "send-mail", "housekeeping"),   # K9: filed, done
+}
 
 
 def skills_of(kind):
-    """The skills an agent of this type is installed with: () for a type with none."""
-    return SKILLS_BY_TYPE.get(kind, ())
+    """The skills an agent of this type is installed with, its own then its forms: () for a type with none."""
+    return SKILLS_BY_TYPE.get(kind, ()) + FORMS_BY_TYPE.get(kind, ())
 
 
 def subagents_of(kind):
@@ -487,6 +512,12 @@ class Config:
         self.fork_subagents = agents.pop("fork_subagents", False)
         if not isinstance(self.fork_subagents, bool):
             raise ConfigError("%s: agents.fork_subagents is true or false (false: subagents start clean)" % self.path)
+        # v19.4 (K6): `factory check` warns of a session or a subagent that started larger than this (None: never)
+        self.start_size_warn = agents.pop("start_size_warn", None)
+        if self.start_size_warn is not None and (not isinstance(self.start_size_warn, int)
+                                                 or isinstance(self.start_size_warn, bool) or self.start_size_warn < 1):
+            raise ConfigError("%s: agents.start_size_warn is a whole number of tokens, 1 or more (leave it out for no "
+                              "warning)" % self.path)
         pattern = re.compile(r"^(?:%s)$" % data.get("naming", {}).get("stem_pattern", "[a-z][a-z0-9_]{0,63}"))
         core_dirs = {"vault": self.layout["vault"],
                      "planner": os.path.normpath(os.path.join(self.layout["factory"], "planner")),
@@ -630,6 +661,12 @@ class Config:
             self.idle_compaction_types[kind] = self.idle_compaction_table(table, "idle_compaction.%s" % kind)
         for stem, a in self.agents.items():
             self.idle_compaction_table(a.get("idle_compaction"), "agents.%s.idle_compaction" % stem)
+        self.housekeeping = self.section(data, "housekeeping")     # v19.4 (K5)
+        self.trade = self.section(data, "trade")
+        for where, key in (("housekeeping", "every_days"), ("housekeeping", "minutes"), ("trade", "log_lines")):
+            v = getattr(self, where).get(key)
+            if type(v) is not int or v <= 0:
+                raise ConfigError("%s: %s.%s is a whole number above 0" % (self.path, where, key))
         self.board = self.section(data, "board")             # v19.1 (K3)
         for key in ("held_limit_hours", "denial_note_words", "where_stopped_words", "verdict_wait_minutes",
                     "clear_owed_minutes", "stopped_minutes", "text_words"):

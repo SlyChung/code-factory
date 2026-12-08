@@ -11,7 +11,9 @@ The dispatcher runs it after the write fence has allowed a Read, Grep, Glob, LS 
   option runs a program, follows a link or reads a file named in its value; no assignment, no run-time value. What a
   script would open cannot be seen, so the vault runs none (OPEN Q9's default). The one program it runs is the vault
   check (v12, the owner's call of 2026-10-31): `factory check vault [path ...] [--json]` (v19.3: `--ready` retired), as `factory` or the kit's
-  own bin/factory, every path inside the vault (a relative one is the vault's, as the check reads it).
+  own bin/factory, every path inside the vault (a relative one is the vault's, as the check reads it). And the
+  commands its charter names (v19.4, C45): `factory board ...`, and `factory spec apply <change-order> [--dry-run]`,
+  the change order a bare name or a path inside the mail folder.
 - **A trade** never reads another agent's overlay (<roots>/<stem>.md for any stem but its own), nor searches a folder
   that holds one, nor runs git against the vault's repository, whose history holds every overlay. A reading command
   given a word the hook cannot resolve is refused. Otherwise its Bash is read as the write fence reads it: the paths
@@ -22,6 +24,11 @@ The dispatcher runs it after the write fence has allowed a Read, Grep, Glob, LS 
   serves (hooks/never_served.py): not by a read tool, a search of a folder that holds one, or a command naming one, and
   an unparsable command naming one is refused. Letter bodies addressed to others, and what a script it runs opens, stay
   its charter's.
+- **The inspector's own session** (v19.4, K2: a call with no agent_id, which the CLI gives every call made inside a
+  subagent) reads no file in a trade's crew, searches no folder that holds one, and runs no command in one or naming a
+  path in one (INSPECTOR_OWN), but a listing (`ls`, LS, Glob), `git` that reads what changed and never the code
+  (GIT_META, but `git log`'s flags that print a commit's content: PRINTS_CODE) and the kit's own `factory`; command text it cannot read that names a crew is refused. Its subagents read
+  and run as before. What a script opens without naming it is not seen: its charter carries that part.
 - **No agent** reads the monitor's remembered devices, <tools_dir>/monitor/devices.json (v16.4, OWNER_FILE): not by a
   read tool, not a search of a folder that holds it, not a command whose text names it.
 - **No agent but its owner** reads an agent's handoff note, <agent dir>/.factory/handoff.md (v16.7, HANDOFF): not by a
@@ -58,6 +65,7 @@ RULES = {
     "OWNER_FILE": "the monitor's remembered devices (<tools_dir>/monitor/devices.json) and the watcher's records (<tools_dir>/watch/) are the owner's: no agent reads them",
     "MILLWRIGHT_READS": "the millwright reads nothing under project.data_dir, no session transcript (~/.claude/projects/) and no secret (the never-served names): its charter's limits, held by the hook (v17.4; fence.millwright_read_limits = false turns it off)",
     "HANDOFF": "an agent's handoff note (<agent dir>/.factory/handoff.md) is its own: no other agent reads it",
+    "INSPECTOR_OWN": "the inspector reads no repository's code or tests and runs nothing in one in its own session: its subagents do (v19.4)",
 }
 HANDOFF_NOTE = os.path.join(".factory", "handoff.md")     # v16.7 (K3), as bin/fleetfresh.py writes it
 OWNER_FILES = ("monitor/devices.json", "watch/reads.jsonl", "watch/pokes.jsonl",      # below tools_dir (v16.4, v16.8)
@@ -217,6 +225,61 @@ def check_options(name, args, spec, numeric=False):
     return operands
 
 
+# v19.4 (K2): git that reads what changed in a crew, never its code: the inspector's own session may run these
+GIT_META = ("log", "rev-parse", "rev-list", "merge-base", "status", "branch", "symbolic-ref", "describe", "shortlog")
+# the second review of #46 (2): `git log` and `shortlog` take only the options known to print what changed, never a
+# commit's content: an allow-list, judged after the subcommand (git's own `-c`, `-C` are git's). Any other option
+# (`-p`, `--dd`, `--binary`, `--check`, one git adds later) has the command judged as any run in or naming a crew.
+LOG_FLAGS = frozenset((
+    "--oneline", "--stat", "--shortstat", "--numstat", "--name-only", "--name-status", "--summary", "--no-patch", "-s",
+    "--all", "--branches", "--tags", "--remotes", "--first-parent", "--no-merges", "--merges", "--reverse", "--graph",
+    "--decorate", "--no-decorate", "--abbrev-commit", "--no-abbrev-commit", "--topo-order", "--date-order",
+    "--author-date-order", "--left-right", "--cherry-pick", "--cherry-mark", "--ancestry-path", "--boundary",
+    "--relative-date", "--follow", "--no-color", "--color", "--pretty", "-i", "--regexp-ignore-case", "--all-match",
+    "--invert-grep", "-F", "--fixed-strings", "-E", "--extended-regexp", "--basic-regexp", "--no-walk", "--count",
+    "--no-renames", "--mailmap", "--no-mailmap"))
+SHORTLOG_FLAGS = frozenset(("-s", "--summary", "-n", "--numbered", "-e", "--email", "-c", "--committer"))
+LOG_VALUED = ("--author", "--committer", "--grep", "--since", "--until", "--after", "--before", "--max-count",
+              "--skip", "--format", "--pretty", "--date", "--decorate", "--color", "--abbrev", "--stat", "--group",
+              "--max-age", "--min-age", "--encoding")
+LOG_TAKES_NEXT = ("--author", "--committer", "--grep", "--since", "--until", "--after", "--before", "--max-count",
+                  "--skip", "-n", "-S", "-G", "--group")
+
+
+def prints_code(sub, args):
+    """Whether `git log` (or shortlog), its arguments after the subcommand, may print a commit's content: any option
+    off the lists."""
+    flags = LOG_FLAGS | (SHORTLOG_FLAGS if sub == "shortlog" else frozenset())
+    takes = tuple(t for t in LOG_TAKES_NEXT if not (sub == "shortlog" and t == "-n"))
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if not isinstance(a, str):
+            return True
+        if a == "--":
+            return False                               # paths follow
+        if not a.startswith("-") or a == "-":
+            i += 1
+            continue
+        if a in flags or a.lstrip("-").isdigit() and a.startswith("-") and not a.startswith("--"):
+            i += 1
+            continue
+        if a in takes:
+            i += 2
+            continue
+        if a.startswith(tuple(v + "=" for v in LOG_VALUED)) or (
+                a[:2] in ("-n", "-S", "-G") and len(a) > 2 and not a.startswith("--") and
+                (a[:2] != "-n" or sub != "shortlog")):
+            i += 1
+            continue
+        if sub == "shortlog" and not a.startswith("--") and len(a) > 2 and all(
+                "-" + c in SHORTLOG_FLAGS for c in a[1:]):
+            i += 1                                     # a cluster, `-sn`
+            continue
+        return True
+    return False
+
+
 class Refusal(Exception):
     def __init__(self, rule, why):
         Exception.__init__(self, why)
@@ -256,12 +319,15 @@ class Reader:
         self.handoffs = sorted(os.path.join(os.path.realpath(config.at_root(a["dir"])), HANDOFF_NOTE)
                                for stem, a in config.agents.items() if stem != agent)
         self.inbox = os.path.realpath(os.path.join(config.correspondence, config.mailbox(agent)))
+        self.mail = os.path.realpath(config.correspondence)   # where `factory spec apply` takes a change order from
         # v17.4 (K5): the millwright's limits, the owner's call (fence.millwright_read_limits, on by default)
         self.limits = self.kind == "millwright" and config.fence.get("millwright_read_limits", True)
         self.data = os.path.realpath(config.at_root(config.data_dir))
         self.transcripts = os.path.realpath(os.path.join(home, ".claude", "projects"))
         self.reads = os.path.join(tools, READS)
         self.opened = []                       # v16.8 (K2): the files this call reads, recorded once it is allowed
+        self.own = True                        # v19.4 (K2): the agent's own session, until the call says a subagent
+        self.exempt = set()                    # v19.4 (K2): paths named by a listing, git's GIT_META or `factory`
         # the vault check's two names: `factory` on the PATH (install.sh) and the kit's own bin/factory
         self.factory = {"factory"} | ({os.path.join(os.path.realpath(kit), "bin", "factory")} if kit else set())
 
@@ -292,6 +358,8 @@ class Reader:
                     if under(path, crew) or (under(crew, path) and (content or recursive)):
                         raise Refusal("CODE_BLIND", "%s %s %s, a repository in a trade's crew" % (
                             path, "is in" if under(path, crew) else "holds", crew))
+            elif self.kind == "inspector" and self.own and content and path not in self.exempt:
+                self.judge_inspector(path, recursive)
             elif self.kind == "trade" and content:
                 for other in self.others:
                     if path == other or (recursive and under(other, path) and os.path.exists(other)):
@@ -299,6 +367,14 @@ class Reader:
                                       "folder that holds none" % (path, "is" if path == other else "holds", other, self.agent))
 
     LIMIT_WALK = 20000            # entries a search's folder is walked for a secret before the hook gives up (refuses)
+
+    def judge_inspector(self, path, recursive):
+        """v19.4 (K2): in its own session the inspector reads nothing in a crew, nor searches a folder holding one."""
+        for crew in self.crews:
+            if under(path, crew) or (recursive and under(crew, path)):
+                raise Refusal("INSPECTOR_OWN", "%s %s %s, a repository in a trade's crew: brief a subagent "
+                              "(test-inspector, test-runner, code-checker, method/inspection.md) and rule from what it "
+                              "returns" % (path, "is in" if under(path, crew) else "holds", crew))
 
     def judge_millwright(self, path, recursive, content):
         """v17.4 (K5): data_dir, the session transcripts and secrets, refused to the millwright."""
@@ -381,6 +457,8 @@ class Reader:
 
     def judge_payload(self, payload, scanner):
         tool, inp = payload.get("tool_name"), payload.get("tool_input")
+        sub = payload.get("agent_id")                 # v19.4 (K2): a name only inside a subagent; anything else is own
+        self.own = not (isinstance(sub, str) and sub.strip())
         if tool not in READ_TOOLS:
             return
         if not isinstance(inp, dict):
@@ -422,11 +500,16 @@ class Reader:
                               "transcript or a secret. Do not read it: report the fault as needing that read" % problem)
             if self.kind == "vault":
                 raise Refusal("VAULT_BASH", "the command text could not be read (%s)" % problem)
+            if self.kind == "inspector" and self.own and any(c in command for c in self.crews):
+                raise Refusal("INSPECTOR_OWN", "the command text could not be read (%s) and names a repository in a "
+                              "trade's crew: brief a subagent (test-runner, code-checker) instead" % problem)
             if any(os.path.basename(f) in command for f in self.owner_files):
                 raise Refusal("OWNER_FILE", "the command names the owner's record of the monitor's devices and its text "
                               "could not be read (%s)" % problem)
             return
         if self.kind not in ("vault", "trade"):    # v16.4: the planner, the inspector, the millwright: only that file
+            if self.kind == "inspector" and self.own:
+                self.judge_inspector_bash(scan)
             for access in scan.accesses:
                 literal = os.path.normpath(access.path)
                 self.judge_path(literal, os.path.realpath(literal), access.recursive or access.operation == "search",
@@ -447,6 +530,45 @@ class Reader:
             literal = os.path.normpath(access.path)
             self.judge_path(literal, os.path.realpath(literal), recursive, content)
         self.saw(scan)
+
+    def judge_inspector_bash(self, scan):
+        """v19.4 (K2): the inspector's own session runs nothing in a crew and names no path in one, but a listing, git
+        that reads what changed (GIT_META) and the kit's `factory`. The command's own accesses are judged after."""
+        def paths(seen):
+            return {os.path.normpath(os.path.join(seen.cwd, os.path.expanduser(a))) for a in seen.args
+                    if isinstance(a, str) and not a.startswith("-")}
+
+        for seen in scan.commands:
+            values = [w.split("=", 1)[1] for w in list(seen.assignments) + [a for a in seen.args if isinstance(a, str)
+                      and (seen.name in ("export", "env", "declare", "typeset", "local", "readonly") or
+                           a.startswith("--") and seen.name != "factory") and "=" in a]]
+            crew = next((v for v in values if v and any(
+                under(os.path.realpath(os.path.join(seen.cwd, os.path.expanduser(v))), c) for c in self.crews)), None)
+            if crew:                                    # the second review of #46 (2): GIT_DIR=<crew>/.git, --git-dir=
+                raise Refusal("INSPECTOR_OWN", "`%s` sets a value naming a repository in a trade's crew (%s): brief a "
+                              "subagent (test-runner runs tests, code-checker reads code; method/inspection.md)" % (
+                                  seen.name or "an assignment", crew))
+            if seen.name in ("factory", "ls"):
+                self.exempt |= paths(seen)
+                continue
+            if seen.name == "git":
+                at = next((i for i, a in enumerate(seen.args) if not a.startswith("-") and
+                           (i == 0 or seen.args[i - 1] not in ("-C", "-c", "--git-dir", "--work-tree"))), None)
+                sub = seen.args[at] if at is not None else None
+                if sub in GIT_META and not (sub in ("log", "shortlog") and prints_code(sub, seen.args[at + 1:])) \
+                        and not any(o == "--git-dir" or o.startswith("--git-dir=") or o == "--work-tree" or
+                                    o.startswith("--work-tree=") for o in seen.args[:at]):
+                    self.exempt |= paths(seen)
+                    continue
+            where = [c for c in self.crews if under(os.path.realpath(seen.cwd), c)]
+            named = [a for a in seen.args if isinstance(a, str) and any(
+                under(os.path.realpath(os.path.join(seen.cwd, os.path.expanduser(a))), c) or
+                under(c, os.path.realpath(os.path.join(seen.cwd, os.path.expanduser(a)))) for c in self.crews)
+                if a.startswith(("/", ".", "~")) or os.sep in a]
+            if where or named:
+                raise Refusal("INSPECTOR_OWN", "`%s` %s a repository in a trade's crew (%s): brief a subagent "
+                              "(test-runner runs tests, code-checker reads code; method/inspection.md)" % (
+                                  seen.name, "runs in" if where else "names", (where or named)[0]))
 
     def judge_vault_command(self, seen):
         name, args = seen.name, seen.args
@@ -478,11 +600,27 @@ class Reader:
                           "none runs a program, follows a link or reads a file named in its value" % option)
 
     def judge_vault_check(self, seen):
-        """`factory check vault [path ...] [--json]` or `--misses <goal>` (v17.1), and nothing else of `factory` (v19.3:
-        `--ready` retired, refused as any unlisted option); every path inside the vault, and a goal a board ID."""
+        """`factory check vault [path ...] [--json]` or `--misses <goal>` (v17.1) (v19.3: `--ready` retired, refused as
+        any unlisted option); every path inside the vault, and a goal a board ID. And the commands the vault's charter
+        names (package 10, C45): `factory board ...`, which reads the board's record and no file it is given (its own
+        [board.may] says which the vault may run), and `factory spec apply <change-order> [--dry-run]`, the change
+        order a bare name or a path inside the mail folder. Nothing else of `factory`."""
+        if seen.args[:1] == ["board"] and len(seen.args) > 1:
+            return
+        if seen.args[:2] == ["spec", "apply"]:
+            rest = [a for a in seen.args[2:] if a != "--dry-run"]
+            if len(rest) != 1 or rest[0].startswith("-"):
+                raise Refusal("VAULT_BASH", "`factory spec apply %s`: one change order, and --dry-run" % " ".join(
+                    seen.args[2:]))
+            name = rest[0]
+            if "/" in name:
+                literal, real = self.resolve(name, self.mail)
+                if not under(real, self.mail) or not under(literal, self.mail):
+                    raise Refusal("VAULT_BASH", "`factory spec apply %s`: a change order is in the mail folder" % name)
+            return
         if seen.args[:2] != ["check", "vault"]:
-            raise Refusal("VAULT_BASH", "`factory %s`: the vault runs `factory check vault` and no other factory command"
-                          % " ".join(seen.args[:2]))
+            raise Refusal("VAULT_BASH", "`factory %s`: the vault runs `factory check vault`, `factory board` and "
+                          "`factory spec apply`, and no other factory command" % " ".join(seen.args[:2]))
         rest = [a for a in seen.args[2:] if a != "--json"]
         if "--misses" in rest:                # v17.1 (K1): one goal's ## Misses, built from its notes
             if rest.count("--misses") != 1 or len(rest) != 2 or not READY_GOAL.fullmatch(rest[1 - rest.index("--misses")]):
