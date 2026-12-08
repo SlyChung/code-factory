@@ -747,6 +747,43 @@ def on_lists(config):
     return planners | {s for s, a in config.agents.items() if a["type"] in theloop.LIST_TYPES}
 
 
+def shut_letter(config, now, file_letter=None):
+    """V20, the owner's decision on #49 (gate 2): a gate shut by a limit other than the week (the five-hour one) is one
+    letter to the owner, from `factory`, once for that shut (the limit and its window's reset), where each working
+    agent used to write one. The week's shut keeps each agent's own letter. -> True when written."""
+    sys.path[:0] = [p for p in (os.path.join(KIT, "hooks", "usage_gate"),) if p not in sys.path]
+    import usage_gate
+    g = config.gate
+    try:
+        info = usage_gate.state(config.at_root(g["meter_file"]), g["threshold"], now)
+    except Exception:
+        return False
+    limit = info.get("limit") or usage_gate.WEEK
+    if info["state"] != "gated" or limit == usage_gate.WEEK:
+        return False
+    reading = (info.get("limits") or {}).get(limit) or {}
+    key = "%s@%s" % (limit, reading.get("resets_at"))
+    if any(e.get("kind") == "shut_letter" and e.get("key") == key for e in read_log(config, now)):
+        return False
+    used = reading.get("used_percentage")
+    resets = reading.get("resets_at")
+    import board
+    try:
+        picked = sorted((o["id"], o.get("agent")) for o in board.load(config.vault_dir).orders.values()
+                        if o.get("status") == "picked")
+    except Exception:
+        picked = []
+    body = ("The usage gate shut the factory at %s of its %s limit. Each agent's writes are refused, letters too, "
+            "until the window resets%s; then the work goes on by itself. Nothing is asked of you.\n\n"
+            "Orders picked when it shut:\n%s" % (
+                "%d%%" % int(used) if isinstance(used, (int, float)) else "the threshold", limit,
+                " at %s" % clock_text(config, resets) if isinstance(resets, (int, float)) else "",
+                "\n".join("- %s (%s)" % p for p in picked) or "- none"))
+    record(config, {"kind": "shut_letter", "t": now, "key": key, "limit": limit, "used": used})
+    return write_report(config, config.owner_mailbox, "stopped",
+                        "Factory stopped at its %s limit" % limit, body, 1, now, file_letter)
+
+
 def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, reads=None, file_letter=None,
               read_times=None, alarm_run=None, auth_check=None, activity=None):
     """One mail pass. -> [(stem, outcome)]: "poked: <line>", "probed: <line>", "stuck: <letter>", or "not: <why>"."""
@@ -1029,6 +1066,7 @@ def turn(config, now):
     """The passes after the fresh pass, in order, each run when the one before it has finished; none while the usage
     gate is shut. -> [(name, [(stem, outcome)])], a generator, so a pass that raises stops the ones after it."""
     if gate_is_shut(config, now):
+        shut_letter(config, now)          # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
         return
     try:                                  # v19.6 (K1): the pace, kept once a turn; its line in the turn's record,
         got = pace_now(config, now, write=True)       # said when a hold starts or lifts ("not:" lines are not printed)
@@ -1076,7 +1114,9 @@ def main(argv):
             config = lib().config()
             now = time.time()
             beat(config, now, FRESH_EVERY)
-            if not gate_is_shut(config, now):
+            if gate_is_shut(config, now):
+                shut_letter(config, now)  # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
+            else:
                 for stem, outcome in fresh().pass_once(config, now, silent=silent_agents(config, now)):
                     if not outcome.startswith("not:"):
                         print("%s fresh %-14s %s" % (time.strftime("%H:%M"), stem, outcome), flush=True)

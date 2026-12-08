@@ -209,7 +209,7 @@ update window is open, the millwright may write exactly the files it lists (docs
 | `meter_file` | `"<tools_dir>/usage/meter.json"` | `_tools/write_fence/usage/meter.json` |
 | `escalate_to` | none: the owner's mailbox (v19.3; it was the orchestrator) | the owner |
 | `pace` | true | v19.6: the weekly limit is paced to its reset. At any moment the factory may have used the share of the week elapsed × (`threshold` - `owner_reserve`) + `pace_lead` points; at or over that line, and under the threshold, it holds: what was picked goes on, nothing new starts. false: the pace off; every limit is still read, so a five-hour window at `threshold` still shuts the gate (v19.5 read the weekly limit alone). true or false; anything else is refused when the file is read. |
-| `pace_lead` | 12 | v19.6: points the line runs ahead of an even spread. A number, 0 or more; anything else is refused when the file is read. A line at 0 (no lead, at the week's start) holds nothing. |
+| `pace_lead` | 12 | v19.6: points the line runs ahead of an even spread. A number, 0 or more; anything else is refused when the file is read. A line at 0 (no lead, at the week's start) holds nothing. With no lead, any reading over the even spread holds: one point used in the week's first hours holds until the spread passes it (about 5.7 hours at 1 point with the defaults, 9.5 at 3), which is what no lead means. |
 | `owner_reserve` | 0 | v19.6: points under the threshold kept for the owner's own sessions; the line's ceiling is `threshold` - `owner_reserve`. A number, 0 or more and under `threshold`; anything else is refused when the file is read. |
 | `pace_resume` | 2 | v19.6: a hold lifts this many points under the line. A number, 0 or more; anything else is refused when the file is read. |
 

@@ -274,7 +274,10 @@ class Fence:
             used = "%d%%" % int(used) if isinstance(used, (int, float)) else "the threshold"
             if limit == "seven_day":
                 return "Factory stopped at %s weekly usage. Write nothing else. %s" % (used, letter)
-            return "Factory stopped at %s of its %s limit. Write nothing else. %s" % (used, limit, letter)
+            # V20, the owner's decision on #49 (gate 2): a shut by a shorter limit is one letter, the watcher's
+            return ("Factory stopped at %s of its %s limit, until that window resets. Write nothing else, and no "
+                    "letter: the kit writes the owner once for this stop. End your turn; your work stays as it is."
+                    % (used, limit))
         return "Factory stopped: the usage meter is %s (%s), so the fence cannot tell that usage is below the limit. Write nothing else. %s" % (
             info["state"], info["detail"], letter)
 

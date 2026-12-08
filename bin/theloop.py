@@ -162,9 +162,11 @@ def mail_orders(config, rec, now, first):
             except OSError:
                 continue
             if issues or change or now - since >= wait:
+                extra = dict({"change": True} if change else {})
+                if letter_sender(path) == config.owner_mailbox.lower():     # V20: it goes on in a pace hold
+                    extra["owner"] = True
                 number = board.add_mail_order(config.vault_dir, stem, rel, floor.reserve_number(config), now,
-                                              kind="issue" if issues else "mail",
-                                              extra={"change": True} if change else None)
+                                              kind="issue" if issues else "mail", extra=extra or None)
                 out.append((stem, "%s order %s: %s" % ("issue" if issues else "change" if change else "mail",
                                                        number, rel)))
         for rel, o in have.items():
@@ -406,8 +408,11 @@ PACE_REFUSED = ("the factory holds to its pace (%s); an order picked before the 
 
 def goes_on(o):
     """v19.6 (K1): what a hold lets go on: an order picked before it (its verdict, its fix after a denial), one waiting
-    for its verdict, and a merge order (an accepted order's merge). Anything else is new work, and waits."""
-    return bool(o.get("picked_at")) or o.get("status") in ("picked", "reported") or o.get("kind") == "merge"
+    for its verdict, and a merge order (an accepted order's merge). The owner's decision on #49 (V20): an answer order
+    (a question put to the agent), and an order made from the owner's own letter. Anything else is new work, and
+    waits."""
+    return (bool(o.get("picked_at")) or o.get("status") in ("picked", "reported")
+            or o.get("kind") in ("merge", "question") or bool(o.get("owner")))
 
 
 def pace_refused(config, oid, now=None):
@@ -968,6 +973,9 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             if waits and untold.get(stem) != waits:       # the first review of #49 (gate 8): said once a hold
                 out.append((stem, "not told, the factory holds to its pace: %s" % ", ".join(waits)))
             untold[stem] = waits
+            if waits:                             # the second review of #49 (gate 1): a tell the hold withheld starts
+                state.get("told_at", {}).pop(stem, None)          # no clock; the lift's tell starts a new one
+                told_in.pop(stem, None)
             work = kept
         else:
             untold.pop(stem, None)

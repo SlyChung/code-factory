@@ -904,7 +904,7 @@ class Config:
         t = g.get("threshold")
         threshold = t if _gate_number(t) and 1 <= t <= 100 else 87
         if g["owner_reserve"] >= threshold:
-            raise ConfigError("%s: gate.owner_reserve (%s) is under gate.threshold (%s): at or over it, the pace's "
+            raise ConfigError("%s: gate.owner_reserve (%s) must be under gate.threshold (%s): at or over it, the pace's "
                               "ceiling is 0 and the factory would hold all week" % (self.path, g["owner_reserve"], threshold))
 
     def effort_table(self, table):

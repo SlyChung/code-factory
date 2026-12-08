@@ -442,6 +442,65 @@ the other factory is at another release.
 Still the owner's, unchanged: the rehearsal's gate reads its own empty meter (ruling 5); no `[gate]` settings shorten
 the pace row's wait (A4); and the registry the install made is kept while another factory is in it (N8, my default).
 
+### Fixed on the way: the second review of #49 (package 11), each red first
+
+Pull request 49 (v19.6) merged before this review was built, so it is built here, on the next branch up.
+
+**The owner's decisions (accepted 2026-12-05), gate half** (`bin/tests/test_v20_review49_second.py`, run as `kit`;
+10 of its 12 tests red on the code before it):
+1. **In a pace hold, an answer order and an order made from the owner's own letter go on.** `theloop.goes_on` lets
+   through a question order and any order marked `owner`. A mail order is marked `owner` when its letter's `From:` is
+   the owner's mailbox. That is the owner's own letters only, not a design session's (`claude_*`). An order made
+   before this release has no mark and waits as before. (`OwnerDecisions` and `AnswerInAHold`: 2 red.)
+2. **A five-hour shut is one letter to the owner, not one from every working agent.**
+   - For a shut by any limit but the week, the fence's text now tells the agent to write nothing, no letter, and
+     end its turn.
+   - The watcher writes the owner one letter from `factory`, once for each shut: the limit and its window's reset,
+     recorded as `shut_letter` in the watch log. It names the reading, the reset and the orders picked when it shut.
+   - The week's shut is unchanged: each agent writes its own one letter.
+   - (4 red: the text, the watcher's letter, a second window's letter and the weekly case's none.)
+3. **Effort:** the `medium` default now cites the CLI's model configuration page (v19.6's entry, Effort).
+
+**The gate half's new findings:**
+1. **An agent told before a hold was named "told of X, nothing picked: on Health"** in the pass the hold lifted. A tell
+   the hold withholds now drops the agent's told time and session, so the clock starts from the lift's new tell.
+   (`LiftNotNamed`: 1 red.)
+3. **A week that did not read dropped a valid five-hour window,** and the gate stayed open on the old reading. Each
+   window is now judged alone, the week's too. The status line prints `week ??`, and the stored week is kept until
+   its reset. (`BadWeekKeepsTheRest`: 1 red.)
+4. **The `owner_reserve` refusal said the reserve "is under" the threshold** when it is over it. It now says "must be
+   under". (`Words`: 1 red.)
+5. **The probe's "hooks off".** v19.6's line said the probe session ran with the write fence off. The CLI's hooks
+   page says `disableAllHooks` outside managed settings cannot turn off managed hooks, so the fence and the fleet
+   commands' refusal stay on, and judge the probe session as the agent. The line is corrected; nothing in the probe
+   changes.
+6. **A line at 0** holds nothing only at a reading of 0. `docs/build/factory.toml.md` now says what no lead does at 1
+   and 3 points.
+7. **Each probe row carries its own session's time,** not the run's start. (`ProbeRowTime`: 1 red.)
+
+**The figures half's new findings** (`monitor/tests/test_v19_6_review49_figures.py` and `work_opus.test.js`; each red
+first, with Python 1 and node 1 red where both apply):
+1. **A seat partly on Opus names its Opus part:** "the planner's spec and phase jobs 15% (16k: 13.5k on Opus, its
+   subagents on Haiku and Sonnet)". It says "the rest on ..." when part of the seat's own session ran off Opus. Each
+   seat in the work document carries `opus` and `rest_subagents`.
+2. **The owner's own planner session** (no kit job) has a lane of its own. It no longer raises "the planner's model
+   moved" against the orders jobs; a move between two of the owner's sessions still does.
+3. **A subagent's model takes `subagent_models` from the factory.toml the collector read at its start;** trials are
+   read live. After changing `subagent_models`, for any type, restart the monitor, as for effort.
+4. **The tests/code line says "a partial estimate"** when an order it sums was not read across. Each kind carries
+   `partial`.
+5. **"Days the ledger holds incomplete" and Subagents by day say "could not be read: ..."** when the store fails, not
+   "none". The work document carries `spend.subagent_days_unavailable`.
+6. **From when subagent models are right:** from this install on. Rows written before it keep their parent's model,
+   unmarked. A week that spans the install mixes them, and Efficiency's timeline shows one "model change" mark per
+   subagent (for example "vault.mail-clerk: Opus → Haiku"). Read the seats from the first full week after the install.
+7. **A definition's model named as a full id** (`claude-opus-4-5`) or a quoted alias (`"haiku"`) is recorded as its
+   family, as the mod's label gives it. A value naming none is the parent's.
+8. **`SampleFigures` runs on a direct run** of its file.
+
+Still the owner's: a bad `[gate]` value fails every agent closed at once (the kit's convention); "Its tokens on an
+order" stands for the brief's "tokens of the orders they served"; a moved model shows a family move only.
+
 ### Defaults one edit can undo, across the series
 
 Each is a setting or a constant, and each release's own entry says why it was chosen.
@@ -531,6 +590,17 @@ Each is a setting or a constant, and each release's own entry says why it was ch
       folder, kept while another factory is in it (`wayback._held`);
     - a reading older than `gate.hold_seconds` at the install not anchoring the pace, the watcher's first fresh one
       anchoring it, and the pace holding nothing until then.
+  - from the second review of #49:
+    - in a pace hold, an answer order and an order made from a letter whose `From:` is the owner's mailbox go on
+      (`theloop.goes_on`, the order's `owner` mark);
+    - a shut by a limit other than the week: no letter from the agents, one from the watcher a shut, keyed by the
+      limit and its reset (`fleetwatch.shut_letter`);
+    - a meter window that does not read dropped alone, the week's too, the stored week kept;
+    - planner sessions compared in three lanes: spec (spec@, phase@), orders (any other job), owner (no job);
+    - a subagent's model reduced to its family (`collector.model_family`); one naming none is the parent's;
+    - a seat's words say "its subagents" only when every row of it off Opus is a subagent run under it, else "the
+      rest";
+    - a kind `partial` when any order it sums is.
   - from the third review of #48:
     - an agent started only when its Bash tool's shell, built from `~/.bashrc` (`~/.zshrc` for zsh) both sourced and
       interactive, finds the kit's own `factory` (`own_factory.problem`), asked once a run, within
@@ -668,7 +738,9 @@ file:** no agent's files change in words, so no agent needs a letter about this 
   the orders it served).
 - **Effort (K3).** `[effort]` gives each agent type its level, rendered as the settings file's `effortLevel` (low,
   medium, high, xhigh), and `[effort.subagents.<type>]` each definition's `effort:` front matter (low to max). The
-  default is `medium` for each, the level the models the kit names run at today, so nothing changes; the 19 released
+  default is `medium` for each, the level the models the kit names run at today, so nothing changes (the CLI's
+  model configuration page, code.claude.com/docs/en/model-config.md, "Adjust effort level": "Fable 5.2, Opus 5.5,
+  Sonnet 5.5, and Haiku 5.5 default to `medium`", the Opus seats included); the 19 released
   definitions carry `effort: medium` written out. A level the CLI does not document, `max` for an agent, an unknown
   type or an unknown definition is refused when `factory.toml` is read. A level is rendered at a session's start only
   (`factory init`, `new`, `apply settings`, the install); a definition's from the next delegation. The ledger, the
@@ -703,8 +775,12 @@ file:** no agent's files change in words, so no agent needs a letter about this 
   a definition can take it.
 - **An order's points** are the meter's movement shared by tokens: the owner's own sessions and work outside any order
   move the same meter, and take their part of a rise.
-- **A probe session runs with every hook off** (`--settings '{"disableAllHooks": true}'`), the write fence's included:
-  its brief asks for nothing and it has three turns, but nothing but the brief keeps it from writing.
+- **A probe session runs with the agent's own hooks off** (`--settings '{"disableAllHooks": true}'`), and with its
+  status line off, so it writes no meter reading. The machine's managed hooks stay on: the write fence and the fleet
+  commands' refusal judge the probe session as the agent whose folder it runs in. The hooks page
+  (code.claude.com/docs/en/hooks.md) says `disableAllHooks` set outside managed settings "can't disable managed hooks";
+  the settings reference says it turns off "hooks, a custom status line, and a custom `@` file suggestion command".
+  (The second review of #49, gate 5: this line said the fence was off too.)
 - **The effort recorded** beside a model is the level `factory.toml` held when the collector started: after a change
   to `[effort]` and its rendering, the ledger, the sessions and the runs record the old level until the collector
   restarts. The level a session ran at is the one rendered; the record is what lags.
