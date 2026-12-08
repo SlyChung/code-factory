@@ -45,6 +45,22 @@ test("the first review of #49 (figures 3): a store that cannot be read is not a 
   });
 });
 
+test("the second review of #49 (figures 5): the incomplete days and the subagent days are not quiet either", () => {
+  const gone = "could not be read: the history store could not be read (database is locked)";
+  const d = doc();
+  Object.assign(d.spend.figures, { incomplete_days: [], unavailable: "the history store could not be read (database is locked)" });
+  d.spend.subagent_days = [];
+  let v = W.spendView(d);
+  assert.equal(fig(v, "Days the ledger holds incomplete").text, gone);
+  assert.equal(v.subagents.empty, gone);
+  const e = doc();                   // the week's figures read, the subagent days alone could not be
+  Object.assign(e.spend, { subagent_days: [], subagent_days_unavailable: "the history store could not be read (database is locked)" });
+  v = W.spendView(e);
+  assert.equal(v.subagents.empty, gone);
+  e.spend.subagent_days_unavailable = null;
+  assert.equal(W.spendView(e).subagents.empty, "No subagent run recorded in the last 14 days.");
+});
+
 test("the first review of #49 (figures 5, 10): a partial estimate says so; one point; the rest of the week", () => {
   const d = doc();
   d.spend.confirmed.marks[0].points = { pct: 1.04, shared: 0, partial: true };

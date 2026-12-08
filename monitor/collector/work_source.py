@@ -997,9 +997,12 @@ class WorkSource:
     def subagents(self, now):
         """v19.6 (K2): `factory probe`'s rows read into the store (added once), then Health's subagents block (every
         definition the kit ships, against every recorded start) and Efficiency's subagent rows for SUBAGENT_DAYS days.
-        -> (health block or None, days). None and [] when the store cannot say (no history, before v19.6)."""
+        -> (health block or None, days). None and [] when the store cannot say (no history, before v19.6). The second
+        review of #49 (figures 5): self.days_unavailable says why there are no days when the store could not say."""
         store = self.store
+        self.days_unavailable = None
         if store is None or not hasattr(store, "subagent_starts"):
+            self.days_unavailable = "the monitor keeps no history store"
             return None, []
         try:
             path = self.config.at_root(os.path.join(self.config.layout["tools_dir"], "watch", "probes.jsonl"))
@@ -1023,8 +1026,9 @@ class WorkSource:
             health = None
         try:
             days = store.subagent_days(self.tz or datetime.timezone.utc, now - SUBAGENT_DAYS * 86400.0)
-        except Exception:
+        except Exception as e:      # not a quiet fortnight: said so, as the week's figures say it
             days = []
+            self.days_unavailable = "the history store could not be read (%s)" % (str(e) or type(e).__name__)
         return health, days
 
     def models(self):
@@ -1070,6 +1074,7 @@ class WorkSource:
         doc["health"]["pace"] = self.pace()
         doc["health"]["models"] = self.models()
         doc["health"]["subagents"], doc["spend"]["subagent_days"] = self.subagents(now)
+        doc["spend"]["subagent_days_unavailable"] = self.days_unavailable
         doc["spend"]["subagent_today"] = datetime.datetime.fromtimestamp(
             now, self.tz or datetime.timezone.utc).strftime("%Y-%m-%d")
         doc["now"] = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).isoformat(timespec="seconds")

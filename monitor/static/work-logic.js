@@ -570,14 +570,18 @@
         text: starts.length ? starts.join(" · ") : "none recorded yet" },
       { label: "Days the ledger holds incomplete", unit: "days",
         text: gaps.length ? gaps.join(", ") + ": rows the ledger fault wrote are left out, so the day's figures are " +
-          "incomplete, not quiet" : "none this week" }
+          "incomplete, not quiet" : gone || "none this week" }          // #49 second (figures 5): not quiet either
     ];
-    return { since: since, confirmed: confirmed, agents: agents, figures: figures, subagents: subagentDays(w, gaps) };
+    // #49 second (figures 5): the collector says when the subagent days alone could not be read (null when they were);
+    // a document without that word takes the week's
+    var daysGone = !("subagent_days_unavailable" in s) ? gone
+      : s.subagent_days_unavailable ? "could not be read: " + s.subagent_days_unavailable : null;
+    return { since: since, confirmed: confirmed, agents: agents, figures: figures, subagents: subagentDays(w, gaps, daysGone) };
   }
 
   // v19.6 (K2): per subagent type per day, one row a type: the last seven days (the factory's), tokens and runs a day,
   // and over the fourteen the collector sends the tokens, the runs and the share that served an order
-  function subagentDays(w, gaps) {
+  function subagentDays(w, gaps, gone) {
     var s = (w && w.spend) || {}, rows = s.subagent_days || [];
     var end = s.subagent_today || String(w.now || "").slice(0, 10), days = [];
     var t = Date.parse(end + "T00:00:00Z");
@@ -599,7 +603,7 @@
         return (x ? tok(x.tokens) + " · " + x.runs : "—") + (incomplete[i] ? " (incomplete)" : "");
       }),
         total: tok(b.tokens) + " in " + plural(b.runs, "run"), served: b.tokens ? share(b.served / b.tokens) : "—" };
-    }), empty: rows.length ? null : "No subagent run recorded in the last 14 days." };
+    }), empty: rows.length ? null : gone || "No subagent run recorded in the last 14 days." };    // #49 second (figures 5)
   }
 
   // v19.5 (K6): the top of Health, what needs the owner, from the work document's `health`. The waits share one

@@ -214,6 +214,30 @@ class Unavailable(unittest.TestCase):
     def test_no_store_says_so(self):
         self.assertEqual(self.spend(None)["figures"]["unavailable"], "the monitor keeps no history store")
 
+    def test_subagent_days_that_cannot_be_read_say_so(self):
+        # the second review of #49 (figures 5): a failed read of the subagent days read as "No subagent run recorded"
+        V5 = self.V5
+
+        class Store:
+            fail = True
+
+            def order_rows(self):
+                return V5.WS.costs()
+
+            def subagent_starts(self):
+                return []
+
+            def subagent_days(self, tz, frm=None, to=None):
+                if self.fail:
+                    raise OSError("database is locked")
+                return []
+        store = Store()
+        self.assertEqual(self.spend(store)["subagent_days_unavailable"],
+                         "the history store could not be read (database is locked)")
+        store.fail = False
+        self.assertIsNone(self.spend(store)["subagent_days_unavailable"], "an empty fortnight is a quiet one")
+        self.assertEqual(self.spend(None)["subagent_days_unavailable"], "the monitor keeps no history store")
+
 
 class Partial(unittest.TestCase):
     """(5) an order whose span the meter's readings do not cover gets part of its cost, and is said to be partial."""
