@@ -158,5 +158,125 @@ class EveryHeldSentenceHasARow(unittest.TestCase):
         self.assertEqual(["%s:%d %s (%s)" % m for m in self.missing if (m[0], m[3], m[2]) not in listed], [])
 
 
+def rows_with_cells():
+    """[(file, row id, line, words, held by, proposal)] for every row of the table's sections by file."""
+    out, cur = [], None
+    with open(TABLE, encoding="utf-8") as fh:
+        for line in fh:
+            h = re.match(r"### `(.+)`$", line.strip())
+            if h:
+                cur = h.group(1)
+                continue
+            c = [x.strip() for x in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
+            if cur and c and re.fullmatch(r"R\d{4}", c[0]):
+                m = re.match(r":(\d+) (.+)$", c[1])
+                out.append((cur, c[0], int(m.group(1)), m.group(2), c[2], c[3]))
+    return out
+
+
+def section(text, title):
+    """The lines of the table.md section whose heading starts with title."""
+    return text.split("\n## " + title, 1)[1].split("\n## ", 1)[0]
+
+
+class RulesTheSecondReviewNamed(unittest.TestCase):
+    def test_three_held_rule_sentences_have_rows_of_their_own(self):
+        """Package 11, finding 5: each lay in a sentence that had a row, so the test above counted it covered."""
+        rows = table_rows()
+        for f, line, words in (("agents/inspector/charter.md", 58, "--refiles replaces a waiting one, --after orders steps"),
+                               ("agents/trade/charter.md", 78, "Give what it found to the test-maker and the implementation "
+                                                               "subagent in their brief."),
+                               ("agents/vault/charter.md", 51, "a provisional decision naming it (gap: <gap-n>)")):
+            with self.subTest(file=f, line=line):
+                with open(os.path.join(KIT, f), encoding="utf-8") as fh:
+                    self.assertIn(words, flat(fh.read()))
+                self.assertTrue(any(words in w and abs(rl - line) <= 1 for _, w, rl in rows[f]), words)
+
+
+class ToCodeOnlyWhereTheCodeHoldsIt(unittest.TestCase):
+    """Package 11, finding 2: a "to code" row takes its sentence out of the prose, so the code it names must hold the
+    rule for every reader. The write fence and the read hook judge a Bash command by its text (enforce.md's header):
+    a program the command runs is not judged. So where a reader has Bash beyond the vault's allow-list, a fence or a
+    read-hook entry holds nothing whole, unless it binds the vault or its subagents only; code that judges the act
+    itself (board.py, the vault's pre-commit, the settings, the kit's passes) does."""
+    ENFORCE = os.path.join(KIT, "docs", "build", "v19.7", "enforce.md")
+
+    def setUp(self):
+        with open(self.ENFORCE, encoding="utf-8") as fh:
+            self.entries = {m.group(1): (m.group(2).strip(), m.group(3)) for m in re.finditer(
+                r"^- `([A-Z0-9-]+)` · [^·]*· ([^·]*) · (.*)$", fh.read(), re.M)}
+
+    def holds(self, rid):
+        who, what = self.entries.get(rid, ("", ""))
+        if rid.startswith(("FENCE-", "READ-")):
+            return bool(re.match(r"(vault\b(?!.*\ball\b)|scribe$|mail-clerk$)", who))
+        return not rid.startswith(("SCAN-", "TOOLS-")) and "[text]" not in what
+
+    @staticmethod
+    def bash_beyond_the_list(f):
+        """Whether an agent or subagent whose Bash is not the vault's allow-list (READ-VAULT-BASH) reads the file."""
+        if f.startswith("agents/vault/"):
+            return False
+        if f.endswith("/charter.md"):
+            return True
+        with open(os.path.join(KIT, f), encoding="utf-8") as fh:
+            fm = re.match(r"---\n(.*?)\n---\n", fh.read(), re.S)
+        if fm and re.search(r"^name:", fm.group(1), re.M):          # a subagent: its tools line, or every tool
+            tools = re.search(r"^tools:(.*(?:\n[ -].*)*)", fm.group(1), re.M)
+            return tools is None or "Bash" in tools.group(1)
+        return True                                                  # a method page, the protocol: every type
+
+    def test_no_to_code_row_rests_on_command_text_alone(self):
+        wrong = []
+        for f, rid, _, words, held, proposal in rows_with_cells():
+            if proposal.startswith("to code") and self.bash_beyond_the_list(f):
+                ids = re.findall(r"\b[A-Z]+(?:-[A-Z0-9]+)+\b", held.split("; test")[0])
+                if not any(self.holds(i) for i in ids):
+                    wrong.append("%s %s %s (%s)" % (rid, f, words, ", ".join(ids)))
+        self.assertEqual(wrong, [])
+
+
+class WordsAndCaps(unittest.TestCase):
+    """Package 11, finding 1: "to code" and "drop" take out the quoted words only, and what a Why keeps stays. The
+    Words table holds each file's figures on that reading (now; applied, with each reason clause added and each
+    quoted span of a "to code" or "drop" row taken out), and a file over its cap with its additions has a cap row
+    that saves at least what it is over by."""
+
+    def setUp(self):
+        with open(TABLE, encoding="utf-8") as fh:
+            self.text = fh.read()
+        self.words = {}
+        for line in section(self.text, "Words").split("\n"):
+            m = re.match(r"\| `([^`]+)` \| (\d+) \| (\d+) \| (\d+)[^|]*\| ?(\d*) ?\|", line)
+            if m:
+                self.words[m.group(1)] = tuple(int(x) if x else None for x in m.groups()[1:])
+        self.caps = {}
+        for line in section(self.text, "Cap rows").split("\n"):
+            c = [x.strip() for x in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
+            if c and re.fullmatch(r"K\d+", c[0]):
+                self.caps.setdefault(c[1].strip("`"), []).append((c[0], int(c[2]), int(c[3]), int(c[4]), int(c[6])))
+
+    def test_every_file_is_counted_on_the_quoted_words(self):
+        rows = rows_with_cells()
+        for f in sorted({r[0] for r in rows}):
+            with self.subTest(file=f):
+                with open(os.path.join(KIT, f), encoding="utf-8") as fh:
+                    now = len(fh.read().split())
+                add = sum(len(p.split(":", 1)[1].split()) for g, _, _, _, _, p in rows if g == f and p.startswith("reason:"))
+                cut = sum(len(norm(w.replace("\\|", "|").replace(" > ", " ")).split()) for g, _, _, w, _, p in rows
+                          if g == f and p.split(":")[0] in ("to code", "drop"))
+                self.assertIn(f, self.words)
+                self.assertEqual(self.words[f][:2], (now, now + add - cut))
+
+    def test_a_file_over_its_cap_has_a_cap_row(self):
+        for f, (_, applied, added, cap) in sorted(self.words.items()):
+            if cap and added > cap:
+                with self.subTest(file=f):
+                    self.assertIn(f, self.caps)
+                    _, total, kcap, over, saves = self.caps[f][0]
+                    self.assertEqual((total, kcap, over), (added, cap, added - cap))
+                    self.assertGreaterEqual(saves, over)
+
+
 if __name__ == "__main__":
     unittest.main()
