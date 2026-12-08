@@ -1121,3 +1121,15 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-08 V20 merge: #50's second review (`claude/v19-7-audit`) into v20. The table's word recount counted v20's
   text of the four files `later.sha256` lists (3 failures, 1 error); it now leaves them out, as the held-sentence test
   did: 11 OK.
+- 2026-12-08 V20 #48's fourth review, the v19.6 follow-ups (`test_v20_review48_fourth_gate.py`, 7 of 9 red first):
+  a mail order is marked `owner` from its letter's name, not its `From:` line; a hold clears an agent's told clock
+  only on the pass it first withholds that list; the shut letter is written past the day's ceiling, still counted
+  (my default; the reviewer suggests not counting it), and recorded only once written; its words name the week when
+  the week is over too, and no longer say letters are refused. 120 OK as kit.
+- 2026-12-08 V20 #48's fourth review, the rehearsal (`test_v20_review48_fourth_rehearsal.py`, 11 of 13 red first):
+  `own_factory` asks a login shell with the rc file sourced, always, and names the login file; the interactive-only
+  way is dropped (a line behind Ubuntu's guard is no longer refused) and aliases expand, so an alias is still
+  refused. The kit row: an agent's first `factory` command notes its kit in `<floor>/kitseen.json`; `rehearsal read`
+  says when the rehearsal has not exercised v20. A refused restart is a red Health finding, "start refused". Finding
+  5 (a prefix elsewhere) left and documented: finding it would mean writing outside the rehearsal. 131 OK as kit
+  across the rehearsal, floor and Health modules.

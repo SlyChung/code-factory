@@ -909,3 +909,13 @@ v19.5's branch:
   shut; `medium`'s page named) and findings 1, 3 to 7.
 - [x] #49's figures: findings 1 to 8 (`v20-figures`, merged).
 - [x] #50's second review (the table, recounted) merged in; the recount leaves out the files v20 changes.
+
+Package 12 (2026-12-08): the fourth review of #48 (the rehearsal, and the v19.6 follow-ups), and #50's third review:
+
+- [x] Follow-ups blocking 1 (the owner's mark from the letter's name) and 2 (a hold keeps the told clock), and 3 and 4
+  (the shut letter past the ceiling, and its words), each red first.
+- [x] Rehearsal blocking 1: the agent's shell asked as a login shell, the login file named. The kit row (each
+  agent's kit noted, `bin/kitseen.py`); 2 (a refused restart on Health), 3 (the interactive guard not refused), 4
+  (the alias exception named), each red first.
+- [ ] Rehearsal 5 (a prefix in a folder beside neither): left, a documented limitation.
+- [ ] #50's third review, merged in.

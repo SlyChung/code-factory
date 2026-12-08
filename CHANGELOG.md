@@ -200,10 +200,12 @@ command to the clone, and every real agent would then run v20's commands on its 
   `spec_model` and `orders_model`);
 - with a board of one goal, two tasks and four orders;
 - run from a second clone of the kit: each agent's start puts that clone's `bin/` first on its path, and `factory up`
-  starts no agent whose Bash tool would find another `factory`. Claude Code builds that tool's shell from your rc file
-  (`~/.bashrc`, `~/.zshrc` for zsh), after the path the kit sets, so a line there that puts `~/.local/bin` first (what
-  `install.sh` advises) would bring back the real factory's checkout. Make refuses it before it makes anything, and
-  says how to change the line: add the folder only when the path lacks it, or at the end.
+  starts no agent whose Bash tool would find another `factory`. Claude Code builds that tool's shell as a login shell
+  with your rc file sourced (`~/.bash_profile`, `~/.bash_login` or `~/.profile`, then `~/.bashrc`; `~/.zprofile`
+  and `~/.zshrc` for zsh), after the path the kit sets, so a line in any of them that puts `~/.local/bin` first
+  (what `install.sh` advises, and what Ubuntu's stock `~/.profile` does when the folder exists) would bring back the
+  real factory's checkout. Make refuses it before it makes anything, names the file, and says how to change the
+  line: add the folder only when the path lacks it, or at the end.
 - with no monitor started: start the rehearsal's own from the clone,
   `FACTORY_TOML=<rehearsal>/factory/factory.toml <clone>/monitor/tools/factory-monitor.sh`, for the rows that need its
   screens.
@@ -428,7 +430,8 @@ the other factory is at another release.
      ends the shell are each refused, naming the rc file.
    - This is a check before the start, not a change to the agent's shell: an rc file edited while the factory runs is
      read at the next start. It applies to every factory. A real factory's own checkout is the one its rc file's
-     `~/.local/bin` link names, so the check passes there.
+     `~/.local/bin` link names, so the check passes there, except for an alias or function named `factory`.
+   - The fourth review corrected this: the tool's shell is a login shell, not an interactive one (next section).
 2. **The bare command in this entry** was v18's `factory`. The rehearsal's section now names `<clone>/bin/factory`,
    and says never to run `install.sh` in the clone.
 3. **The rehearsal's monitor** is not started by make or up. The section says to start it from the clone, with the
@@ -500,6 +503,65 @@ first, with Python 1 and node 1 red where both apply):
 
 Still the owner's: a bad `[gate]` value fails every agent closed at once (the kit's convention); "Its tokens on an
 order" stands for the brief's "tokens of the orders they served"; a moved model shows a family move only.
+
+### Fixed on the way: the fourth review of #48 (package 12), each red first
+
+Two halves, each red first and run as `kit`:
+- the v19.6 follow-ups, in `bin/tests/test_v20_review48_fourth_gate.py` (7 of its 9 tests red on the code before
+  it);
+- the rehearsal, in `bin/tests/test_v20_review48_fourth_rehearsal.py` (11 of its 13 red).
+
+**The v19.6 follow-ups:**
+1. **(blocking) The owner's mark came from the letter's `From:` line,** which anyone writing a letter sets. A mail
+   order is now marked `owner` only when the letter's name (`mailnames.parse`, the sender the protocol puts in the
+   file name) is the owner's mailbox. A letter whose `From:` says the owner and whose name does not waits in a hold.
+   (`OwnerByName`: 2 of 3 red.) A run letter the kit files for the owner is named for the owner, so it is marked and goes
+   on in a hold, as before.
+2. **(blocking) The hold cleared an agent's told clock on every pass** it withheld a list, so an agent told before a
+   hold, and still not picking after it, was never named on Health. The clock is cleared only on the pass a hold
+   first withholds that list; a pass withholding the same list keeps it. (`HoldKeepsTheClock`: 1 of 2 red.)
+3. **The shut letter past the day's ceiling was never sent,** and was recorded as sent, so no later pass tried
+   again. It is now written past `watch.reports_per_day` (it is one a shut), still counted toward the day's letters,
+   and recorded only once written. (`ShutLetter`: 2 red.)
+4. **The shut letter's words.** It said the agents' letters were refused too; they are not. When the week is also
+   over the threshold, it now says so and when the week resets, since the work does not go on at the five-hour
+   reset. (`ShutLetter`: 2 red.)
+5. **The table's recount ignores hashes** (noted only): nothing changes.
+
+**The rehearsal:**
+1. **(blocking) The agent's Bash shell is a login shell.** Claude Code builds it with `-l` and sources the rc file,
+   so `~/.bash_profile`, `~/.bash_login` or `~/.profile` runs too, even with no rc file at all. Ubuntu's stock
+   `~/.profile` puts `~/.local/bin` first whenever that folder exists. `own_factory` now asks a login shell with the
+   rc file sourced, always, and a plain shell with the rc file sourced when there is one. A refusal names the login
+   file and the rc file, and gives the owner's own check:
+   `PATH=<clone>/bin:$PATH bash -l -c '. ~/.bashrc; command -v factory'`.
+   (`LoginShell`: 5 of 7 red, including the stock `/etc/skel/.profile`, skipped on a machine without one.)
+2. **Which kit each agent actually ran.** The rehearsal's checklist now has a first row:
+   - Each agent's first `factory` command in its own session writes, once, the kit that ran it (its folder and `git
+     describe`) to `<floor>/kitseen.json` (`bin/kitseen.py`). A kit before v20 writes nothing.
+   - The row is seen only when every agent ran this clone. It is seen to fail naming each agent and the kit it ran,
+     and not seen naming the agents with no note.
+   - `rehearsal read` says "This rehearsal has not exercised v20" whenever the row is not seen.
+   - (`KitRow`: 5 of 5 red, no module.)
+3. **A restart `factory up` refused was silent.** The floor's restart ignored factory-up's exit code and its words.
+   A refused start is now a red Health finding ("start refused", after "stopped"), naming the agent and the reason,
+   until a start goes through. (`StartRefused`: 1 red.)
+4. **A line only an interactive shell reaches** (after Ubuntu's `case $- in *i*` guard) was refused, but the
+   tool's shell is not interactive. It is no longer refused (`LoginShell`: 1 red, counted above). The third
+   review's test of it now holds the reverse.
+5. **An alias or function named `factory`** is still refused. The check expands aliases as an interactive shell
+   would, so a real factory whose rc file defines one is refused too, and says so. That is the one case where the
+   check fails on a real factory's own checkout.
+6. **The prefix check sees only the folder beside this one and the default folder.** A `--no-start` rehearsal made
+   somewhere else is let through. Left as it is: finding the rest would mean writing a list to the home folder or to
+   the dispatch folder, which the rehearsal does not touch. The owner gives each rehearsal its own `--prefix` when
+   making one outside those two folders.
+
+Still the owner's, from the follow-ups report:
+- with `gate.owner_reserve` above 0, the owner's own orders run into the reserve;
+- the shut letter is written past the day's ceiling but counted toward it (the reviewer suggests it should not be;
+  my default counts it);
+- run letters the kit files for the owner go on in a hold.
 
 ### Defaults one edit can undo, across the series
 
@@ -608,6 +670,15 @@ Each is a setting or a constant, and each release's own entry says why it was ch
     - a make refused on a prefix another rehearsal's marker names, beside it or in the default folder
       (`rehearsal.other_rehearsals`);
     - `--dispatch-dir` left out of make's usage.
+  - from the fourth review of #48:
+    - the owner's mark read from the letter's name (`theloop.named_sender`), not its `From:` line;
+    - a hold clearing an agent's told clock only on the pass it first withholds that list;
+    - the shut letter written past `watch.reports_per_day` and counted toward it (`fleetwatch.write_report`'s
+      `ceiling`);
+    - the agent's shell asked as a login shell with the rc file sourced, always, and as a plain shell with it
+      sourced when there is one, aliases expanded (`own_factory.found`); the interactive-only way dropped;
+    - each agent's kit noted once, at `<floor>/kitseen.json`;
+    - a refused restart a red finding, "start refused", after "stopped" in `floor.FINDING_RANK`.
 
 ### What no hook enforces
 
