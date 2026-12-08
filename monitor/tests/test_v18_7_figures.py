@@ -76,7 +76,7 @@ class Took(unittest.TestCase):
         import time as _time
         got = figures.gather(FakeApp(), now=1.0, extra={"slow": lambda: _time.sleep(0.05) or {}})
         self.assertEqual(set(got["took"]), {"snapshot", "health", "efficiency", "board", "roadmap", "design", "routes",
-                                            "slow", "all"})
+                                            "work", "slow", "all"})      # v19.5 (K1): the work document
         self.assertGreaterEqual(got["took"]["slow"], 0.05)
         self.assertGreaterEqual(got["took"]["all"], got["took"]["slow"])
 

@@ -29,7 +29,7 @@ RULES = ("uncovered", "covers nothing", "untested")
 WORK = ("tests", "code", "one", None)       # a task's work orders by kind; mail, issue, question and built are not
 BY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:#/-]{0,79}$")
 USAGE = ("usage: factory board gap add <phase> <level> \"<what is missing>\" [--kind <kind>] [--holds <id>,...] | "
-         "gap close <gap-n> --by <change order or board change> | gap escalate <gap-n>")
+         "gap close <gap-n> --by <change order or board change> | gap escalate <gap-n> --why \"<why the owner>\"")
 
 
 # ---------------------------------------------------------------- the gap commands
@@ -55,8 +55,12 @@ def gap(vault, args, who, now):
         return _settle(vault, rest[1], who, now, "gap close", lambda g: dict(
             g, closed=now, closed_by=by, settled_by="owner" if g.get("escalated") else who))
     if args[:1] == ["escalate"]:
+        args, why = board._option(list(args), "--why")
         if len(args) != 2:
             raise board.Refused(USAGE)
+        why = " ".join(str(why or "").split())      # the second review of #47, the owner's ruling: a reason, shown
+        if not why:                                 # as "why it came" on the Board
+            raise board.Refused("gap escalate: say why it is the owner's, --why \"<reason>\" (method/board.md)")
 
         def escalate(g):
             if g.get("escalated"):
@@ -64,7 +68,7 @@ def gap(vault, args, who, now):
             if g.get("level") == "order":
                 raise board.Refused("gap escalate: %s is a work-order gap, the planner's; the vault escalates a gap that "
                                     "needs words in the spec" % g["id"])
-            return dict(g, escalated=now)
+            return dict(g, escalated=now, escalated_why=why[:400])
         return _settle(vault, args[1], who, now, "gap escalate", escalate)
     args, holds = board._option(list(args), "--holds")
     args, kind = board._option(args, "--kind")
@@ -132,7 +136,8 @@ def gap_rows(rec, log=None, closed=False):
         who, since = holder(g, added)
         out.append({"gap": gid, "rule": None, "level": g.get("level"), "phase": g.get("phase"),
                     "kind": g.get("kind") or "other", "missing": g.get("missing"), "holds": list(g.get("holds") or []),
-                    "who": who, "since": since, "closed": g.get("closed"), "closed_by": g.get("closed_by")})
+                    "who": who, "since": since, "closed": g.get("closed"), "closed_by": g.get("closed_by"),
+                    "why": g.get("escalated_why")})
     return out
 
 
@@ -210,6 +215,8 @@ def lines(rows):
         if r["holds"]:
             parts.append("holds " + ", ".join(r["holds"]))
         parts.append(r["missing"] or "")
+        if r.get("why"):
+            parts.append("why: " + r["why"])
         if r["closed"]:
             parts.append("closed by %s, %s" % (r["closed_by"] or "-", when(r["closed"])))
         out.append(" · ".join(parts))

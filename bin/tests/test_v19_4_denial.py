@@ -126,5 +126,18 @@ def floor_jobs(rec):
     return floor.stuck_jobs(rec)
 
 
+class StuckOrder(unittest.TestCase):
+    def test_the_stuck_jobs_go_by_number_and_any_prefix_reads(self):
+        # the review of #47 (data 5): order_key gave strings, so the tenth sorted before the ninth, and an order
+        # numbered otherwise (the dashboard's sample, job-N) gave None and the sort raised
+        import types
+        import floor
+        stuck = lambda oid: {"id": oid, "status": "stuck", "stuck_by": "denials", "task": "clock-t2"}  # noqa: E731
+        rec = types.SimpleNamespace(orders={oid: stuck(oid) for oid in ("wo-%d" % n for n in (10, 9, 2))})
+        self.assertEqual([j["order"] for j in floor.stuck_jobs(rec)], ["wo-%d" % n for n in (2, 9, 10)])
+        rec = types.SimpleNamespace(orders={oid: stuck(oid) for oid in ("job-12", "job-3")})
+        self.assertEqual([j["order"] for j in floor.stuck_jobs(rec)], ["job-3", "job-12"])
+
+
 if __name__ == "__main__":
     unittest.main()

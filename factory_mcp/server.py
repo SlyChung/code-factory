@@ -1068,8 +1068,29 @@ def tasks(project: str, state: Optional[str] = None, goal: Optional[str] = None)
 
 
 @_described("orders")
-def orders(project: str, stage: Optional[str] = None, trade: Optional[str] = None) -> dict:
-    return _figures(project, "orders", stage=stage, trade=trade)
+def orders(project: str, status: Optional[str] = None, agent: Optional[str] = None, held: Optional[str] = None,
+           stage: Optional[str] = None, trade: Optional[str] = None) -> dict:
+    return _figures(project, "orders", status=status, agent=agent, held=held, stage=stage, trade=trade)
+
+
+@_described("gaps")
+def gaps(project: str, level: Optional[str] = None, holder: Optional[str] = None) -> dict:
+    return _figures(project, "gaps", level=level, holder=holder)
+
+
+@_described("phases")
+def phases(project: str) -> dict:
+    return _figures(project, "phases")
+
+
+@_described("order_cost")
+def order_cost(project: str, order: Optional[str] = None) -> dict:
+    return _figures(project, "order_cost", order=order)
+
+
+@_described("resolution")
+def resolution(project: str) -> dict:
+    return _figures(project, "resolution")
 
 
 @_described("runs")

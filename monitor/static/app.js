@@ -107,6 +107,15 @@
 
   // ---- Mail view state (declared before route() runs) ----
   var mailFilter = "unhandled"; // "unhandled" | "all"
+  var mailKind = "any";          // v19.5 (K7): "any" | hands | decision | awareness | none
+  // v19.5 (K7): the board's record as one document (GET /api/work), for the lanes' orders and History's marks; null
+  // without a record, and each screen is as before
+  var WL = window.WorkLogic, workDoc = null, workAsked = false;
+  function fetchWorkDoc() {
+    if (typeof fetch !== "function") return;
+    fetch("/api/work", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (w) { workDoc = w && w.agents && w.orders ? w : null; }, function () { workDoc = null; });
+  }
   var mailSel = null;           // selected message id; null = the newest in the filter
   var mailRouteId = null;       // an id that came from the URL, not yet checked against the filter
   var mailBusy = {};            // id -> true while its POST is in flight
@@ -698,11 +707,12 @@
     o = { a: a, tickSig: "" };
     o.root = el("div", "lane");
     o.nm = el("span", "nm"); o.km = el("span", "km");
+    o.ord = el("span", "ord mono"); o.ord.style.display = "none";  // v19.5 (K7): the order it has picked and its status
     o.on = el("span", "on"); o.on.hidden = true; o.onSig = null;   // v16.6 (K2): what the agent is on
     o.poke = el("button", "poke-btn", "Poke");     // v18.4 (K7): the kit's line to read its mailbox
     o.poke.type = "button";
     o.poke.addEventListener("click", function () { if (window.FleetPoke) window.FleetPoke(o.a.name, o.poke); });
-    o.who = append(el("div", "who"), [o.nm, o.km, o.on, o.poke]);
+    o.who = append(el("div", "who"), [o.nm, o.ord, o.km, o.on, o.poke]);
     o.tl = el("div", "track-l"); o.tl.setAttribute("aria-hidden", "true");
     o.grid = el("span", "grid-l"); o.segs = el("span", "segs"); o.ticks = el("span", "ticks-h"); o.bins = el("span", "bins");
     o.owe = el("span", "owes");                  // item 7: the 3 px "owed a reply" band along the bottom of the track
@@ -751,7 +761,10 @@
     setCls(o.root, "lane s-" + m.st + (nested ? " child" : "") + (o.hl ? " hl" : "") + rmClass(a.id));
     attr(o.root, "aria-label", a.name + ", " + STATE_LABEL[m.st].toLowerCase());
     setText(o.nm, a.name);
-    setText(o.km, (KIND_LABEL[a.kind] || a.kind) + " · " + (a.model || ""));
+    setText(o.km, WL.subagentLabel(a, workDoc) || (KIND_LABEL[a.kind] || a.kind) + " · " + (a.model || ""));
+    var picked = a.kind === "subagent" ? null : WL.laneOrder(workDoc, a.name);
+    setText(o.ord, picked ? picked.text : "");
+    setShow(o.ord, !!picked);
     drawOn(o, a, now);
     setText(o.stLabel, STATE_LABEL[m.st]);
     setText(o.tool, L.longRun(a, now) && !removing[a.id] ? "" : (a.tool || "")); // "running <tool> <age>" names it already
@@ -1115,6 +1128,7 @@
       x[0].addEventListener("click", function () { stepHistory(x[2]); });
     });
     h.winB = el("b"); h.winS = el("span");
+    h.kitL = el("span", "hkitl"); h.kitL.style.display = "none";   // v19.5 (K7): the orders confirmed in the window
     var legend = el("div", "hlegend");
     var ramp = el("span", "hramp");
     ramp.appendChild(document.createTextNode("less"));
@@ -1124,7 +1138,7 @@
     function sw(cls, text) { var i = el("i", "hsw " + cls); i.setAttribute("aria-hidden", "true"); return append(el("span"), [i, document.createTextNode(text)]); }
     append(legend, [ramp, h.legCalls, sw("hsw-wait", "waited on you"), sw("hsw-stale", "went stale"), sw("hsw-off", "offline"),
       append(el("span"), [oweKey(), document.createTextNode("owed a reply: you \u00b7 others \u00b7 loop")])]);
-    append(bar, [segc, append(el("div", "hsteps"), [h.prev, h.next]), append(el("div", "hwin"), [h.winB, h.winS]), legend]);
+    append(bar, [segc, append(el("div", "hsteps"), [h.prev, h.next]), append(el("div", "hwin"), [h.winB, h.winS, h.kitL]), legend]);
 
     var sec = el("section", "hist");
     attr(sec, "aria-label", "History");
@@ -1151,6 +1165,7 @@
     h.yl = [["100%", 0], ["75%", 25], ["50%", 50], ["25%", 75]].map(function (x) { var y = el("span", "hyl", x[0]); y.style.top = x[1] + "%"; return y; });
     h.resets = el("span", "hresets");
     h.nowMk = el("span", "hmk now");
+    h.kit = el("div", "hkit");                    // v19.5 (K7): the kit's upgrades in the window
     h.projL = el("span", "hproj");
     h.brk = el("span", "hbrk"); h.brkL = el("span"); h.brk.appendChild(h.brkL);
     h.rd = el("div", "hrd"); h.rdK = el("span", "hrk"); h.rdB = el("b"); h.rdT = el("span");
@@ -1159,7 +1174,7 @@
     // (the re-review: inside it, their labels sat on the chart's own)
     h.tl = el("div", "htl");
     var tlrow = append(el("div", "hrow htlrow"), [el("div"), h.tl, el("div")]);
-    append(h.chart, h.hg.concat([h.gvC, h.pkC, h.svg]).concat(h.yl).concat([h.resets, h.nowMk, h.projL, h.brk]));
+    append(h.chart, h.hg.concat([h.gvC, h.pkC, h.svg]).concat(h.yl).concat([h.resets, h.kit, h.nowMk, h.projL, h.brk]));
     // v17.11 (K6): the readout in a strip of its own above the plot (under it on a phone), never over the lines
     h.plot = append(el("div", "hplot"), [h.rd, h.chart]);
     h.sUsed = el("b"); h.sNeed = el("b"); h.s3 = el("b"); h.sProj = el("b");
@@ -1315,6 +1330,17 @@
     var live = w.live, now = nowMs();
     var target = d.week && typeof d.week.target_pct === "number" ? d.week.target_pct : 87;
     drawTimeline(h.tl, d.timeline, from, to, now);
+    var km = WL.historyMarks(workDoc, from, to);
+    setShow(h.kitL, !!km);
+    setText(h.kitL, km ? km.confirmed + (km.upgrades.length ? " · " + km.upgrades.map(function (u) {
+      return u.text + " on " + u.day; }).join(", ") : "") : "");
+    while (h.kit.firstChild) h.kit.removeChild(h.kit.firstChild);
+    (km ? km.upgrades : []).forEach(function (u) {
+      var mk = append(el("span", "hmk kitup"), [el("span", null, u.text)]);
+      setStyle(mk, "left", r2(u.x * 100) + "%");
+      attr(mk, "title", "Kit upgrade " + u.text + " on " + u.day);
+      h.kit.appendChild(mk);
+    });
     var geo = L.chartGeometry(d, from, to);
     attr(h.pUsed, "d", geo.used || "M0 0");
     attr(h.pTarget, "d", geo.target || "M0 0");
@@ -1546,6 +1572,15 @@
       p[0].addEventListener("click", function () { setMailFilter(p[1]); });
     });
     append(m.filters, [m.fU, m.fA]);
+    // v19.5 (K7): a filter by each letter's kind, beside Unhandled and All
+    m.kinds = el("div", "kfilters"); attr(m.kinds, "role", "group"); attr(m.kinds, "aria-label", "Kind");
+    m.kBtns = {};
+    ["any", "hands", "decision", "awareness", "none"].forEach(function (k) {
+      var b = el("button", "kbtn"); attr(b, "type", "button");
+      b.addEventListener("click", function () { setMailKind(k); });
+      m.kBtns[k] = b; m.kinds.appendChild(b);
+    });
+    m.filters.appendChild(m.kinds);
     m.itemsHost = el("div", "items");
     append(m.list, [m.sum, m.filters, m.itemsHost]);
     // right viewer
@@ -1897,7 +1932,12 @@
       if (linked && linked.handled && mailFilter === "unhandled") mailFilter = "all";
       mailRouteId = null;
     }
-    var v = L.mailView(snap.mail, mailFilter, now);
+    var v = L.mailView(snap.mail, mailFilter, now, mailKind);
+    v.kinds.forEach(function (k) {
+      setText(m.kBtns[k[0]], (k[0] === "any" ? "Any kind" : k[0]) + " " + k[1]);
+      setCls(m.kBtns[k[0]], "kbtn" + (mailKind === k[0] ? " on" : ""));
+      attr(m.kBtns[k[0]], "aria-pressed", mailKind === k[0]);
+    });
     // list
     setText(m.sumN, String(v.unhandledCount));
     setText(m.sumA, " unhandled");
@@ -1910,16 +1950,19 @@
     attr(m.fU, "aria-pressed", mailFilter === "unhandled");
     attr(m.fA, "aria-pressed", mailFilter === "all");
     mailSel = L.resolveSelection(snap.mail, mailFilter, mailSel); // pinned: a new arrival does not steal it
+    if (mailKind !== "any" && !v.items.some(function (i) { return i.msg.id === mailSel; }))      // v19.5 (K7)
+      mailSel = v.items.length ? v.items[0].msg.id : null;
     var nodes = v.rows.map(function (it) {      // v18.5 (K5): a flood is one row with its count
       var id = it.msg.id, o = m.items[id];
       if (!o) {
         o = m.items[id] = { btn: el("button", "item"), from: el("span", "from"), age: el("span", "age"),
           subj: el("span", "subj"), n: el("span", "fold"), tag: el("span", "tag"), tagT: el("span"), owd: el("span", "owd"),
+          kind: el("span", "kchip"),
           chip: el("span", "tchip", L.taskOf(id) || "") };
         o.chip.hidden = !L.taskOf(id);       // v11: the task the letter's name carries; the reader links it to the Board
         attr(o.btn, "type", "button");
         append(o.tag, [o.tagT, o.owd]);
-        append(o.btn, [o.from, o.age, o.subj, o.n, o.chip, o.tag]);
+        append(o.btn, [o.from, o.age, o.subj, o.n, o.chip, o.kind, o.tag]);
         o.btn.addEventListener("click", function () { selectMail(id); });
       }
       setCls(o.btn, "item" + (id === mailSel ? " on" : "") + (it.old ? " old" : "") + (it.msg.handled ? " done" : ""));
@@ -1930,6 +1973,7 @@
       setText(o.n, it.count > 1 ? "\u00d7" + it.count : "");
       setShow(o.n, it.count > 1);
       setText(o.tagT, it.tagText);
+      setText(o.kind, it.kindText);
       var owes = it.msg.asks === true && !it.msg.handled;          // item 7 §8.7
       setText(o.owd, owes ? (it.tagText ? " \u00b7 " : "") + "reply owed" : "");
       setShow(o.owd, owes);
@@ -1977,10 +2021,18 @@
   function setMailFilter(f) {
     if (mailFilter === f) return;
     mailFilter = f;
-    var vis = cur ? L.mailView(cur.snap.mail, f, nowMs()).items.map(function (i) { return i.msg.id; }) : [];
+    var vis = cur ? L.mailView(cur.snap.mail, f, nowMs(), mailKind).items.map(function (i) { return i.msg.id; }) : [];
     if (mailSel === null || vis.indexOf(mailSel) === -1) mailSel = null; // resolves to the newest in the filter
     renderCur();
     if (cur && mailSel !== null) location.hash = mailHash(mailSel);
+  }
+  // v19.5 (K7): the kind filter; the open letter stays open while it is in the list, else the newest shown opens
+  function setMailKind(k) {
+    if (mailKind === k) return;
+    mailKind = k;
+    var vis = cur ? L.mailView(cur.snap.mail, mailFilter, nowMs(), k).items.map(function (i) { return i.msg.id; }) : [];
+    if (mailSel === null || vis.indexOf(mailSel) === -1) mailSel = vis.length ? vis[0] : null;
+    renderCur();
   }
   function applyMail(msg) { cur.snap = L.applyEvent(cur.snap, "mail", msg); renderCur(); if (window.FleetBoard) window.FleetBoard.redraw(); if (window.FleetRoadmap) window.FleetRoadmap.redraw(); }
 
@@ -2046,7 +2098,7 @@
     var id = mailSel, prev = mailMsg(cur.snap, id);
     if (!prev || mailBusy[id]) return;
     var want = !prev.handled;
-    var order = L.mailView(cur.snap.mail, mailFilter, nowMs()).items.map(function (i) { return i.msg.id; });
+    var order = L.mailView(cur.snap.mail, mailFilter, nowMs(), mailKind).items.map(function (i) { return i.msg.id; });
     var next = want && mailFilter === "unhandled" ? L.nextAfterHandled(order, id) : id;
     var optimistic = {}; Object.keys(prev).forEach(function (k) { optimistic[k] = prev[k]; });
     optimistic.handled = want;
@@ -2138,6 +2190,7 @@
     if (isNaN(base)) throw new Error("snapshot.now is not an ISO time");
     cur = { snap: snap, baseMs: base, recvAt: mono(),
       offsetMin: off === null ? -new Date(base).getTimezoneOffset() : off };
+    if (!workAsked) { workAsked = true; fetchWorkDoc(); }     // v19.5 (K7): the first snapshot in
     // A snapshot is the whole truth: lingering removals, fresh ticks and "last drawn" states start over, and
     // nothing flashes for what changed while the page was not looking.
     Object.keys(removing).forEach(cancelRemoval);
@@ -2311,6 +2364,8 @@
     renderCur();
   }
   setInterval(tick, TICK_MS);
+  // v19.5 (K7): read once a snapshot is in (signed in), then each minute: the record moves by the minute, not the second
+  setInterval(function () { if (cur) fetchWorkDoc(); }, 60000);
 
   // ---------------------------------------------------------------- v18.4 (K6, K7): "I'm here" and the poke
   // The dashboard's only actions on the factory: a length from the collector's list, or an agent's name. Nothing typed

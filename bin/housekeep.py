@@ -206,6 +206,8 @@ def done(config, stem, now, fixed=(), behaviour=(), security=()):
                  "closed": None, "housekeeping": repo}
             if security_finding:
                 g["escalated"] = now               # quarantined: the owner's at once, nothing deleted or rewritten
+                g["escalated_why"] = ("a security finding of housekeeping in %s, outside the housekeeper's limits: "
+                                      "quarantined, nothing changed" % repo)
             return g
         filed.append(board.add(config.vault_dir, "gaps", make, stem, now, why="housekeeping")["id"])
     _close(config, repo, "returned", now, {"fixed": [" ".join(str(f).split()) for f in fixed],
