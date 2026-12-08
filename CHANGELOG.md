@@ -190,17 +190,27 @@ open work, waits for v19.7's step 2.
 
 ### A rehearsal on a throwaway factory (K4)
 
-`factory rehearsal make [--dir D] [--prefix P] [--port N] [--release vN] [--no-start] [--yes]` builds a throwaway factory from the kit's
-sample project:
+`<clone>/bin/factory rehearsal make [--dir D] [--prefix P] [--port N] [--release vN] [--no-start] [--yes]`, run by
+the second clone's path (the `factory` on your PATH is the real factory's checkout, and v18 has no `rehearsal`), builds
+a throwaway factory from the kit's sample project. Never run `install.sh` in the clone: it links the one `factory`
+command to the clone, and every real agent would then run v20's commands on its v18 factory. It builds the factory:
 - in its own folder (`~/factory-rehearsal`);
 - with its own tmux prefix (`rehearsal-`) and monitor port (8776, and 8777 for the MCP server);
 - on the cheapest model (haiku) for every agent and subagent, and for the planner's two jobs (`[planner]`
   `spec_model` and `orders_model`);
 - with a board of one goal, two tasks and four orders;
-- run from a second clone of the kit: its agents' sessions find that clone's `factory` first on their path.
+- run from a second clone of the kit: each agent's start puts that clone's `bin/` first on its path, and `factory up`
+  starts no agent whose Bash tool would find another `factory`. Claude Code builds that tool's shell from your rc file
+  (`~/.bashrc`, `~/.zshrc` for zsh), after the path the kit sets, so a line there that puts `~/.local/bin` first (what
+  `install.sh` advises) would bring back the real factory's checkout. Make refuses it before it makes anything, and
+  says how to change the line: add the folder only when the path lacks it, or at the end.
+- with no monitor started: start the rehearsal's own from the clone,
+  `FACTORY_TOML=<rehearsal>/factory/factory.toml <clone>/monitor/tools/factory-monitor.sh`, for the rows that need its
+  screens.
 
 It installs v20 and starts it. Before writing anything, it refuses any of these:
 - a folder that is not empty;
+- a prefix another rehearsal's marker names, in the folder beside this one or the default one;
 - a prefix one of a registered factory's sessions begins with, or a slug or a port a registered factory uses;
 - a port in use;
 - tmux sessions already under its prefix.
@@ -397,6 +407,41 @@ The owner ruled on this pull request's rehearsal and install reviews on 2026-12-
 **Two factories on one checkout** now upgrade from separate clones: `apply kit` from a shared checkout refuses while
 the other factory is at another release.
 
+### Fixed on the way: the third review of #48 (package 11), each red first
+
+`bin/tests/test_v20_review48_third.py`, run as `kit`: 11 of its 14 tests red on the code before it.
+
+1. **(blocking) A rehearsal's agents could still run the real factory's `factory`.** Each agent's start puts its own
+   kit's `bin/` first on its path, but Claude Code runs the agent's Bash commands in a shell it rebuilds from the
+   owner's rc file (`~/.bashrc`; `~/.zshrc` for zsh), after that path. A line there that puts `~/.local/bin` first,
+   which is what `install.sh` advises, brought back the link `install.sh` made: the real factory's v18 checkout, with
+   no `board`, and nothing said so. Now `bin/own_factory.py` asks the owner's shell, built both ways that shell may
+   be (the rc file sourced, and the shell run interactive), which `factory` it finds with the kit's `bin/` first.
+   - `factory up` starts no agent unless both find this kit's own file. Otherwise it says why: the rc file, what it
+     found and how to change the line. An alias or a function, no `factory`, or a shell that ends or takes over
+     20 s before it answers refuses too (fails closed). It asks once a run. (`UpRefuses`: 1 of 2 red; a guarded line
+     starts the agent.)
+   - `factory rehearsal make` asks the same before it makes anything, when it is to start the rehearsal; with
+     `--no-start` it makes the factory and `up` asks later. (`MakeAsksFirst`: 1 of 2 red.)
+   - What it finds, case by case (`Problem`: 7 of 7 red, no module): no rc file, a guarded line and an appended line
+     find this kit; install.sh's line, the same line after Ubuntu's "interactive only" guard, an alias and an rc that
+     ends the shell are each refused, naming the rc file.
+   - This is a check before the start, not a change to the agent's shell: an rc file edited while the factory runs is
+     read at the next start. It applies to every factory. A real factory's own checkout is the one its rc file's
+     `~/.local/bin` link names, so the check passes there.
+2. **The bare command in this entry** was v18's `factory`. The rehearsal's section now names `<clone>/bin/factory`,
+   and says never to run `install.sh` in the clone.
+3. **The rehearsal's monitor** is not started by make or up. The section says to start it from the clone, with the
+   rehearsal's `FACTORY_TOML`.
+4. **Two rehearsals with one prefix.** A rehearsal made with `--no-start` is neither registered nor running, so a
+   second make with its prefix was let through. Make now refuses a prefix, or a nesting one, that another
+   rehearsal's marker names, in the folder beside this one or the default folder. (`MakeAsksFirst`: 1 of 2 red.)
+5. **`--dispatch-dir`** is the tests' own and is no longer in make's usage; make still reads it.
+   (`MakeAsksFirst`: 1 red.)
+
+Still the owner's, unchanged: the rehearsal's gate reads its own empty meter (ruling 5); no `[gate]` settings shorten
+the pace row's wait (A4); and the registry the install made is kept while another factory is in it (N8, my default).
+
 ### Defaults one edit can undo, across the series
 
 Each is a setting or a constant, and each release's own entry says why it was chosen.
@@ -486,6 +531,13 @@ Each is a setting or a constant, and each release's own entry says why it was ch
       folder, kept while another factory is in it (`wayback._held`);
     - a reading older than `gate.hold_seconds` at the install not anchoring the pace, the watcher's first fresh one
       anchoring it, and the pace holding nothing until then.
+  - from the third review of #48:
+    - an agent started only when its Bash tool's shell, built from `~/.bashrc` (`~/.zshrc` for zsh) both sourced and
+      interactive, finds the kit's own `factory` (`own_factory.problem`), asked once a run, within
+      `own_factory.TIMEOUT` (20 s) each way;
+    - a make refused on a prefix another rehearsal's marker names, beside it or in the default folder
+      (`rehearsal.other_rehearsals`);
+    - `--dispatch-dir` left out of make's usage.
 
 ### What no hook enforces
 

@@ -2,8 +2,7 @@
 """rehearsal.py -- V20 (K4): a throwaway factory to rehearse a release on, beside any real one, and the checklist read
 off its own records. The owner's, from his own shell. Standard library only.
 
-  factory rehearsal make [--dir D] [--prefix P] [--port N] [--release vN] [--dispatch-dir D] [--no-start] [--apply]
-                         [--yes]
+  factory rehearsal make [--dir D] [--prefix P] [--port N] [--release vN] [--no-start] [--apply] [--yes]
   factory rehearsal remove [--dir D] [--apply]
   factory rehearsal read [--dir D]
 
@@ -17,7 +16,10 @@ machine's registry and each registered factory's factory.toml, read only, and no
 none of them. The owner's rulings of 2026-12-05 (#48): it runs from a second clone of the kit, and refuses the checkout
 a registered factory runs on; and before `apply kit` and `up` start the rehearsal's sessions it says they spend the
 account's usage, shows the rehearsal's usage gate and pace line, and asks (--yes: no question). Without a terminal and
-without --yes it refuses before it makes anything; --no-start starts no session and asks nothing.
+without --yes it refuses before it makes anything; --no-start starts no session and asks nothing. The third review
+of #48: it refuses a prefix another rehearsal's marker names (in the folder beside this one, or the default), and,
+when it is to start the rehearsal, an agent's Bash tool that would find another `factory` than this clone's once
+Claude Code has read the owner's rc file (own_factory.py).
 
 remove: only a folder `make` wrote its marker in. Every tmux session under its prefix, its slug's state outside the
 folder (the drain's, the monitor's history and socket, the environments' logs), its Claude Code project folders, its
@@ -160,6 +162,31 @@ def slug_for(root):
     return re.sub(r"[^a-z0-9]+", "_", os.path.basename(root).lower()).strip("_") or "factory"
 
 
+def other_rehearsals(root):
+    """[(marker path, prefix)] of the rehearsals make made in the folders beside root and in the default folder, root's
+    own left out. Only a marker that is there is opened."""
+    folders = set()
+    parent = os.path.dirname(os.path.abspath(root))
+    try:
+        folders.update(os.path.join(parent, n) for n in os.listdir(parent))
+    except OSError:
+        pass
+    folders.add(os.path.abspath(os.path.expanduser(DEFAULT_DIR)))
+    out = []
+    for folder in sorted(folders):
+        path = os.path.join(folder, MARKER)
+        if os.path.realpath(folder) == os.path.realpath(root) or not os.path.isfile(path):
+            continue
+        try:
+            with open(path, encoding="utf-8") as h:
+                marker = json.load(h)
+        except (OSError, ValueError):
+            continue
+        if isinstance(marker, dict) and isinstance(marker.get("prefix"), str):
+            out.append((path, marker["prefix"]))
+    return out
+
+
 def refusals(root, prefix, ports, dispatch_dir, sessions=None, free=port_free, kit=KIT):
     """-> [why] make refuses; empty when nothing collides. kit: the checkout this runs from (the owner's ruling of
     2026-12-05: a registered factory's own checkout never rehearses, so it never moves under a running factory)."""
@@ -192,6 +219,10 @@ def refusals(root, prefix, ports, dispatch_dir, sessions=None, free=port_free, k
         for port in ports:
             if port in other_ports:
                 out.append("port %d is factory %s's" % (port, other))
+    for path, theirs in other_rehearsals(root):    # the third review of #48 (4): made with --no-start, not registered
+        if theirs and (theirs.startswith(prefix) or prefix.startswith(theirs)):
+            out.append("the rehearsal %s uses the prefix %s: its sessions and its remove would meet this one's; "
+                       "choose another --prefix, or remove that one" % (path, theirs))
     running = [s for s in (tmux_sessions() if sessions is None else sessions) if s.startswith(prefix)]
     if running:
         out.append("tmux sessions run under the prefix %s already (%s): choose another --prefix" % (
@@ -745,6 +776,7 @@ def main(argv, out=print, err=None, ask="terminal", run=subprocess.run):
             args, prefix = option(args, "--prefix", DEFAULT_PREFIX)
             args, port = option(args, "--port", str(DEFAULT_PORT))
             args, release = option(args, "--release", DEFAULT_RELEASE)
+            # the tests' own way to a dispatch folder of their own: not in the usage (the third review of #48, 5)
             args, dispatch_dir = option(args, "--dispatch-dir", factory_config.DEFAULTS["ops"]["dispatch_dir"])
             args, no_start = option(args, "--no-start", False, flag=True)
             args, yes = option(args, "--yes", False, flag=True)
@@ -755,6 +787,11 @@ def main(argv, out=print, err=None, ask="terminal", run=subprocess.run):
             port = int(port)
             dispatch_dir = os.path.expanduser(dispatch_dir)
             why = refusals(root, prefix, (port, port + 1), dispatch_dir)
+            if not no_start:                     # the third review of #48 (1): the agents must run this clone
+                import own_factory
+                theirs = own_factory.problem(os.path.join(KIT, "bin"))
+                if theirs:
+                    why.append(theirs)
             if why:
                 raise Refused("make: " + "; ".join(why) + ". Nothing was made")
             if apply and not no_start and not yes and ask is None:

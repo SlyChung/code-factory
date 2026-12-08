@@ -21,6 +21,7 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HELPER="$HERE/factory_up_settings.py"
 CREATE_ENVS="${CREATE_ENVS:-1}"
+OWN_FACTORY=""; OWN_WHY=""                 # own_factory.py's answer, asked once a run, never inherited
 
 die()  { printf '!! %s\n' "$*" >&2; exit 1; }
 warn() { printf '!! %s\n' "$*" >&2; }
@@ -195,6 +196,12 @@ start_one() {
   [ -d "$dir" ] || { warn "$name: directory does not exist: $dir"; return 1; }
 
   if session_up "$s"; then printf '=  %s already up\n' "$name"; return 0; fi
+  # V20, the third review of #48 (1): the PATH set below is not the one the agent's Bash tool runs with; Claude Code
+  # rebuilds that from the user's rc file. Asked once a run; anything but this kit's own `factory` starts nothing.
+  if [ -z "${OWN_FACTORY:-}" ]; then
+    if OWN_WHY="$(python3 "$HERE/own_factory.py" "$HERE" 2>&1)"; then OWN_FACTORY=ok; else OWN_FACTORY=no; fi
+  fi
+  [ "$OWN_FACTORY" = ok ] || { warn "$name: not started: $OWN_WHY"; return 1; }
   # v19.3 (K1): the kit starts the planner with its job's model
   [ -n "${FACTORY_START_MODEL:-}" ] && model="$FACTORY_START_MODEL"
   ensure_env "$env" "$dir" "$name" || { warn "$name: not started"; return 1; }
