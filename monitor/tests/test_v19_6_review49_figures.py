@@ -141,6 +141,19 @@ class MovedModel(unittest.TestCase):
         rows.append(srow("s-5", "planner", n + 400, "Haiku", "spec@ef56ab78"))
         self.assertEqual([(m["agent"], m["from"], m["to"]) for m in self.moved(rows)], [("planner", "Opus", "Haiku")])
 
+    def test_the_owner_s_own_planner_session_is_its_own_lane(self):
+        # the second review of #49 (figures 2): a planner session with no kit job (the owner's own, floor.py) was put
+        # in the orders lane, so Opus after a Sonnet orders job read as a move
+        n = self.NOW - 3600
+        self.assertEqual(self.moved([srow("s-1", "planner", n, "Sonnet", "orders@t"),
+                                     srow("s-2", "planner", n + 10, "Opus", None)]), [])
+        rows = [srow("s-1", "planner", n, "Sonnet", "orders@t"), srow("s-2", "planner", n + 10, "Opus", None),
+                srow("s-3", "planner", n + 20, "Sonnet", "orders@t-2")]
+        self.assertEqual(self.moved(rows), [], "nor the next orders job after it")
+        rows.append(srow("s-4", "planner", n + 30, "Sonnet", ""))
+        self.assertEqual([(m["agent"], m["from"], m["to"], m["session"]) for m in self.moved(rows)],
+                         [("planner", "Opus", "Sonnet", "s-4")], "the owner's sessions against each other")
+
     def test_two_agents_of_a_type_on_different_models_raise_nothing(self):
         n = self.NOW - 3600
         rows = [srow("s-1", "builders", n, "Sonnet"), srow("s-2", "gauges", n + 10, "Haiku"),
