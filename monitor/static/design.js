@@ -3,14 +3,20 @@
 // against the last finished goal's), a row per goal in phase order, the kinds over the phases with the selected phase's
 // counts, the current goal's open questions, and the next goal. Read-only; createElement only. app.js calls
 // FleetDesign.show(ctx, goal) when the view opens, changed(ctx) on a new board build, and tick(ctx) once a second.
+// v19.5 (K4): with the board's record (GET /api/work) the screen reads the work document: the headline (gaps found in
+// build per requirement, this phase against the last), the phases as a table, the unplanned board in small, open gaps
+// over fourteen days with a mark at each change order, the open phase by kind, the resolution doc, open questions
+// with the orders each holds, and change orders. The defaults against rulings and the next goal stay from
+// /api/design. Without a record, the v17.2 screen stays.
 (function () {
   "use strict";
   var D = window.DesignLogic;
+  var W = window.WorkLogic;
   var RELOAD_MS = 60000;
   var SVGNS = "http://www.w3.org/2000/svg";
   var KIND_COLOR = { silent: "var(--a-code)", contradiction: "var(--bad)", interface: "var(--a-mail)", untestable: "var(--a-tests)",
     prerequisite: "var(--a-spec)", ruling: "var(--a-review)", other: "var(--muted)" };
-  var S = { doc: null, state: "idle", error: null, readAt: null, seq: 0, ctx: null, goal: null };
+  var S = { doc: null, state: "idle", error: null, readAt: null, seq: 0, ctx: null, goal: null, work: null };
 
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
   function append(p, kids) { kids.forEach(function (k) { if (k) p.appendChild(typeof k === "string" ? document.createTextNode(k) : k); }); return p; }
@@ -20,8 +26,16 @@
   function body() { return document.getElementById("body-design"); }
   function shown() { var v = document.getElementById("view-design"); return !!v && !v.hidden; }
 
+  function fetchWork() {
+    fetch("/api/work", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (w) {
+      S.work = w && Array.isArray(w.phases) ? w : null;
+      render();
+    }).catch(function () { S.work = null; render(); });
+  }
+
   function fetchDoc() {
     if (typeof fetch !== "function") return;
+    fetchWork();
     var seq = ++S.seq;
     S.readAt = S.ctx ? S.ctx.mono() : 0;
     if (!S.doc) S.state = "loading";
@@ -171,10 +185,101 @@
     return box;
   }
 
+  // ---------------------------------------------------------------- v19.5 (K4)
+  function table(head, rows, numeric) {
+    var t = el("table", "dz-table");
+    append(t, [append(el("thead"), [append(el("tr"), head.map(function (h) { return el("th", null, h); }))])]);
+    var tb = el("tbody");
+    rows.forEach(function (cells) {
+      tb.appendChild(append(el("tr"), cells.map(function (c, i) { return el("td", numeric && numeric(i) ? "dz-num" : null, c); })));
+    });
+    t.appendChild(tb);
+    return append(el("div", "dz-scroll"), [t]);
+  }
+
+  function seriesNode(s) {
+    if (s.empty) return el("p", "dz-note", s.empty);
+    var n = el("div", "dz-series");
+    var plot = el("div", "dz-splot");
+    plot.setAttribute("role", "img");
+    plot.setAttribute("aria-label", "Open gaps at each day's end, the last fourteen days: " +
+      s.days.map(function (d) { return d.day.slice(5) + " " + d.open; }).join(", "));
+    var axis = append(el("div", "dz-sy"), [el("span", "dz-sy-t", String(s.max)), el("span", "dz-sy-n", s.axis), el("span", "dz-sy-b", "0")]);
+    var cols = el("div", "dz-scols");
+    var marked = {};
+    s.marks.forEach(function (m) { marked[m.day] = (marked[m.day] ? marked[m.day] + "; " : "") + m.text; });
+    s.days.forEach(function (d) {
+      var c = el("div", "dz-scol" + (marked[d.day] ? " mark" : ""));
+      c.title = d.day + ": " + W.plural(d.open, "gap") + " open" + (marked[d.day] ? " · change order " + marked[d.day] : "");
+      var bar = el("i", "dz-sbar");
+      bar.style.height = Math.round(d.frac * 100) + "%";
+      append(c, [append(el("div", "dz-sarea"), [bar, el("span", "dz-sv", d.open ? String(d.open) : "")]), el("span", "dz-sd", d.day.slice(8))]);
+      cols.appendChild(c);
+    });
+    append(plot, [axis, cols]);
+    n.appendChild(plot);
+    n.appendChild(el("p", "dz-sx", s.under));
+    if (s.marks.length) {
+      var ul = el("ul", "dz-marks");
+      s.marks.forEach(function (m) { ul.appendChild(append(el("li"), [el("span", "dz-mk", "▲ " + m.day), " change order " + m.text])); });
+      n.appendChild(ul);
+    } else n.appendChild(el("p", "dz-note", "No change to the spec in these fourteen days."));
+    return n;
+  }
+
+  function kindsBars(k) {
+    if (!k.phase) return el("p", "dz-note", "No phase under way.");
+    var max = 0;
+    k.rows.forEach(function (r) { max = Math.max(max, r.planning, r.build); });
+    if (!max) return el("p", "dz-note", "No gap filed in phase " + k.phase + " yet.");
+    var t = el("table", "dz-table dz-kt");
+    append(t, [append(el("thead"), [append(el("tr"), ["Kind", "Found while planning", "Found in build"].map(function (h) { return el("th", null, h); }))])]);
+    var tb = el("tbody");
+    k.rows.forEach(function (r) {
+      function cell(v, cls) {
+        var bar = el("i", "dz-kb " + cls);
+        bar.style.width = Math.round(v / max * 100) + "%";
+        return append(el("td", "dz-kc"), [append(el("span", "dz-kt-bar"), [bar]), el("span", "dz-num", String(v))]);
+      }
+      tb.appendChild(append(el("tr"), [el("td", null, r.kind), cell(r.planning, "plan"), cell(r.build, "build")]));
+    });
+    t.appendChild(tb);
+    return append(el("div", "dz-scroll"), [t, el("p", "dz-sx", "One scale for both columns: the longest bar is " + W.plural(max, "gap") + ".")]);
+  }
+
+  function workSections(w) {
+    var v = W.designView(w);
+    var out = [append(el("div", "dz-head"), [el("p", "dz-big tone-" + v.headline.tone, v.headline.text)])];
+    out.push(section("Phases", [v.phases.rows.length ? table(v.phases.head, v.phases.rows.map(function (r) { return r.cells; }),
+      function (i) { return i > 0; }) : el("p", "dz-note", "No phase finished or open yet.")]));
+    out.push(section("Open gaps by level and by who has them", [table(["Level", "With you", "With the vault", "With the planner"],
+      v.unplanned.rows.map(function (r) { return [r.level, String(r.owner), String(r.vault), String(r.planner)]; })
+        .concat([["all", String(v.unplanned.totals.owner), String(v.unplanned.totals.vault), String(v.unplanned.totals.planner)]]),
+      function (i) { return i > 0; })]));
+    out.push(section("Open gaps, the last fourteen days", [seriesNode(v.series)]));
+    out.push(section("By kind" + (v.kinds.phase ? ", phase " + v.kinds.phase : ""), [kindsBars(v.kinds)]));
+    out.push(section("The resolution doc: settled by the vault, waiting for a design session", [v.resolution.empty
+      ? el("p", "dz-note", v.resolution.empty)
+      : append(el("ul", "dz-open"), v.resolution.lines.map(function (l) { return el("li", null, l); }))]));
+    var qs = v.questions.length ? append(el("ul", "dz-open"), v.questions.map(function (q) {
+      return append(el("li", "tone-" + q.tone), [el("span", "dz-chip", q.id), el("span", "dz-qt", q.text),
+        el("span", "dz-who tone-" + q.tone, "with " + q.who), el("span", "dz-age", q.age), el("span", "dz-path", "holds " + q.holds)]);
+    })) : el("p", "dz-note", "No question is open.");
+    out.push(section("Open questions", [qs]));
+    out.push(section("Change orders", [v.changeOrdersEmpty ? el("p", "dz-note", v.changeOrdersEmpty)
+      : append(el("ul", "dz-open"), v.changeOrders.map(function (c) { return el("li", null, c.text); }))]));
+    return out;
+  }
+
   function render() {
     var b = body();
     if (!b) return;
     clear(b);
+    if (S.work && W) {
+      append(b, workSections(S.work).concat(S.doc ? [section("Defaults against rulings", [defaultsNode(S.doc)]),
+        section("Next goal", [nextNode(S.doc)])] : []));
+      return;
+    }
     if (S.state === "fail" && !S.doc) { b.appendChild(el("p", "dz-note bad", "Design unavailable: " + S.error)); return; }
     if (!S.doc) { b.appendChild(el("p", "dz-note", "Reading the design notes…")); return; }
     var d = S.doc;

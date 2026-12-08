@@ -788,4 +788,28 @@ From v19.3's branch (#45, not yet merged), the fourth of five briefs that end in
 - [x] The owner's first review of #46: findings 1 to 9, each red first; verdicts rank above merge orders (the owner's
   ruling).
 - [x] The second review of #46 (package 07): findings 1 to 5, each red first; the told line follows the list's rank.
+
+## v19.5 · The dashboard's eight screens show the new board: work orders and what holds them, the unplanned board, phases, and what each order costs (claude_code_dev's V19.5 brief, 2026-12-03)
+
+From v19.4's branch (not yet merged; v19.3's #45 under it), the fifth of five briefs that end in v20. It changes no
+agent's files.
+
+- [x] K1 · The data, once: `GET /api/work` from the record, the same document in the figures file; the data tools
+  `orders`, `gaps`, `phases`, `order_cost`, `resolution`.
+- [x] K2 · Board: three views (By goal, By agent, Unplanned).
+- [x] K3 · Roadmap by phase.
+- [x] K4 · Design.
+- [x] K5 · Efficiency.
+- [x] K6 · Health.
+- [x] K7 · Lanes, Mail, History.
+- [x] K8 · Samples.
+- [x] Release: the CHANGELOG's v19.5 entry, `monitor/README.md`, every suite as kit, a screenshot of each screen, the
+  pull request.
+- [x] v19.4's head with #45's third review merged in (the check order, five requirement forms, a built section's
+  pending callout); no screen changes for it.
+- [x] The owner's first review of #47: data findings 1, 2 and 4 to 10, screens findings 1 to 7, 9 to 13, 15, 17
+  and 18, each red first. Data 3 and screens 8, 14 (Next goal), 16 and 19 waited on the owner.
+- [x] The owner's rulings of 2026-12-05 (`gap escalate --why`; kit-made orders counted on Health; the Roadmap's
+  bars, %, toggles, key and expand), and the second review of #47: screens 1 (blocking), 2, 3, 5, 6; data 1, 2, 3,
+  5a-c; each red first. Screens 14 and 19 stand as built.
 - [x] Package 10: verdicts wait their turn (from v20); #45's fifth review, items 1, 2 and 4, after #45 merged.

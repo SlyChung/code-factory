@@ -32,6 +32,14 @@ def _doc(got):
     return got
 
 
+def _work_of(got):
+    """The work document; when it was not built, its reason, so a tool can say why it has no rows (the review of #47,
+    10d)."""
+    if isinstance(got, tuple) and len(got) == 2 and got[0] != 200:
+        return {"error": (got[1] or {}).get("error") or "the work document was not built (%s)" % got[0]}
+    return _doc(got)
+
+
 SLOW = 1.0         # the review of #40, item 9: a source that takes longer than this, in seconds,
 REPEAT = 30        # is taken again only after this many times its cost
 MOST = 900         # and at most this many seconds after its last take
@@ -43,7 +51,7 @@ def wait_for(cost):
 
 
 def gather(app, now=None, extra=None, state=None, timer=time.monotonic, base=True):
-    """{taken, snapshot, health, efficiency, board, roadmap, design, routes, <extra>..., took, as_of}, stripped; took is
+    """{taken, snapshot, health, efficiency, board, roadmap, design, routes, work, <extra>..., took, as_of}, stripped; took is
     each source's seconds this poll and all of them together, as_of when each source's figures were taken. state, kept
     by the caller from poll to poll, carries a slow source's last figures until wait_for(its cost) has passed."""
     taken = time.time() if now is None else now
@@ -55,6 +63,7 @@ def gather(app, now=None, extra=None, state=None, timer=time.monotonic, base=Tru
         "roadmap": lambda: _doc(app.board_doc("roadmap")),
         "design": lambda: _doc(app.design_doc()),
         "routes": lambda: _doc(app.routes_doc({})),
+        "work": lambda: _work_of(app.work_doc()) if hasattr(app, "work_doc") else None,     # v19.5 (K1)
     } if base else {}
     readers.update(extra or {})
     out = {"taken": taken}

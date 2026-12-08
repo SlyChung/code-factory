@@ -37,7 +37,10 @@ the server. Both tables at once is refused.
   `status` (call it first), `usage`, `efficiency`, `agents`, `mail_flow`, `tasks`, `orders`, `runs`, `times`. At most
   50 rows and 4 KB an answer, cut with the filter that narrows it; counts, names and times only; when the monitor is
   down, the time of the last figures. And `series`: one figure by the hour, day or week over a named period, as
-  columns, at most 400 points and 8 KB.
+  columns, at most 400 points and 8 KB. From the board's record (v19.5, the monitor's `GET /api/work`): `orders` by
+  status, agent and what holds them; `gaps` by level and holder; `phases` with their counts and gaps per requirement;
+  `order_cost`, an order's own part and each subagent run's; `resolution`, what the vault settled that waits for a
+  design session.
 - **A design session** (`design_tools.py`): `goal`, `unplanned` (v19.3: the unplanned board), `plan`, `questions`,
   `rule`, `propose`. A ruling is one letter in
   the form of `mail/templates/ruling.md`; a package arrives whole or not at all. `questions` answers every open

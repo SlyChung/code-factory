@@ -705,7 +705,7 @@ def gap_check(config, rec, order, result):
         problems.append("it touches %d spec sections (%s) to close %s, past vault.gap_section_limit (%d): a change that "
                         "large is the owner's. Escalate it: %s" % (
                             len(result["sections"]), ", ".join(result["sections"]), ", ".join(order["gaps"]), limit,
-                            "; ".join("`factory board gap escalate %s`" % g for g in order["gaps"])))
+                            "; ".join("`factory board gap escalate %s --why \"<why>\"`" % g for g in order["gaps"])))
     if problems:
         raise Refused(problems)
     return list(order.get("gaps") or [])
