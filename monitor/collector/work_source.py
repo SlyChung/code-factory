@@ -721,14 +721,16 @@ def spend_doc(rec, costs, now, week, since, token_weights, model_weights, figure
     for r, c in in_week:
         k = (rec.orders.get(r["order"]) or {}).get("kind")
         if k in ("tests", "code"):
-            d = kinds.setdefault(k, {"orders": 0, "weighted": 0.0, "each": [], "points": None})
+            d = kinds.setdefault(k, {"orders": 0, "weighted": 0.0, "each": [], "points": None, "partial": False})
             d["orders"] += 1
             d["weighted"] += c["weighted"]
             d["each"].append(c["weighted"])
             if r["order"] in points:
                 d["points"] = (d["points"] or 0.0) + points[r["order"]]["pct"]
-    kinds = {k: {"orders": d["orders"], "weighted": d["weighted"], "median": _median(d["each"]), "points": d["points"]}
-             for k, d in sorted(kinds.items())}
+                # the second review of #49 (figures 4): a kind holding a partial order's points is partial too
+                d["partial"] = d["partial"] or bool(points[r["order"]].get("partial"))
+    kinds = {k: {"orders": d["orders"], "weighted": d["weighted"], "median": _median(d["each"]), "points": d["points"],
+                 "partial": d["partial"]} for k, d in sorted(kinds.items())}
     denied_passes = []
     for r, c in in_week:
         o = rec.orders.get(r["order"]) or {}

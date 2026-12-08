@@ -558,7 +558,7 @@
         text: gone ? gone : Object.keys(kinds).length ? Object.keys(kinds).sort().map(function (k) {
           var x = kinds[k];
           return k + " " + plural(x.orders, "order") + ", " + tok(x.weighted) + ", the middle " + tok(x.median) +
-            (x.points !== null && x.points !== undefined ? ", " + points(x.points) : "");
+            (x.points !== null && x.points !== undefined ? ", " + points(x.points, 0, x.partial) : "");     // #49 second (figures 4)
         }).join(" · ") : "no tests or code order this week" },
       { label: "Denied orders this week, first pass and second, in weighted tokens", unit: "weighted tokens",
         text: gone && !passes.length ? gone : passes.length ? passes.map(function (x) {

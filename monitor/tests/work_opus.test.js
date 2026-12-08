@@ -73,6 +73,14 @@ test("tests orders and code orders apart, with the estimate said", () => {
     "tests 1 order, 3k, the middle 3k");
 });
 
+test("the second review of #49 (figures 4): a kind holding a partial order says its estimate is partial", () => {
+  const d = doc();
+  d.spend.figures.kinds.code.partial = true;
+  const f = fig(W.spendView(d), "Tests orders and code orders this week, in weighted tokens");
+  assert.equal(f.text, "code 2 orders, 18k, the middle 9k, about 0.4 points of the weekly limit (a partial estimate: " +
+    "the meter was not read across the whole order) · tests 1 order, 3k, the middle 3k");
+});
+
 test("a denied order's first pass and its second", () => {
   const f = fig(W.spendView(doc()), "Denied orders this week, first pass and second, in weighted tokens");
   assert.equal(f.text, "job-3 (builders) 3.3k, then 1.5k");

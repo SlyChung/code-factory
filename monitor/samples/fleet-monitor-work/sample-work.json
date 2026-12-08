@@ -1651,12 +1651,14 @@
     "code": {
      "median": 383550.0,
      "orders": 1,
+     "partial": false,
      "points": 1.0,
      "weighted": 383550.0
     },
     "tests": {
      "median": 334500.0,
      "orders": 1,
+     "partial": false,
      "points": null,
      "weighted": 334500.0
     }

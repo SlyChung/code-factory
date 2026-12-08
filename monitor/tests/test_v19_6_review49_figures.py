@@ -241,6 +241,19 @@ class Partial(unittest.TestCase):
         p = self.points([(t(25), 10.0, 1.0), (t(30.5), 11.0, 1.0), (t(35), 11.0, 1.0)])
         self.assertFalse(p["job-1"]["partial"], "a reading that did not move still covers its minutes")
 
+    def test_a_kind_holding_a_partial_order_is_partial(self):
+        # the second review of #49 (figures 4): the tests/code line summed its orders' points and dropped `partial`
+        import test_v19_6_opus_figures as O
+        rec = O.record({"job-1": "code", "job-2": "code", "job-3": "tests"})
+        costs = [O.crow("job-1", 1000), O.crow("job-2", 2000), O.crow("job-3", 4000)]
+        fig = {"week_tokens": 7000, "by_model": {}, "opus_share": None, "seats": [], "incomplete_days": [],
+               "points": {"job-1": {"pct": 1.0, "shared": 0, "partial": False},
+                          "job-2": {"pct": 0.5, "shared": 0, "partial": True},
+                          "job-3": {"pct": 2.0, "shared": 0, "partial": False}}}
+        k = WS.spend_doc(rec, costs, O.NOW, {"confirmed": 0, "denied": 0}, None, O.TW, O.MW, figures=fig)["figures"]["kinds"]
+        self.assertEqual({n: (x["points"], x["partial"]) for n, x in k.items()},
+                         {"code": (1.5, True), "tests": (2.0, False)})
+
 
 class SampleFigures(unittest.TestCase):
     """(10c) The committed sample draws every new figure, and a denied verdict this week has its order's passes."""
