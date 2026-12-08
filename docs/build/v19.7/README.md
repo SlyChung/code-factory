@@ -62,6 +62,9 @@ The paths they name under `/tmp` are those scratch folders, gone with the sessio
    the tests assert or search with is now matched against those files, and each sentence a match falls in that had
    no row became one (R1414 on, classified the same way). `tests/test_v19_7_table.py` holds it: every sentence a test
    holds has a row. Eleven step-1 rows that were cut at a `.` in a path or a version now quote their whole sentence.
+   The second review (package 11) found three rule sentences a test holds that lay inside a longer row's sentence;
+   R1665-R1667 are theirs. A subagent's `description:` in its front matter is outside the table: it tells the parent
+   when to send the subagent, and holds no rule the subagent reads.
 2. What code enforces was catalogued from every hook and every board command that refuses (the IDs in Held by).
    That catalogue's last section, where the code stops, gave the "new hook" rows.
 3. Each row was classified against the rule's own lines, the catalogue, the audit and the current guidance, quoted

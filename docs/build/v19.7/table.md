@@ -6,26 +6,26 @@ Mark each row **A** (accepted), **C** followed by the new words (changed) or **R
 
 To sign the unchanging rows as two blocks, mark here: all **keep** rows ____ ; all **label** rows (bold off or kept as each row says) ____ . A row marked on its own overrides its block.
 
-A row is each bolded rule and each plain sentence a test holds: by a string constant, by a phrase it looks for, or by a regex it asserts (1661 rows, 51 files). Held by names the code that enforces the behaviour (IDs from `enforce.md`) and, apart, a test that holds only the words. Proposals: **keep**; **reason** (keep, with the clause given); **to code** (the code named holds it fully, so it leaves the prose); **new hook** (no exceptions and could be enforced; not built here: **it stays in prose until the hook is built**); **drop** (the model does it unasked: the evidence, and the model it is for, are in Why); **label** (not a rule: a bolded heading, term or lead-in, or a plain sentence a test matches that is a pointer, an example or a table cell; for bold the only question is whether it stays). The audit column cites the CLI's report (`audit-*.md`) by its finding id.
+A row is each bolded rule and each plain sentence a test holds: by a string constant, by a phrase it looks for, or by a regex it asserts (1664 rows, 51 files). Held by names the code that enforces the behaviour (IDs from `enforce.md`) and, apart, a test that holds only the words. Proposals: **keep**; **reason** (keep, with the clause given); **to code** (the code named holds it fully, so it leaves the prose); **new hook** (no exceptions and could be enforced; not built here: **it stays in prose until the hook is built**); **drop** (the model does it unasked: the evidence, and the model it is for, are in Why); **label** (not a rule: a bolded heading, term or lead-in, or a plain sentence a test matches that is a pointer, an example or a table cell; for bold the only question is whether it stays). The audit column cites the CLI's report (`audit-*.md`) by its finding id.
 
-Rows R0001-R1413 are step 1's. R1414 on are the review's (package 10, finding 1): the sentences a test holds by a phrase or a regex, which step 1's extraction missed, and two more the review named. Left out as repeats of a step-1 row: R1444 (R0177), R1513 (R0689), R1544 (R0751).
+Rows R0001-R1413 are step 1's. R1414 on are the review's (package 10, finding 1): the sentences a test holds by a phrase or a regex, which step 1's extraction missed, and two more the review named. Left out as repeats of a step-1 row: R1444 (R0177), R1513 (R0689), R1544 (R0751). R1665-R1667 are the second review's (package 11, finding 5): three rule sentences a test holds that lay inside a longer row's sentence.
 
 ## Counts
 
 | Proposal | Rows |
 | --- | --- |
-| keep | 1075 |
+| keep | 1078 |
 | reason | 73 |
 | to code | 50 |
 | new hook | 18 |
 | drop | 3 |
 | label | 442 |
-| all | 1661 |
+| all | 1664 |
 
 | File | Rows | keep | reason | to code | new hook | drop | label |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `agents/component/CLAUDE.md` | 11 | 7 | 1 | 0 | 0 | 0 | 3 |
-| `agents/inspector/charter.md` | 49 | 40 | 4 | 1 | 1 | 0 | 3 |
+| `agents/inspector/charter.md` | 50 | 41 | 4 | 1 | 1 | 0 | 3 |
 | `agents/inspector/code-checker.md` | 15 | 7 | 2 | 0 | 0 | 0 | 6 |
 | `agents/inspector/test-inspector.md` | 22 | 15 | 3 | 0 | 0 | 0 | 4 |
 | `agents/inspector/test-runner.md` | 23 | 10 | 2 | 0 | 0 | 0 | 11 |
@@ -39,7 +39,7 @@ Rows R0001-R1413 are step 1's. R1414 on are the review's (package 10, finding 1)
 | `agents/planner/second-reader.md` | 9 | 5 | 1 | 1 | 0 | 0 | 2 |
 | `agents/planner/spec-reader.md` | 8 | 2 | 1 | 1 | 0 | 0 | 4 |
 | `agents/planner/task-drafter.md` | 11 | 4 | 1 | 1 | 0 | 0 | 5 |
-| `agents/trade/charter.md` | 79 | 65 | 5 | 1 | 1 | 0 | 7 |
+| `agents/trade/charter.md` | 80 | 66 | 5 | 1 | 1 | 0 | 7 |
 | `agents/trade/housekeeper.md` | 14 | 6 | 1 | 0 | 1 | 0 | 6 |
 | `agents/trade/implementation.md` | 28 | 17 | 1 | 0 | 3 | 0 | 7 |
 | `agents/trade/log-reader.md` | 12 | 8 | 1 | 1 | 0 | 0 | 2 |
@@ -47,7 +47,7 @@ Rows R0001-R1413 are step 1's. R1414 on are the review's (package 10, finding 1)
 | `agents/trade/scout.md` | 11 | 8 | 1 | 0 | 0 | 0 | 2 |
 | `agents/trade/test-maker.md` | 35 | 18 | 3 | 0 | 2 | 0 | 12 |
 | `agents/trade/triage.md` | 12 | 8 | 0 | 1 | 0 | 0 | 3 |
-| `agents/vault/charter.md` | 95 | 67 | 8 | 8 | 2 | 1 | 9 |
+| `agents/vault/charter.md` | 96 | 68 | 8 | 8 | 2 | 1 | 9 |
 | `agents/vault/mail-clerk.md` | 14 | 5 | 1 | 1 | 1 | 0 | 6 |
 | `agents/vault/reader.md` | 14 | 10 | 0 | 2 | 0 | 0 | 2 |
 | `agents/vault/scribe.md` | 14 | 7 | 0 | 1 | 0 | 0 | 6 |
@@ -301,6 +301,7 @@ A correction fixes a stale path or command or a contradiction and changes no beh
 | R0028 | :55 **A test that needs root, a network or real data is not yours to run.** | prose only (behaviour); test (words): v18_1_bold.json, v19_1_bold.json, test_v19_4_inspection.py | keep | no code stops a root, network or real-data run; the next sentence says what to do instead | M1 bold everywhere (charters) | |
 | R1420 | :55 When the console pokes you, read the results there as your own run; until then, write its row owner run. | prose only (RUNREQ-FIELDS `notify:` names who the console pokes); test (words): test_method_mail.py | keep | kit sequence: results of an owner run read as the inspector's own, and the `owner run` row until then |  | |
 | R0029 | :57 **A run request is filed by its form, `factory board run`;** | BOARD-RUN, FENCE-RUNS-VALIDATE (part); test (words): test_method_mail.py, test_v19_4_inspection.py | new hook | FENCE-RUNS-FILE still lets the inspector Write a request into <runs>/ directly, skipping the order's hold; the fence could refuse a new request by Write from the inspector (withdrawal's Write in withdrawn/ excepted) | M1 bold everywhere (charters) | |
+| R1665 | :58 --refiles replaces a waiting one, --after orders steps, and two purposes are never one request. | RUNREQ-REFILES-AFTER (refiles/after); test (words): bin/tests/test_v17_9_replace.py, test_v17_10_rule.py | keep | Flags are kit facts, as in the millwright's same sentence (R0139); 'two purposes never one request' is prose. It lay in R0029's sentence with no row of its own (review 2, finding 5). |  | |
 | R0030 | :59 **A requirement waits on the owner (`owner run`) once its run request is in the goal's close batch; a task is done when every requirement passes or waits on the owner; a goal is accomplished only when none waits.** | prose only (behaviour); test (words): test_mailclosed.py, test_v17_6_owner.py, test_v18_5_carried.py, test_v19_3_goal_opens.py, v18_1_bold.json, v19_1_bold.json, test_v19_4_inspection.py | keep | kit definitions (`owner run`, close batch, done, accomplished) no code checks | M1 bold everywhere (charters) | |
 | R0031 | :63 **A requirement marked `check:: vault · <paths>` (bare, the whole vault) has no test:** | prose only (behaviour); test (words): test_vaultnotes.py, v18_1_bold.json, v19_1_bold.json, test_agents.py, test_method_mail.py, test_upgrades.py, test_v19_4_inspection.py | keep | kit field and command (`check:: vault`, `factory check vault`) | M1 bold everywhere (charters) | |
 | R0032 | :69 **say so before the findings.** | prose only (behaviour); test (words): v18_1_bold.json, v19_1_bold.json, test_v19_4_inspection.py | keep | honest reporting, not self-checking; nothing in the guidance says the model volunteers it | M1 bold everywhere (charters) | |
@@ -697,6 +698,7 @@ A correction fixes a stale path or command or a contradiction and changes no beh
 | R0312 | :71 **Use review for anything read-only that needs reading at length:** | TOOLS-READ-ONLY (review's tools); test (words): v18_1_bold.json, v19_1_bold.json | keep | routing for a kit subagent; see addition 2 (review 'checking a claim') | M1 bold everywhere | |
 | R0313 | :72 **Use triage for a notice:** | TOOLS-READ-ONLY (triage's tools); test (words): v18_1_bold.json, v19_1_bold.json | keep | routing for a kit subagent | M1 bold everywhere | |
 | R0314 | :77 **Send the scout first:** | prose only; test (words): v18_1_bold.json, v19_1_bold.json | keep | fires on every order; M3's conditional is a behaviour change, the owner's call (guidance 5: watch for overuse) | M3 scout always first | |
+| R1666 | :78 Give what it found to the test-maker and the implementation subagent in their brief. | prose only; test (words): bin/tests/test_v17_6_subagents.py | keep | kit sequence: a subagent starts from its brief alone, so what the scout found reaches the test-maker and the implementation only through the trade. It had no row (review 2, finding 5). |  | |
 | R0315 | :80 **A brief is composed from the repository's own `CLAUDE.md`, the requirements word for word, the spec sections they prove (read where they are, in the vault), and the contract the order touches: the artifact itself, not a summary.** | prose only; test (words): test_vaultnotes.py, v18_1_bold.json, v19_1_bold.json, test_agents.py | keep | kit-specific contents of a brief | M1 bold everywhere | |
 | R0316 | :84 **The repository, its branch and whether its tree should be clean.** | prose only; test (words): v18_1_bold.json, v19_1_bold.json | label | bold off: list lead; the instruction is the next sentence | M1 bold everywhere | |
 | R0317 | :85 **If the tree is dirty, report it and stop.** | prose only; test (words): v18_1_bold.json, v19_1_bold.json | keep | no hook checks the tree before a brief (HOUSEKEEP-START only for housekeeping) | M1 bold everywhere | |
@@ -936,6 +938,7 @@ A correction fixes a stale path or command or a contradiction and changes no beh
 | R0490 | :50 **Is it in doubt? Escalate.** | prose only; test (words): test_agents.py, test_v19_3_planner_pages.py | reason: in doubt: no decision or spec line gives you a default | PB: 'Instructions such as "If in doubt, use [tool]" cause overtriggering'; the clause bounds the trigger. | M1 bold everywhere | |
 | R0491 | :51 **Otherwise resolve it yourself:** | prose only; test (words): test_v19_3_planner_pages.py | keep | Kit sequence (change order + provisional decision naming the gap). | M1 bold everywhere | |
 | R0492 | :51 **Gap:** | prose only | label | keep bold: the literal `**Gap:**` header inside a code span. |  | |
+| R1667 | :51 your own change order naming it (Gap: <gap-n>) and a provisional decision naming it (gap: <gap-n>). | prose only (bin/resolutions.py lists a gap no provisional decision names: a note, not a refusal); test (words): test_agents.py | keep | kit sequence: the change order and the decision each name the gap, which is how Board/Resolutions.md lists it. It lay in R0491's sentence with no row of its own (review 2, finding 5). |  | |
 | R1482 | :52 Board/Resolutions.md lists it until a design session rules; overturned, it is yours again. | prose only (bin/resolutions.py renders the list); test (words): test_method_mail.py | keep | kit fact: where a provisional resolution shows and that an overturned one comes back |  | |
 | R0493 | :57 **One page per capability, one fact in one place.** | prose only; test (words): test_agents.py; bold fixtures v18_1_bold.json, v18_2_vault_bold.json, v19_1_bold.json | keep | Kit spec rule. | M1 bold everywhere | |
 | R0494 | :59 **Every section has a state line and a block ID:** | CAP-REQFORM (requirement block IDs only); test (words): test_agents.py; bold fixtures v18_1_bold.json, v18_2_vault_bold.json, v19_1_bold.json | keep | State lines and section block IDs are not hook-checked. | M1 bold everywhere | |

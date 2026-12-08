@@ -159,6 +159,20 @@ def rows_with_cells():
     return out
 
 
+class RulesTheSecondReviewNamed(unittest.TestCase):
+    def test_three_held_rule_sentences_have_rows_of_their_own(self):
+        """Package 11, finding 5: each lay in a sentence that had a row, so the test above counted it covered."""
+        rows = table_rows()
+        for f, line, words in (("agents/inspector/charter.md", 58, "--refiles replaces a waiting one, --after orders steps"),
+                               ("agents/trade/charter.md", 78, "Give what it found to the test-maker and the implementation "
+                                                               "subagent in their brief."),
+                               ("agents/vault/charter.md", 51, "a provisional decision naming it (gap: <gap-n>)")):
+            with self.subTest(file=f, line=line):
+                with open(os.path.join(KIT, f), encoding="utf-8") as fh:
+                    self.assertIn(words, flat(fh.read()))
+                self.assertTrue(any(words in w and abs(rl - line) <= 1 for _, w, rl in rows[f]), words)
+
+
 class ToCodeOnlyWhereTheCodeHoldsIt(unittest.TestCase):
     """Package 11, finding 2: a "to code" row takes its sentence out of the prose, so the code it names must hold the
     rule for every reader. The write fence and the read hook judge a Bash command by its text (enforce.md's header):
