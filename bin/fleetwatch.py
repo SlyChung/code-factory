@@ -773,15 +773,23 @@ def shut_letter(config, now, file_letter=None):
                         if o.get("status") == "picked")
     except Exception:
         picked = []
-    body = ("The usage gate shut the factory at %s of its %s limit. Each agent's writes are refused, letters too, "
-            "until the window resets%s; then the work goes on by itself. Nothing is asked of you.\n\n"
+    week = (info.get("limits") or {}).get(usage_gate.WEEK) or {}       # the fourth review of #48 (4): the week too
+    week_used, week_resets = week.get("used_percentage"), week.get("resets_at")
+    week_over = isinstance(week_used, (int, float)) and week_used >= g["threshold"]
+    then = ("then the week, at %d%% and over the threshold too, keeps it shut until it resets%s, and no other "
+            "letter comes for that." % (int(week_used), " at %s" % clock_text(config, week_resets)
+                                          if isinstance(week_resets, (int, float)) else "")
+            if week_over else "then the work goes on by itself.")
+    body = ("The usage gate shut the factory at %s of its %s limit. Each agent's writes are refused, apart from "
+            "letters, until the window resets%s; %s Nothing is asked of you.\n\n"
             "Orders picked when it shut:\n%s" % (
                 "%d%%" % int(used) if isinstance(used, (int, float)) else "the threshold", limit,
-                " at %s" % clock_text(config, resets) if isinstance(resets, (int, float)) else "",
+                " at %s" % clock_text(config, resets) if isinstance(resets, (int, float)) else "", then,
                 "\n".join("- %s (%s)" % p for p in picked) or "- none"))
-    record(config, {"kind": "shut_letter", "t": now, "key": key, "limit": limit, "used": used})
-    return write_report(config, config.owner_mailbox, "stopped",
-                        "Factory stopped at its %s limit" % limit, body, 1, now, file_letter)
+    written = write_report(config, config.owner_mailbox, "stopped", "Factory stopped at its %s limit" % limit, body,
+                           1, now, file_letter, ceiling=False)    # the fourth review of #48 (3): past the day's
+    record(config, {"kind": "shut_letter", "t": now, "key": key, "limit": limit, "used": used})   # ceiling too, and
+    return written                                                # recorded once written
 
 
 def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, reads=None, file_letter=None,
@@ -974,12 +982,13 @@ def report_stuck(config, newly, now, file_letter=None):
                      % (len(items), "" if len(items) == 1 else "s"), body, len(items), now, file_letter)
 
 
-def write_report(config, to, slug, subject, body, n, now, file_letter=None):
+def write_report(config, to, slug, subject, body, n, now, file_letter=None, ceiling=True):
     """One of the watcher's letters, from `factory`, under the day's ceiling (watch.reports_per_day, every kind counted):
-    past it, a `ceiling` line and nothing written. -> True when written."""
+    past it, a `ceiling` line and nothing written. -> True when written. ceiling=False: the five-hour shut's one letter,
+    written past the ceiling (it is one a shut) and counted."""
     import fleetagent
     limit = config.watch["reports_per_day"]
-    if reports_today(config, now) >= limit:
+    if ceiling and reports_today(config, now) >= limit:
         record(config, {"kind": "ceiling", "t": now, "limit": limit, "n": n, "to": to})
         return False
     (file_letter or fleetagent.file_letter)(config, to, slug, subject, "awareness, no action", body, next_free=True,
