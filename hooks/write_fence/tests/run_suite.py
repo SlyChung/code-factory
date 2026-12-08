@@ -2723,8 +2723,14 @@ def review_49_gate():
     bad = {"rate_limits": {"seven_day": {"used_percentage": None, "resets_at": fut}, "five_hour": {"used_percentage": 30, "resets_at": fut}}}
     r = subprocess.run([sys.executable, script], input=json.dumps(bad), capture_output=True, text=True,
                        env=clean_env(FACTORY_METER_FILE=target), timeout=60)
-    record("review 49 statusline: a bad seven-day window is still week ?? and writes nothing",
-           r.stdout.strip() == "week ??" and not os.path.exists(target), r.stdout + r.stderr)
+    try:
+        m = json.load(open(target))
+    except (OSError, ValueError):
+        m = None
+    # The second review of #49 (finding 3): a bad week is dropped alone; the five-hour window is still written.
+    record("review 49 statusline: a bad seven-day window is still week ?? and writes no week, the five-hour kept",
+           r.stdout.strip() == "week ??" and m is not None and "seven_day" not in m["limits"]
+           and m["limits"].get("five_hour", {}).get("used_percentage") == 30, r.stdout + r.stderr + str(m))
 
 
 def main():
