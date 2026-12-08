@@ -58,6 +58,31 @@ class SubagentModel(unittest.TestCase):
                                    "end": 4_000_000_000}]}, h)
         self.assertEqual(collector.subagent_lookup(self.config)("inspector", "test-inspector"), "sonnet")
 
+    def test_a_definition_s_full_id_or_quoted_alias_is_recorded_as_its_family(self):
+        # the second review of #49 (figures 7): `model: claude-opus-4-5` was recorded "Claude-opus-4-5", weighed as the
+        # default and left out of Opus's share; `model: "haiku"` as '"haiku"'. A scratch agents/ folder holds them.
+        import fleetmodels
+        from unittest import mock
+        kit = os.path.join(self.d, "kit")
+        for folder, name, line in (("vault", "scribe", "model: claude-opus-4-5"), ("vault", "reader", 'model: "haiku"'),
+                                   ("inspector", "test-runner", "model: 'Sonnet'"),
+                                   ("vault", "mail-clerk", 'model: "inherit"'), ("vault", "clerk-2", "model: default")):
+            os.makedirs(os.path.join(kit, "agents", folder), exist_ok=True)
+            with open(os.path.join(kit, "agents", folder, name + ".md"), "w") as h:
+                h.write("---\nname: %s\n%s\n---\nAn invented definition.\n" % (name, line))
+        model_of = collector.subagent_model_of(collector.subagent_lookup(self.config))
+        with mock.patch.object(fleetmodels, "__file__", os.path.join(kit, "bin", "fleetmodels.py")):
+            got = {(p, n): model_of({"kind": "subagent", "parent": p, "name": n}) for p, n in (
+                ("vault", "scribe"), ("vault", "reader"), ("inspector", "test-runner"), ("vault", "mail-clerk"),
+                ("vault", "clerk-2"))}
+        self.assertEqual(got, {("vault", "scribe"): "Opus", ("vault", "reader"): "Haiku",
+                               ("inspector", "test-runner"): "Sonnet", ("vault", "mail-clerk"): None,
+                               ("vault", "clerk-2"): None})
+        stub = collector.subagent_model_of(lambda parent, name: {"a": "claude-sonnet-4-5-20250929", "b": "FABLE",
+                                                                  "c": "opus"}.get(name))
+        self.assertEqual([stub({"kind": "subagent", "parent": "x", "name": n}) for n in "abcd"],
+                         ["Sonnet", "Fable", "Opus", None])
+
     def test_the_rows_and_the_opus_seats_take_the_subagent_s_own_model(self):
         # r1: an inspector on Sonnet runs its test-inspector (opus); the vault on Opus runs its mail-clerk (haiku)
         t = [T0]
