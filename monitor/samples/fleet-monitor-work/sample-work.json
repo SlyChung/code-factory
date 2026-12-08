@@ -1670,6 +1670,8 @@
      "models": [
       "opus"
      ],
+     "opus": 255000.0,
+     "rest_subagents": false,
      "seat": "vault",
      "share": 0.15765069551777433,
      "weighted": 255000.0
@@ -1679,6 +1681,8 @@
      "models": [
       "opus"
      ],
+     "opus": 470000.0,
+     "rest_subagents": false,
      "seat": "spec",
      "share": 0.29057187017001546,
      "weighted": 470000.0
@@ -1688,6 +1692,8 @@
      "models": [
       "opus"
      ],
+     "opus": 150000.0,
+     "rest_subagents": false,
      "seat": "test-inspector",
      "share": 0.09273570324574962,
      "weighted": 150000.0

@@ -586,9 +586,10 @@ def week_figures(ledger, timeline, ends, samples, now, vault, token_weights, mod
     """v19.6 (K4): the figures on all the week's tokens, from the ledger's rows (data decision 3, settled in v19.6:
     every row of the fleet, not the orders' only). week_tokens: the week's weighted tokens; by_model and opus_share:
     the shares by model (None and {} for a week with no work); seats: each Opus seat's weighted tokens, share and
-    models; points: each order's estimated cost in points of the weekly limit, {order: {pct, shared}}: each rise of
-    the meter between two readings of one week, shared by the weighted tokens of every row spent in it (an order's:
-    its agent's rows while it had the order), `shared` the number of other orders that shared a rise with it;
+    models, its weighted tokens on Opus (`opus`) and whether all the rest are its subagents' (`rest_subagents`);
+    points: each order's estimated cost in points of the weekly limit, {order: {pct, shared}}: each rise of the meter
+    between two readings of one week, shared by the weighted tokens of every row spent in it (an order's: its agent's
+    rows while it had the order), `shared` the number of other orders that shared a rise with it;
     incomplete_days: the week's days holding a marked ledger row (`factory ledger repair`), incomplete, not quiet."""
     import efficiency
     lo = now - WEEK
@@ -597,15 +598,21 @@ def week_figures(ledger, timeline, ends, samples, now, vault, token_weights, mod
                   key=lambda x: x[0])
     week_rows = [x for x in rows if lo <= x[0] * 60.0 < now]
     total = sum(w for _, _, w, _ in week_rows)
-    by_model, seats = {}, {k: {"weighted": 0.0, "models": set()} for k, _ in SEATS}
+    by_model, seats = {}, {k: {"weighted": 0.0, "models": set(), "opus": 0.0, "rest_subagents": None} for k, _ in SEATS}
     for _, r, w, oid in week_rows:
         m = str(r.get("model") or "unknown").lower()
         by_model[m] = by_model.get(m, 0.0) + w
         seat = _seat(r, oid, vault)
         if seat:
-            seats[seat]["weighted"] += w
+            s = seats[seat]
+            s["weighted"] += w
             if w:
-                seats[seat]["models"].add(m)
+                s["models"].add(m)
+            if m == "opus":
+                s["opus"] += w
+            elif w:     # the second review of #49 (figures 1): whose the seat's tokens off Opus are, its subagents' or not
+                theirs = bool(r.get("sub")) and seat != "test-inspector"     # that seat's rows are its own
+                s["rest_subagents"] = theirs if s["rest_subagents"] is None else s["rest_subagents"] and theirs
     shares = {m: v / total for m, v in by_model.items()} if total else {}
     points, others, covered = {}, {}, {}
     minutes = [x[0] for x in rows]
@@ -635,7 +642,8 @@ def week_figures(ledger, timeline, ends, samples, now, vault, token_weights, mod
     days = sorted({_utc_day(m * 60.0, tz) for m in marked or () if lo <= m * 60.0 < now})
     return {"week_tokens": total, "by_model": shares, "opus_share": shares.get("opus", 0.0) if shares else None,
             "seats": [{"seat": k, "label": label, "weighted": seats[k]["weighted"],
-                       "share": seats[k]["weighted"] / total if total else None, "models": sorted(seats[k]["models"])}
+                       "share": seats[k]["weighted"] / total if total else None, "models": sorted(seats[k]["models"]),
+                       "opus": seats[k]["opus"], "rest_subagents": bool(seats[k]["rest_subagents"])}
                       for k, label in SEATS],
             "points": {o: {"pct": p, "shared": len(others.get(o, ())),                  # figures 5: not every
                            "partial": covered.get(o, 0.0) < whole.get(o, 0.0) - 1e-9}   # minute of it read

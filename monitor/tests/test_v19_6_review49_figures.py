@@ -239,6 +239,31 @@ class Unavailable(unittest.TestCase):
         self.assertEqual(self.spend(None)["subagent_days_unavailable"], "the monitor keeps no history store")
 
 
+class SeatParts(unittest.TestCase):
+    """The second review of #49 (figures 1): with subagents on their own models the spec seat's models are always
+    Haiku, Opus and Sonnet, and its words dropped Opus. A seat carries its Opus part and whether the rest of it is its
+    subagents'."""
+
+    def seats(self, extra):
+        import test_v19_6_opus_figures as O
+        ledger, timeline, ends = O.week()
+        f = WS.week_figures(ledger + extra, timeline, ends, [], O.NOW, "vault", O.TW, O.MW)
+        return {s["seat"]: s for s in f["seats"]}
+
+    def test_a_seat_carries_its_opus_part_and_whose_the_rest_is(self):
+        import test_v19_6_opus_figures as O
+        s = self.seats([O.lrow(O.M0 + 11, "planner", "Haiku", 900, sub="spec-reader"),
+                        O.lrow(O.M0 + 12, "planner", "Sonnet", 300, sub="second-reader")])
+        self.assertEqual(s["spec"]["models"], ["haiku", "opus", "sonnet"])
+        self.assertEqual((s["spec"]["opus"], s["spec"]["weighted"]), (2000 * 5, 2000 * 5 + 900 * 3 + 300 * 3))   # O.MW: Haiku the default 3
+        self.assertTrue(s["spec"]["rest_subagents"], "the rest is its subagents'")
+        self.assertEqual((s["vault"]["opus"], s["vault"]["rest_subagents"]), (5000, False))
+        s = self.seats([O.lrow(O.M0 + 11, "planner", "Sonnet", 100)])
+        self.assertFalse(s["spec"]["rest_subagents"], "the planner's own session on Sonnet is not a subagent's")
+        s = self.seats([O.lrow(O.M0 + 21, "inspector", "Sonnet", 100, sub="test-inspector")])
+        self.assertFalse(s["test-inspector"]["rest_subagents"], "the test-inspector's rows are the seat's own")
+
+
 class Partial(unittest.TestCase):
     """(5) an order whose span the meter's readings do not cover gets part of its cost, and is said to be partial."""
 

@@ -83,6 +83,19 @@ test("each Opus seat's share of the week, apart", () => {
   assert.equal(fig(W.spendView(d), "Each Opus seat's share of all the week's weighted tokens").text, "no tokens this week");
 });
 
+test("the second review of #49 (figures 1): a seat on Opus and other models names its Opus part", () => {
+  const label = "Each Opus seat's share of all the week's weighted tokens";
+  const d = doc();
+  Object.assign(d.spend.figures.seats[1], { weighted: 16000, share: 16000 / 32800, models: ["haiku", "opus", "sonnet"],
+    opus: 13500, rest_subagents: true });
+  assert.match(fig(W.spendView(d), label).text,
+    / · the planner's spec and phase jobs 49% \(16k: 13\.5k on Opus, its subagents on Haiku and Sonnet\) · /);
+  d.spend.figures.seats[1].rest_subagents = false;
+  assert.match(fig(W.spendView(d), label).text, /\(16k: 13\.5k on Opus, the rest on Haiku and Sonnet\)/);
+  delete d.spend.figures.seats[1].opus;             // a document without the Opus part still names Opus
+  assert.match(fig(W.spendView(d), label).text, /\(16k, on Opus, Haiku and Sonnet\)/);
+});
+
 test("tests orders and code orders apart, with the estimate said", () => {
   const f = fig(W.spendView(doc()), "Tests orders and code orders this week, in weighted tokens");
   assert.equal(f.text, "code 2 orders, 18k, the middle 9k, about 0.4 points of the weekly limit (an estimate) · " +
