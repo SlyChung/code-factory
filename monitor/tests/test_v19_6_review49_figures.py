@@ -204,10 +204,6 @@ class Partial(unittest.TestCase):
         self.assertFalse(p["job-1"]["partial"], "a reading that did not move still covers its minutes")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class SampleFigures(unittest.TestCase):
     """(10c) The committed sample draws every new figure, and a denied verdict this week has its order's passes."""
 
@@ -237,3 +233,7 @@ class SampleFigures(unittest.TestCase):
         self.assertEqual(len(h["models"]), 1)
         self.assertTrue(h["subagents"]["unmeasured"])
         self.assertTrue(h["subagents"]["over"])
+
+
+if __name__ == "__main__":
+    unittest.main()
