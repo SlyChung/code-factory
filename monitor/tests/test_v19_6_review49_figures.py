@@ -8,6 +8,11 @@
   SampleFigures  (10c) the sample shows every figure v19.6 added: a denied order's passes, the subagent days, and
                  Health's pace, moved model and subagent definitions
 
+The second review of #49 (v20), its figures half, each red first: a definition's model is recorded as its family
+(SubagentModel, 7); the owner's own planner session is its own lane (MovedModel, 2); the subagent days say when they
+could not be read (Unavailable, 5); a seat carries its Opus part (SeatParts, 1); a kind holding a partial order is
+partial (Partial, 4); and a direct run runs SampleFigures (8).
+
     python3 -m unittest discover -s tests -p 'test_v19_6_review49_figures.py'     (in monitor/)
 """
 import json
