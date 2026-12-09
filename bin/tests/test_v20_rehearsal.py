@@ -350,11 +350,11 @@ class Read(unittest.TestCase):
         # `factory probe` measured every subagent definition
         self.hold(t + 330, t + 450)
         self.probes(t + 1000)
-        # the fourth review of #48: every agent's first `factory` command ran this clone's kit
+        # the fourth review of #48: every agent's `factory` command ran this clone's kit
         import kitseen
         self.unnoted()
-        for stem in c.agents:
-            kitseen.note(c, stem, t + 1100)
+        for stem in c.agents:          # and the fifth: each agent's own shell finds this clone's `factory`
+            kitseen.note(c, stem, t + 1100, finds=os.path.join(rehearsal.KIT, "bin", "factory"))
         return t
 
     def hold(self, start, lift=None):

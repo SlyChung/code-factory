@@ -114,7 +114,7 @@ def letter_sender(path):
 def named_sender(name):
     """The sender a letter's NAME gives (mailnames), which the fence holds to the letter's writer; None when the name
     does not parse. The fourth review of #48 (blocking 1): the owner's mark is taken from this, never from a
-    `**From:**` line, which nothing checks."""
+    `**From:**` line alone, which nothing checks; the fifth (ruling 5): both must name the owner."""
     sys.path[:0] = [p for p in (os.path.join(KIT, "hooks"),) if p not in sys.path]
     import mailnames
     found = mailnames.parse(os.path.basename(name))
@@ -173,7 +173,8 @@ def mail_orders(config, rec, now, first):
                 continue
             if issues or change or now - since >= wait:
                 extra = dict({"change": True} if change else {})
-                if named_sender(name) == config.owner_mailbox.lower():      # V20: it goes on in a pace hold
+                owner = config.owner_mailbox.lower()      # V20: it goes on in a pace hold; the fifth review of #48
+                if named_sender(name) == owner and letter_sender(path) == owner:      # (ruling 5): name and From:
                     extra["owner"] = True
                 number = board.add_mail_order(config.vault_dir, stem, rel, floor.reserve_number(config), now,
                                               kind="issue" if issues else "mail", extra=extra or None)
@@ -980,11 +981,13 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         if work and holding():                    # v19.6 (K1): new work waits, untold, and is told once it lifts
             kept = [o for o in work if goes_on(o)]
             waits = [o["id"] for o in work if not goes_on(o)]
-            if waits and untold.get(stem) != waits:       # the first review of #49 (gate 8): said once a hold
-                out.append((stem, "not told, the factory holds to its pace: %s" % ", ".join(waits)))
-                state.get("told_at", {}).pop(stem, None)  # the second review of #49 (gate 1): a tell the hold withheld
-                told_in.pop(stem, None)                   # starts no clock, and the lift's tell starts a new one; only
-            untold[stem] = waits                          # here, so an order that goes on keeps its own (fourth of #48)
+            if waits and untold.get(stem) != waits:       # the first review of #49 (gate 8): said once a hold, and
+                out.append((stem, "not told, the factory holds to its pace: %s" % ", ".join(waits)))   # on a change
+            if waits and not untold.get(stem):            # the second review of #49 (gate 1): a tell the hold withheld
+                state.get("told_at", {}).pop(stem, None)  # starts no clock, and the lift's tell starts a new one; only
+                told_in.pop(stem, None)                   # on the pass where nothing was withheld before and something
+            untold[stem] = waits                          # is now (the fifth of #48, ruling 2), so an order that goes
+                                                          # on keeps its own clock while the withheld list changes
             work = kept
         else:
             untold.pop(stem, None)

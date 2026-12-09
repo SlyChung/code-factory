@@ -71,8 +71,8 @@ ORDERS = [                           # each is two orders, its tests and then it
 ]
 
 ROWS = (
-    ("kit", "Each agent's `factory` commands run this clone's kit", "a rehearsal whose agents ran another kit has not "
-                                                                   "exercised v20 (the fourth review of #48)"),
+    ("kit", "Each agent's own shell finds this clone's `factory`", "a rehearsal whose agents' shells find another kit "
+                                                                 "has not exercised v20 (the fifth review of #48)"),
     ("clear", "A real /clear gives the monitor's lane a new session id", "every clear is judged by it (v19.2)"),
     ("error", "A turn that ends on an error or a usage limit reads idle on the lane",
      "a stopped agent is found by it (v19.2)"),
@@ -237,6 +237,18 @@ def refusals(root, prefix, ports, dispatch_dir, sessions=None, free=port_free, k
 
 # ---------------------------------------------------------------- make
 
+GATE_LEAD, GATE_RESUME = 1, 0.5
+
+
+def gate_settings():
+    """The rehearsal's own [gate] (the rulings of 2026-12-08, evening, 3): a short lead and a short resume, so the pace
+    row is reached within the hour. The install anchors the week's line at the watcher's first fresh reading, so it
+    starts GATE_LEAD points above the account's use then and holds as soon as the rehearsal's work passes it; it lifts
+    once the line, rising with the clock, is GATE_RESUME over the reading. The ceiling is the default's: one set below
+    the account's use would hold the rehearsal until the week's reset."""
+    return "\n".join(["[gate]", "pace_lead = %s" % GATE_LEAD, "pace_resume = %s" % GATE_RESUME, ""])
+
+
 def settings_text(prefix, port, dispatch_dir, default_dispatch):
     """What make adds to the rehearsal's factory.toml: its own sessions, ports and cheapest models."""
     import factory_config
@@ -247,6 +259,7 @@ def settings_text(prefix, port, dispatch_dir, default_dispatch):
         lines += ["[ops]", "dispatch_dir = %s" % json.dumps(dispatch_dir), ""]
     # the second review of #48 (N2): the planner's jobs run on its own two models, not its agent's
     lines += ["[planner]", 'spec_model = "%s"' % CHEAPEST, 'orders_model = "%s"' % CHEAPEST, ""]
+    lines += gate_settings().split("\n")
     for stem, kind in (("vault", "vault"), ("planner", "planner"), ("inspector", "inspector")):
         subs = factory_config.subagents_of(kind)
         lines += ["[agents.%s]" % stem, 'model = "%s"' % CHEAPEST]
@@ -700,19 +713,22 @@ def row_probe(config, rec, log, db):
 
 
 def row_kit(config, rec, log, db):
-    """Which kit each agent's first `factory` command ran (kitseen.py; a kit before v20 records nothing)."""
+    """What each agent's own shell finds as `factory` (kitseen.py; the fifth review of #48, ruling 1): seen only when
+    every agent has a note and every note's bare `factory` is this clone's bin/factory."""
     import kitseen
     seen = kitseen.read(config)
-    mine = os.path.realpath(KIT)
-    other = sorted((a, e) for a, e in seen.items() if isinstance(e, dict) and e.get("kit") != mine)
+    mine = os.path.join(os.path.realpath(KIT), "bin", "factory")
+    other = sorted((a, e) for a, e in seen.items() if isinstance(e, dict) and "finds" in e and e.get("finds") != mine)
     if other:
-        return "seen to fail: %s" % "; ".join("%s ran %s (%s)" % (a, e.get("kit"), e.get("release")) for a, e in other)
-    missing = sorted(a for a in config.agents if a not in seen)
+        return "seen to fail: %s" % "; ".join(
+            "%s's shell finds %s" % (a, e["finds"] or "no `factory`") for a, e in other)
+    missing = sorted(a for a in config.agents if not isinstance(seen.get(a), dict) or "finds" not in seen[a])
     if missing:
-        return "not seen: no `factory` command of this clone's from %s (an agent that ran a kit before v20 leaves " \
-               "none)" % ", ".join(missing)
-    return "seen %s, every agent on %s (%s)" % (day(max(e["t"] for e in seen.values())), mine,
-                                               ", ".join(sorted({str(e.get("release")) for e in seen.values()})))
+        return "not seen: no `factory` command of this clone's from %s (an agent whose shell runs a kit before v20 " \
+               "leaves none)" % ", ".join(missing)
+    return "seen %s, every agent's shell on %s (%s)" % (
+        day(max(seen[a]["t"] for a in config.agents)), mine,
+        ", ".join(sorted({str(seen[a].get("release")) for a in config.agents})))
 
 
 READERS = {"kit": row_kit, "clear": row_clear, "loop": row_loop, "denial": row_denial, "planner": row_planner, "pace": row_pace,
@@ -755,9 +771,9 @@ def read(root, out=print):
     kit = [found for key, _, _, found in rows if key == "kit"]
     if kit and not kit[0].startswith("seen "):
         out("")
-        out("This rehearsal has not exercised v20: not every agent's `factory` ran this clone (the first row). Read "
-            "`own_factory.py`'s refusal, or run `PATH=%s:$PATH bash -l -c '. ~/.bashrc; command -v factory'`." %
-            os.path.join(KIT, "bin"))
+        out("This rehearsal has not exercised v20: not every agent's own shell finds this clone's `factory` (the first "
+            "row). Read `own_factory.py`'s refusal, or run `PATH=%s:$PATH bash -l -c 'command -v factory'` (sourcing "
+            "your rc file first, if you have one)." % os.path.join(KIT, "bin"))
     return 0
 
 

@@ -600,8 +600,8 @@ class Reader:
                           "none runs a program, follows a link or reads a file named in its value" % option)
 
     def judge_vault_check(self, seen):
-        """`factory check vault [path ...] [--json]` or `--misses <goal>` (v17.1) (v19.3: `--ready` retired, refused as
-        any unlisted option); every path inside the vault, and a goal a board ID. And the commands the vault's charter
+        """`factory check vault [path ...] [--json]`, `--misses <goal>` (v17.1) or `--provisional` alone (v20) (v19.3:
+        `--ready` retired, refused as any unlisted option); every path inside the vault, and a goal a board ID. And the commands the vault's charter
         names (package 10, C45): `factory board ...`, which reads the board's record and no file it is given (its own
         [board.may] says which the vault may run), and `factory spec apply <change-order> [--dry-run]`, the change
         order a bare name or a path inside the mail folder. Nothing else of `factory`."""
@@ -622,6 +622,8 @@ class Reader:
             raise Refusal("VAULT_BASH", "`factory %s`: the vault runs `factory check vault`, `factory board` and "
                           "`factory spec apply`, and no other factory command" % " ".join(seen.args[:2]))
         rest = [a for a in seen.args[2:] if a != "--json"]
+        if rest == ["--provisional"]:        # the rulings of 2026-12-08 (evening), 8: working-with-the-owner.md tells
+            return                           # the vault to run it; each design session's list, read-only, no path
         if "--misses" in rest:                # v17.1 (K1): one goal's ## Misses, built from its notes
             if rest.count("--misses") != 1 or len(rest) != 2 or not READY_GOAL.fullmatch(rest[1 - rest.index("--misses")]):
                 raise Refusal("VAULT_BASH", "`factory check vault %s`: --misses takes one goal's board ID and no path"

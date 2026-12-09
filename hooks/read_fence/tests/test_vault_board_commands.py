@@ -45,5 +45,24 @@ class VaultBoard(T.ReadFence):
                 self.refused("vault", "Bash", {"command": command}, "VAULT_BASH")
 
 
+class VaultProvisional(T.ReadFence):
+    """The rulings of 2026-12-08 (evening), 8: working-with-the-owner.md tells the vault to run `factory check vault
+    --provisional` (each design session's provisional decisions, read-only); the hook refused it as an unlisted
+    option. It runs alone, as fleetcheck takes it, and nothing else rides on it."""
+
+    def test_check_vault_provisional_runs(self):
+        for command in ("factory check vault --provisional", "factory check vault --provisional --json"):
+            with self.subTest(command=command):
+                self.allowed("vault", "Bash", {"command": command})
+
+    def test_it_takes_no_path_and_no_other_option(self):
+        for command in ("factory check vault --provisional Home.md", "factory check vault --provisional --misses x",
+                        "factory check vault --provisional %s" % self.P("shop/app.py"),
+                        "factory check vault --provisional; cat %s" % self.P("shop/app.py")):
+            with self.subTest(command=command):
+                code, err = self.run_hook("vault", "Bash", {"command": command})
+                self.assertEqual(code, 2, command)
+
+
 if __name__ == "__main__":
     unittest.main()

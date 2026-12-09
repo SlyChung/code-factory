@@ -522,6 +522,13 @@ def clock_text(config, t):
     return lib().letter_date(config, t)[1][11:16]
 
 
+def day_clock_text(config, t):
+    """A time days away as the owner reads it: "Monday 2026-12-14 at 08:00", in the factory's zone."""
+    import datetime
+    stamp = lib().letter_date(config, t)[1]
+    return "%s %s at %s" % (datetime.date.fromisoformat(stamp[:10]).strftime("%A"), stamp[:10], stamp[11:16])
+
+
 def auth_status(run=subprocess.run, which=shutil.which):
     """v17.3 (A2, 6): "logged out" when the CLI says so: `claude auth status` exits 1 with its JSON (authMethod), as its
     documentation states (cli-reference: "Exits with code 0 if logged in, 1 if not"). Any other answer, an older CLI
@@ -777,7 +784,7 @@ def shut_letter(config, now, file_letter=None):
     week_used, week_resets = week.get("used_percentage"), week.get("resets_at")
     week_over = isinstance(week_used, (int, float)) and week_used >= g["threshold"]
     then = ("then the week, at %d%% and over the threshold too, keeps it shut until it resets%s, and no other "
-            "letter comes for that." % (int(week_used), " at %s" % clock_text(config, week_resets)
+            "letter comes for that." % (int(week_used), " on %s" % day_clock_text(config, week_resets)
                                           if isinstance(week_resets, (int, float)) else "")
             if week_over else "then the work goes on by itself.")
     body = ("The usage gate shut the factory at %s of its %s limit. Each agent's writes are refused, apart from "
@@ -985,7 +992,8 @@ def report_stuck(config, newly, now, file_letter=None):
 def write_report(config, to, slug, subject, body, n, now, file_letter=None, ceiling=True):
     """One of the watcher's letters, from `factory`, under the day's ceiling (watch.reports_per_day, every kind counted):
     past it, a `ceiling` line and nothing written. -> True when written. ceiling=False: the five-hour shut's one letter,
-    written past the ceiling (it is one a shut) and counted."""
+    written past the ceiling (it is one a shut) and recorded as its own kind, `shut_report`, which the ceiling does not
+    count (the fifth review of #48, ruling 4)."""
     import fleetagent
     limit = config.watch["reports_per_day"]
     if ceiling and reports_today(config, now) >= limit:
@@ -993,7 +1001,7 @@ def write_report(config, to, slug, subject, body, n, now, file_letter=None, ceil
         return False
     (file_letter or fleetagent.file_letter)(config, to, slug, subject, "awareness, no action", body, next_free=True,
                                             sender=SENDER)
-    record(config, {"kind": "report", "to": to, "t": now, "n": n})
+    record(config, {"kind": "report" if ceiling else "shut_report", "to": to, "t": now, "n": n})
     return True
 
 

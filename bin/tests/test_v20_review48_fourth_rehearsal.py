@@ -115,25 +115,27 @@ class KitRow(Wd.Watched):
     def test_every_agent_on_this_kit_is_seen(self):
         import kitseen
         config = self.config()
-        for stem in config.agents:
-            self.assertTrue(kitseen.note(config, stem, NOW))
+        for stem in config.agents:       # the fifth review: what each agent's shell finds is noted too
+            self.assertTrue(kitseen.note(config, stem, NOW, finds=os.path.join(BIN, "factory")))
         self.assertTrue(self.row().startswith("seen "), self.row())
 
     def test_an_agent_on_another_kit_is_named(self):
         import kitseen
         config = self.config()
-        for stem in config.agents:
-            kitseen.note(config, stem, NOW, kit=KIT if stem != "builders" else self.root)
+        other = os.path.join(self.root, "bin", "factory")
+        for stem in config.agents:       # the fifth review: the row names what the agent's shell finds
+            kitseen.note(config, stem, NOW, finds=os.path.join(BIN, "factory") if stem != "builders" else other)
         row = self.row()
         self.assertTrue(row.startswith("seen to fail"), row)
-        self.assertIn("builders ran %s" % os.path.realpath(self.root), row)
+        self.assertIn("builders's shell finds %s" % os.path.realpath(other), row)
 
     def test_an_agent_is_noted_once(self):
         import kitseen
         config = self.config()
-        self.assertTrue(kitseen.note(config, "builders", NOW))
-        self.assertFalse(kitseen.note(config, "builders", NOW + 60, kit=self.root))
-        self.assertEqual(kitseen.read(config)["builders"]["kit"], os.path.realpath(KIT))
+        mine = os.path.join(BIN, "factory")
+        self.assertTrue(kitseen.note(config, "builders", NOW, finds=mine))
+        self.assertFalse(kitseen.note(config, "builders", NOW + 60, finds=mine))
+        self.assertEqual(kitseen.read(config)["builders"]["t"], NOW)
 
 
 class StartRefused(Wd.Watched):
