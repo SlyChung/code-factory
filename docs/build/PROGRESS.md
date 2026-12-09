@@ -1140,3 +1140,18 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   three new checks (no two quotes overlap, every correction's words counted, a cap row for a file over its cap) read
   v20's text of the files `later.sha256` lists, and the removed `method/handoff.md` (3 errors); they now leave those
   files out, as the recount does: 17 OK with the step-1 test.
+- 2026-12-09 V20, #48 fifth review (package 14, the rulings of 2026-12-08 evening), red first on 932e878's code: 14 of
+  `test_v20_review48_fifth`'s 16 (KitRowShell 6/6, ClockOnTransition 1/1, ShutNotCounted 2/2, OwnerNameAndFrom 1/2,
+  Words 1/1, RefusalNamesTheFile 2/3, RehearsalGate 1/1) and `VaultProvisional` (1 test, 2 subtests). Ruling 1: each
+  `factory` command's note records what a bare `factory` finds on its own PATH (`kitseen.note`'s `finds`); the kit
+  row is seen only when every agent's note finds this clone's `bin/factory`, a failing note is never overwritten, and
+  a note from before has no `finds` and is not seen (the fourth review's KitRow tests now pass `finds`). Ruling 2: the
+  told clock cleared only when a hold goes from withholding nothing to something. Ruling 3: the rehearsal writes
+  `[gate] pace_lead = 1`, `pace_resume = 0.5` into its own `factory.toml`. Decided, and asked: the ceiling stays the
+  default, since the rehearsal reads the account's meter and a ceiling under the account's week would shut it till the
+  reset. Ruling 4: the shut letter recorded as `shut_report`, not counted. Ruling 5: the owner's mark needs the name and
+  the `From:` line. Ruling 6: accepted, no code. Ruling 7: the reset's weekday (`fleetwatch.day_clock_text`); the
+  refusal names the file holding the line (`own_factory.holder`) and leaves `~/.bashrc` out when there is none.
+  Ruling 8: the read hook lets the vault run `factory check vault --provisional [--json]`; the scanner is unchanged.
+  The CHANGELOG lists no ruled item as the owner's. As `kit`, detached: the fifth, the fourth's two and the rehearsal's
+  modules 58 OK; the read hook 74 OK.

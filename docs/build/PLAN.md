@@ -918,4 +918,14 @@ Package 12 (2026-12-08): the fourth review of #48 (the rehearsal, and the v19.6 
   agent's kit noted, `bin/kitseen.py`); 2 (a refused restart on Health), 3 (the interactive guard not refused), 4
   (the alias exception named), each red first.
 - [ ] Rehearsal 5 (a prefix in a folder beside neither): left, a documented limitation.
-- [ ] #50's third review, merged in.
+- [x] #50's third review, merged in.
+
+Package 14 (2026-12-08, evening rulings): the fifth review of #48, and #50's fourth review:
+
+- [x] #48 rulings 1 (the kit row reads each agent's own shell), 2 (the told clock on the transition), 4 (the shut
+  letter its own kind, uncounted), 5 (the owner's mark from the name and the `From:` line), 7 (the reset's day; the
+  refusal names its file), 8 (`check vault --provisional` for the vault), each red first; 6 (the interactive guard
+  not refused) accepted.
+- [x] #48 ruling 3: the rehearsal's own short lead and resume. Its low ceiling not built (a question for
+  claude_code_dev).
+- [ ] #50's fourth review (the default marks, the recount under them, the hash at signing, the summary), merged in.

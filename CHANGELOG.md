@@ -442,8 +442,9 @@ the other factory is at another release.
 5. **`--dispatch-dir`** is the tests' own and is no longer in make's usage; make still reads it.
    (`MakeAsksFirst`: 1 red.)
 
-Still the owner's, unchanged: the rehearsal's gate reads its own empty meter (ruling 5); no `[gate]` settings shorten
-the pace row's wait (A4); and the registry the install made is kept while another factory is in it (N8, my default).
+Ruled 2026-12-05 and unchanged: the rehearsal's gate reads its own empty meter (ruling 5). The registry the install
+made is kept while another factory is in it (N8, my default). Ruled 2026-12-08: `[gate]` settings shorten the pace
+row's wait (A4), built in the fifth review below.
 
 ### Fixed on the way: the second review of #49 (package 11), each red first
 
@@ -501,7 +502,7 @@ first, with Python 1 and node 1 red where both apply):
    family, as the mod's label gives it. A value naming none is the parent's.
 8. **`SampleFigures` runs on a direct run** of its file.
 
-Still the owner's: a bad `[gate]` value fails every agent closed at once (the kit's convention); "Its tokens on an
+Not ruled, taken by default: a bad `[gate]` value fails every agent closed at once (the kit's convention); "Its tokens on an
 order" stands for the brief's "tokens of the orders they served"; a moved model shows a family move only.
 
 ### Fixed on the way: the fourth review of #48 (package 12), each red first
@@ -557,11 +558,48 @@ Two halves, each red first and run as `kit`:
    the dispatch folder, which the rehearsal does not touch. The owner gives each rehearsal its own `--prefix` when
    making one outside those two folders.
 
-Still the owner's, from the follow-ups report:
-- with `gate.owner_reserve` above 0, the owner's own orders run into the reserve;
-- the shut letter is written past the day's ceiling but counted toward it (the reviewer suggests it should not be;
-  my default counts it);
-- run letters the kit files for the owner go on in a hold.
+Ruled 2026-12-08, from the follow-ups report:
+- with `gate.owner_reserve` above 0, the owner's own orders go on up to `gate.threshold`, into the reserve, as built;
+- the shut letter does not count toward the day's ceiling: built in the fifth review, below;
+- run letters the kit files for the owner go on in a hold, as built.
+
+### Fixed on the way: the fifth review of #48 (package 14), each red first
+
+Built to the rulings of 2026-12-08 (evening). Tests in `bin/tests/test_v20_review48_fifth.py` (14 of its 16 red on
+the code before it) and `hooks/read_fence/tests/test_vault_board_commands.py` (`VaultProvisional`: 1 red, 2 subtests),
+run as `kit`.
+
+1. **(blocking) The kit row proved one run of the clone, not the agent's shell** (ruling 1). An agent whose shell
+   finds the real factory's `factory`, and which once ran the clone by its path, was noted as on the clone. Now every
+   `factory` command's note (`bin/kitseen.py`) records, beside the kit that ran it, what a bare `factory` resolves to
+   on that process's own PATH (`finds`). The row is seen only when every agent has a note and every note finds this
+   clone's `bin/factory`. A note that finds anything else is kept and never overwritten; the row reads "seen to fail:
+   <agent>'s shell finds <path>" (or "no `factory`"), and `rehearsal read` says the rehearsal has not exercised v20. An
+   agent with no note, or only a note from before this review, is not seen. (`KitRowShell`: 6 of 6 red.)
+2. **(blocking) A hold cleared the told clock when its withheld list changed** (ruling 2). It is now cleared only on
+   the pass where nothing was withheld for that agent before and something is now; a changed list clears nothing.
+   The "not told" line is still written on every change. (`ClockOnTransition`: 1 red.)
+3. **The pace row is reached within the hour** (ruling 3). `rehearsal make` writes `[gate] pace_lead = 1` and
+   `pace_resume = 0.5` (`rehearsal.GATE_LEAD`, `GATE_RESUME`) into the rehearsal's own `factory.toml`, and nowhere
+   else. The ceiling is left at its default, which departs from the ruling's "low ceiling": the rehearsal reads the
+   account's meter, and a ceiling below the account's week, which make cannot know, would shut the rehearsal until the
+   week's reset rather than hold it to its pace. The pull request asks claude_code_dev about it. (`RehearsalGate`: 1
+   red.)
+4. **The shut letter is its own kind** (ruling 4): recorded as `shut_report`, which `watch.reports_per_day` does not
+   count, so a day's other letters still go out after it. (`ShutNotCounted`: 2 red.)
+5. **The owner's mark needs both** (ruling 5): the sender in the letter's file name and its `From:` line must be the
+   owner's mailbox. A letter named for the owner from someone else waits in a hold. (`OwnerNameAndFrom`: 1 of 2 red.)
+6. **The interactive-only guard** (ruling 6). The fourth review stopped refusing a PATH line only an interactive shell
+   reaches, against the earlier ruling that it be refused. Ruled 2026-12-08: accepted, since the kit row (1) now
+   proves what each agent's own shell finds and is the backstop. The earlier ruling is overridden.
+7. **Two wordings** (ruling 7). The shut letter gives the week's reset with its day ("Monday 2026-12-14 at 08:00",
+   `fleetwatch.day_clock_text`). The refusal names the file that holds the PATH line where it can tell
+   (`own_factory.holder`: the first file the shell reads with a line setting PATH that names the folder, as written,
+   from `$HOME` or `~`), and mentions `~/.bashrc` only when there is one, in its words and in the owner's check.
+   (`Words`: 1 red; `RefusalNamesTheFile`: 2 of 3 red.)
+8. **`factory check vault --provisional` was refused to the vault** (ruling 8), though a method page tells it to run
+   it. The read hook now lets it through, with or without `--json`; a path, another option or a second command after it
+   is still refused. The scanner is unchanged, so its pin is too. (`VaultProvisional`: 1 red, 2 subtests.)
 
 ### Defaults one edit can undo, across the series
 
@@ -679,6 +717,15 @@ Each is a setting or a constant, and each release's own entry says why it was ch
       sourced when there is one, aliases expanded (`own_factory.found`); the interactive-only way dropped;
     - each agent's kit noted once, at `<floor>/kitseen.json`;
     - a refused restart a red finding, "start refused", after "stopped" in `floor.FINDING_RANK`.
+  - from the fifth review of #48 (ruled 2026-12-08), each replacing the fourth's where they differ:
+    - the owner's mark read from both the letter's name and its `From:` line;
+    - a hold clearing an agent's told clock only when it goes from withholding nothing to withholding something;
+    - the shut letter recorded as `shut_report`, not counted toward `watch.reports_per_day`;
+    - each agent's note at `<floor>/kitseen.json` recording what a bare `factory` finds (`finds`), a failing note kept;
+    - the rehearsal's `[gate] pace_lead = 1`, `pace_resume = 0.5` (`rehearsal.GATE_LEAD`, `GATE_RESUME`), its
+      ceiling the default;
+    - the refusal's file found by `own_factory.holder`;
+    - `factory check vault --provisional` allowed to the vault.
 
 ### What no hook enforces
 
