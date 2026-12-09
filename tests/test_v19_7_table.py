@@ -367,18 +367,25 @@ class WordsAndCaps(unittest.TestCase):
         """Review 3, finding 9: A5 is placed in method/planning.md too, and was not counted there. Each placement
         is a line of "Where each addition goes", its words the addition's own (or a part of it), and With additions
         is Applied and those words."""
-        adds = {}
+        adds, marked = {}, {}
         for line in section(self.text, "The additions, as rows").split("\n### ")[0].split("\n"):
             c = cells(line)
             if c and re.fullmatch(r"A\d+", c[0]):
                 adds[c[0]] = norm(c[1])
+                m = MARK.fullmatch(c[-1])
+                if m and m.group(2):
+                    marked[c[0]] = norm(m.group(2))
         placed = collections.Counter()
         part = self.text.split("\n### Where each addition goes", 1)[1].split("\n## ", 1)[0]
         for line in part.split("\n"):
             c = cells(line)
             if c and re.fullmatch(r"A\d+", c[0]):
                 with self.subTest(addition=c[0], file=c[1]):
-                    self.assertIn(norm(c[2]), adds[c[0]])
+                    # an addition marked C is placed in its mark's words (review 4, finding 2), whole
+                    if c[0] in marked:
+                        self.assertEqual(norm(c[2]), marked[c[0]])
+                    else:
+                        self.assertIn(norm(c[2]), adds[c[0]])
                     self.assertEqual(int(c[3]), len(norm(c[2]).split()))
                     placed[c[1].strip("`")] += int(c[3])
         for f, (_, applied, added, _, _) in sorted(self.words.items()):
@@ -494,7 +501,104 @@ class WordsAndCaps(unittest.TestCase):
                     self.assertEqual(saves, k["saves"])
 
 
+# Review 4 (the rulings of 2026-12-08, evening): the build fills the Owner column with claude_code_dev's default marks,
+# so that the owner can sign with one answer, "signed as defaulted", or name the rows he changes.
+MARK = re.compile(r'(A|R|R: no change|C "([^"]+)") \(default, claude_code_dev\)')
+OWN_WORK = "No subagent re-checks what you wrote or ruled this order."
+CHANGES = os.path.join(KIT, "docs", "build", "v19.7", "changes.md")
 README = os.path.join(KIT, "docs", "build", "v19.7", "README.md")
+
+
+def marked_rows(text):
+    """{row id: (kind, its cells)} for every R row (sections by file), C row (corrections), A row (additions) and K row
+    (cap rows) of table.md, the Owner cell last."""
+    out, cur = {}, None
+    for line in text.split("\n"):
+        if line.startswith("## ") or line.startswith("### "):
+            cur = line.lstrip("# ").strip()
+            continue
+        c = cells(line)
+        if not c or not re.fullmatch(r"[RCAK]\d+", c[0]) or cur is None:
+            continue
+        k = c[0][0]
+        if (k == "R" and cur.startswith("`")) or (k == "C" and cur.startswith("Corrections and behaviour")) \
+                or (k == "A" and cur.startswith("The additions")) or (k == "K" and cur.startswith("Cap rows")):
+            out[c[0]] = (k, c)
+    return out
+
+
+def changing(rows):
+    """The ids of the rows that would change something: R rows not keep or label, every C and K row, and every
+    addition that is proposed (A4's Where says it is not)."""
+    return sorted(r for r, (k, c) in rows.items()
+                  if (k == "R" and c[3] not in ("keep", "label")) or k in "CK"
+                  or (k == "A" and "not proposed" not in c[2]))
+
+
+class TheOwnersDefaultMarks(unittest.TestCase):
+    """Review 4, finding 1: no Owner cell was filled, and an unmarked row is refused. Every changing row now holds
+    claude_code_dev's default mark, `A`, `R`, `R: no change` or `C "<words>"`, then "(default, claude_code_dev)", and
+    changes.md shows the same marks. A mark the owner changes is no longer a default: the row is recounted then."""
+
+    def setUp(self):
+        with open(TABLE, encoding="utf-8") as fh:
+            self.text = fh.read()
+        self.rows = marked_rows(self.text)
+        self.owner = {r: c[-1] for r, (_, c) in self.rows.items()}
+
+    def test_every_changing_row_holds_a_default_mark(self):
+        ids = changing(self.rows)
+        self.assertEqual(len(ids), 245)
+        self.assertEqual(["%s: %r" % (r, self.owner[r]) for r in ids if not MARK.fullmatch(self.owner[r])], [])
+        self.assertEqual([r for r in self.rows if r not in ids and self.owner[r]], [])
+
+    def test_the_two_blocks_are_signed_and_say_what_that_means(self):
+        head = self.text.split("\n## ", 1)[0]
+        line = next(l for l in head.split("\n") if l.startswith("To sign the unchanging rows"))
+        self.assertIn("all **keep** rows **A (default, claude_code_dev)**", line)
+        self.assertIn("all **label** rows (bold off or kept as each row says) **A (default, claude_code_dev)**", line)
+        self.assertIn("A row marked on its own overrides its block", line)
+        self.assertNotIn("____", line)
+
+    def test_the_ruled_marks(self):
+        want = {"R1323": "R", "R0543": "R", "C72": "R", "C82": "R: no change",
+                "A2": 'C "%s"' % OWN_WORK, "A3": 'C "%s"' % OWN_WORK, "A5": 'C "%s"' % OWN_WORK,
+                "A6": 'C "%s"' % OWN_WORK, "K1": "A", "K2": "A", "K3": "A", "K4": "A"}
+        got = {r: MARK.fullmatch(self.owner[r]).group(1) if MARK.fullmatch(self.owner[r]) else self.owner[r]
+               for r in changing(self.rows)}
+        self.assertEqual({r: got.get(r) for r in want}, want)
+        for r in ("C2", "C18", "C27", "C38", "C39"):
+            self.assertIn(got.get(r), ("A", "R: no change"), r)
+        self.assertEqual(sorted(r for r, m in got.items() if r not in want and r not in
+                                ("C2", "C18", "C27", "C38", "C39") and m != "A"), [])
+        self.assertEqual(len(OWN_WORK.split()), 10)
+
+    def test_c82_says_whose_the_order_becomes_and_c94_is_fixed_on_v20(self):
+        _, c82 = self.rows["C82"]
+        self.assertIn("the owner's to free", c82[4])
+        _, c94 = self.rows["C94"]
+        self.assertIn("fixed on the v20 branch", c94[5])
+        self.assertNotIn("lower release", c94[5])
+
+    def test_changes_md_shows_the_same_marks(self):
+        with open(CHANGES, encoding="utf-8") as fh:
+            ctext = fh.read()
+        seen, wrong = {}, []
+        header = None
+        for line in ctext.split("\n"):
+            c = cells(line)
+            if c and c[0] == "Row":
+                header = c
+                continue
+            if c and re.fullmatch(r"[RCAK]\d+", c[0]):
+                if not header or header[-1] != "Owner":
+                    wrong.append("%s: its table has no Owner column" % c[0])
+                    continue
+                seen[c[0]] = c[-1]
+        ids = changing(self.rows) + ["A4"]
+        self.assertEqual(sorted(seen), sorted(ids))
+        wrong += ["%s: %r, table.md %r" % (r, seen[r], self.owner[r]) for r in ids if seen.get(r) != self.owner[r]]
+        self.assertEqual(wrong, [])
 
 
 class TheHashIsTakenAtSigning(unittest.TestCase):
