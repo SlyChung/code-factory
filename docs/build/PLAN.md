@@ -928,4 +928,4 @@ Package 14 (2026-12-08, evening rulings): the fifth review of #48, and #50's fou
   not refused) accepted.
 - [x] #48 ruling 3: the rehearsal's own short lead and resume. Its low ceiling not built (a question for
   claude_code_dev).
-- [ ] #50's fourth review (the default marks, the recount under them, the hash at signing, the summary), merged in.
+- [x] #50's fourth review (the default marks, the recount under them, the hash at signing, the summary), merged in.
