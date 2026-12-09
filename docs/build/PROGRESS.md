@@ -1162,3 +1162,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-09 V20 merge: #50's fourth review (`claude/v19-7-audit` at `fc8fca9`) into v20. Only PROGRESS conflicted;
   both sides kept. The new mark, recount and summary checks need no change for the later files: as `kit`,
   `test_v19_7*` 27 OK, `test_agents` 66 OK, 1 skipped.
+- 2026-12-09 V20, package 14's six suites as `kit`, detached, one test file at a time (the container restarted twice;
+  the run resumed from each file's log), on `622d162`: kit 3,135 run, 3,134 OK, 1 skipped
+  (`TestVerdictLine.test_the_template`); fence 2,616 checks, 0 failed; bin/tests 2,288 OK; monitor python 1,110 OK,
+  1 skipped (`test_render`, no Playwright); node 605 of 605; mod 95 of 95. On v19.7's `fc8fca9`: kit 2,892 run, 1
+  skipped; fence 2,512; bin/tests 2,060; monitor python 1,105, 1 skipped; node 599; mod 95.
