@@ -101,14 +101,14 @@ Why gives the evidence and the model it is for, and the model that reads the fil
 
 ## Cap rows (4)
 
-Counted with every correction's and behaviour change's default words in (review 3, finding 1); `table.md` has each file's figures.
+Counted with every correction's and behaviour change's default words in (review 3, finding 1); `table.md` has each file's figures. Leaves, as marked: the file with every row as its Owner cell marks it, the words left under its cap (the tests hold each strictly under), and the file if that cap row alone were refused, over its cap in all four (review 4).
 
-| Row | File | Over by | Refuse the reasons of | Move | Cut, as description | Saves | Owner |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| K1 | `agents/trade/charter.md` | 82 | R0286, R0288, R0293, R0341, R0306 | A1 placed only in `agents/trade/implementation.md`: 17 words | :144 'A repository's `CLAUDE.md` loads when work happens in it.' (9) | 89 | A (default, claude_code_dev) |
-| K2 | `mail/PROTOCOL.md` | 98 | R0592, R0606, R0619, R0621, R0629, R0642, R0666 | — | :17 'It waits; the watcher delivers notices in one poke.' (9); :146 'It enforces this page and writes nothing to the broadcast folder.' (11) | 101 | A (default, claude_code_dev) |
-| K3 | `agents/vault/charter.md` | 38 | R0533, R0526, R0517 | — | — | 44 | A (default, claude_code_dev) |
-| K4 | `method/spec-system.md` | 19 | R1142, R1129, R1134 | — | — | 26 | A (default, claude_code_dev) |
+| Row | File | Over by | Refuse the reasons of | Move | Cut, as description | Saves | Leaves, as marked | Owner |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| K1 | `agents/trade/charter.md` | 82 | R0286, R0288, R0293, R0341, R0306 | A1 placed only in `agents/trade/implementation.md`: 17 words | :144 'A repository's `CLAUDE.md` loads when work happens in it.' (9) | 89 | 1493: 7 under 1,500; refused, 1582, over | A (default, claude_code_dev) |
+| K2 | `mail/PROTOCOL.md` | 98 | R0592, R0606, R0619, R0621, R0629, R0642, R0666 | — | :17 'It waits; the watcher delivers notices in one poke.' (9); :146 'It enforces this page and writes nothing to the broadcast folder.' (11) | 101 | 1991: 9 under 2,000; refused, 2092, over | A (default, claude_code_dev) |
+| K3 | `agents/vault/charter.md` | 38 | R0533, R0526, R0517 | — | — | 44 | 1499: 1 under 1,500; refused, 1543, over | A (default, claude_code_dev) |
+| K4 | `method/spec-system.md` | 19 | R1142, R1129, R1134 | — | — | 26 | 1993: 7 under 2,000; refused, 2019, over | A (default, claude_code_dev) |
 
 ## New hook: stays in prose until the hook is built (18)
 

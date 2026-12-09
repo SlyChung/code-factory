@@ -80,74 +80,74 @@ Rows R0001-R1413 are step 1's. R1414 on are the review's (package 10, finding 1)
 
 ## Words, now and if every proposal were applied
 
-Counted from the files: every word, front matter included, split on white space as `wc -w` splits. Applied: a reason adds its clause; to code and drop take out exactly the words the row quotes (bold and code marks aside), and what its Why says to keep stays (review 2, finding 1: the first count took out the whole sentence, or more, and so cut clauses the Whys keep); a label changes no words. With additions: the additions placed in that file, as worded below (A1 17 words in the trade's charter and its 'add nothing' half, 7, in `implementation.md`; A2, A3, A5, A6 10 each, A3 also in `method/vault-workers.md` and A5 in `method/planning.md`: "Where each addition goes"). With corrections: what each correction's and behaviour change's default writes in that file, edit by edit, under "Correction words" (review 3, finding 1: the corrections were not counted, and four files ended over their caps signed as proposed). Caps: a charter 1,500; a method page or the protocol 2,000. `tests/test_v19_7_table.py` recounts every column from the files, the rows, the placements and the correction words, and holds a cap row to every file over its cap with its corrections.
+Counted from the files: every word, front matter included, split on white space as `wc -w` splits. Applied: a reason adds its clause; to code and drop take out exactly the words the row quotes (bold and code marks aside), and what its Why says to keep stays (review 2, finding 1: the first count took out the whole sentence, or more, and so cut clauses the Whys keep); a label changes no words. With additions: the additions placed in that file, as worded below (A1 17 words in the trade's charter and its 'add nothing' half, 7, in `implementation.md`; A2, A3, A5, A6 10 each, A3 also in `method/vault-workers.md` and A5 in `method/planning.md`: "Where each addition goes"). With corrections: what each correction's and behaviour change's default writes in that file, edit by edit, under "Correction words" (review 3, finding 1: the corrections were not counted, and four files ended over their caps signed as proposed). Caps: a charter stays under 1,500 words, and a method page or the protocol under 2,000: the tests hold each strictly under (`assertLess`), so a file at its cap fails. As marked (review 4): each file once every row is applied as its Owner cell marks it: With corrections, with R1323's and R0543's quoted words kept (both R), C72's and C82's words not written (R and R: no change), the C words of A2, A3, A5 and A6 placed (the same length as proposed), and each cap row's Saves taken off (all four A). Under the cap by: the words left under the cap as marked. `tests/test_v19_7_table.py` recounts every column from the files, the rows, the placements and the correction words, and holds a cap row to every file over its cap with its corrections.
 
-| File | Now | Applied | With additions | With corrections | Cap |
-| --- | --- | --- | --- | --- | --- |
-| `agents/component/CLAUDE.md` | 316 | 324 | 324 | 324 |  |
-| `agents/inspector/charter.md` | 1005 | 1036 | 1046 | 1044 | 1500 |
-| `agents/inspector/code-checker.md` | 274 | 291 | 291 | 291 |  |
-| `agents/inspector/test-inspector.md` | 496 | 524 | 524 | 523 |  |
-| `agents/inspector/test-runner.md` | 435 | 455 | 455 | 455 |  |
-| `agents/millwright/charter.md` | 1453 | 1482 | 1482 | 1481 | 1500 |
-| `agents/millwright/overlay.md` | 195 | 195 | 195 | 195 |  |
-| `agents/overlay.md` | 177 | 177 | 177 | 177 |  |
-| `agents/planner/charter.md` | 1096 | 1097 | 1107 | 1117 | 1500 |
-| `agents/planner/code-scout.md` | 230 | 240 | 240 | 240 |  |
-| `agents/planner/diff-reader.md` | 171 | 171 | 171 | 171 |  |
-| `agents/planner/order-writer.md` | 237 | 231 | 231 | 231 |  |
-| `agents/planner/second-reader.md` | 222 | 227 | 227 | 227 |  |
-| `agents/planner/spec-reader.md` | 213 | 218 | 218 | 218 |  |
-| `agents/planner/task-drafter.md` | 250 | 251 | 251 | 251 |  |
-| `agents/trade/charter.md` | 1497 | 1550 | 1577 | 1582 **over the cap** | 1500 |
-| `agents/trade/housekeeper.md` | 381 | 387 | 387 | 402 |  |
-| `agents/trade/implementation.md` | 570 | 578 | 585 | 583 |  |
-| `agents/trade/log-reader.md` | 245 | 248 | 248 | 248 |  |
-| `agents/trade/review.md` | 334 | 331 | 331 | 331 |  |
-| `agents/trade/scout.md` | 247 | 253 | 253 | 253 |  |
-| `agents/trade/test-maker.md` | 685 | 721 | 721 | 721 |  |
-| `agents/trade/triage.md` | 255 | 252 | 252 | 252 |  |
-| `agents/vault/charter.md` | 1495 | 1531 | 1541 | 1538 **over the cap** | 1500 |
-| `agents/vault/mail-clerk.md` | 438 | 438 | 438 | 438 |  |
-| `agents/vault/reader.md` | 285 | 274 | 274 | 274 |  |
-| `agents/vault/scribe.md` | 430 | 419 | 419 | 419 |  |
-| `mail/PROTOCOL.md` | 1952 | 2060 | 2060 | 2098 **over the cap** | 2000 |
-| `mail/README.md` | 438 | 438 | 438 | 439 |  |
-| `mail/templates/issue.md` | 141 | 141 | 141 | 141 |  |
-| `method/README.md` | 354 | 354 | 354 | 359 | 2000 |
-| `method/board.md` | 1997 | 1893 | 1893 | 1809 | 2000 |
-| `method/change-orders.md` | 1502 | 1488 | 1488 | 1486 | 2000 |
-| `method/code-style.md` | 843 | 886 | 886 | 906 | 2000 |
-| `method/failure-modes.md` | 635 | 635 | 635 | 617 | 2000 |
-| `method/foundations.md` | 327 | 327 | 327 | 329 | 2000 |
-| `method/gap-hunt.md` | 1065 | 1065 | 1065 | 1091 | 2000 |
-| `method/generated-files.md` | 697 | 697 | 697 | 697 | 2000 |
-| `method/handoff.md` | 439 | 439 | 439 | 405 | 2000 |
-| `method/housekeeping.md` | 506 | 524 | 524 | 524 | 2000 |
-| `method/how-the-factory-works.md` | 1800 | 1811 | 1811 | 1825 | 2000 |
-| `method/inspection.md` | 962 | 962 | 962 | 963 | 2000 |
-| `method/may-do-without-asking.md` | 582 | 566 | 566 | 541 | 2000 |
-| `method/naming.md` | 367 | 367 | 367 | 368 | 2000 |
-| `method/planning.md` | 1229 | 1223 | 1233 | 1242 | 2000 |
-| `method/spec-system.md` | 1997 | 2006 | 2006 | 2019 **over the cap** | 2000 |
-| `method/testing.md` | 1118 | 1126 | 1126 | 1137 | 2000 |
-| `method/the-loop.md` | 856 | 849 | 849 | 898 | 2000 |
-| `method/vault-layout.md` | 1031 | 1031 | 1031 | 1040 | 2000 |
-| `method/vault-workers.md` | 1249 | 1254 | 1264 | 1153 | 2000 |
-| `method/working-with-the-owner.md` | 1744 | 1721 | 1721 | 1722 | 2000 |
+| File | Now | Applied | With additions | With corrections | Cap | As marked | Under the cap by |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `agents/component/CLAUDE.md` | 316 | 324 | 324 | 324 |  | 324 |  |
+| `agents/inspector/charter.md` | 1005 | 1036 | 1046 | 1044 | 1500 | 1044 | 456 |
+| `agents/inspector/code-checker.md` | 274 | 291 | 291 | 291 |  | 291 |  |
+| `agents/inspector/test-inspector.md` | 496 | 524 | 524 | 523 |  | 523 |  |
+| `agents/inspector/test-runner.md` | 435 | 455 | 455 | 455 |  | 455 |  |
+| `agents/millwright/charter.md` | 1453 | 1482 | 1482 | 1481 | 1500 | 1481 | 19 |
+| `agents/millwright/overlay.md` | 195 | 195 | 195 | 195 |  | 195 |  |
+| `agents/overlay.md` | 177 | 177 | 177 | 177 |  | 177 |  |
+| `agents/planner/charter.md` | 1096 | 1097 | 1107 | 1117 | 1500 | 1117 | 383 |
+| `agents/planner/code-scout.md` | 230 | 240 | 240 | 240 |  | 240 |  |
+| `agents/planner/diff-reader.md` | 171 | 171 | 171 | 171 |  | 171 |  |
+| `agents/planner/order-writer.md` | 237 | 231 | 231 | 231 |  | 231 |  |
+| `agents/planner/second-reader.md` | 222 | 227 | 227 | 227 |  | 227 |  |
+| `agents/planner/spec-reader.md` | 213 | 218 | 218 | 218 |  | 218 |  |
+| `agents/planner/task-drafter.md` | 250 | 251 | 251 | 251 |  | 251 |  |
+| `agents/trade/charter.md` | 1497 | 1550 | 1577 | 1582 **over the cap** | 1500 | 1493 | 7 |
+| `agents/trade/housekeeper.md` | 381 | 387 | 387 | 402 |  | 402 |  |
+| `agents/trade/implementation.md` | 570 | 578 | 585 | 583 |  | 583 |  |
+| `agents/trade/log-reader.md` | 245 | 248 | 248 | 248 |  | 248 |  |
+| `agents/trade/review.md` | 334 | 331 | 331 | 331 |  | 331 |  |
+| `agents/trade/scout.md` | 247 | 253 | 253 | 253 |  | 253 |  |
+| `agents/trade/test-maker.md` | 685 | 721 | 721 | 721 |  | 721 |  |
+| `agents/trade/triage.md` | 255 | 252 | 252 | 252 |  | 252 |  |
+| `agents/vault/charter.md` | 1495 | 1531 | 1541 | 1538 **over the cap** | 1500 | 1499 | 1 |
+| `agents/vault/mail-clerk.md` | 438 | 438 | 438 | 438 |  | 438 |  |
+| `agents/vault/reader.md` | 285 | 274 | 274 | 274 |  | 274 |  |
+| `agents/vault/scribe.md` | 430 | 419 | 419 | 419 |  | 419 |  |
+| `mail/PROTOCOL.md` | 1952 | 2060 | 2060 | 2098 **over the cap** | 2000 | 1991 | 9 |
+| `mail/README.md` | 438 | 438 | 438 | 439 |  | 439 |  |
+| `mail/templates/issue.md` | 141 | 141 | 141 | 141 |  | 141 |  |
+| `method/README.md` | 354 | 354 | 354 | 359 | 2000 | 359 | 1641 |
+| `method/board.md` | 1997 | 1893 | 1893 | 1809 | 2000 | 1809 | 191 |
+| `method/change-orders.md` | 1502 | 1488 | 1488 | 1486 | 2000 | 1486 | 514 |
+| `method/code-style.md` | 843 | 886 | 886 | 906 | 2000 | 906 | 1094 |
+| `method/failure-modes.md` | 635 | 635 | 635 | 617 | 2000 | 617 | 1383 |
+| `method/foundations.md` | 327 | 327 | 327 | 329 | 2000 | 329 | 1671 |
+| `method/gap-hunt.md` | 1065 | 1065 | 1065 | 1091 | 2000 | 1091 | 909 |
+| `method/generated-files.md` | 697 | 697 | 697 | 697 | 2000 | 697 | 1303 |
+| `method/handoff.md` | 439 | 439 | 439 | 405 | 2000 | 405 | 1595 |
+| `method/housekeeping.md` | 506 | 524 | 524 | 524 | 2000 | 524 | 1476 |
+| `method/how-the-factory-works.md` | 1800 | 1811 | 1811 | 1825 | 2000 | 1825 | 175 |
+| `method/inspection.md` | 962 | 962 | 962 | 963 | 2000 | 963 | 1037 |
+| `method/may-do-without-asking.md` | 582 | 566 | 566 | 541 | 2000 | 541 | 1459 |
+| `method/naming.md` | 367 | 367 | 367 | 368 | 2000 | 368 | 1632 |
+| `method/planning.md` | 1229 | 1223 | 1233 | 1242 | 2000 | 1242 | 758 |
+| `method/spec-system.md` | 1997 | 2006 | 2006 | 2019 **over the cap** | 2000 | 1993 | 7 |
+| `method/testing.md` | 1118 | 1126 | 1126 | 1137 | 2000 | 1137 | 863 |
+| `method/the-loop.md` | 856 | 849 | 849 | 898 | 2000 | 898 | 1102 |
+| `method/vault-layout.md` | 1031 | 1031 | 1031 | 1040 | 2000 | 1040 | 960 |
+| `method/vault-workers.md` | 1249 | 1254 | 1264 | 1153 | 2000 | 1157 | 843 |
+| `method/working-with-the-owner.md` | 1744 | 1721 | 1721 | 1722 | 2000 | 1722 | 278 |
 
 A recount that takes the quoted words out as a string and splits what is left counts a mark the cut leaves alone as a word: the vault's charter comes to 1533 that way, not 1531 (the `;` after R0522's and R0523's words), and `method/board.md` to 1894, not 1893 (the `.` after R0707's parenthetical). Step 2 takes such a mark with the words before it; the table counts words only (review 3, finding 9).
 
 ## Cap rows: what gives where a file would go over (package 10, finding 4; review 2, finding 1; review 3, finding 1)
 
-Each proposes refusing reason clauses of that file, which hold no rule, and where they are not enough, cutting description lines: a sentence that says what the kit does, holds no rule, has no row and no word a test holds (listed below). Never a rule; the clauses guarding data and letters (R0603, R0613 in the protocol) are left. Counted from "With corrections": every row's and correction's default words in. K1-K4 are recounted on it; K1 and K2 refuse more than before and cut description lines. Sign it like a row; refusing it means those reasons are added, those lines stay, and step 2 must find another cut. `tests/test_v19_7_table.py` holds each figure: the reasons are that file's, none guarded, and Saves is their clauses, the lines and the move.
+Each proposes refusing reason clauses of that file, which hold no rule, and where they are not enough, cutting description lines: a sentence that says what the kit does, holds no rule, has no row and no word a test holds (listed below). Never a rule; the clauses guarding data and letters (R0603, R0613 in the protocol) are left. Counted from "With corrections": every row's and correction's default words in. K1-K4 are recounted on it; K1 and K2 refuse more than before and cut description lines. Sign it like a row; refusing it means those reasons are added, those lines stay, and step 2 must find another cut. Each is marked A by default (review 4). As marked, Under the cap by and If refused: the file with every row as marked, the words that leaves under the cap, and the file if that cap row alone were refused, which is over its cap in all four: a longer C mark in one of these files needs a cut of its own. `tests/test_v19_7_table.py` holds each figure: the reasons are that file's, none guarded, and Saves is their clauses, the lines and the move.
 
-| Row | File | With corrections | Cap | Over by | Refuse the reasons of | Move | Saves | Owner |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| K1 | `agents/trade/charter.md` | 1582 | 1500 | 82 | R0286, R0288, R0293, R0341, R0306 | A1 placed only in `agents/trade/implementation.md` (its 'add nothing' half there, as placed), not in this file: 17 words | 89 | A (default, claude_code_dev) |
-| K2 | `mail/PROTOCOL.md` | 2098 | 2000 | 98 | R0592, R0606, R0619, R0621, R0629, R0642, R0666 | — | 101 | A (default, claude_code_dev) |
-| K3 | `agents/vault/charter.md` | 1538 | 1500 | 38 | R0533, R0526, R0517 | — | 44 | A (default, claude_code_dev) |
-| K4 | `method/spec-system.md` | 2019 | 2000 | 19 | R1142, R1129, R1134 | — | 26 | A (default, claude_code_dev) |
+| Row | File | With corrections | Cap | Over by | Refuse the reasons of | Move | Saves | As marked | Under the cap by | If refused | Owner |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| K1 | `agents/trade/charter.md` | 1582 | 1500 | 82 | R0286, R0288, R0293, R0341, R0306 | A1 placed only in `agents/trade/implementation.md` (its 'add nothing' half there, as placed), not in this file: 17 words | 89 | 1493 | 7 | 1582, over | A (default, claude_code_dev) |
+| K2 | `mail/PROTOCOL.md` | 2098 | 2000 | 98 | R0592, R0606, R0619, R0621, R0629, R0642, R0666 | — | 101 | 1991 | 9 | 2092, over | A (default, claude_code_dev) |
+| K3 | `agents/vault/charter.md` | 1538 | 1500 | 38 | R0533, R0526, R0517 | — | 44 | 1499 | 1 | 1543, over | A (default, claude_code_dev) |
+| K4 | `method/spec-system.md` | 2019 | 2000 | 19 | R1142, R1129, R1134 | — | 26 | 1993 | 7 | 2019, over | A (default, claude_code_dev) |
 
 ### Description lines the cap rows cut
 
@@ -172,7 +172,7 @@ review's list, brought up to date):
 - R0706, R0707 (board.md:120-121): R0706 takes the rule's words to code; R0707 drops only the parenthetical tag after them (review 3, finding 4).
 - R1466, R1475 ("you never commit" in implementation and test-maker): prose is all that holds it; the trade pre-allows `git commit`.
 - R1323 ("Never name a model", to code): rests on a settings deny of `Agent(model:*)` not verified here (C14, C63). Refused by default (R): it stays in prose until a test shows the CLI honours that deny, counted as kept.
-- K1-K4: counted with every correction's default words in (review 3, finding 1). Each refuses reason clauses so its file fits its cap, and K1 and K2 also cut description lines (three sentences that say what the kit does, with no row and no word a test holds). K2 now refuses seven of the protocol's nine reasons: all but R0603 and R0613, which guard letters and data. Refused, those reasons are added, those lines stay, and step 2 needs another cut.
+- K1-K4: counted with every correction's default words in (review 3, finding 1). Each refuses reason clauses so its file ends under its cap, and K1 and K2 also cut description lines (three sentences that say what the kit does, with no row and no word a test holds). K2 now refuses seven of the protocol's nine reasons: all but R0603 and R0613, which guard letters and data. Refused, those reasons are added, those lines stay, and step 2 needs another cut. As marked, they leave the trade's charter 7 words under its cap (K1), the protocol 9 (K2), the vault's charter 1 (K3) and `method/spec-system.md` 7 (K4); refusing any one puts its file over, and a longer C mark in any of the four needs a cut of its own.
 - C12, C76: one letter rule, PROTOCOL.md:26's: never edit or delete a letter, yours included (the vault no longer deletes its own). C2, C18: the import alarm goes to `issues`, the millwright's (its own charter keeps 'the owner'). C75 with R0629: the millwright's two letters to the owner.
 - C27: the handoff page stays, with a line saying no type is asked today; C19 takes the inspector out of it. C34: which page wins a conflict.
 - C38 (marked for the owner): a gap stays a board row and a question note, the safer way; the other way drops what the monitor counts.

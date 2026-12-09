@@ -465,12 +465,99 @@ class WordsAndCaps(unittest.TestCase):
                  if re.search(r"owner to pick|owner's call|owner decides|\bor leave it\b|or drop it|\boptional\b", fix, re.I)]
         self.assertEqual(wrong, [])
 
+    def as_marked(self):
+        """{file: words} once every row is applied as its Owner cell marks it (review 4): With corrections, then a
+        "to code" or "drop" row marked R keeps its quoted words, a reason marked R adds no clause, an addition marked R
+        places nothing, a correction or behaviour change marked R writes nothing, and a cap row marked A saves what it
+        saves. An addition marked C is already placed in its words. A C mark on any other row is not counted here:
+        the test fails until its words are."""
+        rows = marked_rows(self.text)
+        mark = {r: (MARK.fullmatch(c[-1]).group(1) if MARK.fullmatch(c[-1]) else "R") for r, (_, c) in rows.items()}
+        out = {f: w[3] for f, w in self.words.items()}
+        wrong = []
+        for f, rid, _, words, _, p in rows_with_cells():
+            if p in ("keep", "label") or mark[rid] == "A":
+                continue
+            if mark[rid] != "R":
+                wrong.append("%s: mark %s not counted" % (rid, mark[rid]))
+            elif p.split(":")[0] in ("to code", "drop"):
+                out[f] += len(norm(unescape(words).replace(" > ", " ")).split())
+            elif p.startswith("reason:") and not any(rid in k["reasons"] for ks in self.caps.values() for k in ks):
+                out[f] -= len(p.split(":", 1)[1].split())
+        part = self.text.split("\n### Where each addition goes", 1)[1].split("\n## ", 1)[0]
+        for line in part.split("\n"):
+            c = cells(line)
+            if c and re.fullmatch(r"A\d+", c[0]) and mark[c[0]][0] == "R":
+                out[c[1].strip("`")] -= int(c[3])
+        for c in self.edits:
+            if mark[c[0]][0] == "R" and c[1] != "—":
+                out[re.fullmatch(r"`([^`]+)`:\d+", c[1]).group(1)] -= int(c[4])
+            elif mark[c[0]][0] == "C":
+                wrong.append("%s: mark C not counted" % c[0])
+        for f, ks in self.caps.items():
+            for k in ks:
+                if mark[k["id"]] == "A":
+                    out[f] -= k["saves"]
+                elif mark[k["id"]] != "R":
+                    wrong.append("%s: mark %s not counted" % (k["id"], mark[k["id"]]))
+        return out, wrong
+
+    def marked_columns(self):
+        got = {}
+        for line in section(self.text, "Words").split("\n"):
+            c = cells(line)
+            if len(c) >= 8 and c[0].startswith("`"):
+                got[c[0].strip("`")] = (int(c[6]), int(c[7]) if c[7] else None)
+        return got
+
+    def test_as_marked_is_recounted_and_every_file_is_under_its_cap(self):
+        """Review 4: recounted under the marks (R1323 and R0543 kept, the C words of A2, A3, A5 and A6 placed, C72 and
+        C82 not applied, the cap rows signed), and no file at or over its cap: the caps are held with assertLess."""
+        want, wrong = self.as_marked()
+        self.assertEqual(wrong, [])
+        got = self.marked_columns()
+        self.assertEqual(sorted(got), sorted(self.words))
+        for f, (_, _, _, _, cap) in sorted(self.words.items()):
+            with self.subTest(file=f):
+                self.assertEqual(got[f][0], want[f])
+                if cap:
+                    self.assertLess(want[f], cap)
+                    self.assertEqual(got[f][1], cap - want[f])
+                else:
+                    self.assertIsNone(got[f][1])
+
+    def test_each_cap_row_states_the_margin_it_leaves(self):
+        """Review 4, finding 7: beside each cap row, the file as marked, the words it leaves under the cap, and the file
+        if the row were refused, which is at or over the cap."""
+        want, _ = self.as_marked()
+        for line in section(self.text, "Cap rows").split("\n### ")[0].split("\n"):
+            c = cells(line)
+            if c and re.fullmatch(r"K\d+", c[0]):
+                with self.subTest(row=c[0]):
+                    f, cap, saves = c[1].strip("`"), int(c[3]), int(c[7])
+                    self.assertEqual(len(c), 12)
+                    self.assertEqual((int(c[8]), int(c[9])), (want[f], cap - want[f]))
+                    m = re.fullmatch(r"(\d+), over", c[10])
+                    self.assertTrue(m, c[10])
+                    self.assertEqual(int(m.group(1)), want[f] + saves)
+                    self.assertGreaterEqual(int(m.group(1)), cap)
+                    with open(CHANGES, encoding="utf-8") as fh:
+                        line = next(l for l in fh if l.startswith("| %s |" % c[0]))
+                    self.assertIn("%d: %d under %s; refused, %d, over" % (want[f], cap - want[f], format(cap, ","),
+                                                                         want[f] + saves), line)
+
+    def test_caps_are_stated_as_strictly_under(self):
+        words = section(self.text, "Words").split("\n|", 1)[0]
+        self.assertIn("under 1,500", words)
+        self.assertIn("under 2,000", words)
+        self.assertNotIn("Caps: a charter 1,500", words)
+
     def test_a_file_over_its_cap_has_a_cap_row(self):
         rows = {r[1]: r for r in rows_with_cells()}
         _, spans, _ = self.edit_words()
         phrases, regexes = what_tests_hold()
         for f, (_, _, _, withc, cap) in sorted(self.words.items()):
-            if cap and withc > cap:
+            if cap and withc >= cap:
                 with self.subTest(file=f):
                     self.assertIn(f, self.caps)
                     k = self.caps[f][0]
