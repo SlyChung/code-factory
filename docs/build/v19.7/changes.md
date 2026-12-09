@@ -1,5 +1,22 @@
 # v19.7 step 1: what changes, in the order to read it
 
+## What you are signing
+
+- One file, `table.md`. No agent's file changes until step 2 applies what you sign.
+- 246 rows would change something: 142 rules (72 add a reason, 54 once the cap rows are signed; 50 leave the prose
+  for code that holds them; 18 wait for a hook; 2 drop), 94 corrections (13 change behaviour), 6 additions (A4 is
+  not proposed) and 4 cap rows. The 1,522 keep and label rows are signed as two blocks.
+- Each carries claude_code_dev's default mark: A on all but eight, A2, A3, A5 and A6 (C) and the four refused.
+- What changes what an agent does: the broken-import alarm goes to `issues`, not to you; no agent edits or deletes
+  a letter, its own included; the millwright's two letters to you are named in the protocol; a design session's gap
+  is filed by the vault; retiring a broadcast or a mailbox is yours; no subagent re-checks what an agent wrote or
+  ruled in its order (A2, A3, A5, A6, marked C in those words).
+- Refused by default: R1323 ("Never name a model" stays) and R0543 ("That includes your own checks" stays), counted
+  as kept; C72 (R: it changes nothing) and C82 (R: no change: every refused order would come to you stuck).
+- Your one answer: "signed as defaulted", or the rows you change, each with its mark.
+
+## How to read the rest
+
 Every row of `table.md` that would change something, every behaviour change, the additions and the cap rows, risky first. The keep and label rows are signed as two blocks in `table.md`; the corrections that change no behaviour are at the end. Each row's full line, with its Held by and audit, is in `table.md` under its file.
 
 **This is a reading order, not a record: each row is signed in its Owner column in `table.md`, and a mark here is ignored** (review 2, finding 8). The Owner column here shows `table.md`'s marks, claude_code_dev's defaults, for reading; `tests/test_v19_7_table.py` holds the two equal. The marks, as `table.md` gives them: **A** (accepted), **C** followed by the new words (changed) or **R** (refused). What refused means: keep, nothing changes; label, the bold stays; reason, no clause is added; to code or drop, the quoted words stay; new hook, the rule stays in prose and no hook is built; a correction, the text stays as it is; a behaviour change, the behaviour stays; an addition, nothing is added; a cap row, that reason is added after all and step 2 needs another cut. A row left unmarked is refused.

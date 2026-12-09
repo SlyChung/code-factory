@@ -687,6 +687,24 @@ class TheOwnersDefaultMarks(unittest.TestCase):
         wrong += ["%s: %r, table.md %r" % (r, seen[r], self.owner[r]) for r in ids if seen.get(r) != self.owner[r]]
         self.assertEqual(wrong, [])
 
+    def test_what_the_owner_is_signing_heads_changes_md(self):
+        """At the top of changes.md, at most twelve plain lines: how many rows change, of what kinds, what is refused
+        by default (each such row named) and the one answer."""
+        with open(CHANGES, encoding="utf-8") as fh:
+            ctext = fh.read()
+        self.assertTrue(ctext.split("\n## ", 1)[1].startswith("What you are signing\n"))
+        part = ctext.split("\n## What you are signing\n", 1)[1].split("\n## ", 1)[0]
+        lines = [l for l in part.split("\n") if l.strip()]
+        self.assertLessEqual(len(lines), 12)
+        ids = changing(self.rows)
+        kinds = collections.Counter(r[0] for r in ids)
+        for figure in ("%d rows" % (len(ids) + 1), "%d rules" % kinds["R"], "%d corrections" % kinds["C"],
+                       "%d additions" % (kinds["A"] + 1), "%d cap rows" % kinds["K"]):
+            self.assertIn(figure, part)
+        refused = [r for r in ids if MARK.fullmatch(self.owner[r]) and MARK.fullmatch(self.owner[r]).group(1)[0] == "R"]
+        self.assertEqual([r for r in refused if r not in part], [])
+        self.assertIn("signed as defaulted", part)
+
 
 class TheHashIsTakenAtSigning(unittest.TestCase):
     """Review 4, finding 3: a hash "committed with step 2" lets step 2's builder hash whatever table.md it then has.
