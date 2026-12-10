@@ -1167,3 +1167,10 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   (`TestVerdictLine.test_the_template`); fence 2,616 checks, 0 failed; bin/tests 2,288 OK; monitor python 1,110 OK,
   1 skipped (`test_render`, no Playwright); node 605 of 605; mod 95 of 95. On v19.7's `fc8fca9`: kit 2,892 run, 1
   skipped; fence 2,512; bin/tests 2,060; monitor python 1,105, 1 skipped; node 599; mod 95.
+- 2026-12-10: #48's sixth review (package 15, ruled 2026-12-10). Ruling 1: a hold keeps an agent's told clock when an
+  order that goes on was already told to it and its clock runs, and clears it otherwise (`theloop` hold block).
+  Ruling 2: `rehearsal read` judges the kit row by its state (`rehearsal.kit_seen`), so "seen to fail" says not
+  exercised and how to start over. Ruling 5, the smaller fix: `--provisional` runs alone; `fleetcheck` and the read
+  hook refuse it with `--json` or any other argument. Rulings 3, 4 and 6: CHANGELOG lines. Red first: 7 of 10 in the
+  new `bin/tests/test_v20_review48_sixth.py` (OnlyOwnerThenOrdinary, AfterNamed, EmptiesRefills, TwoHolds, the
+  seen-to-fail read, ProvisionalAlone's 2 orders) and `VaultProvisional`'s new test (2 subtests); now green.

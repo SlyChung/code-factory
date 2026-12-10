@@ -574,17 +574,18 @@ run as `kit`.
    `factory` command's note (`bin/kitseen.py`) records, beside the kit that ran it, what a bare `factory` resolves to
    on that process's own PATH (`finds`). The row is seen only when every agent has a note and every note finds this
    clone's `bin/factory`. A note that finds anything else is kept and never overwritten; the row reads "seen to fail:
-   <agent>'s shell finds <path>" (or "no `factory`"), and `rehearsal read` says the rehearsal has not exercised v20. An
-   agent with no note, or only a note from before this review, is not seen. (`KitRowShell`: 6 of 6 red.)
+   <agent>'s shell finds <path>" (or "no `factory`"), and `rehearsal read` says the rehearsal has not exercised v20
+   (from the sixth review on: it took "seen to fail" for seen before). An agent with no note, or only a note from
+   before this review, is not seen. (`KitRowShell`: 6 of 6 red.)
 2. **(blocking) A hold cleared the told clock when its withheld list changed** (ruling 2). It is now cleared only on
    the pass where nothing was withheld for that agent before and something is now; a changed list clears nothing.
-   The "not told" line is still written on every change. (`ClockOnTransition`: 1 red.)
+   The "not told" line is still written on every change. (`ClockOnTransition`: 1 red.) The sixth review found the
+   rule incomplete; it is corrected there.
 3. **The pace row is reached within the hour** (ruling 3). `rehearsal make` writes `[gate] pace_lead = 1` and
    `pace_resume = 0.5` (`rehearsal.GATE_LEAD`, `GATE_RESUME`) into the rehearsal's own `factory.toml`, and nowhere
    else. The ceiling is left at its default, which departs from the ruling's "low ceiling": the rehearsal reads the
    account's meter, and a ceiling below the account's week, which make cannot know, would shut the rehearsal until the
-   week's reset rather than hold it to its pace. The pull request asks claude_code_dev about it. (`RehearsalGate`: 1
-   red.)
+   week's reset rather than hold it to its pace. Ruled 2026-12-10: accepted as built. (`RehearsalGate`: 1 red.)
 4. **The shut letter is its own kind** (ruling 4): recorded as `shut_report`, which `watch.reports_per_day` does not
    count, so a day's other letters still go out after it. (`ShutNotCounted`: 2 red.)
 5. **The owner's mark needs both** (ruling 5): the sender in the letter's file name and its `From:` line must be the
@@ -598,8 +599,42 @@ run as `kit`.
    from `$HOME` or `~`), and mentions `~/.bashrc` only when there is one, in its words and in the owner's check.
    (`Words`: 1 red; `RefusalNamesTheFile`: 2 of 3 red.)
 8. **`factory check vault --provisional` was refused to the vault** (ruling 8), though a method page tells it to run
-   it. The read hook now lets it through, with or without `--json`; a path, another option or a second command after it
-   is still refused. The scanner is unchanged, so its pin is too. (`VaultProvisional`: 1 red, 2 subtests.)
+   it. The read hook now lets it through alone; a path, another option or a second command after it is still refused,
+   and from the sixth review on so is `--json` with it. The scanner is unchanged, so its pin is too.
+   (`VaultProvisional`: 1 red, 2 subtests.)
+
+### Fixed on the way: the sixth review of #48 (package 15), each red first
+
+Built to the rulings of 2026-12-10. Tests in `bin/tests/test_v20_review48_sixth.py` (7 of its 10 red on the code
+before it; the other three are controls) and `hooks/read_fence/tests/test_vault_board_commands.py` (1 red, 2
+subtests), run as `kit`.
+
+1. **(blocking) The hold still lost the told clock of an order that goes on** (ruling 1). On the pass where an
+   agent's withheld list went from empty to non-empty, the clock was cleared even when the owner's order, or an
+   answer, had been told to that agent and its clock was running. That order is never told again, so a stopped agent
+   holding the owner's letter was not named on Health for the rest of the hold. Now, on that transition, the clock is
+   kept when an order that goes on has been told to that agent and its clock is running, and cleared otherwise. A
+   tell the hold withheld still starts no clock, and the lift's tell still starts a new one. (`OnlyOwnerThenOrdinary`,
+   `AfterNamed`, `EmptiesRefills`, `TwoHolds`: 4 red; `Shrinks` and `NoHold` controls.)
+2. **`rehearsal read` said nothing of v20 when the kit row read "seen to fail"** (ruling 2): it tested the row's first
+   word. It now tests the row's state (`rehearsal.kit_seen`). (`ReadSaysNotExercised`: 1 of 3 red.)
+3. **`factory check vault --provisional --json` ran an ordinary check** with `--provisional` read as a path (ruling
+   5). `--provisional` runs alone: `fleetcheck` and the read hook both refuse it with anything else, saying so.
+   (`ProvisionalAlone`: 1 red, 2 subtests; `VaultProvisional`: 1 red, 2 subtests.)
+4. **Starting over** (ruling 6): when the kit row is not seen, `rehearsal read` says to run `rehearsal remove --apply`
+   and then `rehearsal make` again once the agents' shells find the clone, since a failing note is kept for the
+   rehearsal's life. (Counted in 2.)
+
+Ruled 2026-12-10 and left as they are (known limits):
+- **The kit row reads "seen" when `factory` is a shell function or alias, or after a one-off
+  `PATH=<clone>/bin:$PATH factory`:** `which` sees neither. `own_factory` refuses the function and the alias it can see
+  at every start (ruling 3).
+- **A good note followed by a later session whose shell finds a kit before v20,** running only bare commands, stays
+  "seen": that kit writes no note. `own_factory` checks every later session at its start.
+- **`git describe` runs on every `factory` command** to fill the note, about 12 ms, in real factories too (ruling 6).
+- **The note is written without a lock:** two commands at once can drop one agent's note. That fails closed (the agent
+  reads not seen), except a failing note lost over an older good one (ruling 6).
+- **The rehearsal's ceiling is the default** (ruling 4): see the fifth review's item 3.
 
 ### Defaults one edit can undo, across the series
 
@@ -725,7 +760,9 @@ Each is a setting or a constant, and each release's own entry says why it was ch
     - the rehearsal's `[gate] pace_lead = 1`, `pace_resume = 0.5` (`rehearsal.GATE_LEAD`, `GATE_RESUME`), its
       ceiling the default;
     - the refusal's file found by `own_factory.holder`;
-    - `factory check vault --provisional` allowed to the vault.
+    - `factory check vault --provisional` allowed to the vault, alone.
+  - from the sixth review of #48 (ruled 2026-12-10): a hold keeps the told clock of an order that goes on, told, on
+    the pass its withheld list first fills; `rehearsal.kit_seen`; `--provisional` refused with any other argument.
 
 ### What no hook enforces
 

@@ -929,3 +929,9 @@ Package 14 (2026-12-08, evening rulings): the fifth review of #48, and #50's fou
 - [x] #48 ruling 3: the rehearsal's own short lead and resume. Its low ceiling not built (a question for
   claude_code_dev).
 - [x] #50's fourth review (the default marks, the recount under them, the hash at signing, the summary), merged in.
+
+Package 15 (2026-12-10 rulings): the sixth review of #48; #50 signed, its step 2 on its own branch:
+
+- [x] #48 ruling 1 (the told clock kept for an order that goes on, told), 2 (`rehearsal read` on "seen to fail"), 5
+  (`--provisional` alone), 6 (start over said), each red first; 3, 4 and 6's limits in the CHANGELOG.
+- [ ] v19.7's step 2 built, reviewed and merged, then taken in here (the addendum's A2, A3, A5).
