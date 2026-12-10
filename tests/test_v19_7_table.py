@@ -484,10 +484,13 @@ class WordsAndCaps(unittest.TestCase):
                 out[f] += len(norm(unescape(words).replace(" > ", " ")).split())
             elif p.startswith("reason:") and not any(rid in k["reasons"] for ks in self.caps.values() for k in ks):
                 out[f] -= len(p.split(":", 1)[1].split())
+        # an addition's placement that a cap row signed A moves out of its file is in that row's Saves (ruling 4)
+        moved = {(f, a) for f, ks in self.caps.items() for k in ks if mark[k["id"]] == "A"
+                 for a in re.findall(r"\bA\d+\b", k["move"])}
         part = self.text.split("\n### Where each addition goes", 1)[1].split("\n## ", 1)[0]
         for line in part.split("\n"):
             c = cells(line)
-            if c and re.fullmatch(r"A\d+", c[0]) and mark[c[0]][0] == "R":
+            if c and re.fullmatch(r"A\d+", c[0]) and mark[c[0]][0] == "R" and (c[1].strip("`"), c[0]) not in moved:
                 out[c[1].strip("`")] -= int(c[3])
         for c in self.edits:
             if mark[c[0]][0] == "R" and c[1] != "—":
@@ -525,6 +528,18 @@ class WordsAndCaps(unittest.TestCase):
                     self.assertEqual(got[f][1], cap - want[f])
                 else:
                     self.assertIsNone(got[f][1])
+
+    def test_an_addition_a_cap_row_moves_is_not_taken_off_twice(self):
+        """Rulings of 2026-12-10, ruling 4 (the fifth review, finding 4): with A1 refused and K1 accepted, the recount
+        took A1's 17 words off the trade's charter twice, once as A1's placement there and once in K1's Saves, which
+        counts the move; it read 1476 where the charter is 1493. A placement a signed cap row moves is skipped."""
+        a1 = next(l for l in self.text.split("\n") if l.startswith("| A1 |"))
+        self.text = self.text.replace(a1, a1.rsplit("|", 2)[0] + "| R (default, claude_code_dev) |")
+        want, wrong = self.as_marked()
+        self.assertEqual(wrong, [])
+        got = self.marked_columns()
+        self.assertEqual(want["agents/trade/charter.md"], got["agents/trade/charter.md"][0])
+        self.assertEqual(want["agents/trade/implementation.md"], got["agents/trade/implementation.md"][0] - 7)
 
     def test_each_cap_row_states_the_margin_it_leaves(self):
         """Review 4, finding 7: beside each cap row, the file as marked, the words it leaves under the cap, and the file

@@ -966,3 +966,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   only without history, and CI's history job runs it, failing on a skip) and holds the working table to the signed one
   plus ruling 2's header sentence, the one edit step 2 makes to it (a cap row signed A overrides the A of each reason it
   refuses). Red 3 of 3 before the record existed (2 errors, 1 failure), then the v19.7 tests 29 OK, no skip.
+- 2026-12-10 v19.7 step 2, ruling 4: the recount under the marks took A1's 17 words off the trade's charter twice when
+  A1 is refused and K1 accepted (A1's placement there, and K1's Saves, which counts the move). An addition's placement
+  that a cap row signed A moves out of its file is now skipped. New test flips A1 to R: red 1 of 23 (1476 != 1493),
+  then the v19.7 tests 30 OK.
