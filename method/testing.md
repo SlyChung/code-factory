@@ -1,7 +1,7 @@
 # Testing
 
-**Done means tests green and merged.** **That is the whole proof: nobody re-verifies it before the
-merge.** So "green" has to mean something.
+**Done means tests green and merged.** **Green and merged is what the trade reports; the inspector's run at
+that commit confirms it.** So "green" has to mean something.
 
 ## What a green run must include
 
@@ -45,7 +45,7 @@ item updates within the window"* is a different instruction from *"we have no sa
 - **Copy more of a real store than it reads.** A test copies only what its component reads. **A copy is a
   disclosure even when it never reaches git.**
 - **Put the owner's data in an assertion.** Fixtures carry shapes, never contents.
-- **Assume a clean tree.** **If the working tree is dirty, report it and stop.**
+- **Assume a clean tree.** **If the working tree is dirty, report it and stop,** since a run on it proves no commit.
 
 ## The tests order
 
@@ -56,7 +56,8 @@ refused,** and a test the trade did not mean to keep is deleted, never left unta
 - **A new test fails on the current code.** It is the proof the code isn't there yet.
 - **A requirement the code already meets gets a test marked as covering existing behaviour,** which passes. That is
   how an existing test is adopted: tagged with the ID and marked, never copied.
-- **A test that needs root, a network or real data is marked `run:: owner`;** the trade doesn't run it.
+- **A test that needs root, a network or real data: its requirement is marked `run:: owner` and the test
+  `run="owner"`;** the trade doesn't run it.
 - **A task's `replaces:`** (`method/spec-system.md`) names the requirements whose behaviour changes. A test tagged only
   with replaced IDs is rewritten to the new behaviour, tagged with the task's own ID and failing on the current
   code, or retired where the behaviour goes away. **No other frozen test is touched.**

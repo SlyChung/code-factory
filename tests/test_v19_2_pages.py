@@ -17,8 +17,12 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 BEFORE = json.loads((ROOT / "tests" / "fixtures" / "v19_1_bold.json").read_text())
 LIST_TYPES = ("trade", "inspector", "vault", "millwright")
 
-# what replaced a rule in v19.2; nothing else may leave a page
-WHY = ("the loop", "the forms", "two orders", "clean starts", "mail without status", "the job list", "the board")
+# what replaced a rule in v19.2; nothing else may leave a page. v19.7 adds what the owner's signed table
+# (docs/build/v19.7/table.md) took off a page: a rule moved to code (the code refuses it, and the words go), a rule
+# dropped, and a label a correction's words replaced. A rule a correction reworded, or whose reason changed its last
+# mark, is in tests/fixtures/v19_1_bold.json in its new words.
+WHY = ("the loop", "the forms", "two orders", "clean starts", "mail without status", "the job list", "the board",
+       "to code (v19.7)", "dropped (v19.7)", "corrected (v19.7)")
 REMOVED = {
     "agents/trade/charter.md": {
         "Your work arrives as work orders from the orchestrator, each carrying the requirements it must satisfy, word "
@@ -67,6 +71,11 @@ REMOVED = {
         "Never wait on a hold with a free order in hand.": "the loop",
         "Write only when you are blocked or done. No acknowledgements, no status updates, no thanks. 400 words at "
         "most.": "mail without status",
+        # C6 (v19.7): "Builds through its subagents (its charter names them)." in place of the four names
+        "test-maker": "corrected (v19.7)",
+        "implementation": "corrected (v19.7)",
+        "review": "corrected (v19.7)",
+        "triage": "corrected (v19.7)",
     },
     "method/testing.md": {
         "One done letter, To: orchestrator, with the commit SHA": "the forms",
@@ -122,6 +131,72 @@ REMOVED = {
         "File a letter once acted on, or once read if it asks for nothing; when a task or work order closes, file every "
         "letter about it, answered one by one or not.": "mail without status",
         "When a line asks for your handoff note, and when you start, follow `method/handoff.md`.": "clean starts",
+        # R0042 (v19.7): the planner has no rule, and a code order waits on the tests order the inspector freezes
+        "It cannot release code past tests you haven't accepted, and it cannot call a task done.": "to code (v19.7)",
+    },
+    "method/working-with-the-owner.md": {
+        # R1413 (v19.7): the run-request form refuses a block that ends by reporting `$?`
+        "Never end a block by reporting `$?`": "to code (v19.7)",
+    },
+}
+
+
+# v19.7: a bold rule the signed table reworded, by a correction or by the reason that follows it (its last mark gives
+# way), as {page: {words as v19.1 shipped them: (the words now, the row)}}. tests/fixtures/v19_1_bold.json holds the
+# words now; an earlier release's fixture finds the rule here, and only while the words now are bold on the page.
+IMPORT = "An import that names a renamed page is an `issues` letter asking `a rules edit`."
+REPOINT = "Re-pointing an import at a renamed page is not a rule change: do it, commit it, say so."
+REWORDED = {
+    "agents/trade/charter.md": {REPOINT: (IMPORT, "C1")},
+    "agents/inspector/charter.md": {
+        "Block, gate or hold a merge.": ("Block, gate or hold a merge:", "R0036"),
+        "Install anything.": ("Install anything:", "R0040"),
+        REPOINT: (IMPORT, "C17"),
+    },
+    "agents/millwright/charter.md": {
+        "Put anything personal or secret in a report.": ("Put anything personal or secret in a report:", "R0155"),
+    },
+    "mail/PROTOCOL.md": {
+        "Never write to another agent's repository or to the vault:":
+            ("Never write to another agent's repository or to the vault (the inspector's `Conformance/` is its own):",
+             "C83"),
+        "No agent but the vault writes to the owner.":
+            ("No agent but the vault writes to the owner, save the millwright's two letters "
+             "(`method/working-with-the-owner.md`).", "C75"),
+        "Never edit a letter you did not write,": ("Never edit a letter, your own included,", "C76"),
+        "A new item is shown once per session; a finished one at every stop:":
+            ("A new item is shown once, and again after `drain.resurface_minutes`; a finished one at every stop:", "C73"),
+        "Editing one wakes every agent.": ("Editing one shows it again to every agent.", "C79"),
+        "Retiring a broadcast or a mailbox is the vault's, announced.":
+            ("Retiring a broadcast or a mailbox is the owner's (a mailbox by `factory retire`), announced.", "C77"),
+    },
+    "method/how-the-factory-works.md": {
+        "An order is done when its trade has committed it green.":
+            ("An order is reported when its trade has committed it green, and done when the inspector confirms it.",
+             "C32"),
+        "A task is done only when the inspector confirms it to the vault:":
+            ("A task is done only when the inspector confirms it on the board:", "C33"),
+        "Do not ask.": ("Do not ask:", "R0971"),
+    },
+    "method/testing.md": {
+        "That is the whole proof: nobody re-verifies it before the merge.":
+            ("Green and merged is what the trade reports; the inspector's run at that commit confirms it.", "C64"),
+        "If the working tree is dirty, report it and stop.": ("If the working tree is dirty, report it and stop,", "R1225"),
+        "A test that needs root, a network or real data is marked `run:: owner`;":
+            ("A test that needs root, a network or real data: its requirement is marked `run:: owner` and the test "
+             "`run=\"owner\"`;", "C65"),
+    },
+    "method/working-with-the-owner.md": {
+        "Only an emergency reaches him at once:": ("Only an emergency reaches the owner at once:", "C69"),
+        "Still waits as before:": ("Still waits:", "C70"),
+        "The vault never answers its own.": ("The vault never answers its own,", "R1383"),
+        "A goal is not accomplished while one of its decisions is provisional.":
+            ("A goal is not accomplished while one of its decisions is provisional,", "R1384"),
+        "`YYYY-MM-DD-vault-daily-digest.md`, from the vault to the owner,":
+            ("`<date>-<vault stem>-daily-digest.md`, from the vault to the owner,", "C68"),
+        "It is written for a design session to read with him:":
+            ("It is written for a design session to read with the owner:", "C69"),
+        "Run requests are unchanged:": ("Run requests are not mail:", "C70"),
     },
 }
 
@@ -144,7 +219,9 @@ def removed_by_v19_2(page, sentence):
     import test_v19_3_planner_pages as K10              # and v19.3 (K10), the orchestrator's
     import test_v19_4_inspection as V194               # and v19.4 (K1, K2), the inspector's procedures
     import test_v19_3_review45_third_pages as R3        # and the owner's rulings on the third review of #45
-    return (gone.get(sentence) or next((why for s, why in gone.items() if flat_s and flat_s in s), None)
+    reworded = next(("reworded (v19.7, %s)" % row for old, (new, row) in REWORDED.get(page, {}).items()
+                     if flat_s and flat_s in old and new in bold((ROOT / page).read_text())), None)
+    return (gone.get(sentence) or next((why for s, why in gone.items() if flat_s and flat_s in s), None) or reworded
             or K9.removed_by_k9(page, sentence) or K10.removed_by_k10(page, sentence)
             or V194.removed_by_v19_4(page, sentence) or R3.removed_by_ruling(page, sentence))
 
@@ -183,6 +260,17 @@ class TheRulesStay(unittest.TestCase):
                     self.assertIn(why, WHY)
                     self.assertIn(s, BEFORE[page])
                     self.assertNotIn(s, now)
+
+    def test_a_reworded_rule_is_in_the_fixture_in_its_words_now_and_once(self):
+        for page, rules in REWORDED.items():
+            now = bold((ROOT / page).read_text())
+            for old, (new, row) in rules.items():
+                with self.subTest(page=page, row=row, sentence=old[:60]):
+                    self.assertIn(new, BEFORE[page])
+                    self.assertNotIn(old, BEFORE[page])
+                    self.assertEqual(now.count(new), 1)
+                    self.assertNotIn(old, now)
+                    self.assertNotIn(old, REMOVED.get(page, {}))
 
     def test_each_page_under_its_cap(self):
         for page in BEFORE:

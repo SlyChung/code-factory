@@ -2,15 +2,15 @@
 
 **A long-lived session is replaced between jobs, not made to carry its whole history.** When an agent has gone idle
 with a large context and nothing in hand, the owner's watcher (`factory fresh`, run by `factory watch`) asks it for a
-note, waits, and starts a fresh session that reads the note. This page is the whole rule; each charter points here.
+note, waits, and starts a fresh session that reads the note. No type in the kit's roster is asked today: the fresh pass
+skips every type that works a job list.
 
 ## When it is asked for
 
 **One line arrives in your session: "Write your handoff note now (at most N words), then stop."** It comes only when you are idle, your
 context is large, and nothing is in hand: no letter that asks anything is waiting (a notice waits for your next
-session), no subagent of yours is running and no request you filed is running; for the inspector, no inspection it
-has started and not ruled. The numbers are by type (a trade's
-5 minutes and 80,000 tokens; the vault's and the inspector's 15 minutes and 120,000), set in
+session), no subagent of yours is running and no request you filed is running. The numbers are by type (a trade's
+5 minutes and 80,000 tokens; the vault's 15 minutes and 120,000), set in
 `factory.toml`. The millwright is never asked.
 
 **Write it, then stop.** A letter that arrives while you write cancels the restart; the note stays for next time. No
@@ -24,8 +24,6 @@ the board, a letter, the vault, a commit. **It is replaced each time**, never ap
 - **A trade:** at most 150 words: the order and stage in hand, what you wait on, what comes next.
 - **The vault:** at most 300 words: the job in hand and where it stands, and **nothing that belongs in the vault.** A
   ruling made and not yet written into `Decisions/` or `Questions/` is written there first, then the note.
-- **The inspector:** at most 150 words, and nothing but what it waits on: an inspection in hand is finished first,
-  so the line never comes while one is open.
 
 ## Where it is
 

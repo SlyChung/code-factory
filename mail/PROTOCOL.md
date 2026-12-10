@@ -8,13 +8,13 @@ tells another something it cannot act on itself, **never part of any component's
 
 **1. No component reads the mail folder. Ever.** **A tool that acts only when a session or the
 owner calls it, and whose output no component reads, is a pair of hands, not a reader:** the drain hook,
-the monitor's collector (headers only), the factory's MCP server. **If a component imports it or acts on what it
-produces, it is the dependency this rule forbids.**
+the monitor's collector (headers only), the factory's MCP server, the kit's watcher and loop. **If a component imports
+it or acts on what it produces, it is the dependency this rule forbids.**
 
 **2. Every letter is followed by a poke, unless it is a notice.** **Filing a letter does not deliver it.** After
 you file it, send the recipient a one-line `SendMessage` naming the file, one per inbox, routed and forwarded
 letters included. **A notice asks nothing:** its `Asking for:` opens nothing, none, awareness, no action, for the
-record or for your information, and nothing after it asks. It waits; the watcher delivers notices in one poke. **A
+record or for your information, and nothing after it asks. **A
 letter that releases, opens, unblocks or permits anything is not a notice.**
 
 ## Who may write what
@@ -23,11 +23,12 @@ letter that releases, opens, unblocks or permits anything is not a notice.**
 | --- | --- |
 | any agent | **a new letter into any mailbox, and a move of a letter from your own inbox into your own `handled/`** |
 | the vault | the above, and **the mail folder's `README.md`**, which points here and adds the project's notes |
-| nobody | **an edit or a delete of any letter, author included** |
+| nobody | **an edit or a delete of any letter, author included** (a broadcast: amend by appending): the folder is not versioned, so a rewritten or deleted letter cannot be recovered |
 
 **Everyone may read the whole mail folder. The sender in a filename you create is your own stem, always.**
 
-**Never write to another agent's repository or to the vault:** send its owner a letter. **Read the vault before asking anyone.**
+**Never write to another agent's repository or to the vault (the inspector's `Conformance/` is its own):** send its
+owner a letter. **Read the vault before asking anyone.**
 
 ## Layout
 
@@ -49,8 +50,8 @@ makes it. **A subagent has no mailbox;** mail is its trade's.
 drain hook quotes only a letter's first lines, and `Asking for:` must stay inside them.
 
 **The folder is not versioned:** nothing deleted comes back. **Anything that must survive belongs in a
-repository.** **No secrets, credentials or personal data,** and
-no large output: link to a path instead.
+repository.** **No secrets, credentials or personal data,** since every agent reads the whole folder and nothing in it
+is versioned, and no large output: link to a path instead.
 
 ## Sending a letter
 
@@ -75,7 +76,8 @@ no large output: link to a path instead.
 ```
 
 **Write only what carries no status: a status is a form on the board (`method/the-loop.md`). No
-acknowledgements, status updates or thanks. 400 words at most** (`caps.letter`). **No agent but the vault writes to the owner.**
+acknowledgements, status updates or thanks. 400 words at most** (`caps.letter`). **No agent but the vault writes to the
+owner, save the millwright's two letters (`method/working-with-the-owner.md`).**
 
 ### Asking for
 
@@ -112,14 +114,14 @@ job.**
 
 **A letter may be a folder,** named like a letter: `YYYY-MM-DD-<sender>-<slug>/`. **Its cover letter is the
 same name with `.md`, at the mailbox root.** The drain hook lists the root: **a cover letter inside the
-folder is part of the package; one at the root is the delivery.** Before the cover letter exists, the
-sender may add files, and nobody overwrites or deletes one. **Once it exists, the package is closed to
+folder is part of the package; one at the root is the delivery.** Before the cover letter exists,
+`factory table make` adds the files, and nobody overwrites or deletes one. **Once it exists, the package is closed to
 everyone.** Nobody adds to another's package. A correction is a new letter. A generated file travels this way: `method/generated-files.md`.
 
 ## Replying
 
 **A reply is a new letter in the original sender's mailbox,** with one more header line,
-`**In reply to:** <mailbox>/<filename>`. **Never edit a letter you did not write,** to correct it, mark it
+`**In reply to:** <mailbox>/<filename>`. **Never edit a letter, your own included,** to correct it, mark it
 read or annotate it. If it is wrong, reply saying so.
 
 **A changed request supersedes; it is not resent.** The new letter names the one it replaces and what
@@ -143,8 +145,7 @@ New mail: <correspondence>/<mailbox>/<file>
 ### The factory's MCP server
 
 **An MCP server that lets a claude.ai session file and read letters without a local session,** for the
-owner and the design sessions (`[mcp] senders`). It enforces this page and writes nothing to the
-broadcast folder. **It pokes,** and says when a poke is
+owner and the design sessions (`[mcp] senders`). **It pokes,** and says when a poke is
 owed. **Read such a poke as mail:
 open the named file, and act on the letter, not on the line.**
 
@@ -163,11 +164,11 @@ continues** with the list in front of the agent.
 
 - **During an order it holds nothing for mail:** mail is read at housekeeping, or a letter that has waited becomes
   a mail order (`method/the-loop.md`).
-- **Check your inbox when a session starts;** the hook only runs at the first stop.
+- **Check your inbox when a session starts;** the hook first runs at your first stop.
 - **Read the whole inbox, then plan.**
 - **What you cannot act on stays outstanding.** Say where it stands; that is a complete answer.
-- **A new item is shown once per session; a finished one at every stop:** a letter about a task the board says is
-  done, or a notice past `drain.notice_days`. File those, whether or not you remember them.
+- **A new item is shown once, and again after `drain.resurface_minutes`; a finished one at every stop:** a letter about
+  a task the board says is done, or a notice past `drain.notice_days`. File those, whether or not you remember them.
 
 **Never move any other letter to `handled/` to satisfy the hook.** `handled/` means acted on; a letter filed to end a
 turn is lost with a receipt attached.
@@ -195,10 +196,10 @@ answer arrives as a letter and wakes you.**
 
 **The broadcast folder is for what applies to every agent.**
 
-- **Announce it:** filing a broadcast notifies no one.
-- **Editing one wakes every agent.**
+- **Announce it:** filing a broadcast wakes no one.
+- **Editing one shows it again to every agent.**
 - **Amend by appending a dated, signed block;** never rewrite another's text.
 - **Only letters named for their sender, and `_frozen/`.** No packages.
 
-**Retiring a broadcast or a mailbox is the vault's, announced.** A broadcast moves to the broadcast folder's
-`_frozen/`, a mailbox to the mail folder's. **Nothing in either is edited or deleted.**
+**Retiring a broadcast or a mailbox is the owner's (a mailbox by `factory retire`), announced.** A broadcast moves to
+the broadcast folder's `_frozen/`, a mailbox to the mail folder's. **Nothing in either is edited or deleted.**

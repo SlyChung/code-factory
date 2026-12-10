@@ -22,7 +22,7 @@ IMPORT_LINE = "@{{roots}}/{{stem}}.md"
 DEFAULTS = {
     "vault": ("opus", 400000),
     "planner": ("opus", 400000),         # v19.3 (K1)
-    "inspector": ("sonnet", 400000),
+    "inspector": ("sonnet", 200000),     # v19.7 (C7): the README says what hooks/factory_config.py sets (v17.8)
     "trade": ("sonnet", 150000),      # v16.7 (K1)
     "millwright": ("sonnet", 400000),
 }
@@ -239,11 +239,13 @@ class TestDraft3Charters(unittest.TestCase):
     def test_the_planner_plans_from_the_spec_one_job_a_session(self):
         # v19.3 (K1, K2, K4): retargeted from the orchestrator's charter test (claims, stages, reports), which retired
         text = " ".join(self.charter("planner").replace("**", "").split())
+        # v19.7 (R0194, to code): "Only the kit issues an order's number" left the charter; `add order` takes no number
+        # (bin/tests/test_v19_7_to_code.py)
         for needle in ("factory board jobs", "One job a session", "word for word", "tests then code",
-                       "Only the kit issues an order's number", "never authorship", "factory board idle",
-                       "method/planning.md", "board.order_budget"):
+                       "never authorship", "factory board idle", "method/planning.md", "board.order_budget"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
+        self.assertNotIn("Only the kit issues an order's number", text)
         self.assertNotRegex(text, r"(?i)digest|fix order")
 
     def test_inspector_has_three_triggers_and_alone_calls_done(self):

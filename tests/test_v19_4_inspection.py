@@ -16,7 +16,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "bin"))
 
 AT_START = 1494
-# Every bold rule of agents/inspector/charter.md when this build began
+# Every bold rule of agents/inspector/charter.md when this build began, in the words the signed v19.7 table
+# (docs/build/v19.7/table.md) gave a rule it corrected or reasoned
 RULES = (
     "These are your rules for being an inspector, the same in every factory.",
     "You measure the code against the spec.",
@@ -27,7 +28,7 @@ RULES = (
     "The conformance record is yours alone:",
     "You work one order at a time from your job list, `factory board jobs <you>`, by `method/the-loop.md`:",
     "The board holds where each order stopped; you keep no note of your own.",
-    "Confirm a tests order only if",
+    "Accept a test only if",                                    # v19.7 (C22)
     "Each new test must also be able to pass:",
     "A requirement that can't be tested as written is not accepted:",
     "Tests follow the spec.",
@@ -54,21 +55,22 @@ RULES = (
     "when every requirement passes or waits on the owner; a goal is accomplished only when none waits.",
     "A requirement marked `check:: vault · <paths>` (bare, the whole vault) has no test:",
     "say so before the findings.",
-    "Mail is read at housekeeping:",
-    "A letter never carries a status.",
-    "Block, gate or hold a merge.",
+    "Mail is read at housekeeping, or as a mail order:",        # v19.7 (C20)
+    "A letter never carries a status:",                         # v19.7: its reason follows (R0035)
+    "Block, gate or hold a merge:",                             # v19.7 (R0036)
     "Fix anything,",
     "Commission work.",
     "Change a requirement or the spec.",
-    "Install anything.",
+    "Install anything:",                                        # v19.7 (R0040)
     "Fix the factory.",
-    "It cannot release code past tests you haven't accepted, and it cannot call a task done.",
+    # v19.7 (R0042, to code): "It cannot release code past tests you haven't accepted, and it cannot call a task
+    # done." left the charter (tests/test_v19_2_pages.py REMOVED)
     "The shared rules are the kit's `method/how-the-factory-works.md`;",
     "Together they win over any other page.",
     "Read them.",
     "Your `CLAUDE.md` is one line importing your overlay, and your overlay's first line imports this page,",
     "You never edit your own rules:",
-    "Re-pointing an import at a renamed page is not a rule change: do it, commit it, say so.",
+    "An import that names a renamed page is an `issues` letter asking `a rules edit`.",  # v19.7 (C17)
     "A broken import gives you no rules at all and nothing says so.",
     "If you cannot see this section, an import did not resolve:",
 )

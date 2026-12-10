@@ -1,11 +1,12 @@
 # Working with the owner
 
-**The owner designs; the factory builds.** His rule, in his words: *"if a design question reaches me we didn't do
-enough design before it started building."* So design is finished, with him, before a goal opens; the build then
-runs to the end without asking him anything; and he hears from the factory once a day, in the vault's digest.
+**The owner designs; the factory builds.** The owner's rule: *if a design question reaches the owner, not
+enough design was done before the build started.* So design is finished, with the owner, before a goal opens; the build
+then runs to the end without asking the owner anything; and the owner hears from the factory once a day, in the vault's
+digest.
 
-**The escalation test is rule 1 of `foundations.md`.** Anything irreversible, anything touching his data, money,
-and whether something is worth building are his. Everything else is decided by whoever holds it.
+**The escalation test is rule 1 of `foundations.md`.** Anything irreversible, anything touching the owner's data,
+money, and whether something is worth building are the owner's. Everything else is decided by whoever holds it.
 
 ## A section is ready when
 
@@ -36,7 +37,7 @@ instead) and a section linking an interface page its `contracts::` does not name
 **A phase opens and closes by the owner's `sign`. Inside an open phase the kit opens a goal** (`planned` to `working`,
 at its floor pass) **when every goal it comes after is accomplished and no open gap at goal or task level holds it.**
 A gap holds the goals and tasks it names, a task its goal, and a gap naming none every goal of its phase. Nothing is
-signed per goal: the readiness review, `reviewed::` and `factory check vault --ready` retired in v19.3.
+signed before a goal opens.
 
 - **The unplanned board** (`factory board unplanned`, or the factory MCP server's `unplanned`) lists every open gap:
   its level (scope, goal, task, order), phase, kind, what is missing, what it holds up, and who has it since when: the
@@ -51,8 +52,8 @@ signed per goal: the readiness review, `reviewed::` and `factory check vault --r
 - **A gap found mid-build parks that task only,** and the others go on. Whoever finds it writes to the vault; the
   task is held on that letter; the vault files the gap as a question note (`found: build`) and on the unplanned board, and settles it as it would
   have before the build: its own call if reversible, the next design session's if not.
-- **Only an emergency reaches him at once:** his data at risk, or something irreversible that has already happened.
-  It goes to the vault, which sends it to him the same hour as `an emergency`.
+- **Only an emergency reaches the owner at once:** the owner's data at risk, or something irreversible that has already
+  happened. It goes to the vault, which sends it to the owner the same hour as `an emergency`.
 - **Reversible calls inside the design are the vault's:** it takes the default, writes the decision note
   (`by: vault`), and lists it in the digest. A reply from the owner that overrules a line is an ordinary decision.
 
@@ -64,14 +65,16 @@ signed per goal: the readiness review, `reviewed::` and `factory check vault --r
 - **The vault decides it at once, provisionally:** its marked default (`by: vault`, `by_default: true`) with
   `provisional: true`, `confirm_by: <the design session>` and `made: <YYYY-MM-DDTHH:MM>`, and settles the question
   with it. The task goes on.
-- **Still waits as before:** a question with no default, anything only the owner decides, and a change to a
+- **Still waits:** a question with no default, anything only the owner decides, and a change to a
   requirement already built or to an interface page two components share.
 - **One letter a day to each design session,** named for no task, lists what it is to confirm
   (`factory check vault --provisional` prints it).
 - **The design session answers line by line.** Confirmed: `provisional: confirmed`, `answered:` and
   `answered_by:`. Overturned: `provisional: overturned` and `overturned_by:` the ordinary decision that replaces
-  it; the kit opens its done task again for the rework. **The vault never answers its own.**
-- **A goal is not accomplished while one of its decisions is provisional.** Nothing proceeds because time passed:
+  it; the kit opens its done task again for the rework. **The vault never answers its own,** since the design session's
+  confirmation is the check on it.
+- **A goal is not accomplished while one of its decisions is provisional,** since an overturn would reopen its work.
+  Nothing proceeds because time passed:
   one nobody answers ages on Health.
 
 ## A ruling by letter
@@ -86,19 +89,19 @@ apply each page as the cover letter maps it, or none of them.
 
 ## One letter a day: the digest
 
-**`YYYY-MM-DD-vault-daily-digest.md`, from the vault to the owner,** `Asking for: awareness, no action`. It is a
+**`<date>-<vault stem>-daily-digest.md`, from the vault to the owner,** `Asking for: awareness, no action`. It is a
 report, not a set of questions, in five parts:
 
 1. **Decided for you:** each reversible call since the last digest, with its decision ID and the section it shaped.
 2. **Setup waiting:** each run-request batch filed and not yet run, each goal's open owner steps (its `setup::`'s
-   `- owner:` items not ticked done, each with its ID), and anything else only he can do (a `factory new`, a
+   `- owner:` items not ticked done, each with its ID), and anything else only the owner can do (a `factory new`, a
    restart).
-3. **Built since yesterday:** the tasks the inspector confirmed done, and the goals ready for his sign-off.
+3. **Built since yesterday:** the tasks the inspector confirmed done, and the goals ready for the owner's sign-off.
 4. **Gaps found in the build:** each miss recorded, the task it parked, and what the vault did.
 5. **Mail nobody serves:** each `issues` letter older than 2 days, one line each (its name and age), and each letter
    `factory watch` reports stuck after its pokes (the agent, the letter, its age).
 
-- **It is written for a design session to read with him:** dense, with `path:line` and decision IDs, no prose
+- **It is written for a design session to read with the owner:** dense, with `path:line` and decision IDs, no prose
   the reader would skip.
 - **A day with nothing in any part sends no digest.**
 
@@ -106,14 +109,14 @@ report, not a set of questions, in five parts:
 
 **A question for the owner goes to the vault, which carries it in the digest,** or on the unplanned board when it
 is a design question. A refusal of a job, a conflict, a disclosure and a stalled hold all go to the vault.
-**Run requests are unchanged:** the queue is not a mailbox. The millwright's report of an install the owner started
-goes to him as before: it answers his own command; so does the millwright's morning summary of kit defects waiting in
-`issues` (v16.8), for the kit's maintainer.
+**Run requests are not mail:** the queue is not a mailbox. The millwright's report of an install the owner started
+goes to the owner directly: it answers the owner's own command; so does the millwright's morning summary of kit defects
+waiting in `issues`, for the kit's maintainer.
 
 **The mechanics:**
 
 - **The write fence refuses a second vault letter to the owner on the same day** unless it asks `an emergency`, and
-  a vault letter to the owner dated any day but today. The vault files its letters to him with the Write tool, so
+  a vault letter to the owner dated any day but today. The vault files its letters to the owner with the Write tool, so
   the fence can read the `Asking for:` line.
 - **The drain hook nudges any other agent that files in the owner's mailbox** toward the vault, once per letter.
 
@@ -132,8 +135,7 @@ goes to him as before: it answers his own command; so does the millwright's morn
   (`setup:<id>`) stays planned until then.
 - **A request outside a batch is a fault fix and says so:** `batch: fix`.
 - **A change of comments only never gets its own request:** it waits for the close batch, or is dropped when
-  nothing else changes.
+  nothing else changes, since each request costs the owner a run.
 - **A reinstall promises a refresh, and proves it:** `kind: reinstall` with a `check:` command that exits non-zero
   when the installer would make anything new. The console runs the check first.
-- **Never end a block by reporting `$?`** (`echo "exit=$?"`): the console refuses it, since it makes every run look
-  green. A trailing `|| true` is flagged in the preview.
+- A trailing `|| true` is flagged in the preview.

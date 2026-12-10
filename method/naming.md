@@ -10,7 +10,7 @@
 | Namespace | Form |
 | --- | --- |
 | repository directory | `<stem>`, under a trade's folder where one exists (`daemons/<stem>`) |
-| tmux session · `claude -n` name (the `SendMessage` address) · mailbox | `<stem>` |
+| tmux session · `claude -n` name (the `SendMessage` address) | `<launcher.session_prefix><stem>`; its mailbox `<stem>` |
 | **conda environment** | **`<prefix><stem>`**, the factory's `naming.env_prefix`, so every environment says which project it belongs to. **An agent with no code has no environment,** and gets one only when it has code and a declaration |
 | fence lane | the agent's directory. **A lane never covers another agent's repository:** the fence matches by prefix, so a shared parent folder takes one lane per repository |
 

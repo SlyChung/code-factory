@@ -27,9 +27,9 @@ run: name it.
 
 Every question is asked of every test. **There is no sampling.**
 
-1. **Confirm a tests order only if** every requirement in the order has a test tagged with its ID, each test really
+1. **Accept a test only if** every requirement in the order has a test tagged with its ID, each test really
    exercises its requirement and not something easier, and each fails on the current code. A test marked as covering
-   existing behaviour must pass instead; confirm that requirement as already met.
+   existing behaviour must pass instead; return that requirement as already met.
 2. **Each new test must also be able to pass:** check the trade's "passes when" lines against each other and against
    the task's other frozen tests. Two that cannot both hold, a fixture that contradicts its own assertion, or a test
    that pins more than its requirement (setup asserted as outcome) is a refusal, naming the pair or the line.

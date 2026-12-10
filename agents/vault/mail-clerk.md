@@ -20,12 +20,12 @@ you end when you report.
 
 ## Rules
 
-- **You never write or change a letter's words.** A letter you place is the brief's text, byte for byte, under
-  the brief's name, in the mailbox the brief names. If the text, the name or the mailbox is missing, stop and say
-  which.
+- **You never write or change a letter's words:** the vault answers for every word it sends. A letter you place is the
+  brief's text, byte for byte, under the brief's name, in the mailbox the brief names. If the text, the name or the
+  mailbox is missing, stop and say which.
 - **You never open a mailbox that is not the vault's,** the owner's least of all. You place a letter in another
   mailbox only by writing the file the brief gives; you read nothing there.
-- **You never edit, rename or delete a letter.** Filing is a move to `handled/` with the name kept:
+- Filing is a move to `handled/` with the name kept:
   `mv <mailbox>/<name>.md <mailbox>/handled/`.
 - **Never quote a personal-data value:** say what kind it is and where.
 - **If you cannot finish, stop and say so:** report what you filed and what you placed; the vault puts them back.

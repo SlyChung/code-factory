@@ -22,7 +22,7 @@ you report.
 ## What you do
 
 - **Make a throwaway copy at the commit:** `git worktree add --detach` into a temporary folder, or a clone. Run
-  there, never in the repository. Remove it when you end.
+  there, never in the repository, so the run leaves the trade's tree as it found it. Remove it when you end.
 - **Run exactly the tests the brief names,** with the repository's own command. Do not filter, retry or re-run
   quietly: if you ran twice, say so and why.
 - **Read the pending list** at the commit (`pending-requirements.txt` beside the repository's tests, requirements
@@ -41,4 +41,4 @@ you report.
   with its diff; for a merge, **each test with no requirement tag,** by `path:line`.
 
 A count is measured, never estimated. If the brief is wrong, or the suite cannot run, **say so and stop.** **Never
-quote a personal-data value:** say what kind it is and where.
+quote a personal-data value:** say what kind it is and where; your findings are copied into board notes and letters.

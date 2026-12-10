@@ -16,7 +16,7 @@ back to yours. So the nitty-gritty goes to a worker, and you keep the words and 
 - **Every word that is yours goes into the brief, verbatim:** a requirement sentence, a decision, a ruling, a
   letter's text. The worker places it; it never writes one of its own.
 - **Name every path the worker may change.** It touches nothing else.
-- **Never name a model.** Each worker's model is fixed in its definition, and the factory sets it.
+- **Never name a model.** The factory sets each worker's model.
 - **One scribe at a time.** Two scribes on one tree would commit each other's half-done work; the fence cannot see
   two at once, so this rule is yours.
 - **A worker that hits its turn limit returns what it has.** Treat that as unfinished.
@@ -28,10 +28,11 @@ paths it changed, `factory check vault`'s own line, the commit. The mail clerk e
 whether the poke went, and the digest if you asked for one.
 
 - **No check line, or "no check run":** run `factory check vault <the paths>` yourself before you rule on, report
-  or digest anything that rests on the work.
+  or digest anything that rests on the work. No subagent re-checks what you wrote or ruled this order.
 - **A path you did not name in the result:** it is a finding. Look at it before anything else.
 - **"The poke did not go":** send the one-line notice yourself.
-- **Read the result, not the pages.** Open a page only when the result says something needs your ruling.
+- **Read the result, not the pages,** since every page you open stays in your context. Open a page only when the result
+  says something needs your ruling.
 
 ## The reader
 
@@ -41,21 +42,8 @@ Finds what the vault's pages say about one question, and changes nothing.
 
 ### Example
 
-> Which tasks of goal `clock-g2` build sections of `Spec/Clock.md` that are still planned? Look in
-> `Board/Tasks/clock-g2/` and `Spec/Clock.md`. Cite `path:line` or the block ID for each.
-
-## The second reader
-
-Reads one goal as the trade that will build it would, before the goal opens, and returns its design gaps by kind.
-
-**Its brief:** the goal, its tasks and the spec sections they build, by path; what you know of the code, quoted from
-the inspector's confirmations and the trades' answers.
-
-### Example
-
-> Second read of `clock-g3` before it opens: `Board/Goals/clock-g3.md`, its tasks in `Board/Tasks/clock-g3/`, and
-> `Spec/Clock.md` from `^clock-alarm` to the end. Known of the code: "the store keeps alarms in one table, keyed by
-> owner" (the inspector's confirmation on `clock-t4`). Return each gap with its kind.
+> Which tasks of goal `clock-g2` build sections of `Specs/Timekeeping/Clock.md` that are still planned? Look in
+> `Board/Tasks/clock-g2/` and `Specs/Timekeeping/Clock.md`. Cite `path:line` or the block ID for each.
 
 ## The scribe
 
@@ -79,11 +67,11 @@ that commit, never the mail folder and never a task note's `state`, `orders`, `h
 ### Example
 
 > Mark built what `clock-t4` built, per its `built` order:
-> - `Spec/Clock.md`: sections `^clock-tick` and `^clock-store`: state line to `built`, tasks `[[clock-t4]]`;
+> - `Specs/Timekeeping/Clock.md`: sections `^clock-tick` and `^clock-store`: state line to `built`, tasks `[[clock-t4]]`;
 >   fold the pending callout under `^clock-store` into the section text, its words unchanged.
-> - `Spec/Interfaces/Store.md`: add the link `[[Clock#^clock-store]]` under "Callers".
+> - `Specs/Interfaces/Store.md`: add the link `[[Clock#^clock-store]]` under "Callers".
 >
-> Run `factory check vault Spec/Clock.md Spec/Interfaces/Store.md`; commit those two paths with the message
+> Run `factory check vault Specs/Timekeeping/Clock.md Specs/Interfaces/Store.md`; commit those two paths with the message
 > `clock-t4: sections built`. Change no other path.
 
 ## The mail clerk
@@ -104,7 +92,7 @@ It never opens a mailbox but yours, never the owner's, and never edits a letter.
 ### Example
 
 > Digest my inbox. Then file 2026-11-24-builders-clock-t4-which-table.md and
-> 2026-11-24-inspector-clock-t4-done-accepted.md. Then place, in `builders/`:
+> 2026-11-24-inspector-clock-t4-citation-moved.md. Then place, in `builders/`:
 > - name: 2026-11-25-vault-clock-t5-alarm-owner.md
 > - text (verbatim):
 >
@@ -116,7 +104,7 @@ It never opens a mailbox but yours, never the owner's, and never edits a letter.
 >   **Asking for:** awareness, no action
 >   **Task:** clock-t5
 >
->   An alarm belongs to the account that set it; Spec/Clock.md ^clock-alarm says so as of today.
+>   An alarm belongs to the account that set it; Specs/Timekeeping/Clock.md ^clock-alarm says so as of today.
 >   ```
 > - poke: "builders: a letter from the vault on clock-t5 is in your mailbox."
 

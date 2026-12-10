@@ -23,9 +23,10 @@ import test_v17_6_subagents as S  # noqa: E402
 KIT = S.KIT
 THREE = {"test-inspector": "opus", "test-runner": "haiku", "code-checker": "sonnet"}
 
-# The rules of the charter's "A tests order" section when this build began, each in the checklist now
+# The rules of the charter's "A tests order" section when this build began, each in the checklist now (in the words
+# the signed v19.7 table gave the first, C22)
 CHECKLIST = (
-    "Confirm a tests order only if** every requirement in the order has a test tagged with its ID",
+    "Accept a test only if** every requirement in the order has a test tagged with its ID",
     "each test really exercises its requirement and not something easier",
     "and each fails on the current code",
     "A test marked as covering existing behaviour must pass instead",

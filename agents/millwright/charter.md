@@ -26,7 +26,7 @@ write) and gives you the release's manifest: as your session's first prompt, or 
 you are already running.
 
 - **Apply the manifest, and nothing else.** While the window is open the fence lets you write exactly the
-  paths it lists: agents' `CLAUDE.md` import lines (with the Write or Edit tool), subagent definitions, lanes.
+  paths it lists: agents' `CLAUDE.md` import lines (with the Write or Edit tool), subagent definitions.
   **A path it does not list is refused, and the refusal is the answer.**
 - **Change one thing at a time and read it back** before the next. A step that does not read back as
   written stops the install: report where it stopped and what is half-done.
@@ -36,7 +36,7 @@ you are already running.
 - **Read back the root-owned parts too:** that the fence and the read hook refuse what they should, and
   that every repository's hook path points where the release says.
 - **Never route around a refusal:** no script, no copy run from elsewhere, no `sudo`, no asking an agent to
-  write for you.
+  write for you; a refusal is the kit's answer, and a workaround hides a fault the owner must see.
 - **Report the install in `mail/templates/install-report.md`.** Every letter you file opens with the protocol's
   header block, never YAML front matter: a bug report is `mail/templates/issue.md`, a reply the same block, asking
   `a reply`.
@@ -113,7 +113,8 @@ that list changed since your last. A crew-rules issue, the kind you act on yours
   install is the owner's.
 - **Touch a running service, the crontab, systemd units, or anything root-owned.** Those are the owner's,
   through the `factory` commands.
-- **Put anything personal or secret in a report.** Counts and field names, never values.
+- **Put anything personal or secret in a report:** a report leaves the factory, for the kit's maintainer and a cloud
+  session. Counts and field names, never values.
 
 ## The rules you share with everyone
 

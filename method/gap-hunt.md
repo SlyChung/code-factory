@@ -1,8 +1,8 @@
 # The gap hunt
 
-**How a design session hunts a goal's design gaps before the goal opens** (v19.3: the planner files the gaps it meets
+**How a design session hunts a goal's design gaps before the goal opens** (the planner files the gaps it meets
 as it plans, and the vault decides the ones that need the spec's words, `agents/vault/charter.md`; neither hunts). The owner's
-rule (`working-with-the-owner.md`): *if a design question reaches him, not enough design was done before the build
+rule (`working-with-the-owner.md`): *if a design question reaches the owner, not enough design was done before the build
 started.* A gap the build finds parks a task and costs a ruling mid-build; the same gap found before the goal opens
 costs one row of the unplanned board. This page turns each kind of gap the kit counts into a step.
 
@@ -31,7 +31,8 @@ prints the `found: build` notes as `## Misses`.
 
 ## The steps
 
-Run them in order, for a goal before it opens. Each gap you find is filed as above, `found: review`.
+Run them for a goal before it opens. Steps 2 to 7 are what to cover, in whatever order the goal suggests; step 8 files
+each gap you find, as above, `found: review`; step 9 comes after the build.
 
 1. **Scope.** Every section the goal builds or leans on, every contract its tasks use, and every requirement of its
    tasks. The tasks name the sections they build; the requirements are on the task notes.
@@ -72,9 +73,10 @@ Run them in order, for a goal before it opens. Each gap you find is filed as abo
    says so, and asks the owning trade for the list first. A broad ruling made without reading is how one gap becomes
    five; when it happens, the gaps it caused are `ruling`.
 
-8. **Each gap becomes a row of the unplanned board:** `factory board gap add <phase> <level> "<what is missing>"
-   --kind <kind> --holds <ids>`, naming its question note. One at goal or task level holds its goal from opening.
-   The design session with the owner settles it; the change that fills it closes it (`gap close <gap-n> --by`).
+8. **Each gap becomes a row of the unplanned board, which the vault files from your letter:** `factory board gap add
+   <phase> <level> "<what is missing>" --kind <kind> --holds <ids>`, naming its question note. One at goal or task level
+   holds its goal from opening. The design session with the owner settles it; the change that fills it closes it (`gap
+   close <gap-n> --by`).
 
 9. **After the build.** When the goal is accomplished, compare the kinds under its `## Misses` with the kinds this
    hunt found. A kind that keeps getting through, found in build more than in review, earns a step on

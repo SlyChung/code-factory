@@ -37,8 +37,9 @@ missing and where you looked; stop at the first "no" for that part of the phase.
    If not, a `goal` gap.
 3. **Is there enough to write each goal's tasks?** Have `task-drafter` draft them from the passages `spec-reader`
    returned. Write each task (`factory board add task`), linked to the tasks it comes after, and its requirements
-   **word for word from the spec**, each with its spec ID: `factory board add requirement <task> "<sentence>" --spec
-   <section>-r<n>`. A requirement you cannot test as written is a `task` gap; the goal's other tasks are still written.
+   **word for word from the spec**, so the inspector checks the words the spec holds, each with its spec ID: `factory
+   board add requirement <task> "<sentence>" --spec <section>-r<n>`. A requirement you cannot test as written is a
+   `task` gap; the goal's other tasks are still written.
 4. **Work orders wait** for the task's orders job.
 
 - **Never reword the spec, decide a gap, set a phase or change a phase's order.** Those are the vault's and the owner's.
@@ -58,7 +59,8 @@ missing and where you looked; stop at the first "no" for that part of the phase.
 | Does a piece need another order's result? | linked after that order | a free order |
 
 - **Each piece is a tests order and a code order:** `factory board add order <task> <trade> --covers <requirements>
-  --after <wo>,... --text "<what you found>"` writes both, the code order after the tests order.
+  --after <wo>,... --text "<what you found>"` writes both, the code order after the tests order (one order in two phases
+  where `board.tests_and_code` is "one").
 - **What you found in the code goes in the order's `--text`,** within `board.text_words`, where its agent reads it at
   the pick. **Never in a letter.**
 - **Every requirement of the task is covered by exactly one order, or recorded as already true.** The kit's coverage
@@ -79,13 +81,12 @@ contradict, a contract that isn't written down, a step only the owner can take, 
 - **What it holds:** the goal or task that cannot go on until it closes.
 - **Who has it is worked out by the kit:** you, for a task with no orders; the vault, for one that needs words in the
   spec; the owner, for one the vault escalated.
-- **A gap closes** when the spec change or the board change that fills it lands, and keeps how it closed. **A goal opens
-  only when it has no open gap at goal or task level.**
+- **A gap closes** when the spec change or the board change that fills it lands, and keeps how it closed.
 
 ## Your subagents
 
 **You keep the plan and the answers; your subagents read, and start clean.** Each brief names the phase, goal or task,
-the pages or paths, and what to return.
+the pages or paths, and what to return. No subagent re-checks what you wrote or ruled this order.
 
 | Subagent | Does | Returns |
 | --- | --- | --- |

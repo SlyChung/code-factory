@@ -5,21 +5,55 @@ The first table took a plain sentence only where a test's string constant held i
 holds by a phrase it looks for or a regex it asserts (package 10, finding 1: "you never commit" in five trade
 subagents among them). Here every phrase constant (12 characters or more, two words or more) and every regex the
 kit's tests assert or search with is matched against the files the table covers, and the sentence each match falls in
-must have a row: one whose words lie in that sentence, at its place in the file. Step 2 replaces this test with the
-table's outcomes.
+must have a row: one whose words lie in that sentence, at its place in the file. Step 2 tests the table's outcomes
+(tests/test_v19_7_step2.py); this test now reads the files and the tests the table was made from at the commit the
+owner signed (docs/build/v19.7/signed.sha256), so step 2's rewrite does not unmake the record it was made from. A
+checkout without that history (a shallow one) skips the tests that read them, and CI's history job runs them.
 
     python3 -m unittest tests.test_v19_7_table
 """
 import ast
 import collections
-import glob
+import functools
+import io
 import os
 import re
+import subprocess
 import unittest
 
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TABLE = os.path.join(KIT, "docs", "build", "v19.7", "table.md")
+SIGNED = os.path.join(KIT, "docs", "build", "v19.7", "signed.sha256")
 SENT_END = re.compile(r"[.!?:;]\s+(?=[A-Z`(*_¶\"])|¶")
+
+
+def signed_commit():
+    with open(SIGNED, encoding="utf-8") as fh:
+        return re.search(r"^commit ([0-9a-f]{40})$", fh.read(), re.M).group(1)
+
+
+def _git(*args):
+    return subprocess.run(["git", "-C", KIT] + list(args), capture_output=True)
+
+
+@functools.lru_cache(maxsize=None)
+def signed_tree():
+    """Every path at the signed commit; SkipTest where the history is not here."""
+    commit = signed_commit()
+    if _git("cat-file", "-e", commit + "^{commit}").returncode != 0:
+        raise unittest.SkipTest("no history in this checkout (shallow): CI's history job runs this")
+    return tuple(_git("ls-tree", "-r", "--name-only", commit).stdout.decode("utf-8").split("\n"))
+
+
+@functools.lru_cache(maxsize=None)
+def signed_text(rel):
+    """A kit file as it was at the commit the owner signed."""
+    signed_tree()
+    return _git("show", "%s:%s" % (signed_commit(), rel)).stdout.decode("utf-8")
+
+
+def kit_open(rel):
+    return io.StringIO(signed_text(rel))
 
 
 def norm(s):
@@ -53,17 +87,16 @@ def table_rows():
 def what_tests_hold():
     """Phrase constants and regexes from the kit's tests, each with the test files that hold it."""
     phrases, regexes = collections.defaultdict(set), collections.defaultdict(set)
-    here = os.path.abspath(__file__)
-    for path in sorted(glob.glob(os.path.join(KIT, "tests", "*.py")) + glob.glob(os.path.join(KIT, "bin", "tests", "*.py"))
-                       + glob.glob(os.path.join(KIT, "hooks", "**", "tests", "*.py"), recursive=True)):
-        if os.path.abspath(path) == here:
+    here = "tests/test_v19_7_table.py"
+    for path in sorted(p for p in signed_tree() if re.fullmatch(r"(tests|bin/tests|hooks/(.+/)?tests)/[^/]+\.py", p)):
+        if path == here:
             continue
-        with open(path, encoding="utf-8") as fh:
+        with kit_open(path) as fh:
             try:
                 tree = ast.parse(fh.read())
             except SyntaxError:
                 continue
-        src = os.path.relpath(path, KIT)
+        src = path
         for n in ast.walk(tree):
             if isinstance(n, ast.Constant) and isinstance(n.value, str):
                 v = norm(n.value)
@@ -98,7 +131,7 @@ def held_without_a_row():
     for f in sorted(rows):
         if f.startswith("mail/templates/"):        # outside the brief's folders: the one row there is the review's
             continue
-        with open(os.path.join(KIT, f), encoding="utf-8") as fh:
+        with kit_open(f) as fh:
             raw = fh.read().split("\n")
         t = flat("\n".join(raw))
         spans = []
@@ -173,7 +206,7 @@ class RulesTheSecondReviewNamed(unittest.TestCase):
                                                                "subagent in their brief."),
                                ("agents/vault/charter.md", 51, "a provisional decision naming it (gap: <gap-n>)")):
             with self.subTest(file=f, line=line):
-                with open(os.path.join(KIT, f), encoding="utf-8") as fh:
+                with kit_open(f) as fh:
                     self.assertIn(words, flat(fh.read()))
                 self.assertTrue(any(words in w and abs(rl - line) <= 1 for _, w, rl in rows[f]), words)
 
@@ -204,7 +237,7 @@ class ToCodeOnlyWhereTheCodeHoldsIt(unittest.TestCase):
             return False
         if f.endswith("/charter.md"):
             return True
-        with open(os.path.join(KIT, f), encoding="utf-8") as fh:
+        with kit_open(f) as fh:
             fm = re.match(r"---\n(.*?)\n---\n", fh.read(), re.S)
         if fm and re.search(r"^name:", fm.group(1), re.M):          # a subagent: its tools line, or every tool
             tools = re.search(r"^tools:(.*(?:\n[ -].*)*)", fm.group(1), re.M)
@@ -224,7 +257,7 @@ class ToCodeOnlyWhereTheCodeHoldsIt(unittest.TestCase):
 def located(f, rows):
     """[(start, end, row id, proposal)]: where each row's quoted words lie in the file (bold and code marks aside), the
     match nearest the row's line where the words occur more than once."""
-    with open(os.path.join(KIT, f), encoding="utf-8") as fh:
+    with kit_open(f) as fh:
         raw = re.sub(r"\*\*|`", "", fh.read())
     out = []
     for rid, line, words, proposal in rows:
@@ -304,7 +337,7 @@ def unescape(s):
 
 def stripped(f):
     """The file with bold and code marks out (line breaks kept, so a line number still points at its line)."""
-    with open(os.path.join(KIT, f), encoding="utf-8") as fh:
+    with kit_open(f) as fh:
         return re.sub(r"\*\*|`", "", fh.read())
 
 
@@ -355,7 +388,7 @@ class WordsAndCaps(unittest.TestCase):
         rows = rows_with_cells()
         for f in sorted({r[0] for r in rows}):
             with self.subTest(file=f):
-                with open(os.path.join(KIT, f), encoding="utf-8") as fh:
+                with kit_open(f) as fh:
                     now = len(fh.read().split())
                 add = sum(len(p.split(":", 1)[1].split()) for g, _, _, _, _, p in rows if g == f and p.startswith("reason:"))
                 cut = sum(len(norm(w.replace("\\|", "|").replace(" > ", " ")).split()) for g, _, _, w, _, p in rows

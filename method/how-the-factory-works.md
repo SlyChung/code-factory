@@ -8,10 +8,10 @@ adds what is only that project's; where another page disagrees with these two, t
 | | |
 | --- | --- |
 | **The owner and the design sessions** | **decisions. The only source of new work.** Each design session signs from its own mailbox and **sends decisions and goals to the vault, and nothing that releases work.** The owner signs off each phase before the next opens. Read-only questions to any agent stay open to them |
-| **vault** | **keeps the spec** (v19.3). Writes each decision into the spec, the finished system's manual, by change order, and answers the gaps that need the spec's words. **It sets a state only on a report.** Never reads code, never writes, numbers or releases a work order, never names the trade. Writes every agent's overlay but its own |
-| **planner** | **plans the board from the spec,** started fresh by the kit for one job a session (v19.3, `method/planning.md`). **Writes the goals, the tasks with their requirements, and each task's work orders, numbered by the kit,** each requirement word for word: translation, never authorship. What it cannot plan is a gap on the unplanned board. It never rewords the spec, decides a gap or sets a phase, and writes no agent's settings, page or rules |
+| **vault** | **keeps the spec**. Writes each decision into the spec, the finished system's manual, by change order, and answers the gaps that need the spec's words. **It sets a state only on a report.** Never reads code, never writes, numbers or releases a work order, never names the trade. Writes every agent's overlay but its own |
+| **planner** | **plans the board from the spec,** started fresh by the kit for one job a session (`method/planning.md`). **Writes the goals, the tasks with their requirements, and each task's work orders, numbered by the kit,** each requirement word for word: translation, never authorship. What it cannot plan is a gap on the unplanned board. It never rewords the spec, decides a gap or sets a phase, and writes no agent's settings, page or rules |
 | **inspector** | **three triggers:** a tests order reported done (it confirms or denies; confirmed tests are frozen), every merge (it reruns the repository's tests) and a code order reported done (it rules). The first and the last are on its job list, and it rules on the board. **It alone writes the conformance record, and only the inspector can call a task done.** **It never blocks a merge** |
-| **trades** | each answers for its **crew: the repositories it is responsible for,** one or several. Builds through four subagents: the **test-maker** (tests first), **implementation** (the code), **review** (read-only checks) and **triage** (notices). **Answer each other's questions directly** |
+| **trades** | each answers for its **crew: the repositories it is responsible for,** one or several. Builds through its subagents (its charter names them). **Answer each other's questions directly**, so a question between trades does not wait on the vault |
 | **millwright** | the factory's maintenance agent, each letter in `issues` an order on its job list: installs a kit release, keeps the references in repositories' `CLAUDE.md` files current (`a rules edit`), diagnoses a fault and reports it. Never on the project's work |
 
 **How the spec, the board, requirements and tests are written is `method/spec-system.md`. What no change may
@@ -30,11 +30,11 @@ whoever holds it, and reported in one line:
 
 ## Done
 
-**An order is done when its trade has committed it green.** Report the commit SHA by the done form,
-`factory board done` (`method/the-loop.md`), never a letter. **A task is done only when the
-inspector confirms it to the vault:** every requirement proven by its tests, at a named commit, or waiting on the owner's run
-(`method/working-with-the-owner.md`). **Nobody
-re-verifies a commit before it merges;** the inspector checks after.
+**An order is reported when its trade has committed it green, and done when the inspector confirms it.** Report the
+commit SHA by the done form, `factory board done` (`method/the-loop.md`), never a letter: the form moves the order to
+reported, and a letter moves nothing. **A task is done only when the inspector confirms it on the board:** every
+requirement proven by its tests, at a named commit, or waiting on the owner's run (`method/working-with-the-owner.md`).
+**Nobody re-verifies a commit before it merges;** the inspector checks after.
 
 **Each piece of a task is two orders, tests then code.** The test-maker's tagged tests are committed first, failing
 on the current code, and the requirement IDs go on the repository's pending list. **The code order opens only when
@@ -48,7 +48,7 @@ someone's work is unfinished.**
 
 - **Green first,** per `testing.md`: real exit code, counts, every skip named. Red means do not commit:
   park it and say where it stopped.
-- **Name the paths.** Never `commit -a`.
+- **Name the paths.** Never `commit -a`, so nothing a subagent left in the tree rides along.
 - **Commit on the branch the repository is on.** If that branch looks wrong, say so rather than switching.
 - **One literal `git` command per repository.** The write fence refuses one built in a loop.
 - **Write only in your own crew's repositories.** Another trade's is a letter to its trade.
@@ -61,7 +61,7 @@ someone's work is unfinished.**
 **A command you are not allowed to run (an install, CI, anything as root) is a run request to the owner,
 never a script:** its form, `factory board run`, writes it into the mail folder's `runs/`, named as a letter is. One request is one purpose, one `cwd`, one `user`, in one batch; the block is everything that runs. Its
 result, or the owner's reason for denying it, comes back as a letter, with the output's log path, never the
-output. **The order is held on it until it has run.** **The form checks it as the console does** and refuses one that
+output. **The form checks it as the console does** and refuses one that
 cannot run, with the fix; one written by hand with the Write tool is checked by the fence as it is written, one by Bash
 is not checked, and one the console finds invalid is denied with its fix. **Every request gets a number, `R-57`, the first time the owner's console
 sees it:** name it so in letters. **A request that replaces a waiting one names it in `--refiles`** (its number or its
@@ -70,7 +70,8 @@ name): the kit withdraws the old one, and the console shows the new one only.
 ## Decide it yourself
 
 **Anything reversible inside your own lane.** Put the choice in one line of your done report. **Do not
-ask.** What is already allowed is listed in `may-do-without-asking.md` and your project's page.
+ask:** a question stops the agent who must answer it. What is already allowed is listed in `may-do-without-asking.md`
+and your project's page.
 
 ## Park it and move on
 
@@ -78,9 +79,9 @@ ask.** What is already allowed is listed in `may-do-without-asking.md` and your 
 irreversible. A spec that contradicts the code or itself.**
 
 **Write one letter to the vault with the options and your default, then take your next job. Do not wait.**
-It carries what is the owner's to him; no agent but the vault writes to the owner.
+It carries what is the owner's to the owner; no agent but the vault writes to the owner.
 
-**A trade with an order held** (v18.5; a page's rules, which no hook can see):
+**A trade with an order held** (a page's rules, which no hook can see):
 
 1. **Ask first.** On taking an order, list what it needs from anyone else, every run and every question, and file
    them together before writing anything. Then start the part that needs none of them.
@@ -106,10 +107,11 @@ updates, no thanks. 400 words at most.**
 
 **The file is the record; the poke is the delivery.** File the letter, then send a one-line `SendMessage`
 notice. A letter filed without a poke is not delivered: an idle session has already ended its turn, and
-nothing produces its next turn except the poke. **One poke per inbox you file into.**
+only the poke produces its next turn, until the kit makes the letter a mail order after
+`watch.mail_minutes` (a type that works a job list). **One poke per inbox you file into.**
 
 **Mail goes to the agent: a trade, the vault, the inspector.** A subagent has no mailbox. **Handling a letter
-means moving it to `handled/` and nothing else.** Never edit or delete a letter you did not write.
+means moving it to `handled/` and nothing else.** Never edit or delete a letter, yours included.
 **Where a letter and its poke differ, the letter governs.**
 
 **A letter about a task carries its ID in the filename, and a work order's number after it:**
@@ -141,11 +143,10 @@ repository's description.
 obeys the old page, and nothing tells it.** Whoever edits an overlay names the agent to the vault as
 needing a restart, in the same turn, for its digest.
 
-**No agent edits its own rules.** Re-pointing an import at a renamed page is not a rule change. A stale line in
-your own rules is an `issues` letter asking `a rules edit`. **A
-component's `CLAUDE.md` is not where its rules live:** the shared ones are here, and its contracts are in
-the project's specs. **A space in an import path does not resolve, silently**, which is why nothing
-imported has one.
+**No agent edits its own rules.** An import that names a renamed page is an `issues` letter asking `a rules edit`. A
+stale line in your own rules is an `issues` letter asking `a rules edit`. **A component's `CLAUDE.md` is not where its
+rules live:** the shared ones are here, and its contracts are in the project's specs. **A space in an import path does
+not resolve, silently**, which is why nothing imported has one.
 
 ## Specs
 

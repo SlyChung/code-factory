@@ -14,7 +14,8 @@ refused,** and a test the trade did not mean to keep is deleted, never left unta
 - **A new test fails on the current code.** It is the proof the code isn't there yet.
 - **A requirement the code already meets gets a test marked as covering existing behaviour,** which passes. That is
   how an existing test is adopted: tagged with the ID and marked, never copied.
-- **A test that needs root, a network or real data is marked `run:: owner`;** the trade doesn't run it.
+- **A test that needs root, a network or real data: its requirement is marked `run:: owner` and the test
+  `run="owner"`;** the trade doesn't run it.
 - **A task's `replaces:`** (`method/spec-system.md`) names the requirements whose behaviour changes. A test tagged only
   with replaced IDs is rewritten to the new behaviour, tagged with the task's own ID and failing on the current
   code, or retired where the behaviour goes away. **No other frozen test is touched.**

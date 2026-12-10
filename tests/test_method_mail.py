@@ -103,7 +103,8 @@ class TestMethod(unittest.TestCase):
 FOUNDATION_WORDS = 600  # v14, K1: the yardstick every rule and change is judged against
 FOUNDATIONS = (
     "The owner decides", "widens its own permissions or edits its own rules", "Enforcement fails closed",
-    "Done means proven", "The owner's data stays his", "One place per fact", "The kit is generic",
+    "Done means proven", "The owner's data stays the owner's",       # v19.7 (C31)
+    "One place per fact", "The kit is generic",
     "Every change is recorded and reversible",
 )
 
@@ -229,7 +230,9 @@ class TestWorkingWithTheOwner(unittest.TestCase):
         self.lower = self.text.lower()
 
     def test_the_owner_s_rule_and_the_escalation_test(self):
-        self.assertIn("if a design question reaches me we didn't do enough design before it started building", self.text)
+        # v19.7 (C69): the rule in the owner's words, without one owner's pronouns
+        self.assertIn("if a design question reaches the owner, not enough design was done before the build started",
+                      self.text)
         self.assertIn("foundations.md", self.text)
 
     def test_a_section_is_ready_when(self):
@@ -244,7 +247,7 @@ class TestWorkingWithTheOwner(unittest.TestCase):
         for needle in ("## A goal opens when it is planned", "`sign`", "Inside an open phase the kit opens a goal",
                        "no open gap at goal or task level holds it", "`factory board unplanned`",
                        "the owner for one the vault escalated", "A goal already open stays open",
-                       "`factory check vault --ready` retired in v19.3"):
+                       "Nothing is signed before a goal opens."):      # v19.7 (C67)
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.text)
 
@@ -254,8 +257,9 @@ class TestWorkingWithTheOwner(unittest.TestCase):
                 self.assertIn(needle, self.text)
 
     def test_one_letter_a_day_the_digest(self):
-        for needle in ("`YYYY-MM-DD-vault-daily-digest.md`", "decided for you", "setup waiting", "built since yesterday",
-                       "gaps found in the build", "`path:line`", "no agent but the vault writes to the owner",
+        # v19.7 (C68): the digest's name says the vault's stem, not one project's
+        for needle in ("`<date>-<vault stem>-daily-digest.md`", "decided for you", "setup waiting",
+                       "built since yesterday", "gaps found in the build", "`path:line`", "no agent but the vault writes to the owner",
                        "drain hook"):
             with self.subTest(needle=needle):
                 self.assertIn(needle.lower(), self.lower)
@@ -351,7 +355,8 @@ class TestDraft3(unittest.TestCase):
         # v19.2 (K7): the work-order letter is retired; the orchestrator's charter says it of the order itself
         # v19.3 (K1): the planner writes the orders now, and its charter says it
         charter = " ".join(self.page("agents/planner/charter.md").split())
-        self.assertIn("the task's `replaces:`, if it has one, into the order whose tests it changes", charter)
+        # v19.7 (C23): `add order` has no field for it; the tests order's text names it
+        self.assertIn("Name the task's `replaces:` in its tests order's `--text`.", charter)
 
     def test_the_templates_carry_the_task_id(self):
         for name in ("task-inspection.md", "mark-built.md"):   # v18.2; v19.2 (K7): the kit's own letters, the rest retired

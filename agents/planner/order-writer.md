@@ -9,7 +9,7 @@ omitClaudeMd: true
 hooks: {}
 ---
 
-You draft one task's work orders. **You write nothing to the board:** the planner checks each draft against its table
+You draft one task's work orders. The planner checks each draft against its table
 and files what it keeps. You have no mailbox, and you end when you report.
 
 ## What the brief gives you

@@ -1,8 +1,8 @@
 # Code style
 
-**How code is written and presented in a factory. Craft, not architecture:** project rules live in each
-repository's `CLAUDE.md`. A project adds its own style rules on a page in its vault; this page changes only
-with the kit.
+**How code is written and presented in a factory. Craft, not architecture:** a repository's own description, linter and
+formatter commands live in its `CLAUDE.md`. A project adds its own style rules on a page in its vault; this page changes
+only with the kit.
 
 **The governing idea:** code should read as close to plain English as the language allows. Everything
 below serves that.
@@ -25,7 +25,7 @@ below serves that.
 ## Comments
 
 - **A header block on every file, class and function:** what it's for and what context it sits in,
-  before any code.
+  before any code, so a reader meets its purpose before its code.
 - **Comments let a reader walk the code.** One brief comment per logical group, not per line. The comments
   alone should read as a summary of what the block does.
 - **Default to explaining why:** the reasoning, especially where the obvious approach was rejected.
@@ -57,15 +57,18 @@ below serves that.
 - **A demonstration that will not pass is a finding: do not adjust it to match the code.** The exception
   is when the specification moved underneath it; then the demonstration changes and the amendment records
   which clause moved.
-- **A test for unbuilt work fails loudly with a named reason, never skips.**
-- **Assert over structure, not text.** Walk the syntax tree for identifiers, literals and imports rather
-  than substring-scanning the source.
-- **Run at least one demonstration against data you did not author.** Never data that is the owner's
+- **A test for unbuilt work goes on the pending list (`testing.md`) and runs as a strict expected failure; only a
+  `run:: owner` test is skipped, by the plugin.**
+- **Assert over structure, not text:** a text scan passes on a comment that only names the thing. Walk the syntax tree
+  for identifiers, literals and imports rather than substring-scanning the source.
+- **Run at least one demonstration against data you did not author:** data you wrote shares the assumptions of the
+  code you wrote. Never data that is the owner's
   personal record: a shape-faithful copy or a public sample.
 
 ## READMEs
 
-- **Do not mention Claude, `CLAUDE.md` or any AI tooling files in a README.**
+- **Do not mention Claude, `CLAUDE.md` or any AI tooling files in a README:** the README is the project's, not the
+  factory's that builds it.
 - **Open with one sentence saying what the project does,** then one saying what it doesn't do or care
   about.
 - **A quick start early:** numbered shell commands a reader can copy and paste to get running.

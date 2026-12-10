@@ -25,5 +25,5 @@ have no mailbox, and you end when you report.
 - **Cannot be tested as written:** a requirement no test could decide, and why.
 - **Which trade's repository** each requirement lands in, and **what one piece needs from another** first.
 
-**Read only the parts the task names;** say what you did not read. **Distinguish what you ran from what you read.**
-Never quote a personal-data value.
+**Read only the parts the task names;** say what you did not read. **Distinguish what you ran from what you read:** the
+planner writes your findings into the order as fact. Never quote a personal-data value.

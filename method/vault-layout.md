@@ -1,8 +1,8 @@
 # The vault's layout
 
 **The vault is laid out for a person browsing it in Obsidian.** `spec-system.md` says what each note is; this page
-says where it lives. Every factory's vault follows it. The vault files every note but the conformance record; the
-inspector files that.
+says where it lives. Every factory's vault follows it. The vault files every note but the conformance record, which the
+inspector files, and the board's notes, which the kit renders from the record.
 
 ## The rule
 
@@ -24,7 +24,7 @@ inspector files that.
 | an open or settled question | `Questions/<goal>/<title>.md`, or `Questions/Later/` |
 | a decision | `Decisions/<goal>/D-nnnn <Title>.md`, or `Decisions/Before phases/` |
 | a spec page | `Specs/<Area>/<Page>.md` |
-| a contract | `Specs/Interfaces/<Page>.md`, as now |
+| a contract | `Specs/Interfaces/<Page>.md` |
 
 ### The board and its record
 

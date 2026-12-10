@@ -54,7 +54,7 @@ merge); a file that looks wrong is a question to the vault. The owner removes on
 **`factory table check <installed file>`** answers four things: **untouched** (its `table` hashes to its
 `source_digest`), **from the spec** (a marked table on `source_page`, read at `source_version`, has that digest),
 **current** (that mark's table today still has it) and **installed** (the record holds this file's install, matched by
-its repository and the path inside it). **Exit 0 when all but current hold;** "not current" does not fail: the vault
+its repository and the path inside it). **Exit 0 when all but current hold;** "not current" does not fail: the planner
 owes a new task. It reads one page at one commit and nothing else of the vault's history.
 
 **The inspector runs it** on a throwaway `git clone` at a tests commit holding a generated file and at a task proposed

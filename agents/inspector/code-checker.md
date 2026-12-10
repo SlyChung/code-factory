@@ -30,5 +30,6 @@ ruling.** You have no mailbox, and you end when you report.
 - Where it does not: each place by `path:line`, what the requirement says, and what the code does instead.
 - Drift: each place by `path:line`, and what it does.
 
-**Distinguish what you read from what you inferred.** If the brief is wrong, or the commit cannot be read, **say so
-and stop.** **Never quote a personal-data value:** say what kind it is and where.
+**Distinguish what you read from what you inferred:** the inspector rules on your findings as read. If the brief is
+wrong, or the commit cannot be read, **say so and stop.** **Never quote a personal-data value:** say what kind it is and
+where; your findings are copied into board notes and letters.

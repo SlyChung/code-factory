@@ -3,7 +3,8 @@
 How the agents of a factory write to each other.
 
 - `PROTOCOL.md`: the whole protocol. A project's mail folder carries a short `README.md` pointing here.
-- `templates/`: one letter per occasion, with the header block in place.
+- `templates/`: one letter per occasion. `issue.md` and `install-report.md` carry the header block; `ruling.md` shows
+  the body the MCP server's `rule` tool writes.
 
 **No letter carries a status (v19.2):** done, blocked, a verdict, a work order, a question and a run request are
 board forms (`method/the-loop.md`), and their templates are retired.
@@ -22,6 +23,5 @@ each blank as `value.<blank>: <value>`: `template: <name>` beside `task`, `wo`, 
 block, `cwd`, `user`, `changes` or `undo`, which are the template's. A value outside its blank's list, or a path outside
 its roots or one your own hooks refuse you, is refused as it is filed; file the request the ordinary way instead.
 
-`{{...}}` placeholders are the ones listed in `agents/README.md`; `{{component}}` and `{{release}}` are
-filled by the sender. Delete the `Component:` line when there is none, and the closing comment before
+`{{stem}}` and `{{release}}` are filled by the sender: your stem, and the kit release. Delete the closing comment before
 filing.

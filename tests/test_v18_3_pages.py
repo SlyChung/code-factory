@@ -68,10 +68,12 @@ class ThePage(unittest.TestCase):
 
     def test_a_brief_for_each_worker_with_one_worked_example_each(self):
         text = PAGE.read_text()
-        for worker in ("The reader", "The second reader", "The scribe", "The mail clerk"):
+        for worker in ("The reader", "The scribe", "The mail clerk"):
             with self.subTest(worker=worker):
                 self.assertIn("## " + worker, text)
-        self.assertEqual(len(re.findall(r"(?m)^### Example", text)), 4, "one worked example each")
+        # v19.7 (C60): the second reader is the planner's (v19.3), and its section left the vault's page
+        self.assertNotIn("## The second reader", text)
+        self.assertEqual(len(re.findall(r"(?m)^### Example", text)), 3, "one worked example each")
 
     def test_what_to_do_with_a_dirty_tree(self):
         self.assertIn("## A dirty tree", PAGE.read_text())
