@@ -698,9 +698,17 @@ class TheOwnersDefaultMarks(unittest.TestCase):
         self.assertLessEqual(len(lines), 12)
         ids = changing(self.rows)
         kinds = collections.Counter(r[0] for r in ids)
-        for figure in ("%d rows" % (len(ids) + 1), "%d rules" % kinds["R"], "%d corrections" % kinds["C"],
-                       "%d additions" % (kinds["A"] + 1), "%d cap rows" % kinds["K"]):
+        # ruling 5 of 2026-12-10: 245 rows and 5 additions (A4 is not proposed and changes nothing); under the marks
+        # 49 to code and 1 drop; and where the owner signs
+        for figure in ("%d rows" % len(ids), "%d rules" % kinds["R"], "%d corrections" % kinds["C"],
+                       "%d additions" % kinds["A"], "%d cap rows" % kinds["K"]):
             self.assertIn(figure, part)
+        moved = [r for r in ids if r[0] == "R" and self.rows[r][1][3].split(":")[0] == "to code"]
+        dropped = [r for r in ids if r[0] == "R" and self.rows[r][1][3].split(":")[0] == "drop"]
+        self.assertIn("%d under the marks" % sum(MARK.fullmatch(self.owner[r]).group(1) == "A" for r in moved), part)
+        self.assertIn("%d under the marks" % sum(MARK.fullmatch(self.owner[r]).group(1) == "A" for r in dropped), part)
+        self.assertIn("as a comment on pull request 50", part)
+        self.assertIn("fc8fca9", part)
         refused = [r for r in ids if MARK.fullmatch(self.owner[r]) and MARK.fullmatch(self.owner[r]).group(1)[0] == "R"]
         self.assertEqual([r for r in refused if r not in part], [])
         self.assertIn("signed as defaulted", part)
