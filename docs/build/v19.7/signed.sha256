@@ -1,0 +1,5 @@
+# The owner signed table.md on pull request 50, 2026-12-10: "signed as defaulted, table.md at fc8fca9, sha256 c2d61bf0...".
+# Recorded before step 2 touched table.md (rulings of 2026-12-10, ruling 3); tests/test_v19_7_step2.py reads table.md at
+# this commit and compares it with this hash.
+commit fc8fca9bc14a63a75e3dc0d5ed400f8b54c042a9
+c2d61bf054e5231df02c705ae36e688c418a364a6aeaf8fa544792ec150cbad8  docs/build/v19.7/table.md

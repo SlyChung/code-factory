@@ -78,6 +78,14 @@ jobs:
           rc=0; python -m unittest -v tests.test_v19_7_step1 > "$RUNNER_TEMP/step1.log" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/step1.log"
           test "$rc" -eq 0 && ! grep -q "skipped" "$RUNNER_TEMP/step1.log"
+      - name: v19.7 step 2 reads table.md at the commit the owner signed (needs the history)
+        if: ${{ !cancelled() }}
+        env:
+          V19_7_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}    # the branch, not the PR's merge
+        run: |
+          rc=0; python -m unittest discover -v -s tests -p test_v19_7_step2.py > "$RUNNER_TEMP/step2.log" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/step2.log"
+          test "$rc" -eq 0 && ! grep -q "skipped" "$RUNNER_TEMP/step2.log"
 
   secrets:
     runs-on: ubuntu-24.04
