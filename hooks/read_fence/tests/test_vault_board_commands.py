@@ -51,9 +51,16 @@ class VaultProvisional(T.ReadFence):
     option. It runs alone, as fleetcheck takes it, and nothing else rides on it."""
 
     def test_check_vault_provisional_runs(self):
-        for command in ("factory check vault --provisional", "factory check vault --provisional --json"):
+        self.allowed("vault", "Bash", {"command": "factory check vault --provisional"})
+
+    def test_with_json_it_is_refused_saying_it_runs_alone(self):
+        """The sixth review of #48 (5): fleetcheck takes --provisional alone; with --json it ran an ordinary check
+        with --provisional as a path. The rulings of 2026-12-10 (5): refuse the pair, saying so."""
+        for command in ("factory check vault --provisional --json", "factory check vault --json --provisional"):
             with self.subTest(command=command):
-                self.allowed("vault", "Bash", {"command": command})
+                code, err = self.run_hook("vault", "Bash", {"command": command})
+                self.assertEqual(code, 2, command)
+                self.assertIn("alone", err)
 
     def test_it_takes_no_path_and_no_other_option(self):
         for command in ("factory check vault --provisional Home.md", "factory check vault --provisional --misses x",

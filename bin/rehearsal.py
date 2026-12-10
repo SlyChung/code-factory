@@ -712,6 +712,12 @@ def row_probe(config, rec, log, db):
     return "seen %s" % day(probes[-1][1])
 
 
+def kit_seen(found):
+    """Whether the kit row's words say seen: "seen <day>, every agent's shell on ...", never "seen to fail" or "not
+    seen" (the sixth review of #48, 2: the first word alone took "seen to fail" for seen)."""
+    return found.startswith("seen ") and not found.startswith("seen to fail")
+
+
 def row_kit(config, rec, log, db):
     """What each agent's own shell finds as `factory` (kitseen.py; the fifth review of #48, ruling 1): seen only when
     every agent has a note and every note's bare `factory` is this clone's bin/factory."""
@@ -769,11 +775,13 @@ def read(root, out=print):
     for _, see, why, found in rows:
         out("| %s | %s | %s |" % (see, why, found))
     kit = [found for key, _, _, found in rows if key == "kit"]
-    if kit and not kit[0].startswith("seen "):
+    if kit and not kit_seen(kit[0]):              # the sixth review of #48 (2): "seen to fail" is not seen
         out("")
         out("This rehearsal has not exercised v20: not every agent's own shell finds this clone's `factory` (the first "
             "row). Read `own_factory.py`'s refusal, or run `PATH=%s:$PATH bash -l -c 'command -v factory'` (sourcing "
-            "your rc file first, if you have one)." % os.path.join(KIT, "bin"))
+            "your rc file first, if you have one). Once it finds this clone, start over: `%s rehearsal remove "
+            "--apply`, then `rehearsal make` again (a failing note is kept for the rehearsal's life)." % (
+                os.path.join(KIT, "bin"), os.path.join(KIT, "bin", "factory")))
     return 0
 
 

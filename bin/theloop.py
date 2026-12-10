@@ -983,11 +983,13 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             waits = [o["id"] for o in work if not goes_on(o)]
             if waits and untold.get(stem) != waits:       # the first review of #49 (gate 8): said once a hold, and
                 out.append((stem, "not told, the factory holds to its pace: %s" % ", ".join(waits)))   # on a change
-            if waits and not untold.get(stem):            # the second review of #49 (gate 1): a tell the hold withheld
-                state.get("told_at", {}).pop(stem, None)  # starts no clock, and the lift's tell starts a new one; only
-                told_in.pop(stem, None)                   # on the pass where nothing was withheld before and something
-            untold[stem] = waits                          # is now (the fifth of #48, ruling 2), so an order that goes
-                                                          # on keeps its own clock while the withheld list changes
+            told_at = state.get("told_at", {})            # the second review of #49 (gate 1): a tell the hold withheld
+            if waits and not untold.get(stem) and not (   # starts no clock, and the lift's tell starts a new one; only
+                    stem in told_at and any(told_key(o) in (told.get(stem) or []) for o in kept)):
+                told_at.pop(stem, None)                   # on the pass where nothing was withheld before and something
+                told_in.pop(stem, None)                   # is now (the fifth of #48, ruling 2), and never while an
+            untold[stem] = waits                          # order that goes on, told, runs its clock (the sixth of #48,
+                                                          # ruling 1): the owner's letter keeps it through the hold
             work = kept
         else:
             untold.pop(stem, None)

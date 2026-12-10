@@ -621,9 +621,12 @@ class Reader:
         if seen.args[:2] != ["check", "vault"]:
             raise Refusal("VAULT_BASH", "`factory %s`: the vault runs `factory check vault`, `factory board` and "
                           "`factory spec apply`, and no other factory command" % " ".join(seen.args[:2]))
+        if seen.args[2:] == ["--provisional"]:   # the rulings of 2026-12-08 (evening), 8: working-with-the-owner.md
+            return                               # tells the vault to run it; each design session's list, read-only
+        if "--provisional" in seen.args[2:]:     # the rulings of 2026-12-10 (5): fleetcheck takes it alone
+            raise Refusal("VAULT_BASH", "`factory check vault %s`: --provisional runs alone, with no --json, path or "
+                          "other option" % " ".join(seen.args[2:]))
         rest = [a for a in seen.args[2:] if a != "--json"]
-        if rest == ["--provisional"]:        # the rulings of 2026-12-08 (evening), 8: working-with-the-owner.md tells
-            return                           # the vault to run it; each design session's list, read-only, no path
         if "--misses" in rest:                # v17.1 (K1): one goal's ## Misses, built from its notes
             if rest.count("--misses") != 1 or len(rest) != 2 or not READY_GOAL.fullmatch(rest[1 - rest.index("--misses")]):
                 raise Refusal("VAULT_BASH", "`factory check vault %s`: --misses takes one goal's board ID and no path"
