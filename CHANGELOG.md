@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v19.7 | at the tag | Each agent's rules rewritten from the owner's signed table: a rule the code refuses leaves the words, a rule keeps its reason, and a line that misdescribed the kit says what the kit does | kit | proposed |
 | v19.6 | at the tag | The week is paced to its reset, subagents are limited and measured, effort is a setting, and Efficiency shows what each Opus seat costs | kit | proposed |
 | v19.5 | at the tag | The dashboard's eight screens show the new board: work orders and what holds them, the unplanned board, phases, and what each order costs | monitor | proposed |
 | v19.4 | at the tag | The inspector rules from what its subagents return, a merge is an order, and a trade keeps its repositories tidy | kit | proposed |
@@ -62,6 +63,182 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v19.7
+
+**v19.7: each agent's rules rewritten from the owner's signed table: a rule the code refuses leaves the words, a
+rule keeps its reason, and a line that misdescribed the kit says what the kit does.** From claude_code_dev's V19.7
+brief, the last of seven before v20. Step 1 audited `agents/`, `method/` and `mail/` with the CLI's own
+`/doctor prompt-audit`, on Claude Code 2.1.337, each run judged on Opus 5.5 (`docs/build/v19.7/README.md`), and set
+out a table of every rule (`docs/build/v19.7/table.md`). The owner signed it on pull request 50, ruled 2026-12-10:
+"signed as defaulted", table.md at fc8fca9, its sha256 recorded in `docs/build/v19.7/signed.sha256` before step 2
+touched it. Step 2 applied it row by row, exact words only. **After a model change the owner can run
+`/doctor prompt-audit <path>` again** (`claude -p "/doctor prompt-audit agents"`, then `method`, then `mail`) and
+bring what it finds as a new table.
+
+### What changed, by charter and page
+
+Rows by file: kept (keep and label rows, unchanged), reasoned (a reason clause added), to code (the words left; the
+test named in `tests/test_v19_7_step2.py` shows the code refusing), dropped, and corrections written by the table's
+"Correction words". A file not listed has only kept rows.
+
+| File | Kept | Reasoned | To code | Dropped | Corrections | Not applied |
+| --- | --- | --- | --- | --- | --- | --- |
+| `agents/component/CLAUDE.md` | 10 | 1 | 0 | 0 | 0 | |
+| `agents/inspector/charter.md` | 44 | 4 | 1 | 0 | 4 | |
+| `agents/inspector/code-checker.md` | 13 | 2 | 0 | 0 | 0 | |
+| `agents/inspector/test-inspector.md` | 19 | 0 | 0 | 0 | 2 | R0069, R0083, R0085 (stopped) |
+| `agents/inspector/test-runner.md` | 21 | 2 | 0 | 0 | 0 | |
+| `agents/millwright/charter.md` | 59 | 2 | 0 | 0 | 1 | |
+| `agents/planner/charter.md` | 54 | 2 | 3 | 0 | 6 | |
+| `agents/planner/code-scout.md` | 10 | 1 | 0 | 0 | 0 | |
+| `agents/planner/order-writer.md` | 9 | 0 | 1 | 0 | 0 | |
+| `agents/planner/second-reader.md` | 7 | 1 | 1 | 0 | 0 | |
+| `agents/planner/spec-reader.md` | 6 | 1 | 1 | 0 | 0 | |
+| `agents/planner/task-drafter.md` | 9 | 1 | 1 | 0 | 0 | |
+| `agents/trade/charter.md` | 73 | 0 | 1 | 0 | 4 | 5 reasons (K1) |
+| `agents/trade/housekeeper.md` | 12 | 1 | 0 | 0 | 3 | |
+| `agents/trade/implementation.md` | 24 | 1 | 0 | 0 | 2 | |
+| `agents/trade/log-reader.md` | 10 | 1 | 1 | 0 | 0 | |
+| `agents/trade/review.md` | 15 | 0 | 1 | 0 | 0 | |
+| `agents/trade/scout.md` | 10 | 1 | 0 | 0 | 0 | |
+| `agents/trade/test-maker.md` | 30 | 3 | 0 | 0 | 1 | |
+| `agents/trade/triage.md` | 11 | 0 | 1 | 0 | 0 | |
+| `agents/vault/charter.md` | 77 | 0 | 0 | 0 | 0 | all: 8 to code, 5 reasons, 9 corrections, A3 (stopped); 3 reasons (K3); R0543 |
+| `agents/vault/mail-clerk.md` | 11 | 1 | 1 | 0 | 0 | |
+| `agents/vault/reader.md` | 12 | 0 | 2 | 0 | 0 | |
+| `agents/vault/scribe.md` | 13 | 0 | 0 | 0 | 0 | R0583 (stopped) |
+| `mail/PROTOCOL.md` | 95 | 2 | 0 | 0 | 11 | 7 reasons (K2); C72, C82 |
+| `mail/README.md` | 12 | 0 | 0 | 0 | 2 | |
+| `method/README.md` | 6 | 0 | 0 | 0 | 1 | |
+| `method/board.md` | 36 | 0 | 5 | 1 | 5 | R0697 (stopped) |
+| `method/change-orders.md` | 58 | 1 | 2 | 0 | 1 | R0759 (stopped) |
+| `method/code-style.md` | 38 | 4 | 0 | 0 | 2 | |
+| `method/failure-modes.md` | 33 | 0 | 0 | 0 | 1 | |
+| `method/foundations.md` | 11 | 0 | 0 | 0 | 2 | |
+| `method/gap-hunt.md` | 28 | 0 | 0 | 0 | 4 | |
+| `method/generated-files.md` | 31 | 0 | 0 | 0 | 1 | |
+| `method/handoff.md` | 17 | 0 | 0 | 0 | 4 | |
+| `method/housekeeping.md` | 14 | 2 | 1 | 0 | 0 | |
+| `method/how-the-factory-works.md` | 85 | 4 | 1 | 0 | 10 | R0953, R0967 (stopped) |
+| `method/inspection.md` | 42 | 0 | 0 | 0 | 1 | |
+| `method/may-do-without-asking.md` | 25 | 0 | 1 | 0 | 4 | |
+| `method/naming.md` | 16 | 0 | 0 | 0 | 1 | |
+| `method/planning.md` | 44 | 1 | 1 | 0 | 1 | |
+| `method/spec-system.md` | 95 | 0 | 0 | 0 | 0 | all: 2 to code, 7 corrections (stopped); 3 reasons (K4) |
+| `method/testing.md` | 50 | 1 | 0 | 0 | 2 | |
+| `method/the-loop.md` | 40 | 2 | 4 | 0 | 4 | |
+| `method/vault-layout.md` | 39 | 0 | 0 | 0 | 2 | |
+| `method/vault-workers.md` | 48 | 1 | 0 | 0 | 10 | R1323 |
+| `method/working-with-the-owner.md` | 67 | 3 | 2 | 0 | 20 | R1403, R1404 (stopped) |
+| **All 51 files** | **1,522** | **46** | **32** | **1** | **112 edits** | |
+
+Of the table's 245 rows that change something: 46 of 72 reasons added (18 refused by the cap rows K1-K4; 5 in the
+vault's charter and 3 in the test-inspector's definition, stopped); 32 of 49 rules moved to code (17 stopped: 10 that
+would leave a broken sentence, 7 more in the vault's charter); 1 of 2 drops (R0707; R0543 marked R); 66 corrections
+whole and C1 and C2 outside the vault's charter, as 112 edits, plus C7 (`agents/README.md`) and C86
+(`factory_mcp/server.py`); C72 and C82 marked "no change"; 13 corrections in the two stopped files; the 9 that change no
+words. The 15 skills rendered from a changed page were rendered again (`bin/kitskills.py write`).
+
+**The additions.** "No subagent re-checks what you wrote or ruled this order." after the sentence each names: the
+trade's charter (A2), `method/vault-workers.md` (A3), the planner's charter and `method/planning.md` (A5), the
+inspector's charter (A6). A1's "add nothing that was not asked for" in `agents/trade/implementation.md` only (K1
+moved it out of the trade's charter). A4 was not proposed: nothing added to the millwright's. A3 in the vault's
+charter is not added: that charter is stopped.
+
+**The cap rows (K1-K4).** Refused, as signed and ruled 2026-12-10 (ruling 2: a cap row signed A overrides the A of
+each reason it refuses): the trade's R0286, R0288, R0293, R0341, R0306; the protocol's R0592, R0606, R0619, R0621,
+R0629, R0642, R0666; the vault's R0533, R0526, R0517; spec-system's R1142, R1129, R1134. Cut: the trade charter's
+"A repository's `CLAUDE.md` loads when work happens in it." and the protocol's "It waits; the watcher delivers
+notices in one poke." and "It enforces this page and writes nothing to the broadcast folder."
+
+**Words against the caps** (split on white space; a charter under 1,500, a method page or the protocol under 2,000):
+inspector 1,044; millwright 1,481; planner 1,117; trade 1,492; vault 1,495 (unchanged); `mail/PROTOCOL.md` 1,991;
+`method/how-the-factory-works.md` 1,846; `method/board.md` 1,821; `method/working-with-the-owner.md` 1,750;
+`method/spec-system.md` 1,997 (unchanged); every other page further under. Each file is the table's As marked, with
+the words a stopped to-code row keeps, without the clause a stopped reason would add (the test-inspector's definition,
+495 of the 500 its test allows), and less one "-" for each bullet a to-code row empties (the trade's R0339; the board's
+R0701 and R0706).
+
+### Not applied: rows stopped for the owner's ruling
+
+Applying these signed words exactly would leave a sentence with no subject or the opposite meaning, or a file over
+its limit; each keeps its words, and `tests/test_v19_7_step2.py` (STOPPED) says what applying it would leave:
+
+- R0504 (vault charter :72): "except `planned` to `open`." would join "you `set`, `edit` and rank them". Without it
+  the vault's charter, every other row applied, is 1,509 words, over 1,500; which of its rows to leave out is not
+  the table's to say, so **none of the vault charter's rows is applied** (8 to code, 5 reasons, C1, C2, C8, C10,
+  C11, C12, C87, C88, C91, and A3 there).
+- R1139, R1140 (spec-system :83-84): leave "refusing one out of the form (...)" with no subject. Without them the
+  page, every other row applied, is 2,009 words: **none of spec-system's rows is applied** (C52-C57, C87).
+- R0583 (scribe :29), R0697 (board :57), R0759 (change-orders :154), R0953 and R0967 (how-the-factory-works :40,
+  :64), R1403 and R1404 (working-with-the-owner :115, :118).
+- R0069, R0083, R0085 (test-inspector :22, :50, :51): the table gives the inspector's test-inspector 523 words, and
+  `bin/tests/test_v19_4_inspector.py` holds a subagent definition to 500 (v19.4); each reason alone takes it past 500
+  (506, 503, 504), and which to leave out is not the table's to say, so none is added. C22 is applied there (495).
+
+### Rules no hook enforces yet
+
+The 18 "new hook" rows keep their words; each waits for a hook: R0029 (inspector: a run request by its form),
+R0153 and R0159 (millwright: start or direct a project's agent; edit its own rules), R0197 and R0224 (planner: a
+requirement word for word; write to the owner), R0325 (trade: a subagent never commits), R0362 (housekeeper: a
+file the kit never serves), R0376, R0378, R0381 (implementation: the frozen tests; no tests of its own; the vault
+and the mail folder), R0447, R0449 (test-maker: test files only; the vault and the mail folder), R0525 and R0529
+(vault: 400 words; a letter it did not write), R0557 (mail clerk: another's mailbox), R0995 (no agent stops or
+reconfigures the factory), R1051 (`sudo`, `chattr`), R1324 (one scribe at a time). **742 kept rules are held by
+their words alone** (Held by "prose only" in the table); the rest are held, in whole or part, by the code named
+there.
+
+### Fixed on the way
+
+- `agents/README.md`'s rosters said five trade subagents and the vault's two readers; the code lists seven and three
+  (C7, the audit's H2 hunks), and the inspector's context is 200,000.
+- `factory_mcp/server.py`'s comment named the retired orchestrator (C86).
+- `tests/test_v19_7_table.py` reads the files and the tests the table was made from at the signed commit, so step 2
+  does not unmake its own record; CI's history job runs it. Step 1's guard (`tests/test_v19_7_step1.py`) is turned
+  into step 2's (`TheGuard` and `TheBase` in `tests/test_v19_7_step2.py`): a file of the three folders differs from
+  its hash when step 1 began only where a signed row was applied.
+- **Not fixed, reported:** `method/planning.md:16` names `factory install`, which is no command; no signed row
+  changes it, and ruling 6 adds no word the table does not sign.
+
+### Defaults one edit can undo
+
+| Default | Where | Value |
+| --- | --- | --- |
+| A reason clause's place | each reasoned rule | after the rule, in its sentence; a rule's last mark gives way to ":" (or "," before "since" or "so"), "; " where the sentence has a colon already |
+| A capital where a to-code lead-in left | the next word ("A second pick is refused.") | capitalised; no word changed |
+| Bold around a corrected rule | C1, C16, C17, C25, C32, C33, C36, C89 and the like | kept |
+| A bullet a to-code row empties | R0339, R0701, R0706 with R0707 | removed whole, with its "-" |
+| A1's half in implementation.md | after "Distinguish what you verified from what you inferred." | its own sentence, "Add" capitalised |
+| A line made longer by a row | the changed paragraph | rewrapped at 120 columns; words unchanged |
+| C86's words | `factory_mcp/server.py` comment | "retired stems (v19.2): work and inspections are board orders" |
+| Bold rules the table moved to code, or a correction took off | `tests/test_v19_2_pages.py` REMOVED | listed with "to code (v19.7)" (R0042, R1413) or "corrected (v19.7)" (C6's four names), each with its row |
+| Bold rules a correction reworded, or whose reason took their last mark | `tests/fixtures/v19_1_bold.json`, and `REWORDED` in `tests/test_v19_2_pages.py` for the earlier fixtures | the words now, each with its row (27) |
+| A test that pinned a sentence the table changed | `tests/test_agents.py`, `tests/test_method_mail.py`, `tests/test_v19_4_inspection.py`, `tests/test_v18_3_pages.py`, `bin/tests/test_v19_4_inspector.py`, `bin/tests/test_review27.py`, `bin/tests/test_v18_5_provisional.py`, `bin/tests/test_v17_8_fresh.py`, `bin/tests/test_v17_6_subagents.py` | the table's words; a rule moved to code or a line a correction removed is asserted absent |
+| The tests that show a to-code rule refused | `bin/tests/test_v19_7_to_code.py` and those named in step 2's SHOWN | five new; the rest the kit's own |
+
+### What each agent will notice
+
+- **Trade:** picking a code order before its tests order is done is no longer in its charter (the board refuses
+  it); a stale import is an `issues` letter; no subagent re-checks what it wrote. Its implementation subagent adds
+  nothing not asked for.
+- **Planner:** an order's number, picking an order and ruling are not in its charter (the board refuses each); one
+  order in two phases where `board.tests_and_code` is "one"; no subagent re-checks what it wrote.
+- **Inspector:** reasons for what it never does; mail as a mail order; no subagent re-checks its rulings.
+- **Millwright:** two reasons. **Vault:** its charter is unchanged; its reader and mail clerk lose a line each that
+  their tools and the fence hold.
+- Every type reads the corrected method pages: a correction says what the kit does today.
+- **A repository's `CLAUDE.md`:** the template, `agents/component/CLAUDE.md`, gains R0006's reason (a frozen test
+  belongs to the inspector's ruling). `factory new` writes one only in a repository that has none, so a repository's
+  own keeps its words; no `upgrades/` change rewrites it.
+
+### Upgrading from v19.6, in order
+
+1. Stop the fleet: `factory down`.
+2. Apply: `factory apply kit v19.7`; the millwright installs `upgrades/v19.7.toml` in its window, then `factory
+   verify`.
+3. Start the agents: `factory up`.
+4. Each reads its upgrade note once.
 
 ## v19.6
 

@@ -838,7 +838,8 @@ or `mail/`; step 2 begins only from the owner's signed table.
   reports and diffs attached unedited, with the CLI's version and the model (`docs/build/v19.7/`).
 - [x] K2 · A row for every bolded rule and every plain rule a test holds, with what holds it and a proposal; the two
   additions; the corrections apart; words now and applied (`docs/build/v19.7/table.md`).
-- [x] Step 1's guard: no file under the three folders changes (`tests/test_v19_7_step1.py`).
+- [x] Step 1's guard: no file under the three folders changes (`tests/test_v19_7_step1.py`; step 2's guard from
+  step 2 on).
 - [x] Step 1 closes: a draft pull request, every suite as kit, a line saying step 2 waits for the owner.
 - [x] The table's first review (package 10), each red first:
   - [x] 1 · every sentence a test holds by a phrase or a regex has a row (R1414 on; `tests/test_v19_7_table.py`).
@@ -850,7 +851,10 @@ or `mail/`; step 2 begins only from the owner's signed table.
   - [x] 7-10 · where the stray files were; each drop's model; "new hook" stays in prose; eleven clipped rows whole.
   - [x] 11 · C45 fixed as a defect on #46 (the vault runs its board commands), merged in.
   - [x] `changes.md`: what changes, risky first; keep and label rows signable as two blocks.
-- [ ] K3 · Apply the signed table row by row (waits for the owner's signature).
-- [ ] K4 · `upgrades/v19.7.toml` by agent type.
-- [ ] Release: the CHANGELOG's v19.7 entry, the counts, the word counts against the caps.
+- [x] K3 · Apply the signed table row by row (signed 2026-12-10, "signed as defaulted"). Applied in part: 13 rows
+  stopped (STOPPED in `tests/test_v19_7_step2.py`), and with them every row of the vault's charter and of
+  `method/spec-system.md`, which are unchanged; the bold-list tests hold the signed set. The stopped rows wait for the
+  owner.
+- [x] K4 · `upgrades/v19.7.toml` by agent type.
+- [x] Release: the CHANGELOG's v19.7 entry, the counts, the word counts against the caps.
 - [x] Package 10: verdicts wait their turn (from v20); #45's fifth review, items 1, 2 and 4, after #45 merged.

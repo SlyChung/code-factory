@@ -970,3 +970,28 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   A1 is refused and K1 accepted (A1's placement there, and K1's Saves, which counts the move). An addition's placement
   that a cap row signed A moves out of its file is now skipped. New test flips A1 to R: red 1 of 23 (1476 != 1493),
   then the v19.7 tests 30 OK.
+- 2026-12-10 v19.7 step 2, K3 (applied): the signed table row by row in `agents/`, `method/` and `mail/`, exact words
+  only: 46 of 72 reasons (18 refused by K1-K4), 32 of 49 rules to code, 1 of 2 drops (R0707), 66 corrections whole and
+  C1 and C2 outside the vault's charter (112 edits), C7 (`agents/README.md`, the audit's H2 hunks) and C86
+  (`factory_mcp/server.py`'s comment); A2, A3 (not placed: its file is stopped), A5, A6 in the signed words, A1 in
+  `implementation.md` only; K1-K4's cuts; the 15 skills rendered again. Stopped, each kept in its words and named in
+  STOPPED with what applying it would leave: R0504 (the vault's charter; without it 1,509 words, so none of that
+  charter's rows), R1139 and R1140 (spec-system; without them 2,009, so none of that page's), R0583, R0697, R0759,
+  R0953, R0967, R1403, R1404 (each leaves a broken sentence), and R0069, R0083, R0085 (each alone takes the
+  test-inspector's definition past the 500 words `bin/tests/test_v19_4_inspector.py` allows). Words: every file the
+  table's As marked less what a stopped row leaves and one "-" per bullet a to-code row empties (trade 1,492, vault
+  1,495, protocol 1,991, spec-system 1,997, all under their caps). Not fixed: `method/planning.md:16` names `factory
+  install`, no command, and no signed row changes it. Step 1's guard is now step 2's (`TheGuard`, `TheBase`), and
+  `tests/test_v19_7_table.py` reads the files and tests at the signed commit. New `bin/tests/test_v19_7_to_code.py`
+  (5) shows five to-code rules refused by existing code (no red: the code was there). The v19.7 tests red first on a
+  copy with the three folders at the base: 48 run, 55 failures in 7 tests; now 48 OK.
+- 2026-12-10 v19.7 step 2, the bold-list and pinned sentences, by the table: `tests/fixtures/v19_1_bold.json` holds
+  the words now of 27 bold rules a correction reworded or a reason re-punctuated, and `REWORDED` in
+  `tests/test_v19_2_pages.py` names each with its row for the v18 fixtures; `REMOVED` gains R0042 and R1413 ("to code
+  (v19.7)") and C6's four names ("corrected (v19.7)"). Nine more tests changed only where the table changed the
+  sentence they pin (C6, C7, C17, C19, C20, C22, C23, C31, C60, C64-C70, R0194, R0261, R0566, R0567, R1383 and the
+  reasons' marks). Red first on the applied tree: `test_v19_2_pages` 30 failures; on a copy with the three folders at
+  the base, the changed kit tests 74 failures of 182 (1 skip) and the bin tests 6 of 15; now OK.
+- 2026-12-10 v19.7 step 2, K4 and the release: `upgrades/v19.7.toml` (37 changes, by type: four charters, 18
+  subagents, 15 skills; the vault's charter does not change); the CHANGELOG's v19.7 entry; PLAN's K3, K4 and Release
+  ticked, K3 saying what was stopped.
