@@ -1,8 +1,9 @@
 # What the millwright installs inside v19.7's update window, in any factory, and how `factory verify` reads it back
 # (docs/upgrade-toml.md). Each agent's rules rewritten from the owner's signed table (docs/build/v19.7/table.md): a
 # rule the code refuses leaves the words and the code holds it; a rule gains its reason; a line that misdescribed the
-# kit is corrected; four types gain one sentence: no subagent re-checks what they wrote or ruled. The vault's charter
-# does not change in this release. Agents by type only.
+# kit is corrected; four types gain one sentence: no subagent re-checks what they wrote or ruled; a label (a lead-in,
+# a list term, a table cell) loses its bold where its row says so. The vault's charter changes in its bold only. Agents
+# by type only.
 release = "v19.7"
 
 # The `issues` letters this release closes, by slug. None.
@@ -32,6 +33,13 @@ expect = "@{roots}/{stem}.md"
 [[change]]
 what = "picking a code order before its tests order is done left the charter: the board refuses it; a renamed import is an `issues` letter; no subagent re-checks what it wrote; through its one import"
 agents = "type:trade"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "labels lose their bold, as the table's rows say; the rules' words are unchanged; through its one import"
+agents = "type:vault"
 path = "{dir}/CLAUDE.md"
 check = "first_line"
 expect = "@{roots}/{stem}.md"
@@ -70,6 +78,13 @@ agents = "type:planner"
 path = "{dir}/.claude/agents/code-scout.md"
 check = "same_as"
 expect = "agents/planner/code-scout.md"
+
+[[change]]
+what = "the diff-reader subagent: labels lose their bold"
+agents = "type:planner"
+path = "{dir}/.claude/agents/diff-reader.md"
+check = "same_as"
+expect = "agents/planner/diff-reader.md"
 
 [[change]]
 what = "the order-writer subagent: its no-write line left: its tools hold it"
@@ -163,6 +178,13 @@ check = "same_as"
 expect = "agents/vault/reader.md"
 
 [[change]]
+what = "the scribe subagent: labels lose their bold"
+agents = "type:vault"
+path = "{dir}/.claude/agents/scribe.md"
+check = "same_as"
+expect = "agents/vault/scribe.md"
+
+[[change]]
 what = "the gap-hunt skill: steps 2 to 7 in any order; the vault files each gap"
 agents = "type:vault"
 path = "{dir}/.claude/skills/gap-hunt/SKILL.md"
@@ -182,6 +204,20 @@ agents = "type:vault"
 path = "{dir}/.claude/skills/ask-a-question/SKILL.md"
 check = "same_as"
 expect = "agents/vault/skills/ask-a-question/SKILL.md"
+
+[[change]]
+what = "the housekeeping skill: labels lose their bold"
+agents = "type:vault"
+path = "{dir}/.claude/skills/housekeeping/SKILL.md"
+check = "same_as"
+expect = "agents/vault/skills/housekeeping/SKILL.md"
+
+[[change]]
+what = "the report-stuck skill: labels lose their bold"
+agents = "type:vault"
+path = "{dir}/.claude/skills/report-stuck/SKILL.md"
+check = "same_as"
+expect = "agents/vault/skills/report-stuck/SKILL.md"
 
 [[change]]
 what = "the tests-stage skill: a run-as-owner test is marked twice"
@@ -210,6 +246,20 @@ agents = "type:trade"
 path = "{dir}/.claude/skills/file-a-run-request/SKILL.md"
 check = "same_as"
 expect = "agents/trade/skills/file-a-run-request/SKILL.md"
+
+[[change]]
+what = "the housekeeping skill: labels lose their bold"
+agents = "type:trade"
+path = "{dir}/.claude/skills/housekeeping/SKILL.md"
+check = "same_as"
+expect = "agents/trade/skills/housekeeping/SKILL.md"
+
+[[change]]
+what = "the report-stuck skill: labels lose their bold"
+agents = "type:trade"
+path = "{dir}/.claude/skills/report-stuck/SKILL.md"
+check = "same_as"
+expect = "agents/trade/skills/report-stuck/SKILL.md"
 
 [[change]]
 what = "the plan-a-phase skill: a reason a requirement is word for word"
@@ -254,6 +304,27 @@ check = "same_as"
 expect = "agents/inspector/skills/file-a-run-request/SKILL.md"
 
 [[change]]
+what = "the work-a-merge skill: labels lose their bold"
+agents = "type:inspector"
+path = "{dir}/.claude/skills/work-a-merge/SKILL.md"
+check = "same_as"
+expect = "agents/inspector/skills/work-a-merge/SKILL.md"
+
+[[change]]
+what = "the housekeeping skill: labels lose their bold"
+agents = "type:inspector"
+path = "{dir}/.claude/skills/housekeeping/SKILL.md"
+check = "same_as"
+expect = "agents/inspector/skills/housekeeping/SKILL.md"
+
+[[change]]
+what = "the report-stuck skill: labels lose their bold"
+agents = "type:inspector"
+path = "{dir}/.claude/skills/report-stuck/SKILL.md"
+check = "same_as"
+expect = "agents/inspector/skills/report-stuck/SKILL.md"
+
+[[change]]
 what = "the ask-a-question skill: a reason to give your default"
 agents = "type:millwright"
 path = "{dir}/.claude/skills/ask-a-question/SKILL.md"
@@ -266,3 +337,17 @@ agents = "type:millwright"
 path = "{dir}/.claude/skills/file-a-run-request/SKILL.md"
 check = "same_as"
 expect = "agents/millwright/skills/file-a-run-request/SKILL.md"
+
+[[change]]
+what = "the housekeeping skill: labels lose their bold"
+agents = "type:millwright"
+path = "{dir}/.claude/skills/housekeeping/SKILL.md"
+check = "same_as"
+expect = "agents/millwright/skills/housekeeping/SKILL.md"
+
+[[change]]
+what = "the report-stuck skill: labels lose their bold"
+agents = "type:millwright"
+path = "{dir}/.claude/skills/report-stuck/SKILL.md"
+check = "same_as"
+expect = "agents/millwright/skills/report-stuck/SKILL.md"

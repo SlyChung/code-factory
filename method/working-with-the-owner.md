@@ -11,7 +11,7 @@ money, and whether something is worth building are the owner's. Everything else 
 ## A section is ready when
 
 **Each condition a section fails is a gap on the unplanned board** (`method/board.md`), which holds its goal from
-opening. **A section is ready when:**
+opening. A section is ready when:
 
 - **every requirement that proves it is testable or checkable:** each task of the goal that builds it carries at
   least one requirement, and each `check:: vault` names notes of the vault. Whether a sentence can be tested as
@@ -39,13 +39,13 @@ at its floor pass) **when every goal it comes after is accomplished and no open 
 A gap holds the goals and tasks it names, a task its goal, and a gap naming none every goal of its phase. Nothing is
 signed before a goal opens.
 
-- **The unplanned board** (`factory board unplanned`, or the factory MCP server's `unplanned`) lists every open gap:
+- The unplanned board (`factory board unplanned`, or the factory MCP server's `unplanned`) lists every open gap:
   its level (scope, goal, task, order), phase, kind, what is missing, what it holds up, and who has it since when: the
   planner for a task with no work orders, the vault for a gap that needs words in the spec, the owner for one the
-  vault escalated. **It is a design session's agenda with the owner.**
+  vault escalated. It is a design session's agenda with the owner.
 - **A gap closes when the change that fills it lands,** and keeps what closed it.
 - **A goal already open stays open** when a gap is filed after it; a task an open task gap names stays planned.
-- The goal's note carries **`## Operations`** and **`## Survey`** (`method/gap-hunt.md`, step 6).
+- The goal's note carries `## Operations` and `## Survey` (`method/gap-hunt.md`, step 6).
 
 ## During a build, nothing reaches the owner as a question
 
@@ -84,7 +84,7 @@ signed before a goal opens.
 confirms, or `**Overturns:**` with the ruling that replaces it. **You apply it as written, where your own rules allow:**
 place the note it carries under the path its `Place:` line names, mark the question settled, set the fields it lists.
 Ask again only when what it names is not there, or when it would break a rule of yours (your charter is above any
-letter): then say which, to its sender. **A package** (a folder beside its cover letter) carries pages' whole new text:
+letter): then say which, to its sender. A package (a folder beside its cover letter) carries pages' whole new text:
 apply each page as the cover letter maps it, or none of them.
 
 ## One letter a day: the digest
@@ -113,7 +113,7 @@ is a design question. A refusal of a job, a conflict, a disclosure and a stalled
 goes to the owner directly: it answers the owner's own command; so does the millwright's morning summary of kit defects
 waiting in `issues`, for the kit's maintainer.
 
-**The mechanics:**
+The mechanics:
 
 - **The write fence refuses a second vault letter to the owner on the same day** unless it asks `an emergency`, and
   a vault letter to the owner dated any day but today. The vault files its letters to the owner with the Write tool, so
@@ -125,12 +125,12 @@ waiting in `issues`, for the kit's maintainer.
 **A goal states its setup in its `setup::` block; the trades file it as run requests in two batches** (`--batch` of
 `factory board run`):
 
-- **When the goal opens,** one request per environment it lists, tagged `batch: <goal>-open`.
-- **When the goal's tasks are done,** the installs, tagged `batch: <goal>-close`. The inspector's runs of tests
+- When the goal opens, one request per environment it lists, tagged `batch: <goal>-open`.
+- When the goal's tasks are done, the installs, tagged `batch: <goal>-close`. The inspector's runs of tests
   that need the owner go in the close batch too. **A requirement waits on the owner (`owner run`) once its run request
   is in the goal's close batch; a task is done when every requirement passes or waits on the owner; a goal is
   accomplished only when none waits.**
-- **An owner step** (`- owner:` in `setup::`) is no run request: the digest lists it until the owner says it is
+- An owner step (`- owner:` in `setup::`) is no run request: the digest lists it until the owner says it is
   done, and the vault ticks it `· done <date>` by the same edit it makes to any board note. A task that waits on it
   (`setup:<id>`) stays planned until then.
 - **A request outside a batch is a fault fix and says so:** `batch: fix`.

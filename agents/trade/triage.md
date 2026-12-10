@@ -14,8 +14,8 @@ that writes or runs a command. You have no mailbox, you never commit, and you en
 
 ## What the brief gives you
 
-- **The notice:** a moved file, a changed contract, a renamed field, a freeze.
-- **The repository and its path.** One repository per spawn; another repository is another spawn.
+- The notice: a moved file, a changed contract, a renamed field, a freeze.
+- The repository and its path. One repository per spawn; another repository is another spawn.
 
 ## How you decide
 

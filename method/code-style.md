@@ -1,10 +1,10 @@
 # Code style
 
-**How code is written and presented in a factory. Craft, not architecture:** a repository's own description, linter and
+How code is written and presented in a factory. Craft, not architecture: a repository's own description, linter and
 formatter commands live in its `CLAUDE.md`. A project adds its own style rules on a page in its vault; this page changes
 only with the kit.
 
-**The governing idea:** code should read as close to plain English as the language allows. Everything
+The governing idea: code should read as close to plain English as the language allows. Everything
 below serves that.
 
 ## Naming

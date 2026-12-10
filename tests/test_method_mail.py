@@ -208,7 +208,7 @@ class TestMillwrightRunRequest(unittest.TestCase):
         for needle in ("`--batch fix`", "the kit names the `issues` letter", "the diff, verbatim, as the block",
                        "reading back the root-owned parts",
                        "`sudo` only where a file is root's", "a fix the owner approved that needs root",
-                       "Never** to do through the owner"):
+                       "Never to do through the owner"):     # label, bold off (v19.7, R0141)
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
 
@@ -455,7 +455,8 @@ class TestSetup(unittest.TestCase):
     def test_spec_system_describes_a_goal_s_phase(self):
         # v14.2, K2: the optional phase: the Roadmap labels a goal by
         text = " ".join((METHOD / "spec-system.md").read_text().split())
-        for needle in ("phase: 1", "**`phase`**", "`0.5`", "PHASE", "`factory check vault`"):
+        # "`phase`": label, bold off (v19.7, R1172)
+        for needle in ("phase: 1", "`phase`", "`0.5`", "PHASE", "`factory check vault`"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
 

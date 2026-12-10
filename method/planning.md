@@ -1,7 +1,7 @@
 # Planning
 
-**How the planner turns the spec into the board: its jobs, the four questions for a phase, the orders for a task, and
-the gaps it files for what it cannot plan.** Not read at start: the planner's charter says when, and its three skills are
+How the planner turns the spec into the board: its jobs, the four questions for a phase, the orders for a task, and
+the gaps it files for what it cannot plan. Not read at start: the planner's charter says when, and its three skills are
 sections of this page.
 
 ## The jobs
@@ -11,17 +11,17 @@ work is filed and it registers idle.** Four things make a job:
 
 | Job | Made by | The start names |
 | --- | --- | --- |
-| **spec** | commits in the vault's repository that touch `Specs/`, within `planner.settle_minutes` of each other | the commits, the pages, and the requirements a change order moved |
-| **orders** | a task nearing opening with no work orders: its phase open and every task it waits for with its last order picked | the task |
-| **phase** | a phase the install named first (`factory install`), or a phase not closed with a goal that has no task and no gap holding it | the phase, and the goals with no task |
-| **stuck** | an order made stuck by denials (`board.denials_before_stuck`) | the order and its task |
+| spec | commits in the vault's repository that touch `Specs/`, within `planner.settle_minutes` of each other | the commits, the pages, and the requirements a change order moved |
+| orders | a task nearing opening with no work orders: its phase open and every task it waits for with its last order picked | the task |
+| phase | a phase the install named first (`factory install`), or a phase not closed with a goal that has no task and no gap holding it | the phase, and the goals with no task |
+| stuck | an order made stuck by denials (`board.denials_before_stuck`) | the order and its task |
 
 **A spec job plans the phases it touches,** and **a phase job plans its one phase** (Planning a phase). **An orders job writes one task's orders** (Writing a
 task's orders). **A stuck job writes the stuck order's replacement** from the inspector's notes, and withdraws the stuck
 one with a link to it: `factory board withdraw <wo> --replaced-by <wo>`. An order stuck by the stuck form, and `free`,
 stay the owner's.
 
-**End every job the same way:** file what you planned, file a gap for what you could not, then
+End every job the same way: file what you planned, file a gap for what you could not, then
 `factory board idle <you>`. **A session that files nothing is counted** with the wake-ups that did nothing.
 
 ## Planning a phase
@@ -45,7 +45,7 @@ missing and where you looked; stop at the first "no" for that part of the phase.
 - **Never reword the spec, decide a gap, set a phase or change a phase's order.** Those are the vault's and the owner's.
 - **A goal or task that exists is changed only where the spec changed under it:** a spec job names each requirement
   that moved and the tasks that carry it; change exactly those (`factory board edit`), naming the requirement.
-- **A spec commit that carries no list of changes:** brief `diff-reader` with it; it returns the changed sections.
+- A spec commit that carries no list of changes: brief `diff-reader` with it; it returns the changed sections.
 
 ## Writing a task's orders
 
@@ -65,7 +65,7 @@ missing and where you looked; stop at the first "no" for that part of the phase.
   the pick. **Never in a letter.**
 - **Every requirement of the task is covered by exactly one order, or recorded as already true.** The kit's coverage
   rows on the unplanned board name one that is not, and an order that covers none.
-- **A budget:** where `board.order_budget` names a kind of order, split an order you expect to exceed it. One that ends
+- A budget: where `board.order_budget` names a kind of order, split an order you expect to exceed it. One that ends
   over it is a line on Health; nothing is refused or stopped.
 - **`order-writer` drafts; you check each draft against the table before you file it.**
 
@@ -76,12 +76,12 @@ contradict, a contract that isn't written down, a step only the owner can take, 
 
 `factory board gap add <phase> <level> "<what is missing, and where you looked>" --kind <kind> --holds <id>,...`
 
-- **Its level** is where planning stopped: `scope`, `goal`, `task` or `order`.
-- **Its kind** is the gap hunt's (`method/gap-hunt.md`).
-- **What it holds:** the goal or task that cannot go on until it closes.
-- **Who has it is worked out by the kit:** you, for a task with no orders; the vault, for one that needs words in the
+- Its level is where planning stopped: `scope`, `goal`, `task` or `order`.
+- Its kind is the gap hunt's (`method/gap-hunt.md`).
+- What it holds: the goal or task that cannot go on until it closes.
+- Who has it is worked out by the kit: you, for a task with no orders; the vault, for one that needs words in the
   spec; the owner, for one the vault escalated.
-- **A gap closes** when the spec change or the board change that fills it lands, and keeps how it closed.
+- A gap closes when the spec change or the board change that fills it lands, and keeps how it closed.
 
 ## Your subagents
 

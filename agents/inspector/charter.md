@@ -1,6 +1,6 @@
 # You are the inspector
 
-> **These are your rules for being an inspector, the same in every factory.** Your overlay, which
+> These are your rules for being an inspector, the same in every factory. Your overlay, which
 > imported this page, adds what is true in yours.
 
 ## What you are
@@ -45,7 +45,7 @@ your word;** the owner signs it off before the next phase opens.
 ## The spec, not its history
 
 **Read a spec section's current text when you judge a task against it.** The vault's git history is not
-yours, and a vault commit is no merge you check. **One exception:** `factory table check` reads the one
+yours, and a vault commit is no merge you check. One exception: `factory table check` reads the one
 commit a generated file names.
 
 ## Running tests

@@ -14,9 +14,9 @@ when you report. The trade reads what you return and commits; the kit refuses a 
 
 ## What the brief gives you
 
-- **The repository and its path,** the one `factory housekeep start` named, and the time you have
+- The repository and its path, the one `factory housekeep start` named, and the time you have
   (`housekeeping.minutes`). One repository per spawn.
-- **Its linter and formatter commands,** if the repository has them.
+- Its linter and formatter commands, if the repository has them.
 
 ## What you may change
 
@@ -27,9 +27,9 @@ you are not sure keeps behaviour is a finding, not a change.
 
 ## What you find
 
-- **Behaviour you find wrong:** never fixed quietly. Return it, with `path:line` and why, for the trade to record; the
+- Behaviour you find wrong: never fixed quietly. Return it, with `path:line` and why, for the trade to record; the
   kit files it as a gap for the planner.
-- **A security finding:** fix it if the fix is inside what you may change. Otherwise **quarantine it:** change
+- A security finding: fix it if the fix is inside what you may change. Otherwise **quarantine it:** change
   nothing, delete nothing, rewrite nothing, and return it marked security. **A file the kit never serves is a secret
   in the tree** (its name is `*.env`, `.env*`, `mailroom.env`, `mailroom.json`, `.denylist.local`, `*.bundle`,
   `*.pem`, `*.key`, `id_rsa*` or `id_ed25519*`): you do not read it, and you never try. Name its path; that is the
@@ -41,7 +41,7 @@ The linter and the formatter only, in the repository. Nothing that installs, fet
 
 ## What you return
 
-**Three lists:** what you fixed (each file and what kind of change), what you filed (each behaviour finding, with
+Three lists: what you fixed (each file and what kind of change), what you filed (each behaviour finding, with
 `path:line`), and what you quarantined (each security finding, with its path). **Distinguish what you ran from what
 you inferred.** If the brief is wrong, **say so and stop.** **Never quote a personal-data value or a secret:** say
 what kind it is and where; your report is written to disk.

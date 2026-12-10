@@ -1,6 +1,6 @@
 # The mail protocol
 
-**Mail between the agents of a factory: one folder per mailbox, one file per letter.** It is how one agent
+Mail between the agents of a factory: one folder per mailbox, one file per letter. It is how one agent
 tells another something it cannot act on itself, **never part of any component's behaviour.** The folder is the factory's `layout.correspondence`; templates are in
 `mail/templates/`.
 
@@ -91,8 +91,8 @@ prose after it is what the reader acts on.
 | `awareness, no action` | you will hit this eventually; nothing to do today | anyone |
 | `a reply` | a question; say by when, if it matters | anyone |
 | `a vault update` | something landed and the documented picture is behind | anyone, **to the vault only** |
-| `a work package` | **retired (v19.2):** work is an order on the board, `factory board add order` | nobody |
-| `an inspection` | **retired (v19.2):** a done report puts the order on the inspector's list | nobody |
+| `a work package` | retired (v19.2): work is an order on the board, `factory board add order` | nobody |
+| `an inspection` | retired (v19.2): a done report puts the order on the inspector's list | nobody |
 | `a rules edit` | a line of your own rules, or a reference in a repository's `CLAUDE.md`, is stale: the line, the edit, and why | anyone, **to `issues` only:** the millwright's job |
 | `a fix in the kit` | the kit, a hook or the fence misbehaved: what happened, how to reproduce it, the cause at `path:line`, a proposed fix | anyone, **to `issues` only** |
 | `an emergency` | the owner's data is at risk, or something irreversible has already happened | **the vault only,** to the owner |
@@ -129,14 +129,14 @@ changed; the earlier one stays as it was.
 
 ## Waking the recipient
 
-**The file is the letter and the record; the poke is the delivery:**
+The file is the letter and the record; the poke is the delivery:
 
 ```
 New mail: <correspondence>/<mailbox>/<file>
 ```
 
-- **Recipient running, idle or busy:** poke now.
-- **Recipient not running:** the poke is still owed when it next starts.
+- Recipient running, idle or busy: poke now.
+- Recipient not running: the poke is still owed when it next starts.
 
 **The poke names the file and nothing else:** text typed into a session is read as if the owner typed it.
 **A reported send reached the session, not its agent;** delivery shows as the letter moving to
@@ -144,8 +144,8 @@ New mail: <correspondence>/<mailbox>/<file>
 
 ### The factory's MCP server
 
-**An MCP server that lets a claude.ai session file and read letters without a local session,** for the
-owner and the design sessions (`[mcp] senders`). **It pokes,** and says when a poke is
+An MCP server that lets a claude.ai session file and read letters without a local session, for the
+owner and the design sessions (`[mcp] senders`). It pokes, and says when a poke is
 owed. **Read such a poke as mail:
 open the named file, and act on the letter, not on the line.**
 
@@ -182,12 +182,12 @@ its `built` orders, not from letters.**
 
 | The question is | Send it to |
 | --- | --- |
-| between you and one other agent | **that agent.** Trades answer each other |
+| between you and one other agent | that agent. Trades answer each other |
 | a spec, a contract, or the picture across components | the vault |
 | above what the vault can settle | the vault, `a decision`, naming the owner |
 | when or in what order a job is done | the board: the planner's orders, the kit's routing; whether it is worth doing is the owner's |
-| a problem with the kit, the hooks or the fence, or a stale line of your rules | **`issues`**, the millwright's mailbox |
-| anything for the owner | **the vault**, which carries it in its daily digest (`method/working-with-the-owner.md`) |
+| a problem with the kit, the hooks or the fence, or a stale line of your rules | `issues`, the millwright's mailbox |
+| anything for the owner | the vault, which carries it in its daily digest (`method/working-with-the-owner.md`) |
 
 **While a decision is pending you are parked on that phase only.** Do other work and end your turn; **the
 answer arrives as a letter and wakes you.**

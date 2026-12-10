@@ -2,8 +2,8 @@
 
 # {{stem}}: in {{project}}
 
-**The kit's charter above is your rules for being a {{type}}. This page adds what is true in this factory, and the kit
-writes all of it:** the owner's commands render it, and no agent edits it. Where this page and the charter disagree,
+The kit's charter above is your rules for being a {{type}}. This page adds what is true in this factory, and the kit
+writes all of it: the owner's commands render it, and no agent edits it. Where this page and the charter disagree,
 follow this page, and send one letter to the factory's `issues` mailbox naming both lines.
 
 ## This factory

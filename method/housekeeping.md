@@ -24,17 +24,17 @@ past its time; it never commits.
 
 ## What it returns, and what you do with it
 
-- **What it fixed:** read the diff. A change that is not tidying is put back (`git checkout -- <path>`), not committed.
+- What it fixed: read the diff. A change that is not tidying is put back (`git checkout -- <path>`), not committed.
   **Commit the rest as one commit whose message starts `housekeeping`,** naming the paths, before the run's time is
   up. The kit's commit-msg hook refuses a housekeeping commit that touches a test or a file that sets behaviour by its
   path (a manifest, a lockfile, the CI's), one past the run's time, and, while the run is open, any commit that does
   not say it is housekeeping. The commit is a merge like any other: the inspector's merge order checks it.
-- **What it filed:** each behaviour finding, with `path:line` and why. **Never fixed quietly:** a behaviour change
+- What it filed: each behaviour finding, with `path:line` and why. **Never fixed quietly:** a behaviour change
   needs an order and a test, and housekeeping has neither.
-- **What it quarantined:** each security finding outside its limits, with its path. **Nothing deleted, nothing
+- What it quarantined: each security finding outside its limits, with its path. **Nothing deleted, nothing
   rewritten.** A file the kit never serves (a `.env`, a key) in the tree is one.
 
-**Then record the run:** `factory housekeep done`, with `--fixed "<file: what>"` for each fix, `--behaviour
+Then record the run: `factory housekeep done`, with `--fixed "<file: what>"` for each fix, `--behaviour
 "<path:line why>"` for each behaviour finding and `--security "<path: what>"` for each security finding. **The kit
 files each behaviour finding as a gap for the planner and each security finding as a gap escalated to the owner, shown
 on Health at once;** you file neither yourself, and neither changes a file.

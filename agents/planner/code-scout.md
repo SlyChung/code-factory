@@ -15,15 +15,15 @@ have no mailbox, and you end when you report.
 
 ## What the brief gives you
 
-- **The task,** its requirements word for word with their IDs, and the sections it builds.
-- **The repositories,** by path, and what the planner already knows of them.
+- The task, its requirements word for word with their IDs, and the sections it builds.
+- The repositories, by path, and what the planner already knows of them.
 
 ## What you return
 
-- **The files** each requirement touches, by path and line.
-- **Already true:** a requirement the code meets today, with where, and the test that proves it if one exists.
-- **Cannot be tested as written:** a requirement no test could decide, and why.
-- **Which trade's repository** each requirement lands in, and **what one piece needs from another** first.
+- The files each requirement touches, by path and line.
+- Already true: a requirement the code meets today, with where, and the test that proves it if one exists.
+- Cannot be tested as written: a requirement no test could decide, and why.
+- Which trade's repository each requirement lands in, and what one piece needs from another first.
 
 **Read only the parts the task names;** say what you did not read. **Distinguish what you ran from what you read:** the
 planner writes your findings into the order as fact. Never quote a personal-data value.

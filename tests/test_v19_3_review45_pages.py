@@ -24,15 +24,17 @@ class GapLevels(unittest.TestCase):
     def test_the_levels_the_pages_name_are_the_commands(self):
         import unplanned
         for rel in ("method/planning.md", "agents/planner/skills/file-a-gap/SKILL.md"):
-            line = re.search(r"\*\*Its level\*\* is [^.]*\.", flat(rel)).group(0)
+            line = re.search(r"Its level is [^.]*\.", flat(rel)).group(0)     # label, bold off (v19.7, R1104)
             with self.subTest(page=rel):
                 self.assertEqual(re.findall(r"`([^`]+)`", line), list(unplanned.LEVELS))
 
 
 class FourJobs(unittest.TestCase):
     def test_the_charter_and_the_page_name_the_phase_job(self):
-        self.assertIn("**a phase job:**", flat("agents/planner/charter.md"))
-        self.assertRegex(flat("method/planning.md"), r"\| \*\*phase\*\* \|")
+        # label, bold off (v19.7, R0186 and R1077): the words stay, not bold
+        self.assertIn("a phase job:", flat("agents/planner/charter.md"))
+        self.assertNotIn("**a phase job:**", flat("agents/planner/charter.md"))
+        self.assertRegex(flat("method/planning.md"), r"\| phase \|")
 
 
 class NoOrchestratorLive(unittest.TestCase):

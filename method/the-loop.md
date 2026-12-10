@@ -9,20 +9,20 @@
 1. Read your job list: `factory board jobs <you>`.
 2. **Pick the top open order:** `factory board pick <wo>`. A second pick is refused. The
    inspector: a reported order at the top of its list is ruled on first (`method/inspection.md`).
-3. **Work it.** It ends one of three ways: **reported done**, **held** on a link you filed (a question, a run request,
-   another order), or **reported stuck**. File the form; never stop with an order picked and nothing filed, since the
+3. Work it. It ends one of three ways: reported done, held on a link you filed (a question, a run request,
+   another order), or reported stuck. File the form; never stop with an order picked and nothing filed, since the
    order stays picked and holds your list until a form ends it.
 4. **Then stop: the kit clears your session** once your turn ends (`/clear`, then a line naming your job list), and
    your next session takes the next order. After a done report it waits for the inspector's verdict first:
    confirmed, it clears; denied within `board.verdict_wait_minutes`, the notes come to this session and you work on;
    past it, the kit clears you and a denial returns the order open.
-5. **Nothing open on your list:** your housekeeping, then `factory board idle <you>`. The kit clears you again.
+5. Nothing open on your list: your housekeeping, then `factory board idle <you>`. The kit clears you again.
 
 `factory board idle` is refused while an order of yours is open or
 picked. Once you are idle, each order that comes onto your list (a new one, one freed, a denial, a ruling to make) is
 told to you once: the kit starts you, or types one line naming it.
 
-**A change order** (a letter to the vault whose first heading is `# Change order`) is on the vault's list at once:
+A change order (a letter to the vault whose first heading is `# Change order`) is on the vault's list at once:
 `method/change-orders.md`.
 
 A letter that asks something, once it has waited `watch.mail_minutes`, is a mail order on your list: act on it, then
@@ -50,8 +50,8 @@ factory board done <wo> --commit <sha> --test <requirement>=<test> [--test ...]
 factory board stuck <wo> --where "<where it stopped>" --why "<why nothing can be named>"
 ```
 
-- **Where it stopped:** what is done, what is not, the last thing tried.
-- **Why nothing can be named:** what you would wait on if you could.
+- Where it stopped: what is done, what is not, the last thing tried.
+- Why nothing can be named: what you would wait on if you could.
 - The owner sees it at once. **Stop: the kit clears your session.**
 
 ## Ask a question
@@ -105,7 +105,7 @@ and a verdict are forms.
 
 **When:** your list has nothing open.
 
-1. **Your mailbox:** read each letter, act on it, file it in `handled/`. Leave nothing at the top.
-2. **Your repositories:** each tree clean, on its branch; anything else is an order to file, never a quiet fix.
-3. **A trade, its housekeeper:** `factory housekeep start`, then by `method/housekeeping.md`.
-4. **Then register idle:** `factory board idle <you>`.
+1. Your mailbox: read each letter, act on it, file it in `handled/`. Leave nothing at the top.
+2. Your repositories: each tree clean, on its branch; anything else is an order to file, never a quiet fix.
+3. A trade, its housekeeper: `factory housekeep start`, then by `method/housekeeping.md`.
+4. Then register idle: `factory board idle <you>`.

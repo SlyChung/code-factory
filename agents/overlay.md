@@ -2,7 +2,7 @@
 
 # {{stem}}: in {{project}}
 
-**The kit's charter above is your rules for being a {{type}}. This page adds what is true in this factory.**
+The kit's charter above is your rules for being a {{type}}. This page adds what is true in this factory.
 Where this page and the charter disagree, follow this page, and send one letter to the factory's `issues`
 mailbox naming both lines.
 

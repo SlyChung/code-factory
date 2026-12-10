@@ -19,7 +19,7 @@
 rows), `source_page` (the page's title), `source_version` (the vault commit it
 read, in full), `source_digest` (sha256 over the canonical form of the table alone) and `generated_at` (UTC).
 
-**The canonical form:** each cell's text as written, trimmed, `\|` read as `|`; rows in page order; each row keyed
+The canonical form: each cell's text as written, trimmed, `\|` read as `|`; rows in page order; each row keyed
 by the header in the header's order; JSON with no spaces, no ASCII escaping, UTF-8.
 
 - **It never defaults:** a duplicate or empty header, or a row with the wrong number of cells, is refused with its
@@ -27,7 +27,7 @@ by the header in the header's order; JSON with no spaces, no ASCII escaping, UTF
 - **It reads the page at the vault's head commit:** never a page with uncommitted changes, one outside `Specs/`,
   the agents' pages or anything never served.
 - **It writes only into a package folder whose cover letter does not exist yet,** never over a file.
-- **Exit codes:** 0 made, 1 the table unusable, 2 refused.
+- Exit codes: 0 made, 1 the table unusable, 2 refused.
 
 ## How it travels
 
@@ -41,19 +41,19 @@ runs `make`.
 
 **`factory table install <file in the package> <destination>`** copies it byte for byte into the caller's own
 repository, where the trade chooses, naming the path in its report, and refuses a file whose `table` does not hash to
-its `source_digest`, or that lacks a field. The fence judges the destination as any write. **The kit records each
-install** outside every agent's lanes, in `<tools_dir>/fleet/generated-files.jsonl`.
+its `source_digest`, or that lacks a field. The fence judges the destination as any write. The kit records each
+install outside every agent's lanes, in `<tools_dir>/fleet/generated-files.jsonl`.
 
 **An installed file is closed to every agent:** the fence refuses an edit, an overwrite, a move and a delete, by any
 tool. **A change is a letter to the vault.** The one way to replace the file is `factory
-table install` with a newer file that verifies. The fence does not see **git's own writes** (a checkout, a
+table install` with a newer file that verifies. The fence does not see git's own writes (a checkout, a
 merge); a file that looks wrong is a question to the vault. The owner removes one.
 
 ## Checking it
 
-**`factory table check <installed file>`** answers four things: **untouched** (its `table` hashes to its
-`source_digest`), **from the spec** (a marked table on `source_page`, read at `source_version`, has that digest),
-**current** (that mark's table today still has it) and **installed** (the record holds this file's install, matched by
+**`factory table check <installed file>`** answers four things: untouched (its `table` hashes to its
+`source_digest`), from the spec (a marked table on `source_page`, read at `source_version`, has that digest),
+current (that mark's table today still has it) and installed (the record holds this file's install, matched by
 its repository and the path inside it). **Exit 0 when all but current hold;** "not current" does not fail: the planner
 owes a new task. It reads one page at one commit and nothing else of the vault's history.
 

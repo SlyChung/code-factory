@@ -16,12 +16,12 @@ refused,** and a test the trade did not mean to keep is deleted, never left unta
   how an existing test is adopted: tagged with the ID and marked, never copied.
 - **A test that needs root, a network or real data: its requirement is marked `run:: owner` and the test
   `run="owner"`;** the trade doesn't run it.
-- **A task's `replaces:`** (`method/spec-system.md`) names the requirements whose behaviour changes. A test tagged only
+- A task's `replaces:` (`method/spec-system.md`) names the requirements whose behaviour changes. A test tagged only
   with replaced IDs is rewritten to the new behaviour, tagged with the task's own ID and failing on the current
   code, or retired where the behaviour goes away. **No other frozen test is touched.**
 - **Each new test comes with one line, "passes when …":** what makes it pass.
 
-**What the inspector refuses** at the tests commit, naming the test or the pair: an untagged test; a test that pins
+What the inspector refuses at the tests commit, naming the test or the pair: an untagged test; a test that pins
 more than its requirement (setup asserted as outcome); a fixture that contradicts its own assertion; two tests that
 cannot both pass; a changed frozen test whose requirements are not all in `replaces:`; a new test that already passes
 and is not marked existing.
@@ -42,4 +42,4 @@ test whose code has not landed. **The list is never in a test,** so a frozen tes
   task done while any of its IDs is listed.
 - **On a merge, only a requirement that is not listed can break.**
 - **The kit's pytest plugin enforces all of this:** `testing/factory_req.py`, loaded with `-p factory_req`.
-- **A rewritten test** (a task's `replaces:`, `method/spec-system.md`) carries its new ID, listed like any other.
+- A rewritten test (a task's `replaces:`, `method/spec-system.md`) carries its new ID, listed like any other.

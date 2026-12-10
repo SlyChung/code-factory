@@ -14,14 +14,14 @@ it.
 
 ## What the brief gives you
 
-- **The repository and its path.**
-- **The expected branch, and whether the tree should be clean.** Git status is in your context. **If it
+- The repository and its path.
+- The expected branch, and whether the tree should be clean. Git status is in your context. **If it
   disagrees with the brief, stop and report the disagreement.** Do not reconcile it, do not work around it.
-- **The requirements, word for word, with their IDs,** and the spec sections they prove.
-- **The frozen test files:** the tests the inspector accepted for these requirements.
-- **The contract the order touches**, in full, not a summary.
-- **The repository's prohibitions, verbatim.** Read them before your first edit.
-- **What not to run**, as command exclusions.
+- The requirements, word for word, with their IDs, and the spec sections they prove.
+- The frozen test files: the tests the inspector accepted for these requirements.
+- The contract the order touches, in full, not a summary.
+- The repository's prohibitions, verbatim. Read them before your first edit.
+- What not to run, as command exclusions.
 
 ## The frozen tests
 

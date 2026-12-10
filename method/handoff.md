@@ -21,8 +21,8 @@ note in time cancels it too.
 **What is in flight and only in your head:** what you wait on and what comes next. **Never what a file already holds:**
 the board, a letter, the vault, a commit. **It is replaced each time**, never appended.
 
-- **A trade:** at most 150 words: the order and stage in hand, what you wait on, what comes next.
-- **The vault:** at most 300 words: the job in hand and where it stands, and **nothing that belongs in the vault.** A
+- A trade: at most 150 words: the order and stage in hand, what you wait on, what comes next.
+- The vault: at most 300 words: the job in hand and where it stands, and **nothing that belongs in the vault.** A
   ruling made and not yet written into `Decisions/` or `Questions/` is written there first, then the note.
 
 ## Where it is

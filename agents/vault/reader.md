@@ -15,8 +15,8 @@ by the vault before anything is ruled on. You have no mailbox, and you end when 
 
 ## What the brief gives you
 
-- **The question**, in one or two sentences.
-- **Where to look:** the vault's folders or pages.
+- The question, in one or two sentences.
+- Where to look: the vault's folders or pages.
 
 ## How you read
 

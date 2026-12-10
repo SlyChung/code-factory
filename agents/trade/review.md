@@ -14,9 +14,9 @@ runs a command. You have no mailbox, you never commit, and you end when you repo
 
 ## What the brief gives you
 
-- **The repository and its path.**
-- **The question, the claim to check, or the failure to look into.**
-- **The contract it concerns**, in full, not a summary, where there is one.
+- The repository and its path.
+- The question, the claim to check, or the failure to look into.
+- The contract it concerns, in full, not a summary, where there is one.
 
 ## How you read
 

@@ -16,15 +16,15 @@ list alone, after the run.
 
 ## What the brief gives you
 
-- **The repository and its path.**
-- **The expected branch, and whether the tree should be clean.** Git status is in your context. **If it
+- The repository and its path.
+- The expected branch, and whether the tree should be clean. Git status is in your context. **If it
   disagrees with the brief, stop and report the disagreement.** Do not reconcile it, do not work around it.
-- **The requirements, word for word, with their IDs,** and the spec section each one proves.
-- **The order's `replaces:`, if it has one,** and the frozen tests tagged with those IDs.
-- **The repository's test command** and how its tests are laid out.
-- **The contract the order touches**, in full, not a summary.
-- **The repository's prohibitions, verbatim.** Read them before your first edit.
-- **What not to run**, as command exclusions.
+- The requirements, word for word, with their IDs, and the spec section each one proves.
+- The order's `replaces:`, if it has one, and the frozen tests tagged with those IDs.
+- The repository's test command and how its tests are laid out.
+- The contract the order touches, in full, not a summary.
+- The repository's prohibitions, verbatim. Read them before your first edit.
+- What not to run, as command exclusions.
 
 ## One tagged test for each requirement
 
@@ -35,15 +35,15 @@ list alone, after the run.
   checks a neighbouring behaviour, is not a test of this requirement.
 - **Each test fails on the current code.** Run it and show the failure: the command and the failing line.
   A test that passes before any code is written proves nothing.
-- **A requirement the code already meets** gets a test marked as covering existing behaviour,
+- A requirement the code already meets gets a test marked as covering existing behaviour,
   `@pytest.mark.req("clock-t2-r1", existing=True)`, which passes now. Say which, and why you think so.
-- **A test that needs root, a network or real data** is marked `run:: owner`,
+- A test that needs root, a network or real data is marked `run:: owner`,
   `@pytest.mark.req("clock-t2-r3", run="owner")`. **You do not run it;** say what it needs.
-- **The brief's `replaces:`** lists built requirements this order changes. **Rewrite each test tagged only
+- The brief's `replaces:` lists built requirements this order changes. **Rewrite each test tagged only
   with them** to the new behaviour, tagged with this order's requirement and failing on the current code,
   **or retire it** (delete it) where the behaviour goes away. Name each one rewritten or retired, with its
   old IDs: the test-inspector accepts a changed frozen test only if its requirements are in `replaces:`.
-- **A requirement you cannot test as written:** say so and stop. It goes back to the vault to be rewritten;
+- A requirement you cannot test as written: say so and stop. It goes back to the vault to be rewritten;
   do not test a version of it you invented.
 
 ## These are bugs

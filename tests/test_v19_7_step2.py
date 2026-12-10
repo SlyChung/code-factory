@@ -123,6 +123,20 @@ STOPPED = {
              "holds a subagent definition to (all three: 523)",
     "R0083": "agents/inspector/test-inspector.md:50: alone, 503 words, over the same 500",
     "R0085": "agents/inspector/test-inspector.md:51: alone, 504 words, over the same 500",
+    # A label row whose bold span a correction or a to-code row took off the page, or reworded: its words are not there
+    # to take the bold off (table.md, line 9: a label row signed A has its bold taken off as its own row says).
+    "R0907": "method/handoff.md:27: C19 took the inspector's bullet, and '**The inspector:**' with it",
+    "R0941": "method/how-the-factory-works.md:14: C6 put 'its subagents (its charter names them)' for the four names",
+    "R0942": "method/how-the-factory-works.md:14: the same correction, C6",
+    "R0943": "method/how-the-factory-works.md:14: the same correction, C6",
+    "R0944": "method/how-the-factory-works.md:14: the same correction, C6",
+    "R1041": "method/may-do-without-asking.md:17: C46 took the whole table row",
+    "R1042": "method/may-do-without-asking.md:17: the same row, C46",
+    "R1332": "method/vault-workers.md:51: C60 took the second reader's section",
+    "R1380": "method/working-with-the-owner.md:82: C70 reworded the span; '**Still waits:**' is not this row's words",
+    "R1397": "method/working-with-the-owner.md:101: C69 reworded the span ('with the owner'); not this row's words",
+    "R1400": "method/working-with-the-owner.md:109: C70 reworded the span; '**Run requests are not mail:**' is not "
+             "this row's words",
 }
 # A file none of whose rows were applied: without its stopped row it would be at or over its cap, and which of its
 # other rows to leave out is not the table's to say.
@@ -219,7 +233,8 @@ def table():
     with open(TABLE, encoding="utf-8") as fh:
         text = fh.read()
     marks = {rid: c[-1][:1] for rid, (k, c) in T.marked_rows(text).items()}
-    rows = [dict(file=f, id=rid, line=line, words=w, held=held, proposal=p, mark=marks[rid])
+    notes = {rid: c[4] for rid, (k, c) in T.marked_rows(text).items() if k == "R"}
+    rows = [dict(file=f, id=rid, line=line, words=w, held=held, proposal=p, mark=marks[rid], why=notes[rid])
             for f, rid, line, w, held, p in T.rows_with_cells()]
     refused = {r: k for k, (kind, c) in T.marked_rows(text).items() if kind == "K" and marks[k] == "A"
                for r in re.findall(r"R\d{4}", c[5])}
@@ -270,6 +285,26 @@ def applied_row(r, t):
 
 def applied_edit(e, t):
     return e["mark"] == "A" and e["file"] not in STOPPED_FILES
+
+
+def bold_off(r):
+    """A label row whose own note says its bold comes off (table.md, line 9; signed A by the block mark)."""
+    return (r["proposal"] == "label" and "bold off" in r["why"] and "(has none)" not in r["why"]
+            and "no bold to change" not in r["why"])
+
+
+def bold_span(w):
+    """A row's bold span, '**...**', as a pattern: the words may wrap, and a wrapped quote line starts with '>'."""
+    inner = T.unescape(w)[2:-2].split()
+    return re.compile(r"\*\*" + r"(?:[ \t]*\n[ \t]*(?:>[ \t]*)?|[ \t]+)".join(map(re.escape, inner)) + r"\*\*")
+
+
+def bold_taken_off(text, f, t):
+    """The text with the bold off every applied bold-off label row of file f."""
+    for r in t["rows"]:
+        if r["file"] == f and bold_off(r) and r["id"] not in STOPPED:
+            text = bold_span(r["words"]).sub(lambda m: m.group(0)[2:-2], text)
+    return text
 
 
 class EverySignedRowIsWhereTheTableSays(unittest.TestCase):
@@ -401,20 +436,49 @@ class ARefusedRowIsUnchanged(unittest.TestCase):
         for rid, why in STOPPED.items():
             with self.subTest(row=rid):
                 r = ids[rid]
-                self.assertEqual(r["mark"], "A")
                 self.assertTrue(why.startswith(r["file"] + ":"), why)
+                if bold_off(r):     # its span is not on the page: a correction signed A on that file took it
+                    self.assertIsNone(bold_span(r["words"]).search(read(r["file"])))
+                    named = re.search(r"\bC\d+\b", why).group(0)
+                    self.assertIn((named, r["file"]), {(e["id"], e["file"]) for e in self.t["edits"]
+                                                       if applied_edit(e, self.t)})
+                    continue
+                self.assertEqual(r["mark"], "A")
                 self.assertIn(words(r["words"]), flat(r["file"]))
                 if r["proposal"].startswith("reason:"):
                     self.assertNotIn(words(r["proposal"].split(":", 1)[1]), flat(r["file"]))
                 else:
                     self.assertEqual(r["proposal"], "to code")
 
-    def test_a_stopped_file_is_as_it_was_signed(self):
-        frozen = TheGuard.frozen()
+    def test_a_stopped_file_is_as_it_was_signed_but_for_its_label_rows_bold(self):
+        frozen, t = TheGuard.frozen(), signed_table_read()
         for f, rows in STOPPED_FILES.items():
-            with open(os.path.join(KIT, f), "rb") as fh:
-                self.assertEqual(hashlib.sha256(fh.read()).hexdigest(), frozen[f], f)
+            then = T.signed_text(f)
+            self.assertEqual(hashlib.sha256(then.encode("utf-8")).hexdigest(), frozen[f], f)
+            self.assertEqual(read(f), bold_taken_off(then, f, t), f)
             self.assertLessEqual(set(rows), set(STOPPED))
+
+
+class TheLabelRows(unittest.TestCase):
+    """table.md, line 9: a label row signed A (the block mark) has its bold taken off or kept as its own row says.
+    A bold-off row's words are on its page and not bold; a keep-bold row's span is bold still."""
+
+    def setUp(self):
+        self.t = signed_table_read()
+
+    def test_a_bold_off_label_row_s_words_are_on_the_page_and_not_bold(self):
+        rows = [r for r in self.t["rows"] if bold_off(r) and r["id"] not in STOPPED]
+        self.assertEqual(len(rows), 305)
+        for r in rows:
+            with self.subTest(row=r["id"], file=r["file"]):
+                self.assertIn(words(r["words"]), flat(r["file"]))
+                self.assertIsNone(bold_span(r["words"]).search(read(r["file"])))
+
+    def test_a_keep_bold_label_row_is_bold_still(self):
+        for r in self.t["rows"]:
+            if r["proposal"] == "label" and (r["why"].startswith("keep bold") or "; keep bold" in r["why"]):
+                with self.subTest(row=r["id"], file=r["file"]):
+                    self.assertIsNotNone(bold_span(r["words"]).search(read(r["file"])))
 
 
 class WordsAgainstTheCaps(unittest.TestCase):
@@ -426,7 +490,8 @@ class WordsAgainstTheCaps(unittest.TestCase):
             return fig["now"]
         n = fig["marked"]
         for r in t["rows"]:
-            if r["file"] == f and r["id"] in STOPPED:     # a stopped to-code row's words stay; a reason's are not added
+            # a stopped to-code row's words stay; a stopped reason's are not added; a stopped label row changes none
+            if r["file"] == f and r["id"] in STOPPED and not bold_off(r):
                 n += (-len(words(r["proposal"].split(":", 1)[1]).split()) if r["proposal"].startswith("reason:")
                       else len(words(r["words"]).split()))
         return n - EMPTIED.get(f, (None, 0))[1]
@@ -524,7 +589,8 @@ class TheGuard(unittest.TestCase):
         changed = {p for p in set(now) | set(then) if now.get(p) != then.get(p)}
         touched = ({r["file"] for r in t["rows"] if applied_row(r, t)}
                    | {e["file"] for e in t["edits"] if applied_edit(e, t) and e["id"] not in ("C72", "C82")}
-                   | {f for _, f, _ in t["cuts"]} | {"agents/trade/implementation.md", "agents/README.md"})
+                   | {f for _, f, _ in t["cuts"]} | {"agents/trade/implementation.md", "agents/README.md"}
+                   | {r["file"] for r in t["rows"] if bold_off(r) and r["id"] not in STOPPED})
         skills = {p for p in changed if re.fullmatch(r"agents/\w+/skills/[\w-]+/SKILL\.md", p)}
         self.assertEqual(sorted(changed - skills), sorted(touched))
         self.assertEqual(set(now), set(then), "no file added or removed")

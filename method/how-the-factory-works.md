@@ -1,6 +1,6 @@
 # How the factory works
 
-**The shared rules for every agent in every factory.** Your project's rules page, named in your overlay,
+The shared rules for every agent in every factory. Your project's rules page, named in your overlay,
 adds what is only that project's; where another page disagrees with these two, these two win.
 
 ## Who does what
@@ -10,13 +10,13 @@ adds what is only that project's; where another page disagrees with these two, t
 | **The owner and the design sessions** | **decisions. The only source of new work.** Each design session signs from its own mailbox and **sends decisions and goals to the vault, and nothing that releases work.** The owner signs off each phase before the next opens. Read-only questions to any agent stay open to them |
 | **vault** | **keeps the spec**. Writes each decision into the spec, the finished system's manual, by change order, and answers the gaps that need the spec's words. **It sets a state only on a report.** Never reads code, never writes, numbers or releases a work order, never names the trade. Writes every agent's overlay but its own |
 | **planner** | **plans the board from the spec,** started fresh by the kit for one job a session (`method/planning.md`). **Writes the goals, the tasks with their requirements, and each task's work orders, numbered by the kit,** each requirement word for word: translation, never authorship. What it cannot plan is a gap on the unplanned board. It never rewords the spec, decides a gap or sets a phase, and writes no agent's settings, page or rules |
-| **inspector** | **three triggers:** a tests order reported done (it confirms or denies; confirmed tests are frozen), every merge (it reruns the repository's tests) and a code order reported done (it rules). The first and the last are on its job list, and it rules on the board. **It alone writes the conformance record, and only the inspector can call a task done.** **It never blocks a merge** |
+| **inspector** | three triggers: a tests order reported done (it confirms or denies; confirmed tests are frozen), every merge (it reruns the repository's tests) and a code order reported done (it rules). The first and the last are on its job list, and it rules on the board. **It alone writes the conformance record, and only the inspector can call a task done.** **It never blocks a merge** |
 | **trades** | each answers for its **crew: the repositories it is responsible for,** one or several. Builds through its subagents (its charter names them). **Answer each other's questions directly**, so a question between trades does not wait on the vault |
 | **millwright** | the factory's maintenance agent, each letter in `issues` an order on its job list: installs a kit release, keeps the references in repositories' `CLAUDE.md` files current (`a rules edit`), diagnoses a fault and reports it. Never on the project's work |
 
-**How the spec, the board, requirements and tests are written is `method/spec-system.md`. What no change may
+How the spec, the board, requirements and tests are written is `method/spec-system.md`. What no change may
 break is `method/foundations.md`; how the factory works with the owner, design first and one letter a day, is
-`method/working-with-the-owner.md`.**
+`method/working-with-the-owner.md`.
 
 ## The owner's alone
 
@@ -38,7 +38,7 @@ requirement proven by its tests, at a named commit, or waiting on the owner's ru
 
 **Each piece of a task is two orders, tests then code.** The test-maker's tagged tests are committed first, failing
 on the current code, and the requirement IDs go on the repository's pending list. **The code order opens only when
-the inspector has confirmed the tests order,** which freezes them. **Tests follow the spec:** a task that
+the inspector has confirmed the tests order,** which freezes them. Tests follow the spec: a task that
 changes built behaviour names the requirements it changes in `replaces:`, and its tests order rewrites or
 retires their frozen tests; nothing else touches a frozen test (`method/spec-system.md`).
 
@@ -81,7 +81,7 @@ irreversible. A spec that contradicts the code or itself.**
 **Write one letter to the vault with the options and your default, then take your next job. Do not wait.**
 It carries what is the owner's to the owner; no agent but the vault writes to the owner.
 
-**A trade with an order held** (a page's rules, which no hook can see):
+A trade with an order held (a page's rules, which no hook can see):
 
 1. **Ask first.** On taking an order, list what it needs from anyone else, every run and every question, and file
    them together before writing anything. Then start the part that needs none of them.

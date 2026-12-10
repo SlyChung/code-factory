@@ -18,12 +18,12 @@
 | gap | `gaps/gap-<n>.json` | what could not be planned: its phase, level, kind, what is missing and what it holds up; when it was filed, escalated and closed, and by what |
 | log | `log/<YYYY-MM>.jsonl` | every change: what, who, when |
 
-`board.json` carries the schema version. **A change to one task rewrites no other goal's data.** Every number from
+`board.json` carries the schema version. A change to one task rewrites no other goal's data. Every number from
 before the record (a task's, an order's, a run request's) is kept.
 
 ## The notes are rendered
 
-**The kit renders every goal and task note from the record at every change,** at its path and with its block IDs, so
+The kit renders every goal and task note from the record at every change, at its path and with its block IDs, so
 every link in the vault still resolves. Each note says it is generated, after its front matter. **A
 rendered note is never read back as the source:** the kit, the check, the monitor and the data tools read the record.
 **The fence refuses a hand edit** of a note or the record, by any tool (`BOARD`).
@@ -76,13 +76,13 @@ For an order converted from the floor, the kit calls the status commands itself:
 
 A letter owed a reply about an order is a question link; a waiting run request that names it, a run-request link. When
 the letter leaves its mailbox, or the request the queue, the kit resolves the link and the order returns to its stage.
-**A kit write never waits on a vault edit;** one the vault's repository does not take is kept and
+A kit write never waits on a vault edit; one the vault's repository does not take is kept and
 tried again, and Health names it after `floor.stall_hours`.
 
 ## A ranked job list for every agent
 
 `factory board jobs <agent>` lists the agent's orders in rank, worked out and never stored: in progress first, then
-those it can take, **linked orders before free ones**, by task priority within each, then held, reported, stuck, new;
+those it can take, linked orders before free ones, by task priority within each, then held, reported, stuck, new;
 each with its status and what it waits on by number. A held linked order lets a free one rise above it. The inspector's
 list also holds every order reported to it.
 
@@ -122,8 +122,8 @@ change alone; reading is a command too.
 ## The unplanned board
 
 `factory board unplanned` lists every open gap: its level (`scope`, `goal`, `task`, or `order`: a task with no work
-orders), its phase, its kind (`method/gap-hunt.md`'s, `other` when unsaid), what is missing, what it holds up, **who
-has it and since when, worked out:** the owner once the vault escalates it, the planner at order level, else the vault,
+orders), its phase, its kind (`method/gap-hunt.md`'s, `other` when unsaid), what is missing, what it holds up, who
+has it and since when, worked out: the owner once the vault escalates it, the planner at order level, else the vault,
 for words in the spec. **A kit check adds rows of its own, never stored,** each
 the planner's: a requirement of a task with orders that no order covers, an order that covers no requirement, and a
 requirement reported done that no order names a test for. A done task adds none.
@@ -137,6 +137,6 @@ requirement reported done that no order names a test for. A done task adds none.
 
 ## When the record cannot be read
 
-**Nothing moves:** the floor pass stops, the notes stay as they were, and Health says which file. A write that died
+Nothing moves: the floor pass stops, the notes stay as they were, and Health says which file. A write that died
 half way is undone by the next write, under the lock, from a journal in the repository's `.git`; one whose commit
 landed is kept. A reader never undoes anything.

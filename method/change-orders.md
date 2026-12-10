@@ -8,7 +8,7 @@
 
 - **A letter to the vault, `Asking for: a vault update`, whose first heading is `# Change order`.** It may run past a
   letter's 400 words (`caps.letter`): `capcheck --letters` does not count it.
-- **It is an order on the vault's list at once,** a mail order marked `change`, not after `watch.mail_minutes`.
+- It is an order on the vault's list at once, a mail order marked `change`, not after `watch.mail_minutes`.
   Filing the letter ends the order, as for any mail order.
 - **The design tool `propose` writes one** from its `sections`, read back before it is filed: a change order the vault
   could not read is refused there, and nothing is filed. A spec page that exists is never sent as its whole text.
@@ -72,15 +72,15 @@ The chime marks the half hour
   example:: when the clock reads 14:30, then the chime sounds once
 ```
 
-- **`## <page>#^<section block ID>`** names one section: the page by its title (its file name under `Specs/`), the
+- `## <page>#^<section block ID>` names one section: the page by its title (its file name under `Specs/`), the
   section by the block ID that ends its state line. A section may be named more than once.
 - **`(new)` after it adds the section** at the end of the page: `### Heading` holds its heading, and the kit writes
   its state line, `state:: planned ^<block ID>`.
-- **`### Added`:** each requirement whole, in the form, with its example lines. **An item with no ID takes the next
+- `### Added`: each requirement whole, in the form, with its example lines. **An item with no ID takes the next
   number** in its section; one with an ID must be new to the page.
-- **`### Changed`:** `Old:` the item as the spec holds it, `New:` the item as it is to read. **It keeps its ID.**
-- **`### Removed`:** each item as the spec holds it.
-- **`### Prose`:** `Old:` one or more paragraphs as the spec holds them, `New:` what replaces them. **An empty `New:`
+- `### Changed`: `Old:` the item as the spec holds it, `New:` the item as it is to read. **It keeps its ID.**
+- `### Removed`: each item as the spec holds it.
+- `### Prose`: `Old:` one or more paragraphs as the spec holds them, `New:` what replaces them. **An empty `New:`
   removes them; a `New:` with no `Old:` is added** after the section's prose, before its requirements.
 - **"As the spec holds it" means word for word;** spaces and line breaks aside, nothing else is forgiven.
 - **A requirement is the section's,** `^<section block ID>-r<N>`; a requirement of another section is refused, and so
@@ -104,9 +104,9 @@ The chime marks the half hour
    in place. **A pending change is not amended:** a later change order's `Old:` matches only the built text, so one
    naming a pending requirement is refused ("..., to change, is not in the section"); what it adds takes the next ID
    no callout names. Change pending text once its task is done and the callout is folded in.
-5. **Applied:** the pages it touched are committed alone, whatever else is staged, and the commit lists what moved
+5. Applied: the pages it touched are committed alone, whatever else is staged, and the commit lists what moved
    (below). Then file the letter: the kit closes the order.
-6. **Refused: nothing in the spec changed.** The command prints the reply, every reason in it, with the text the spec
+6. Refused: nothing in the spec changed. The command prints the reply, every reason in it, with the text the spec
    holds wherever an `Old:` did not match. **Send it to the change order's author as `a reply`,** in reply to the
    change order, then file the letter. **Never fix a change order by hand:** its author sends a new one; a hand fix
    applies words its author never sent.

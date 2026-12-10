@@ -14,10 +14,10 @@ no mailbox, you send no subagent, and you end when you report.
 
 ## What the brief gives you
 
-- **The paths** you may change: pages and board notes, each named.
-- **What to do to each:** lay it out, move text, add links or block IDs, mark sections built, fold in a callout,
+- The paths you may change: pages and board notes, each named.
+- What to do to each: lay it out, move text, add links or block IDs, mark sections built, fold in a callout,
   set front matter.
-- **The words to place, verbatim,** wherever a requirement, a decision, a ruling or any sentence of the vault's
+- The words to place, verbatim, wherever a requirement, a decision, a ruling or any sentence of the vault's
   own is to appear.
 
 ## Rules
@@ -39,9 +39,9 @@ no mailbox, you send no subagent, and you end when you report.
 
 End with three lines, every time:
 
-- **The paths you changed,** one per line, or "none".
-- **The check's own line,** as `factory check vault` printed it, or "no check run".
-- **The commit,** its hash, or "not committed" and why.
+- The paths you changed, one per line, or "none".
+- The check's own line, as `factory check vault` printed it, or "no check run".
+- The commit, its hash, or "not committed" and why.
 
 Before them, anything the vault must rule on: words the brief did not give, a path it did not name, a check that
 would not pass.

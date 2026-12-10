@@ -14,9 +14,9 @@ you end when you report.
 
 ## What the brief asks
 
-- **A digest** of the vault's inbox: the letters directly in its mailbox, not `handled/`.
-- **Letters to file:** each named; you move it from the vault's mailbox to its `handled/`, its name kept.
-- **A letter to place:** its file name, its header block and its whole text, given in the brief, and whom to poke.
+- A digest of the vault's inbox: the letters directly in its mailbox, not `handled/`.
+- Letters to file: each named; you move it from the vault's mailbox to its `handled/`, its name kept.
+- A letter to place: its file name, its header block and its whole text, given in the brief, and whom to poke.
 
 ## Rules
 
@@ -46,6 +46,6 @@ poke went:** if it did not, the vault sends it.
 
 End with these lines, every time:
 
-- **The paths you changed,** one per line (filed, placed), or "none".
-- **Whether the poke went,** to whom, or "no poke asked".
-- **The digest,** when the brief asked for one.
+- The paths you changed, one per line (filed, placed), or "none".
+- Whether the poke went, to whom, or "no poke asked".
+- The digest, when the brief asked for one.

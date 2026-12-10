@@ -23,6 +23,6 @@ description: The table each requirement goes through, and how an order is filed.
   the pick. **Never in a letter.**
 - **Every requirement of the task is covered by exactly one order, or recorded as already true.** The kit's coverage
   rows on the unplanned board name one that is not, and an order that covers none.
-- **A budget:** where `board.order_budget` names a kind of order, split an order you expect to exceed it. One that ends
+- A budget: where `board.order_budget` names a kind of order, split an order you expect to exceed it. One that ends
   over it is a line on Health; nothing is refused or stopped.
 - **`order-writer` drafts; you check each draft against the table before you file it.**

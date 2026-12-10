@@ -1,6 +1,6 @@
 # The spec and the board
 
-**How a factory's vault writes what it is aiming at and how it gets there.**
+How a factory's vault writes what it is aiming at and how it gets there.
 
 | | The spec | The board | The tests |
 | --- | --- | --- | --- |
@@ -29,14 +29,14 @@ Design/          undecided notes; never binding
 _roots/          every agent's overlay
 ```
 
-**Where each note lives: `method/vault-layout.md`.** **Generated files: `method/generated-files.md`.**
+Where each note lives: `method/vault-layout.md`. Generated files: `method/generated-files.md`.
 
 - **Only the vault edits the vault, and only on a decision from the owner or a design session.** The one
   exception is `Conformance/`: the inspector's own git repository inside the vault folder, ignored by the vault's.
-- **Who reads what:** everyone reads the vault, except `Design/` (the owner and the vault) and the millwright
+- Who reads what: everyone reads the vault, except `Design/` (the owner and the vault) and the millwright
   (only `Home.md`, `Rules.md`, `Components.md`, `Glossary.md`, `Questions/` and `_roots/`). Each trade reads only
   its own overlay.
-- **Git is the history:** a retired page is deleted.
+- Git is the history: a retired page is deleted.
 
 ## Writing the spec
 
@@ -44,9 +44,9 @@ _roots/          every agent's overlay
 
 **One capability per page, one fact in one place.** A page covers:
 
-**purpose**; **how it works**, one section per mechanism; **interfaces**, linking the interface pages, never
-restating them; **operating it**: starting, configuring, checking its health; and **failure
-and recovery**.
+purpose; how it works, one section per mechanism; interfaces, linking the interface pages, never
+restating them; operating it: starting, configuring, checking its health; and failure
+and recovery.
 
 **Every section carries a state line under its heading, ending in a block ID:**
 
@@ -60,9 +60,9 @@ The store commits once per tick.
 > The store posts a checkpoint every 30 seconds.
 ```
 
-- **`state:: planned`** is a section no task has built yet. **It is written exactly as if built.**
-- **`state:: built`** is a section the inspector has confirmed. **Built text is always true of the code.**
-- **`state:: pending`** is a built section with a change on the way: **the change goes in a `> [!pending]`
+- `state:: planned` is a section no task has built yet. **It is written exactly as if built.**
+- `state:: built` is a section the inspector has confirmed. **Built text is always true of the code.**
+- `state:: pending` is a built section with a change on the way: **the change goes in a `> [!pending]`
   callout naming its change order,** and the built text stays as it is until its task is done.
 - **Links point at block IDs, not headings:** `[[The Tick Clock#^clock-store-commits]]`.
 - **The spec explains how; a decision note in `Decisions/` explains why.**
@@ -114,7 +114,7 @@ def test_one_commit_per_tick_with_observations():
   never changing them. **Frozen is checked by the inspector's diff** against the commit it accepted.
 - **The tests stay** after their task is done, proving its sections, until a later task replaces them.
 
-**The pending list,** `pending-requirements.txt` beside a repository's tests, names the accepted tests whose code
+The pending list, `pending-requirements.txt` beside a repository's tests, names the accepted tests whose code
 has not landed; rules in `method/testing.md`.
 
 **When a task changes built behaviour, its tests change with it.**
@@ -122,16 +122,16 @@ has not landed; rules in `method/testing.md`.
 1. **The vault writes the change as a pending callout** (`factory spec apply`), and the planner gives the task
    `replaces: [clock-t2-r1]` (the commit's `Replaces:`): the requirements whose tests prove the changed behaviour.
 2. **In the tests stage the test-maker rewrites each replaced requirement's tests** to the new behaviour,
-   tagged with the task's own requirement and failing on the current code, **or retires** (deletes) them
+   tagged with the task's own requirement and failing on the current code, or retires (deletes) them
    where the behaviour goes away.
 3. **The inspector accepts a change to a frozen test only if every requirement tagged on it is in
    `replaces:`;** any other changed frozen test fails acceptance. The accepted commit freezes the new versions.
-4. **When the task is done,** each replaced requirement closes in conformance as `replaced`
+4. When the task is done, each replaced requirement closes in conformance as `replaced`
    (`replaced by clock-t5-r1`), no longer checked; the vault folds the callout in.
-5. **A requirement left out of `replaces:`** keeps its old test, which fails on the next merge and is
+5. A requirement left out of `replaces:` keeps its old test, which fails on the next merge and is
    reported broken.
 
-**The conformance record** is one note per task, and one per goal for its own requirements, `Conformance/<id>.md`, with `type: conformance`, `task` and
+The conformance record is one note per task, and one per goal for its own requirements, `Conformance/<id>.md`, with `type: conformance`, `task` and
 `accepted:` (the tests commit) as properties and one row per requirement:
 
 ```markdown
@@ -141,8 +141,8 @@ has not landed; rules in `method/testing.md`.
 | clock-t2-r3 | tests/test_crash.py::test_loses_one_tick | owner run | |
 ```
 
-- **A result is one of** `passing`, `failing`, `pending` (on the pending list), `owner run` (waiting on the
-  owner's run: its task may be done, its goal not accomplished) and `replaced by clock-t5-r1`. **The commit** is the one the result was read at.
+- A result is one of `passing`, `failing`, `pending` (on the pending list), `owner run` (waiting on the
+  owner's run: its task may be done, its goal not accomplished) and `replaced by clock-t5-r1`. The commit is the one the result was read at.
 
 ## The board
 
@@ -176,16 +176,16 @@ setup::
 - No scheduled job remains outside the clock. ^clock-g1-r1
 ```
 
-- **`after`** names the phase that must be accomplished first. **`target`** is a date, a month or `later`.
-- **`phase`**, optional, is the number the Roadmap shows, `PHASE 1`: whole, or `0.5` for a step between, one decimal
+- `after` names the phase that must be accomplished first. `target` is a date, a month or `later`.
+- `phase`, optional, is the number the Roadmap shows, `PHASE 1`: whole, or `0.5` for a step between, one decimal
   at most. `factory check vault` refuses anything else.
-- **`started:`** and **`accomplished:`** are the days it went working and was signed off.
+- `started:` and `accomplished:` are the days it went working and was signed off.
 - **A goal's requirements are system-level** and become integration tests.
-- **States:** `planned` until it opens; `working` while any task is open; `ready for review` when the inspector
+- States: `planned` until it opens; `working` while any task is open; `ready for review` when the inspector
   reports its own requirements pass; `accomplished` when the owner signs it off.
 - **The kit opens a goal** in an open phase once the goals it comes after are accomplished and no gap at goal or
   task level holds it (`method/working-with-the-owner.md`).
-- **`setup::`** lists what the goal's repositories need on the machine, one item each: `- environment: <repository>`
+- `setup::` lists what the goal's repositories need on the machine, one item each: `- environment: <repository>`
   (from its own pins), `- unit: <name> · <repository>`, `- crontab: <block> · <repository>`,
   `- promotion: <ENV> · <repository>`, and `- owner: <what the owner does> · <a short id>` for a step no command does,
   ticked `· done <date>`; else `setup:: none`. The trades file the rest in two
@@ -222,14 +222,14 @@ tags: [task]
   run:: owner · it needs root
 ```
 
-- **`builds`** links the exact sections. **`component`** names the repository, never the trade.
-- **`rank`** orders tasks within their phase, and the vault sets it; **the planner writes the orders of the task
+- `builds` links the exact sections. `component` names the repository, never the trade.
+- `rank` orders tasks within their phase, and the vault sets it; **the planner writes the orders of the task
   nearing opening with the lowest rank in its phase.** **A `component: vault` chore is the vault's:** an order on its list;
   the inspector rules.
-- **`orders`** and **`holds`** come from the kit's record. **The log** is one line per change of state.
-- **`replaces`** lists done requirements whose behaviour this task changes, as above.
+- `orders` and `holds` come from the kit's record. The log is one line per change of state.
+- `replaces` lists done requirements whose behaviour this task changes, as above.
 
-**A chore** is a task with no section behind it: `type: chore`, no `builds`.
+A chore is a task with no section behind it: `type: chore`, no `builds`.
 
 ### States
 
@@ -244,8 +244,8 @@ tags: [task]
 | not proven, with the reasons | proposed done | open | `done not accepted` |
 
 On `done`, the kit asks the vault to mark the sections built and fold in their
-callouts. **A requirement that breaks after done,** and was not
-replaced, becomes a task to restore it; **an untagged test**, a task to tag or remove it; **drift**, code doing
+callouts. A requirement that breaks after done, and was not
+replaced, becomes a task to restore it; an untagged test, a task to tag or remove it; drift, code doing
 something the spec doesn't explain, goes in the vault's digest with its default: spec it, or remove it.
 
 **Every hold is a file:** a letter or a run request with the task's ID in its filename; where it sits says whom
@@ -256,5 +256,5 @@ component can build, with requirements that prove those sections and nothing mor
 
 ## Views
 
-**`Home.md`** carries a Bases table of open and held tasks by goal, and every hold whose file sits in the
+`Home.md` carries a Bases table of open and held tasks by goal, and every hold whose file sits in the
 owner's mailbox or the run queue.

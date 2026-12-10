@@ -201,6 +201,133 @@ REWORDED = {
 }
 
 
+# v19.7: a bold label the signed table takes the bold off (table.md, line 9: a label row signed A has its bold taken
+# off as its own row says), as {page: {the bold words as a fixture holds them: the row}}. Each is "label, bold off
+# (v19.7)": its words stay on the page, not bold. tests/fixtures/v19_1_bold.json no longer lists them; the v18
+# fixtures find them here, and only while the words are on the page and not bold.
+LABEL_OFF = {
+    "agents/inspector/charter.md": {
+        "One exception:": "R0025",
+        "These are your rules for being an inspector, the same in every factory.": "R0007",
+    },
+    "agents/millwright/charter.md": {
+        "A letter in `issues` asking `a rules edit`:": "R0127",
+        "A release that closes issues:": "R0124",
+        "Never": "R0141",
+        "The charters": "R0112",
+        "The window closes": "R0123",
+        "These are your rules for being the millwright, the same in every factory.": "R0105",
+        "ask the vault": "R0133",
+        "update window": "R0114",
+    },
+    "agents/trade/charter.md": {
+        "A generated file in the order's package:": "R0302",
+        "Green first:": "R0323",
+        "One you no longer need at all:": "R0333",
+        "The repositories in your directory, each with its own `CLAUDE.md`.": "R0289",
+        "The repository, its branch and whether its tree should be clean.": "R0316",
+        "These are your rules for being a trade, the same in every factory.": "R0283",
+    },
+    "agents/vault/charter.md": {
+        "A factory upgrade": "R0507",
+        "A goal's `started:` and `accomplished:`": "R0506",
+        "These are your rules for being a vault, the same in every factory.": "R0466",
+        "Write for Obsidian:": "R0501",
+        "inspector": "R0483",
+        "the kit": "R0482",
+    },
+    "mail/PROTOCOL.md": {
+        "An MCP server that lets a claude.ai session file and read letters without a local session,": "R0656",
+        "It pokes,": "R0657",
+        "Mail between the agents of a factory: one folder per mailbox, one file per letter.": "R0590",
+        "Recipient not running:": "R0653",
+        "Recipient running, idle or busy:": "R0652",
+        "The file is the letter and the record; the poke is the delivery:": "R0651",
+        "`issues`": "R0673",
+        "that agent.": "R0672",
+        "the vault": "R0674",
+    },
+    "mail/README.md": {
+        "Not a letter:": "R0685",
+    },
+    "method/how-the-factory-works.md": {
+        "A trade with an order held": "R0974",
+        "How the spec, the board, requirements and tests are written is `method/spec-system.md`. What no "
+            "change may break is `method/foundations.md`; how the factory works with the owner, design first and "
+            "one letter a day, is `method/working-with-the-owner.md`.":
+            "R0947",
+        "Tests follow the spec:": "R0954",
+        "The shared rules for every agent in every factory.": "R0925",
+        "three triggers:": "R0936",
+    },
+    "method/spec-system.md": {
+        "A chore": "R1192",
+        "A requirement left out of `replaces:`": "R1161",
+        "A requirement that breaks after done,": "R1194",
+        "A result is one of": "R1164",
+        "Generated files: `method/generated-files.md`.": "R1116",
+        "Git is the history:": "R1119",
+        "How a factory's vault writes what it is aiming at and how it gets there.": "R1113",
+        "States:": "R1176",
+        "The commit": "R1165",
+        "The conformance record": "R1162",
+        "The log": "R1190",
+        "The pending list,": "R1154",
+        "When the task is done,": "R1160",
+        "Where each note lives: `method/vault-layout.md`.": "R1115",
+        "Who reads what:": "R1118",
+        "`Home.md`": "R1200",
+        "`accomplished:`": "R1174",
+        "`after`": "R1170",
+        "`builds`": "R1183",
+        "`component`": "R1184",
+        "`holds`": "R1189",
+        "`orders`": "R1188",
+        "`phase`": "R1172",
+        "`rank`": "R1185",
+        "`replaces`": "R1191",
+        "`setup::`": "R1178",
+        "`started:`": "R1173",
+        "`state:: built`": "R1130",
+        "`state:: pending`": "R1132",
+        "`state:: planned`": "R1128",
+        "`target`": "R1171",
+        "an untagged test": "R1195",
+        "drift": "R1196",
+        "failure and recovery": "R1126",
+        "how it works": "R1123",
+        "interfaces": "R1124",
+        "operating it": "R1125",
+        "or retires": "R1158",
+        "purpose": "R1122",
+    },
+    "method/testing.md": {
+        "A copy is a disclosure even when it never reaches git.": "R1222",
+        "A corpus that cannot produce them is not evidence they work.": "R1214",
+        "A demonstration against real data tests the paths that data happens to take, and the paths worth "
+            "guarding are the rare ones:":
+            "R1213",
+        "A fabricated sample teaches whatever is written against it to expect something that does not occur.": "R1216",
+        "A red you can construct is evidence; a red you predict is a guess.": "R1210",
+        "A rewritten test": "R1245",
+        "A suite that stays green when you remove the thing it is meant to check is not testing it.": "R1212",
+        "A task's `replaces:`": "R1231",
+        "A total nobody stated is a total nobody can check.": "R1207",
+        "What the inspector refuses": "R1234",
+    },
+    "method/working-with-the-owner.md": {
+        "A package": "R1390",
+        "A section is ready when:": "R1359",
+        "An owner step": "R1409",
+        "The mechanics:": "R1402",
+        "When the goal opens,": "R1406",
+        "When the goal's tasks are done,": "R1407",
+        "`## Operations`": "R1373",
+        "`## Survey`": "R1374",
+    },
+}
+
+
 def bold(text):
     text = re.sub(r"\n>? ?", " ", text)
     return [re.sub(r"\s+", " ", m).strip() for m in re.findall(r"\*\*(.+?)\*\*", text)]
@@ -208,6 +335,13 @@ def bold(text):
 
 def flat(rel):
     return " ".join((ROOT / rel).read_text().split())
+
+
+def not_bold_on_the_page(page, s):
+    """A bold-off label's words are on the page (bold marks out) and are not a bold span of it."""
+    text = (ROOT / page).read_text()
+    return " ".join(s.split()) in " ".join(re.sub(r"\n>? ?", " ", text).replace("**", "").split()) \
+        and " ".join(s.split()) not in bold(text)
 
 
 def removed_by_v19_2(page, sentence):
@@ -221,7 +355,10 @@ def removed_by_v19_2(page, sentence):
     import test_v19_3_review45_third_pages as R3        # and the owner's rulings on the third review of #45
     reworded = next(("reworded (v19.7, %s)" % row for old, (new, row) in REWORDED.get(page, {}).items()
                      if flat_s and flat_s in old and new in bold((ROOT / page).read_text())), None)
+    label = next(("label, bold off (v19.7, %s)" % row for s, row in LABEL_OFF.get(page, {}).items()
+                  if flat_s and flat_s in s and not_bold_on_the_page(page, s)), None)
     return (gone.get(sentence) or next((why for s, why in gone.items() if flat_s and flat_s in s), None) or reworded
+            or label
             or K9.removed_by_k9(page, sentence) or K10.removed_by_k10(page, sentence)
             or V194.removed_by_v19_4(page, sentence) or R3.removed_by_ruling(page, sentence))
 
@@ -271,6 +408,19 @@ class TheRulesStay(unittest.TestCase):
                     self.assertEqual(now.count(new), 1)
                     self.assertNotIn(old, now)
                     self.assertNotIn(old, REMOVED.get(page, {}))
+
+    def test_a_label_the_table_took_the_bold_off_is_on_the_page_not_bold_and_out_of_the_fixture(self):
+        import test_v19_7_step2 as S2
+        t = S2.signed_table_read()
+        rows = {r["id"]: r for r in t["rows"] if S2.bold_off(r) and r["id"] not in S2.STOPPED}
+        for page, labels in LABEL_OFF.items():
+            for s, ids in labels.items():
+                with self.subTest(page=page, sentence=s[:60]):
+                    self.assertTrue(not_bold_on_the_page(page, s))
+                    self.assertNotIn(s, BEFORE.get(page, []))
+                    for rid in ids.split(","):
+                        self.assertEqual((rows[rid]["file"], " ".join(rows[rid]["words"][2:-2].split())),
+                                         (page, " ".join(s.split())))
 
     def test_each_page_under_its_cap(self):
         for page in BEFORE:

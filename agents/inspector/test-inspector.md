@@ -14,8 +14,8 @@ return findings, **never a ruling:** the verdict is the inspector's. You end whe
 
 ## What the brief gives you
 
-- **The requirements, word for word,** each with its ID, and the task's `replaces:` list.
-- **The repository, the tests commit and the commit before it.** Nothing else: no trade's notes, no earlier ruling.
+- The requirements, word for word, each with its ID, and the task's `replaces:` list.
+- The repository, the tests commit and the commit before it. Nothing else: no trade's notes, no earlier ruling.
 
 ## How you run anything
 

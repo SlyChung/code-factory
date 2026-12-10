@@ -995,3 +995,14 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-10 v19.7 step 2, K4 and the release: `upgrades/v19.7.toml` (37 changes, by type: four charters, 18
   subagents, 15 skills; the vault's charter does not change); the CHANGELOG's v19.7 entry; PLAN's K3, K4 and Release
   ticked, K3 saying what was stopped.
+- 2026-12-10 v19.7 step 2, label rows, as signed (table.md, line 9: "a label row signed A has its bold taken off or
+  kept as its own row says"; my brief had said they change nothing): of 442 label rows, 316 say bold off. 305 have the
+  `**` taken off exactly their span, words unchanged, the vault's charter and spec-system included; 11 are in STOPPED,
+  their span taken or reworded by a correction (C6, C19, C46, C60, C69, C70). The 77 keep-bold and 49 no-bold rows
+  stay. New tests in `tests/test_v19_7_step2.py` (TheLabelRows; the stopped files equal the signed ones with the bold
+  off; the guard counts the label files): red first on 3a52f01, 308 failures in 27 tests (305 rows). The bold lists:
+  `LABEL_OFF` in `tests/test_v19_2_pages.py` (94 fixture sentences, each with its row, "label, bold off (v19.7)"), 55
+  taken out of `v19_1_bold.json`, the v18 fixtures as shipped; the pins in `test_v19_3_k9_pages.py`,
+  `test_v19_3_planner_pages.py`, `test_v19_3_review45_pages.py` and `test_method_mail.py` follow (red first, 101
+  failures and 1 error of 106). `upgrades/v19.7.toml` gains the vault's charter, diff-reader, scribe and nine skills
+  (49 changes); the skills rendered again.

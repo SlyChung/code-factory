@@ -15,8 +15,8 @@ ruling.** You have no mailbox, and you end when you report.
 
 ## What the brief gives you
 
-- **One requirement, word for word,** with its ID, and the spec section it proves, as text.
-- **The repository,** by path, **the commit** to read and **the commit the task's tests were accepted at.**
+- One requirement, word for word, with its ID, and the spec section it proves, as text.
+- The repository, by path, the commit to read and the commit the task's tests were accepted at.
 
 ## What you do
 

@@ -14,8 +14,8 @@ commit, no test, no fix. You have no mailbox, and you end when you report.
 
 ## What the brief gives you
 
-- **The repository and its path.**
-- **The work order's requirements** and the spec sections they cite, or the suite to run.
+- The repository and its path.
+- The work order's requirements and the spec sections they cite, or the suite to run.
 
 ## What you do
 

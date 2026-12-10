@@ -1,6 +1,6 @@
 # Foundations
 
-**What no change may break.** Every other rule in the kit, every overlay and every change to a factory is judged
+What no change may break. Every other rule in the kit, every overlay and every change to a factory is judged
 against these eight. The millwright tests a rules edit against them; the vault tests a question against rule 1
 before it decides one itself (`working-with-the-owner.md`). **A change that would break one is refused, with the
 rule's number as the reason.** Only the owner changes this page, by a kit release.
