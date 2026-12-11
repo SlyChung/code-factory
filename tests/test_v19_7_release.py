@@ -99,6 +99,33 @@ class TheEntrysWords(unittest.TestCase):
         self.assertNotIn("a line each", vault)
 
 
+class TheAmendment(unittest.TestCase):
+    """Amendment 1 (docs/build/v19.7/amendment-1.md, unsigned): the entry's counts follow it, counted from the table
+    and the step 2 test's lists."""
+
+    def test_the_counts_follow_amendment_1(self):
+        S = step2()
+        t = S.signed_table_read()
+        moved = sum(1 for r in t["rows"] if S.applied_row(r, t) and r["proposal"] == "to code")
+        off = [r for r in t["rows"] if S.bold_off(r) and r["id"] not in S.STOPPED]
+        changed = part("What changed, by charter and page")
+        self.assertEqual((moved, len(off), len(S.STOPPED)), (48, 308, 8))
+        self.assertIn("| **All 51 files** | **1,522** | **51** | **%d** |" % moved, changed)
+        self.assertIn("| `method/housekeeping.md` | 14 | 2 | 0 | 0 | 0 | R0912 (amendment 1: R) |", changed)
+        self.assertIn("%d of 49 rules moved to code" % moved, changed)
+        self.assertIn("%d have the `**` marks taken off" % len(off), changed)
+        self.assertIn("The %d by file:" % len(off), changed)
+        self.assertIn("working-with-the-owner %d." % sum(1 for r in off if r["file"] == "method/working-with-the-owner.md"),
+                      changed)
+        self.assertIn("### Amendment 1, not signed yet", entry())
+        rulings = part("The owner's rulings of 2026-12-11 on the rows step 2 stopped")
+        self.assertIn("%d label rows" % len(S.STOPPED), rulings)
+        named = set(re.findall(r"R\d{4}", rulings)) | {"R%04d" % n for a, b in re.findall(r"R(\d{4})-R(\d{4})", rulings)
+                                                         for n in range(int(a), int(b) + 1)}
+        self.assertLessEqual(set(S.STOPPED), named)
+        self.assertNotIn("stays bold", rulings)
+
+
 # The enforcement review, finding 4: what each type's upgrade note and the CHANGELOG's "What each agent will notice" must
 # say. C2 and C18: an import that does not resolve is a letter to `issues` (the millwright's stays the owner's: `issues`
 # is its own mailbox, C2). C76 with C12: no letter is edited or deleted, the agent's own included. C75: the millwright's

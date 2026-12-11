@@ -1099,3 +1099,10 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   line goes there when he signs. `test_amendment_1_is_the_one_its_record_holds` in TheSignedTable: red first, 1 error
   (no record); a one-word edit of amendment-1.md on a copy, 1 failure; the `test_v19_7_*` files, 70 tests, OK.
   Decided: a separate record, so `signed.sha256` stays as the owner's first signature left it.
+- 2026-12-11 v19.7 amendment 1, the CHANGELOG and PLAN: the rows table (housekeeping's to code 0, "R0912 (amendment 1:
+  R)"; 48 to code of 49), the labels (308 bold off, three on the corrected span; working-with-the-owner 13; 8 with
+  nothing to change), "Still stopped", a section "Amendment 1, not signed yet", the defaults (R0912's words; the 308;
+  the three labels out of `REWORDED`); PLAN's K3 line says the same. No type's upgrade note changes: the amendment
+  touches two method pages, and R0912's words are as v19.6 had them. TheAmendment in `tests/test_v19_7_release.py`
+  counts them from the table and step 2's lists: red first, 1 failure; the `test_v19_7_*` files 71 tests,
+  `test_v19_changelog` 8, `test_upgrades` 152, OK.

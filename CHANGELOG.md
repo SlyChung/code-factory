@@ -123,7 +123,7 @@ words". A file not listed has only kept rows.
 | `method/gap-hunt.md` | 28 | 0 | 0 | 0 | 4 | |
 | `method/generated-files.md` | 31 | 0 | 0 | 0 | 1 | |
 | `method/handoff.md` | 17 | 0 | 0 | 0 | 4 | |
-| `method/housekeeping.md` | 14 | 2 | 1 | 0 | 0 | |
+| `method/housekeeping.md` | 14 | 2 | 0 | 0 | 0 | R0912 (amendment 1: R) |
 | `method/how-the-factory-works.md` | 85 | 4 | 3 | 0 | 10 | |
 | `method/inspection.md` | 42 | 0 | 0 | 0 | 1 | |
 | `method/may-do-without-asking.md` | 25 | 0 | 1 | 0 | 4 | |
@@ -135,26 +135,27 @@ words". A file not listed has only kept rows.
 | `method/vault-layout.md` | 39 | 0 | 0 | 0 | 2 | |
 | `method/vault-workers.md` | 48 | 1 | 0 | 0 | 10 | R1323 |
 | `method/working-with-the-owner.md` | 67 | 3 | 4 | 0 | 20 | |
-| **All 51 files** | **1,522** | **51** | **49** | **1** | **130 edits** | |
+| **All 51 files** | **1,522** | **51** | **48** | **1** | **130 edits** | |
 
 Of the table's 245 rows that change something: 51 of 72 reasons added (18 refused by the cap rows K1-K4; the
-test-inspector's 3 not added, ruled 2026-12-11); 49 of 49 rules moved to code (10 of them fragments that left with the
-rest of their sentence, ruled 2026-12-11); 1 of 2 drops (R0707; R0543 marked R); 81 corrections, as 130 edits, plus C7
+test-inspector's 3 not added, ruled 2026-12-11); 48 of 49 rules moved to code (10 of them fragments that left with the
+rest of their sentence, ruled 2026-12-11; R0912 marked R by amendment 1, its words kept); 1 of 2 drops (R0707; R0543 marked R); 81 corrections, as 130 edits, plus C7
 (`agents/README.md`) and C86 (`factory_mcp/server.py`); C72 and C82 marked "no change"; the 9 that change no words.
 The 15 skills rendered from a changed page were rendered again (`bin/kitskills.py write`); the rulings' edits change
 none of them.
 
 **Labels: the bold off.** As signed (table.md, line 9): "a label row signed A has its bold taken off or kept as its own
-row says." Of the 442 label rows, 316 say bold off; 305 have the `**` marks taken off exactly their span, the words
-unchanged, the vault's charter and `method/spec-system.md` among them; 11 are stopped (below). The 77
-that say keep bold, and the 49 with no bold to change, stay as they are. The 305 by file: agents/: component 1,
+row says." Of the 442 label rows, 316 say bold off; 308 have the `**` marks taken off exactly their span, the words
+unchanged, the vault's charter and `method/spec-system.md` among them, three of them (R1380, R1397, R1400) on the words
+C69 and C70 wrote, by amendment 1; 8 have nothing left to change (below). The 77 that say keep bold, and the 49 with no
+bold to change, stay as they are. The 308 by file: agents/: component 1,
 inspector charter 2, code-checker 4, test-inspector 2, test-runner 11, millwright charter 9, the millwright's overlay
 template 1, the overlay template 1, planner charter 5, code-scout 7, diff-reader 1, order-writer 3, second-reader 2,
 spec-reader 4, task-drafter 5, trade charter 6, housekeeper 5, implementation 7, log-reader 2, review 3, scout 2,
 test-maker 12, triage 2, vault charter 8, mail-clerk 6, reader 2, scribe 6; mail/: PROTOCOL 11, README 1; method/: board
 6, change-orders 8, code-style 2, foundations 1, gap-hunt 6, generated-files 8, handoff 2, housekeeping 4,
 how-the-factory-works 5, inspection 3, may-do-without-asking 10, naming 5, planning 13, spec-system 39, testing 10,
-the-loop 12, vault-layout 12, vault-workers 18, working-with-the-owner 10.
+the-loop 12, vault-layout 12, vault-workers 18, working-with-the-owner 13.
 
 **The additions.** "No subagent re-checks what you wrote or ruled this order." after the sentence each names: the
 trade's charter (A2), `method/vault-workers.md` (A3), the planner's charter and `method/planning.md` (A5), the
@@ -205,11 +206,27 @@ empty.
   states table's six rows after the first, from `task_state()`), C54, C55, C56, C57 and C87. 1,984 words, under 2,000.
 - **The test-inspector: "Keep 500, no reasons."** R0069, R0083 and R0085 are not added: "ruled 2026-12-11: the v19.4
   limit of 500 holds; reason not added". The definition stays as built, 495 words.
-- Still stopped, as the rulings leave them: 11 label rows whose bold span a correction signed A took off the page or
-  reworded, so the row's words are not there to take the bold off: R0907 (handoff :27, C19), R0941-R0944
-  (how-the-factory-works :14, C6), R1041 and R1042 (may-do-without-asking :17, C46), R1332 (vault-workers :51, C60),
-  R1380 and R1400 (working-with-the-owner :82, :109, C70: "**Still waits:**" and "**Run requests are not mail:**" stay
-  bold), R1397 (:101, C69: "**It is written for a design session to read with the owner:**" stays bold).
+- Still stopped, with nothing to change: 8 label rows whose bold span a correction signed A took off the page, so
+  the row's words are not there to take the bold off: R0907 (handoff :27, C19), R0941-R0944 (how-the-factory-works
+  :14, C6), R1041 and R1042 (may-do-without-asking :17, C46), R1332 (vault-workers :51, C60). The three whose span a
+  correction reworded, R1380, R1397 and R1400, lose the bold on the corrected words by amendment 1 (below).
+
+### Amendment 1, not signed yet
+
+Package 17 (the review of step 2) proposed marks for the rows step 2 stopped; the owner kept his answers of
+2026-12-11, and `docs/build/v19.7/amendment-1.md` records each row's old and new mark with its sentence before and
+after. **The owner signs it with one line, as he signed the table;** until then `docs/build/v19.7/amendment-1.sha256`
+holds its hash, marked unsigned, and the guard fails on any edit of it.
+
+- The fragment rows and R1139/R1140: "C: the whole sentence leaves", as applied above. R0504's "except `planned` to
+  `open`" is held by code only (`test_planned_to_open_still_goes_through_the_opening_gate`); R0967's "one by Bash is
+  not checked" by nothing.
+- R0489 stays A; the vault's charter and spec-system's other rows A, as applied; R0069, R0083, R0085 R.
+- **R0912 is R:** "one repository a housekeeping." is back in `method/housekeeping.md`, bold, and the sentence before it
+  ends "due;" again. No test shows `factory housekeep start` refusing a second start.
+- **R1380, R1397, R1400:** "Still waits:", "It is written for a design session to read with the owner:" and "Run
+  requests are not mail:" in `method/working-with-the-owner.md` lose their bold.
+- The other 8 label rows: nothing to do. `method/housekeeping.md` is 528 words after it; no other count changes.
 
 ### Rules no hook enforces yet
 
@@ -251,7 +268,7 @@ least refuses a last line that prints a variable the block set from `$?`.
 | Default | Where | Value |
 | --- | --- | --- |
 | A reason clause's place | each reasoned rule | after the rule, in its sentence; a rule's last mark gives way to ":" (or "," before "since" or "so"), "; " where the sentence has a colon already |
-| A label row's bold | each of the 305 label rows whose note says bold off | the `**` around exactly the row's span taken off; nothing else |
+| A label row's bold | each of the 308 label rows whose note says bold off | the `**` around exactly the row's span taken off (for R1380, R1397, R1400, the corrected span, amendment 1); nothing else |
 | Labels in the bold lists | `LABEL_OFF` in `tests/test_v19_2_pages.py` and in `test_v19_3_k9_pages.py` and `test_v19_3_planner_pages.py`; the pins in `test_method_mail.py` and `test_v19_3_review45_pages.py` | "label, bold off (v19.7)" with its row; 55 taken out of `tests/fixtures/v19_1_bold.json`; the v18 fixtures as they shipped, found through `LABEL_OFF` while the words are on the page and not bold |
 | A capital where a to-code lead-in left | the next word ("A second pick is refused.") | capitalised; no word changed |
 | Bold around a corrected rule | C1, C16, C17, C25, C32, C33, C36, C89 and the like | kept |
@@ -265,9 +282,10 @@ least refuses a last line that prints a variable the block set from `$?`.
 | A line made longer by a row | the changed paragraph | rewrapped at 120 columns; words unchanged |
 | C86's words | `factory_mcp/server.py` comment | "retired stems (v19.2): work and inspections are board orders" |
 | Bold rules the table moved to code, or a correction took off | `tests/test_v19_2_pages.py` REMOVED | listed with "to code (v19.7)" (R0042, R1413; the vault's R0472, R0504, R0514, R0515, R0521-R0524; R1403, R1404) or "corrected (v19.7)" (C6's four names; C11's "400"), each with its row |
-| Bold rules a correction reworded, or whose reason took their last mark | `tests/fixtures/v19_1_bold.json`, and `REWORDED` in `tests/test_v19_2_pages.py` for the earlier fixtures | the words now, each with its row (36: the vault's seven and spec-system's two on 2026-12-11; spec-system's in v18.1's fixture only) |
+| Bold rules a correction reworded, or whose reason took their last mark | `tests/fixtures/v19_1_bold.json`, and `REWORDED` in `tests/test_v19_2_pages.py` for the earlier fixtures | the words now, each with its row (36: the vault's seven and spec-system's two on 2026-12-11; spec-system's in v18.1's fixture only); amendment 1 moves C69's and C70's three labels from `REWORDED` and `v19_1_bold.json` to `LABEL_OFF`, in their words now |
 | A test that pinned a sentence the table changed | `tests/test_agents.py`, `tests/test_method_mail.py`, `tests/test_v19_4_inspection.py`, `tests/test_v18_3_pages.py`, `bin/tests/test_v19_4_inspector.py`, `bin/tests/test_review27.py`, `bin/tests/test_v18_5_provisional.py`, `bin/tests/test_v17_8_fresh.py`, `bin/tests/test_v17_6_subagents.py`, `tests/test_v19_3_planner_pages.py` | the table's words; a rule moved to code or a line a correction removed is asserted absent |
 | The tests that show a to-code rule refused | `bin/tests/test_v19_7_to_code.py` and those named in step 2's SHOWN | five new; the rest the kit's own |
+| R0912's words, back by amendment 1 | `method/housekeeping.md` | where they were signed, bold, after "due;" |
 | The millwright's upgrade note | `upgrades/v19.7.toml` and "What each agent will notice" | no import clause: C2 leaves its alarm with the owner, `issues` being its own mailbox |
 | A keep row a correction rewrote | `REWRITTEN` and `ACROSS_ITEMS` in `tests/test_v19_7_step2.py` | 54 named with the correction that rewrote them; 6 found in the whole file, their words across list items or in a code block |
 
