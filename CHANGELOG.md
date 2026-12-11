@@ -238,6 +238,11 @@ least refuses a last line that prints a variable the block set from `$?`.
   does not unmake its own record; CI's history job runs it. Step 1's guard (`tests/test_v19_7_step1.py`) is turned
   into step 2's (`TheGuard` and `TheBase` in `tests/test_v19_7_step2.py`): a file of the three folders differs from
   its hash when step 1 began only where a signed row was applied.
+- The enforcement review of step 2 (2026-12-11): the guard holds each skill to the rendering of its page
+  (`bin/kitskills.py check`); each keep row's words are in its file, or the correction signed A that rewrote them is
+  named (`test_keep_rows_keep_their_words`); the refused rows are checked byte for byte, bold included; a skip for want
+  of history says why; `docs/build/v19.7/signed.sha256` quotes the owner's line with its link; and
+  `tests/test_v19_7_release.py` walks `upgrades/v19.7.toml` on a fresh factory.
 - **Not fixed, reported:** `method/planning.md:16` names `factory install`, which is no command; no signed row
   changes it, and ruling 6 adds no word the table does not sign.
 
@@ -263,6 +268,8 @@ least refuses a last line that prints a variable the block set from `$?`.
 | Bold rules a correction reworded, or whose reason took their last mark | `tests/fixtures/v19_1_bold.json`, and `REWORDED` in `tests/test_v19_2_pages.py` for the earlier fixtures | the words now, each with its row (36: the vault's seven and spec-system's two on 2026-12-11; spec-system's in v18.1's fixture only) |
 | A test that pinned a sentence the table changed | `tests/test_agents.py`, `tests/test_method_mail.py`, `tests/test_v19_4_inspection.py`, `tests/test_v18_3_pages.py`, `bin/tests/test_v19_4_inspector.py`, `bin/tests/test_review27.py`, `bin/tests/test_v18_5_provisional.py`, `bin/tests/test_v17_8_fresh.py`, `bin/tests/test_v17_6_subagents.py`, `tests/test_v19_3_planner_pages.py` | the table's words; a rule moved to code or a line a correction removed is asserted absent |
 | The tests that show a to-code rule refused | `bin/tests/test_v19_7_to_code.py` and those named in step 2's SHOWN | five new; the rest the kit's own |
+| The millwright's upgrade note | `upgrades/v19.7.toml` and "What each agent will notice" | no import clause: C2 leaves its alarm with the owner, `issues` being its own mailbox |
+| A keep row a correction rewrote | `REWRITTEN` and `ACROSS_ITEMS` in `tests/test_v19_7_step2.py` | 54 named with the correction that rewrote them; 6 found in the whole file, their words across list items or in a code block |
 
 ### What each agent will notice
 

@@ -1070,3 +1070,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   once for every agent of its type, by type only, and every read-back is None: 49 changes over the five types, 49
   read-backs. It shows a fault by a mutation on a copy: the inspector's scout entry pointed at the trade's review
   definition, 1 failure (that entry). The file's 7 tests OK; CI's history job runs it with the other `test_v19_7_*`.
+- 2026-12-11 v19.7 review, the CHANGELOG: "Fixed on the way" names what the enforcement review added; the defaults
+  table gains the millwright's note (no import clause, C2) and the keep rows a correction rewrote (54 named, 6 across
+  list items). The `test_v19_7_*` files 67 tests, `test_upgrades.py` 152, `test_v19_changelog.py` 8: OK.
