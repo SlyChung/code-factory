@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """v19.7, step 2: the charters, method pages and protocol rewritten from the owner's signed table only.
 
-The owner signed on pull request 50, 2026-12-10: "signed as defaulted, table.md at fc8fca9, sha256 c2d61bf0...". The
-commit and the hash are recorded in docs/build/v19.7/signed.sha256 (rulings of 2026-12-10, ruling 3), and this test
+The owner signed on pull request 50, 2026-12-10, in a comment signed.sha256 quotes word for word with its link: "signed
+as defaulted, table.md at fc8fca9, sha256 c2d61bf0..." (OWNER_LINE has it whole). The commit and the hash are recorded
+in docs/build/v19.7/signed.sha256 (rulings of 2026-12-10, ruling 3), and this test
 reads table.md at that commit, so a row reworded afterwards fails here, at the same length or not. The one edit step 2
 makes to table.md is ruling 2's sentence in its header, made after the hash was recorded: the working table less that
-sentence must hash to the signed value. Where the history is not here (a shallow checkout), the tests that read the
-signed commit or the base skip and say so; CI's history job runs them.
+sentence must hash to the signed value. Where the history is not here (a shallow checkout, or one git refuses), the
+tests that read the signed commit or the base skip and say why; CI's history job runs them.
 
 Then the table's outcomes, file by file: every signed row is where the table says; a "to code" rule is said nowhere
 in agents/, method/ or mail/, and a test names the code refusing it; a refused row's words are unchanged; each file's
@@ -74,7 +75,39 @@ def signed_table():
     return git("show", "%s:docs/build/v19.7/table.md" % commit).stdout
 
 
+# The owner's signing comment on pull request 50, word for word, as signed.sha256 records it (the enforcement review,
+# finding 7).
+OWNER_LINE = ("https://github.com/SlyChung/code-factory/pull/50#issuecomment-7598278618", "2026-12-10T19:44:17Z",
+              "signed as defaulted, table.md at fc8fca9, sha256 "
+              "c2d61bf054e5231df02c705ae36e688c418a364a6aeaf8fa544792ec150cbad8")
+
+
 class TheSignedTable(unittest.TestCase):
+    def test_the_record_quotes_the_owner_s_line_word_for_word_with_its_link(self):
+        with open(SIGNED, encoding="utf-8") as fh:
+            comments = [line[2:].rstrip("\n") for line in fh if line.startswith("# ")]
+        link, when, said = OWNER_LINE
+        self.assertIn(said, comments, "the owner's line, whole, on a line of its own")
+        self.assertTrue(any(link in c and when in c for c in comments), "the comment's link and time")
+        self.assertIn(OWNER_SIGNED[0], said)
+        self.assertIn(OWNER_SIGNED[1], said)
+
+    def test_a_skip_says_why_the_history_is_not_here(self):
+        """The enforcement review, finding 7: where git refused the repository, the skip said "shallow"."""
+        import tempfile
+        from unittest import mock
+        commit = signed()[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(T, "KIT", tmp):
+                refused = T.no_history(commit)
+            subprocess.run(["git", "init", "-q", tmp], check=True, capture_output=True)
+            with mock.patch.object(T, "KIT", tmp):
+                missing = T.no_history(commit)
+        self.assertNotIn("shallow", refused)
+        self.assertIn("git cannot read this checkout", refused)
+        self.assertNotIn("shallow", missing)
+        self.assertIn("%s is not in this checkout's history" % commit[:7], missing)
+
     def test_the_record_names_the_owner_s_commit_and_hash(self):
         commit, digest = signed()
         self.assertRegex(commit or "", r"^[0-9a-f]{40}$")
@@ -91,7 +124,7 @@ class TheSignedTable(unittest.TestCase):
     def test_the_signed_commit_holds_that_table(self):
         blob = signed_table()
         if blob is None:
-            self.skipTest("no history in this checkout (shallow): CI's history job runs this")
+            self.skipTest(T.no_history(signed()[0]))
         self.assertEqual(hashlib.sha256(blob).hexdigest(), signed()[1])
         head = os.environ.get("V19_7_HEAD") or "HEAD"
         self.assertEqual(git("merge-base", "--is-ancestor", signed()[0], head).returncode, 0,
@@ -872,7 +905,7 @@ class TheBase(unittest.TestCase):
             self.base = fh.read().strip()
         self.assertRegex(self.base, r"^[0-9a-f]{40}$")
         if git("cat-file", "-e", self.base + "^{commit}").returncode != 0:
-            self.skipTest("no history in this checkout (shallow): CI's history job runs this")
+            self.skipTest(T.no_history(self.base))
 
     def test_the_record_is_the_base_s_tree(self):
         listed = git("ls-tree", "-r", "--name-only", self.base, "--", *FOLDERS).stdout.decode().split()

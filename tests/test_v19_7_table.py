@@ -8,7 +8,8 @@ kit's tests assert or search with is matched against the files the table covers,
 must have a row: one whose words lie in that sentence, at its place in the file. Step 2 tests the table's outcomes
 (tests/test_v19_7_step2.py); this test now reads the files and the tests the table was made from at the commit the
 owner signed (docs/build/v19.7/signed.sha256), so step 2's rewrite does not unmake the record it was made from. A
-checkout without that history (a shallow one) skips the tests that read them, and CI's history job runs them.
+checkout without that history (a shallow one, or one git refuses) skips the tests that read them and says why, and
+CI's history job runs them.
 
     python3 -m unittest tests.test_v19_7_table
 """
@@ -36,12 +37,24 @@ def _git(*args):
     return subprocess.run(["git", "-C", KIT] + list(args), capture_output=True)
 
 
+def no_history(commit):
+    """Why a commit is not readable here, for a skip: git refuses the checkout (none, or not the user's), the checkout
+    is shallow, or its history does not hold the commit."""
+    top = _git("rev-parse", "--git-dir")
+    if top.returncode != 0:
+        why = (top.stderr.decode("utf-8", "replace").strip().splitlines() or ["no repository"])[0]
+        return "no history: git cannot read this checkout (%s): CI's history job runs this" % why
+    if _git("rev-parse", "--is-shallow-repository").stdout.strip() == b"true":
+        return "no history in this checkout (shallow): CI's history job runs this"
+    return "%s is not in this checkout's history: CI's history job runs this" % commit[:7]
+
+
 @functools.lru_cache(maxsize=None)
 def signed_tree():
     """Every path at the signed commit; SkipTest where the history is not here."""
     commit = signed_commit()
     if _git("cat-file", "-e", commit + "^{commit}").returncode != 0:
-        raise unittest.SkipTest("no history in this checkout (shallow): CI's history job runs this")
+        raise unittest.SkipTest(no_history(commit))
     return tuple(_git("ls-tree", "-r", "--name-only", commit).stdout.decode("utf-8").split("\n"))
 
 

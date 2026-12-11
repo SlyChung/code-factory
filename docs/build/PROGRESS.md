@@ -1059,3 +1059,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   read. The vault's reader loses two lines (R0566, R0567), its mail clerk one (R0558). TheEntrysWords in
   `tests/test_v19_7_release.py` counts each from the table and SHOWN: red first, 3 failures in 3 tests; the file's 6
   tests OK.
+- 2026-12-11 v19.7 review, 7 (the signature and the skip): `docs/build/v19.7/signed.sha256` quotes the owner's line
+  word for word, with its link (pull request 50, the comment of 2026-12-10T19:44:17Z), its two data lines unchanged;
+  OWNER_LINE in `tests/test_v19_7_step2.py` holds it. A skip for want of history now says why (`no_history` in
+  `tests/test_v19_7_table.py`): git refusing the checkout, with git's own first line; a shallow checkout; or a history
+  without the commit. Red first: 1 failure and 1 error in TheSignedTable's 5 tests; the `test_v19_7_*` files, 66
+  tests, OK; without `.git`, OK with 69 skips, each "no history: git cannot read this checkout (...)".
