@@ -961,6 +961,23 @@ Each step says what to check before the next.
     install, then run `python3 <factory>/way-back/back.py --apply --accept-loss <the token it printed>`. Every
     letter the mail did not have before the install moves to `way-back-letters-<date>/`. Once the factory runs well, run `factory apply kit forget`.
 
+### What shows (H5)
+
+The dashboard reads the halt record (`<tools_dir>/halt/`) at each request through one reader,
+`monitor/collector/halt_source.py`, and never writes it. Health's top and Lanes say "Halted by the owner since <time>",
+with the reason; Health gives one reason nothing moves (halted, then the gate shut, then the pace hold) and the other
+two below it, smaller, with each interrupted session, its order and its uncommitted changes. Every time axis marks
+the halted spans; the base measures gain `halt.minutes`, `halt.halts` and `halt.resumes`, and History the halt and the
+resume as events. Efficiency leaves halted time out of the wake-ups and of a release's days live. No alarm fires
+because of a halt: what a halt raised is served `held` and shown muted under "held while halted", the banner stays
+down, and the ages that turn a letter, a link or a held order red leave halted time out. Nothing it shows wakes
+anyone. `monitor/tools/serve_sample.py --halted` serves a halted factory. Defaults one edit can undo:
+- a reason is cut at 240 characters (`halt_source.WHY_MAX`); the last 500 finished halts are read (`SPANS_MAX`);
+- an unreadable `halt.json` is a halt whose start is unknown: shown so, drawn on no axis, and everything since the
+  last resume is held;
+- a held alarm is shown muted, never removed; the pace hold is said once, in the reason, not again in the work line;
+- halted spans are drawn in plain grey hatching, the halt's lines in the plain text colour, not red or amber.
+
 ## v19.6
 
 **v19.6: the week is paced to its reset, subagents are limited and measured, effort is a setting, and Efficiency

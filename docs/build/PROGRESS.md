@@ -1302,3 +1302,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   interrupted sessions, an alarm and a silence raised inside the halt beside a silence from before it. README names
   the option. Red first: 2 of 21 in `monitor/tests/test_halt_source.py`, 2 of 89 in `test_serve_sample.py` (the
   other new test in each asserts what already held); now green.
+- 2026-12-11: V20 H5 step 7: CHANGELOG's v20 entry gains "What shows (H5)", its own hunk at the entry's end, with the
+  defaults one edit can undo (the reason cut at 240 characters, the last 500 halts read, an unknown start held from
+  the last resume and drawn on no axis, held alarms muted and never removed, the pace said once, grey hatching).
+  Text only: no test.
