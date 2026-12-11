@@ -1088,3 +1088,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   (a to-code row amendment 1 marks R is not applied and keeps its words, the word count adds them back); R0912 out of
   SHOWN. Red first, 3 failures in 38 tests (the new test and its subtest, housekeeping's word count); the `test_v19_7_*`
   files, 68 tests, OK, and the page tests, `test_upgrades` and `bin/tests/test_v19_4_housekeeping.py` OK.
+- 2026-12-11 v19.7 amendment 1, R1380, R1397, R1400: the bold off "Still waits:", "It is written for a design session to
+  read with the owner:" and "Run requests are not mail:" in `method/working-with-the-owner.md` (the words C70 and C69
+  wrote). They leave STOPPED (8 label rows stay, nothing to change); AMENDED_SPAN gives each its corrected span
+  (`label_span`), and TheLabelRows counts 308 bold-off rows. In the bold lists: out of `REWORDED` and
+  `v19_1_bold.json`, into `LABEL_OFF` in their words now. Red first, 9 failures (6 in `test_v19_7_step2`, 3 in
+  `test_v19_2_pages`); now OK with the page tests, `test_upgrades` and the bin tests that pin pages.

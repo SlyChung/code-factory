@@ -65,7 +65,7 @@ signed before a goal opens.
 - **The vault decides it at once, provisionally:** its marked default (`by: vault`, `by_default: true`) with
   `provisional: true`, `confirm_by: <the design session>` and `made: <YYYY-MM-DDTHH:MM>`, and settles the question
   with it. The task goes on.
-- **Still waits:** a question with no default, anything only the owner decides, and a change to a
+- Still waits: a question with no default, anything only the owner decides, and a change to a
   requirement already built or to an interface page two components share.
 - **One letter a day to each design session,** named for no task, lists what it is to confirm
   (`factory check vault --provisional` prints it).
@@ -101,7 +101,7 @@ report, not a set of questions, in five parts:
 5. **Mail nobody serves:** each `issues` letter older than 2 days, one line each (its name and age), and each letter
    `factory watch` reports stuck after its pokes (the agent, the letter, its age).
 
-- **It is written for a design session to read with the owner:** dense, with `path:line` and decision IDs, no prose
+- It is written for a design session to read with the owner: dense, with `path:line` and decision IDs, no prose
   the reader would skip.
 - **A day with nothing in any part sends no digest.**
 
@@ -109,7 +109,7 @@ report, not a set of questions, in five parts:
 
 **A question for the owner goes to the vault, which carries it in the digest,** or on the unplanned board when it
 is a design question. A refusal of a job, a conflict, a disclosure and a stalled hold all go to the vault.
-**Run requests are not mail:** the queue is not a mailbox. The millwright's report of an install the owner started
+Run requests are not mail: the queue is not a mailbox. The millwright's report of an install the owner started
 goes to the owner directly: it answers the owner's own command; so does the millwright's morning summary of kit defects
 waiting in `issues`, for the kit's maintainer.
 

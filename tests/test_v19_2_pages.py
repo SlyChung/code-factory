@@ -219,15 +219,11 @@ REWORDED = {
     },
     "method/working-with-the-owner.md": {
         "Only an emergency reaches him at once:": ("Only an emergency reaches the owner at once:", "C69"),
-        "Still waits as before:": ("Still waits:", "C70"),
         "The vault never answers its own.": ("The vault never answers its own,", "R1383"),
         "A goal is not accomplished while one of its decisions is provisional.":
             ("A goal is not accomplished while one of its decisions is provisional,", "R1384"),
         "`YYYY-MM-DD-vault-daily-digest.md`, from the vault to the owner,":
             ("`<date>-<vault stem>-daily-digest.md`, from the vault to the owner,", "C68"),
-        "It is written for a design session to read with him:":
-            ("It is written for a design session to read with the owner:", "C69"),
-        "Run requests are unchanged:": ("Run requests are not mail:", "C70"),
     },
 }
 
@@ -351,6 +347,9 @@ LABEL_OFF = {
         "A section is ready when:": "R1359",
         "An owner step": "R1409",
         "The mechanics:": "R1402",
+        "Still waits:": "R1380",
+        "It is written for a design session to read with the owner:": "R1397",
+        "Run requests are not mail:": "R1400",
         "When the goal opens,": "R1406",
         "When the goal's tasks are done,": "R1407",
         "`## Operations`": "R1373",
@@ -450,8 +449,8 @@ class TheRulesStay(unittest.TestCase):
                 with self.subTest(page=page, sentence=s[:60]):
                     self.assertTrue(not_bold_on_the_page(page, s))
                     self.assertNotIn(s, BEFORE.get(page, []))
-                    for rid in ids.split(","):
-                        self.assertEqual((rows[rid]["file"], " ".join(rows[rid]["words"][2:-2].split())),
+                    for rid in ids.split(","):     # amendment 1: a span a correction reworded, in its words now
+                        self.assertEqual((rows[rid]["file"], " ".join(S2.label_span(rows[rid])[2:-2].split())),
                                          (page, " ".join(s.split())))
 
     def test_each_page_under_its_cap(self):

@@ -148,10 +148,6 @@ STOPPED = {
     "R1041": "method/may-do-without-asking.md:17: C46 took the whole table row",
     "R1042": "method/may-do-without-asking.md:17: the same row, C46",
     "R1332": "method/vault-workers.md:51: C60 took the second reader's section",
-    "R1380": "method/working-with-the-owner.md:82: C70 reworded the span; '**Still waits:**' is not this row's words",
-    "R1397": "method/working-with-the-owner.md:101: C69 reworded the span ('with the owner'); not this row's words",
-    "R1400": "method/working-with-the-owner.md:109: C70 reworded the span; '**Run requests are not mail:**' is not "
-             "this row's words",
 }
 # The owner's rulings of 2026-12-11 on the rows step 2 stopped. A fragment row's whole sentence is cut: its lead-in,
 # and with it the rest of its sentence (TAILS); R1139 and R1140 are one sentence. A sentence whose only referent was
@@ -200,6 +196,17 @@ AMENDED_R = {
     "R0912": "amendment 1: R (method/housekeeping.md:11); no test shows `factory housekeep start` refusing a second "
              "start, and a rule leaves the prose only where one does",
 }
+# Amendment 1: a bold-off label row whose span a correction signed A reworded has the bold taken off the corrected words.
+AMENDED_SPAN = {
+    "R1380": ("**Still waits:**", "C70"),
+    "R1397": ("**It is written for a design session to read with the owner:**", "C69"),
+    "R1400": ("**Run requests are not mail:**", "C70"),
+}
+
+
+def label_span(r):
+    """A label row's span on the page: its own words, or the corrected words amendment 1 names."""
+    return AMENDED_SPAN.get(r["id"], (r["words"], None))[0]
 # A bullet a "to code" row empties goes whole: the "-" the table's As marked still counts is not left.
 EMPTIED = {"agents/trade/charter.md": (("R0339",), 1), "method/board.md": (("R0701", "R0706", "R0697"), 3),
            "agents/vault/scribe.md": (("R0583",), 1), "method/working-with-the-owner.md": (("R1404",), 1)}
@@ -763,11 +770,25 @@ class TheLabelRows(unittest.TestCase):
 
     def test_a_bold_off_label_row_s_words_are_on_the_page_and_not_bold(self):
         rows = [r for r in self.t["rows"] if bold_off(r) and r["id"] not in STOPPED]
-        self.assertEqual(len(rows), 305)
+        self.assertEqual(len(rows), 308)
         for r in rows:
             with self.subTest(row=r["id"], file=r["file"]):
-                self.assertIn(words(r["words"]), flat(r["file"]))
-                self.assertIsNone(bold_span(r["words"]).search(read(r["file"])))
+                self.assertIn(words(label_span(r)), flat(r["file"]))
+                self.assertIsNone(bold_span(label_span(r)).search(read(r["file"])))
+
+    def test_amendment_1_takes_the_bold_off_the_corrected_span(self):
+        """R1380, R1397, R1400: C69 and C70 reworded the span, so the row's own words are gone; the corrected words
+        are the label now, and lose their bold."""
+        ids = {r["id"]: r for r in self.t["rows"]}
+        fixed = {(e["id"], e["file"]) for e in self.t["edits"] if applied_edit(e, self.t)}
+        for rid, (span, correction) in sorted(AMENDED_SPAN.items()):
+            r = ids[rid]
+            with self.subTest(row=rid):
+                self.assertTrue(bold_off(r))
+                self.assertIn((correction, r["file"]), fixed)
+                self.assertNotIn(words(r["words"]), flat(r["file"]))
+                self.assertEqual(flat(r["file"]).count(words(span)), 1)
+                self.assertIsNone(bold_span(span).search(read(r["file"])))
 
     def test_a_keep_bold_label_row_is_bold_still(self):
         for r in self.t["rows"]:
