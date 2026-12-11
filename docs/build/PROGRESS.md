@@ -1020,3 +1020,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-11 v19.7 step 2, the suites as kit on 3817920 (s4full): one red, `bin/tests/test_v17_6_subagents.py`'s
   vault line pinned "second reader", which C8 takes from the vault's charter; the pin now names the three workers and
   asserts the second reader absent (fails on 3817920, passes after).
+- 2026-12-11 v19.7 review (package 17, the enforcement review's rulings), 1: R1413 and R1659 stay out of the words as
+  signed; the CHANGELOG's "Rules no hook enforces yet" says the console refuses only a literal `$?` or `${?}` on a
+  block's last line (`rc=$?` then `echo "exit=$rc"` passes) and names a stronger check for a later brief. New
+  `tests/test_v19_7_release.py` holds the sentence and that `fleetruns.EXIT_REPORT_RE` passes `$rc`: red first, 9
+  failures in 1 test; now OK.

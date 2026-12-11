@@ -220,6 +220,12 @@ reconfigures the factory), R1051 (`sudo`, `chattr`), R1324 (one scribe at a time
 their words alone** (Held by "prose only" in the table); the rest are held, in whole or part, by the code named
 there.
 
+**A run's exit status is held only in part.** R1413 and R1659 ("Never end a block by reporting `$?`") left the words
+as signed, but the console (`bin/fleetruns.py`) refuses only a literal `$?` or `${?}` on a block's last line: `rc=$?`
+on one line and `echo "exit=$rc"` as the last passes, and that run looks green. For a later brief: the console runs a
+block so that a failing command fails it whatever its last line prints (`set -e`, or each command's exit kept), or at
+least refuses a last line that prints a variable the block set from `$?`.
+
 ### Fixed on the way
 
 - `agents/README.md`'s rosters said five trade subagents and the vault's two readers; the code lists seven and three
