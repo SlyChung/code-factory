@@ -1033,3 +1033,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   R1181). Red first by a mutation on a copy: "Never decide a gap" to "Always decide a gap" in the planner's charter,
   1 failure (R0199) in 1 test; "moving it to handled/" to "copying" in the vault's charter, 1 failure (R1485, through
   its correction C91). The suite, 32 tests, OK. Decided: keep rows only (label rows have TheLabelRows).
+- 2026-12-11 v19.7 review, 3: TheGuard's `test_a_changed_skill_is_the_rendering_of_its_page`: every skill file that
+  differs from the step 1 record is one `bin/kitskills.py` renders, and `kitskills.main(["check"])` returns 0. Red
+  first by a mutation on a copy: the trade's file-a-run-request skill without its line "One request is one purpose",
+  1 failure in TheGuard's 3 tests ("stale: agents/trade/skills/file-a-run-request/SKILL.md"); the step 2 suite, 33
+  tests, OK.

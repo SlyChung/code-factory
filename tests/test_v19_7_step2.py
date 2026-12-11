@@ -822,6 +822,21 @@ class TheGuard(unittest.TestCase):
         self.assertEqual(sorted(changed - skills), sorted(touched))
         self.assertEqual(set(now), set(then), "no file added or removed")
 
+    def test_a_changed_skill_is_the_rendering_of_its_page(self):
+        """The enforcement review, finding 3: the guard let any skill file differ. Each one that changed is one
+        bin/kitskills.py renders, and `kitskills.py check` finds every skill the rendering of its page."""
+        sys.path.insert(0, os.path.join(KIT, "bin"))
+        import contextlib
+        import io
+        import kitskills
+        rendered = {os.path.relpath(kitskills.path_of(k, n), KIT).replace(os.sep, "/") for k, n in kitskills.SKILLS}
+        now, then = self.tree(), self.frozen()
+        skills = {p for p in set(now) | set(then) if now.get(p) != then.get(p) and "/skills/" in p}
+        self.assertLessEqual(skills, rendered)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(kitskills.main(["check"]), 0, out.getvalue())
+
     def test_the_record_holds_every_file_of_the_three_folders(self):
         self.assertEqual({p.split("/", 1)[0] for p in self.frozen()}, set(FOLDERS))
 
