@@ -1,13 +1,18 @@
 """v19.7: the release's CHANGELOG entry says what the code does, and its manifest.
 
 The entry's "Rules no hook enforces yet" says how far the console holds a run's exit status (R1413, R1659), and the
-entry's counts are the signed table's.
+entry's counts are the signed table's. Each type's upgrade note says what it will meet. upgrades/v19.7.toml names
+agents by type only; on a fresh factory every change expands for every agent of the type that installs it, and a
+factory made at the release already holds it all (every read-back passes), as the v19.4 release test walks its own.
 
     python3 tests/run_detached.py python3 -m unittest discover -s tests -p 'test_v19_7_release.py'
 """
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
@@ -129,6 +134,49 @@ class TheNotes(unittest.TestCase):
                 with self.subTest(type=kind, clause=clause):
                     self.assertRegex(line.group(1), clause)
         self.assertNotRegex(re.search(r"- \*\*Millwright:\*\* (.*?)(?= - \*\*|$)", notice).group(1), IMPORT)
+
+
+class TheWalk(unittest.TestCase):
+    def test_a_fresh_factory_already_holds_what_v19_7_installs(self):
+        m = manifest()
+        self.assertEqual((m["release"], m["closes"]), ("v19.7", []))
+        for c in m["change"]:
+            self.assertRegex(c["agents"], r"^type:(inspector|millwright|planner|trade|vault)$")
+            if c["check"] == "same_as":
+                self.assertTrue((REPO / c["expect"]).is_file(), c["expect"])
+        tmp = os.path.realpath(tempfile.mkdtemp(prefix="upgrades-v19-7-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        root = os.path.join(tmp, "Toyworks")
+        os.makedirs(os.path.join(root, "shop"))
+        env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "FACTORY_TOML")}
+        env.update(HOME=tmp, TZ="UTC")
+
+        def run(*args):
+            r = subprocess.run([str(BIN / "factory")] + list(args), cwd=root, env=env, capture_output=True, text=True,
+                               timeout=120, stdin=subprocess.DEVNULL)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        run("init", "--yes")
+        toml = os.path.join(root, "factory", "factory.toml")
+        with open(toml, "a") as h:
+            h.write('\n[agents.wright]\ntype = "millwright"\ndir = "wright"\n')
+        run("init", "--yes")
+        env["FACTORY_TOML"] = toml
+        run("new", "trade", "shop", "--dir", "shop", "--apply")
+        sys.path[:0] = [str(BIN), str(REPO / "hooks")]
+        import factory_config
+        import fleetkit
+        config = factory_config.load(toml)
+        kinds = {config.agents[s]["type"] for s in config.agents}
+        self.assertLessEqual({c["agents"][len("type:"):] for c in m["change"]}, kinds, "every type the file names")
+        changes = fleetkit.expand(config, m)
+        got = sorted((c["agent"], c["path"], c["what"]) for c in changes)
+        want = sorted((stem, os.path.normpath(fleetkit.fill(c["path"], fleetkit.placeholders(config, stem))), c["what"])
+                      for c in m["change"] for stem in config.agents
+                      if config.agents[stem]["type"] == c["agents"][len("type:"):])
+        self.assertEqual(got, want, "each change, once for every agent of its type")
+        for change in changes:
+            with self.subTest(agent=change["agent"], what=change["what"]):
+                self.assertIsNone(fleetkit.read_back(change))
 
 
 if __name__ == "__main__":

@@ -1065,3 +1065,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `tests/test_v19_7_table.py`): git refusing the checkout, with git's own first line; a shallow checkout; or a history
   without the commit. Red first: 1 failure and 1 error in TheSignedTable's 5 tests; the `test_v19_7_*` files, 66
   tests, OK; without `.git`, OK with 69 skips, each "no history: git cannot read this checkout (...)".
+- 2026-12-11 v19.7 review, 7 (the release test): TheWalk in `tests/test_v19_7_release.py`, from the reviewer's walk of
+  v19.4's release test: on a fresh factory (init, a millwright, a trade) every change of `upgrades/v19.7.toml` expands
+  once for every agent of its type, by type only, and every read-back is None: 49 changes over the five types, 49
+  read-backs. It shows a fault by a mutation on a copy: the inspector's scout entry pointed at the trade's review
+  definition, 1 failure (that entry). The file's 7 tests OK; CI's history job runs it with the other `test_v19_7_*`.
