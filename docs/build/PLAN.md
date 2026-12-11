@@ -950,4 +950,5 @@ after 5559872 ("v20 without the halt"), in ruling 1's order:
 - [x] H3, the interrupt: the CLI's documentation read first (ruling 5). Not built: it can leave subagents running; the
   halt says who still works, after `halt.grace_minutes`. The owner's question.
 - [x] Release text, the rehearsal's row, the day's halt at noon.
-- [ ] H5, what shows on the dashboard: built beside this, in `monitor/`.
+- [x] H5, what shows on the dashboard: one reader (`monitor/collector/halt_source.py`); Health's one reason, the
+  axes' halted spans, the base measures, no alarm because of a halt; `serve_sample --halted`.

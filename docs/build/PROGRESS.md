@@ -1306,3 +1306,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   defaults one edit can undo (the reason cut at 240 characters, the last 500 halts read, an unknown start held from
   the last resume and drawn on no axis, held alarms muted and never removed, the pace said once, grey hatching).
   Text only: no test.
+- 2026-12-11 V20 halt joined: H5's seven commits (`monitor/` only) come after H1-H4 and the release text, in ruling
+  1's order. Their CHANGELOG text moves into the halt's section, and their defaults into the halt's defaults;
+  Health's interrupted sessions are said to be none while the interrupt is not built. PLAN's H5 box ticked.
