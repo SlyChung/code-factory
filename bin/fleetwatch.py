@@ -1121,16 +1121,13 @@ def main(argv):
         config = lib().config()
         now = time.time()
         import halt
-        if not dry and halt.read(config) is not None:     # V20, the halt (H2): no pass, the fresh pass included
-            for name, done in turn(config, now):
-                for stem, outcome in done:
-                    print("%-6s %-14s %s" % (name, stem, outcome))
-            return 0
-        if not dry and gate_is_shut(config, now):         # as the loop: a shut gate runs no pass
+        halted = not dry and halt.read(config) is not None    # V20, the halt (H2): no pass, the fresh pass included
+        if not halted and not dry and gate_is_shut(config, now):     # as the loop: a shut gate runs no pass
             print("the usage gate is shut: no pass runs")
             return 0
         beat(config, now, FRESH_EVERY)
-        for stem, outcome in fresh().pass_once(config, now, dry_run=dry, silent=silent_agents(config, now)):
+        for stem, outcome in ([] if halted else fresh().pass_once(config, now, dry_run=dry,
+                                                                  silent=silent_agents(config, now))):
             print("%-6s %-14s %s" % ("fresh", stem, outcome))
         if dry:
             print("mail and open passes: no dry run, not run")
@@ -1150,20 +1147,14 @@ def main(argv):
             now = time.time()
             beat(config, now, FRESH_EVERY)
             import halt
-            if halt.read(config) is not None:     # V20, the halt (H2): no pass runs, the fresh pass included
-                if now - last_mail >= every:
-                    last_mail = now
-                    for name, done in turn(config, now):
-                        for stem, outcome in done:
-                            if not outcome.startswith("not:"):
-                                print("%s %s %-14s %s" % (time.strftime("%H:%M"), name, stem, outcome), flush=True)
-            elif gate_is_shut(config, now):
+            halted = halt.read(config) is not None    # V20, the halt (H2): no pass runs, the fresh pass included
+            if not halted and gate_is_shut(config, now):
                 shut_letter(config, now)  # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
             else:
-                for stem, outcome in fresh().pass_once(config, now, silent=silent_agents(config, now)):
+                for stem, outcome in ([] if halted else fresh().pass_once(config, now, silent=silent_agents(config, now))):
                     if not outcome.startswith("not:"):
                         print("%s fresh %-14s %s" % (time.strftime("%H:%M"), stem, outcome), flush=True)
-                if now - last_mail >= every:
+                if now - last_mail >= every:      # halted, turn() runs the halt's own pass alone
                     last_mail = now
                     for name, done in turn(config, now):
                         for stem, outcome in done:

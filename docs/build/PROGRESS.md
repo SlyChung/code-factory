@@ -1202,3 +1202,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `v20_halt`: red first, 91 of its 95 checks. Now 14 OK; the fence suite 2711 checks, 0 failed; `test_factory_cli`
   20, `test_factory_up*` 47, `test_fleetkit*` 95, `test_v20_rehearsal` 20, `tests/test_hooks.py` 244,
   `tests/test_upgrades.py` 152, `tests/test_agents.py` 66 (1 skipped), `tests/test_v20_names.py` 8, all OK as `kit`.
+- 2026-12-11 V20 halt (H2), a fix: the door's halted branch in `factory watch`'s loop and `--once` called `turn()`
+  before `pass_once()` in the source, which v17.8's check of the loop's order reads. One branch now: halted, the fresh
+  pass gets no agents and `turn()` runs the halt's pass alone. Red first: `test_v17_8_review_notices` 1 of 5; now 5
+  OK, `test_v20_halt_door` 26, `test_fleetwatch*` 46, `test_v20_one_turn` 7, as `kit`.
