@@ -121,6 +121,7 @@ async function boot(mutate, opts) {
   vm.createContext(sandbox);
   vm.runInContext(POISON_DATE, sandbox);
   vm.runInContext(rd("logic.js"), sandbox);
+  vm.runInContext(rd("halt-logic.js"), sandbox);     // V20 (H5): the halt, before the screens that show it
   vm.runInContext(rd("scale-logic.js"), sandbox);    // v17.11 (K2)
   vm.runInContext(rd("work-logic.js"), sandbox);     // v19.5 (K7): the page loads it before app.js
   vm.runInContext(rd("health-logic.js"), sandbox);
@@ -2403,4 +2404,60 @@ test("v17.11 K2: a day of 4,000 letter files is clipped with its number, and the
   await settle();
   assert.equal(brk().filter((b) => text(b) === "4,000").length, 0, "full scale: nothing over the top");
   assert.equal(text(cls(body, "hb-full").filter((b) => b.attrs["data-hk"] === "full:mail")[0]), "fitted scale");
+});
+
+// ---------------------------------------------------------------- V20 (H5): the owner's halt, shown
+const HALT = { halted: true, since: "2026-10-09T08:30:00-04:00", why: "the update is built", now: false, unknown: false,
+  spans: [{ from: "2026-10-09T08:30:00-04:00", to: null, why: "the update is built", now: false }],
+  days: { "2026-10-09": 32 }, interrupted: { sessions: [{ agent: "builders", order: "job-7", uncommitted: 3,
+    at: "2026-10-09T08:31:00-04:00" }], skipped: 0 } };
+const HALT_LINE = "Halted by the owner since Fri 09 Oct 08:30: the update is built";
+const laneHalt = (ids) => cls(ids["body-lanes"], "lanes-halt")[0];
+
+test("H5: Lanes says the factory is halted by the owner, since when, with the reason", async () => {
+  const { ids } = await boot((s) => { s.halt = HALT; }, { hash: "#/lanes" });
+  assert.ok(laneHalt(ids) && !laneHalt(ids).hidden, "the line is shown");
+  assert.equal(laneHalt(ids).textContent, HALT_LINE);
+});
+
+test("H5: Lanes says nothing of a halt when there is none, and shows one at once from a halt event", async () => {
+  const h = await boot((s) => { s.halt = { halted: false, spans: [], days: {}, interrupted: null }; }, { hash: "#/lanes", es: true });
+  h.es().open();
+  await h.settle();
+  assert.ok(!laneHalt(h.ids) || laneHalt(h.ids).hidden);
+  h.es().emit("halt", HALT);
+  assert.equal(laneHalt(h.ids).textContent, HALT_LINE);
+  assert.equal(laneHalt(h.ids).hidden, false);
+  h.es().emit("halt", { halted: false, spans: [], days: {}, interrupted: null });
+  assert.equal(laneHalt(h.ids).hidden, true);
+});
+
+const stillWork = (gate, pace) => okWork(() => { const w = workSample(); w.health.gate = gate; w.health.pace = pace; return w; });
+const PACE_HOLD = { holding: true, used: 60, line: 21, ceiling: 87, words: "holding to the pace: 60 points of the week used, the line at 21, the ceiling 87; picking resumes at 18:00" };
+
+test("H5 (ruling 9): Health's top gives one reason nothing moves, the halt; the gate and the pace below it, smaller", async () => {
+  const { ids, settle } = await boot((s) => { s.halt = HALT; }, { hash: "#/health",
+    work: stillWork({ shut: true, state: "gated", used: 91.2, threshold: 87, limit: "seven_day" }, PACE_HOLD) });
+  await settle();
+  const still = cls(ids["body-health"], "hw-still")[0];
+  assert.ok(still, "drawn");
+  const main = still.parentNode;
+  assert.ok(main.children.indexOf(still) < main.children.indexOf(cls(ids["body-health"], "hw-top")[0]), "above everything else");
+  assert.equal(cls(still, "hw-still-main")[0].textContent, HALT_LINE);
+  assert.deepEqual(cls(still, "hw-still-also").map((n) => n.textContent), [
+    "The usage gate is shut: the seven_day limit at 91.2% used, the threshold 87%", "Pace: " + PACE_HOLD.words]);
+  assert.match(text(still), /a resume under them moves nothing until they lift/);
+  assert.match(text(still), /Interrupted by the halt at 08:31: builders on job-7, 3 uncommitted changes in its repository/);
+  assert.equal(cls(ids["body-health"], "hw-pace").length, 0, "the pace hold is said once, in the reasons");
+});
+
+test("H5 (ruling 9): without a halt the gate is the one reason; with none of the three, no reason is drawn", async () => {
+  const one = await boot(null, { hash: "#/health", work: stillWork({ shut: true, state: "missing" }, PACE_HOLD) });
+  await one.settle();
+  const still = cls(one.ids["body-health"], "hw-still")[0];
+  assert.equal(cls(still, "hw-still-main")[0].textContent, "The usage gate is shut: its meter cannot be read");
+  assert.deepEqual(cls(still, "hw-still-also").map((n) => n.textContent), ["Pace: " + PACE_HOLD.words]);
+  const two = await boot(null, { hash: "#/health", work: stillWork({ shut: false, state: "ok" }, null) });
+  await two.settle();
+  assert.equal(cls(two.ids["body-health"], "hw-still").length, 0);
 });

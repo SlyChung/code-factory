@@ -1261,3 +1261,14 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   interrupted sessions are names and counts only (ruling 6). `factory_site` gains `halt` (the folder, from
   `layout.tools_dir`). Decided: the reason is cut at 240 characters, the last 500 spans are read. Red first: 18 of 18
   in `monitor/tests/test_halt_source.py` (an empty module); now green.
+- 2026-12-11: V20 H5 step 2: the halt shown on Health's top and Lanes. The snapshot carries `halt` (the reader's
+  block) and the page hears a `halt` event when it changes; the Health document carries it too; the work document's
+  health gains `gate` (the usage gate as the fence reads it: a meter it cannot read is shut). New
+  `static/halt-logic.js` (pure): Health's top gives one reason nothing moves, halted, then the gate shut, then the pace
+  hold (ruling 9), the others below it smaller, with a line that a resume under them moves nothing; under a halt,
+  each interrupted session with its order and its uncommitted count (ruling 6). Lanes shows "Halted by the owner
+  since <time>: <why>". `collector.py` changed only at its imports, the snapshot, `poll_once` and a new `halt()`,
+  away from the reply's poke. Decided: the halt's look is plain (a solid left rule, not red or amber); a pace hold is
+  said once, in the reasons. Red first: 10 of 11 in `monitor/tests/test_halt_shown.py`, 9 of 9 in
+  `monitor/tests/halt_h5.test.js` (an empty module), 4 of 134 in `monitor/tests/app.smoke.test.js`; now green, and
+  the snapshot-shape test names `halt`.

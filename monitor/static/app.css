@@ -1721,3 +1721,12 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-history .hmk.kitup { border-left: 2px dashed var(--good); }
 #view-history .hmk.kitup > span { position: absolute; bottom: 6px; left: 6px; white-space: nowrap; font-size: 11.5px; color: var(--good); background: var(--bg); padding: 0 4px; }
 #view-history .hkitl { display: block; font-size: 12.5px; color: var(--muted); }
+
+/* V20 (H5): the owner's halt. A held factory reads as neither quiet nor a fault: a plain, solid statement on top, and
+   its spans hatched in grey on every time axis. Ruling 9: one reason nothing moves, the others below it, smaller. */
+.lanes-halt { margin: 0; padding: 10px var(--gutter); background: var(--panel); border-left: 4px solid var(--fg); color: var(--fg); font-weight: 600; }
+#view-health .hw-still { margin: 0 var(--gutter) 14px; padding: 10px 14px; background: var(--panel); border-left: 4px solid var(--fg); }
+#view-health .hw-still.gate, #view-health .hw-still.pace { border-left-color: var(--wait); }
+#view-health .hw-still-main { margin: 0 0 4px; font-size: 17px; font-weight: 600; color: var(--fg); }
+#view-health .hw-still-also { margin: 0; font-size: 13px; color: var(--muted); }
+#view-health .hw-still .hw-small { margin: 4px 0 0; }

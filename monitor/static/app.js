@@ -13,7 +13,7 @@
   var HISTORY_REFRESH_MS = 5 * 60000; // a long Lanes span is re-read from /api/history this often
   var HISTORY_VIEW_MS = 60000;        // the History view, following live, re-reads and redraws this often
   var MAIL_HINT = "Copies title, sender and body as Markdown";
-  var EVENT_NAMES = ["agent", "agent_removed", "tool_call", "usage", "mail", "sources", "board", "alarm", "mail_edges"];   // alarm: v17.3 // ping is a comment line; sources: collector README; board: v16.6
+  var EVENT_NAMES = ["agent", "agent_removed", "tool_call", "usage", "mail", "sources", "board", "alarm", "mail_edges", "halt"];   // halt: V20 (H5); alarm: v17.3 // ping is a comment line; sources: collector README; board: v16.6
 
   function store(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } }
   function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -111,6 +111,7 @@
   // v19.5 (K7): the board's record as one document (GET /api/work), for the lanes' orders and History's marks; null
   // without a record, and each screen is as before
   var WL = window.WorkLogic, workDoc = null, workAsked = false;
+  var HL = window.HaltLogic;      // V20 (H5): the owner's halt, from the snapshot's `halt` and its event
   function fetchWorkDoc() {
     if (typeof fetch !== "function") return;
     fetch("/api/work", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; })
@@ -148,7 +149,9 @@
     // v15: the Efficiency screen reads its own document, /api/efficiency
     if (window.FleetEfficiency) { if (r.view === "efficiency") window.FleetEfficiency.show(effCtx); else window.FleetEfficiency.hide(); }
   }
-  var healthCtx = { mono: function () { return window.performance.now(); } };
+  var healthCtx = { mono: function () { return window.performance.now(); },
+    halt: function () { return cur ? cur.snap.halt || null : null; },          // V20 (H5): the live halt, from the snapshot
+    now: function () { return cur ? nowMs() : null; } };
   // v15: Efficiency's span ends on the factory's today by the synced clock (the browser's until the first snapshot)
   var effCtx = { mono: healthCtx.mono, now: function () { return cur ? nowMs() : Date.now(); },
     offsetMin: function () { return cur ? cur.offsetMin : 0; } };
@@ -692,7 +695,10 @@
     append(axis, [spanctl, append(el("div", "ax"), [l.legend, l.ticks]), el("span", "cur", "CURRENT")]);
     l.secHost = el("div", "secs");
     append(l.host, [axis, l.secHost]);
-    append(body, [hd, l.attn, l.host]);
+    l.halt = el("p", "lanes-halt");      // V20 (H5): "Halted by the owner since <time>", with the reason
+    l.halt.hidden = true;
+    attr(l.halt, "role", "status");
+    append(body, [l.halt, hd, l.attn, l.host]);
     return l;
   }
   // Item 7 §8.2: the "owed a reply" key, three 12 x 3 px swatches (Lanes and History legends).
@@ -1079,6 +1085,9 @@
     }
     var c = L.counts(snap.agents, now);
     COUNTERS.forEach(function (k) { setText(l.tally[k[0]], String(c[k[0]])); });
+    var hl = HL ? HL.line(snap.halt) : null;          // V20 (H5)
+    setText(l.halt, hl || "");
+    if (l.halt.hidden !== !hl) l.halt.hidden = !hl;
     var u = snap.usage;
     if (!u) {
       setText(l.v, "—"); setW(l.u, 0); setShow(l.mn, false); setShow(l.mg, false);
@@ -2236,6 +2245,12 @@
       return;
     }
     if (!cur) { pending.push([name, data]); if (pending.length > 500) pending.shift(); return; }
+    if (name === "halt") {             // V20 (H5): the owner halted or resumed; every screen that shows it redraws
+      cur.snap.halt = data && typeof data === "object" ? data : null;
+      renderCur();
+      if (viewIs("health") && window.FleetHealth) window.FleetHealth.tick(healthCtx);
+      return;
+    }
     if (name === "mail_edges") {       // v17.5 (K3): the mail graph's links changed
       if (data && Array.isArray(data.mail_edges)) { cur.snap.mail_edges = data.mail_edges; renderCur(); }
       return;

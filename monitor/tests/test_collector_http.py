@@ -45,7 +45,7 @@ class Shape(Served):
         st, snap = self.http.get_json("/api/snapshot")
         self.assertEqual(st, 200)
         self.assertEqual(set(snap), {"now", "factory", "agents", "usage", "mail", "data_stack", "sources", "reply",
-                                     "alarm", "mail_edges"})  # v17.1: reply; v17.3: the watcher's alarm; v17.5: the mail graph
+                                     "alarm", "mail_edges", "halt"})  # v17.1: reply; v17.3: the watcher's alarm; v17.5: the mail graph; V20 (H5): the halt
         self.assertEqual(snap["mail_edges"], [])
         self.assertEqual([a["id"] for a in snap["agents"]], list(factory_site.SITE.roster))   # seeded, all offline
         self.assertEqual({a["state"] for a in snap["agents"]}, {"offline"})

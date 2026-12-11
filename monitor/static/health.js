@@ -5,6 +5,7 @@
   "use strict";
   var H = window.HealthLogic;
   var WL = window.WorkLogic;      // v19.5 (K6): the top, what needs the owner, from GET /api/work
+  var HL = window.HaltLogic;      // V20 (H5): the owner's halt, the first reason nothing moves
   var SVG_NS = "http:" + "//www.w3.org/2000/svg"; // split: static.test.js forbids URL literals (a namespace, not a request)
   var KEY_WIN = "fleet.healthWindow";
   var RELOAD_MS = 10 * 60000;     // mail is recomputed nightly; the open-items count with every collector pass
@@ -226,6 +227,9 @@
     // v17 (K2): the signals in one block, most urgent first (health-logic.js signals): a part that keeps failing, stuck
     // letters, the issues mailbox by age, calls without tokens, the vault's decision notes and citations
     // v17.11 (K1): the urgent lines in full, one line per other kind; a summed-up kind links to its list at the end
+    S.haltSig = JSON.stringify(haltOf());
+    var still = stillNode();                       // V20 (H5, ruling 9): the one reason nothing moves, first
+    if (still) b.main.appendChild(still);
     if (S.work) b.main.appendChild(workTop());
     if (P.layout.top.length) b.main.appendChild(append(el("div", "hb-signals", null), P.layout.top.map(function (sg) {
       var p = el("p", "hb-sig " + sg.kind + (sg.tone ? " " + sg.tone : ""), sg.text);
@@ -248,6 +252,27 @@
     var last = lastSection(P);
     if (last) b.last.appendChild(last);
     restoreFocus(focus);
+  }
+  // ---------------------------------------------------------------- V20 (H5): the reason nothing moves, on top
+  // Ruling 9: one reason, halted, then the usage gate shut, then the pace hold; the other two below it, smaller, so a
+  // resume under a shut gate is no surprise; under it, each session the halt interrupted (ruling 6). The halt from the
+  // live snapshot (app.js's ctx), else this document's; the gate and the pace from the work document. It wakes nobody.
+  function haltOf() {
+    var h = S.ctx && S.ctx.halt ? S.ctx.halt() : null;
+    return h || (S.doc && S.doc.halt) || null;
+  }
+  function stillNode() {
+    if (!HL) return null;
+    var wh = (S.work && S.work.health) || {}, h = haltOf(), r = HL.reason(h, wh.gate, wh.pace);
+    if (!r) return null;
+    var sec = el("section", "hw-still " + r.main.kind);
+    sec.setAttribute("role", "status");
+    sec.setAttribute("aria-label", "Why nothing moves");
+    sec.appendChild(el("p", "hw-still-main", r.main.text));
+    r.also.forEach(function (a) { sec.appendChild(el("p", "hw-still-also " + a.kind, a.text)); });
+    if (r.note) sec.appendChild(el("p", "hw-small", r.note));
+    if (r.main.kind === "halt") HL.interruptedLines(h).forEach(function (t) { sec.appendChild(el("p", "hw-small hw-intr", t)); });
+    return sec;
   }
   // ---------------------------------------------------------------- v19.5 (K6): what needs the owner, on top
   function hwPanel(title, kids) { return append(el("section", "hw-panel"), [el("h2", "hw-h", title)].concat(kids)); }
@@ -343,7 +368,9 @@
       sec.appendChild(el("p", "hw-note", v.top.counts));            // the second review of #47: what it counts
       // v19.6: the pace (K1), a moved model (K3) and the subagent definitions (K2), under the orders the top line counts;
       // the first review of #49 (10c): its sample showed them drawn over each other and over the list
-      var notes = [v.pace ? append(el("p", "hw-pace"), [el("b", "hw-t " + v.pace.tone, v.pace.text)]) : null]
+      // V20 (H5): a pace that holds is one of the reasons nothing moves, said once, in the reasons above
+      var holding = !!(HL && S.work.health && S.work.health.pace && S.work.health.pace.holding);
+      var notes = [v.pace && !holding ? append(el("p", "hw-pace"), [el("b", "hw-t " + v.pace.tone, v.pace.text)]) : null]
         .concat(v.models.map(function (m) { return el("p", "hw-small hw-model", m); }));
       if (v.subagents && (v.subagents.unmeasured || v.subagents.over.length))
         notes = notes.concat([v.subagents.unmeasured ? el("p", "hw-small", v.subagents.unmeasured) : null],
@@ -879,6 +906,7 @@
     // Once a second while the view is shown: re-read when the last read is older than RELOAD_MS.
     tick: function (ctx) {
       S.ctx = ctx;
+      if (S.P && JSON.stringify(haltOf()) !== S.haltSig) render();     // V20 (H5): a halt or a resume, at once
       if (S.readAt !== null && ctx.mono() - S.readAt >= RELOAD_MS) fetchDoc();
       drawRecomputed();
     },

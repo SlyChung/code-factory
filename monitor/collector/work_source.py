@@ -1002,6 +1002,24 @@ class WorkSource:
             return None
         return dict({k: got[k] for k in ("used", "line", "ceiling", "holding", "resumes_at")}, words=words)
 
+    def gate(self):
+        """V20 (H5, ruling 9): the usage gate as the fence reads it (hooks/usage_gate's state, read only): shut unless
+        its state is ok, so a meter that cannot be read is a shut gate. -> {shut, state, used, threshold, limit,
+        resets_at}, or None for a factory with no gate in its settings."""
+        g = getattr(self.config, "gate", None)
+        if not g:
+            return None
+        try:
+            where = os.path.join(KIT, "hooks", "usage_gate")
+            if where not in sys.path:
+                sys.path.insert(0, where)
+            import usage_gate
+            info = usage_gate.state(self.config.at_root(g["meter_file"]), g.get("threshold"), self.clock())
+        except Exception:
+            return {"shut": True, "state": "malformed", "used": None, "threshold": None, "limit": None, "resets_at": None}
+        return {"shut": info["state"] != "ok", "state": info["state"], "used": info.get("used"),
+                "threshold": info.get("threshold"), "limit": info.get("limit"), "resets_at": info.get("resets_at")}
+
     def subagents(self, now):
         """v19.6 (K2): `factory probe`'s rows read into the store (added once), then Health's subagents block (every
         definition the kit ships, against every recorded start) and Efficiency's subagent rows for SUBAGENT_DAYS days.
@@ -1080,6 +1098,7 @@ class WorkSource:
         except Exception as e:
             return now, (503, {"error": "the work document could not be built: %s: %s" % (type(e).__name__, e)})
         doc["health"]["pace"] = self.pace()
+        doc["health"]["gate"] = self.gate()          # V20 (H5, ruling 9): the second reason nothing moves
         doc["health"]["models"] = self.models()
         doc["health"]["subagents"], doc["spend"]["subagent_days"] = self.subagents(now)
         doc["spend"]["subagent_days_unavailable"] = self.days_unavailable
