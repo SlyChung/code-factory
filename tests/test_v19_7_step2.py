@@ -470,6 +470,15 @@ class ARefusedRowIsUnchanged(unittest.TestCase):
         for r in marked_r:
             self.assertIn(words(r["words"]), flat(r["file"]), r["id"])
 
+    def test_rows_marked_r_keep_their_bytes_bold_included(self):
+        """The enforcement review, finding 5: the check above normalises, so a refused row could lose its bold. Each
+        row's words as the table quotes them, bold marks and all, are in the raw file."""
+        for r in self.t["rows"]:
+            if r["mark"] == "R":
+                with self.subTest(row=r["id"]):
+                    self.assertTrue(T.unescape(r["words"]).startswith("**"), "the signed words are bold")
+                    self.assertIn(T.unescape(r["words"]), read(r["file"]))
+
     def test_the_reasons_the_cap_rows_refuse_are_not_added(self):
         self.assertEqual(len(self.t["refused"]), 18)
         for r in self.t["rows"]:
@@ -483,6 +492,18 @@ class ARefusedRowIsUnchanged(unittest.TestCase):
             if e["id"] in ("C72", "C82"):
                 self.assertIn(words(e["old"]), flat(e["file"]), e["id"])
                 self.assertNotIn(words(e["new"]), flat(e["file"]), e["id"])
+
+    def test_c72_and_c82_change_no_byte(self):
+        """The enforcement review, finding 5: their old words as the table quotes them are in the raw file, and their
+        new words are not."""
+        seen = []
+        for e in self.t["edits"]:
+            if e["id"] in ("C72", "C82"):
+                seen.append(e["id"])
+                with self.subTest(row=e["id"]):
+                    self.assertIn(e["old"], read(e["file"]))
+                    self.assertNotIn(e["new"], read(e["file"]))
+        self.assertEqual(sorted(seen), ["C72", "C82"])
 
     def test_new_hook_rows_keep_their_words(self):
         rows = [r for r in self.t["rows"] if r["proposal"] == "new hook"]

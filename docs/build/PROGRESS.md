@@ -1047,3 +1047,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `tests/test_upgrades.py` 152 OK. Decided: the millwright gets no import clause, since C2 leaves its alarm with the
   owner (`issues` is its own mailbox), and its bullet says so; the planner's C23, C25 and C26 (the reviewer's list,
   not the ruling's) are not added.
+- 2026-12-11 v19.7 review, 5: the refused rows byte for byte, in the raw file, not normalised:
+  `test_rows_marked_r_keep_their_bytes_bold_included` (R0543's and R1323's words as the table quotes them, bold marks
+  and all) and `test_c72_and_c82_change_no_byte` (their old words raw, their new words absent). Red first by a
+  mutation on a copy: R1323's bold taken off in `method/vault-workers.md`, 1 failure (R1323) of the 8 tests in
+  ARefusedRowIsUnchanged, which passed it before; the step 2 suite, 35 tests, OK.
