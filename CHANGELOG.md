@@ -294,7 +294,8 @@ least refuses a last line that prints a variable the block set from `$?`.
   vault's (C77); a design session sends it its gaps and it files them (C39); an import that names a renamed page, or
   does not resolve, is a letter to `issues` (C1, C2); no subagent re-checks what it wrote or ruled (its charter and
   `method/vault-workers.md`, A3); eight labels lose their bold. Its reader loses two lines (R0566, R0567) and its mail
-  clerk one (R0558) that the read hook, their tools and the fence hold; its scribe loses the task-note line the fence holds.
+  clerk one (R0558) that the read hook, their tools and the fence hold; its scribe loses the task-note line the fence
+  holds.
 - Every type reads the corrected method pages: a correction says what the kit does today, and a sentence the code
   holds is gone whole (a loop of orders, the form's check, the owner-mail fence, the drain's nudge, a requirement's
   form).
