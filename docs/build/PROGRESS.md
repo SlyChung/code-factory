@@ -1255,3 +1255,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   checks that `bin/halt.py`'s own top is standard library only. `test_watch_review24`'s mock config gave the door no
   halt folder (`hand_closes` asks the door since H2): it gets an empty one. Now as `kit`: `test_vaultnotes` 5,
   `test_watch_review24` 7, `test_v20_halt*` 63, `test_v19_3*` 217, the monitor's Python 1,110 (1 skipped), all OK.
+- 2026-12-11: V20 H5 (what shows), step 1: the halt's reader, `monitor/collector/halt_source.py` (stdlib), reads
+  `<tools_dir>/halt/` straight from disk (`halt.json`, `spans.jsonl`, `interrupted.json`); a missing folder is never
+  halted, an unreadable or misshapen `halt.json` is halted since unknown, a bad span line is skipped and counted, the
+  interrupted sessions are names and counts only (ruling 6). `factory_site` gains `halt` (the folder, from
+  `layout.tools_dir`). Decided: the reason is cut at 240 characters, the last 500 spans are read. Red first: 18 of 18
+  in `monitor/tests/test_halt_source.py` (an empty module); now green.

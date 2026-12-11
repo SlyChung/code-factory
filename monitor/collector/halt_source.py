@@ -1,0 +1,217 @@
+"""V20 (H5): the owner's halt as the dashboard reads it, straight from the record on disk. Standard library only.
+
+`factory halt` and `factory resume` keep one record for each factory, in <tools_dir>/halt/ (bin/, the addendum's H1):
+
+  halt.json         present only while halted: {"since": ISO 8601 UTC, "why": str or null, "now": bool}
+  spans.jsonl       one line for each finished halt: {"halted": ISO, "resumed": ISO, "why": str or null, "now": bool}
+  interrupted.json  while a halt has interrupted sessions: {"sessions": [{agent, order, uncommitted, at}]}
+
+The halted spans are the lines of spans.jsonl and, while halted, the open one from `since` to now. Fail closed: a
+halt.json that is there but cannot be read, or has the wrong shape, is a halt whose start is unknown; it holds as a
+halt does, and has no span to draw. A missing folder is a factory never halted. This module reads; it never writes,
+locks or makes anything, and the monitor's being down changes nothing about the halt.
+
+What is served (block()): halted or not, since when and why (the owner's own words, cut), the spans, the minutes
+halted each day in the factory's zone, and the interrupted sessions as names and counts only (ruling 6): the agent,
+its order, how many changes its repository has uncommitted. Never a path, a diff or a file name.
+"""
+import datetime
+import json
+import os
+import re
+
+HALT, SPANS, INTERRUPTED = "halt.json", "spans.jsonl", "interrupted.json"
+WHY_MAX = 240                 # the reason shown, cut past this many characters (as the board's own short texts)
+SPANS_MAX = 500               # the last this many finished halts are read
+SESSIONS_MAX = 100
+STEM_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
+ORDER_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+UNKNOWN = {"since": None, "why": None, "now": False, "unknown": True}
+
+
+def folder(config):
+    """<factory root>/<layout.tools_dir>/halt, as the commands write it; None for a config that names no tools_dir."""
+    try:
+        return config.at_root(os.path.join(config.layout["tools_dir"], "halt"))
+    except (AttributeError, KeyError, TypeError):
+        return None
+
+
+def parse_time(text):
+    """An ISO 8601 time with its zone (`Z` or an offset) -> epoch seconds; None for anything else (a time without a
+    zone is not the record's shape)."""
+    if not isinstance(text, str) or not text:
+        return None
+    try:
+        got = datetime.datetime.fromisoformat(text[:-1] + "+00:00" if text.endswith("Z") else text)
+    except ValueError:
+        return None
+    return got.timestamp() if got.tzinfo is not None else None
+
+
+def _why(value):
+    return value[:WHY_MAX] if isinstance(value, str) else None
+
+
+def state(where):
+    """-> None when not halted, else {since: epoch or None, why, now, unknown}. Fail closed: a halt.json that cannot be
+    read or has the wrong shape is halted, since unknown."""
+    if not where:
+        return None
+    path = os.path.join(where, HALT)
+    try:
+        os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except OSError:
+        return dict(UNKNOWN)
+    try:
+        with open(path, encoding="utf-8") as handle:
+            got = json.load(handle)
+    except (OSError, ValueError):
+        return dict(UNKNOWN)
+    if not isinstance(got, dict) or not isinstance(got.get("now"), bool) or "why" not in got \
+            or not (got["why"] is None or isinstance(got["why"], str)):
+        return dict(UNKNOWN)
+    since = parse_time(got.get("since"))
+    if since is None:
+        return dict(UNKNOWN)
+    return {"since": since, "why": _why(got["why"]), "now": got["now"], "unknown": False}
+
+
+def _finished(where):
+    """-> (spans from spans.jsonl, oldest first, the last SPANS_MAX; lines skipped)."""
+    out, skipped = [], 0
+    try:
+        with open(os.path.join(where, SPANS), encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                if not line.strip():
+                    continue
+                try:
+                    got = json.loads(line)
+                except ValueError:
+                    skipped += 1
+                    continue
+                a = parse_time(got.get("halted")) if isinstance(got, dict) else None
+                b = parse_time(got.get("resumed")) if isinstance(got, dict) else None
+                if a is None or b is None or b <= a:
+                    skipped += 1
+                    continue
+                out.append({"from": a, "to": b, "why": _why(got.get("why")), "now": got.get("now") is True,
+                            "open": False})
+    except (OSError, TypeError):
+        pass
+    out.sort(key=lambda s: s["from"])
+    return out[-SPANS_MAX:], skipped
+
+
+def spans(where, now, st=None):
+    """The halted spans, oldest first: [{from, to, why, now, open}] in epoch seconds; the open halt runs to now. A halt
+    whose start is unknown has none."""
+    if not where:
+        return []
+    out = _finished(where)[0]
+    st = state(where) if st is None else st
+    if st and st.get("since") is not None and st["since"] < now:
+        out.append({"from": st["since"], "to": now, "why": st["why"], "now": st["now"], "open": True})
+    return out
+
+
+def skipped(where):
+    """How many lines of spans.jsonl could not be read as a span."""
+    return _finished(where)[1] if where else 0
+
+
+def overlap(halts, a, b):
+    """Seconds of [a, b) inside the halted spans."""
+    total = 0.0
+    for s in halts or ():
+        lo, hi = max(a, s["from"]), min(b, s["to"])
+        if hi > lo:
+            total += hi - lo
+    return total
+
+
+def inside(halts, t):
+    """t falls inside a halted span (its start counted, its end not)."""
+    return any(s["from"] <= t < s["to"] for s in halts or ())
+
+
+def waited(halts, since, now):
+    """The time from since to now that was not halted: the one reading of elapsed time a clock on the dashboard uses
+    (the kit's own clocks have theirs, the addendum's H4)."""
+    return max(0.0, (now - since) - overlap(halts, since, now))
+
+
+def minutes_by_day(halts, tz):
+    """{YYYY-MM-DD: whole minutes halted that day, in the zone tz}, only the days with any."""
+    out = {}
+    for s in halts or ():
+        t = s["from"]
+        while t < s["to"]:
+            day = datetime.datetime.fromtimestamp(t, tz).date()
+            nxt = datetime.datetime(day.year, day.month, day.day, tzinfo=tz) + datetime.timedelta(days=1)
+            end = min(s["to"], nxt.timestamp())
+            out[day.isoformat()] = out.get(day.isoformat(), 0) + (end - t)
+            t = end
+    return {d: int(round(v / 60.0)) for d, v in sorted(out.items()) if round(v / 60.0) > 0}
+
+
+def interrupted(where):
+    """-> None without the record, else {sessions: [{agent, order, uncommitted, at}], skipped, [unreadable]}: names and
+    counts only; an entry of another shape is skipped and counted."""
+    if not where:
+        return None
+    path = os.path.join(where, INTERRUPTED)
+    try:
+        with open(path, encoding="utf-8") as handle:
+            got = json.load(handle)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        return {"sessions": [], "skipped": 0, "unreadable": True}
+    rows = got.get("sessions") if isinstance(got, dict) else None
+    if not isinstance(rows, list):
+        return {"sessions": [], "skipped": 0, "unreadable": True}
+    out, bad = [], 0
+    for r in rows[:SESSIONS_MAX]:
+        ok = isinstance(r, dict) and isinstance(r.get("agent"), str) and STEM_RE.fullmatch(r["agent"]) \
+            and (r.get("order") is None or (isinstance(r.get("order"), str) and ORDER_RE.fullmatch(r["order"]))) \
+            and isinstance(r.get("uncommitted"), int) and not isinstance(r.get("uncommitted"), bool) \
+            and r["uncommitted"] >= 0
+        if not ok:
+            bad += 1
+            continue
+        out.append({"agent": r["agent"], "order": r.get("order"), "uncommitted": r["uncommitted"],
+                    "at": parse_time(r.get("at"))})
+    return {"sessions": out, "skipped": bad + max(0, len(rows) - SESSIONS_MAX)}
+
+
+def _iso(t, tz):
+    return None if t is None else datetime.datetime.fromtimestamp(t, tz).replace(microsecond=0).isoformat()
+
+
+def block(where, now, tz):
+    """What the snapshot, Health and the time axes are given: {halted, since, why, now, unknown, spans: [{from, to,
+    why, now}] (the open one's to: null), days: {day: minutes}, interrupted}, times in the factory's zone."""
+    st = state(where)
+    halts = spans(where, now, st)
+    got = interrupted(where)
+    if got is not None:
+        got = dict(got, sessions=[dict(r, at=_iso(r["at"], tz)) for r in got["sessions"]])
+    return {"halted": st is not None, "since": _iso(st["since"], tz) if st else None, "why": st["why"] if st else None,
+            "now": bool(st and st["now"]), "unknown": bool(st and st["unknown"]),
+            "spans": [{"from": _iso(s["from"], tz), "to": None if s["open"] else _iso(s["to"], tz), "why": s["why"],
+                       "now": s["now"]} for s in halts],
+            "days": minutes_by_day(halts, tz), "interrupted": got}
+
+
+def held_since(where, now, st=None):
+    """The halted spans for holding a clock or an alarm: the spans, and, while halted since a time the record does not
+    say, everything after the last resume (the halt began after it), so nothing raised in it alarms."""
+    st = state(where) if st is None else st
+    halts = spans(where, now, st)
+    if st and st.get("since") is None:
+        last = max((s["to"] for s in halts), default=float("-inf"))
+        halts = halts + [{"from": last, "to": now, "why": None, "now": False, "open": True}]
+    return halts
