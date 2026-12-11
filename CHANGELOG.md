@@ -264,18 +264,27 @@ least refuses a last line that prints a variable the block set from `$?`.
 ### What each agent will notice
 
 - **Trade:** picking a code order before its tests order is done is no longer in its charter (the board refuses
-  it); a stale import is an `issues` letter; no subagent re-checks what it wrote. Its implementation subagent adds
+  it); an import that names a renamed page, or does not resolve, is a letter to `issues` (C1, C2); no letter is
+  edited or deleted, its own included (C76); no subagent re-checks what it wrote. Its implementation subagent adds
   nothing not asked for.
 - **Planner:** an order's number, picking an order and ruling are not in its charter (the board refuses each); one
-  order in two phases where `board.tests_and_code` is "one"; no subagent re-checks what it wrote.
-- **Inspector:** reasons for what it never does; mail as a mail order; no subagent re-checks its rulings.
-- **Millwright:** two reasons.
+  order in two phases where `board.tests_and_code` is "one"; an import that names a renamed page, or does not
+  resolve, is a letter to `issues` (C16, C18); no letter is edited or deleted, its own included (C76); no subagent
+  re-checks what it wrote.
+- **Inspector:** reasons for what it never does; mail as a mail order; an import that names a renamed page, or does
+  not resolve, is a letter to `issues` (C17, C18); no letter is edited or deleted, its own included (C76); no
+  subagent re-checks its rulings.
+- **Millwright:** two reasons; no letter is edited or deleted, its own included (C76); the protocol allows its two
+  letters to the owner, the install report and the morning summary of `issues` (C75). Its own import alarm still goes
+  to the owner: `issues` is its own mailbox (C2).
 - **Vault:** reading component code, its lanes, the page caps and the kit's task fields are no longer in its charter
   (the read hook, the fence, the page-cap hook and the board hold them); reasons for four rules; its own provisional
   decision under "A gap" is a decision it may write; mail as a mail order; the kit sets a goal ready for review; no
-  letter is edited or deleted, its own included; a renamed import, or one that does not resolve, is an `issues`
-  letter; no subagent re-checks what it wrote or ruled; eight labels lose their bold. Its reader and mail clerk lose a
-  line each that their tools and the fence hold; its scribe loses the task-note line the fence holds.
+  letter is edited or deleted, its own included (C12, C76); retiring a broadcast or a mailbox is the owner's, not the
+  vault's (C77); a design session sends it its gaps and it files them (C39); an import that names a renamed page, or
+  does not resolve, is a letter to `issues` (C1, C2); no subagent re-checks what it wrote or ruled (its charter and
+  `method/vault-workers.md`, A3); eight labels lose their bold. Its reader and mail clerk lose a line each that their
+  tools and the fence hold; its scribe loses the task-note line the fence holds.
 - Every type reads the corrected method pages: a correction says what the kit does today, and a sentence the code
   holds is gone whole (a loop of orders, the form's check, the owner-mail fence, the drain's nudge, a requirement's
   form).

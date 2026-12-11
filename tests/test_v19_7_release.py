@@ -6,7 +6,9 @@ entry's counts are the signed table's.
     python3 tests/run_detached.py python3 -m unittest discover -s tests -p 'test_v19_7_release.py'
 """
 import os
+import re
 import sys
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -17,6 +19,11 @@ BIN = REPO / "bin"
 def entry():
     text = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
     return text.split("\n## v19.7\n", 1)[1].split("\n## v19.6\n", 1)[0] if "\n## v19.7\n" in text else ""
+
+
+def manifest():
+    with open(REPO / "upgrades" / "v19.7.toml", "rb") as h:
+        return tomllib.load(h)
 
 
 def part(heading):
@@ -39,6 +46,43 @@ class TheEntry(unittest.TestCase):
         self.assertIsNotNone(fleetruns.EXIT_REPORT_RE.search('echo "exit=$?"'))
         self.assertIsNotNone(fleetruns.EXIT_REPORT_RE.search('echo "${?}"'))
         self.assertIsNone(fleetruns.EXIT_REPORT_RE.search('echo "exit=$rc"'), "the entry says this passes")
+
+
+# The enforcement review, finding 4: what each type's upgrade note and the CHANGELOG's "What each agent will notice" must
+# say. C2 and C18: an import that does not resolve is a letter to `issues` (the millwright's stays the owner's: `issues`
+# is its own mailbox, C2). C76 with C12: no letter is edited or deleted, the agent's own included. C75: the millwright's
+# two letters to the owner. C77, C39 and A3 (through method/vault-workers.md too): the vault.
+IMPORT = r"does not resolve, is a letter to `issues`"
+LETTERS = r"no letter is edited or deleted, (?:your|its) own included"
+NOTICE = {
+    "inspector": (IMPORT, LETTERS),
+    "planner": (IMPORT, LETTERS),
+    "trade": (IMPORT, LETTERS),
+    "millwright": (LETTERS, r"two letters to the owner, the install report and the morning summary of `issues`"),
+    "vault": (IMPORT, LETTERS, r"retiring a broadcast or a mailbox is the owner's",
+              r"a design session sends (?:you|it) its gaps(?:,)? and (?:you|it) files? them",
+              r"no subagent re-checks what (?:it|you) wrote or ruled \((?:its|your) charter and `method/vault-workers\.md`"),
+}
+
+
+class TheNotes(unittest.TestCase):
+    def test_each_type_s_upgrade_note_says_what_it_will_meet(self):
+        what = {c["agents"][len("type:"):]: c["what"] for c in manifest()["change"] if c["path"] == "{dir}/CLAUDE.md"}
+        self.assertEqual(sorted(what), sorted(NOTICE))
+        for kind, clauses in NOTICE.items():
+            for clause in clauses:
+                with self.subTest(type=kind, clause=clause):
+                    self.assertRegex(what[kind], clause)
+
+    def test_what_each_agent_will_notice_says_the_same(self):
+        notice = part("What each agent will notice")
+        for kind, clauses in NOTICE.items():
+            line = re.search(r"- \*\*%s:\*\* (.*?)(?= - \*\*|$)" % kind.capitalize(), notice)
+            self.assertIsNotNone(line, kind)
+            for clause in clauses:
+                with self.subTest(type=kind, clause=clause):
+                    self.assertRegex(line.group(1), clause)
+        self.assertNotRegex(re.search(r"- \*\*Millwright:\*\* (.*?)(?= - \*\*|$)", notice).group(1), IMPORT)
 
 
 if __name__ == "__main__":

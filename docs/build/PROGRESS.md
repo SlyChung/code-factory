@@ -1038,3 +1038,12 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   first by a mutation on a copy: the trade's file-a-run-request skill without its line "One request is one purpose",
   1 failure in TheGuard's 3 tests ("stale: agents/trade/skills/file-a-run-request/SKILL.md"); the step 2 suite, 33
   tests, OK.
+- 2026-12-11 v19.7 review, 4: each type's `CLAUDE.md` line in `upgrades/v19.7.toml`, and its bullet in the CHANGELOG's
+  "What each agent will notice", gain what it will meet: an import that names a renamed page, or does not resolve, is
+  a letter to `issues` (C1, C2 for the trade and the vault; C16, C17, C18 for the planner and the inspector); no letter
+  is edited or deleted, its own included (C76, C12), every type; the millwright's two letters to the owner (C75); the
+  vault's C77 (retiring is the owner's), C39 (a design session sends it its gaps) and A3 through its charter and
+  `method/vault-workers.md`. TheNotes in `tests/test_v19_7_release.py`: red first, 25 failures in 2 tests; now OK;
+  `tests/test_upgrades.py` 152 OK. Decided: the millwright gets no import clause, since C2 leaves its alarm with the
+  owner (`issues` is its own mailbox), and its bullet says so; the planner's C23, C25 and C26 (the reviewer's list,
+  not the ruling's) are not added.

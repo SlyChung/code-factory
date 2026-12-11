@@ -10,35 +10,35 @@ release = "v19.7"
 closes = []
 
 [[change]]
-what = "the line that the planner cannot release code or call a task done left the charter: the board holds it; reasons for what it never does; mail as a mail order; a renamed import is an `issues` letter; no subagent re-checks its rulings; through its one import"
+what = "the line that the planner cannot release code or call a task done left the charter: the board holds it; reasons for what it never does; mail as a mail order; an import that names a renamed page, or does not resolve, is a letter to `issues`; no letter is edited or deleted, your own included; no subagent re-checks its rulings; through its one import"
 agents = "type:inspector"
 path = "{dir}/CLAUDE.md"
 check = "first_line"
 expect = "@{roots}/{stem}.md"
 
 [[change]]
-what = "reasons for never working round a refusal and for a report's privacy; through its one import"
+what = "reasons for never working round a refusal and for a report's privacy; no letter is edited or deleted, your own included; the protocol allows your two letters to the owner, the install report and the morning summary of `issues`; through its one import"
 agents = "type:millwright"
 path = "{dir}/CLAUDE.md"
 check = "first_line"
 expect = "@{roots}/{stem}.md"
 
 [[change]]
-what = "an order's number, picking an order and ruling left the charter: the board refuses them; one order in two phases where the factory says so; a renamed import is an `issues` letter; no subagent re-checks what it wrote; through its one import"
+what = "an order's number, picking an order and ruling left the charter: the board refuses them; one order in two phases where the factory says so; an import that names a renamed page, or does not resolve, is a letter to `issues`; no letter is edited or deleted, your own included; no subagent re-checks what it wrote; through its one import"
 agents = "type:planner"
 path = "{dir}/CLAUDE.md"
 check = "first_line"
 expect = "@{roots}/{stem}.md"
 
 [[change]]
-what = "picking a code order before its tests order is done left the charter: the board refuses it; a renamed import is an `issues` letter; no subagent re-checks what it wrote; through its one import"
+what = "picking a code order before its tests order is done left the charter: the board refuses it; an import that names a renamed page, or does not resolve, is a letter to `issues`; no letter is edited or deleted, your own included; no subagent re-checks what it wrote; through its one import"
 agents = "type:trade"
 path = "{dir}/CLAUDE.md"
 check = "first_line"
 expect = "@{roots}/{stem}.md"
 
 [[change]]
-what = "reading component code, the lanes, the page caps and the kit's task fields left the charter: the read hook, the fence, the page-cap hook and the board hold them; reasons for four rules; your own provisional decision under A gap; mail as a mail order; the kit sets a goal ready for review; no letter is edited or deleted, yours included; a renamed import is an `issues` letter; no subagent re-checks what it wrote or ruled; labels lose their bold; through its one import"
+what = "reading component code, the lanes, the page caps and the kit's task fields left the charter: the read hook, the fence, the page-cap hook and the board hold them; reasons for four rules; your own provisional decision under A gap; mail as a mail order; the kit sets a goal ready for review; no letter is edited or deleted, your own included; retiring a broadcast or a mailbox is the owner's, not yours; a design session sends you its gaps and you file them; an import that names a renamed page, or does not resolve, is a letter to `issues`; no subagent re-checks what you wrote or ruled (your charter and `method/vault-workers.md`); labels lose their bold; through its one import"
 agents = "type:vault"
 path = "{dir}/CLAUDE.md"
 check = "first_line"
