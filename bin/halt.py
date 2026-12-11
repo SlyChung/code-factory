@@ -267,6 +267,12 @@ def session_words(found):
         len(found["idle"]), len(working), " (%s)" % ", ".join(working) if working else "")
 
 
+NOT_INTERRUPTED = ("--now interrupts no session: the CLI's own interrupt (Escape) ends a turn but leaves its background "
+                   "subagents running, and their results start a later turn, so the kit does not send it (the rulings "
+                   "of 2026-12-10 evening, 5); a turn under way finishes however long it takes, and the watcher names "
+                   "each session still working after halt.grace_minutes")
+
+
 def halt_factory(config, now, why=None, at_once=False, found=None):
     """H1, `factory halt`. -> the lines it says. Writes the record when the factory is not halted; while it is, says
     since when and changes nothing, but --now on a halt without it (ruling 7)."""
@@ -283,10 +289,23 @@ def halt_factory(config, now, why=None, at_once=False, found=None):
         lines.append("already %s; now marked --now, its time kept" % words(config))
     else:
         lines.append("already %s; nothing changed" % words(config, h))
+    if at_once:
+        lines.append(NOT_INTERRUPTED)
     if found is None:
         found = sessions(config, now)
     lines.append(session_words(found))
     return lines
+
+
+def interrupted(config):
+    """interrupted.json's sessions, [{agent, order, uncommitted, at}]: none, since the kit interrupts nothing (H3 not
+    built, ruling 5); read so a record left by hand is seen, and removed at the resume."""
+    try:
+        with open(path(config, INTERRUPTED), encoding="utf-8") as h:
+            doc = json.load(h)
+        return [x for x in doc.get("sessions") or [] if isinstance(x, dict)]
+    except (OSError, ValueError, AttributeError):
+        return []
 
 
 def resume_factory(config, now):
@@ -298,6 +317,10 @@ def resume_factory(config, now):
     since = h["since"] or iso(h["t"] if h["t"] is not None else now)
     append_span(config, {"halted": since, "resumed": iso(now), "why": h["why"], "now": h["now"]})
     os.remove(path(config))
+    try:
+        os.remove(path(config, INTERRUPTED))      # the loop's resume tell covers every order picked, interrupted or not
+    except FileNotFoundError:
+        pass
     lines = ["resumed: the factory was %s, for %d minutes; no clock that waits counts that time" % (
         words(config, h), max(0, (now - epoch(since)) // 60))]
     try:

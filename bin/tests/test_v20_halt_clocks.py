@@ -99,6 +99,7 @@ WALL = {
     ("bin/fleetwatch.py", "report_stuck.age", "now - since"): "a stuck letter's age, shown",
     ("bin/fleetwatch.py", "open_pass", "now - at"): "an open task due its line: " + TIMER,
     ("bin/fleetwatch.py", "open_pass", "now - last"): "the open pass's own spacing: " + TIMER,
+    ("bin/fleetwatch.py", "halt_pass", "now - h['t']"): "the halt's own grace, from the halt: no wait the halt holds",
     ("bin/fleetwatch.py", "main", "now - last_mail"): "the watcher's own spacing of its turns",
     ("bin/floor.py", "spec_jobs", "now - g['t']"): "commits settling before a spec job is made of them",
     ("bin/floor.py", "trade_numbers_at", "now - st['since']"): "a measure of the past, for figures",

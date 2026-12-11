@@ -1225,3 +1225,14 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `test_v19_3*` 217, `test_v19_4*` 81, `test_v19_6*` 158, `test_v19_2*` 183, `test_v18_*` 350, `test_fleetwatch*` 46,
   `test_fleetruns*` 69, `test_v20_rehearsal` 20 and `test_v20_one_turn` 7 green (`test_v17*` 197 green after the
   loop's fix).
+- 2026-12-11 V20 halt (H3): the interrupt, not built (ruling 5). The CLI's documentation (code.claude.com/docs/en/
+  interactive-mode, /sub-agents, /hooks): Escape stops the turn and keeps the session's work, but a subagent Claude
+  spawns runs in the background by default, keeps running (`Ctrl+X Ctrl+K` stops those), and its result starts a later
+  turn; the Stop hook does not run on an interrupt. So the halt is built without it: `--now` is recorded and says it
+  interrupts nothing and why; `halt.grace_minutes` (10, in `hooks/factory_config.py` and `docs/build/factory.toml.md`)
+  is the time after which the watcher's halted turn names each session still working, once for each change (`halt
+  working` in its log); `interrupted.json` is never written, read by `halt.interrupted`, removed at the resume. Ruling
+  6's test (an interrupt inside a board write) has nothing to test. New `bin/tests/test_v20_halt_now.py`: red first, 7
+  of 7 (6 failures, 5 errors with subtests); now 7 OK as `kit`, `test_v20_halt*` 63, `test_fleetwatch*` 46,
+  `test_factory_up` 40, `tests/test_v20_settings.py` 4, `tests/test_agents.py` 66 (1 skipped), `tests/test_upgrades.py`
+  152, `tests/test_hooks.py` 244.

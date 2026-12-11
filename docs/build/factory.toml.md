@@ -514,6 +514,15 @@ limits.
 | `every_days` | 7 | A repository of the trade's crew is due when it was last tidied this many days ago, or never. One repository a housekeeping; none starts while an order is on the trade's list or a tree is not clean. A whole number, 1 or more. |
 | `minutes` | 20 | The run's time. Past it the fence refuses the housekeeper's writes, the `commit-msg` hook refuses its commit, and the loop puts back what it changed (`git stash`, with a message saying housekeeping) and puts it on Health for a day. A whole number, 1 or more. |
 
+## `[halt]` (V20, the halt addendum)
+
+`factory halt [--now] [--why "..."]` halts the factory and keeps it up: nothing is typed into a session, none is
+started for a job, the CLI is not run, until `factory resume`. Its record is `<tools_dir>/halt/`.
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `grace_minutes` | 10 | A turn under way when the factory halts finishes: nothing interrupts it, `--now` included (the CLI's interrupt leaves a session's background subagents running, so the kit does not send it). Past this many minutes the watcher names each session still working, once, in its log and its output. A whole number, 0 or more. |
+
 ## `[trade]` (v19.4)
 
 | Key | Default | Notes |

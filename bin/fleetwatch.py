@@ -1080,9 +1080,25 @@ def loop_pass(config, now):
 PASSES = ("runs", "floor", "loop", "mail", "open", "morning")
 
 
-def halt_pass(config, now):
-    """V20, the halt (H2): what a halted factory's turn does: nothing typed, nothing started; one line saying so."""
-    return [("*", "not: " + halt.door(config))]
+def halt_pass(config, now, found=None):
+    """V20, the halt (H2): what a halted factory's turn does: nothing typed, nothing started; one line saying so. H3:
+    past halt.grace_minutes, each session still working is named, once for each change of who is (a turn under way
+    finishes: nothing interrupts it), in the watch log ("halt working") and as a line of its own."""
+    out = [("*", "not: " + (halt.door(config) or "the factory is halted"))]
+    h = halt.read(config)
+    if h is None or h["t"] is None or now - h["t"] < config.halt["grace_minutes"] * 60:
+        return out
+    try:
+        working = (found or halt.sessions(config, now))["working"]
+    except Exception:
+        return out
+    since = h["since"] or halt.iso(h["t"])
+    said = [e for e in read_log(config, now) if e.get("kind") == "halt working" and e.get("since") == since]
+    if (said[-1].get("agents") if said else []) != working:
+        record(config, {"kind": "halt working", "since": since, "agents": working, "t": now})
+        out += [(stem, "still working past the halt's grace (halt.grace_minutes): its turn finishes, nothing "
+                       "interrupts it") for stem in working]
+    return out
 
 
 def turn(config, now):

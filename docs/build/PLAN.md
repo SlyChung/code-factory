@@ -947,6 +947,7 @@ after 5559872 ("v20 without the halt"), in ruling 1's order:
   fence refuses an agent the record; `factory up` and `status` say halted.
 - [x] H4, resume and the clocks: one function for elapsed time leaving out the halted spans, and a test naming every
   clock; the resume staggered, one tell an order; no alarm after a halt longer than every clock.
-- [ ] H3, the interrupt: the CLI's documentation read first (ruling 5).
+- [x] H3, the interrupt: the CLI's documentation read first (ruling 5). Not built: it can leave subagents running; the
+  halt says who still works, after `halt.grace_minutes`. The owner's question.
 - [ ] Release text, the rehearsal's row, the day's halt at noon.
 - [ ] H5, what shows on the dashboard: built beside this, in `monitor/`.

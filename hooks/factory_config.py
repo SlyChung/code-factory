@@ -245,6 +245,9 @@ DEFAULTS = {
         "every_days": 7,
         "minutes": 20,
     },
+    "halt": {                            # V20, the halt addendum (H3)
+        "grace_minutes": 10,             # after `factory halt`, a turn under way has this long before the watcher names
+    },                                   # each session still working (nothing interrupts it: the CLI's interrupt is not used)
     "trade": {
         "log_lines": 200,
     },
@@ -733,6 +736,9 @@ class Config:
             v = getattr(self, where).get(key)
             if type(v) is not int or v <= 0:
                 raise ConfigError("%s: %s.%s is a whole number above 0" % (self.path, where, key))
+        self.halt = self.section(data, "halt")               # V20, the halt addendum (H3)
+        if type(self.halt.get("grace_minutes")) is not int or self.halt["grace_minutes"] < 0:
+            raise ConfigError("%s: halt.grace_minutes is a whole number, 0 or more" % self.path)
         self.board = self.section(data, "board")             # v19.1 (K3)
         for key in ("held_limit_hours", "denial_note_words", "where_stopped_words", "verdict_wait_minutes",
                     "clear_owed_minutes", "stopped_minutes", "text_words"):
