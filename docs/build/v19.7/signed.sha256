@@ -3,5 +3,9 @@
 # signed as defaulted, table.md at fc8fca9, sha256 c2d61bf054e5231df02c705ae36e688c418a364a6aeaf8fa544792ec150cbad8
 # Recorded before step 2 touched table.md (rulings of 2026-12-10, ruling 3); tests/test_v19_7_step2.py reads table.md at
 # this commit and compares it with this hash.
+# The owner signed amendment 1 (docs/build/v19.7/amendment-1.md) on pull request 50, in this comment, word for word:
+# https://github.com/SlyChung/code-factory/pull/50#issuecomment-7633141760 (the owner, 2026-12-11T20:08:53Z)
+# signed amendment 1 as written, sha256 4b1e9328b67d14c2cf8c31ab2167b159c65e0e85734befa7c812ed5fd175d16b
+# Its hash is held in amendment-1.sha256, beside this file; tests/test_v19_7_step2.py compares the two.
 commit fc8fca9bc14a63a75e3dc0d5ed400f8b54c042a9
 c2d61bf054e5231df02c705ae36e688c418a364a6aeaf8fa544792ec150cbad8  docs/build/v19.7/table.md

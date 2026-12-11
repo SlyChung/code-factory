@@ -1,5 +1,4 @@
-# amendment 1, unsigned
-# Amendment 1 to the signed table (docs/build/v19.7/amendment-1.md, as committed in 6165cb7), before the owner signs it.
-# When he signs, his line goes here word for word with its link, as signed.sha256 holds his first, and this marker
-# goes. tests/test_v19_7_step2.py compares amendment-1.md with this hash: an edit after it fails.
+# Amendment 1 to the signed table (docs/build/v19.7/amendment-1.md, as committed in 6165cb7), signed by the owner on
+# pull request 50, 2026-12-11: his line is in signed.sha256, word for word with its link, beside his first.
+# tests/test_v19_7_step2.py compares amendment-1.md with this hash: an edit after it fails.
 4b1e9328b67d14c2cf8c31ab2167b159c65e0e85734befa7c812ed5fd175d16b  docs/build/v19.7/amendment-1.md

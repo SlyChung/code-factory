@@ -83,6 +83,12 @@ OWNER_LINE = ("https://github.com/SlyChung/code-factory/pull/50#issuecomment-759
               "signed as defaulted, table.md at fc8fca9, sha256 "
               "c2d61bf054e5231df02c705ae36e688c418a364a6aeaf8fa544792ec150cbad8")
 
+# The owner's signing comment for amendment 1 on pull request 50, word for word, as signed.sha256 records it beside
+# his first (rulings of 2026-12-10, night: "record his line beside the first signature").
+AMENDMENT_LINE = ("https://github.com/SlyChung/code-factory/pull/50#issuecomment-7633141760", "2026-12-11T20:08:53Z",
+                  "signed amendment 1 as written, sha256 "
+                  "4b1e9328b67d14c2cf8c31ab2167b159c65e0e85734befa7c812ed5fd175d16b")
+
 
 class TheSignedTable(unittest.TestCase):
     def test_the_record_quotes_the_owner_s_line_word_for_word_with_its_link(self):
@@ -112,8 +118,8 @@ class TheSignedTable(unittest.TestCase):
 
     def test_amendment_1_is_the_one_its_record_holds(self):
         """Amendment 1 (docs/build/v19.7/amendment-1.md) is held as the table is: its record holds its sha256, so an
-        edit after the record fails here. It says "amendment 1, unsigned" until the owner's line is recorded beside
-        it, word for word with its link, as signed.sha256 has his first."""
+        edit after the record fails here. The owner signed it on 2026-12-11; his line is recorded word for word with
+        its link in signed.sha256, beside his first, and the hash he signed is the one the record holds."""
         with open(AMENDMENT_RECORD, encoding="utf-8") as fh:
             lines = fh.read().split("\n")
         data = [line for line in lines if line and not line.startswith("#")]
@@ -122,7 +128,13 @@ class TheSignedTable(unittest.TestCase):
         self.assertIsNotNone(m, data[0])
         with open(AMENDMENT, "rb") as fh:
             self.assertEqual(hashlib.sha256(fh.read()).hexdigest(), m.group(1), "amendment-1.md changed after its record")
-        self.assertIn("# amendment 1, unsigned", lines)
+        self.assertNotIn("# amendment 1, unsigned", lines)
+        with open(SIGNED, encoding="utf-8") as fh:
+            comments = [line[2:].rstrip("\n") for line in fh if line.startswith("# ")]
+        link, when, said = AMENDMENT_LINE
+        self.assertIn(said, comments, "the owner's line for amendment 1, whole, on a line of its own")
+        self.assertTrue(any(link in c and when in c for c in comments), "the comment's link and time")
+        self.assertIn(m.group(1), said, "the hash he signed is the one the record holds")
 
     def test_the_record_names_the_owner_s_commit_and_hash(self):
         commit, digest = signed()
@@ -206,7 +218,7 @@ SAME_SENTENCE = {"R1139": ("R1140",)}
 WHOLE_SENTENCE = {"R0583": "The fence refuses them, and the mail folder."}
 # None is left: every file's signed rows are applied.
 STOPPED_FILES = {}
-# Amendment 1 to the signed table (docs/build/v19.7/amendment-1.md, not signed yet): a "to code" row it marks R keeps
+# Amendment 1 to the signed table (docs/build/v19.7/amendment-1.md, signed 2026-12-11): a "to code" row it marks R keeps
 # its words, bold included.
 AMENDED_R = {
     "R0912": "amendment 1: R (method/housekeeping.md:11); no test shows `factory housekeep start` refusing a second "

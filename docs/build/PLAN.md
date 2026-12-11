@@ -855,7 +855,7 @@ or `mail/`; step 2 begins only from the owner's signed table.
   are applied as the owner ruled them on 2026-12-11 (RULED in `tests/test_v19_7_step2.py`): the ten fragment rows'
   whole sentences cut, the vault's charter (1,495 words) and `method/spec-system.md` (1,984) with every other row,
   the test-inspector's three reasons not added (the 500 holds). Label rows: 308 of the 316 that say bold off have it
-  off (table.md, line 9); 8 have nothing to change, their span a correction's. Amendment 1 (unsigned,
+  off (table.md, line 9); 8 have nothing to change, their span a correction's. Amendment 1 (signed 2026-12-11,
   `docs/build/v19.7/amendment-1.md`): R0912 R, its words back; R1380, R1397, R1400 off on the corrected span.
 - [x] K4 · `upgrades/v19.7.toml` by agent type.
 - [x] Release: the CHANGELOG's v19.7 entry, the counts, the word counts against the caps.

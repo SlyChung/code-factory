@@ -100,8 +100,8 @@ class TheEntrysWords(unittest.TestCase):
 
 
 class TheAmendment(unittest.TestCase):
-    """Amendment 1 (docs/build/v19.7/amendment-1.md, unsigned): the entry's counts follow it, counted from the table
-    and the step 2 test's lists."""
+    """Amendment 1 (docs/build/v19.7/amendment-1.md, signed 2026-12-11): the entry's counts follow it, counted from
+    the table and the step 2 test's lists."""
 
     def test_the_counts_follow_amendment_1(self):
         S = step2()
@@ -117,7 +117,7 @@ class TheAmendment(unittest.TestCase):
         self.assertIn("The %d by file:" % len(off), changed)
         self.assertIn("working-with-the-owner %d." % sum(1 for r in off if r["file"] == "method/working-with-the-owner.md"),
                       changed)
-        self.assertIn("### Amendment 1, not signed yet", entry())
+        self.assertIn("### Amendment 1, signed 2026-12-11", entry())
         rulings = part("The owner's rulings of 2026-12-11 on the rows step 2 stopped")
         self.assertIn("%d label rows" % len(S.STOPPED), rulings)
         named = set(re.findall(r"R\d{4}", rulings)) | {"R%04d" % n for a, b in re.findall(r"R(\d{4})-R(\d{4})", rulings)

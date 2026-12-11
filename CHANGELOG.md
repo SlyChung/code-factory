@@ -211,12 +211,13 @@ empty.
   :14, C6), R1041 and R1042 (may-do-without-asking :17, C46), R1332 (vault-workers :51, C60). The three whose span a
   correction reworded, R1380, R1397 and R1400, lose the bold on the corrected words by amendment 1 (below).
 
-### Amendment 1, not signed yet
+### Amendment 1, signed 2026-12-11
 
 Package 17 (the review of step 2) proposed marks for the rows step 2 stopped; the owner kept his answers of
 2026-12-11, and `docs/build/v19.7/amendment-1.md` records each row's old and new mark with its sentence before and
-after. **The owner signs it with one line, as he signed the table;** until then `docs/build/v19.7/amendment-1.sha256`
-holds its hash, marked unsigned, and the guard fails on any edit of it.
+after. **The owner signed it on pull request 50, 2026-12-11:** "signed amendment 1 as written, sha256 4b1e9328...".
+`docs/build/v19.7/signed.sha256` quotes his line word for word with its link, beside his first;
+`docs/build/v19.7/amendment-1.sha256` holds the hash he signed, and the guard fails on any edit of the amendment.
 
 - The fragment rows and R1139/R1140: "C: the whole sentence leaves", as applied above. R0504's "except `planned` to
   `open`" is held by code only (`test_planned_to_open_still_goes_through_the_opening_gate`); R0967's "one by Bash is

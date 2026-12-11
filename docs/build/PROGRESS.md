@@ -1106,3 +1106,10 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   touches two method pages, and R0912's words are as v19.6 had them. TheAmendment in `tests/test_v19_7_release.py`
   counts them from the table and step 2's lists: red first, 1 failure; the `test_v19_7_*` files 71 tests,
   `test_v19_changelog` 8, `test_upgrades` 152, OK.
+- 2026-12-11 v19.7 amendment 1 signed: the owner signed it on pull request 50 ("signed amendment 1 as written, sha256
+  4b1e9328...", comment 7633141760, 2026-12-11T20:08:53Z, checked against the API). `docs/build/v19.7/signed.sha256`
+  quotes his line word for word with its link, beside his first; `amendment-1.sha256` loses its "unsigned" marker and
+  holds the hash he signed; the CHANGELOG's section is "Amendment 1, signed 2026-12-11" and PLAN's K3 says signed.
+  Decided: his line goes in `signed.sha256` (package 17: "beside the first signature"), the hash stays in its own
+  file. `TheSignedTable` checks the line, its link and time, and that his hash is the record's: red first, 2 failures
+  of 7 (with TheAmendment).
