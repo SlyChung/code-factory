@@ -8,8 +8,8 @@ The settings are `housekeeping.every_days` and `housekeeping.minutes` (`docs/bui
 ## When
 
 **At housekeeping, after your mailbox, before you register idle.** Run `factory housekeep start`. The kit names one
-repository of yours not tidied within `housekeeping.every_days`, never tidied first, or says none is due. It starts none
-while an order is on your list or a tree is not clean.
+repository of yours not tidied within `housekeeping.every_days`, never tidied first, or says none is due; **one
+repository a housekeeping.** It starts none while an order is on your list or a tree is not clean.
 
 ## The brief
 

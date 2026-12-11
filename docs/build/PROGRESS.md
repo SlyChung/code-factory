@@ -1083,3 +1083,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   spec-system's other rows A; R0069, R0083, R0085 R; R0912 R, its four words back; R1380, R1397, R1400 bold off on
   C70's and C69's words; the other 8 label rows nothing to do; every capped file's words after it, each under its cap.
   Unsigned.
+- 2026-12-11 v19.7 amendment 1, R0912: its four words back in `method/housekeeping.md`, bold, as signed ("... or says
+  none is due; **one repository a housekeeping.**"; "due." is "due;" again). AMENDED_R in `tests/test_v19_7_step2.py`
+  (a to-code row amendment 1 marks R is not applied and keeps its words, the word count adds them back); R0912 out of
+  SHOWN. Red first, 3 failures in 38 tests (the new test and its subtest, housekeeping's word count); the `test_v19_7_*`
+  files, 68 tests, OK, and the page tests, `test_upgrades` and `bin/tests/test_v19_4_housekeeping.py` OK.

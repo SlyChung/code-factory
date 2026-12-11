@@ -194,6 +194,12 @@ SAME_SENTENCE = {"R1139": ("R1140",)}
 WHOLE_SENTENCE = {"R0583": "The fence refuses them, and the mail folder."}
 # None is left: every file's signed rows are applied.
 STOPPED_FILES = {}
+# Amendment 1 to the signed table (docs/build/v19.7/amendment-1.md, not signed yet): a "to code" row it marks R keeps
+# its words, bold included.
+AMENDED_R = {
+    "R0912": "amendment 1: R (method/housekeeping.md:11); no test shows `factory housekeep start` refusing a second "
+             "start, and a rule leaves the prose only where one does",
+}
 # A bullet a "to code" row empties goes whole: the "-" the table's As marked still counts is not left.
 EMPTIED = {"agents/trade/charter.md": (("R0339",), 1), "method/board.md": (("R0701", "R0706", "R0697"), 3),
            "agents/vault/scribe.md": (("R0583",), 1), "method/working-with-the-owner.md": (("R1404",), 1)}
@@ -238,7 +244,6 @@ SHOWN = {
     "R0741": [("bin/tests/test_v19_3_change_orders.py",
                "test_an_old_that_does_not_match_refuses_the_whole_change_order")],
     "R0758": [("bin/tests/test_v19_3_requirement_form.py", "test_an_unfitting_one_is_refused")],
-    "R0912": [("bin/tests/test_v19_4_housekeeping.py", "test_the_first_does_not_run_in_every_repository_in_one_pass")],
     "R1047": [("tests/test_v19_7_step2.py", "test_each_type_s_settings_allow_its_own_subagents_only")],
     "R1109": [("bin/tests/test_v19_1_commands.py", "test_the_vault_opens_a_goal_only_where_the_kit_would")],
     "R1251": [("bin/tests/test_v19_2_loop.py", "test_held_on_a_link_it_filed_clears_the_session_and_names_the_list")],
@@ -364,10 +369,11 @@ def signed_table_read():
 
 def applied_row(r, t):
     """Whether step 2 applied a row: marked A, a change, not refused by a cap row, not stopped, its file not stopped,
-    and not a reason the owner ruled out (a row ruled cut whole is applied, with the rest of its sentence)."""
+    not a reason the owner ruled out (a row ruled cut whole is applied, with the rest of its sentence), and not a row
+    amendment 1 marks R."""
     return (r["mark"] == "A" and r["proposal"].split(":")[0] in ("reason", "to code", "drop")
             and r["id"] not in t["refused"] and r["id"] not in STOPPED and r["file"] not in STOPPED_FILES
-            and (r["id"] not in RULED or r["id"] in TAILS))
+            and (r["id"] not in RULED or r["id"] in TAILS) and r["id"] not in AMENDED_R)
 
 
 def applied_edit(e, t):
@@ -519,6 +525,20 @@ class ARefusedRowIsUnchanged(unittest.TestCase):
                 with self.subTest(row=r["id"]):
                     self.assertTrue(still_said(r, self.t))
                     self.assertNotIn(words(r["proposal"].split(":", 1)[1]), flat(r["file"]))
+
+    def test_a_row_amendment_1_marks_r_keeps_its_words_bold_included(self):
+        """Amendment 1: R0912's four words go back, bold, where they were signed: the sentence ends "due;" again."""
+        ids = {r["id"]: r for r in self.t["rows"]}
+        self.assertEqual(sorted(AMENDED_R), ["R0912"])
+        for rid, why in AMENDED_R.items():
+            r = ids[rid]
+            with self.subTest(row=rid):
+                self.assertEqual((r["mark"], r["proposal"]), ("A", "to code"), "signed A, to code")
+                self.assertTrue(why.startswith("amendment 1: R (%s:" % r["file"]), why)
+                self.assertIsNotNone(bold_span(r["words"]).search(read(r["file"])), "bold, as signed")
+                self.assertIn(words(r["words"]), flat(r["file"]))
+        self.assertIn("or says none is due; one repository a housekeeping. It starts none",
+                      flat("method/housekeeping.md"))
 
     def test_c72_and_c82_change_nothing(self):
         for e in self.t["edits"]:
@@ -771,6 +791,9 @@ class WordsAgainstTheCaps(unittest.TestCase):
             if r["id"] in STOPPED and not bold_off(r):
                 n += (-len(words(r["proposal"].split(":", 1)[1]).split()) if r["proposal"].startswith("reason:")
                       else len(words(r["words"]).split()))
+            # a to-code row amendment 1 marks R keeps its words
+            if r["id"] in AMENDED_R:
+                n += len(words(r["words"]).split())
             # a reason ruled out is not added; a row cut whole takes the rest of its sentence, and what named only it
             if r["id"] in RULED and r["id"] not in TAILS:
                 n -= len(words(r["proposal"].split(":", 1)[1]).split())
