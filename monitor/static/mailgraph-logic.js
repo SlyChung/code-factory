@@ -4,6 +4,7 @@
 // clock, no randomness. Browser: window.MailGraph; node: module.exports.
 (function () {
   "use strict";
+  var HALT = typeof module !== "undefined" && module.exports ? require("./halt-logic.js") : window.HaltLogic;   // V20 (H5)
   var CORE = ["vault", "orchestrator", "inspector"];        // near the middle when the graph opens
   var VIEW_KEY = "fleet.mail.view", PLACES_KEY = "fleet.mail.places";
   var LIST_BELOW = 720;                                     // px: under this the panel shows the list
@@ -59,10 +60,12 @@
         if (count <= 0) { hidden.links += 1; return; }
       }
       var ageSec = oldest === null ? 0 : Math.max(0, (nowMs - oldest) / 1000);
+      // V20 (H5): red on the time waited, halted time left out (the age shown stays the letter's own)
+      var waitSec = oldest === null || !HALT ? ageSec : HALT.waited(snap.halt, oldest, nowMs) / 1000;
       links.push({ key: e.from + ">" + e.to, from: e.from, to: e.to, count: count, owed: num(e.owed, 0),
         unread: typeof unread === "number" ? unread : null, read: typeof read === "number" ? read : null,
         ageSec: ageSec, unreadSec: oldestUnread === null ? null : Math.max(0, (nowMs - oldestUnread) / 1000),
-        width: linkWidth(count), red: ageSec > oldSec, loop: false, bow: 0 });
+        width: linkWidth(count), red: waitSec > oldSec, loop: false, bow: 0 });
     });
     var byKey = {};
     links.forEach(function (l) { byKey[l.key] = l; });

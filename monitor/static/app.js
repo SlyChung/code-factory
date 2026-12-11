@@ -2253,7 +2253,7 @@
   function showAlarm(a) {
     var n = document.getElementById("alarm-banner");
     if (!n) return;
-    var line = a && typeof a.line === "string" ? a.line : "";
+    var line = a && typeof a.line === "string" && !a.held ? a.line : "";     // V20 (H5): a held alarm raises none
     n.textContent = line ? "Alarm: " + line : "";
     n.hidden = !line;
   }

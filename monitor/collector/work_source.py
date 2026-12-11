@@ -93,12 +93,30 @@ def _link_target(text):
 
 # ---------------------------------------------------------------- what holds an order
 
-def hold_of(rec, o, now, owners, vault):
+def halts(now):
+    """V20 (H5): the halted spans an order's age leaves out (halt_source.held_since: while the record gives no start,
+    everything since the last resume); [] without a halt record or when it cannot be read."""
+    import halt_source
+    try:
+        return halt_source.held_since(getattr(site.SITE, "halt", None), now) if getattr(site.SITE, "halt", None) else []
+    except Exception:
+        return []
+
+
+def hold_of(rec, o, now, owners, vault, halts=()):
+    """What holds an order. Its age is the time held that was not halted (V20, H5: no order goes past its limit
+    because of a halt)."""
     import board
+    import halt_source
+
+    def age(since):
+        if not since:
+            return None
+        return halt_source.waited(halts, since, now) if halts else now - since
     if o.get("status") == "stuck":
         since = o.get("since")
         return {"kind": "stuck", "why": _cut(o.get("stuck")), "by": o.get("stuck_by"), "since": since,
-                "age": now - since if since else None}
+                "age": age(since)}
     if o.get("status") not in ("held", "new"):
         return None
     for kind, nid in board.unresolved(rec, o):
@@ -108,18 +126,18 @@ def hold_of(rec, o, now, owners, vault):
             since = q.get("at") or o.get("since")
             return {"kind": "you" if to in owners else "vault" if to == vault else "other", "question": nid, "to": to,
                     "text": _cut(q.get("asked")), "letter": q.get("letter"), "since": since,
-                    "age": now - since if since else None}
+                    "age": age(since)}
         if kind == "run":
             since = o.get("since")
-            return {"kind": "run", "run": nid, "since": since, "age": now - since if since else None}
+            return {"kind": "run", "run": nid, "since": since, "age": age(since)}
         if kind == "order":
             other = rec.orders.get(nid) or {}
             since = o.get("since")
             return {"kind": "order", "order": nid, "status": other.get("status"), "agent": other.get("agent"),
-                    "since": since, "age": now - since if since else None}
+                    "since": since, "age": age(since)}
     if o.get("status") == "held":
         since = o.get("since")
-        return {"kind": "unnamed", "since": since, "age": now - since if since else None}
+        return {"kind": "unnamed", "since": since, "age": age(since)}
     return None
 
 
@@ -185,13 +203,13 @@ def _chain(orders):
 
 def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, held_limit_hours=24,
          token_weights=None, model_weights=None, resolution=None, change_orders=None, upgrades=None, costs_since=None, housekeeping=None,
-         planner_jobs=None, tz=None, ledger_week=None, passes=None, week_unavailable=None):
+         planner_jobs=None, tz=None, ledger_week=None, passes=None, week_unavailable=None, halts=()):
     """The document. rec: board.Record; log: its entries; agents: [{name, type, model, doing}] (the roster, with what
     the snapshot says of each), or None for the agents the orders name; costs: the history store's order rows, or None
     (no store); resolution: (open lines, closed lines) or None; change_orders: change_order_rows(), or None; upgrades:
     [{version, day}]; planner_jobs: the tasks on the planner's list (floor.order_jobs), worked out when None;
     ledger_week: week_figures() from the store's ledger (v19.6, K4), None without a store; passes: the store's
-    order_passes() for the denied orders."""
+    order_passes() for the denied orders; halts: the halted spans an order's age leaves out (V20, H5)."""
     import board
     import unplanned
     owners = set(owners or ())
@@ -212,7 +230,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
     numbers |= {n for n in phase_of_goal.values() if n}
     record_of = {str(p.get("number")): p for p in rec.phases.values()}
 
-    holds = {oid: hold_of(rec, o, now, owners, vault) for oid, o in rec.orders.items()}
+    holds = {oid: hold_of(rec, o, now, owners, vault, halts) for oid, o in rec.orders.items()}
     work_orders = {oid: o for oid, o in rec.orders.items() if o.get("status") != "withdrawn"
                    and o.get("kind") in WORK_KINDS and o.get("task") in rec.tasks}
     by_task = {}
@@ -1139,7 +1157,8 @@ class WorkSource:
                    token_weights=mon.get("token_weights"), model_weights=mon.get("model_weights"), resolution=res,
                    change_orders=change_order_rows(applied_change_orders(vault), rec.gaps),
                    upgrades=self.upgrades(), costs_since=since, housekeeping=self.housekeeping(), tz=self.tz,
-                   ledger_week=fig, passes=passes, week_unavailable=getattr(self, "week_unavailable", None))
+                   ledger_week=fig, passes=passes, week_unavailable=getattr(self, "week_unavailable", None),
+                   halts=halts(now))
 
     def doc(self):
         with self.lock:

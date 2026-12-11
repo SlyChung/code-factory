@@ -1287,3 +1287,11 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   out, the Live column saying how many (`halted_days`). Decided: "idle rate" read as the per-day rate of a release's
   live days (Efficiency has no other idle figure). Red first: 6 of 6 in `monitor/tests/test_halt_measures.py`, 1 of 5
   in `monitor/tests/halt_h5_axes.test.js`; now green.
+- 2026-12-11: V20 H5 step 5: no alarm fires because of a halt. The collector marks `held: true` what a halt raised
+  (one rule, `HealthSource.holder`: raised inside a halted span, the open halt included; with no start, while halted
+  now; with no start in the record, everything since the last resume): the watcher's alarm and silences, stuck
+  letters, and the floor's red items (stalled, idle with a free order, for the owner, an agent not working). Health
+  words each held item as before under "held while halted", muted and never urgent; the banner stays down for a held
+  alarm; an order's held age, "unfiled over a day" and a mail link's red leave halted time out (`work_source.halts`,
+  `HaltLogic.waited`). Nothing is removed from view. Red first: 8 of 11 in `monitor/tests/test_halt_alarms.py` (the 3
+  others assert what must not change), 6 of 144 in `halt_h5_alarms.test.js` with `app.smoke.test.js`; now green.

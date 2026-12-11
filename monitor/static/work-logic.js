@@ -5,6 +5,7 @@
 (function () {
   "use strict";
   var SCALE = typeof module !== "undefined" && module.exports ? require("./scale-logic.js") : window.ScaleLogic;   // #47 (11)
+  var HALT = typeof module !== "undefined" && module.exports ? require("./halt-logic.js") : window.HaltLogic;   // V20 (H5)
 
   var VIEWS = [{ key: "goal", label: "By goal" }, { key: "agent", label: "By agent" }, { key: "unplanned", label: "Unplanned" }];
   // An order's status in its bar: the order drawn, the class, the word
@@ -786,7 +787,8 @@
       x.lettersFrac = a.y; x.lettersOver = a.label; x.wordsFrac = b.y; x.wordsOver = b.label;
     });
     var at = Date.parse(doc.now || ""), over = (doc.stuck || []).filter(function (s) {
-      var t = Date.parse(s.since || ""); return !isNaN(at) && !isNaN(t) && at - t > 86400000;
+      var t = Date.parse(s.since || "");       // V20 (H5): a day waited, halted time left out
+      return !isNaN(at) && !isNaN(t) && (HALT ? HALT.waited(doc.halt, t, at) : at - t) > 86400000;
     }).length;
     var last = by[end] || {}, inbox = last.open === null || last.open === undefined ? "your inbox was not read"
       : last.open ? plural(last.open, "letter") + " in your inbox, the oldest " + plural(last.oldest || 0, "day") : "your inbox is empty";

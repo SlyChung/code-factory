@@ -2506,3 +2506,16 @@ test("H5: Health's daily charts mark a halted day with its minutes", async () =>
   assert.ok(hlt.length >= 1, "the mail panel's daily chart");
   assert.match(hlt[0].title, /^2026-10-09: halted 32 min$/);
 });
+
+// ---- V20 (H5): no alarm fires because of a halt: a held alarm raises no banner, from the snapshot or from an event
+test("V20 H5: a held alarm raises no banner", async () => {
+  const held = Object.assign({}, ALARM, { held: true });
+  const h = await boot((s) => { s.alarm = held; }, { es: true });
+  assert.equal(h.ids["alarm-banner"].hidden, true);
+  await h.settle();
+  h.es().open();
+  h.es().emit("alarm", ALARM);
+  assert.equal(h.ids["alarm-banner"].hidden, false, "an alarm not held still shows");
+  h.es().emit("alarm", held);
+  assert.equal(h.ids["alarm-banner"].hidden, true);
+});

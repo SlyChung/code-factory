@@ -697,6 +697,31 @@ LETTER_NAME_RE = re.compile(r"[A-Za-z0-9._-]{1,200}\.md")      # v16.8: a name i
 STEM_RE = re.compile(r"[a-z][a-z0-9_-]{0,40}")      # an agent's stem, as the watcher names it
 
 
+def _mark(item, held):
+    """V20 (H5): an alarm's item, `held: true` added when the halt raised it; otherwise as it was."""
+    if held:
+        item["held"] = True
+    return item
+
+
+def hold_floor(doc, held):
+    """V20 (H5): the floor's red items (an order stalled, a trade idle with a free order, an order for the owner, an
+    agent not working) marked `held` when raised inside a halt; the rest as the kit gave them."""
+    if not isinstance(doc, dict):
+        return doc
+    for key in ("stuck", "idle_free"):
+        for item in doc.get(key) or ():
+            if isinstance(item, dict):
+                _mark(item, held(item.get("since")))
+    for item in (doc.get("board") or {}).get("for_owner") or ():
+        if isinstance(item, dict):
+            _mark(item, held(item.get("since")))
+    for item in doc.get("findings") or ():
+        if isinstance(item, dict) and item.get("tone") == "red":
+            _mark(item, held(item.get("since")))
+    return doc
+
+
 def tmux_sessions(command=("tmux", "list-sessions", "-F", "#{session_name}")):
     """v17.3 (K3): the names of the running tmux sessions, or None when tmux cannot be asked (not installed, no server,
     slow): Health then says nothing about who is running. Read-only; two seconds at most."""
@@ -895,15 +920,16 @@ class HealthSource:
                         found[(e["agent"], e["letter"])] = e
         except OSError:
             return []
-        out = []
+        out, held = [], self.holder()
         for (agent, letter), e in found.items():
             box = box_of.get(agent, agent)
             if not LETTER_NAME_RE.fullmatch(box + ".md") or not os.path.isfile(os.path.join(self.root, box, letter)):
                 continue
             since = e.get("since") if isinstance(e.get("since"), (int, float)) else None
-            out.append({"agent": agent, "letter": letter, "pokes": e.get("pokes"),
-                        "since": None if since is None else
-                        datetime.datetime.fromtimestamp(since, self.tz).replace(microsecond=0).isoformat(), "_t": since or 0})
+            out.append(_mark({"agent": agent, "letter": letter, "pokes": e.get("pokes"),
+                              "since": None if since is None else
+                              datetime.datetime.fromtimestamp(since, self.tz).replace(microsecond=0).isoformat(),
+                              "_t": since or 0}, held(since)))
         out.sort(key=lambda r: (r.pop("_t"), r["agent"]))
         return out
 
@@ -920,11 +946,35 @@ class HealthSource:
             sys.path.insert(0, kit_bin)
         try:
             import floor
-            return floor.health_at(where, getattr(site.SITE, "stall_hours", 24), self.tz, self._now().timestamp(),
-                                   vault=getattr(site.SITE, "vault_dir", None),
-                                   held_limit=getattr(site.SITE, "held_limit_hours", 24))
+            doc = floor.health_at(where, getattr(site.SITE, "stall_hours", 24), self.tz, self._now().timestamp(),
+                                  vault=getattr(site.SITE, "vault_dir", None),
+                                  held_limit=getattr(site.SITE, "held_limit_hours", 24))
         except Exception:
             return empty
+        return hold_floor(doc, self.holder())
+
+    def holder(self):
+        """V20 (H5): -> held(t): whether what was raised at t (epoch seconds, an ISO time, or None for no start) is held,
+        because the factory was halted then: t inside a halted span, the open halt to now included; no start, while
+        halted now. Without a start in the record, everything since the last resume (halt_source.held_since). A record
+        that cannot be read at all holds everything."""
+        import halt_source
+        where = getattr(site.SITE, "halt", None)
+        if not where:
+            return lambda t: False
+        try:
+            st = halt_source.state(where)
+            halts = halt_source.held_since(where, self.clock(), st)
+        except Exception:
+            return lambda t: True
+
+        def held(t):
+            if isinstance(t, str):
+                t = halt_source.parse_time(t)
+            if t is None:
+                return st is not None
+            return any(s["from"] <= t and (s.get("open") or t < s["to"]) for s in halts)
+        return held
 
     def standing_now(self):
         """v18.4 (K1, A2): standing approvals through the kit's own reader (bin/standing.health_at): a suspended
@@ -1042,7 +1092,7 @@ class HealthSource:
         lasted}; alarm_cmd: the latest alarm's failed command {error, at}; watcher: {last, every, late} from
         last-pass.json, late after three intervals with no pass."""
         records = self.watch_records() if records is None else records
-        now = self._now()
+        now, held = self._now(), self.holder()
         iso = lambda t: datetime.datetime.fromtimestamp(t, self.tz).replace(microsecond=0).isoformat()  # noqa: E731
         ceiling, lanes, silent, down, alarm, cleared, cmd = None, {}, {}, {}, None, None, None
         for e in records:
@@ -1061,7 +1111,8 @@ class HealthSource:
                 down[agent] = kind
             elif kind == "alarm":
                 since = e.get("since") if isinstance(e.get("since"), (int, float)) else e["t"]
-                alarm, cmd = {"line": str(e.get("line") or ""), "since": iso(since), "cause": e.get("cause")}, None
+                alarm, cmd = _mark({"line": str(e.get("line") or ""), "since": iso(since), "cause": e.get("cause")},
+                                   held(since)), None
             elif kind == "alarm_clear":
                 alarm = None
                 lasted = e.get("lasted") if isinstance(e.get("lasted"), (int, float)) else None
@@ -1073,7 +1124,8 @@ class HealthSource:
         if cleared:
             cleared.pop("_t")
         return {"ceiling": ceiling, "nolane": sorted(a for a, k in lanes.items() if k == "nolane"),
-                "silent": [{"agent": a, "since": iso(t)} for a, t in sorted(silent.items(), key=lambda x: (x[1], x[0]))],
+                "silent": [_mark({"agent": a, "since": iso(t)}, held(t))
+                           for a, t in sorted(silent.items(), key=lambda x: (x[1], x[0]))],
                 "down": sorted(a for a, k in down.items() if k == "down"), "alarm": alarm,
                 "cleared": None if alarm else cleared, "alarm_cmd": cmd, "watcher": self.watcher_now(),
                 "fresh_cancelled": self.fresh_cancelled(now)}
