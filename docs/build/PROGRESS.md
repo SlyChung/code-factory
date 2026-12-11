@@ -1249,3 +1249,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   Now as `kit`: `test_v20_rehearsal` 22, `test_v20_day` 24 (1,722 s), `test_v20_rulings48` 24, `tests/
   test_public_docs.py` 12, `tests/test_upgrades.py` 152, `tests/test_v19_changelog.py` 8, `tests/test_v20_names.py` 8,
   all OK.
+- 2026-12-11 V20 halt: two tests the halt broke, found by the full kit run (`tests/test_bin.py` at 75318eb: 2366 tests,
+  1 failure, 1 error). `bin/board.py` imported `halt` at its top, which the collector's standard-library check counts:
+  board now imports it inside `for_owner`, as its other kit imports, and `test_vaultnotes` admits `halt` there and
+  checks that `bin/halt.py`'s own top is standard library only. `test_watch_review24`'s mock config gave the door no
+  halt folder (`hand_closes` asks the door since H2): it gets an empty one. Now as `kit`: `test_vaultnotes` 5,
+  `test_watch_review24` 7, `test_v20_halt*` 63, `test_v19_3*` 217, the monitor's Python 1,110 (1 skipped), all OK.

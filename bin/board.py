@@ -20,7 +20,6 @@ whose commit landed; a reader never undoes anything) and commits those files alo
 import contextlib
 import datetime
 import fcntl
-import halt
 import json
 import os
 import re
@@ -1414,6 +1413,7 @@ def done_before_lines(found, changes):
 def for_owner(rec, now, limit_hours=HELD_LIMIT_HOURS, config=None):
     """Every order held longer than the limit, and every stuck order. -> [{"order", "agent", "why"}]. config (the
     factory's, or its halt folder): V20, the halt (H4): the limit counts no time the factory was halted."""
+    import halt                     # inside the function, as board's other kit imports: its top stays standard library
     out = []
     for oid, o in sorted(rec.orders.items()):
         if o["status"] == "stuck":
