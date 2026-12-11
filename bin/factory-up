@@ -347,6 +347,7 @@ cmd_up() {
   CONTINUE=""
   if [ "${1:-}" = "-c" ]; then shift; CONTINUE=1; fi
   local all=0; [ "$#" -eq 0 ] && all=1
+  halt_door || true          # V20, the halt (H1): up works while halted, types nothing, and says so
 
   local name dir env model type rc=0 first=1
   while IFS=$'\t' read -r name dir env model type; do
@@ -386,6 +387,7 @@ cmd_restart() {
 
 cmd_status() {
   local name dir env model type st
+  halt_door || true          # V20, the halt (H1): status says halted
   printf '%-14s %-10s %-22s %s\n' AGENT STATE ENV DIR
   while IFS=$'\t' read -r name dir env model type; do
     if ! session_up "$(session_of "$name")"; then

@@ -943,7 +943,7 @@ after 5559872 ("v20 without the halt"), in ruling 1's order:
 
 - [x] H2, the door: every typist asks `halt.door` (`bin/halt.py`); the list of typists found by scanning the code; the
   Stop hook lets every turn end while halted; a halted turn runs no pass, and a timer due in a halt runs once after.
-- [ ] H1, the two commands and the record: `factory halt [--now] [--why]` and `factory resume`, the owner's alone; the
+- [x] H1, the two commands and the record: `factory halt [--now] [--why]` and `factory resume`, the owner's alone; the
   fence refuses an agent the record; `factory up` and `status` say halted.
 - [ ] H4, resume and the clocks: one function for elapsed time leaving out the halted spans, and a test naming every
   clock; the resume staggered, one tell an order; no alarm after a halt longer than every clock.

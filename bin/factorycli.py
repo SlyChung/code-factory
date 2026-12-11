@@ -29,7 +29,7 @@ SCRIPTS = {
 COMMANDS = ("init", "help") + tuple(SCRIPTS) + ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor",
                                                "fresh", "watch", "mail", "table", "window", "order", "floor", "here",
                                                "poke", "standing", "mailbox", "mcp", "board", "ledger", "spec",
-                                               "housekeep", "rehearsal", "probe")
+                                               "housekeep", "rehearsal", "probe", "halt", "resume")
 
 USAGE = """usage: factory <command> [arguments]
 
@@ -117,6 +117,11 @@ USAGE = """usage: factory <command> [arguments]
                                     record its start size, marked as a probe; says first how many sessions it will
                                     start, starts none without --yes or while the gate is shut or the pace holds
                                     (v19.6)
+  halt [--now] [--why "..."]        the owner halts the factory and keeps it up (V20): nothing is typed into a
+                                    session, none is started for a job, the CLI is not run; a turn under way
+                                    finishes; letters are still filed. Says how many sessions are idle, let finish
+                                    and interrupted; while halted, says since when and changes nothing (but --now)
+  resume                            the factory goes on: the halt's time is left out of every clock that waits
   help                              this list
 
 Run from the owner's own shell, anywhere inside the project. Exit 0 ok, 2 refused (nothing changed), 1 error."""
@@ -189,6 +194,9 @@ def run(command, argv, prog=None):
     if command == "housekeep":           # v19.4 (K5): a trade's housekeeper, bounded by the kit; the trade's
         import housekeep
         return fleetagent.main(prog or "factory housekeep", housekeep.housekeep_body, argv, agents_run_it=("trade",))
+    if command in ("halt", "resume"):    # V20, the halt addendum (H1): the owner's alone
+        import halt
+        return fleetagent.main(prog or "factory " + command, halt.halt_body if command == "halt" else halt.resume_body, argv)
     if command == "ledger":              # v19.2 addendum (A8): the rows the ledger fault wrote, marked; the owner's
         import ledgerrepair
         return fleetagent.main(prog or "factory ledger", ledgerrepair.ledger_body, argv)

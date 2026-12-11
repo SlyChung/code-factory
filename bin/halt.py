@@ -7,6 +7,12 @@ The record, one for each factory, in its own folder (<tools_dir>/halt/, the ruli
                     "now": <bool>}. Written and removed by `factory halt` and `factory resume` alone, atomically. A
                     record that is there but cannot be read, or is not of that shape, means halted (fails closed).
 
+  spans.jsonl       appended by `factory resume`, one line for each halt that ended: {"halted": "<since>", "resumed":
+                    "<ISO 8601 UTC>", "why": <str or null>, "now": <bool>}.
+
+The commands (H1), the owner's alone: `factory halt [--now] [--why "..."]` and `factory resume`, each safe to repeat
+(ruling 7): a halt while halted says since when and changes nothing (but --now); a resume while not halted says so.
+
 The door (H2): every call that types into a session, starts one for a job, or runs the CLI headless asks door(config)
 first, and types nothing while it answers. The write and read fences do not ask it (ruling 4).
 
@@ -113,6 +119,121 @@ def door(config):
     line. Every typist asks it; nothing gets through a halt, the owner's poke included (ruling 11)."""
     said = words(config)
     return None if said is None else "the factory is %s; nothing is typed until the owner runs factory resume" % said
+
+
+def write(config, doc):
+    """The record written whole or not at all: a file beside it, then renamed over it."""
+    os.makedirs(folder(config), mode=0o700, exist_ok=True)
+    target = path(config)
+    tmp = "%s.%d.tmp" % (target, os.getpid())
+    try:
+        with open(tmp, "w", encoding="utf-8") as h:
+            h.write(json.dumps({"since": doc["since"], "why": doc["why"], "now": bool(doc["now"])}) + "\n")
+            h.flush()
+            os.fsync(h.fileno())
+        os.replace(tmp, target)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
+def append_span(config, span):
+    os.makedirs(folder(config), mode=0o700, exist_ok=True)
+    with open(path(config, SPANS), "a", encoding="utf-8") as h:
+        h.write(json.dumps({k: span[k] for k in ("halted", "resumed", "why", "now")}) + "\n")
+        h.flush()
+        os.fsync(h.fileno())
+
+
+def sessions(config, now, lanes=None, running=None, activity=None):
+    """-> {"idle": [stem], "working": [stem], "down": [stem]}: each agent's session as the halt finds it. Idle: its turn
+    is over (fleetwatch.idle, the loop's reading); working: its turn goes on, and the halt lets it finish."""
+    import fleetfresh
+    import fleetwatch
+    if lanes is None:
+        try:
+            lanes = fleetfresh.read_lanes(config, now)
+        except Exception:
+            lanes = {}
+        lanes = fleetwatch.with_millwright_lanes(config, lanes, activity, now)
+    running = running or (lambda stem: fleetfresh.is_running(config, stem))
+    out = {"idle": [], "working": [], "down": []}
+    for stem in sorted(config.agents):
+        if not running(stem):
+            out["down"].append(stem)
+        elif fleetwatch.idle(lanes.get(stem), now):
+            out["idle"].append(stem)
+        else:
+            out["working"].append(stem)
+    return out
+
+
+def session_words(found):
+    working = found["working"]
+    return "sessions: %d idle, %d let finish%s, 0 interrupted" % (
+        len(found["idle"]), len(working), " (%s)" % ", ".join(working) if working else "")
+
+
+def halt_factory(config, now, why=None, at_once=False, found=None):
+    """H1, `factory halt`. -> the lines it says. Writes the record when the factory is not halted; while it is, says
+    since when and changes nothing, but --now on a halt without it (ruling 7)."""
+    h = read(config)
+    lines = []
+    if h is not None and h["problem"]:
+        return [words(config, h), "nothing changed: factory resume removes the record"]
+    if h is None:
+        write(config, {"since": iso(now), "why": why, "now": at_once})
+        lines.append("the factory is %s: nothing is typed into a session and none is started for a job until "
+                     "factory resume; letters are still filed, and delivered after" % words(config))
+    elif at_once and not h["now"]:
+        write(config, {"since": h["since"], "why": h["why"], "now": True})
+        lines.append("already %s; now marked --now, its time kept" % words(config))
+    else:
+        lines.append("already %s; nothing changed" % words(config, h))
+    if found is None:
+        found = sessions(config, now)
+    lines.append(session_words(found))
+    return lines
+
+
+def resume_factory(config, now):
+    """H1, `factory resume`. -> the lines it says. The halt's span appended to spans.jsonl, then the record removed;
+    not halted, it says so and changes nothing."""
+    h = read(config)
+    if h is None:
+        return ["the factory is not halted; nothing changed"]
+    since = h["since"] or iso(h["t"] if h["t"] is not None else now)
+    append_span(config, {"halted": since, "resumed": iso(now), "why": h["why"], "now": h["now"]})
+    os.remove(path(config))
+    return ["resumed: the factory was %s, for %d minutes" % (words(config, h), max(0, (now - epoch(since)) // 60))]
+
+
+def _lib():
+    import fleetlib
+    return fleetlib
+
+
+def halt_body(argv, ctx):
+    """factory halt [--now] [--why "..."]"""
+    at_once, why, rest = False, None, list(argv)
+    while rest:
+        word = rest.pop(0)
+        if word == "--now":
+            at_once = True
+        elif word == "--why" and rest and rest[0].strip():
+            why = rest.pop(0).strip()
+        else:
+            _lib().refuse('usage: factory halt [--now] [--why "..."]')
+    for line in halt_factory(_lib().config(), time.time(), why=why, at_once=at_once):
+        print(line)
+
+
+def resume_body(argv, ctx):
+    """factory resume"""
+    if argv:
+        _lib().refuse("usage: factory resume")
+    for line in resume_factory(_lib().config(), time.time()):
+        print(line)
 
 
 def main(argv):

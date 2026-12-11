@@ -2733,10 +2733,40 @@ def review_49_gate():
            and m["limits"].get("five_hour", {}).get("used_percentage") == 30, r.stdout + r.stderr + str(m))
 
 
+def v20_halt():
+    """V20, the halt (H1): the halt's record, <tools_dir>/halt/, is written and removed by `factory halt` and `factory
+    resume` alone, the owner's: no agent writes, edits or deletes it by any tool, the millwright in an open update window
+    included, nor runs either command. The rulings of 2026-12-10 evening (4): while the factory is halted, the fence
+    judges every other write as it always does."""
+    folder = P("_tools/halt")
+    record = folder + "/halt.json"
+    touch("_tools/halt/halt.json", json.dumps({"since": "2027-01-15T08:00:00Z", "why": None, "now": False}))
+    for agent in AGENTS:
+        W("v20 halt: the record is the owner's", agent, record, 2, "HALT")
+        W("v20 halt: nor edited", agent, record, 2, "HALT", tool="Edit")
+        W("v20 halt: nor its spans", agent, folder + "/spans.jsonl", 2, "HALT")
+        B("v20 halt: nor removed", agent, "rm -f %s" % record, 2, "HALT")
+        B("v20 halt: nor its folder", agent, "rm -rf %s" % folder, 2, "HALT")
+        B("v20 halt: nor written by Bash", agent, "echo '{}' > %s" % record, 2, "HALT")
+        B("v20 halt: factory halt is the owner's", agent, "factory halt --now --why 'tidy'", 2, "HALT")
+        B("v20 halt: factory resume is the owner's", agent, "factory resume", 2, "HALT")
+        B("v20 halt: however it is run", agent, "bash -c 'factory resume'", 2, "HALT")
+    m = next(a for a, e in ROSTER.items() if e[0] == "millwright")
+    set_window({"release": "v99", "agent": m, "paths": ["_tools/halt/halt.json"], "expires_at": time.time() + 3600})
+    W("v20 halt: a window does not open it to the millwright", m, record, 2, "HALT")
+    set_window(None)
+    # ruling 4: a halt changes nothing else the fence judges
+    W("v20 halt: halted, a trade still writes its repository", "builders", P(AGENTS["builders"] + "/notes.md"), 0)
+    W("v20 halt: halted, its own mailbox", "readers", P("correspondence/readers/a-new-letter.md"), 0)
+    W("v20 halt: halted, the vault's letter", VAULT, P("correspondence/indexer/a-new-letter.md"), 0)
+    B("v20 halt: reading the record passes", "millwright", "cat %s" % record, 0)
+    os.remove(P("_tools/halt/halt.json"))
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, rulings_48_owner_only, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper, review_46_inspector_subagents, review_49_gate):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, rulings_48_owner_only, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper, review_46_inspector_subagents, review_49_gate, v20_halt):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

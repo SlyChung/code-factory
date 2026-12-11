@@ -1190,3 +1190,15 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   reply goes through `fleetagent.poke`, so `monitor/` is unchanged. New `bin/tests/test_v20_halt_door.py`: red first,
   19 of 26 (16 failures, 3 errors); now 26 OK as `kit`, with the watcher, factory-up, fresh, presence, probe, pace,
   loop and install suites, `tests/test_hooks.py` (244) and `tests/test_factory_mcp.py` (71) green.
+- 2026-12-11 V20 halt (H1): `factory halt [--now] [--why "..."]` and `factory resume`, the owner's (through
+  `fleetagent.main` with no `agents_run_it`, and in `fleetkit.FACTORY_SUBCOMMANDS` for the managed settings' deny list).
+  `halt.halt_factory` writes the record whole (a file beside it, renamed over it) and says how many sessions are idle,
+  let finish (named) and interrupted; `halt.resume_factory` appends the span to `spans.jsonl`, then removes the record.
+  Both safe to repeat (ruling 7); a halt over a record that cannot be read changes nothing, and resume removes it, its
+  span from the file's time. The fence's new rule HALT, judged before the update window: no agent writes, edits or
+  deletes `<tools_dir>/halt/`, nor runs `factory halt` or `resume` (read in the command text; `bash_scan` unchanged,
+  so no pin moves). `factory up` and `factory status` say halted; usage and the README's table list both. New
+  `bin/tests/test_v20_halt_commands.py`: red first, 13 of 14 (4 failures, 9 errors); the fence suite's new group
+  `v20_halt`: red first, 91 of its 95 checks. Now 14 OK; the fence suite 2711 checks, 0 failed; `test_factory_cli`
+  20, `test_factory_up*` 47, `test_fleetkit*` 95, `test_v20_rehearsal` 20, `tests/test_hooks.py` 244,
+  `tests/test_upgrades.py` 152, `tests/test_agents.py` 66 (1 skipped), `tests/test_v20_names.py` 8, all OK as `kit`.

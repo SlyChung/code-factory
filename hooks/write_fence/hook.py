@@ -89,6 +89,7 @@ RULES = {
     "WINDOW_CHECK": "`factory window check`, the read-back of an open update window, is the millwright's: every other agent is refused it; `factory verify` stays the owner's (v18.1)",
     "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's: an open window that lists the file lets the millwright change it whole, with the Write or Edit tool, never by a shell write (v18.1), and no other agent changes it at all",
     "OWNER_MAIL": "the vault writes the owner one letter a day, by the Write tool, in its own name and dated today; a second only when it asks `an emergency`",
+    "HALT": "the halt's record (<tools_dir>/halt/: halt.json, spans.jsonl, interrupted.json) is the owner's, written and removed by `factory halt` and `factory resume` alone: no agent writes, edits, moves or deletes it, by any tool, the millwright in an update window included, nor runs either command, read in the command text (a program that writes the file itself is past what the fence reads; the command refuses a Claude Code caller itself); a halt changes nothing else this fence judges (V20, the halt addendum; the rulings of 2026-12-10 evening, 4)",
     "DECISION_BY": "every decision note says who decided: the vault's Write of a new note in <vault>/Decisions/ carries `by:` in its front matter, and no Write or Edit removes it (a Bash write is not judged on its content: the vault's charter carries the rule)",
 }
 BOARD = ("Board/Goals", "Board/Tasks")   # v14: the board notes the fence reads (READY, TASK_NOTE)
@@ -307,6 +308,12 @@ class Fence:
         literal, real = self.resolve(raw)
         if real in HARMLESS or literal in HARMLESS:
             return
+        # V20, the halt (H1): the halt's record is the owner's, before the update window, so no window opens it
+        if op in WRITE_OPS:
+            record = self.halt_folder()
+            if any(self.under(x, record) for x in (literal, real)) or (op == "delete" and self.under(record, real)):
+                raise Refusal("HALT", "%s is the halt's record, the owner's: `factory halt` and `factory resume` alone write "
+                              "it; lane missed: none" % real)
         # 0. weekly usage: a gated factory writes letters and nothing else (checked first, even for the orchestrator)
         info = self.gate()
         if info and not self.is_new_letter(literal, real, op, makes_directory):
@@ -1016,6 +1023,16 @@ class Fence:
             i += 1
         return drops, hidden
 
+    def halt_folder(self):
+        return os.path.realpath(self.config.at_root(os.path.join(self.config.layout["tools_dir"], "halt")))
+
+    def judge_halt_commands(self, scan):
+        """HALT on the commands: `factory halt` and `factory resume` are the owner's alone."""
+        for c in scan.commands:
+            if c.name == "factory" and c.args[:1] in (["halt"], ["resume"]):
+                raise Refusal("HALT", "`factory %s` is the owner's alone: it halts or resumes the whole factory; lane "
+                              "missed: none, write to the owner" % c.args[0])
+
     def judge_owner_only(self, scan):
         """OWNER_ONLY: the rehearsal and the way back, run by their name or an interpreter, are the owner's alone."""
         for c in scan.commands:
@@ -1137,6 +1154,7 @@ class Fence:
             raise Refusal("UNRESOLVED", "the command text could not be read (%s); Bash sees text, not what a script opens" % problem)
         self.judge_owner_text(command, scan)
         self.judge_owner_commands(scan)
+        self.judge_halt_commands(scan)
         if getattr(self, "kind", None) is not None:
             self.judge_outside_session(scan)
         self.judge_git_config(scan)
