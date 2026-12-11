@@ -547,7 +547,8 @@
   }
   function relCells(r, offsetMin) {
     return { release: r.release, installed: r.t0 != null ? stamp(r.t0, offsetMin) : "—",
-      live: r.short ? "<1 day" : (r.days != null ? r.days.toFixed(1) + " d" : "—"),
+      live: (r.short ? "<1 day" : (r.days != null ? r.days.toFixed(1) + " d" : "—")) +
+        (r.halted_days ? " (" + r.halted_days.toFixed(1) + " d halted, left out)" : ""),     // V20 (H5)
       perDay: r.days ? k(r.weighted / r.days) : "—", perReq: k(r.per_req), perTask: k(r.per_task),
       mix: mixText(r.by_activity), rework: pct(r.rework_share), overhead: pct(r.overhead_share), nothing: pct(r.nothing_share),
       gaps: r.gaps_per_req == null ? "—" : r.gaps_per_req.toFixed(2),
@@ -631,7 +632,7 @@
     return lines.join("\n") + "\n";
   }
 
-  var api = { vaultWork: vaultWork, wakeText: wakeText, fleetWakeups: fleetWakeups, taskLine: taskLine, undercounted: undercounted, labelStep: labelStep, labelShown: labelShown, lines: lines, toggleLine: toggleLine, isolateLine: isolateLine, dayText: dayText, drill: drill, activityHash: activityHash, activityOf: activityOf, chartMode: chartMode, CHART_MODES: CHART_MODES, releaseInitial: releaseInitial, releaseSort: releaseSort, releaseToggle: releaseToggle, showColumn: showColumn, mixParts: mixParts, mixText: mixText, releaseTable: releaseTable, releaseCsv: releaseCsv, RELEASE_COLUMNS: RELEASE_COLUMNS, designPhases: designPhases, ACTIVITIES: ACTIVITIES, timeline: timeline, spanQuery: spanQuery, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, chart: chart, initial: initial,
+  var api = { relCells: relCells, vaultWork: vaultWork, wakeText: wakeText, fleetWakeups: fleetWakeups, taskLine: taskLine, undercounted: undercounted, labelStep: labelStep, labelShown: labelShown, lines: lines, toggleLine: toggleLine, isolateLine: isolateLine, dayText: dayText, drill: drill, activityHash: activityHash, activityOf: activityOf, chartMode: chartMode, CHART_MODES: CHART_MODES, releaseInitial: releaseInitial, releaseSort: releaseSort, releaseToggle: releaseToggle, showColumn: showColumn, mixParts: mixParts, mixText: mixText, releaseTable: releaseTable, releaseCsv: releaseCsv, RELEASE_COLUMNS: RELEASE_COLUMNS, designPhases: designPhases, ACTIVITIES: ACTIVITIES, timeline: timeline, spanQuery: spanQuery, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, chart: chart, initial: initial,
     sortBy: sortBy, toggle: toggle, rows: rows, models: models, startup: startup, residual: residual, footer: footer,
     approximate: approximate, fleetNote: fleetNote };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

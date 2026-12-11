@@ -1280,3 +1280,10 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   open span drawn to now, a daily column hatched by its share of the day. Red first: 7 of 141 (4 in the new
   `monitor/tests/halt_h5_axes.test.js`, 3 in `app.smoke.test.js`); the History smoke test was narrowed to the chart's
   bands after the red run (the stub page does not load the strip's logic, which the pure test covers); now green.
+- 2026-12-11: V20 H5 step 4: the base measures gain `halt.minutes` (whole minutes halted each factory day, the open
+  halt to now), `halt.halts` and `halt.resumes`, recorded on each Efficiency pass from the record and so in the
+  daily CSV; Efficiency leaves halted time out: a turn begun inside a halted span is not a wake-up (the agents', the
+  fleet's and each release's "did nothing"), and a release's days live, so its tokens per day, leave the halted days
+  out, the Live column saying how many (`halted_days`). Decided: "idle rate" read as the per-day rate of a release's
+  live days (Efficiency has no other idle figure). Red first: 6 of 6 in `monitor/tests/test_halt_measures.py`, 1 of 5
+  in `monitor/tests/halt_h5_axes.test.js`; now green.

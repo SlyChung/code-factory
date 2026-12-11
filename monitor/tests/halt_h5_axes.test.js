@@ -48,3 +48,10 @@ test("each screen with a time axis draws the halted spans", () => {
   const css = rd("app.css");
   for (const c of [".htl-halt", ".ef-halt", ".seg.halt", ".hhalt", ".hb-hlt", ".dz-scol.halt", ".hw-col.halt"]) assert.ok(css.includes(c), c);
 });
+
+// V20 (H5): Efficiency leaves halted time out of a release's days live (collector/efficiency.py), and says how much
+test("a release's days live say the halted days they leave out", () => {
+  const r = { release: "v14", t0: 0, days: 4, halted_days: 2, short: false, weighted: 0, by_activity: {} };
+  assert.equal(E.relCells(r, 0).live, "4.0 d (2.0 d halted, left out)");
+  assert.equal(E.relCells(Object.assign({}, r, { halted_days: 0 }), 0).live, "4.0 d");
+});
