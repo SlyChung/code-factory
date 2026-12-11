@@ -208,9 +208,12 @@
     var cols = el("div", "dz-scols");
     var marked = {};
     s.marks.forEach(function (m) { marked[m.day] = (marked[m.day] ? marked[m.day] + "; " : "") + m.text; });
+    var HL = window.HaltLogic, halt = S.ctx && S.ctx.halt ? S.ctx.halt() : null;
     s.days.forEach(function (d) {
-      var c = el("div", "dz-scol" + (marked[d.day] ? " mark" : ""));
-      c.title = d.day + ": " + W.plural(d.open, "gap") + " open" + (marked[d.day] ? " · change order " + marked[d.day] : "");
+      var hm = HL ? HL.minutesText(HL.dayMinutes(halt, d.day)) : null;      // V20 (H5): a halted day, with its minutes
+      var c = el("div", "dz-scol" + (marked[d.day] ? " mark" : "") + (hm ? " halt" : ""));
+      c.title = d.day + ": " + W.plural(d.open, "gap") + " open" + (marked[d.day] ? " · change order " + marked[d.day] : "") +
+        (hm ? " · " + hm : "");
       var bar = el("i", "dz-sbar");
       bar.style.height = Math.round(d.frac * 100) + "%";
       append(c, [append(el("div", "dz-sarea"), [bar, el("span", "dz-sv", d.open ? String(d.open) : "")]), el("span", "dz-sd", d.day.slice(8))]);

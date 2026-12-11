@@ -262,15 +262,29 @@
 
   // K9: the phases and releases behind a chart, over the days it covers (first to last, the factory's days). The review
   // of #47 (screens 10): with the kit's upgrades from the work document (W.kitTimeline), and in the lines mode too.
+  // V20 (H5): the timeline with the owner's halt on it, from the live snapshot (app.js's ctx); a copy
+  function withHalt(tl) {
+    var h = S.ctx && S.ctx.halt ? S.ctx.halt() : null;
+    if (!h || !(h.spans || []).length) return tl;
+    var out = {};
+    Object.keys(tl || {}).forEach(function (k) { out[k] = tl[k]; });
+    out.halt = h;
+    return out;
+  }
   function timelineNode(d, firstDay, lastDay) {
     var off = offsetMin() * 60000;
     var from = Date.parse(firstDay + "T00:00:00Z") - off, to = Date.parse(lastDay + "T00:00:00Z") + DAY - off;
     var b0 = body();
-    var g = E.timeline(W ? W.kitTimeline(d.timeline, S.work) : d.timeline, from, to, nowMs(), offsetMin(), (b0 && b0.clientWidth) || 0);
+    var g = E.timeline(withHalt(W ? W.kitTimeline(d.timeline, S.work) : d.timeline), from, to, nowMs(), offsetMin(), (b0 && b0.clientWidth) || 0);
     var tl = el("div", "ef-tl");
     tl.style.height = (24 + g.rows * 14) + "px";
     g.gaps.forEach(function (s) {   // v19.2 (A8): hours whose use was lost, behind everything else
       var n = el("span", "ef-gap");
+      n.title = s.title; n.style.left = s.left.toFixed(2) + "%"; n.style.width = s.width.toFixed(2) + "%";
+      tl.appendChild(n);
+    });
+    g.halts.forEach(function (s) {  // V20 (H5): the owner's halted spans, as the phases' bands
+      var n = el("span", "ef-halt");
       n.title = s.title; n.style.left = s.left.toFixed(2) + "%"; n.style.width = s.width.toFixed(2) + "%";
       tl.appendChild(n);
     });

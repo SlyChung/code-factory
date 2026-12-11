@@ -153,9 +153,10 @@
     halt: function () { return cur ? cur.snap.halt || null : null; },          // V20 (H5): the live halt, from the snapshot
     now: function () { return cur ? nowMs() : null; } };
   // v15: Efficiency's span ends on the factory's today by the synced clock (the browser's until the first snapshot)
-  var effCtx = { mono: healthCtx.mono, now: function () { return cur ? nowMs() : Date.now(); },
+  var effCtx = { mono: healthCtx.mono, now: function () { return cur ? nowMs() : Date.now(); }, halt: healthCtx.halt,
     offsetMin: function () { return cur ? cur.offsetMin : 0; } };
   var boardCtx = { mono: function () { return window.performance.now(); }, latest: null,   // latest: v16.6, the newest build heard of
+    halt: healthCtx.halt,                                                                  // V20 (H5): Design's days
     subjectOf: function (id) {
       var m = cur && Array.isArray(cur.snap.mail) ? cur.snap.mail.find(function (x) { return x.id === id; }) : null;
       return m && m.subject ? m.subject : null;
@@ -792,8 +793,9 @@
       setCls(o.tl, "track-l");
       syncSpans(o.bins, [], "bin", function () {});
       var tl = L.timeline(a, now);
-      syncSpans(o.segs, tl.segments, "seg ", function (d, s2) {
+      syncSpans(o.segs, tl.segments.concat(win.halts || []), "seg ", function (d, s2) {
         setCls(d, "seg " + s2.kind); setLeft(d, r2(s2.left)); setW(d, r2(s2.width));
+        if (s2.kind === "halt") attr(d, "title", s2.title); else d.removeAttribute("title");
       });
       // a tool call that just arrived is drawn full height in --fg (class "new") and settles after 3 s.
       // Ticks are matched to their time, not their index: the window slides, so indexes shift.
@@ -811,8 +813,9 @@
     syncSpans(o.ticks, [], "tick", function () {});
     var row = histRow(a), n = win.n;
     var segs = L.spanSegments(a, now, win.fromMs, win.toMs, row ? row.segments : [], hist ? hist.nowMs : null, row ? row.sinceMs : null);
-    syncSpans(o.segs, segs, "seg ", function (d, s2) {
+    syncSpans(o.segs, segs.concat(win.halts || []), "seg ", function (d, s2) {
       setCls(d, "seg " + s2.kind); setLeft(d, r2(s2.left)); setStyle(d, "width", "max(3px, " + r2(s2.width) + "%)");
+      if (s2.kind === "halt") attr(d, "title", s2.title); else d.removeAttribute("title");
     });
     var bars = [];
     if (row) row.calls.forEach(function (c, i) { if (c > 0) bars.push({ i: i, c: c }); });
@@ -1073,6 +1076,8 @@
     prune(l.lanes, snap.agents);
     var win = lanesWindow(snap, now);
     win.owed = L.owedBands(L.awaitingSpans(snap), win.fromMs, win.toMs, now, isAgentName);
+    win.halts = HL ? HL.bands(snap.halt, win.fromMs, win.toMs, now).map(function (b) {    // V20 (H5): over every lane
+      return { kind: "halt", left: b.left, width: b.width, title: b.title }; }) : [];
     renderAxis(l, win);
     secs.forEach(function (sec) {
       sec.items.forEach(function (it) { updateLane(l.lanes[it.agent.id], it.agent, it.nested, now, win); });
@@ -1183,7 +1188,8 @@
     // (the re-review: inside it, their labels sat on the chart's own)
     h.tl = el("div", "htl");
     var tlrow = append(el("div", "hrow htlrow"), [el("div"), h.tl, el("div")]);
-    append(h.chart, h.hg.concat([h.gvC, h.pkC, h.svg]).concat(h.yl).concat([h.resets, h.kit, h.nowMk, h.projL, h.brk]));
+    h.haltC = el("span", "hhalts"); h.haltB = el("span", "hhalts");     // V20 (H5): the halted spans
+    append(h.chart, [h.haltC].concat(h.hg).concat([h.gvC, h.pkC, h.svg]).concat(h.yl).concat([h.resets, h.kit, h.nowMk, h.projL, h.brk]));
     // v17.11 (K6): the readout in a strip of its own above the plot (under it on a phone), never over the lines
     h.plot = append(el("div", "hplot"), [h.rd, h.chart]);
     h.sUsed = el("b"); h.sNeed = el("b"); h.s3 = el("b"); h.sProj = el("b");
@@ -1198,7 +1204,7 @@
     h.burn = el("div", "hburn"); h.burn.setAttribute("aria-hidden", "true");
     h.gvB = el("span", "hgvs"); h.pkB = el("span", "hpk"); h.bars = el("span", "hbars");
     h.rate = el("span", "hrate"); h.rateL = el("span"); h.rate.appendChild(h.rateL);
-    append(h.burn, [h.gvB, h.pkB, h.bars, h.rate]);
+    append(h.burn, [h.haltB, h.gvB, h.pkB, h.bars, h.rate]);
     h.above = el("span");
     append(brow, [append(el("div", "hlab"), [h.burnK, h.burnS]), h.burn, append(el("div", "hssum"), [h.above])]);
     // row 3: axis
@@ -1217,11 +1223,25 @@
   }
   // v15 (K9): the timeline behind a chart: a band per phase (opens the Roadmap), a tick per release day, trial and model
   // change, and where the ledger starts. Hover says what each is and its dates.
+  // V20 (H5): a timeline with the snapshot's halt on it (a copy; a History without a timeline gains one for the halt)
+  function withHalt(tl) {
+    var h = cur && cur.snap.halt;
+    if (!h || !(h.spans || []).length) return tl;
+    var out = {};
+    Object.keys(tl || {}).forEach(function (k) { out[k] = tl[k]; });
+    out.halt = h;
+    return out;
+  }
   function drawTimeline(host, tl, from, to, now) {
     while (host.firstChild) host.removeChild(host.firstChild);
     if (!tl || !window.EfficiencyLogic) return;
     var g = window.EfficiencyLogic.timeline(tl, from, to, now, cur ? cur.offsetMin : 0, host.clientWidth || 0);
-    host.style.height = (g.bands.length || g.ticks.length || g.partial || g.gaps.length) ? (24 + g.rows * 14) + "px" : "0px";
+    host.style.height = (g.bands.length || g.ticks.length || g.partial || g.gaps.length || g.halts.length) ? (24 + g.rows * 14) + "px" : "0px";
+    g.halts.forEach(function (s) {  // V20 (H5): the owner's halted spans, as the phases' bands
+      var n = el("span", "htl-halt");
+      n.title = s.title; n.style.left = r2(s.left) + "%"; n.style.width = r2(s.width) + "%";
+      host.appendChild(n);
+    });
     g.gaps.forEach(function (s) {   // v19.2 (A8): hours whose use was lost, behind everything else
       var n = el("span", "htl-gap");
       n.title = s.title; n.style.left = r2(s.left) + "%"; n.style.width = r2(s.width) + "%";
@@ -1338,7 +1358,12 @@
     var from = Date.parse(d.from), to = Date.parse(d.to), n = d.bins.length, binMs = d.bin_minutes * 60000;
     var live = w.live, now = nowMs();
     var target = d.week && typeof d.week.target_pct === "number" ? d.week.target_pct : 87;
-    drawTimeline(h.tl, d.timeline, from, to, now);
+    drawTimeline(h.tl, withHalt(d.timeline), from, to, now);
+    // V20 (H5): the halted spans over the usage chart and the burn bars, as the kit's upgrades are marked
+    var hbands = HL ? HL.bands(cur.snap.halt, from, to, now) : [];
+    [h.haltC, h.haltB].forEach(function (host) {
+      syncSpans(host, hbands, "hhalt", function (dn, b) { setLeft(dn, r2(b.left)); setW(dn, r2(b.width)); attr(dn, "title", b.title); });
+    });
     var km = WL.historyMarks(workDoc, from, to);
     setShow(h.kitL, !!km);
     setText(h.kitL, km ? km.confirmed + (km.upgrades.length ? " · " + km.upgrades.map(function (u) {

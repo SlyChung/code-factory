@@ -3,6 +3,7 @@
 (function () {
   "use strict";
   var SCALE = typeof module !== "undefined" && module.exports ? require("./scale-logic.js") : window.ScaleLogic;   // v17.11
+  var HALT = typeof module !== "undefined" && module.exports ? require("./halt-logic.js") : window.HaltLogic;   // V20 (H5)
   // The activities in a fixed order, so a day's bar reads the same way every day; rework apart, in the danger colour.
   var ACTIVITIES = ["code", "tests", "review", "orientation", "spec", "mail", "setup", "startup", "other", "rework"];
   var COLUMNS = ["agent", "model", "done", "per_req", "rework", "mistakes", "overhead"];
@@ -297,7 +298,7 @@
     out.rows = widthPx ? Math.max(1, ends.length) : 1;
   }
   function timeline(tl, fromMs, toMs, nowMs, offsetMin, widthPx) {
-    var out = { bands: [], ticks: [], partial: null, rows: 1, gaps: [] };
+    var out = { bands: [], ticks: [], partial: null, rows: 1, gaps: [], halts: [] };
     if (!tl) return out;
     var off = (offsetMin || 0) * 60000, span = toMs - fromMs;
     var dayMs = function (d) { return Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) - off; };
@@ -328,6 +329,14 @@
       if (isNaN(t) || t < fromMs || t >= toMs) return;
       out.ticks.push({ kind: m.kind, pct: pctOf(t), label: m.label, title: m.label });
     });
+    // V20 (H5): the owner's halt (tl.halt, the snapshot's block): each halted span a band, as the phases are, and each
+    // halt and resume an event tick, as the releases are; nothing moved in a band and no alarm fired
+    if (HALT && tl.halt) {
+      out.halts = HALT.bands(tl.halt, fromMs, toMs, nowMs);
+      HALT.events(tl.halt, fromMs, toMs, nowMs).forEach(function (e) {
+        out.ticks.push({ kind: e.kind, pct: e.pct, label: e.text, title: e.title });
+      });
+    }
     placeLabels(out, widthPx);
     // v19.2 (A8): the hours holding a row the ledger fault wrote, marked and left out of every figure: drawn over the
     // chart, so a low or empty stretch there is never read as a quiet time

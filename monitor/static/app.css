@@ -1730,3 +1730,12 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-health .hw-still-main { margin: 0 0 4px; font-size: 17px; font-weight: 600; color: var(--fg); }
 #view-health .hw-still-also { margin: 0; font-size: 13px; color: var(--muted); }
 #view-health .hw-still .hw-small { margin: 4px 0 0; }
+/* V20 (H5): the halted spans on every time axis, hatched in grey behind the marks; a halted day on a daily axis */
+.seg.halt { top: 0; bottom: 0; background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--off) 45%, transparent) 0 4px, transparent 4px 8px); pointer-events: auto; }
+#view-history .hhalts { position: absolute; inset: 0; pointer-events: none; }
+#view-history .hhalt { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--off) 35%, transparent) 0 4px, transparent 4px 8px); }
+.htl-halt, .ef-halt { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--off) 45%, transparent) 0 4px, transparent 4px 8px); border-left: 1px solid var(--off); }
+.htl-tick.halt, .ef-tick.halt, .htl-tick.resume, .ef-tick.resume { border-left: 2px solid var(--fg); }
+.htl-tick.halt .htl-tl, .ef-tick.halt .ef-tl-l, .htl-tick.resume .htl-tl, .ef-tick.resume .ef-tl-l { color: var(--fg); }
+#view-health .hb-hlt { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--off) 45%, transparent) 0 3px, transparent 3px 6px); }
+#view-health .hw-col.halt .hw-area, .dz-scol.halt .dz-sarea { background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--off) 30%, transparent) 0 3px, transparent 3px 6px); }

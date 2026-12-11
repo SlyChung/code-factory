@@ -307,13 +307,15 @@
     n.setAttribute("role", "img");
     n.setAttribute("aria-label", label + ": " + days.map(function (d) { return d.day.slice(5) + " " + valueOf(d); }).join(", "));
     var cols = el("div", "hw-cols");
+    var halt = haltOf();
     days.forEach(function (d) {
       var bar = el("i", "hw-bar");
       bar.style.height = Math.round(fracOf(d) * 100) + "%";
-      cols.appendChild(append(el("div", "hw-col" + (d.today ? " today" : "") + (d.up ? " up" : "")), [append(el("div", "hw-area"), [bar,
+      var hm = HL ? HL.minutesText(HL.dayMinutes(halt, d.day)) : null;     // V20 (H5): a halted day, with its minutes
+      cols.appendChild(append(el("div", "hw-col" + (d.today ? " today" : "") + (d.up ? " up" : "") + (hm ? " halt" : "")), [append(el("div", "hw-area"), [bar,
         overOf && overOf(d) ? null : el("span", "hw-v", String(valueOf(d))), d.up ? el("span", "hw-up", d.up) : null,
         overOf && overOf(d) ? el("span", "hw-brk", overOf(d)) : null]), el("span", "hw-d", d.day.slice(8))]));   // #47 (11)
-      cols.lastChild.title = d.day + ": " + valueOf(d) + (d.today ? " so far today" : "") + (d.up ? " · " + d.up : "");
+      cols.lastChild.title = d.day + ": " + valueOf(d) + (d.today ? " so far today" : "") + (d.up ? " · " + d.up : "") + (hm ? " · " + hm : "");
     });
     return append(n, [append(el("div", "hw-sy"), [el("span", "hw-sy-t", String(top)), el("span", "hw-sy-n", axis), el("span", "hw-sy-b", "0")]), cols]);
   }
@@ -514,6 +516,10 @@
     var n = cols.length;
     // overlays shared by every chart: freeze bands, comparison bands, markers
     var frz = H.freezes(cols), marks = H.badges(P, cols, BADGE_GAP), bands = [];
+    var haltNow = haltOf(), halts = HL ? cols.map(function (c, i) {     // V20 (H5): the halted days, by their minutes
+      var m = HL.dayMinutes(haltNow, c.d);
+      return m ? { x: i / n, w: Math.min(1, m / 1440) / n, title: c.d + ": " + HL.minutesText(m) } : null;
+    }).filter(Boolean) : [];
     if (cmp && sel) {
       if (cmp.before.length) bands.push(band(cols, cmp.before[0].d, sel.d, "b4"));
       if (cmp.after.length) bands.push(band(cols, sel.d, H.addDays(cmp.after[cmp.after.length - 1].d, 1), "af"));
@@ -528,6 +534,11 @@
       marks.forEach(function (m) {
         var x = colLeft(cols, m.u.d);
         ch.appendChild(css(el("span", "hbm" + (m.cls ? " " + m.cls : "") + (sel && m.u.d === sel.d ? " sel" : "")), "left", pct(x)));
+      });
+      halts.forEach(function (f) {                   // V20 (H5): each halted day, its share of the day hatched
+        var s = css(css(el("span", "hb-hlt"), "left", pct(f.x)), "width", pct(f.w));
+        s.title = f.title;
+        ch.appendChild(s);
       });
     }
     // versions lane

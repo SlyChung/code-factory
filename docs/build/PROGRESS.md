@@ -1272,3 +1272,11 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   said once, in the reasons. Red first: 10 of 11 in `monitor/tests/test_halt_shown.py`, 9 of 9 in
   `monitor/tests/halt_h5.test.js` (an empty module), 4 of 134 in `monitor/tests/app.smoke.test.js`; now green, and
   the snapshot-shape test names `halt`.
+- 2026-12-11: V20 H5 step 3: every time axis marks the halted spans. The timeline strip History and Efficiency share
+  (`efficiency-logic.js` `timeline`, given the snapshot's halt) draws each span as a band, as the phases are, and
+  each halt and resume as an event tick, as the releases are; History also hatches the span over its usage chart and
+  burn bars; Lanes lays it over every lane (15 m and the long spans); the daily axes (Health's daily mail panel, its
+  orders-confirmed and mail bars, Design's open gaps) mark a halted day with its minutes. Decided: grey hatching, the
+  open span drawn to now, a daily column hatched by its share of the day. Red first: 7 of 141 (4 in the new
+  `monitor/tests/halt_h5_axes.test.js`, 3 in `app.smoke.test.js`); the History smoke test was narrowed to the chart's
+  bands after the red run (the stub page does not load the strip's logic, which the pure test covers); now green.

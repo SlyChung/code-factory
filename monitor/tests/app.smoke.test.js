@@ -2461,3 +2461,48 @@ test("H5 (ruling 9): without a halt the gate is the one reason; with none of the
   await two.settle();
   assert.equal(cls(two.ids["body-health"], "hw-still").length, 0);
 });
+
+// V20 (H5): every time axis marks the halted spans
+test("H5: Lanes lays a halted span over every lane", async () => {
+  const { ids } = await boot((s) => { s.halt = HALT; }, { hash: "#/lanes" });
+  const lanes = cls(ids["body-lanes"], "lane");
+  assert.ok(lanes.length > 0);
+  lanes.forEach((l) => {
+    const seg = l.all((n) => n.className === "seg halt")[0];
+    assert.ok(seg, "a halted span on " + text(cls(l, "nm")[0]));
+    assert.equal(seg.style.left, "0%");
+    assert.equal(seg.style.width, "100%", "08:30 to now covers the whole 15 minutes");
+    assert.match(seg.attrs.title, /^halted by the owner since Fri 09 Oct 08:30/);
+  });
+  const none = await boot(null, { hash: "#/lanes" });
+  assert.equal(cls(none.ids["body-lanes"], "lane")[0].all((n) => n.className === "seg halt").length, 0);
+});
+
+const HIST_HALT = { halted: false, since: null, why: null, now: false, unknown: false,
+  spans: [{ from: "2026-10-10T10:00:00-04:00", to: "2026-10-10T14:00:00-04:00", why: "a quiet test", now: false }],
+  days: { "2026-10-10": 240 }, interrupted: null };
+test("H5: History marks the halted span over its chart and its burn bars", async () => {
+  const h = await boot((s) => { atHistoryMoment(s); s.halt = HIST_HALT; }, { es: true, hash: "#/history",
+    history: (url) => respond(weekDoc(url)) });
+  h.es().open();
+  await h.settle();
+  const bands = cls(hb(h.ids), "hhalt");
+  assert.equal(bands.length, 2, "over the usage chart and the burn bars");
+  bands.forEach((b) => assert.ok(Math.abs(parseFloat(b.style.width) - 4 / 168 * 100) < 0.02, b.style.width));
+  assert.equal(bands[0].attrs.title, "halted by the owner from Sat 10 Oct 10:00 to Sat 10 Oct 14:00: a quiet test; nothing moved and no alarm fired");
+  // the strip's band and its halt and resume ticks: efficiency-logic's timeline (tests/halt_h5_axes.test.js), which
+  // this stub page does not load
+});
+
+test("H5: Health's daily charts mark a halted day with its minutes", async () => {
+  const halt = Object.assign({}, HALT, { days: { "2026-11-15": 240, "2026-10-09": 32 } });
+  const { ids, settle } = await boot((s) => { s.halt = halt; }, { hash: "#/health", work: okWork() });
+  await settle();
+  const top = cls(ids["body-health"], "hw-top")[0];
+  const halted = cls(top, "hw-col").filter((c) => c.className.split(" ").includes("halt"));
+  assert.ok(halted.length >= 1, "the orders-confirmed chart");
+  assert.match(halted[0].title, /^2026-11-15: .* · halted 4 h$/);
+  const hlt = cls(ids["body-health"], "hb-hlt");
+  assert.ok(hlt.length >= 1, "the mail panel's daily chart");
+  assert.match(hlt[0].title, /^2026-10-09: halted 32 min$/);
+});
