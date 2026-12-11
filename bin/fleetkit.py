@@ -1106,11 +1106,14 @@ def spawn_millwright(config, stem, release, window, closes=()):
               % (release, manifests, later, len(window["paths"]), time.strftime("%H:%M", time.localtime(window["expires_at"]))))
     if closes:
         prompt += " Once they read back: " + closes_job(release, closes)
-    if config.session(stem) in fleetagent.tmux_sessions():
+    import halt
+    refused = halt.door(config)           # V20, the halt (H2): the job is filed as a letter and waits for the resume
+    if refused or config.session(stem) in fleetagent.tmux_sessions():
         path = fleetagent.file_letter(config, stem, "install kit %s" % release, "Install kit release %s" % release,
                                       "a reply: what you changed, once the update window's changes read back", prompt,
                                       next_free=True)
-        print("  the millwright is running: its job is %s; %s" % (path, fleetagent.poke(config, stem, None, path)))
+        print("  the millwright %s: its job is %s; %s" % ("is not started" if refused else "is running", path,
+                                                           fleetagent.poke(config, stem, None, path)))
         return
     env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
     r = subprocess.run([os.path.join(BIN, "factory-up"), "up", stem], env=env)
@@ -1127,10 +1130,13 @@ def hand_closes(config, stem, release, closes):
     as its session's first prompt or, when it is running, a letter in issues asking CLOSES_ASK."""
     import fleetagent
     prompt = closes_job(release, closes) + " Then end."
-    if config.session(stem) in fleetagent.tmux_sessions():
+    import halt
+    refused = halt.door(config)           # V20, the halt (H2): the list is filed as a letter and waits for the resume
+    if refused or config.session(stem) in fleetagent.tmux_sessions():
         path = fleetagent.file_letter(config, stem, "close kit %s issues" % release, "Kit %s closes issues letters" % release,
                                       CLOSES_ASK, prompt, next_free=True)
-        print("  the millwright is running: its list is %s; %s" % (path, fleetagent.poke(config, stem, None, path)))
+        print("  the millwright %s: its list is %s; %s" % ("is not started" if refused else "is running", path,
+                                                            fleetagent.poke(config, stem, None, path)))
         return
     env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
     r = subprocess.run([os.path.join(BIN, "factory-up"), "up", stem], env=env)

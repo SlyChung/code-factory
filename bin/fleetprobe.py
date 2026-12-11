@@ -87,6 +87,10 @@ def run_claude(config, stem, kind, name):
     """One probe: a headless session in the agent's folder that starts the subagent once. -> its start size or None."""
     prompt = ("This is the kit's probe of one subagent (factory probe), not work. Start the `%s` subagent once, with "
               "exactly this brief: \"%s\" When it returns, reply done and stop." % (name, BRIEF))
+    import halt
+    refused = halt.door(config)               # V20, the halt (H2): the probe calls the model
+    if refused:
+        raise lib().Refused(refused)
     got = subprocess.run(["claude", "-p", "--settings", HOOKS_OFF, "--output-format", "stream-json", "--verbose",
                           "--forward-subagent-text", "--max-turns", "3", prompt], cwd=config.at_root(config.agents[stem]["dir"]),
                          capture_output=True, text=True, timeout=TIMEOUT)
@@ -95,6 +99,9 @@ def run_claude(config, stem, kind, name):
 
 def held(config, now):
     import fleetwatch
+    import halt
+    if halt.door(config):                     # V20, the halt (H2): first, before the gate and the pace
+        return halt.words(config)
     if fleetwatch.gate_is_shut(config, now):
         return "the usage gate is shut"
     if fleetwatch.pace_holds(config, now):

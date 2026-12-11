@@ -83,7 +83,10 @@ def write_state(config, data):
 
 
 def tmux_send(config, stem, keys):
+    import halt
     import subprocess
+    if halt.door(config):                         # V20, the halt (H2): the loop's tell and clear type nothing
+        return
     session = config.session(stem)
     subprocess.run(["tmux", "send-keys", "-t", session + ":", "-l", keys], capture_output=True)
     subprocess.run(["tmux", "send-keys", "-t", session + ":", "Enter"], capture_output=True)
@@ -756,7 +759,11 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     take in CLEAR_CHECK_MINUTES is never typed again, and Health says so once; it blocks no tell (F7). After
     an idle registration the kit types `/clear` and nothing else."""
     import board
+    import halt
     now = time.time() if now is None else now
+    refused = halt.door(config)                   # V20, the halt (H2): a halted factory's loop runs nothing
+    if refused:
+        return [("*", "not: " + refused)]
     send = send or (lambda stem, keys: tmux_send(config, stem, keys))
     running = running or (lambda stem: tmux_running(config, stem))
     if start is None:

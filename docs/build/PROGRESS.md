@@ -1177,3 +1177,16 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-11: package 16 (rulings of 2026-12-10, evening): #48's seventh review found it ready at `5559872`, recorded
   as "v20 without the halt"; its two nits ride, one known-limits line each in the CHANGELOG (the lift pass names the
   wrong order; `kit_seen` reads the row's words). The halt addendum (H1-H5) follows as its own commits.
+- 2026-12-11 V20 halt (H2): the door. `bin/halt.py` reads the record (`<tools_dir>/halt/halt.json`; one there that
+  cannot be read, or not of its shape, halts) and answers `door(config)`. Asked by `fleetagent.poke` (its eight callers'
+  door), the loop's tell and clear (`theloop.tmux_send`, and `loop_pass` runs nothing), the fresh pass's line and
+  restart, `floor.session_start` and the planner's start (a spec commit's job waits, kept), the probe, the owner's poke
+  and `factory here` (`presence`, `anyway` included), the MCP server's poke (`_kit_poke`), the millwright's install and
+  closes jobs (filed as letters, not started), housekeeping coming due, and `factory-up`'s `start_one` (a start for a
+  job refused; a bare start says halted) and `start_watch`. A halted watcher's turn runs the halt's own pass alone, the
+  fresh pass included, so a timer due in a halt runs once after the resume. The Stop hook lets every turn end and files
+  nothing while the record is there (`HALT_RECORD`, from `drain_settings`). Decided: the explicit MCP project form
+  (no factory.toml) has no record and is named exempt; a trial's restart and `factory down` are exempt. The collector's
+  reply goes through `fleetagent.poke`, so `monitor/` is unchanged. New `bin/tests/test_v20_halt_door.py`: red first,
+  19 of 26 (16 failures, 3 errors); now 26 OK as `kit`, with the watcher, factory-up, fresh, presence, probe, pace,
+  loop and install suites, `tests/test_hooks.py` (244) and `tests/test_factory_mcp.py` (71) green.

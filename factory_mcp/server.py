@@ -373,12 +373,16 @@ def _kit_poke(p: Project, mailbox: str, text: str) -> str:
     import factory_config
     import fleetagent
     import fleetwatch
+    import halt
     config = _FACTORIES.get(p.factory)
     if config is None:
         config = _FACTORIES[p.factory] = factory_config.load(p.factory)
     stems = [stem for stem in config.agents if config.mailbox(stem) == mailbox]
     if not stems:
         return "not poked: no agent reads the mailbox %s" % mailbox
+    refused = halt.door(config)       # V20, the halt (H2): the letter is filed; nothing is typed until the resume
+    if refused:
+        return "POKE OWED: " + refused
     if fleetwatch.gate_is_shut(config):
         return "POKE OWED: the usage gate is shut; the watcher pokes about waiting mail once it opens"
     said = fleetagent.poke(config, stems[0], None, None, line=text)

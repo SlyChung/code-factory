@@ -1,0 +1,522 @@
+#!/usr/bin/env python3
+"""V20, the halt addendum, H2: the door. Every call that types into a session, starts one for a job, or runs the CLI
+headless asks one function, halt.door, and that function says no while the factory is halted (its record,
+<tools_dir>/halt/halt.json, is there; one that cannot be read halts too).
+
+  Typists     the list of typists, found by scanning the code: each call that types into a session (tmux send-keys),
+              starts one (factory-up up or restart, tmux new-session) or runs the CLI (claude -p) is in a function that
+              asks the door, or is named here with why it need not; a new one with neither fails
+  each door   the poke and its callers, the loop's tell and clear, the fresh pass, a start for a job, the planner, the
+              probe, the owner's poke and "I'm here", a dashboard reply, the MCP server's poke, housekeeping coming due,
+              factory-up's start for a job, and the Stop hook (which lets every turn end while halted, and files nothing)
+  timers      a timer that comes due in a halt runs once after the resume, not once for each time it was missed (the
+              rulings of 2026-12-10 evening, 3): the morning pass
+  watcher     a halted factory's turn runs no pass: nothing typed, nothing started; the letters are still filed
+
+    python3 -m unittest discover -s bin/tests -p 'test_v20_halt_door.py'
+"""
+import ast
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BIN = os.path.dirname(HERE)
+KIT = os.path.dirname(BIN)
+sys.path.insert(0, HERE)
+sys.path.insert(0, BIN)
+import watched as Wd  # noqa: E402
+
+NOW, MIN = Wd.NOW, Wd.MIN
+
+# Every typist, found by the scan below: (file, function) -> what it types or starts. Each asks halt.door.
+TYPISTS = {
+    ("bin/fleetagent.py", "poke"): "the poke: one line into an agent's session; the door of its callers",
+    ("bin/theloop.py", "tmux_send"): "the loop's tell and its clear",
+    ("bin/fleetfresh.py", "say"): "the fresh pass's line asking for a handoff note",
+    ("bin/fleetfresh.py", "restart"): "the fresh pass's restart",
+    ("bin/floor.py", "session_start"): "a session started for a job: the planner's, an idle agent's",
+    ("bin/fleetprobe.py", "run_claude"): "the subagent probe, the CLI run headless",
+    ("bin/factory-up", "start_one"): "an agent's session started (for a job when CLAUDE_ARGS gives one)",
+    ("bin/factory-up", "start_watch"): "the watcher's session",
+    ("bin/fleetkit.py", "spawn_millwright"): "the millwright started for an install's window, its job its first line",
+    ("bin/fleetkit.py", "hand_closes"): "the millwright started for the issues a release closes",
+}
+# Found by the scan, and why each need not ask.
+EXEMPT = {
+    ("bin/factory-up", "stop_one"): "factory down is unchanged: Escape and /exit end a session, they start no work",
+    ("bin/factory-up", "start_mcp"): "the factory's MCP server is no model session; its tools ask the door to poke",
+    ("bin/floor.py", "session_stop"): "factory-up down: a session ended, no work started",
+    ("bin/fleetmodels.py", "restart"): ("a trial's restart: a session started with no job, as factory up starts one, "
+                                        "which works while halted and types nothing"),
+    ("hooks/write_fence/hook.py", "tmux_refusal"): "the write fence reading an agent's own tmux command: it types nothing",
+    ("factory_mcp/server.py", "_poke"): ("the explicit project form only (a project with no factory.toml is no kit "
+                                        "factory and has no halt record); a factory's project goes through _kit_poke, "
+                                        "which asks the door, then fleetagent.poke"),
+}
+# fleetagent.poke's callers, by module: each goes through poke's door. The rulings' "eight callers".
+POKE_CALLERS = {"bin/floor.py", "bin/fleetkit.py", "bin/fleetruns.py", "bin/presence.py", "bin/fleetwatch.py",
+                "bin/fleetagent.py", "monitor/collector/collector.py", "factory_mcp/server.py"}
+
+
+def python_files():
+    for top in ("bin", "factory_mcp", "hooks", os.path.join("monitor", "collector")):
+        for d, dirs, files in os.walk(os.path.join(KIT, top)):
+            dirs[:] = [x for x in dirs if x not in ("tests", "__pycache__", "node_modules")]
+            for f in files:
+                if f.endswith(".py"):
+                    yield os.path.relpath(os.path.join(d, f), KIT)
+
+
+def constants(node):
+    return [n.value for n in ast.walk(node) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+
+
+def own_nodes(fn):
+    """The nodes of a function's own body, not of a function defined inside it (that one is judged on its own)."""
+    todo = list(ast.iter_child_nodes(fn))
+    while todo:
+        n = todo.pop()
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        yield n
+        todo.extend(ast.iter_child_nodes(n))
+
+
+def typing_calls(fn):
+    """What in this function types into a session, starts one, or runs the CLI: [why]."""
+    out = []
+    for n in own_nodes(fn):
+        if isinstance(n, (ast.List, ast.Tuple)):
+            words = [e.value for e in n.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)]
+            if "send-keys" in words:
+                out.append("tmux send-keys")
+            if "new-session" in words:
+                out.append("tmux new-session")
+            if "claude" in words:
+                out.append("the CLI run")
+            if any(isinstance(e, ast.Call) and "factory-up" in constants(e) for e in n.elts) and (
+                    "up" in words or "restart" in words or "down" in words):
+                out.append("factory-up")
+    return out
+
+
+def asks_door(fn):
+    return any(isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "door"
+               and isinstance(n.func.value, ast.Name) and n.func.value.id == "halt" for n in own_nodes(fn))
+
+
+def found_python():
+    out = {}
+    for rel in python_files():
+        with open(os.path.join(KIT, rel), encoding="utf-8") as h:
+            tree = ast.parse(h.read())
+        for fn in ast.walk(tree):
+            if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                calls = typing_calls(fn)
+                if calls:
+                    out[(rel, fn.name)] = (calls, asks_door(fn))
+    return out
+
+
+def found_shell():
+    out = {}
+    rel = "bin/factory-up"
+    with open(os.path.join(KIT, rel), encoding="utf-8") as h:
+        text = h.read()
+    for m in re.finditer(r"^([A-Za-z_]+)\(\) \{\n(.*?)^\}", text, re.S | re.M):
+        body = "\n".join(ln for ln in m.group(2).splitlines() if not ln.lstrip().startswith("#"))
+        calls = [w for w in ("send-keys", "new-session") if w in body]
+        if calls:
+            out[(rel, m.group(1))] = (calls, "halt_door" in body)
+    return out
+
+
+def poke_callers():
+    out = set()
+    for rel in python_files():
+        with open(os.path.join(KIT, rel), encoding="utf-8") as h:
+            text = h.read()
+        if re.search(r"fleetagent\"?\)?\.poke\(", text) or (rel == "bin/fleetagent.py" and
+                                                                 re.search(r"[^\w.]poke\(config", text)):
+            out.add(rel)
+    return out
+
+
+class Typists(unittest.TestCase):
+    def test_every_typist_asks_the_door_or_is_named_with_why_not(self):
+        found = {**found_python(), **found_shell()}
+        unnamed = sorted("%s %s (%s)" % (f, fn, ", ".join(c)) for (f, fn), (c, _) in found.items()
+                         if (f, fn) not in TYPISTS and (f, fn) not in EXEMPT)
+        self.assertEqual(unnamed, [], "a new typist: make it ask halt.door, and name it in TYPISTS")
+        no_door = sorted("%s %s" % k for k in TYPISTS if k in found and not found[k][1])
+        self.assertEqual(no_door, [], "a typist that does not ask halt.door")
+
+    def test_each_named_typist_is_still_there(self):
+        found = {**found_python(), **found_shell()}
+        self.assertEqual(sorted("%s %s" % k for k in list(TYPISTS) + list(EXEMPT) if k not in found), [])
+
+    def test_the_scan_finds_a_new_typist_without_the_door(self):
+        tree = ast.parse("def tell(config, stem):\n    subprocess.run(['tmux', 'send-keys', '-t', stem, 'go'])\n")
+        fn = tree.body[0]
+        self.assertEqual((typing_calls(fn), asks_door(fn)), (["tmux send-keys"], False))
+        tree = ast.parse("def tell(config, stem):\n    if halt.door(config):\n        return\n"
+                         "    subprocess.run(['tmux', 'send-keys', '-t', stem, 'go'])\n")
+        self.assertTrue(asks_door(tree.body[0]))
+
+    def test_the_pokes_eight_callers_go_through_its_door(self):
+        self.assertEqual(sorted(poke_callers()), sorted(POKE_CALLERS),
+                         "a new caller of fleetagent.poke: name it here (it goes through poke's door)")
+        self.assertTrue(found_python()[("bin/fleetagent.py", "poke")][1])
+
+
+class Halted(Wd.Watched):
+    """The loop's fixture through the watcher, with the halt's record written as `factory halt` writes it."""
+
+    def halt(self, at=NOW, why=None, text=None):
+        import halt
+        config = self.config()
+        os.makedirs(halt.folder(config), exist_ok=True)
+        with open(halt.path(config), "w") as h:
+            h.write(text if text is not None else json.dumps({"since": halt.iso(at), "why": why, "now": False}))
+
+    def resume(self):
+        import halt
+        os.remove(halt.path(self.config()))
+
+    def tmux_calls(self):
+        try:
+            with open(self.tmux_log) as h:
+                return [json.loads(raw) for raw in h]
+        except OSError:
+            return []
+
+    def keys_sent(self):
+        return [a for a in self.tmux_calls() if a[:1] == ["send-keys"]]
+
+
+class Door(Halted):
+    def test_not_halted_the_door_is_open(self):
+        import halt
+        self.assertIsNone(halt.door(self.config()))
+
+    def test_halted_the_door_says_since_when(self):
+        import halt
+        self.halt(NOW - 3600, why="the factory is idle")
+        said = halt.door(self.config())
+        self.assertIn("halted since %s" % halt.clock(self.config(), NOW - 3600), said)
+        self.assertIn("the factory is idle", said)
+        self.assertIn("factory resume", said)
+
+    def test_a_record_that_cannot_be_read_halts(self):
+        import halt
+        for text in ("not json", "[]", '{"since": "noon", "why": null, "now": false}',
+                     '{"since": "2026-12-10T12:00:00Z", "why": 3, "now": false}',
+                     '{"since": "2026-12-10T12:00:00Z", "why": null}'):
+            self.halt(text=text)
+            said = halt.door(self.config())
+            self.assertIsNotNone(said, text)
+            self.assertIn("held as halted", said)
+
+    def test_the_door_from_the_shell(self):
+        env = dict(os.environ, FACTORY_TOML=self.toml)
+        r = subprocess.run([sys.executable, os.path.join(BIN, "halt.py"), "door"], capture_output=True, text=True,
+                           env=env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.halt()
+        r = subprocess.run([sys.executable, os.path.join(BIN, "halt.py"), "door"], capture_output=True, text=True,
+                           env=env)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("halted since", r.stdout)
+        r = subprocess.run([sys.executable, os.path.join(BIN, "halt.py"), "door"], capture_output=True, text=True,
+                           env=dict(env, FACTORY_TOML=os.path.join(self.root, "none.toml")))
+        self.assertEqual(r.returncode, 1, "settings it cannot read: it cannot say the factory may type")
+
+
+class Poke(Halted):
+    def setUp(self):
+        super().setUp()
+        with open(self.tmux_up, "w") as h:
+            h.write("\n".join(self.config().session(s) for s in sorted(self.up)) + "\n")
+
+    def test_the_poke_types_nothing_and_says_halted(self):
+        import fleetagent
+        self.assertTrue(fleetagent.poke(self.config(), "readers", None, "x.md").startswith("poked"), "the control")
+        n = len(self.keys_sent())
+        self.halt()
+        said = fleetagent.poke(self.config(), "readers", None, "x.md")
+        self.assertIn("not poked", said)
+        self.assertIn("halted since", said)
+        self.assertEqual(len(self.keys_sent()), n)
+
+    def test_a_letter_is_still_filed_and_waits(self):
+        import fleetagent
+        self.halt()
+        config = self.config()
+        path = fleetagent.file_letter(config, "readers", "a-result", "A run's result", "awareness, no action", "Done.",
+                                      next_free=True, sender="factory")
+        self.assertTrue(os.path.exists(path))
+        self.assertIn("halted since", fleetagent.poke(config, "readers", None, path))
+        self.assertEqual(self.keys_sent(), [])
+
+    def test_the_loops_tell_types_nothing(self):
+        import theloop
+        self.halt()
+        theloop.tmux_send(self.config(), "readers", "/clear")
+        self.assertEqual(self.keys_sent(), [])
+
+    def test_the_fresh_pass_types_and_restarts_nothing(self):
+        import fleetfresh
+        self.halt()
+        config = self.config()
+        fleetfresh.say(config, "readers", "Write your handoff note now")
+        self.assertEqual(self.keys_sent(), [])
+        ran = []
+        old = subprocess.run
+        subprocess.run = lambda *a, **k: ran.append(a) or old(["true"])
+        try:
+            fleetfresh.restart(config, "readers")
+        finally:
+            subprocess.run = old
+        self.assertEqual(ran, [])
+        self.assertEqual(fleetfresh.pass_once(config, NOW, lanes={}), [("*", "not: " + __import__("halt").door(config))])
+
+    def test_a_start_for_a_job_starts_nothing(self):
+        import floor
+        import importlib
+        importlib.reload(floor)            # the real session_start, not the fixture's stand-in
+        self.halt()
+        ran = []
+        old = subprocess.run
+        subprocess.run = lambda *a, **k: ran.append(a) or old(["true"])
+        try:
+            floor.session_start(self.config(), "planner", "The kit started you for spec@abc.")
+        finally:
+            subprocess.run = old
+        self.assertEqual(ran, [])
+
+    def test_the_owners_poke_and_im_here_type_nothing_his_poke_anyway_included(self):
+        import presence
+        self.halt()
+        config = self.config()
+        typed = []
+        for anyway in (False, True):
+            with self.assertRaises(presence.Refused) as caught:
+                presence.poke_agent(config, "readers", NOW, anyway=anyway, gate_shut=lambda: True,
+                                    poke=lambda s, line: typed.append(s))
+            self.assertIn("halted since", str(caught.exception))
+        with self.assertRaises(presence.Refused) as caught:
+            presence.here(config, 30, NOW, gate_shut=lambda: False, poke=lambda s, line: typed.append(s))
+        self.assertIn("halted since", str(caught.exception))
+        self.assertEqual(typed, [])
+        self.assertEqual(presence.read(config), {}, "no window opened")
+
+    def test_a_dashboard_reply_types_nothing(self):
+        sys.path.insert(0, os.path.join(KIT, "monitor", "collector"))
+        spec = importlib.util.spec_from_file_location("collector_halt", os.path.join(KIT, "monitor", "collector",
+                                                                                     "collector.py"))
+        collector = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(collector)
+        self.halt()
+        said = collector.reply_poke_of(self.config())("readers", "x.md")
+        self.assertIn("halted since", said)
+        self.assertEqual(self.keys_sent(), [])
+
+    def test_the_mcp_servers_poke_types_nothing(self):
+        spec = importlib.util.spec_from_file_location("factory_mcp_halt", os.path.join(KIT, "factory_mcp", "server.py"))
+        server = importlib.util.module_from_spec(spec)
+        sys.modules["factory_mcp_halt"] = server
+        self.addCleanup(sys.modules.pop, "factory_mcp_halt", None)
+        saved = os.environ.get("FACTORY_TOML")
+        os.environ["FACTORY_TOML"] = self.toml
+        try:
+            spec.loader.exec_module(server)
+        finally:
+            if saved is None:
+                os.environ.pop("FACTORY_TOML", None)
+            else:
+                os.environ["FACTORY_TOML"] = saved
+        from pathlib import Path
+        p = server.Project(name="toy", root=Path(self.config().correspondence), senders=["*"], factory=self.toml)
+        self.assertTrue(server._poke(p, "readers", "New mail: x.md").startswith("poked"), "the control")
+        n = len(self.keys_sent())
+        self.halt()
+        server._FACTORIES.clear()
+        said = server._poke(p, "readers", "New mail: x.md")
+        self.assertIn("halted since", said)
+        self.assertEqual(len(self.keys_sent()), n)
+
+    def test_the_probe_refuses_and_runs_no_cli(self):
+        import fleetprobe
+        self.halt()
+        ran, said = [], []
+        code = fleetprobe.probe(self.config(), ["--yes"], run=lambda *a: ran.append(a), now=NOW, say=said.append)
+        self.assertEqual(code, 2)
+        self.assertEqual(ran, [])
+        self.assertIn("halted since", said[-1])
+        with self.assertRaises(Exception) as caught:
+            fleetprobe.run_claude(self.config(), "builders", "trade", "housekeeper")
+        self.assertIn("halted since", str(caught.exception))
+
+    def test_housekeeping_coming_due_starts_no_housekeeper(self):
+        import housekeep
+        self.halt()
+        repo, why = housekeep.start(self.config(), "readers", NOW)
+        self.assertIsNone(repo)
+        self.assertIn("halted since", why)
+
+
+class Watcher(Halted):
+    def test_a_halted_turn_runs_no_pass_and_types_nothing(self):
+        self.turn(NOW)
+        self.assertEqual(self.run_board("idle", "readers", where="readers").returncode, 0)
+        self.halt(NOW + MIN)
+        got = self.turn(NOW + 2 * MIN)
+        self.assertEqual(list(got), ["halt"])
+        r = self.run_board("add", "order", "clock-t2", "readers", where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for k in range(3, 40):
+            self.turn(NOW + k * MIN)
+        self.assertEqual(self.keys_sent(), [])
+        self.assertEqual(self.launched, [])
+
+    def test_the_control_the_same_turns_unhalted_type(self):
+        self.turn(NOW)
+        self.assertEqual(self.run_board("idle", "readers", where="readers").returncode, 0)
+        self.turn(NOW + 2 * MIN)
+        r = self.run_board("add", "order", "clock-t2", "readers", where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for k in range(3, 40):
+            self.turn(NOW + k * MIN)
+        self.assertTrue(self.typed_to("readers"))
+
+    def test_the_loop_called_alone_types_nothing(self):
+        import theloop
+        self.halt()
+        typed = []
+        got = theloop.loop_pass(self.config(), NOW, send=lambda s, k: typed.append(k), running=lambda s: True,
+                                lanes={})
+        self.assertEqual(typed, [])
+        self.assertEqual(len(got), 1)
+        self.assertTrue(got[0][1].startswith("not: the factory is halted"))
+
+    def test_the_watch_once_runs_no_pass(self):
+        self.halt()
+        env = dict(os.environ, FACTORY_TOML=self.toml)
+        r = subprocess.run([sys.executable, os.path.join(BIN, "factory"), "watch", "--once"], capture_output=True,
+                           text=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("halted since", r.stdout)
+        self.assertEqual(self.keys_sent(), [])
+
+
+class Timers(Halted):
+    """The rulings of 2026-12-10 evening (3): a timer that comes due in a halt waits, and runs once after the resume."""
+
+    CONFIG_EXTRA = '\n[agents.wright]\ntype = "millwright"\ndir = "wright"\n'
+
+    def setUp(self):
+        super().setUp()
+        self.write_config(Wd.CONFIG + self.CONFIG_EXTRA)
+        os.makedirs(os.path.join(self.root, "wright"), exist_ok=True)
+        issues = os.path.join(self.config().correspondence, "issues")
+        os.makedirs(issues, exist_ok=True)
+        with open(os.path.join(issues, "2026-11-20-builders-a-fault.md"), "w") as h:
+            h.write("**From:** builders\n**To:** issues\n**Asking for:** a fix in your repo\n\nA fault.\n")
+        self.up = self.up | {"wright"}
+
+    def morning_lines(self):
+        return [k for k in self.typed_to("wright") if k.startswith("issues:")]
+
+    def test_the_morning_pass_due_in_a_three_day_halt_runs_once_after_it(self):
+        day = 86400
+        self.halt(NOW)
+        for k in range(0, 3 * 24):                         # three days of turns, every hour
+            self.turn(NOW + k * 3600)
+        self.assertEqual(self.morning_lines(), [])
+        self.resume()
+        for k in range(3 * 24 * 6, 3 * 24 * 6 + 12):       # two hours after the resume
+            self.turn(NOW + k * 600)
+        after = len(self.morning_lines())
+        self.assertEqual(after, 1, "once after the resume, not once a missed morning")
+        start = NOW + 3 * day
+        for k in range(0, 24):
+            self.turn(start + 7200 + k * 3600)
+        self.assertEqual(len(self.morning_lines()), after + 1, "and the next morning as ever")
+
+
+class StopHook(unittest.TestCase):
+    """The Stop hook never blocks a stop while halted, and files nothing, as it does for a shut gate."""
+
+    def test_mail_waiting_and_halted_the_turn_ends(self):
+        sys.path.insert(0, os.path.join(KIT, "hooks", "drain_inbox", "tests"))
+        import test_drain_inbox as T
+        import tempfile
+        sb = tempfile.mkdtemp(prefix="halt_drain_")
+        self.addCleanup(__import__("shutil").rmtree, sb, True)
+        f = T.Factory(sb, T.reading(10))
+        code, _ = f.run()
+        self.assertEqual(code, 2, "the control: mail waiting blocks the stop")
+        f2 = T.Factory(sb, T.reading(10))
+        record = os.path.join(f2.root, "tools", "halt", "halt.json")
+        os.makedirs(os.path.dirname(record))
+        with open(record, "w") as h:
+            h.write(json.dumps({"since": "2026-12-10T12:00:00Z", "why": None, "now": False}))
+        before = f2.snapshot()
+        code, err = f2.run()
+        self.assertEqual(code, 0, err)
+        self.assertIn("halted", err)
+        self.assertEqual(f2.snapshot(), before, "nothing filed")
+        with open(record, "w") as h:
+            h.write("not a record")
+        self.assertEqual(f2.run(session="s2")[0], 0, "a record that cannot be read halts too")
+
+    def test_the_hooks_record_is_the_halts(self):
+        sys.path.insert(0, os.path.join(KIT, "hooks", "drain_inbox"))
+        import drain_settings
+        import halt
+        w = Halted("run")
+        w.setUp()
+        try:
+            config = w.config()
+            self.assertEqual(drain_settings.settings(config, "readers")["HALT_RECORD"], halt.path(config))
+        finally:
+            w.doCleanups()
+
+
+class FactoryUp(unittest.TestCase):
+    """factory-up: a start for a job is refused while halted; a bare start types nothing and says halted."""
+
+    def test_a_start_for_a_job_is_refused_and_a_bare_start_says_halted(self):
+        import test_factory_up as U
+
+        class Box(U.Sandbox):
+            def runTest(self):
+                pass
+        box = Box()
+        box.setUp()
+        self.addCleanup(box.doCleanups)
+        box.make_env("toy_builders")
+        import factory_config
+        import halt
+        record = halt.path(factory_config.load(box.toml))
+        os.makedirs(os.path.dirname(record))
+        with open(record, "w") as h:
+            h.write(json.dumps({"since": "2026-12-10T12:00:00Z", "why": None, "now": False}))
+        code, out, err = box.run_up("up", "planner", CLAUDE_ARGS="'The kit started you for orders@clock-t2.'")
+        self.assertNotEqual(code, 0)
+        self.assertIn("halted since", out + err)
+        self.assertNotIn("toy-planner", box.sessions())
+        code, out, err = box.run_up("up", "store")
+        self.assertEqual(code, 0, err)
+        self.assertIn("toy-store", box.sessions())
+        self.assertIn("halted since", out + err)
+        self.assertIn("store", box.launched(), "started, with no line typed into it")
+
+
+if __name__ == "__main__":
+    unittest.main()

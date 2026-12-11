@@ -913,8 +913,11 @@ def plan_lines(found, resume=(), retired=False):
 def session_start(config, stem, prompt, model=None):
     """Start the agent's session fresh, `factory-up up <stem>`, with prompt as its first (CLAUDE_ARGS, one argument).
     model (v19.3, K1): this start's model, in place of the agent's (FACTORY_START_MODEL)."""
+    import halt
     import shlex
     import subprocess
+    if halt.door(config):                      # V20, the halt (H2): no session started for a job; the job waits
+        return
     env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
     if model:
         env["FACTORY_START_MODEL"] = model
@@ -1834,6 +1837,10 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
         save()
     if not jobs:
         return []
+    import halt
+    refused = halt.door(config)           # V20, the halt (H2): a spec commit's job waits, kept, until the resume
+    if refused:
+        return [(stem, "not started: " + refused)]
     if gate_shut():                       # the first review of #49 (gate 8): a hold is named as the pace's
         held = "the usage gate is shut" if fleetwatch.gate_is_shut(config, now) else "the factory holds to its pace"
         return [(stem, "not started: %s" % held)]

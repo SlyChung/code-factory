@@ -423,7 +423,12 @@ def poke(config, to, subject, path, line=None):
     """The one-line notice in the agent's session (launcher.session_prefix + stem): the letter's path only, never its
     subject, which stays in the letter. Reports when it is owed instead (the session is not running). line: the
     watcher's own line instead (v16.8, K1: "N letters waiting: <slug>"). The review of #45 (planner 8): the planner is
-    never typed to; the kit starts it fresh for one job, and nothing it is sent is a job."""
+    never typed to; the kit starts it fresh for one job, and nothing it is sent is a job. V20, the halt (H2): nothing
+    while the factory is halted; the letter stays filed and waits."""
+    import halt
+    refused = halt.door(config)
+    if refused:
+        return "not poked: " + refused
     if (config.agents.get(to) or {}).get("type") == "planner":
         return "not poked: the planner is never typed to (one job a session, started by the kit: method/planning.md)"
     session = config.session(to)

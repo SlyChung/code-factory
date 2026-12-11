@@ -187,6 +187,19 @@ is_shell() {
   case "$1" in bash|sh|zsh|fish|dash|-bash|login) return 0 ;; *) return 1 ;; esac
 }
 
+# V20, the halt (H2): bin/halt.py's door, asked once a run. Returns 1 while the factory is halted (or whether it is
+# cannot be told), and says so once: sessions still start, and nothing is typed into them, nor started for a job.
+HALT_STATE=""; HALT_WHY=""
+halt_door() {
+  if [ -z "$HALT_STATE" ]; then
+    if HALT_WHY="$(FACTORY_TOML="$CONFIG" python3 "$HERE/halt.py" door 2>&1)"; then HALT_STATE=open; else
+      HALT_STATE=halted
+      printf '!! %s\n' "$HALT_WHY"
+    fi
+  fi
+  [ "$HALT_STATE" = open ]
+}
+
 start_one() {
   local name="$1" dir="$2" env="$3" model="$4" s
   s="$(session_of "$name")"
@@ -196,6 +209,11 @@ start_one() {
   [ -d "$dir" ] || { warn "$name: directory does not exist: $dir"; return 1; }
 
   if session_up "$s"; then printf '=  %s already up\n' "$name"; return 0; fi
+  # V20, the halt (H2): a start for a job (its first prompt in CLAUDE_ARGS) waits for the resume; a bare start goes on
+  if ! halt_door && [ -n "${CLAUDE_ARGS:-}" ]; then
+    warn "$name: not started for its job: $HALT_WHY"
+    return 1
+  fi
   # V20, the third review of #48 (1): the PATH set below is not the one the agent's Bash tool runs with; Claude Code
   # rebuilds that from the user's rc file. Asked once a run; anything but this kit's own `factory` starts nothing.
   if [ -z "${OWN_FACTORY:-}" ]; then
@@ -280,6 +298,7 @@ start_watch() {
     tmux kill-session -t "${SESSION_PREFIX}fresh" 2>/dev/null && printf 'x  watcher stopped (%s)\n' "${SESSION_PREFIX}fresh"
   fi
   [ "${WATCH:-0}" = 1 ] || return 0
+  halt_door || true          # V20, the halt (H2): the watcher starts; while halted its turn runs no pass
   local s="${SESSION_PREFIX}watch"
   if session_up "$s"; then printf '=  watcher already up\n'; return 0; fi
   tmux new-session -d -s "$s" -c "$ROOT" \

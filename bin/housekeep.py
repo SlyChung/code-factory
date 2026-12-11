@@ -104,6 +104,10 @@ def start(config, stem, now):
     """-> (repository, why): the repository to tidy, or (None, why none is due). Refused: a run open."""
     every_days, minutes = _settings(config)
     import fleetwatch
+    import halt
+    refused = halt.door(config)                   # V20, the halt (H2): housekeeping coming due waits for the resume
+    if refused:
+        return None, "no housekeeper: " + refused
     if fleetwatch.pace_holds(config, now):        # v19.6 (K1): no housekeeping starts in a hold
         return None, "no housekeeper: the factory holds to its pace; housekeeping waits until the hold lifts"
     if open_run(config, stem):

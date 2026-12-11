@@ -935,3 +935,18 @@ Package 15 (2026-12-10 rulings): the sixth review of #48; #50 signed, its step 2
 - [x] #48 ruling 1 (the told clock kept for an order that goes on, told), 2 (`rehearsal read` on "seen to fail"), 5
   (`--provisional` alone), 6 (start over said), each red first; 3, 4 and 6's limits in the CHANGELOG.
 - [ ] v19.7's step 2 built, reviewed and merged, then taken in here (the addendum's A2, A3, A5).
+
+### Halt addendum (package 16)
+
+The owner's `V20-ADDENDUM-HALT.md` and the rulings of 2026-12-10 (evening), on this pull request as its own commits
+after 5559872 ("v20 without the halt"), in ruling 1's order:
+
+- [x] H2, the door: every typist asks `halt.door` (`bin/halt.py`); the list of typists found by scanning the code; the
+  Stop hook lets every turn end while halted; a halted turn runs no pass, and a timer due in a halt runs once after.
+- [ ] H1, the two commands and the record: `factory halt [--now] [--why]` and `factory resume`, the owner's alone; the
+  fence refuses an agent the record; `factory up` and `status` say halted.
+- [ ] H4, resume and the clocks: one function for elapsed time leaving out the halted spans, and a test naming every
+  clock; the resume staggered, one tell an order; no alarm after a halt longer than every clock.
+- [ ] H3, the interrupt: the CLI's documentation read first (ruling 5).
+- [ ] Release text, the rehearsal's row, the day's halt at noon.
+- [ ] H5, what shows on the dashboard: built beside this, in `monitor/`.
