@@ -13,6 +13,7 @@ After a done report the session waits for the verdict: confirmed, it is cleared;
 session, which works on; past board.verdict_wait_minutes it is cleared, and a later denial returns the order open with
 its notes. The pass writes no letter and changes nothing on the board: its own state is <tools_dir>/floor/loop.json.
 """
+import halt
 import json
 import os
 import sys
@@ -83,7 +84,6 @@ def write_state(config, data):
 
 
 def tmux_send(config, stem, keys):
-    import halt
     import subprocess
     if halt.door(config):                         # V20, the halt (H2): the loop's tell and clear type nothing
         return
@@ -174,7 +174,7 @@ def mail_orders(config, rec, now, first):
                 since = max(os.path.getmtime(path), first)
             except OSError:
                 continue
-            if issues or change or now - since >= wait:
+            if issues or change or halt.elapsed(config, since, now) >= wait:
                 extra = dict({"change": True} if change else {})
                 owner = config.owner_mailbox.lower()      # V20: it goes on in a pace hold; the fifth review of #48
                 if named_sender(name) == owner and letter_sender(path) == owner:      # (ruling 5): name and From:
@@ -479,6 +479,8 @@ def pick_refused(config, stem, oid, now=None):
     if ended:
         return ONE_A_SESSION % ("this session ended %s (%s)" % (ended[-1].get("id"), ended[-1].get("what")))
     return None
+GO_ON_LINE = ("The factory is resumed: %s is still picked by you. Go on with it where you left it (factory board show "
+              "%s), and end it one of the ways method/the-loop.md names.")
 OPEN_LINE = "%s is open on your job list (%s). factory board jobs %s, and pick the top open order (method/the-loop.md)."
 OPEN_INSPECTOR_LINE = ("%s is open on your job list (%s). factory board jobs %s: a reported order at the top, rule on "
                        "it first; otherwise pick the top open order (method/the-loop.md).")
@@ -545,7 +547,7 @@ def overdue(config, state, lanes, failed, now):
     out = []
     for stem, o in sorted((state.get("clears_owed") or {}).items()):
         since = o.setdefault("since", now)
-        if stem in failed or now - since < bound * 60:
+        if stem in failed or halt.elapsed(config, since, now) < bound * 60:
             continue
         lane = lanes.get(stem) or {}
         if not lane:                              # the fourth review of #44 (1): no lane, the kit cannot tell when its
@@ -568,7 +570,7 @@ def overdue(config, state, lanes, failed, now):
         state.pop("no_lanes_since", None)
         return out
     since = state.setdefault("no_lanes_since", now)
-    if now - since >= bound * 60:
+    if halt.elapsed(config, since, now) >= bound * 60:
         floor.find(config, "loop", "the loop has read no monitor lanes for over %d min: no clear is typed and no idle "
                    "agent is told until it does (the monitor's history database, monitor.history_db)" % bound, now,
                    cause={"kind": "no lanes", "since": since})
@@ -587,6 +589,46 @@ def took(check, lane):
         return session != check.get("session") and t0 is not None and t0 >= check["at"]
     return (lane.get("last_call") or 0) > check["at"] and (
         check.get("ctx") is None or (lane.get("context_tokens") or 0) < check["ctx"] * CLEAR_TOOK)
+
+
+def resume_tells(config, rec, state, lanes, running, gate_shut, send, skip, typed_now, now):
+    """V20, the halt (H4): after a resume, each list-working agent with an order picked whose turn is over is told once
+    to go on with it, in turn (launcher.stagger_seconds between two tells, as factory up starts sessions), before the
+    mail pass's lines. The tell is the loop's own record of the order told in that session (`nudged`), so the stopped
+    line is not typed for it too: one tell for each order, counting the resume's own (the rulings of 2026-12-10
+    evening, 8). Under a shut gate nothing is typed, and the tells wait until it opens. -> [(stem, what)]."""
+    import fleetwatch
+    resumed = halt.last_resumed(config)
+    if resumed is None or state.get("resume_told") == resumed:
+        return []
+    if gate_shut():
+        return [("*", "not told to go on after the resume at %s: the usage gate is shut" % resumed)]
+    nudged = state.setdefault("nudged", {})
+    out, first = [], True
+    for stem, a in sorted(config.agents.items()):
+        if a["type"] not in LIST_TYPES or stem in skip:
+            continue
+        picked = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked")
+        if not picked:
+            continue
+        oid, lane = picked[0], lanes.get(stem) or {}
+        key = "%s@%s" % (oid, lane.get("session"))
+        if not running(stem):
+            out.append((stem, "%s picked, its session is not up: not told to go on" % oid))
+        elif (nudged.get(stem) or {}).get("key") == key:
+            out.append((stem, "%s picked, already told in this session: not told again" % oid))
+        elif not fleetwatch.turn_over(lane):
+            out.append((stem, "%s picked, its turn runs: not told to go on" % oid))
+        else:
+            if not first:
+                halt.pause(config.launcher["stagger_seconds"])
+            first = False
+            send(stem, GO_ON_LINE % (oid, oid))
+            nudged[stem] = {"key": key, "at": now, "order": oid}
+            typed_now.add(stem)
+            out.append((stem, "told to go on with %s after the resume" % oid))
+    state["resume_told"] = resumed
+    return out
 
 
 def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_now, bound, now, listening,
@@ -619,7 +661,7 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
             stopped.pop(stem, None)
             if picked:
                 since = down.setdefault(stem, {"since": now, "order": picked[0]})["since"]
-                if now - since >= bound:
+                if halt.elapsed(config, since, now) >= bound:
                     floor.find(config, stem, "%s has %s picked and its session is not up (for over %d min): nothing "
                                "works it; factory restart %s, or factory board stuck %s --where ... --why ..., then factory board "
                                "free %s" % (stem, picked[0], bound // 60, stem, picked[0], picked[0]), now,
@@ -635,13 +677,13 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
         s = stopped.get(stem)
         if not s or s.get("session") != lane.get("session"):
             s = stopped[stem] = {"since": now, "session": lane.get("session")}
-        if now - s["since"] < bound:
+        if halt.elapsed(config, s["since"], now) < bound:
             continue
         if not busy:
             listening.add(stem)
             told_at = (state.get("told_at") or {}).get(stem)
             if ((state.get("told_session") or {}).get(stem) == lane.get("session") and told_at is not None
-                    and now - max(told_at, s["since"]) >= bound):
+                    and halt.elapsed(config, max(told_at, s["since"]), now) >= bound):
                 work = [o["id"] for o in work_on_list(config, rec, stem)    # the first review of #49 (gate 2): in a
                         if not holding() or goes_on(o)]                      # hold, only what goes on is its to take
                 if work:                              # the fifth review of #44 (S4): told once, nothing taken since
@@ -665,7 +707,7 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
             send(stem, STOPPED_LINE % (oid, oid, oid))
             nudged[stem] = {"key": key, "at": now, "order": oid}
             out.append((stem, "stopped with %s picked: told its endings" % oid))
-        elif now - max(n["at"], s["since"]) >= bound:
+        elif halt.elapsed(config, max(n["at"], s["since"]), now) >= bound:
             floor.find(config, stem, "%s has %s picked and its turn has ended with nothing filed, after a line naming "
                        "its endings: its session is idle and the order is not worked; look at the session, or factory "
                        "board stuck %s --where ... --why ..., then factory board free %s" % (stem, oid, oid, oid), now,
@@ -759,7 +801,6 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     take in CLEAR_CHECK_MINUTES is never typed again, and Health says so once; it blocks no tell (F7). After
     an idle registration the kit types `/clear` and nothing else."""
     import board
-    import halt
     now = time.time() if now is None else now
     refused = halt.door(config)                   # V20, the halt (H2): a halted factory's loop runs nothing
     if refused:
@@ -873,7 +914,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         if took(c, lane):
             checks.pop(stem)
             failed.discard(stem)
-        elif now - c["at"] >= CLEAR_CHECK_MINUTES * 60:
+        elif halt.elapsed(config, c["at"], now) >= CLEAR_CHECK_MINUTES * 60:
             checks.pop(stem)
             failed.add(stem)
             failed_at[stem] = c
@@ -914,7 +955,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             elif status == "reported":
                 if st.get("phase") != "verdict":
                     st = dict(st, phase="verdict", since=now)
-                elif now - st["since"] >= wait:
+                elif halt.elapsed(config, st["since"], now) >= wait:
                     waited.add(st["order"])
                     clear(stem, "%s: no verdict in %d min" % (st["order"], wait // 60))
                     st = {}
@@ -978,6 +1019,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         idle[stem] = e.get("t")
     rec = board.load(vault)                       # with the orders this pass made
     listening = set(idle)
+    out.extend(resume_tells(config, rec, state, lanes, running, gate_shut, send, cleared_now | typed_now, typed_now, now))
     out.extend(stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_now | typed_now, bound,
                               now, listening, holding))
     freed_now = {t["order"] for t in tells}

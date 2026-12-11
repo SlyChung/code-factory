@@ -32,7 +32,16 @@ STAMP = "%Y-%m-%dT%H:%M:%SZ"
 
 
 def folder(config):
+    """The halt's folder: <tools_dir>/halt/. config may be the folder itself, as a path (the monitor's collector reads
+    the floor's folder beside it, with no factory config)."""
+    if isinstance(config, str):
+        return config
     return config.at_root(os.path.join(config.layout["tools_dir"], FOLDER))
+
+
+def beside(where):
+    """The halt's folder beside another of <tools_dir>'s folders (the floor's, the watcher's)."""
+    return os.path.join(os.path.dirname(os.path.normpath(where)), FOLDER)
 
 
 def path(config, name=RECORD):
@@ -121,6 +130,90 @@ def door(config):
     return None if said is None else "the factory is %s; nothing is typed until the owner runs factory resume" % said
 
 
+_SPANS_CACHE = {}
+
+
+def pause(seconds):
+    """The stagger between two resume tells (launcher.stagger_seconds, as factory up starts sessions)."""
+    time.sleep(seconds)
+
+
+def _stat_key(p):
+    try:
+        st = os.stat(p)
+        return (st.st_mtime_ns, st.st_size, st.st_ino)
+    except OSError:
+        return None
+
+
+def spans(config, now=None):
+    """H4: the halted spans, [(start, end)] in seconds, merged and in order: each line of spans.jsonl, and the halt
+    under way (end None: it has not ended) when the record is there. A line that cannot be read is left out; a record
+    that cannot be read counts from its file's time."""
+    p = path(config, SPANS)
+    key = (p, _stat_key(p))
+    got = _SPANS_CACHE.get(key)
+    if got is None:
+        done, last = [], None
+        try:
+            with open(p, encoding="utf-8") as h:
+                for line in h:
+                    try:
+                        doc = json.loads(line)
+                        a, b = epoch(doc.get("halted")), epoch(doc.get("resumed"))
+                    except (ValueError, AttributeError):
+                        continue
+                    if a is not None and b is not None and b > a:
+                        done.append((a, b))
+                        last = doc.get("resumed")
+        except OSError:
+            pass
+        _SPANS_CACHE.clear()
+        _SPANS_CACHE[key] = got = (done, last)
+    out = list(got[0])
+    h = read(config)
+    if h is not None and h["t"] is not None:
+        out.append((h["t"], None))
+    out.sort(key=lambda x: x[0])
+    merged = []
+    for a, b in out:
+        if merged and (merged[-1][1] is None or a <= merged[-1][1]):
+            last = merged[-1]
+            merged[-1] = (last[0], None if (last[1] is None or b is None) else max(last[1], b))
+        else:
+            merged.append((a, b))
+    return merged
+
+
+def last_resumed(config):
+    """The last resume's time, as spans.jsonl has it, or None: what the loop's resume tells key on."""
+    spans(config)
+    p = path(config, SPANS)
+    return _SPANS_CACHE.get((p, _stat_key(p)), ([], None))[1]
+
+
+def elapsed(config, start, end):
+    """H4, the one clock every wait reads (the rulings of 2026-12-10 evening, 2): the seconds from start to end, the
+    halted spans left out. A clock that waits reads this, never end - start: a halt longer than every clock sets none
+    of them off."""
+    if start is None or end is None:
+        raise TypeError("elapsed needs a start and an end")
+    total = end - start
+    if total <= 0:
+        return total
+    for a, b in spans(config):
+        b = end if b is None else b
+        lo, hi = max(a, start), min(b, end)
+        if hi > lo:
+            total -= hi - lo
+    return total
+
+
+def halted_for(config, start, end):
+    """The seconds of [start, end] the factory was halted."""
+    return (end - start) - elapsed(config, start, end) if end > start else 0
+
+
 def write(config, doc):
     """The record written whole or not at all: a file beside it, then renamed over it."""
     os.makedirs(folder(config), mode=0o700, exist_ok=True)
@@ -205,7 +298,42 @@ def resume_factory(config, now):
     since = h["since"] or iso(h["t"] if h["t"] is not None else now)
     append_span(config, {"halted": since, "resumed": iso(now), "why": h["why"], "now": h["now"]})
     os.remove(path(config))
-    return ["resumed: the factory was %s, for %d minutes" % (words(config, h), max(0, (now - epoch(since)) // 60))]
+    lines = ["resumed: the factory was %s, for %d minutes; no clock that waits counts that time" % (
+        words(config, h), max(0, (now - epoch(since)) // 60))]
+    try:
+        import housekeep
+        moved = housekeep.resumed(config, epoch(since), now)
+        if moved:
+            lines.append("housekeeping: the run open in %s keeps the time it had left" % ", ".join(moved))
+    except Exception as problem:                  # the resume stands; the run's own limit then reads elapsed time
+        lines.append("housekeeping: the deadlines of the runs open could not be moved (%s)" % problem)
+    lines += next_words(config, now)
+    return lines
+
+
+def next_words(config, now):
+    """What the watcher types next, said at the resume: the gate and the pace line decide (H4)."""
+    try:
+        import fleetwatch
+        if fleetwatch.gate_is_shut(config, now):
+            return ["nothing is typed while the usage gate is shut: the watcher tells each agent once it opens"]
+        out = []
+        if fleetwatch.pace_holds(config, now):
+            out.append("the factory holds to its pace: the work under way goes on, no new order is told")
+        import board
+        import theloop
+        rec = board.load(config.vault_dir) if board.exists(config.vault_dir) else None
+        picked = sorted((o.get("agent"), oid) for oid, o in (rec.orders.items() if rec else [])
+                        if o.get("status") == "picked" and (config.agents.get(o.get("agent")) or {}).get("type")
+                        in theloop.LIST_TYPES)
+        firsts = {}
+        for stem, oid in picked:
+            firsts.setdefault(stem, oid)
+        out.append("the watcher's next turn tells, in turn: %s; then each agent's waiting mail, one line each" % (
+            ", ".join("%s to go on with %s" % kv for kv in sorted(firsts.items())) or "no agent has an order picked"))
+        return out
+    except Exception as problem:
+        return ["what is told next could not be read (%s): the watcher's turns decide" % problem]
 
 
 def _lib():

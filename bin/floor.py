@@ -17,6 +17,7 @@ lock. A stage moves only on a typed line (K2), never on prose and never on a gue
 """
 import datetime
 import fcntl
+import halt
 import json
 import os
 import re
@@ -658,9 +659,9 @@ def floor_pass(config, now, poke=None):
         except Exception as problem:                                  # the fourth (10): the vault refused; the pass
             with Locked(config) as data:                              # goes on, and it is tried on the next; the
                 first = data.setdefault("met_failing", now)           # fifth (4): named after floor.stall_hours
-            if now - first >= config.floor["stall_hours"] * 3600:
+            if halt.elapsed(config, first, now) >= config.floor["stall_hours"] * 3600:
                 find(config, "board", "the kit's check orders (tasks whose every requirement is already met) have "
-                     "not been written for %d h: %s" % ((now - first) // 3600, str(problem)[:200]), now,
+                     "not been written for %d h: %s" % (halt.elapsed(config, first, now) // 3600, str(problem)[:200]), now,
                      cause={"kind": "met failing"})
     if letters:
         out += free_order_pass(config, now, poke)                     # v18.5 (K10): a held order's trade, its next
@@ -716,9 +717,9 @@ def floor_pass(config, now, poke=None):
         except OSError as problem:              # the vault's repository did not take it (its index held): next pass
             with Locked(config) as data:
                 first = data.setdefault("derive_waiting", now)
-            if now - first >= config.floor["stall_hours"] * 3600:
+            if halt.elapsed(config, first, now) >= config.floor["stall_hours"] * 3600:
                 find(config, "board", "the kit's worked-out states have waited %d h for the vault's repository: %s"
-                     % ((now - first) // 3600, str(problem)[:200]), now, cause={"kind": "derive"})
+                     % (halt.elapsed(config, first, now) // 3600, str(problem)[:200]), now, cause={"kind": "derive"})
     clear_findings(config, now)                                       # #35 (item 10): until the cause is gone
     return out
 
@@ -913,7 +914,6 @@ def plan_lines(found, resume=(), retired=False):
 def session_start(config, stem, prompt, model=None):
     """Start the agent's session fresh, `factory-up up <stem>`, with prompt as its first (CLAUDE_ARGS, one argument).
     model (v19.3, K1): this start's model, in place of the agent's (FACTORY_START_MODEL)."""
-    import halt
     import shlex
     import subprocess
     if halt.door(config):                      # V20, the halt (H2): no session started for a job; the job waits
@@ -1143,8 +1143,8 @@ def open_waits(config, now):
             seen.setdefault(t, now)
         since = dict(seen)
     for t in tasks:
-        if now - since[t] >= config.floor["stall_hours"] * 3600:
-            find(config, t, "%s has waited open %d h: no one has started it" % (t, (now - since[t]) // 3600), now,
+        if halt.elapsed(config, since[t], now) >= config.floor["stall_hours"] * 3600:
+            find(config, t, "%s has waited open %d h: no one has started it" % (t, (halt.elapsed(config, since[t], now)) // 3600), now,
                  cause={"kind": "task", "task": t, "state": "open"})
 
 
@@ -1383,8 +1383,8 @@ def planner_waits(config, now):
         data["planner_waits"] = seen
     out = []
     for t in near:
-        hours = int((now - seen[t]) // 3600)
-        if now - seen[t] >= config.floor["stall_hours"] * 3600:
+        hours = int(halt.elapsed(config, seen[t], now) // 3600)
+        if halt.elapsed(config, seen[t], now) >= config.floor["stall_hours"] * 3600:
             find(config, t, "%s nears opening with no work orders and has waited %d h for the planner" % (t, hours),
                  now, cause={"kind": "planner wait", "task": t})
             out.append((t, "waited on the planner"))
@@ -1407,10 +1407,10 @@ def merge_waits(config, now):
         data["merge_waits"] = seen
     out = []
     for k in sorted(open_):
-        if now - seen[k] >= config.floor["stall_hours"] * 3600:
+        if halt.elapsed(config, seen[k], now) >= config.floor["stall_hours"] * 3600:
             find(config, k, "%s, the merge order on %s, has waited %d h open on %s's list behind its verdicts" % (
                 k, open_[k].get("repository") or open_[k].get("repo") or "a crew repository",
-                int((now - seen[k]) // 3600), open_[k].get("agent") or "the inspector"), now,
+                int(halt.elapsed(config, seen[k], now) // 3600), open_[k].get("agent") or "the inspector"), now,
                 cause={"kind": "merge wait", "order": k})
             out.append((k, "a merge order waiting"))
     return out
@@ -1432,11 +1432,11 @@ def met_waits(config, now):
         data["met_waits"] = seen
     out = []
     for k in sorted(waiting):
-        if now - seen[k] >= config.floor["stall_hours"] * 3600:
+        if halt.elapsed(config, seen[k], now) >= config.floor["stall_hours"] * 3600:
             o = waiting[k]
             find(config, k, "%s, the check order of %s (every requirement already met), has waited %d h for %s to "
                  "rule on it: factory board rule %s confirm, or deny" % (
-                     k, o.get("task"), int((now - seen[k]) // 3600), o.get("agent") or "the inspector", k), now,
+                     k, o.get("task"), int(halt.elapsed(config, seen[k], now) // 3600), o.get("agent") or "the inspector", k), now,
                  cause={"kind": "met wait", "order": k})
             out.append((k, "a check order waiting"))
     return out
@@ -1460,11 +1460,11 @@ def planner_gaps(config, now):
         data["planner_gaps"] = seen
     out = []
     for k, r in sorted(rows.items()):
-        if now - seen[k] >= config.floor["stall_hours"] * 3600:
+        if halt.elapsed(config, seen[k], now) >= config.floor["stall_hours"] * 3600:
             what = "%s (%s, holds %s): %s; it has been the planner's %d h and no job of the kit's brings the planner " \
                    "back to it: close it, or escalate it to the owner" % (
                        r["gap"], r["level"],
-                       ", ".join(r["holds"]) or "nothing", r["missing"], int((now - seen[k]) // 3600))
+                       ", ".join(r["holds"]) or "nothing", r["missing"], int(halt.elapsed(config, seen[k], now) // 3600))
             find(config, k, what, now, cause={"kind": "planner gap", "gap": k})
             out.append((k, "the planner's, no job"))
     return out
@@ -1639,10 +1639,10 @@ def openings_waits(config, now):
         data["openings_held"] = seen
     planner = getattr(config, "planner", None) or "planner"
     for g in goals:
-        if now - seen[g] >= config.floor["stall_hours"] * 3600:
+        if halt.elapsed(config, seen[g], now) >= config.floor["stall_hours"] * 3600:
             find(config, g, "%s is ready to open and has waited %d h: no goal opens while the planner's job %s waits "
                  "(factory board jobs %s names it)" % (                # the fifth review of #45 (1): one advice
-                     g, (now - seen[g]) // 3600, ", ".join(jobs) or "(none listed)", planner),
+                     g, (halt.elapsed(config, seen[g], now)) // 3600, ", ".join(jobs) or "(none listed)", planner),
                  now, cause={"kind": "openings held", "goal": g})
 
 
@@ -1663,10 +1663,10 @@ def _planner_ended(config, stem, entries, since, lane, now):
         return "idle"
     last = (lane or {}).get("last_call")
     wait = config.board["stopped_minutes"] * 60
-    if (lane or {}).get("state") == "idle" and isinstance(last, (int, float)) and last >= since and now - last >= wait:
+    if (lane or {}).get("state") == "idle" and isinstance(last, (int, float)) and last >= since and halt.elapsed(config, last, now) >= wait:
         return "stopped"
-    if (lane or {}).get("state") == "offline" and now - since >= wait and not (
-            isinstance(last, (int, float)) and now - last < wait):
+    if (lane or {}).get("state") == "offline" and halt.elapsed(config, since, now) >= wait and not (
+            isinstance(last, (int, float)) and halt.elapsed(config, last, now) < wait):
         return "down"                    # the review of #45: Claude gone from a session still up
     return None
 
@@ -1733,10 +1733,10 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
         started = st.get("started_at") or now
         entries = _since_start(config, st)
         ended = _planner_ended(config, stem, entries, started, lanes.get(stem), now) if up else (
-            "down" if now - started >= 120 else None)
+            "down" if halt.elapsed(config, started, now) >= 120 else None)
         filed = _planner_filed(entries, stem)
         if not ended:
-            if not filed and not st.get("told") and now - started >= config.floor["grounding_hours"] * 3600:
+            if not filed and not st.get("told") and halt.elapsed(config, started, now) >= config.floor["grounding_hours"] * 3600:
                 find(config, "planner", "the planner, started for %s, has filed nothing in %s hours" % (
                     cur["id"], config.floor["grounding_hours"]), now, cause={"kind": "grounding"})
                 alarm(stem, started)
@@ -1803,8 +1803,8 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
     parked = st.get("parked") or {}
     wait = config.floor["grounding_hours"] * 3600
     held = st.get("held") or {}
-    jobs = [j for j in planner_jobs(config, now, st) if now - parked.get(j["id"], -wait) >= wait
-            and now - held.get(j["id"], -HELD_ROUNDS * wait) >= HELD_ROUNDS * wait]   # the fourth review: it lapses
+    jobs = [j for j in planner_jobs(config, now, st) if halt.elapsed(config, parked.get(j["id"], -wait), now) >= wait
+            and halt.elapsed(config, held.get(j["id"], -HELD_ROUNDS * wait), now) >= HELD_ROUNDS * wait]   # the fourth review: it lapses
     listed = [j["id"] for j in planner_jobs(config, None, st)]
     all_spec = [j["id"] for j in spec_jobs(config, st.get("seen"))]
     if st.get("down") and st["down"]["job"] not in listed:
@@ -1827,7 +1827,7 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
         elif not jobs and st.get("up_since"):
             st.pop("up_since", None)
             save()
-        if st.get("up_since") and now - st["up_since"] >= config.board["stopped_minutes"] * 60:
+        if st.get("up_since") and halt.elapsed(config, st["up_since"], now) >= config.board["stopped_minutes"] * 60:
             find(config, "planner", "the planner's session is up with no job of the kit's, and %d job%s wait (%s): "
                  "the kit starts none while it is up; factory down planner ends it" % (
                      len(jobs), "" if len(jobs) == 1 else "s", ", ".join(j["id"] for j in jobs[:5])),
@@ -1837,7 +1837,6 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
         save()
     if not jobs:
         return []
-    import halt
     refused = halt.door(config)           # V20, the halt (H2): a spec commit's job waits, kept, until the resume
     if refused:
         return [(stem, "not started: " + refused)]
@@ -1927,7 +1926,7 @@ def counted(config, kind, name, now):
     log(config, {"kind": kind, "letter": name, "t": now})
 
 
-def stalled_for(stall_hours, order, now):
+def stalled_for(stall_hours, order, now, config=None):
     """How many whole stall_hours windows an order has waited at its stage; 0 for one that waits on nobody, or one
     held (v18.5, K9: a held order's stall is never its trade's). The clock runs from the stage's move, or from the
     hold's release when that is later."""
@@ -1938,17 +1937,18 @@ def stalled_for(stall_hours, order, now):
                 key=lambda t: t or 0)
     if not isinstance(since, (int, float)):
         return 0
-    return max(0, int((now - since) // (float(stall_hours) * 3600)))
+    waited = halt.elapsed(config, since, now) if config is not None else now - since   # V20, the halt (H4)
+    return max(0, int(waited // (float(stall_hours) * 3600)))
 
 
 def stall_pass(config, now, poke=None):
     """K4: an order whose stage has not moved in floor.stall_hours: one poke to whoever it waits on, once per window."""
     out = []
     for number, o in sorted(orders(config).items()):
-        if o["stage"] == ISSUED and now - (o.get("issued_at") or now) >= config.floor["stall_hours"] * 3600:
+        if o["stage"] == ISSUED and halt.elapsed(config, o.get("issued_at") or now, now) >= config.floor["stall_hours"] * 3600:
             out += issued_too_long(config, number, o, now, poke)
             continue
-        k = stalled_for(config.floor["stall_hours"], o, now)
+        k = stalled_for(config.floor["stall_hours"], o, now, config=config)
         if k < 1:
             continue
         with Locked(config) as data:
@@ -1958,7 +1958,7 @@ def stall_pass(config, now, poke=None):
                 continue
             rec["stall_window"] = mark
         line = "%s (%s) has waited at %s on you for %d hours" % (
-            number, o["task"], o["stage"], int((now - o["moved_at"]) // 3600))
+            number, o["task"], o["stage"], int(halt.elapsed(config, o["moved_at"], now) // 3600))
         if poke is not None:
             poke(o["waits_on"], line)
         else:
@@ -1972,7 +1972,7 @@ def stall_pass(config, now, poke=None):
 def issued_too_long(config, number, o, now, poke):
     """The review of #35 (item 4): a number taken and its work order not filed in floor.stall_hours: named on Health,
     and the orchestrator told once."""
-    hours = int((now - o["issued_at"]) // 3600)
+    hours = int(halt.elapsed(config, o["issued_at"], now) // 3600)
     find(config, number, "%s, issued for %s %d h ago, has no work order filed: dispatch it or withdraw it "
          "(`factory order withdraw %s`)" % (number, o["task"], hours, number), now,
          cause={"kind": "order", "order": number, "stage": ISSUED})
@@ -2038,11 +2038,11 @@ def health_at(where, stall_hours, tz, now, vault=None, held_limit=24):
                     elif oid in recorded:
                         recorded[oid] = dict(recorded[oid], stage=o.get("status"), moved_at=o.get("since") or 0,
                                              waits_on=o.get("agent"))
-                board_doc = {"for_owner": board.for_owner(rec, now, held_limit)}       # v19.2 (K8): no count
+                board_doc = {"for_owner": board.for_owner(rec, now, held_limit, config=halt.beside(where))}       # v19.2 (K8): no count
             except (board.Unreadable, OSError) as problem:
                 recorded, board_doc = {}, {"unreadable": str(problem)[:300]}
     stuck = [{"order": n, "task": o.get("task"), "stage": o["stage"], "waits_on": o["waits_on"], "since": iso(o["moved_at"]),
-              "_t": o["moved_at"]} for n, o in recorded.items() if isinstance(o, dict) and stalled_for(stall_hours, o, now) >= 2]
+              "_t": o["moved_at"]} for n, o in recorded.items() if isinstance(o, dict) and stalled_for(stall_hours, o, now, config=halt.beside(where)) >= 2]
     stuck.sort(key=lambda r: (r.pop("_t"), r["order"]))
     held = [{"order": n, "task": o.get("task"), "stage": o.get("stage"), "on": o["held"].get("on"),
              "who": o["held"].get("who"), "since": iso(o["held"]["since"]) if isinstance(o["held"].get("since"), (int, float))
@@ -2064,8 +2064,10 @@ def health_at(where, stall_hours, tz, now, vault=None, held_limit=24):
     found = load("findings.json", [])
     idle_free = []                                    # v18.5 (K12): a trade idle past stall_hours with a free order
     for trade, st in sorted((load("orders.json", {}).get("idle_free") or {}).items()):
-        if isinstance(st, dict) and isinstance(st.get("since"), (int, float)) and now - st["since"] > stall_hours * 3600:
-            idle_free.append({"trade": trade, "free": st.get("free"), "hours": int((now - st["since"]) // 3600)})
+        idle_for = halt.elapsed(halt.beside(where), st["since"], now) if isinstance(st, dict) and isinstance(
+            st.get("since"), (int, float)) else None     # V20, the halt (H4): the halt left out
+        if idle_for is not None and idle_for > stall_hours * 3600:
+            idle_free.append({"trade": trade, "free": st.get("free"), "hours": int(idle_for // 3600)})
     today = datetime.datetime.fromtimestamp(now, tz).date().isoformat()
     trades_today = {t: d[today] for t, d in trade_numbers_at(where, tz, now).items() if today in d}
     waiting = [w for w in load("orders.json", {}).get("waiting") or [] if isinstance(w, dict)]    # the review of #41
@@ -2277,9 +2279,9 @@ def apply_writes(config, now):
             except (b.Refused, b.Unreadable, OSError) as problem:
                 left.append(w)
                 held.add(w["task"])
-                if now - w["since"] >= config.floor["stall_hours"] * 3600:
+                if halt.elapsed(config, w["since"], now) >= config.floor["stall_hours"] * 3600:
                     find(config, w["task"], "the kit could not write %s to the board's record for %d h: %s" % (
-                        w["task"], (now - w["since"]) // 3600, str(problem)[:200]), now,
+                        w["task"], (halt.elapsed(config, w["since"], now)) // 3600, str(problem)[:200]), now,
                         cause={"kind": "write", "task": w["task"]})
             continue
         path = task_path(config, w["task"])
@@ -2292,9 +2294,9 @@ def apply_writes(config, now):
         if dirty.returncode != 0 or dirty.stdout.strip():
             left.append(w)
             held.add(w["task"])
-            if now - w["since"] >= config.floor["stall_hours"] * 3600:
+            if halt.elapsed(config, w["since"], now) >= config.floor["stall_hours"] * 3600:
                 find(config, w["task"], "%s's note has uncommitted changes: the kit has waited %d h to set it %s" % (
-                    w["task"], (now - w["since"]) // 3600, w.get("state") or "its holds"), now,
+                    w["task"], (halt.elapsed(config, w["since"], now)) // 3600, w.get("state") or "its holds"), now,
                     cause={"kind": "write", "task": w["task"]})
             continue
         with open(path, encoding="utf-8") as h:
@@ -2316,9 +2318,9 @@ def apply_writes(config, now):
                 git_vault(config, "reset", "-q", "--", rel)
                 left.append(w)
                 held.add(w["task"])
-                if now - w["since"] >= config.floor["stall_hours"] * 3600:
+                if halt.elapsed(config, w["since"], now) >= config.floor["stall_hours"] * 3600:
                     find(config, w["task"], "the kit could not commit %s's note for %d h: %s" % (
-                        w["task"], (now - w["since"]) // 3600, r.stderr.strip()[:200]), now,
+                        w["task"], (halt.elapsed(config, w["since"], now)) // 3600, r.stderr.strip()[:200]), now,
                         cause={"kind": "write", "task": w["task"]})
                 continue
         out.append((w["task"], w.get("state") or "holds"))

@@ -34,6 +34,7 @@ monitor's collector. While the usage gate is shut it pokes no one and restarts n
                                          outcome printed
     factory watch --once --dry-run       what the fresh pass would do; nothing changes, mail and open not run
 """
+import halt
 import json
 import os
 import shutil
@@ -587,7 +588,7 @@ def update_silence(config, stem, st, lane, read_t, now, running):
             st["silent"].pop(stem)
         return
     unanswered = [t for t in st["asked"].get(stem, []) if life is None or t > life]
-    if unanswered and now - min(unanswered) >= config.watch["answer_minutes"] * 60 and running(stem):
+    if unanswered and halt.elapsed(config, min(unanswered), now) >= config.watch["answer_minutes"] * 60 and running(stem):
         record(config, {"kind": "silent", "agent": stem, "since": min(unanswered), "t": now})
         st["silent"][stem], st["silent_at"][stem] = min(unanswered), now
 
@@ -645,7 +646,7 @@ def fleet_alarm(config, st, now, running, file_letter, alarm_run, auth_check, la
         if roll_call(config, st, now, up, lanes or {}, poke or (lambda stem, line: None),
                      letters_of or (lambda stem: waiting(config, stem))):
             return
-    elif call.get("agents") and now - call["t"] < config.watch["answer_minutes"] * 60:
+    elif call.get("agents") and halt.elapsed(config, call["t"], now) < config.watch["answer_minutes"] * 60:
         return
     if not raised:
         return
@@ -868,7 +869,7 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
             continue
         for n, t in due:                              # poked mail_pokes times and still here: stuck, once
             times = pokes.get((stem, n), [])
-            if len(times) >= most and now - max(times) >= every:
+            if len(times) >= most and halt.elapsed(config, max(times), now) >= every:
                 record(config, {"kind": "stuck", "agent": stem, "letter": n, "t": now, "pokes": len(times), "since": t})
                 newly.append((stem, n, t, len(times)))
                 stuck.add((stem, n))
@@ -1081,7 +1082,6 @@ PASSES = ("runs", "floor", "loop", "mail", "open", "morning")
 
 def halt_pass(config, now):
     """V20, the halt (H2): what a halted factory's turn does: nothing typed, nothing started; one line saying so."""
-    import halt
     return [("*", "not: " + halt.door(config))]
 
 
@@ -1090,7 +1090,6 @@ def turn(config, now):
     gate is shut. -> [(name, [(stem, outcome)])], a generator, so a pass that raises stops the ones after it. V20, the
     halt (H2): while the factory is halted, the halt's own pass alone; a timer that comes due in a halt runs once after
     the resume (the rulings of 2026-12-10 evening, 3)."""
-    import halt
     if halt.read(config) is not None:
         yield "halt", halt_pass(config, now)
         return
@@ -1120,7 +1119,6 @@ def main(argv):
     if "--once" in args:                  # v17 (K2), v18: one turn of the loop, in the loop's order
         config = lib().config()
         now = time.time()
-        import halt
         halted = not dry and halt.read(config) is not None    # V20, the halt (H2): no pass, the fresh pass included
         if not halted and not dry and gate_is_shut(config, now):     # as the loop: a shut gate runs no pass
             print("the usage gate is shut: no pass runs")
@@ -1146,7 +1144,6 @@ def main(argv):
             config = lib().config()
             now = time.time()
             beat(config, now, FRESH_EVERY)
-            import halt
             halted = halt.read(config) is not None    # V20, the halt (H2): no pass runs, the fresh pass included
             if not halted and gate_is_shut(config, now):
                 shut_letter(config, now)  # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut

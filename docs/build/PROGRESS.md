@@ -1206,3 +1206,22 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   before `pass_once()` in the source, which v17.8's check of the loop's order reads. One branch now: halted, the fresh
   pass gets no agents and `turn()` runs the halt's pass alone. Red first: `test_v17_8_review_notices` 1 of 5; now 5
   OK, `test_v20_halt_door` 26, `test_fleetwatch*` 46, `test_v20_one_turn` 7, as `kit`.
+- 2026-12-11 V20 halt (H4): resume and the clocks. `halt.spans` (spans.jsonl and the halt under way, merged, cached
+  by the file's stat) and `halt.elapsed(config, start, end)`, the one clock every wait reads (ruling 2); it also takes
+  the halt folder as a path, for the floor's Health figures the monitor reads with no config (`halt.beside`). Moved
+  to it: the told clock, the verdict wait, a clear's check, an owed clear and no lanes, a stopped lane (the loop's and
+  the planner's), the planner up with no job, a letter made a mail order, a stalled stage and its poke, a number
+  issued too long, grounding, a held order's limit (`board.for_owner(config=)`), "unruled after a day", a task
+  waiting open or on the planner, a merge order waiting, the planner's gaps, a goal held, the kit's writes and check
+  orders failing, a trade idle with a free order, the planner's daily retry, the housekeeper's limit
+  (`housekeep.past_time`) and seven-day turn, the fresh pass, silence, the roll call, a letter stuck, runs waiting
+  long. Decided: a timer that starts work by the wall clock (a letter due its poke, notices, the open pass, a silent
+  agent's probe, the morning pass) stays on it, so what came due in a halt is told once after (ruling 3); each is
+  listed in the test with why. The resume moves each open housekeeping run's deadline by the halt's time (record and
+  marker), and the watcher's next turn tells each agent with an order picked, its turn over, to go on
+  (`theloop.GO_ON_LINE`, `launcher.stagger_seconds` between two), recorded as the loop's `nudged` so the stopped line
+  is not typed for it too (ruling 8); under a shut gate it waits. New `bin/tests/test_v20_halt_clocks.py`: red first,
+  15 of 15 (33 failures, 12 errors, the clocks' 31 as subtests); now 16 OK as `kit`, with `test_v20_halt*` 56,
+  `test_v19_3*` 217, `test_v19_4*` 81, `test_v19_6*` 158, `test_v19_2*` 183, `test_v18_*` 350, `test_fleetwatch*` 46,
+  `test_fleetruns*` 69, `test_v20_rehearsal` 20 and `test_v20_one_turn` 7 green (`test_v17*` 197 green after the
+  loop's fix).

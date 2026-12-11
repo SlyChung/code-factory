@@ -18,6 +18,7 @@ stopped the run past its time (until the next run's start).
 """
 import contextlib
 import fcntl
+import halt
 import json
 import os
 import subprocess
@@ -104,7 +105,6 @@ def start(config, stem, now):
     """-> (repository, why): the repository to tidy, or (None, why none is due). Refused: a run open."""
     every_days, minutes = _settings(config)
     import fleetwatch
-    import halt
     refused = halt.door(config)                   # V20, the halt (H2): housekeeping coming due waits for the resume
     if refused:
         return None, "no housekeeper: " + refused
@@ -122,7 +122,7 @@ def start(config, stem, now):
     due = []
     for repo in repositories(config, stem):
         run = last.get(repo)
-        if run and now - run["started"] < every_days * DAY:
+        if run and halt.elapsed(config, run["started"], now) < every_days * DAY:     # V20, the halt (H4)
             continue
         due.append(((run or {}).get("started", -1), repo))
     if not due:
@@ -196,7 +196,7 @@ def done(config, stem, now, fixed=(), behaviour=(), security=()):
     if not run:
         raise Refused("housekeep done: %s has no run open; `factory housekeep start` names one" % stem)
     repo, r = run
-    if now > r["deadline"]:
+    if past_time(config, r, now):
         _stopped(config, repo, now)
         return []
     filed = []
@@ -222,11 +222,45 @@ def done(config, stem, now, fixed=(), behaviour=(), security=()):
     return filed
 
 
+def past_time(config, run, now):
+    """V20, the halt (H4): a run is past housekeeping.minutes on elapsed time, the halts left out. Its limit is its
+    deadline less its start, less what a resume moved the deadline by (`halted`)."""
+    limit = run["deadline"] - run["started"] - (run.get("halted") or 0)
+    return halt.elapsed(config, run["started"], now) > limit
+
+
+def resumed(config, since, now):
+    """At the resume: each run open moves its deadline by the halt's time since it started, in the record (the fence
+    reads it) and in its marker (the commit-msg hook reads it), so all three agree on the time left. -> [repository]."""
+    moved = []
+    with _locked(config) as runs:
+        for repo, run in sorted(runs.items()):
+            if run.get("outcome") != "open" or not isinstance(run.get("deadline"), (int, float)):
+                continue
+            by = now - max(since, run.get("started") or since)
+            if by <= 0:
+                continue
+            runs[repo] = dict(run, deadline=run["deadline"] + by, halted=(run.get("halted") or 0) + by)
+            moved.append((repo, runs[repo]["deadline"]))
+    for repo, deadline in moved:
+        marker = os.path.join(open_dir(config), record_name(repo))
+        try:
+            with open(marker, encoding="utf-8") as h:
+                if h.read().strip() == STOPPED:
+                    continue
+        except FileNotFoundError:
+            continue
+        with open(marker + ".tmp", "w") as h:
+            h.write("%d\n" % deadline)
+        os.replace(marker + ".tmp", marker)
+    return [repo for repo, _ in moved]
+
+
 def overdue(config, now):
     """The loop's pass: each run past its deadline, put back and closed. -> [(repository, trade)]"""
     out = []
     for repo, run in sorted(last_runs(config).items()):
-        if run.get("outcome") == "open" and now > run["deadline"]:
+        if run.get("outcome") == "open" and past_time(config, run, now):
             _stopped(config, repo, now)
             out.append((repo, run.get("trade")))
     return out

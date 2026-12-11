@@ -1,0 +1,372 @@
+#!/usr/bin/env python3
+"""V20, the halt addendum, H4: resume, and the clocks.
+
+  elapsed     the kit keeps the halted spans (spans.jsonl, and the halt under way), and every clock that measures
+              waiting reads elapsed time through one function, halt.elapsed, that leaves them out (the rulings of
+              2026-12-10 evening, 2)
+  the clocks  named here, each reads halt.elapsed; a subtraction from the wall clock anywhere in bin/ that is not a
+              named clock is listed with why it is no wait, so a new clock that reads the wall clock fails
+  resume      after a halt longer than every clock: no finding on Health, no silence, no letter stuck, no clear typed
+              for a verdict that "timed out", no housekeeping run stopped; the watcher's own turn
+  the tell    staggered, the agents with an order picked first, each told "go on" once; one tell for each order,
+              counting the resume's own (ruling 8): the loop does not type its own line for it too
+  the gate    a resume under a shut gate types nothing and says why; the gate's reading at the resume decides, so a
+              halt across a weekly reset resumes on the new week's readings
+
+    python3 -m unittest discover -s bin/tests -p 'test_v20_halt_clocks.py'
+"""
+import ast
+import json
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BIN = os.path.dirname(HERE)
+KIT = os.path.dirname(BIN)
+sys.path.insert(0, HERE)
+sys.path.insert(0, BIN)
+import test_v20_halt_door as D  # noqa: E402
+
+NOW, MIN = D.NOW, D.MIN
+HOUR, DAY = 3600, 86400
+
+# The clocks that wait (ruling 2's list, and the watcher's alarms, H5's "no alarm fires because of a halt"): each
+# function named reads halt.elapsed.
+CLOCKS = {
+    "the told clock": ("bin/theloop.py", "stopped_agents"),
+    "the verdict wait": ("bin/theloop.py", "loop_pass"),
+    "a clear's check": ("bin/theloop.py", "loop_pass"),
+    "an owed clear, and no lanes": ("bin/theloop.py", "overdue"),
+    "a stopped lane": ("bin/theloop.py", "stopped_agents"),
+    "the planner's stopped lane": ("bin/floor.py", "_planner_ended"),
+    "the planner up with no job": ("bin/floor.py", "planner_pass"),
+    "a letter made a mail order": ("bin/theloop.py", "mail_orders"),
+    "a stalled stage": ("bin/floor.py", "stalled_for"),
+    "a stalled stage's poke": ("bin/floor.py", "stall_pass"),
+    "a number issued too long": ("bin/floor.py", "issued_too_long"),
+    "grounding": ("bin/floor.py", "planner_pass"),
+    "a held order's limit": ("bin/board.py", "for_owner"),
+    "unruled after a day": ("bin/floor.py", "met_waits"),
+    "a task waiting open": ("bin/floor.py", "open_waits"),
+    "a task waiting on the planner": ("bin/floor.py", "planner_waits"),
+    "a merge order waiting": ("bin/floor.py", "merge_waits"),
+    "a planner's gap": ("bin/floor.py", "planner_gaps"),
+    "a goal held from opening": ("bin/floor.py", "openings_waits"),
+    "the kit's own writes waiting": ("bin/floor.py", "apply_writes"),
+    "the kit's check orders and states failing": ("bin/floor.py", "floor_pass"),
+    "a trade idle with a free order": ("bin/floor.py", "health_at"),
+    "the planner's daily retry": ("bin/floor.py", "planner_pass"),
+    "the housekeeper's limit (at done, and on the loop's pass)": ("bin/housekeep.py", "past_time"),
+    "the housekeeper's seven-day turn": ("bin/housekeep.py", "start"),
+    "the fresh pass": ("bin/fleetfresh.py", "blocker"),
+    "silence": ("bin/fleetwatch.py", "update_silence"),
+    "the roll call's answer": ("bin/fleetwatch.py", "fleet_alarm"),
+    "a letter stuck": ("bin/fleetwatch.py", "mail_pass"),
+    "runs waiting long": ("bin/runnotice.py", "waiting"),
+}
+
+# Every other subtraction from the wall clock in bin/: (file, function, expression) -> why it is no clock that waits.
+TIMER = ("a timer that starts work: what comes due in a halt is told once after the resume (ruling 3), never once "
+         "for each time it was missed")
+WALL = {
+    ("bin/board.py", "for_owner", "now - o['since']"): "the hours shown, after the limit read through halt.elapsed",
+    ("bin/board.py", "for_owner", "now - (o.get('since') or now)"): "a caller with no factory: no halt record to read",
+    ("bin/floor.py", "stalled_for", "now - since"): "a caller with no factory: no halt record to read",
+    ("bin/housekeep.py", "resumed", "now - max(since, run.get('started') or since)"):
+        "the halt's time since the run started: what the resume gives back to it",
+    ("bin/factorytimes.py", "stats_of", "now - i['start']"): "a measure of the past, for figures",
+    ("bin/factorytimes.py", "collect", "now - SERIES_DAYS * 86400.0"): "a window of the past, for figures",
+    ("bin/fleetfresh.py", "read_lanes", "now - beat"): "the monitor's heartbeat: whether its reading is fresh",
+    ("bin/fleetfresh.py", "read_lanes", "now - t"): "the monitor's reading: whether it is fresh",
+    ("bin/fleetruns.py", "supersede", "now - os.lstat(e['path']).st_mtime"): "a file settling before it is read",
+    ("bin/fleetruns.py", "tell_withdrawn", "time.time() - os.lstat(os.path.join(folder, name)).st_mtime"):
+        "a file settling before it is read",
+    ("bin/fleetruns.py", "auto_deny", "now - os.lstat(e['path']).st_mtime"): "a file settling before it is read",
+    ("bin/fleetwatch.py", "read_log", "now - config.watch['log_days'] * DAY"): "the log's window",
+    ("bin/fleetwatch.py", "archive_log", "now - config.watch['log_days'] * DAY"): "the log's window",
+    ("bin/fleetwatch.py", "_fresh", "now - seen"): "the pace's own code, left as it is (ruling 2)",
+    ("bin/fleetwatch.py", "pace_anchor", "now - (week.get('observed_at') or 0)"): "the pace's own code (ruling 2)",
+    ("bin/theloop.py", "pane_lanes", "now - t"): "a reading of the millwright's pane: quiet for a while is a turn over",
+    ("bin/fleetwatch.py", "idle", "now - last"): "a reading of the session: no tool call for a while is a turn over",
+    ("bin/fleetwatch.py", "fleet_alarm", "now - (alarm.get('since') or now)"): "how long an alarm lasted, recorded",
+    ("bin/fleetwatch.py", "morning_pass", "now - oldest"): "the oldest issue's age, shown",
+    ("bin/fleetwatch.py", "mail_pass", "now - last"): "the probe of an agent already silent: " + TIMER,
+    ("bin/fleetwatch.py", "mail_pass", "now - t"): "a letter due its poke: " + TIMER,
+    ("bin/fleetwatch.py", "mail_pass", "now - max(pokes.get((stem, n), [0]))"): "a letter's next poke: " + TIMER,
+    ("bin/fleetwatch.py", "notice_batches", "now - ns[0][1]"): "notices due their line: " + TIMER,
+    ("bin/fleetwatch.py", "notice_batches", "now - last.get(stem, 0)"): "notices due their line: " + TIMER,
+    ("bin/fleetwatch.py", "report_stuck.age", "now - since"): "a stuck letter's age, shown",
+    ("bin/fleetwatch.py", "open_pass", "now - at"): "an open task due its line: " + TIMER,
+    ("bin/fleetwatch.py", "open_pass", "now - last"): "the open pass's own spacing: " + TIMER,
+    ("bin/fleetwatch.py", "main", "now - last_mail"): "the watcher's own spacing of its turns",
+    ("bin/floor.py", "spec_jobs", "now - g['t']"): "commits settling before a spec job is made of them",
+    ("bin/floor.py", "trade_numbers_at", "now - st['since']"): "a measure of the past, for figures",
+    ("bin/halt.py", "resume_factory", "now - epoch(since)"): "the halt's own length, said at the resume",
+    ("bin/mailclosed.py", "get", "now - self.at"): "a cache's age",
+    ("bin/presence.py", "poke_agent", "now - last"): "the owner's poke, once a minute",
+    ("bin/provisional.py", "health_at", "now - min(made)"): "a decision's age, shown; nothing waits on it",
+}
+
+
+def wall_subtractions():
+    """{(file, function, expression)} of every `now - x` and `time.time() - x` in bin/'s own modules."""
+    found = set()
+    for name in sorted(os.listdir(BIN)):
+        if not name.endswith(".py"):
+            continue
+        rel = "bin/" + name
+        with open(os.path.join(BIN, name), encoding="utf-8") as h:
+            tree = ast.parse(h.read())
+        stack = []
+
+        class Visit(ast.NodeVisitor):
+            def visit_FunctionDef(self, f):
+                stack.append(f.name)
+                self.generic_visit(f)
+                stack.pop()
+            visit_AsyncFunctionDef = visit_FunctionDef
+
+            def visit_BinOp(self, b):
+                if isinstance(b.op, ast.Sub) and ast.unparse(b.left) in ("now", "time.time()"):
+                    found.add((rel, ".".join(stack) or "<module>", ast.unparse(b)))
+                self.generic_visit(b)
+        Visit().visit(tree)
+    return found
+
+
+def calls_elapsed(rel, function):
+    with open(os.path.join(KIT, rel), encoding="utf-8") as h:
+        tree = ast.parse(h.read())
+    for f in ast.walk(tree):
+        if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)) and f.name == function:
+            return any(isinstance(n, ast.Call) and ast.unparse(n.func) == "halt.elapsed" for n in ast.walk(f))
+    return None
+
+
+class Housekept(unittest.TestCase):
+    def test_done_and_the_loop_s_pass_read_the_limit_through_past_time(self):
+        with open(os.path.join(BIN, "housekeep.py"), encoding="utf-8") as h:
+            tree = ast.parse(h.read())
+        for name in ("done", "overdue"):
+            f = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
+            self.assertTrue(any(isinstance(n, ast.Call) and ast.unparse(n.func) == "past_time" for n in ast.walk(f)), name)
+
+
+class Elapsed(D.Halted):
+    def span(self, a, b):
+        import halt
+        os.makedirs(halt.folder(self.config()), exist_ok=True)
+        with open(halt.path(self.config(), halt.SPANS), "a") as h:
+            h.write(json.dumps({"halted": halt.iso(a), "resumed": halt.iso(b), "why": None, "now": False}) + "\n")
+
+    def test_no_halt_is_the_wall_clock(self):
+        import halt
+        self.assertEqual(halt.elapsed(self.config(), NOW - HOUR, NOW), HOUR)
+
+    def test_a_finished_halt_is_left_out(self):
+        import halt
+        self.span(NOW - 3 * HOUR, NOW - HOUR)
+        self.assertEqual(halt.elapsed(self.config(), NOW - 4 * HOUR, NOW), 2 * HOUR)
+        self.assertEqual(halt.elapsed(self.config(), NOW - 2 * HOUR, NOW), HOUR, "a start inside the span")
+        self.assertEqual(halt.elapsed(self.config(), NOW - 30 * MIN, NOW), 30 * MIN, "a start after it")
+
+    def test_the_halt_under_way_is_left_out(self):
+        import halt
+        self.halt(NOW - HOUR)
+        self.assertEqual(halt.elapsed(self.config(), NOW - 3 * HOUR, NOW), 2 * HOUR)
+
+    def test_spans_that_overlap_count_once_and_a_bad_line_is_left_out(self):
+        import halt
+        self.span(NOW - 5 * HOUR, NOW - 3 * HOUR)
+        self.span(NOW - 4 * HOUR, NOW - 2 * HOUR)
+        with open(halt.path(self.config(), halt.SPANS), "a") as h:
+            h.write("not json\n")
+        self.assertEqual(halt.elapsed(self.config(), NOW - 6 * HOUR, NOW), 3 * HOUR)
+
+
+class TheClocks(unittest.TestCase):
+    def test_every_named_clock_reads_elapsed_time(self):
+        for name, (rel, function) in sorted(CLOCKS.items()):
+            with self.subTest(clock=name):
+                self.assertIs(calls_elapsed(rel, function), True, "%s: %s's %s reads the wall clock" % (name, rel, function))
+
+    def test_a_new_clock_reading_the_wall_clock_fails(self):
+        found = wall_subtractions()
+        new = sorted(found - set(WALL))
+        self.assertEqual(new, [], "a clock that waits reads halt.elapsed; one that does not wait is listed in WALL "
+                                  "with why")
+        self.assertEqual(sorted(set(WALL) - found), [], "WALL names only what is there")
+
+
+class Resumed(D.Halted):
+    """Through the watcher's own turn: a halt of three days, longer than every clock, and the resume."""
+
+    def setUp(self):
+        super().setUp()
+        import halt
+        self.slept = []
+        old = halt.pause
+        self.addCleanup(setattr, halt, "pause", old)
+        halt.pause = self.slept.append
+
+    def resume_at(self, now):
+        import halt
+        return halt.resume_factory(self.config(), now)
+
+    def findings(self):
+        import floor
+        return [f.get("what") for f in floor.findings(self.config())]
+
+    def watch_log(self, kind):
+        import fleetwatch
+        return [e for e in fleetwatch.read_log(self.config(), NOW + 10 * DAY) if e.get("kind") == kind]
+
+    def test_a_verdict_wait_through_the_halt_clears_no_session_until_its_own_time(self):
+        self.turn(NOW)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.turn(NOW + MIN)
+        self.halt(NOW + 2 * MIN)
+        for h in range(1, 72):
+            self.turn(NOW + 2 * MIN + h * HOUR)
+        back = NOW + 3 * DAY
+        self.resume_at(back)
+        self.turn(back + MIN)
+        self.turn(back + 20 * MIN)
+        self.assertNotIn("/clear", self.typed_to("builders"), "the verdict wait does not count the halt")
+        self.assertEqual(self.findings(), [])
+        self.turn(back + 30 * MIN)
+        self.assertIn("/clear", self.typed_to("builders"), "its own thirty minutes, the halt left out")
+
+    def test_an_order_picked_is_told_once_counting_the_resume(self):
+        import halt
+        import theloop
+        self.turn(NOW)
+        self.turn(NOW + 5 * MIN)
+        self.halt(NOW + 6 * MIN)
+        back = NOW + 3 * DAY
+        said = self.resume_at(back)
+        self.assertEqual(self.typed_to("builders"), [], "the resume types nothing itself: the watcher's turn does")
+        self.assertTrue(any("builders to go on with %s" % self.wo in line for line in said), said)
+        self.turn(back)
+        told = self.typed_to("builders")
+        self.assertEqual(len(told), 1, told)
+        self.assertIn(self.wo, told[0])
+        self.assertIn("Go on with it", told[0])
+        for m in range(1, 10):
+            self.turn(back + m * MIN)
+        stopped = theloop.STOPPED_LINE % (self.wo, self.wo, self.wo)
+        self.assertNotIn(stopped, self.typed_to("builders"), "one tell for the order: the resume's")
+        self.assertEqual(len(self.typed_to("builders")), 1)
+        self.assertEqual(self.findings(), [])
+        self.assertIsNone(halt.read(self.config()))
+
+    def test_no_alarm_no_silence_no_letter_stuck_after_a_long_halt(self):
+        self.turn(NOW)
+        self.halt(NOW + MIN)
+        for h in range(1, 72):
+            self.turn(NOW + MIN + h * HOUR)
+        back = NOW + 3 * DAY
+        self.resume_at(back)
+        for m in range(1, 6):
+            self.turn(back + m * MIN)
+        self.assertEqual(self.findings(), [])
+        for kind in ("silent", "alarm", "stuck"):
+            self.assertEqual(self.watch_log(kind), [], kind)
+
+    def test_a_resume_under_a_shut_gate_types_nothing_and_says_why(self):
+        self.turn(NOW)
+        self.halt(NOW + MIN)
+        self.gate = True
+        said = self.resume_at(NOW + DAY)
+        self.assertIn("usage gate", " ".join(said))
+        self.turn(NOW + DAY)
+        self.turn(NOW + DAY + 2 * MIN)
+        self.assertEqual(self.typed_to("builders"), [])
+        self.gate = False                                      # the tells wait until it opens, then go once
+        self.turn(NOW + DAY + 4 * MIN)
+        self.assertEqual(len(self.typed_to("builders")), 1)
+
+    def test_the_gate_s_reading_at_the_resume_decides(self):
+        self.turn(NOW)
+        self.gate = True                                       # the week ran out before the halt
+        self.halt(NOW + MIN)
+        self.gate = False                                      # the halt ran across the weekly reset
+        self.resume_at(NOW + 2 * DAY)
+        self.turn(NOW + 2 * DAY)
+        self.assertEqual(len(self.typed_to("builders")), 1, "told on the new week's reading")
+
+    def test_the_tells_are_staggered_as_factory_up_starts_sessions(self):
+        r = self.run_board("add", "order", "clock-t2", "readers", where="planner")
+        theirs = r.stdout.split()[0]
+        self.assertEqual(self.run_board("pick", theirs, where="readers").returncode, 0)
+        self.turn(NOW)
+        self.halt(NOW + MIN)
+        self.resume_at(NOW + DAY)
+        self.turn(NOW + DAY)
+        self.assertEqual(self.slept, [self.config().launcher["stagger_seconds"]], "between two tells, not before the first")
+        self.assertEqual(len(self.typed_to("builders")), 1)
+        self.assertIn(theirs, self.typed_to("readers")[0])
+        self.assertEqual(self.typed_to("inspector") + self.typed_to("keeper"), [], "nothing picked: nothing typed")
+
+
+class Held(D.Halted):
+    def test_a_held_order_s_limit_leaves_the_halt_out(self):
+        import board
+        import halt
+        config = self.config()
+        os.makedirs(halt.folder(config), exist_ok=True)
+        with open(halt.path(config, halt.SPANS), "w") as h:
+            h.write(json.dumps({"halted": halt.iso(NOW - 3 * DAY), "resumed": halt.iso(NOW - HOUR), "why": None,
+                                "now": False}) + "\n")
+
+        class Rec:
+            orders = {"wo-%d" % 4: {"status": "held", "since": NOW - 4 * DAY + 2 * HOUR, "agent": "builders"}}
+        limit = board.HELD_LIMIT_HOURS
+        self.assertGreater(4 * DAY, limit * HOUR)
+        self.assertEqual(board.for_owner(Rec, NOW, config=config), [], "a day held, the halt left out")
+        self.assertEqual(len(board.for_owner(Rec, NOW)), 1, "without the factory's record, the wall clock")
+
+
+class Silence(D.Halted):
+    def test_a_poke_left_unanswered_through_the_halt_is_no_silence(self):
+        import fleetwatch
+        config = self.config()
+        st = {"silent": {}, "silent_at": {}, "asked": {"builders": [NOW]}}
+        self.halt(NOW + MIN)
+        import halt
+        halt.resume_factory(config, NOW + DAY)
+        fleetwatch.update_silence(config, "builders", st, {"last_call": NOW - HOUR}, None, NOW + DAY + MIN,
+                                  lambda stem: True)
+        self.assertEqual(st["silent"], {})
+        fleetwatch.update_silence(config, "builders", st, {"last_call": NOW - HOUR}, None,
+                                  NOW + DAY + config.watch["answer_minutes"] * MIN, lambda stem: True)
+        self.assertIn("builders", st["silent"], "its own answer_minutes, the halt left out")
+
+
+class Housekeeping(D.Halted):
+    def test_a_run_open_through_the_halt_is_not_past_its_time_and_its_marker_moves(self):
+        import halt
+        import housekeep
+        config = self.config()
+        repo = os.path.join(self.root, "builders")
+        runs = {repo: {"trade": "builders", "started": NOW, "head": "abc", "deadline": NOW + 30 * MIN,
+                       "outcome": "open", "returned": None, "ended": None}}
+        os.makedirs(housekeep.open_dir(config), exist_ok=True)
+        with open(os.path.join(housekeep.folder(config), "runs.json"), "w") as h:
+            json.dump(runs, h)
+        marker = os.path.join(housekeep.open_dir(config), housekeep.record_name(repo))
+        with open(marker, "w") as h:
+            h.write("%d\n" % (NOW + 30 * MIN))
+        self.halt(NOW + 10 * MIN)
+        self.assertEqual(housekeep.overdue(config, NOW + DAY), [], "the halt under way is left out")
+        halt.resume_factory(config, NOW + DAY)
+        self.assertEqual(housekeep.overdue(config, NOW + DAY + 10 * MIN), [], "twenty minutes are left to it")
+        with open(marker) as h:
+            self.assertEqual(int(h.read().split()[0]), int(NOW + 30 * MIN + DAY - 10 * MIN),
+                             "the commit-msg hook and the fence read the deadline moved by the halt")
+        self.assertEqual(len(housekeep.overdue(config, NOW + DAY + 21 * MIN)), 1, "then past its time")
+
+
+if __name__ == "__main__":
+    unittest.main()
