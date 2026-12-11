@@ -48,6 +48,52 @@ class TheEntry(unittest.TestCase):
         self.assertIsNone(fleetruns.EXIT_REPORT_RE.search('echo "exit=$rc"'), "the entry says this passes")
 
 
+def step2():
+    sys.path.insert(0, str(REPO / "tests"))
+    import test_v19_7_step2
+    return test_v19_7_step2
+
+
+# A test that reads a definition's `tools:` line or a type's settings: it checks what holds the rule, statically.
+STATIC = {"test_a_read_only_subagent_has_no_tool_that_writes", "test_review_and_triage_cannot_write",
+          "test_each_type_s_settings_allow_its_own_subagents_only"}
+
+
+class TheEntrysWords(unittest.TestCase):
+    """The enforcement review, finding 6: three wordings, each now the table's and the code's."""
+
+    def test_the_rules_held_by_their_words_alone_are_counted_from_the_table(self):
+        S = step2()
+        rows = S.signed_table_read()["rows"]
+        alone = {k: sum(1 for r in rows if r["proposal"] == k and r["held"].startswith("prose only"))
+                 for k in ("keep", "label")}
+        kept = sum(1 for r in rows if r["proposal"] in ("keep", "label"))
+        rest = part("Rules no hook enforces yet")
+        self.assertIn("**{:,} kept rules and {:,} labels are held by their words alone** ({:,} of the {:,} kept rows"
+                      .format(alone["keep"], alone["label"], alone["keep"] + alone["label"], kept), rest)
+
+    def test_the_rows_whose_test_is_static_are_named(self):
+        S = step2()
+        static = sorted(r for r, shown in S.SHOWN.items() if {name for _, name in shown} <= STATIC)
+        said = part("What changed, by charter and page").split("Rows by file:", 1)[1].split(" | ", 1)[0]
+        self.assertIn("save for %d rows whose test is static" % (len(static) + 1), said)
+        for rid in ["R0221"] + static:
+            with self.subTest(row=rid):
+                self.assertIn(rid, said)
+        self.assertIn("R0221's subagent half", said)
+
+    def test_the_vault_s_reader_loses_two_lines_and_its_mail_clerk_one(self):
+        S = step2()
+        t = S.signed_table_read()
+        lost = {f: sorted(r["id"] for r in t["rows"] if r["file"] == f and S.applied_row(r, t)
+                          and r["proposal"] == "to code")
+                for f in ("agents/vault/reader.md", "agents/vault/mail-clerk.md")}
+        self.assertEqual(lost, {"agents/vault/reader.md": ["R0566", "R0567"], "agents/vault/mail-clerk.md": ["R0558"]})
+        vault = part("What each agent will notice").split("- **Vault:**", 1)[1].split(" - ", 1)[0]
+        self.assertIn("Its reader loses two lines (R0566, R0567) and its mail clerk one (R0558)", vault)
+        self.assertNotIn("a line each", vault)
+
+
 # The enforcement review, finding 4: what each type's upgrade note and the CHANGELOG's "What each agent will notice" must
 # say. C2 and C18: an import that does not resolve is a letter to `issues` (the millwright's stays the owner's: `issues`
 # is its own mailbox, C2). C76 with C12: no letter is edited or deleted, the agent's own included. C75: the millwright's

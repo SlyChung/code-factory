@@ -79,9 +79,12 @@ bring what it finds as a new table.
 
 ### What changed, by charter and page
 
-Rows by file: kept (keep and label rows, their words unchanged; a label's bold is below), reasoned (a reason clause added), to code (the words left; the
-test named in `tests/test_v19_7_step2.py` shows the code refusing), dropped, and corrections written by the table's
-"Correction words". A file not listed has only kept rows.
+Rows by file: kept (keep and label rows, their words unchanged; a label's bold is below), reasoned (a reason clause
+added), to code (the words left; the test SHOWN names in `tests/test_v19_7_step2.py` shows the code refusing, save for
+8 rows whose test is static: R0221's subagent half, R0261, R0266, R0392, R0403, R0456, R0567 and R1047, whose tests
+read a read-only subagent's `tools:` line, which may name only Read, Grep and Glob and which the CLI enforces, or a
+type's settings, which allow its own subagents only), dropped, and corrections written by the table's "Correction
+words". A file not listed has only kept rows.
 
 | File | Kept | Reasoned | To code | Dropped | Corrections | Not applied |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -216,9 +219,9 @@ requirement word for word; write to the owner), R0325 (trade: a subagent never c
 file the kit never serves), R0376, R0378, R0381 (implementation: the frozen tests; no tests of its own; the vault
 and the mail folder), R0447, R0449 (test-maker: test files only; the vault and the mail folder), R0525 and R0529
 (vault: 400 words; a letter it did not write), R0557 (mail clerk: another's mailbox), R0995 (no agent stops or
-reconfigures the factory), R1051 (`sudo`, `chattr`), R1324 (one scribe at a time). **742 kept rules are held by
-their words alone** (Held by "prose only" in the table); the rest are held, in whole or part, by the code named
-there.
+reconfigures the factory), R1051 (`sudo`, `chattr`), R1324 (one scribe at a time). **496 kept rules and 246 labels
+are held by their words alone** (742 of the 1,522 kept rows: Held by begins "prose only" in the table, some with a
+test that holds the words); the rest are held, in whole or part, by the code named there.
 
 **A run's exit status is held only in part.** R1413 and R1659 ("Never end a block by reporting `$?`") left the words
 as signed, but the console (`bin/fleetruns.py`) refuses only a literal `$?` or `${?}` on a block's last line: `rc=$?`
@@ -283,8 +286,8 @@ least refuses a last line that prints a variable the block set from `$?`.
   letter is edited or deleted, its own included (C12, C76); retiring a broadcast or a mailbox is the owner's, not the
   vault's (C77); a design session sends it its gaps and it files them (C39); an import that names a renamed page, or
   does not resolve, is a letter to `issues` (C1, C2); no subagent re-checks what it wrote or ruled (its charter and
-  `method/vault-workers.md`, A3); eight labels lose their bold. Its reader and mail clerk lose a line each that their
-  tools and the fence hold; its scribe loses the task-note line the fence holds.
+  `method/vault-workers.md`, A3); eight labels lose their bold. Its reader loses two lines (R0566, R0567) and its mail
+  clerk one (R0558) that the read hook, their tools and the fence hold; its scribe loses the task-note line the fence holds.
 - Every type reads the corrected method pages: a correction says what the kit does today, and a sentence the code
   holds is gone whole (a loop of orders, the form's check, the owner-mail fence, the drain's nudge, a requirement's
   form).

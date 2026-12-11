@@ -1052,3 +1052,10 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   and all) and `test_c72_and_c82_change_no_byte` (their old words raw, their new words absent). Red first by a
   mutation on a copy: R1323's bold taken off in `method/vault-workers.md`, 1 failure (R1323) of the 8 tests in
   ARefusedRowIsUnchanged, which passed it before; the step 2 suite, 35 tests, OK.
+- 2026-12-11 v19.7 review, 6: three CHANGELOG wordings, recounted at 8639462 from the signed table. "742 kept rules"
+  is now "496 kept rules and 246 labels ... (742 of the 1,522 kept rows: Held by begins "prose only")". "The test ...
+  shows the code refusing" now names the 8 rows whose test is static (R0221's subagent half, R0261, R0266, R0392,
+  R0403, R0456, R0567, R1047: SHOWN names only a test of a `tools:` line or a type's settings) and what those tests
+  read. The vault's reader loses two lines (R0566, R0567), its mail clerk one (R0558). TheEntrysWords in
+  `tests/test_v19_7_release.py` counts each from the table and SHOWN: red first, 3 failures in 3 tests; the file's 6
+  tests OK.
