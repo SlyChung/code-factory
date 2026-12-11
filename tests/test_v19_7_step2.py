@@ -297,7 +297,7 @@ def table():
             m = re.fullmatch(r"`([^`]+)`:(\d+)", c[1])
             if m:
                 edits.append(dict(id=c[0], file=m.group(1), line=int(m.group(2)), old=T.unescape(c[2]),
-                                  new=T.unescape(c[3]), mark=marks[c[0]]))
+                                  new=T.unescape(c[3]), mark=marks[c[0]], note=c[5] if len(c) > 5 else ""))
     head, figures = None, {}
     for line in T.section(text, "Words").split("\n"):
         c = T.cells(line)
@@ -512,6 +512,104 @@ class ARefusedRowIsUnchanged(unittest.TestCase):
             self.assertEqual(hashlib.sha256(then.encode("utf-8")).hexdigest(), frozen[f], f)
             self.assertEqual(read(f), bold_taken_off(then, f, t), f)
             self.assertLessEqual(set(rows), set(STOPPED))
+
+
+# Keep rows whose words a correction signed A on their file rewrote, with the correction (the enforcement review,
+# finding 2): the row's words, that correction applied, are on the page.
+REWRITTEN = {
+    "R0034": ("C20",), "R0048": ("C17",), "R0072": ("C22",), "R0073": ("C22",), "R0181": ("C25",), "R0203": ("C23",),
+    "R0212": ("C26",), "R0232": ("C16",), "R0295": ("C89",), "R0352": ("C1",), "R1464": ("C90",), "R0470": ("C10",),
+    "R0508": ("C88",), "R1483": ("C87",), "R1485": ("C91",), "R0550": ("C1",), "R0605": ("C83",), "R1497": ("C78",),
+    "R0649": ("C76",), "R0668": ("C73",), "R0679": ("C79",), "R0682": ("C77",), "R1503": ("C84",), "R1510": ("C85",),
+    "R0688": ("C34",), "R0786": ("C36",), "R0818": ("C43",), "R0844": ("C31",), "R1550": ("C31",), "R1553": ("C41",),
+    "R0863": ("C39",), "R1560": ("C19",), "R1561": ("C19",), "R0949": ("C32",), "R0950": ("C33",), "R1575": ("C31",),
+    "R1594": ("C50",), "R1603": ("C54",), "R1163": ("C55",), "R1167": ("C52",), "R1168": ("C56",), "R1193": ("C53",),
+    "R1202": ("C64",), "R1230": ("C65",), "R1617": ("C93",), "R1266": ("C93",), "R1622": ("C58",), "R1644": ("C69",),
+    "R1645": ("C69",), "R1368": ("C67",), "R1376": ("C69",), "R1653": ("C69",), "R1391": ("C68",),
+    "R1401": ("C69", "C70"),
+}
+# Keep rows whose words run across list items or into a code block: flat() starts a pilcrow at each item, so they are
+# found in the file's whole text, unchanged.
+ACROSS_ITEMS = {
+    "R0140": "agents/millwright/charter.md:73: 'A request is for:' and its three items",
+    "R0724": "method/change-orders.md:29: the change order's example, a heading and its list",
+    "R0725": "method/change-orders.md:33: the same example, its requirement and example:: line",
+    "R0726": "method/change-orders.md:63: the same example, a new section",
+    "R1169": "method/spec-system.md:156: a goal note's example, in a code block",
+    "R1181": "method/spec-system.md:199: a task note's example, in a code block",
+}
+
+
+def overlap(a, b):
+    """The length of the longest end of a that starts b, eight characters or more; 0 where there is none."""
+    for k in range(min(len(a), len(b)), 7, -1):
+        if a[-k:] == b[:k]:
+            return k
+    return 0
+
+
+def rewritten(r, named, t):
+    """(a pattern of the row's words with the named corrections applied, the corrections that changed them). An old
+    span the row's words hold is replaced, a row inside an old span becomes its new words, an old span that runs on
+    past either end of the row replaces the part they share, and an insertion goes where its note says. An old span of
+    lines is read from the file at the signed commit."""
+    cur, used = words(r["words"]), []
+    for e in t["edits"]:
+        if e["id"] not in named or e["file"] != r["file"] or not applied_edit(e, t):
+            continue
+        new = "" if e["new"] == "—" else words(e["new"])
+        if e["old"] == "—":
+            m = re.search(r"inserted (after|before) '([^']+)'", e["note"])
+            at = words(m.group(2)) if m else None
+            if at and at in cur:
+                cur = cur.replace(at, at + "\0" + new if m.group(1) == "after" else new + " " + at, 1)
+                used.append(e["id"])
+            continue
+        if e["old"].startswith("lines "):
+            a, b = map(int, re.findall(r"\d+", e["old"]))
+            old = words("\n".join(T.signed_text(e["file"]).split("\n")[a - 1:b]))
+        else:
+            old = words(e["old"])
+        if old in cur:
+            cur = cur.replace(old, new, 1)
+        elif cur in old:
+            cur = new
+        elif overlap(cur, old):
+            cur = cur[:-overlap(cur, old)] + new
+        elif overlap(old, cur):
+            cur = new + cur[overlap(old, cur):]
+        else:
+            continue
+        used.append(e["id"])
+    return re.compile("[,;]? ".join(map(re.escape, cur.split("\0")))), used    # an insertion may bring its comma
+
+
+class AKeptRowKeepsItsWords(unittest.TestCase):
+    """The enforcement review, finding 2: a kept rule reworded at the same length passed the suite. Each keep row's
+    words are in its file, unless a correction signed A on that file rewrote them (REWRITTEN names it, and the words
+    with it applied are on the page), or they run across list items or into a code block (ACROSS_ITEMS)."""
+
+    def test_keep_rows_keep_their_words(self):
+        t = signed_table_read()
+        rows = [r for r in t["rows"] if r["proposal"] == "keep"]
+        self.assertEqual(len(rows), 1080)
+        self.assertLessEqual(set(REWRITTEN) | set(ACROSS_ITEMS), {r["id"] for r in rows})
+        self.assertEqual(set(REWRITTEN) & set(ACROSS_ITEMS), set())
+        for r in rows:
+            w, now = words(r["words"]), flat(r["file"])
+            with self.subTest(row=r["id"], file=r["file"]):
+                if r["id"] in ACROSS_ITEMS:
+                    self.assertTrue(ACROSS_ITEMS[r["id"]].startswith(r["file"] + ":"))
+                    self.assertNotIn(w, now, "found whole now: take it out of ACROSS_ITEMS")
+                    self.assertIn(w, whole(r["file"]))
+                elif r["id"] in REWRITTEN:
+                    self.assertNotIn(w, now, "not rewritten: take it out of REWRITTEN")
+                    pattern, used = rewritten(r, REWRITTEN[r["id"]], t)
+                    self.assertEqual(sorted(set(used)), sorted(REWRITTEN[r["id"]]),
+                                     "each correction named is signed A on this file and rewrote these words")
+                    self.assertTrue(pattern.search(now) or pattern.search(whole(r["file"])), pattern.pattern)
+                else:
+                    self.assertIn(w, now)
 
 
 class TheRulingsOf20261211(unittest.TestCase):

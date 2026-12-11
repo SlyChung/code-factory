@@ -1025,3 +1025,11 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   block's last line (`rc=$?` then `echo "exit=$rc"` passes) and names a stronger check for a later brief. New
   `tests/test_v19_7_release.py` holds the sentence and that `fleetruns.EXIT_REPORT_RE` passes `$rc`: red first, 9
   failures in 1 test; now OK.
+- 2026-12-11 v19.7 review, 2: `test_keep_rows_keep_their_words` in `tests/test_v19_7_step2.py` (AKeptRowKeepsItsWords):
+  each of the 1,080 keep rows' words is in its file; 60 are not, and each is named. 54 in REWRITTEN, each with the
+  correction signed A on its file that rewrote it (the row's words with that correction applied are on the page; C43's
+  and C53's line spans read at the signed commit); 6 in ACROSS_ITEMS, whose words run across list items or into a code
+  block, found in the file's whole text (the millwright's R0140; change-orders' R0724-R0726; spec-system's R1169,
+  R1181). Red first by a mutation on a copy: "Never decide a gap" to "Always decide a gap" in the planner's charter,
+  1 failure (R0199) in 1 test; "moving it to handled/" to "copying" in the vault's charter, 1 failure (R1485, through
+  its correction C91). The suite, 32 tests, OK. Decided: keep rows only (label rows have TheLabelRows).
