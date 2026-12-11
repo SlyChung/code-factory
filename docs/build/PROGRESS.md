@@ -1073,3 +1073,13 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-11 v19.7 review, the CHANGELOG: "Fixed on the way" names what the enforcement review added; the defaults
   table gains the millwright's note (no import clause, C2) and the keep rows a correction rewrote (54 named, 6 across
   list items). The `test_v19_7_*` files 67 tests, `test_upgrades.py` 152, `test_v19_changelog.py` 8: OK.
+- 2026-12-11 v19.7 review, the suites as kit on fa91ece (s5full): kit 2,940 (1 skip: test_agents' retired v19.2
+  verdict template), fence 2,512 checks 0 failed, bin/tests 2,065 (`test_v18_2_groundings.py` holds no test), monitor
+  1,105 (1 skip: test_render, playwright not importable), page 599, mod 95; all pass.
+- 2026-12-11 v19.7 amendment 1 (the owner kept his answers of 2026-12-11 over package 17's marks):
+  `docs/build/v19.7/amendment-1.md`, each row's old and new mark with its sentence at fc8fca9 and after: the eight
+  fragment rows and R1139/R1140 "C: the whole sentence leaves" (applied in a27222b; R0504's "except `planned` to
+  `open`" held by code only, R0967's "one by Bash is not checked" nowhere); R0489 stays A; the vault's charter and
+  spec-system's other rows A; R0069, R0083, R0085 R; R0912 R, its four words back; R1380, R1397, R1400 bold off on
+  C70's and C69's words; the other 8 label rows nothing to do; every capped file's words after it, each under its cap.
+  Unsigned.
