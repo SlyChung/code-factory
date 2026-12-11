@@ -40,6 +40,8 @@ KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 V197 = os.path.join(KIT, "docs", "build", "v19.7")
 TABLE = os.path.join(V197, "table.md")
 SIGNED = os.path.join(V197, "signed.sha256")
+AMENDMENT = os.path.join(V197, "amendment-1.md")
+AMENDMENT_RECORD = os.path.join(V197, "amendment-1.sha256")
 
 # The owner's signing comment, word for word in its two values; a reviewer checks these against the comment.
 OWNER_SIGNED = ("fc8fca9", "c2d61bf054e5231df02c705ae36e688c418a364a6aeaf8fa544792ec150cbad8")
@@ -107,6 +109,20 @@ class TheSignedTable(unittest.TestCase):
         self.assertIn("git cannot read this checkout", refused)
         self.assertNotIn("shallow", missing)
         self.assertIn("%s is not in this checkout's history" % commit[:7], missing)
+
+    def test_amendment_1_is_the_one_its_record_holds(self):
+        """Amendment 1 (docs/build/v19.7/amendment-1.md) is held as the table is: its record holds its sha256, so an
+        edit after the record fails here. It says "amendment 1, unsigned" until the owner's line is recorded beside
+        it, word for word with its link, as signed.sha256 has his first."""
+        with open(AMENDMENT_RECORD, encoding="utf-8") as fh:
+            lines = fh.read().split("\n")
+        data = [line for line in lines if line and not line.startswith("#")]
+        self.assertEqual(len(data), 1, data)
+        m = re.fullmatch(r"([0-9a-f]{64})  docs/build/v19\.7/amendment-1\.md", data[0])
+        self.assertIsNotNone(m, data[0])
+        with open(AMENDMENT, "rb") as fh:
+            self.assertEqual(hashlib.sha256(fh.read()).hexdigest(), m.group(1), "amendment-1.md changed after its record")
+        self.assertIn("# amendment 1, unsigned", lines)
 
     def test_the_record_names_the_owner_s_commit_and_hash(self):
         commit, digest = signed()

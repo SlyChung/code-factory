@@ -1094,3 +1094,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   (`label_span`), and TheLabelRows counts 308 bold-off rows. In the bold lists: out of `REWORDED` and
   `v19_1_bold.json`, into `LABEL_OFF` in their words now. Red first, 9 failures (6 in `test_v19_7_step2`, 3 in
   `test_v19_2_pages`); now OK with the page tests, `test_upgrades` and the bin tests that pin pages.
+- 2026-12-11 v19.7 amendment 1, the guard: `docs/build/v19.7/amendment-1.sha256`, a record of its own beside
+  `signed.sha256`, holds amendment-1.md's sha256 (as committed in 6165cb7) under "# amendment 1, unsigned"; the owner's
+  line goes there when he signs. `test_amendment_1_is_the_one_its_record_holds` in TheSignedTable: red first, 1 error
+  (no record); a one-word edit of amendment-1.md on a copy, 1 failure; the `test_v19_7_*` files, 70 tests, OK.
+  Decided: a separate record, so `signed.sha256` stays as the owner's first signature left it.
