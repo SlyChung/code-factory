@@ -259,10 +259,12 @@ class TestWorkingWithTheOwner(unittest.TestCase):
     def test_one_letter_a_day_the_digest(self):
         # v19.7 (C68): the digest's name says the vault's stem, not one project's
         for needle in ("`<date>-<vault stem>-daily-digest.md`", "decided for you", "setup waiting",
-                       "built since yesterday", "gaps found in the build", "`path:line`", "no agent but the vault writes to the owner",
-                       "drain hook"):
+                       "built since yesterday", "gaps found in the build", "`path:line`", "no agent but the vault writes to the owner"):
             with self.subTest(needle=needle):
                 self.assertIn(needle.lower(), self.lower)
+        # R1403, R1404 (v19.7, to code; each sentence cut whole, ruled 2026-12-11): the fence and the drain hook
+        self.assertNotIn("drain hook nudges", self.lower)
+        self.assertNotIn("refuses a second vault letter", self.lower)
 
     def test_cited_from_four_charters(self):
         for t in self.CHARTERS:
@@ -565,6 +567,10 @@ class TestRunRequestsChecked(unittest.TestCase):
             with self.subTest(page=path.name):         # v19.2 (K2): the form checks it as the console would
                 self.assertIn("its form, `factory board run`", text)
                 self.assertRegex(text, r"(?i)the console")
+                if path.name == "how-the-factory-works.md":
+                    # R0967 (v19.7, to code; its whole sentence cut, ruled 2026-12-11): the form refuses with the fix
+                    self.assertNotIn("The form checks it as the console does", text)
+                    continue
                 self.assertIn("with its fix", text)
 
 

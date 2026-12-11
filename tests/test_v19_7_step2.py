@@ -12,8 +12,9 @@ Then the table's outcomes, file by file: every signed row is where the table say
 in agents/, method/ or mail/, and a test names the code refusing it; a refused row's words are unchanged; each file's
 words are the table's "As marked", with what a stopped row keeps and without what a stopped reason would add, and
 every capped file is strictly under its cap; and no path or command those folders name is missing. A row step 2 could
-not apply as written, or that alone takes a file past a limit a test of the kit holds it to, is in STOPPED, with what
-applying it would leave: the owner rules on each.
+not apply as written, or that alone takes a file past a limit a test of the kit holds it to, was in STOPPED, with what
+applying it would leave; the owner ruled on each on 2026-12-11 (RULED), and only label rows a correction took stay
+stopped.
 
 Step 1's guard (tests/test_v19_7_step1.py) is turned into step 2's here: the three folders were held to the hash
 each file had when step 1 began (docs/build/v19.7/frozen.sha256); now a file differs from that record only where a
@@ -104,25 +105,6 @@ OWN_WORK = "No subagent re-checks what you wrote or ruled this order."
 
 # Rows step 2 did not apply: what the signed words, applied exactly, would leave. The owner rules on each.
 STOPPED = {
-    "R0504": "agents/vault/charter.md:72: the words left, 'except planned to open.', would join 'you set, edit and rank "
-             "them' and say the opposite",
-    "R1139": "method/spec-system.md:83: leaves 'refusing one out of the form (spec.requirement_form, or \"warn\");', "
-             "with no subject",
-    "R1140": "method/spec-system.md:84: the same sentence as R1139",
-    "R0583": "agents/vault/scribe.md:29: leaves '- the kit sets those. The fence refuses them', naming nothing",
-    "R0697": "method/board.md:57: leaves '- by name.'",
-    "R0759": "method/change-orders.md:154: leaves 'and is put in the form when it is next changed.'",
-    "R0953": "method/how-the-factory-works.md:40: leaves 'which freezes them.'",
-    "R0967": "method/how-the-factory-works.md:64: leaves 'and refuses one that cannot run, with the fix;'",
-    "R1403": "method/working-with-the-owner.md:115: leaves 'unless it asks an emergency, and a vault letter to the owner "
-             "dated any day but today.'",
-    "R1404": "method/working-with-the-owner.md:118: leaves 'toward the vault, once per letter.'",
-    # A reason that alone would take a file past the limit a test of the kit holds it to: which reason of the file to
-    # leave out is not the table's to say, so none is added.
-    "R0069": "agents/inspector/test-inspector.md:22: alone, 506 words, over the 500 bin/tests/test_v19_4_inspector.py "
-             "holds a subagent definition to (all three: 523)",
-    "R0083": "agents/inspector/test-inspector.md:50: alone, 503 words, over the same 500",
-    "R0085": "agents/inspector/test-inspector.md:51: alone, 504 words, over the same 500",
     # A label row whose bold span a correction or a to-code row took off the page, or reworded: its words are not there
     # to take the bold off (table.md, line 9: a label row signed A has its bold taken off as its own row says).
     "R0907": "method/handoff.md:27: C19 took the inspector's bullet, and '**The inspector:**' with it",
@@ -138,17 +120,57 @@ STOPPED = {
     "R1400": "method/working-with-the-owner.md:109: C70 reworded the span; '**Run requests are not mail:**' is not "
              "this row's words",
 }
-# A file none of whose rows were applied: without its stopped row it would be at or over its cap, and which of its
-# other rows to leave out is not the table's to say.
-STOPPED_FILES = {"agents/vault/charter.md": ("R0504",), "method/spec-system.md": ("R1139", "R1140")}
+# The owner's rulings of 2026-12-11 on the rows step 2 stopped. A fragment row's whole sentence is cut: its lead-in,
+# and with it the rest of its sentence (TAILS); R1139 and R1140 are one sentence. A sentence whose only referent was
+# the cut one goes too (WHOLE_SENTENCE), and a bullet that empties goes whole with its "-" (EMPTIED).
+CUT = "ruled 2026-12-11: cut the whole sentence"
+LIMIT = "ruled 2026-12-11: the v19.4 limit of 500 holds; reason not added"
+RULED = {
+    "R0504": CUT + " (agents/vault/charter.md:72), 'except planned to open.' with it; the file's other rows applied",
+    "R0583": CUT + " (agents/vault/scribe.md:29), and the one after it, whose 'them' was the cut sentence's",
+    "R0697": CUT + " (method/board.md:57)",
+    "R0759": CUT + " (method/change-orders.md:154)",
+    "R0953": CUT + " (method/how-the-factory-works.md:40)",
+    "R0967": CUT + " (method/how-the-factory-works.md:64), to its full stop",
+    "R1139": CUT + " (method/spec-system.md:83), with R1140; the file's other rows applied",
+    "R1140": CUT + " (method/spec-system.md:84): R1139's sentence",
+    "R1403": CUT + " (method/working-with-the-owner.md:115)",
+    "R1404": CUT + " (method/working-with-the-owner.md:118)",
+    "R0069": LIMIT + " (agents/inspector/test-inspector.md:22)",
+    "R0083": LIMIT + " (agents/inspector/test-inspector.md:50)",
+    "R0085": LIMIT + " (agents/inspector/test-inspector.md:51)",
+}
+# The rest of each cut sentence after the row's own words, as signed (code marks kept).
+TAILS = {
+    "R0504": "except `planned` to `open`.",
+    "R0583": "the kit sets those.",
+    "R0697": "by name.",
+    "R0759": "and is put in the form when it is next changed.",
+    "R0953": "which freezes them.",
+    "R0967": "and refuses one that cannot run, with the fix; one written by hand with the Write tool is checked by the "
+             "fence as it is written, one by Bash is not checked, and one the console finds invalid is denied with its "
+             "fix.",
+    "R1139": "refusing one out of the form (`spec.requirement_form`, or `\"warn\"`);",
+    "R1140": "",
+    "R1403": "unless it asks `an emergency`, and a vault letter to the owner dated any day but today.",
+    "R1404": "toward the vault, once per letter.",
+}
+# Rows of one sentence: R1139's sentence ends with R1140's words.
+SAME_SENTENCE = {"R1139": ("R1140",)}
+# A sentence taken out because its only referent was a cut one.
+WHOLE_SENTENCE = {"R0583": "The fence refuses them, and the mail folder."}
+# None is left: every file's signed rows are applied.
+STOPPED_FILES = {}
 # A bullet a "to code" row empties goes whole: the "-" the table's As marked still counts is not left.
-EMPTIED = {"agents/trade/charter.md": (("R0339",), 1), "method/board.md": (("R0701", "R0706"), 2)}
+EMPTIED = {"agents/trade/charter.md": (("R0339",), 1), "method/board.md": (("R0701", "R0706", "R0697"), 3),
+           "agents/vault/scribe.md": (("R0583",), 1), "method/working-with-the-owner.md": (("R1404",), 1)}
 # Named in these folders before v19.7, and no signed row changes the words (ruling 6): reported to the owner.
 NAMED_BEFORE = {("method/planning.md", "factory install")}
 # The words of a correction whose Old is a span of lines, found by a phrase of it.
 SPAN_OLD = {"C19": "an inspection in hand is finished first", "C30": "## The conversion",
             "C43": "A spec amendment has no route into a frozen artefact",
-            "C46": "Re-point your import at a page that was renamed", "C60": "## The second reader"}
+            "C46": "Re-point your import at a page that was renamed", "C60": "## The second reader",
+            "C53": "handed over or dispatched"}
 
 # For each "to code" row applied, the tests that show the code its Held by names refusing it (path, test or case).
 SHOWN = {
@@ -194,6 +216,36 @@ SHOWN = {
                "test_the_form_whole_writes_the_request_the_console_reads_and_holds_the_order")],
     "R1413": [("bin/tests/test_fleetruns_batches.py", "test_a_block_that_reports_its_exit_code_is_refused")],
     "R1659": [("bin/tests/test_fleetruns_batches.py", "test_a_block_that_reports_its_exit_code_is_refused")],
+    # the vault's charter (2026-12-11: its rows applied)
+    "R0472": [("hooks/read_fence/tests/test_read_fence.py", "test_the_file_tools_on_a_crew_s_repository"),
+              ("hooks/read_fence/tests/test_read_fence.py", "test_bash_that_reads_a_crew")],
+    "R0514": [("hooks/write_fence/tests/run_suite.py", "lanes v5: the vault writes its spec"),
+              ("hooks/write_fence/tests/run_suite.py", "lanes v5: the vault never writes conformance"),
+              ("hooks/write_fence/tests/run_suite.py", "root file refused")],
+    "R0515": [("hooks/write_fence/tests/run_suite.py", "sibling repo refused"),
+              ("hooks/write_fence/tests/run_suite.py", "the kit's hooks folder refused")],
+    "R0521": [("hooks/capcheck/tests/test_capcheck.py", "test_commit_over_cap_is_refused")],
+    "R0522": [("hooks/capcheck/tests/test_capcheck.py", "test_spec_tier_has_its_own_cap")],
+    "R0523": [("hooks/capcheck/tests/test_capcheck.py", "test_session_start_file_over_cap")],
+    "R0524": [("hooks/capcheck/tests/test_capcheck.py", "test_combined_counts_the_extra_pages")],
+    # the fragment rows, their whole sentences cut (2026-12-11)
+    "R0504": [("bin/tests/test_review43_set.py", "test_a_task_s_kit_fields_are_refused_for_the_vault"),
+              ("hooks/write_fence/tests/run_suite.py", "v18.2 task note: the vault never moves the state"),
+              ("bin/tests/test_review43_set.py", "test_planned_to_open_still_goes_through_the_opening_gate")],
+    "R0583": [("hooks/write_fence/tests/run_suite.py", "v18.3 nor a task note's kit-owned part [vault scribe Edit]"),
+              ("hooks/write_fence/tests/run_suite.py", "v18.3 the scribe never writes in the mail folder")],
+    "R0697": [("bin/tests/test_v19_1_status.py", "test_a_loop_is_refused_as_it_is_filed_by_name")],
+    "R0759": [("bin/tests/test_v19_3_requirement_form.py", "test_an_existing_unfitting_requirement_stops_nothing"),
+              ("bin/tests/test_v19_3_requirement_form.py", "test_a_change_to_an_existing_unfitting_one_is_checked")],
+    "R0953": [("bin/tests/test_v19_7_to_code.py", "test_a_code_order_is_not_picked_before_its_tests_order_is_done")],
+    "R0967": [("bin/tests/test_v19_2_run_form.py", "test_a_request_the_console_would_refuse_writes_nothing")],
+    "R1139": [("bin/tests/test_v19_3_requirement_form.py", "test_an_unfitting_one_is_refused"),
+              ("bin/tests/test_v19_3_requirement_form.py", "test_warn_commits_it_with_the_warning")],
+    "R1140": [("bin/tests/test_v19_3_requirement_form.py", "test_an_existing_unfitting_requirement_stops_nothing")],
+    "R1403": [("hooks/write_fence/tests/run_suite.py", "v14 owner mail: no second letter the same day"),
+              ("hooks/write_fence/tests/run_suite.py", "v14 owner mail: but an emergency"),
+              ("hooks/write_fence/tests/run_suite.py", "v14 owner mail: a letter dated another day")],
+    "R1404": [("hooks/drain_inbox/tests/test_drain_inbox.py", "test_a_trade_that_writes_to_the_owner_is_nudged_once")],
 }
 READ_ONLY = ("planner/order-writer", "planner/second-reader", "planner/spec-reader", "planner/task-drafter",
              "trade/log-reader", "trade/review", "trade/triage", "vault/reader")
@@ -278,9 +330,11 @@ def signed_table_read():
 
 
 def applied_row(r, t):
-    """Whether step 2 applied a row: marked A, a change, not refused by a cap row, not stopped, its file not stopped."""
+    """Whether step 2 applied a row: marked A, a change, not refused by a cap row, not stopped, its file not stopped,
+    and not a reason the owner ruled out (a row ruled cut whole is applied, with the rest of its sentence)."""
     return (r["mark"] == "A" and r["proposal"].split(":")[0] in ("reason", "to code", "drop")
-            and r["id"] not in t["refused"] and r["id"] not in STOPPED and r["file"] not in STOPPED_FILES)
+            and r["id"] not in t["refused"] and r["id"] not in STOPPED and r["file"] not in STOPPED_FILES
+            and (r["id"] not in RULED or r["id"] in TAILS))
 
 
 def applied_edit(e, t):
@@ -386,7 +440,12 @@ class EverySignedRowIsWhereTheTableSays(unittest.TestCase):
                 self.assertEqual(text.count(placed_words), 1)
                 after = re.findall(r"'([^']+\.)'", c[4])
                 if after:
-                    self.assertIn(words(after[-1]).lower() + " " + placed_words, text)
+                    prior = words(after[-1])
+                    for r in self.t["rows"]:    # a reason added to that sentence comes between (A3 after R0535)
+                        if (applied_row(r, self.t) and r["file"] == f and r["proposal"].startswith("reason:")
+                                and words(r["words"]).rstrip(".").endswith(prior.rstrip("."))):
+                            prior = words(r["proposal"].split(":", 1)[1]) + "."
+                    self.assertIn(prior.lower() + " " + placed_words, text)
                 else:
                     self.assertIn(placed_words, T.flat(read(f).split("## Reporting", 1)[1]).lower())
 
@@ -429,7 +488,7 @@ class ARefusedRowIsUnchanged(unittest.TestCase):
         rows = [r for r in self.t["rows"] if r["proposal"] == "new hook"]
         self.assertEqual(len(rows), 18)
         for r in rows:
-            self.assertIn(words(r["words"]), flat(r["file"]), r["id"])
+            self.assertTrue(still_said(r, self.t), r["id"])
 
     def test_a_stopped_row_keeps_its_words_and_says_what_applying_it_would_leave(self):
         ids = {r["id"]: r for r in self.t["rows"]}
@@ -443,20 +502,84 @@ class ARefusedRowIsUnchanged(unittest.TestCase):
                     self.assertIn((named, r["file"]), {(e["id"], e["file"]) for e in self.t["edits"]
                                                        if applied_edit(e, self.t)})
                     continue
-                self.assertEqual(r["mark"], "A")
-                self.assertIn(words(r["words"]), flat(r["file"]))
-                if r["proposal"].startswith("reason:"):
-                    self.assertNotIn(words(r["proposal"].split(":", 1)[1]), flat(r["file"]))
-                else:
-                    self.assertEqual(r["proposal"], "to code")
+                self.fail("only a label row is stopped now (the rulings of 2026-12-11): " + rid)
 
     def test_a_stopped_file_is_as_it_was_signed_but_for_its_label_rows_bold(self):
         frozen, t = TheGuard.frozen(), signed_table_read()
+        self.assertEqual(STOPPED_FILES, {}, "the rulings of 2026-12-11 leave no file stopped")
         for f, rows in STOPPED_FILES.items():
             then = T.signed_text(f)
             self.assertEqual(hashlib.sha256(then.encode("utf-8")).hexdigest(), frozen[f], f)
             self.assertEqual(read(f), bold_taken_off(then, f, t), f)
             self.assertLessEqual(set(rows), set(STOPPED))
+
+
+class TheRulingsOf20261211(unittest.TestCase):
+    """The owner's rulings of 2026-12-11 on the rows step 2 had stopped: each fragment row's whole sentence is cut, the
+    vault's charter and spec-system.md take their other rows, and the test-inspector keeps the v19.4 limit of 500."""
+
+    def setUp(self):
+        self.t = signed_table_read()
+        self.ids = {r["id"]: r for r in self.t["rows"]}
+
+    def test_every_row_once_stopped_is_ruled_and_only_label_rows_stay_stopped(self):
+        self.assertEqual(sorted(RULED), sorted(list(TAILS) + ["R0069", "R0083", "R0085"]))
+        for rid, why in RULED.items():
+            with self.subTest(row=rid):
+                self.assertTrue(why.startswith("ruled 2026-12-11: "), why)
+                self.assertIn("(%s:" % self.ids[rid]["file"], why)
+                self.assertNotIn(rid, STOPPED)
+        self.assertEqual([rid for rid in STOPPED if not bold_off(self.ids[rid])], [])
+        self.assertEqual(STOPPED_FILES, {})
+
+    def test_a_fragment_row_s_whole_sentence_is_gone_with_what_named_only_it(self):
+        """The signed text around the cut sentence closes up: the five words before it run on into the five after
+        (less the "-" of a bullet that empties), and the tail and any sentence named only by it occur once less."""
+        for rid, tail in sorted(TAILS.items()):
+            r = self.ids[rid]
+            then, now = T.flat(T.signed_text(r["file"])), flat(r["file"])
+            for o in self.t["rows"]:    # the words other rows moved to code took out (R0966 just before R0967)
+                if (o["file"] == r["file"] and o["id"] not in TAILS and applied_row(o, self.t)
+                        and o["proposal"] in ("to code", "drop")):
+                    then = then.replace(" " + words(o["words"]), "", 1)
+            with self.subTest(row=rid):
+                self.assertEqual(r["proposal"], "to code")
+                self.assertTrue(applied_row(r, self.t))
+                cut = " ".join(words(x) for x in [r["words"], tail] + [self.ids[o]["words"] for o in SAME_SENTENCE.get(
+                    rid, ())] + [WHOLE_SENTENCE.get(rid, "")] if x)
+                self.assertEqual(then.count(cut), 1, cut)
+                if rid in sum(SAME_SENTENCE.values(), ()):
+                    continue
+                i = then.index(cut)
+                before, after = then[:i].split()[-5:], then[i + len(cut):].split()[:5]
+                if rid in EMPTIED.get(r["file"], ((), 0))[0]:
+                    self.assertEqual(before[-2:], ["¶", "-"])
+                    before = then[:i].split()[:-2][-5:]
+                self.assertIn(" ".join(before + after), now)
+                if rid in WHOLE_SENTENCE:
+                    part = words(WHOLE_SENTENCE[rid])
+                    self.assertEqual(now.count(part), then.count(part) - 1, part)
+
+    def test_a_ruled_reason_is_not_added_and_its_rule_kept(self):
+        for rid, why in sorted(RULED.items()):
+            if rid in TAILS:
+                continue
+            r = self.ids[rid]
+            with self.subTest(row=rid):
+                self.assertTrue(why.startswith(LIMIT), why)
+                self.assertTrue(r["proposal"].startswith("reason:"))
+                self.assertIn(words(r["words"]), flat(r["file"]))
+                self.assertNotIn(words(r["proposal"].split(":", 1)[1]), flat(r["file"]))
+                self.assertLessEqual(len(read(r["file"]).split()), 500)
+
+    def test_the_vault_s_charter_and_spec_system_take_their_signed_rows(self):
+        for f, cap in (("agents/vault/charter.md", 1500), ("method/spec-system.md", 2000)):
+            rows = [r for r in self.t["rows"] if r["file"] == f and applied_row(r, self.t)]
+            edits = [e for e in self.t["edits"] if e["file"] == f and applied_edit(e, self.t)]
+            with self.subTest(file=f):
+                self.assertTrue(rows and edits)
+                self.assertNotEqual(read(f), bold_taken_off(T.signed_text(f), f, self.t))
+                self.assertLess(len(read(f).split()), cap)
 
 
 class TheLabelRows(unittest.TestCase):
@@ -490,10 +613,16 @@ class WordsAgainstTheCaps(unittest.TestCase):
             return fig["now"]
         n = fig["marked"]
         for r in t["rows"]:
+            if r["file"] != f:
+                continue
             # a stopped to-code row's words stay; a stopped reason's are not added; a stopped label row changes none
-            if r["file"] == f and r["id"] in STOPPED and not bold_off(r):
+            if r["id"] in STOPPED and not bold_off(r):
                 n += (-len(words(r["proposal"].split(":", 1)[1]).split()) if r["proposal"].startswith("reason:")
                       else len(words(r["words"]).split()))
+            # a reason ruled out is not added; a row cut whole takes the rest of its sentence, and what named only it
+            if r["id"] in RULED and r["id"] not in TAILS:
+                n -= len(words(r["proposal"].split(":", 1)[1]).split())
+            n -= len(words(TAILS.get(r["id"], "")).split()) + len(words(WHOLE_SENTENCE.get(r["id"], "")).split())
         return n - EMPTIED.get(f, (None, 0))[1]
 
     def test_each_file_s_words_and_cap(self):

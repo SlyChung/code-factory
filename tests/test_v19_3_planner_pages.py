@@ -39,8 +39,8 @@ NOW = {
         "You keep the spec; the planner builds the board from it.",
         "For a gap on your list, decide in this order:",
         "Is there no way back from the answer? Escalate it:",
-        "Does it change more than `vault.gap_section_limit` spec sections? Escalate.",
-        "Is it in doubt? Escalate.",
+        "Does it change more than `vault.gap_section_limit` spec sections? Escalate:",     # R0489 (v19.7): its reason
+        "Is it in doubt? Escalate;",                                                       # R0490 (v19.7): its reason
         "Otherwise resolve it yourself:",
     ),
     "method/how-the-factory-works.md": (

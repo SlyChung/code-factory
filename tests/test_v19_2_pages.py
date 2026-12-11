@@ -104,6 +104,14 @@ REMOVED = {
             "mail without status",
         "File a letter once acted on, or once read if it asks for nothing; when a task or work order closes, file every "
         "letter about it, answered one by one or not.": "mail without status",
+        # v19.7, applied on the owner's rulings of 2026-12-11: the read hook, the fence and the page-cap hook hold these
+        "You never read component code;": "to code (v19.7)",                                            # R0472
+        "The kit sets a task's state, orders, holds and log,": "to code (v19.7)",                       # R0504, whole
+        "The vault, except its conformance folder, and the factory's mail folder. Nothing else.": "to code (v19.7)",
+        "Write to no component repository, no agent's directory and no part of the kit.": "to code (v19.7)",
+        "Caps, checked by the page-cap hook on every commit:": "to code (v19.7)",                       # R0521
+        "2,000 words": "to code (v19.7)", "1,500": "to code (v19.7)", "4,000": "to code (v19.7)",      # R0522-R0524
+        "400": "corrected (v19.7)",                     # C11: "A letter is 400 words at most (`caps.letter`)."
     },
     "agents/millwright/charter.md": {
         "The factory's own maintenance agent: a standing session, idle until a letter arrives.": "the job list",
@@ -137,6 +145,9 @@ REMOVED = {
     "method/working-with-the-owner.md": {
         # R1413 (v19.7): the run-request form refuses a block that ends by reporting `$?`
         "Never end a block by reporting `$?`": "to code (v19.7)",
+        # R1403, R1404 (v19.7; each sentence cut whole, ruled 2026-12-11): the fence and the drain hook hold them
+        "The write fence refuses a second vault letter to the owner on the same day": "to code (v19.7)",
+        "The drain hook nudges any other agent that files in the owner's mailbox": "to code (v19.7)",
     },
 }
 
@@ -148,6 +159,26 @@ IMPORT = "An import that names a renamed page is an `issues` letter asking `a ru
 REPOINT = "Re-pointing an import at a renamed page is not a rule change: do it, commit it, say so."
 REWORDED = {
     "agents/trade/charter.md": {REPOINT: (IMPORT, "C1")},
+    "agents/vault/charter.md": {
+        "Only you edit the vault, and only on a decision from the owner or a design session.":
+            ("Only you edit the vault, and only on a decision from the owner or a design session, or your own "
+             "provisional one under \"A gap\".", "C10"),
+        "An underspecified decision gets said so, not filled in.":
+            ("An underspecified decision gets said so, not filled in,", "R0479"),
+        "Goals are phases on one line, and the owner signs each one off.":
+            ("A goal belongs to one phase, and the owner signs each one off.", "C88"),
+        "Never edit or delete a letter you did not write.": ("Never edit or delete a letter, yours included.", "C12"),
+        "A dirty tree after a worker is the first thing you act on.":
+            ("A dirty tree after a worker is the first thing you act on:", "R0535"),
+        "One scribe at a time, and never name a model when you send one.":
+            ("One scribe at a time, and never name a model when you send one:", "R0536"),
+        REPOINT: (IMPORT, "C1"),
+    },
+    "method/spec-system.md": {         # not in v19.1's fixture: v18.1's holds it
+        "A goal is a phase:": ("A goal is an outcome later work builds on, inside one phase.", "C56"),
+        "The vault writes it; the kit moves a task's state.":
+            ("The planner writes it; the kit works out a task's state.", "C52"),
+    },
     "agents/inspector/charter.md": {
         "Block, gate or hold a merge.": ("Block, gate or hold a merge:", "R0036"),
         "Install anything.": ("Install anything:", "R0040"),
@@ -403,8 +434,9 @@ class TheRulesStay(unittest.TestCase):
             now = bold((ROOT / page).read_text())
             for old, (new, row) in rules.items():
                 with self.subTest(page=page, row=row, sentence=old[:60]):
-                    self.assertIn(new, BEFORE[page])
-                    self.assertNotIn(old, BEFORE[page])
+                    if page in BEFORE:                  # spec-system.md is in v18.1's fixture only
+                        self.assertIn(new, BEFORE[page])
+                        self.assertNotIn(old, BEFORE[page])
                     self.assertEqual(now.count(new), 1)
                     self.assertNotIn(old, now)
                     self.assertNotIn(old, REMOVED.get(page, {}))

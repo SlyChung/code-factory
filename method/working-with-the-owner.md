@@ -115,10 +115,7 @@ waiting in `issues`, for the kit's maintainer.
 
 The mechanics:
 
-- **The write fence refuses a second vault letter to the owner on the same day** unless it asks `an emergency`, and
-  a vault letter to the owner dated any day but today. The vault files its letters to the owner with the Write tool, so
-  the fence can read the `Asking for:` line.
-- **The drain hook nudges any other agent that files in the owner's mailbox** toward the vault, once per letter.
+- The vault files its letters to the owner with the Write tool, so the fence can read the `Asking for:` line.
 
 ## Setup in two batches per goal
 

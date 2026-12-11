@@ -37,8 +37,7 @@ requirement proven by its tests, at a named commit, or waiting on the owner's ru
 **Nobody re-verifies a commit before it merges;** the inspector checks after.
 
 **Each piece of a task is two orders, tests then code.** The test-maker's tagged tests are committed first, failing
-on the current code, and the requirement IDs go on the repository's pending list. **The code order opens only when
-the inspector has confirmed the tests order,** which freezes them. Tests follow the spec: a task that
+on the current code, and the requirement IDs go on the repository's pending list. Tests follow the spec: a task that
 changes built behaviour names the requirements it changes in `replaces:`, and its tests order rewrites or
 retires their frozen tests; nothing else touches a frozen test (`method/spec-system.md`).
 
@@ -61,11 +60,9 @@ someone's work is unfinished.**
 **A command you are not allowed to run (an install, CI, anything as root) is a run request to the owner,
 never a script:** its form, `factory board run`, writes it into the mail folder's `runs/`, named as a letter is. One request is one purpose, one `cwd`, one `user`, in one batch; the block is everything that runs. Its
 result, or the owner's reason for denying it, comes back as a letter, with the output's log path, never the
-output. **The form checks it as the console does** and refuses one that
-cannot run, with the fix; one written by hand with the Write tool is checked by the fence as it is written, one by Bash
-is not checked, and one the console finds invalid is denied with its fix. **Every request gets a number, `R-57`, the first time the owner's console
-sees it:** name it so in letters. **A request that replaces a waiting one names it in `--refiles`** (its number or its
-name): the kit withdraws the old one, and the console shows the new one only.
+output. **Every request gets a number, `R-57`, the first time the owner's console sees it:** name it so in letters. **A
+request that replaces a waiting one names it in `--refiles`** (its number or its name): the kit withdraws the old one,
+and the console shows the new one only.
 
 ## Decide it yourself
 

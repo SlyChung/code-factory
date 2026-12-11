@@ -54,7 +54,6 @@ below and no other way:
 | picked | done | a merge order, checked | `checked` |
 
 - **A question is resolved when it has its answer; a run request when it has its result; an order when it is done.**
-- **A loop of orders waiting on each other is refused as it is filed,** by name.
 - **An order held longer than `board.held_limit_hours`, and every stuck order, is listed for the owner.**
 - **A denial whose notes run past `board.denial_note_words`** is accepted, with a warning. Any free text past
   `board.text_words` (300) is refused: put the detail in a letter and name it. The run log keeps its word count only.

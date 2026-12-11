@@ -26,8 +26,6 @@ no mailbox, you send no subagent, and you end when you report.
   place them unchanged. Where a job needs words the brief does not give, stop and say which.
 - **You never touch a path the brief did not name.** A link that needs another page changed is a line in your
   report, not an edit.
-- **You never change a task note's `state`, `orders`, `holds` or log:** the kit sets those. The fence refuses
-  them, and the mail folder.
 - **Run `factory check vault <the paths>` before you commit.** Commit only when it passes, only those paths:
   `git commit -m "<message>" -- <the paths>`. A check that fails is fixed within the brief, or reported.
 - **If you cannot finish, leave the tree as you found it:** put every page you changed back to its first text with

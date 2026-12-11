@@ -152,8 +152,7 @@ Digest: 5d41402abc4b2a76
 
 On the spec pages staged: a requirement new to them,
 or changed, out of the form refuses the commit; `spec.requirement_form = "warn"` reports it and lets the commit
-through. **A requirement that exists unchanged is only warned about,** and is put in the form when it is next
-changed. Pages outside `Specs/` are not checked.
+through. Pages outside `Specs/` are not checked.
 
 ## What no hook enforces
 

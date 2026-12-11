@@ -6,7 +6,7 @@ How a factory's vault writes what it is aiming at and how it gets there.
 | --- | --- | --- | --- |
 | Says | how the finished system works, and the requirements it meets | what to build, and in what order | that a requirement holds in the code |
 | Written as | a manual, in the present tense | one note per goal and per task | tests, tagged with requirement IDs |
-| Written by | the vault | the vault | the trade's test-maker |
+| Written by | the vault | the planner | the trade's test-maker |
 
 **Everything marked done is provable by tests or the vault check at any moment.**
 
@@ -31,8 +31,9 @@ _roots/          every agent's overlay
 
 Where each note lives: `method/vault-layout.md`. Generated files: `method/generated-files.md`.
 
-- **Only the vault edits the vault, and only on a decision from the owner or a design session.** The one
-  exception is `Conformance/`: the inspector's own git repository inside the vault folder, ignored by the vault's.
+- **Only the vault edits the vault, and only on a decision from the owner or a design session.** The exceptions
+  are `factory board`'s writes and `Conformance/`: the inspector's own git repository inside the vault folder, ignored
+  by the vault's.
 - Who reads what: everyone reads the vault, except `Design/` (the owner and the vault) and the millwright
   (only `Home.md`, `Rules.md`, `Components.md`, `Glossary.md`, `Questions/` and `_roots/`). Each trade reads only
   its own overlay.
@@ -80,8 +81,7 @@ shall"), with at least one when-and-then example:
   example:: when a tick has three observations, then the store makes one commit holding all three
 ```
 
-**The kit checks each requirement a change adds or changes,** refusing one out of the form (`spec.requirement_form`,
-or `"warn"`); **one that exists is only warned about.** **The spec changes by change order:** `method/change-orders.md`.
+**The spec changes by change order:** `method/change-orders.md`.
 
 **Write for Obsidian's core features,** never a community plugin: wikilinks, block IDs, properties, callouts
 and Bases. **Filenames are titles;** board notes are named by their ID (`clock-t2`), decisions as
@@ -131,8 +131,9 @@ has not landed; rules in `method/testing.md`.
 5. A requirement left out of `replaces:` keeps its old test, which fails on the next merge and is
    reported broken.
 
-The conformance record is one note per task, and one per goal for its own requirements, `Conformance/<id>.md`, with `type: conformance`, `task` and
-`accepted:` (the tests commit) as properties and one row per requirement:
+The conformance record is one note per task, and one per goal for its own requirements, `Conformance/<goal>/<task>.md`
+(or `<goal>.md`), with `type: conformance`, `task` and `accepted:` (the tests commit) as properties and one row per
+requirement:
 
 ```markdown
 | Requirement | Test | Result | Commit |
@@ -146,12 +147,12 @@ The conformance record is one note per task, and one per goal for its own requir
 
 ## The board
 
-**The board is the gap between the spec and the code, organised as work.** **The vault writes it; the kit moves a task's
-state.**
+**The board is the gap between the spec and the code, organised as work.** **The planner writes it; the kit works out a
+task's state.**
 
 ### Goals
 
-**A goal is a phase:** an outcome that later work builds on.
+**A goal is an outcome later work builds on, inside one phase.**
 
 ```markdown
 ---
@@ -176,13 +177,13 @@ setup::
 - No scheduled job remains outside the clock. ^clock-g1-r1
 ```
 
-- `after` names the phase that must be accomplished first. `target` is a date, a month or `later`.
+- `after` names the goals that must be accomplished first. `target` is a date, a month or `later`.
 - `phase`, optional, is the number the Roadmap shows, `PHASE 1`: whole, or `0.5` for a step between, one decimal
   at most. `factory check vault` refuses anything else.
 - `started:` and `accomplished:` are the days it went working and was signed off.
 - **A goal's requirements are system-level** and become integration tests.
-- States: `planned` until it opens; `working` while any task is open; `ready for review` when the inspector
-  reports its own requirements pass; `accomplished` when the owner signs it off.
+- States: `planned` until it opens; `working` while any task is open; `ready for review` when its last
+  task is done; `accomplished` when the owner signs it off.
 - **The kit opens a goal** in an open phase once the goals it comes after are accomplished and no gap at goal or
   task level holds it (`method/working-with-the-owner.md`).
 - `setup::` lists what the goal's repositories need on the machine, one item each: `- environment: <repository>`
@@ -236,12 +237,12 @@ A chore is a task with no section behind it: `type: chore`, no `builds`.
 | Event | From | To | What the kit reads |
 | --- | --- | --- | --- |
 | its goal is open, no task gap holds it, its waits are done | planned | open | goal working, waits done |
-| claimed, with its order numbers | open | claimed | handed over or dispatched |
-| a question or a run request blocks it | claimed | held | a hold |
-| the block is answered | held | claimed | no hold |
-| all its orders finished | claimed | proposed done | orders code done |
-| every requirement passes or waits on the owner | proposed done | done | `done accepted` |
-| not proven, with the reasons | proposed done | open | `done not accepted` |
+| an order of it is picked | open | claimed | an order `picked` |
+| an order is held or stuck, none picked | claimed | held | `held` or `stuck` |
+| an order is picked again | held | claimed | an order `picked` |
+| every order reported or done | claimed | proposed done | each `reported` (a code order) or `done` |
+| the inspector confirms the last order | proposed done | done | every order `done` |
+| an order denied | proposed done | claimed or open | the order `picked` or `open` |
 
 On `done`, the kit asks the vault to mark the sections built and fold in their
 callouts. A requirement that breaks after done, and was not
