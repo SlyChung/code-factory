@@ -1017,3 +1017,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `test_agents.py`, `test_method_mail.py`, `test_v19_3_planner_pages.py`. Decided: R1403's next sentence stays (it
   names the fence); C56's corrected sentence bold whole; the vault's quote line left short so the count stays the
   table's. `upgrades/v19.7.toml`: the vault's and the scribe's entries say what left (49 changes).
+- 2026-12-11 v19.7 step 2, the suites as kit on 3817920 (s4full): one red, `bin/tests/test_v17_6_subagents.py`'s
+  vault line pinned "second reader", which C8 takes from the vault's charter; the pin now names the three workers and
+  asserts the second reader absent (fails on 3817920, passes after).

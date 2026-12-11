@@ -147,8 +147,11 @@ class Charters(unittest.TestCase):
         n, text = self.words("vault")
         self.assertLess(n, 1500)
         # v18.3 (K3): the workers write now; the vault decides, and a worker's "done" is checked
-        for needle in ("reader", "second reader", "You decide", "a claim until its check line is in the result"):
+        # C8 (v19.7): the vault's workers are the reader, the scribe and the mail clerk; the second reader is the planner's
+        for needle in ("the reader, the scribe and the mail clerk", "You decide",
+                       "a claim until its check line is in the result"):
             self.assertIn(needle, text)
+        self.assertNotIn("second reader", text)
 
     def test_the_trade_s_line(self):
         n, text = self.words("trade")
