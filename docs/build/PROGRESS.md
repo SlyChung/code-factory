@@ -1174,3 +1174,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   hook refuse it with `--json` or any other argument. Rulings 3, 4 and 6: CHANGELOG lines. Red first: 7 of 10 in the
   new `bin/tests/test_v20_review48_sixth.py` (OnlyOwnerThenOrdinary, AfterNamed, EmptiesRefills, TwoHolds, the
   seen-to-fail read, ProvisionalAlone's 2 orders) and `VaultProvisional`'s new test (2 subtests); now green.
+- 2026-12-11: package 16 (rulings of 2026-12-10, evening): #48's seventh review found it ready at `5559872`, recorded
+  as "v20 without the halt"; its two nits ride, one known-limits line each in the CHANGELOG (the lift pass names the
+  wrong order; `kit_seen` reads the row's words). The halt addendum (H1-H5) follows as its own commits.

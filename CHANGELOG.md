@@ -635,6 +635,12 @@ Ruled 2026-12-10 and left as they are (known limits):
 - **The note is written without a lock:** two commands at once can drop one agent's note. That fails closed (the agent
   reads not seen), except a failing note lost over an older good one (ruling 6).
 - **The rehearsal's ceiling is the default** (ruling 4): see the fifth review's item 3.
+- **The lift pass names the wrong order** (the seventh review of #48, ruled 2026-12-10 evening to ride): an agent
+  holding an owner's order it has not taken and a withheld ordinary order is named on the lift's pass as told of the
+  ordinary order, which the same pass only then tells; the lift's tell restarts its clock, so Health leaves it off for
+  ten minutes and names it again under the ordinary order. Nothing is lost: it is named before and after.
+- **`rehearsal.kit_seen` reads the row's words** ("seen ", not "seen to fail"), not a separate state: a rewording of
+  the row would need it changed too (the seventh review, ruled to ride).
 
 ### Defaults one edit can undo, across the series
 
