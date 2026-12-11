@@ -55,6 +55,13 @@ flags the snapshot is the file byte for byte.
 message's `asks`, `sources.letters`); with `--moment history` its owed spans (`sample-history-owed.json`) are in the
 history store too, so `/api/history` returns `owed`.
 
+    python3 tools/serve_sample.py --halted --moment health                         # V20 (H5): a halted factory
+
+`--halted` serves a halted factory: the snapshot and `/api/health` carry the halt block, built in memory through the
+collector's own reader (`collector/halt_source.py`): halted by the owner three hours before the served now, a finished
+halt the day before, two interrupted sessions; and Health's watcher block an alarm and a silence raised inside the halt
+(held, shown muted) beside a silence from before it (still red). SYNTHETIC.
+
 ## Letters awaiting a reply (item 7)
 
 The collector reads the header lines of letters in every mailbox under `correspondence/` (collector/README.md, "Letters

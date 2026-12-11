@@ -1295,3 +1295,10 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   alarm; an order's held age, "unfiled over a day" and a mail link's red leave halted time out (`work_source.halts`,
   `HaltLogic.waited`). Nothing is removed from view. Red first: 8 of 11 in `monitor/tests/test_halt_alarms.py` (the 3
   others assert what must not change), 6 of 144 in `halt_h5_alarms.test.js` with `app.smoke.test.js`; now green.
+- 2026-12-11: V20 H5 step 6: the samples gain a halted factory. `tools/serve_sample.py --halted` serves the halt on the
+  snapshot and on Health, built in memory through the collector's own reader (`halt_source` now also reads a record
+  given as {file name: text}, so the tool still writes no file) and held by Health's own rule
+  (`health_source.holder_of`, `hold_doc`): halted three hours before the served now, a finished halt the day before, two
+  interrupted sessions, an alarm and a silence raised inside the halt beside a silence from before it. README names
+  the option. Red first: 2 of 21 in `monitor/tests/test_halt_source.py`, 2 of 89 in `test_serve_sample.py` (the
+  other new test in each asserts what already held); now green.

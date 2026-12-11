@@ -173,3 +173,29 @@ class Record(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InMemory(unittest.TestCase):
+    """The sample server builds its halted factory in memory (it writes no file): a record given as {name: text} reads
+    exactly as the same files in the folder."""
+
+    TEXTS = {"halt.json": json.dumps({"since": "2026-12-10T12:00:00Z", "why": "the update is built", "now": False}),
+             "spans.jsonl": json.dumps({"halted": "2026-12-09T10:00:00Z", "resumed": "2026-12-09T11:30:00Z",
+                                        "why": None, "now": False}) + "\nnot a span\n",
+             "interrupted.json": json.dumps({"sessions": [{"agent": "builders", "order": "job-7", "uncommitted": 2,
+                                                           "at": "2026-12-10T12:10:00Z"}]})}
+
+    setUp = Record.setUp
+    write = Record.write
+
+    def test_a_record_in_memory_reads_as_the_folder(self):
+        for name, text in self.TEXTS.items():
+            self.write(name, text)
+        self.assertEqual(hs.block(dict(self.TEXTS), NOW, ZONE), hs.block(self.dir, NOW, ZONE))
+        self.assertEqual(hs.skipped(dict(self.TEXTS)), 1)
+
+    def test_an_empty_record_in_memory_is_never_halted(self):
+        self.assertEqual((hs.state({}), hs.spans({}, NOW), hs.interrupted({})), (None, [], None))
+
+    def test_an_unreadable_halt_in_memory_fails_closed(self):
+        self.assertEqual(hs.state({"halt.json": "{"}), hs.UNKNOWN)

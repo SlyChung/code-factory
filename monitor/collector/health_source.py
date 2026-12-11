@@ -704,6 +704,43 @@ def _mark(item, held):
     return item
 
 
+def holder_of(where, now):
+    """V20 (H5): -> held(t): whether what was raised at t (epoch seconds, an ISO time, or None for no start) is held,
+    because the factory was halted then: t inside a halted span, the open halt to now included; no start, while
+    halted now. Without a start in the record, everything since the last resume (halt_source.held_since). A record
+    that cannot be read at all holds everything. `where`: the record's folder, or the record (halt_source)."""
+    import halt_source
+    if not where:
+        return lambda t: False
+    try:
+        st = halt_source.state(where)
+        halts = halt_source.held_since(where, now, st)
+    except Exception:
+        return lambda t: True
+
+    def held(t):
+        if isinstance(t, str):
+            t = halt_source.parse_time(t)
+        if t is None:
+            return st is not None
+        return any(s["from"] <= t and (s.get("open") or t < s["to"]) for s in halts)
+    return held
+
+
+def hold_doc(doc, held):
+    """V20 (H5): a Health document built elsewhere (the sample server's) held as HealthSource holds its own: the
+    watcher's alarm and silences, the stuck letters and the floor's red items, each by its start."""
+    w = doc.get("watch") or {}
+    if isinstance(w.get("alarm"), dict):
+        _mark(w["alarm"], held(w["alarm"].get("since")))
+    for item in w.get("silent") or ():
+        _mark(item, held(item.get("since")))
+    for item in doc.get("stuck") or ():
+        _mark(item, held(item.get("since")))
+    hold_floor(doc.get("floor"), held)
+    return doc
+
+
 def hold_floor(doc, held):
     """V20 (H5): the floor's red items (an order stalled, a trade idle with a free order, an order for the owner, an
     agent not working) marked `held` when raised inside a halt; the rest as the kit gave them."""
@@ -954,27 +991,8 @@ class HealthSource:
         return hold_floor(doc, self.holder())
 
     def holder(self):
-        """V20 (H5): -> held(t): whether what was raised at t (epoch seconds, an ISO time, or None for no start) is held,
-        because the factory was halted then: t inside a halted span, the open halt to now included; no start, while
-        halted now. Without a start in the record, everything since the last resume (halt_source.held_since). A record
-        that cannot be read at all holds everything."""
-        import halt_source
-        where = getattr(site.SITE, "halt", None)
-        if not where:
-            return lambda t: False
-        try:
-            st = halt_source.state(where)
-            halts = halt_source.held_since(where, self.clock(), st)
-        except Exception:
-            return lambda t: True
-
-        def held(t):
-            if isinstance(t, str):
-                t = halt_source.parse_time(t)
-            if t is None:
-                return st is not None
-            return any(s["from"] <= t and (s.get("open") or t < s["to"]) for s in halts)
-        return held
+        """V20 (H5): holder_of the factory's halt record, now."""
+        return holder_of(getattr(site.SITE, "halt", None), self.clock())
 
     def standing_now(self):
         """v18.4 (K1, A2): standing approvals through the kit's own reader (bin/standing.health_at): a suspended

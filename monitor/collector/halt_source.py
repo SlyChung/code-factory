@@ -14,8 +14,12 @@ locks or makes anything, and the monitor's being down changes nothing about the 
 What is served (block()): halted or not, since when and why (the owner's own words, cut), the spans, the minutes
 halted each day in the factory's zone, and the interrupted sessions as names and counts only (ruling 6): the agent,
 its order, how many changes its repository has uncommitted. Never a path, a diff or a file name.
+
+`where` is the folder, or the record itself as {file name: text}: the sample server builds a halted factory that way,
+writing no file, through this same reader.
 """
 import datetime
+import io
 import json
 import os
 import re
@@ -27,6 +31,15 @@ SESSIONS_MAX = 100
 STEM_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 ORDER_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 UNKNOWN = {"since": None, "why": None, "now": False, "unknown": True}
+
+
+def _open(where, name):
+    """The record's file `name`, to read as text: from the folder, or from a record given as {name: text}."""
+    if isinstance(where, dict):
+        if name not in where:
+            raise FileNotFoundError(name)
+        return io.StringIO(where[name])
+    return open(os.path.join(where, name), encoding="utf-8", errors="replace" if name == SPANS else "strict")
 
 
 def folder(config):
@@ -58,15 +71,17 @@ def state(where):
     read or has the wrong shape is halted, since unknown."""
     if not where:
         return None
-    path = os.path.join(where, HALT)
-    try:
-        os.lstat(path)
-    except (FileNotFoundError, NotADirectoryError):
+    if not isinstance(where, dict):
+        try:
+            os.lstat(os.path.join(where, HALT))
+        except (FileNotFoundError, NotADirectoryError):
+            return None
+        except OSError:
+            return dict(UNKNOWN)
+    elif HALT not in where:
         return None
-    except OSError:
-        return dict(UNKNOWN)
     try:
-        with open(path, encoding="utf-8") as handle:
+        with _open(where, HALT) as handle:
             got = json.load(handle)
     except (OSError, ValueError):
         return dict(UNKNOWN)
@@ -83,7 +98,7 @@ def _finished(where):
     """-> (spans from spans.jsonl, oldest first, the last SPANS_MAX; lines skipped)."""
     out, skipped = [], 0
     try:
-        with open(os.path.join(where, SPANS), encoding="utf-8", errors="replace") as handle:
+        with _open(where, SPANS) as handle:
             for line in handle:
                 if not line.strip():
                     continue
@@ -162,9 +177,8 @@ def interrupted(where):
     counts only; an entry of another shape is skipped and counted."""
     if not where:
         return None
-    path = os.path.join(where, INTERRUPTED)
     try:
-        with open(path, encoding="utf-8") as handle:
+        with _open(where, INTERRUPTED) as handle:
             got = json.load(handle)
     except FileNotFoundError:
         return None
