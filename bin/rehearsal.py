@@ -85,6 +85,8 @@ ROWS = (
     ("pace", "At the pace line a new order is not told or picked, a picked one runs to its verdict, and picking resumes "
              "without a hand on it", "v19.6"),
     ("probe", "The probe records a start size for every subagent type, and Health names none as unmeasured", "v19.6"),
+    ("halt", "`factory halt`, an hour, `factory resume`: the ledger holds no model call from the grace's end to the "
+             "resume", "V20, the halt addendum"),
 )
 YOURS = {
     "error": "end a turn at a usage limit (or stop the network a moment) and watch its lane on the monitor's Lanes",
@@ -712,6 +714,29 @@ def row_probe(config, rec, log, db):
     return "seen %s" % day(probes[-1][1])
 
 
+def row_halt(config, rec, log, db):
+    """V20, the halt addendum: a halt of an hour or more, resumed (halt.spans), and the monitor's ledger holds no
+    model call in the minutes from the end of halt.grace_minutes to the resume."""
+    import halt
+    done = [(a, b) for a, b in halt.spans(config) if b is not None and b - a >= 3600 - 60]
+    if not done:
+        return "not seen"
+    if db is None:
+        return "not seen: no ledger (the monitor's history database) to read"
+    grace = config.halt["grace_minutes"] * 60
+    for a, b in done:
+        first, last = int(-(-(a + grace) // 60)), int(b // 60)
+        try:
+            got = db.execute("SELECT agent, COUNT(*) FROM ledger WHERE minute >= ? AND minute < ? AND calls > 0 "
+                             "GROUP BY agent ORDER BY agent", (first, last)).fetchall()
+        except sqlite3.Error:
+            return "not seen: the ledger cannot be read"
+        if got:
+            return "seen to fail %s: model calls while halted by %s" % (
+                day(a), ", ".join("%s (%d min)" % (agent, n) for agent, n in got))
+    return "seen %s" % day(done[-1][1])
+
+
 def kit_seen(found):
     """Whether the kit row's words say seen: "seen <day>, every agent's shell on ...", never "seen to fail" or "not
     seen" (the sixth review of #48, 2: the first word alone took "seen to fail" for seen)."""
@@ -738,7 +763,7 @@ def row_kit(config, rec, log, db):
 
 
 READERS = {"kit": row_kit, "clear": row_clear, "loop": row_loop, "denial": row_denial, "planner": row_planner, "pace": row_pace,
-           "probe": row_probe}
+           "probe": row_probe, "halt": row_halt}
 
 
 def read_rows(config):

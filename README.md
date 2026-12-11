@@ -62,8 +62,7 @@ happens on site, and the [architecture](docs/architecture.md) how the parts fit.
 ## A factory
 
 A factory lives in your project, never in the kit. `factory init` asks seven questions and writes
-`factory/factory.toml`, the whole configuration, and the core agents every factory has; `factory new trade` adds
-the rest. The settings reference is [docs/build/factory.toml.md](docs/build/factory.toml.md).
+`factory/factory.toml`, the whole configuration, and the core agents; `factory new trade` adds the rest. The settings reference is [docs/build/factory.toml.md](docs/build/factory.toml.md).
 
 | `factory ...` | What it does |
 | --- | --- |
@@ -75,10 +74,9 @@ the rest. The settings reference is [docs/build/factory.toml.md](docs/build/fact
 | `runs`, `run <id>`, `deny <id> "<reason>"` | commands agents asked you to run: read one as it will run, then run it or say no |
 | `run R-n --chain`, `run --batch <name>` | a request and what follows it, or a batch, in one go |
 | `watch`, `fresh` | the loop `factory up` starts: the floor, each agent's list, mail |
-| `halt [--now] [--why "..."]`, `resume` | halt the factory and keep it up: nothing is typed or started for a job until you resume |
 | `board <command>` | the board: read it; each change is one command |
 | `check vault` | check the spec and the board; read-only |
-| `order`, `floor`, `standing`, `here`, `poke`, `trial`, `repo-new`, `env-promote`, `spec apply`, `housekeep`, `ledger repair`, `rehearsal`, `probe`, `monitor devices`, `mailbox new`, `mcp settings`, `help` | the rest: `factory help` |
+| `order`, `floor`, `standing`, `here`, `poke`, `trial`, `repo-new`, `env-promote`, `spec apply`, `housekeep`, `ledger repair`, `rehearsal`, `probe`, `halt`, `resume`, `monitor devices`, `mailbox new`, `mcp settings`, `help` | the rest: `factory help` |
 | `mail sweep`, `mail sweep --old-names` | file finished letters; deliver those left under an old name |
 | `table make`, `table install`, `table check` | a marked spec table as a generated file |
 

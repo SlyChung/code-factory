@@ -1236,3 +1236,16 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   of 7 (6 failures, 5 errors with subtests); now 7 OK as `kit`, `test_v20_halt*` 63, `test_fleetwatch*` 46,
   `test_factory_up` 40, `tests/test_v20_settings.py` 4, `tests/test_agents.py` 66 (1 skipped), `tests/test_upgrades.py`
   152, `tests/test_hooks.py` 244.
+- 2026-12-11 V20 halt: the release text, the rehearsal's row, the day's halt. CHANGELOG's v20 entry gains "The owner's
+  halt": the two commands, the record, what a halt stops and leaves, the clocks, the resume, the interrupt not built
+  (the documentation quoted), the tests; its defaults (`halt.grace_minutes`, nothing through, letters after, `factory
+  up` types nothing, the resume's stagger, the wall-clock timers told once after, `--now` recorded) and four lines of
+  what no hook enforces. `bin/rehearsal.py`'s checklist gains the row `halt` (an hour's halt resumed, and no model
+  call in the ledger from the grace's end to the resume). `bin/tests/day.py` halts at noon for an hour and
+  `test_v20_day.py` checks that from the grace's end to the resume nothing is typed, started or worked, and that a
+  halted turn runs no pass; `sat()` leaves the halt out. Fixed on the way: H1's README row put the README over its
+  1,200 words; `halt` and `resume` join the table's catch-all row. Red first: `test_v20_rehearsal` 4 of 22 (1
+  failure, 3 errors); `test_v20_day` at aebf946 3 of 3 shapes (no halt module); `tests/test_public_docs.py` 1 of 12.
+  Now as `kit`: `test_v20_rehearsal` 22, `test_v20_day` 24 (1,722 s), `test_v20_rulings48` 24, `tests/
+  test_public_docs.py` 12, `tests/test_upgrades.py` 152, `tests/test_v19_changelog.py` 8, `tests/test_v20_names.py` 8,
+  all OK.

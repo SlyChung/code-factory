@@ -120,6 +120,8 @@ class Day(V.Install):
     RESTARTED = "builders"
     NEVER_IDLE = ("dyers",)         # a trade that never registers idle: its lane alone says its turn is over
     ENDING = {"readers": "ask", "carvers": "wait", "weavers": "run", "smiths": "stuck"}   # a trade's first ending
+    HALT_AT = 12 * 60               # V20, the halt addendum: minutes into the day the owner runs `factory halt`
+    HALT_FOR = 60                   # ... and `factory resume` this many minutes later
 
     def setUp(self):
         super().setUp()
@@ -328,10 +330,18 @@ class Day(V.Install):
     def run_day(self):
         self.turns, self.findings_seen, self.acts, self.refused = [], [], [], []
         self.denied, self.ended_once, self.standing, self.causes = False, set(), [], []
+        self.worked, self.halt_t, self.resume_t, self.halt_said, self.resume_said = [], None, None, [], []
         start = self.T_UP
         steps = int(self.HOURS * 3600 / self.STEP)
+        import halt
         for i in range(steps):
             now = start + i * self.STEP
+            if self.HALT_AT is not None and abs((now - start) - self.HALT_AT * 60) < self.STEP / 2:
+                self.halt_t = now                         # the owner's `factory halt`, from his own shell
+                self.halt_said = halt.halt_factory(self.config(), now, why="the day's halt at noon")
+            if self.halt_t is not None and abs((now - start) - (self.HALT_AT + self.HALT_FOR) * 60) < self.STEP / 2:
+                self.resume_t = now                       # ... and his `factory resume`
+                self.resume_said = halt.resume_factory(self.config(), now)
             if self.RESTARTED and abs((now - start) - self.RESTART_AT * 60) < self.STEP / 2:
                 a = self.agents[self.RESTARTED]           # the owner's `factory restart`: a clean session, no line
                 self.events.append([now, "restarted", a.stem, None])
@@ -372,6 +382,8 @@ class Day(V.Install):
     def act(self, config, a, now):
         if not a.up:
             return
+        if a.next is not None or a.lines:     # a turn: the session's model is called (the halt's check reads these)
+            self.worked.append((now, a.stem))
         if a.next is not None:
             step, a.next = a.next, None
             step()
@@ -539,15 +551,28 @@ class Day(V.Install):
 
     def sat(self, bound):
         """Each stretch an agent sat with work on its list, its session up and idle, not waiting for a verdict, with no
-        line typed and no finding naming it, longer than bound seconds: [(stem, from, to)] in minutes into the day."""
+        line typed and no finding naming it, longer than bound seconds: [(stem, from, to)] in minutes into the day.
+        V20: the halted span counts on no clock, this one included."""
+        import halt
         out, since = [], {}
         for now, stem, up, state, work, waits, heard in self.standing:
             if not (up and work and state == "idle" and not waits) or heard:
                 since.pop(stem, None)
                 continue
             start = since.setdefault(stem, now)
-            if now - start > bound and (not out or out[-1][0] != stem or out[-1][1] != (start - self.T_UP) / 60):
+            if halt.elapsed(self.config(), start, now) > bound and (not out or out[-1][0] != stem or out[-1][1] != (start - self.T_UP) / 60):
                 out.append((stem, (start - self.T_UP) / 60, (now - self.T_UP) / 60))
+        return out
+
+    def in_the_halt(self):
+        """V20, the halt addendum: from the end of the grace to the resume, each line typed, each session started and
+        each turn worked (the model called): [(what, stem, minutes into the day)]. Typing and starting are counted
+        from the halt itself."""
+        grace = self.config().halt["grace_minutes"] * 60
+        out = [(e[1], e[2], (e[0] - self.T_UP) / 60) for e in self.events
+               if e[1] in ("typed", "started") and self.halt_t <= e[0] < self.resume_t]
+        out += [("worked", stem, (t - self.T_UP) / 60) for t, stem in self.worked
+                if self.halt_t + grace < t < self.resume_t]
         return out
 
     def typed_into_working(self):

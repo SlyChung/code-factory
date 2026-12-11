@@ -272,7 +272,7 @@ class Read(unittest.TestCase):
     sessions; V20 addendum (A4): the pace's record of its holds and the monitor's subagent starts. The four the records
     cannot answer say so."""
 
-    READABLE = ("kit", "clear", "loop", "denial", "planner", "pace", "probe")
+    READABLE = ("kit", "clear", "loop", "denial", "planner", "pace", "probe", "halt")
 
     def setUp(self):
         self.m = Machine(self.addCleanup)
@@ -303,7 +303,7 @@ class Read(unittest.TestCase):
                 self.assertTrue(found.startswith("yours to see: "), (key, found))
         r = self.m.factory("rehearsal", "read", "--dir", self.m.rh)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(r.stdout.count("| not seen |"), 6, r.stdout)
+        self.assertEqual(r.stdout.count("| not seen |"), 7, r.stdout)      # V20, the halt: its row
 
     def sample(self):
         """A rehearsal's day, written as its agents and the kit write it."""
@@ -350,6 +350,7 @@ class Read(unittest.TestCase):
         # `factory probe` measured every subagent definition
         self.hold(t + 330, t + 450)
         self.probes(t + 1000)
+        self.halted(t + 1200, t + 1200 + 3600, calls=[t + 1100, t + 1200 + 300, t + 1200 + 3700])   # V20, the halt
         # the fourth review of #48: every agent's `factory` command ran this clone's kit
         import kitseen
         self.unnoted()
@@ -378,6 +379,33 @@ class Read(unittest.TestCase):
                 size = None if "%s/%s" % (kind, name) in unmeasured else 9000 + n
                 h.execute("INSERT INTO subagent_runs VALUES (?, '', ?, ?, 'haiku', ?, ?, 1)",
                           ("probe:%r:%s/%s" % (t + n, kind, name), kind, name, t + n, size))
+
+    def halted(self, start, end, calls=()):
+        """V20, the halt addendum: a halt from start to end, resumed (spans.jsonl), and a ledger minute with a model call
+        at each time in calls."""
+        import halt
+        os.makedirs(halt.folder(self.config), exist_ok=True)
+        with open(halt.path(self.config, halt.SPANS), "a") as h:
+            h.write(json.dumps({"halted": halt.iso(start), "resumed": halt.iso(end), "why": None, "now": False}) + "\n")
+        db = self.config.at_root(self.config.monitor["history_db"])
+        os.makedirs(os.path.dirname(db), exist_ok=True)
+        with sqlite3.connect(db) as h:
+            h.execute("CREATE TABLE IF NOT EXISTS ledger(minute INTEGER NOT NULL, agent TEXT NOT NULL, calls INTEGER "
+                      "NOT NULL DEFAULT 0)")
+            for t in calls:
+                h.execute("INSERT INTO ledger VALUES (?, ?, 1)", (int(t // 60), rehearsal.TRADE))
+
+    def test_a_model_call_after_the_grace_reads_seen_to_fail(self):
+        t = time.time()
+        self.halted(t, t + 3600, calls=[t + 11 * 60])
+        row = self.rows()["halt"]
+        self.assertTrue(row.startswith("seen to fail"), row)
+        self.assertIn(rehearsal.TRADE, row)
+
+    def test_a_halt_shorter_than_an_hour_is_not_seen(self):
+        t = time.time()
+        self.halted(t, t + 1800)
+        self.assertEqual(self.rows()["halt"], "not seen")
 
     def test_a_sample_record_reads_each_row_it_can(self):
         t = self.sample()

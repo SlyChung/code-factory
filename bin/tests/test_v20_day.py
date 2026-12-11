@@ -12,7 +12,9 @@ day.py). What holds at the end of the day, each a test:
     board.stopped_minutes twice over with no line typed and no finding on Health naming it;
   - nothing was typed into a session working an order, and nothing into a session that is no agent's;
   - the orchestrator was never started, and its waiting letters are listed for the owner;
-  - every finding on Health names what to do, and goes when its cause goes.
+  - every finding on Health names what to do, and goes when its cause goes;
+  - V20, the halt addendum: halted at noon for an hour, from the end of the grace to the resume no line is typed, no
+    session started and no turn worked.
 
 One day a shape, run once for the class.
 
@@ -74,6 +76,18 @@ class MidFlight(unittest.TestCase):
         letters = sorted(n for n in os.listdir(self.day.P("correspondence/conductor")) if n.endswith(".md"))
         self.assertTrue(letters)
         self.assertEqual([n for n in letters if n not in self.day.install_out], [])
+
+    def test_halted_at_noon_nothing_is_typed_started_or_worked_from_the_grace_to_the_resume(self):
+        import halt
+        self.assertIsNotNone(self.day.resume_t, "the day halts at noon and resumes an hour later")
+        self.assertEqual(self.day.in_the_halt(), [])
+        self.assertIn("halted since", self.day.halt_said[0])
+        self.assertIn("resumed", self.day.resume_said[0])
+        self.assertIsNone(halt.read(self.day.config()))
+        self.assertEqual(len(halt.spans(self.day.config())), 1)
+        halted = [got for t, got in self.day.turns if self.day.halt_t <= t < self.day.resume_t]
+        self.assertTrue(halted)
+        self.assertEqual({tuple(got) for got in halted}, {("halt",)}, "a halted turn runs no pass")
 
     def test_every_finding_names_what_to_do_and_goes_when_its_cause_goes(self):
         seen = self.day.findings_by_cause()
