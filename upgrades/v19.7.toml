@@ -2,8 +2,8 @@
 # (docs/upgrade-toml.md). Each agent's rules rewritten from the owner's signed table (docs/build/v19.7/table.md): a
 # rule the code refuses leaves the words and the code holds it; a rule gains its reason; a line that misdescribed the
 # kit is corrected; four types gain one sentence: no subagent re-checks what they wrote or ruled; a label (a lead-in,
-# a list term, a table cell) loses its bold where its row says so. The vault's charter changes in its bold only. Agents
-# by type only.
+# a list term, a table cell) loses its bold where its row says so. A fragment the code holds leaves with the rest of
+# its sentence (the owner's rulings of 2026-12-11). Agents by type only.
 release = "v19.7"
 
 # The `issues` letters this release closes, by slug. None.
@@ -38,7 +38,7 @@ check = "first_line"
 expect = "@{roots}/{stem}.md"
 
 [[change]]
-what = "labels lose their bold, as the table's rows say; the rules' words are unchanged; through its one import"
+what = "reading component code, the lanes, the page caps and the kit's task fields left the charter: the read hook, the fence, the page-cap hook and the board hold them; reasons for four rules; your own provisional decision under A gap; mail as a mail order; the kit sets a goal ready for review; no letter is edited or deleted, yours included; a renamed import is an `issues` letter; no subagent re-checks what it wrote or ruled; labels lose their bold; through its one import"
 agents = "type:vault"
 path = "{dir}/CLAUDE.md"
 check = "first_line"
@@ -178,7 +178,7 @@ check = "same_as"
 expect = "agents/vault/reader.md"
 
 [[change]]
-what = "the scribe subagent: labels lose their bold"
+what = "the scribe subagent: labels lose their bold; the task-note line left: the fence holds it"
 agents = "type:vault"
 path = "{dir}/.claude/agents/scribe.md"
 check = "same_as"

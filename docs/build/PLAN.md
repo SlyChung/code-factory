@@ -851,10 +851,11 @@ or `mail/`; step 2 begins only from the owner's signed table.
   - [x] 7-10 · where the stray files were; each drop's model; "new hook" stays in prose; eleven clipped rows whole.
   - [x] 11 · C45 fixed as a defect on #46 (the vault runs its board commands), merged in.
   - [x] `changes.md`: what changes, risky first; keep and label rows signable as two blocks.
-- [x] K3 · Apply the signed table row by row (signed 2026-12-10, "signed as defaulted"). Applied in part: 13 rows
-  stopped (STOPPED in `tests/test_v19_7_step2.py`), and with them every row of the vault's charter and of
-  `method/spec-system.md`, whose words are unchanged; the bold-list tests hold the signed set. The stopped rows wait
-  for the owner. Label rows: 305 of the 316 that say bold off have it off (table.md, line 9), 11 stopped.
+- [x] K3 · Apply the signed table row by row (signed 2026-12-10, "signed as defaulted"). The 13 rows first stopped
+  are applied as the owner ruled them on 2026-12-11 (RULED in `tests/test_v19_7_step2.py`): the ten fragment rows'
+  whole sentences cut, the vault's charter (1,495 words) and `method/spec-system.md` (1,984) with every other row,
+  the test-inspector's three reasons not added (the 500 holds). Label rows: 305 of the 316 that say bold off have it
+  off (table.md, line 9); 11 stay stopped, their span a correction's.
 - [x] K4 · `upgrades/v19.7.toml` by agent type.
 - [x] Release: the CHANGELOG's v19.7 entry, the counts, the word counts against the caps.
 - [x] Package 10: verdicts wait their turn (from v20); #45's fifth review, items 1, 2 and 4, after #45 merged.

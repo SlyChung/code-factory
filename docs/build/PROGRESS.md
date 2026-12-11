@@ -1006,3 +1006,14 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `test_v19_3_planner_pages.py`, `test_v19_3_review45_pages.py` and `test_method_mail.py` follow (red first, 101
   failures and 1 error of 106). `upgrades/v19.7.toml` gains the vault's charter, diff-reader, scribe and nine skills
   (49 changes); the skills rendered again.
+- 2026-12-11 v19.7 step 2, the owner's rulings of 2026-12-11 on the 13 stopped rows. The ten fragment rows' whole
+  sentences cut (R0504, R0583, R0697, R0759, R0953, R0967 to its full stop, R1139 with R1140, R1403, R1404), and with
+  R0583's the scribe's "The fence refuses them, and the mail folder." (its "them" was the cut sentence's); three
+  bullets go whole. The vault's charter takes every other row (7 to code, 5 reasons, 10 edits of 9 corrections, A3
+  after R0535's reason): 1,495 words. spec-system takes C52-C57 and C87: 1,984. The test-inspector keeps 500, its
+  three reasons not added. RULED, TAILS, WHOLE_SENTENCE and SAME_SENTENCE in `tests/test_v19_7_step2.py`;
+  STOPPED_FILES empty; SHOWN names the code's test for the 17 new to-code rows; red first on 3c46f07, 21 failures in 8
+  of 31 tests. The bold lists follow (REMOVED, REWORDED, 7 sentences of `v19_1_bold.json`), and the pins in
+  `test_agents.py`, `test_method_mail.py`, `test_v19_3_planner_pages.py`. Decided: R1403's next sentence stays (it
+  names the fence); C56's corrected sentence bold whole; the vault's quote line left short so the count stays the
+  table's. `upgrades/v19.7.toml`: the vault's and the scribe's entries say what left (49 changes).

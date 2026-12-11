@@ -72,7 +72,8 @@ brief, the last of seven before v20. Step 1 audited `agents/`, `method/` and `ma
 `/doctor prompt-audit`, on Claude Code 2.1.337, each run judged on Opus 5.5 (`docs/build/v19.7/README.md`), and set
 out a table of every rule (`docs/build/v19.7/table.md`). The owner signed it on pull request 50, ruled 2026-12-10:
 "signed as defaulted", table.md at fc8fca9, its sha256 recorded in `docs/build/v19.7/signed.sha256` before step 2
-touched it. Step 2 applied it row by row, exact words only. **After a model change the owner can run
+touched it. Step 2 applied it row by row, exact words only, and the rows it stopped as the owner ruled them on
+2026-12-11. **After a model change the owner can run
 `/doctor prompt-audit <path>` again** (`claude -p "/doctor prompt-audit agents"`, then `method`, then `mail`) and
 bring what it finds as a new table.
 
@@ -87,7 +88,7 @@ test named in `tests/test_v19_7_step2.py` shows the code refusing), dropped, and
 | `agents/component/CLAUDE.md` | 10 | 1 | 0 | 0 | 0 | |
 | `agents/inspector/charter.md` | 44 | 4 | 1 | 0 | 4 | |
 | `agents/inspector/code-checker.md` | 13 | 2 | 0 | 0 | 0 | |
-| `agents/inspector/test-inspector.md` | 19 | 0 | 0 | 0 | 2 | R0069, R0083, R0085 (stopped) |
+| `agents/inspector/test-inspector.md` | 19 | 0 | 0 | 0 | 2 | R0069, R0083, R0085 (ruled: the 500 holds) |
 | `agents/inspector/test-runner.md` | 21 | 2 | 0 | 0 | 0 | |
 | `agents/millwright/charter.md` | 59 | 2 | 0 | 0 | 1 | |
 | `agents/planner/charter.md` | 54 | 2 | 3 | 0 | 6 | |
@@ -104,15 +105,15 @@ test named in `tests/test_v19_7_step2.py` shows the code refusing), dropped, and
 | `agents/trade/scout.md` | 10 | 1 | 0 | 0 | 0 | |
 | `agents/trade/test-maker.md` | 30 | 3 | 0 | 0 | 1 | |
 | `agents/trade/triage.md` | 11 | 0 | 1 | 0 | 0 | |
-| `agents/vault/charter.md` | 77 | 0 | 0 | 0 | 0 | all: 8 to code, 5 reasons, 9 corrections, A3 (stopped); 3 reasons (K3); R0543 |
+| `agents/vault/charter.md` | 77 | 5 | 8 | 0 | 10 | 3 reasons (K3); R0543 |
 | `agents/vault/mail-clerk.md` | 11 | 1 | 1 | 0 | 0 | |
 | `agents/vault/reader.md` | 12 | 0 | 2 | 0 | 0 | |
-| `agents/vault/scribe.md` | 13 | 0 | 0 | 0 | 0 | R0583 (stopped) |
+| `agents/vault/scribe.md` | 13 | 0 | 1 | 0 | 0 | |
 | `mail/PROTOCOL.md` | 95 | 2 | 0 | 0 | 11 | 7 reasons (K2); C72, C82 |
 | `mail/README.md` | 12 | 0 | 0 | 0 | 2 | |
 | `method/README.md` | 6 | 0 | 0 | 0 | 1 | |
-| `method/board.md` | 36 | 0 | 5 | 1 | 5 | R0697 (stopped) |
-| `method/change-orders.md` | 58 | 1 | 2 | 0 | 1 | R0759 (stopped) |
+| `method/board.md` | 36 | 0 | 6 | 1 | 5 | |
+| `method/change-orders.md` | 58 | 1 | 3 | 0 | 1 | |
 | `method/code-style.md` | 38 | 4 | 0 | 0 | 2 | |
 | `method/failure-modes.md` | 33 | 0 | 0 | 0 | 1 | |
 | `method/foundations.md` | 11 | 0 | 0 | 0 | 2 | |
@@ -120,29 +121,29 @@ test named in `tests/test_v19_7_step2.py` shows the code refusing), dropped, and
 | `method/generated-files.md` | 31 | 0 | 0 | 0 | 1 | |
 | `method/handoff.md` | 17 | 0 | 0 | 0 | 4 | |
 | `method/housekeeping.md` | 14 | 2 | 1 | 0 | 0 | |
-| `method/how-the-factory-works.md` | 85 | 4 | 1 | 0 | 10 | R0953, R0967 (stopped) |
+| `method/how-the-factory-works.md` | 85 | 4 | 3 | 0 | 10 | |
 | `method/inspection.md` | 42 | 0 | 0 | 0 | 1 | |
 | `method/may-do-without-asking.md` | 25 | 0 | 1 | 0 | 4 | |
 | `method/naming.md` | 16 | 0 | 0 | 0 | 1 | |
 | `method/planning.md` | 44 | 1 | 1 | 0 | 1 | |
-| `method/spec-system.md` | 95 | 0 | 0 | 0 | 0 | all: 2 to code, 7 corrections (stopped); 3 reasons (K4) |
+| `method/spec-system.md` | 95 | 0 | 2 | 0 | 8 | 3 reasons (K4) |
 | `method/testing.md` | 50 | 1 | 0 | 0 | 2 | |
 | `method/the-loop.md` | 40 | 2 | 4 | 0 | 4 | |
 | `method/vault-layout.md` | 39 | 0 | 0 | 0 | 2 | |
 | `method/vault-workers.md` | 48 | 1 | 0 | 0 | 10 | R1323 |
-| `method/working-with-the-owner.md` | 67 | 3 | 2 | 0 | 20 | R1403, R1404 (stopped) |
-| **All 51 files** | **1,522** | **46** | **32** | **1** | **112 edits** | |
+| `method/working-with-the-owner.md` | 67 | 3 | 4 | 0 | 20 | |
+| **All 51 files** | **1,522** | **51** | **49** | **1** | **130 edits** | |
 
-Of the table's 245 rows that change something: 46 of 72 reasons added (18 refused by the cap rows K1-K4; 5 in the
-vault's charter and 3 in the test-inspector's definition, stopped); 32 of 49 rules moved to code (17 stopped: 10 that
-would leave a broken sentence, 7 more in the vault's charter); 1 of 2 drops (R0707; R0543 marked R); 66 corrections
-whole and C1 and C2 outside the vault's charter, as 112 edits, plus C7 (`agents/README.md`) and C86
-(`factory_mcp/server.py`); C72 and C82 marked "no change"; 13 corrections in the two stopped files; the 9 that change no
-words. The 15 skills rendered from a changed page were rendered again (`bin/kitskills.py write`).
+Of the table's 245 rows that change something: 51 of 72 reasons added (18 refused by the cap rows K1-K4; the
+test-inspector's 3 not added, ruled 2026-12-11); 49 of 49 rules moved to code (10 of them fragments that left with the
+rest of their sentence, ruled 2026-12-11); 1 of 2 drops (R0707; R0543 marked R); 81 corrections, as 130 edits, plus C7
+(`agents/README.md`) and C86 (`factory_mcp/server.py`); C72 and C82 marked "no change"; the 9 that change no words.
+The 15 skills rendered from a changed page were rendered again (`bin/kitskills.py write`); the rulings' edits change
+none of them.
 
 **Labels: the bold off.** As signed (table.md, line 9): "a label row signed A has its bold taken off or kept as its own
 row says." Of the 442 label rows, 316 say bold off; 305 have the `**` marks taken off exactly their span, the words
-unchanged, in the stopped files too (the vault's charter and `method/spec-system.md`); 11 are stopped (below). The 77
+unchanged, the vault's charter and `method/spec-system.md` among them; 11 are stopped (below). The 77
 that say keep bold, and the 49 with no bold to change, stay as they are. The 305 by file: agents/: component 1,
 inspector charter 2, code-checker 4, test-inspector 2, test-runner 11, millwright charter 9, the millwright's overlay
 template 1, the overlay template 1, planner charter 5, code-scout 7, diff-reader 1, order-writer 3, second-reader 2,
@@ -156,7 +157,8 @@ the-loop 12, vault-layout 12, vault-workers 18, working-with-the-owner 10.
 trade's charter (A2), `method/vault-workers.md` (A3), the planner's charter and `method/planning.md` (A5), the
 inspector's charter (A6). A1's "add nothing that was not asked for" in `agents/trade/implementation.md` only (K1
 moved it out of the trade's charter). A4 was not proposed: nothing added to the millwright's. A3 in the vault's
-charter is not added: that charter is stopped.
+charter too (2026-12-11), at the end of its bullet: R0535's reason now follows "the first thing you act on", so A3
+comes after the reason.
 
 **The cap rows (K1-K4).** Refused, as signed and ruled 2026-12-10 (ruling 2: a cap row signed A overrides the A of
 each reason it refuses): the trade's R0286, R0288, R0293, R0341, R0306; the protocol's R0592, R0606, R0619, R0621,
@@ -165,34 +167,46 @@ R0629, R0642, R0666; the vault's R0533, R0526, R0517; spec-system's R1142, R1129
 notices in one poke." and "It enforces this page and writes nothing to the broadcast folder."
 
 **Words against the caps** (split on white space; a charter under 1,500, a method page or the protocol under 2,000):
-inspector 1,044; millwright 1,481; planner 1,117; trade 1,492; vault 1,495 (its words unchanged); `mail/PROTOCOL.md` 1,991;
-`method/how-the-factory-works.md` 1,846; `method/board.md` 1,821; `method/working-with-the-owner.md` 1,750;
-`method/spec-system.md` 1,997 (its words unchanged); every other page further under. Each file is the table's As marked, with
-the words a stopped to-code row keeps, without the clause a stopped reason would add (the test-inspector's definition,
-495 of the 500 its test allows), and less one "-" for each bullet a to-code row empties (the trade's R0339; the board's
-R0701 and R0706).
+inspector 1,044; millwright 1,481; planner 1,117; trade 1,492; vault 1,495; `mail/PROTOCOL.md` 1,991;
+`method/how-the-factory-works.md` 1,779; `method/board.md` 1,804; `method/working-with-the-owner.md` 1,698;
+`method/spec-system.md` 1,984; every other page further under. Each file is the table's As marked, without the clause a
+reason ruled out would add (the test-inspector's definition, 495 of the 500 its test allows), without the rest of a
+sentence cut whole and what named only it, and less one "-" for each bullet a to-code row empties (the trade's R0339;
+the board's R0701, R0706 and R0697; the scribe's R0583; working-with-the-owner's R1404).
 
-### Not applied: rows stopped for the owner's ruling
+### The owner's rulings of 2026-12-11 on the rows step 2 stopped
 
-Applying these signed words exactly would leave a sentence with no subject or the opposite meaning, or a file over
-its limit; each keeps its words, and `tests/test_v19_7_step2.py` (STOPPED) says what applying it would leave:
+Step 2 had stopped 13 rows whose signed words, applied exactly, would leave a broken sentence or a file over its limit.
+The owner ruled each; `tests/test_v19_7_step2.py` records them in RULED, "ruled 2026-12-11: ...", and STOPPED_FILES is
+empty.
 
-- R0504 (vault charter :72): "except `planned` to `open`." would join "you `set`, `edit` and rank them". Without it
-  the vault's charter, every other row applied, is 1,509 words, over 1,500; which of its rows to leave out is not
-  the table's to say, so **none of the vault charter's rows is applied** (8 to code, 5 reasons, C1, C2, C8, C10,
-  C11, C12, C87, C88, C91, and A3 there).
-- R1139, R1140 (spec-system :83-84): leave "refusing one out of the form (...)" with no subject. Without them the
-  page, every other row applied, is 2,009 words: **none of spec-system's rows is applied** (C52-C57, C87).
-- R0583 (scribe :29), R0697 (board :57), R0759 (change-orders :154), R0953 and R0967 (how-the-factory-works :40,
-  :64), R1403 and R1404 (working-with-the-owner :115, :118).
-- R0069, R0083, R0085 (test-inspector :22, :50, :51): the table gives the inspector's test-inspector 523 words, and
-  `bin/tests/test_v19_4_inspector.py` holds a subagent definition to 500 (v19.4); each reason alone takes it past 500
-  (506, 503, 504), and which to leave out is not the table's to say, so none is added. C22 is applied there (495).
-- 11 label rows whose bold span a correction signed A took off the page or reworded, so the row's words are not there
-  to take the bold off: R0907 (handoff :27, C19), R0941-R0944 (how-the-factory-works :14, C6), R1041 and R1042
-  (may-do-without-asking :17, C46), R1332 (vault-workers :51, C60), R1380 and R1400 (working-with-the-owner :82, :109,
-  C70: "**Still waits:**" and "**Run requests are not mail:**" stay bold), R1397 (:101, C69: "**It is written for a
-  design session to read with the owner:**" stays bold).
+- **The fragment rows: "Cut the whole sentence."** The lead-in and the rest of its sentence leave together (TAILS):
+  R0504 (vault charter :72, with "except `planned` to `open`."), R0583 (scribe :29, with "the kit sets those."),
+  R0697 (board :57, "by name."), R0759 (change-orders :154, "and is put in the form when it is next changed."), R0953
+  (how-the-factory-works :40, "which freezes them."), R0967 (how-the-factory-works :64, to its full stop: "and refuses
+  one that cannot run, with the fix; one written by hand with the Write tool is checked by the fence as it is written,
+  one by Bash is not checked, and one the console finds invalid is denied with its fix."), R1139 and R1140 (one
+  sentence, spec-system :83-84, with "refusing one out of the form (`spec.requirement_form`, or `"warn"`);"), R1403
+  (working-with-the-owner :115, with "unless it asks `an emergency`, and a vault letter to the owner dated any day but
+  today."), R1404 (:118, "toward the vault, once per letter."). The code its Held by names refuses each; SHOWN names
+  the test.
+- **A sentence whose only referent was cut goes too** (WHOLE_SENTENCE): one, the scribe's "The fence refuses them, and
+  the mail folder.", whose "them" was the cut sentence's task-note fields. The bullets that empty go whole with their
+  "-": the scribe's (R0583), the board's (R0697) and working-with-the-owner's R1404. The sentence after R1403's stays
+  ("The vault files its letters to the owner with the Write tool, so the fence can read the `Asking for:` line."): it
+  names the fence, not the cut sentence.
+- **The vault's charter: R0504's sentence cut whole, every other row applied as signed:** 7 to code (R0472, R0514,
+  R0515, R0521-R0524), 5 reasons (R0479, R0489, R0490, R0535, R0536), the corrections C1, C2, C8, C10, C11, C12, C87,
+  C88 and C91 (10 edits), and A3. 1,495 words, under 1,500.
+- **`method/spec-system.md`: R1139 and R1140's sentence cut whole, its other rows applied:** C52 (two edits), C53 (the
+  states table's six rows after the first, from `task_state()`), C54, C55, C56, C57 and C87. 1,984 words, under 2,000.
+- **The test-inspector: "Keep 500, no reasons."** R0069, R0083 and R0085 are not added: "ruled 2026-12-11: the v19.4
+  limit of 500 holds; reason not added". The definition stays as built, 495 words.
+- Still stopped, as the rulings leave them: 11 label rows whose bold span a correction signed A took off the page or
+  reworded, so the row's words are not there to take the bold off: R0907 (handoff :27, C19), R0941-R0944
+  (how-the-factory-works :14, C6), R1041 and R1042 (may-do-without-asking :17, C46), R1332 (vault-workers :51, C60),
+  R1380 and R1400 (working-with-the-owner :82, :109, C70: "**Still waits:**" and "**Run requests are not mail:**" stay
+  bold), R1397 (:101, C69: "**It is written for a design session to read with the owner:**" stays bold).
 
 ### Rules no hook enforces yet
 
@@ -227,13 +241,18 @@ there.
 | Labels in the bold lists | `LABEL_OFF` in `tests/test_v19_2_pages.py` and in `test_v19_3_k9_pages.py` and `test_v19_3_planner_pages.py`; the pins in `test_method_mail.py` and `test_v19_3_review45_pages.py` | "label, bold off (v19.7)" with its row; 55 taken out of `tests/fixtures/v19_1_bold.json`; the v18 fixtures as they shipped, found through `LABEL_OFF` while the words are on the page and not bold |
 | A capital where a to-code lead-in left | the next word ("A second pick is refused.") | capitalised; no word changed |
 | Bold around a corrected rule | C1, C16, C17, C25, C32, C33, C36, C89 and the like | kept |
-| A bullet a to-code row empties | R0339, R0701, R0706 with R0707 | removed whole, with its "-" |
+| A bullet a to-code row empties | R0339, R0701, R0706 with R0707; R0583, R0697, R1404 | removed whole, with its "-" |
+| Where a cut sentence ends | the ten fragment rows | at its full stop: R0967's runs past its semicolon to "denied with its fix." |
+| A sentence left after a cut one | the scribe's "The fence refuses them, and the mail folder." (only referent cut); working-with-the-owner's "The vault files its letters to the owner with the Write tool, ..." (names the fence) | the first taken out, the second kept |
+| A3 beside R0535's reason | the vault's charter, the bullet on a worker's "done" | the reason first, then A3, at the bullet's end |
+| C56's bold | `method/spec-system.md`, a goal | the whole corrected sentence bold, where "**A goal is a phase:**" was |
+| A quote line a to-code row shortened | the vault's charter, "> A change the kit" | left on its own line, as the table counts it |
 | A1's half in implementation.md | after "Distinguish what you verified from what you inferred." | its own sentence, "Add" capitalised |
 | A line made longer by a row | the changed paragraph | rewrapped at 120 columns; words unchanged |
 | C86's words | `factory_mcp/server.py` comment | "retired stems (v19.2): work and inspections are board orders" |
-| Bold rules the table moved to code, or a correction took off | `tests/test_v19_2_pages.py` REMOVED | listed with "to code (v19.7)" (R0042, R1413) or "corrected (v19.7)" (C6's four names), each with its row |
-| Bold rules a correction reworded, or whose reason took their last mark | `tests/fixtures/v19_1_bold.json`, and `REWORDED` in `tests/test_v19_2_pages.py` for the earlier fixtures | the words now, each with its row (27) |
-| A test that pinned a sentence the table changed | `tests/test_agents.py`, `tests/test_method_mail.py`, `tests/test_v19_4_inspection.py`, `tests/test_v18_3_pages.py`, `bin/tests/test_v19_4_inspector.py`, `bin/tests/test_review27.py`, `bin/tests/test_v18_5_provisional.py`, `bin/tests/test_v17_8_fresh.py`, `bin/tests/test_v17_6_subagents.py` | the table's words; a rule moved to code or a line a correction removed is asserted absent |
+| Bold rules the table moved to code, or a correction took off | `tests/test_v19_2_pages.py` REMOVED | listed with "to code (v19.7)" (R0042, R1413; the vault's R0472, R0504, R0514, R0515, R0521-R0524; R1403, R1404) or "corrected (v19.7)" (C6's four names; C11's "400"), each with its row |
+| Bold rules a correction reworded, or whose reason took their last mark | `tests/fixtures/v19_1_bold.json`, and `REWORDED` in `tests/test_v19_2_pages.py` for the earlier fixtures | the words now, each with its row (36: the vault's seven and spec-system's two on 2026-12-11; spec-system's in v18.1's fixture only) |
+| A test that pinned a sentence the table changed | `tests/test_agents.py`, `tests/test_method_mail.py`, `tests/test_v19_4_inspection.py`, `tests/test_v18_3_pages.py`, `bin/tests/test_v19_4_inspector.py`, `bin/tests/test_review27.py`, `bin/tests/test_v18_5_provisional.py`, `bin/tests/test_v17_8_fresh.py`, `bin/tests/test_v17_6_subagents.py`, `tests/test_v19_3_planner_pages.py` | the table's words; a rule moved to code or a line a correction removed is asserted absent |
 | The tests that show a to-code rule refused | `bin/tests/test_v19_7_to_code.py` and those named in step 2's SHOWN | five new; the rest the kit's own |
 
 ### What each agent will notice
@@ -244,9 +263,16 @@ there.
 - **Planner:** an order's number, picking an order and ruling are not in its charter (the board refuses each); one
   order in two phases where `board.tests_and_code` is "one"; no subagent re-checks what it wrote.
 - **Inspector:** reasons for what it never does; mail as a mail order; no subagent re-checks its rulings.
-- **Millwright:** two reasons. **Vault:** its charter's words are unchanged, and eight labels lose their bold; its reader and mail clerk lose a line each that
-  their tools and the fence hold.
-- Every type reads the corrected method pages: a correction says what the kit does today.
+- **Millwright:** two reasons.
+- **Vault:** reading component code, its lanes, the page caps and the kit's task fields are no longer in its charter
+  (the read hook, the fence, the page-cap hook and the board hold them); reasons for four rules; its own provisional
+  decision under "A gap" is a decision it may write; mail as a mail order; the kit sets a goal ready for review; no
+  letter is edited or deleted, its own included; a renamed import, or one that does not resolve, is an `issues`
+  letter; no subagent re-checks what it wrote or ruled; eight labels lose their bold. Its reader and mail clerk lose a
+  line each that their tools and the fence hold; its scribe loses the task-note line the fence holds.
+- Every type reads the corrected method pages: a correction says what the kit does today, and a sentence the code
+  holds is gone whole (a loop of orders, the form's check, the owner-mail fence, the drain's nudge, a requirement's
+  form).
 - **A repository's `CLAUDE.md`:** the template, `agents/component/CLAUDE.md`, gains R0006's reason (a frozen test
   belongs to the inspector's ruling). `factory new` writes one only in a repository that has none, so a repository's
   own keeps its words; no `upgrades/` change rewrites it.
