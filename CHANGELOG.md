@@ -194,8 +194,24 @@ empty.
   one by Bash is not checked, and one the console finds invalid is denied with its fix."), R1139 and R1140 (one
   sentence, spec-system :83-84, with "refusing one out of the form (`spec.requirement_form`, or `"warn"`);"), R1403
   (working-with-the-owner :115, with "unless it asks `an emergency`, and a vault letter to the owner dated any day but
-  today."), R1404 (:118, "toward the vault, once per letter."). The code its Held by names refuses each; SHOWN names
-  the test.
+  today."), R1404 (:118, "toward the vault, once per letter."). The tests that hold each, as SHOWN in
+  `tests/test_v19_7_step2.py` names them:
+  - R0504: `bin/tests/test_review43_set.py` `test_a_task_s_kit_fields_are_refused_for_the_vault` and
+    `test_planned_to_open_still_goes_through_the_opening_gate`; `hooks/write_fence/tests/run_suite.py` "v18.2 task
+    note: the vault never moves the state".
+  - R0583, with "The fence refuses them, and the mail folder.": `hooks/write_fence/tests/run_suite.py` "v18.3 nor a
+    task note's kit-owned part [vault scribe Edit]" and "v18.3 the scribe never writes in the mail folder".
+  - R0697: `bin/tests/test_v19_1_status.py` `test_a_loop_is_refused_as_it_is_filed_by_name`.
+  - R0759: `bin/tests/test_v19_3_requirement_form.py` `test_an_existing_unfitting_requirement_stops_nothing` and
+    `test_a_change_to_an_existing_unfitting_one_is_checked`.
+  - R0953: `bin/tests/test_v19_7_to_code.py` `test_a_code_order_is_not_picked_before_its_tests_order_is_done` (its
+    tests order open, then reported and waiting for the inspector).
+  - R0967: `bin/tests/test_v19_2_run_form.py` `test_a_request_the_console_would_refuse_writes_nothing`.
+  - R1139 and R1140: `bin/tests/test_v19_3_requirement_form.py` `test_an_unfitting_one_is_refused`,
+    `test_warn_commits_it_with_the_warning` and `test_an_existing_unfitting_requirement_stops_nothing`.
+  - R1403: `hooks/write_fence/tests/run_suite.py` "v14 owner mail: no second letter the same day", "v14 owner mail:
+    but an emergency" and "v14 owner mail: a letter dated another day".
+  - R1404: `hooks/drain_inbox/tests/test_drain_inbox.py` `test_a_trade_that_writes_to_the_owner_is_nudged_once`.
 - **A sentence whose only referent was cut goes too** (WHOLE_SENTENCE): one, the scribe's "The fence refuses them, and
   the mail folder.", whose "them" was the cut sentence's task-note fields. The bullets that empty go whole with their
   "-": the scribe's (R0583), the board's (R0697) and working-with-the-owner's R1404. The sentence after R1403's stays
@@ -320,11 +336,11 @@ least refuses a last line that prints a variable the block set from `$?`.
   vault's (C77); a design session sends it its gaps and it files them (C39); an import that names a renamed page, or
   does not resolve, is a letter to `issues` (C1, C2); no subagent re-checks what it wrote or ruled (its charter and
   `method/vault-workers.md`, A3); eight labels lose their bold. Its reader loses two lines (R0566, R0567) and its mail
-  clerk one (R0558) that the read hook, their tools and the fence hold; its scribe loses the task-note line the fence
-  holds.
+  clerk one (R0558) that the read hook, their tools and the fence hold; its scribe loses the task-note line and the
+  mail folder, which the fence holds.
 - Every type reads the corrected method pages: a correction says what the kit does today, and a sentence the code
-  holds is gone whole (a loop of orders, the form's check, the owner-mail fence, the drain's nudge, a requirement's
-  form).
+  holds is gone whole (a loop of orders, R0697; a code order's opening, R0953; the form's check, R0967; the
+  owner-mail fence, R1403; the drain's nudge, R1404; a requirement's form, R0759, R1139 and R1140).
 - **A repository's `CLAUDE.md`:** the template, `agents/component/CLAUDE.md`, gains R0006's reason (a frozen test
   belongs to the inspector's ruling). `factory new` writes one only in a repository that has none, so a repository's
   own keeps its words; no `upgrades/` change rewrites it.

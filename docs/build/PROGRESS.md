@@ -1151,4 +1151,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   the owner the same day); a run request written by Bash is unchecked until the console reads it. Each says the kept
   words carry the rule (`factory board`, the Write tool, the form `factory board run`). No charter change. Red first,
   4 failures (subtests) of 18; now `test_v19_7_release` with `test_v19_changelog` 18 OK.
+- 2026-12-12 v19.7 review 2, E7: the release text. The scribe's note in `upgrades/v19.7.toml` and the vault's line in
+  "What each agent will notice" name the task-note line "and the mail folder", which the fence holds; the method-pages
+  bullet names each cut by row, R0953 among them; under the fragment rows, one line per sentence cut whole (R1139 and
+  R1140 one) names each test SHOWN gives it, with its path. Red first, 18 failures of 21 (subtests); now
+  `test_v19_7_release` with `test_v19_changelog` and `test_v19_7_step2` 71 OK, `test_upgrades` 152 OK.
 

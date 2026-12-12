@@ -183,6 +183,42 @@ class TheSecondReview(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle, rest)
 
+    def test_the_scribe_s_note_names_the_mail_folder(self):
+        """E7: R0583's bullet held the task-note fields and the mail folder; the fence holds both."""
+        what = {c["path"]: c["what"] for c in manifest()["change"]}
+        self.assertIn("the task-note line and the mail folder", what["{dir}/.claude/agents/scribe.md"])
+        vault = part("What each agent will notice").split("- **Vault:**", 1)[1].split(" - ", 1)[0]
+        self.assertIn("its scribe loses the task-note line and the mail folder", vault)
+
+    def test_the_method_pages_bullet_names_each_cut_in_a_method_page(self):
+        """E7: R0953 was left out of the list of sentences the code holds."""
+        S = step2()
+        ids = {r["id"]: r for r in S.signed_table_read()["rows"]}
+        cut = sorted(rid for rid in S.TAILS if ids[rid]["file"].startswith("method/"))
+        self.assertIn("R0953", cut)
+        bullet = part("What each agent will notice").split("- Every type reads the corrected method pages:", 1)
+        self.assertEqual(len(bullet), 2)
+        bullet = bullet[1].split(" - ", 1)[0]
+        for rid in cut:
+            with self.subTest(row=rid):
+                self.assertIn(rid, bullet)
+
+    def test_each_whole_sentence_cut_names_the_tests_that_hold_it(self):
+        """E7: one line per sentence cut whole, naming each test SHOWN gives its rows (R1139 and R1140 are one)."""
+        S = step2()
+        rulings = part("The owner's rulings of 2026-12-11 on the rows step 2 stopped")
+        followers = {o: rid for rid, rest in S.SAME_SENTENCE.items() for o in rest}
+        for rid in sorted(S.TAILS):
+            if rid in followers:
+                continue
+            rows = [rid] + list(S.SAME_SENTENCE.get(rid, ()))
+            line = re.search(r" - %s(?:,|:) (.*?)(?= - |$)" % " and ".join(rows), rulings)
+            with self.subTest(row=rid):
+                self.assertIsNotNone(line, rid)
+                for path, name in sorted({s for r in rows for s in S.SHOWN[r]}):
+                    self.assertIn(name, line.group(1))
+                    self.assertIn("`%s`" % path, line.group(1))
+
 
 class TheWalk(unittest.TestCase):
     def test_a_fresh_factory_already_holds_what_v19_7_installs(self):

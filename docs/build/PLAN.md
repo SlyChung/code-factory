@@ -864,5 +864,5 @@ or `mail/`; step 2 begins only from the owner's signed table.
   - [x] E1 · `docs/build/v19.7/files.sha256`: every file of the three folders as reviewed; the guard compares the tree.
   - [x] E2 · amendment 1's hash and the owner's line pinned, anchored to `6165cb7`; its mark tables against the test's.
   - [x] E3 · R0069, R0083, R0085 byte for byte, bold included.
-  - [ ] E4, E5, E7 · the release text: merge, never squash; two rules no hook enforces; the cuts' tests by row.
+  - [x] E4, E5, E7 · the release text: merge, never squash; two rules no hook enforces; the cuts' tests by row.
   - [x] E8 · R0953's named test shows the tests order reported, waiting for the inspector.

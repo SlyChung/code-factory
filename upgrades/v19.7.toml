@@ -178,7 +178,7 @@ check = "same_as"
 expect = "agents/vault/reader.md"
 
 [[change]]
-what = "the scribe subagent: labels lose their bold; the task-note line left: the fence holds it"
+what = "the scribe subagent: labels lose their bold; the task-note line and the mail folder left: the fence holds both"
 agents = "type:vault"
 path = "{dir}/.claude/agents/scribe.md"
 check = "same_as"
