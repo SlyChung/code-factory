@@ -1142,4 +1142,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `rule confirm` and a settle it is open. No code change: the board already held it. Red first, on the code: with
   `board._resolved` counting a reported order as resolved, the module passed at HEAD (5 OK) and fails 1 now (the
   trade picks the code order). The module, 5 tests, OK.
+- 2026-12-12 v19.7 review 2, E4: the CHANGELOG's v19.7 entry opens with "Merge with a merge commit, never a squash:
+  the guard needs `fc8fca9` reachable from `main`." (the pull request's text opens with it too, written by whoever
+  edits it). `TheSecondReview` in `tests/test_v19_7_release.py` holds the first line: red first, 1 failure of 17; now
+  `test_v19_7_release` with `test_v19_changelog` 17 OK, `test_upgrades` 152 OK.
 

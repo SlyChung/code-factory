@@ -163,6 +163,17 @@ class TheNotes(unittest.TestCase):
         self.assertNotRegex(re.search(r"- \*\*Millwright:\*\* (.*?)(?= - \*\*|$)", notice).group(1), IMPORT)
 
 
+MERGE = "Merge with a merge commit, never a squash: the guard needs `fc8fca9` reachable from `main`."
+
+
+class TheSecondReview(unittest.TestCase):
+    """Package 18 (the second review of step 2, rulings of 2026-12-11 on pull request 50): the release text."""
+
+    def test_the_entry_s_first_line_says_merge_never_squash(self):
+        """E4: after a squash fc8fca9 is not reachable from main, the history tests skip, and CI's history job is red."""
+        self.assertEqual(entry().lstrip("\n").split("\n", 1)[0], MERGE)
+
+
 class TheWalk(unittest.TestCase):
     def test_a_fresh_factory_already_holds_what_v19_7_installs(self):
         m = manifest()

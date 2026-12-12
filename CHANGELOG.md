@@ -66,6 +66,8 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 ## v19.7
 
+Merge with a merge commit, never a squash: the guard needs `fc8fca9` reachable from `main`.
+
 **v19.7: each agent's rules rewritten from the owner's signed table: a rule the code refuses leaves the words, a
 rule keeps its reason, and a line that misdescribed the kit says what the kit does.** From claude_code_dev's V19.7
 brief, the last of seven before v20. Step 1 audited `agents/`, `method/` and `mail/` with the CLI's own
