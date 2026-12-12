@@ -1121,3 +1121,14 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `test_v19_7_*` files at HEAD (71 OK) and fail 2 with the record; `test_a_same_length_edit_of_a_plain_sentence_fails`
   makes each edit in memory. The `test_v19_7_*` files, 73 tests, OK. Decided: the record's header says what it is; no
   history pin, so a later release moves the record and the files together.
+- 2026-12-12 v19.7 review 2, E2: AMENDMENT_SIGNED in `tests/test_v19_7_step2.py` pins amendment 1's commit (6165cb7)
+  and the sha256 the owner signed, as OWNER_SIGNED pins the table's: amendment-1.md and its record must hold it, and
+  amendment-1.md as committed in 6165cb7 hashes to it, 6165cb7 in the branch (a skip says why where the history is not
+  here). TheAmendmentsMarks reads the amendment's 18 table rows and holds them to RULED, TAILS, WHOLE_SENTENCE,
+  SAME_SENTENCE, AMENDED_R, AMENDED_SPAN and STOPPED, each row's file and line and its old mark the signed table's.
+  Found: 00e8734 already failed an edit of the amendment with its record rehashed (the record's hash must be in the
+  owner's line), 1 failure each for the review's G1b and G1c; now 2 and 4. Red first for the marks: R1380's
+  correction named C69 for C70 in AMENDED_SPAN, or R0759's line 155 for 154 in RULED, pass the `test_v19_7_*` files
+  at HEAD (73 OK) and fail 1 each now. The `test_v19_7_*` files, 80 tests, OK. Decided: the marks test also holds
+  SAME_SENTENCE, AMENDED_SPAN and STOPPED (section 8's eight rows), and each row's line number.
+

@@ -88,6 +88,10 @@ OWNER_LINE = ("https://github.com/SlyChung/code-factory/pull/50#issuecomment-759
 AMENDMENT_LINE = ("https://github.com/SlyChung/code-factory/pull/50#issuecomment-7633141760", "2026-12-11T20:08:53Z",
                   "signed amendment 1 as written, sha256 "
                   "4b1e9328b67d14c2cf8c31ab2167b159c65e0e85734befa7c812ed5fd175d16b")
+# The commit amendment 1 was written in and the sha256 the owner signed, pinned here as OWNER_SIGNED pins the table's
+# (package 18, E2): an edit of amendment-1.md and its record together fails.
+AMENDMENT_SIGNED = ("6165cb7c1d0c516bc824d5bd3b265792f13f74ba",
+                    "4b1e9328b67d14c2cf8c31ab2167b159c65e0e85734befa7c812ed5fd175d16b")
 
 
 class TheSignedTable(unittest.TestCase):
@@ -135,6 +139,27 @@ class TheSignedTable(unittest.TestCase):
         self.assertIn(said, comments, "the owner's line for amendment 1, whole, on a line of its own")
         self.assertTrue(any(link in c and when in c for c in comments), "the comment's link and time")
         self.assertIn(m.group(1), said, "the hash he signed is the one the record holds")
+
+    def test_amendment_1_is_the_one_the_owner_signed(self):
+        """Package 18, E2: the hash is pinned here, so an edit of amendment-1.md with its record rehashed fails."""
+        commit, digest = AMENDMENT_SIGNED
+        self.assertTrue(AMENDMENT_LINE[2].endswith("sha256 " + digest), "the hash in the owner's line")
+        with open(AMENDMENT, "rb") as fh:
+            self.assertEqual(hashlib.sha256(fh.read()).hexdigest(), digest, "amendment-1.md is not the one he signed")
+        with open(AMENDMENT_RECORD, encoding="utf-8") as fh:
+            self.assertIn("%s  docs/build/v19.7/amendment-1.md\n" % digest, fh.read())
+
+    def test_the_amendment_s_commit_holds_what_the_owner_signed(self):
+        """Package 18, E2: amendment-1.md as committed in 6165cb7 hashes to the value he signed, and 6165cb7 is in the
+        branch's history."""
+        commit, digest = AMENDMENT_SIGNED
+        if git("cat-file", "-e", commit + "^{commit}").returncode != 0:
+            self.skipTest(T.no_history(commit))
+        blob = git("show", "%s:docs/build/v19.7/amendment-1.md" % commit)
+        self.assertEqual(blob.returncode, 0, blob.stderr)
+        self.assertEqual(hashlib.sha256(blob.stdout).hexdigest(), digest)
+        head = os.environ.get("V19_7_HEAD") or "HEAD"
+        self.assertEqual(git("merge-base", "--is-ancestor", commit, head).returncode, 0, "%s is in %s" % (commit, head))
 
     def test_the_record_names_the_owner_s_commit_and_hash(self):
         commit, digest = signed()
@@ -787,6 +812,85 @@ class TheRulingsOf20261211(unittest.TestCase):
                 self.assertTrue(rows and edits)
                 self.assertNotEqual(read(f), bold_taken_off(T.signed_text(f), f, self.t))
                 self.assertLess(len(read(f).split()), cap)
+
+
+def amendment_marks():
+    """{row: (file, line, old mark, new mark)} from amendment-1.md's mark tables, "| Row | File | Old mark | New mark |"."""
+    out = {}
+    with open(AMENDMENT, encoding="utf-8") as fh:
+        for line in fh:
+            m = re.fullmatch(r"\| (R\d{4}) \| `([^`]+)`:(\d+) \| ([^|]+?) \| ([^|]+?) \|", line.rstrip("\n"))
+            if m:
+                out[m.group(1)] = (m.group(2), int(m.group(3)), m.group(4), m.group(5))
+    return out
+
+
+class TheAmendmentsMarks(unittest.TestCase):
+    """Package 18, E2: the marks amendment 1 gives, read from its tables, are the ones this test applies (RULED, TAILS,
+    WHOLE_SENTENCE, SAME_SENTENCE, AMENDED_R, AMENDED_SPAN, STOPPED), each row in its file at its line, so the test and
+    the signed amendment cannot part."""
+
+    def setUp(self):
+        self.t = signed_table_read()
+        self.ids = {r["id"]: r for r in self.t["rows"]}
+        self.marks = amendment_marks()
+
+    def rows(self, test):
+        return {rid for rid, (f, n, old, new) in self.marks.items() if test(old, new)}
+
+    def test_each_row_s_file_and_old_mark_are_the_signed_table_s(self):
+        self.assertEqual(len(self.marks), 18)
+        kinds = {"A (to code)": lambda r: r["proposal"] == "to code",
+                 "A (reason)": lambda r: r["proposal"].startswith("reason:"),
+                 "A (label, bold off)": bold_off}
+        for rid, (f, n, old, new) in sorted(self.marks.items()):
+            r = self.ids[rid]
+            with self.subTest(row=rid):     # a label row is signed A by the block mark (table.md, line 9)
+                self.assertEqual((r["file"], r["mark"]), (f, "" if r["proposal"] == "label" else "A"))
+                self.assertTrue(kinds[old](r), old)
+
+    def test_a_row_cut_whole_is_ruled_cut_with_its_tail(self):
+        cut = self.rows(lambda old, new: new.startswith("C: the whole sentence leaves"))
+        self.assertEqual(cut, set(TAILS))
+        self.assertEqual(cut, {rid for rid, why in RULED.items() if why.startswith(CUT)})
+        for rid in sorted(cut):
+            with self.subTest(row=rid):
+                self.assertIn("(%s:%d)" % self.marks[rid][:2], RULED[rid])
+
+    def test_the_sentence_after_and_one_sentence_are_the_test_s(self):
+        text = " ".join(read("docs/build/v19.7/amendment-1.md").split())
+        after = self.rows(lambda old, new: "and the sentence after it" in new)
+        self.assertEqual(after, set(WHOLE_SENTENCE))
+        for rid in after:
+            self.assertIn(WHOLE_SENTENCE[rid], text)
+        same = {rid: tuple(re.findall(r"\bwith (R\d{4})", new)) for rid, (f, n, old, new) in self.marks.items()
+                if re.search(r"\bwith R\d{4}", new)}
+        self.assertEqual(same, SAME_SENTENCE)
+
+    def test_a_row_marked_r_is_ruled_or_amended_r(self):
+        limit = self.rows(lambda old, new: new == "R" and old == "A (reason)")
+        self.assertEqual(limit, {rid for rid, why in RULED.items() if why.startswith(LIMIT)})
+        for rid in sorted(limit):
+            with self.subTest(row=rid):
+                self.assertIn("(%s:%d)" % self.marks[rid][:2], RULED[rid])
+        amended = self.rows(lambda old, new: new == "R" and old == "A (to code)")
+        self.assertEqual(amended, set(AMENDED_R))
+        for rid in sorted(amended):
+            with self.subTest(row=rid):
+                self.assertTrue(AMENDED_R[rid].startswith("amendment 1: R (%s:%d)" % self.marks[rid][:2]))
+
+    def test_the_labels_and_the_row_unchanged_are_the_test_s(self):
+        span = {rid: re.fullmatch(r"bold off on (C\d+)'s words", new).group(1)
+                for rid, (f, n, old, new) in self.marks.items() if new.startswith("bold off on ")}
+        self.assertEqual(span, {rid: c for rid, (words_, c) in AMENDED_SPAN.items()})
+        unchanged = self.rows(lambda old, new: new == "A, unchanged")
+        self.assertEqual(unchanged, {"R0489"})
+        for rid in unchanged:
+            self.assertTrue(applied_row(self.ids[rid], self.t))
+            self.assertNotIn(rid, set(RULED) | set(AMENDED_R) | set(STOPPED))
+        self.assertEqual(set(self.marks), set(RULED) | set(AMENDED_R) | set(AMENDED_SPAN) | unchanged)
+        nothing = read("docs/build/v19.7/amendment-1.md").split("\n## 8. ", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(set(re.findall(r"R\d{4}", nothing)), set(STOPPED))
 
 
 class TheLabelRows(unittest.TestCase):
