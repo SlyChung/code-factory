@@ -1528,3 +1528,18 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `last_resumed` with it); the record alone says halted. The monitor's reader already replaced bad bytes, unchanged.
   Red first as kit: `test_v20_halt_read.Spans`, 1 error of 6 (UnicodeDecodeError). Green as kit: the halt files
   `test_v20_halt*.py` 92 OK; the monitor's `test_halt*.py` 64 OK.
+- 2026-12-12 V20 review (package 19) M-7: Health's daily-mail legend draws the halt key's swatch at 16 x 12 px:
+  `#view-health .hb-legend .lg-halt { height: 12px; vertical-align: -2px; }` in `monitor/static/app.css`, over the
+  legend's line-key rule (`#view-health .hb-legend i`, height 0), as the review asked. Efficiency's subagent table is
+  now rendered: `monitor/tests/halt_m7.test.js` runs `efficiency.js` against a DOM stub with the work sample's
+  subagent days and three halted days, and asserts the headers' "(halted N)", the `halt` class on headers and cells,
+  the share's `background-size`, the key under the table, and no mark without a halt. Decided: a small cascade reader
+  for the page's own stylesheet (`monitor/tests/_css_cascade.js`: tags, ids, classes, descendant and child
+  combinators; every @media rule counted; anything else taken not to match) so a swatch's size is a test, not a
+  screenshot; app.smoke's new M-7 test feeds it each rendered key's ancestry on Health, Lanes and History, and
+  halt_m7 Efficiency's key and its hatched cells. Red first, as kit: the swatch, `--test-name-pattern=M-7` over
+  app.smoke and halt_m7, 3 tests, 1 failing (the daily-mail legend `['16px', '0']`). The mark, each in a throwaway
+  copy, not committed: `mark()` returning the cell unmarked fails halt_m7 1 of 2 (halt_h10 still 4 of 4 pass, as the
+  review found); the header without "(halted N)", the cells without their share size, no key under the table, and
+  the hatch's CSS selector for the table dropped each fail 1 of 2. Green as kit: the monitor's node suite 653 pass, 0
+  skipped.

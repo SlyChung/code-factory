@@ -752,14 +752,15 @@ by the owner since <time>", with the reason; Health gives one reason nothing mov
 pace hold) and the other two below it, smaller, and names each session still working past `halt.grace_minutes`, read
 from the watcher's own `halt working` entries. An interrupted session is shown only from a record left by hand: the kit
 interrupts nothing. Every time axis marks the halted spans, History's per-agent rows and Efficiency's subagent table
-included, with one legend key, "halted by the owner", wherever a span is in the window; a daily column is hatched over
-the day's share. Overlapping spans merge as the kit merges them. The base measures gain `halt.minutes`, `halt.halts` and
-`halt.resumes`, and History the halt and the resume as events. Efficiency leaves halted time out of the wake-ups and of
-a release's days live. No alarm fires because of a halt: what a halt raised is served `held` and shown muted under "held
-while halted", the banner stays down, and the ages that turn a letter, a link or a held order red leave halted time out.
-A stuck order is never held, and what waits on the owner keeps its wall-clock age, a stuck order's under "Needs you"
-included (package 19, M-5): he was not halted. A refused Poke says why beside the button. Nothing it shows wakes anyone.
-`monitor/tools/serve_sample.py --halted` serves a halted factory.
+included, with one legend key, "halted by the owner", its swatch the same hatch on every screen, wherever a span is in
+the window; a daily column is hatched over the day's share, and Efficiency's subagent table hatches and names a halted
+day's column, held by a rendered test (package 19, M-7). Overlapping spans merge as the kit merges them. The base
+measures gain `halt.minutes`, `halt.halts` and `halt.resumes`, and History the halt and the resume as events. Efficiency
+leaves halted time out of the wake-ups and of a release's days live. No alarm fires because of a halt: what a halt
+raised is served `held` and shown muted under "held while halted", the banner stays down, and the ages that turn a
+letter, a link or a held order red leave halted time out. A stuck order is never held, and what waits on the owner keeps
+its wall-clock age, a stuck order's under "Needs you" included (package 19, M-5): he was not halted. A refused Poke says
+why beside the button. Nothing it shows wakes anyone. `monitor/tools/serve_sample.py --halted` serves a halted factory.
 
 **A running factory** that installs v20 while its agents were stopped by letter is not halted by the install. The
 owner halts it.
@@ -996,8 +997,9 @@ Each is a setting or a constant, and each release's own entry says why it was ch
       a letter in his mailbox) keeps its wall-clock age (`work_source.WALL_AGE`);
     - overlapping halted spans merge, a merged span keeping the first one's reason;
     - who still works past the grace: the watcher's last `halt working` entry for the halt under way;
-    - the hatch's key, "halted by the owner", in a legend only while its window holds a span; a daily column hatched
-      over the day's share;
+    - the hatch's key, "halted by the owner", in a legend only while its window holds a span, its swatch 16 by 12 px
+      wherever it is drawn, Health's daily-mail legend included (package 19, M-7); a daily column hatched over the
+      day's share;
     - a refused poke's reason beside its button until the next poke;
     - a held alarm is shown muted, never removed; the pace hold is said once, in the reason, not again in the work line;
     - halted spans are drawn in plain grey hatching, the halt's lines in the plain text colour, not red or amber.

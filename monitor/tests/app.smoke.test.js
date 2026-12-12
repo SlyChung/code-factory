@@ -2586,6 +2586,39 @@ test("H-10: Health's daily columns hatch the day's share, with the key under the
   assert.ok(cls(ids["body-health"], "hb-ph").some((p) => haltKey(p)), "and in the daily mail chart's legend");
 });
 
+// Package 19 (M-7): the key's swatch, as app.css styles it where each screen draws it (Health's daily-mail legend gave
+// it a height of 0). The page's own ancestry from index.html, then the rendered nodes' own, into tests/_css_cascade.js.
+const CSS = require("./_css_cascade.js");
+function chainOf(n, view) {
+  const out = [];
+  for (let p = n; p && p.attrs.id !== "body-" + view; p = p.parentNode) out.unshift({ tag: p.tag, id: p.attrs.id || null, classes: p.className.split(" ").filter(Boolean) });
+  return [{ tag: "html", classes: [] }, { tag: "body", classes: [] }, { tag: "main", id: "main", classes: [] },
+    { tag: "section", id: "view-" + view, classes: ["view"] }, { tag: "div", id: "body-" + view, classes: ["vbody"] }].concat(out);
+}
+function swatches(root, view) {
+  const css = rd("app.css");
+  return cls(root, "lg-halt").map((i) => {
+    const chain = chainOf(i, view);
+    return { where: chain.slice(5, -2).map((c) => c.tag + (c.classes.length ? "." + c.classes.join(".") : "")).join(" > "),
+      width: CSS.value(css, chain, "width").value, height: CSS.value(css, chain, "height").value };
+  });
+}
+test("M-7: the halt key's swatch is 16 x 12 px wherever a screen draws it, Health's daily-mail legend included", async () => {
+  const halt = Object.assign({}, HALT, { days: { "2026-11-15": 360, "2026-10-09": 32 } });
+  const hl = await boot((s) => { s.halt = halt; }, { hash: "#/health", work: okWork() });
+  await hl.settle();
+  const health = swatches(hl.ids["body-health"], "health");
+  assert.ok(health.some((s) => /hb-legend/.test(s.where)), "the daily-mail legend has the key: " + health.map((s) => s.where).join("; "));
+  assert.ok(health.length >= 2, "and a chart's key besides");
+  const ln = await boot((s) => { s.halt = HALT; }, { hash: "#/lanes" });
+  const h = await boot((s) => { atHistoryMoment(s); s.halt = HIST_HALT; }, { es: true, hash: "#/history",
+    history: (url) => respond(weekDoc(url)) });
+  h.es().open();
+  await h.settle();
+  const all = health.concat(swatches(ln.ids["body-lanes"], "lanes"), swatches(hb(h.ids), "history"));
+  all.forEach((s) => assert.deepEqual([s.width, s.height], ["16px", "12px"], s.where));
+});
+
 // ---- V20 (H5): no alarm fires because of a halt: a held alarm raises no banner, from the snapshot or from an event
 test("V20 H5: a held alarm raises no banner", async () => {
   const held = Object.assign({}, ALARM, { held: true });

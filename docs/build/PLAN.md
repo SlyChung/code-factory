@@ -979,6 +979,7 @@ The second review of the halt (package 19, rulings of 2026-12-12), the kit's hal
 - [ ] Release text: the halt's section, its defaults, Q31 closed.
 The second review of the halt (package 19, rulings of 2026-12-12), the dashboard's half:
 - [x] M-5, a stuck order under "Needs you" keeps its wall-clock age while halted, as H-12's holds on the owner do.
+- [x] M-7, the halt key's swatch in Health's daily-mail legend; Efficiency's subagent-table mark held by a rendered test.
 
 ### MCP log addendum (package 18)
 

@@ -804,6 +804,7 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-health .lk.era { border-top: 2px solid var(--fg); opacity: .8; }
 #view-health .sw { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -2px; }
 #view-health .hb-legend .sw { height: 12px; vertical-align: -2px; }
+#view-health .hb-legend .lg-halt { height: 12px; vertical-align: -2px; }   /* package 19 (M-7): the halt key's swatch, not a line key's 0 */
 #view-health .sw.b4 { background: color-mix(in oklab, var(--muted) 35%, var(--row)); }
 #view-health .sw.af { background: color-mix(in oklab, var(--good) 45%, var(--row)); }
 #view-health .hb-tbody { padding: 8px 18px 14px; }
