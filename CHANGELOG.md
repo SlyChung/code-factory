@@ -717,7 +717,8 @@ turn, to go on (`launcher.stagger_seconds` between two tells), and then the mail
 mail, one line each. That tell is the loop's own record of the order told, so the loop's stopped line is not typed
 for it as well: one tell for each order (ruling 8). The gate and the pace decide what comes next. A resume under a
 shut gate types nothing, says why, and the tells wait for the gate to open. A halt across a weekly reset resumes on
-the new week's readings.
+the new week's readings. An install's job waiting on a millwright whose session is down is named at the resume, with
+`factory up <millwright>`, and a closed update window with `factory apply kit <release>` again (package 19, M-4).
 
 **The interrupt (H3) is not built.** The CLI's documentation says Escape "stop[s] the current response or tool call
 mid-turn" and "Claude keeps the work done so far" (code.claude.com/docs/en/interactive-mode). It also says a
@@ -792,6 +793,12 @@ owner halts it.
   only qualified by the module, and `halt_factory` and `resume_factory` bare; the import only where the text reaches the
   kit's `bin/`; a commit's `-m` and a log's `--grep`, `-S` and `-G` are exempt, as a grep's pattern was. The six import
   forms of the first review stay refused. Red: 8 of the fence's 29 new checks.
+- **M-4 (Q31, ruled option (c)), an install's job waiting on a millwright that is down said nothing at the resume.**
+  `factory resume` adds a line when the open update window's install letter waits in the millwright's mailbox and its
+  session is down: "the millwright's install job issues/<letter> waits, and its session is down: `factory up
+  <millwright>` starts it"; and a second when the window has closed: "its update window closed at <time>: run `factory
+  apply kit <release>` again". It still starts nothing and leaves the window as written. M-9: the install test now
+  writes the window as `factory apply kit` does, from the simulated clock. Red: 2 of 8 (`test_v20_halt_after`).
 ### The MCP server stops writing its secret (the addendum of 2026-12-11, package 18)
 
 The server's only authentication is its secret, the first segment of its URL path (`/<secret>/mcp`). Until v20 the web
@@ -1045,8 +1052,9 @@ The six releases' lists, as they stand in v20.
   halted, the clocks count its time, and `factory resume` fails; a directory in place of `halt.json` is halted, and
   `factory resume` fails after appending a span, one more at each retry. The owner puts the folder right by hand.
 - **An install's millwright job filed during a halt** is told once after the resume when the millwright's session is
-  up; with its session down nothing starts it, and the update window keeps its wall-clock expiry. The owner runs
-  `factory up <millwright>` after the resume (`docs/build/OPEN.md`, Q31).
+  up; with its session down nothing starts it, and the update window keeps its wall-clock expiry. `factory resume` names
+  the job's letter and `factory up <millwright>`, and, once the window has closed, the time it closed and `factory apply
+  kit <release>` to run again; it starts nothing and moves no window. The owner runs them (Q31, ruled option (c)).
 - **A housekeeper working through a halt** is held to its run's deadline as written until the resume moves it. The
   fence and the `commit-msg` hook may refuse its late commit inside the grace.
 - **Clocks outside `bin/`:** the monitor's own displays of waiting are the dashboard's.

@@ -23,6 +23,7 @@ first, and types nothing while it answers. The write and read fences do not ask 
 import calendar
 import json
 import os
+import re
 import sys
 import time
 
@@ -371,6 +372,36 @@ def resume_factory(config, now):
     except Exception as problem:                  # the resume stands; the run's own limit then reads elapsed time
         lines.append("housekeeping: the deadlines of the runs open could not be moved (%s)" % problem)
     lines += next_words(config, now)
+    lines += install_words(config, now)
+    return lines
+
+
+def install_words(config, now):
+    """Package 19 (M-4, Q31 option c): what the resume says of an install's job that waits for a millwright whose
+    session is down: the letter, and `factory up <millwright>` to start it; and, once the update window has closed, the
+    time it closed and `factory apply kit <release>` to run again. It starts nothing and leaves the window as it is."""
+    try:
+        with open(config.at_root(config.ops["update_window"]), encoding="utf-8") as h:
+            window = json.load(h)
+        release, stem, expires = window["release"], window["agent"], float(window["expires_at"])
+        if (config.agents.get(stem) or {}).get("type") != "millwright":
+            return []
+        _lib()
+        import shutil
+        import fleetagent
+        import mailnames
+        box = config.mailbox(stem)
+        shape = re.compile(r"-%s(-[0-9]+)?\.md$" % re.escape(mailnames.slugify("install kit %s" % release)))
+        jobs = sorted(e.name for e in os.scandir(os.path.join(config.correspondence, box))
+                      if shape.search(e.name) and e.is_file(follow_symlinks=False))
+        if not jobs or not shutil.which("tmux") or config.session(stem) in fleetagent.tmux_sessions():
+            return []
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return []                                 # no window, no job, or no way to tell: nothing said
+    lines = ["the millwright's install job %s waits, and its session is down: `factory up %s` starts it" % (
+        ", ".join("%s/%s" % (box, n) for n in jobs), stem)]
+    if expires <= now:
+        lines.append("its update window closed at %s: run `factory apply kit %s` again" % (clock(config, expires), release))
     return lines
 
 

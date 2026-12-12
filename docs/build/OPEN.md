@@ -178,20 +178,15 @@ change's two sides summed from the rows once, by agent and time, rather than for
 - **7, the plain form passes any "The ... shall ..." sentence.** Optional: no comma in `<thing>`, one sentence an item.
   Until decided: as ruled (ruling 2), with the review's six false passes.
 
-### Q31 · An install's millwright job filed during a halt, its session down (the review of #48, package 18, 2026-12-12)
-
-**What happens.** An install while halted files the millwright's job as a letter in `issues` instead of starting it
-(`fleetkit.spawn_millwright` asks the door). After the resume, a millwright whose session is up is told once (the
-morning pass's issues line; the job is on its list, `test_v20_halt_after.Install`). One whose session is down is
-started by nothing: the loop starts no standing agent, and the install, unhalted, would have started it. The update
-window keeps its wall-clock expiry through the halt (`ops.update_window_hours`), so a long halt can close it first.
-**Until decided:** as now; the owner runs `factory up <millwright>` after the resume, and `factory apply kit` again if
-the window has closed. **Options:** (a) as now, said in the CHANGELOG's known limits; (b) the resume starts a down
-millwright that has an install job filed during the halt, with the job its first line, and moves the window's expiry
-by the halt; (c) the resume names the job and the window in its lines. **Default:** (a), with (c) a small later step.
-
 ## Closed
 
+- **Q31 · An install's millwright job filed during a halt, its session down** (the review of #48, package 18 → ruled
+  2026-12-12 (package 19): option (c)): `factory resume` names the job and the window in its lines. When the open
+  update window's install letter waits in the millwright's mailbox and its session is down, it adds "the millwright's
+  install job <letter> waits, and its session is down: `factory up <millwright>` starts it"; when the window has closed
+  as well, "its update window closed at <time>: run `factory apply kit <release>` again" (`halt.install_words`). The
+  resume still starts nothing and moves no window; the CHANGELOG's known limit stays and says what it names. Tested on
+  the simulated clock, the session down (`test_v20_halt_after.Install`).
 - **Q13 · Whether every readiness review needs the owner's sign-off** (raised v14, K3 → closed 2026-12-03, retired by
   v19.3's K9): the readiness review, `reviewed::` and `factory check vault --ready` (with its `ready.reviewed`) are
   gone. A goal opens when it is planned: in a phase the owner signed open, once the goals it comes after are

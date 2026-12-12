@@ -1504,3 +1504,15 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   scanner is unchanged, so its pin too. Red first as kit: the new group `review_48b_halt_text`, 8 of 29 failed (the
   review's 4 and their kin; 20 refusals and the pytest control already held). Green as kit: the fence suite 2,904
   checks, 0 failed (`review_48_halt`'s six import forms, 10 agents each, still refused).
+- 2026-12-12 V20 review (package 19) M-4 (Q31, option c) and M-9: `halt.resume_factory` ends with
+  `halt.install_words`: when the update window (`ops.update_window`) names a millwright, a letter for its release
+  (`-install-kit-<release>[-n].md`, the slug `spawn_millwright` files) waits at the top of that millwright's mailbox,
+  and its session is not among tmux's, one line names the letter and "`factory up <millwright>` starts it"; when the
+  window's `expires_at` is past at the resume, a second names the time it closed and "run `factory apply kit
+  <release>` again" (the kit's own words: the known limit's and `fleetkit.OWNER_RELEASE`'s). It starts nothing and
+  writes nothing. Decided: both lines only in the session-down case (the ruled case); no window, no letter, no tmux
+  on PATH, or anything unreadable says nothing; the session-up case is unchanged. M-9: `Install` writes its window
+  with `fleetkit.write_window` from the simulated clock (its end asserted, NOW + 1 min + 2 h). Q31 moved to OPEN.md's
+  Closed list; the CHANGELOG's known limit kept and now says what the resume names. Red first as kit: 2 of 8 in
+  `test_v20_halt_after` (the two session-down tests: a closed window, and within the window). Green as kit: the halt
+  files `test_v20_halt*.py` 91 OK.

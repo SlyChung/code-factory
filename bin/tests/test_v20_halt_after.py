@@ -9,8 +9,9 @@
   pace        a halt during a pace hold: nothing typed while halted; at the resume the order picked goes on (told
               once) and the new one waits for the hold to lift, then is told once
   again       halted again within a minute of a resume: the order picked is told once in all
-  install     an install's millwright job filed while halted: nothing typed or started while halted; its session up,
-              told once after the resume (its session down, nothing starts it: the owner's call, docs/build/OPEN.md)
+  install     an install's millwright job filed while halted, its window on the simulated clock: nothing typed or
+              started while halted; its session up, told once after the resume; its session down, the resume names the
+              job and the command to start it, and the closed window and the command to run again, and starts nothing
 
     python3 -m unittest discover -s bin/tests -p 'test_v20_halt_after.py'
 """
@@ -212,9 +213,11 @@ class Again(Owner, D.Halted):
 
 
 class Install(Owner, D.Halted):
-    """An install's millwright job, filed as a letter while halted (fleetkit.spawn_millwright asks the door). Its
-    session up, it is told once after the resume (the morning pass's issues line; the job is on its list). Its session down, nothing starts it after the resume (the
-    install would have started it): not built here, the owner's call (docs/build/OPEN.md)."""
+    """An install's millwright job, filed as a letter while halted (fleetkit.spawn_millwright asks the door), its update
+    window written as `factory apply kit` writes it, on the simulated clock (package 19, M-9). Its session up, it is told
+    once after the resume (the morning pass's issues line; the job is on its list). Its session down (package 19, M-4,
+    Q31 option c): the resume names the job and `factory up <millwright>`, and, when the window has closed, `factory
+    apply kit <release>` again; it starts nothing and leaves the window as it was."""
 
     CONFIG_EXTRA = '\n[agents.wright]\ntype = "millwright"\ndir = "wright"\n'
 
@@ -225,21 +228,34 @@ class Install(Owner, D.Halted):
         os.makedirs(os.path.join(self.root, "wright"), exist_ok=True)
         self.up = self.up | {"wright"}
 
-    def test_an_installs_millwright_job_filed_in_a_halt_is_told_once_after_the_resume(self):
+    def install_in_the_halt(self, at):
+        """`factory apply kit v99` at `at`, halted: the window written from the simulated clock, the job filed."""
         import fleetkit
         config = self.config()
-        self.turn(NOW)
-        self.halt_at(NOW + MIN)
-        window = {"release": "v99", "paths": ["wright/CLAUDE.md"], "expires_at": int(time.time() + 6 * HOUR)}
+        window = fleetkit.write_window(config, "v99", "wright", [{"path": "wright/CLAUDE.md"}], at)
         fleetkit.spawn_millwright(config, "wright", "v99", window)
         issues = os.path.join(config.correspondence, "issues")
         self.job, = [os.path.join(issues, n) for n in os.listdir(issues) if "install-kit-v99" in n]
+        return window
+
+    def window_bytes(self):
+        import fleetkit
+        with open(fleetkit.window_path(self.config()), "rb") as h:
+            return h.read()
+
+    def test_an_installs_millwright_job_filed_in_a_halt_is_told_once_after_the_resume(self):
+        config = self.config()
+        self.turn(NOW)
+        self.halt_at(NOW + MIN)
+        window = self.install_in_the_halt(NOW + MIN)
+        self.assertEqual(window["expires_at"], NOW + MIN + 2 * HOUR, "the window's end on the simulated clock")
         for k in range(1, 24):
             self.turn(NOW + MIN + k * HOUR)
         self.assertEqual(self.typed_to("wright"), [], "nothing typed while halted")
         self.assertEqual([s for s, _ in self.launched if s == "wright"], [], "nothing started while halted")
         back = NOW + DAY
-        self.resume_at(back)
+        said = self.resume_at(back)
+        self.assertFalse([line for line in said if "install job" in line], "its session up: told by the watcher")
         for m in range(0, 9):
             self.turn(back + m * MIN)
         told = self.typed_to("wright")                         # its job is a letter in issues: the morning pass's
@@ -249,6 +265,45 @@ class Install(Owner, D.Halted):
         self.assertEqual([o["letter"] for o in theloop.work_on_list(config, self.board.load(self.vault), "wright")],
                          ["issues/" + os.path.basename(self.job)], "the job on its list")
         self.assertEqual([s for s, _ in self.launched if s == "wright"], [])
+
+    def down_through_a_halt(self, back):
+        """The millwright's session down, an install in a halt from NOW + MIN, resumed at back. -> the resume's lines."""
+        self.up = self.up - {"wright"}
+        self.turn(NOW)
+        self.halt_at(NOW + MIN)
+        self.install_in_the_halt(NOW + MIN)
+        step, k = (HOUR if back - NOW > 2 * HOUR else 10 * MIN), 1
+        while NOW + MIN + k * step < back:                     # halted turns
+            self.turn(NOW + MIN + k * step)
+            k += 1
+        before = self.window_bytes()
+        said = self.resume_at(back)
+        self.assertEqual(self.window_bytes(), before, "the resume does not move the window")
+        for m in range(0, 8 * 12):                             # eight hours of turns after it
+            self.turn(back + m * 5 * MIN)
+        self.assertEqual(self.typed_to("wright"), [], "nothing types to a session that is down")
+        self.assertEqual([s for s, _ in self.launched if s == "wright"], [], "the resume starts nothing")
+        self.assertTrue(os.path.exists(self.job), "the job waits in issues")
+        return said
+
+    def test_its_session_down_the_resume_names_the_job_and_the_closed_window(self):
+        import halt
+        said = self.down_through_a_halt(NOW + DAY)
+        job = [line for line in said if "install job" in line]
+        self.assertEqual(len(job), 1, said)
+        self.assertIn("issues/" + os.path.basename(self.job), job[0])
+        self.assertIn("factory up wright", job[0])
+        closed = [line for line in said if "update window" in line]
+        self.assertEqual(len(closed), 1, said)
+        self.assertIn(halt.clock(self.config(), NOW + MIN + 2 * HOUR), closed[0])
+        self.assertIn("factory apply kit v99", closed[0])
+        self.assertIn("again", closed[0])
+        self.assertGreater(said.index(closed[0]), said.index(job[0]), "the window's line second")
+
+    def test_its_session_down_within_the_window_the_resume_names_the_job_alone(self):
+        said = self.down_through_a_halt(NOW + MIN + 30 * MIN)
+        self.assertEqual(len([line for line in said if "install job" in line and "factory up wright" in line]), 1, said)
+        self.assertEqual([line for line in said if "update window" in line], [], "the window is still open")
 
 
 if __name__ == "__main__":

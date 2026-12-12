@@ -973,7 +973,7 @@ The second review of the halt (package 19, rulings of 2026-12-12), the kit's hal
   `fromhex` and `b64decode` in inline code.
 - [x] M-3, the halt rule's false refusals: the writers matched qualified (the two unique names bare), the import only
   where the text reaches the kit's `bin/`, a commit message and a log search exempt.
-- [ ] M-4 (Q31, option c): `factory resume` names an install job waiting for a millwright whose session is down, and a
+- [x] M-4 (Q31, option c): `factory resume` names an install job waiting for a millwright whose session is down, and a
   closed update window; the test on the simulated clock (M-9).
 - [ ] M-6, the span reader skips a line it cannot decode or parse.
 - [ ] Release text: the halt's section, its defaults, Q31 closed.
