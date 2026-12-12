@@ -44,7 +44,10 @@ class Definitions(unittest.TestCase):
                 self.assertEqual((fm["name"], fm["model"]), (name, model))
                 self.assertEqual([t.strip() for t in fm["tools"].split(",")], ["Read", "Grep", "Glob"],
                                  "read and search only")
-                self.assertRegex(text, r"(?i)you change nothing")
+                # v19.7 (R0567 for the reader, R0261 for the second reader, to code): "You change nothing" left; its
+                # read and search tools hold it, and the definition says it has none that writes
+                self.assertNotRegex(text, r"(?i)you change nothing")
+                self.assertIn("You have no tool that writes or runs a command.", " ".join(text.split()))
                 if kind == "vault":
                     self.assertRegex(text, r"(?i)never (decide|write)")
 
@@ -144,8 +147,11 @@ class Charters(unittest.TestCase):
         n, text = self.words("vault")
         self.assertLess(n, 1500)
         # v18.3 (K3): the workers write now; the vault decides, and a worker's "done" is checked
-        for needle in ("reader", "second reader", "You decide", "a claim until its check line is in the result"):
+        # C8 (v19.7): the vault's workers are the reader, the scribe and the mail clerk; the second reader is the planner's
+        for needle in ("the reader, the scribe and the mail clerk", "You decide",
+                       "a claim until its check line is in the result"):
             self.assertIn(needle, text)
+        self.assertNotIn("second reader", text)
 
     def test_the_trade_s_line(self):
         n, text = self.words("trade")

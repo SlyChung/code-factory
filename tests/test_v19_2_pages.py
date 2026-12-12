@@ -17,8 +17,12 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 BEFORE = json.loads((ROOT / "tests" / "fixtures" / "v19_1_bold.json").read_text())
 LIST_TYPES = ("trade", "inspector", "vault", "millwright")
 
-# what replaced a rule in v19.2; nothing else may leave a page
-WHY = ("the loop", "the forms", "two orders", "clean starts", "mail without status", "the job list", "the board")
+# what replaced a rule in v19.2; nothing else may leave a page. v19.7 adds what the owner's signed table
+# (docs/build/v19.7/table.md) took off a page: a rule moved to code (the code refuses it, and the words go), a rule
+# dropped, and a label a correction's words replaced. A rule a correction reworded, or whose reason changed its last
+# mark, is in tests/fixtures/v19_1_bold.json in its new words.
+WHY = ("the loop", "the forms", "two orders", "clean starts", "mail without status", "the job list", "the board",
+       "to code (v19.7)", "dropped (v19.7)", "corrected (v19.7)")
 REMOVED = {
     "agents/trade/charter.md": {
         "Your work arrives as work orders from the orchestrator, each carrying the requirements it must satisfy, word "
@@ -67,6 +71,11 @@ REMOVED = {
         "Never wait on a hold with a free order in hand.": "the loop",
         "Write only when you are blocked or done. No acknowledgements, no status updates, no thanks. 400 words at "
         "most.": "mail without status",
+        # C6 (v19.7): "Builds through its subagents (its charter names them)." in place of the four names
+        "test-maker": "corrected (v19.7)",
+        "implementation": "corrected (v19.7)",
+        "review": "corrected (v19.7)",
+        "triage": "corrected (v19.7)",
     },
     "method/testing.md": {
         "One done letter, To: orchestrator, with the commit SHA": "the forms",
@@ -95,6 +104,14 @@ REMOVED = {
             "mail without status",
         "File a letter once acted on, or once read if it asks for nothing; when a task or work order closes, file every "
         "letter about it, answered one by one or not.": "mail without status",
+        # v19.7, applied on the owner's rulings of 2026-12-11: the read hook, the fence and the page-cap hook hold these
+        "You never read component code;": "to code (v19.7)",                                            # R0472
+        "The kit sets a task's state, orders, holds and log,": "to code (v19.7)",                       # R0504, whole
+        "The vault, except its conformance folder, and the factory's mail folder. Nothing else.": "to code (v19.7)",
+        "Write to no component repository, no agent's directory and no part of the kit.": "to code (v19.7)",
+        "Caps, checked by the page-cap hook on every commit:": "to code (v19.7)",                       # R0521
+        "2,000 words": "to code (v19.7)", "1,500": "to code (v19.7)", "4,000": "to code (v19.7)",      # R0522-R0524
+        "400": "corrected (v19.7)",                     # C11: "A letter is 400 words at most (`caps.letter`)."
     },
     "agents/millwright/charter.md": {
         "The factory's own maintenance agent: a standing session, idle until a letter arrives.": "the job list",
@@ -122,6 +139,221 @@ REMOVED = {
         "File a letter once acted on, or once read if it asks for nothing; when a task or work order closes, file every "
         "letter about it, answered one by one or not.": "mail without status",
         "When a line asks for your handoff note, and when you start, follow `method/handoff.md`.": "clean starts",
+        # R0042 (v19.7): the planner has no rule, and a code order waits on the tests order the inspector freezes
+        "It cannot release code past tests you haven't accepted, and it cannot call a task done.": "to code (v19.7)",
+    },
+    "method/working-with-the-owner.md": {
+        # R1413 (v19.7): the run-request form refuses a block that ends by reporting `$?`
+        "Never end a block by reporting `$?`": "to code (v19.7)",
+        # R1403, R1404 (v19.7; each sentence cut whole, ruled 2026-12-11): the fence and the drain hook hold them
+        "The write fence refuses a second vault letter to the owner on the same day": "to code (v19.7)",
+        "The drain hook nudges any other agent that files in the owner's mailbox": "to code (v19.7)",
+    },
+}
+
+
+# v19.7: a bold rule the signed table reworded, by a correction or by the reason that follows it (its last mark gives
+# way), as {page: {words as v19.1 shipped them: (the words now, the row)}}. tests/fixtures/v19_1_bold.json holds the
+# words now; an earlier release's fixture finds the rule here, and only while the words now are bold on the page.
+IMPORT = "An import that names a renamed page is an `issues` letter asking `a rules edit`."
+REPOINT = "Re-pointing an import at a renamed page is not a rule change: do it, commit it, say so."
+REWORDED = {
+    "agents/trade/charter.md": {REPOINT: (IMPORT, "C1")},
+    "agents/vault/charter.md": {
+        "Only you edit the vault, and only on a decision from the owner or a design session.":
+            ("Only you edit the vault, and only on a decision from the owner or a design session, or your own "
+             "provisional one under \"A gap\".", "C10"),
+        "An underspecified decision gets said so, not filled in.":
+            ("An underspecified decision gets said so, not filled in,", "R0479"),
+        "Goals are phases on one line, and the owner signs each one off.":
+            ("A goal belongs to one phase, and the owner signs each one off.", "C88"),
+        "Never edit or delete a letter you did not write.": ("Never edit or delete a letter, yours included.", "C12"),
+        "A dirty tree after a worker is the first thing you act on.":
+            ("A dirty tree after a worker is the first thing you act on:", "R0535"),
+        "One scribe at a time, and never name a model when you send one.":
+            ("One scribe at a time, and never name a model when you send one:", "R0536"),
+        REPOINT: (IMPORT, "C1"),
+    },
+    "method/spec-system.md": {         # not in v19.1's fixture: v18.1's holds it
+        "A goal is a phase:": ("A goal is an outcome later work builds on, inside one phase.", "C56"),
+        "The vault writes it; the kit moves a task's state.":
+            ("The planner writes it; the kit works out a task's state.", "C52"),
+    },
+    "agents/inspector/charter.md": {
+        "Block, gate or hold a merge.": ("Block, gate or hold a merge:", "R0036"),
+        "Install anything.": ("Install anything:", "R0040"),
+        REPOINT: (IMPORT, "C17"),
+    },
+    "agents/millwright/charter.md": {
+        "Put anything personal or secret in a report.": ("Put anything personal or secret in a report:", "R0155"),
+    },
+    "mail/PROTOCOL.md": {
+        "Never write to another agent's repository or to the vault:":
+            ("Never write to another agent's repository or to the vault (the inspector's `Conformance/` is its own):",
+             "C83"),
+        "No agent but the vault writes to the owner.":
+            ("No agent but the vault writes to the owner, save the millwright's two letters "
+             "(`method/working-with-the-owner.md`).", "C75"),
+        "Never edit a letter you did not write,": ("Never edit a letter, your own included,", "C76"),
+        "A new item is shown once per session; a finished one at every stop:":
+            ("A new item is shown once, and again after `drain.resurface_minutes`; a finished one at every stop:", "C73"),
+        "Editing one wakes every agent.": ("Editing one shows it again to every agent.", "C79"),
+        "Retiring a broadcast or a mailbox is the vault's, announced.":
+            ("Retiring a broadcast or a mailbox is the owner's (a mailbox by `factory retire`), announced.", "C77"),
+    },
+    "method/how-the-factory-works.md": {
+        "An order is done when its trade has committed it green.":
+            ("An order is reported when its trade has committed it green, and done when the inspector confirms it.",
+             "C32"),
+        "A task is done only when the inspector confirms it to the vault:":
+            ("A task is done only when the inspector confirms it on the board:", "C33"),
+        "Do not ask.": ("Do not ask:", "R0971"),
+    },
+    "method/testing.md": {
+        "That is the whole proof: nobody re-verifies it before the merge.":
+            ("Green and merged is what the trade reports; the inspector's run at that commit confirms it.", "C64"),
+        "If the working tree is dirty, report it and stop.": ("If the working tree is dirty, report it and stop,", "R1225"),
+        "A test that needs root, a network or real data is marked `run:: owner`;":
+            ("A test that needs root, a network or real data: its requirement is marked `run:: owner` and the test "
+             "`run=\"owner\"`;", "C65"),
+    },
+    "method/working-with-the-owner.md": {
+        "Only an emergency reaches him at once:": ("Only an emergency reaches the owner at once:", "C69"),
+        "The vault never answers its own.": ("The vault never answers its own,", "R1383"),
+        "A goal is not accomplished while one of its decisions is provisional.":
+            ("A goal is not accomplished while one of its decisions is provisional,", "R1384"),
+        "`YYYY-MM-DD-vault-daily-digest.md`, from the vault to the owner,":
+            ("`<date>-<vault stem>-daily-digest.md`, from the vault to the owner,", "C68"),
+    },
+}
+
+
+# v19.7: a bold label the signed table takes the bold off (table.md, line 9: a label row signed A has its bold taken
+# off as its own row says), as {page: {the bold words as a fixture holds them: the row}}. Each is "label, bold off
+# (v19.7)": its words stay on the page, not bold. tests/fixtures/v19_1_bold.json no longer lists them; the v18
+# fixtures find them here, and only while the words are on the page and not bold.
+LABEL_OFF = {
+    "agents/inspector/charter.md": {
+        "One exception:": "R0025",
+        "These are your rules for being an inspector, the same in every factory.": "R0007",
+    },
+    "agents/millwright/charter.md": {
+        "A letter in `issues` asking `a rules edit`:": "R0127",
+        "A release that closes issues:": "R0124",
+        "Never": "R0141",
+        "The charters": "R0112",
+        "The window closes": "R0123",
+        "These are your rules for being the millwright, the same in every factory.": "R0105",
+        "ask the vault": "R0133",
+        "update window": "R0114",
+    },
+    "agents/trade/charter.md": {
+        "A generated file in the order's package:": "R0302",
+        "Green first:": "R0323",
+        "One you no longer need at all:": "R0333",
+        "The repositories in your directory, each with its own `CLAUDE.md`.": "R0289",
+        "The repository, its branch and whether its tree should be clean.": "R0316",
+        "These are your rules for being a trade, the same in every factory.": "R0283",
+    },
+    "agents/vault/charter.md": {
+        "A factory upgrade": "R0507",
+        "A goal's `started:` and `accomplished:`": "R0506",
+        "These are your rules for being a vault, the same in every factory.": "R0466",
+        "Write for Obsidian:": "R0501",
+        "inspector": "R0483",
+        "the kit": "R0482",
+    },
+    "mail/PROTOCOL.md": {
+        "An MCP server that lets a claude.ai session file and read letters without a local session,": "R0656",
+        "It pokes,": "R0657",
+        "Mail between the agents of a factory: one folder per mailbox, one file per letter.": "R0590",
+        "Recipient not running:": "R0653",
+        "Recipient running, idle or busy:": "R0652",
+        "The file is the letter and the record; the poke is the delivery:": "R0651",
+        "`issues`": "R0673",
+        "that agent.": "R0672",
+        "the vault": "R0674",
+    },
+    "mail/README.md": {
+        "Not a letter:": "R0685",
+    },
+    "method/how-the-factory-works.md": {
+        "A trade with an order held": "R0974",
+        "How the spec, the board, requirements and tests are written is `method/spec-system.md`. What no "
+            "change may break is `method/foundations.md`; how the factory works with the owner, design first and "
+            "one letter a day, is `method/working-with-the-owner.md`.":
+            "R0947",
+        "Tests follow the spec:": "R0954",
+        "The shared rules for every agent in every factory.": "R0925",
+        "three triggers:": "R0936",
+    },
+    "method/spec-system.md": {
+        "A chore": "R1192",
+        "A requirement left out of `replaces:`": "R1161",
+        "A requirement that breaks after done,": "R1194",
+        "A result is one of": "R1164",
+        "Generated files: `method/generated-files.md`.": "R1116",
+        "Git is the history:": "R1119",
+        "How a factory's vault writes what it is aiming at and how it gets there.": "R1113",
+        "States:": "R1176",
+        "The commit": "R1165",
+        "The conformance record": "R1162",
+        "The log": "R1190",
+        "The pending list,": "R1154",
+        "When the task is done,": "R1160",
+        "Where each note lives: `method/vault-layout.md`.": "R1115",
+        "Who reads what:": "R1118",
+        "`Home.md`": "R1200",
+        "`accomplished:`": "R1174",
+        "`after`": "R1170",
+        "`builds`": "R1183",
+        "`component`": "R1184",
+        "`holds`": "R1189",
+        "`orders`": "R1188",
+        "`phase`": "R1172",
+        "`rank`": "R1185",
+        "`replaces`": "R1191",
+        "`setup::`": "R1178",
+        "`started:`": "R1173",
+        "`state:: built`": "R1130",
+        "`state:: pending`": "R1132",
+        "`state:: planned`": "R1128",
+        "`target`": "R1171",
+        "an untagged test": "R1195",
+        "drift": "R1196",
+        "failure and recovery": "R1126",
+        "how it works": "R1123",
+        "interfaces": "R1124",
+        "operating it": "R1125",
+        "or retires": "R1158",
+        "purpose": "R1122",
+    },
+    "method/testing.md": {
+        "A copy is a disclosure even when it never reaches git.": "R1222",
+        "A corpus that cannot produce them is not evidence they work.": "R1214",
+        "A demonstration against real data tests the paths that data happens to take, and the paths worth "
+            "guarding are the rare ones:":
+            "R1213",
+        "A fabricated sample teaches whatever is written against it to expect something that does not occur.": "R1216",
+        "A red you can construct is evidence; a red you predict is a guess.": "R1210",
+        "A rewritten test": "R1245",
+        "A suite that stays green when you remove the thing it is meant to check is not testing it.": "R1212",
+        "A task's `replaces:`": "R1231",
+        "A total nobody stated is a total nobody can check.": "R1207",
+        "What the inspector refuses": "R1234",
+    },
+    "method/working-with-the-owner.md": {
+        "A package": "R1390",
+        "A section is ready when:": "R1359",
+        "An owner step": "R1409",
+        "The mechanics:": "R1402",
+        "Still waits:": "R1380",
+        "It is written for a design session to read with the owner:": "R1397",
+        "Run requests are not mail:": "R1400",
+        "When the goal opens,": "R1406",
+        "When the goal's tasks are done,": "R1407",
+        "`## Operations`": "R1373",
+        "`## Survey`": "R1374",
     },
 }
 
@@ -135,6 +367,13 @@ def flat(rel):
     return " ".join((ROOT / rel).read_text().split())
 
 
+def not_bold_on_the_page(page, s):
+    """A bold-off label's words are on the page (bold marks out) and are not a bold span of it."""
+    text = (ROOT / page).read_text()
+    return " ".join(s.split()) in " ".join(re.sub(r"\n>? ?", " ", text).replace("**", "").split()) \
+        and " ".join(s.split()) not in bold(text)
+
+
 def removed_by_v19_2(page, sentence):
     """For the earlier releases' "every rule stays" tests: the reason v19.2 replaced a rule of the page, found by the
     rule's text or by a part of it (a test that pins a phrase of a sentence); None if v19.2 did not replace it."""
@@ -144,7 +383,12 @@ def removed_by_v19_2(page, sentence):
     import test_v19_3_planner_pages as K10              # and v19.3 (K10), the orchestrator's
     import test_v19_4_inspection as V194               # and v19.4 (K1, K2), the inspector's procedures
     import test_v19_3_review45_third_pages as R3        # and the owner's rulings on the third review of #45
-    return (gone.get(sentence) or next((why for s, why in gone.items() if flat_s and flat_s in s), None)
+    reworded = next(("reworded (v19.7, %s)" % row for old, (new, row) in REWORDED.get(page, {}).items()
+                     if flat_s and flat_s in old and new in bold((ROOT / page).read_text())), None)
+    label = next(("label, bold off (v19.7, %s)" % row for s, row in LABEL_OFF.get(page, {}).items()
+                  if flat_s and flat_s in s and not_bold_on_the_page(page, s)), None)
+    return (gone.get(sentence) or next((why for s, why in gone.items() if flat_s and flat_s in s), None) or reworded
+            or label
             or K9.removed_by_k9(page, sentence) or K10.removed_by_k10(page, sentence)
             or V194.removed_by_v19_4(page, sentence) or R3.removed_by_ruling(page, sentence))
 
@@ -183,6 +427,31 @@ class TheRulesStay(unittest.TestCase):
                     self.assertIn(why, WHY)
                     self.assertIn(s, BEFORE[page])
                     self.assertNotIn(s, now)
+
+    def test_a_reworded_rule_is_in_the_fixture_in_its_words_now_and_once(self):
+        for page, rules in REWORDED.items():
+            now = bold((ROOT / page).read_text())
+            for old, (new, row) in rules.items():
+                with self.subTest(page=page, row=row, sentence=old[:60]):
+                    if page in BEFORE:                  # spec-system.md is in v18.1's fixture only
+                        self.assertIn(new, BEFORE[page])
+                        self.assertNotIn(old, BEFORE[page])
+                    self.assertEqual(now.count(new), 1)
+                    self.assertNotIn(old, now)
+                    self.assertNotIn(old, REMOVED.get(page, {}))
+
+    def test_a_label_the_table_took_the_bold_off_is_on_the_page_not_bold_and_out_of_the_fixture(self):
+        import test_v19_7_step2 as S2
+        t = S2.signed_table_read()
+        rows = {r["id"]: r for r in t["rows"] if S2.bold_off(r) and r["id"] not in S2.STOPPED}
+        for page, labels in LABEL_OFF.items():
+            for s, ids in labels.items():
+                with self.subTest(page=page, sentence=s[:60]):
+                    self.assertTrue(not_bold_on_the_page(page, s))
+                    self.assertNotIn(s, BEFORE.get(page, []))
+                    for rid in ids.split(","):     # amendment 1: a span a correction reworded, in its words now
+                        self.assertEqual((rows[rid]["file"], " ".join(S2.label_span(rows[rid])[2:-2].split())),
+                                         (page, " ".join(s.split())))
 
     def test_each_page_under_its_cap(self):
         for page in BEFORE:

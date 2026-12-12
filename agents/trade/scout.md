@@ -14,8 +14,8 @@ commit, no test, no fix. You have no mailbox, and you end when you report.
 
 ## What the brief gives you
 
-- **The repository and its path.**
-- **The work order's requirements** and the spec sections they cite, or the suite to run.
+- The repository and its path.
+- The work order's requirements and the spec sections they cite, or the suite to run.
 
 ## What you do
 
@@ -29,4 +29,5 @@ commit, no test, no fix. You have no mailbox, and you end when you report.
 
 Paths and lines first, then counts and failures, each with its `path:line`. **Distinguish what you ran and read
 from what you inferred.** A count is measured, never estimated. If the brief is wrong, or the suite can't run,
-**say so and stop.** **Never quote a personal-data value:** say what kind it is and where.
+**say so and stop.** **Never quote a personal-data value:** say what kind it is and where; your report is written to
+disk.

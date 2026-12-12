@@ -1,0 +1,246 @@
+--- a/method/vault-workers.md
++++ b/method/vault-workers.md
+@@ -42,19 +42,6 @@
+ ### Example
+
+-> Which tasks of goal `clock-g2` build sections of `Spec/Clock.md` that are still planned? Look in
+-> `Board/Tasks/clock-g2/` and `Spec/Clock.md`. Cite `path:line` or the block ID for each.
++> Which tasks of goal `clock-g2` build sections of `Specs/Timekeeping/Clock.md` that are still planned? Look in
++> `Board/Tasks/clock-g2/` and `Specs/Timekeeping/Clock.md`. Cite `path:line` or the block ID for each.
+
+-## The second reader
+-
+-Reads one goal as the trade that will build it would, before the goal opens, and returns its design gaps by kind.
+-
+-**Its brief:** the goal, its tasks and the spec sections they build, by path; what you know of the code, quoted from
+-the inspector's confirmations and the trades' answers.
+-
+-### Example
+-
+-> Second read of `clock-g3` before it opens: `Board/Goals/clock-g3.md`, its tasks in `Board/Tasks/clock-g3/`, and
+-> `Spec/Clock.md` from `^clock-alarm` to the end. Known of the code: "the store keeps alarms in one table, keyed by
+-> owner" (the inspector's confirmation on `clock-t4`). Return each gap with its kind.
+-
+ ## The scribe
+
+@@ -81,7 +68,7 @@
+ > Mark built what `clock-t4` built, per its `built` order:
+-> - `Spec/Clock.md`: sections `^clock-tick` and `^clock-store`: state line to `built`, tasks `[[clock-t4]]`;
++> - `Specs/Timekeeping/Clock.md`: sections `^clock-tick` and `^clock-store`: state line to `built`, tasks `[[clock-t4]]`;
+ >   fold the pending callout under `^clock-store` into the section text, its words unchanged.
+-> - `Spec/Interfaces/Store.md`: add the link `[[Clock#^clock-store]]` under "Callers".
++> - `Specs/Interfaces/Store.md`: add the link `[[Clock#^clock-store]]` under "Callers".
+ >
+-> Run `factory check vault Spec/Clock.md Spec/Interfaces/Store.md`; commit those two paths with the message
++> Run `factory check vault Specs/Timekeeping/Clock.md Specs/Interfaces/Store.md`; commit those two paths with the message
+ > `clock-t4: sections built`. Change no other path.
+@@ -118,3 +105,3 @@
+ >
+->   An alarm belongs to the account that set it; Spec/Clock.md ^clock-alarm says so as of today.
++>   An alarm belongs to the account that set it; Specs/Timekeeping/Clock.md ^clock-alarm says so as of today.
+ >   ```
+--- a/tests/test_v18_3_pages.py
++++ b/tests/test_v18_3_pages.py
+@@ -71,4 +71,4 @@
+-        for worker in ("The reader", "The second reader", "The scribe", "The mail clerk"):
++        for worker in ("The reader", "The scribe", "The mail clerk"):
+             with self.subTest(worker=worker):
+                 self.assertIn("## " + worker, text)
+-        self.assertEqual(len(re.findall(r"(?m)^### Example", text)), 4, "one worked example each")
++        self.assertEqual(len(re.findall(r"(?m)^### Example", text)), 3, "one worked example each")
+--- a/method/board.md
++++ b/method/board.md
+@@ -49,3 +49,3 @@
+ | stuck | open | the owner frees it | `free` |
+-| stuck | withdrawn | stuck by denials, replaced by an order of the same task, the two linked (v19.3) | `withdraw` |
++| stuck | withdrawn | stuck by denials, replaced by an order of the same task, the two linked | `withdraw` |
+ | open | done | a mail, issue or answer order: its letter filed, its question answered | the kit |
+@@ -60,5 +60,4 @@
+   `board.text_words` (300) is refused: put the detail in a letter and name it. The run log keeps its word count only.
+-- **A task is done when its last order is done, a goal when its last task is:** the kit works both out. Until v19.2 the
+-  record also keeps each task's and goal's state, moved by today's events; Health counts the tasks with at least one
+-  order whose two states disagree. A task with no orders keeps the state it was recorded with.
++- **A task is done when its last order is done, a goal when its last task is:** the kit works both out. A task with
++  no orders keeps the state it was recorded with.
+ - **A phase opens and closes only by the owner's `sign`.**
+@@ -98,3 +97,3 @@
+ | `jobs <agent>`, `show <id>`, `unplanned [--phase <n>] [--closed]` | read | anyone's |
+-| `add goal <id> "<title>" [--phase <n>]` | a goal | the planner (v19.3) |
++| `add goal <id> "<title>" [--phase <n>]` | a goal | the planner |
+ | `add task <id> <goal> "<title>" [--component <repo>] [--rank <n>] [--chore]` | a task | the planner |
+@@ -120,3 +119,3 @@
+ - **A goal to `working`, or a task from `planned` to `open`, is set by hand only where the kit would open it**
+-  (v19.3: the unplanned board's rule below; `factory check vault --ready` retired).
++  (the unplanned board's rule below).
+ - **The fence refuses a command to a type `board.may` does not name.** Where a hook cannot see what a command will do,
+--- a/method/spec-system.md
++++ b/method/spec-system.md
+@@ -8,3 +8,3 @@
+ | Written as | a manual, in the present tense | one note per goal and per task | tests, tagged with requirement IDs |
+-| Written by | the vault | the vault | the trade's test-maker |
++| Written by | the vault | the planner, through `factory board` | the trade's test-maker |
+
+@@ -148,4 +148,4 @@
+
+-**The board is the gap between the spec and the code, organised as work.** **The vault writes it; the kit moves a task's
+-state.**
++**The board is the gap between the spec and the code, organised as work.** **The planner writes it through
++`factory board`, the vault ranks its tasks, and the kit works out a task's state from its orders.**
+
+@@ -236,9 +236,9 @@
+ | Event | From | To | What the kit reads |
+ | --- | --- | --- | --- |
+ | its goal is open, no task gap holds it, its waits are done | planned | open | goal working, waits done |
+-| claimed, with its order numbers | open | claimed | handed over or dispatched |
+-| a question or a run request blocks it | claimed | held | a hold |
+-| the block is answered | held | claimed | no hold |
+-| all its orders finished | claimed | proposed done | orders code done |
+-| every requirement passes or waits on the owner | proposed done | done | `done accepted` |
+-| not proven, with the reasons | proposed done | open | `done not accepted` |
++| an order of it is picked | open | claimed | an order `picked` |
++| an order is held on a question, a run request or another order, or stuck | claimed | held | an order `held` or `stuck`, none `picked` |
++| the hold lifts and the order is picked again | held | claimed | an order `picked` |
++| every order reported or done | claimed | proposed done | each order `reported` or `done` (a tests order reported counts as picked) |
++| the inspector confirms the last order | proposed done | done | every order `done` |
++| an order denied | proposed done | claimed, or open | the order back to `picked`, or to `open` once the reporter's session was cleared |
+
+--- a/method/gap-hunt.md
++++ b/method/gap-hunt.md
+@@ -1,6 +1,6 @@
+ # The gap hunt
+
+-**How a design session hunts a goal's design gaps before the goal opens** (v19.3: the planner files the gaps it meets
+-as it plans, and the vault decides the ones that need the spec's words, `agents/vault/charter.md`; neither hunts). The owner's
+-rule (`working-with-the-owner.md`): *if a design question reaches him, not enough design was done before the build
++**How a design session hunts a goal's design gaps before the goal opens** (the planner files the gaps it meets as it
++plans, and the vault decides the ones that need the spec's words, `agents/vault/charter.md`; neither hunts). The owner's
++rule (`working-with-the-owner.md`): *if a design question reaches the owner, not enough design was done before the build
+ started.* A gap the build finds parks a task and costs a ruling mid-build; the same gap found before the goal opens
+@@ -32,4 +32,5 @@
+ ## The steps
+
+-Run them in order, for a goal before it opens. Each gap you find is filed as above, `found: review`.
++Run them for a goal before it opens. Steps 2 to 7 are what to cover, in whatever order the goal suggests; step 8 files
++each gap you find, as above, `found: review`; step 9 comes after the build.
+
+--- a/agents/vault/skills/gap-hunt/SKILL.md
++++ b/agents/vault/skills/gap-hunt/SKILL.md
+@@ -8,4 +8,5 @@
+ ## The steps
+
+-Run them in order, for a goal before it opens. Each gap you find is filed as above, `found: review`.
++Run them for a goal before it opens. Steps 2 to 7 are what to cover, in whatever order the goal suggests; step 8 files
++each gap you find, as above, `found: review`; step 9 comes after the build.
+
+--- a/method/change-orders.md
++++ b/method/change-orders.md
+@@ -110,3 +110,3 @@
+
+-## A gap it closes (v19.3, K8)
++## A gap it closes
+
+--- a/method/how-the-factory-works.md
++++ b/method/how-the-factory-works.md
+@@ -10,4 +10,4 @@
+ | **The owner and the design sessions** | **decisions. The only source of new work.** Each design session signs from its own mailbox and **sends decisions and goals to the vault, and nothing that releases work.** The owner signs off each phase before the next opens. Read-only questions to any agent stay open to them |
+-| **vault** | **keeps the spec** (v19.3). Writes each decision into the spec, the finished system's manual, by change order, and answers the gaps that need the spec's words. **It sets a state only on a report.** Never reads code, never writes, numbers or releases a work order, never names the trade. Writes every agent's overlay but its own |
+-| **planner** | **plans the board from the spec,** started fresh by the kit for one job a session (v19.3, `method/planning.md`). **Writes the goals, the tasks with their requirements, and each task's work orders, numbered by the kit,** each requirement word for word: translation, never authorship. What it cannot plan is a gap on the unplanned board. It never rewords the spec, decides a gap or sets a phase, and writes no agent's settings, page or rules |
++| **vault** | **keeps the spec**. Writes each decision into the spec, the finished system's manual, by change order, and answers the gaps that need the spec's words. **It sets a state only on a report.** Never reads code, never writes, numbers or releases a work order, never names the trade. Writes every agent's overlay but its own |
++| **planner** | **plans the board from the spec,** started fresh by the kit for one job a session (`method/planning.md`). **Writes the goals, the tasks with their requirements, and each task's work orders, numbered by the kit,** each requirement word for word: translation, never authorship. What it cannot plan is a gap on the unplanned board. It never rewords the spec, decides a gap or sets a phase, and writes no agent's settings, page or rules |
+ | **inspector** | **three triggers:** a tests order reported done (it confirms or denies; confirmed tests are frozen), every merge (it reruns the repository's tests) and a code order reported done (it rules). The first and the last are on its job list, and it rules on the board. **It alone writes the conformance record, and only the inspector can call a task done.** **It never blocks a merge** |
+@@ -80,5 +80,5 @@
+ **Write one letter to the vault with the options and your default, then take your next job. Do not wait.**
+-It carries what is the owner's to him; no agent but the vault writes to the owner.
++It carries to the owner what is the owner's; no agent but the vault writes to the owner.
+
+-**A trade with an order held** (v18.5; a page's rules, which no hook can see):
++**A trade with an order held** (a page's rules, which no hook can see):
+
+--- a/method/may-do-without-asking.md
++++ b/method/may-do-without-asking.md
+@@ -28,3 +28,3 @@
+ - **The write fence:** its policy, its lanes, and anything that widens what an agent may write
+-- **Every agent's settings, through `factory.toml` and `factory apply settings`** (since v17.5 no agent writes any)
++- **Every agent's settings, through `factory.toml` and `factory apply settings`** (no agent writes any)
+ - **The kit:** installing a release, and every `factory` command
+--- a/method/vault-layout.md
++++ b/method/vault-layout.md
+@@ -26,3 +26,3 @@
+ | a spec page | `Specs/<Area>/<Page>.md` |
+-| a contract | `Specs/Interfaces/<Page>.md`, as now |
++| a contract | `Specs/Interfaces/<Page>.md` |
+
+--- a/method/working-with-the-owner.md
++++ b/method/working-with-the-owner.md
+@@ -1,9 +1,9 @@
+ # Working with the owner
+
+-**The owner designs; the factory builds.** His rule, in his words: *"if a design question reaches me we didn't do
+-enough design before it started building."* So design is finished, with him, before a goal opens; the build then
+-runs to the end without asking him anything; and he hears from the factory once a day, in the vault's digest.
++**The owner designs; the factory builds.** The owner's rule: *if a design question reaches the owner, not enough design
++was done before the build started.* So design is finished, with the owner, before a goal opens; the build then runs to
++the end without asking the owner anything; and the owner hears from the factory once a day, in the vault's digest.
+
+-**The escalation test is rule 1 of `foundations.md`.** Anything irreversible, anything touching his data, money,
+-and whether something is worth building are his. Everything else is decided by whoever holds it.
++**The escalation test is rule 1 of `foundations.md`.** Anything irreversible, anything touching the owner's data,
++money, and whether something is worth building are the owner's. Everything else is decided by whoever holds it.
+
+@@ -38,3 +38,3 @@
+ A gap holds the goals and tasks it names, a task its goal, and a gap naming none every goal of its phase. Nothing is
+-signed per goal: the readiness review, `reviewed::` and `factory check vault --ready` retired in v19.3.
++signed per goal.
+
+@@ -53,4 +53,4 @@
+   have before the build: its own call if reversible, the next design session's if not.
+-- **Only an emergency reaches him at once:** his data at risk, or something irreversible that has already happened.
+-  It goes to the vault, which sends it to him the same hour as `an emergency`.
++- **Only an emergency reaches him at once:** the owner's data at risk, or something irreversible that has already
++  happened. It goes to the vault, which sends it to the owner the same hour as `an emergency`.
+ - **Reversible calls inside the design are the vault's:** it takes the default, writes the decision note
+@@ -93,5 +93,5 @@
+ 2. **Setup waiting:** each run-request batch filed and not yet run, each goal's open owner steps (its `setup::`'s
+-   `- owner:` items not ticked done, each with its ID), and anything else only he can do (a `factory new`, a
++   `- owner:` items not ticked done, each with its ID), and anything else only the owner can do (a `factory new`, a
+    restart).
+-3. **Built since yesterday:** the tasks the inspector confirmed done, and the goals ready for his sign-off.
++3. **Built since yesterday:** the tasks the inspector confirmed done, and the goals ready for the owner's sign-off.
+ 4. **Gaps found in the build:** each miss recorded, the task it parked, and what the vault did.
+@@ -108,5 +108,5 @@
+ is a design question. A refusal of a job, a conflict, a disclosure and a stalled hold all go to the vault.
+ **Run requests are unchanged:** the queue is not a mailbox. The millwright's report of an install the owner started
+-goes to him as before: it answers his own command; so does the millwright's morning summary of kit defects waiting in
+-`issues` (v16.8), for the kit's maintainer.
++goes to the owner directly: it answers the owner's own command; so does the millwright's morning summary of kit
++defects waiting in `issues`, for the kit's maintainer.
+
+@@ -115,3 +115,3 @@
+ - **The write fence refuses a second vault letter to the owner on the same day** unless it asks `an emergency`, and
+-  a vault letter to the owner dated any day but today. The vault files its letters to him with the Write tool, so
++  a vault letter to the owner dated any day but today. The vault files its letters to the owner with the Write tool, so
+   the fence can read the `Asking for:` line.
+--- a/method/foundations.md
++++ b/method/foundations.md
+@@ -7,3 +7,3 @@
+
+-1. **The owner decides** anything irreversible, anything touching his data, anything that costs money, and
++1. **The owner decides** anything irreversible, anything touching the owner's data, anything that costs money, and
+    whether something is worth building at all. Everything else is decided by whoever holds it, and reported.
+@@ -15,3 +15,3 @@
+    an agent's confidence is not done.
+-5. **The owner's data stays his:** never in a letter, a commit or an agent's reading. Tests use constructed data,
++5. **The owner's data stays theirs:** never in a letter, a commit or an agent's reading. Tests use constructed data,
+    with the shape of the real thing and invented values.
+--- a/tests/test_method_mail.py
++++ b/tests/test_method_mail.py
+@@ -105,3 +105,3 @@
+     "The owner decides", "widens its own permissions or edits its own rules", "Enforcement fails closed",
+-    "Done means proven", "The owner's data stays his", "One place per fact", "The kit is generic",
++    "Done means proven", "The owner's data stays theirs", "One place per fact", "The kit is generic",
+     "Every change is recorded and reversible",
+@@ -246,3 +246,3 @@
+                        "the owner for one the vault escalated", "A goal already open stays open",
+-                       "`factory check vault --ready` retired in v19.3"):
++                       "Nothing is signed per goal"):
+             with self.subTest(needle=needle):

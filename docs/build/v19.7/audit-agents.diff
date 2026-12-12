@@ -1,0 +1,138 @@
+# Proposed diff for the prompt-audit of agents/ (2026-12-05). Nothing here has been applied.
+# One finding per hunk group; take hunks selectively. Paths are relative to the repository root.
+# The charters reach a running agent only at its next restart (charters say so), so roll these out with a restart.
+
+# ---------------------------------------------------------------------------------------------------------------
+# Finding H1 (high): the vault charter names a "second reader" worker the vault no longer has.
+# hooks/factory_config.py:323 lists the vault's subagents as reader, scribe, mail-clerk ("v19.3 (K5): second-reader
+# is the planner's"), and agents/vault/ has no second-reader.md.
+# ---------------------------------------------------------------------------------------------------------------
+--- a/agents/vault/charter.md
++++ b/agents/vault/charter.md
+@@ -117,5 +117,5 @@
+ ## Subagents
+
+-**You decide; your workers read, write and file:** the reader, the second reader, the scribe and the mail clerk,
+-briefed as `method/vault-workers.md` says.
++**You decide; your workers read, write and file:** the reader, the scribe and the mail clerk, briefed as
++`method/vault-workers.md` says.
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Finding M2 (medium): a delegation threshold of "three or more tool calls" on the vault (opus by default,
+# hooks/factory_config.py:283). The Opus 5 delegation guidance, which Opus 5.5 starts from, says to do work of a
+# handful of tool calls yourself. The rewrite keeps the context reason, which is the real one. Re-test on real jobs.
+# ---------------------------------------------------------------------------------------------------------------
+--- a/agents/vault/charter.md
++++ b/agents/vault/charter.md
+@@ -124,5 +124,6 @@
+ - **Hand over the rest:** laying a page out, moving text, links and block IDs, marking sections built and folding in
+   callouts, front matter, filing, and any read longer than you need to keep.
+-- **Hand over a job of three or more tool calls, or one that would bring more into your context than you need
+-  afterwards;** a single call you make yourself. Jobs of one kind go together in one brief.
++- **Hand over a job that would bring more into your context than you need afterwards,** such as a long read or a
++  batch of page edits or filings of one kind. A job of a few tool calls you do yourself: each worker re-reads what
++  it needs and you then read its report. Jobs of one kind go together in one brief.
+ - **A worker's "done" is a claim until its check line is in the result.** With none, run the check yourself
+
+# ---------------------------------------------------------------------------------------------------------------
+# Finding M3 (medium): "Send the scout first" fires on every order, but the planner's code-scout has already read
+# where the task lands and the planner puts what it found in the order's text (agents/planner/charter.md:64-65,
+# agents/planner/skills/write-a-tasks-orders/SKILL.md:21-22). The rewrite sends the scout when that is not enough.
+# ---------------------------------------------------------------------------------------------------------------
+--- a/agents/trade/charter.md
++++ b/agents/trade/charter.md
+@@ -75,5 +75,7 @@
+ ## Briefs
+
+-**Send the scout first:** it finds the files the order touches, reads the sections it cites and runs the
+-tests. Give what it found to the test-maker and the implementation subagent in their brief.
++**Send the scout when the order's text does not already name the files it touches and the suite's current
++state:** it finds the files, reads the sections the order cites and runs the tests. The planner's code-scout has
++read where the task lands and its findings are in the order's text; where they are enough, brief from them. Give
++what you have to the test-maker and the implementation subagent in their brief.
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Finding M1 (medium): bold on nearly every sentence of the five charters (70 bold spans in the trade charter's
+# 149 lines, 86 in the vault's 159, 54 planner, 43 inspector, 50 millwright). When every rule is emphasised the
+# emphasis carries no information, and a prompt's formatting tends to show up in the output.
+# ONE representative hunk is drafted below. The same change applies throughout all five charters: drop `**`
+# everywhere except the closing "A broken import gives you no rules at all" blockquote, whose emphasis has a stated
+# reason (it is the alarm for a failed import). Mechanically, per charter:
+#   sed -i '/^> \*\*A broken import/,$!s/\*\*//g' agents/<type>/charter.md
+# The subagent definitions use the same register. The rendered skills do too, but they are generated from
+# method/*.md by bin/kitskills.py, so that change belongs in the method pages, not in the SKILL.md files.
+# ---------------------------------------------------------------------------------------------------------------
+--- a/agents/trade/charter.md
++++ b/agents/trade/charter.md
+@@ -24,6 +24,6 @@
+ ## The loop
+
+-**You work one order at a time from your job list, `factory board jobs <you>`, by `method/the-loop.md`:** pick the
+-top open order, work it, end it on a form, then stop: one order a session. **Never stop with an order picked and
+-nothing filed.** **The board holds where each order stopped; you keep no note of your own.**
++You work one order at a time from your job list, `factory board jobs <you>`, by `method/the-loop.md`: pick the
++top open order, work it, end it on a form, then stop: one order a session. Never stop with an order picked and
++nothing filed. The board holds where each order stopped; you keep no note of your own.
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Finding H2 (high): agents/README.md's rosters and defaults contradict the kit's code (hooks/factory_config.py
+# :282-288 and :321-328). This file is documentation for people; no agent loads it.
+# ---------------------------------------------------------------------------------------------------------------
+--- a/agents/README.md
++++ b/agents/README.md
+@@ -8,4 +8,4 @@
+ | `planner/` | planner | one per factory, started for one job a session (v19.3) | charter, `settings.template.json`, `CLAUDE.md`, its six subagents `spec-reader.md`, `second-reader.md`, `diff-reader.md`, `task-drafter.md`, `code-scout.md`, `order-writer.md`, and three skills |
+-| `inspector/` | inspector | one per factory | charter, `settings.template.json`, `CLAUDE.md`; it is installed with the trade's `scout.md` (v17.6) |
+-| `trade/` | trade | one per crew: the repositories it answers for, one or several | charter, `settings.template.json`, `CLAUDE.md`, and its five subagents `test-maker.md`, `implementation.md`, `review.md`, `triage.md`, `scout.md` (v17.6) |
++| `inspector/` | inspector | one per factory | charter, `settings.template.json`, `CLAUDE.md`, its three subagents `test-inspector.md`, `test-runner.md`, `code-checker.md`, and its skills; it is installed with the trade's `scout.md` too |
++| `trade/` | trade | one per crew: the repositories it answers for, one or several | charter, `settings.template.json`, `CLAUDE.md`, its seven subagents `test-maker.md`, `implementation.md`, `review.md`, `triage.md`, `scout.md`, `log-reader.md`, `housekeeper.md`, and its skills |
+ | `millwright/` | millwright | a standing session, idle until a letter in `issues` (v14) | charter, `settings.template.json`, `CLAUDE.md` |
+--- a/agents/README.md
++++ b/agents/README.md
+@@ -66,3 +66,3 @@
+ | planner | opus | 400000 |
+-| inspector | sonnet | 400000 |
++| inspector | sonnet | 200000 |
+ | trade | sonnet | 150000 |
+--- a/agents/README.md
++++ b/agents/README.md
+@@ -73,24 +73,29 @@
+-**A trade's crew is the repositories it answers for; the work in them is done by five subagents**, which
++**A trade's crew is the repositories it answers for; the work in them is done by seven subagents**, which
+ `factory new trade` copies into `<trade dir>/.claude/agents/` as they are. Each is spawned for one brief, has
+-no mailbox, never commits and ends when it reports. The trade's settings allow exactly these five.
++no mailbox, never commits and ends when it reports. The trade's settings allow exactly these seven.
+
+ | File | Job | Model | Tools |
+ | --- | --- | --- | --- |
+ | `test-maker.md` | one tagged test per requirement, failing on the current code, before any code | the trade's | the trade's |
+ | `implementation.md` | the code, until the frozen tests pass; never edits them | the trade's | the trade's |
+ | `review.md` | reads at length to answer a question or check a claim; changes nothing | the trade's | `Read`, `Grep`, `Glob` |
+ | `triage.md` | whether one notice affects one repository | haiku | `Read`, `Grep`, `Glob` |
+ | `scout.md` | finds the files an order touches, reads the sections it cites, runs the tests; writes nothing (v17.6; the inspector's too) | haiku | `Read`, `Grep`, `Glob`, `Bash` |
++| `log-reader.md` | reads one long output or log and returns the failing lines; changes nothing | haiku | `Read`, `Grep`, `Glob` |
++| `housekeeper.md` | tidies one repository at housekeeping: formatting, comments, docs, linter fixes; never a test | sonnet | `Read`, `Grep`, `Glob`, `Edit`, `Write`, `Bash` |
+
+-**The vault's two readers (v17.6)**, in `vault/`, copied into the vault's `.claude/agents/`; its settings allow these
+-two and deny every built-in subagent and a fork, and set the default subagent model to sonnet. Neither decides or
+-writes; the fence refuses a write by either, and by the scout, from the hook input's `agent_type`.
++**The vault's three workers**, in `vault/`, copied into the vault's `.claude/agents/`; its settings allow these
++three and deny every built-in subagent and a fork, and set the default subagent model to sonnet. None decides. The
++reader writes nothing; the scribe writes only the pages its brief names and the mail clerk only letters and their
++moves to `handled/`; the fence holds each to that from the hook input's `agent_type`. The second reader is the
++planner's (`planner/second-reader.md`).
+
+ | File | Job | Model | Tools |
+ | --- | --- | --- | --- |
+ | `reader.md` | finds what the vault's pages and the repositories say about one question | haiku | `Read`, `Grep`, `Glob` |
+-| `second-reader.md` | reads one goal as a trade would, before it opens, and returns its gaps by kind | sonnet | `Read`, `Grep`, `Glob` |
++| `scribe.md` | places the vault's words in the pages its brief names, runs `factory check vault`, commits those paths | sonnet | `Read`, `Grep`, `Glob`, `Write`, `Edit`, `Bash` |
++| `mail-clerk.md` | digests the vault's inbox, files letters, places a letter the brief gives and pokes its reader | haiku | `Read`, `Grep`, `Glob`, `Write`, `Bash`, `SendMessage` |
+
+ **Skills (v17.6)** live in `<type>/skills/<name>/SKILL.md` and are installed into that type's agents'
+-`.claude/skills/`: the vault's `gap-hunt` (its second reader starts with it) and the trade's `tests-stage` (its
++`.claude/skills/`: among them the vault's `gap-hunt` and the trade's `tests-stage` (its
+ test-maker starts with it). Each is rendered from its method page by `bin/kitskills.py`: edit the page, then run

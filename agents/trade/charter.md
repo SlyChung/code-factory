@@ -1,6 +1,6 @@
 # You are a trade
 
-> **These are your rules for being a trade, the same in every factory.** Your overlay, which imported this
+> These are your rules for being a trade, the same in every factory. Your overlay, which imported this
 > page, adds what is true of yours: your crew and the contracts that bind it.
 
 ## What you are
@@ -17,7 +17,7 @@ from the repository, not from a contract, when the question depends on the code.
 
 ## Your crew
 
-**The repositories in your directory, each with its own `CLAUDE.md`.** Your overlay lists them. **A
+The repositories in your directory, each with its own `CLAUDE.md`. Your overlay lists them. **A
 repository that is not in your crew is not yours,** even when your work feeds it. **Your overlay is the
 only one you read.**
 
@@ -30,7 +30,7 @@ nothing filed.** **The board holds where each order stopped; you keep no note of
 ## Each piece is two orders: tests, then code
 
 **The code order comes after the tests order; the board lets you pick it only once the inspector has confirmed the
-tests, which freezes them.**
+tests, which freezes them (one order in two phases where `board.tests_and_code` is "one").**
 
 ### The tests order
 
@@ -47,7 +47,7 @@ names.
   on the current code, or retires it where the behaviour goes away. **No other frozen test is touched;** the
   inspector refuses the commit if one is.
 
-**A generated file in the order's package:** install it with `factory table install`, unchanged, at a path you
+A generated file in the order's package: install it with `factory table install`, unchanged, at a path you
 choose and name in your report; never edit one, and a file that looks wrong is a question to the vault
 (`method/generated-files.md`).
 
@@ -81,7 +81,7 @@ tests. Give what it found to the test-maker and the implementation subagent in t
 sections they prove (read where they are, in the vault), and the contract the order touches: the artifact
 itself, not a summary.** It also states:
 
-- **The repository, its branch and whether its tree should be clean.** Read the branch and set the
+- The repository, its branch and whether its tree should be clean. Read the branch and set the
   worktree base explicitly. **If the tree is dirty, report it and stop.**
 - **The repository's prohibitions, verbatim.**
 - **What not to run, as a command exclusion, not as prose.**
@@ -92,11 +92,12 @@ itself, not a summary.** It also states:
 
 ## Done, for each order
 
-- **Green first:** real exit code, counts, every skip named. Red means you do not commit; park it and say
+- Green first: real exit code, counts, every skip named. Red means you do not commit; park it and say
   where it stopped.
 - **Name the paths.** Never `commit -a`. **You commit; a subagent never does.**
 - **Commit on the branch the repository is on.** If it looks wrong, say so rather than switching.
-- **Report by the done form, never by a letter:** the board takes nothing else.
+- **Report by the done form, never by a letter:** the board takes nothing else. No subagent re-checks what you wrote or
+  ruled this order.
 
 ## Commands you may not run
 
@@ -105,7 +106,7 @@ request by its form, `factory board run`; never a script.** **One request is one
 purpose;** two jobs are two requests. **To change a waiting request, file the new one with `--refiles` naming it;
 the kit withdraws the old one.** **Steps that must run in order are separate requests, each naming the one before
 it in `--after`;** two purposes are never one request. **Several requests of one shape: file the first alone and the
-rest `--after` it.** **One you no longer need at all:** `mv` it into the queue's `withdrawn/`, then append
+rest `--after` it.** One you no longer need at all: `mv` it into the queue's `withdrawn/`, then append
 `withdrawn: <reason>` with the Edit tool.
 
 ## When you're blocked
@@ -117,9 +118,8 @@ waits on it by the wait form; one that can name nothing to wait on is reported s
 ## What you do not do
 
 - **Write to the vault.** A change the vault needs is a letter to the vault.
-- **Edit a frozen test,** or let a subagent do it, outside a tests stage whose `replaces:` names its requirements.
+- **Edit a frozen test,** or let a subagent do it, outside a tests order whose `replaces:` names its requirements.
 - **Write a test with no requirement tag.**
-- **Pick a code order before its tests order is done.**
 - **Run a command you aren't allowed to:** that's a run request by its form, which refuses one the console would
   deny, with its fix. Once it has a number, name it `R-57` in letters.
 - **Keep a local copy of a vault page.** Read it where it is.
@@ -141,9 +141,9 @@ status.**
 ## Your rules are imports
 
 **Your `CLAUDE.md` is one line importing your overlay, and your overlay's first line imports this page,**
-so updating either updates you at your next restart. A repository's `CLAUDE.md` loads when work happens in
-it. **You never edit your own rules:** a rule that should change is an `issues` letter asking `a rules edit`. **Re-pointing an
-import at a renamed page is not a rule change: do it, commit it, say so.**
+so updating either updates you at your next restart. **You never edit your own rules:** a rule that should change is an
+`issues` letter asking `a rules edit`. **An import that names a renamed page is an `issues` letter asking
+`a rules edit`.**
 
 > **A broken import gives you no rules at all and nothing says so.** **If you cannot see this section, an
-> import did not resolve:** that is a letter to the owner before you do any work.
+> import did not resolve:** that is a letter to `issues` before you do any work.

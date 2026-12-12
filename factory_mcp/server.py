@@ -56,8 +56,7 @@ ASKING_FOR_STEMS = (
     "a fix in the kit",
     "an emergency",
 )
-# Stems this connector never sends: work packages come only from vault/orchestrator,
-# inspections only from orchestrator/vault (README, "Asking for" table).
+# Stems this connector never sends: retired stems (v19.2): work and inspections are board orders.
 FORBIDDEN_STEMS = ("a work package", "an inspection")
 # v14: a stale rule and a fault in the kit go to the millwright's mailbox only (K2); an emergency is the vault's one letter
 # to the owner outside its daily digest, and the vault's only other letter to the owner on a day (K3)

@@ -18,11 +18,12 @@ missing and where you looked; stop at the first "no" for that part of the phase.
    If not, a `goal` gap.
 3. **Is there enough to write each goal's tasks?** Have `task-drafter` draft them from the passages `spec-reader`
    returned. Write each task (`factory board add task`), linked to the tasks it comes after, and its requirements
-   **word for word from the spec**, each with its spec ID: `factory board add requirement <task> "<sentence>" --spec
-   <section>-r<n>`. A requirement you cannot test as written is a `task` gap; the goal's other tasks are still written.
+   **word for word from the spec**, so the inspector checks the words the spec holds, each with its spec ID: `factory
+   board add requirement <task> "<sentence>" --spec <section>-r<n>`. A requirement you cannot test as written is a
+   `task` gap; the goal's other tasks are still written.
 4. **Work orders wait** for the task's orders job.
 
 - **Never reword the spec, decide a gap, set a phase or change a phase's order.** Those are the vault's and the owner's.
 - **A goal or task that exists is changed only where the spec changed under it:** a spec job names each requirement
   that moved and the tasks that carry it; change exactly those (`factory board edit`), naming the requirement.
-- **A spec commit that carries no list of changes:** brief `diff-reader` with it; it returns the changed sections.
+- A spec commit that carries no list of changes: brief `diff-reader` with it; it returns the changed sections.

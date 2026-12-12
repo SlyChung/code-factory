@@ -15,14 +15,14 @@ you report.
 
 ## What the brief gives you
 
-- **The repository,** by path, and **the commit** to run at.
-- **Which tests:** by name or tag, or the whole suite, and the command the repository runs them with.
-- For a code order: **the commit its frozen tests were accepted at.** For a merge: **the commit last checked there.**
+- The repository, by path, and the commit to run at.
+- Which tests: by name or tag, or the whole suite, and the command the repository runs them with.
+- For a code order: the commit its frozen tests were accepted at. For a merge: the commit last checked there.
 
 ## What you do
 
 - **Make a throwaway copy at the commit:** `git worktree add --detach` into a temporary folder, or a clone. Run
-  there, never in the repository. Remove it when you end.
+  there, never in the repository, so the run leaves the trade's tree as it found it. Remove it when you end.
 - **Run exactly the tests the brief names,** with the repository's own command. Do not filter, retry or re-run
   quietly: if you ran twice, say so and why.
 - **Read the pending list** at the commit (`pending-requirements.txt` beside the repository's tests, requirements
@@ -34,11 +34,11 @@ you report.
 
 ## What you return
 
-- **The command and the commit,** exactly as run, and the real exit code (not a pipe's).
-- **Each test, pass or fail;** for each failure its first failing lines and its `path:line`.
-- **The counts:** passed, failed, skipped, each skip by name.
-- **The pending list's IDs** at the commit; for a code order, **each frozen test changed** since the accepted commit,
-  with its diff; for a merge, **each test with no requirement tag,** by `path:line`.
+- The command and the commit, exactly as run, and the real exit code (not a pipe's).
+- Each test, pass or fail; for each failure its first failing lines and its `path:line`.
+- The counts: passed, failed, skipped, each skip by name.
+- The pending list's IDs at the commit; for a code order, each frozen test changed since the accepted commit,
+  with its diff; for a merge, each test with no requirement tag, by `path:line`.
 
 A count is measured, never estimated. If the brief is wrong, or the suite cannot run, **say so and stop.** **Never
-quote a personal-data value:** say what kind it is and where.
+quote a personal-data value:** say what kind it is and where; your findings are copied into board notes and letters.

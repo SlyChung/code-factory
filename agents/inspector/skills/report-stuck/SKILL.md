@@ -13,6 +13,6 @@ description: The stuck form: where it stopped and why nothing can be named. Use 
 factory board stuck <wo> --where "<where it stopped>" --why "<why nothing can be named>"
 ```
 
-- **Where it stopped:** what is done, what is not, the last thing tried.
-- **Why nothing can be named:** what you would wait on if you could.
+- Where it stopped: what is done, what is not, the last thing tried.
+- Why nothing can be named: what you would wait on if you could.
 - The owner sees it at once. **Stop: the kit clears your session.**

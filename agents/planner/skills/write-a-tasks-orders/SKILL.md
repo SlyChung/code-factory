@@ -17,11 +17,12 @@ description: The table each requirement goes through, and how an order is filed.
 | Does a piece need another order's result? | linked after that order | a free order |
 
 - **Each piece is a tests order and a code order:** `factory board add order <task> <trade> --covers <requirements>
-  --after <wo>,... --text "<what you found>"` writes both, the code order after the tests order.
+  --after <wo>,... --text "<what you found>"` writes both, the code order after the tests order (one order in two phases
+  where `board.tests_and_code` is "one").
 - **What you found in the code goes in the order's `--text`,** within `board.text_words`, where its agent reads it at
   the pick. **Never in a letter.**
 - **Every requirement of the task is covered by exactly one order, or recorded as already true.** The kit's coverage
   rows on the unplanned board name one that is not, and an order that covers none.
-- **A budget:** where `board.order_budget` names a kind of order, split an order you expect to exceed it. One that ends
+- A budget: where `board.order_budget` names a kind of order, split an order you expect to exceed it. One that ends
   over it is a line on Health; nothing is refused or stopped.
 - **`order-writer` drafts; you check each draft against the table before you file it.**

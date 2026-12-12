@@ -1,0 +1,33 @@
+--- a/mail/PROTOCOL.md
++++ b/mail/PROTOCOL.md
+@@ -166,1 +166,1 @@
+-- **Check your inbox when a session starts;** the hook only runs at the first stop.
++- **Check your inbox when a session starts;** the hook first runs at your first stop.
+--- a/mail/README.md
++++ b/mail/README.md
+@@ -6,1 +6,1 @@
+-- `templates/`: one letter per occasion, with the header block in place.
++- `templates/`: one letter per occasion. `issue.md` and `install-report.md` carry the header block; `ruling.md` shows the body the MCP server's `rule` tool writes.
+@@ -8,1 +8,1 @@
+-**No letter carries a status (v19.2):** done, blocked, a verdict, a work order, a question and a run request are
++**No letter carries a status:** done, blocked, a verdict, a work order, a question and a run request are
+@@ -13,2 +13,2 @@
+-| `ruling.md` | a design session's ruling, sent through the MCP server (v18.7) | the vault |
+-| `install-report.md` | the millwright has applied a release's manifest, or stopped part-way (v15.2) | the owner |
++| `ruling.md` | a design session's ruling, sent through the MCP server | the vault |
++| `install-report.md` | the millwright has applied a release's manifest, or stopped part-way | the owner |
+@@ -16,1 +16,1 @@
+-| `factory board run` (v19.2), not a template | a command you may not run: an install, CI, anything as root, a test that needs real data. **Not a letter:** the form writes the request (front matter and one command block, nothing else) into the queue, checked as the console checks it, and holds the order on it. `--batch` is required (`<goal>-open`, `<goal>-close` or `fix`); `--kind`, `--check`, `--output`, `--notify`, `--after`, `--refiles` are optional | the queue, `<mail folder>/runs/`, named as a letter is; trades, the inspector and the millwright (whose request names its issues letter). The owner runs it with `factory run` or denies it; its requester alone may withdraw it while it waits: a plain `mv` into the queue's `withdrawn/`, same name, then `withdrawn: <reason>` appended by the Edit tool (v16.8) |
++| `factory board run`, not a template | a command you may not run: an install, CI, anything as root, a test that needs real data. **Not a letter:** the form writes the request (front matter and one command block, nothing else) into the queue, checked as the console checks it, and holds the order on it. `--batch` is required (`<goal>-open`, `<goal>-close` or `fix`); `--kind`, `--check`, `--output`, `--notify`, `--after`, `--refiles` are optional | the queue, `<mail folder>/runs/`, named as a letter is; trades, the inspector and the millwright (whose request names its issues letter). The owner runs it with `factory run` or denies it; its requester alone may withdraw it while it waits: a plain `mv` into the queue's `withdrawn/`, same name, then `withdrawn: <reason>` appended by the Edit tool |
+@@ -18,1 +18,1 @@
+-The block runs with `PATH` (`/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`), `HOME`, `USER`, `LOGNAME` and `LANG`, and nothing else; a `systemctl --user` or `journalctl --user` line also gets `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS` when the user's runtime folder exists (v18.4). Give a command that is not on that PATH by its full path: a request whose command does not resolve is refused as it is filed.
++The block runs with `PATH` (`/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`), `HOME`, `USER`, `LOGNAME` and `LANG`, and nothing else; a `systemctl --user` or `journalctl --user` line also gets `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS` when the user's runtime folder exists. Give a command that is not on that PATH by its full path: a request whose command does not resolve is refused as it is filed.
+@@ -20,1 +20,1 @@
+-A request by standing approval (v18.4) names a template the owner approved, in `<queue>/standing/<name>.json`, and gives
++A request by standing approval names a template the owner approved, in `<queue>/standing/<name>.json`, and gives
+@@ -25,3 +25,2 @@
+-`{{...}}` placeholders are the ones listed in `agents/README.md`; `{{component}}` and `{{release}}` are
+-filled by the sender. Delete the `Component:` line when there is none, and the closing comment before
+-filing.
++`{{stem}}` and `{{release}}` are filled by the sender: your stem, and the kit release. Delete the closing comment
++before filing.
