@@ -9,6 +9,7 @@ order is done; and a second pick in one session is refused.
 """
 import os
 import sys
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -28,8 +29,8 @@ class ToCode(C.Board):
     def order(self, oid):
         return self.board.load(self.vault).orders[oid]
 
-    def refused(self, where, *args):
-        r = self.run_board(*args, where=where)
+    def refused(self, where, *args, **kw):
+        r = self.run_board(*args, where=where, **kw)
         self.assertEqual(r.returncode, 2, (where, args, r.stdout))
         return r.stderr
 
@@ -60,6 +61,18 @@ class ToCode(C.Board):
         self.assertNotEqual(self.order(self.code)["status"], "open")
         self.refused("builders", "pick", self.code)
         self.assertNotEqual(self.order(self.code)["status"], "picked")
+        # R0953 (package 18, E8): reported, waiting for the inspector, the code order is still held when the kit
+        # settles; the inspector's confirmation opens it
+        self.assertEqual(self.run_board("pick", self.tests, where="builders").returncode, 0)
+        r = self.run_board("done", self.tests, "--commit", "abc1234", "--test", "clock-t2-r1=test_x", where="builders")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.order(self.tests)["status"], "reported")
+        self.board.settle(self.vault, time.time())
+        self.assertIn("%s is held" % self.code, self.refused("builders", "pick", self.code))
+        self.assertEqual(self.order(self.code)["status"], "held")
+        self.assertEqual(self.run_board("rule", self.tests, "confirm", where="checker").returncode, 0)
+        self.board.settle(self.vault, time.time())
+        self.assertEqual(self.order(self.code)["status"], "open")
 
     def test_a_second_pick_in_one_session_is_refused(self):
         # R1253: one order a session (BOARD-ONE-A-SESSION)

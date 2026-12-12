@@ -1136,4 +1136,10 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   first: R0083's bold taken off passed the row checks at HEAD (ARefusedRowIsUnchanged with the kept-row, rulings and
   word-count classes, 16 OK) and fails 1 now; E1's record also fails it. The `test_v19_7_*` files, 81 tests, OK. On a
   copy with no `.git`, TheSignedTable runs 8 tests, 2 skipped, each saying why (E2's 6165cb7 check among them).
+- 2026-12-12 v19.7 review 2, E8: R0953's named test, `test_a_code_order_is_not_picked_before_its_tests_order_is_done`
+  in `bin/tests/test_v19_7_to_code.py`, shows the second case: the tests order reported, waiting for the inspector,
+  the kit settles and the code order stays held, the trade's pick refused ("wo-2 is held"); after the inspector's
+  `rule confirm` and a settle it is open. No code change: the board already held it. Red first, on the code: with
+  `board._resolved` counting a reported order as resolved, the module passed at HEAD (5 OK) and fails 1 now (the
+  trade picks the code order). The module, 5 tests, OK.
 
