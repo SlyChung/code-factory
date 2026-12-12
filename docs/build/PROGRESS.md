@@ -1465,3 +1465,15 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   failure; `hide()` removed, 4 failures (two streams, two outputs). Green as kit (`/home/kit/venv`, mcp 2.3.0 and
   uvicorn 0.54.0, so the real-server tests ran): the four `test_*mcp*.py` files 114 OK, 0 skipped; `tests/test_agents`
   66 OK (1 skip, the retired verdict template). The CI half waits: `factory_mcp/README.md` names no pinned mcp version.
+- 2026-12-12 V20 review (package 19) M-1, the CI half: the tests job gains a step for Python 3.12 only (`if:
+  matrix.python == '3.12'`) that installs `mcp==2.3.0` and runs `PYTHONPATH=tests python -m unittest -v
+  tests.test_v20_mcp_log`, red if the run fails or its output says "skipped". Decided: the pin is 2.3.0, the version K1
+  and K2 were checked in and kit's venv runs, as the README named none; `factory_mcp/README.md`'s Tests section now
+  names it and says CI runs it on one Python; the CHANGELOG's MCP log section says so, and the pin is among its
+  defaults. `tests/test_v20_ci_mcp_log.py` reads the README's one pin and the step, and runs the step's block (bash
+  -eo pipefail) against a stand-in `python`: green on a clean run, red on "skipped", red on a failing run. Red first
+  before the README and ci.yml edits: 5 failures of 5. The step's command as kit from the repo root: with
+  `/home/kit/venv` (mcp 2.3.0) Ran 11, OK, 0 "skipped"; with a fresh venv without mcp Ran 11, OK (skipped=6), 7 lines
+  say "skipped" and the step's last line exits 1. Green as kit: the new file 5 OK; the five `test_*mcp*.py` files 119
+  OK; `tests/test_agents` 66 OK (1 skip, the retired verdict template); `test_ci_without_secret` 2, `test_v18_7_pages`
+  7 and `bin/tests/test_v19_4_housekeeping` 28 OK.

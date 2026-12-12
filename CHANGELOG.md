@@ -790,6 +790,10 @@ writes says the secret. Nothing to set:** no setting turns either back on.
   server started as `factory up` starts it, and reads its stdout, its stderr and every record a logging handler is
   handed, so a later package that renames the logger fails there. Those tests need the `mcp` package for the
   interpreter that runs them, and are skipped, by name, where it is missing.
+  CI's tests job installs the pinned `mcp==2.3.0` (`factory_mcp/README.md`) on Python 3.12 and runs them there,
+  red if the run fails or says "skipped" (package 19, M-1). `tests/test_factory_mcp.py` (`HiddenBeforeRun`)
+  holds the order with the stand-in mcp and the standard library only: when `main()` reaches `mcp.run()`, the
+  access logger drops every record and stdout and stderr are the hiding stream.
 - **Nothing else (K2).** Once the secret is read, the server writes `<secret>` in place of its value on its stdout and
   stderr, and through every logging handler on either, so an error, a traceback or a log line that carries the path
   says `/<secret>/mcp`. Tested: the start by every name (`FACTORY_MCP_SECRET` and `MAILROOM_SECRET`, from the
@@ -973,6 +977,7 @@ Each is a setting or a constant, and each release's own entry says why it was ch
 - **The MCP server's log (package 18):**
   - every record of the web server's access logger, `uvicorn.access` (`server.ACCESS_LOG`), dropped;
   - `<secret>` written in place of the secret's value on the server's stdout and stderr, once it is read.
+  - the real-server tests held against `mcp==2.3.0` (the README's pin), in CI on Python 3.12 only.
 
 ### What no hook enforces
 

@@ -30,6 +30,13 @@ jobs:
         env:
           FACTORY_DENYLIST: ${{ secrets.FACTORY_DENYLIST }}
         run: python -m unittest discover -s tests
+      - name: the MCP server's tests against the real server (the README's pinned mcp, one Python; red on a skip)
+        if: matrix.python == '3.12'
+        run: |
+          python -m pip install "mcp==2.3.0"
+          rc=0; PYTHONPATH=tests python -m unittest -v tests.test_v20_mcp_log > "$RUNNER_TEMP/mcp-log.log" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/mcp-log.log"
+          test "$rc" -eq 0 && ! grep -q "skipped" "$RUNNER_TEMP/mcp-log.log"
       - name: monitor (python)
         working-directory: monitor
         run: python -m unittest discover -s tests
