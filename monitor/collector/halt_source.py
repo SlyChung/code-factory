@@ -117,8 +117,8 @@ def _finished(where):
                 except ValueError:
                     skipped += 1
                     continue
-                a = parse_time(got.get("halted")) if isinstance(got, dict) else None
-                b = parse_time(got.get("resumed")) if isinstance(got, dict) else None
+                a = kit_halt().epoch(got.get("halted")) if isinstance(got, dict) else None   # the kit's stamp
+                b = kit_halt().epoch(got.get("resumed")) if isinstance(got, dict) else None
                 if a is None or b is None or b <= a:
                     skipped += 1
                     continue
@@ -130,16 +130,31 @@ def _finished(where):
     return out[-SPANS_MAX:], skipped
 
 
+def merged(halts):
+    """H-13 of the halt review: the spans merged where they overlap or touch, oldest first, as the kit merges them
+    (bin/halt.spans): a line written twice counts once. A merged span keeps the first one's reason; it is open when
+    any of its parts is."""
+    out = []
+    for s in sorted((dict(x) for x in halts or ()), key=lambda x: x["from"]):
+        if out and s["from"] <= out[-1]["to"]:
+            last = out[-1]
+            last["to"] = max(last["to"], s["to"])
+            last["open"] = bool(last.get("open") or s.get("open"))
+        else:
+            out.append(s)
+    return out
+
+
 def spans(where, now, st=None):
-    """The halted spans, oldest first: [{from, to, why, now, open}] in epoch seconds; the open halt runs to now. A halt
-    whose start is unknown has none."""
+    """The halted spans, oldest first and merged (merged()): [{from, to, why, now, open}] in epoch seconds; the open
+    halt runs to now. A halt with no time at all has none."""
     if not where:
         return []
     out = _finished(where)[0]
     st = state(where) if st is None else st
     if st and st.get("since") is not None and st["since"] < now:
         out.append({"from": st["since"], "to": now, "why": st["why"], "now": st["now"], "open": True})
-    return out
+    return merged(out)
 
 
 def skipped(where):
@@ -150,7 +165,7 @@ def skipped(where):
 def overlap(halts, a, b):
     """Seconds of [a, b) inside the halted spans."""
     total = 0.0
-    for s in halts or ():
+    for s in merged(halts):
         lo, hi = max(a, s["from"]), min(b, s["to"])
         if hi > lo:
             total += hi - lo
@@ -171,7 +186,7 @@ def waited(halts, since, now):
 def minutes_by_day(halts, tz):
     """{YYYY-MM-DD: whole minutes halted that day, in the zone tz}, only the days with any."""
     out = {}
-    for s in halts or ():
+    for s in merged(halts):
         t = s["from"]
         while t < s["to"]:
             day = datetime.datetime.fromtimestamp(t, tz).date()

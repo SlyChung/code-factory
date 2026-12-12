@@ -123,6 +123,32 @@ class Record(unittest.TestCase):
         self.assertEqual(hs.minutes_by_day(spans, ZONE), {"2026-12-09": 420, "2026-12-10": 120})
         self.assertEqual(hs.minutes_by_day(spans, UTC), {"2026-12-09": 120, "2026-12-10": 420})
 
+    # ---------------------------------------------------------------- H-13 of the halt review: overlaps merged
+    def test_a_duplicated_line_counts_once(self):
+        row = {"halted": "2026-12-09T00:00:00Z", "resumed": "2026-12-09T20:00:00Z", "why": None, "now": False}
+        self.spans(row, row)
+        got = hs.spans(self.dir, NOW)
+        self.assertEqual([(s["from"], s["to"]) for s in got], [(epoch(2026, 12, 9), epoch(2026, 12, 9, 20))])
+        self.assertEqual(hs.minutes_by_day(got, UTC), {"2026-12-09": 1200})
+
+    def test_overlapping_spans_merge_as_the_kit_merges_them(self):
+        self.spans({"halted": "2026-12-09T10:00:00Z", "resumed": "2026-12-09T12:00:00Z", "why": "a", "now": False},
+                   {"halted": "2026-12-09T11:00:00Z", "resumed": "2026-12-09T13:00:00Z", "why": "b", "now": False},
+                   {"halted": "2026-12-10T11:00:00Z", "resumed": "2026-12-10T12:30:00Z", "why": None, "now": False})
+        self.halted(since="2026-12-10T12:00:00Z")
+        got = hs.spans(self.dir, NOW)
+        self.assertEqual([(s["from"], s["to"], s["open"]) for s in got], [
+            (epoch(2026, 12, 9, 10), epoch(2026, 12, 9, 13), False), (epoch(2026, 12, 10, 11), NOW, True)])
+        import halt as kit
+        self.assertEqual([(a, b) for a, b in kit.spans(self.dir)],
+                         [(s["from"], None if s["open"] else s["to"]) for s in got], "the kit's own merge")
+
+    def test_the_helpers_merge_a_list_given_them(self):
+        dup = [{"from": 0.0, "to": 20 * 3600.0}, {"from": 0.0, "to": 20 * 3600.0}]
+        self.assertEqual(hs.minutes_by_day(dup, UTC), {"1970-01-01": 1200})
+        self.assertEqual(hs.overlap(dup, 0, 24 * 3600), 20 * 3600)
+        self.assertEqual(hs.waited(dup, 0, 24 * 3600), 4 * 3600)
+
     # ---------------------------------------------------------------- the interrupted sessions (ruling 6)
     def test_the_interrupted_sessions_names_and_counts_only(self):
         self.write("interrupted.json", json.dumps({"sessions": [

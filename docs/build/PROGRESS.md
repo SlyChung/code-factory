@@ -1418,3 +1418,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   record left by hand. Red first: monitor `test_halt_*.py` 60 tests, 1 failing and 5 errors; `test_serve_sample.py` 89,
   1 failing; `halt_h8.test.js` 2 of 2 failing; app.smoke's H-8 test failing. Green as kit: `test_halt_*.py` 60 OK,
   `test_serve_sample.py` 89 OK, `test_collector_http.py` 17 OK, `halt_h*.test.js` 24 pass, app.smoke 139 pass.
+- 2026-12-12 V20 halt review, H-13: overlapping halted spans merge as the kit merges them (`halt_source.merged`, used by
+  `spans`, `overlap` and `minutes_by_day`); a line written twice counts once (1,200 minutes, not 2,400), and the
+  finished lines are read with the kit's own stamp (`halt.epoch`). Red first: monitor `test_halt_source.py` 25 tests,
+  3 failing. Green as kit: `test_halt_*.py` 63 OK, `test_*efficiency*.py` 79 OK, `test_base_measures.py` 20 OK.
+  Decided: a merged span keeps the first one's reason.
