@@ -25,7 +25,7 @@ import urllib.request
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SERVER = os.path.join(REPO, "factory_mcp", "server.py")
-SECRET = "invented-test-secret-0123456789abcdef"      # invented for these tests; 37 URL-safe characters
+SECRET = "invented-test-secret-0123456789abcdef"      # invented for these tests, 37 URL-safe characters; gitleaks:allow
 WRONG = "/not-the-secret-path/mcp"
 HAVE_MCP = subprocess.run([sys.executable, "-c", "import mcp.server.mcpserver, uvicorn"],
                           capture_output=True).returncode == 0

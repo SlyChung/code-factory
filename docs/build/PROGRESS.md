@@ -1452,3 +1452,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   sit before the dashboard's, not after every halt fix as ruled. They share no code file with the dashboard's (only
   CHANGELOG and PROGRESS text), and the branch is pushed, so it is not rewritten. Conflicts only in PROGRESS, PLAN and
   the CHANGELOG's appended sections, both sides kept. PLAN gains the dashboard half's block.
+- 2026-12-12 V20 CI: the secrets check (gitleaks over the whole history) found the MCP log tests' invented secret
+  (`tests/test_v20_mcp_log.py:27`, rule generic-api-key) in `a5330cb`. Its line now carries `gitleaks:allow`, and a new
+  `.gitleaksignore` holds that one commit's fingerprint, as the history keeps the line unmarked. Red first: gitleaks
+  8.21.2 over `claude/v20-rollup` found 1 leak; with the fix, none. The four `test_*mcp*.py` files: 113 OK as kit.
