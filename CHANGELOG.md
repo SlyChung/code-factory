@@ -243,6 +243,11 @@ reconfigures the factory), R1051 (`sudo`, `chattr`), R1324 (one scribe at a time
 are held by their words alone** (742 of the 1,522 kept rows: Held by begins "prose only" in the table, some with a
 test that holds the words); the rest are held, in whole or part, by the code named there.
 
+A program the vault or a scribe runs can write past the write fence, which reads a Bash command by its text: the
+board's record file, or a second letter to the owner the same day; the kept words tell each to use `factory board` and
+the Write tool. A run request written by Bash is unchecked until the console reads it, which denies an invalid one
+with its fix; the kept words tell an agent to file one by its form, `factory board run`, never a script.
+
 **A run's exit status is held only in part.** R1413 and R1659 ("Never end a block by reporting `$?`") left the words
 as signed, but the console (`bin/fleetruns.py`) refuses only a literal `$?` or `${?}` on a block's last line: `rc=$?`
 on one line and `echo "exit=$rc"` as the last passes, and that run looks green. For a later brief: the console runs a

@@ -173,6 +173,16 @@ class TheSecondReview(unittest.TestCase):
         """E4: after a squash fc8fca9 is not reachable from main, the history tests skip, and CI's history job is red."""
         self.assertEqual(entry().lstrip("\n").split("\n", 1)[0], MERGE)
 
+    def test_two_rules_no_hook_enforces_are_said(self):
+        """E5: the fence reads a Bash command by its text, so a program the vault or a scribe runs writes past it; and
+        a run request written by Bash is checked only when the console reads it. The kept words carry both."""
+        rest = part("Rules no hook enforces yet")
+        for needle in ("A program the vault or a scribe runs can write past the write fence",
+                       "the board's record file", "a second letter to the owner",
+                       "A run request written by Bash is unchecked until the console reads it"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, rest)
+
 
 class TheWalk(unittest.TestCase):
     def test_a_fresh_factory_already_holds_what_v19_7_installs(self):

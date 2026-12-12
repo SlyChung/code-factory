@@ -1146,4 +1146,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   the guard needs `fc8fca9` reachable from `main`." (the pull request's text opens with it too, written by whoever
   edits it). `TheSecondReview` in `tests/test_v19_7_release.py` holds the first line: red first, 1 failure of 17; now
   `test_v19_7_release` with `test_v19_changelog` 17 OK, `test_upgrades` 152 OK.
+- 2026-12-12 v19.7 review 2, E5: two sentences in the CHANGELOG's "Rules no hook enforces yet": a program the vault or
+  a scribe runs writes past the write fence, which reads Bash by its text (the board's record file, a second letter to
+  the owner the same day); a run request written by Bash is unchecked until the console reads it. Each says the kept
+  words carry the rule (`factory board`, the Write tool, the form `factory board run`). No charter change. Red first,
+  4 failures (subtests) of 18; now `test_v19_7_release` with `test_v19_changelog` 18 OK.
 
