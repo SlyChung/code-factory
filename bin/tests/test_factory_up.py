@@ -86,7 +86,7 @@ var = os.environ.get("FAKE_AGENT_VAR", "FACTORY_AGENT")
 open(os.path.join(os.environ["FAKE_SB"], "claude.log"), "a").write(json.dumps({
     "argv": sys.argv[1:], "cwd": os.getcwd(), "agent": os.environ.get(var),
     "plugins": os.environ.get("CLAUDE_CODE_PLUGIN_DIRS"), "socket": os.environ.get("FACTORY_MONITOR_SOCKET"),
-    "activity": os.environ.get("FACTORY_ACTIVITY_PATHS")}) + "\n")
+    "activity": os.environ.get("FACTORY_ACTIVITY_PATHS"), "path": os.environ.get("PATH")}) + "\n")
 '''
 
 ROSTER = """

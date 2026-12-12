@@ -1517,6 +1517,7 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 .here-btn, .poke-btn { font: inherit; font-size: 12px; padding: 1px 6px; border: 1px solid var(--line, currentColor); background: transparent; color: inherit; border-radius: 3px; cursor: pointer; }
 .lane .who .poke-btn { margin-left: 6px; }
 .hb-lasta .poke-btn { margin-left: 8px; }
+.poke-said { margin-left: 6px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }   /* H-11: a refused poke, said beside it */
 
 /* ---------------------------------------------------------------- the Board's three views (v19.5, GET /api/work) */
 #view-board .wk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 14px var(--gutter) 0; }
@@ -1721,3 +1722,23 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-history .hmk.kitup { border-left: 2px dashed var(--good); }
 #view-history .hmk.kitup > span { position: absolute; bottom: 6px; left: 6px; white-space: nowrap; font-size: 11.5px; color: var(--good); background: var(--bg); padding: 0 4px; }
 #view-history .hkitl { display: block; font-size: 12.5px; color: var(--muted); }
+
+/* V20 (H5): the owner's halt. A held factory reads as neither quiet nor a fault: a plain, solid statement on top, and
+   its spans hatched in grey on every time axis. Ruling 9: one reason nothing moves, the others below it, smaller. */
+.lanes-halt { margin: 0; padding: 10px var(--gutter); background: var(--panel); border-left: 4px solid var(--fg); color: var(--fg); font-weight: 600; }
+#view-health .hw-still { margin: 0 var(--gutter) 14px; padding: 10px 14px; background: var(--panel); border-left: 4px solid var(--fg); }
+#view-health .hw-still.gate, #view-health .hw-still.pace { border-left-color: var(--wait); }
+#view-health .hw-still-main { margin: 0 0 4px; font-size: 17px; font-weight: 600; color: var(--fg); }
+#view-health .hw-still-also { margin: 0; font-size: 13px; color: var(--muted); }
+#view-health .hw-still .hw-small { margin: 4px 0 0; }
+/* V20 (H5): the halted spans on every time axis, hatched in grey behind the marks; a halted day on a daily axis */
+.seg.halt { top: 0; bottom: 0; background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--off) 45%, transparent) 0 4px, transparent 4px 8px); pointer-events: auto; }
+#view-history .hhalts { position: absolute; inset: 0; pointer-events: none; }
+#view-history .hhalt { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--off) 35%, transparent) 0 4px, transparent 4px 8px); }
+.htl-halt, .ef-halt { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--off) 45%, transparent) 0 4px, transparent 4px 8px); border-left: 1px solid var(--off); }
+.htl-tick.halt, .ef-tick.halt, .htl-tick.resume, .ef-tick.resume { border-left: 2px solid var(--fg); }
+.htl-tick.halt .htl-tl, .ef-tick.halt .ef-tl-l, .htl-tick.resume .htl-tl, .ef-tick.resume .ef-tl-l { color: var(--fg); }
+#view-health .hb-hlt { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--off) 45%, transparent) 0 3px, transparent 3px 6px); }
+#view-health .hw-col.halt .hw-area, .dz-scol.halt .dz-sarea, #view-efficiency .ef-subdays-t .halt { background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--off) 30%, transparent) 0 3px, transparent 3px 6px); background-repeat: no-repeat; }
+/* H-10 of the halt review: the one key for the halted hatch, in every legend whose window holds a span */
+.lg-halt { display: inline-block; width: 16px; height: 12px; margin-right: 6px; vertical-align: -2px; background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--off) 45%, transparent) 0 4px, transparent 4px 8px); border-left: 1px solid var(--off); }

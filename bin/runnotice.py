@@ -10,6 +10,7 @@ the same crossing on a badge either way (monitor/collector/board_source.py).
 
 The record is <tools_dir>/watch/notice.json, the owner's, where no agent writes.
 """
+import halt
 import json
 import os
 
@@ -30,7 +31,7 @@ def waiting(config, now):
             continue
         out.append(e["id"])
         try:
-            if now - os.lstat(e["path"]).st_mtime > config.runs["notice_hours"] * 3600:
+            if halt.elapsed(config, os.lstat(e["path"]).st_mtime, now) > config.runs["notice_hours"] * 3600:
                 long.append(e["id"])
         except OSError:
             continue

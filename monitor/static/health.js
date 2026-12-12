@@ -5,6 +5,7 @@
   "use strict";
   var H = window.HealthLogic;
   var WL = window.WorkLogic;      // v19.5 (K6): the top, what needs the owner, from GET /api/work
+  var HL = window.HaltLogic;      // V20 (H5): the owner's halt, the first reason nothing moves
   var SVG_NS = "http:" + "//www.w3.org/2000/svg"; // split: static.test.js forbids URL literals (a namespace, not a request)
   var KEY_WIN = "fleet.healthWindow";
   var RELOAD_MS = 10 * 60000;     // mail is recomputed nightly; the open-items count with every collector pass
@@ -226,6 +227,9 @@
     // v17 (K2): the signals in one block, most urgent first (health-logic.js signals): a part that keeps failing, stuck
     // letters, the issues mailbox by age, calls without tokens, the vault's decision notes and citations
     // v17.11 (K1): the urgent lines in full, one line per other kind; a summed-up kind links to its list at the end
+    S.haltSig = JSON.stringify(haltOf());
+    var still = stillNode();                       // V20 (H5, ruling 9): the one reason nothing moves, first
+    if (still) b.main.appendChild(still);
     if (S.work) b.main.appendChild(workTop());
     if (P.layout.top.length) b.main.appendChild(append(el("div", "hb-signals", null), P.layout.top.map(function (sg) {
       var p = el("p", "hb-sig " + sg.kind + (sg.tone ? " " + sg.tone : ""), sg.text);
@@ -248,6 +252,31 @@
     var last = lastSection(P);
     if (last) b.last.appendChild(last);
     restoreFocus(focus);
+  }
+  // ---------------------------------------------------------------- V20 (H5): the reason nothing moves, on top
+  // Ruling 9: one reason, halted, then the usage gate shut, then the pace hold; the other two below it, smaller, so a
+  // resume under a shut gate is no surprise; under it, who still works past the grace (H-8) and each session left in a
+  // hand-written interrupted record (ruling 6; the kit interrupts nothing). The halt from the
+  // live snapshot (app.js's ctx), else this document's; the gate and the pace from the work document. It wakes nobody.
+  function haltOf() {
+    var h = S.ctx && S.ctx.halt ? S.ctx.halt() : null;
+    return h || (S.doc && S.doc.halt) || null;
+  }
+  function stillNode() {
+    if (!HL) return null;
+    var wh = (S.work && S.work.health) || {}, h = haltOf(), r = HL.reason(h, wh.gate, wh.pace);
+    if (!r) return null;
+    var sec = el("section", "hw-still " + r.main.kind);
+    sec.setAttribute("role", "status");
+    sec.setAttribute("aria-label", "Why nothing moves");
+    sec.appendChild(el("p", "hw-still-main", r.main.text));
+    r.also.forEach(function (a) { sec.appendChild(el("p", "hw-still-also " + a.kind, a.text)); });
+    if (r.note) sec.appendChild(el("p", "hw-small", r.note));
+    if (r.main.kind === "halt") {
+      HL.workingLines(h).forEach(function (t) { sec.appendChild(el("p", "hw-small hw-working", t)); });   // H-8
+      HL.interruptedLines(h).forEach(function (t) { sec.appendChild(el("p", "hw-small hw-intr", t)); });
+    }
+    return sec;
   }
   // ---------------------------------------------------------------- v19.5 (K6): what needs the owner, on top
   function hwPanel(title, kids) { return append(el("section", "hw-panel"), [el("h2", "hw-h", title)].concat(kids)); }
@@ -282,15 +311,25 @@
     n.setAttribute("role", "img");
     n.setAttribute("aria-label", label + ": " + days.map(function (d) { return d.day.slice(5) + " " + valueOf(d); }).join(", "));
     var cols = el("div", "hw-cols");
+    var halt = haltOf();
     days.forEach(function (d) {
       var bar = el("i", "hw-bar");
       bar.style.height = Math.round(fracOf(d) * 100) + "%";
-      cols.appendChild(append(el("div", "hw-col" + (d.today ? " today" : "") + (d.up ? " up" : "")), [append(el("div", "hw-area"), [bar,
+      var hm = HL ? HL.minutesText(HL.dayMinutes(halt, d.day)) : null;     // V20 (H5): a halted day, with its minutes
+      var area = el("div", "hw-area");
+      if (hm) { area.style.backgroundSize = HL.shareSize(halt, d.day); n.haltKey = true; }    // H-10: the day's share
+      cols.appendChild(append(el("div", "hw-col" + (d.today ? " today" : "") + (d.up ? " up" : "") + (hm ? " halt" : "")), [append(area, [bar,
         overOf && overOf(d) ? null : el("span", "hw-v", String(valueOf(d))), d.up ? el("span", "hw-up", d.up) : null,
         overOf && overOf(d) ? el("span", "hw-brk", overOf(d)) : null]), el("span", "hw-d", d.day.slice(8))]));   // #47 (11)
-      cols.lastChild.title = d.day + ": " + valueOf(d) + (d.today ? " so far today" : "") + (d.up ? " · " + d.up : "");
+      cols.lastChild.title = d.day + ": " + valueOf(d) + (d.today ? " so far today" : "") + (d.up ? " · " + d.up : "") + (hm ? " · " + hm : "");
     });
     return append(n, [append(el("div", "hw-sy"), [el("span", "hw-sy-t", String(top)), el("span", "hw-sy-n", axis), el("span", "hw-sy-b", "0")]), cols]);
+  }
+  // H-10 of the halt review: the one key for the halted hatch, under a chart that has a halted day
+  function haltKey() {
+    var i = el("i", "lg-halt");
+    i.setAttribute("aria-hidden", "true");
+    return append(el("span", "lg-halt-key"), [i, HL.KEY]);
   }
   function confirmedNode(c) {
     var n = barsNode(c.days, "Orders confirmed each day, the last fourteen days", function (d) { return d.n; },
@@ -298,7 +337,8 @@
     var med = css(el("span", "hw-med"), "bottom", "calc(22px + (100% - 22px) * " + c.median.frac + ")");
     med.title = c.median.text;
     n.appendChild(med);
-    return append(el("div"), [n, el("p", "hw-small", c.median.text + " · today is drawn fainter, as it has not ended")]);
+    return append(el("div"), [n, el("p", "hw-small", c.median.text + " · today is drawn fainter, as it has not ended"),
+      n.haltKey ? haltKey() : null]);
   }
   function housekeepingNode(k) {
     if (k.empty) return el("p", "hw-note", k.empty);
@@ -311,13 +351,13 @@
     if (m.empty) return el("p", "hw-note", m.empty);
     var kinds = append(el("p", "hw-kinds"), [el("span", "hw-small", "Letters " + m.week.text + ": ")].concat(m.week.kinds.map(function (k, i) {
       return append(el("span", "hw-kind"), [(i ? " · " : ""), el("b", null, String(k.n)), " " + k.kind]); })));
-    return append(el("div"), [kinds,
-      barsNode(m.days, "Letters each day", function (d) { return d.letters; }, function (d) { return d.lettersFrac; }, m.maxLetters, "letters",
+    var letters = barsNode(m.days, "Letters each day", function (d) { return d.letters; }, function (d) { return d.lettersFrac; }, m.maxLetters, "letters",
         function (d) { return d.lettersOver; }),
-      barsNode(m.days, "Words each day", function (d) { return WL.tok(d.words); }, function (d) { return d.wordsFrac; }, WL.tok(m.maxWords), "words",
-        function (d) { return d.wordsOver; }),
+      words = barsNode(m.days, "Words each day", function (d) { return WL.tok(d.words); }, function (d) { return d.wordsFrac; }, WL.tok(m.maxWords), "words",
+        function (d) { return d.wordsOver; });
+    return append(el("div"), [kinds, letters, words,
       el("p", "hw-small", "A day with no letter is drawn as zero; today is fainter." + (m.lettersClipped || m.wordsClipped
-        ? " A day far over the rest is drawn at the top with its figure." : "")),
+        ? " A day far over the rest is drawn at the top with its figure." : "")), letters.haltKey ? haltKey() : null,
       el("p", "hw-line", m.wrongForm), el("p", "hw-line", m.unfiled)]);
   }
   // the review of #47 (screens 2): each order the top line counts, linked to its task on the Board, with what to do
@@ -343,7 +383,9 @@
       sec.appendChild(el("p", "hw-note", v.top.counts));            // the second review of #47: what it counts
       // v19.6: the pace (K1), a moved model (K3) and the subagent definitions (K2), under the orders the top line counts;
       // the first review of #49 (10c): its sample showed them drawn over each other and over the list
-      var notes = [v.pace ? append(el("p", "hw-pace"), [el("b", "hw-t " + v.pace.tone, v.pace.text)]) : null]
+      // V20 (H5): a pace that holds is one of the reasons nothing moves, said once, in the reasons above
+      var holding = !!(HL && S.work.health && S.work.health.pace && S.work.health.pace.holding);
+      var notes = [v.pace && !holding ? append(el("p", "hw-pace"), [el("b", "hw-t " + v.pace.tone, v.pace.text)]) : null]
         .concat(v.models.map(function (m) { return el("p", "hw-small hw-model", m); }));
       if (v.subagents && (v.subagents.unmeasured || v.subagents.over.length))
         notes = notes.concat([v.subagents.unmeasured ? el("p", "hw-small", v.subagents.unmeasured) : null],
@@ -371,10 +413,12 @@
         if (g.agent) {
           var head = el("p", "hb-lasta", g.agent + " · " + g.rows.length);
           if (L.kind === "stuck" && window.FleetPoke) {      // v18.4 (K7): beside a stuck letter's agent
-            var pk = el("button", "poke-btn", "Poke");
+            var pk = el("button", "poke-btn", "Poke"), pkSaid = el("span", "poke-said");
             pk.type = "button";
-            pk.addEventListener("click", function () { window.FleetPoke(g.agent, pk); });
+            pkSaid.hidden = true;                             // H-11: a refusal, beside the button
+            pk.addEventListener("click", function () { window.FleetPoke(g.agent, pk, pkSaid); });
             head.appendChild(pk);
+            head.appendChild(pkSaid);
           }
           box.appendChild(head);
         }
@@ -487,6 +531,11 @@
     var n = cols.length;
     // overlays shared by every chart: freeze bands, comparison bands, markers
     var frz = H.freezes(cols), marks = H.badges(P, cols, BADGE_GAP), bands = [];
+    var haltNow = haltOf(), halts = HL ? cols.map(function (c, i) {     // V20 (H5): the halted days, by their minutes
+      var m = HL.dayMinutes(haltNow, c.d);
+      return m ? { x: i / n, w: Math.min(1, m / 1440) / n, title: c.d + ": " + HL.minutesText(m) } : null;
+    }).filter(Boolean) : [];
+    if (halts.length) legend.appendChild(haltKey());     // H-10: the hatch's key, when a day in the window has one
     if (cmp && sel) {
       if (cmp.before.length) bands.push(band(cols, cmp.before[0].d, sel.d, "b4"));
       if (cmp.after.length) bands.push(band(cols, sel.d, H.addDays(cmp.after[cmp.after.length - 1].d, 1), "af"));
@@ -501,6 +550,11 @@
       marks.forEach(function (m) {
         var x = colLeft(cols, m.u.d);
         ch.appendChild(css(el("span", "hbm" + (m.cls ? " " + m.cls : "") + (sel && m.u.d === sel.d ? " sel" : "")), "left", pct(x)));
+      });
+      halts.forEach(function (f) {                   // V20 (H5): each halted day, its share of the day hatched
+        var s = css(css(el("span", "hb-hlt"), "left", pct(f.x)), "width", pct(f.w));
+        s.title = f.title;
+        ch.appendChild(s);
       });
     }
     // versions lane
@@ -879,6 +933,7 @@
     // Once a second while the view is shown: re-read when the last read is older than RELOAD_MS.
     tick: function (ctx) {
       S.ctx = ctx;
+      if (S.P && JSON.stringify(haltOf()) !== S.haltSig) render();     // V20 (H5): a halt or a resume, at once
       if (S.readAt !== null && ctx.mono() - S.readAt >= RELOAD_MS) fetchDoc();
       drawRecomputed();
     },

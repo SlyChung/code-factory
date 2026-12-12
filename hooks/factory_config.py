@@ -245,6 +245,9 @@ DEFAULTS = {
         "every_days": 7,
         "minutes": 20,
     },
+    "halt": {                            # V20, the halt addendum (H3)
+        "grace_minutes": 10,             # after `factory halt`, a turn under way has this long before the watcher names
+    },                                   # each session still working (nothing interrupts it: the CLI's interrupt is not used)
     "trade": {
         "log_lines": 200,
     },
@@ -276,6 +279,44 @@ DEFAULTS = {
         "suggest_min": 3,
     },
 }
+
+# V20 (K3): the kind of value each setting takes when set whose default is unset (each other setting takes its default's
+# kind: a number for a number, true or false, a string, a list or a table); and the settings that take one more
+WHEN_SET = {
+    ("fence", "bash_scan_sha256_prefix"): str, ("caps", "letter_cutoff"): str, ("caps", "spec_tier"): str,
+    ("ops", "rebuild_script"): str, ("monitor", "status_cmd"): str, ("monitor", "public_host"): str,
+    ("fresh", "agents"): list, ("watch", "alarm_cmd"): list, ("board", "order_budget"): dict,
+    ("runs", "notice_cmd"): list,
+}
+ALSO = {("monitor", "device_days"): ("never",)}
+# the settings whose reader falls back to its default on a value it cannot take, by design: the usage gate keeps working
+# at 87 rather than stop every write (hooks/usage_gate; the fence suite's "falls back to 87" cases)
+FALLS_BACK = {("gate", "threshold")}
+KIND_WORDS = {bool: "true or false", int: "a number", float: "a number", str: "a string in quotes", list: "a list",
+              dict: "a table"}
+
+
+def check_kinds(data, path):
+    """V20 (K3): every setting given in a table the kit has defaults for is of the kind it takes, or factory.toml is
+    refused, naming it; a setting's own range is checked where it is read."""
+    tables = dict(DEFAULTS, vault=VAULT_DEFAULTS)
+    for table, defaults in tables.items():
+        given = data.get(table, data.get("mailroom") if table == "mcp" else None)
+        if given is None:
+            continue
+        if not isinstance(given, dict):
+            raise ConfigError("%s: [%s] is a table" % (path, table))
+        for key, value in given.items():
+            if key not in defaults or value in ALSO.get((table, key), ()) or (table, key) in FALLS_BACK:
+                continue
+            want = WHEN_SET.get((table, key)) or type(defaults[key])
+            if want in (int, float):
+                ok = isinstance(value, (int, float)) and not isinstance(value, bool)
+            else:
+                ok = isinstance(value, want)
+            if not ok:
+                raise ConfigError("%s: %s.%s is %s, not %r" % (path, table, key, KIND_WORDS[want], value))
+
 
 # v15.4 (K3): the compaction window Claude Code takes (autoCompactWindow); it ignores any other value without a word
 CONTEXT_MIN, CONTEXT_MAX = 100000, 1000000
@@ -386,6 +427,7 @@ class Config:
     def __init__(self, data, path):
         self.path = os.path.realpath(path)
         self.raw = data
+        check_kinds(data, self.path)
         project = self.table(data, "project")
         self.name = self.text(project, "name", "project")
         self.slug = project.get("slug") or self.name.lower()
@@ -694,6 +736,9 @@ class Config:
             v = getattr(self, where).get(key)
             if type(v) is not int or v <= 0:
                 raise ConfigError("%s: %s.%s is a whole number above 0" % (self.path, where, key))
+        self.halt = self.section(data, "halt")               # V20, the halt addendum (H3)
+        if type(self.halt.get("grace_minutes")) is not int or self.halt["grace_minutes"] < 0:
+            raise ConfigError("%s: halt.grace_minutes is a whole number, 0 or more" % self.path)
         self.board = self.section(data, "board")             # v19.1 (K3)
         for key in ("held_limit_hours", "denial_note_words", "where_stopped_words", "verdict_wait_minutes",
                     "clear_owed_minutes", "stopped_minutes", "text_words"):
@@ -865,7 +910,7 @@ class Config:
         t = g.get("threshold")
         threshold = t if _gate_number(t) and 1 <= t <= 100 else 87
         if g["owner_reserve"] >= threshold:
-            raise ConfigError("%s: gate.owner_reserve (%s) is under gate.threshold (%s): at or over it, the pace's "
+            raise ConfigError("%s: gate.owner_reserve (%s) must be under gate.threshold (%s): at or over it, the pace's "
                               "ceiling is 0 and the factory would hold all week" % (self.path, g["owner_reserve"], threshold))
 
     def effort_table(self, table):

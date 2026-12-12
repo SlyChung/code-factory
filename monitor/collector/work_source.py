@@ -93,12 +93,31 @@ def _link_target(text):
 
 # ---------------------------------------------------------------- what holds an order
 
-def hold_of(rec, o, now, owners, vault):
+def halts(now):
+    """V20 (H5): the halted spans an order's age leaves out (halt_source.held_since: a record that cannot be read from
+    its file's own time, as the kit's clocks); [] without a halt record or when it cannot be read."""
+    import halt_source
+    try:
+        return halt_source.held_since(getattr(site.SITE, "halt", None), now) if getattr(site.SITE, "halt", None) else []
+    except Exception:
+        return []
+
+
+def hold_of(rec, o, now, owners, vault, halts=()):
+    """What holds an order. Its age is the time held that was not halted (V20, H5: no order goes past its limit
+    because of a halt), but what waits on the owner (ON_YOU: his question, a run request) keeps its wall-clock age:
+    the owner was not halted (H-12 of the halt review)."""
     import board
+    import halt_source
+
+    def age(since, kind=None):
+        if not since:
+            return None
+        return halt_source.waited(halts, since, now) if halts and kind not in ON_YOU else now - since
     if o.get("status") == "stuck":
         since = o.get("since")
         return {"kind": "stuck", "why": _cut(o.get("stuck")), "by": o.get("stuck_by"), "since": since,
-                "age": now - since if since else None}
+                "age": age(since)}
     if o.get("status") not in ("held", "new"):
         return None
     for kind, nid in board.unresolved(rec, o):
@@ -106,20 +125,21 @@ def hold_of(rec, o, now, owners, vault):
             q = rec.questions.get(nid) or {}
             to = q.get("to")
             since = q.get("at") or o.get("since")
-            return {"kind": "you" if to in owners else "vault" if to == vault else "other", "question": nid, "to": to,
+            who = "you" if to in owners else "vault" if to == vault else "other"
+            return {"kind": who, "question": nid, "to": to,
                     "text": _cut(q.get("asked")), "letter": q.get("letter"), "since": since,
-                    "age": now - since if since else None}
+                    "age": age(since, who)}
         if kind == "run":
             since = o.get("since")
-            return {"kind": "run", "run": nid, "since": since, "age": now - since if since else None}
+            return {"kind": "run", "run": nid, "since": since, "age": age(since, "run")}
         if kind == "order":
             other = rec.orders.get(nid) or {}
             since = o.get("since")
             return {"kind": "order", "order": nid, "status": other.get("status"), "agent": other.get("agent"),
-                    "since": since, "age": now - since if since else None}
+                    "since": since, "age": age(since)}
     if o.get("status") == "held":
         since = o.get("since")
-        return {"kind": "unnamed", "since": since, "age": now - since if since else None}
+        return {"kind": "unnamed", "since": since, "age": age(since)}
     return None
 
 
@@ -185,13 +205,13 @@ def _chain(orders):
 
 def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, held_limit_hours=24,
          token_weights=None, model_weights=None, resolution=None, change_orders=None, upgrades=None, costs_since=None, housekeeping=None,
-         planner_jobs=None, tz=None, ledger_week=None, passes=None, week_unavailable=None):
+         planner_jobs=None, tz=None, ledger_week=None, passes=None, week_unavailable=None, halts=()):
     """The document. rec: board.Record; log: its entries; agents: [{name, type, model, doing}] (the roster, with what
     the snapshot says of each), or None for the agents the orders name; costs: the history store's order rows, or None
     (no store); resolution: (open lines, closed lines) or None; change_orders: change_order_rows(), or None; upgrades:
     [{version, day}]; planner_jobs: the tasks on the planner's list (floor.order_jobs), worked out when None;
     ledger_week: week_figures() from the store's ledger (v19.6, K4), None without a store; passes: the store's
-    order_passes() for the denied orders."""
+    order_passes() for the denied orders; halts: the halted spans an order's age leaves out (V20, H5)."""
     import board
     import unplanned
     owners = set(owners or ())
@@ -212,7 +232,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
     numbers |= {n for n in phase_of_goal.values() if n}
     record_of = {str(p.get("number")): p for p in rec.phases.values()}
 
-    holds = {oid: hold_of(rec, o, now, owners, vault) for oid, o in rec.orders.items()}
+    holds = {oid: hold_of(rec, o, now, owners, vault, halts) for oid, o in rec.orders.items()}
     work_orders = {oid: o for oid, o in rec.orders.items() if o.get("status") != "withdrawn"
                    and o.get("kind") in WORK_KINDS and o.get("task") in rec.tasks}
     by_task = {}
@@ -500,10 +520,12 @@ MOVED_SHOWN_SECONDS = 86400.0      # a moved model stands on Health this long fr
 
 def _lane(s, kind):
     """The first review of #49 (figures 2): the sessions one configured model runs: an agent's own, and the planner's
-    by job kind (spec and phase jobs on spec_model, the rest on orders_model, floor.py)."""
+    by job kind (spec and phase jobs on spec_model, the rest on orders_model, floor.py). The second review of #49
+    (figures 2): a planner session with no kit job is the owner's own (floor.py), on the planner's own model: its own
+    lane, compared only with the owner's other sessions."""
     if kind == "planner":
         job = str(s.get("order") or "")
-        return (s.get("agent"), "spec" if job.startswith(("spec@", "phase@")) else "orders")
+        return (s.get("agent"), "spec" if job.startswith(("spec@", "phase@")) else "orders" if job else "owner")
     return (s.get("agent"), "")
 
 
@@ -584,9 +606,10 @@ def week_figures(ledger, timeline, ends, samples, now, vault, token_weights, mod
     """v19.6 (K4): the figures on all the week's tokens, from the ledger's rows (data decision 3, settled in v19.6:
     every row of the fleet, not the orders' only). week_tokens: the week's weighted tokens; by_model and opus_share:
     the shares by model (None and {} for a week with no work); seats: each Opus seat's weighted tokens, share and
-    models; points: each order's estimated cost in points of the weekly limit, {order: {pct, shared}}: each rise of
-    the meter between two readings of one week, shared by the weighted tokens of every row spent in it (an order's:
-    its agent's rows while it had the order), `shared` the number of other orders that shared a rise with it;
+    models, its weighted tokens on Opus (`opus`) and whether all the rest are its subagents' (`rest_subagents`);
+    points: each order's estimated cost in points of the weekly limit, {order: {pct, shared}}: each rise of the meter
+    between two readings of one week, shared by the weighted tokens of every row spent in it (an order's: its agent's
+    rows while it had the order), `shared` the number of other orders that shared a rise with it;
     incomplete_days: the week's days holding a marked ledger row (`factory ledger repair`), incomplete, not quiet."""
     import efficiency
     lo = now - WEEK
@@ -595,15 +618,21 @@ def week_figures(ledger, timeline, ends, samples, now, vault, token_weights, mod
                   key=lambda x: x[0])
     week_rows = [x for x in rows if lo <= x[0] * 60.0 < now]
     total = sum(w for _, _, w, _ in week_rows)
-    by_model, seats = {}, {k: {"weighted": 0.0, "models": set()} for k, _ in SEATS}
+    by_model, seats = {}, {k: {"weighted": 0.0, "models": set(), "opus": 0.0, "rest_subagents": None} for k, _ in SEATS}
     for _, r, w, oid in week_rows:
         m = str(r.get("model") or "unknown").lower()
         by_model[m] = by_model.get(m, 0.0) + w
         seat = _seat(r, oid, vault)
         if seat:
-            seats[seat]["weighted"] += w
+            s = seats[seat]
+            s["weighted"] += w
             if w:
-                seats[seat]["models"].add(m)
+                s["models"].add(m)
+            if m == "opus":
+                s["opus"] += w
+            elif w:     # the second review of #49 (figures 1): whose the seat's tokens off Opus are, its subagents' or not
+                theirs = bool(r.get("sub")) and seat != "test-inspector"     # that seat's rows are its own
+                s["rest_subagents"] = theirs if s["rest_subagents"] is None else s["rest_subagents"] and theirs
     shares = {m: v / total for m, v in by_model.items()} if total else {}
     points, others, covered = {}, {}, {}
     minutes = [x[0] for x in rows]
@@ -633,7 +662,8 @@ def week_figures(ledger, timeline, ends, samples, now, vault, token_weights, mod
     days = sorted({_utc_day(m * 60.0, tz) for m in marked or () if lo <= m * 60.0 < now})
     return {"week_tokens": total, "by_model": shares, "opus_share": shares.get("opus", 0.0) if shares else None,
             "seats": [{"seat": k, "label": label, "weighted": seats[k]["weighted"],
-                       "share": seats[k]["weighted"] / total if total else None, "models": sorted(seats[k]["models"])}
+                       "share": seats[k]["weighted"] / total if total else None, "models": sorted(seats[k]["models"]),
+                       "opus": seats[k]["opus"], "rest_subagents": bool(seats[k]["rest_subagents"])}
                       for k, label in SEATS],
             "points": {o: {"pct": p, "shared": len(others.get(o, ())),                  # figures 5: not every
                            "partial": covered.get(o, 0.0) < whole.get(o, 0.0) - 1e-9}   # minute of it read
@@ -719,14 +749,16 @@ def spend_doc(rec, costs, now, week, since, token_weights, model_weights, figure
     for r, c in in_week:
         k = (rec.orders.get(r["order"]) or {}).get("kind")
         if k in ("tests", "code"):
-            d = kinds.setdefault(k, {"orders": 0, "weighted": 0.0, "each": [], "points": None})
+            d = kinds.setdefault(k, {"orders": 0, "weighted": 0.0, "each": [], "points": None, "partial": False})
             d["orders"] += 1
             d["weighted"] += c["weighted"]
             d["each"].append(c["weighted"])
             if r["order"] in points:
                 d["points"] = (d["points"] or 0.0) + points[r["order"]]["pct"]
-    kinds = {k: {"orders": d["orders"], "weighted": d["weighted"], "median": _median(d["each"]), "points": d["points"]}
-             for k, d in sorted(kinds.items())}
+                # the second review of #49 (figures 4): a kind holding a partial order's points is partial too
+                d["partial"] = d["partial"] or bool(points[r["order"]].get("partial"))
+    kinds = {k: {"orders": d["orders"], "weighted": d["weighted"], "median": _median(d["each"]), "points": d["points"],
+                 "partial": d["partial"]} for k, d in sorted(kinds.items())}
     denied_passes = []
     for r, c in in_week:
         o = rec.orders.get(r["order"]) or {}
@@ -990,12 +1022,33 @@ class WorkSource:
             return None
         return dict({k: got[k] for k in ("used", "line", "ceiling", "holding", "resumes_at")}, words=words)
 
+    def gate(self):
+        """V20 (H5, ruling 9): the usage gate as the fence reads it (hooks/usage_gate's state, read only): shut unless
+        its state is ok, so a meter that cannot be read is a shut gate. -> {shut, state, used, threshold, limit,
+        resets_at}, or None for a factory with no gate in its settings."""
+        g = getattr(self.config, "gate", None)
+        if not g:
+            return None
+        try:
+            where = os.path.join(KIT, "hooks", "usage_gate")
+            if where not in sys.path:
+                sys.path.insert(0, where)
+            import usage_gate
+            info = usage_gate.state(self.config.at_root(g["meter_file"]), g.get("threshold"), self.clock())
+        except Exception:
+            return {"shut": True, "state": "malformed", "used": None, "threshold": None, "limit": None, "resets_at": None}
+        return {"shut": info["state"] != "ok", "state": info["state"], "used": info.get("used"),
+                "threshold": info.get("threshold"), "limit": info.get("limit"), "resets_at": info.get("resets_at")}
+
     def subagents(self, now):
         """v19.6 (K2): `factory probe`'s rows read into the store (added once), then Health's subagents block (every
         definition the kit ships, against every recorded start) and Efficiency's subagent rows for SUBAGENT_DAYS days.
-        -> (health block or None, days). None and [] when the store cannot say (no history, before v19.6)."""
+        -> (health block or None, days). None and [] when the store cannot say (no history, before v19.6). The second
+        review of #49 (figures 5): self.days_unavailable says why there are no days when the store could not say."""
         store = self.store
+        self.days_unavailable = None
         if store is None or not hasattr(store, "subagent_starts"):
+            self.days_unavailable = "the monitor keeps no history store"
             return None, []
         try:
             path = self.config.at_root(os.path.join(self.config.layout["tools_dir"], "watch", "probes.jsonl"))
@@ -1019,8 +1072,9 @@ class WorkSource:
             health = None
         try:
             days = store.subagent_days(self.tz or datetime.timezone.utc, now - SUBAGENT_DAYS * 86400.0)
-        except Exception:
+        except Exception as e:      # not a quiet fortnight: said so, as the week's figures say it
             days = []
+            self.days_unavailable = "the history store could not be read (%s)" % (str(e) or type(e).__name__)
         return health, days
 
     def models(self):
@@ -1064,8 +1118,10 @@ class WorkSource:
         except Exception as e:
             return now, (503, {"error": "the work document could not be built: %s: %s" % (type(e).__name__, e)})
         doc["health"]["pace"] = self.pace()
+        doc["health"]["gate"] = self.gate()          # V20 (H5, ruling 9): the second reason nothing moves
         doc["health"]["models"] = self.models()
         doc["health"]["subagents"], doc["spend"]["subagent_days"] = self.subagents(now)
+        doc["spend"]["subagent_days_unavailable"] = self.days_unavailable
         doc["spend"]["subagent_today"] = datetime.datetime.fromtimestamp(
             now, self.tz or datetime.timezone.utc).strftime("%Y-%m-%d")
         doc["now"] = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).isoformat(timespec="seconds")
@@ -1103,7 +1159,8 @@ class WorkSource:
                    token_weights=mon.get("token_weights"), model_weights=mon.get("model_weights"), resolution=res,
                    change_orders=change_order_rows(applied_change_orders(vault), rec.gaps),
                    upgrades=self.upgrades(), costs_since=since, housekeeping=self.housekeeping(), tz=self.tz,
-                   ledger_week=fig, passes=passes, week_unavailable=getattr(self, "week_unavailable", None))
+                   ledger_week=fig, passes=passes, week_unavailable=getattr(self, "week_unavailable", None),
+                   halts=halts(now))
 
     def doc(self):
         with self.lock:

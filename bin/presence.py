@@ -44,6 +44,15 @@ def _poke(config):
     return lambda stem, line: fleetagent.poke(config, stem, None, None, line=line)
 
 
+def halted(config):
+    """V20, the halt (H2): nothing gets through a halt, the owner's poke and "I'm here" included (the rulings of
+    2026-12-10 evening, 11): he resumes first."""
+    import halt
+    refused = halt.door(config)
+    if refused:
+        raise Refused("nothing typed: " + refused)
+
+
 def read(config):
     try:
         with open(at(config, HERE_RECORD), encoding="utf-8") as h:
@@ -120,6 +129,7 @@ def here(config, minutes, now, gate_shut=None, poke=None):
         raise Refused("the minutes are a number from 1 to 480")
     gate_shut = gate_shut or _gate(config)
     poke = poke or _poke(config)
+    halted(config)
     rec = read(config)
     if isinstance(rec.get("until"), (int, float)) and rec.get("since", now + 1) <= now < rec["until"]:
         rec["until"] = max(rec["until"], now + minutes * 60)
@@ -166,6 +176,7 @@ def poke_agent(config, stem, now, anyway=False, gate_shut=None, poke=None, by="t
     and the owner has not said yes). -> what fleetagent.poke said."""
     if not isinstance(stem, str) or stem not in config.agents:
         raise Refused("%r is not an agent of factory.toml" % (stem,))
+    halted(config)                         # V20, the halt (H2): before the gate; `anyway` does not get through
     last = last_pokes(config).get(stem)
     if last is not None and now - last < POKE_EVERY:
         raise Refused("%s was poked %d s ago: once a minute" % (stem, int(now - last)))

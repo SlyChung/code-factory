@@ -178,6 +178,18 @@ change's two sides summed from the rows once, by agent and time, rather than for
 - **7, the plain form passes any "The ... shall ..." sentence.** Optional: no comma in `<thing>`, one sentence an item.
   Until decided: as ruled (ruling 2), with the review's six false passes.
 
+### Q31 · An install's millwright job filed during a halt, its session down (the review of #48, package 18, 2026-12-12)
+
+**What happens.** An install while halted files the millwright's job as a letter in `issues` instead of starting it
+(`fleetkit.spawn_millwright` asks the door). After the resume, a millwright whose session is up is told once (the
+morning pass's issues line; the job is on its list, `test_v20_halt_after.Install`). One whose session is down is
+started by nothing: the loop starts no standing agent, and the install, unhalted, would have started it. The update
+window keeps its wall-clock expiry through the halt (`ops.update_window_hours`), so a long halt can close it first.
+**Until decided:** as now; the owner runs `factory up <millwright>` after the resume, and `factory apply kit` again if
+the window has closed. **Options:** (a) as now, said in the CHANGELOG's known limits; (b) the resume starts a down
+millwright that has an install job filed during the halt, with the job its first line, and moves the window's expiry
+by the halt; (c) the resume names the job and the window in its lines. **Default:** (a), with (c) a small later step.
+
 ## Closed
 
 - **Q13 · Whether every readiness review needs the owner's sign-off** (raised v14, K3 → closed 2026-12-03, retired by

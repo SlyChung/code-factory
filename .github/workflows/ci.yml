@@ -70,6 +70,14 @@ jobs:
         run: |
           if [ -z "$FACTORY_DENYLIST" ]; then echo "::warning::FACTORY_DENYLIST is not set: only the committed shapes are checked"; fi
           python tests/check_history.py
+      - name: v19.7 step 1's freeze record is the base's tree, merged in (needs the history)
+        if: ${{ !cancelled() }}     # runs whatever the scan above found: the scan is red on main's old history
+        env:
+          STEP1_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}    # the branch, not the PR's merge
+        run: |
+          rc=0; python -m unittest -v tests.test_v19_7_step1 > "$RUNNER_TEMP/step1.log" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/step1.log"
+          test "$rc" -eq 0 && ! grep -q "skipped" "$RUNNER_TEMP/step1.log"
 
   secrets:
     runs-on: ubuntu-24.04

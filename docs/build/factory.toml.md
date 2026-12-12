@@ -209,12 +209,14 @@ update window is open, the millwright may write exactly the files it lists (docs
 | `meter_file` | `"<tools_dir>/usage/meter.json"` | `_tools/write_fence/usage/meter.json` |
 | `escalate_to` | none: the owner's mailbox (v19.3; it was the orchestrator) | the owner |
 | `pace` | true | v19.6: the weekly limit is paced to its reset. At any moment the factory may have used the share of the week elapsed × (`threshold` - `owner_reserve`) + `pace_lead` points; at or over that line, and under the threshold, it holds: what was picked goes on, nothing new starts. false: the pace off; every limit is still read, so a five-hour window at `threshold` still shuts the gate (v19.5 read the weekly limit alone). true or false; anything else is refused when the file is read. |
-| `pace_lead` | 12 | v19.6: points the line runs ahead of an even spread. A number, 0 or more; anything else is refused when the file is read. A line at 0 (no lead, at the week's start) holds nothing. |
+| `pace_lead` | 12 | v19.6: points the line runs ahead of an even spread. A number, 0 or more; anything else is refused when the file is read. A line at 0 (no lead, at the week's start) holds nothing. With no lead, any reading over the even spread holds: one point used in the week's first hours holds until the spread passes it (about 5.7 hours at 1 point with the defaults, 9.5 at 3), which is what no lead means. |
 | `owner_reserve` | 0 | v19.6: points under the threshold kept for the owner's own sessions; the line's ceiling is `threshold` - `owner_reserve`. A number, 0 or more and under `threshold`; anything else is refused when the file is read. |
 | `pace_resume` | 2 | v19.6: a hold lifts this many points under the line. A number, 0 or more; anything else is refused when the file is read. |
 
 Installed mid-week (v19.6), the line runs from the reading `factory apply kit` takes to the ceiling at the reset, so a
-week already ahead of an even spread is not held for it. Every agent's settings carry
+week already ahead of an even spread is not held for it. The install says where the line runs from. With no weekly
+reading, or one older than `hold_seconds`, it says so and the watcher takes the anchor at its first fresh reading;
+until then the pace holds nothing (V20, the second review of #48). Every agent's settings carry
 `autoContinueAtUsageLimit: false`; a user or managed settings file that sets it true wins over them, and
 `factory check` names it.
 
@@ -354,12 +356,14 @@ or subagent per minute per activity) is never pruned by `history_retention_days`
 
 **v19.2: ignored for a type that works from a list** (trade, inspector, vault, millwright): the kit clears its session
 at each order's end instead (`method/the-loop.md`). The keys are read, and a bare `factory check` names each one set
-for such a type as ignored. They still apply to the orchestrator.
+for such a type as ignored. **V20: so they restart no agent:** every type the pass covered works from a list, the
+planner is started for one job a session and the millwright is never restarted; `factory fresh` says so for each.
+What follows is the pass as it ran before v19.2.
 
 | Key | Default | Notes |
 | --- | --- | --- |
 | `enabled` | true | The fresh pass of `factory watch` (v16.8; `factory fresh --watch` runs the same loop). |
-| `agents` | every trade, the vault, the orchestrator and the inspector (v17.8) | The agents the watcher restarts. The millwright is never restarted. |
+| `agents` | unset: every trade, the vault and the inspector (v17.8) | The agents the watcher restarts. The millwright is never restarted. |
 | `threshold` | 80000 | The trade's: a context over this many tokens is large. 1000 to 1000000. Same as `[fresh.trade] threshold`. |
 | `idle_minutes` | 5 | The trade's: no tool call for this long is idle. 1 to 1440. Same as `[fresh.trade] idle_minutes`. |
 
@@ -417,8 +421,8 @@ it pokes no one and restarts no one.
 | `mail_minutes` | 5 | A whole number from 1 to 1440. v19.2: a letter at the top of a list-working agent's mailbox this long becomes one mail order on its list, after its linked orders and before its free ones (never in the owner's mailbox, never for a letter the kit wrote); counted from the install for letters already waiting. |
 | `notice_minutes` | 60 | v17.8: a notice (a letter that asks nothing) is never poked on its own; when an idle agent's oldest unread notice is older than this, the mail pass pokes it once, "N notices waiting", however many there are, and not again for as long. Never a stuck letter, never the alarm. 1 to 1440. |
 | `mail_pokes` | 3 | Pokes about one letter before it is stuck: shown red on Health, reported to the vault for its digest, never poked about again. 1 to 50. |
-| `open_enabled` | true | The open pass: tasks open on the board longer than `open_minutes` (by their notes' file times) poke an idle orchestrator, "open, unclaimed: ...". |
-| `open_minutes` | 5 | A whole number from 1 to 1440. |
+| `open_enabled` | true | V20: ignored. The open pass poked an idle orchestrator about tasks open longer than `open_minutes`; the orchestrator is retired (v19.3) and an open task's orders are the planner's jobs. |
+| `open_minutes` | 5 | V20: ignored, with `open_enabled`. A whole number from 1 to 1440. |
 | `reports_per_day` | 6 | v17.3: the most letters the watcher writes a day (its stuck reports, to the vault or, for the vault's own letters, to the owner, and its alarms), counted together. Past it, one red line on Health and nothing written. 0 to 100. |
 | `answer_minutes` | 10 | v17.3: after a poke, the minutes an agent has to show a sign of life (a tool call in its lane, or a first read); with neither it is silent. 1 to 1440, and at most `mail_minutes` × `mail_pokes` (refused above it: a letter would go stuck before its agent is known to be silent). |
 | `silent_minutes` | 30 | v17.3: a silent agent is poked once in this many minutes, as a probe, mail or none; none of its letters goes stuck meanwhile. 1 to 1440. |
@@ -432,16 +436,17 @@ Both are the owner's: no agent reads or writes them.
 
 ## `[floor]` (the floor pass, v18.2)
 
-The kit holds the work orders' stages and the board's task states. The floor pass runs in `factory watch`'s loop,
-after the runs pass and before the mail pass. It reads the typed lines of the letters in the orchestrator's
-mailbox and each newly filed work order. It moves the stages, sends the inspector `an inspection` and a trade its
-code stage, and writes and commits a task note's `state`, `orders`, `holds` and log. Its record is
-`<tools_dir>/floor/` (`orders.json`, the log `floor.jsonl`, `findings.json`), which is the owner's: no agent writes
-it. `factory order` is the orchestrator's; `factory floor move` is the owner's.
+The kit holds the board's goal and task states. The floor pass runs in `factory watch`'s loop, after the runs pass
+and before the loop and the mail pass. On a converted board (v19.1) it opens goals and tasks where the board's rules
+say, writes each task's and goal's worked-out state and the notes, and starts the planner for its job; an order's
+status moves only by the agents' board commands (v19.2). Its record is `<tools_dir>/floor/` (`orders.json`, the log
+`floor.jsonl`, `findings.json`, and from V20 `clears.jsonl`: one line for each clear the loop types and each it finds
+did not take, which a rehearsal's checklist reads), which is the owner's: no agent writes it. `factory order` and `factory floor move`
+are for a board not converted yet.
 
 | Key | Default | Notes |
 | --- | --- | --- |
-| `enabled` | true | The pass. Off: nothing moves a stage or a task's state, and the orchestrator stages and reports by hand as before v18.2. |
+| `enabled` | true | The pass. Off: no goal or task opens and no worked-out state is written. |
 | `stall_hours` | 24 | An order whose stage has not moved in this many hours gets one poke to whoever it waits on, once per window; from the second window it is on Health's stuck list. A dirty task note waits this long before Health says so (a vault not converted yet; a converted vault's notes are the record's, and a write the vault's repository does not take waits this long). |
 | `orchestrator_idle_minutes` | retired (v19.3) | Read as ignored, with a line: the planner is stopped when its job's work is filed. |
 | `grounding_hours` | 2 | v19.3: the planner started for a job that has filed nothing in this many hours: Health says so once, and the watcher's alarm path is used. A session that filed nothing waits this long before it is started again for the same job (a spec job excepted). |
@@ -508,6 +513,15 @@ limits.
 | --- | --- | --- |
 | `every_days` | 7 | A repository of the trade's crew is due when it was last tidied this many days ago, or never. One repository a housekeeping; none starts while an order is on the trade's list or a tree is not clean. A whole number, 1 or more. |
 | `minutes` | 20 | The run's time. Past it the fence refuses the housekeeper's writes, the `commit-msg` hook refuses its commit, and the loop puts back what it changed (`git stash`, with a message saying housekeeping) and puts it on Health for a day. A whole number, 1 or more. |
+
+## `[halt]` (V20, the halt addendum)
+
+`factory halt [--now] [--why "..."]` halts the factory and keeps it up: nothing is typed into a session, none is
+started for a job, the CLI is not run, until `factory resume`. Its record is `<tools_dir>/halt/`.
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `grace_minutes` | 10 | A turn under way when the factory halts finishes: nothing interrupts it, `--now` included (the CLI's interrupt leaves a session's background subagents running, so the kit does not send it). Past this many minutes the watcher names each session still working, once, in its log and its output. A whole number, 0 or more. |
 
 ## `[trade]` (v19.4)
 

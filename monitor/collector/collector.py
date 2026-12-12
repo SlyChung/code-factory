@@ -45,6 +45,7 @@ import efficiency_source  # noqa: E402
 import work_source        # noqa: E402
 import base_export       # noqa: E402
 import health_source     # noqa: E402
+import halt_source       # noqa: E402  (V20, H5: the owner's halt, read from its record on disk)
 import routes_source     # noqa: E402
 import efficiency        # noqa: E402
 import history_store     # noqa: E402
@@ -145,6 +146,7 @@ class App:
         self.subscribers = []
         self.stop = threading.Event()
         self._sent = {"alarm": "null"}     # event name -> last JSON broadcast by poll_once (v17.3: no alarm to start)
+        self._sent["halt"] = json.dumps(self.halt(), ensure_ascii=False)   # V20 (H5): the snapshot carries the first
         self.failing = {}   # v15.1: a polled part that keeps failing -> {since, error}, its first failure and its type
         self.mail = None
         if mail_dir:
@@ -528,7 +530,18 @@ class App:
             sources["letters"] = self.letters.status()
         return {"now": self.iso(self.clock()), "factory": site.SITE.block(), "agents": self.agents(), "usage": usage,
                 "mail": self.messages(), "reply": self.reply_block(), "mail_edges": self.mail_edges(),
-                "data_stack": data_stack, "sources": sources, "alarm": self.alarm(), **self.here_block()}
+                "data_stack": data_stack, "sources": sources, "alarm": self.alarm(), "halt": self.halt(),
+                **self.here_block()}
+
+    def halt(self):
+        """V20 (H5): the owner's halt for every screen (halt_source.block), read from its record at each pass; a reader
+        that fails is a halt whose start is unknown (fail closed). It is shown, and wakes nobody."""
+        try:
+            return halt_source.block(getattr(site.SITE, "halt", None), self.clock(), self.usage_src.tz,
+                                     pokes=getattr(site.SITE, "pokes", None))
+        except Exception:
+            return {"halted": True, "since": None, "why": None, "now": False, "unknown": True, "spans": [], "days": {},
+                    "interrupted": None, "working": None}
 
     def here_block(self):
         """v18.4 (K6): {"here": the window's state, its lengths and the agents} for every page; {} without presence."""
@@ -563,7 +576,7 @@ class App:
             sys.stderr.write("mail health failed: %s\n" % type(e).__name__)
         snap = self.snapshot()
         for name, value in (("usage", snap["usage"]), ("data_stack", snap["data_stack"]), ("sources", snap["sources"]),
-                            ("alarm", snap["alarm"])) + ((("here", snap["here"]),) if "here" in snap else ()):
+                            ("alarm", snap["alarm"]), ("halt", snap["halt"])) + ((("here", snap["here"]),) if "here" in snap else ()):
             blob = json.dumps(value, ensure_ascii=False)
             if self._sent.get(name) != blob:
                 self._sent[name] = blob
@@ -1124,14 +1137,26 @@ def default_socket_path(folder="factory-monitor"):
     return os.path.join(os.path.expanduser("~"), ".local", "state", folder, "mod.sock")
 
 
+MODEL_FAMILY = re.compile(r"(opus|sonnet|haiku|fable)", re.I)
+
+
+def model_family(value):
+    """The second review of #49 (figures 7): a model's family label, as the mod's `modelLabel` (names.js) gives it: a
+    full id (claude-opus-4-5) or a quoted alias ("haiku") is its family (Opus, Haiku); a value naming none (inherit,
+    default) is None."""
+    m = MODEL_FAMILY.search(value) if isinstance(value, str) else None
+    return m.group(1).capitalize() if m else None
+
+
 def subagent_model_of(lookup):
     """v15 (K3, K6): the ledger's model for a subagent's row: lookup(parent, subagent type) -> the model its definition
-    names (subagent_models, or a trial), or None. `inherit`, none, or not a subagent: None, the row's own (its parent's)."""
+    names (subagent_models, or a trial), or None. `inherit`, none, or not a subagent: None, the row's own (its parent's).
+    The second review of #49 (figures 7): the value is reduced to its family (model_family); one naming no family is
+    None, its parent's."""
     def model_of(a):
         if a.get("kind") != "subagent":
             return None
-        m = lookup(a.get("parent"), a.get("name"))
-        return m.capitalize() if m and m != "inherit" else None
+        return model_family(lookup(a.get("parent"), a.get("name")))
     return model_of
 
 

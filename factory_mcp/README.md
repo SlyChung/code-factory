@@ -24,6 +24,10 @@ set). docs/build/factory.toml.md has each.
 **The secret** comes from the environment or the secret file (`<tools_dir>/mcp/secret.env`, never committed, never
 served): `FACTORY_MCP_SECRET`, 24+ URL-safe characters, the first path segment of the URL (`/<secret>/mcp`).
 
+**What it writes** (v20): no request path, and `<secret>` wherever the secret's value would be, so a path it has to
+write is `/<secret>/mcp`; no setting turns the web server's access log back on. A reverse proxy or tunnel in front of
+the server keeps its own access log, with each request's path and so the secret, which the kit cannot see.
+
 **Old names, read for v18.7 with one line each at start:** the `[mailroom]` table, `MAILROOM_SECRET` (in the environment
 or the secret file) and the old settings file `mailroom.json` (`MAILROOM_CONFIG`), with which the old service still runs
 the server. Both tables at once is refused.
@@ -58,4 +62,6 @@ root and path. Health shows it: up or down and since when, the last call, calls 
 ## Tests
 
 `python3 -m unittest discover -s tests -p 'test_factory_mcp*.py'` from the kit root (also in the kit's one test
-command). The `mcp` package is replaced by a stand-in, so the tests need only the standard library.
+command). The `mcp` package is replaced by a stand-in, so the tests need only the standard library. The one
+exception, `tests/test_v20_mcp_log.py`, starts the real server and sends it requests: it needs the `mcp` package for
+the interpreter that runs it, and is skipped, by name, without it.

@@ -1127,3 +1127,58 @@ class V19_5Sample(ServeSampleTest):
         self.assertEqual(st, 200, body[:200])
         with open(os.path.join(ROOT, "samples", "fleet-monitor-work", "sample-work.json"), "rb") as f:
             self.assertEqual(json.loads(body), json.loads(f.read().decode("utf-8")))
+
+
+class HaltedTest(unittest.TestCase):
+    """V20 (H5): --halted serves a halted factory, built in memory through the collector's own reader
+    (halt_source.block) and Health's own hold (health_source.hold_doc): halted three hours before the served now, a
+    finished halt the day before, one session the watcher named still working past the grace (H-8), and the watcher's
+    alarm and a silence raised inside it, held. Without it nothing changes."""
+
+    def test_the_snapshot_and_health_carry_the_halt(self):
+        srv = serve_sample.make_server(0, halted=True)
+        self.addCleanup(srv.server_close)
+        snap = json.loads(srv.snapshot_bytes())
+        h = snap["halt"]
+        now = datetime.datetime.fromisoformat(snap["now"])
+        self.assertEqual((h["halted"], h["why"], h["unknown"]), (True, "the update is built", False))
+        self.assertEqual(datetime.datetime.fromisoformat(h["since"]), now - datetime.timedelta(hours=3))
+        self.assertEqual(len(h["spans"]), 2)
+        self.assertIsNone(h["interrupted"], "H-8: the kit interrupts nothing; the sample shows no interrupted session")
+        self.assertEqual(h["working"]["agents"], [S.TRADE_A], "H-8: the watcher named one session past the grace")
+        code, doc = srv.health_doc("")
+        self.assertEqual((code, doc["halt"]["halted"]), (200, True))
+        self.assertEqual(doc["halt"]["since"], "2026-10-12T09:00:00-04:00", "three hours before the sample's noon")
+        w = doc["watch"]
+        self.assertTrue(w["alarm"]["held"], "the alarm of 10:30 was raised inside the halt")
+        self.assertEqual({s["agent"]: s.get("held", False) for s in w["silent"]}, {S.TRADE_A: True, S.DAEMON_A: False})
+        self.assertFalse(any(s.get("held") for s in doc["stuck"]), "the stuck letters are older than the halt")
+        self.assertFalse(any(f.get("held") for f in doc["floor"]["findings"]), "amber findings are never held")
+        self.assertFalse({"halt", "watch"} & set(srv.health), "the sample itself is not written into")
+
+    def test_without_it_the_snapshot_has_no_halt(self):
+        srv = serve_sample.make_server(0)
+        self.addCleanup(srv.server_close)
+        self.assertNotIn("halt", json.loads(srv.snapshot_bytes()))
+        self.assertNotIn("halt", srv.health_doc("")[1])
+
+    def test_the_command_line_option(self):
+        import contextlib
+        import io
+        seen = {}
+        orig = serve_sample.make_server
+
+        class Stop(Exception):
+            pass
+
+        def fake(port, replay_interval, handled_enabled=False, **kw):
+            seen.update(kw)
+            raise Stop()
+        serve_sample.make_server = fake
+        try:
+            with self.assertRaises(Stop):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    serve_sample.main(["--halted"])
+        finally:
+            serve_sample.make_server = orig
+        self.assertEqual(seen.get("halted"), True)

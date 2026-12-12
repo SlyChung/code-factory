@@ -16,12 +16,14 @@ Settings: FACTORY_TOML, the factory's own server: [mcp] in its factory.toml (`fa
           "vault_exclude"}, each with "file_roots" optional.
 Secret:   FACTORY_MCP_SECRET (MAILROOM_SECRET still read, with a line), from the environment or [mcp] secret_file: the
           first URL path segment, /<secret>/mcp
+Logs:     (V20) no access log, and <secret> in place of the value in all the server writes: nothing says the secret
 """
 
 from __future__ import annotations
 
 import fnmatch
 import json
+import logging
 import os
 import re
 import shutil
@@ -373,12 +375,16 @@ def _kit_poke(p: Project, mailbox: str, text: str) -> str:
     import factory_config
     import fleetagent
     import fleetwatch
+    import halt
     config = _FACTORIES.get(p.factory)
     if config is None:
         config = _FACTORIES[p.factory] = factory_config.load(p.factory)
     stems = [stem for stem in config.agents if config.mailbox(stem) == mailbox]
     if not stems:
         return "not poked: no agent reads the mailbox %s" % mailbox
+    refused = halt.door(config)       # V20, the halt (H2): the letter is filed; nothing is typed until the resume
+    if refused:
+        return "POKE OWED: " + refused
     if fleetwatch.gate_is_shut(config):
         return "POKE OWED: the usage gate is shut; the watcher pokes about waiting mail once it opens"
     said = fleetagent.poke(config, stems[0], None, None, line=text)
@@ -588,7 +594,7 @@ def send_letter(
     """File a letter in one or more inboxes, then poke each recipient.
 
     sender:      your own session name (must have a mailbox, e.g. claude_design).
-    to:          a mailbox, or a list (one letter filed in each, e.g. ["orchestrator", "vault"]).
+    to:          a mailbox, or a list (one letter filed in each, e.g. ["planner", "vault"]).
                  A trade's components are addressed through the trade; name the part in `component`.
     asking_for:  begins with a README stem, prose may follow ("a reply, by Friday").
     in_reply_to: mailbox/filename of the letter you are answering.
@@ -1159,8 +1165,8 @@ def unplanned(project: str, phase: Optional[str] = None, closed: bool = False, o
 
 @tool()
 def plan(project: str, goal: str) -> dict:
-    """The phase as rows: each task, what it waits for, its rank, its component and trade; the readiness review's
-    operations. Read-only."""
+    """The phase as rows: each task, what it waits for, its rank, its component and trade; the goal's `## Operations`.
+    Read-only."""
     return _design(project, design_tools.plan, goal)
 
 
@@ -1192,6 +1198,56 @@ def propose(project: str, sender: str, subject: str, cover: str, changes: Option
     return _poked(project, _design(project, design_tools.propose, sender, subject, cover, changes, sections=sections))
 
 
+ACCESS_LOG = "uvicorn.access"        # the web server's access log: one line a request, with its path
+
+
+class _NoAccessLog(logging.Filter):
+    """V20 (K1): drops every record of the web server's access log, whose lines carry each request's path and so the
+    secret, its first segment. A filter on the logger, because the web server applies its own logging configuration
+    again inside mcp.run(): that turns a disabled logger back on and replaces its handlers, but keeps its filters."""
+
+    def filter(self, record):
+        return False
+
+
+def no_access_log() -> None:
+    logger = logging.getLogger(ACCESS_LOG)
+    if not any(isinstance(f, _NoAccessLog) for f in logger.filters):
+        logger.addFilter(_NoAccessLog())
+
+
+class _Hidden:
+    """V20 (K2): a stream that writes <secret> where the secret's value would be, so a path is written /<secret>/mcp."""
+
+    def __init__(self, stream, value: str):
+        self._stream, self._value = stream, value
+
+    def write(self, text):
+        self._stream.write(text.replace(self._value, "<secret>") if isinstance(text, str) else text)
+        return len(text)
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
+
+
+def hide(value: str) -> None:
+    """V20 (K2): sys.stdout and sys.stderr, and every logging handler already writing to either, write <secret> in
+    place of the value from now on: an error, a traceback, and whatever the web server and the package log (the web
+    server's logging configuration, applied inside mcp.run(), takes sys.stdout and sys.stderr as they are then)."""
+    swapped = {}
+    for name in ("stdout", "stderr"):
+        stream = getattr(sys, name)
+        if stream is not None and not isinstance(stream, _Hidden):
+            swapped[id(stream)] = _Hidden(stream, value)
+            setattr(sys, name, swapped[id(stream)])
+    loggers = [logging.getLogger()] + [lg for lg in logging.Logger.manager.loggerDict.values()
+                                        if isinstance(lg, logging.Logger)]
+    for logger in loggers:
+        for handler in logger.handlers:
+            if isinstance(handler, logging.StreamHandler) and id(handler.stream) in swapped:
+                handler.setStream(swapped[id(handler.stream)])
+
+
 def main() -> None:
     key, lines = secret()
     if CONFIG.record is not None:            # v18.7 (K1.5): the start and the stop, for Health
@@ -1211,6 +1267,8 @@ def main() -> None:
         raise SystemExit("set FACTORY_MCP_SECRET to 24+ url-safe characters (openssl rand -hex 24), in the environment "
                          "or the secret file ([mcp] secret_file)")
     secret_value = key
+    hide(secret_value)                      # V20 (K2): nothing written after this says the value
+    no_access_log()                         # V20 (K1): before mcp.run(), whose web server logs each path
     allowed = [f"127.0.0.1:{CONFIG.port}", f"localhost:{CONFIG.port}", "127.0.0.1", "localhost"]
     allowed += CONFIG.public_hosts
     security = TransportSecuritySettings(

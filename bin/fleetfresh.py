@@ -21,6 +21,7 @@ calls the monitor's lanes show, kept there by the collector's history store (its
     factory fresh --watch                the loop of `factory watch` (v16.8), which `factory up` starts in its own
                                          tmux session: this pass every 60 seconds, its mail and open passes too
 """
+import halt
 import json
 import os
 import sqlite3
@@ -170,8 +171,8 @@ def blocker(config, stem, lane, now):
     last = lane.get("last_call")
     numbers = config.fresh_for(stem)                  # v17.8 (K2): by type, then the agent's own
     idle = numbers["idle_minutes"] * 60.0
-    if last is None or now - last < idle:
-        return "busy (a tool call %s)" % ("never seen" if last is None else "%d min ago" % ((now - last) // 60))
+    if last is None or halt.elapsed(config, last, now) < idle:
+        return "busy (a tool call %s)" % ("never seen" if last is None else "%d min ago" % (halt.elapsed(config, last, now) // 60))
     ctx = lane.get("context_tokens") or 0
     if ctx <= numbers["threshold"]:
         return "small (context %dk)" % (ctx // 1000)
@@ -232,13 +233,18 @@ def wait_for_note(path, before, timeout=NOTE_WAIT, every=5.0):
 
 
 def say(config, stem, line):
-    """One line in the agent's tmux session, as `factory` pokes an agent (fleetagent.poke's channel)."""
+    """One line in the agent's tmux session, as `factory` pokes an agent (fleetagent.poke's channel); none while the
+    factory is halted (V20, H2)."""
+    if halt.door(config):
+        return
     session = config.session(stem)
     subprocess.run(["tmux", "send-keys", "-t", session + ":", "-l", line], capture_output=True)
     subprocess.run(["tmux", "send-keys", "-t", session + ":", "Enter"], capture_output=True)
 
 
 def restart(config, stem):
+    if halt.door(config):                     # V20, the halt (H2)
+        return
     subprocess.run([os.path.join(BIN, "factory-up"), "restart", stem], capture_output=True)
 
 
@@ -260,6 +266,9 @@ def pass_once(config, now, lanes=None, dry_run=False, say=None, restart=None, wa
     "cancelled: a letter arrived" (or what else came), "timed out: no handoff note", or "not: <why>"."""
     if not config.fresh["enabled"]:
         return []
+    refused = halt.door(config)              # V20, the halt (H2): no restart, no line, while halted
+    if refused:
+        return [("*", "not: " + refused)]
     live = lanes is None                     # read the lanes again before a restart, when they are the real ones
     lanes = read_lanes(config, now) if live else lanes
     say = say or (lambda stem, line: globals()["say"](config, stem, line))

@@ -653,6 +653,13 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-04 V19.5 release, the counts. v19.4's head (`9a1a315`) merged in first, so the branch carries its deny-list fix. All six suites as kit, detached, on `5a7fc4e`: kit 2,602 OK, 1 skipped (`TestVerdictLine.test_the_template`); fence 2,453 checks, 0 failed; bin/tests 1,844 OK; monitor python 1,012 OK, 1 skipped (`test_render`); node 555 of 555; mod 95 of 95. A first run was void: the copy for kit was made from a git worktree, whose `.git` only points at the main repository, so every test that runs git failed (8); the copy now gets a repository of its own at the same commit. Screenshots of the ten views from the sample server in `docs/build/screens/v19.5/`.
 - 2026-12-04 merge: v19.4's head (`aeb9364`, #45's third review merged in) into v19.5. PLAN and PROGRESS conflicted (v19.4's lines first). One thing the dashboard missed: v19.3's check order (`kind: met`) was not among a task's work orders (`work_source.WORK_KINDS`), so an all-met task showed no orders and a denied check never reached its goal's bar. Red first, `test_v19_5_work.Figures.test_an_all_met_task_s_check_order_is_one_of_its_orders` 1 of 1; `met` added; the file 49 OK.
 - 2026-12-04 merge, the counts. All six suites as kit, detached, on `08f5186`: kit 2,635 OK, 1 skipped (`TestVerdictLine.test_the_template`); fence 2,453 checks, 0 failed; bin/tests 1,871 OK; monitor python 1,013 OK, 1 skipped (`test_render`); node 555/0; mod 95/0. v19.4's counts line merged in after.
+- 2026-12-04 V20 K1: one release, one walk, one window. The walk from v18 (15 releases) and from v19.0 (6) already converted once and opened one window; what was missing is v20's own part. `upgrades/v20.toml` carries v19.1 to v19.4 (`carries`: in a walk that holds v20 their manifests are not read, so the window is one list and no change is read twice), 57 changes by type (vault, planner, inspector, trade, millwright, each marked with its point release), `[[retired]]` the orchestrator and `[repositories]` hooks post-commit, post-merge, commit-msg; `factory verify` reads both back (`bin/rollup.py`: no agent of the type, no session up; each crew repository's hooksPath and each hook). The plan adds, for this factory: each agent's new files, each order in flight and the status it becomes, each repository whose hook path changes, the settings a point release retired or reads differently (said once; plannerinstall no longer repeats them), and each agent's first job after `factory up`. A re-apply of the installed release with nothing due writes nothing, the install record included (it added a line before). `docs/upgrade-toml.md` documents the three keys. Red first: `test_v20_install` 4 of 6 failed and 1 errored on the install (no v20.toml, no plan lines, a second apply wrote `applied.json` and `installs.jsonl`), and `TheOneFile` 2 of 2 errored (no file); the one-file test then found nothing missing once it counted the manifests a v18 factory already ran (v10's review and triage). As kit: `test_v20_install` 8 OK; `test_fleetkit*` 94, `test_v19_catchup` 16, `test_v19_0_install` 3, `test_v19_3_catchup` 1, `test_v19_4_merge_install` 8, `test_v19_1_convert` 7, `test_v19_2_review44_install` 2, all OK; in tests/, `test_upgrades` 152, `test_agents` 66 (1 skipped), `test_method_mail` 65, the v19.1 and v19.4 release tests 17, all OK.
+
+- 2026-12-05 V20 K2: the catch-up through the watcher. `bin/tests/day.py` builds the first factory's shape (counts and kinds only, synthetic names) at rest and mid-flight, installs v20, verifies, goes down and up, and lives a day through `fleetwatch.turn()` with every type played by a script; `bin/tests/test_v20_day.py` checks the brief's six outcomes on each shape. Found and fixed, each red first: the planner's `add order` logged as the kit's (`025fb80`), the plan giving the retired orchestrator work and naming first jobs the kit does not give (`ad3e7c5`), and the finding for a task of a goal not working naming no step (now "open the goal once it is planned, `factory board set <goal> state=working`", the task's own goal; `test_v19_catchup` test 8 red, then green). Decided: the day's fixture keeps its own `XDG_STATE_HOME` and `XDG_RUNTIME_DIR` (a run beside another shared the history database: "attempt to write a readonly database"); an agent waiting for its verdict is not "sat with work". Red: the day on the tree before the fixes, 2 failures of 12. Green: 12 of 12.
+- 2026-12-05 V20 K3: the point releases read together. Retired names gone from `factory`'s and the board's usage and messages, `fleet-agent-new`'s usage, the `send_letter`, `goal` and `agents` tool descriptions, the method pages and the toy's README; `method/handoff.md` removed. The board's usage gives each status command in the form it takes, with `withdraw` and `met`. A setting of the wrong kind is refused when `factory.toml` is read (`factory_config.check_kinds`), and every setting with a default is in `docs/build/factory.toml.md`. Health's findings are served most urgent first with kind and tone (`floor.FINDING_RANK`), the red ones placed with the watcher's lines. One notion of a turn being over (`fleetwatch.turn_over`), the millwright's lane from `theloop.pane_lanes` for every pass. Confirmed one lock on the board (`board.locked`; the floor's `orders.lock` always taken first, never under it) and one caller. Kept: the `order`, `floor` and `fresh` commands (still the owner's). `gate.threshold` is left out of the kind check (`FALLS_BACK`): the usage gate falls back to 87 by design, and the fence suite's ten cases say so (they failed closed on the first full run). The first full run also found five older tests on the old notions, brought to the one: a "busy" lane is one whose turn runs (`state = "working"`), not one with a call two minutes ago; the millwright's tests stamp the Stop hook's turn end; and two tests of the retired handoff page now check it is gone. Red on the committed code: `test_v20_names` and `test_v20_settings` 9 failures and 1 error of 12; `test_v20_health` and `test_v20_one_turn` 4 failures and 4 errors of 10; `health_v20.test.js` 3 of 3. Green: 12, 10, 3.
+- 2026-12-05 V20 K4: `factory rehearsal make|remove|read` (`bin/rehearsal.py`). Decided: `~/factory-rehearsal`, prefix `rehearsal-`, monitor 8776 and MCP 8777, haiku for every agent and subagent, one trade (`workshop`), one goal with two tasks and four orders; a marker file written first, and `remove` refuses a folder without it; root-owned parts listed and removed only through `sudo`. `read` answers the clear, the loop, the denial and the planner from the records; the clear from a new `<floor>/clears.jsonl` the loop appends to. The other four rows are the owner's. Red: 1 error (no module). Green: 17.
+- 2026-12-05 V20 K5: a way back (`bin/wayback.py`, the install's step marks). The point is written after the owner's yes and before anything else; `back.py` is copied into it and stands alone, because the installer handed over to may be older than the point. Kept until `verify` has passed and `factory apply kit forget`; a new release is refused while a point from another is kept (my default: the brief keeps it until the owner removes it). The restore removes the vault's untracked files the install added as well as its commits. Six older `test_fleetkit*` tests, `test_v20_install`'s v19.0 fixture and `test_two_factories` install twice: each now runs the owner's `forget` between. Red: 22 of 22 (the old installer runs through every kill point). Green: 22; `test_fleetkit*` 94, `test_v20_install` 9, `test_v19_catchup` 16.
+- 2026-12-05 V20 release, the counts. All six suites as kit, detached, on the code of `3248355` (the release commit adds only text, whose tests were run again on it): kit 2,718 OK, 1 skipped (`TestVerdictLine.test_the_template`, the verdict template retired in v19.2); fence 2,453 checks, 0 failed; bin/tests 1,942 OK; monitor python 1,013 OK, 1 skipped (`test_render`: no Playwright for kit); node 558 of 558; mod 95 of 95. A first full run was red (kit 7 failures and 2 errors, the fence's ten usage-threshold cases), each fixed as the K3 and K5 lines say. Caps by `wc -w`: charters trade 1,497, vault 1,489, millwright 1,453, planner 1,096, inspector 1,002; the protocol 1,952; the largest method pages board 1,993, spec-system 1,988, how-the-factory-works 1,800; this CLAUDE.md 912; README 1,198.
 - 2026-12-05 review #46 (1, 5, 9): `factory housekeep start` refuses while an order waits for its verdict
   (`reported` is live); once the loop stops a run its marker reads `stopped` until the next, the fence holds the
   housekeeper to `git` and `factory`, `commit-msg` refuses a late housekeeping commit and lets the trade's own through;
@@ -743,6 +750,14 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   with NameError; its escalations gave no `--why`). Fixed at `5b2fa7a`. All six as `kit` on `5b2fa7a`: kit 2665 OK
   (skip 1, the retired verdict template), fence 2505 checks 0 failed, bin/tests 1888 OK, monitor Python 1041 OK (skip
   1, no Playwright for `kit`), node 586 of 586, mod 95 of 95.
+- 2026-12-05 v20, merging v19.4's review forward:
+  - `fleetkit verify` keeps v20's manifest read-back.
+  - v19.4's trigger check is renamed `trigger_read_back`, because `test_verify_calls_it` splits the file at the first
+    "def verify" (red 1, then green).
+  - The rehearsal's sample day moves to tomorrow's noon once today's has passed. The make logs each order at the real
+    clock, so after noon the sample's pick came before the orders. It failed at 2955487 too; red 1 after noon, then
+    green.
+- 2026-12-05 v20, merged v19.5's #47 review (one PLAN conflict: v19.5's tick kept above v20's section).
 - 2026-12-05 v19.6 K1 (105f056, its line written at the release): the meter keeps every window the status line
   reports (`five_hour`, `seven_day`), each merged on its own, and the gate shuts on whichever is at `gate.threshold`;
   a window of another shape (`spend_limit`) is skipped; a meter of the old shape reads as before. `usage_gate.pace()`:
@@ -867,6 +882,121 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   day and upgrades; Health draws #47's counts line, then the pace, models and subagents notes; the sample regenerated.
   The six suites as kit: kit 2847 OK (skip 1, the one known), fence 2512 checks 0 failed, bin 2045 OK, monitor Python
   1105 OK (skip 1), node 599 pass 0 fail, mod 95 pass 0 fail. Health on the sample: 10 blocks, 0 overlapping.
+- 2026-12-05 v20, merged v19.6 (`6e26166`), by the owner's ruling on package 05 ("Keep #48, extend it"):
+  - conflicts: the CHANGELOG (v20's entry above v19.6's), PLAN (v19.6's section, then v20's), PROGRESS (both, as
+    written), `factorycli.py` (both commands: `rehearsal` and `probe`), and the install's steps in `fleetkit.py`: the
+    pace's anchor after the merges, now its own way-back step, `pace`.
+  - Red on the merge, as kit: `test_v20_wayback` 4 of 39 (killed after `release`, `pages`, `applied` and `window`,
+    the way back left `usage/pace.json: added`), `test_v20_names` 1 of 8 (`probe` missing from the README's table).
+  - Fixed in the merge: the restore point keeps the pace's record as it was, or not there, so the way back takes away
+    the anchor an install wrote (the addendum's A5 for v19.6); the README's table lists `probe`. Green: 39 OK and 8 OK.
+- 2026-12-05 v19.7 K1, the CLI's audit: `claude -p "/doctor prompt-audit <folder>"` for `agents`, `method` and
+  `mail`, one run each on a clean checkout of `dfe8284`, Claude Code 2.1.337, each run on Opus 5.5, default permission
+  mode; each exited 0 and the tree's status was empty before and after. Each run asked to dry-run its patch and was
+  refused, so no patch has been applied or checked. The reports and diffs are in `docs/build/v19.7/` byte for byte.
+  Decided: the method run's final reply and the fuller report it wrote are both kept. Disclosed in the README: this
+  session's own working files sat in the checkout during part of the `agents` run; no transcript names them.
+- 2026-12-05 v19.7, step 1's guard: `tests/test_v19_7_step1.py` holds every file under `agents/`, `method/` and
+  `mail/` (102) to its hash in `docs/build/v19.7/frozen.sha256`. Red before the record existed: 2 errors of 2. Green:
+  2 OK; a copy with one line added to `method/board.md` fails it, naming that file.
+- 2026-12-05 v19.7 K2, the table: 1,413 rows (every bolded span, and every plain sentence a test's string holds, in
+  50 files): keep 854, label 394, to code 69, reason 66, new hook 18, drop 12. 86 corrections, apart; the two
+  additions; words now and applied. Decided: a bolded heading or lead-in is a row marked "label" (bold off or keep
+  bold), not left out, so the bold-list tests and the table count the same spans; an unmarked row counts as
+  refused. Six groups were classified against `enforce.md` (what code enforces, by ID) and `guidance.md` (quoted).
+  Applied, the trade charter would be 1,542 words and the vault's 1,513, over the cap; marked in the table.
+- 2026-12-05 v19.7 step 1 closes, with v19.6's release merged in (`3b019bc`): every suite as kit, detached: kit 2,800
+  OK (1 skipped: `test_agents` on the retired verdict template); fence 2,506 checks, 0 failed; bin/tests 1,999 OK;
+  monitor Python 1,082 OK (1 skipped, `test_render`); node 585/0; mod 95/0. No file under `agents/`, `method/` or
+  `mail/` changed. Step 2 waits for the owner's signed table.
+- 2026-12-05 v20, merged v19.7's step 1 (`a173202`): PLAN and PROGRESS conflicted (both kept: v19.7's
+  section above v20's, which now lists the addendum's A2 to A5). Step 1's guard was red on v20's tree: 1 failure,
+  `method/README.md`, `board.md`, `handoff.md` and `working-with-the-owner.md` differ, all four by v20's K3 (it retired
+  `handoff.md`), none by step 1. Decided: on this branch the record is re-taken from the merged tree (101 files), so the
+  guard holds what step 1 must not change here. Green: 2 OK. The table's rows for those four pages read v19.6's lines.
+- 2026-12-05 · V20 addendum A4 (v19.6's two rows). `factory rehearsal read` gains "pace" (a hold in which no new order
+  was picked and one picked before it ran to its verdict, then the lift and a pick with no owner's move on the board
+  since the hold began) and "probe" (every subagent definition has a probe's start in the history database and the
+  monitor's own `subagent_health` names none unmeasured). The pace's record had no history, so `pace_now` now keeps
+  the last 50 starts and lifts in `pace.json` (`holds`), a lift by the week's reset included. Red first: 6 of 16
+  (2 failures, 4 errors: no `pace` row, no `holds`). Green: `test_v20_rehearsal` and `test_v19_6_pace`, 35 OK. Decided:
+  an owner's `add` logs at the wall clock, so the "hand" test uses the owner's `idle`. The v19.7 row waits for step 2;
+  the rehearsal's gate settings are put to the owner (a low ceiling holds and never resumes before the reset).
+- 2026-12-05 · V20 addendum A5 (v19.6's part). The way back from an install killed after its last step leaves no pace
+  record and no `effort:` in a subagent definition, and each agent's settings as they were (the fixture's settings are
+  rendered by today's kit and the install refuses them edited by hand, so they are held to their bytes; its
+  definitions lose their effort line first). `pace` joins the steps an install is killed after. Found on the way: the
+  way back reset the vault to its commit, so a page the owner had changed or removed and not committed came back as
+  the commit had it. The restore point now keeps those (`vault_dirty`) and puts them back after the way-back commit,
+  uncommitted. Red first: 2 of 2 (`UncommittedVault`, `NoV196Left`), and `killed_after_pace` 1 of 1 without
+  `pace.json` in the point. Green: `test_v20_wayback` 25 OK. The v19.7 part (no v19.7 charter left) waits for step 2.
+- 2026-12-05 · V20 addendum A3 (installed mid-week). `test_v20_day.MidWeek`: the first factory's mid-flight shape with 70
+  of its week used, three days before the reset, where a full week's line (61.7) would hold. The install's anchor runs
+  the line from 82 to the ceiling at the reset; through the day's `turn()` no hold is recorded or said, and every order
+  open before the upgrade reaches an ending or a named link. Red first, with the install's `pace_install` taken out: 3
+  of 9 (no anchor; the day holds; agents sit with work). Green: `test_v20_day` 21 OK (three shapes, 1,300 s). The
+  charters-replaced case waits for step 2.
+- 2026-12-05 · V20 addendum A2 (to v19.6). No installer code names the series' end: the walk takes the tags between
+  the two releases. `test_v20_install`'s series now holds v19.6 (from v18, 16 releases; from v19.0, 7) and v19.6 has no
+  manifest; `upgrades/v20.toml`'s comment, the read-together test's docstring and the CHANGELOG's v20 entry say v19.6
+  (its headline, the releases it carries, the walk's counts, the rehearsal's rows, the way back, the mid-week case,
+  v19.6's defaults and two upgrading steps: the pace settings before the install, `factory probe` after `up`). No
+  behaviour changed, so no red. v19.7 joins at its step 2.
+- 2026-12-06 V20 addendum, the counts: all six suites as `kit` on `d046147` (A2 to A5, v19.6 carried): kit 2898 OK
+  (skip 1, the retired verdict template), fence 2506 checks 0 failed, bin/tests 2085 OK, monitor Python 1082 OK (skip
+  1, no Playwright for `kit`), node 588 of 588, mod 95 of 95. The #46, #47 and #49 review fixes join when they merge
+  forward.
+- 2026-12-06 · #48, the owner's rulings of 2026-12-05, 1, 4 and 5 (`51655b0`). `factory rehearsal make` refuses the kit
+  checkout a registered factory runs on (the registry's `kit`, real paths, or a checkout inside its folder), naming the
+  factory and saying to clone the kit elsewhere. Reading each registered factory's factory.toml, read only, was built;
+  now pinned. Make says the rehearsal spends the account's usage, shows the usage gate and the pace line, and asks
+  before `apply kit` and `up`; `--yes` skips the question; no terminal and no `--yes` refuses before anything is made.
+  `test_v20_rulings48`: red 1 failure 8 errors of 10, green 10 OK; `test_v20_rehearsal` 20 OK.
+- 2026-12-06 · #48 ruling 2, the way back after v20 work. A finished install stamps its end (`way-back/installed.json`:
+  the letters, the vault's commit, its pages not committed). From then on the dry run and the real run list what going
+  back loses: each letter filed or moved since, each page or board record not committed, each committed since. The list
+  has a token (ten hex figures of its digest, changing when the list does); `--apply` needs `--accept-loss <token>` and
+  refuses without it or with another, changing nothing. The letters move first to `way-back-letters-<date>/` beside
+  factory.toml, outside the mailboxes; never deleted. A run stopped part way has no stamp, no list, and `--apply` alone
+  (decided: v20 work cannot exist before the install's end). `test_v20_rulings48.Loss`: red 4 failures of 5, green 5
+  OK; with `test_v20_wayback`, 40 OK.
+- 2026-12-06 · #48 ruling 3, the rehearsal and the way back are commands an agent may not run. A fence rule,
+  `OWNER_ONLY`, refuses `factory rehearsal`, `rehearsal.py` and any `way-back/back.py` (as the command word or a
+  script given to an interpreter, `hook.RUNNERS`) to every agent type; reading them passes. `bash_scan.py` is
+  unchanged, and so is its pin. The managed settings deny and refuse `factory rehearsal` (`FACTORY_SUBCOMMANDS`).
+  `back.py` and `rehearsal.py`, each run by its own file, refuse a Claude Code parent; `back.py` has its own stdlib
+  walk, which fails closed. The charters' lists of commands an agent may not run gain the rehearsal and the way back
+  in v19.7's step 2, as a row of its table; until then the fence refuses them and its refusal names the rule. No page
+  under `agents/`, `method/` or `mail/` changes (step 1's freeze held them: the kit run was red 4 of 2,921 with them
+  edited), and the trade's charter stays as it was. The test that the lists named both now reads the fence's
+  `OWNER_ONLY` text and `bin/fleetruns.py` instead. Red: the fence 100 failed of 2,608; `OwnerOnly` 2 of 4, the
+  managed settings 1 of 1. Green: the fence 2,610 checks, 0 failed; `OwnerOnly` 6 OK.
+- 2026-12-06 · #48 ruling 2, found by the touched bin tests as kit: an apply again after a finished install rewrote
+  `way-back/installed.json`, so `test_v20_install.FromV18.test_a_second_apply_changes_nothing` failed (red: 1 of
+  252). Now the first end is the end: a stamp already there is kept. Green: that test, `Loss` and `Kept`, 11 OK.
+- 2026-12-06 · #48 ruling 6, one install letter (claude_code_dev's pick; the owner can reverse it). A walk to v20 or
+  later (`fleetkit.ONE_LETTER`) files one letter, `factory upgrade v20`. It lists each release, its `factory:` line,
+  and its notes under the CHANGELOG's heading. A stop before it files it once on the run again. Older targets keep one
+  letter a release, so the catch-up tests of v16 to v19.6 stand. The way back's step list loses "letter v18.1".
+  `OneLetter`: red 3 failures of 3, green 3 OK; with `test_v20_wayback`, 48 OK. Ruling 7 confirmed as built: the
+  plan's "no stage the kit can read … opens it on <trade>'s job list", pinned by `test_v20_install`.
+- 2026-12-06 · #48, the owner's rulings of 2026-12-05, as kit on `ab25bd0`'s tree: the kit suite 2,921 tests, OK, 1
+  skip (`test_agents`, the retired verdict template), exit 0; `bin/tests` 2,108 tests, OK; the fence 2,610 checks, 0
+  failed. Commits: rulings 1, 4, 5 `51655b0`; ruling 2 `02a11ec`, its stamp `e051411`; ruling 3 `06438d5`; ruling 6
+  `342f3b3`; the release text `ab25bd0`.
+- 2026-12-06 · v20, found merging #49 (`c0756ed`): the kit and bin suites failed 3 (the day mid-flight and mid-week,
+  `test_v20_health.Order`). Two in-flight orders stayed reported all day: #46's second review tells the inspector the
+  top of its list in rank, and verdicts were ranked by task priority and linked before free, so while the trades kept
+  reporting, a low or free task's verdict never reached the top. `board.jobs` now puts every reported order in one
+  group, the longest waiting first, then by number; the open groups keep task priority; `method/board.md` gives no
+  order within the reported group, so no page changes. Health's "merge wait" gets its place after "budget", not red.
+  Red: `test_v20_merge49` 2 of 3, then the linked case 1 of 4; green: with the jobs, merges, mail-order and denial
+  tests, 43 OK; the day's three shapes, 21 OK. The freeze record of v19.7's step 1 re-taken at the merge (four lower
+  pages: the vault's charter, board, change-orders, the-loop): red 1 of 2, green 2.
+- 2026-12-06 · v20 with #49 merged in (carrying #46's and #47's second reviews) and the owner's rulings of 2026-12-05,
+  on `95de50c`. The six suites as kit: kit 2974 OK (skip 1, the retired verdict template), fence 2616 checks 0
+  failed, bin 2158 OK, monitor Python 1105 OK (skip 1, no Playwright for kit), node 602 pass 0 fail, mod 95 pass 0
+  fail.
 - 2026-12-06: #45 fourth review, blocking 1. An all-met task's check order (`kind: met`) is reported on the
   inspector's own list, so the loop never told the inspector of it (it told only of orders another reported) and
   counted the inspector busy waiting for that same verdict. `theloop.work_on_list` now lists a reported check order
@@ -903,12 +1033,426 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   1105 OK (skip 1, no Playwright for `kit`), node 599 of 599, mod 95 of 95. The first kit run read 4 failures and 75
   errors: a killed earlier run on the same copy was still replacing files under it. Run again alone on a fresh copy,
   green.
+- 2026-12-06 merge: #49 (with #45's fourth review, through #46 and #47) merged into v20. `met wait` has its place in
+  `floor.FINDING_RANK`, after `budget` (red: `test_v20_health.Order` 1 of 1). The v19.7 freeze record is retaken
+  from the merged tree (the inspector's charter, "or how"; `method/change-orders.md`, a pending change). Green:
+  `test_v20_merge49`, `test_v20_health`, `test_v20_day` 28 OK; the shared modules 115 OK; `test_v19_7_step1` 2 OK.
+- 2026-12-07 merge: #49's head (`940175b`) merged into v20 (`2309a26`). All six suites as `kit` on that tree: kit 2984
+  OK (skip 1, the retired verdict template), fence 2616 checks 0 failed, bin/tests 2168 OK, monitor Python 1105 OK (skip
+  1, no Playwright for `kit`), node 602 of 602, mod 95 of 95. The first run stopped at its two-hour limit as the monitor
+  suite began (the kit and bin suites took an hour each on a slow machine); the monitor's three ran again alone.
+- 2026-12-07 package 10, #48's second review (`test_v20_review48_second`, every class red first as `kit`): blocking
+  1, an empty prefix refused every rehearsal (2 red); blocking 2, the rehearsal's agents ran the real checkout (each
+  agent's PATH starts with its kit's bin, make names the clone's `factory`, `apply kit` refuses another factory's
+  checkout at another release; 3 red). The way back never deletes a letter (3 red), names crew commits and leaves out
+  a kept `.claude/` and its own commit (3 red), goes to the old tag and reads HEAD back (1 red; found on the way: the
+  last line printed the vault's head), keeps other factories' registry entries (2 red); make's plan says the
+  machine-wide part (2 red); `main()` checks its caller (1 red); N2, N3, N5-N7 (5 red); the install says its pace
+  anchor, and a missing or stale reading waits for the watcher's first fresh one (3 red; the owner's default, asked).
+  Decided: `test_v20_wayback`'s state leaves the kept letters' folder out, its fake sudo reads a pipe, and
+  `test_v20_rulings48.Loss` picks a page outside `.claude/`. Targeted as `kit`: 93 OK (way back, rulings, rehearsal,
+  second review), 106 OK (factory-up, fleetkit, install), 23 OK (anchor and pace).
+- 2026-12-07 V20, #48 second review N8, the folder: a registry the install made, and its folder, stay while another
+  factory is registered in it, with only the others' entries; the install's dispatcher goes and the plan says so.
+  With nobody else in it, the folder goes as before. Decided myself (one edit undoes it): keeping an entry is safer
+  than taking it. `RegistryKeepsOthers` 1 of 3 red, then 3 OK; way back and N8 as `kit`: 27 OK; day, install and
+  second review as `kit`: 58 OK.
+- 2026-12-06 merge: #49 (with #45's fourth review, through #46 and #47) merged into v19.7 step 1 (`4bb2b73`,
+  `34d337c`, `512e9c2`); the freeze record retaken at `4bb2b73` (the inspector's and vault's charters, `board.md`,
+  `the-loop.md`, `change-orders.md`). As `kit`: the kit suite 2859 OK (skip 1, the retired verdict template), which is
+  #49's 2857 and this branch's `test_v19_7_step1` 2. The other five suites read nothing this branch adds (docs and one
+  kit test); they are #49's, green on `940175b`.
 - 2026-12-07 package 10: verdicts wait their turn, brought down from v20 (`board.jobs` sorts reported orders, linked or
   free, by how long they have waited; `test_v19_4_verdict_rank`, red 2 of 3 first); #45's fifth review items 1, 2 and 4
   (one advice line naming `factory board jobs`, a failing check-order pass told as a finding after the stall hours, the
   CHANGELOG's hold wording; `test_v19_4_review45_fifth`, red 2 of 2 first); items 3 and 5 left, as the review allows.
   Targeted run as `kit`: 159 OK.
 - 2026-12-07 (#46, C45 from #50's table): the read hook let the vault run only `factory check vault`, so the board commands and `factory spec apply` its charter names were refused (seen live with a probe). It now allows `factory board ...` and `factory spec apply` with one change order, a bare name or a path in the mail folder; the rest stays refused. `test_vault_board_commands` red 2 of 4 (9 subtests) first, then 4 OK; the read hook's three test files OK.
+- 2026-12-07 (#50, the table's first review, package 10): the extraction now takes every phrase constant (two words, 12 characters or more) and every regex the tests assert or search with; `test_v19_7_table` failed 2 of 2 first on step 1's table (253 held sentences with no row, implementation.md:12 among them), then OK. 248 new rows classified by three agents on step 1's brief with the review's two corrections; 3 left out as repeats of step-1 rows, so 245 (keep 191, label 46, reason 5, to code 3); 2 added for lines step 1's clipped rows had swept in, and 1 for the inspector's restored "or how" sentence: 1,661 rows. FENCE-LANES, -FILES, -OWN-ROOT and -GENERATED marked [text] for Bash and their thirteen to-code rows made reasons; R0601 and R0027 keep; R0006's reason and BOARD-DONE's line fixed. Words counted from the files with the additions: the trade charter (1,602) and the protocol (2,016) go over, and cap rows K1 and K2 say what gives. Corrections and additions carry IDs and an Owner column; 13 marked behaviour changes, C45 fixed in code. The guard now ties `frozen.sha256` to a merged-in base (`base`, v19.6's head): with an edited charter and the record retaken, the old test passed and the new one failed 1 of 4; CI's history job runs it and fails on a skip. `changes.md` lists what changes, risky first.
+- 2026-12-07 merge: #50's head (`1eca5db`: the table's first review, with #46's C45 fix through #47 and #49) into v20.
+  `floor.FINDING_RANK` places "met failing" (from #46) after "met wait" (`test_v20_health`, 1 of 3 red after the
+  merge). The freeze record and its base stay v19.7's; v20's own changes to `method/` after the freeze are listed in
+  `docs/build/v19.7/later.sha256` (three pages changed, `handoff.md` taken away), which `test_v19_7_step1` reads
+  (1 of 4 red on the merged tree first). Decided: a list of later changes rather than retaking the record, since the
+  record must be the merged-in base's tree.
+- 2026-12-07 v20, #50's table test on v20: it read `method/handoff.md`, which v20 took away (1 error), and on v20 it
+  found 34 sentences that only v20's own tests hold (`test_v20_names` 26, `test_v20_day` 8) without a row. It now
+  leaves out the files in `later.sha256`, and the 34 are listed in `docs/build/v19.7/later-held.tsv` for step 2,
+  which needs their rows on top of v20; any other sentence without a row still fails. 7 OK.
 - 2026-12-07 (#46): the C45 test named an order as a literal `wo-` number, which the generic-folders check reads as a
   concrete work-order number (the kit suite as `kit`: 3 failures, `test_agents.TestDenylist` twice and
   `test_ci_without_secret`). It builds the name as the fence suite does; those checks 3 OK.
+- 2026-12-07 v19.7, CI: the step-1 check in the history job ran after the history scan, which is red on `main`'s old
+  history (30 pattern-5 hits), so it never ran (seen on #48's run at `7164d19`: the job stopped at the scan). It now
+  runs whatever the scan found (`if: ${{ !cancelled() }}`).
+- 2026-12-07 V20, CI on `fe4f033` (tests 3.11): `test_two_factories` ran two factories at v9 and v10 on one checkout of
+  the kit, which the second review's blocking item 2 now refuses (setUpClass error); each factory now runs its own
+  clone, as the CHANGELOG tells the owner, and a third clone serves the registry's refusals. The second review's
+  test named an order as a literal `wo-` number, which the deny-list check reads as a concrete one (2 failures); it
+  builds the name. As `kit`: those three files 22 OK.
+- 2026-12-07 v19.7, CI: `test_the_base_came_in_by_a_merge` failed in #50's history job (`0ddf736`): CI checks out a pull
+  request as its merge into the target branch, whose first parent is the target's tip, `99b42b9`, the base itself.
+  Reproduced on such a merge (1 of 4 red). The test judges `STEP1_HEAD` when set, and the job sets it to the pull
+  request's head: 4 OK on the merge with it, and on the branch.
+- 2026-12-08 (#50, the table's second review, package 11, finding 2): seven "to code" rows rested on a fence that judges a Bash command by its text, in files read by an agent or subagent whose Bash is no allow-list: R0051 and R0245 (the lead's call) and R0137, R0602, R0649, R0694, R0961 (found by the new check) are now "keep", each Why saying what the fence leaves; 7 changed, R0558 and R0583 stay (the vault's subagents, whose Bash READ-VAULT-BASH lists). enforce.md's header now says every fence and read-hook entry is judged from command text for Bash, marked or not; changes.md's to-code note says so. `test_no_to_code_row_rests_on_command_text_alone` failed on 5f4775e (1 test, those 7 rows; the red run of all three new checks: 4 of 6 tests, 36 failures with subtests), then 7 OK with test_v19_7_step1 as `kit`. Rows: keep 1055, to code 50.
+- 2026-12-08 (#50, review 2, findings 4, 9 and 10): the twelve reason clauses "the fence refuses a direct write, not what a program you run writes" named, in each agent's own file, the way round its fence. R0037 now gives the rule's reason ("since you would then be ruling on your own fix": the inspector rules on the trades' work); the other eleven (R0336, R0344, R0962, R0195, R0218, R0223, R0231, R0039, R0041, R0151, R0605) are "keep" with no clause, since the sentence after each already gives the route. The nine drops on pages the sonnet types and their subagents read (R0807-R0815, R0833 in failure-modes.md, R1247 in testing.md) are "keep": the self-check evidence covers Opus only. R0336's Why lost its old to-code text; R0558's Why says renaming is not held (the clerk's move may rename inside handled/, hook.py:719) and the kept filing sentence covers it. Rows: keep 1075, reason 73, drop 3; changes.md 245 rows, matching the table (the review's changes_vs_table.py). Both tests 7 OK as `kit`.
+- 2026-12-08 (#50, review 2, finding 5): three rule sentences a test holds lay inside a sentence another row quotes part of, so the held-sentence check counted them covered: R1665 (inspector charter:58, `--refiles` ... two purposes are never one request; keep, as the millwright's R0139), R1666 (trade charter:78, give the scout's findings to the test-maker and the implementation; keep) and R1667 (vault charter:51, the change order and the provisional decision naming the gap; keep). 1,664 rows, keep 1078. README says a subagent's front-matter `description:` is outside the table. `test_three_held_rule_sentences_have_rows_of_their_own` failed 3 of 3 subtests on 5f4775e, then 8 OK with test_v19_7_step1 as `kit`; the review's coverage2.py lists none of the three now.
+- 2026-12-08 (#50, review 2, findings 6 and 7): C75 is a behaviour change with its own wording (PROTOCOL.md:78 names the millwright's two letters to the owner, its install report and its morning summary of `issues`, as working-with-the-owner.md already does); R0629's Why points to it; changes.md 13 behaviour changes, 80 corrections. One default each, the other way named only as the alternative: C1 and C17 take C16's sentence (a renamed page an import names is an `issues` letter asking `a rules edit`); C19 takes the inspector out of handoff.md (the fresh pass never asks a list type; no behaviour changes); C23 names `replaces:` in the tests order's `--text` (keeps Q11); C34 keeps the order the charters give (how-the-factory-works.md with the project's page win; foundations is what a rule is judged against); C63 says only "the factory sets each worker's model". C45 restated as done by fe8e17f; a probe on this tree shows `factory check vault --provisional` (working-with-the-owner.md:70) still refused to the vault, said in C45 and left for the owner. enforce.md READ-VAULT-BASH lists `factory board ...` and `factory spec apply`, with the hook's lines now. Both tests 8 OK as `kit`.
+- 2026-12-08 (#50, review 2, finding 1): "to code" and "drop" take out exactly the words the row quotes, and what a Why says to keep stays (table.md's Words, its proposals and its "refused" line, changes.md's). Every file recounted on that reading (now, plus each reason clause, less each quoted span): over a cap with the additions are the trade charter 1,577, the vault charter 1,541, mail/PROTOCOL.md 2,060 and method/spec-system.md 2,006; the millwright's 1,482, the inspector's 1,046 and the planner's 1,091 fit. K1 (trade, over 77: five reasons and A1 placed only in implementation.md, saves 80) and K2 (protocol, over 60: R0592, R0606, R0621, R0619, R0666, saves 62; R0603 and R0613 kept, they guard letters and data) recounted, K3 (vault, over 41: R0533, R0526, R0517, saves 44) and K4 (spec-system, over 6: R1142, saves 9) new. On the way: K1 and K2 said over by 103 and 17 where the figures gave 102 and 16; A5 and A6 were counted with their "(planner)"/"(inspector)" tags (11 words, now 10); A3's copy in vault-workers.md and A1's half in implementation.md were not counted (now 10 and 7). No counting script kept: the method is in table.md's Words, and `WordsAndCaps` in tests/test_v19_7_table.py recounts it. Red on 5f4775e: 30 files' figures and 2 cap rows (32 subtests); then 10 OK with test_v19_7_step1 as `kit`, and the review's wordbounds.py agrees file by file.
+- 2026-12-08 (#50, review 2, findings 3, 8, 9 and 10): table.md is the one record the owner signs; table.md, changes.md and README say a mark anywhere else is ignored, and changes.md, now the order to read the rows in, lost its Owner column (247 rows, still matching the table). README says what the step-1 guard does not know: a reviewer checks that `base` is the lower release's head, not any merged-in commit; CI's push to `main` needs the lower release merged by a merge commit (a fast-forward or a squash fails it, a squash unless v19.7 itself comes in by a merge); once v19.7 merges, a release touching agents/, method/ or mail/ fails the guard until step 2 replaces it. No test change. The audit's "79 instruction files": at dfe8284 agents/ held 71 `.md` (32 skills, 19 subagent definitions, 6 CLAUDE.md, 5 charters, 2 overlays, 4 skeleton pages, 2 templates, README) and 5 settings templates; nothing in the tree makes 79 and the transcript is gone, so README says the figure is the CLI's, 8 over the files it names. table.md has a "Rows to read before signing" list, the drops of finding 9 in it. Both tests 10 OK as `kit`.
+- 2026-12-08 V20, #48 third review (package 11), blocking 1: an agent's Bash tool runs the owner's `~/.bashrc`, so a
+  line there that puts another kit's `bin` first gave the agent another `factory`. `bin/own_factory.py` asks the
+  owner's shell (rc file sourced, and interactive) which `factory` it finds and refuses an alias, a function, none or
+  another path; `factory up` and `rehearsal make` run it first and start nothing on a refusal. Decided: refuse rather
+  than rewrite the PATH, and name the rc file and three remedies. Non-blocking 2 to 5 in the CHANGELOG and make (a
+  prefix another rehearsal's marker names is refused). Red 11 of 14, then 14 OK; neighbours 127 OK.
+- 2026-12-08 V20, #49 second review, gate half (package 11; built on v20, not #49's branch, which had merged into
+  v19.5's): in a pace hold an answer order and an order made from the owner's letter go on (marked when made; orders
+  made before this release wait as before); a five-hour shut sends the owner one letter from the watcher, keyed by limit
+  and reset, and the fence's text tells agents to write none; a tell the hold withheld starts no clock; a bad week
+  reading keeps the five-hour window; the reserve refusal says "must be under"; each probe row carries its own time;
+  the CHANGELOG names model-config.md for `medium` and says the probe's managed hooks stay on. Red 10 of 12, then 34
+  OK with the inherited tests.
+- 2026-12-08 V20, #49 second review, figures half (package 11, findings 1 to 8, on `v20-figures`, merged at
+  `43ab07d`): a seat partly on Opus names its Opus part; the owner's own planner session is its own lane; the tests/code
+  line says a partial estimate; incomplete and subagent days say when the store failed; a subagent's model is recorded
+  as its family, and a value naming none as the parent's; `SampleFigures` runs directly. Monitor Python 1110 OK (1
+  skip), node 605 pass.
+- 2026-12-08 V20 merge: #50's second review (`claude/v19-7-audit`) into v20. The table's word recount counted v20's
+  text of the four files `later.sha256` lists (3 failures, 1 error); it now leaves them out, as the held-sentence test
+  did: 11 OK.
+- 2026-12-08 V20 #48's fourth review, the v19.6 follow-ups (`test_v20_review48_fourth_gate.py`, 7 of 9 red first):
+  a mail order is marked `owner` from its letter's name, not its `From:` line; a hold clears an agent's told clock
+  only on the pass it first withholds that list; the shut letter is written past the day's ceiling, still counted
+  (my default; the reviewer suggests not counting it), and recorded only once written; its words name the week when
+  the week is over too, and no longer say letters are refused. 120 OK as kit.
+- 2026-12-08 V20 #48's fourth review, the rehearsal (`test_v20_review48_fourth_rehearsal.py`, 11 of 13 red first):
+  `own_factory` asks a login shell with the rc file sourced, always, and names the login file; the interactive-only
+  way is dropped (a line behind Ubuntu's guard is no longer refused) and aliases expand, so an alias is still
+  refused. The kit row: an agent's first `factory` command notes its kit in `<floor>/kitseen.json`; `rehearsal read`
+  says when the rehearsal has not exercised v20. A refused restart is a red Health finding, "start refused". Finding
+  5 (a prefix elsewhere) left and documented: finding it would mean writing outside the rehearsal. 131 OK as kit
+  across the rehearsal, floor and Health modules.
+- 2026-12-08 (#50, review 3, findings 2, 4, 5 and 9's A5): R0885 is keep with no clause, like the other eleven (its clause named the way round the fence in a page every type reads); R0006's reason is only "a frozen test belongs to the inspector's ruling" (the half about `factory board done` named what the check misses). R0707 quotes only the parenthetical tag at board.md:121, so it no longer takes out R0706's rule words a second time (board.md Applied 1870 to 1893; the review's recount gives 1894, the 1 being the "." its removal leaves standing alone), and C29 leaves :121 to it. R0214 is keep: the planner's charter is read by sonnet for order jobs (`planner.orders_model`, bin/floor.py), and README says so. "Where each addition goes" places each addition in a file, A5 in method/planning.md too (1233 with it). Four new checks in `test_v19_7_table`: no two rows of one file quote overlapping words (21 named pairs of a bold span and the sentence holding it, none taking words out, stand), no reason clause names what a check misses, no drop on the Opus evidence in a file another model reads, and With additions is Applied plus the placed words. Red on 364a28b: 4 of 10 (3 failures, 1 error); then 14 OK with test_v19_7_step1 as `kit`. Rows: keep 1080, reason 72, drop 2.
+- 2026-12-08 (#50, review 3, findings 1, 3, 6 and 8, and C12 with C76): every correction and behaviour change has one default, in exact words where it writes any, and table.md's new "Correction words" lists each edit (the words it takes out, quoted from the file at its line or as whole lines, and the words it writes, which must stand in its Fix word for word) with what it adds to the file's count, less any "to code" or "drop" row it holds (C11 holds R0521-R0524). The Words table has a "With corrections" column. Over their caps with it: the trade charter 1,582, the vault charter 1,538, the protocol 2,098 and spec-system.md 2,019. K1 refuses its five reasons, moves A1 and cuts one description line (:144, 9 words: saves 89 of 82); K2 refuses seven of nine reasons, all but R0603 and R0613, and cuts two description lines (:17, :146: saves 101 of 98); K3 is unchanged (44 of 38); K4 refuses R1142, R1129 and R1134 (26 of 19). A description line is a sentence that says what the kit does, with no row, no edit and no word a test holds, which the test checks. Decided: C12 takes C76's words (never edit or delete a letter, yours included); C2 and C18 send the import alarm to `issues` (the millwright's own charter keeps the owner); C27 keeps the handoff page with one line, C19 takes the inspector out of it; C38 keeps a gap a board row and a question note (the safer way, marked for the owner); C11 and C90 do not say what no check sees; shorter words than the old Fixes where the old ones would not fit (C75, C77, C52-C55, C73, C74, C79, C82). C94 is C45's remainder: `factory check vault --provisional`, a read-only option, is a code fix on a lower release by default (the page states a duty the owner set). Red on 336b90a: 3 of 12 tests (53 failures with subtests: no Fix with its words, no With corrections column, 16 Fixes with two ways); then 16 OK with test_v19_7_step1 as `kit`. The review's correction_words.py, its pairs taken from the new defaults, says all four fit; changes_vs_table.py finds nothing missing, extra or different.
+- 2026-12-08 (#50, review 3, findings 7 and 9): README's new "Step 2: what its guard holds" says step 2's guard holds a hash of the signed table.md beside the files' hashes, so a mark edited after signing fails it; nothing built in step 1, and what else it holds is left to step 2's brief. Under the Words table, why a recount that cuts the quoted words as a string gets the vault charter to 1533 and board.md to 1894: it counts the `;` after R0522's and R0523's words and the `.` after R0707's parenthetical as words; the table counts words, 1531 and 1893. Docs only, no red test. As `kit`: the final run below.
+- 2026-12-08 V20 merge: #50's third review (`claude/v19-7-audit`) into v20. PROGRESS kept both sides. The table's
+  three new checks (no two quotes overlap, every correction's words counted, a cap row for a file over its cap) read
+  v20's text of the files `later.sha256` lists, and the removed `method/handoff.md` (3 errors); they now leave those
+  files out, as the recount does: 17 OK with the step-1 test.
+- 2026-12-09 V20, #48 fifth review (package 14, the rulings of 2026-12-08 evening), red first on 932e878's code: 14 of
+  `test_v20_review48_fifth`'s 16 (KitRowShell 6/6, ClockOnTransition 1/1, ShutNotCounted 2/2, OwnerNameAndFrom 1/2,
+  Words 1/1, RefusalNamesTheFile 2/3, RehearsalGate 1/1) and `VaultProvisional` (1 test, 2 subtests). Ruling 1: each
+  `factory` command's note records what a bare `factory` finds on its own PATH (`kitseen.note`'s `finds`); the kit
+  row is seen only when every agent's note finds this clone's `bin/factory`, a failing note is never overwritten, and
+  a note from before has no `finds` and is not seen (the fourth review's KitRow tests now pass `finds`). Ruling 2: the
+  told clock cleared only when a hold goes from withholding nothing to something. Ruling 3: the rehearsal writes
+  `[gate] pace_lead = 1`, `pace_resume = 0.5` into its own `factory.toml`. Decided, and asked: the ceiling stays the
+  default, since the rehearsal reads the account's meter and a ceiling under the account's week would shut it till the
+  reset. Ruling 4: the shut letter recorded as `shut_report`, not counted. Ruling 5: the owner's mark needs the name and
+  the `From:` line. Ruling 6: accepted, no code. Ruling 7: the reset's weekday (`fleetwatch.day_clock_text`); the
+  refusal names the file holding the line (`own_factory.holder`) and leaves `~/.bashrc` out when there is none.
+  Ruling 8: the read hook lets the vault run `factory check vault --provisional [--json]`; the scanner is unchanged.
+  The CHANGELOG lists no ruled item as the owner's. As `kit`, detached: the fifth, the fourth's two and the rehearsal's
+  modules 58 OK; the read hook 74 OK.
+- 2026-12-08 (#50, review 4, finding 3): the hash is taken when the owner signs, not with step 2. README's "Step 2: what its guard holds" and table.md's header say the sha256 of table.md as signed is recorded in the pull request with the signature, and step 2's first test compares the file with that recorded value, so a row reworded afterwards at the same length fails. New test (`TheHashIsTakenAtSigning`): red first, 1 test with 2 failures (README, table.md); now the v19.7 tests run 17, OK.
+- 2026-12-08 (#50, review 4, findings 1, 2, 5 and 6, as ruled): table.md's Owner column holds claude_code_dev's default mark on all 245 changing rows (142 R, 94 C, 5 additions, 4 cap rows; A4 is not proposed and stays unmarked), written `A`, `R`, `R: no change` or `C "<words>"` then "(default, claude_code_dev)"; the two block lines are pre-filled A and say what a block mark signs. R1323, R0543 and C72 are R, C82 `R: no change`; A2, A3, A5 and A6 are C "No subagent re-checks what you wrote or ruled this order." (A6's note asked for the same wording), placed in those words, each where it contradicts no kept row (A2 moved to the end of the trade's 'Done, for each order', away from R0312; A5 two bullets after R0216), a new Placed column saying where; C2, C27, C38 and C39 are A (each states what it rests on or moves no letter), and C18 is A once its Fix names what it rests on (mail/PROTOCOL.md:94, as C2). C82's What says the order would become the owner's to free; C94 is restated as fixed on the v20 branch. changes.md shows the same marks in an Owner column. New tests (`TheOwnersDefaultMarks`, 5, and the placement check): red first, 5 failures of 22 (the placement check 2 failures on a copy with A2's old words); now 22, OK.
+- 2026-12-08 (#50, review 4, findings 2 and 7, as ruled): recounted under the marks. The Words table has "As marked" (With corrections, with R1323's and R0543's quoted words kept, C72's and C82's words not written, the C words of A2, A3, A5 and A6 placed at the proposals' length, each cap row's Saves off) and "Under the cap by"; each cap row states the file as marked, its margin and the file if that row alone were refused (over in all four), in table.md and changes.md. Margins: the vault's charter 1499 (1 under), the trade's 1493 (7), spec-system.md 1993 (7), the protocol 1991 (9, not the ruling's 3: C72's 4 words and C82's 2 are refused), the millwright's 19; every other capped file at least 175 under. The review's real-text recount, run on a copy with C72 and C82 skipped, gives the same figures but for board.md (+3) and change-orders.md (+1), stray marks the table does not count. Caps are worded "under 1,500 / 2,000", and the cap-row test now catches a file at its cap (`>=`). New tests (3, and the changes.md check): red first, 6 failures of 25 (the changes.md check 1 failure on a copy with K3's margin misstated); now 25, OK.
+- 2026-12-08 (#50, review 4, as ruled): changes.md opens with "What you are signing", twelve plain lines: one file; 246 rows that would change something (142 rules, 94 corrections, 6 additions with A4 not proposed, 4 cap rows) and 1,522 keep and label rows in two blocks; the default marks (A on all but A2, A3, A5, A6 at C and the four refused); what changes what an agent does; R1323, R0543, C72 and C82 refused by default; the one answer, "signed as defaulted" or the rows changed. The earlier intro follows under "How to read the rest". New test: red first, 1 failure of 26; now 26, OK.
+- 2026-12-09 V20 merge: #50's fourth review (`claude/v19-7-audit` at `fc8fca9`) into v20. Only PROGRESS conflicted;
+  both sides kept. The new mark, recount and summary checks need no change for the later files: as `kit`,
+  `test_v19_7*` 27 OK, `test_agents` 66 OK, 1 skipped.
+- 2026-12-09 V20, package 14's six suites as `kit`, detached, one test file at a time (the container restarted twice;
+  the run resumed from each file's log), on `622d162`: kit 3,135 run, 3,134 OK, 1 skipped
+  (`TestVerdictLine.test_the_template`); fence 2,616 checks, 0 failed; bin/tests 2,288 OK; monitor python 1,110 OK,
+  1 skipped (`test_render`, no Playwright); node 605 of 605; mod 95 of 95. On v19.7's `fc8fca9`: kit 2,892 run, 1
+  skipped; fence 2,512; bin/tests 2,060; monitor python 1,105, 1 skipped; node 599; mod 95.
+- 2026-12-10: #48's sixth review (package 15, ruled 2026-12-10). Ruling 1: a hold keeps an agent's told clock when an
+  order that goes on was already told to it and its clock runs, and clears it otherwise (`theloop` hold block).
+  Ruling 2: `rehearsal read` judges the kit row by its state (`rehearsal.kit_seen`), so "seen to fail" says not
+  exercised and how to start over. Ruling 5, the smaller fix: `--provisional` runs alone; `fleetcheck` and the read
+  hook refuse it with `--json` or any other argument. Rulings 3, 4 and 6: CHANGELOG lines. Red first: 7 of 10 in the
+  new `bin/tests/test_v20_review48_sixth.py` (OnlyOwnerThenOrdinary, AfterNamed, EmptiesRefills, TwoHolds, the
+  seen-to-fail read, ProvisionalAlone's 2 orders) and `VaultProvisional`'s new test (2 subtests); now green.
+- 2026-12-11: package 16 (rulings of 2026-12-10, evening): #48's seventh review found it ready at `5559872`, recorded
+  as "v20 without the halt"; its two nits ride, one known-limits line each in the CHANGELOG (the lift pass names the
+  wrong order; `kit_seen` reads the row's words). The halt addendum (H1-H5) follows as its own commits.
+- 2026-12-11 V20 halt (H2): the door. `bin/halt.py` reads the record (`<tools_dir>/halt/halt.json`; one there that
+  cannot be read, or not of its shape, halts) and answers `door(config)`. Asked by `fleetagent.poke` (its eight callers'
+  door), the loop's tell and clear (`theloop.tmux_send`, and `loop_pass` runs nothing), the fresh pass's line and
+  restart, `floor.session_start` and the planner's start (a spec commit's job waits, kept), the probe, the owner's poke
+  and `factory here` (`presence`, `anyway` included), the MCP server's poke (`_kit_poke`), the millwright's install and
+  closes jobs (filed as letters, not started), housekeeping coming due, and `factory-up`'s `start_one` (a start for a
+  job refused; a bare start says halted) and `start_watch`. A halted watcher's turn runs the halt's own pass alone, the
+  fresh pass included, so a timer due in a halt runs once after the resume. The Stop hook lets every turn end and files
+  nothing while the record is there (`HALT_RECORD`, from `drain_settings`). Decided: the explicit MCP project form
+  (no factory.toml) has no record and is named exempt; a trial's restart and `factory down` are exempt. The collector's
+  reply goes through `fleetagent.poke`, so `monitor/` is unchanged. New `bin/tests/test_v20_halt_door.py`: red first,
+  19 of 26 (16 failures, 3 errors); now 26 OK as `kit`, with the watcher, factory-up, fresh, presence, probe, pace,
+  loop and install suites, `tests/test_hooks.py` (244) and `tests/test_factory_mcp.py` (71) green.
+- 2026-12-11 V20 halt (H1): `factory halt [--now] [--why "..."]` and `factory resume`, the owner's (through
+  `fleetagent.main` with no `agents_run_it`, and in `fleetkit.FACTORY_SUBCOMMANDS` for the managed settings' deny list).
+  `halt.halt_factory` writes the record whole (a file beside it, renamed over it) and says how many sessions are idle,
+  let finish (named) and interrupted; `halt.resume_factory` appends the span to `spans.jsonl`, then removes the record.
+  Both safe to repeat (ruling 7); a halt over a record that cannot be read changes nothing, and resume removes it, its
+  span from the file's time. The fence's new rule HALT, judged before the update window: no agent writes, edits or
+  deletes `<tools_dir>/halt/`, nor runs `factory halt` or `resume` (read in the command text; `bash_scan` unchanged,
+  so no pin moves). `factory up` and `factory status` say halted; usage and the README's table list both. New
+  `bin/tests/test_v20_halt_commands.py`: red first, 13 of 14 (4 failures, 9 errors); the fence suite's new group
+  `v20_halt`: red first, 91 of its 95 checks. Now 14 OK; the fence suite 2711 checks, 0 failed; `test_factory_cli`
+  20, `test_factory_up*` 47, `test_fleetkit*` 95, `test_v20_rehearsal` 20, `tests/test_hooks.py` 244,
+  `tests/test_upgrades.py` 152, `tests/test_agents.py` 66 (1 skipped), `tests/test_v20_names.py` 8, all OK as `kit`.
+- 2026-12-11 V20 halt (H2), a fix: the door's halted branch in `factory watch`'s loop and `--once` called `turn()`
+  before `pass_once()` in the source, which v17.8's check of the loop's order reads. One branch now: halted, the fresh
+  pass gets no agents and `turn()` runs the halt's pass alone. Red first: `test_v17_8_review_notices` 1 of 5; now 5
+  OK, `test_v20_halt_door` 26, `test_fleetwatch*` 46, `test_v20_one_turn` 7, as `kit`.
+- 2026-12-11 V20 halt (H4): resume and the clocks. `halt.spans` (spans.jsonl and the halt under way, merged, cached
+  by the file's stat) and `halt.elapsed(config, start, end)`, the one clock every wait reads (ruling 2); it also takes
+  the halt folder as a path, for the floor's Health figures the monitor reads with no config (`halt.beside`). Moved
+  to it: the told clock, the verdict wait, a clear's check, an owed clear and no lanes, a stopped lane (the loop's and
+  the planner's), the planner up with no job, a letter made a mail order, a stalled stage and its poke, a number
+  issued too long, grounding, a held order's limit (`board.for_owner(config=)`), "unruled after a day", a task
+  waiting open or on the planner, a merge order waiting, the planner's gaps, a goal held, the kit's writes and check
+  orders failing, a trade idle with a free order, the planner's daily retry, the housekeeper's limit
+  (`housekeep.past_time`) and seven-day turn, the fresh pass, silence, the roll call, a letter stuck, runs waiting
+  long. Decided: a timer that starts work by the wall clock (a letter due its poke, notices, the open pass, a silent
+  agent's probe, the morning pass) stays on it, so what came due in a halt is told once after (ruling 3); each is
+  listed in the test with why. The resume moves each open housekeeping run's deadline by the halt's time (record and
+  marker), and the watcher's next turn tells each agent with an order picked, its turn over, to go on
+  (`theloop.GO_ON_LINE`, `launcher.stagger_seconds` between two), recorded as the loop's `nudged` so the stopped line
+  is not typed for it too (ruling 8); under a shut gate it waits. New `bin/tests/test_v20_halt_clocks.py`: red first,
+  15 of 15 (33 failures, 12 errors, the clocks' 31 as subtests); now 16 OK as `kit`, with `test_v20_halt*` 56,
+  `test_v19_3*` 217, `test_v19_4*` 81, `test_v19_6*` 158, `test_v19_2*` 183, `test_v18_*` 350, `test_fleetwatch*` 46,
+  `test_fleetruns*` 69, `test_v20_rehearsal` 20 and `test_v20_one_turn` 7 green (`test_v17*` 197 green after the
+  loop's fix).
+- 2026-12-11 V20 halt (H3): the interrupt, not built (ruling 5). The CLI's documentation (code.claude.com/docs/en/
+  interactive-mode, /sub-agents, /hooks): Escape stops the turn and keeps the session's work, but a subagent Claude
+  spawns runs in the background by default, keeps running (`Ctrl+X Ctrl+K` stops those), and its result starts a later
+  turn; the Stop hook does not run on an interrupt. So the halt is built without it: `--now` is recorded and says it
+  interrupts nothing and why; `halt.grace_minutes` (10, in `hooks/factory_config.py` and `docs/build/factory.toml.md`)
+  is the time after which the watcher's halted turn names each session still working, once for each change (`halt
+  working` in its log); `interrupted.json` is never written, read by `halt.interrupted`, removed at the resume. Ruling
+  6's test (an interrupt inside a board write) has nothing to test. New `bin/tests/test_v20_halt_now.py`: red first, 7
+  of 7 (6 failures, 5 errors with subtests); now 7 OK as `kit`, `test_v20_halt*` 63, `test_fleetwatch*` 46,
+  `test_factory_up` 40, `tests/test_v20_settings.py` 4, `tests/test_agents.py` 66 (1 skipped), `tests/test_upgrades.py`
+  152, `tests/test_hooks.py` 244.
+- 2026-12-11 V20 halt: the release text, the rehearsal's row, the day's halt. CHANGELOG's v20 entry gains "The owner's
+  halt": the two commands, the record, what a halt stops and leaves, the clocks, the resume, the interrupt not built
+  (the documentation quoted), the tests; its defaults (`halt.grace_minutes`, nothing through, letters after, `factory
+  up` types nothing, the resume's stagger, the wall-clock timers told once after, `--now` recorded) and four lines of
+  what no hook enforces. `bin/rehearsal.py`'s checklist gains the row `halt` (an hour's halt resumed, and no model
+  call in the ledger from the grace's end to the resume). `bin/tests/day.py` halts at noon for an hour and
+  `test_v20_day.py` checks that from the grace's end to the resume nothing is typed, started or worked, and that a
+  halted turn runs no pass; `sat()` leaves the halt out. Fixed on the way: H1's README row put the README over its
+  1,200 words; `halt` and `resume` join the table's catch-all row. Red first: `test_v20_rehearsal` 4 of 22 (1
+  failure, 3 errors); `test_v20_day` at aebf946 3 of 3 shapes (no halt module); `tests/test_public_docs.py` 1 of 12.
+  Now as `kit`: `test_v20_rehearsal` 22, `test_v20_day` 24 (1,722 s), `test_v20_rulings48` 24, `tests/
+  test_public_docs.py` 12, `tests/test_upgrades.py` 152, `tests/test_v19_changelog.py` 8, `tests/test_v20_names.py` 8,
+  all OK.
+- 2026-12-11 V20 halt: two tests the halt broke, found by the full kit run (`tests/test_bin.py` at 75318eb: 2366 tests,
+  1 failure, 1 error). `bin/board.py` imported `halt` at its top, which the collector's standard-library check counts:
+  board now imports it inside `for_owner`, as its other kit imports, and `test_vaultnotes` admits `halt` there and
+  checks that `bin/halt.py`'s own top is standard library only. `test_watch_review24`'s mock config gave the door no
+  halt folder (`hand_closes` asks the door since H2): it gets an empty one. Now as `kit`: `test_vaultnotes` 5,
+  `test_watch_review24` 7, `test_v20_halt*` 63, `test_v19_3*` 217, the monitor's Python 1,110 (1 skipped), all OK.
+- 2026-12-11: V20 H5 (what shows), step 1: the halt's reader, `monitor/collector/halt_source.py` (stdlib), reads
+  `<tools_dir>/halt/` straight from disk (`halt.json`, `spans.jsonl`, `interrupted.json`); a missing folder is never
+  halted, an unreadable or misshapen `halt.json` is halted since unknown, a bad span line is skipped and counted, the
+  interrupted sessions are names and counts only (ruling 6). `factory_site` gains `halt` (the folder, from
+  `layout.tools_dir`). Decided: the reason is cut at 240 characters, the last 500 spans are read. Red first: 18 of 18
+  in `monitor/tests/test_halt_source.py` (an empty module); now green.
+- 2026-12-11: V20 H5 step 2: the halt shown on Health's top and Lanes. The snapshot carries `halt` (the reader's
+  block) and the page hears a `halt` event when it changes; the Health document carries it too; the work document's
+  health gains `gate` (the usage gate as the fence reads it: a meter it cannot read is shut). New
+  `static/halt-logic.js` (pure): Health's top gives one reason nothing moves, halted, then the gate shut, then the pace
+  hold (ruling 9), the others below it smaller, with a line that a resume under them moves nothing; under a halt,
+  each interrupted session with its order and its uncommitted count (ruling 6). Lanes shows "Halted by the owner
+  since <time>: <why>". `collector.py` changed only at its imports, the snapshot, `poll_once` and a new `halt()`,
+  away from the reply's poke. Decided: the halt's look is plain (a solid left rule, not red or amber); a pace hold is
+  said once, in the reasons. Red first: 10 of 11 in `monitor/tests/test_halt_shown.py`, 9 of 9 in
+  `monitor/tests/halt_h5.test.js` (an empty module), 4 of 134 in `monitor/tests/app.smoke.test.js`; now green, and
+  the snapshot-shape test names `halt`.
+- 2026-12-11: V20 H5 step 3: every time axis marks the halted spans. The timeline strip History and Efficiency share
+  (`efficiency-logic.js` `timeline`, given the snapshot's halt) draws each span as a band, as the phases are, and
+  each halt and resume as an event tick, as the releases are; History also hatches the span over its usage chart and
+  burn bars; Lanes lays it over every lane (15 m and the long spans); the daily axes (Health's daily mail panel, its
+  orders-confirmed and mail bars, Design's open gaps) mark a halted day with its minutes. Decided: grey hatching, the
+  open span drawn to now, a daily column hatched by its share of the day. Red first: 7 of 141 (4 in the new
+  `monitor/tests/halt_h5_axes.test.js`, 3 in `app.smoke.test.js`); the History smoke test was narrowed to the chart's
+  bands after the red run (the stub page does not load the strip's logic, which the pure test covers); now green.
+- 2026-12-11: V20 H5 step 4: the base measures gain `halt.minutes` (whole minutes halted each factory day, the open
+  halt to now), `halt.halts` and `halt.resumes`, recorded on each Efficiency pass from the record and so in the
+  daily CSV; Efficiency leaves halted time out: a turn begun inside a halted span is not a wake-up (the agents', the
+  fleet's and each release's "did nothing"), and a release's days live, so its tokens per day, leave the halted days
+  out, the Live column saying how many (`halted_days`). Decided: "idle rate" read as the per-day rate of a release's
+  live days (Efficiency has no other idle figure). Red first: 6 of 6 in `monitor/tests/test_halt_measures.py`, 1 of 5
+  in `monitor/tests/halt_h5_axes.test.js`; now green.
+- 2026-12-11: V20 H5 step 5: no alarm fires because of a halt. The collector marks `held: true` what a halt raised
+  (one rule, `HealthSource.holder`: raised inside a halted span, the open halt included; with no start, while halted
+  now; with no start in the record, everything since the last resume): the watcher's alarm and silences, stuck
+  letters, and the floor's red items (stalled, idle with a free order, for the owner, an agent not working). Health
+  words each held item as before under "held while halted", muted and never urgent; the banner stays down for a held
+  alarm; an order's held age, "unfiled over a day" and a mail link's red leave halted time out (`work_source.halts`,
+  `HaltLogic.waited`). Nothing is removed from view. Red first: 8 of 11 in `monitor/tests/test_halt_alarms.py` (the 3
+  others assert what must not change), 6 of 144 in `halt_h5_alarms.test.js` with `app.smoke.test.js`; now green.
+- 2026-12-11: V20 H5 step 6: the samples gain a halted factory. `tools/serve_sample.py --halted` serves the halt on the
+  snapshot and on Health, built in memory through the collector's own reader (`halt_source` now also reads a record
+  given as {file name: text}, so the tool still writes no file) and held by Health's own rule
+  (`health_source.holder_of`, `hold_doc`): halted three hours before the served now, a finished halt the day before, two
+  interrupted sessions, an alarm and a silence raised inside the halt beside a silence from before it. README names
+  the option. Red first: 2 of 21 in `monitor/tests/test_halt_source.py`, 2 of 89 in `test_serve_sample.py` (the
+  other new test in each asserts what already held); now green.
+- 2026-12-11: V20 H5 step 7: CHANGELOG's v20 entry gains "What shows (H5)", its own hunk at the entry's end, with the
+  defaults one edit can undo (the reason cut at 240 characters, the last 500 halts read, an unknown start held from
+  the last resume and drawn on no axis, held alarms muted and never removed, the pace said once, grey hatching).
+  Text only: no test.
+- 2026-12-11 V20 halt joined: H5's seven commits (`monitor/` only) come after H1-H4 and the release text, in ruling
+  1's order. Their CHANGELOG text moves into the halt's section, and their defaults into the halt's defaults;
+  Health's interrupted sessions are said to be none while the interrupt is not built. PLAN's H5 box ticked.
+- 2026-12-12 V20 halt review (package 18), H-1: `halt_factory`, `resume_factory`, `write` and `append_span` refuse
+  an agent's session themselves (`halt.owners_alone`: CLAUDECODE, a Claude Code caller, callers unreadable), so
+  `python3 -c "import halt; halt.resume_factory(...)"` changes nothing. The fence refuses the module imported or its
+  writers named in Bash text (HALT, `judge_halt_text`, a search's pattern excepted); `bash_scan.py` unchanged, so its
+  pin stays. Decided: the in-process halt tests (`Halted`, the day) drop CLAUDECODE from their own environment, as
+  the owner's shell has none. Red first: `test_v20_halt_review1` 5 of 6 failed; the fence's new group 60 of 123
+  failed (the six import forms, ten agents; `rm`, `mv`, a redirect, a here-document and Edit on the record and its
+  spans were already refused, and are kept as cases). Green: halt tests 73 OK; fence 2,834 checks, 0 failed.
+- 2026-12-12 V20 halt review, H-3: `theloop.pick_refused` asks the halt first, so `factory board pick` is refused
+  while halted with the halt's line ("nothing is picked until the owner runs factory resume", the order kept open), a
+  session with nothing picked and a factory whose loop never ran included; done, stuck and a verdict go through. Red
+  first: `Picks` 2 of 4 failed (both picks went through, the second a chain on a fresh install). Green with H-1's run.
+- 2026-12-12 V20 halt review, H-4: `fleetmodels.expire` at `factory up` while halted writes an expired trial's model
+  back and says "restart <stem> to finish (the factory is halted since ...)"; it restarts nothing, so no Escape or
+  `/exit` reaches a session. `factory restart` and `trial` stay the owner's explicit restarts. The typists' EXEMPT
+  reason for `fleetmodels.restart` now says what it types. Red first: `test_fleetmodels` 1 of 13 failed (a restart
+  ran); green 13 OK.
+- 2026-12-12 V20 halt review, H-6: the list-of-typists scan (`test_v20_halt_door`) reads every module and shell
+  script under `bin/`, `hooks/`, `factory_mcp/` and the whole of `monitor/`, tests left out, and finds a command in a
+  string (`shell=True`), `os.system` and `os.popen`, `which("claude")` (kept in a name too), `respawn-pane` and
+  `respawn-window`, a name bound at module level to any of these, and in a shell script each function and what is
+  outside every function. Docstrings are not read. Two sites it now finds are named EXEMPT with why:
+  `fleetwatch.auth_status` (`claude auth status`, no model call, only in the mail pass a halted turn skips) and
+  `monitor/tools/factory-monitor.sh` (the collector's own session). Red first: the new Typists cases 12 failures and
+  1 error over 7 tests (8 of 10 Python forms, 3 of 4 shell forms, the walk); green: the file 29 OK.
+- 2026-12-12 V20 halt review, what was read from code only, each now a test through the watcher's turn
+  (`test_v20_halt_after`, 6 OK): a spec job made in a halt is kept and the planner started for it once after the
+  resume; a parked planner job is retried once, at its own `floor.grounding_hours` with the halt left out (not at the
+  resume); housekeeping due before the halt starts no housekeeper while halted and one run after; a halt in a pace
+  hold types nothing, the picked order is told once at the resume and the new one waits for the lift; halted again
+  within a minute of a resume, the order is told once in all; an install's millwright job filed while halted is told
+  once after the resume when its session is up. No bug in those. Stopped: with the millwright's session down nothing
+  starts it after the resume, and the update window keeps its wall-clock expiry; starting a session at the resume is
+  agent behaviour beyond the rulings, so it is Q31 in OPEN.md (default: as now, a known limit).
+- 2026-12-12 V20 halt review, H-7: the day's halted check (`day.Day.in_the_halt`) counts every form the scan knows:
+  each line typed, every other tmux call that is no read (send-keys without `-l`, new-session, respawn, kill), a
+  start for a job, and a run of the CLI (a `claude` stand-in on the day's PATH records each). The turn records them
+  (`record_outside`). Red first: `DaysCount` 1 failure and 1 error of 2; green 2 OK, and `test_v20_day` 24 OK
+  (1,474 s) with the wider count.
+- 2026-12-12 V20 halt review, release text (H-5, H-15 and every change above): the halt's section says the writers
+  refuse an agent, the fence refuses the import, a pick is refused while halted, `factory up` restarts no expired
+  trial's agent, what the scan and the day count, and the tests of what was read from code; the interrupt's bullet
+  and "What no hook enforces" say a turn under way runs to its end with no limit, the grace only sets when it is
+  named, and at most the order in hand; the record's odd shapes besides the link, and Q31, are known limits; a
+  section lists the review's fixes with their red counts; the defaults gain the review's. PLAN's boxes ticked. Text
+  only. Around it, green: `test_factory_up` 40, `test_fleetwatch` 23, `test_v19_2_loop` 9, `test_v19_6_pace` 15,
+  `test_v19_3_planner` 24, `test_fleetmodels` 13, the halt's files 84, `test_v19_4_housekeeping` 28, `tests/
+  test_agents` 66 (1 skip, the retired verdict template), the fence 2,834 checks, 0 failed.
+- 2026-12-12: V20 MCP log K1: the server writes no access log. `main()` puts a filter that drops every record on the
+  web server's access logger (`uvicorn.access`) before `mcp.run()`; checked in the installed packages (mcp 2.3.0,
+  uvicorn 0.54.0): `mcp.run(transport="streamable-http")` builds `uvicorn.Config` itself with no way to pass
+  `access_log=False`, and uvicorn's `dictConfig` sets `disabled = False` and replaces the handlers but keeps a
+  logger's filters (`disabled = True` before `mcp.run` shown failing the new test). Decided: the filter, so the
+  server still runs through `mcp.run()`. New `tests/test_v20_mcp_log.py` starts the real server as `factory up` does
+  (`python server.py`) on a free port with an invented secret, sends real requests and reads stdout, stderr and every
+  record a logging handler is handed; skipped by name where `mcp` is not installed. Red first: 4 of 5 (18 subtests:
+  the request and a wrong path, the start by all five names, a refused host and origin, a tool call; a port already
+  taken already held); now green, 104 in the four `test_*mcp*.py` files as kit.
+- 2026-12-12: V20 MCP log K2: nothing else the server writes says the secret. After the secret is read, `main()`
+  swaps sys.stdout and sys.stderr (and every logging handler already on either) for a stream that writes `<secret>`
+  in place of the value, so an error, a traceback or a log line that carries the path says `/<secret>/mcp`; the web
+  server's logging, configured inside `mcp.run()`, takes the swapped streams. Decided: a second layer beside K1's
+  filter, since what the package or the web server may log later is not the kit's to list. Tests: an error that
+  carries the path (a log record, a logged exception, a print, an uncaught error, after the web server's own logging
+  configuration), the source (one interpolation of the secret, the path handed to `mcp.run()`), and a letter's poke by
+  both poke paths (tmux's command lines never hold it). Red first: 1 of 3 (the error, 2 subtests; the source and the
+  poke already held); now green, 107 in the four `test_*mcp*.py` files as kit.
+- 2026-12-12: V20 MCP log K3: the short secret is still refused; no code change. The old test had 24 accepted by
+  the environment's two names and the file's new one, and "short" refused; added: 23 characters refused and 24
+  accepted by the environment and the secret file, each by FACTORY_MCP_SECRET and MAILROOM_SECRET, and `main()`'s
+  refusal by all four, whose message and output do not say the value. Both held on the code before (shown able to
+  fail by widening `SECRET_RE` to 23 in a throwaway copy: 4 subtests red, the refusal 4 errors); 109 in the four
+  `test_*mcp*.py` files as kit.
+- 2026-12-12: V20 MCP log release text. CHANGELOG v20 gains "The MCP server stops writing its secret": what changed,
+  what it writes at start, nothing to set, and the dashboard's access log checked (method and status only; the token
+  in the URL's fragment and a POST body, never logged; nothing secret); its defaults (the filter on `uvicorn.access`,
+  `<secret>` in place of the value); three lines in what no hook enforces (a reverse proxy's or a tunnel's own access
+  log, the lines written before v20, the rewrite reading only `sys.stdout`/`sys.stderr` text); and the owner's step 9
+  in the upgrading list, in order: v20 installed, a new secret, the server restarted, the connector's URL, then that
+  the release cannot remove lines already written and the journal's own `journalctl --rotate` and
+  `--vacuum-time=<age>`, the period the owner's call (steps 9 and 10 become 10 and 11). The server's README says what
+  it writes, a proxy's own log, and that `test_v20_mcp_log.py` needs `mcp`. Decided: the step after `factory up`, so
+  the restart is one `tmux kill-session` and `factory up` for the factory's own server. Red first: 4 of 4 in
+  `ReleaseText` (run as root, text only); as kit, 542 kit tests (1 skip: the retired verdict template, as before),
+  76 in the six bin/tests files that import the server or `mcpcalls` or read its README, 17 in the monitor's two.
+- 2026-12-12 V20 halt review, H-2 (package 18): one reading of the halt record, the kit's. `halt.read` opens it;
+  nothing at its path is not halted, anything else that fails is a halt: a dangling link now halts (kit finding 6), its
+  start the link's own time, and a record that is not UTF-8 halts instead of raising. `halt.parse` reads the text alone.
+  The monitor's `halt_source.state` reads through `halt.read` (and `halt.parse` for the sample's in-memory record), so a
+  file where the folder should be, a dangling link, a `since` with an offset and a missing `why` read as the door reads
+  them. Red first: `monitor/tests/test_halt_agree.py` 3 tests, 2 failing (6 shapes disagree, 1 error);
+  `bin/tests/test_v20_halt_read.py` 5 tests, 3 failing. Green as kit: monitor `test_halt_*.py` 52 OK, kit
+  `test_v20_halt*.py` 68 OK. Decided: the monitor imports the kit's reader rather than copying it.
+- 2026-12-12 V20 halt review, H-9: "held while halted" no longer takes in what the halt did not raise. The board's
+  stuck order (no start of its own) is never held; a record that cannot be read starts at its file's own time, as the
+  kit's clocks take it (`halt_source.state` serves it as `since` with `unknown`, `held_since` is the spans alone, the
+  open span is drawn from it), so a silence from before it stays red; Health's line says "(its record file's own
+  time)". Red first: monitor `test_halt_*.py` 55 tests, 6 failing and 1 error; `halt_h9.test.js` 2 tests, 1 failing.
+  Green as kit: `test_halt_*.py` 55 OK, `halt_h*.test.js` 22 pass; the monitor's three suites 1168 OK (1 skipped:
+  `test_render`, no playwright), 635 pass, 95 pass. Decided: a halt with no time at all holds nothing by its start, as
+  the kit's clocks count it.
+- 2026-12-12 V20 halt review, H-8: Health names who is still working past the halt's grace from the watcher's own
+  entries: `halt_source.working` reads the last `halt working` line of `<tools_dir>/watch/pokes.jsonl` whose `since`
+  is the halt under way's start (the record file's own time, to the second, when it cannot be read), served as the
+  halt block's `working`; Health's top says "Still working past the halt's grace, named by the watcher at <time>: ...".
+  `serve_sample --halted` drops its two interrupted sessions for one such entry; the interrupted reader stays for a
+  record left by hand. Red first: monitor `test_halt_*.py` 60 tests, 1 failing and 5 errors; `test_serve_sample.py` 89,
+  1 failing; `halt_h8.test.js` 2 of 2 failing; app.smoke's H-8 test failing. Green as kit: `test_halt_*.py` 60 OK,
+  `test_serve_sample.py` 89 OK, `test_collector_http.py` 17 OK, `halt_h*.test.js` 24 pass, app.smoke 139 pass.
+- 2026-12-12 V20 halt review, H-13: overlapping halted spans merge as the kit merges them (`halt_source.merged`, used by
+  `spans`, `overlap` and `minutes_by_day`); a line written twice counts once (1,200 minutes, not 2,400), and the
+  finished lines are read with the kit's own stamp (`halt.epoch`). Red first: monitor `test_halt_source.py` 25 tests,
+  3 failing. Green as kit: `test_halt_*.py` 63 OK, `test_*efficiency*.py` 79 OK, `test_base_measures.py` 20 OK.
+  Decided: a merged span keeps the first one's reason.
+- 2026-12-12 V20 halt review, H-11: a refused Poke says why beside the button (`.poke-said`, on Lanes and beside a
+  stuck letter's agent on Health), not only in its tooltip; `PresenceLogic.pokeNote` gives the words (a 409's error,
+  or the kit's own "not poked: ..." line, the halt's included), and a poke done clears them. app.smoke's sandbox loads
+  `presence-logic.js` before `app.js`, as the page does. Red first: `halt_h11.test.js` 2 of 2 failing; app.smoke's H-11
+  test failing. Green as kit: the monitor's node suite 641 pass, 0 skipped.
+- 2026-12-12 V20 halt review, H-12: what waits on the owner keeps its wall-clock age, halt or not: the work
+  document's holds of kind `you` and `run` (`work_source.hold_of`) leave no halted time out, so a run request 30 h on
+  him reads 30 h and stays in "past 24h on you"; a mail link into the owner's mailbox goes red on the letter's own age.
+  What waits on anyone else still leaves the halt out. Red first: monitor `test_halt_alarms.py` 14 tests, 1 failing;
+  `halt_h12.test.js` 2 tests, 1 failing. Green as kit: `test_halt_*.py` 64 OK, `test_v19_5_work.py` 75 OK, the
+  halt and mail graph node tests 47 pass.
+- 2026-12-12 V20 halt review, H-10: one legend key for the halted hatch, "halted by the owner" (`HaltLogic.KEY`, the
+  `.lg-halt` swatch), in Lanes' and History's legends only while the window holds a span, under Health's daily charts
+  and in its daily mail legend, under Efficiency's strip and Design's open gaps when a day is halted. History's
+  per-agent rows carry the halted band; Efficiency's subagent table marks a halted day's column ("(halted 3 h)", its
+  cells hatched). A daily column is hatched over the day's share (`HaltLogic.shareSize`, a background size), not whole
+  for any minute. Red first: `halt_h10.test.js` 4 of 4 failing; app.smoke's three H-10 tests failing. The H5 test that
+  counts History's bands now leaves the rows' own out. Green as kit: the monitor's node suite 650 pass, 0 skipped.
+  Decided: the key is added to a legend and removed from it, not hidden, so a legend without a halt reads as before.
+- 2026-12-12 V20 halt review, release text: the v20 CHANGELOG's "What shows (H5)" paragraph follows H-2 and H-8 to
+  H-13 (the one reading through `halt.read`, who still works past the grace, the key, the rows, the day's share, the
+  merge, a stuck order never held, the owner's wall-clock ages, the Poke's refusal beside it), and the halt's "what
+  shows (H5)" defaults list each new default one edit can undo. H-14: no change, as ruled. Text only: no test.
+- 2026-12-12 V20, package 18 joined: the halt review's kit half (H-1, H-3 to H-7, H-15, the read-from-code cases as
+  tests; Q31 parked), its dashboard half (H-2, H-8 to H-13) and the MCP log addendum (K1-K3, release text), each built
+  on 3a4b9b2 in its own worktree and cherry-picked as kit half, MCP log, dashboard half: the MCP log's four commits
+  sit before the dashboard's, not after every halt fix as ruled. They share no code file with the dashboard's (only
+  CHANGELOG and PROGRESS text), and the branch is pushed, so it is not rewritten. Conflicts only in PROGRESS, PLAN and
+  the CHANGELOG's appended sections, both sides kept. PLAN gains the dashboard half's block.
+- 2026-12-12 V20 CI: the secrets check (gitleaks over the whole history) found the MCP log tests' invented secret
+  (`tests/test_v20_mcp_log.py:27`, rule generic-api-key) in `a5330cb`. Its line now carries `gitleaks:allow`, and a new
+  `.gitleaksignore` holds that one commit's fingerprint, as the history keeps the line unmarked. Red first: gitleaks
+  8.21.2 over `claude/v20-rollup` found 1 leak; with the fix, none. The four `test_*mcp*.py` files: 113 OK as kit.

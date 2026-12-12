@@ -26,6 +26,8 @@ import bisect
 import datetime
 import math
 
+import halt_source       # V20 (H5): the owner's halted spans, left out of the wake-ups and the days live
+
 KINDS = ("input", "output", "cache_read", "cache_write")
 KIND_NAMES = {"input": "input", "output": "output", "cache_read": "cache read", "cache_write": "cache write"}
 MODELS = ("opus", "fable", "sonnet", "haiku")
@@ -371,13 +373,17 @@ def vault_work(rows, tools, samples, runs, vaults, workers, tz, frm=None, to=Non
 
 
 def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_start, frm=None, to=None, goals=(),
-            upgrades=(), trials=(), fleet=(), turns=(), marked=()):
+            upgrades=(), trials=(), fleet=(), turns=(), marked=(), halts=()):
     """The Efficiency document. rows: the ledger's rows (dicts); rec: efficiency_records.read(); samples: the meter's
     readings [(t, used_pct, resets_at)]; week_start: this week's start (the meter's). frm/to bound the agents' table and
     the days (None: everything kept). fleet: the agents that serve every task (the vault, the orchestrator, the
     inspector), measured against the whole fleet's requirements and tasks done; the vault's own chores are among them,
-    so they count once. Every figure is computed here; nothing is stored."""
+    so they count once. Every figure is computed here; nothing is stored. halts (V20, H5): the owner's halted spans
+    ([{from, to}], halt_source.spans): a turn begun inside one is not a wake-up, and a release's days live leave them
+    out."""
     fleet = set(fleet or ())
+    halts = list(halts or ())
+    turns = [t for t in turns or () if not halt_source.inside(halts, t["t0"])]
 
     def mine(name, x):
         return name in fleet or x["agent"] == name
@@ -541,7 +547,7 @@ def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_star
                        "proven": p["proven"], "requirements": g.get("req_total"), "gaps_build": de.get("build"),
                        "gaps_review": de.get("review"), "gaps_per_req": de.get("per_req"),
                        "frozen": bool(de.get("frozen")), "backfilled": de.get("backfilled") or 0})
-    releases = release_rows(upgrades, wt, proven, done, mistakes, rec.get("gaps") or [], fleet, now, tz, blind)
+    releases = release_rows(upgrades, wt, proven, done, mistakes, rec.get("gaps") or [], fleet, now, tz, blind, halts)
     # v17.9 (K3): the wake-ups that did nothing, over the window, and each release's share of them
     in_turns = [t for t in turns if lo <= t["t0"] < hi]
     wake = wakeups(in_turns, [r for r, _, t in in_range], {a["agent"]: a["undercounted"] for a in out_agents},
@@ -576,7 +582,7 @@ def _shares(by, total):
     return {a: w / total for a, w in sorted(by.items())} if total else {}
 
 
-def release_rows(upgrades, wt, proven, done, mistakes, gaps, fleet, now, tz, blind=frozenset()):
+def release_rows(upgrades, wt, proven, done, mistakes, gaps, fleet, now, tz, blind=frozenset(), halts=()):
     """One row per install in the installs record (the upgrades whose source is "install"); the vault's notes when there
     is none. A row runs from its install to the next one's (to now for the current one). -> rows, oldest first:
     {release, carried, t0, t1, days, short, current, weighted, proven, tasks, per_req, per_task, by_activity,
@@ -623,8 +629,10 @@ def release_rows(upgrades, wt, proven, done, mistakes, gaps, fleet, now, tz, bli
                              "overhead_share": _per(g["overhead"], g["weighted"]),
                              "undercounted": _undercounted(g["calls"], g["blind"])})
         gaps_build = sum(1 for t, _, found, _, back in gaps if found == "build" and not back and a <= t < b)
-        days = (b - a) / DAY_S
+        halted = halt_source.overlap(halts, a, b)      # V20 (H5): a halted day is not a day live
+        days = (b - a - halted) / DAY_S
         row = {"release": u["release"], "carried": u["carried"], "t0": a, "t1": b, "days": round(days, 2),
+               "halted_days": round(halted / DAY_S, 2),
                "short": days < 1, "current": i == len(rel) - 1, "weighted": w, "proven": n, "tasks": k,
                "per_req": _per(w, n), "per_task": _per(w, k), "by_activity": _shares(by, w),
                "rework_share": _per(rework, w), "overhead_share": _per(overhead, w), "gaps_build": gaps_build,

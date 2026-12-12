@@ -41,6 +41,9 @@ Measures (a day's count of each):
   millwright.rules edits           v17.4: commits in a crew repository whose one path is CLAUDE.md (the millwright's form)
   sessions.starts.<agent>          from the ledger
   meter.readings, meter.used_end   the meter's readings that day and the week's used share at the day's last one
+  halt.minutes, halt.halts, halt.resumes
+                                   V20 (H5): whole minutes the owner had the factory halted that day (the open halt to
+                                   now), and the halts begun and ended that day (halt_source.py's spans)
 """
 import datetime
 
@@ -100,9 +103,9 @@ def _release_key(name):
 LINE_ONLY = ("tests accepted", "done accepted", "done not accepted")   # v17.3 (K5): what only the line gives
 
 
-def days(rec, tz, ledger_rows=None, samples=None, upgrades=None, today=None):
+def days(rec, tz, ledger_rows=None, samples=None, upgrades=None, today=None, halts=None):
     """-> {day: {measure: n}}. upgrades: the factory: lines (Health's), for the kit's release; today: the factory's
-    today (YYYY-MM-DD), so the states and the release run to it."""
+    today (YYYY-MM-DD), so the states and the release run to it; halts: the owner's halted spans (halt_source.spans)."""
     out = {}
 
     def add(t, measure, n=1):
@@ -302,6 +305,15 @@ def days(rec, tz, ledger_rows=None, samples=None, upgrades=None, today=None):
             d["kit.release." + cur[2]] = 1
             d["kit.days on release"] = (day - datetime.date.fromisoformat(cur[0])).days + 1
             day += datetime.timedelta(days=1)
+    # V20 (H5): the owner's halt, so a halted day is never read as a quiet one
+    if halts:
+        import halt_source
+        for s in halts:
+            add(s["from"], "halt.halts")
+            if not s.get("open"):
+                add(s["to"], "halt.resumes")
+        for d, m in halt_source.minutes_by_day(halts, tz).items():
+            out.setdefault(d, {})["halt.minutes"] = m
     for d in out.values():
         for k in [k for k in d if k.startswith("letters.words")]:
             d[k] = int(round(d[k]))

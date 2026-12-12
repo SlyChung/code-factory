@@ -7,7 +7,9 @@ It says first how many sessions it will start and starts none without --yes. It 
 shut or the factory holds to its pace (bin/fleetwatch.py), read again before each session: one that shuts mid-run stops
 the rest. It runs only when the owner asks: never on install or upgrade. The first review of #49 (gate 7): each session
 runs with the agent's hooks off (HOOKS_OFF), so the agent's Stop hook hands it no letters and its start and end are not
-stamped as the agent's; the folder, and so its CLAUDE.md and the start size, are the agent's.
+stamped as the agent's; the folder, and so its CLAUDE.md and the start size, are the agent's. The machine's managed
+hooks (the write fence, the fleet commands' refusal) stay on: disableAllHooks outside managed settings cannot turn them
+off (code.claude.com/docs/en/hooks.md), so the probe session is fenced as the agent.
 
 The start size is the subagent's first call, input + cache creation + cache read, read from the session's stream-json
 output: the first assistant message whose parent_tool_use_id is set (code.claude.com/docs/en/headless, "Follow subagent
@@ -85,6 +87,10 @@ def run_claude(config, stem, kind, name):
     """One probe: a headless session in the agent's folder that starts the subagent once. -> its start size or None."""
     prompt = ("This is the kit's probe of one subagent (factory probe), not work. Start the `%s` subagent once, with "
               "exactly this brief: \"%s\" When it returns, reply done and stop." % (name, BRIEF))
+    import halt
+    refused = halt.door(config)               # V20, the halt (H2): the probe calls the model
+    if refused:
+        raise lib().Refused(refused)
     got = subprocess.run(["claude", "-p", "--settings", HOOKS_OFF, "--output-format", "stream-json", "--verbose",
                           "--forward-subagent-text", "--max-turns", "3", prompt], cwd=config.at_root(config.agents[stem]["dir"]),
                          capture_output=True, text=True, timeout=TIMEOUT)
@@ -93,6 +99,9 @@ def run_claude(config, stem, kind, name):
 
 def held(config, now):
     import fleetwatch
+    import halt
+    if halt.door(config):                     # V20, the halt (H2): first, before the gate and the pace
+        return halt.words(config)
     if fleetwatch.gate_is_shut(config, now):
         return "the usage gate is shut"
     if fleetwatch.pace_holds(config, now):
@@ -137,7 +146,8 @@ def probe(config, argv, run=run_claude, now=None, say=print):
             missed += 1
             outcome = outcome if outcome != "measured" else "no subagent message came"
         model = (config.agents[stem].get("subagent_models") or {}).get(name) or front_model(kind, name)
-        row = {"t": now, "agent": stem, "type": kind, "name": name, "model": model, "start_size": size,
+        # the second review of #49 (gate 7): each row carries its own session's time, not the run's start
+        row = {"t": clock(), "agent": stem, "type": kind, "name": name, "model": model, "start_size": size,
                "probe": True, "outcome": outcome}
         with open(path, "a", encoding="utf-8") as h:
             h.write(json.dumps(row) + "\n")

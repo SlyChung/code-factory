@@ -121,6 +121,7 @@ async function boot(mutate, opts) {
   vm.createContext(sandbox);
   vm.runInContext(POISON_DATE, sandbox);
   vm.runInContext(rd("logic.js"), sandbox);
+  vm.runInContext(rd("halt-logic.js"), sandbox);     // V20 (H5): the halt, before the screens that show it
   vm.runInContext(rd("scale-logic.js"), sandbox);    // v17.11 (K2)
   vm.runInContext(rd("work-logic.js"), sandbox);     // v19.5 (K7): the page loads it before app.js
   vm.runInContext(rd("health-logic.js"), sandbox);
@@ -129,6 +130,7 @@ async function boot(mutate, opts) {
   vm.runInContext(rd("board.js"), sandbox);
   vm.runInContext(rd("roadmap.js"), sandbox);
   vm.runInContext(rd("mailgraph-logic.js"), sandbox);
+  vm.runInContext(rd("presence-logic.js"), sandbox);  // H-11: the poke's answer, as the page loads it before app.js
   vm.runInContext(rd("app.js"), sandbox);
   await new Promise((r) => setImmediate(r));
   await new Promise((r) => setImmediate(r));
@@ -2403,4 +2405,196 @@ test("v17.11 K2: a day of 4,000 letter files is clipped with its number, and the
   await settle();
   assert.equal(brk().filter((b) => text(b) === "4,000").length, 0, "full scale: nothing over the top");
   assert.equal(text(cls(body, "hb-full").filter((b) => b.attrs["data-hk"] === "full:mail")[0]), "fitted scale");
+});
+
+// ---------------------------------------------------------------- V20 (H5): the owner's halt, shown
+const HALT = { halted: true, since: "2026-10-09T08:30:00-04:00", why: "the update is built", now: false, unknown: false,
+  spans: [{ from: "2026-10-09T08:30:00-04:00", to: null, why: "the update is built", now: false }],
+  days: { "2026-10-09": 32 }, interrupted: { sessions: [{ agent: "builders", order: "job-7", uncommitted: 3,
+    at: "2026-10-09T08:31:00-04:00" }], skipped: 0 } };
+const HALT_LINE = "Halted by the owner since Fri 09 Oct 08:30: the update is built";
+const laneHalt = (ids) => cls(ids["body-lanes"], "lanes-halt")[0];
+
+test("H5: Lanes says the factory is halted by the owner, since when, with the reason", async () => {
+  const { ids } = await boot((s) => { s.halt = HALT; }, { hash: "#/lanes" });
+  assert.ok(laneHalt(ids) && !laneHalt(ids).hidden, "the line is shown");
+  assert.equal(laneHalt(ids).textContent, HALT_LINE);
+});
+
+test("H5: Lanes says nothing of a halt when there is none, and shows one at once from a halt event", async () => {
+  const h = await boot((s) => { s.halt = { halted: false, spans: [], days: {}, interrupted: null }; }, { hash: "#/lanes", es: true });
+  h.es().open();
+  await h.settle();
+  assert.ok(!laneHalt(h.ids) || laneHalt(h.ids).hidden);
+  h.es().emit("halt", HALT);
+  assert.equal(laneHalt(h.ids).textContent, HALT_LINE);
+  assert.equal(laneHalt(h.ids).hidden, false);
+  h.es().emit("halt", { halted: false, spans: [], days: {}, interrupted: null });
+  assert.equal(laneHalt(h.ids).hidden, true);
+});
+
+const stillWork = (gate, pace) => okWork(() => { const w = workSample(); w.health.gate = gate; w.health.pace = pace; return w; });
+const PACE_HOLD = { holding: true, used: 60, line: 21, ceiling: 87, words: "holding to the pace: 60 points of the week used, the line at 21, the ceiling 87; picking resumes at 18:00" };
+
+test("H5 (ruling 9): Health's top gives one reason nothing moves, the halt; the gate and the pace below it, smaller", async () => {
+  const { ids, settle } = await boot((s) => { s.halt = HALT; }, { hash: "#/health",
+    work: stillWork({ shut: true, state: "gated", used: 91.2, threshold: 87, limit: "seven_day" }, PACE_HOLD) });
+  await settle();
+  const still = cls(ids["body-health"], "hw-still")[0];
+  assert.ok(still, "drawn");
+  const main = still.parentNode;
+  assert.ok(main.children.indexOf(still) < main.children.indexOf(cls(ids["body-health"], "hw-top")[0]), "above everything else");
+  assert.equal(cls(still, "hw-still-main")[0].textContent, HALT_LINE);
+  assert.deepEqual(cls(still, "hw-still-also").map((n) => n.textContent), [
+    "The usage gate is shut: the seven_day limit at 91.2% used, the threshold 87%", "Pace: " + PACE_HOLD.words]);
+  assert.match(text(still), /a resume under them moves nothing until they lift/);
+  assert.match(text(still), /Interrupted by the halt at 08:31: builders on job-7, 3 uncommitted changes in its repository/);
+  assert.equal(cls(ids["body-health"], "hw-pace").length, 0, "the pace hold is said once, in the reasons");
+});
+
+test("H-11: a refused Poke says why beside the button; a poke done clears it", async () => {
+  const refusal = "not poked: the factory is halted since 2026-10-09 08:30 -04:00 (the update is built); nothing is typed until the owner runs factory resume";
+  let answer = refusal;
+  const { ids, settle } = await boot((s) => { s.halt = HALT; }, { hash: "#/lanes", post: () => okJson({ poke: answer }) });
+  await settle();
+  const ln = cls(ids["body-lanes"], "lane")[0];
+  const btn = cls(ln, "poke-btn")[0], note = cls(ln, "poke-said")[0];
+  assert.ok(note && note.hidden, "nothing beside the button before a poke");
+  btn.fire("click");
+  await settle();
+  assert.equal(note.hidden, false);
+  assert.equal(note.textContent, refusal);
+  assert.equal(btn.textContent, "Poke");
+  answer = "poked toyworks-builders";
+  btn.fire("click");
+  await settle();
+  assert.equal(note.hidden, true, "a poke done clears the refusal");
+});
+
+test("H-8: Health's top names who is still working past the halt's grace, from the watcher's own entry", async () => {
+  const halt = Object.assign({}, HALT, { interrupted: null, working: { agents: ["builders", "gauges"], at: "2026-10-09T08:41:00-04:00" } });
+  const { ids, settle } = await boot((s) => { s.halt = halt; }, { hash: "#/health" });
+  await settle();
+  const still = cls(ids["body-health"], "hw-still")[0];
+  assert.equal(cls(still, "hw-working").length, 1);
+  assert.equal(text(cls(still, "hw-working")[0]),
+    "Still working past the halt's grace, named by the watcher at 08:41: builders, gauges. Each turn runs to its end; nothing interrupts it.");
+  assert.doesNotMatch(text(still), /Interrupted by the halt/);
+});
+
+test("H5 (ruling 9): without a halt the gate is the one reason; with none of the three, no reason is drawn", async () => {
+  const one = await boot(null, { hash: "#/health", work: stillWork({ shut: true, state: "missing" }, PACE_HOLD) });
+  await one.settle();
+  const still = cls(one.ids["body-health"], "hw-still")[0];
+  assert.equal(cls(still, "hw-still-main")[0].textContent, "The usage gate is shut: its meter cannot be read");
+  assert.deepEqual(cls(still, "hw-still-also").map((n) => n.textContent), ["Pace: " + PACE_HOLD.words]);
+  const two = await boot(null, { hash: "#/health", work: stillWork({ shut: false, state: "ok" }, null) });
+  await two.settle();
+  assert.equal(cls(two.ids["body-health"], "hw-still").length, 0);
+});
+
+// V20 (H5): every time axis marks the halted spans
+test("H5: Lanes lays a halted span over every lane", async () => {
+  const { ids } = await boot((s) => { s.halt = HALT; }, { hash: "#/lanes" });
+  const lanes = cls(ids["body-lanes"], "lane");
+  assert.ok(lanes.length > 0);
+  lanes.forEach((l) => {
+    const seg = l.all((n) => n.className === "seg halt")[0];
+    assert.ok(seg, "a halted span on " + text(cls(l, "nm")[0]));
+    assert.equal(seg.style.left, "0%");
+    assert.equal(seg.style.width, "100%", "08:30 to now covers the whole 15 minutes");
+    assert.match(seg.attrs.title, /^halted by the owner since Fri 09 Oct 08:30/);
+  });
+  const none = await boot(null, { hash: "#/lanes" });
+  assert.equal(cls(none.ids["body-lanes"], "lane")[0].all((n) => n.className === "seg halt").length, 0);
+});
+
+const HIST_HALT = { halted: false, since: null, why: null, now: false, unknown: false,
+  spans: [{ from: "2026-10-10T10:00:00-04:00", to: "2026-10-10T14:00:00-04:00", why: "a quiet test", now: false }],
+  days: { "2026-10-10": 240 }, interrupted: null };
+test("H5: History marks the halted span over its chart and its burn bars", async () => {
+  const h = await boot((s) => { atHistoryMoment(s); s.halt = HIST_HALT; }, { es: true, hash: "#/history",
+    history: (url) => respond(weekDoc(url)) });
+  h.es().open();
+  await h.settle();
+  // the per-agent rows' own bands (H-10 of the halt review) are counted in their own test
+  const bands = cls(hb(h.ids), "hhalt").filter((b) => !hasCls(b.parentNode.parentNode, "hcells"));
+  assert.equal(bands.length, 2, "over the usage chart and the burn bars");
+  bands.forEach((b) => assert.ok(Math.abs(parseFloat(b.style.width) - 4 / 168 * 100) < 0.02, b.style.width));
+  assert.equal(bands[0].attrs.title, "halted by the owner from Sat 10 Oct 10:00 to Sat 10 Oct 14:00: a quiet test; nothing moved and no alarm fired");
+  // the strip's band and its halt and resume ticks: efficiency-logic's timeline (tests/halt_h5_axes.test.js), which
+  // this stub page does not load
+});
+
+test("H5: Health's daily charts mark a halted day with its minutes", async () => {
+  const halt = Object.assign({}, HALT, { days: { "2026-11-15": 240, "2026-10-09": 32 } });
+  const { ids, settle } = await boot((s) => { s.halt = halt; }, { hash: "#/health", work: okWork() });
+  await settle();
+  const top = cls(ids["body-health"], "hw-top")[0];
+  const halted = cls(top, "hw-col").filter((c) => c.className.split(" ").includes("halt"));
+  assert.ok(halted.length >= 1, "the orders-confirmed chart");
+  assert.match(halted[0].title, /^2026-11-15: .* · halted 4 h$/);
+  const hlt = cls(ids["body-health"], "hb-hlt");
+  assert.ok(hlt.length >= 1, "the mail panel's daily chart");
+  assert.match(hlt[0].title, /^2026-10-09: halted 32 min$/);
+});
+
+// V20 halt review, H-10: one legend key for the hatch, shown only when the window holds a span; the per-agent rows
+// marked; a daily column hatched by the day's share
+const haltKey = (root) => root.all((n) => n.className === "lg-halt-key")[0];
+test("H-10: Lanes' legend has the halt's key while a span is in the window, and none without", async () => {
+  const { ids } = await boot((s) => { s.halt = HALT; }, { hash: "#/lanes" });
+  const k = haltKey(ids["body-lanes"]);
+  assert.ok(k && !k.hidden, "the key is shown");
+  assert.equal(text(k), "halted by the owner");
+  assert.equal(cls(k, "lg-halt").length, 1);
+  const none = await boot(null, { hash: "#/lanes" });
+  const k0 = haltKey(none.ids["body-lanes"]);
+  assert.ok(!k0 || k0.hidden, "no key without a halt");
+});
+
+test("H-10: History's legend has the key, and every per-agent row is marked with the band", async () => {
+  const h = await boot((s) => { atHistoryMoment(s); s.halt = HIST_HALT; }, { es: true, hash: "#/history",
+    history: (url) => respond(weekDoc(url)) });
+  h.es().open();
+  await h.settle();
+  const k = haltKey(hb(h.ids));
+  assert.ok(k && !k.hidden);
+  const rows = cls(hb(h.ids), "hm");
+  assert.ok(rows.length > 0);
+  rows.forEach((r) => {
+    const b = cls(r, "hhalt");
+    assert.equal(b.length, 1, "a band on " + text(cls(r, "hnm")[0]));
+    assert.ok(Math.abs(parseFloat(b[0].style.width) - 4 / 168 * 100) < 0.02, b[0].style.width);
+  });
+  const plain = await boot((s) => { atHistoryMoment(s); }, { es: true, hash: "#/history", history: (url) => respond(weekDoc(url)) });
+  plain.es().open();
+  await plain.settle();
+  const k0 = haltKey(hb(plain.ids));
+  assert.ok(!k0 || k0.hidden);
+  assert.equal(cls(hb(plain.ids), "hhalt").length, 0);
+});
+
+test("H-10: Health's daily columns hatch the day's share, with the key under them", async () => {
+  const halt = Object.assign({}, HALT, { days: { "2026-11-15": 360, "2026-10-09": 32 } });
+  const { ids, settle } = await boot((s) => { s.halt = halt; }, { hash: "#/health", work: okWork() });
+  await settle();
+  const top = cls(ids["body-health"], "hw-top")[0];
+  const col = cls(top, "hw-col").filter((c) => c.className.split(" ").includes("halt"))[0];
+  assert.equal(cls(col, "hw-area")[0].style.backgroundSize, "25% 100%", "six hours of the day");
+  assert.ok(haltKey(top), "the key under the chart");
+  assert.ok(cls(ids["body-health"], "hb-ph").some((p) => haltKey(p)), "and in the daily mail chart's legend");
+});
+
+// ---- V20 (H5): no alarm fires because of a halt: a held alarm raises no banner, from the snapshot or from an event
+test("V20 H5: a held alarm raises no banner", async () => {
+  const held = Object.assign({}, ALARM, { held: true });
+  const h = await boot((s) => { s.alarm = held; }, { es: true });
+  assert.equal(h.ids["alarm-banner"].hidden, true);
+  await h.settle();
+  h.es().open();
+  h.es().emit("alarm", ALARM);
+  assert.equal(h.ids["alarm-banner"].hidden, false, "an alarm not held still shows");
+  h.es().emit("alarm", held);
+  assert.equal(h.ids["alarm-banner"].hidden, true);
 });

@@ -118,7 +118,7 @@ change alone; reading is a command too.
   the board or `setup:<id>`, a goal one of the board's. It takes a goal or a task only; a task's `state`, `orders`,
   `holds` and log are the kit's (the vault's own chores aside), but `planned` to `open`.
 - **A goal to `working`, or a task from `planned` to `open`, is set by hand only where the kit would open it**
-  (v19.3: the unplanned board's rule below; `factory check vault --ready` retired).
+  (the unplanned board's rule below).
 - **The fence refuses a command to a type `board.may` does not name.** Where a hook cannot see what a command will do,
   the command checks it itself, and the CHANGELOG says so.
 - **An agent never runs an owner's command, by any route:** past the fence and the command's parent check, a process

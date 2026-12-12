@@ -139,6 +139,27 @@
   // v17.9 (K1): compactions per agent per day, split three ways, the fresh starts beside them; a mid-job one named, amber
   function kTok(n) { return Math.round(n / 1000) + "k"; }
   function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
+  // V20 (H5): no alarm fires because of a halt. The collector marks `held` what a halt raised (the watcher's alarm and
+  // silences, a stuck letter, the floor's red items); the lines below leave them out, and heldLines words each one as
+  // it would have been, muted, under "held while halted". Nothing is removed.
+  function free(list) { return (list || []).filter(function (x) { return !(x && x.held); }); }
+  function heldOnly(list) {
+    return (list || []).filter(function (x) { return x && x.held; }).map(function (x) {
+      var c = {};
+      Object.keys(x).forEach(function (k) { if (k !== "held") c[k] = x[k]; });
+      return c;
+    });
+  }
+  function heldLines(doc) {
+    var w = (doc && doc.watch) || {}, f = (doc && doc.floor) || {}, lines = [];
+    var alarm = w.alarm && w.alarm.held ? heldOnly([w.alarm])[0] : null;
+    watchLines({ alarm: alarm, silent: heldOnly(w.silent) }).forEach(function (l) { lines.push(l.text); });
+    loopLines({ findings: heldOnly(f.findings) }).forEach(function (l) { lines.push(l.text); });
+    floorLines({ stuck: heldOnly(f.stuck), idle_free: heldOnly(f.idle_free),
+      board: { for_owner: heldOnly((f.board || {}).for_owner) } }, null).forEach(function (l) { lines.push(l.text); });
+    stuckLines(heldOnly(doc && doc.stuck), doc && doc.now).forEach(function (t) { lines.push(t); });
+    return lines.map(function (t) { return "held while halted: " + t; });
+  }
   // v18.2 (K4): the floor, the kit's work-order pass: an order two floor.stall_hours windows at one stage (red), what the
   // pass could not decide, for as long as the kit keeps it (until its cause is gone: the review of #35, item 10) (amber),
   // and today's counts (doc.now's date). [{tone, text}]
@@ -151,18 +172,19 @@
     if (b.unreadable) {                            // v19.1: nothing moves while the board's record cannot be read
       out.push({ tone: "red", text: "the board's record cannot be read: " + b.unreadable + "; the floor moves nothing" });
     }
-    (b.for_owner || []).forEach(function (o) {     // v19.1 (K2): held past board.held_limit_hours, or stuck
+    free(b.for_owner).forEach(function (o) {     // v19.1 (K2): held past board.held_limit_hours, or stuck
       out.push({ tone: "red", text: o.why === "stuck" ? "stuck: " + o.order + " (" + o.agent + "): factory board free " + o.order
         : o.why + ": " + o.order + " (" + o.agent + ")" });
     });
-    (f.stuck || []).forEach(function (o) {
+    free(f.stuck).forEach(function (o) {
       out.push({ tone: "red", text: "stalled: " + o.order + " (" + o.task + ") at " + o.stage + " since " +
         String(o.since || "").slice(5, 10) + (o.waits_on ? ", waits on " + o.waits_on : "") });
     });
-    (f.idle_free || []).forEach(function (t) {     // v18.5 (K12): a trade idle with a free order, past stall_hours
+    free(f.idle_free).forEach(function (t) {     // v18.5 (K12): a trade idle with a free order, past stall_hours
       out.push({ tone: "red", text: t.trade + ": idle " + t.hours + " h with a free order, " + t.free });
     });
     (f.findings || []).forEach(function (x) {
+      if (x.tone === "red") return;                // V20 (K3): an agent not working is a loop line (loopLines)
       out.push({ tone: "amber", text: /\.md$/.test(x.letter || "") ? "the floor left " + x.letter + ": " + x.what
         : "the floor: " + x.what });
     });
@@ -186,6 +208,12 @@
       }
     });
     return out;
+  }
+  // V20 (K3): the floor's red findings (an agent not working, a board nothing can move), served most urgent first:
+  // placed with the watcher's lines, each shown in full
+  function loopLines(f) {
+    return free(f && f.findings).filter(function (x) { return x.tone === "red"; })
+      .map(function (x) { return { tone: "red", text: x.what }; });
   }
   function compactionLines(rows) {
     var out = [];
@@ -233,11 +261,13 @@
     function add(kind, tone, lines) { lines.forEach(function (t) { out.push({ kind: kind, tone: tone, text: t }); }); }
     add("failing", "red", failingLines(doc.failing));
     watchLines(doc.watch).forEach(function (w) { out.push({ kind: "watch", tone: w.tone, text: w.text }); });
+    loopLines(doc.floor).forEach(function (l) { out.push({ kind: "loop", tone: l.tone, text: l.text }); });
     meterLines(doc).forEach(function (m) { out.push({ kind: "meter", tone: m.tone, text: m.text }); });
     // v18.5 (K4): a session waiting at a permission prompt is stopped (red, urgent); refusals alone are amber
     (doc.permissions || []).forEach(function (p) { out.push({ kind: "permission", tone: p.tone, text: p.text }); });
-    add("stuck", "red", stuckLines(doc.stuck, doc.now));
+    add("stuck", "red", stuckLines(free(doc.stuck), doc.now));
     floorLines(doc.floor, doc.now).forEach(function (l) { out.push({ kind: "floor", tone: l.tone, text: l.text }); });
+    heldLines(doc).forEach(function (t) { out.push({ kind: "held", tone: "", text: t }); });     // V20 (H5)
     // v19: the owner's chores, his: the kit hands none of them out
     var mine = (doc.owner_chores || []).map(function (c) { return c.task + " (" + c.state + ")"; });
     if (mine.length) out.push({ kind: "owner", tone: "amber", text: "your chores: " + mine.join(", ") });
@@ -269,9 +299,9 @@
     issues: "issues", mailbox: "mailboxes", noTokens: "calls without tokens", verdict: "verdict lines", vault: "the vault",
     meter: "the meter", failing: "failing", floor: "the floor", standing: "standing approvals",
     permission: "permission stops", provisional: "provisional decisions", mcp: "the MCP server",
-    owner: "your chores" };
+    owner: "your chores", loop: "agents not working", held: "held while halted" };
   function urgent(s) {
-    return s.kind === "failing" || (s.kind === "watch" && /^alarm/.test(s.text)) ||
+    return s.kind === "failing" || s.kind === "loop" || (s.kind === "watch" && /^alarm/.test(s.text)) ||
       (s.kind === "meter" && / not counted: /.test(s.text)) || (s.kind === "permission" && s.tone === "red");
   }
   function worst(lines) {
@@ -313,7 +343,7 @@
     order.forEach(function (k) {
       var lines = by[k];
       if (k === "stuck") {
-        var list = (doc.stuck || []);
+        var list = free(doc.stuck);
         top.push({ kind: k, tone: "red", text: stuckSummary(list, doc.now), more: k });
         last.push({ kind: k, title: "Stuck letters, by agent, oldest first", groups: stuckGroups(list, doc.now) });
       } else if (lines.length === 1) {
@@ -366,11 +396,11 @@
     var out = [];
     if (!w) return out;
     function hm(iso) { var s = String(iso || ""); return s.length >= 16 ? s.slice(11, 16) : "—"; }
-    if (w.alarm) out.push({ tone: "red", text: "alarm: " + w.alarm.line });
+    if (w.alarm && !w.alarm.held) out.push({ tone: "red", text: "alarm: " + w.alarm.line });
     if (w.alarm_cmd) out.push({ tone: "red", text: "watch: the alarm command failed: " + w.alarm_cmd.error });
     if (w.watcher && w.watcher.late) out.push({ tone: "red", text: "watch: no pass since " + hm(w.watcher.last) +
       "; the watcher may be down" });
-    (w.silent || []).forEach(function (s) {
+    free(w.silent).forEach(function (s) {
       out.push({ tone: "red", text: s.agent + ": not answering since " + hm(s.since) + " (session up)" });
     });
     (w.down || []).forEach(function (a) { out.push({ tone: "red", text: a + ": session down" }); });
@@ -943,7 +973,7 @@
   }
   function owner() { return { mailbox: OWNER.mailbox, name: OWNER.name }; }
 
-  var api = { KIND_LABEL: KIND_LABEL, floorLines: floorLines, signals: signals, layoutSignals: layoutSignals, fold: fold, listBox: listBox, groupLetters: groupLetters, FOLD_ROWS: FOLD_ROWS, compactionLines: compactionLines, idleLine: idleLine, meterLines: meterLines, configure: configure, owner: owner, GROUPS: GROUPS, SHORT: SHORT, METRICS: METRICS, WINDOW_KEYS: WINDOW_KEYS, KIND_WORDS: KIND_WORDS,
+  var api = { KIND_LABEL: KIND_LABEL, floorLines: floorLines, loopLines: loopLines, signals: signals, layoutSignals: layoutSignals, fold: fold, listBox: listBox, groupLetters: groupLetters, FOLD_ROWS: FOLD_ROWS, compactionLines: compactionLines, idleLine: idleLine, meterLines: meterLines, configure: configure, owner: owner, GROUPS: GROUPS, SHORT: SHORT, METRICS: METRICS, WINDOW_KEYS: WINDOW_KEYS, KIND_WORDS: KIND_WORDS,
     prepare: prepare, windowOf: windowOf, windowLabel: windowLabel, setOf: setOf, value: value, fmt: fmt, change: change,
     niceTop: niceTop, scaleText: scaleText, tiles: tiles, headlineText: headlineText, sparkline: sparkline, columns: columns,
     xOf: xOf, badges: badges, stretches: stretches, freezes: freezes, status: status, axis: axis, series: series,
@@ -951,7 +981,7 @@
     conventions: conventions, comparison: comparison, card: card, movesText: movesText, tagOf: tagOf,
     defaultSelection: defaultSelection, inForce: inForce, sinceUpgrade: sinceUpgrade, longDay: longDay, mmdd: mmdd,
     addDays: addDays, kfmt: kfmt, thousands: thousands, medianLetter: medianLetter, asksOf: asksOf, mxSum: mxSum,
-    watchLines: watchLines };
+    watchLines: watchLines, heldLines: heldLines };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.HealthLogic = api;
 })();

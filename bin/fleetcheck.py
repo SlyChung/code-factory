@@ -1151,6 +1151,9 @@ def main(argv, out=sys.stdout, err=sys.stderr):
     if argv[:1] != ["vault"] or any(a.startswith("-") and a not in ("--json", "--misses", "--provisional") for a in argv[1:]):
         print(USAGE, file=err)
         return 2
+    if "--provisional" in argv[1:] and argv[1:] != ["--provisional"]:     # the sixth review of #48 (5): never a path
+        print("factory check vault: --provisional runs alone, with no --json, path or other option", file=err)
+        return 2
     if argv[1:] == ["--provisional"]:         # v18.5 (K1): each design session's list for the vault's day's letter
         try:
             config = factory_config.load()

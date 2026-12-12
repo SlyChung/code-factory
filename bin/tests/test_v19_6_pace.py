@@ -84,6 +84,19 @@ class Holds(Wd.Watched):
         self.assertIn("running under the pace", first[0])
         self.assertEqual(said(self.turn(NOW + 3 * MIN)), [])
 
+    def test_the_pace_record_keeps_each_hold_start_and_lift(self):
+        """V20 addendum (A4): the rehearsal's pace row reads when a hold started and lifted off the pace's record."""
+        import fleetwatch
+        holding_reading(self.config(), NOW)
+        self.turn(NOW)
+        self.turn(NOW + MIN)
+        free_reading(self.config(), NOW + 2 * MIN)
+        self.turn(NOW + 2 * MIN)
+        holds = fleetwatch._pace_record(self.config()).get("holds")
+        self.assertEqual([(h["t"], h["holding"]) for h in holds or []], [(NOW, True), (NOW + 2 * MIN, False)], holds)
+        self.assertEqual([round(h["used"]) for h in holds], [60, 5])
+        self.assertTrue(all(isinstance(h["line"], float) for h in holds), holds)
+
     def test_a_pick_during_a_hold_is_refused_with_the_time_picking_resumes(self):
         new = self.an_idle_reader_with_a_new_order()
         holding_reading(self.config(), NOW + 2 * MIN)

@@ -13,7 +13,7 @@
   var HISTORY_REFRESH_MS = 5 * 60000; // a long Lanes span is re-read from /api/history this often
   var HISTORY_VIEW_MS = 60000;        // the History view, following live, re-reads and redraws this often
   var MAIL_HINT = "Copies title, sender and body as Markdown";
-  var EVENT_NAMES = ["agent", "agent_removed", "tool_call", "usage", "mail", "sources", "board", "alarm", "mail_edges"];   // alarm: v17.3 // ping is a comment line; sources: collector README; board: v16.6
+  var EVENT_NAMES = ["agent", "agent_removed", "tool_call", "usage", "mail", "sources", "board", "alarm", "mail_edges", "halt"];   // halt: V20 (H5); alarm: v17.3 // ping is a comment line; sources: collector README; board: v16.6
 
   function store(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } }
   function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -111,6 +111,7 @@
   // v19.5 (K7): the board's record as one document (GET /api/work), for the lanes' orders and History's marks; null
   // without a record, and each screen is as before
   var WL = window.WorkLogic, workDoc = null, workAsked = false;
+  var HL = window.HaltLogic;      // V20 (H5): the owner's halt, from the snapshot's `halt` and its event
   function fetchWorkDoc() {
     if (typeof fetch !== "function") return;
     fetch("/api/work", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; })
@@ -148,11 +149,14 @@
     // v15: the Efficiency screen reads its own document, /api/efficiency
     if (window.FleetEfficiency) { if (r.view === "efficiency") window.FleetEfficiency.show(effCtx); else window.FleetEfficiency.hide(); }
   }
-  var healthCtx = { mono: function () { return window.performance.now(); } };
+  var healthCtx = { mono: function () { return window.performance.now(); },
+    halt: function () { return cur ? cur.snap.halt || null : null; },          // V20 (H5): the live halt, from the snapshot
+    now: function () { return cur ? nowMs() : null; } };
   // v15: Efficiency's span ends on the factory's today by the synced clock (the browser's until the first snapshot)
-  var effCtx = { mono: healthCtx.mono, now: function () { return cur ? nowMs() : Date.now(); },
+  var effCtx = { mono: healthCtx.mono, now: function () { return cur ? nowMs() : Date.now(); }, halt: healthCtx.halt,
     offsetMin: function () { return cur ? cur.offsetMin : 0; } };
   var boardCtx = { mono: function () { return window.performance.now(); }, latest: null,   // latest: v16.6, the newest build heard of
+    halt: healthCtx.halt,                                                                  // V20 (H5): Design's days
     subjectOf: function (id) {
       var m = cur && Array.isArray(cur.snap.mail) ? cur.snap.mail.find(function (x) { return x.id === id; }) : null;
       return m && m.subject ? m.subject : null;
@@ -686,14 +690,28 @@
       append(el("span"), [lgWait, document.createTextNode("waiting on you")]),
       append(el("span"), [lgStale, document.createTextNode("stale")]),
       append(el("span"), [oweKey(), document.createTextNode("owed a reply: you \u00b7 others \u00b7 loop")])]);
+    l.legHalt = haltKey();
     l.labels = el("span", "lbls");
     l.ticks = append(el("div", "ticks mono"), [l.labels, el("span", "nowl", "now")]);
     l.ticks.setAttribute("aria-hidden", "true");
     append(axis, [spanctl, append(el("div", "ax"), [l.legend, l.ticks]), el("span", "cur", "CURRENT")]);
     l.secHost = el("div", "secs");
     append(l.host, [axis, l.secHost]);
-    append(body, [hd, l.attn, l.host]);
+    l.halt = el("p", "lanes-halt");      // V20 (H5): "Halted by the owner since <time>", with the reason
+    l.halt.hidden = true;
+    attr(l.halt, "role", "status");
+    append(body, [l.halt, hd, l.attn, l.host]);
     return l;
+  }
+  // H-10 of the halt review: the one key for the halted hatch, in a legend only while its window holds a span
+  function haltKey() {
+    var i = el("i", "lg-halt");
+    i.setAttribute("aria-hidden", "true");
+    return append(el("span", "lg-halt-key"), [i, document.createTextNode(HL ? HL.KEY : "halted by the owner")]);
+  }
+  function showKey(legend, key, on) {
+    if (on && key.parentNode !== legend) legend.appendChild(key);
+    else if (!on && key.parentNode === legend) legend.removeChild(key);
   }
   // Item 7 §8.2: the "owed a reply" key, three 12 x 3 px swatches (Lanes and History legends).
   function oweKey() {
@@ -711,8 +729,9 @@
     o.on = el("span", "on"); o.on.hidden = true; o.onSig = null;   // v16.6 (K2): what the agent is on
     o.poke = el("button", "poke-btn", "Poke");     // v18.4 (K7): the kit's line to read its mailbox
     o.poke.type = "button";
-    o.poke.addEventListener("click", function () { if (window.FleetPoke) window.FleetPoke(o.a.name, o.poke); });
-    o.who = append(el("div", "who"), [o.nm, o.ord, o.km, o.on, o.poke]);
+    o.pokeSaid = el("span", "poke-said"); o.pokeSaid.hidden = true;   // H-11: a refusal, beside the button
+    o.poke.addEventListener("click", function () { if (window.FleetPoke) window.FleetPoke(o.a.name, o.poke, o.pokeSaid); });
+    o.who = append(el("div", "who"), [o.nm, o.ord, o.km, o.on, o.poke, o.pokeSaid]);
     o.tl = el("div", "track-l"); o.tl.setAttribute("aria-hidden", "true");
     o.grid = el("span", "grid-l"); o.segs = el("span", "segs"); o.ticks = el("span", "ticks-h"); o.bins = el("span", "bins");
     o.owe = el("span", "owes");                  // item 7: the 3 px "owed a reply" band along the bottom of the track
@@ -786,8 +805,9 @@
       setCls(o.tl, "track-l");
       syncSpans(o.bins, [], "bin", function () {});
       var tl = L.timeline(a, now);
-      syncSpans(o.segs, tl.segments, "seg ", function (d, s2) {
+      syncSpans(o.segs, tl.segments.concat(win.halts || []), "seg ", function (d, s2) {
         setCls(d, "seg " + s2.kind); setLeft(d, r2(s2.left)); setW(d, r2(s2.width));
+        if (s2.kind === "halt") attr(d, "title", s2.title); else d.removeAttribute("title");
       });
       // a tool call that just arrived is drawn full height in --fg (class "new") and settles after 3 s.
       // Ticks are matched to their time, not their index: the window slides, so indexes shift.
@@ -805,8 +825,9 @@
     syncSpans(o.ticks, [], "tick", function () {});
     var row = histRow(a), n = win.n;
     var segs = L.spanSegments(a, now, win.fromMs, win.toMs, row ? row.segments : [], hist ? hist.nowMs : null, row ? row.sinceMs : null);
-    syncSpans(o.segs, segs, "seg ", function (d, s2) {
+    syncSpans(o.segs, segs.concat(win.halts || []), "seg ", function (d, s2) {
       setCls(d, "seg " + s2.kind); setLeft(d, r2(s2.left)); setStyle(d, "width", "max(3px, " + r2(s2.width) + "%)");
+      if (s2.kind === "halt") attr(d, "title", s2.title); else d.removeAttribute("title");
     });
     var bars = [];
     if (row) row.calls.forEach(function (c, i) { if (c > 0) bars.push({ i: i, c: c }); });
@@ -1067,6 +1088,9 @@
     prune(l.lanes, snap.agents);
     var win = lanesWindow(snap, now);
     win.owed = L.owedBands(L.awaitingSpans(snap), win.fromMs, win.toMs, now, isAgentName);
+    win.halts = HL ? HL.bands(snap.halt, win.fromMs, win.toMs, now).map(function (b) {    // V20 (H5): over every lane
+      return { kind: "halt", left: b.left, width: b.width, title: b.title }; }) : [];
+    showKey(l.legend, l.legHalt, win.halts.length > 0);     // H-10: its key
     renderAxis(l, win);
     secs.forEach(function (sec) {
       sec.items.forEach(function (it) { updateLane(l.lanes[it.agent.id], it.agent, it.nested, now, win); });
@@ -1079,6 +1103,9 @@
     }
     var c = L.counts(snap.agents, now);
     COUNTERS.forEach(function (k) { setText(l.tally[k[0]], String(c[k[0]])); });
+    var hl = HL ? HL.line(snap.halt) : null;          // V20 (H5)
+    setText(l.halt, hl || "");
+    if (l.halt.hidden !== !hl) l.halt.hidden = !hl;
     var u = snap.usage;
     if (!u) {
       setText(l.v, "—"); setW(l.u, 0); setShow(l.mn, false); setShow(l.mg, false);
@@ -1138,6 +1165,7 @@
     function sw(cls, text) { var i = el("i", "hsw " + cls); i.setAttribute("aria-hidden", "true"); return append(el("span"), [i, document.createTextNode(text)]); }
     append(legend, [ramp, h.legCalls, sw("hsw-wait", "waited on you"), sw("hsw-stale", "went stale"), sw("hsw-off", "offline"),
       append(el("span"), [oweKey(), document.createTextNode("owed a reply: you \u00b7 others \u00b7 loop")])]);
+    h.legend = legend; h.legHalt = haltKey();
     append(bar, [segc, append(el("div", "hsteps"), [h.prev, h.next]), append(el("div", "hwin"), [h.winB, h.winS, h.kitL]), legend]);
 
     var sec = el("section", "hist");
@@ -1174,7 +1202,8 @@
     // (the re-review: inside it, their labels sat on the chart's own)
     h.tl = el("div", "htl");
     var tlrow = append(el("div", "hrow htlrow"), [el("div"), h.tl, el("div")]);
-    append(h.chart, h.hg.concat([h.gvC, h.pkC, h.svg]).concat(h.yl).concat([h.resets, h.kit, h.nowMk, h.projL, h.brk]));
+    h.haltC = el("span", "hhalts"); h.haltB = el("span", "hhalts");     // V20 (H5): the halted spans
+    append(h.chart, [h.haltC].concat(h.hg).concat([h.gvC, h.pkC, h.svg]).concat(h.yl).concat([h.resets, h.kit, h.nowMk, h.projL, h.brk]));
     // v17.11 (K6): the readout in a strip of its own above the plot (under it on a phone), never over the lines
     h.plot = append(el("div", "hplot"), [h.rd, h.chart]);
     h.sUsed = el("b"); h.sNeed = el("b"); h.s3 = el("b"); h.sProj = el("b");
@@ -1189,7 +1218,7 @@
     h.burn = el("div", "hburn"); h.burn.setAttribute("aria-hidden", "true");
     h.gvB = el("span", "hgvs"); h.pkB = el("span", "hpk"); h.bars = el("span", "hbars");
     h.rate = el("span", "hrate"); h.rateL = el("span"); h.rate.appendChild(h.rateL);
-    append(h.burn, [h.gvB, h.pkB, h.bars, h.rate]);
+    append(h.burn, [h.haltB, h.gvB, h.pkB, h.bars, h.rate]);
     h.above = el("span");
     append(brow, [append(el("div", "hlab"), [h.burnK, h.burnS]), h.burn, append(el("div", "hssum"), [h.above])]);
     // row 3: axis
@@ -1208,11 +1237,25 @@
   }
   // v15 (K9): the timeline behind a chart: a band per phase (opens the Roadmap), a tick per release day, trial and model
   // change, and where the ledger starts. Hover says what each is and its dates.
+  // V20 (H5): a timeline with the snapshot's halt on it (a copy; a History without a timeline gains one for the halt)
+  function withHalt(tl) {
+    var h = cur && cur.snap.halt;
+    if (!h || !(h.spans || []).length) return tl;
+    var out = {};
+    Object.keys(tl || {}).forEach(function (k) { out[k] = tl[k]; });
+    out.halt = h;
+    return out;
+  }
   function drawTimeline(host, tl, from, to, now) {
     while (host.firstChild) host.removeChild(host.firstChild);
     if (!tl || !window.EfficiencyLogic) return;
     var g = window.EfficiencyLogic.timeline(tl, from, to, now, cur ? cur.offsetMin : 0, host.clientWidth || 0);
-    host.style.height = (g.bands.length || g.ticks.length || g.partial || g.gaps.length) ? (24 + g.rows * 14) + "px" : "0px";
+    host.style.height = (g.bands.length || g.ticks.length || g.partial || g.gaps.length || g.halts.length) ? (24 + g.rows * 14) + "px" : "0px";
+    g.halts.forEach(function (s) {  // V20 (H5): the owner's halted spans, as the phases' bands
+      var n = el("span", "htl-halt");
+      n.title = s.title; n.style.left = r2(s.left) + "%"; n.style.width = r2(s.width) + "%";
+      host.appendChild(n);
+    });
     g.gaps.forEach(function (s) {   // v19.2 (A8): hours whose use was lost, behind everything else
       var n = el("span", "htl-gap");
       n.title = s.title; n.style.left = r2(s.left) + "%"; n.style.width = r2(s.width) + "%";
@@ -1329,7 +1372,13 @@
     var from = Date.parse(d.from), to = Date.parse(d.to), n = d.bins.length, binMs = d.bin_minutes * 60000;
     var live = w.live, now = nowMs();
     var target = d.week && typeof d.week.target_pct === "number" ? d.week.target_pct : 87;
-    drawTimeline(h.tl, d.timeline, from, to, now);
+    drawTimeline(h.tl, withHalt(d.timeline), from, to, now);
+    // V20 (H5): the halted spans over the usage chart and the burn bars, as the kit's upgrades are marked
+    var hbands = HL ? HL.bands(cur.snap.halt, from, to, now) : [];
+    [h.haltC, h.haltB].forEach(function (host) {
+      syncSpans(host, hbands, "hhalt", function (dn, b) { setLeft(dn, r2(b.left)); setW(dn, r2(b.width)); attr(dn, "title", b.title); });
+    });
+    showKey(h.legend, h.legHalt, hbands.length > 0);     // H-10: its key
     var km = WL.historyMarks(workDoc, from, to);
     setShow(h.kitL, !!km);
     setText(h.kitL, km ? km.confirmed + (km.upgrades.length ? " · " + km.upgrades.map(function (u) {
@@ -1437,7 +1486,7 @@
       }
       var o = h.rows[row.id] || (h.rows[row.id] = historyRow(row));
       seen[row.id] = true;
-      updateHistoryRow(o, row, hr.max, n, bands);
+      updateHistoryRow(o, row, hr.max, n, bands, hbands);
       nodes.push(o.root);
     });
     Object.keys(h.rows).forEach(function (k) { if (!seen[k]) delete h.rows[k]; });
@@ -1461,7 +1510,8 @@
     o.cells = el("div", "hcells");
     attr(o.cells, "role", "img");
     o.cellsIn = el("span", "hcin"); o.pk = el("span", "hpk");
-    append(o.cells, [o.cellsIn, o.pk]);
+    o.halt = el("span", "hhalts");               // H-10 of the halt review: the halted spans over the row, as the chart's
+    append(o.cells, [o.cellsIn, o.pk, o.halt]);
     hoverOn(o.cells);
     // Item 7 §8.5: a main agent's row gets the 3 px "owed a reply" band 2 px under its cells; type rows have none.
     o.cw = append(el("div", "hcw"), [o.cells]);
@@ -1475,7 +1525,8 @@
     append(o.root, [o.who, o.cw, o.share]);
     return o;
   }
-  function updateHistoryRow(o, row, max, n, bands) {
+  function updateHistoryRow(o, row, max, n, bands, hbands) {
+    syncSpans(o.halt, hbands || [], "hhalt", function (dn, b) { setLeft(dn, r2(b.left)); setW(dn, r2(b.width)); attr(dn, "title", b.title); });
     if (o.owb) syncSpans(o.owb, (bands && bands[row.id]) || [], "", function (dn, b) {
       setCls(dn, b.cls); setLeft(dn, r2(b.left)); setStyle(dn, "width", "max(2px, " + r2(b.width) + "%)");
     });
@@ -2219,7 +2270,7 @@
   function showAlarm(a) {
     var n = document.getElementById("alarm-banner");
     if (!n) return;
-    var line = a && typeof a.line === "string" ? a.line : "";
+    var line = a && typeof a.line === "string" && !a.held ? a.line : "";     // V20 (H5): a held alarm raises none
     n.textContent = line ? "Alarm: " + line : "";
     n.hidden = !line;
   }
@@ -2236,6 +2287,12 @@
       return;
     }
     if (!cur) { pending.push([name, data]); if (pending.length > 500) pending.shift(); return; }
+    if (name === "halt") {             // V20 (H5): the owner halted or resumed; every screen that shows it redraws
+      cur.snap.halt = data && typeof data === "object" ? data : null;
+      renderCur();
+      if (viewIs("health") && window.FleetHealth) window.FleetHealth.tick(healthCtx);
+      return;
+    }
     if (name === "mail_edges") {       // v17.5 (K3): the mail graph's links changed
       if (data && Array.isArray(data.mail_edges)) { cur.snap.mail_edges = data.mail_edges; renderCur(); }
       return;
@@ -2416,15 +2473,20 @@
     if (text && left.textContent !== text) left.textContent = text;
   }
   setInterval(tickHere, 15000);
-  // One agent, the kit's line to read its mailbox; with the usage gate shut the page asks first.
-  window.FleetPoke = function (agent, btn) {
-    function said(text) { if (btn) { btn.title = text; btn.textContent = "Poke"; } }
+  // One agent, the kit's line to read its mailbox; with the usage gate shut the page asks first. note: the element
+  // beside the button where a refusal is said (H-11 of the halt review: not only in the tooltip); a poke done clears it.
+  window.FleetPoke = function (agent, btn, note) {
+    function said(r) {
+      var text = r.done ? r.text : r.error, why = PL.pokeNote(r);
+      if (btn) { btn.title = text; btn.textContent = "Poke"; }
+      if (note) { note.textContent = why || ""; note.hidden = !why; }
+    }
     function send(anyway) {
       postJSON("/api/poke", PL.pokeBody(agent, anyway)).then(function (got) {
         var r = PL.pokeResult(got[0], got[1]);
-        if (r.ask) { if (window.confirm(r.ask)) send(true); else said("not poked"); return; }
-        said(r.done ? r.text : r.error);
-      }, function () { said("not poked"); });
+        if (r.ask) { if (window.confirm(r.ask)) send(true); else said({ error: "not poked" }); return; }
+        said(r);
+      }, function () { said({ error: "not poked" }); });
     }
     if (btn) btn.textContent = "Poking\u2026";
     send(false);

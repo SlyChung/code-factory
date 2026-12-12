@@ -61,7 +61,9 @@ RELEASE = re.compile(r"^v([0-9]{1,4})(?:\.([0-9]{1,4}))?\Z")
 CHECKS = ("first_line", "contains", "settings_hook", "exists", "same_as", "settings_value")
 FLEET_COMMANDS = ("fleet-apply", "fleet-repo-new", "fleet-env-promote", "fleet-seal")
 # the same commands under `factory` (factorycli.py): the owner's alone, refused like their old names
-FACTORY_SUBCOMMANDS = ("apply", "verify", "repo-new", "env-promote", "runs", "run", "deny", "floor")   # v18.2: floor
+FACTORY_SUBCOMMANDS = ("apply", "verify", "repo-new", "env-promote", "runs", "run", "deny", "floor",   # v18.2: floor
+                       "rehearsal",              # the owner's rulings of 2026-12-05 on #48 (3)
+                       "halt", "resume")         # V20, the halt addendum (H1)
 # the dispatcher's bound and the harness's: a factory's fence.timeout_seconds must stay under the first
 DISPATCH_TIMEOUT = 25
 HARNESS_TIMEOUT = 30
@@ -1020,6 +1022,46 @@ def tell_the_vault(config, release, place=""):
     return ["letter to %s: %s" % (config.vault_stem, path), fleetagent.poke(config, config.vault_stem, None, path)]
 
 
+ONE_LETTER = "v20"     # the owner's rulings of 2026-12-05 on #48: a walk to this release or later files one letter
+
+
+def one_letter(release):
+    """Whether the install to release files one letter for its whole walk (v20 on), not one a release."""
+    return number(release) >= number(ONE_LETTER)
+
+
+def notes_place(target, release):
+    """Where a release's notes are: the kit's CHANGELOG.md under its heading, as the target's CHANGELOG has it."""
+    try:
+        text = kit_file(target, "CHANGELOG.md").decode("utf-8", "replace")
+    except FileNotFoundError:
+        text = ""
+    if any(line.strip() == "## " + release for line in text.splitlines()):
+        return "the kit's CHANGELOG.md, under `## %s`" % release
+    return "the kit's CHANGELOG.md (no section of its own: it is named in another's)"
+
+
+def tell_the_vault_once(config, target, releases):
+    """The owner's rulings of 2026-12-05 on #48 (claude_code_dev's pick; the owner can reverse it): the one letter to the
+    vault for an install's whole walk, listing each release, its decision line and where its notes are. -> the lines
+    to print."""
+    import datetime
+    import fleetagent
+    today = datetime.date.today().isoformat()
+    rows = "\n".join("- %s: notes in %s\n  %s" % (r, notes_place(target, r), factory_line(r, today)) for r in releases)
+    body = ("The kit's install `factory apply kit %s` walked %d release%s, each now installed in this factory. Record each "
+            "as a decision note, as `method/spec-system.md` says, with its line below in its body:\n\n%s"
+            % (target, len(releases), "" if len(releases) == 1 else "s", rows))
+    try:
+        path = fleetagent.file_letter(config, config.vault_stem, "factory upgrade %s" % target,
+                                      "factory upgrade %s installed, with the releases it walked" % target,
+                                      "a vault update", body, next_free=True)
+    except OSError as problem:
+        raise lib().Failed("cannot file the vault's letter for %s (%s); kit_release is unchanged, so run kit %s again "
+                           "once the vault's mailbox can be written" % (target, problem.strerror or problem, target))
+    return ["letter to %s: %s" % (config.vault_stem, path), fleetagent.poke(config, config.vault_stem, None, path)]
+
+
 def write_window(config, release, agent, changes, now, releases=None):
     path = window_path(config)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -1065,11 +1107,14 @@ def spawn_millwright(config, stem, release, window, closes=()):
               % (release, manifests, later, len(window["paths"]), time.strftime("%H:%M", time.localtime(window["expires_at"]))))
     if closes:
         prompt += " Once they read back: " + closes_job(release, closes)
-    if config.session(stem) in fleetagent.tmux_sessions():
+    import halt
+    refused = halt.door(config)           # V20, the halt (H2): the job is filed as a letter and waits for the resume
+    if refused or config.session(stem) in fleetagent.tmux_sessions():
         path = fleetagent.file_letter(config, stem, "install kit %s" % release, "Install kit release %s" % release,
                                       "a reply: what you changed, once the update window's changes read back", prompt,
                                       next_free=True)
-        print("  the millwright is running: its job is %s; %s" % (path, fleetagent.poke(config, stem, None, path)))
+        print("  the millwright %s: its job is %s; %s" % ("is not started" if refused else "is running", path,
+                                                           fleetagent.poke(config, stem, None, path)))
         return
     env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
     r = subprocess.run([os.path.join(BIN, "factory-up"), "up", stem], env=env)
@@ -1086,10 +1131,13 @@ def hand_closes(config, stem, release, closes):
     as its session's first prompt or, when it is running, a letter in issues asking CLOSES_ASK."""
     import fleetagent
     prompt = closes_job(release, closes) + " Then end."
-    if config.session(stem) in fleetagent.tmux_sessions():
+    import halt
+    refused = halt.door(config)           # V20, the halt (H2): the list is filed as a letter and waits for the resume
+    if refused or config.session(stem) in fleetagent.tmux_sessions():
         path = fleetagent.file_letter(config, stem, "close kit %s issues" % release, "Kit %s closes issues letters" % release,
                                       CLOSES_ASK, prompt, next_free=True)
-        print("  the millwright is running: its list is %s; %s" % (path, fleetagent.poke(config, stem, None, path)))
+        print("  the millwright %s: its list is %s; %s" % ("is not started" if refused else "is running", path,
+                                                            fleetagent.poke(config, stem, None, path)))
         return
     env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
     r = subprocess.run([os.path.join(BIN, "factory-up"), "up", stem], env=env)
@@ -1122,7 +1170,7 @@ def pace_install(config, release, now):
         return None
     try:
         import fleetwatch
-        return fleetwatch.pace_anchor(config, now)
+        return fleetwatch.pace_anchor(config, now, out=print)   # the second review of #48: said, either way
     except Exception as problem:
         print("the pace's anchor was not taken (%s): the week's line is the usual one" % type(problem).__name__)
         return None
@@ -1147,6 +1195,16 @@ def apply_release(argv, ctx, config):
         refuse("the kit at %s is not a git checkout" % KIT)
     if status.stdout.strip():
         refuse("the kit has uncommitted changes to tracked files")
+    # V20, the second review of #48 (2): this checkout is another factory's, at another release; moving it would change
+    # that factory's code under it (a rehearsal applied with the `factory` install.sh linked, the real factory's)
+    for slug, entry in sorted(read_registry(registry_path(config))["factories"].items()):
+        theirs = entry.get("kit") if isinstance(entry, dict) else None
+        if slug != config.slug and isinstance(theirs, str) and os.path.realpath(theirs) == os.path.realpath(KIT) \
+                and entry.get("release") != release:
+            refuse("factory %s runs on this kit's checkout (%s) at %s: applying %s from it would move that factory's code "
+                   "under it; run the factory command of the kit this factory is meant to run on (a rehearsal: its "
+                   "clone's bin/factory, by its path); nothing has been written" % (
+                       slug, os.path.realpath(KIT), entry.get("release"), release))
     tag = git_ok("rev-parse", "--verify", "--quiet", "refs/tags/%s^{commit}" % release)
     if tag.returncode != 0:
         refuse("the kit has no release %s (no tag)" % release)
@@ -1154,6 +1212,15 @@ def apply_release(argv, ctx, config):
     hand_over(release, argv, config, tag.stdout.strip())     # v16 (K1): the target's own code judges what follows
     if os.path.exists(window_path(config)):
         refuse("an update window is already open (%s): run kit verify first" % window_path(config))
+    import wayback                           # V20 (K5): a way back kept from another install is gone back or forgotten
+    try:
+        kept = wayback.read_point(wayback.point_dir(config))
+    except RuntimeError as problem:
+        refuse("%s; nothing has been written" % problem)
+    if kept is not None and kept.get("to") != release:
+        refuse("a way back from the install of %s is kept at %s: go back with `%s`, or take it away with `factory apply "
+               "kit forget` once that install's `factory verify` has passed; nothing has been written" % (
+                   kept.get("to"), wayback.point_dir(config), wayback.command(wayback.point_dir(config))))
 
     # 2. the manifests, each from its own tag, merged (v14, K6), and the machine's other factories, before anything changes
     releases = walk(config, release)
@@ -1163,12 +1230,16 @@ def apply_release(argv, ctx, config):
     left_out = []
 
     closes = []
+    import rollup
+    manifests = {r: read_manifest_at(r) for r in releases}
+    carried = rollup.carriers(releases, manifests.get)      # V20 (K1): a whole release's manifest is the one list
 
     def changes_of(r):
-        manifest = read_manifest_at(r)
+        manifest = manifests[r]
         closes.extend(s for s in closes_at(r, manifest) if s not in closes)     # v17.3 (K3)
-        return expand(config, manifest, r) if manifest else []
+        return expand(config, manifest, r) if manifest and r not in carried else []
     changes = merge(releases, changes_of, left_out.append)
+    new_files = rollup.new_files_lines(config, changes)     # V20 (K1): before anything is left out as in place
     # v18.1 (K3): every agent's settings are the kit's to write, as `factory apply settings` writes them, before the
     # window is worked out: a settings change factory.toml gives is then in place, and the window never lists it. A
     # file edited by hand is kept, and the checks that fail because of it are named
@@ -1235,6 +1306,7 @@ def apply_release(argv, ctx, config):
     if trigger is not None and commit_msg is not None:
         hook_files["commit-msg"] = commit_msg_text(config, commit_msg.decode("utf-8"), repos)
     trigger_due = any(installed_text(os.path.join(trigger_dir(config), n)) != text for n, text in hook_files.items())
+    hooks_moved = trigger is not None and any(hooks_path_of(r) != trigger_dir(config) for r, _ in repos)
 
     # 3. the plan
     print("kit %s (%s) at %s" % (release, ctx.commit, KIT))
@@ -1244,6 +1316,8 @@ def apply_release(argv, ctx, config):
         print("  from %s, %d releases, in order:" % (config.kit_release, len(releases)))
     for r in releases if len(releases) > 1 else []:
         print("    %-6s %s" % (r, title_of(r)))
+    for line in rollup.carries_lines(carried):
+        print("  " + line)
     for line in left_out:
         print("  " + line)
     if older:
@@ -1258,11 +1332,20 @@ def apply_release(argv, ctx, config):
     if trigger is not None:
         print("  merge trigger %s: %s; core.hooksPath of %d crew repositories" % (
             trigger_dir(config), "install (sudo)" if trigger_due else "unchanged", len(repos)))
+        for line in rollup.repository_lines(repos, hooks_path_of, trigger_dir(config)):   # V20 (K1): each that changes
+            print("  " + line)
     print("  kit_release in %s: %s" % (config.path, release))
     upgrade = config.kit_release != release
-    if upgrade:
+    if upgrade and one_letter(release):          # the owner's rulings of 2026-12-05 on #48
+        print("  letter to %s: factory upgrade %s, one letter for the walk, listing %s with each one's decision line "
+              "and where its notes are" % (config.vault_stem, release, ", ".join(releases)))
+    elif upgrade:
         print("  letters to %s: factory upgrade %s, one per release, each for its decision note"
               % (config.vault_stem, ", ".join(releases)))
+    for line in new_files:                   # V20 (K1): each agent's new files, the new agent's among them
+        print("  " + line)
+    for line in rollup.settings_lines(config):
+        print("  " + line)
     for st in plan_settings:                 # v18.1 (K3): the settings diffs first, then the window's lines
         if st["state"] == "toml":
             print("  settings %s: %s, written as factory.toml gives it" % (st["stem"], st["path"]))
@@ -1308,7 +1391,9 @@ def apply_release(argv, ctx, config):
         found = floor.place(config, time.time(), dry=True) if config.floor["enabled"] else []
         # v19 (K1): a task whose order this install places is not one to ground: the plan reads the record as it will be
         placing = {p["task"] for p in found}
-        for line in floor.plan_lines(found, [t for t in floor.to_resume(config) if t not in placing]) \
+        import factory_config                 # V20 (K2): a release that retires the orchestrator leaves it no work
+        retires = number(release) >= number(factory_config.RETIRED_TYPES["orchestrator"])
+        for line in floor.plan_lines(found, [t for t in floor.to_resume(config) if t not in placing], retired=retires) \
                 if config.floor["enabled"] else []:
             print("  " + line)
     except Exception as problem:              # said here; the install's own placing stops it below
@@ -1330,6 +1415,10 @@ def apply_release(argv, ctx, config):
         plan = board.convert_factory(config, time.time(), dry=True, floor_orders_now=will_hold)
         for line in board.plan_lines(plan):
             print("  " + line)
+        after = board.load(config.vault_dir) if plan.get("already") else plan["record"]
+        for line in rollup.flight_lines({} if plan.get("already") else will_hold, after):   # V20 (K1)
+            print("  " + line)
+        planner_found = None
         if "v19.2" in releases:              # the second review of #44 (F2): a task done before the conversion stays done
             rec = board.load(config.vault_dir) if plan.get("already") else plan["record"]
             for line in board.done_before_lines(*board.done_before_plan(rec)):
@@ -1337,12 +1426,15 @@ def apply_release(argv, ctx, config):
         if "v19.3" in releases:              # v19.3 (K10): what the planner takes over, as the plan says
             import plannerinstall
             rec = board.load(config.vault_dir) if plan.get("already") else plan["record"]
-            for line in plannerinstall.plan_lines(config, plannerinstall.found_in(config, rec)):
+            planner_found = plannerinstall.found_in(config, rec)
+            for line in plannerinstall.plan_lines(config, planner_found, settings=False):   # V20: said once, above
                 print("  " + line)
         if "v19.4" in releases:              # v19.4 (K4): merges before the install, one merge order a repository
             import mergeinstall
             for line in mergeinstall.plan_lines(mergeinstall.found(config)):
                 print("  " + line)
+        for line in rollup.first_job_lines(rollup.first_jobs(config, after, planner_found, window=bool(changes))):
+            print("  " + line)                # V20 (K1): what each agent's first job will be after factory up
     except (board.Unreadable, board.Refused) as problem:
         lib().refuse(str(problem))
     for stem, steps in new_agents.items():
@@ -1371,14 +1463,28 @@ def apply_release(argv, ctx, config):
                          % (len(stuck), "" if len(stuck) == 1 else "s"))
         confirm(False, "Go on, with those checks failing until the edit is resolved?")
     confirm(yes, "Install %s?" % release)
+    # V20 (K5): the way back, before anything changes; each step after it is marked (wayback.step)
+    root_files = [(dispatcher_path, "0644"), (registry_path(config), "0644"), (managed_path, "0644"),
+                  (config.ops["seal_bin"], "0755")] + [(os.path.join(trigger_dir(config), n), "0755") for n in hook_files]
+    root_dirs = [lib_dir] + ([os.path.dirname(trigger_dir(config)), trigger_dir(config)] if trigger is not None else [])
+    try:
+        way, way_made = wayback.make_point(config, release, KIT, repos, root_files, root_dirs, hooks_path_of)
+    except (RuntimeError, OSError) as problem:
+        raise lib().Failed("the way back could not be made (%s); nothing has been written" % problem)
+    print("the way back, should this stop part way or be undone: %s (%s)" % (
+        wayback.command(way), "made now" if way_made else "kept from the run that stopped"))
+    sys.stdout.flush()
+    wayback.step("point")
 
     # 4. check out, 5. the pin, 6. root parts (the registry before the settings that send sessions to it),
     # 7. the release line, 8. the window
     out = git_ok("checkout", "--quiet", "--detach", release)
     if out.returncode != 0:
         raise lib().Failed("git checkout %s failed: %s" % (release, out.stderr.strip()))
+    wayback.step("checkout")
     if pin_due:
         pin_hooks(pin, hooks)
+    wayback.step("pin")
     if dispatcher_due or registry_due:
         sudo_folder(lib_dir)
     if dispatcher_due:
@@ -1388,7 +1494,8 @@ def apply_release(argv, ctx, config):
     if settings_due:
         sudo_install(settings, managed_path, "0644")
     seal = seal_text(config)
-    if installed_text(config.ops["seal_bin"]) != seal:
+    seal_due = installed_text(config.ops["seal_bin"]) != seal
+    if seal_due:
         sudo_install(seal, config.ops["seal_bin"], "0755")
     if trigger is not None:
         if trigger_due:
@@ -1403,6 +1510,7 @@ def apply_release(argv, ctx, config):
         failed = set_hooks_paths(config, repos)
         if failed:
             raise lib().Failed("the hook path did not read back in %s" % ", ".join(failed))
+    wayback.step("root")
     # v18.1 (K3), the review of #34 (item 1): the settings, as `factory apply settings` writes them, only once the
     # checkout and the root parts have succeeded: a run that stops before this leaves every file and record as it was
     for st in plan_settings:
@@ -1413,11 +1521,25 @@ def apply_release(argv, ctx, config):
         os.replace(st["path"] + ".tmp", st["path"])
         fleetsettings.write_record(config, st["stem"], st["want"])
         print("settings %s: written (%s)" % (st["stem"], st["path"]))
+    wayback.step("settings")
     # the letter before the release line (review of #2): a letter that cannot be filed stops the run with kit_release
     # unchanged, so the next run still sees a new release and sends it; everything before this is safe to repeat
     # v14 (K6): one letter per release, in order; what went is recorded, so a run that stops partway continues and never
     # sends one twice; kit_release becomes the target only after the last
-    if upgrade:
+    if upgrade and one_letter(release):
+        progress = read_json(progress_path(config), {"sent": []})
+        sent = [r for r in progress.get("sent", []) if isinstance(r, str)]
+        if all(r in sent for r in releases):
+            print("  the letter for the walk went in an earlier run")
+        else:
+            if os.environ.get("FACTORY_TEST_FAIL_LETTER") in releases:     # the tests' way to stop a run at the letter
+                raise lib().Failed("cannot file the vault's letter for %s (a test stop); run kit %s again"
+                                   % (release, release))
+            for line in tell_the_vault_once(config, release, [r for r in releases if r not in sent]):
+                print(line)
+            write_json(progress_path(config), {"to": release, "sent": list(releases)})
+        wayback.step("letter " + release)
+    elif upgrade:
         progress = read_json(progress_path(config), {"sent": []})
         sent = [r for r in progress.get("sent", []) if isinstance(r, str)]
         places = letter_places(releases)
@@ -1431,6 +1553,7 @@ def apply_release(argv, ctx, config):
                 print(line)
             sent.append(r)
             write_json(progress_path(config), {"to": release, "sent": sent})
+            wayback.step("letter " + r)
     import fleetruns                         # v17.9 (K6): a factory made before v16.8 never had it
     fleetruns.ensure_withdrawn(config)
     if config.floor["enabled"]:              # v18.2 (K6): before the release line, so a failure is run again whole
@@ -1440,6 +1563,7 @@ def apply_release(argv, ctx, config):
         except Exception as problem:
             raise lib().Failed("placing the work orders in flight failed (%s: %s); run kit %s again"
                                % (type(problem).__name__, problem, release))
+    wayback.step("place")
     import board                             # v19.1 (K6): after the placing, so the orders placed convert at their stages
     if not board.exists(config.vault_dir):
         try:
@@ -1459,12 +1583,14 @@ def apply_release(argv, ctx, config):
         except Exception as problem:
             raise lib().Failed("converting the board's record failed (%s: %s); run kit %s again"
                                % (type(problem).__name__, problem, release))
+    wayback.step("convert")
     if "v19.2" in releases and board.exists(config.vault_dir):    # the second review of #44 (F2), as the plan said
         try:
             board.finish_done_before(config.vault_dir, time.time())
         except Exception as problem:
             raise lib().Failed("finishing the orders of tasks done before the conversion failed (%s: %s); run kit %s "
                                "again" % (type(problem).__name__, problem, release))
+    wayback.step("finish")
     for stem, steps in new_agents.items():   # v19.3 (K10): the planner's folder, then each step read back
         for label, do, _ in steps:
             do()
@@ -1473,6 +1599,7 @@ def apply_release(argv, ctx, config):
             problem = check()
             if problem:
                 raise lib().Failed("the %s's folder: %s: %s; run kit %s again" % (stem, label.strip(), problem, release))
+    wayback.step("planner folder")
     if "v19.3" in releases and board.exists(config.vault_dir):    # v19.3 (K10), as the plan said
         try:
             import plannerinstall
@@ -1480,6 +1607,7 @@ def apply_release(argv, ctx, config):
         except Exception as problem:
             raise lib().Failed("handing the planner its gaps and first jobs failed (%s: %s); run kit %s again"
                                % (type(problem).__name__, problem, release))
+    wayback.step("planner")
     if "v19.4" in releases:                  # v19.4 (K4), as the plan said: the loop's next pass makes the orders
         try:
             import mergeinstall
@@ -1487,20 +1615,38 @@ def apply_release(argv, ctx, config):
         except Exception as problem:
             raise lib().Failed("recording the merges before the install failed (%s: %s); run kit %s again"
                                % (type(problem).__name__, problem, release))
+    wayback.step("merges")
     pace_install(config, release, time.time())    # v19.6 (K1): before the release is recorded
+    wayback.step("pace")                       # v19.6 (K1) carried in V20: the anchor taken
     set_release(config, release)
     if os.path.exists(progress_path(config)):
         os.remove(progress_path(config))
+    wayback.step("release")
     pages = rerender_pages(config, release)
+    wayback.step("pages")
+    # V20 (K1): the installed release applied again with nothing due changes nothing, the record included
+    idle = (not upgrade and not older and not changes and not pages and not new_agents and not (
+        pin_due or dispatcher_due or registry_due or settings_due or seal_due or trigger_due or hooks_moved)
+        and not any(st["state"] == "toml" for st in plan_settings))
     # v15.3 (K1): the install is pending until a read-back passes; only then does the record take its line
-    write_json(applied_path(config), {"release": release, "releases": releases, "from": config.kit_release,
-                                      "commit": ctx.commit, "downgrade": bool(older), "pending": True, "pages": pages})
+    if idle:
+        if way_made:                          # V20 (K5): nothing to go back from
+            shutil.rmtree(way, ignore_errors=True)
+        print("%s is installed and every part is as it gives it: nothing written" % release)
+    else:
+        write_json(applied_path(config), {"release": release, "releases": releases, "from": config.kit_release,
+                                          "commit": ctx.commit, "downgrade": bool(older), "pending": True,
+                                          "pages": pages})
+    wayback.step("applied")
     if changes:
         window = write_window(config, release, millwright, changes, time.time(), releases)
         spawn_millwright(config, millwright, release, window, closes)
+        wayback.step("window")
+        wayback.stamp_installed(config)        # the rulings of 2026-12-05: the install's end, for the way back's list
         print("window open until %s. When the millwright reports, run: kit verify" % time.strftime("%Y-%m-%d %H:%M", time.localtime(window["expires_at"])))
     else:
         print("installed %s; reading it back" % release)
+        wayback.stamp_installed(config)
         config.kit_release = release
         verify([], ctx, config)
         if closes:
@@ -1637,18 +1783,26 @@ def read_back_lines(config, changes, listed):
 
 
 def window_changes(config, releases, release, failures):
-    """The merged changes of the releases a window (or an install) walked, each from its manifest in the kit."""
-    def changes_of(r):
+    """The merged changes of the releases a window (or an install) walked, each from its manifest in the kit; a
+    manifest another in the walk carries is read from that one (V20, K1)."""
+    walked = releases or [release]
+    manifests = {}
+    for r in walked:
         manifest_file = os.path.join(KIT, "upgrades", "%s.toml" % r)
         try:
             with open(manifest_file, "rb") as handle:
-                return expand(config, tomllib.load(handle), r)
+                manifests[r] = tomllib.load(handle)
         except FileNotFoundError:
-            return []
+            manifests[r] = None
         except (OSError, tomllib.TOMLDecodeError) as problem:
             failures.append("manifest %s unreadable: %s -> %s" % (manifest_file, problem, NOBODY))
-            return []
-    return merge(releases or [release], changes_of)
+            manifests[r] = None
+    import rollup
+    carried = rollup.carriers(walked, manifests.get)
+
+    def changes_of(r):
+        return expand(config, manifests[r], r) if manifests[r] and r not in carried else []
+    return merge(walked, changes_of)
 
 
 def open_window(config):
@@ -1781,6 +1935,24 @@ def verify(argv, ctx, config):
             failures.append(repo)
         else:
             print("  ok   merge trigger %s" % repo)
+    if release:                               # V20 (K1): what a whole release's manifest says each type ends in
+        import rollup
+        try:
+            with open(os.path.join(KIT, "upgrades", "%s.toml" % release), "rb") as handle:
+                whole = tomllib.load(handle)
+        except FileNotFoundError:
+            whole = {}
+        except (OSError, tomllib.TOMLDecodeError) as problem:
+            whole = {}
+            print("  FAIL manifest upgrades/%s.toml unreadable: %s  -> %s" % (release, problem, NOBODY))
+            failures.append("manifest %s" % release)
+        import theloop
+        lines, failed = rollup.retired_read_back(config, whole, lambda stem: theloop.tmux_running(config, stem))
+        repo_lines, repo_failed = rollup.repositories_read_back(
+            whole, crew_repositories(config), trigger_dir(config), hooks_path_of, OWNER_RELEASE % release)
+        for line in lines + repo_lines:
+            print(line)
+        failures += failed + repo_failed
     if os.path.isdir(trigger_dir(config)):     # the review of #46 (9): the hooks themselves, and where they write
         failures.extend(trigger_read_back(config, release))
     if config.monitor.get("enabled"):
@@ -1834,6 +2006,15 @@ def verify(argv, ctx, config):
         raise lib().Failed("%d check(s) failed; each line says whose fix it is. The install is not recorded until a kit "
                            "verify passes%s" % (len(failures), "; the window is closed" if window else ""))
     record_install(config)
+    import wayback                           # V20 (K5): kept until the owner takes it away
+    try:
+        kept = wayback.read_point(wayback.point_dir(config))
+    except RuntimeError:
+        kept = None
+    if kept is not None:
+        print("the way back to %s is kept at %s: once the factory runs well on %s, `factory apply kit forget` takes it "
+              "away (and what the board's conversion replaced with it)" % (kept.get("from"), wayback.point_dir(config),
+                                                                        kept.get("to")))
 
 
 VERIFY_ASK = "a reply: once `factory window check` reads every listed change back; the owner reads it"
@@ -1879,4 +2060,23 @@ def body(argv, ctx, config):
         if len(argv) != 1:
             lib().refuse("usage: kit verify")
         return verify(argv, ctx, config)
-    return apply_release(argv, ctx, config)
+    import wayback
+    if argv[:1] == ["forget"]:                # V20 (K5): the owner takes the way back away, once read back
+        if len(argv) != 1:
+            lib().refuse("usage: kit forget")
+        try:
+            print(wayback.forget(config, read_json(applied_path(config), {})))
+        except RuntimeError as problem:
+            lib().refuse(str(problem))
+        return 0
+    try:
+        return apply_release(argv, ctx, config)
+    except lib().Failed as failure:          # V20 (K5): a run that stops part way names the one command that goes back
+        try:
+            kept = wayback.read_point(wayback.point_dir(config))
+        except RuntimeError:
+            kept = None
+        if kept is None or "nothing has been written" in str(failure):
+            raise
+        raise lib().Failed("%s; or go back to %s as it was: %s" % (
+            failure, kept.get("from"), wayback.command(wayback.point_dir(config))))

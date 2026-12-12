@@ -8,6 +8,11 @@
   SampleFigures  (10c) the sample shows every figure v19.6 added: a denied order's passes, the subagent days, and
                  Health's pace, moved model and subagent definitions
 
+The second review of #49 (v20), its figures half, each red first: a definition's model is recorded as its family
+(SubagentModel, 7); the owner's own planner session is its own lane (MovedModel, 2); the subagent days say when they
+could not be read (Unavailable, 5); a seat carries its Opus part (SeatParts, 1); a kind holding a partial order is
+partial (Partial, 4); and a direct run runs SampleFigures (8).
+
     python3 -m unittest discover -s tests -p 'test_v19_6_review49_figures.py'     (in monitor/)
 """
 import json
@@ -57,6 +62,31 @@ class SubagentModel(unittest.TestCase):
             json.dump({"trials": [{"agent": "inspector", "sub": "test-inspector", "during": "sonnet",
                                    "end": 4_000_000_000}]}, h)
         self.assertEqual(collector.subagent_lookup(self.config)("inspector", "test-inspector"), "sonnet")
+
+    def test_a_definition_s_full_id_or_quoted_alias_is_recorded_as_its_family(self):
+        # the second review of #49 (figures 7): `model: claude-opus-4-5` was recorded "Claude-opus-4-5", weighed as the
+        # default and left out of Opus's share; `model: "haiku"` as '"haiku"'. A scratch agents/ folder holds them.
+        import fleetmodels
+        from unittest import mock
+        kit = os.path.join(self.d, "kit")
+        for folder, name, line in (("vault", "scribe", "model: claude-opus-4-5"), ("vault", "reader", 'model: "haiku"'),
+                                   ("inspector", "test-runner", "model: 'Sonnet'"),
+                                   ("vault", "mail-clerk", 'model: "inherit"'), ("vault", "clerk-2", "model: default")):
+            os.makedirs(os.path.join(kit, "agents", folder), exist_ok=True)
+            with open(os.path.join(kit, "agents", folder, name + ".md"), "w") as h:
+                h.write("---\nname: %s\n%s\n---\nAn invented definition.\n" % (name, line))
+        model_of = collector.subagent_model_of(collector.subagent_lookup(self.config))
+        with mock.patch.object(fleetmodels, "__file__", os.path.join(kit, "bin", "fleetmodels.py")):
+            got = {(p, n): model_of({"kind": "subagent", "parent": p, "name": n}) for p, n in (
+                ("vault", "scribe"), ("vault", "reader"), ("inspector", "test-runner"), ("vault", "mail-clerk"),
+                ("vault", "clerk-2"))}
+        self.assertEqual(got, {("vault", "scribe"): "Opus", ("vault", "reader"): "Haiku",
+                               ("inspector", "test-runner"): "Sonnet", ("vault", "mail-clerk"): None,
+                               ("vault", "clerk-2"): None})
+        stub = collector.subagent_model_of(lambda parent, name: {"a": "claude-sonnet-4-5-20250929", "b": "FABLE",
+                                                                  "c": "opus"}.get(name))
+        self.assertEqual([stub({"kind": "subagent", "parent": "x", "name": n}) for n in "abcd"],
+                         ["Sonnet", "Fable", "Opus", None])
 
     def test_the_rows_and_the_opus_seats_take_the_subagent_s_own_model(self):
         # r1: an inspector on Sonnet runs its test-inspector (opus); the vault on Opus runs its mail-clerk (haiku)
@@ -115,6 +145,19 @@ class MovedModel(unittest.TestCase):
         self.assertEqual(self.moved(rows), [])
         rows.append(srow("s-5", "planner", n + 400, "Haiku", "spec@ef56ab78"))
         self.assertEqual([(m["agent"], m["from"], m["to"]) for m in self.moved(rows)], [("planner", "Opus", "Haiku")])
+
+    def test_the_owner_s_own_planner_session_is_its_own_lane(self):
+        # the second review of #49 (figures 2): a planner session with no kit job (the owner's own, floor.py) was put
+        # in the orders lane, so Opus after a Sonnet orders job read as a move
+        n = self.NOW - 3600
+        self.assertEqual(self.moved([srow("s-1", "planner", n, "Sonnet", "orders@t"),
+                                     srow("s-2", "planner", n + 10, "Opus", None)]), [])
+        rows = [srow("s-1", "planner", n, "Sonnet", "orders@t"), srow("s-2", "planner", n + 10, "Opus", None),
+                srow("s-3", "planner", n + 20, "Sonnet", "orders@t-2")]
+        self.assertEqual(self.moved(rows), [], "nor the next orders job after it")
+        rows.append(srow("s-4", "planner", n + 30, "Sonnet", ""))
+        self.assertEqual([(m["agent"], m["from"], m["to"], m["session"]) for m in self.moved(rows)],
+                         [("planner", "Opus", "Sonnet", "s-4")], "the owner's sessions against each other")
 
     def test_two_agents_of_a_type_on_different_models_raise_nothing(self):
         n = self.NOW - 3600
@@ -176,6 +219,55 @@ class Unavailable(unittest.TestCase):
     def test_no_store_says_so(self):
         self.assertEqual(self.spend(None)["figures"]["unavailable"], "the monitor keeps no history store")
 
+    def test_subagent_days_that_cannot_be_read_say_so(self):
+        # the second review of #49 (figures 5): a failed read of the subagent days read as "No subagent run recorded"
+        V5 = self.V5
+
+        class Store:
+            fail = True
+
+            def order_rows(self):
+                return V5.WS.costs()
+
+            def subagent_starts(self):
+                return []
+
+            def subagent_days(self, tz, frm=None, to=None):
+                if self.fail:
+                    raise OSError("database is locked")
+                return []
+        store = Store()
+        self.assertEqual(self.spend(store)["subagent_days_unavailable"],
+                         "the history store could not be read (database is locked)")
+        store.fail = False
+        self.assertIsNone(self.spend(store)["subagent_days_unavailable"], "an empty fortnight is a quiet one")
+        self.assertEqual(self.spend(None)["subagent_days_unavailable"], "the monitor keeps no history store")
+
+
+class SeatParts(unittest.TestCase):
+    """The second review of #49 (figures 1): with subagents on their own models the spec seat's models are always
+    Haiku, Opus and Sonnet, and its words dropped Opus. A seat carries its Opus part and whether the rest of it is its
+    subagents'."""
+
+    def seats(self, extra):
+        import test_v19_6_opus_figures as O
+        ledger, timeline, ends = O.week()
+        f = WS.week_figures(ledger + extra, timeline, ends, [], O.NOW, "vault", O.TW, O.MW)
+        return {s["seat"]: s for s in f["seats"]}
+
+    def test_a_seat_carries_its_opus_part_and_whose_the_rest_is(self):
+        import test_v19_6_opus_figures as O
+        s = self.seats([O.lrow(O.M0 + 11, "planner", "Haiku", 900, sub="spec-reader"),
+                        O.lrow(O.M0 + 12, "planner", "Sonnet", 300, sub="second-reader")])
+        self.assertEqual(s["spec"]["models"], ["haiku", "opus", "sonnet"])
+        self.assertEqual((s["spec"]["opus"], s["spec"]["weighted"]), (2000 * 5, 2000 * 5 + 900 * 3 + 300 * 3))   # O.MW: Haiku the default 3
+        self.assertTrue(s["spec"]["rest_subagents"], "the rest is its subagents'")
+        self.assertEqual((s["vault"]["opus"], s["vault"]["rest_subagents"]), (5000, False))
+        s = self.seats([O.lrow(O.M0 + 11, "planner", "Sonnet", 100)])
+        self.assertFalse(s["spec"]["rest_subagents"], "the planner's own session on Sonnet is not a subagent's")
+        s = self.seats([O.lrow(O.M0 + 21, "inspector", "Sonnet", 100, sub="test-inspector")])
+        self.assertFalse(s["test-inspector"]["rest_subagents"], "the test-inspector's rows are the seat's own")
+
 
 class Partial(unittest.TestCase):
     """(5) an order whose span the meter's readings do not cover gets part of its cost, and is said to be partial."""
@@ -203,9 +295,18 @@ class Partial(unittest.TestCase):
         p = self.points([(t(25), 10.0, 1.0), (t(30.5), 11.0, 1.0), (t(35), 11.0, 1.0)])
         self.assertFalse(p["job-1"]["partial"], "a reading that did not move still covers its minutes")
 
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_a_kind_holding_a_partial_order_is_partial(self):
+        # the second review of #49 (figures 4): the tests/code line summed its orders' points and dropped `partial`
+        import test_v19_6_opus_figures as O
+        rec = O.record({"job-1": "code", "job-2": "code", "job-3": "tests"})
+        costs = [O.crow("job-1", 1000), O.crow("job-2", 2000), O.crow("job-3", 4000)]
+        fig = {"week_tokens": 7000, "by_model": {}, "opus_share": None, "seats": [], "incomplete_days": [],
+               "points": {"job-1": {"pct": 1.0, "shared": 0, "partial": False},
+                          "job-2": {"pct": 0.5, "shared": 0, "partial": True},
+                          "job-3": {"pct": 2.0, "shared": 0, "partial": False}}}
+        k = WS.spend_doc(rec, costs, O.NOW, {"confirmed": 0, "denied": 0}, None, O.TW, O.MW, figures=fig)["figures"]["kinds"]
+        self.assertEqual({n: (x["points"], x["partial"]) for n, x in k.items()},
+                         {"code": (1.5, True), "tests": (2.0, False)})
 
 
 class SampleFigures(unittest.TestCase):
@@ -237,3 +338,7 @@ class SampleFigures(unittest.TestCase):
         self.assertEqual(len(h["models"]), 1)
         self.assertTrue(h["subagents"]["unmeasured"])
         self.assertTrue(h["subagents"]["over"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,8 +1,8 @@
 """fleetruns.py -- the run console: `factory runs`, `factory run <id>` and `factory deny <id> "<reason>"` (CO-09).
 
-A trade or the inspector that needs a command it may not run (an install, CI, anything as root, a test that needs real
-data) files a run request: one new file in the queue, <mail folder>/<layout.runs>/, named as a letter is
-(hooks/mailnames.py), and never edited after. The owner reads it here and runs it or denies it. Nothing is ever typed
+A trade or the inspector that needs a command it may not run (an install, CI, a rehearsal, the way back, anything as
+root, a test that needs real data) files a run request: one new file in the queue, <mail folder>/<layout.runs>/, named
+as a letter is (hooks/mailnames.py), and never edited after. The owner reads it here and runs it or denies it. Nothing is ever typed
 into a terminal for anyone, and what runs is exactly what the owner read.
 
 A request is front matter and one command block, nothing else:

@@ -15,6 +15,7 @@
 """
 import os
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -148,6 +149,9 @@ class Notices(unittest.TestCase):
 
         cfg = mock.Mock()
         cfg.session.return_value = "factory-millwright"
+        tools = self.enterContext(tempfile.TemporaryDirectory())    # V20 (H2): hand_closes asks the halt's door first
+        cfg.layout = {"tools_dir": tools}
+        cfg.at_root.side_effect = lambda p: p
         with mock.patch("fleetagent.tmux_sessions", return_value={"factory-millwright"}), \
                 mock.patch("fleetagent.file_letter", side_effect=file_letter), \
                 mock.patch("fleetagent.poke", return_value="poked"):

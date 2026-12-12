@@ -7,7 +7,7 @@ samples' roster and owner, read from the samples themselves, which the page name
 scripted, deterministic sequence of events built from that sample. Binds 127.0.0.1 only.
 Writes no file, ever.
 
-    python3 tools/serve_sample.py [--port 8765] [--replay-interval 3] [--enable-handled] [--scenario subagents|long-tool|context|lanes]
+    python3 tools/serve_sample.py [--port 8765] [--replay-interval 3] [--enable-handled] [--scenario subagents|long-tool|context|lanes] [--halted]
 
 POST /api/mail/{id}/handled is BUILT but OFF by default: without --enable-handled it answers
 403 {"error": "handled POST is disabled"} and changes nothing. With it, a body {"handled": true|false} updates the
@@ -64,6 +64,14 @@ times) so the clock reads Mon 12 Oct 12:00:00, the moment the Health references 
 `floor` block (v18.2, the review of #35) is invented too: an order stuck, two findings, the day's counts; and the
 Board's orders carry their stages from samples/fleet-monitor-board/floor/orders.json.
 
+--halted (V20, H5) serves a halted factory: the snapshot (Lanes, Health's top line, every time axis) and GET
+/api/health carry the halt block, built in memory through the collector's own reader (collector/halt_source.py, the
+record as {file name: text}): halted by the owner three hours before the served now, "the update is built"; a
+finished halt the day before (an hour and a half, no reason); the watcher's entry naming the first trade still working
+past the grace (no session is interrupted: the kit interrupts nothing). Health's watcher block gains a silence and the
+alarm raised inside the halt, held by Health's own rule (health_source.hold_doc), and a silence from before it, still red. SYNTHETIC.
+Without it nothing changes.
+
 --scenario context (stage 2) gives every sample agent its context as "tokens / limit": the token figures of the v2
 Lanes reference (vault 256k / 400k ... the first memory agent — / 500k) are sent as protocol v1.3 `context` lines through the real
 Fleet, and the `context_*` fields the Fleet builds are laid onto copies of the sample's agents, sent once as `agent`
@@ -101,6 +109,7 @@ import factory_site  # noqa: E402  (stdlib only; the sample's factory: its roste
 import history_store  # noqa: E402  (stdlib only; GET /api/history from an in-memory store)
 import health_source  # noqa: E402  (stdlib only; the ?from=&to= range of GET /api/health, as the collector)
 import efficiency_source  # noqa: E402  (stdlib only; GET /api/efficiency and the timeline, as the collector)
+import halt_source  # noqa: E402  (stdlib only; V20, H5: --halted, through the collector's own reader)
 sys.dont_write_bytecode = _bytecode
 
 STATIC = os.path.join(ROOT, "static")
@@ -556,6 +565,47 @@ def v18_2_health(doc):
              "what": "job-17, issued for clock-t10 26 h ago, has no work order filed: dispatch it or withdraw it "
                      "(`factory order withdraw job-17`)"}]}
     return doc
+
+
+HALT_WHY = "the update is built"     # V20 (H5), --halted
+
+
+def sample_halt(now_iso):
+    """V20 (H5), SYNTHETIC: the halt record as `factory halt` keeps it, {file name: text}, relative to the served now:
+    halted three hours before it, a finished halt of an hour and a half the day before. No interrupted session: the
+    kit interrupts nothing (H-8 of the halt review); who still works past the grace is the watcher's (halt_pokes)."""
+    now = datetime.datetime.fromisoformat(now_iso).astimezone(datetime.timezone.utc)
+    z = lambda d: (now - d).strftime("%Y-%m-%dT%H:%M:%SZ")      # noqa: E731
+    h = datetime.timedelta(hours=1)
+    return {"halt.json": json.dumps({"since": z(3 * h), "why": HALT_WHY, "now": False}),
+            "spans.jsonl": json.dumps({"halted": z(27 * h), "resumed": z(25.5 * h), "why": None, "now": False}) + "\n"}
+
+
+def halt_pokes(now_iso):
+    """V20 halt review (H-8), SYNTHETIC: the watcher's own entry, past the halt's ten-minute grace, naming the one session
+    still working (bin/fleetwatch.halt_pass's "halt working")."""
+    now = datetime.datetime.fromisoformat(now_iso).astimezone(datetime.timezone.utc)
+    names = [n for n, _ in sample_roster()]
+    return [{"kind": "halt working", "since": (now - datetime.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+             "agents": [names[3 % len(names)]], "t": now.timestamp() - 2.75 * 3600}]
+
+
+def halt_watch(now_iso):
+    """V20 (H5), SYNTHETIC: the watcher's block on a halted morning: a silence and the fleet alarm raised inside the halt
+    (held), and a silence from before it (still red)."""
+    now = datetime.datetime.fromisoformat(now_iso)
+    at = lambda hours: (now - datetime.timedelta(hours=hours)).isoformat()      # noqa: E731
+    names = [n for n, _ in sample_roster()]
+    return {"ceiling": None, "nolane": [], "down": [], "cleared": None, "alarm_cmd": None, "watcher": None,
+            "fresh_cancelled": [],
+            "alarm": {"line": "2 of 9 sessions have not answered since " + at(1.5)[11:16], "since": at(1.5), "cause": None},
+            "silent": [{"agent": names[5 % len(names)], "since": at(3.5)}, {"agent": names[3 % len(names)], "since": at(1.5)}]}
+
+
+def halt_block(now_iso):
+    """The halt block the collector serves (halt_source.block) for sample_halt, in the served now's zone."""
+    now = datetime.datetime.fromisoformat(now_iso)
+    return halt_source.block(sample_halt(now_iso), now.timestamp(), now.tzinfo, pokes=halt_pokes(now_iso))
 
 
 V17_11_OUTLIER = 6      # v17.11 (K8): the sixth-last working day has ten times the median day's files (K2's ceiling)
@@ -1261,12 +1311,14 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, addr, handler, replay_interval, ping_interval, handled_enabled=False,
-                 request_timeout=REQUEST_TIMEOUT, scenario=None, moment="snapshot", history_week=False, awaiting=False):
+                 request_timeout=REQUEST_TIMEOUT, scenario=None, moment="snapshot", history_week=False, awaiting=False,
+                 halted=False):
         self.stop = threading.Event()   # before the bind: a port in use calls server_close() from inside __init__
         self.history = None
         super().__init__(addr, handler)
         self.moment = moment
         self.awaiting = awaiting
+        self.halted = halted
         self.scenario = scenario
         self.request_timeout = request_timeout
         self.replay_interval = replay_interval
@@ -1329,16 +1381,24 @@ class Server(ThreadingHTTPServer):
     def health_doc(self, query):
         """GET /api/health from the mail health sample (always the same sample, whatever the moment)."""
         try:
-            return 200, health_source.select(self.health, query)
+            doc = health_source.select(self.health, query)
         except ValueError as e:
             return 400, {"error": str(e)}
+        if self.halted:           # V20 (H5): the halt, and what it raised held, as Health's own rule holds them
+            doc = copy.deepcopy(doc)
+            now = doc.get("now") or HEALTH_NOW
+            doc["halt"] = halt_block(now)
+            doc["watch"] = halt_watch(now)
+            health_source.hold_doc(doc, health_source.holder_of(sample_halt(now),
+                                                                datetime.datetime.fromisoformat(now).timestamp()))
+        return 200, doc
 
     def snapshot_bytes(self):
         """The sample file byte for byte (plus the factory block, with_factory) until a message has been marked; then
         the same JSON with those messages updated. The file on disk is never written."""
         with self.lock:
             marks = dict(self.handled)
-        if not marks and self.moment == "snapshot" and not self.awaiting:
+        if not marks and self.moment == "snapshot" and not self.awaiting and not self.halted:
             with open(SNAPSHOT, "rb") as f:
                 return with_factory(f.read(), reply=self.handled_enabled)
         snap = copy.deepcopy(self.sample)
@@ -1349,6 +1409,8 @@ class Server(ThreadingHTTPServer):
         for m in snap["mail"]:
             if m["id"] in marks:
                 m.update(marks[m["id"]])
+        if self.halted:
+            snap["halt"] = halt_block(snap["now"])
         return json.dumps(snap, ensure_ascii=False, indent=2).encode("utf-8")
 
     def _find(self, msg_id):
@@ -1416,13 +1478,13 @@ MOMENTS = ("snapshot", "history", "health")
 
 def make_server(port=8765, replay_interval=REPLAY_INTERVAL, ping_interval=PING_INTERVAL, handled_enabled=False,
                 request_timeout=REQUEST_TIMEOUT, scenario=None, moment="snapshot", history_week=False,
-                awaiting=False):
+                awaiting=False, halted=False):
     if scenario is not None and scenario not in SCENARIOS:
         raise ValueError("unknown scenario %r" % (scenario,))
     if moment not in MOMENTS:
         raise ValueError("unknown moment %r" % (moment,))
     return Server((HOST, port), Handler, replay_interval, ping_interval, handled_enabled, request_timeout, scenario,
-                  moment, history_week, awaiting)
+                  moment, history_week, awaiting, halted)
 
 
 def main(argv=None):
@@ -1439,6 +1501,8 @@ def main(argv=None):
                          "to the mail health sample's (Mon 12 Oct 12:00:00)")
     ap.add_argument("--awaiting", action="store_true",
                     help="serve the item 7 sample (letters awaiting a reply; with --moment history, its owed spans too)")
+    ap.add_argument("--halted", action="store_true",
+                    help="serve a halted factory (V20, H5): the halt on the snapshot and on Health, SYNTHETIC")
     ap.add_argument("--history-week", action="store_true",
                     help="extend the 24-hour sample history back over 8 days with SYNTHETIC repeats (7 d / This week)")
     ap.add_argument("--waiting-stale-days", type=float, default=7, metavar="DAYS",
@@ -1459,6 +1523,8 @@ def main(argv=None):
         extra["history_week"] = True
     if args.awaiting:
         extra["awaiting"] = True
+    if args.halted:
+        extra["halted"] = True
     srv = make_server(args.port, args.replay_interval, handled_enabled=args.enable_handled, **extra)
     print("serving on http://localhost:%d (bound %s), replay every %gs, handled POST %s"
           % (srv.server_address[1], HOST, args.replay_interval, "ENABLED (memory only)" if args.enable_handled else "disabled"),

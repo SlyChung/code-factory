@@ -4,7 +4,9 @@ The `mcp` package is replaced by a stand-in before the module loads, so these ne
 test loads a fresh copy of the module against a throwaway mailroom.json and factory tree; `tmux_bin` is a fake that
 reports no session, so every poke is owed and nothing reaches a real terminal.
 """
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -791,6 +793,77 @@ class DesignToolsServed(FactoryMode):
         self.assertIn("poked toyworks-keeper", sent["poke"])
         with self.assertRaises(Exception):
             m.rule("toyworks", "builders", question="Which bound", answer="x")
+
+
+class SecretNeverWritten(Mailroom):
+    """V20 addendum (K2, K3): the secret is 24 or more URL-safe characters by both its names and from both its sources;
+    a shorter one is refused without its value being said; and no command the server starts carries it."""
+
+    load_factory = FactoryMode.load_factory
+    SHORT, LONG = "s" * 23, "L" * 24                 # invented values: 23 characters refused, 24 accepted
+
+    def secret_file(self, name, value):
+        folder = os.path.join(self.root, "_tools", "mcp")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "secret.env"), "w") as h:
+            h.write("# invented\n%s=%s\n" % (name, value))
+
+    def test_23_characters_refused_and_24_accepted_by_both_sources_and_both_names(self):
+        m = self.load_factory()
+        for name in ("FACTORY_MCP_SECRET", "MAILROOM_SECRET"):
+            with self.subTest(source="the environment", name=name):
+                self.assertIsNone(m.secret({name: self.SHORT})[0])
+                self.assertEqual(m.secret({name: self.LONG})[0], self.LONG)
+            with self.subTest(source="the secret file", name=name):
+                self.secret_file(name, self.SHORT)
+                self.assertIsNone(m.secret({})[0])
+                self.secret_file(name, self.LONG)
+                self.assertEqual(m.secret({})[0], self.LONG)
+
+    def test_the_refusal_does_not_say_the_value(self):
+        m = self.load_factory()
+        for name, how in (("FACTORY_MCP_SECRET", "env"), ("MAILROOM_SECRET", "env"),
+                          ("FACTORY_MCP_SECRET", "file"), ("MAILROOM_SECRET", "file")):
+            with self.subTest(name=name, source=how):
+                env = {name: self.SHORT} if how == "env" else {}
+                if how == "file":
+                    self.secret_file(name, self.SHORT)
+                else:
+                    self.secret_file("UNUSED", "x")
+                said = io.StringIO()
+                saved = {k: os.environ.pop(k, None) for k in ("FACTORY_MCP_SECRET", "MAILROOM_SECRET")}
+                os.environ.update(env)
+                try:
+                    with contextlib.redirect_stderr(said), contextlib.redirect_stdout(said):
+                        with self.assertRaises(SystemExit) as got:
+                            m.main()
+                finally:
+                    for k, v in saved.items():
+                        os.environ.pop(k, None)
+                        if v is not None:
+                            os.environ[k] = v
+                self.assertIn("24+ url-safe characters", str(got.exception.code))
+                self.assertNotIn(self.SHORT, str(got.exception.code))
+                self.assertNotIn(self.SHORT, said.getvalue())
+
+    def test_no_command_the_server_starts_carries_the_secret(self):
+        """A letter poked by the kit's poke and by the explicit form's own: tmux's command lines, which a process
+        list shows, never hold the secret."""
+        with open(self.tmux, "w") as h:
+            h.write(RUNNING_TMUX % self.tmp)
+        os.environ["FACTORY_MCP_SECRET"] = self.LONG
+        self.addCleanup(os.environ.pop, "FACTORY_MCP_SECRET", None)
+        m = self.load_factory({"FACTORY_MCP_SECRET": self.LONG})
+        sent = m.send_letter("toyworks", "claude_design", "builders", "Hello", "a reply", "Body.")
+        self.assertEqual(sent["filed"][0]["poke"], "poked toyworks-builders")
+        explicit = self.load({"projects": {"legacy": {"root": os.path.join(self.root, "correspondence"),
+                                                      "senders": ["claude_design"], "poke": {"skip": []}}}})
+        self.assertIn("poked", explicit.send_letter("legacy", "claude_design", "builders", "Hi", "a reply",
+                                                    "Body.")["filed"][0]["poke"])
+        with open(os.path.join(self.tmp, "tmux.log")) as h:
+            typed = h.read()
+        self.assertIn("send-keys", typed)
+        self.assertNotIn(self.LONG, typed)
 
 
 class Instructions(FactoryMode):
