@@ -1554,3 +1554,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   In a throwaway copy, not committed: the snapshot's reading dropped, the halt event's reading dropped and the
   notes never hidden each fail app.smoke's M-8 test (1 of 2 with H-11's). Green as kit: the monitor's node suite 655
   pass, 0 skipped.
+- 2026-12-12 V20 review (package 19), release text: the v20 CHANGELOG's halt defaults gain "from the second review of
+  the halt (package 19)" (the halt rule's two parts and its exemptions, the piped interpreter and built code with
+  `BUILT_CODE` and `INTERPRETER_VALUED`, the resume's install lines only in the session-down case, a bad spans line
+  skipped); "What each agent will notice" gains the fence's line for every agent. Each fix is under "Fixed on the way:
+  the second review of the halt (package 19)" with its red count (written in its own commit). PLAN's package 19 block
+  ticked. No agent file changes, so no `upgrades/` file.

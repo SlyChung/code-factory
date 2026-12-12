@@ -804,6 +804,7 @@ owner halts it.
 - **M-6, a byte that is not UTF-8 in `spans.jsonl` made the kit's span reader raise,** and with it every clock that
   reads elapsed time. `halt.spans` reads each line on its own and skips one it cannot decode or read as a span,
   counting the rest; the record alone still says halted or not. Red: 1 error of 6 (`test_v20_halt_read`).
+
 ### The MCP server stops writing its secret (the addendum of 2026-12-11, package 18)
 
 The server's only authentication is its secret, the first segment of its URL path (`/<secret>/mcp`). Until v20 the web
@@ -989,6 +990,17 @@ Each is a setting or a constant, and each release's own entry says why it was ch
     verdict, a report and a commit are not); `factory up` while halted writes an expired trial's model back and
     restarts nothing; an install's millwright job filed during a halt waits for the owner's `factory up` when its
     session is down (Q31).
+  - from the second review of the halt (package 19):
+    - the fence's halt text rule names the writers only qualified by the module, and `halt_factory` and
+      `resume_factory` bare (`hook.HALT_WRITERS_RE`); it refuses the import only where the text reaches the kit's
+      `bin/`, a directory the scanner cannot fix counting as reaching it (`Fence.reaches_kit_bin`); a commit's `-m` and
+      a log's `--grep`, `--grep-reflog`, `-S` and `-G` are exempt (`hook.GIT_TEXT_OPTIONS`);
+    - an interpreter given no inline code, no script and no `-m`, fed from a pipe, is unresolved; inline code holding
+      `exec(`, `eval(`, `fromhex` or `b64decode` is unresolved (`bash_scan.BUILT_CODE`), here-strings read as inline
+      code; the options read as taking a value (`bash_scan.INTERPRETER_VALUED`);
+    - the resume names an install's waiting job only when the millwright's session is down, and the closed window only
+      then, past its `expires_at` (`halt.install_words`); with no window, no letter or no tmux it says nothing;
+    - a line of `spans.jsonl` that cannot be decoded or read as a span is skipped, the rest counted.
   - what shows (H5):
     - a reason is cut at 240 characters (`halt_source.WHY_MAX`); the last 500 finished halts are read (`SPANS_MAX`);
     - an unreadable `halt.json` is a halt whose start is the record file's own time (a dangling link's own), as the
@@ -1086,6 +1098,11 @@ Their files change as `upgrades/v20.toml` says, by type, in one window:
 
 The orchestrator is retired: its letters are listed for the owner, and its tasks are the planner's gaps. Each agent is
 told of its first job once, after `factory up`.
+
+The fence, for every agent: code piped into an interpreter (`... | python3`) and inline code holding `exec(`, `eval(`,
+`fromhex` or `b64decode` are refused as unresolved; code written to a file and run by name, or `-c` and `-m` with data
+piped in, pass. A commit message or a log's search may name the halt's writers, and a trade's own `halt` module may be
+imported (package 19).
 
 ### Upgrading, for a factory on v18 or on v19.0
 

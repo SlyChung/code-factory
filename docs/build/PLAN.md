@@ -981,6 +981,7 @@ The second review of the halt (package 19, rulings of 2026-12-12), the dashboard
 - [x] M-5, a stuck order under "Needs you" keeps its wall-clock age while halted, as H-12's holds on the owner do.
 - [x] M-7, the halt key's swatch in Health's daily-mail legend; Efficiency's subagent-table mark held by a rendered test.
 - [x] M-8, a refused Poke's note clears when the page next reads the halt as lifted, from a halt event or a snapshot.
+- [x] Release text: the halt's section, its defaults, Q31 closed.
 
 ### MCP log addendum (package 18)
 
