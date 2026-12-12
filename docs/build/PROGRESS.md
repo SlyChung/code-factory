@@ -1334,3 +1334,12 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `fleetwatch.auth_status` (`claude auth status`, no model call, only in the mail pass a halted turn skips) and
   `monitor/tools/factory-monitor.sh` (the collector's own session). Red first: the new Typists cases 12 failures and
   1 error over 7 tests (8 of 10 Python forms, 3 of 4 shell forms, the walk); green: the file 29 OK.
+- 2026-12-12 V20 halt review, what was read from code only, each now a test through the watcher's turn
+  (`test_v20_halt_after`, 6 OK): a spec job made in a halt is kept and the planner started for it once after the
+  resume; a parked planner job is retried once, at its own `floor.grounding_hours` with the halt left out (not at the
+  resume); housekeeping due before the halt starts no housekeeper while halted and one run after; a halt in a pace
+  hold types nothing, the picked order is told once at the resume and the new one waits for the lift; halted again
+  within a minute of a resume, the order is told once in all; an install's millwright job filed while halted is told
+  once after the resume when its session is up. No bug in those. Stopped: with the millwright's session down nothing
+  starts it after the resume, and the update window keeps its wall-clock expiry; starting a session at the resume is
+  agent behaviour beyond the rulings, so it is Q31 in OPEN.md (default: as now, a known limit).
