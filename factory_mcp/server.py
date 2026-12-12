@@ -16,6 +16,7 @@ Settings: FACTORY_TOML, the factory's own server: [mcp] in its factory.toml (`fa
           "vault_exclude"}, each with "file_roots" optional.
 Secret:   FACTORY_MCP_SECRET (MAILROOM_SECRET still read, with a line), from the environment or [mcp] secret_file: the
           first URL path segment, /<secret>/mcp
+Logs:     (V20) no access log, and <secret> in place of the value in all the server writes: nothing says the secret
 """
 
 from __future__ import annotations
@@ -1215,6 +1216,38 @@ def no_access_log() -> None:
         logger.addFilter(_NoAccessLog())
 
 
+class _Hidden:
+    """V20 (K2): a stream that writes <secret> where the secret's value would be, so a path is written /<secret>/mcp."""
+
+    def __init__(self, stream, value: str):
+        self._stream, self._value = stream, value
+
+    def write(self, text):
+        self._stream.write(text.replace(self._value, "<secret>") if isinstance(text, str) else text)
+        return len(text)
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
+
+
+def hide(value: str) -> None:
+    """V20 (K2): sys.stdout and sys.stderr, and every logging handler already writing to either, write <secret> in
+    place of the value from now on: an error, a traceback, and whatever the web server and the package log (the web
+    server's logging configuration, applied inside mcp.run(), takes sys.stdout and sys.stderr as they are then)."""
+    swapped = {}
+    for name in ("stdout", "stderr"):
+        stream = getattr(sys, name)
+        if stream is not None and not isinstance(stream, _Hidden):
+            swapped[id(stream)] = _Hidden(stream, value)
+            setattr(sys, name, swapped[id(stream)])
+    loggers = [logging.getLogger()] + [lg for lg in logging.Logger.manager.loggerDict.values()
+                                        if isinstance(lg, logging.Logger)]
+    for logger in loggers:
+        for handler in logger.handlers:
+            if isinstance(handler, logging.StreamHandler) and id(handler.stream) in swapped:
+                handler.setStream(swapped[id(handler.stream)])
+
+
 def main() -> None:
     key, lines = secret()
     if CONFIG.record is not None:            # v18.7 (K1.5): the start and the stop, for Health
@@ -1234,6 +1267,7 @@ def main() -> None:
         raise SystemExit("set FACTORY_MCP_SECRET to 24+ url-safe characters (openssl rand -hex 24), in the environment "
                          "or the secret file ([mcp] secret_file)")
     secret_value = key
+    hide(secret_value)                      # V20 (K2): nothing written after this says the value
     no_access_log()                         # V20 (K1): before mcp.run(), whose web server logs each path
     allowed = [f"127.0.0.1:{CONFIG.port}", f"localhost:{CONFIG.port}", "127.0.0.1", "localhost"]
     allowed += CONFIG.public_hosts

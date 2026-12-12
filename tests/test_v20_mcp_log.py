@@ -9,6 +9,7 @@ it they are skipped, by name.
 
     python3 -m unittest tests.test_v20_mcp_log
 """
+import ast
 import json
 import os
 import shutil
@@ -48,6 +49,29 @@ def handle(self, record):
     return _handle(self, record)
 logging.Handler.handle = handle
 server = sys.argv[2]
+sys.argv = [server]
+runpy.run_path(server, run_name="__main__")
+'''
+
+# As WRAPPER, but the web server's own run is replaced by one that configures the web server's logging as it does,
+# then writes the path it was given in a log record, an exception and a plain print, and dies of an uncaught error.
+FAILING = r'''
+import logging, runpy, sys
+import uvicorn
+from mcp.server.mcpserver import MCPServer
+def run(self, transport="stdio", **kwargs):
+    uvicorn.Config(app=None, log_level="info")          # applies the web server's logging configuration
+    path = kwargs["streamable_http_path"]
+    logging.getLogger("uvicorn.error").error("cannot serve %s", path)
+    try:
+        raise ValueError("bad request for " + path)
+    except ValueError:
+        logging.getLogger("uvicorn.error").exception("Exception in ASGI application")
+    print("printed " + path)
+    print("printed " + path, file=sys.stderr)
+    raise RuntimeError("could not bind for " + path)
+MCPServer.run = run
+server = sys.argv[1]
 sys.argv = [server]
 runpy.run_path(server, run_name="__main__")
 '''
@@ -260,6 +284,64 @@ class NothingElseWritesTheSecret(Served):
         self.assertIn('"tool": "list_projects"', record)
         self.assertNotIn(SECRET, record)
         self.assertWritesNothingSecret(written)
+
+    def test_an_error_that_carries_the_path_is_written_without_the_secret(self):
+        """A log record, a traceback, a print: whatever the web server or the package writes after main() hands it
+        the path is written with /<secret>/ in place of the value."""
+        failing = os.path.join(self.tmp, "failing.py")
+        with open(failing, "w") as h:
+            h.write(FAILING)
+        got = subprocess.run([sys.executable, failing, SERVER], capture_output=True, text=True, cwd=self.tmp,
+                             env=self.env(FACTORY_TOML=self.toml, FACTORY_MCP_SECRET=SECRET), timeout=60)
+        self.assertNotEqual(got.returncode, 0)
+        for name, text, said in (("stdout", got.stdout, ("printed",)),
+                                 ("stderr", got.stderr, ("cannot serve", "bad request for", "printed",
+                                                         "could not bind for"))):
+            with self.subTest(written_to=name):
+                self.assertNotIn(SECRET, text)
+                for words in said:
+                    self.assertIn("%s /<secret>/mcp" % words, text)
+
+
+class TheSourceInterpolatesTheSecretOnce(unittest.TestCase):
+    """K2: the secret's value goes into one string in the server's source, the path handed to mcp.run(); no other
+    f-string, %-format or .format(), and no print, exit or log call, takes a name that holds it."""
+
+    HOLDERS = {"key", "secret_value", "found", "values", "env"}
+
+    def names_in(self, node):
+        return {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
+
+    def test_one_interpolation_the_path_handed_to_mcp_run(self):
+        with open(SERVER, encoding="utf-8") as h:
+            tree = ast.parse(h.read())
+        allowed = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.keyword) and node.arg == "streamable_http_path":
+                allowed.append(node.value)
+        self.assertEqual(len(allowed), 1, "the one path handed to mcp.run()")
+        self.assertEqual(ast.unparse(allowed[0]), "f'/{secret_value}/mcp'")
+        allowed_ids = {id(n) for n in ast.walk(allowed[0])}
+        found = []
+        for node in ast.walk(tree):
+            if id(node) in allowed_ids:
+                continue
+            formats = (isinstance(node, ast.JoinedStr)
+                       or (isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod)
+                           and isinstance(node.left, (ast.Constant, ast.JoinedStr)))
+                       or (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                           and node.func.attr in ("format", "write", "info", "warning", "error", "exception",
+                                                  "debug", "critical", "log", "append")
+                           and not (isinstance(node.func.value, ast.Name) and node.func.value.id == "lines"))
+                       or (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                           and node.func.id in ("print", "SystemExit", "MailError", "ToolError", "Exception")))
+            if formats:
+                args = node if not isinstance(node, ast.Call) else ast.Tuple(elts=list(node.args) + [
+                    k.value for k in node.keywords], ctx=ast.Load())
+                held = self.names_in(args) & self.HOLDERS
+                if held:
+                    found.append("line %d: %s" % (node.lineno, ast.unparse(node)[:100]))
+        self.assertEqual(found, [], "a string or a call that takes the secret")
 
 
 if __name__ == "__main__":

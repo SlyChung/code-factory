@@ -1367,3 +1367,12 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   record a logging handler is handed; skipped by name where `mcp` is not installed. Red first: 4 of 5 (18 subtests:
   the request and a wrong path, the start by all five names, a refused host and origin, a tool call; a port already
   taken already held); now green, 104 in the four `test_*mcp*.py` files as kit.
+- 2026-12-12: V20 MCP log K2: nothing else the server writes says the secret. After the secret is read, `main()`
+  swaps sys.stdout and sys.stderr (and every logging handler already on either) for a stream that writes `<secret>`
+  in place of the value, so an error, a traceback or a log line that carries the path says `/<secret>/mcp`; the web
+  server's logging, configured inside `mcp.run()`, takes the swapped streams. Decided: a second layer beside K1's
+  filter, since what the package or the web server may log later is not the kit's to list. Tests: an error that
+  carries the path (a log record, a logged exception, a print, an uncaught error, after the web server's own logging
+  configuration), the source (one interpolation of the secret, the path handed to `mcp.run()`), and a letter's poke by
+  both poke paths (tmux's command lines never hold it). Red first: 1 of 3 (the error, 2 subtests; the source and the
+  poke already held); now green, 107 in the four `test_*mcp*.py` files as kit.

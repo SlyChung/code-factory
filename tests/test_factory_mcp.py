@@ -793,6 +793,38 @@ class DesignToolsServed(FactoryMode):
             m.rule("toyworks", "builders", question="Which bound", answer="x")
 
 
+class SecretNeverWritten(Mailroom):
+    """V20 addendum (K2): no command the server starts carries the secret."""
+
+    load_factory = FactoryMode.load_factory
+    SHORT, LONG = "s" * 23, "L" * 24                 # invented values: 23 characters refused, 24 accepted
+
+    def secret_file(self, name, value):
+        folder = os.path.join(self.root, "_tools", "mcp")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "secret.env"), "w") as h:
+            h.write("# invented\n%s=%s\n" % (name, value))
+
+    def test_no_command_the_server_starts_carries_the_secret(self):
+        """A letter poked by the kit's poke and by the explicit form's own: tmux's command lines, which a process
+        list shows, never hold the secret."""
+        with open(self.tmux, "w") as h:
+            h.write(RUNNING_TMUX % self.tmp)
+        os.environ["FACTORY_MCP_SECRET"] = self.LONG
+        self.addCleanup(os.environ.pop, "FACTORY_MCP_SECRET", None)
+        m = self.load_factory({"FACTORY_MCP_SECRET": self.LONG})
+        sent = m.send_letter("toyworks", "claude_design", "builders", "Hello", "a reply", "Body.")
+        self.assertEqual(sent["filed"][0]["poke"], "poked toyworks-builders")
+        explicit = self.load({"projects": {"legacy": {"root": os.path.join(self.root, "correspondence"),
+                                                      "senders": ["claude_design"], "poke": {"skip": []}}}})
+        self.assertIn("poked", explicit.send_letter("legacy", "claude_design", "builders", "Hi", "a reply",
+                                                    "Body.")["filed"][0]["poke"])
+        with open(os.path.join(self.tmp, "tmux.log")) as h:
+            typed = h.read()
+        self.assertIn("send-keys", typed)
+        self.assertNotIn(self.LONG, typed)
+
+
 class Instructions(FactoryMode):
     def test_the_instructions_say_what_the_server_is_and_the_rule(self):
         m = self.load_factory()
