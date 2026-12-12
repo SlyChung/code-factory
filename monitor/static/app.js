@@ -690,6 +690,7 @@
       append(el("span"), [lgWait, document.createTextNode("waiting on you")]),
       append(el("span"), [lgStale, document.createTextNode("stale")]),
       append(el("span"), [oweKey(), document.createTextNode("owed a reply: you \u00b7 others \u00b7 loop")])]);
+    l.legHalt = haltKey();
     l.labels = el("span", "lbls");
     l.ticks = append(el("div", "ticks mono"), [l.labels, el("span", "nowl", "now")]);
     l.ticks.setAttribute("aria-hidden", "true");
@@ -701,6 +702,16 @@
     attr(l.halt, "role", "status");
     append(body, [l.halt, hd, l.attn, l.host]);
     return l;
+  }
+  // H-10 of the halt review: the one key for the halted hatch, in a legend only while its window holds a span
+  function haltKey() {
+    var i = el("i", "lg-halt");
+    i.setAttribute("aria-hidden", "true");
+    return append(el("span", "lg-halt-key"), [i, document.createTextNode(HL ? HL.KEY : "halted by the owner")]);
+  }
+  function showKey(legend, key, on) {
+    if (on && key.parentNode !== legend) legend.appendChild(key);
+    else if (!on && key.parentNode === legend) legend.removeChild(key);
   }
   // Item 7 §8.2: the "owed a reply" key, three 12 x 3 px swatches (Lanes and History legends).
   function oweKey() {
@@ -1079,6 +1090,7 @@
     win.owed = L.owedBands(L.awaitingSpans(snap), win.fromMs, win.toMs, now, isAgentName);
     win.halts = HL ? HL.bands(snap.halt, win.fromMs, win.toMs, now).map(function (b) {    // V20 (H5): over every lane
       return { kind: "halt", left: b.left, width: b.width, title: b.title }; }) : [];
+    showKey(l.legend, l.legHalt, win.halts.length > 0);     // H-10: its key
     renderAxis(l, win);
     secs.forEach(function (sec) {
       sec.items.forEach(function (it) { updateLane(l.lanes[it.agent.id], it.agent, it.nested, now, win); });
@@ -1153,6 +1165,7 @@
     function sw(cls, text) { var i = el("i", "hsw " + cls); i.setAttribute("aria-hidden", "true"); return append(el("span"), [i, document.createTextNode(text)]); }
     append(legend, [ramp, h.legCalls, sw("hsw-wait", "waited on you"), sw("hsw-stale", "went stale"), sw("hsw-off", "offline"),
       append(el("span"), [oweKey(), document.createTextNode("owed a reply: you \u00b7 others \u00b7 loop")])]);
+    h.legend = legend; h.legHalt = haltKey();
     append(bar, [segc, append(el("div", "hsteps"), [h.prev, h.next]), append(el("div", "hwin"), [h.winB, h.winS, h.kitL]), legend]);
 
     var sec = el("section", "hist");
@@ -1365,6 +1378,7 @@
     [h.haltC, h.haltB].forEach(function (host) {
       syncSpans(host, hbands, "hhalt", function (dn, b) { setLeft(dn, r2(b.left)); setW(dn, r2(b.width)); attr(dn, "title", b.title); });
     });
+    showKey(h.legend, h.legHalt, hbands.length > 0);     // H-10: its key
     var km = WL.historyMarks(workDoc, from, to);
     setShow(h.kitL, !!km);
     setText(h.kitL, km ? km.confirmed + (km.upgrades.length ? " · " + km.upgrades.map(function (u) {
@@ -1472,7 +1486,7 @@
       }
       var o = h.rows[row.id] || (h.rows[row.id] = historyRow(row));
       seen[row.id] = true;
-      updateHistoryRow(o, row, hr.max, n, bands);
+      updateHistoryRow(o, row, hr.max, n, bands, hbands);
       nodes.push(o.root);
     });
     Object.keys(h.rows).forEach(function (k) { if (!seen[k]) delete h.rows[k]; });
@@ -1496,7 +1510,8 @@
     o.cells = el("div", "hcells");
     attr(o.cells, "role", "img");
     o.cellsIn = el("span", "hcin"); o.pk = el("span", "hpk");
-    append(o.cells, [o.cellsIn, o.pk]);
+    o.halt = el("span", "hhalts");               // H-10 of the halt review: the halted spans over the row, as the chart's
+    append(o.cells, [o.cellsIn, o.pk, o.halt]);
     hoverOn(o.cells);
     // Item 7 §8.5: a main agent's row gets the 3 px "owed a reply" band 2 px under its cells; type rows have none.
     o.cw = append(el("div", "hcw"), [o.cells]);
@@ -1510,7 +1525,8 @@
     append(o.root, [o.who, o.cw, o.share]);
     return o;
   }
-  function updateHistoryRow(o, row, max, n, bands) {
+  function updateHistoryRow(o, row, max, n, bands, hbands) {
+    syncSpans(o.halt, hbands || [], "hhalt", function (dn, b) { setLeft(dn, r2(b.left)); setW(dn, r2(b.width)); attr(dn, "title", b.title); });
     if (o.owb) syncSpans(o.owb, (bands && bands[row.id]) || [], "", function (dn, b) {
       setCls(dn, b.cls); setLeft(dn, r2(b.left)); setStyle(dn, "width", "max(2px, " + r2(b.width) + "%)");
     });

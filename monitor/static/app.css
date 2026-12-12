@@ -1739,4 +1739,6 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 .htl-tick.halt, .ef-tick.halt, .htl-tick.resume, .ef-tick.resume { border-left: 2px solid var(--fg); }
 .htl-tick.halt .htl-tl, .ef-tick.halt .ef-tl-l, .htl-tick.resume .htl-tl, .ef-tick.resume .ef-tl-l { color: var(--fg); }
 #view-health .hb-hlt { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--off) 45%, transparent) 0 3px, transparent 3px 6px); }
-#view-health .hw-col.halt .hw-area, .dz-scol.halt .dz-sarea { background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--off) 30%, transparent) 0 3px, transparent 3px 6px); }
+#view-health .hw-col.halt .hw-area, .dz-scol.halt .dz-sarea, #view-efficiency .ef-subdays-t .halt { background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--off) 30%, transparent) 0 3px, transparent 3px 6px); background-repeat: no-repeat; }
+/* H-10 of the halt review: the one key for the halted hatch, in every legend whose window holds a span */
+.lg-halt { display: inline-block; width: 16px; height: 12px; margin-right: 6px; vertical-align: -2px; background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--off) 45%, transparent) 0 4px, transparent 4px 8px); border-left: 1px solid var(--off); }

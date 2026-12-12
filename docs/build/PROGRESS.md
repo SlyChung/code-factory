@@ -1434,3 +1434,11 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   What waits on anyone else still leaves the halt out. Red first: monitor `test_halt_alarms.py` 14 tests, 1 failing;
   `halt_h12.test.js` 2 tests, 1 failing. Green as kit: `test_halt_*.py` 64 OK, `test_v19_5_work.py` 75 OK, the
   halt and mail graph node tests 47 pass.
+- 2026-12-12 V20 halt review, H-10: one legend key for the halted hatch, "halted by the owner" (`HaltLogic.KEY`, the
+  `.lg-halt` swatch), in Lanes' and History's legends only while the window holds a span, under Health's daily charts
+  and in its daily mail legend, under Efficiency's strip and Design's open gaps when a day is halted. History's
+  per-agent rows carry the halted band; Efficiency's subagent table marks a halted day's column ("(halted 3 h)", its
+  cells hatched). A daily column is hatched over the day's share (`HaltLogic.shareSize`, a background size), not whole
+  for any minute. Red first: `halt_h10.test.js` 4 of 4 failing; app.smoke's three H-10 tests failing. The H5 test that
+  counts History's bands now leaves the rows' own out. Green as kit: the monitor's node suite 650 pass, 0 skipped.
+  Decided: the key is added to a legend and removed from it, not hidden, so a legend without a halt reads as before.

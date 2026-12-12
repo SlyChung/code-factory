@@ -2517,7 +2517,8 @@ test("H5: History marks the halted span over its chart and its burn bars", async
     history: (url) => respond(weekDoc(url)) });
   h.es().open();
   await h.settle();
-  const bands = cls(hb(h.ids), "hhalt");
+  // the per-agent rows' own bands (H-10 of the halt review) are counted in their own test
+  const bands = cls(hb(h.ids), "hhalt").filter((b) => !hasCls(b.parentNode.parentNode, "hcells"));
   assert.equal(bands.length, 2, "over the usage chart and the burn bars");
   bands.forEach((b) => assert.ok(Math.abs(parseFloat(b.style.width) - 4 / 168 * 100) < 0.02, b.style.width));
   assert.equal(bands[0].attrs.title, "halted by the owner from Sat 10 Oct 10:00 to Sat 10 Oct 14:00: a quiet test; nothing moved and no alarm fired");
@@ -2536,6 +2537,53 @@ test("H5: Health's daily charts mark a halted day with its minutes", async () =>
   const hlt = cls(ids["body-health"], "hb-hlt");
   assert.ok(hlt.length >= 1, "the mail panel's daily chart");
   assert.match(hlt[0].title, /^2026-10-09: halted 32 min$/);
+});
+
+// V20 halt review, H-10: one legend key for the hatch, shown only when the window holds a span; the per-agent rows
+// marked; a daily column hatched by the day's share
+const haltKey = (root) => root.all((n) => n.className === "lg-halt-key")[0];
+test("H-10: Lanes' legend has the halt's key while a span is in the window, and none without", async () => {
+  const { ids } = await boot((s) => { s.halt = HALT; }, { hash: "#/lanes" });
+  const k = haltKey(ids["body-lanes"]);
+  assert.ok(k && !k.hidden, "the key is shown");
+  assert.equal(text(k), "halted by the owner");
+  assert.equal(cls(k, "lg-halt").length, 1);
+  const none = await boot(null, { hash: "#/lanes" });
+  const k0 = haltKey(none.ids["body-lanes"]);
+  assert.ok(!k0 || k0.hidden, "no key without a halt");
+});
+
+test("H-10: History's legend has the key, and every per-agent row is marked with the band", async () => {
+  const h = await boot((s) => { atHistoryMoment(s); s.halt = HIST_HALT; }, { es: true, hash: "#/history",
+    history: (url) => respond(weekDoc(url)) });
+  h.es().open();
+  await h.settle();
+  const k = haltKey(hb(h.ids));
+  assert.ok(k && !k.hidden);
+  const rows = cls(hb(h.ids), "hm");
+  assert.ok(rows.length > 0);
+  rows.forEach((r) => {
+    const b = cls(r, "hhalt");
+    assert.equal(b.length, 1, "a band on " + text(cls(r, "hnm")[0]));
+    assert.ok(Math.abs(parseFloat(b[0].style.width) - 4 / 168 * 100) < 0.02, b[0].style.width);
+  });
+  const plain = await boot((s) => { atHistoryMoment(s); }, { es: true, hash: "#/history", history: (url) => respond(weekDoc(url)) });
+  plain.es().open();
+  await plain.settle();
+  const k0 = haltKey(hb(plain.ids));
+  assert.ok(!k0 || k0.hidden);
+  assert.equal(cls(hb(plain.ids), "hhalt").length, 0);
+});
+
+test("H-10: Health's daily columns hatch the day's share, with the key under them", async () => {
+  const halt = Object.assign({}, HALT, { days: { "2026-11-15": 360, "2026-10-09": 32 } });
+  const { ids, settle } = await boot((s) => { s.halt = halt; }, { hash: "#/health", work: okWork() });
+  await settle();
+  const top = cls(ids["body-health"], "hw-top")[0];
+  const col = cls(top, "hw-col").filter((c) => c.className.split(" ").includes("halt"))[0];
+  assert.equal(cls(col, "hw-area")[0].style.backgroundSize, "25% 100%", "six hours of the day");
+  assert.ok(haltKey(top), "the key under the chart");
+  assert.ok(cls(ids["body-health"], "hb-ph").some((p) => haltKey(p)), "and in the daily mail chart's legend");
 });
 
 // ---- V20 (H5): no alarm fires because of a halt: a held alarm raises no banner, from the snapshot or from an event

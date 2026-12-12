@@ -316,12 +316,20 @@
       var bar = el("i", "hw-bar");
       bar.style.height = Math.round(fracOf(d) * 100) + "%";
       var hm = HL ? HL.minutesText(HL.dayMinutes(halt, d.day)) : null;     // V20 (H5): a halted day, with its minutes
-      cols.appendChild(append(el("div", "hw-col" + (d.today ? " today" : "") + (d.up ? " up" : "") + (hm ? " halt" : "")), [append(el("div", "hw-area"), [bar,
+      var area = el("div", "hw-area");
+      if (hm) { area.style.backgroundSize = HL.shareSize(halt, d.day); n.haltKey = true; }    // H-10: the day's share
+      cols.appendChild(append(el("div", "hw-col" + (d.today ? " today" : "") + (d.up ? " up" : "") + (hm ? " halt" : "")), [append(area, [bar,
         overOf && overOf(d) ? null : el("span", "hw-v", String(valueOf(d))), d.up ? el("span", "hw-up", d.up) : null,
         overOf && overOf(d) ? el("span", "hw-brk", overOf(d)) : null]), el("span", "hw-d", d.day.slice(8))]));   // #47 (11)
       cols.lastChild.title = d.day + ": " + valueOf(d) + (d.today ? " so far today" : "") + (d.up ? " · " + d.up : "") + (hm ? " · " + hm : "");
     });
     return append(n, [append(el("div", "hw-sy"), [el("span", "hw-sy-t", String(top)), el("span", "hw-sy-n", axis), el("span", "hw-sy-b", "0")]), cols]);
+  }
+  // H-10 of the halt review: the one key for the halted hatch, under a chart that has a halted day
+  function haltKey() {
+    var i = el("i", "lg-halt");
+    i.setAttribute("aria-hidden", "true");
+    return append(el("span", "lg-halt-key"), [i, HL.KEY]);
   }
   function confirmedNode(c) {
     var n = barsNode(c.days, "Orders confirmed each day, the last fourteen days", function (d) { return d.n; },
@@ -329,7 +337,8 @@
     var med = css(el("span", "hw-med"), "bottom", "calc(22px + (100% - 22px) * " + c.median.frac + ")");
     med.title = c.median.text;
     n.appendChild(med);
-    return append(el("div"), [n, el("p", "hw-small", c.median.text + " · today is drawn fainter, as it has not ended")]);
+    return append(el("div"), [n, el("p", "hw-small", c.median.text + " · today is drawn fainter, as it has not ended"),
+      n.haltKey ? haltKey() : null]);
   }
   function housekeepingNode(k) {
     if (k.empty) return el("p", "hw-note", k.empty);
@@ -342,13 +351,13 @@
     if (m.empty) return el("p", "hw-note", m.empty);
     var kinds = append(el("p", "hw-kinds"), [el("span", "hw-small", "Letters " + m.week.text + ": ")].concat(m.week.kinds.map(function (k, i) {
       return append(el("span", "hw-kind"), [(i ? " · " : ""), el("b", null, String(k.n)), " " + k.kind]); })));
-    return append(el("div"), [kinds,
-      barsNode(m.days, "Letters each day", function (d) { return d.letters; }, function (d) { return d.lettersFrac; }, m.maxLetters, "letters",
+    var letters = barsNode(m.days, "Letters each day", function (d) { return d.letters; }, function (d) { return d.lettersFrac; }, m.maxLetters, "letters",
         function (d) { return d.lettersOver; }),
-      barsNode(m.days, "Words each day", function (d) { return WL.tok(d.words); }, function (d) { return d.wordsFrac; }, WL.tok(m.maxWords), "words",
-        function (d) { return d.wordsOver; }),
+      words = barsNode(m.days, "Words each day", function (d) { return WL.tok(d.words); }, function (d) { return d.wordsFrac; }, WL.tok(m.maxWords), "words",
+        function (d) { return d.wordsOver; });
+    return append(el("div"), [kinds, letters, words,
       el("p", "hw-small", "A day with no letter is drawn as zero; today is fainter." + (m.lettersClipped || m.wordsClipped
-        ? " A day far over the rest is drawn at the top with its figure." : "")),
+        ? " A day far over the rest is drawn at the top with its figure." : "")), letters.haltKey ? haltKey() : null,
       el("p", "hw-line", m.wrongForm), el("p", "hw-line", m.unfiled)]);
   }
   // the review of #47 (screens 2): each order the top line counts, linked to its task on the Board, with what to do
@@ -526,6 +535,7 @@
       var m = HL.dayMinutes(haltNow, c.d);
       return m ? { x: i / n, w: Math.min(1, m / 1440) / n, title: c.d + ": " + HL.minutesText(m) } : null;
     }).filter(Boolean) : [];
+    if (halts.length) legend.appendChild(haltKey());     // H-10: the hatch's key, when a day in the window has one
     if (cmp && sel) {
       if (cmp.before.length) bands.push(band(cols, cmp.before[0].d, sel.d, "b4"));
       if (cmp.after.length) bands.push(band(cols, sel.d, H.addDays(cmp.after[cmp.after.length - 1].d, 1), "af"));

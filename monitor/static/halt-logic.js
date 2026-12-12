@@ -141,7 +141,16 @@
     return "halted " + (hr ? hr + " h" + (mn ? " " + mn + " min" : "") : mn + " min");
   }
 
-  var api = { line: line, gateText: gateText, reason: reason, interruptedLines: interruptedLines, workingLines: workingLines, spans: spans,
+  // H-10 of the halt review: the one legend key for the halted hatch, and a day's share halted (its minutes over the
+  // day's, at most all of it), as a daily column or a table's day hatches it: the hatch over that share alone
+  var KEY = "halted by the owner";
+  function share(h, day) { return Math.min(1, dayMinutes(h, day) / 1440); }
+  function shareSize(h, day) {
+    var s = share(h, day);
+    return s ? (Math.round(s * 10000) / 100) + "% 100%" : null;
+  }
+
+  var api = { KEY: KEY, share: share, shareSize: shareSize, line: line, gateText: gateText, reason: reason, interruptedLines: interruptedLines, workingLines: workingLines, spans: spans,
     overlap: overlap, waited: waited, inside: inside, held: held, bands: bands, events: events, dayMinutes: dayMinutes,
     minutesText: minutesText, when: when };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
