@@ -271,6 +271,31 @@ class InstallAsApp(Base):
                 self.assertIn(st, (400, 401), (host, path))
 
 
+class TheChangelog(unittest.TestCase):
+    """The release text: v20's entry says the setting, its default, that 443 is unchanged, the one edit that undoes it,
+    that nothing is required to upgrade, and, among what no hook enforces, that Serve or Funnel is the owner's."""
+
+    def entry(self):
+        with open(os.path.join(os.path.dirname(os.path.dirname(HERE)), "CHANGELOG.md"), encoding="utf-8") as h:
+            text = h.read()
+        return text.split("\n## v20\n", 1)[1].split("\n## v19.6\n", 1)[0]
+
+    def test_the_section_the_default_and_the_one_edit(self):
+        e = self.entry()
+        section = e.split("(the addendum of 2026-12-12, package 20)", 1)[1].split("\n### ", 1)[0]
+        for needle in ("`monitor.public_port`", "443", "unchanged", "--https=<public_port>", "Funnel", "manifest",
+                       "9579b9d", "serve.go"):
+            self.assertIn(needle, section, needle)
+        defaults = e.split("### Defaults one edit can undo, across the series", 1)[1].split("\n### ", 1)[0]
+        self.assertRegex(" ".join(defaults.split()), r"`monitor\.public_port = 443`[^;]*remove the line")
+        hooks = " ".join(e.split("### What no hook enforces", 1)[1].split("\n### ", 1)[0].split())
+        self.assertRegex(hooks, r"Serve \(tailnet only\) or Funnel \(public\)[^.]*owner's")
+        upgrading = " ".join(e.split("### Upgrading, for a factory on v18 or on v19.0", 1)[1].split())
+        self.assertRegex(upgrading, r"dashboard's port[^.]*: nothing required")
+        for needle in ("`monitor.public_host`", "`monitor.public_port`", "restart the monitor", "Add a device"):
+            self.assertIn(needle, upgrading, needle)
+
+
 class NothingPublic(unittest.TestCase):
     """Check before sending: no code path binds anything but monitor.bind, and the kit never runs tailscale."""
 

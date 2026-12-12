@@ -2664,3 +2664,18 @@ test("V20 H5: a held alarm raises no banner", async () => {
   h.es().emit("alarm", held);
   assert.equal(h.ids["alarm-banner"].hidden, true);
 });
+
+// V20 addendum (package 20), check before sending: behind Tailscale Serve on a port of its own, the stream and every
+// request the page makes name no address: each is a path, so the browser sends it to the page's own origin, port and all
+test("v20 port: the stream and its reconnect use the page's own origin, on a public host with a port", async () => {
+  const h = await bootEs({ host: "monitor.example-tailnet.invalid:8766" });
+  assert.equal(h.es().url, "/events");
+  const n = FakeEventSource.all.length;
+  h.es().error(true);                 // closed by the browser: the page reopens it itself
+  h.advance(3);
+  assert.equal(FakeEventSource.all.length, n + 1);
+  assert.equal(h.es().url, "/events");
+  await h.settle();
+  assert.ok(h.fetches.length > 0);
+  for (const url of h.fetches) assert.match(url, /^\/(?!\/)/, url);
+});

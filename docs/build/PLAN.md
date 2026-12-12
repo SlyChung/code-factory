@@ -1021,3 +1021,5 @@ its own commits:
   Serve command and the address for the port in use; on 443 they read as today; the README's three sentences.
 - [x] K3, installing it as an app: a web manifest and an icon served without the cookie, linked from the page,
   standalone, its start URL relative; no service worker, no offline cache.
+- [x] Release text and the checks before sending: the CHANGELOG's v20 section, its default and the one edit that
+  undoes it, what no hook enforces, the upgrading note; the stream and the page on the page's own origin.

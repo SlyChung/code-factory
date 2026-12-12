@@ -859,6 +859,48 @@ body; neither, nor the login cookie, is logged. The token is printed once on the
 `factory-monitor.sh` and `start-collector.sh` refuse to start on anything but a terminal. Nothing secret reaches its
 access log.
 
+### The dashboard's private address may carry a port (the addendum of 2026-12-12, package 20)
+
+Since v16.4 the dashboard can be opened from another device through Tailscale Serve, at `monitor.public_host`, but
+only on port 443. On a server whose 443 on its tailnet name is already used by something else, every request to the
+dashboard served on another port was answered 421 and every write 403. **A new setting, `monitor.public_port`, a whole
+number from 1 to 65535, 443 by default. On 443 everything is unchanged.** Nothing is written at install.
+
+- **A port for the public address (K1).** With `monitor.public_port` set to another port, the collector answers only
+  `Host: <public_host>:<public_port>`, allows only the origin `https://<public_host>:<public_port>` (pairing, revoke,
+  Handled, a reply, a poke), and refuses the bare name and `:443` (421 for a request, 403 for a write). The cookie's
+  `Secure` flag follows the same rule as before, on that host and port: set when the request came through it with
+  `X-Forwarded-Proto: https`. Any other `Host` is still 421, and localhost on the collector's own port still works.
+  `GET /api/devices`' route carries `public_port`, and `collector.py --print-serve` prints it. Set without
+  `monitor.public_host`, or 0, 65536, a string or a fraction, `factory.toml` is refused, naming the setting.
+- **The words follow the setting (K2).** Health's Devices panel, `factory-monitor.sh`'s line and the monitor's README
+  give `tailscale serve --bg --https=<public_port> http://127.0.0.1:<port>` and the address with `:<public_port>` on
+  any port but 443; on 443 they read as before. The README says when to set a port, that Serve is tailnet-only while
+  Funnel is public and the kit's steps never use Funnel, and that the collector stays bound to 127.0.0.1. The panel
+  still shows no token.
+- **Installing it as an app (K3).** The page links a web manifest (`monitor/static/manifest.json`: `display:
+  standalone`, `start_url` "/", no host) and its icon (`monitor/static/icon.svg`), served as the page's other files
+  are, without the login cookie. No service worker and no offline cache, so the page never shows stale figures.
+  Nothing under `/api` or `/events` opens without the cookie because of it.
+
+**What Serve sends upstream,** read from Tailscale's own source, its documentation host being out of this session's
+reach: tailscale/tailscale@9579b9d, `ipn/ipnlocal/serve.go`. The proxied request keeps the browser's `Host`
+(`r.Out.Host = r.In.Host`, lines 1028-1033), so on a port other than 443 it carries the port; `X-Forwarded-Host` is
+that same `Host`, and `X-Forwarded-Proto: https` is set for a request that came in over TLS
+(`addProxyForwardedHeaders`, lines 1173-1177).
+
+**Checked before sending:**
+- **A running factory:** with the setting left out, nothing changes. Remembered devices stay remembered
+  (`devices.json` is untouched). A browser keeps a cookie by host name, not by port (RFC 6265, section 8.5), so one
+  that signed in on the bare name sends the same cookie to the new port and stays signed in while its device is
+  remembered; one that has no cookie for the name signs in on the new address. For the same reason the app on 443 of
+  that name is sent the dashboard's cookie by the browser that holds it; the cookie opens nothing off the tailnet.
+- **The stream behind the proxy:** `/events` answers 200 through the public host and port with the cookie, and sets
+  no redirect, no absolute address and no host name; the page opens the stream, and reopens it, at `/events` and
+  fetches only paths, so every request goes to the page's own origin, port and all.
+- **Nothing public:** the collector listens only on `monitor.bind` (127.0.0.1) and the port; the kit never runs
+  `tailscale`, and no code in `monitor/` does.
+
 ### Defaults one edit can undo, across the series
 
 Each is a setting or a constant, and each release's own entry says why it was chosen.
@@ -1034,6 +1076,9 @@ Each is a setting or a constant, and each release's own entry says why it was ch
   - every record of the web server's access logger, `uvicorn.access` (`server.ACCESS_LOG`), dropped;
   - `<secret>` written in place of the secret's value on the server's stdout and stderr, once it is read.
   - the real-server tests held against `mcp==2.3.0` (the README's pin), in CI on Python 3.12 only.
+- **The dashboard's port (package 20):**
+  - `monitor.public_port = 443`: the bare name and `:443`, as before. A factory that sets another port undoes it by
+    one edit: remove the line from `factory.toml`, then restart the monitor.
 
 ### What no hook enforces
 
@@ -1098,6 +1143,9 @@ The six releases' lists, as they stand in v20.
   step 9).
 - **The server's `<secret>` rewrite reads what is written through `sys.stdout` and `sys.stderr`.** A write to their
   file descriptors or byte buffers, or by a process the server starts, passes it; none of the lines the tests see does.
+- **How the dashboard's address is published.** The kit cannot see it: whether it is Serve (tailnet only) or Funnel
+  (public) is the owner's command, run by him. The monitor's README says to use Serve, and the kit never runs
+  `tailscale`.
 
 ### What each agent will notice
 
@@ -1461,6 +1509,11 @@ least refuses a last line that prints a variable the block set from `$?`.
    verify`.
 3. Start the agents: `factory up`.
 4. Each reads its upgrade note once.
+
+**The dashboard's port (package 20): nothing required.** For a server whose 443 on its tailnet name is used by
+something else: set `monitor.public_host` and `monitor.public_port` in `factory.toml`, restart the monitor, run the
+Serve line it prints yourself (`tailscale serve --bg --https=<public_port> http://127.0.0.1:<port>`), then on Health,
+Add a device, and open `https://<public_host>:<public_port>/login` on the phone.
 
 ## v19.6
 

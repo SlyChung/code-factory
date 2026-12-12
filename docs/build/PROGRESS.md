@@ -1827,3 +1827,13 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   cookie" guard passes on the old code by design). Green as kit: `test_v20_public_port.py` 19 OK; node
   `static.test.js` 8 pass, its index.html asset list gaining `manifest.json`. Decided: one SVG icon (`sizes: any`), no
   PNG set; a static manifest, so its name is the default title, not `monitor.title`; the README says it in a paragraph.
+- 2026-12-12 V20 addendum (package 20), release text and the checks before sending: the CHANGELOG's v20 entry gains
+  the addendum's section (K1-K3, what Serve sends upstream with the source's file and lines, the three checks), its
+  default under "Defaults one edit can undo" (`monitor.public_port = 443`; remove the line), how the address is
+  published under "What no hook enforces" (Serve or Funnel, the owner's command), and the upgrading note (nothing
+  required). The stream check is K1's test; the page's half is a new app.smoke test (the stream, its reopening and every
+  fetch are paths on the page's own origin, on a public host with a port), green on the old code too, by design. Red
+  first: monitor `TheChangelog` 1 of 1 failing. Green as kit: `test_v20_public_port.py` 20 OK. Found on the way: the
+  deny-list refuses the `.ts.net` shape in K2's node test, so its invented host is the kit's own
+  `monitor.example-tailnet.invalid`; K2 and K3 were rebuilt locally with it, before any push. Decided: the CHANGELOG
+  says what the brief's check said of the cookie, corrected (kept by name, not port, so the app on 443 is sent it).
