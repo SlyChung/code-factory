@@ -2471,6 +2471,39 @@ test("H-11: a refused Poke says why beside the button; a poke done clears it", a
   assert.equal(note.hidden, true, "a poke done clears the refusal");
 });
 
+// Package 19 (M-8): the note clears when the page next reads the halt as lifted, from a halt event or a snapshot,
+// not only on the next poke or a reload; a reading still halted keeps it
+test("M-8: a refused Poke's note clears when the page next reads the halt as lifted", async () => {
+  const refusal = "not poked: the factory is halted since 2026-10-09 08:30 -04:00 (the update is built); nothing is typed until the owner runs factory resume";
+  const h = await boot((s) => { s.halt = HALT; }, { es: true, hash: "#/lanes", post: () => okJson({ poke: refusal }) });
+  h.es().open();
+  await h.settle();
+  const lane = () => cls(h.ids["body-lanes"], "lane").find((l) => cls(l, "nm")[0].textContent === "orchestrator");
+  const note = () => cls(lane(), "poke-said")[0];
+  cls(lane(), "poke-btn")[0].fire("click");
+  await h.settle();
+  assert.equal(note().hidden, false);
+  assert.equal(note().textContent, refusal);
+  h.es().emit("halt", HALT);
+  await h.settle();
+  assert.equal(note().hidden, false, "still halted: the note stays");
+  h.es().emit("halt", { halted: false, since: null, why: null, now: false, unknown: false,
+    spans: [{ from: "2026-10-09T08:30:00-04:00", to: "2026-10-09T09:00:00-04:00", why: "the update is built", now: false }],
+    days: { "2026-10-09": 30 }, interrupted: null });
+  await h.settle();
+  assert.equal(note().hidden, true, "the halt event read as lifted clears it");
+  // halted again, refused again; then a snapshot without the halt (the stream dropped across the resume)
+  h.es().emit("halt", HALT);
+  cls(lane(), "poke-btn")[0].fire("click");
+  await h.settle();
+  assert.equal(note().hidden, false);
+  h.sandbox.nextSnap = JSON.parse(JSON.stringify(Object.assign({}, snapshot, { halt: null })));
+  h.es().error();
+  h.es().open();
+  await h.settle();
+  assert.equal(note().hidden, true, "a snapshot read as not halted clears it");
+});
+
 test("H-8: Health's top names who is still working past the halt's grace, from the watcher's own entry", async () => {
   const halt = Object.assign({}, HALT, { interrupted: null, working: { agents: ["builders", "gauges"], at: "2026-10-09T08:41:00-04:00" } });
   const { ids, settle } = await boot((s) => { s.halt = halt; }, { hash: "#/health" });

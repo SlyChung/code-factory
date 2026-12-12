@@ -760,7 +760,8 @@ leaves halted time out of the wake-ups and of a release's days live. No alarm fi
 raised is served `held` and shown muted under "held while halted", the banner stays down, and the ages that turn a
 letter, a link or a held order red leave halted time out. A stuck order is never held, and what waits on the owner keeps
 its wall-clock age, a stuck order's under "Needs you" included (package 19, M-5): he was not halted. A refused Poke says
-why beside the button. Nothing it shows wakes anyone. `monitor/tools/serve_sample.py --halted` serves a halted factory.
+why beside the button until the next poke, or until the page next reads the halt as lifted (package 19, M-8). Nothing it
+shows wakes anyone. `monitor/tools/serve_sample.py --halted` serves a halted factory.
 
 **A running factory** that installs v20 while its agents were stopped by letter is not halted by the install. The
 owner halts it.
@@ -1000,7 +1001,8 @@ Each is a setting or a constant, and each release's own entry says why it was ch
     - the hatch's key, "halted by the owner", in a legend only while its window holds a span, its swatch 16 by 12 px
       wherever it is drawn, Health's daily-mail legend included (package 19, M-7); a daily column hatched over the
       day's share;
-    - a refused poke's reason beside its button until the next poke;
+    - a refused poke's reason beside its button until the next poke, a reload, or the page's next reading of the halt
+      as lifted, from a halt event or a snapshot (package 19, M-8);
     - a held alarm is shown muted, never removed; the pace hold is said once, in the reason, not again in the work line;
     - halted spans are drawn in plain grey hatching, the halt's lines in the plain text colour, not red or amber.
 - **The MCP server's log (package 18):**

@@ -19,3 +19,18 @@ test("H-11: a poke done shows nothing beside the button", () => {
   assert.equal(P.pokeNote(P.pokeResult(200, { poke: "poked toyworks-builders" })), null);
   assert.equal(P.pokeNote(null), null);
 });
+
+// Package 19 (M-8): a refused Poke's note clears when the page next reads the halt as lifted: the page's last reading
+// halted, this one not (a halt event or a snapshot without it). A reading still halted, or never halted, clears nothing.
+test("M-8: the halt read as lifted, from the page's last reading to this one", () => {
+  const on = { halted: true, since: "2026-10-09T08:30:00-04:00" }, off = { halted: false, spans: [] };
+  assert.equal(P.haltLifted(on, off), true);
+  assert.equal(P.haltLifted(on, null), true, "a snapshot with no halt block");
+  assert.equal(P.haltLifted({ halted: true, unknown: true }, off), true, "a record that could not be read, then none");
+  assert.equal(P.haltLifted(on, on), false, "still halted");
+  assert.equal(P.haltLifted(on, { halted: true, unknown: true }), false, "halted, its record unreadable now");
+  assert.equal(P.haltLifted(off, on), false, "a halt begins");
+  assert.equal(P.haltLifted(off, off), false);
+  assert.equal(P.haltLifted(null, off), false, "never halted: nothing lifted");
+  assert.equal(P.haltLifted(undefined, null), false);
+});

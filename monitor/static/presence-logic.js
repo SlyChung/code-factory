@@ -30,8 +30,14 @@
     return r.done && /^not poked/.test(r.text || "") ? r.text : null;
   }
 
+  // Package 19 (M-8): the halt read as lifted, from the page's last reading (before) to this one (after): halted
+  // before, not now (a halt event or a snapshot without it). A refused poke's note clears then.
+  function haltLifted(before, after) {
+    return !!(before && before.halted) && !(after && after.halted);
+  }
+
   var api = { leftText: leftText, lengths: lengths, hereBody: hereBody, endBody: endBody, pokeBody: pokeBody,
-    pokeResult: pokeResult, pokeNote: pokeNote };
+    pokeResult: pokeResult, pokeNote: pokeNote, haltLifted: haltLifted };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.PresenceLogic = api;
 })(this);

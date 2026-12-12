@@ -2217,6 +2217,14 @@
     setText(n, show ? "agent state: " + (typeof a.error === "string" && a.error ? a.error : "unavailable") : "");
   }
   function renderCur() { if (cur) renderAll(cur.snap, nowMs()); }
+  // Package 19 (M-8): the page reads the halt; read as lifted, every refused poke's note beside its button clears
+  function readHalt(h) {
+    if (PL && PL.haltLifted(haltRead, h)) {
+      pokeNotes.forEach(function (n) { n.textContent = ""; n.hidden = true; });
+      pokeNotes = [];
+    }
+    haltRead = h || null;
+  }
 
   // Flash the changed nodes of one agent in every view that has it.
   function applyFlashes(id, diff, appeared) {
@@ -2230,6 +2238,7 @@
 
   function onSnapshot(snap) {
     showAlarm(snap.alarm);
+    readHalt(snap.halt);          // package 19 (M-8)
     if ("here" in snap) setHere(snap.here);      // v18.4 (K6): the owner's window, on every page
     L.configure(snap.factory);    // the roster's order and the owner's name; a snapshot without the block keeps what was set
     if (snap.factory && typeof snap.factory.pace_tolerance === "number" && snap.factory.pace_tolerance >= 0) {
@@ -2289,6 +2298,7 @@
     if (!cur) { pending.push([name, data]); if (pending.length > 500) pending.shift(); return; }
     if (name === "halt") {             // V20 (H5): the owner halted or resumed; every screen that shows it redraws
       cur.snap.halt = data && typeof data === "object" ? data : null;
+      readHalt(cur.snap.halt);       // package 19 (M-8)
       renderCur();
       if (viewIs("health") && window.FleetHealth) window.FleetHealth.tick(healthCtx);
       return;
@@ -2475,11 +2485,18 @@
   setInterval(tickHere, 15000);
   // One agent, the kit's line to read its mailbox; with the usage gate shut the page asks first. note: the element
   // beside the button where a refusal is said (H-11 of the halt review: not only in the tooltip); a poke done clears it.
+  // Package 19 (M-8): a refusal said stays until the next poke, a reload, or the page next reading the halt as lifted.
+  var pokeNotes = [], haltRead = null;
   window.FleetPoke = function (agent, btn, note) {
     function said(r) {
       var text = r.done ? r.text : r.error, why = PL.pokeNote(r);
       if (btn) { btn.title = text; btn.textContent = "Poke"; }
-      if (note) { note.textContent = why || ""; note.hidden = !why; }
+      if (note) {
+        note.textContent = why || ""; note.hidden = !why;
+        var at = pokeNotes.indexOf(note);
+        if (why && at === -1) pokeNotes.push(note);
+        if (!why && at !== -1) pokeNotes.splice(at, 1);
+      }
     }
     function send(anyway) {
       postJSON("/api/poke", PL.pokeBody(agent, anyway)).then(function (got) {

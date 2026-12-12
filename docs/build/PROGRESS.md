@@ -1543,3 +1543,14 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   review found); the header without "(halted N)", the cells without their share size, no key under the table, and
   the hatch's CSS selector for the table dropped each fail 1 of 2. Green as kit: the monitor's node suite 653 pass, 0
   skipped.
+- 2026-12-12 V20 review (package 19) M-8: a refused Poke's note (`.poke-said`, H-11) clears when the page next reads
+  the halt as lifted: `PresenceLogic.haltLifted(before, after)` is true when the page's last reading was halted and
+  this one is not; `app.js` `readHalt` runs on every snapshot and every `halt` event and hides each note
+  `FleetPoke` showed (Lanes' and Health's stuck-letter Poke alike), as well as on the next poke or a reload, as
+  before. Decided: lifted means a change from halted to not halted, as the review's default said, so a refusal shown
+  while the page never read a halt (the gate, once a minute) stays until the next poke; every note shown clears on
+  the lift, not only the halt's line, since all were said while halted. Red first, as kit: `halt_h11.test.js` 3
+  tests, 1 failing (`haltLifted` missing); app.smoke's M-8 test failing ("the halt event read as lifted clears it").
+  In a throwaway copy, not committed: the snapshot's reading dropped, the halt event's reading dropped and the
+  notes never hidden each fail app.smoke's M-8 test (1 of 2 with H-11's). Green as kit: the monitor's node suite 655
+  pass, 0 skipped.
