@@ -1442,3 +1442,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   for any minute. Red first: `halt_h10.test.js` 4 of 4 failing; app.smoke's three H-10 tests failing. The H5 test that
   counts History's bands now leaves the rows' own out. Green as kit: the monitor's node suite 650 pass, 0 skipped.
   Decided: the key is added to a legend and removed from it, not hidden, so a legend without a halt reads as before.
+- 2026-12-12 V20 halt review, release text: the v20 CHANGELOG's "What shows (H5)" paragraph follows H-2 and H-8 to
+  H-13 (the one reading through `halt.read`, who still works past the grace, the key, the rows, the day's share, the
+  merge, a stuck order never held, the owner's wall-clock ages, the Poke's refusal beside it), and the halt's "what
+  shows (H5)" defaults list each new default one edit can undo. H-14: no change, as ruled. Text only: no test.

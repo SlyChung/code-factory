@@ -740,14 +740,22 @@ The rehearsal's checklist gains one row: a halt of an hour, resumed, with no mod
 grace's end to the resume.
 
 **What shows (H5).** The dashboard reads the halt record (`<tools_dir>/halt/`) at each request through one reader,
-`monitor/collector/halt_source.py`, and never writes it. Health's top and Lanes say "Halted by the owner since <time>",
-with the reason; Health gives one reason nothing moves (halted, then the gate shut, then the pace hold) and the other
-two below it, smaller, with each interrupted session, its order and its uncommitted changes (none while the interrupt is
-not built). Every time axis marks the halted spans; the base measures gain `halt.minutes`, `halt.halts` and
+`monitor/collector/halt_source.py`, and never writes it. That reader reads `halt.json` through the kit's own
+`halt.read` (`halt.parse` for the sample's record in memory), so the dashboard and the door never disagree: nothing at
+the record's path is not halted; anything else that fails is a halt, a file where the folder should be and a dangling
+link included, its start the record file's own time; a missing reason is no fault. Health's top and Lanes say "Halted
+by the owner since <time>", with the reason; Health gives one reason nothing moves (halted, then the gate shut, then the
+pace hold) and the other two below it, smaller, and names each session still working past `halt.grace_minutes`, read
+from the watcher's own `halt working` entries. An interrupted session is shown only from a record left by hand: the kit
+interrupts nothing. Every time axis marks the halted spans, History's per-agent rows and Efficiency's subagent table
+included, with one legend key, "halted by the owner", wherever a span is in the window; a daily column is hatched over
+the day's share. Overlapping spans merge as the kit merges them. The base measures gain `halt.minutes`, `halt.halts` and
 `halt.resumes`, and History the halt and the resume as events. Efficiency leaves halted time out of the wake-ups and of
 a release's days live. No alarm fires because of a halt: what a halt raised is served `held` and shown muted under "held
 while halted", the banner stays down, and the ages that turn a letter, a link or a held order red leave halted time out.
-Nothing it shows wakes anyone. `monitor/tools/serve_sample.py --halted` serves a halted factory.
+A stuck order is never held, and what waits on the owner keeps its wall-clock age: he was not halted. A refused Poke
+says why beside the button. Nothing it shows wakes anyone. `monitor/tools/serve_sample.py --halted` serves a halted
+factory.
 
 **A running factory** that installs v20 while its agents were stopped by letter is not halted by the install. The
 owner halts it.
@@ -950,8 +958,16 @@ Each is a setting or a constant, and each release's own entry says why it was ch
     session is down (Q31).
   - what shows (H5):
     - a reason is cut at 240 characters (`halt_source.WHY_MAX`); the last 500 finished halts are read (`SPANS_MAX`);
-    - an unreadable `halt.json` is a halt whose start is unknown: shown so, drawn on no axis, and everything since the
-      last resume is held;
+    - an unreadable `halt.json` is a halt whose start is the record file's own time (a dangling link's own), as the
+      kit's clocks take it: shown so, drawn from that time, and only what was raised since it is held; with no time at
+      all, nothing is held by its start;
+    - a stuck order on the board is never held; what waits on the owner (his question, a run request, a letter in his
+      mailbox) keeps its wall-clock age;
+    - overlapping halted spans merge, a merged span keeping the first one's reason;
+    - who still works past the grace: the watcher's last `halt working` entry for the halt under way;
+    - the hatch's key, "halted by the owner", in a legend only while its window holds a span; a daily column hatched
+      over the day's share;
+    - a refused poke's reason beside its button until the next poke;
     - a held alarm is shown muted, never removed; the pace hold is said once, in the reason, not again in the work line;
     - halted spans are drawn in plain grey hatching, the halt's lines in the plain text colour, not red or amber.
 - **The MCP server's log (package 18):**
