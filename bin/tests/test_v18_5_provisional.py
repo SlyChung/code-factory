@@ -195,8 +195,9 @@ class Pages(unittest.TestCase):
     def test_the_procedure_on_working_with_the_owner(self):
         text, flat = self.flat("method/working-with-the-owner.md")
         self.assertLess(len(text.split()), 2000)
+        # v19.7 (R1383): "The vault never answers its own" ends in "," and its reason follows
         for words in ("## A reversible gap proceeds on its default", "provisional: true", "confirm_by:",
-                      "factory check vault --provisional", "The vault never answers its own.",
+                      "factory check vault --provisional", "The vault never answers its own,",
                       "Nothing proceeds because time passed", "a question with no default, anything only the owner "
                       "decides, and a change to a requirement already built or to an interface page two components "
                       "share"):

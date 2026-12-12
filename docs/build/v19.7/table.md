@@ -12,6 +12,8 @@ A row is each bolded rule and each plain sentence a test holds: by a string cons
 
 Rows R0001-R1413 are step 1's. R1414 on are the review's (package 10, finding 1): the sentences a test holds by a phrase or a regex, which step 1's extraction missed, and two more the review named. Left out as repeats of a step-1 row: R1444 (R0177), R1513 (R0689), R1544 (R0751). R1665-R1667 are the second review's (package 11, finding 5): three rule sentences a test holds that lay inside a longer row's sentence.
 
+A cap row signed A overrides the A of each reason row it refuses: the 18 reasons K1-K4 refuse (R0286, R0533 and R0592 among them) are read as not added (rulings of 2026-12-10, ruling 2; written after the signed hash was recorded in `signed.sha256`).
+
 ## Counts
 
 | Proposal | Rows |

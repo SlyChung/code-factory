@@ -1,8 +1,8 @@
 # The gap hunt
 
-**How a design session hunts a goal's design gaps before the goal opens** (v19.3: the planner files the gaps it meets
+How a design session hunts a goal's design gaps before the goal opens (the planner files the gaps it meets
 as it plans, and the vault decides the ones that need the spec's words, `agents/vault/charter.md`; neither hunts). The owner's
-rule (`working-with-the-owner.md`): *if a design question reaches him, not enough design was done before the build
+rule (`working-with-the-owner.md`): *if a design question reaches the owner, not enough design was done before the build
 started.* A gap the build finds parks a task and costs a ruling mid-build; the same gap found before the goal opens
 costs one row of the unplanned board. This page turns each kind of gap the kit counts into a step.
 
@@ -11,9 +11,9 @@ costs one row of the unplanned board. This page turns each kind of gap the kit c
 Every gap, found here or by the build, is filed as a question note in `Questions/<goal>/`
 (`agents/vault/templates/question.md`), before any letter about it, with two properties:
 
-- **`found:`** `review` when this hunt or a design session found it before the goal opened; `build` when the goal
+- `found:` `review` when this hunt or a design session found it before the goal opened; `build` when the goal
   was `working`.
-- **`kind:`**, one of:
+- `kind:`, one of:
 
 | `kind` | Meaning |
 | --- | --- |
@@ -31,7 +31,8 @@ prints the `found: build` notes as `## Misses`.
 
 ## The steps
 
-Run them in order, for a goal before it opens. Each gap you find is filed as above, `found: review`.
+Run them for a goal before it opens. Steps 2 to 7 are what to cover, in whatever order the goal suggests; step 8 files
+each gap you find, as above, `found: review`; step 9 comes after the build.
 
 1. **Scope.** Every section the goal builds or leans on, every contract its tasks use, and every requirement of its
    tasks. The tasks name the sections they build; the requirements are on the task notes.
@@ -72,9 +73,10 @@ Run them in order, for a goal before it opens. Each gap you find is filed as abo
    says so, and asks the owning trade for the list first. A broad ruling made without reading is how one gap becomes
    five; when it happens, the gaps it caused are `ruling`.
 
-8. **Each gap becomes a row of the unplanned board:** `factory board gap add <phase> <level> "<what is missing>"
-   --kind <kind> --holds <ids>`, naming its question note. One at goal or task level holds its goal from opening.
-   The design session with the owner settles it; the change that fills it closes it (`gap close <gap-n> --by`).
+8. **Each gap becomes a row of the unplanned board, which the vault files from your letter:** `factory board gap add
+   <phase> <level> "<what is missing>" --kind <kind> --holds <ids>`, naming its question note. One at goal or task level
+   holds its goal from opening. The design session with the owner settles it; the change that fills it closes it (`gap
+   close <gap-n> --by`).
 
 9. **After the build.** When the goal is accomplished, compare the kinds under its `## Misses` with the kinds this
    hunt found. A kind that keeps getting through, found in build more than in review, earns a step on
@@ -84,13 +86,13 @@ Run them in order, for a goal before it opens. Each gap you find is filed as abo
 
 The monitor counts the notes; nobody counts by hand.
 
-- **The Roadmap's goal card:** design gaps found in build, per requirement, and found in review; the kinds largest
+- The Roadmap's goal card: design gaps found in build, per requirement, and found in review; the kinds largest
   first on hover. When the goal is accomplished the count freezes as its design score. A note filed afterwards is
   left out, unless it carries `backfilled: true`: a gap filed after the fact, with the owner's say, counted and
   marked.
-- **The Efficiency screen:** gaps found in build per requirement, phase by phase, so the next phase compares against
+- The Efficiency screen: gaps found in build per requirement, phase by phase, so the next phase compares against
   this one.
-- **The base measures:** `gaps.<found>.<kind>.<goal>`, per day.
+- The base measures: `gaps.<found>.<kind>.<goal>`, per day.
 
 A hand-written item under `## Misses` that links no note stays, and is counted as found in build. File it as a note
 when you can: a note has a kind.

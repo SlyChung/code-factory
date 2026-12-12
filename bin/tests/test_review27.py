@@ -34,7 +34,9 @@ class TheReadersReadTheVaultOnly(unittest.TestCase):
                                             flat))
                 if kind == "vault":
                     self.assertIn("the vault's pages", flat)
-                    self.assertIn("You read no repository in a trade's crew", flat)
+                    # v19.7 (R0566, to code): the read hook holds the reader as the vault, which reads no code
+                    self.assertNotIn("You read no repository in a trade's crew", flat)
+                    self.assertIn("The read hook holds you as the vault, which reads no code.", flat)
 
 
 class SonnetIsTheDefault(unittest.TestCase):

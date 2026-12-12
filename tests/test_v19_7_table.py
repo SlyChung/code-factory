@@ -5,26 +5,68 @@ The first table took a plain sentence only where a test's string constant held i
 holds by a phrase it looks for or a regex it asserts (package 10, finding 1: "you never commit" in five trade
 subagents among them). Here every phrase constant (12 characters or more, two words or more) and every regex the
 kit's tests assert or search with is matched against the files the table covers, and the sentence each match falls in
-must have a row: one whose words lie in that sentence, at its place in the file. Step 2 replaces this test with the
-table's outcomes. A file a later release changed after the freeze (docs/build/v19.7/later.sha256, on v20's rollup
-only) is left out: the table judged v19.7's text of it, not the later one. A sentence only a later release's own
-test holds (docs/build/v19.7/later-held.tsv: file, test, sentence) is listed there for step 2, which needs its row on
-top of that release; any other sentence without a row fails.
+must have a row: one whose words lie in that sentence, at its place in the file. Step 2 tests the table's outcomes
+(tests/test_v19_7_step2.py); this test now reads the files and the tests the table was made from at the commit the
+owner signed (docs/build/v19.7/signed.sha256), so step 2's rewrite does not unmake the record it was made from. A
+checkout without that history (a shallow one, or one git refuses) skips the tests that read them and says why, and
+CI's history job runs them.
 
     python3 -m unittest tests.test_v19_7_table
 """
 import ast
 import collections
-import glob
+import functools
+import io
 import os
 import re
+import subprocess
 import unittest
 
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TABLE = os.path.join(KIT, "docs", "build", "v19.7", "table.md")
-LATER = os.path.join(KIT, "docs", "build", "v19.7", "later.sha256")
-LATER_HELD = os.path.join(KIT, "docs", "build", "v19.7", "later-held.tsv")
+SIGNED = os.path.join(KIT, "docs", "build", "v19.7", "signed.sha256")
 SENT_END = re.compile(r"[.!?:;]\s+(?=[A-Z`(*_¶\"])|¶")
+
+
+def signed_commit():
+    with open(SIGNED, encoding="utf-8") as fh:
+        return re.search(r"^commit ([0-9a-f]{40})$", fh.read(), re.M).group(1)
+
+
+def _git(*args):
+    return subprocess.run(["git", "-C", KIT] + list(args), capture_output=True)
+
+
+def no_history(commit):
+    """Why a commit is not readable here, for a skip: git refuses the checkout (none, or not the user's), the checkout
+    is shallow, or its history does not hold the commit."""
+    top = _git("rev-parse", "--git-dir")
+    if top.returncode != 0:
+        why = (top.stderr.decode("utf-8", "replace").strip().splitlines() or ["no repository"])[0]
+        return "no history: git cannot read this checkout (%s): CI's history job runs this" % why
+    if _git("rev-parse", "--is-shallow-repository").stdout.strip() == b"true":
+        return "no history in this checkout (shallow): CI's history job runs this"
+    return "%s is not in this checkout's history: CI's history job runs this" % commit[:7]
+
+
+@functools.lru_cache(maxsize=None)
+def signed_tree():
+    """Every path at the signed commit; SkipTest where the history is not here."""
+    commit = signed_commit()
+    if _git("cat-file", "-e", commit + "^{commit}").returncode != 0:
+        raise unittest.SkipTest(no_history(commit))
+    return tuple(_git("ls-tree", "-r", "--name-only", commit).stdout.decode("utf-8").split("\n"))
+
+
+@functools.lru_cache(maxsize=None)
+def signed_text(rel):
+    """A kit file as it was at the commit the owner signed."""
+    signed_tree()
+    return _git("show", "%s:%s" % (signed_commit(), rel)).stdout.decode("utf-8")
+
+
+def kit_open(rel):
+    return io.StringIO(signed_text(rel))
 
 
 def norm(s):
@@ -58,17 +100,16 @@ def table_rows():
 def what_tests_hold():
     """Phrase constants and regexes from the kit's tests, each with the test files that hold it."""
     phrases, regexes = collections.defaultdict(set), collections.defaultdict(set)
-    here = os.path.abspath(__file__)
-    for path in sorted(glob.glob(os.path.join(KIT, "tests", "*.py")) + glob.glob(os.path.join(KIT, "bin", "tests", "*.py"))
-                       + glob.glob(os.path.join(KIT, "hooks", "**", "tests", "*.py"), recursive=True)):
-        if os.path.abspath(path) == here:
+    here = "tests/test_v19_7_table.py"
+    for path in sorted(p for p in signed_tree() if re.fullmatch(r"(tests|bin/tests|hooks/(.+/)?tests)/[^/]+\.py", p)):
+        if path == here:
             continue
-        with open(path, encoding="utf-8") as fh:
+        with kit_open(path) as fh:
             try:
                 tree = ast.parse(fh.read())
             except SyntaxError:
                 continue
-        src = os.path.relpath(path, KIT)
+        src = path
         for n in ast.walk(tree):
             if isinstance(n, ast.Constant) and isinstance(n.value, str):
                 v = norm(n.value)
@@ -95,24 +136,15 @@ def line_of(lines, sentence):
     return 0
 
 
-def later_files():
-    """The files a later release changed or removed after the freeze (later.sha256; v20's rollup only)."""
-    if not os.path.exists(LATER):
-        return set()
-    with open(LATER, encoding="utf-8") as fh:
-        return {line.rstrip("\n").split("  ", 1)[1] for line in fh if line.strip()}
-
-
 def held_without_a_row():
     """[(file, line, sentence, a test that holds it)] for each held sentence no row lies in."""
     rows = table_rows()
     phrases, regexes = what_tests_hold()
     out = {}
-    later = later_files()
     for f in sorted(rows):
-        if f.startswith("mail/templates/") or f in later:   # outside the brief's folders, or a later release's text
+        if f.startswith("mail/templates/"):        # outside the brief's folders: the one row there is the review's
             continue
-        with open(os.path.join(KIT, f), encoding="utf-8") as fh:
+        with kit_open(f) as fh:
             raw = fh.read().split("\n")
         t = flat("\n".join(raw))
         spans = []
@@ -154,13 +186,7 @@ class EveryHeldSentenceHasARow(unittest.TestCase):
         self.assertEqual([m for m in self.missing if m[0] == "agents/trade/implementation.md" and m[1] == 12], [])
 
     def test_every_sentence_a_test_holds(self):
-        listed = set()
-        if os.path.exists(LATER_HELD):
-            with open(LATER_HELD, encoding="utf-8") as fh:
-                listed = {tuple(line.rstrip("\n").split("\t", 2)) for line in fh if line.strip()}
-        self.assertTrue(all(t.startswith(("tests/test_v20", "bin/tests/test_v20")) for _, t, _ in listed),
-                        "later-held.tsv lists only a later release's own tests")
-        self.assertEqual(["%s:%d %s (%s)" % m for m in self.missing if (m[0], m[3], m[2]) not in listed], [])
+        self.assertEqual(["%s:%d %s (%s)" % m for m in self.missing], [])
 
 
 def rows_with_cells():
@@ -193,7 +219,7 @@ class RulesTheSecondReviewNamed(unittest.TestCase):
                                                                "subagent in their brief."),
                                ("agents/vault/charter.md", 51, "a provisional decision naming it (gap: <gap-n>)")):
             with self.subTest(file=f, line=line):
-                with open(os.path.join(KIT, f), encoding="utf-8") as fh:
+                with kit_open(f) as fh:
                     self.assertIn(words, flat(fh.read()))
                 self.assertTrue(any(words in w and abs(rl - line) <= 1 for _, w, rl in rows[f]), words)
 
@@ -224,7 +250,7 @@ class ToCodeOnlyWhereTheCodeHoldsIt(unittest.TestCase):
             return False
         if f.endswith("/charter.md"):
             return True
-        with open(os.path.join(KIT, f), encoding="utf-8") as fh:
+        with kit_open(f) as fh:
             fm = re.match(r"---\n(.*?)\n---\n", fh.read(), re.S)
         if fm and re.search(r"^name:", fm.group(1), re.M):          # a subagent: its tools line, or every tool
             tools = re.search(r"^tools:(.*(?:\n[ -].*)*)", fm.group(1), re.M)
@@ -244,7 +270,7 @@ class ToCodeOnlyWhereTheCodeHoldsIt(unittest.TestCase):
 def located(f, rows):
     """[(start, end, row id, proposal)]: where each row's quoted words lie in the file (bold and code marks aside), the
     match nearest the row's line where the words occur more than once."""
-    with open(os.path.join(KIT, f), encoding="utf-8") as fh:
+    with kit_open(f) as fh:
         raw = re.sub(r"\*\*|`", "", fh.read())
     out = []
     for rid, line, words, proposal in rows:
@@ -273,10 +299,7 @@ class RulesTheThirdReviewNamed(unittest.TestCase):
         for f, rid, line, words, _, proposal in rows_with_cells():
             by[f].append((rid, line, words, proposal))
         wrong = []
-        later = later_files()                       # v19.7's text was quoted, not a later release's
         for f, rows in sorted(by.items()):
-            if f in later:
-                continue
             spans = located(f, rows)
             for i, (s1, e1, r1, p1) in enumerate(spans):
                 for s2, e2, r2, p2 in spans[i + 1:]:
@@ -327,7 +350,7 @@ def unescape(s):
 
 def stripped(f):
     """The file with bold and code marks out (line breaks kept, so a line number still points at its line)."""
-    with open(os.path.join(KIT, f), encoding="utf-8") as fh:
+    with kit_open(f) as fh:
         return re.sub(r"\*\*|`", "", fh.read())
 
 
@@ -376,10 +399,9 @@ class WordsAndCaps(unittest.TestCase):
 
     def test_every_file_is_counted_on_the_quoted_words(self):
         rows = rows_with_cells()
-        later = later_files()                       # v19.7's text was counted, not a later release's
-        for f in sorted({r[0] for r in rows} - later):
+        for f in sorted({r[0] for r in rows}):
             with self.subTest(file=f):
-                with open(os.path.join(KIT, f), encoding="utf-8") as fh:
+                with kit_open(f) as fh:
                     now = len(fh.read().split())
                 add = sum(len(p.split(":", 1)[1].split()) for g, _, _, _, _, p in rows if g == f and p.startswith("reason:"))
                 cut = sum(len(norm(w.replace("\\|", "|").replace(" > ", " ")).split()) for g, _, _, w, _, p in rows
@@ -434,8 +456,6 @@ class WordsAndCaps(unittest.TestCase):
                 continue
             m = re.fullmatch(r"`([^`]+)`:(\d+)", where)
             f, line = m.group(1), int(m.group(2))
-            if f in later_files():                  # a later release's text, not the one the line was counted on
-                continue
             if f not in self.words:
                 wrong.append("%s: %s is not in the Words table" % (rid, f))
                 continue
@@ -481,10 +501,7 @@ class WordsAndCaps(unittest.TestCase):
         total, _, wrong = self.edit_words()
         self.assertEqual(wrong, [])
         self.assertEqual(sorted(set(self.fixes) - {c[0] for c in self.edits}), [])
-        later = later_files()
         for f, (_, _, added, withc, _) in sorted(self.words.items()):
-            if f in later:
-                continue
             with self.subTest(file=f):
                 self.assertEqual(withc, added + total[f])
 
@@ -513,10 +530,13 @@ class WordsAndCaps(unittest.TestCase):
                 out[f] += len(norm(unescape(words).replace(" > ", " ")).split())
             elif p.startswith("reason:") and not any(rid in k["reasons"] for ks in self.caps.values() for k in ks):
                 out[f] -= len(p.split(":", 1)[1].split())
+        # an addition's placement that a cap row signed A moves out of its file is in that row's Saves (ruling 4)
+        moved = {(f, a) for f, ks in self.caps.items() for k in ks if mark[k["id"]] == "A"
+                 for a in re.findall(r"\bA\d+\b", k["move"])}
         part = self.text.split("\n### Where each addition goes", 1)[1].split("\n## ", 1)[0]
         for line in part.split("\n"):
             c = cells(line)
-            if c and re.fullmatch(r"A\d+", c[0]) and mark[c[0]][0] == "R":
+            if c and re.fullmatch(r"A\d+", c[0]) and mark[c[0]][0] == "R" and (c[1].strip("`"), c[0]) not in moved:
                 out[c[1].strip("`")] -= int(c[3])
         for c in self.edits:
             if mark[c[0]][0] == "R" and c[1] != "—":
@@ -554,6 +574,18 @@ class WordsAndCaps(unittest.TestCase):
                     self.assertEqual(got[f][1], cap - want[f])
                 else:
                     self.assertIsNone(got[f][1])
+
+    def test_an_addition_a_cap_row_moves_is_not_taken_off_twice(self):
+        """Rulings of 2026-12-10, ruling 4 (the fifth review, finding 4): with A1 refused and K1 accepted, the recount
+        took A1's 17 words off the trade's charter twice, once as A1's placement there and once in K1's Saves, which
+        counts the move; it read 1476 where the charter is 1493. A placement a signed cap row moves is skipped."""
+        a1 = next(l for l in self.text.split("\n") if l.startswith("| A1 |"))
+        self.text = self.text.replace(a1, a1.rsplit("|", 2)[0] + "| R (default, claude_code_dev) |")
+        want, wrong = self.as_marked()
+        self.assertEqual(wrong, [])
+        got = self.marked_columns()
+        self.assertEqual(want["agents/trade/charter.md"], got["agents/trade/charter.md"][0])
+        self.assertEqual(want["agents/trade/implementation.md"], got["agents/trade/implementation.md"][0] - 7)
 
     def test_each_cap_row_states_the_margin_it_leaves(self):
         """Review 4, finding 7: beside each cap row, the file as marked, the words it leaves under the cap, and the file
@@ -727,9 +759,17 @@ class TheOwnersDefaultMarks(unittest.TestCase):
         self.assertLessEqual(len(lines), 12)
         ids = changing(self.rows)
         kinds = collections.Counter(r[0] for r in ids)
-        for figure in ("%d rows" % (len(ids) + 1), "%d rules" % kinds["R"], "%d corrections" % kinds["C"],
-                       "%d additions" % (kinds["A"] + 1), "%d cap rows" % kinds["K"]):
+        # ruling 5 of 2026-12-10: 245 rows and 5 additions (A4 is not proposed and changes nothing); under the marks
+        # 49 to code and 1 drop; and where the owner signs
+        for figure in ("%d rows" % len(ids), "%d rules" % kinds["R"], "%d corrections" % kinds["C"],
+                       "%d additions" % kinds["A"], "%d cap rows" % kinds["K"]):
             self.assertIn(figure, part)
+        moved = [r for r in ids if r[0] == "R" and self.rows[r][1][3].split(":")[0] == "to code"]
+        dropped = [r for r in ids if r[0] == "R" and self.rows[r][1][3].split(":")[0] == "drop"]
+        self.assertIn("%d under the marks" % sum(MARK.fullmatch(self.owner[r]).group(1) == "A" for r in moved), part)
+        self.assertIn("%d under the marks" % sum(MARK.fullmatch(self.owner[r]).group(1) == "A" for r in dropped), part)
+        self.assertIn("as a comment on pull request 50", part)
+        self.assertIn("fc8fca9", part)
         refused = [r for r in ids if MARK.fullmatch(self.owner[r]) and MARK.fullmatch(self.owner[r]).group(1)[0] == "R"]
         self.assertEqual([r for r in refused if r not in part], [])
         self.assertIn("signed as defaulted", part)

@@ -8,7 +8,7 @@
 
 - **A letter to the vault, `Asking for: a vault update`, whose first heading is `# Change order`.** It may run past a
   letter's 400 words (`caps.letter`): `capcheck --letters` does not count it.
-- **It is an order on the vault's list at once,** a mail order marked `change`, not after `watch.mail_minutes`.
+- It is an order on the vault's list at once, a mail order marked `change`, not after `watch.mail_minutes`.
   Filing the letter ends the order, as for any mail order.
 - **The design tool `propose` writes one** from its `sections`, read back before it is filed: a change order the vault
   could not read is refused there, and nothing is filed. A spec page that exists is never sent as its whole text.
@@ -72,15 +72,15 @@ The chime marks the half hour
   example:: when the clock reads 14:30, then the chime sounds once
 ```
 
-- **`## <page>#^<section block ID>`** names one section: the page by its title (its file name under `Specs/`), the
+- `## <page>#^<section block ID>` names one section: the page by its title (its file name under `Specs/`), the
   section by the block ID that ends its state line. A section may be named more than once.
 - **`(new)` after it adds the section** at the end of the page: `### Heading` holds its heading, and the kit writes
   its state line, `state:: planned ^<block ID>`.
-- **`### Added`:** each requirement whole, in the form, with its example lines. **An item with no ID takes the next
+- `### Added`: each requirement whole, in the form, with its example lines. **An item with no ID takes the next
   number** in its section; one with an ID must be new to the page.
-- **`### Changed`:** `Old:` the item as the spec holds it, `New:` the item as it is to read. **It keeps its ID.**
-- **`### Removed`:** each item as the spec holds it.
-- **`### Prose`:** `Old:` one or more paragraphs as the spec holds them, `New:` what replaces them. **An empty `New:`
+- `### Changed`: `Old:` the item as the spec holds it, `New:` the item as it is to read. **It keeps its ID.**
+- `### Removed`: each item as the spec holds it.
+- `### Prose`: `Old:` one or more paragraphs as the spec holds them, `New:` what replaces them. **An empty `New:`
   removes them; a `New:` with no `Old:` is added** after the section's prose, before its requirements.
 - **"As the spec holds it" means word for word;** spaces and line breaks aside, nothing else is forgiven.
 - **A requirement is the section's,** `^<section block ID>-r<N>`; a requirement of another section is refused, and so
@@ -91,7 +91,7 @@ The chime marks the half hour
 1. **Read it against the spec,** as for any vault update.
 2. **`factory spec apply <change-order> --dry-run`** lists what would move and writes nothing.
 3. **`factory spec apply <change-order>`** (the letter's path in the mail folder, or its name in your mailbox). It is
-   yours, run in your session, or the owner's; nobody else's. **It applies every delta or none.** It refuses when:
+   yours, run in your session, or the owner's; nobody else's. It refuses when:
    - an `Old:` does not match the spec, or a section, a page or a requirement it names is not there;
    - the same change order was applied already: the commit's `Digest:` is what it says from `# Change order` on, so
      the same text under another name is refused, and another change order under a name already used is not;
@@ -104,13 +104,14 @@ The chime marks the half hour
    in place. **A pending change is not amended:** a later change order's `Old:` matches only the built text, so one
    naming a pending requirement is refused ("..., to change, is not in the section"); what it adds takes the next ID
    no callout names. Change pending text once its task is done and the callout is folded in.
-5. **Applied:** the pages it touched are committed alone, whatever else is staged, and the commit lists what moved
+5. Applied: the pages it touched are committed alone, whatever else is staged, and the commit lists what moved
    (below). Then file the letter: the kit closes the order.
-6. **Refused: nothing in the spec changed.** The command prints the reply, every reason in it, with the text the spec
+6. Refused: nothing in the spec changed. The command prints the reply, every reason in it, with the text the spec
    holds wherever an `Old:` did not match. **Send it to the change order's author as `a reply`,** in reply to the
-   change order, then file the letter. **Never fix a change order by hand:** its author sends a new one.
+   change order, then file the letter. **Never fix a change order by hand:** its author sends a new one; a hand fix
+   applies words its author never sent.
 
-## A gap it closes (v19.3, K8)
+## A gap it closes
 
 - **`**Gap:** gap-<n>` among its headers names each gap it fills,** several by commas. Applied, the kit closes each,
   by the change order, and keeps who settled it: the vault, or for an escalated gap the change order's `**From:**`. A
@@ -149,10 +150,9 @@ Digest: 5d41402abc4b2a76
 
 ## The form, checked on every spec commit
 
-**The vault's pre-commit hook runs `reqform.py` after capcheck** on the spec pages staged: a requirement new to them,
+On the spec pages staged: a requirement new to them,
 or changed, out of the form refuses the commit; `spec.requirement_form = "warn"` reports it and lets the commit
-through. **A requirement that exists unchanged is only warned about,** and is put in the form when it is next
-changed. Pages outside `Specs/` are not checked.
+through. Pages outside `Specs/` are not checked.
 
 ## What no hook enforces
 

@@ -1,8 +1,9 @@
 """V20 (K3): the point releases read together. Nothing v19.0 to v19.6 retired (v19.6 retired none) is still named where
 an agent or the owner reads: the orchestrator, the readiness review, `factory check vault --ready`, the letter templates
-v19.2 retired, the floor passes the loop replaced, the handoff note. Checked over the charters, subagents and skills
-(agents/), the method pages, the protocol and templates (mail/), the README, `factory`'s and the board's usage text and
-the factory MCP server's tool descriptions. And every command `factory` and `factory board` take is in their usage text,
+v19.2 retired, the floor passes the loop replaced, the handoff note. One page is held: `method/handoff.md` and its row
+in `method/README.md` stay as v19.7 signed them (ruled 2026-12-12; the page goes in a later release with its table
+rows). Checked over the charters, subagents and skills (agents/), the method pages, the protocol and templates
+(mail/), the README, `factory`'s and the board's usage text and the factory MCP server's tool descriptions. And every command `factory` and `factory board` take is in their usage text,
 and every `factory` command in the README's table.
 
     python3 -m unittest tests.test_v20_names
@@ -40,9 +41,19 @@ def pages():
     return out + sorted(ROOT.glob("examples/**/*.md")) + [ROOT / "README.md"]
 
 
-def hits(text):
+# Held as v19.7 signed it (ruled 2026-12-12): the page itself, and its row in the method index.
+HELD_PAGE = "method/handoff.md"
+
+
+def held(rel, line):
+    return rel == HELD_PAGE or (rel == "method/README.md" and "`handoff.md`" in line)
+
+
+def hits(text, rel=None):
     out = []
     for n, line in enumerate(text.splitlines(), 1):
+        if held(rel, line):
+            continue
         for what, pattern in RETIRED.items():
             if re.search(pattern, line, re.I):
                 out.append((n, what, line.strip()[:120]))
@@ -72,14 +83,21 @@ class NothingRetiredIsNamed(unittest.TestCase):
     def test_no_page_names_anything_retired(self):
         found = []
         for p in pages():
-            for n, what, line in hits(p.read_text(encoding="utf-8")):
+            for n, what, line in hits(p.read_text(encoding="utf-8"), str(p.relative_to(ROOT))):
                 found.append("%s:%d (%s): %s" % (p.relative_to(ROOT), n, what, line))
         self.assertEqual(found, [], "\n".join(found))
 
     def test_no_retired_template_or_page_is_shipped(self):
         there = [t for t in RETIRED_TEMPLATES if (ROOT / "mail" / "templates" / (t + ".md")).exists()]
         self.assertEqual(there, [])
-        self.assertFalse((ROOT / "method" / "handoff.md").exists(), "method/handoff.md: no agent keeps a note")
+
+    def test_the_held_page_is_the_one_v19_7_signed(self):
+        import hashlib
+        lines = (ROOT / "docs" / "build" / "v19.7" / "files.sha256").read_text(encoding="utf-8").splitlines()
+        signed = {line.split()[1]: line.split()[0] for line in lines if line.strip()}
+        page = ROOT / HELD_PAGE
+        self.assertEqual(hashlib.sha256(page.read_bytes()).hexdigest(), signed[HELD_PAGE],
+                         "%s is held as v19.7 signed it, until a later release removes it with its rows" % HELD_PAGE)
 
     def test_no_usage_text_names_anything_retired(self):
         import board

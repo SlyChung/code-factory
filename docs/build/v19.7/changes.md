@@ -3,9 +3,9 @@
 ## What you are signing
 
 - One file, `table.md`. No agent's file changes until step 2 applies what you sign.
-- 246 rows would change something: 142 rules (72 add a reason, 54 once the cap rows are signed; 50 leave the prose
-  for code that holds them; 18 wait for a hook; 2 drop), 94 corrections (13 change behaviour), 6 additions (A4 is
-  not proposed) and 4 cap rows. The 1,522 keep and label rows are signed as two blocks.
+- 245 rows would change something: 142 rules (72 add a reason, 54 once the cap rows are signed; 50 proposed to code,
+  49 under the marks; 18 wait for a hook; 2 proposed drops, 1 under the marks), 94 corrections (13 change behaviour),
+  5 additions and 4 cap rows; A4 is not proposed. The 1,522 keep and label rows are signed as two blocks.
 - Each carries claude_code_dev's default mark: A on all but eight, A2, A3, A5 and A6 (C) and the four refused.
 - What changes what an agent does: the broken-import alarm goes to `issues`, not to you; no agent edits or deletes
   a letter, its own included; the millwright's two letters to you are named in the protocol; a design session's gap
@@ -13,7 +13,7 @@
   ruled in its order (A2, A3, A5, A6, marked C in those words).
 - Refused by default: R1323 ("Never name a model" stays) and R0543 ("That includes your own checks" stays), counted
   as kept; C72 (R: it changes nothing) and C82 (R: no change: every refused order would come to you stuck).
-- Your one answer: "signed as defaulted", or the rows you change, each with its mark.
+- Answer as a comment on pull request 50 naming fc8fca9 and the sha256: "signed as defaulted", or each row re-marked.
 
 ## How to read the rest
 
