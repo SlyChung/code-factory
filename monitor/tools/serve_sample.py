@@ -1192,7 +1192,9 @@ class Handler(BaseHTTPRequestHandler):
             code, doc = self.server.health_doc(urlsplit(self.path).query)
             return self._send(code, json.dumps(doc, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", head)
         if path == "/api/devices":           # v17.11 (K8): Health's Devices panel, with no device and K5's phone route
-            doc = {"now": time.time(), "devices": [], "route": {"public_host": None, "port": self.server.server_address[1]}}
+            # V20 addendum (package 20, K1): the route carries the public port, 443 by default
+            doc = {"now": time.time(), "devices": [], "route": {"public_host": None, "public_port": 443,
+                                                               "port": self.server.server_address[1]}}
             return self._send(200, json.dumps(doc).encode("utf-8"), "application/json; charset=utf-8", head)
         if path == "/api/board":             # v17.11 (K8): the board sample, with the release's run requests laid over
             with open(os.path.join(SAMPLE_BOARD, "sample-board.json"), "rb") as f:

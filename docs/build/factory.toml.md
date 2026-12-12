@@ -316,6 +316,7 @@ are `<tools_dir>/monitor/figures.json`, both owner files.
 | `waiting_stale_days` | 7 (v16.1: the Mail screen's waiting graph hides an edge whose oldest letter is older than this many days, behind a "show all" toggle) | 7 |
 | `mail_old_hours` | 24 (v17.5: the Mail screen's mail graph draws a link red when its oldest letter is older than this many hours) | 24 |
 | `public_host` | unset (v16.4: one more host the collector answers, through Tailscale Serve, the server's full MagicDNS name: a host name, no scheme, port or path; the collector still binds 127.0.0.1) | unset |
+| `public_port` | 443 (V20 addendum, package 20: the HTTPS port Tailscale Serve answers on for `public_host`, a whole number from 1 to 65535. On 443 the collector answers the bare name and `:443`, as before; on another port, only `<public_host>:<public_port>` and its origin `https://<public_host>:<public_port>`. Set it when 443 on that name is used by something else; set without `public_host`, it is refused) | 443 |
 | `device_days` | 90 (v16.4: a new remembered device's lifetime: a whole number of days from 1 to 3650, or `"never"`; anything else is refused) | 90 |
 
 The usage target the monitor draws is `gate.threshold`; it no longer keeps its own 87.

@@ -1794,3 +1794,17 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   failing (5 errors, 1 failure). Green as kit: 26 OK; `test_v20_review48_fourth_rehearsal` 13 OK. A2's fold of
   `upgrades/v19.7.toml` into `upgrades/v20.toml`, A3's charters under open work and A5's v19.7 half stay open:
   package 19 names only the rows. The walk still reads `upgrades/v19.7.toml` itself, in the same window.
+- 2026-12-12 V20 addendum (package 20), K1: `monitor.public_port`, a whole number from 1 to 65535, 443 by default. On
+  443 the collector is as before; on another port it answers only `Host: <public_host>:<public_port>` (the bare name,
+  `:443` and any other port are 421), allows only the origin `https://<public_host>:<public_port>` (the others 403 on
+  pairing, revoke, Handled, a reply and a poke), and the cookie's `Secure` and the live stream follow on that host.
+  `GET /api/devices`' route and `--print-serve` (the brief's `--print-route`: the code's name kept) carry the port, and
+  `factory-monitor.sh` reads the three fields. Set without `public_host`, or 0, 65536, a string, a fraction, refused
+  naming the setting. What Serve sends upstream, read from its source (no docs host here): tailscale/tailscale@9579b9d,
+  `ipn/ipnlocal/serve.go:1028-1033` keeps the browser's Host, port and all (`r.Out.Host = r.In.Host`), and
+  `:1173-1177` sets `X-Forwarded-Host` to that Host and `X-Forwarded-Proto: https` for a TLS request. Red first:
+  monitor `test_v20_public_port.py` 14 tests, 11 failing (8 errors, 3 failures; the two "nothing public" guards pass on
+  the old code by design). Green as kit: it 14 OK; with `test_collector_devices`, `test_serve_sample`,
+  `test_factory_monitor` (tmux present, nothing skipped), `test_mail_reply`, `test_v18_4_actions` 169 OK; kit
+  `test_v20_settings.py` 4 OK. Decided: the route always carries `public_port` (443 when unset), and the sample
+  server's route with it.

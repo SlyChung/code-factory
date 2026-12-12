@@ -1061,7 +1061,7 @@ class V17_11Sample(ServeSampleTest):
     def test_devices_shows_the_phone_route(self):
         d = self.doc("/api/devices")
         self.assertEqual(d["devices"], [])
-        self.assertEqual(set(d["route"]), {"public_host", "port"})
+        self.assertEqual(set(d["route"]), {"public_host", "public_port", "port"})    # V20 addendum (package 20, K1)
         self.assertIsNone(d["route"]["public_host"])
 
     def test_efficiency_wakeups(self):

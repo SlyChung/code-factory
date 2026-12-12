@@ -111,7 +111,7 @@ class App:
                  handled_enabled=False, clock=time.time, mono=time.monotonic, data_stack_cache=datastack_source.CACHE_SECONDS,
                  mail_dir=None, token=None, history=None, letters_dir=None, awaiting_mailboxes=None, health_dir=None, vault_dir=None,
                  threshold=None, status_cwd=None, board=None, kit_status=None, efficiency=None, citations=None,
-                 devices_path=None, public_host=None, device_days=90, reply_poke=None, reply_max_chars=REPLY_MAX_CHARS,
+                 devices_path=None, public_host=None, public_port=443, device_days=90, reply_poke=None, reply_max_chars=REPLY_MAX_CHARS,
                  presence=None, actions_log=None):
         # The login token lives in this object only. A restart builds a new App and so a new token.
         self.token = token or secrets.token_urlsafe(32)
@@ -122,6 +122,9 @@ class App:
         # device's default lifetime (monitor.device_days)
         self.devices = devices_mod.Devices(devices_path, clock=clock)
         self.public_host = (public_host or "").strip().lower() or None
+        # V20 addendum (package 20, K1): the HTTPS port Tailscale Serve answers on for it (monitor.public_port; 443: the
+        # bare name and :443, as before; any other: only <public_host>:<public_port>)
+        self.public_port = int(public_port)
         self.device_days = devices_mod.lifetime(device_days)
         self.static = os.path.realpath(static_dir)
         self.handled_enabled = handled_enabled
@@ -645,10 +648,16 @@ class Handler(BaseHTTPRequestHandler):
         return host in ("localhost:%d" % port, "127.0.0.1:%d" % port) or self._public()
 
     def _public(self):
-        """v16.4: the request came through monitor.public_host (Tailscale Serve), with no port or :443."""
-        public = self.server.app.public_host
+        """v16.4: the request came through monitor.public_host (Tailscale Serve), with no port or :443. V20 addendum
+        (package 20, K1): on monitor.public_port, when it is not 443, only <public_host>:<public_port>. Serve keeps the
+        browser's Host, port and all (tailscale/tailscale@9579b9d, ipn/ipnlocal/serve.go:1028-1033)."""
+        app = self.server.app
+        if app.public_host is None:
+            return False
         host = (self.headers.get("Host") or "").strip().lower()
-        return public is not None and host in (public, public + ":443")
+        if app.public_port == 443:
+            return host in (app.public_host, app.public_host + ":443")
+        return host == "%s:%d" % (app.public_host, app.public_port)
 
     def _secure(self):
         """X-Forwarded-Proto: https, believed only on a request whose Host is the public host."""
@@ -657,8 +666,9 @@ class Handler(BaseHTTPRequestHandler):
     def _origins(self):
         port = self.server.server_address[1]
         out = {"http://localhost:%d" % port, "http://127.0.0.1:%d" % port}
-        if self.server.app.public_host:
-            out.add("https://" + self.server.app.public_host)
+        app = self.server.app
+        if app.public_host:     # a browser leaves the default port out of an Origin, so 443 is the bare name
+            out.add("https://" + app.public_host + ("" if app.public_port == 443 else ":%d" % app.public_port))
         return out
 
     def _cookie(self, secret, max_age):
@@ -891,7 +901,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"now": now, "devices": [dict(d, this=d["id"] == self._device["id"])
                                                            for d in app.devices.listing()],
                                     # v17.11 (K5): the phone route Health's Devices panel explains; no secret
-                                    "route": {"public_host": app.public_host, "port": self.server.server_address[1]}})
+                                    # V20 addendum (package 20, K1): and the port Serve answers on
+                                    "route": {"public_host": app.public_host, "public_port": app.public_port,
+                                              "port": self.server.server_address[1]}})
         if path == "/api/history":
             code, doc = app.history_doc(urlsplit(self.path).query)
             return self._json(code, doc)
@@ -1366,8 +1378,8 @@ def build_parser():
                     help="the vault root, for the Health screen's upgrades and old names (its vault.decision_log and "
                          "vault.moved_paths pages; default layout.vault; read-only)")
     ap.add_argument("--print-serve", action="store_true",
-                    help="v16.4: print monitor.public_host and the port when the factory sets one (factory-monitor.sh's "
-                         "tailscale line), else nothing, and exit")
+                    help="v16.4: print monitor.public_host, the port and monitor.public_port (V20 addendum, package "
+                         "20) when the factory sets one (factory-monitor.sh's tailscale line), else nothing, and exit")
     ap.add_argument("--print-tmux-session", action="store_true",
                     help="print monitor.tmux_session from the factory's settings and exit (for tools/factory-monitor.sh)")
     ap.add_argument("--no-health", action="store_true",
@@ -1436,7 +1448,8 @@ def main(argv=None):
         return
     if args.print_serve:
         if mon.get("public_host"):
-            print("%s %d" % (mon["public_host"], args.port if args.port is not None else int(mon["port"])))
+            print("%s %d %d" % (mon["public_host"], args.port if args.port is not None else int(mon["port"]),
+                                mon.get("public_port", 443)))
         return
     COOKIE_NAME = mon["cookie_name"]
     host = mon.get("bind") or HOST
@@ -1481,7 +1494,8 @@ def main(argv=None):
               letters_dir=letters_dir, awaiting_mailboxes=boxes, health_dir=health_dir, vault_dir=vault_dir,
               threshold=config.gate.get("threshold"), status_cwd=config.root, kit_status=kit_standing(config),
               citations=citation_findings(config), devices_path=devices_path(config),
-              public_host=mon.get("public_host"), device_days=mon.get("device_days", 90),
+              public_host=mon.get("public_host"), public_port=mon.get("public_port", 443),
+              device_days=mon.get("device_days", 90),
               reply_poke=reply_poke_of(config), reply_max_chars=mon.get("reply_max_chars", REPLY_MAX_CHARS),
               presence=Presence(config), actions_log=config.at_root(os.path.join(config.layout["tools_dir"], "watch",
                                                                                  "dashboard-actions.jsonl")),

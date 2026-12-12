@@ -1009,3 +1009,11 @@ request as its own commits:
 - [x] K3, the short secret still refused: 23 characters refused and 24 accepted by both sources and both names, the
   refusal without the value.
 - [x] Release text: CHANGELOG, the owner's upgrading steps, the server's README on a proxy's own log.
+
+### V20 addendum: the dashboard's port (package 20)
+
+`V20-ADDENDUM-MONITOR-PORT.md` (2026-12-12): the dashboard's private address may carry a port, on this pull request as
+its own commits:
+
+- [x] K1, a port for the public address: `monitor.public_port` (443 by default); on another port the collector answers
+  only `<public_host>:<public_port>` and its origin; the route and `--print-serve` carry it.

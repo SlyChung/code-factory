@@ -158,6 +158,8 @@ DEFAULTS = {
         # lifetime, a whole number of days from 1 to 3650 or "never"
         "public_host": None,
         "device_days": 90,
+        # V20 addendum (package 20, K1): the HTTPS port Serve answers on for public_host (443: the bare name, as before)
+        "public_port": 443,
     },
     # v16.7 (K3): `factory fresh` restarts an agent fresh when it is idle (idle_minutes) and its context is large
     # (threshold); agents: the agents it watches (None: every trade)
@@ -565,6 +567,14 @@ class Config:
                 r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+", host)):
             raise ConfigError("%s: monitor.public_host %r is a host name, like monitor.example-tailnet.invalid: no scheme, "
                               "port or path" % (self.path, host))
+        pport = self.monitor["public_port"]
+        if not (type(pport) is int and 1 <= pport <= 65535):
+            raise ConfigError("%s: monitor.public_port %r is a whole number from 1 to 65535: the HTTPS port Tailscale "
+                              "Serve answers on for monitor.public_host (443 when left out)" % (self.path, pport))
+        if host is None and "public_port" in (data.get("monitor") or {}):
+            raise ConfigError("%s: monitor.public_port is set but monitor.public_host is not: the port is where the "
+                              "server's tailnet name answers, so set monitor.public_host too, or remove "
+                              "monitor.public_port" % self.path)
         # launcher.plugin_dirs left out: the kit's mod while the monitor is on, as docs/build/factory.toml.md says (the
         # review of #4: the code gave none, and every agent read "no heartbeat"); an explicit [] still means none
         if "plugin_dirs" not in (data.get("launcher") or {}):
