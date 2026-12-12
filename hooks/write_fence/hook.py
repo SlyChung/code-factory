@@ -40,6 +40,11 @@ BASH_SCAN_PIN = "897ee37ded5feb67"
 # the review of #43 (item 1, and the second review's findings 3 and 7): a `factory` command reads CLAUDECODE to tell an
 # agent from the owner; the fence reads the text with quotes, backslashes and line continuations inside words removed
 OWNER_NAME = "CLAUDECODE"
+# The first review of #48 (H-1): the halt module's writers, by name or by an import of the module, read in the text with
+# its quotes and backslashes gone (Fence.owner_text); a search may name them as its pattern
+HALT_MODULE_RE = re.compile(r"\b(?:halt_factory|resume_factory|append_span)\b|\bfrom\s+halt\s+import\b"
+                            r"|\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*halt\b"
+                            r"|\b(?:import_module|__import__)\s*\(\s*halt\b")
 PREFIX_EXPANSION_RE = re.compile(r"\$\{!([A-Za-z0-9_]*)[@*]\}")
 GREPS = ("grep", "egrep", "fgrep", "zgrep", "rg")    # may name it as a pattern: they run nothing (rg but --pre)
 GIT_OPTIONS_WITH_VALUES = ("-C", "--git-dir", "--work-tree", "--namespace", "-c", "--config-env")
@@ -1050,6 +1055,18 @@ class Fence:
                         path, "the rehearsal" if path.endswith("rehearsal.py") else
                         "the way back from an install, which takes letters and pages with it"))
 
+    def judge_halt_text(self, command, scan=None):
+        """HALT on the text (the first review of #48, H-1): the halt module imported, or its writers named, anywhere but
+        as a search's pattern. The functions refuse an agent's session themselves; this refuses the attempt where the
+        text shows it (a program that imports the module by a name built at run time is past what the fence reads)."""
+        text = self.owner_text(command)
+        searched = sum(len(HALT_MODULE_RE.findall(a)) for c in (scan.commands if scan else []) for a in self.search_words(c))
+        if len(HALT_MODULE_RE.findall(text)) > searched:
+            raise Refusal("HALT", "the command imports the halt module or names its writers (halt_factory, resume_factory, "
+                          "write, append_span): the halt's record is the owner's, written by `factory halt` and `factory "
+                          "resume` alone; lane missed: none, write to the owner; `python3 <kit>/bin/halt.py door` reads "
+                          "whether the factory is halted")
+
     def judge_owner_commands(self, scan):
         """OWNER_SHELL on the commands: env -S always; a command that drops the environment beside a `factory` command."""
         drops = []
@@ -1151,8 +1168,10 @@ class Fence:
             scan = bs.scan_command(command, self.cwd, self.home, self.tmp)
         except bs.Unparsable as problem:
             self.judge_owner_text(command)
+            self.judge_halt_text(command)
             raise Refusal("UNRESOLVED", "the command text could not be read (%s); Bash sees text, not what a script opens" % problem)
         self.judge_owner_text(command, scan)
+        self.judge_halt_text(command, scan)
         self.judge_owner_commands(scan)
         self.judge_halt_commands(scan)
         if getattr(self, "kind", None) is not None:

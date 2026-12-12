@@ -1309,3 +1309,11 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-11 V20 halt joined: H5's seven commits (`monitor/` only) come after H1-H4 and the release text, in ruling
   1's order. Their CHANGELOG text moves into the halt's section, and their defaults into the halt's defaults;
   Health's interrupted sessions are said to be none while the interrupt is not built. PLAN's H5 box ticked.
+- 2026-12-12 V20 halt review (package 18), H-1: `halt_factory`, `resume_factory`, `write` and `append_span` refuse
+  an agent's session themselves (`halt.owners_alone`: CLAUDECODE, a Claude Code caller, callers unreadable), so
+  `python3 -c "import halt; halt.resume_factory(...)"` changes nothing. The fence refuses the module imported or its
+  writers named in Bash text (HALT, `judge_halt_text`, a search's pattern excepted); `bash_scan.py` unchanged, so its
+  pin stays. Decided: the in-process halt tests (`Halted`, the day) drop CLAUDECODE from their own environment, as
+  the owner's shell has none. Red first: `test_v20_halt_review1` 5 of 6 failed; the fence's new group 60 of 123
+  failed (the six import forms, ten agents; `rm`, `mv`, a redirect, a here-document and Edit on the record and its
+  spans were already refused, and are kept as cases). Green: halt tests 73 OK; fence 2,834 checks, 0 failed.

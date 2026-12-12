@@ -12,6 +12,8 @@ The record, one for each factory, in its own folder (<tools_dir>/halt/, the ruli
 
 The commands (H1), the owner's alone: `factory halt [--now] [--why "..."]` and `factory resume`, each safe to repeat
 (ruling 7): a halt while halted says since when and changes nothing (but --now); a resume while not halted says so.
+The functions that write the record (halt_factory, resume_factory, write, append_span) refuse an agent's session
+themselves, as the commands do (the first review of #48, H-1): importing this module is no way round the owner.
 
 The door (H2): every call that types into a session, starts one for a job, or runs the CLI headless asks door(config)
 first, and types nothing while it answers. The write and read fences do not ask it (ruling 4).
@@ -214,8 +216,27 @@ def halted_for(config, start, end):
     return (end - start) - elapsed(config, start, end) if end > start else 0
 
 
+def _lib():
+    if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import fleetlib
+    return fleetlib
+
+
+def owners_alone():
+    """The first review of #48 (H-1): the record is the owner's, so the functions that write it refuse an agent's session
+    themselves, not only the command: CLAUDECODE set, a Claude Code process among the callers, or callers that cannot
+    be read (fleetlib.owner_shell_refusal, fails closed). Raises fleetlib.Refused, or returns."""
+    lib = _lib()
+    why = ("CLAUDECODE is set: this runs only from the owner's own shell" if "CLAUDECODE" in os.environ
+           else lib.owner_shell_refusal())
+    if why:
+        lib.refuse("the halt's record is the owner's: %s" % why)
+
+
 def write(config, doc):
-    """The record written whole or not at all: a file beside it, then renamed over it."""
+    """The record written whole or not at all: a file beside it, then renamed over it. The owner's alone (H-1)."""
+    owners_alone()
     os.makedirs(folder(config), mode=0o700, exist_ok=True)
     target = path(config)
     tmp = "%s.%d.tmp" % (target, os.getpid())
@@ -231,6 +252,7 @@ def write(config, doc):
 
 
 def append_span(config, span):
+    owners_alone()
     os.makedirs(folder(config), mode=0o700, exist_ok=True)
     with open(path(config, SPANS), "a", encoding="utf-8") as h:
         h.write(json.dumps({k: span[k] for k in ("halted", "resumed", "why", "now")}) + "\n")
@@ -275,7 +297,8 @@ NOT_INTERRUPTED = ("--now interrupts no session: the CLI's own interrupt (Escape
 
 def halt_factory(config, now, why=None, at_once=False, found=None):
     """H1, `factory halt`. -> the lines it says. Writes the record when the factory is not halted; while it is, says
-    since when and changes nothing, but --now on a halt without it (ruling 7)."""
+    since when and changes nothing, but --now on a halt without it (ruling 7). The owner's alone (H-1)."""
+    owners_alone()
     h = read(config)
     lines = []
     if h is not None and h["problem"]:
@@ -310,7 +333,8 @@ def interrupted(config):
 
 def resume_factory(config, now):
     """H1, `factory resume`. -> the lines it says. The halt's span appended to spans.jsonl, then the record removed;
-    not halted, it says so and changes nothing."""
+    not halted, it says so and changes nothing. The owner's alone (H-1)."""
+    owners_alone()
     h = read(config)
     if h is None:
         return ["the factory is not halted; nothing changed"]
@@ -359,9 +383,6 @@ def next_words(config, now):
         return ["what is told next could not be read (%s): the watcher's turns decide" % problem]
 
 
-def _lib():
-    import fleetlib
-    return fleetlib
 
 
 def halt_body(argv, ctx):

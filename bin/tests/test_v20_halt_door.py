@@ -175,7 +175,15 @@ class Typists(unittest.TestCase):
 
 
 class Halted(Wd.Watched):
-    """The loop's fixture through the watcher, with the halt's record written as `factory halt` writes it."""
+    """The loop's fixture through the watcher, with the halt's record written as `factory halt` writes it. The test plays
+    the owner's own shell: CLAUDECODE is not in its environment, as halt.halt_factory and halt.resume_factory refuse an
+    agent's session themselves (the first review of #48, H-1); a subprocess that plays an agent sets it again."""
+
+    def setUp(self):
+        super().setUp()
+        saved = os.environ.pop("CLAUDECODE", None)
+        if saved is not None:
+            self.addCleanup(os.environ.__setitem__, "CLAUDECODE", saved)
 
     def halt(self, at=NOW, why=None, text=None):
         import halt

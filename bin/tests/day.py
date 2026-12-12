@@ -334,6 +334,9 @@ class Day(V.Install):
         start = self.T_UP
         steps = int(self.HOURS * 3600 / self.STEP)
         import halt
+        saved = os.environ.pop("CLAUDECODE", None)    # the owner's own shell: the halt's functions refuse an agent's (H-1)
+        if saved is not None:
+            self.addCleanup(os.environ.__setitem__, "CLAUDECODE", saved)
         for i in range(steps):
             now = start + i * self.STEP
             if self.HALT_AT is not None and abs((now - start) - self.HALT_AT * 60) < self.STEP / 2:
