@@ -1560,3 +1560,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   skipped); "What each agent will notice" gains the fence's line for every agent. Each fix is under "Fixed on the way:
   the second review of the halt (package 19)" with its red count (written in its own commit). PLAN's package 19 block
   ticked. No agent file changes, so no `upgrades/` file.
+- 2026-12-12 V20 review (package 19), the kit's half at 3d742e1, as kit: the fence suite 2,904 checks, 0 failed;
+  `bin/tests/test_v20_halt*.py` 92 OK; `test_v20_day` 24 OK (1,642 s); `tests.test_agents`, `test_hooks`,
+  `test_two_factories`, `test_upgrades`, `test_v20_settings`, `test_public_docs`, `test_v18_loose_ends`,
+  `test_v19_1_release`, `test_v19_2_pages`, `test_v19_4_release`, `test_v19_changelog` 537 OK (1 skip: the retired
+  verdict template); the read fence's three files 55, 13 and 7 OK; the monitor's `test_halt*.py` 64 OK (at 38374a5).
