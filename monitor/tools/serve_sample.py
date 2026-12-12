@@ -67,9 +67,9 @@ Board's orders carry their stages from samples/fleet-monitor-board/floor/orders.
 --halted (V20, H5) serves a halted factory: the snapshot (Lanes, Health's top line, every time axis) and GET
 /api/health carry the halt block, built in memory through the collector's own reader (collector/halt_source.py, the
 record as {file name: text}): halted by the owner three hours before the served now, "the update is built"; a
-finished halt the day before (an hour and a half, no reason); two sessions the halt interrupted, the first trade's
-on job-13 with 2 changes uncommitted, the second's with no order. Health's watcher block gains a silence and the alarm raised
-inside the halt, held by Health's own rule (health_source.hold_doc), and a silence from before it, still red. SYNTHETIC.
+finished halt the day before (an hour and a half, no reason); the watcher's entry naming the first trade still working
+past the grace (no session is interrupted: the kit interrupts nothing). Health's watcher block gains a silence and the
+alarm raised inside the halt, held by Health's own rule (health_source.hold_doc), and a silence from before it, still red. SYNTHETIC.
 Without it nothing changes.
 
 --scenario context (stage 2) gives every sample agent its context as "tokens / limit": the token figures of the v2
@@ -572,16 +572,22 @@ HALT_WHY = "the update is built"     # V20 (H5), --halted
 
 def sample_halt(now_iso):
     """V20 (H5), SYNTHETIC: the halt record as `factory halt` keeps it, {file name: text}, relative to the served now:
-    halted three hours before it, a finished halt of an hour and a half the day before, two interrupted sessions."""
+    halted three hours before it, a finished halt of an hour and a half the day before. No interrupted session: the
+    kit interrupts nothing (H-8 of the halt review); who still works past the grace is the watcher's (halt_pokes)."""
     now = datetime.datetime.fromisoformat(now_iso).astimezone(datetime.timezone.utc)
     z = lambda d: (now - d).strftime("%Y-%m-%dT%H:%M:%SZ")      # noqa: E731
     h = datetime.timedelta(hours=1)
-    names = [n for n, _ in sample_roster()]
     return {"halt.json": json.dumps({"since": z(3 * h), "why": HALT_WHY, "now": False}),
-            "spans.jsonl": json.dumps({"halted": z(27 * h), "resumed": z(25.5 * h), "why": None, "now": False}) + "\n",
-            "interrupted.json": json.dumps({"sessions": [
-                {"agent": names[3 % len(names)], "order": "job-13", "uncommitted": 2, "at": z(2.75 * h)},
-                {"agent": names[4 % len(names)], "order": None, "uncommitted": 0, "at": z(2.75 * h)}]})}
+            "spans.jsonl": json.dumps({"halted": z(27 * h), "resumed": z(25.5 * h), "why": None, "now": False}) + "\n"}
+
+
+def halt_pokes(now_iso):
+    """V20 halt review (H-8), SYNTHETIC: the watcher's own entry, past the halt's ten-minute grace, naming the one session
+    still working (bin/fleetwatch.halt_pass's "halt working")."""
+    now = datetime.datetime.fromisoformat(now_iso).astimezone(datetime.timezone.utc)
+    names = [n for n, _ in sample_roster()]
+    return [{"kind": "halt working", "since": (now - datetime.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+             "agents": [names[3 % len(names)]], "t": now.timestamp() - 2.75 * 3600}]
 
 
 def halt_watch(now_iso):
@@ -599,7 +605,7 @@ def halt_watch(now_iso):
 def halt_block(now_iso):
     """The halt block the collector serves (halt_source.block) for sample_halt, in the served now's zone."""
     now = datetime.datetime.fromisoformat(now_iso)
-    return halt_source.block(sample_halt(now_iso), now.timestamp(), now.tzinfo)
+    return halt_source.block(sample_halt(now_iso), now.timestamp(), now.tzinfo, pokes=halt_pokes(now_iso))
 
 
 V17_11_OUTLIER = 6      # v17.11 (K8): the sixth-last working day has ten times the median day's files (K2's ceiling)

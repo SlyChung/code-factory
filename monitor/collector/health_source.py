@@ -1080,10 +1080,11 @@ class HealthSource:
         """V20 (H5): the owner's halt (halt_source.block), read from its record at each request."""
         import halt_source
         try:
-            return halt_source.block(getattr(site.SITE, "halt", None), self.clock(), self.tz)
+            return halt_source.block(getattr(site.SITE, "halt", None), self.clock(), self.tz,
+                                     pokes=getattr(site.SITE, "pokes", None))
         except Exception:
             return {"halted": True, "since": None, "why": None, "now": False, "unknown": True, "spans": [], "days": {},
-                    "interrupted": None}
+                    "interrupted": None, "working": None}
 
     def watch_records(self):
         """The watcher's log, <tools_dir>/watch/pokes.jsonl, as dicts in order; [] when there is none."""

@@ -537,10 +537,11 @@ class App:
         """V20 (H5): the owner's halt for every screen (halt_source.block), read from its record at each pass; a reader
         that fails is a halt whose start is unknown (fail closed). It is shown, and wakes nobody."""
         try:
-            return halt_source.block(getattr(site.SITE, "halt", None), self.clock(), self.usage_src.tz)
+            return halt_source.block(getattr(site.SITE, "halt", None), self.clock(), self.usage_src.tz,
+                                     pokes=getattr(site.SITE, "pokes", None))
         except Exception:
             return {"halted": True, "since": None, "why": None, "now": False, "unknown": True, "spans": [], "days": {},
-                    "interrupted": None}
+                    "interrupted": None, "working": None}
 
     def here_block(self):
         """v18.4 (K6): {"here": the window's state, its lengths and the agents} for every page; {} without presence."""

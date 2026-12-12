@@ -1410,3 +1410,11 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   Green as kit: `test_halt_*.py` 55 OK, `halt_h*.test.js` 22 pass; the monitor's three suites 1168 OK (1 skipped:
   `test_render`, no playwright), 635 pass, 95 pass. Decided: a halt with no time at all holds nothing by its start, as
   the kit's clocks count it.
+- 2026-12-12 V20 halt review, H-8: Health names who is still working past the halt's grace from the watcher's own
+  entries: `halt_source.working` reads the last `halt working` line of `<tools_dir>/watch/pokes.jsonl` whose `since`
+  is the halt under way's start (the record file's own time, to the second, when it cannot be read), served as the
+  halt block's `working`; Health's top says "Still working past the halt's grace, named by the watcher at <time>: ...".
+  `serve_sample --halted` drops its two interrupted sessions for one such entry; the interrupted reader stays for a
+  record left by hand. Red first: monitor `test_halt_*.py` 60 tests, 1 failing and 5 errors; `test_serve_sample.py` 89,
+  1 failing; `halt_h8.test.js` 2 of 2 failing; app.smoke's H-8 test failing. Green as kit: `test_halt_*.py` 60 OK,
+  `test_serve_sample.py` 89 OK, `test_collector_http.py` 17 OK, `halt_h*.test.js` 24 pass, app.smoke 139 pass.

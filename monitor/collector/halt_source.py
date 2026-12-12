@@ -13,8 +13,10 @@ the kit's own reader (bin/halt.read), so the dashboard and the door never disagr
 module reads; it never writes, locks or makes anything, and the monitor's being down changes nothing about the halt.
 
 What is served (block()): halted or not, since when and why (the owner's own words, cut), the spans, the minutes
-halted each day in the factory's zone, and the interrupted sessions as names and counts only (ruling 6): the agent,
-its order, how many changes its repository has uncommitted. Never a path, a diff or a file name.
+halted each day in the factory's zone, who the watcher named still working past the grace (its own "halt working"
+entries in <tools_dir>/watch/pokes.jsonl, H-8 of the halt review), and the interrupted sessions as names and counts
+only (ruling 6; none, since the kit interrupts nothing, but one left by hand is shown): the agent, its order, how many
+changes its repository has uncommitted. Never a path, a diff or a file name.
 
 `where` is the folder, or the record itself as {file name: text}: the sample server builds a halted factory that way,
 writing no file, through this same reader.
@@ -22,6 +24,7 @@ writing no file, through this same reader.
 import datetime
 import io
 import json
+import math
 import os
 import re
 import sys
@@ -212,9 +215,44 @@ def _iso(t, tz):
     return None if t is None else datetime.datetime.fromtimestamp(t, tz).replace(microsecond=0).isoformat()
 
 
-def block(where, now, tz):
+def working(pokes, st):
+    """H-8 of the halt review: who is still working past the halt's grace, as the watcher named them: the last
+    {"kind": "halt working", "since", "agents", "t"} entry of its log (<tools_dir>/watch/pokes.jsonl, a path, or its
+    entries as a list) whose `since` is the halt under way's start (the record's, or its file's own time to the second,
+    as bin/fleetwatch.halt_pass writes it). -> {agents, at (epoch)} or None: not halted, no entry, or no one left."""
+    if not st or st.get("since") is None or not pokes:
+        return None
+    start, last = math.floor(st["since"]), None
+    if isinstance(pokes, list):
+        rows = pokes
+    else:
+        rows = []
+        try:
+            with open(pokes, encoding="utf-8", errors="replace") as handle:
+                for line in handle:
+                    if '"halt working"' in line:
+                        try:
+                            rows.append(json.loads(line))
+                        except ValueError:
+                            continue
+        except OSError:
+            return None
+    for e in rows:
+        if isinstance(e, dict) and e.get("kind") == "halt working" and kit_halt().epoch(e.get("since")) == start:
+            last = e
+    if last is None:
+        return None
+    names = last.get("agents") if isinstance(last.get("agents"), list) else []
+    agents = [a for a in names[:SESSIONS_MAX] if isinstance(a, str) and STEM_RE.fullmatch(a)]
+    t = last.get("t")
+    return {"agents": agents, "at": t if isinstance(t, (int, float)) and not isinstance(t, bool) else None} \
+        if agents else None
+
+
+def block(where, now, tz, pokes=None):
     """What the snapshot, Health and the time axes are given: {halted, since, why, now, unknown, spans: [{from, to,
-    why, now}] (the open one's to: null), days: {day: minutes}, interrupted}, times in the factory's zone."""
+    why, now}] (the open one's to: null), days: {day: minutes}, interrupted, working: {agents, at} or null}, times in
+    the factory's zone. pokes: the watcher's log, for who still works past the grace (working())."""
     st = state(where)
     halts = spans(where, now, st)
     got = interrupted(where)
@@ -224,7 +262,11 @@ def block(where, now, tz):
             "now": bool(st and st["now"]), "unknown": bool(st and st["unknown"]),
             "spans": [{"from": _iso(s["from"], tz), "to": None if s["open"] else _iso(s["to"], tz), "why": s["why"],
                        "now": s["now"]} for s in halts],
-            "days": minutes_by_day(halts, tz), "interrupted": got}
+            "days": minutes_by_day(halts, tz), "interrupted": got, "working": _working_iso(working(pokes, st), tz)}
+
+
+def _working_iso(w, tz):
+    return None if w is None else {"agents": w["agents"], "at": _iso(w["at"], tz)}
 
 
 def held_since(where, now, st=None):

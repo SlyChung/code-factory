@@ -1132,8 +1132,8 @@ class V19_5Sample(ServeSampleTest):
 class HaltedTest(unittest.TestCase):
     """V20 (H5): --halted serves a halted factory, built in memory through the collector's own reader
     (halt_source.block) and Health's own hold (health_source.hold_doc): halted three hours before the served now, a
-    finished halt the day before, two sessions the halt interrupted, and the watcher's alarm and a silence raised inside
-it, held. Without it nothing changes."""
+    finished halt the day before, one session the watcher named still working past the grace (H-8), and the watcher's
+    alarm and a silence raised inside it, held. Without it nothing changes."""
 
     def test_the_snapshot_and_health_carry_the_halt(self):
         srv = serve_sample.make_server(0, halted=True)
@@ -1144,7 +1144,8 @@ it, held. Without it nothing changes."""
         self.assertEqual((h["halted"], h["why"], h["unknown"]), (True, "the update is built", False))
         self.assertEqual(datetime.datetime.fromisoformat(h["since"]), now - datetime.timedelta(hours=3))
         self.assertEqual(len(h["spans"]), 2)
-        self.assertEqual([s["agent"] for s in h["interrupted"]["sessions"]], [S.TRADE_A, S.TRADE_B])
+        self.assertIsNone(h["interrupted"], "H-8: the kit interrupts nothing; the sample shows no interrupted session")
+        self.assertEqual(h["working"]["agents"], [S.TRADE_A], "H-8: the watcher named one session past the grace")
         code, doc = srv.health_doc("")
         self.assertEqual((code, doc["halt"]["halted"]), (200, True))
         self.assertEqual(doc["halt"]["since"], "2026-10-12T09:00:00-04:00", "three hours before the sample's noon")

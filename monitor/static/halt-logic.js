@@ -73,6 +73,15 @@
     return out;
   }
 
+  // H-8 of the halt review: who is still working past the halt's grace, as the watcher named them (the block's
+  // `working`, from its own "halt working" entries); a turn under way runs to its end, nothing interrupts it
+  function workingLines(h) {
+    var w = halted(h) && h.working;
+    if (!w || !w.agents || !w.agents.length) return [];
+    return ["Still working past the halt's grace, named by the watcher at " + hm(w.at) + ": " + w.agents.join(", ") +
+      ". Each turn runs to its end; nothing interrupts it."];
+  }
+
   // The spans in epoch ms, oldest first; the open one runs to nowMs. [{from, to, why, now, open}]
   function spans(h, nowMs) {
     return ((h && h.spans) || []).map(function (s) {
@@ -132,7 +141,7 @@
     return "halted " + (hr ? hr + " h" + (mn ? " " + mn + " min" : "") : mn + " min");
   }
 
-  var api = { line: line, gateText: gateText, reason: reason, interruptedLines: interruptedLines, spans: spans,
+  var api = { line: line, gateText: gateText, reason: reason, interruptedLines: interruptedLines, workingLines: workingLines, spans: spans,
     overlap: overlap, waited: waited, inside: inside, held: held, bands: bands, events: events, dayMinutes: dayMinutes,
     minutesText: minutesText, when: when };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

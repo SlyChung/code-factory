@@ -2451,6 +2451,17 @@ test("H5 (ruling 9): Health's top gives one reason nothing moves, the halt; the 
   assert.equal(cls(ids["body-health"], "hw-pace").length, 0, "the pace hold is said once, in the reasons");
 });
 
+test("H-8: Health's top names who is still working past the halt's grace, from the watcher's own entry", async () => {
+  const halt = Object.assign({}, HALT, { interrupted: null, working: { agents: ["builders", "gauges"], at: "2026-10-09T08:41:00-04:00" } });
+  const { ids, settle } = await boot((s) => { s.halt = halt; }, { hash: "#/health" });
+  await settle();
+  const still = cls(ids["body-health"], "hw-still")[0];
+  assert.equal(cls(still, "hw-working").length, 1);
+  assert.equal(text(cls(still, "hw-working")[0]),
+    "Still working past the halt's grace, named by the watcher at 08:41: builders, gauges. Each turn runs to its end; nothing interrupts it.");
+  assert.doesNotMatch(text(still), /Interrupted by the halt/);
+});
+
 test("H5 (ruling 9): without a halt the gate is the one reason; with none of the three, no reason is drawn", async () => {
   const one = await boot(null, { hash: "#/health", work: stillWork({ shut: true, state: "missing" }, PACE_HOLD) });
   await one.settle();

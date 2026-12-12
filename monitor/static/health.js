@@ -255,7 +255,8 @@
   }
   // ---------------------------------------------------------------- V20 (H5): the reason nothing moves, on top
   // Ruling 9: one reason, halted, then the usage gate shut, then the pace hold; the other two below it, smaller, so a
-  // resume under a shut gate is no surprise; under it, each session the halt interrupted (ruling 6). The halt from the
+  // resume under a shut gate is no surprise; under it, who still works past the grace (H-8) and each session left in a
+  // hand-written interrupted record (ruling 6; the kit interrupts nothing). The halt from the
   // live snapshot (app.js's ctx), else this document's; the gate and the pace from the work document. It wakes nobody.
   function haltOf() {
     var h = S.ctx && S.ctx.halt ? S.ctx.halt() : null;
@@ -271,7 +272,10 @@
     sec.appendChild(el("p", "hw-still-main", r.main.text));
     r.also.forEach(function (a) { sec.appendChild(el("p", "hw-still-also " + a.kind, a.text)); });
     if (r.note) sec.appendChild(el("p", "hw-small", r.note));
-    if (r.main.kind === "halt") HL.interruptedLines(h).forEach(function (t) { sec.appendChild(el("p", "hw-small hw-intr", t)); });
+    if (r.main.kind === "halt") {
+      HL.workingLines(h).forEach(function (t) { sec.appendChild(el("p", "hw-small hw-working", t)); });   // H-8
+      HL.interruptedLines(h).forEach(function (t) { sec.appendChild(el("p", "hw-small hw-intr", t)); });
+    }
     return sec;
   }
   // ---------------------------------------------------------------- v19.5 (K6): what needs the owner, on top

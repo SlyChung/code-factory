@@ -160,7 +160,8 @@ class Record(unittest.TestCase):
 
     def test_never_halted_serves_an_empty_block(self):
         self.assertEqual(hs.block(self.dir, NOW, UTC), {"halted": False, "since": None, "why": None, "now": False,
-                                                        "unknown": False, "spans": [], "days": {}, "interrupted": None})
+                                                        "unknown": False, "spans": [], "days": {}, "interrupted": None,
+                                                        "working": None})
 
     def test_the_folder_from_the_factory_s_settings(self):
         class Config:
