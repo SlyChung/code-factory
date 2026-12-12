@@ -1,7 +1,8 @@
 """V20 (H5): no alarm fires because of a halt. What the watcher, the floor and the board raised inside a halted span
 (silence, a stuck letter, an order past its limit, an agent not working, the fleet alarm) is served `held: true`, and
 Health shows it muted, never red; what was raised before the halt began stays as it was. Without a start in the
-record, everything since the last resume is held. An order's age on the work document leaves halted time out, so no
+record, what was raised since the record file's own time is held, as the kit's clocks take it; a stuck order never
+is (H-9 of the halt review). An order's age on the work document leaves halted time out, so no
 order goes past its limit because of a halt.
 
     python3 -m unittest discover -s tests -p 'test_halt_alarms.py'     (from monitor/)
@@ -85,15 +86,31 @@ class Held(Halts):
         held = {s["agent"]: s.get("held", False) for s in self.watch()["silent"]}
         self.assertEqual(held, {"builders": True, "gauges": False})
 
-    def test_a_halt_with_no_start_holds_everything_since_the_last_resume(self):
+    def test_a_record_that_cannot_be_read_holds_from_its_file_s_own_time(self):
+        # H-9 of the halt review: the start is the record file's own time, as the kit's clocks take it (halt.read),
+        # not the last resume, nor the start of the log
         self.span(NOON - 20000, NOON - 5000)
-        with open(os.path.join(self.halt, "halt.json"), "w") as h:
+        record = os.path.join(self.halt, "halt.json")
+        with open(record, "w") as h:
             h.write("{")
+        os.utime(record, (NOON - 4000, NOON - 4000))
         self.line(kind="silent", agent="builders", since=NOON - 3600, t=NOON - 3000)
         self.line(kind="silent", agent="gauges", since=NOON - 6000, t=NOON - 3000)   # inside the finished halt
+        self.line(kind="silent", agent="keeper", since=NOON - 4500, t=NOON - 3000)   # after the resume, before the record
         self.line(kind="silent", agent="ops", since=NOON - 30000, t=NOON - 3000)            # before every halt
         held = {s["agent"]: s.get("held", False) for s in self.watch()["silent"]}
-        self.assertEqual(held, {"builders": True, "gauges": True, "ops": False})
+        self.assertEqual(held, {"builders": True, "gauges": True, "keeper": False, "ops": False})
+
+    def test_a_record_that_cannot_be_read_and_no_resume_holds_nothing_from_before_it(self):
+        record = os.path.join(self.halt, "halt.json")
+        with open(record, "w") as h:
+            h.write("{")
+        os.utime(record, (NOON - 4000, NOON - 4000))
+        self.line(kind="silent", agent="ops", since=NOON - 3 * 86400, t=NOON - 3000)
+        self.line(kind="alarm", t=NOON - 86400, since=NOON - 2 * 86400, line="5 of 9 agents silent", cause="silence")
+        w = self.watch()
+        self.assertNotIn("held", w["silent"][0], "a silence from days before the halt is still red")
+        self.assertNotIn("held", w["alarm"])
 
     def test_a_letter_marked_stuck_inside_the_halt_is_held(self):
         self.halted(NOON - 7200)
@@ -132,7 +149,8 @@ class Floor(Halts):
             "idle_free": [{"trade": "builders", "hours": 30, "free": "job-9"}],
             "findings": [{"tone": "red", "what": "builders not working: 3 told, no reply", "since": iso(NOON - 3000)},
                          {"tone": "amber", "what": "left a letter", "letter": "x.md", "since": iso(NOON - 3000)}],
-            "board": {"for_owner": [{"order": "job-11", "agent": "gauges", "why": "held 30 h"}]}}
+            "board": {"for_owner": [{"order": "job-11", "agent": "gauges", "why": "held 30 h"},
+                                    {"order": "job-12", "agent": "builders", "why": "stuck"}]}}
         fake = types.ModuleType("floor")
         fake.health_at = lambda *a, **k: copy.deepcopy(self.shape)
         before = sys.modules.get("floor")
@@ -149,6 +167,12 @@ class Floor(Halts):
         self.assertTrue(f["idle_free"][0]["held"], "an idle trade while halted is the halt")
         self.assertTrue(f["board"]["for_owner"][0]["held"])
         self.assertEqual([x.get("held", False) for x in f["findings"]], [True, False], "only the red ones")
+
+    def test_a_stuck_order_is_never_held(self):
+        # H-9 of the halt review: the board's "stuck" has no start, and a halt never made an order stuck
+        self.halted(NOON - 7200)
+        f = self.floor()
+        self.assertNotIn("held", f["board"]["for_owner"][1])
 
     def test_not_halted_the_floor_is_as_the_kit_gave_it(self):
         self.assertEqual(self.floor(), self.shape)

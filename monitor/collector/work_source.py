@@ -94,8 +94,8 @@ def _link_target(text):
 # ---------------------------------------------------------------- what holds an order
 
 def halts(now):
-    """V20 (H5): the halted spans an order's age leaves out (halt_source.held_since: while the record gives no start,
-    everything since the last resume); [] without a halt record or when it cannot be read."""
+    """V20 (H5): the halted spans an order's age leaves out (halt_source.held_since: a record that cannot be read from
+    its file's own time, as the kit's clocks); [] without a halt record or when it cannot be read."""
     import halt_source
     try:
         return halt_source.held_since(getattr(site.SITE, "halt", None), now) if getattr(site.SITE, "halt", None) else []

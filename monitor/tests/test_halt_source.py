@@ -1,7 +1,8 @@
 """V20 (H5): the halt as the dashboard reads it, from the record `factory halt` and `factory resume` keep in
 <tools_dir>/halt/ (halt.json while halted, spans.jsonl one line per finished halt, interrupted.json while a halt has
 interrupted sessions). Read only, from disk; a missing folder is a factory never halted; a halt.json that is there but
-cannot be read, or has the wrong shape, is a halt whose start is unknown (fail closed).
+cannot be read, or has the wrong shape, is a halt whose start is unknown (fail closed), taken from the record file's
+own time as the kit takes it.
 
     python3 -m unittest discover -s tests -p 'test_halt_source.py'     (from monitor/)
 """
@@ -53,14 +54,16 @@ class Record(unittest.TestCase):
         self.assertEqual(hs.state(self.dir), {"since": epoch(2026, 12, 10, 12, 0), "why": "the update is built",
                                               "now": True, "unknown": False})
 
-    def test_an_unreadable_or_misshapen_record_is_halted_since_unknown(self):
-        unknown = {"since": None, "why": None, "now": False, "unknown": True}
+    def test_an_unreadable_or_misshapen_record_is_halted_since_its_file_s_own_time(self):
+        # H-9 of the halt review: the start the record does not say is its file's own time, as the kit takes it
+        unknown = {"since": NOW - 600, "why": None, "now": False, "unknown": True}
         for text in ("{not json", "[]", "null", json.dumps({"why": None, "now": False}),
                      json.dumps({"since": "yesterday", "why": None, "now": False}),
                      json.dumps({"since": "2026-12-10T12:00:00Z", "why": 3, "now": False}),
                      json.dumps({"since": "2026-12-10T12:00:00Z", "why": None, "now": "yes"}),
                      json.dumps({"since": "2026-12-10T12:00:00Z", "why": None})):
             self.write("halt.json", text)
+            os.utime(os.path.join(self.dir, "halt.json"), (NOW - 600, NOW - 600))
             self.assertEqual(hs.state(self.dir), unknown, text)
 
     def test_a_halt_json_that_is_a_folder_is_halted_since_unknown(self):
@@ -92,9 +95,14 @@ class Record(unittest.TestCase):
         self.assertEqual(len(got), 1)
         self.assertEqual(hs.skipped(self.dir), 2)
 
-    def test_an_open_halt_whose_start_is_unknown_has_no_span(self):
+    def test_an_open_halt_whose_start_is_unknown_runs_from_its_file_s_own_time(self):
         self.write("halt.json", "{")
-        self.assertEqual(hs.spans(self.dir, NOW), [])
+        os.utime(os.path.join(self.dir, "halt.json"), (NOW - 600, NOW - 600))
+        self.assertEqual([(s["from"], s["to"], s["open"]) for s in hs.spans(self.dir, NOW)], [(NOW - 600, NOW, True)])
+        self.assertEqual(hs.held_since(self.dir, NOW), hs.spans(self.dir, NOW), "held from that time, no earlier")
+
+    def test_a_halt_with_no_time_at_all_has_no_span_and_holds_nothing_by_its_start(self):
+        self.assertEqual((hs.spans({"halt.json": "{"}, NOW), hs.held_since({"halt.json": "{"}, NOW)), ([], []))
 
     def test_overlap_and_inside(self):
         spans = [{"from": 100.0, "to": 200.0}, {"from": 300.0, "to": 400.0}]

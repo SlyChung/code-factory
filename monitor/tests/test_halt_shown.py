@@ -58,12 +58,14 @@ class Snapshot(WithSite, unittest.TestCase):
         self.assertTrue(h["since"].startswith("2026-10-12T01:00:00"), h["since"])   # the toy factory's zone, UTC-4
         self.assertEqual(len(h["spans"]), 1)
 
-    def test_an_unreadable_record_is_served_halted_since_unknown(self):
+    def test_an_unreadable_record_is_served_halted_since_its_file_s_own_time(self):
         os.makedirs(self.dir)
         with open(os.path.join(self.dir, "halt.json"), "w") as h:
             h.write("{")
+        os.utime(os.path.join(self.dir, "halt.json"), (cs.epoch(2026, 10, 12, 5), cs.epoch(2026, 10, 12, 5)))
         h = self.app.snapshot()["halt"]
-        self.assertEqual((h["halted"], h["since"], h["unknown"]), (True, None, True))
+        self.assertEqual((h["halted"], h["unknown"]), (True, True))
+        self.assertTrue(h["since"].startswith("2026-10-12T01:00:00"), h["since"])   # H-9: the file's own time
 
     def test_a_halt_event_when_it_changes_and_only_then(self):
         sub = self.app.subscribe()

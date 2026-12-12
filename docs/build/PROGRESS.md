@@ -1402,3 +1402,11 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   them. Red first: `monitor/tests/test_halt_agree.py` 3 tests, 2 failing (6 shapes disagree, 1 error);
   `bin/tests/test_v20_halt_read.py` 5 tests, 3 failing. Green as kit: monitor `test_halt_*.py` 52 OK, kit
   `test_v20_halt*.py` 68 OK. Decided: the monitor imports the kit's reader rather than copying it.
+- 2026-12-12 V20 halt review, H-9: "held while halted" no longer takes in what the halt did not raise. The board's
+  stuck order (no start of its own) is never held; a record that cannot be read starts at its file's own time, as the
+  kit's clocks take it (`halt_source.state` serves it as `since` with `unknown`, `held_since` is the spans alone, the
+  open span is drawn from it), so a silence from before it stays red; Health's line says "(its record file's own
+  time)". Red first: monitor `test_halt_*.py` 55 tests, 6 failing and 1 error; `halt_h9.test.js` 2 tests, 1 failing.
+  Green as kit: `test_halt_*.py` 55 OK, `halt_h*.test.js` 22 pass; the monitor's three suites 1168 OK (1 skipped:
+  `test_render`, no playwright), 635 pass, 95 pass. Decided: a halt with no time at all holds nothing by its start, as
+  the kit's clocks count it.

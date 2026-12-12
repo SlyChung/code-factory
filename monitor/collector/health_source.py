@@ -707,8 +707,9 @@ def _mark(item, held):
 def holder_of(where, now):
     """V20 (H5): -> held(t): whether what was raised at t (epoch seconds, an ISO time, or None for no start) is held,
     because the factory was halted then: t inside a halted span, the open halt to now included; no start, while
-    halted now. Without a start in the record, everything since the last resume (halt_source.held_since). A record
-    that cannot be read at all holds everything. `where`: the record's folder, or the record (halt_source)."""
+    halted now. A record that cannot be read starts at its file's own time, as the kit's clocks take it
+    (halt_source.held_since, H-9 of the halt review). A reader that fails holds everything. `where`: the record's
+    folder, or the record (halt_source)."""
     import halt_source
     if not where:
         return lambda t: False
@@ -743,7 +744,8 @@ def hold_doc(doc, held):
 
 def hold_floor(doc, held):
     """V20 (H5): the floor's red items (an order stalled, a trade idle with a free order, an order for the owner, an
-    agent not working) marked `held` when raised inside a halt; the rest as the kit gave them."""
+    agent not working) marked `held` when raised inside a halt; the rest as the kit gave them. The board's stuck order
+    is never held: it has no start, and a halt never made an order stuck (H-9 of the halt review)."""
     if not isinstance(doc, dict):
         return doc
     for key in ("stuck", "idle_free"):
@@ -751,7 +753,7 @@ def hold_floor(doc, held):
             if isinstance(item, dict):
                 _mark(item, held(item.get("since")))
     for item in (doc.get("board") or {}).get("for_owner") or ():
-        if isinstance(item, dict):
+        if isinstance(item, dict) and item.get("why") != "stuck":
             _mark(item, held(item.get("since")))
     for item in doc.get("findings") or ():
         if isinstance(item, dict) and item.get("tone") == "red":

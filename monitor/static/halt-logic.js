@@ -23,9 +23,12 @@
   function halted(h) { return !!(h && h.halted); }
 
   // The halt's line, Health's top and Lanes: "Halted by the owner since Thu 10 Dec 07:00: <why>"; null when not halted.
-  // Fail closed: a record that cannot be read is a halt whose start is unknown, and says so.
+  // Fail closed: a record that cannot be read is a halt whose start is unknown, and says so; the collector then serves
+  // the record file's own time as its start, as the kit takes it (H-9), and the line says whose time it is.
   function line(h) {
     if (!halted(h)) return null;
+    if (h.unknown && h.since && when(h.since))
+      return "Halted by the owner since " + when(h.since) + " (its record file's own time): the halt record cannot be read";
     if (h.unknown || !h.since) return "Halted by the owner, since a time its record does not say: the halt record cannot be read";
     return "Halted by the owner since " + (when(h.since) || h.since) + (h.now ? ", at once (--now)" : "") +
       (h.why ? ": " + h.why : "");

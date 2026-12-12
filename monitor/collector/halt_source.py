@@ -7,8 +7,8 @@
   interrupted.json  while a halt has interrupted sessions: {"sessions": [{agent, order, uncommitted, at}]}
 
 The halted spans are the lines of spans.jsonl and, while halted, the open one from `since` to now. Fail closed: a
-halt.json that is there but cannot be read, or has the wrong shape, is a halt whose start is unknown; it holds as a
-halt does, and has no span to draw. Nothing at the record's path is a factory not halted. halt.json is read through
+halt.json that is there but cannot be read, or has the wrong shape, is a halt whose start is unknown; its span runs from
+the record file's own time, as the kit's clocks take it (none when even that cannot be read). Nothing at the record's path is a factory not halted. halt.json is read through
 the kit's own reader (bin/halt.read), so the dashboard and the door never disagree (H-2 of the halt review). This
 module reads; it never writes, locks or makes anything, and the monitor's being down changes nothing about the halt.
 
@@ -79,7 +79,8 @@ def _why(value):
 
 
 def state(where):
-    """-> None when not halted, else {since: epoch or None, why, now, unknown}. One reading, the kit's (bin/halt.read,
+    """-> None when not halted, else {since: epoch or None, why, now, unknown}; unknown, `since` is the record file's
+    own time (None when even that cannot be read), as the kit takes it. One reading, the kit's (bin/halt.read,
     H-2 of the halt review): nothing at the record's path is not halted; anything else that fails, or a record not of
     its shape, is halted, since unknown. A missing `why` is no reason. A record given as {name: text} is read by the
     kit's halt.parse."""
@@ -96,7 +97,7 @@ def state(where):
         if got is None:
             return None
     if got.get("problem"):
-        return dict(UNKNOWN)
+        return dict(UNKNOWN, since=got.get("t"))      # H-9: the record file's own time, as the kit's clocks take it
     return {"since": got["t"], "why": _why(got["why"]), "now": got["now"], "unknown": False}
 
 
@@ -227,11 +228,7 @@ def block(where, now, tz):
 
 
 def held_since(where, now, st=None):
-    """The halted spans for holding a clock or an alarm: the spans, and, while halted since a time the record does not
-    say, everything after the last resume (the halt began after it), so nothing raised in it alarms."""
-    st = state(where) if st is None else st
-    halts = spans(where, now, st)
-    if st and st.get("since") is None:
-        last = max((s["to"] for s in halts), default=float("-inf"))
-        halts = halts + [{"from": last, "to": now, "why": None, "now": False, "open": True}]
-    return halts
+    """The halted spans for holding a clock or an alarm: the spans, the open halt from `since` (the record file's own
+    time when the record cannot be read, as the kit's clocks take it: H-9 of the halt review). A halt with no time at
+    all holds nothing by its start, as the kit's clocks count it."""
+    return spans(where, now, st)
