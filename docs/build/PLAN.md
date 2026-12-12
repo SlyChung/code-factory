@@ -960,3 +960,15 @@ The first review of the halt (package 18, rulings of 2026-12-11), the kit's half
 - [x] H-6, the list of typists' scan reads every form; H-7, the day's halted check counts each.
 - [x] What was read from code only, each a test through the watcher's turn. The millwright down after the resume is
   Q31 in OPEN.md.
+### MCP log addendum (package 18)
+
+The owner's `V20-ADDENDUM-MCP-LOG.md` (2026-12-11): the factory's MCP server stops writing its secret, on this pull
+request as its own commits:
+
+- [x] K1, no access log: a filter on the web server's access logger that survives its re-configuration inside
+  `mcp.run()`, held by real requests to a server started through `main()`'s own path.
+- [ ] K2, nothing else writes the secret or a full URL: the start by every name, a refused host and origin, a port
+  taken, the call record, an error that carries the path, the commands the server starts, the source.
+- [ ] K3, the short secret still refused: 23 characters refused and 24 accepted by both sources and both names, the
+  refusal without the value.
+- [ ] Release text: CHANGELOG, the owner's upgrading steps, the server's README on a proxy's own log.

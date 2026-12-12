@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import logging
 import os
 import re
 import shutil
@@ -1196,6 +1197,24 @@ def propose(project: str, sender: str, subject: str, cover: str, changes: Option
     return _poked(project, _design(project, design_tools.propose, sender, subject, cover, changes, sections=sections))
 
 
+ACCESS_LOG = "uvicorn.access"        # the web server's access log: one line a request, with its path
+
+
+class _NoAccessLog(logging.Filter):
+    """V20 (K1): drops every record of the web server's access log, whose lines carry each request's path and so the
+    secret, its first segment. A filter on the logger, because the web server applies its own logging configuration
+    again inside mcp.run(): that turns a disabled logger back on and replaces its handlers, but keeps its filters."""
+
+    def filter(self, record):
+        return False
+
+
+def no_access_log() -> None:
+    logger = logging.getLogger(ACCESS_LOG)
+    if not any(isinstance(f, _NoAccessLog) for f in logger.filters):
+        logger.addFilter(_NoAccessLog())
+
+
 def main() -> None:
     key, lines = secret()
     if CONFIG.record is not None:            # v18.7 (K1.5): the start and the stop, for Health
@@ -1215,6 +1234,7 @@ def main() -> None:
         raise SystemExit("set FACTORY_MCP_SECRET to 24+ url-safe characters (openssl rand -hex 24), in the environment "
                          "or the secret file ([mcp] secret_file)")
     secret_value = key
+    no_access_log()                         # V20 (K1): before mcp.run(), whose web server logs each path
     allowed = [f"127.0.0.1:{CONFIG.port}", f"localhost:{CONFIG.port}", "127.0.0.1", "localhost"]
     allowed += CONFIG.public_hosts
     security = TransportSecuritySettings(

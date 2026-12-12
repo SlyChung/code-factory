@@ -1357,3 +1357,13 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   only. Around it, green: `test_factory_up` 40, `test_fleetwatch` 23, `test_v19_2_loop` 9, `test_v19_6_pace` 15,
   `test_v19_3_planner` 24, `test_fleetmodels` 13, the halt's files 84, `test_v19_4_housekeeping` 28, `tests/
   test_agents` 66 (1 skip, the retired verdict template), the fence 2,834 checks, 0 failed.
+- 2026-12-12: V20 MCP log K1: the server writes no access log. `main()` puts a filter that drops every record on the
+  web server's access logger (`uvicorn.access`) before `mcp.run()`; checked in the installed packages (mcp 2.3.0,
+  uvicorn 0.54.0): `mcp.run(transport="streamable-http")` builds `uvicorn.Config` itself with no way to pass
+  `access_log=False`, and uvicorn's `dictConfig` sets `disabled = False` and replaces the handlers but keeps a
+  logger's filters (`disabled = True` before `mcp.run` shown failing the new test). Decided: the filter, so the
+  server still runs through `mcp.run()`. New `tests/test_v20_mcp_log.py` starts the real server as `factory up` does
+  (`python server.py`) on a free port with an invented secret, sends real requests and reads stdout, stderr and every
+  record a logging handler is handed; skipped by name where `mcp` is not installed. Red first: 4 of 5 (18 subtests:
+  the request and a wrong path, the start by all five names, a refused host and origin, a tool call; a port already
+  taken already held); now green, 104 in the four `test_*mcp*.py` files as kit.
