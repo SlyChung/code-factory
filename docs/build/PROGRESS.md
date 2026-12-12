@@ -1565,3 +1565,10 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `test_two_factories`, `test_upgrades`, `test_v20_settings`, `test_public_docs`, `test_v18_loose_ends`,
   `test_v19_1_release`, `test_v19_2_pages`, `test_v19_4_release`, `test_v19_changelog` 537 OK (1 skip: the retired
   verdict template); the read fence's three files 55, 13 and 7 OK; the monitor's `test_halt*.py` 64 OK (at 38374a5).
+- 2026-12-12 V20, package 19 joined: M-1 (a5dba55, pushed), then the kit's half and the dashboard's half, each built on
+  a5dba55 in its own worktree, cherry-picked in the rulings' order (M-2, M-3, M-4, M-5, M-6, M-7, M-8, the kit's
+  release text, its counts); the counts line above names 3d742e1, the kit half's head on its own branch, af4c24a
+  here. Conflicts only in PLAN and PROGRESS, both sides kept; PLAN's kit block takes its own ticked release-text
+  line back from the dashboard block it landed in. M-1 red with the filter's call removed (a throwaway copy, as
+  kit): the CI step's own command, 16 failures over the 11 real-server tests and the step exits 1; `HiddenBeforeRun`
+  1 failure.

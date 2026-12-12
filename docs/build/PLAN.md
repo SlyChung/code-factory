@@ -976,12 +976,12 @@ The second review of the halt (package 19, rulings of 2026-12-12), the kit's hal
 - [x] M-4 (Q31, option c): `factory resume` names an install job waiting for a millwright whose session is down, and a
   closed update window; the test on the simulated clock (M-9).
 - [x] M-6, the span reader skips a line it cannot decode or parse.
-- [ ] Release text: the halt's section, its defaults, Q31 closed.
+- [x] Release text: the halt's section, its defaults, Q31 closed.
+
 The second review of the halt (package 19, rulings of 2026-12-12), the dashboard's half:
 - [x] M-5, a stuck order under "Needs you" keeps its wall-clock age while halted, as H-12's holds on the owner do.
 - [x] M-7, the halt key's swatch in Health's daily-mail legend; Efficiency's subagent-table mark held by a rendered test.
 - [x] M-8, a refused Poke's note clears when the page next reads the halt as lifted, from a halt event or a snapshot.
-- [x] Release text: the halt's section, its defaults, Q31 closed.
 
 ### MCP log addendum (package 18)
 
