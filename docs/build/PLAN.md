@@ -969,6 +969,6 @@ request as its own commits:
   `mcp.run()`, held by real requests to a server started through `main()`'s own path.
 - [x] K2, nothing else writes the secret or a full URL: the start by every name, a refused host and origin, a port
   taken, the call record, an error that carries the path, the commands the server starts, the source.
-- [ ] K3, the short secret still refused: 23 characters refused and 24 accepted by both sources and both names, the
+- [x] K3, the short secret still refused: 23 characters refused and 24 accepted by both sources and both names, the
   refusal without the value.
 - [ ] Release text: CHANGELOG, the owner's upgrading steps, the server's README on a proxy's own log.

@@ -1376,3 +1376,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   configuration), the source (one interpolation of the secret, the path handed to `mcp.run()`), and a letter's poke by
   both poke paths (tmux's command lines never hold it). Red first: 1 of 3 (the error, 2 subtests; the source and the
   poke already held); now green, 107 in the four `test_*mcp*.py` files as kit.
+- 2026-12-12: V20 MCP log K3: the short secret is still refused; no code change. The old test had 24 accepted by
+  the environment's two names and the file's new one, and "short" refused; added: 23 characters refused and 24
+  accepted by the environment and the secret file, each by FACTORY_MCP_SECRET and MAILROOM_SECRET, and `main()`'s
+  refusal by all four, whose message and output do not say the value. Both held on the code before (shown able to
+  fail by widening `SECRET_RE` to 23 in a throwaway copy: 4 subtests red, the refusal 4 errors); 109 in the four
+  `test_*mcp*.py` files as kit.
