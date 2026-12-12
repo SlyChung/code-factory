@@ -1448,5 +1448,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   shows (H5)" defaults list each new default one edit can undo. H-14: no change, as ruled. Text only: no test.
 - 2026-12-12 V20, package 18 joined: the halt review's kit half (H-1, H-3 to H-7, H-15, the read-from-code cases as
   tests; Q31 parked), its dashboard half (H-2, H-8 to H-13) and the MCP log addendum (K1-K3, release text), each built
-  on 3a4b9b2 in its own worktree and cherry-picked in that order; conflicts only in PROGRESS, PLAN and the CHANGELOG's
-  appended sections, both sides kept. PLAN gains the dashboard half's block.
+  on 3a4b9b2 in its own worktree and cherry-picked as kit half, MCP log, dashboard half: the MCP log's four commits
+  sit before the dashboard's, not after every halt fix as ruled. They share no code file with the dashboard's (only
+  CHANGELOG and PROGRESS text), and the branch is pushed, so it is not rewritten. Conflicts only in PROGRESS, PLAN and
+  the CHANGELOG's appended sections, both sides kept. PLAN gains the dashboard half's block.
