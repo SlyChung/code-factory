@@ -195,6 +195,17 @@ class PastTheLimit(unittest.TestCase):
         self.assertNotIn("job-11", doc["summary"]["past_limit"]["others"], "not past its limit because of a halt")
         self.assertEqual(doc["health"]["summary"]["others"], len(doc["summary"]["past_limit"]["others"]))
 
+    def test_what_waits_on_the_owner_keeps_its_wall_clock_age(self):
+        # H-12 of the halt review: the owner was not halted; a run request 30 h on him shows 30 h and is past the limit
+        H = W.H
+        doc = W.build(held_limit_hours=24, halts=[{"from": W.NOW - 30 * H, "to": W.NOW, "open": True}])
+        orders = W.by_id(doc["orders"])
+        self.assertEqual((orders["job-6"]["hold"]["kind"], orders["job-6"]["hold"]["age"]), ("run", 30 * H))
+        self.assertEqual(orders["job-5"]["hold"]["age"], 5 * H, "a question to the owner too")
+        self.assertEqual(orders["job-11"]["hold"]["age"], 20 * H, "what waits on anyone else leaves the halt out")
+        self.assertEqual(doc["summary"]["past_limit"], {"you": ["job-6"], "others": []})
+        self.assertEqual(doc["health"]["summary"]["you"], 1)
+
     def test_the_work_source_reads_the_halted_spans_from_the_record(self):
         import tempfile
         import shutil

@@ -105,14 +105,15 @@ def halts(now):
 
 def hold_of(rec, o, now, owners, vault, halts=()):
     """What holds an order. Its age is the time held that was not halted (V20, H5: no order goes past its limit
-    because of a halt)."""
+    because of a halt), but what waits on the owner (ON_YOU: his question, a run request) keeps its wall-clock age:
+    the owner was not halted (H-12 of the halt review)."""
     import board
     import halt_source
 
-    def age(since):
+    def age(since, kind=None):
         if not since:
             return None
-        return halt_source.waited(halts, since, now) if halts else now - since
+        return halt_source.waited(halts, since, now) if halts and kind not in ON_YOU else now - since
     if o.get("status") == "stuck":
         since = o.get("since")
         return {"kind": "stuck", "why": _cut(o.get("stuck")), "by": o.get("stuck_by"), "since": since,
@@ -124,12 +125,13 @@ def hold_of(rec, o, now, owners, vault, halts=()):
             q = rec.questions.get(nid) or {}
             to = q.get("to")
             since = q.get("at") or o.get("since")
-            return {"kind": "you" if to in owners else "vault" if to == vault else "other", "question": nid, "to": to,
+            who = "you" if to in owners else "vault" if to == vault else "other"
+            return {"kind": who, "question": nid, "to": to,
                     "text": _cut(q.get("asked")), "letter": q.get("letter"), "since": since,
-                    "age": age(since)}
+                    "age": age(since, who)}
         if kind == "run":
             since = o.get("since")
-            return {"kind": "run", "run": nid, "since": since, "age": age(since)}
+            return {"kind": "run", "run": nid, "since": since, "age": age(since, "run")}
         if kind == "order":
             other = rec.orders.get(nid) or {}
             since = o.get("since")

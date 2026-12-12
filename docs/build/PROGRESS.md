@@ -1428,3 +1428,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   or the kit's own "not poked: ..." line, the halt's included), and a poke done clears them. app.smoke's sandbox loads
   `presence-logic.js` before `app.js`, as the page does. Red first: `halt_h11.test.js` 2 of 2 failing; app.smoke's H-11
   test failing. Green as kit: the monitor's node suite 641 pass, 0 skipped.
+- 2026-12-12 V20 halt review, H-12: what waits on the owner keeps its wall-clock age, halt or not: the work
+  document's holds of kind `you` and `run` (`work_source.hold_of`) leave no halted time out, so a run request 30 h on
+  him reads 30 h and stays in "past 24h on you"; a mail link into the owner's mailbox goes red on the letter's own age.
+  What waits on anyone else still leaves the halt out. Red first: monitor `test_halt_alarms.py` 14 tests, 1 failing;
+  `halt_h12.test.js` 2 tests, 1 failing. Green as kit: `test_halt_*.py` 64 OK, `test_v19_5_work.py` 75 OK, the
+  halt and mail graph node tests 47 pass.

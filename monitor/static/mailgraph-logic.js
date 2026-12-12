@@ -60,8 +60,9 @@
         if (count <= 0) { hidden.links += 1; return; }
       }
       var ageSec = oldest === null ? 0 : Math.max(0, (nowMs - oldest) / 1000);
-      // V20 (H5): red on the time waited, halted time left out (the age shown stays the letter's own)
-      var waitSec = oldest === null || !HALT ? ageSec : HALT.waited(snap.halt, oldest, nowMs) / 1000;
+      // V20 (H5): red on the time waited, halted time left out (the age shown stays the letter's own); a letter
+      // waiting on the owner on its own age, halt or not: the owner was not halted (H-12 of the halt review)
+      var waitSec = oldest === null || !HALT || e.to === owner ? ageSec : HALT.waited(snap.halt, oldest, nowMs) / 1000;
       links.push({ key: e.from + ">" + e.to, from: e.from, to: e.to, count: count, owed: num(e.owed, 0),
         unread: typeof unread === "number" ? unread : null, read: typeof read === "number" ? read : null,
         ageSec: ageSec, unreadSec: oldestUnread === null ? null : Math.max(0, (nowMs - oldestUnread) / 1000),
