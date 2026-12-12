@@ -578,6 +578,19 @@ class ARefusedRowIsUnchanged(unittest.TestCase):
                     self.assertTrue(T.unescape(r["words"]).startswith("**"), "the signed words are bold")
                     self.assertIn(T.unescape(r["words"]), read(r["file"]))
 
+    def test_rows_amendment_1_marks_r_from_a_reason_keep_their_bytes_bold_included(self):
+        """Package 18, E3: R0069, R0083 and R0085 (amendment 1: R; ruled, the 500 holds) were checked only after
+        normalising, so R0083 could lose its bold. Each row's words as the table quotes them, bold marks and all, are in
+        the raw file, as R0543's are."""
+        ids = {r["id"]: r for r in self.t["rows"]}
+        limit = sorted(rid for rid, why in RULED.items() if why.startswith(LIMIT))
+        self.assertEqual(limit, ["R0069", "R0083", "R0085"])
+        for rid in limit:
+            quoted = T.unescape(ids[rid]["words"])
+            with self.subTest(row=rid):
+                self.assertTrue(quoted.startswith("**"), "the signed words are bold")
+                self.assertIn(quoted, read(ids[rid]["file"]))
+
     def test_the_reasons_the_cap_rows_refuse_are_not_added(self):
         self.assertEqual(len(self.t["refused"]), 18)
         for r in self.t["rows"]:

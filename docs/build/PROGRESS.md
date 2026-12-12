@@ -1131,4 +1131,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   correction named C69 for C70 in AMENDED_SPAN, or R0759's line 155 for 154 in RULED, pass the `test_v19_7_*` files
   at HEAD (73 OK) and fail 1 each now. The `test_v19_7_*` files, 80 tests, OK. Decided: the marks test also holds
   SAME_SENTENCE, AMENDED_SPAN and STOPPED (section 8's eight rows), and each row's line number.
+- 2026-12-12 v19.7 review 2, E3: R0069, R0083 and R0085 (amendment 1: R, the 500 holds) are checked byte for byte,
+  bold included, as R0543 is (`test_rows_amendment_1_marks_r_from_a_reason_keep_their_bytes_bold_included`). Red
+  first: R0083's bold taken off passed the row checks at HEAD (ARefusedRowIsUnchanged with the kept-row, rulings and
+  word-count classes, 16 OK) and fails 1 now; E1's record also fails it. The `test_v19_7_*` files, 81 tests, OK. On a
+  copy with no `.git`, TheSignedTable runs 8 tests, 2 skipped, each saying why (E2's 6165cb7 check among them).
 
