@@ -1321,3 +1321,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   while halted with the halt's line ("nothing is picked until the owner runs factory resume", the order kept open), a
   session with nothing picked and a factory whose loop never ran included; done, stuck and a verdict go through. Red
   first: `Picks` 2 of 4 failed (both picks went through, the second a chain on a fresh install). Green with H-1's run.
+- 2026-12-12 V20 halt review, H-4: `fleetmodels.expire` at `factory up` while halted writes an expired trial's model
+  back and says "restart <stem> to finish (the factory is halted since ...)"; it restarts nothing, so no Escape or
+  `/exit` reaches a session. `factory restart` and `trial` stay the owner's explicit restarts. The typists' EXEMPT
+  reason for `fleetmodels.restart` now says what it types. Red first: `test_fleetmodels` 1 of 13 failed (a restart
+  ran); green 13 OK.

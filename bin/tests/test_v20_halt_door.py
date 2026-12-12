@@ -51,8 +51,11 @@ EXEMPT = {
     ("bin/factory-up", "stop_one"): "factory down is unchanged: Escape and /exit end a session, they start no work",
     ("bin/factory-up", "start_mcp"): "the factory's MCP server is no model session; its tools ask the door to poke",
     ("bin/floor.py", "session_stop"): "factory-up down: a session ended, no work started",
-    ("bin/fleetmodels.py", "restart"): ("a trial's restart: a session started with no job, as factory up starts one, "
-                                        "which works while halted and types nothing"),
+    ("bin/fleetmodels.py", "restart"): ("a trial's restart (factory-up restart: Escape and /exit typed into the old "
+                                        "session, then a bare start), reached only by the owner's own `factory trial`, "
+                                        "`factory restart` and a trial over at `factory up`; while halted, `factory up` "
+                                        "never reaches it: expire writes the model back and says a restart finishes it "
+                                        "(the first review of #48, H-4)"),
     ("hooks/write_fence/hook.py", "tmux_refusal"): "the write fence reading an agent's own tmux command: it types nothing",
     ("factory_mcp/server.py", "_poke"): ("the explicit project form only (a project with no factory.toml is no kit "
                                         "factory and has no halt record); a factory's project goes through _kit_poke, "

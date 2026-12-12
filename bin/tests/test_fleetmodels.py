@@ -220,6 +220,21 @@ class Models(unittest.TestCase):
                 self.assertEqual(self.settings_model(), "sonnet")
                 self.assertEqual(self.restarted(), ["builders"])
 
+    def test_up_while_halted_writes_the_model_back_and_restarts_nothing(self):
+        """V20, the first review of #48 (H-4): `factory up` while halted types nothing into a session, so an expired
+        trial's model is written back and a restart finishes it; no Escape, no /exit, no restart."""
+        import halt
+        self.factory("trial", "builders", "haiku", "3", answers="y\nn\n")
+        record = halt.path(self.config())
+        os.makedirs(os.path.dirname(record), exist_ok=True)
+        with open(record, "w") as h:
+            json.dump({"since": "2026-10-26T08:00:00Z", "why": None, "now": False}, h)
+        code, out = self.factory("up", "--help", now=NOW + 4 * DAY)
+        self.assertEqual(self.settings_model(), "sonnet", "the model written back")
+        self.assertEqual(self.restarted(), [], "nothing restarted while halted")
+        self.assertIn("trial over: builders back on sonnet; restart builders to finish", out)
+        self.assertIn("halted", out)
+
     def test_the_usage(self):
         for args in (("trial",), ("trial", "builders", "haiku"), ("trial", "builders", "gpt", "3"),
                      ("trial", "nobody", "haiku", "3"), ("trial", "builders.reviewer", "haiku", "3"),
