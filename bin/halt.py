@@ -63,38 +63,54 @@ def epoch(text):
 
 
 def _mtime(p):
-    try:
-        return os.stat(p).st_mtime
-    except OSError:
-        return None
+    """The record file's own time: the file's, or the link's own when it points nowhere; None when neither reads."""
+    for look in (os.stat, os.lstat):
+        try:
+            return look(p).st_mtime
+        except OSError:
+            pass
+    return None
 
 
 def read(config):
     """-> None when the factory is not halted; else {since, t, why, now, problem}: `since` as the record has it, `t` its
-    seconds (the record file's time when it cannot be read), `problem` None or why the record cannot be read. A record
-    that is there but cannot be read, or is not of its shape, is a halt (fails closed)."""
+    seconds (the record file's time when it cannot be read), `problem` None or why the record cannot be read. The one
+    reading, the kit's and the dashboard's (monitor/collector/halt_source.py reads through it): open() the record;
+    nothing at its path means not halted; anything else that fails, a dangling link included, is a halt (fails
+    closed). A missing `why` is no reason."""
     p = path(config)
     try:
         with open(p, encoding="utf-8") as h:
             text = h.read()
     except FileNotFoundError:
+        if os.path.lexists(p):                    # a link to nothing: something is there (kit finding 6, H-2)
+            return _unreadable(p, "it is a link to nothing")
         return None
     except OSError as problem:
         return _unreadable(p, "it cannot be read (%s)" % (problem.strerror or type(problem).__name__))
+    except ValueError:
+        return _unreadable(p, "it is not UTF-8 text")
+    got = parse(text)
+    return got if isinstance(got, dict) else _unreadable(p, got)
+
+
+def parse(text):
+    """The record's text -> {since, t, why, now, problem: None}, or, when it is not of the record's shape, why not (a
+    string). The dashboard's sample server, which writes no file, reads its record through this."""
     try:
         doc = json.loads(text)
     except ValueError:
-        return _unreadable(p, "it is not JSON")
+        return "it is not JSON"
     if not isinstance(doc, dict):
-        return _unreadable(p, "it is not a table")
+        return "it is not a table"
     t = epoch(doc.get("since"))
     why = doc.get("why")
     if t is None:
-        return _unreadable(p, "its `since` is not an ISO 8601 UTC time")
+        return "its `since` is not an ISO 8601 UTC time"
     if why is not None and not isinstance(why, str):
-        return _unreadable(p, "its `why` is neither text nor null")
+        return "its `why` is neither text nor null"
     if not isinstance(doc.get("now"), bool):
-        return _unreadable(p, "its `now` is not true or false")
+        return "its `now` is not true or false"
     return {"since": doc["since"], "t": t, "why": why, "now": doc["now"], "problem": None}
 
 

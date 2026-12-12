@@ -8,8 +8,9 @@
 
 The halted spans are the lines of spans.jsonl and, while halted, the open one from `since` to now. Fail closed: a
 halt.json that is there but cannot be read, or has the wrong shape, is a halt whose start is unknown; it holds as a
-halt does, and has no span to draw. A missing folder is a factory never halted. This module reads; it never writes,
-locks or makes anything, and the monitor's being down changes nothing about the halt.
+halt does, and has no span to draw. Nothing at the record's path is a factory not halted. halt.json is read through
+the kit's own reader (bin/halt.read), so the dashboard and the door never disagree (H-2 of the halt review). This
+module reads; it never writes, locks or makes anything, and the monitor's being down changes nothing about the halt.
 
 What is served (block()): halted or not, since when and why (the owner's own words, cut), the spans, the minutes
 halted each day in the factory's zone, and the interrupted sessions as names and counts only (ruling 6): the agent,
@@ -23,6 +24,7 @@ import io
 import json
 import os
 import re
+import sys
 
 HALT, SPANS, INTERRUPTED = "halt.json", "spans.jsonl", "interrupted.json"
 WHY_MAX = 240                 # the reason shown, cut past this many characters (as the board's own short texts)
@@ -31,6 +33,16 @@ SESSIONS_MAX = 100
 STEM_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 ORDER_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 UNKNOWN = {"since": None, "why": None, "now": False, "unknown": True}
+
+
+def kit_halt():
+    """The kit's own reader of the record, bin/halt.py, beside this monitor in the kit's tree: the dashboard reads the
+    halt exactly as the door does."""
+    kit_bin = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "bin")
+    if kit_bin not in sys.path:
+        sys.path.insert(0, kit_bin)
+    import halt
+    return halt
 
 
 def _open(where, name):
@@ -67,31 +79,25 @@ def _why(value):
 
 
 def state(where):
-    """-> None when not halted, else {since: epoch or None, why, now, unknown}. Fail closed: a halt.json that cannot be
-    read or has the wrong shape is halted, since unknown."""
+    """-> None when not halted, else {since: epoch or None, why, now, unknown}. One reading, the kit's (bin/halt.read,
+    H-2 of the halt review): nothing at the record's path is not halted; anything else that fails, or a record not of
+    its shape, is halted, since unknown. A missing `why` is no reason. A record given as {name: text} is read by the
+    kit's halt.parse."""
     if not where:
         return None
-    if not isinstance(where, dict):
-        try:
-            os.lstat(os.path.join(where, HALT))
-        except (FileNotFoundError, NotADirectoryError):
+    if isinstance(where, dict):
+        if HALT not in where:
             return None
-        except OSError:
-            return dict(UNKNOWN)
-    elif HALT not in where:
-        return None
-    try:
-        with _open(where, HALT) as handle:
-            got = json.load(handle)
-    except (OSError, ValueError):
+        got = kit_halt().parse(where[HALT])
+        if not isinstance(got, dict):
+            got = {"problem": got}
+    else:
+        got = kit_halt().read(where)
+        if got is None:
+            return None
+    if got.get("problem"):
         return dict(UNKNOWN)
-    if not isinstance(got, dict) or not isinstance(got.get("now"), bool) or "why" not in got \
-            or not (got["why"] is None or isinstance(got["why"], str)):
-        return dict(UNKNOWN)
-    since = parse_time(got.get("since"))
-    if since is None:
-        return dict(UNKNOWN)
-    return {"since": since, "why": _why(got["why"]), "now": got["now"], "unknown": False}
+    return {"since": got["t"], "why": _why(got["why"]), "now": got["now"], "unknown": False}
 
 
 def _finished(where):

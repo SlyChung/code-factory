@@ -1394,3 +1394,11 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   the restart is one `tmux kill-session` and `factory up` for the factory's own server. Red first: 4 of 4 in
   `ReleaseText` (run as root, text only); as kit, 542 kit tests (1 skip: the retired verdict template, as before),
   76 in the six bin/tests files that import the server or `mcpcalls` or read its README, 17 in the monitor's two.
+- 2026-12-12 V20 halt review, H-2 (package 18): one reading of the halt record, the kit's. `halt.read` opens it;
+  nothing at its path is not halted, anything else that fails is a halt: a dangling link now halts (kit finding 6), its
+  start the link's own time, and a record that is not UTF-8 halts instead of raising. `halt.parse` reads the text alone.
+  The monitor's `halt_source.state` reads through `halt.read` (and `halt.parse` for the sample's in-memory record), so a
+  file where the folder should be, a dangling link, a `since` with an offset and a missing `why` read as the door reads
+  them. Red first: `monitor/tests/test_halt_agree.py` 3 tests, 2 failing (6 shapes disagree, 1 error);
+  `bin/tests/test_v20_halt_read.py` 5 tests, 3 failing. Green as kit: monitor `test_halt_*.py` 52 OK, kit
+  `test_v20_halt*.py` 68 OK. Decided: the monitor imports the kit's reader rather than copying it.
