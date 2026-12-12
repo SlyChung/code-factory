@@ -1837,3 +1837,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   deny-list refuses the `.ts.net` shape in K2's node test, so its invented host is the kit's own
   `monitor.example-tailnet.invalid`; K2 and K3 were rebuilt locally with it, before any push. Decided: the CHANGELOG
   says what the brief's check said of the cookie, corrected (kept by name, not port, so the app on 443 is sent it).
+- 2026-12-12 V20, package 20 joined: its four commits (K1, K2, K3, the release text) cherry-picked onto
+  `claude/v20-rollup` after package 19's step 3, each signed; the code (`hooks/`, `monitor/`, `factory.toml.md`) is
+  identical to the agent's branch and the CHANGELOG lines all present (PROGRESS and the CHANGELOG's defaults kept both
+  sides). The CHANGELOG's v20 heading and table row now say v20 carries v19.0 to v19.7, v19.7's manifest read in the
+  same walk beside v20's; what stays open of the first addendum's v19.7 parts (A2's fold, A3, A5) is said there and
+  in PLAN.md.

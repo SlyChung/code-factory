@@ -5,7 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
-| v20 | at the tag | The release the first factory installs, carrying v19.0 to v19.6 (v19.7 at its step 2), with a way back | kit | proposed |
+| v20 | at the tag | The release the first factory installs, carrying v19.0 to v19.7, with a way back | kit | proposed |
 | v19.7 | at the tag | Each agent's rules rewritten from the owner's signed table: a rule the code refuses leaves the words, a rule keeps its reason, and a line that misdescribed the kit says what the kit does | kit | proposed |
 | v19.6 | at the tag | The week is paced to its reset, subagents are limited and measured, effort is a setting, and Efficiency shows what each Opus seat costs | kit | proposed |
 | v19.5 | at the tag | The dashboard's eight screens show the new board: work orders and what holds them, the unplanned board, phases, and what each order costs | monitor | proposed |
@@ -67,10 +67,12 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 ## v20
 
-**v20: the release a factory installs, carrying v19.0 to v19.6.** From claude_code_dev's V20 brief, the last of the
-series, and its addendum of 2026-12-05 (package 04), which adds v19.6 and v19.7 to what it carries. **v19.7 joins once
-its step 2 is built from the owner's signed table; until then this entry and the release stop at v19.6.** **It adds no
-feature.** It does for v19.1 to v19.6 what v19 did for v18.1 to v18.7:
+**v20: the release a factory installs, carrying v19.0 to v19.7.** From claude_code_dev's V20 brief, the last of the
+series, and its addendum of 2026-12-05 (package 04), which adds v19.6 and v19.7 to what it carries. **v19.7 joined
+with `main` (#50, merged as `0778d3f`) in package 19.** Its manifest, `upgrades/v19.7.toml`, is read in the same walk
+and window beside this one; folding it into `upgrades/v20.toml` (the addendum's A2), the catch-up with the charters
+replaced under open work (A3) and the way back's v19.7 half (A5) are still open. The rehearsal reads its row (A4).
+**It adds no feature.** It does for v19.1 to v19.6 what v19 did for v18.1 to v18.7:
 - one walk and one window from v18 or v19.0;
 - the install run on a toy factory shaped as the first one, at rest and mid-flight, and a day lived through the
   watcher's own `turn()`;

@@ -948,7 +948,8 @@ Package 15 (2026-12-10 rulings): the sixth review of #48; #50 signed, its step 2
 
 - [x] #48 ruling 1 (the told clock kept for an order that goes on, told), 2 (`rehearsal read` on "seen to fail"), 5
   (`--provisional` alone), 6 (start over said), each red first; 3, 4 and 6's limits in the CHANGELOG.
-- [ ] v19.7's step 2 built, reviewed and merged, then taken in here (the addendum's A2, A3, A5).
+- [ ] v19.7's step 2 built, reviewed and merged, then taken in here (the addendum's A2, A3, A5). Merged (#50, `0778d3f`)
+  and taken in (`f46cb78`, package 19); A2's fold, A3's charters under open work and A5's v19.7 half are open.
 
 ### Halt addendum (package 16)
 
