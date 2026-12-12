@@ -9,7 +9,9 @@ catchup.up_fakes gives), and then lives a day: every STEP seconds of simulated t
 What stands in for the world outside the kit:
 
   tmux        a stand-in on PATH (watched.FAKE_TMUX, with display-message and kill-session): the sessions up are the
-              ones the day says are up; every `send-keys -l` is a line typed into a session, read by its agent
+              ones the day says are up; every `send-keys -l` is a line typed into a session, read by its agent; every
+              other call that is no read (send-keys without -l, new-session, respawn, kill) is recorded too
+  claude      a stand-in on PATH that records each run of the CLI and answers nothing
   lanes       the monitor's history database: lanes_now with session ids (A7) and the collector's heartbeat, written
               before each turn from what each agent is doing; the millwright, outside the roster, has its pane
   starts      floor.session_start and floor.session_stop, recorded: a start is a fresh session with its line
@@ -45,6 +47,17 @@ AT_THE_DAYS_CLOCK = ("import os, runpy, sys, time\n"
 MIN = 60.0
 IN_FLIGHT = ["wo-%d" % n for n in range(560, 567)]
 
+# tmux's reads: every other call types, starts or ends something, and the halt's check counts it (the first review of #48,
+# H-7, as the list of typists' scan knows the forms)
+HALT_COUNTS = ("typed", "started", "tmux", "cli")    # the events the halt's check counts (in_the_halt)
+TMUX_READS = ("has-session", "list-sessions", "list-windows", "list-panes", "list-clients", "list-buffers",
+              "display-message", "display", "capture-pane", "show-options", "show-window-options", "show-environment",
+              "show-buffer")
+FAKE_CLAUDE = r'''#!/usr/bin/env python3
+import json, os, sys
+with open(os.environ["FAKE_CLAUDE_LOG"], "a") as h:
+    h.write(json.dumps(sys.argv[1:]) + "\n")
+'''
 FAKE_TMUX = r'''#!/usr/bin/env python3
 import json, os, sys, time
 a = sys.argv[1:]
@@ -176,13 +189,16 @@ class Day(V.Install):
     def watch_fakes(self):
         fake = os.path.join(self.root, "watchbin")
         os.makedirs(fake, exist_ok=True)
-        with open(os.path.join(fake, "tmux"), "w") as h:
-            h.write(FAKE_TMUX)
-        os.chmod(os.path.join(fake, "tmux"), 0o755)
+        for name, text in (("tmux", FAKE_TMUX), ("claude", FAKE_CLAUDE)):
+            with open(os.path.join(fake, name), "w") as h:
+                h.write(text)
+            os.chmod(os.path.join(fake, name), 0o755)
+        self.claude_log = os.path.join(self.root, "claude.log")
+        self.claude_read = 0
         self.tmux_log = os.path.join(self.root, "tmux.log")
         self.tmux_up = os.path.join(self.root, "tmux.up")
         self.tmux_seen = os.path.join(self.root, "tmux.activity")
-        saved = {k: os.environ.get(k) for k in ("PATH", "FAKE_TMUX_LOG", "FAKE_TMUX_UP", "FAKE_TMUX_ACTIVITY",
+        saved = {k: os.environ.get(k) for k in ("PATH", "FAKE_TMUX_LOG", "FAKE_TMUX_UP", "FAKE_TMUX_ACTIVITY", "FAKE_CLAUDE_LOG",
                                                 "FACTORY_TOML", "XDG_STATE_HOME", "XDG_RUNTIME_DIR")}
 
         def restore():
@@ -194,6 +210,7 @@ class Day(V.Install):
         self.addCleanup(restore)
         os.environ["PATH"] = fake + os.pathsep + os.environ.get("PATH", "")
         os.environ.update(FAKE_TMUX_LOG=self.tmux_log, FAKE_TMUX_UP=self.tmux_up, FAKE_TMUX_ACTIVITY=self.tmux_seen,
+                          FAKE_CLAUDE_LOG=self.claude_log,
                           FACTORY_TOML=self.toml,     # the day's own state, never the user's
                           XDG_STATE_HOME=os.path.join(self.root, "state"), XDG_RUNTIME_DIR=os.path.join(self.root, "run"))
         import fleetwatch
@@ -265,7 +282,9 @@ class Day(V.Install):
             pass
         os.utime(p, (t, t))
 
-    def typed_since(self, config):
+    def typed_since(self, config, others=None):
+        """[(stem, line)] typed (`send-keys -l`) since the last reading; every other tmux call that is no read goes to
+        others, [(stem or the target, [the call])]."""
         by_session = {config.session(s): s for s in config.agents}
         out = []
         try:
@@ -273,13 +292,38 @@ class Day(V.Install):
                 h.seek(self.tmux_read)
                 for raw in h:
                     a = json.loads(raw)
+                    t = a[a.index("-t") + 1].lstrip("=").rstrip(":") if "-t" in a[:-1] else None
                     if a[:1] == ["send-keys"] and "-l" in a:
-                        t = a[a.index("-t") + 1].lstrip("=").rstrip(":")
                         out.append((by_session.get(t, t), a[a.index("-l") + 1]))
+                    elif others is not None and a[:1] and a[0] not in TMUX_READS:
+                        others.append((by_session.get(t, t), a))
                 self.tmux_read = h.tell()
         except OSError:
             pass
         return out
+
+    def ran_since(self):
+        """[[the arguments]] of each run of the CLI (the claude stand-in) since the last reading."""
+        out = []
+        try:
+            with open(self.claude_log) as h:
+                h.seek(self.claude_read)
+                out = [json.loads(raw) for raw in h]
+                self.claude_read = h.tell()
+        except OSError:
+            pass
+        return out
+
+    def record_outside(self, config, now, states):
+        """What the watcher's turn did to the world outside the kit, as the day's events: typed, the other tmux calls
+        that are no read (tmux), and each run of the CLI (cli)."""
+        others = []
+        for stem, keys in self.typed_since(config, others):
+            self.events.append([now, "typed", stem, keys, states.get(stem)])
+        for stem, call in others:
+            self.events.append([now, "tmux", stem, call, states.get(stem)])
+        for argv in self.ran_since():
+            self.events.append([now, "cli", None, argv, None])
 
     def turn(self, now):
         self.now, self.tick = now, 0
@@ -288,8 +332,7 @@ class Day(V.Install):
         states = {s: (a.up, a.state, a.session) for s, a in self.agents.items()}
         got = dict(self.fleetwatch.turn(config, now))
         self.turns.append((now, got))
-        for stem, keys in self.typed_since(config):
-            self.events.append([now, "typed", stem, keys, states.get(stem)])
+        self.record_outside(config, now, states)
         for e in self.events:
             if e[0] != now or e[1] not in ("started", "stopped", "typed"):
                 continue
@@ -570,10 +613,12 @@ class Day(V.Install):
     def in_the_halt(self):
         """V20, the halt addendum: from the end of the grace to the resume, each line typed, each session started and
         each turn worked (the model called): [(what, stem, minutes into the day)]. Typing and starting are counted
-        from the halt itself."""
+        from the halt itself: every form the list of typists' scan knows (the first review of #48, H-7): a line typed,
+        any other tmux call that is no read (send-keys without -l, new-session, respawn, kill), a start for a job,
+        and a run of the CLI."""
         grace = self.config().halt["grace_minutes"] * 60
         out = [(e[1], e[2], (e[0] - self.T_UP) / 60) for e in self.events
-               if e[1] in ("typed", "started") and self.halt_t <= e[0] < self.resume_t]
+               if e[1] in HALT_COUNTS and self.halt_t <= e[0] < self.resume_t]
         out += [("worked", stem, (t - self.T_UP) / 60) for t, stem in self.worked
                 if self.halt_t + grace < t < self.resume_t]
         return out

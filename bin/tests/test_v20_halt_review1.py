@@ -6,6 +6,8 @@
         `python3 -c "import halt; halt.resume_factory(...)"` changes nothing; the command's refusal is not the only one
   H-3   `factory board pick` asks the door first: refused while halted, with the halt's line, a session with nothing
         picked and a factory whose loop never ran included; done, stuck and a verdict are not refused (a turn finishes)
+  H-7   the day's halted check counts every form the list of typists' scan knows: a line typed, every other tmux call
+        that is no read (send-keys without -l, new-session, respawn, kill), a start for a job, a run of the CLI
 
     python3 -m unittest discover -s bin/tests -p 'test_v20_halt_review1.py'
 """
@@ -170,6 +172,58 @@ class Picks(D.Halted):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         orders = self.board.load(self.vault).orders
         self.assertEqual((orders[self.wo]["status"], orders[oid]["status"]), ("done", "stuck"))
+
+
+class DaysCount(unittest.TestCase):
+    """H-7: the day's halted check (day.Day.in_the_halt) counts every form, and the day's turn records each."""
+
+    class Config:
+        halt = {"grace_minutes": 10}
+        agents = {"readers": {}, "builders": {}}
+
+        @staticmethod
+        def session(stem):
+            return "toy-" + stem
+
+    def day(self):
+        import tempfile
+        import day as Dy
+        d = Dy.Day("run_day")
+        tmp = tempfile.mkdtemp(prefix="halt_day_")
+        self.addCleanup(__import__("shutil").rmtree, tmp, True)
+        d.config = lambda: self.Config
+        d._t_up = 1_000_000.0
+        d.halt_t, d.resume_t = d._t_up + 3600, d._t_up + 7200
+        d.events, d.worked = [], []
+        d.tmux_log, d.tmux_read = os.path.join(tmp, "tmux.log"), 0
+        d.claude_log, d.claude_read = os.path.join(tmp, "claude.log"), 0
+        return d
+
+    def test_every_form_inside_the_halt_is_counted(self):
+        d = self.day()
+        t = d.halt_t + 60
+        d.events += [[t, "typed", "readers", "go on", None], [t, "started", "planner", "a job", None],
+                     [t, "tmux", "readers", ["send-keys", "-t", "toy-readers:", "Enter"], None],
+                     [t, "tmux", "builders", ["new-session", "-d", "-s", "toy-builders"], None],
+                     [t, "cli", None, ["-p", "hi"], None],
+                     [d.halt_t - 60, "tmux", "readers", ["send-keys", "-t", "toy-readers:", "Enter"], None]]
+        got = sorted(what for what, stem, minutes in d.in_the_halt())
+        self.assertEqual(got, ["cli", "started", "tmux", "tmux", "typed"])
+
+    def test_the_turn_records_every_call_that_is_no_read_and_each_cli_run(self):
+        d = self.day()
+        with open(d.tmux_log, "w") as h:
+            for call in (["has-session", "-t", "=toy-readers"], ["send-keys", "-t", "toy-readers:", "-l", "go on"],
+                         ["send-keys", "-t", "toy-readers:", "Enter"], ["new-session", "-d", "-s", "toy-builders"],
+                         ["respawn-pane", "-k", "-t", "toy-readers", "claude -p hi"], ["kill-session", "-t", "toy-builders"],
+                         ["display-message", "-p", "-t", "toy-readers", "#{window_activity}"]):
+                h.write(json.dumps(call) + "\n")
+        with open(d.claude_log, "w") as h:
+            h.write(json.dumps(["-p", "hi"]) + "\n")
+        d.record_outside(self.Config, d.halt_t + 60, {})
+        kinds = [(e[1], e[3][0] if isinstance(e[3], list) else e[3]) for e in d.events]
+        self.assertEqual(sorted(kinds), sorted([("typed", "go on"), ("tmux", "send-keys"), ("tmux", "new-session"),
+                                                ("tmux", "respawn-pane"), ("tmux", "kill-session"), ("cli", "-p")]))
 
 
 if __name__ == "__main__":

@@ -1343,3 +1343,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   once after the resume when its session is up. No bug in those. Stopped: with the millwright's session down nothing
   starts it after the resume, and the update window keeps its wall-clock expiry; starting a session at the resume is
   agent behaviour beyond the rulings, so it is Q31 in OPEN.md (default: as now, a known limit).
+- 2026-12-12 V20 halt review, H-7: the day's halted check (`day.Day.in_the_halt`) counts every form the scan knows:
+  each line typed, every other tmux call that is no read (send-keys without `-l`, new-session, respawn, kill), a
+  start for a job, and a run of the CLI (a `claude` stand-in on the day's PATH records each). The turn records them
+  (`record_outside`). Red first: `DaysCount` 1 failure and 1 error of 2; green 2 OK, and `test_v20_day` 24 OK
+  (1,474 s) with the wider count.
