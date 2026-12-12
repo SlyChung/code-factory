@@ -718,8 +718,9 @@
     o.on = el("span", "on"); o.on.hidden = true; o.onSig = null;   // v16.6 (K2): what the agent is on
     o.poke = el("button", "poke-btn", "Poke");     // v18.4 (K7): the kit's line to read its mailbox
     o.poke.type = "button";
-    o.poke.addEventListener("click", function () { if (window.FleetPoke) window.FleetPoke(o.a.name, o.poke); });
-    o.who = append(el("div", "who"), [o.nm, o.ord, o.km, o.on, o.poke]);
+    o.pokeSaid = el("span", "poke-said"); o.pokeSaid.hidden = true;   // H-11: a refusal, beside the button
+    o.poke.addEventListener("click", function () { if (window.FleetPoke) window.FleetPoke(o.a.name, o.poke, o.pokeSaid); });
+    o.who = append(el("div", "who"), [o.nm, o.ord, o.km, o.on, o.poke, o.pokeSaid]);
     o.tl = el("div", "track-l"); o.tl.setAttribute("aria-hidden", "true");
     o.grid = el("span", "grid-l"); o.segs = el("span", "segs"); o.ticks = el("span", "ticks-h"); o.bins = el("span", "bins");
     o.owe = el("span", "owes");                  // item 7: the 3 px "owed a reply" band along the bottom of the track
@@ -2456,15 +2457,20 @@
     if (text && left.textContent !== text) left.textContent = text;
   }
   setInterval(tickHere, 15000);
-  // One agent, the kit's line to read its mailbox; with the usage gate shut the page asks first.
-  window.FleetPoke = function (agent, btn) {
-    function said(text) { if (btn) { btn.title = text; btn.textContent = "Poke"; } }
+  // One agent, the kit's line to read its mailbox; with the usage gate shut the page asks first. note: the element
+  // beside the button where a refusal is said (H-11 of the halt review: not only in the tooltip); a poke done clears it.
+  window.FleetPoke = function (agent, btn, note) {
+    function said(r) {
+      var text = r.done ? r.text : r.error, why = PL.pokeNote(r);
+      if (btn) { btn.title = text; btn.textContent = "Poke"; }
+      if (note) { note.textContent = why || ""; note.hidden = !why; }
+    }
     function send(anyway) {
       postJSON("/api/poke", PL.pokeBody(agent, anyway)).then(function (got) {
         var r = PL.pokeResult(got[0], got[1]);
-        if (r.ask) { if (window.confirm(r.ask)) send(true); else said("not poked"); return; }
-        said(r.done ? r.text : r.error);
-      }, function () { said("not poked"); });
+        if (r.ask) { if (window.confirm(r.ask)) send(true); else said({ error: "not poked" }); return; }
+        said(r);
+      }, function () { said({ error: "not poked" }); });
     }
     if (btn) btn.textContent = "Poking\u2026";
     send(false);

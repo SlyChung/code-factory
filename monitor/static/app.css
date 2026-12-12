@@ -1517,6 +1517,7 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 .here-btn, .poke-btn { font: inherit; font-size: 12px; padding: 1px 6px; border: 1px solid var(--line, currentColor); background: transparent; color: inherit; border-radius: 3px; cursor: pointer; }
 .lane .who .poke-btn { margin-left: 6px; }
 .hb-lasta .poke-btn { margin-left: 8px; }
+.poke-said { margin-left: 6px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }   /* H-11: a refused poke, said beside it */
 
 /* ---------------------------------------------------------------- the Board's three views (v19.5, GET /api/work) */
 #view-board .wk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 14px var(--gutter) 0; }

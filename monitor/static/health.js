@@ -404,10 +404,12 @@
         if (g.agent) {
           var head = el("p", "hb-lasta", g.agent + " · " + g.rows.length);
           if (L.kind === "stuck" && window.FleetPoke) {      // v18.4 (K7): beside a stuck letter's agent
-            var pk = el("button", "poke-btn", "Poke");
+            var pk = el("button", "poke-btn", "Poke"), pkSaid = el("span", "poke-said");
             pk.type = "button";
-            pk.addEventListener("click", function () { window.FleetPoke(g.agent, pk); });
+            pkSaid.hidden = true;                             // H-11: a refusal, beside the button
+            pk.addEventListener("click", function () { window.FleetPoke(g.agent, pk, pkSaid); });
             head.appendChild(pk);
+            head.appendChild(pkSaid);
           }
           box.appendChild(head);
         }

@@ -1423,3 +1423,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   finished lines are read with the kit's own stamp (`halt.epoch`). Red first: monitor `test_halt_source.py` 25 tests,
   3 failing. Green as kit: `test_halt_*.py` 63 OK, `test_*efficiency*.py` 79 OK, `test_base_measures.py` 20 OK.
   Decided: a merged span keeps the first one's reason.
+- 2026-12-12 V20 halt review, H-11: a refused Poke says why beside the button (`.poke-said`, on Lanes and beside a
+  stuck letter's agent on Health), not only in its tooltip; `PresenceLogic.pokeNote` gives the words (a 409's error,
+  or the kit's own "not poked: ..." line, the halt's included), and a poke done clears them. app.smoke's sandbox loads
+  `presence-logic.js` before `app.js`, as the page does. Red first: `halt_h11.test.js` 2 of 2 failing; app.smoke's H-11
+  test failing. Green as kit: the monitor's node suite 641 pass, 0 skipped.

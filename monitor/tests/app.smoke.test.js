@@ -130,6 +130,7 @@ async function boot(mutate, opts) {
   vm.runInContext(rd("board.js"), sandbox);
   vm.runInContext(rd("roadmap.js"), sandbox);
   vm.runInContext(rd("mailgraph-logic.js"), sandbox);
+  vm.runInContext(rd("presence-logic.js"), sandbox);  // H-11: the poke's answer, as the page loads it before app.js
   vm.runInContext(rd("app.js"), sandbox);
   await new Promise((r) => setImmediate(r));
   await new Promise((r) => setImmediate(r));
@@ -2449,6 +2450,25 @@ test("H5 (ruling 9): Health's top gives one reason nothing moves, the halt; the 
   assert.match(text(still), /a resume under them moves nothing until they lift/);
   assert.match(text(still), /Interrupted by the halt at 08:31: builders on job-7, 3 uncommitted changes in its repository/);
   assert.equal(cls(ids["body-health"], "hw-pace").length, 0, "the pace hold is said once, in the reasons");
+});
+
+test("H-11: a refused Poke says why beside the button; a poke done clears it", async () => {
+  const refusal = "not poked: the factory is halted since 2026-10-09 08:30 -04:00 (the update is built); nothing is typed until the owner runs factory resume";
+  let answer = refusal;
+  const { ids, settle } = await boot((s) => { s.halt = HALT; }, { hash: "#/lanes", post: () => okJson({ poke: answer }) });
+  await settle();
+  const ln = cls(ids["body-lanes"], "lane")[0];
+  const btn = cls(ln, "poke-btn")[0], note = cls(ln, "poke-said")[0];
+  assert.ok(note && note.hidden, "nothing beside the button before a poke");
+  btn.fire("click");
+  await settle();
+  assert.equal(note.hidden, false);
+  assert.equal(note.textContent, refusal);
+  assert.equal(btn.textContent, "Poke");
+  answer = "poked toyworks-builders";
+  btn.fire("click");
+  await settle();
+  assert.equal(note.hidden, true, "a poke done clears the refusal");
 });
 
 test("H-8: Health's top names who is still working past the halt's grace, from the watcher's own entry", async () => {
