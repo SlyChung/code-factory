@@ -16,6 +16,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 KIT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(KIT, "bin"))
@@ -272,7 +273,7 @@ class Read(unittest.TestCase):
     sessions; V20 addendum (A4): the pace's record of its holds and the monitor's subagent starts. The four the records
     cannot answer say so."""
 
-    READABLE = ("kit", "clear", "loop", "denial", "planner", "pace", "probe", "halt")
+    READABLE = ("kit", "clear", "loop", "denial", "planner", "pace", "probe", "charter", "halt")
 
     def setUp(self):
         self.m = Machine(self.addCleanup)
@@ -303,7 +304,7 @@ class Read(unittest.TestCase):
                 self.assertTrue(found.startswith("yours to see: "), (key, found))
         r = self.m.factory("rehearsal", "read", "--dir", self.m.rh)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(r.stdout.count("| not seen |"), 7, r.stdout)      # V20, the halt: its row
+        self.assertEqual(r.stdout.count("| not seen |"), 8, r.stdout)      # V20, the halt: its row; v19.7's charter
 
     def sample(self):
         """A rehearsal's day, written as its agents and the kit write it."""
@@ -346,6 +347,8 @@ class Read(unittest.TestCase):
         with sqlite3.connect(db) as h:
             h.execute("CREATE TABLE sessions(session TEXT PRIMARY KEY, agent TEXT NOT NULL, t0 REAL, start_size INTEGER)")
             h.execute("INSERT INTO sessions VALUES ('s-2', ?, ?, 20000)", (trade, t + 500))
+            for n, stem in enumerate(sorted(set(c.agents) - {trade})):     # package 19: every agent's first session
+                h.execute("INSERT INTO sessions VALUES (?, ?, ?, 20000)", ("s-first-%d" % n, stem, t + 20 + n))
         # V20 addendum (A4): the pace held while toy-t1's code order ran to its verdict, and lifted before toy-t2's pick;
         # `factory probe` measured every subagent definition
         self.hold(t + 330, t + 450)
@@ -394,6 +397,60 @@ class Read(unittest.TestCase):
                       "NOT NULL DEFAULT 0)")
             for t in calls:
                 h.execute("INSERT INTO ledger VALUES (?, ?, 1)", (int(t // 60), rehearsal.TRADE))
+
+    def sessions(self, t, stems):
+        db = self.config.at_root(self.config.monitor["history_db"])
+        os.makedirs(os.path.dirname(db), exist_ok=True)
+        with sqlite3.connect(db) as h:
+            h.execute("CREATE TABLE IF NOT EXISTS sessions(session TEXT PRIMARY KEY, agent TEXT NOT NULL, t0 REAL, "
+                      "start_size INTEGER)")
+            for n, stem in enumerate(stems):
+                h.execute("INSERT INTO sessions VALUES (?, ?, ?, 20000)", ("s-%d" % n, stem, t + n))
+
+    def test_v19_7_s_charter_reads_seen_when_every_agent_started_on_it(self):
+        """Package 19 (the first v20 addendum's A4, its v19.7 row): every agent's page imports this clone's charter for
+        its type, that charter is the one v19.7 signed (docs/build/v19.7/files.sha256), and the agent has a session in
+        the monitor's history. No upgrade note reaches an agent, and the row says so (OPEN.md)."""
+        t = time.time()
+        self.sessions(t, sorted(self.config.agents))
+        row = self.rows()["charter"]
+        self.assertTrue(row.startswith("seen %s" % time.strftime("%Y-%m-%d", time.localtime(t))), row)
+        self.assertIn("no upgrade note reaches an agent", row)
+
+    def test_an_agent_with_no_session_is_named(self):
+        stems = sorted(self.config.agents)
+        self.sessions(time.time(), stems[1:])
+        row = self.rows()["charter"]
+        self.assertTrue(row.startswith("not seen: "), row)
+        self.assertIn(stems[0], row)
+
+    def test_a_page_that_imports_another_charter_reads_seen_to_fail(self):
+        import fleetagent
+        stem = rehearsal.TRADE
+        other = os.path.join(self.m.tmp, "an-old-charter.md")
+        with open(other, "w") as h:
+            h.write("# an older charter\n")
+        page = fleetagent.page_path(self.config, stem)
+        with open(page) as h:
+            lines = h.read().splitlines(True)
+        lines[0] = "@%s\n" % other
+        with open(page, "w") as h:
+            h.write("".join(lines))
+        self.sessions(time.time(), sorted(self.config.agents))
+        row = self.rows()["charter"]
+        self.assertTrue(row.startswith("seen to fail"), row)
+        self.assertIn(stem, row)
+        self.assertIn(other, row)
+
+    def test_a_charter_v19_7_did_not_sign_reads_seen_to_fail(self):
+        signed = os.path.join(self.m.tmp, "files.sha256")
+        with open(signed, "w") as h:
+            h.write("%s  agents/trade/charter.md\n" % ("0" * 64))
+        self.sessions(time.time(), sorted(self.config.agents))
+        with mock.patch.object(rehearsal, "V19_7_SIGNED", signed):
+            row = self.rows()["charter"]
+        self.assertTrue(row.startswith("seen to fail"), row)
+        self.assertIn("agents/trade/charter.md", row)
 
     def test_a_model_call_after_the_grace_reads_seen_to_fail(self):
         t = time.time()

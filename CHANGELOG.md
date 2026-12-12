@@ -240,18 +240,28 @@ without its marker. `factory rehearsal read` reads the rows its records can answ
 | Each screen draws from the rehearsal's record | not seen |
 | At the pace line a new order is not told or picked, a picked one runs to its verdict, and picking resumes without a hand on it | not seen |
 | The probe records a start size for every subagent type, and Health names none as unmeasured | not seen |
+| Each agent starts on v19.7's charter and reads its upgrade note once | not seen |
 
 **None is seen yet:** this session has no machine to run Claude Code sessions on. Each row is the owner's to see
 before installing on the first factory.
-- `factory rehearsal read` answers six rows from the rehearsal's records: the clear, the loop, the denial, the
-  planner, the pace and the probe.
+- `factory rehearsal read` answers seven rows from the rehearsal's records: the clear, the loop, the denial, the
+  planner, the pace, the probe and v19.7's charter (the kit and halt rows, added later, are read too).
 - The other four are the owner's to look at, and the command says what to look for.
 - The pace row reads a new list in the pace's record (`pace.json`, `holds`: the last 50 starts and lifts, a lift by
   the week's reset included). It is seen when a hold picked no new order, an order picked before it reached its
   verdict, and a pick followed the lift with no owner's move on the board since the hold began.
 - The probe row is seen when every subagent definition has a probe's start in the monitor's history and the monitor's
   own Health check names none unmeasured.
-- The addendum's third row (each agent on v19.7's charter reads its upgrade note once) waits for v19.7's step 2.
+- The addendum's third row, v19.7's, is read since v19.7 merged in (package 19). It is seen when:
+  - every agent's page imports this clone's charter for its type (the page's first line, as `factory verify` reads an
+    import);
+  - that charter is the one v19.7 signed (its hash in `docs/build/v19.7/files.sha256`);
+  - and every agent has a session in the monitor's history.
+
+  A page that imports another charter, or a charter v19.7 did not sign, is seen to fail, naming the agent. An agent
+  with no session yet is named under "not seen". **No upgrade note reaches an agent:** `upgrades/v19.7.toml`'s lines
+  go to the millwright and the owner. So the row says so when seen and reads no note; what the kit does about the note
+  is open (OPEN.md, Q32).
 - The clear is read from a new record, `<floor>/clears.jsonl`: one line for each clear the loop types and each it finds
   did not take.
 

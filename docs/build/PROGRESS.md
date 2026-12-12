@@ -1775,3 +1775,22 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   fixes (E1, E2, E3, E8); E6 needs nothing beyond E2 (the guard now fails on any edit of the amendment, its record
   rehashed or not); F1-F4 change nothing (F3 and F4 a later brief). `amendment-1.md` and `table.md` are unchanged.
 
+- 2026-12-12 V20, package 19 step 3: #50 merged to `main` as `0778d3f` (a merge commit); `main` merged into
+  `claude/v20-rollup` as `f46cb78`, no rebase, so v20 carries v19.7. Conflicts: `method/board.md` and
+  `method/working-with-the-owner.md` take `main`'s signed text. `method/handoff.md` and its row in `method/README.md`
+  stay exactly as v19.7 signed them (ruled 2026-12-12 by the owner: keep the signed page; its removal goes to a later
+  release with its table rows). v19.7's tests are `main`'s, untouched. `test_v20_names` holds the page to v19.7's
+  signed hash instead of requiring it gone (red on the merged tree: 2 of 8, the page and its row; green 9 OK). v20's
+  `docs/build/v19.7/later.sha256` and `later-held.tsv` are removed: only step 1's retired tests read them. As kit, on
+  the merge: `test_v19_7*` 86 OK (before the commit, 1 failure: `6165cb7` not yet an ancestor), `test_method_mail`
+  65 OK, `test_v17_8_fresh` 10 OK, `test_agents` 66 OK with 1 skip, `test_upgrades` 152 OK.
+- 2026-12-12 V20, package 19 step 3: the rehearsal's v19.7 row, from the first v20 addendum's A4: "Each agent starts
+  on v19.7's charter and reads its upgrade note once" (`bin/rehearsal.py`, `row_charter`). It is seen when every
+  agent's page imports this clone's charter for its type, that charter hashes to v19.7's signed line in
+  `docs/build/v19.7/files.sha256`, and every agent has a session in the monitor's history. Another import, or an
+  unsigned charter, is seen to fail, naming the agent; an agent with no session is named under "not seen". Decided:
+  no upgrade note reaches an agent in the kit (a type's `what` lines go to the millwright and the owner only), so the
+  row reads the charter half and says so; the note is OPEN.md Q32. Red first: `test_v20_rehearsal` 26 tests, 6
+  failing (5 errors, 1 failure). Green as kit: 26 OK; `test_v20_review48_fourth_rehearsal` 13 OK. A2's fold of
+  `upgrades/v19.7.toml` into `upgrades/v20.toml`, A3's charters under open work and A5's v19.7 half stay open:
+  package 19 names only the rows. The walk still reads `upgrades/v19.7.toml` itself, in the same window.

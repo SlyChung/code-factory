@@ -178,6 +178,19 @@ change's two sides summed from the rows once, by agent and time, rather than for
 - **7, the plain form passes any "The ... shall ..." sentence.** Optional: no comma in `<thing>`, one sentence an item.
   Until decided: as ruled (ruling 2), with the review's six false passes.
 
+### Q32 · No upgrade note reaches an agent (raised by package 19, 2026-12-12)
+
+The first v20 addendum's v19.7 rehearsal row reads "Each agent starts on v19.7's charter and reads its upgrade note
+once". The kit has no such note. `upgrades/<release>.toml` gives each type a `what` line, but only the millwright, in
+its install job, and the owner, in `factory apply kit`'s output, see it. v20's install files one letter, to the vault.
+Options:
+- a once-only note per agent at its next session start, built from its type's `what` lines (a new hook output and an
+  agent behaviour: a brief);
+- or the row loses its second half.
+
+Until decided: the rehearsal reads the first half (each agent's page imports this clone's charter, v19.7's signed one,
+and the agent has a session). When that half is seen, its words say that no upgrade note reaches an agent.
+
 ## Closed
 
 - **Q31 · An install's millwright job filed during a halt, its session down** (the review of #48, package 18 → ruled

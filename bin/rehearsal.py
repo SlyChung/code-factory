@@ -52,6 +52,7 @@ DEFAULT_PORT = 8776
 DEFAULT_RELEASE = "v20"
 CHEAPEST = "haiku"
 TRADE = "workshop"
+V19_7_SIGNED = os.path.join(KIT, "docs", "build", "v19.7", "files.sha256")   # the charters v19.7 signed, by hash
 CLEAR_SESSION_SECONDS = 600          # a clear took when its agent's next session began within this long (the loop's
                                      # own check, theloop.CLEAR_CHECK_MINUTES)
 
@@ -85,6 +86,7 @@ ROWS = (
     ("pace", "At the pace line a new order is not told or picked, a picked one runs to its verdict, and picking resumes "
              "without a hand on it", "v19.6"),
     ("probe", "The probe records a start size for every subagent type, and Health names none as unmeasured", "v19.6"),
+    ("charter", "Each agent starts on v19.7's charter and reads its upgrade note once", "v19.7"),
     ("halt", "`factory halt`, an hour, `factory resume`: the ledger holds no model call from the grace's end to the "
              "resume", "V20, the halt addendum"),
 )
@@ -737,6 +739,68 @@ def row_halt(config, rec, log, db):
     return "seen %s" % day(done[-1][1])
 
 
+def signed_v19_7():
+    """{kit path: sha256} of the files v19.7 signed (docs/build/v19.7/files.sha256); {} when it cannot be read."""
+    out = {}
+    try:
+        with open(V19_7_SIGNED, encoding="utf-8") as h:
+            for line in h:
+                parts = line.split()
+                if len(parts) == 2:
+                    out[parts[1]] = parts[0]
+    except OSError:
+        pass
+    return out
+
+
+NO_NOTE = "no upgrade note reaches an agent (upgrades/v19.7.toml's lines go to the millwright and the owner; OPEN.md)"
+
+
+def row_charter(config, rec, log, db):
+    """Package 19 (the first v20 addendum's A4, its v19.7 row): every agent's page imports this clone's charter for its
+    type (the page's first line, as `factory verify` reads an import), that charter is the one v19.7 signed, and the
+    agent has a session in the monitor's history, so it started on it. The kit gives no agent an upgrade note to read:
+    the row says so rather than reading one (OPEN.md)."""
+    import hashlib
+    import fleetagent
+    signed, wrong = signed_v19_7(), []
+    for stem in sorted(config.agents):
+        kind = config.agents[stem]["type"]
+        rel = "agents/%s/charter.md" % kind
+        mine = os.path.realpath(os.path.join(KIT, rel))
+        try:
+            with open(fleetagent.page_path(config, stem), encoding="utf-8") as h:
+                first = h.readline().strip()
+        except OSError:
+            first = ""
+        named = os.path.realpath(os.path.expanduser(first[1:])) if first.startswith("@") else None
+        if named != mine:
+            wrong.append("%s's page imports %s, not this clone's %s" % (stem, named or "no charter", rel))
+            continue
+        try:
+            with open(mine, "rb") as h:
+                got = hashlib.sha256(h.read()).hexdigest()
+        except OSError:
+            got = None
+        if rel not in signed or got != signed[rel]:
+            wrong.append("%s's %s is not the charter v19.7 signed" % (stem, rel))
+    if wrong:
+        return "seen to fail: %s" % "; ".join(wrong)
+    if db is None:
+        return "not seen"
+    try:
+        firsts = dict(db.execute("SELECT agent, MIN(t0) FROM sessions WHERE t0 IS NOT NULL GROUP BY agent").fetchall())
+    except sqlite3.Error:
+        return "not seen"
+    if not firsts:
+        return "not seen"
+    missing = sorted(s for s in config.agents if s not in firsts)
+    if missing:
+        return "not seen: no session yet for %s" % ", ".join(missing)
+    return "seen %s, every agent's first session on v19.7's charter; %s" % (
+        day(max(firsts[s] for s in config.agents)), NO_NOTE)
+
+
 def kit_seen(found):
     """Whether the kit row's words say seen: "seen <day>, every agent's shell on ...", never "seen to fail" or "not
     seen" (the sixth review of #48, 2: the first word alone took "seen to fail" for seen)."""
@@ -763,7 +827,7 @@ def row_kit(config, rec, log, db):
 
 
 READERS = {"kit": row_kit, "clear": row_clear, "loop": row_loop, "denial": row_denial, "planner": row_planner, "pace": row_pace,
-           "probe": row_probe, "halt": row_halt}
+           "probe": row_probe, "charter": row_charter, "halt": row_halt}
 
 
 def read_rows(config):
