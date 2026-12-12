@@ -59,7 +59,7 @@ LABEL_OFF = {
     "agents/vault/charter.md": {"planner": "R0481", "For a gap on your list, decide in this order:": "R0487"},
 }
 CAPS = {"agents/vault/charter.md": 1500, "agents/inspector/charter.md": 1500, "method/how-the-factory-works.md": 2000,
-        "method/spec-system.md": 2000, "method/vault-workers.md": 2000,
+        "method/spec-system.md": 2000, "method/handoff.md": 2000, "method/vault-workers.md": 2000,
         "method/may-do-without-asking.md": 2000}
 
 

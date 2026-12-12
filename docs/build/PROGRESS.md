@@ -1843,3 +1843,10 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   sides). The CHANGELOG's v20 heading and table row now say v20 carries v19.0 to v19.7, v19.7's manifest read in the
   same walk beside v20's; what stays open of the first addendum's v19.7 parts (A2's fold, A3, A5) is said there and
   in PLAN.md.
+- 2026-12-12 V20, package 19 step 3, follow-up: CI's `tests (3.11)` on `5540232` failed 1 of 3,333:
+  `bin/tests/test_v17_8_review_notices.py` still required `method/handoff.md` gone. The merge had kept v20's edits
+  of four tests that `main` did not touch, each only the page's removal. Under the owner's ruling (keep the signed
+  page), all four are now `main`'s: that one, `tests/test_agents.py` (the page's text read again),
+  `tests/test_v18_7_pages.py` (the page among the agents' pages) and `tests/test_v19_3_planner_pages.py` (its cap).
+  `tests/test_v18_loose_ends.py` keeps v20's edit: it is the retired fresh pass, not the page. As kit: the four
+  files 66 OK (1 skip), 7 OK, 4 OK and 5 OK; `test_v20_names` 9 OK.
