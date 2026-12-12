@@ -1017,3 +1017,5 @@ its own commits:
 
 - [x] K1, a port for the public address: `monitor.public_port` (443 by default); on another port the collector answers
   only `<public_host>:<public_port>` and its origin; the route and `--print-serve` carry it.
+- [x] K2, the words follow the setting: Health's Devices panel, `factory-monitor.sh`'s line and the README give the
+  Serve command and the address for the port in use; on 443 they read as today; the README's three sentences.

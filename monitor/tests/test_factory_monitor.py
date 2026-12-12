@@ -274,6 +274,22 @@ class TheTailnetLine(FactoryMonitor):
         at = next(i for i, l in enumerate(lines) if l.startswith("open http://"))
         self.assertEqual(lines[at + 1], "On a phone: Health, Devices.")
 
+    def test_v20_on_a_port_the_command_and_the_address_carry_it(self):
+        # V20 addendum (package 20, K2): monitor.public_port 8766, when 443 on that name is used by something else
+        self.with_public_host()
+        with open(self.env["FACTORY_TOML"], "a") as f:
+            f.write("public_port = 8766\n")
+        self.stub("time.sleep(60)")
+        rc, out = self.run_script()
+        self.assertEqual(rc, 0, out)
+        lines = [l for l in out.split("\n") if l.strip()]
+        at = next(i for i, l in enumerate(lines) if l.startswith("open http://"))
+        after = "\n".join(lines[at + 1:])
+        self.assertIn("tailscale serve --bg --https=8766 http://127.0.0.1:8799", after)
+        self.assertIn("https://monitor.example-tailnet.invalid:8766 ", after)
+        self.assertNotIn("--https=443", after)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "tailscale-ran")), "printed, never run")
+
     def test_set_no_pointer_line(self):
         self.with_public_host()
         self.stub("time.sleep(60)")

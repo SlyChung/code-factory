@@ -84,8 +84,11 @@ serve_line() {
     [ -n "$serve" ] || { echo "On a phone: Health, Devices."; return 0; }
     # V20 addendum (package 20, K1): the public host, the collector's port and monitor.public_port
     read -r host port pport <<< "$serve"
-    printf '%s\n' "On your phone: https://$host (through Tailscale Serve). Run this once, yourself:" \
-        "  tailscale serve --bg --https=443 http://127.0.0.1:$port" \
+    # K2: on any port but 443 the address and the command carry it; on 443 they read as before
+    local at="$host"
+    [ "${pport:-443}" = 443 ] || at="$host:$pport"
+    printf '%s\n' "On your phone: https://$at (through Tailscale Serve). Run this once, yourself:" \
+        "  tailscale serve --bg --https=${pport:-443} http://127.0.0.1:$port" \
         "HTTPS and MagicDNS must be on in your tailnet's admin page, and the phone needs the Tailscale app signed in" \
         "to the same tailnet. Then on Health, Add a device, and enter the code on the phone."
 }

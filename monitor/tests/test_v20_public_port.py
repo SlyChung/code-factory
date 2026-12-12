@@ -199,6 +199,32 @@ class Settings(unittest.TestCase):
         self.assertEqual(self.print_serve("port = 8799"), "")
 
 
+class TheReadme(unittest.TestCase):
+    """K2: the README's phone section gives the Serve command and the address for the port in use, and says when to set
+    a port, that Serve is tailnet-only and Funnel public (the kit's steps never use Funnel), and that the collector
+    stays bound to 127.0.0.1."""
+
+    def section(self):
+        with open(os.path.join(os.path.dirname(HERE), "README.md"), encoding="utf-8") as h:
+            text = h.read()
+        return text.split("## On your phone", 1)[1].split("\n## ", 1)[0]
+
+    def test_the_port_in_the_command_and_the_address(self):
+        s = self.section()
+        self.assertIn("`monitor.public_port`", s)
+        self.assertIn("tailscale serve --bg --https=<public_port> http://127.0.0.1:<port>", s)
+        self.assertIn("https://<public_host>:<public_port>/login", s)
+        self.assertIn("tailscale serve --bg --https=443 http://127.0.0.1:<port>", s, "on 443, as today")
+        self.assertIn("https://<public_host>/login", s, "on 443, as today")
+
+    def test_the_three_sentences(self):
+        s = " ".join(self.section().split())
+        self.assertRegex(s, r"443 on that name is (already )?(used|taken) by something else")
+        self.assertRegex(s, r"Serve [^.]*tailnet[^.]*only[^.]*Funnel[^.]*public")
+        self.assertRegex(s, r"never use[s]? Funnel")
+        self.assertRegex(s, r"collector stays bound to 127\.0\.0\.1")
+
+
 class NothingPublic(unittest.TestCase):
     """Check before sending: no code path binds anything but monitor.bind, and the kit never runs tailscale."""
 

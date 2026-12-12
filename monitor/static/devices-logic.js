@@ -45,11 +45,14 @@
   // v17.11 (K5): how to open this monitor on a phone, from GET /api/devices' route ({public_host, port}). Unset: the
   // README's steps ("On your phone"), this factory's port in them, and the factory.toml line to add. Set: the phone's
   // address, shown beside the pairing code, and the one tailscale serve line. Never a token: the route holds none.
+  // V20 addendum (package 20, K2): on monitor.public_port, when it is not 443, the command and the address carry it.
   function phoneRoute(route) {
     if (!route) return null;
-    var serve = "tailscale serve --bg --https=443 http://127.0.0.1:" + route.port;
+    var pp = route.public_port && route.public_port !== 443 ? route.public_port : null;
+    var serve = "tailscale serve --bg --https=" + (pp || 443) + " http://127.0.0.1:" + route.port;
     if (route.public_host)
-      return { address: "https://" + route.public_host + "/login", steps: ["Run this once, yourself: " + serve] };
+      return { address: "https://" + route.public_host + (pp ? ":" + pp : "") + "/login",
+        steps: ["Run this once, yourself: " + serve] };
     return { address: null, steps: [
       "1. In factory.toml, add this, with this server's full MagicDNS name (the name your tailnet's admin page shows " +
         "for it), then restart the monitor:\n[monitor]\npublic_host = \"<this server's MagicDNS name>\"",

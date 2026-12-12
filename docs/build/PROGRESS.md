@@ -1808,3 +1808,14 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `test_factory_monitor` (tmux present, nothing skipped), `test_mail_reply`, `test_v18_4_actions` 169 OK; kit
   `test_v20_settings.py` 4 OK. Decided: the route always carries `public_port` (443 when unset), and the sample
   server's route with it.
+- 2026-12-12 V20 addendum (package 20), K2: the words follow the setting. `DevicesLogic.phoneRoute` (Health's Devices
+  panel) and `factory-monitor.sh`'s line give `tailscale serve --bg --https=<public_port> http://127.0.0.1:<port>` and
+  the address with `:<public_port>` on any port but 443; on 443, or a route with no `public_port`, today's text. The
+  README's phone section gives both forms and the three sentences (when to set a port; Serve tailnet-only, Funnel
+  public, the kit's steps never Funnel; the collector stays bound to 127.0.0.1). Red first: node
+  `devices_v20_port.test.js` 3 tests, 1 failing; monitor `TheReadme` 2 of 2 and the new `TheTailnetLine` test failing
+  (6 ran, 3 failing). Green as kit: the three devices node files 10 pass, 0 skipped; `test_v20_public_port` with
+  `test_factory_monitor` 29 OK (tmux present, nothing skipped). Decided: each surface keeps its own path (the panel and
+  the README `/login`, the script's line the bare origin, as on 443) and adds the port; the README says one more thing
+  the brief's check item names, corrected: a cookie is kept by name, not port (RFC 6265 8.5), so the app on 443 of the
+  same name sees it from the same browser.

@@ -349,11 +349,22 @@ is set. `factory-monitor.sh` prints "On a phone: Health, Devices." after the log
 1. Set `monitor.public_host` in `factory.toml` to the server's full MagicDNS name (the name Tailscale's admin page shows for it), and
    restart the monitor. `factory-monitor.sh` prints, after the login line, the one command to run once, yourself:
    `tailscale serve --bg --https=443 http://127.0.0.1:<port>`. The kit never runs `tailscale`.
+   With `monitor.public_port` set (V20 addendum), the command is
+   `tailscale serve --bg --https=<public_port> http://127.0.0.1:<port>` and the address
+   `https://<public_host>:<public_port>/login`.
 2. In your tailnet's admin page, turn HTTPS and MagicDNS on. On the phone, sign the Tailscale app in to the same tailnet.
 3. On the desktop, sign in with the printed link: name the device and choose how long it is remembered (30 days,
    90 days, 1 year or never; `monitor.device_days` is the default). Then Health → Add a device: an 8-character code,
    valid 5 minutes, once.
-4. On the phone, open `https://<public_host>/login` and enter the code.
+4. On the phone, open `https://<public_host>/login` (with a port, `https://<public_host>:<public_port>/login`) and
+   enter the code.
+
+**A port of its own** (V20 addendum): set `monitor.public_port` when 443 on that name is used by something else, such as
+another app the server already serves there; on any other port the collector answers only that name on that port.
+Tailscale Serve is reachable on your tailnet only, while Tailscale Funnel is public on the internet, and the kit's
+steps never use Funnel. Whatever the port, the collector stays bound to 127.0.0.1 and Serve is the only way in from
+another device. The cookie is kept by name, not by port, as browsers keep cookies, so it is sent to that name's other
+ports too: the address is private, but the app on 443 sees the cookie when you open it from the same browser.
 
 **Remembered devices** live in `<tools_dir>/monitor/devices.json` (mode 0600, the secret's SHA-256 only; no agent reads
 or writes it), so a restart keeps them. A device past its expiry is dropped. **To revoke** one: Health → Revoke, or
