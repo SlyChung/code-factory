@@ -1446,3 +1446,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   H-13 (the one reading through `halt.read`, who still works past the grace, the key, the rows, the day's share, the
   merge, a stuck order never held, the owner's wall-clock ages, the Poke's refusal beside it), and the halt's "what
   shows (H5)" defaults list each new default one edit can undo. H-14: no change, as ruled. Text only: no test.
+- 2026-12-12 V20, package 18 joined: the halt review's kit half (H-1, H-3 to H-7, H-15, the read-from-code cases as
+  tests; Q31 parked), its dashboard half (H-2, H-8 to H-13) and the MCP log addendum (K1-K3, release text), each built
+  on 3a4b9b2 in its own worktree and cherry-picked in that order; conflicts only in PROGRESS, PLAN and the CHANGELOG's
+  appended sections, both sides kept. PLAN gains the dashboard half's block.

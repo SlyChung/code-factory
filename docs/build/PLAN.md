@@ -960,6 +960,13 @@ The first review of the halt (package 18, rulings of 2026-12-11), the kit's half
 - [x] H-6, the list of typists' scan reads every form; H-7, the day's halted check counts each.
 - [x] What was read from code only, each a test through the watcher's turn. The millwright down after the resume is
   Q31 in OPEN.md.
+
+The same review, the dashboard's half:
+- [x] H-2, one reading of the halt record: the monitor reads it through the kit's `halt.read`; a dangling link, a
+  record that is not UTF-8 and every other odd shape halt; one test feeds the same shapes to both readers.
+- [x] H-8 who still works past the grace, from the watcher's own entries; H-9 never holds "stuck"; H-13 spans merged.
+- [x] H-10 one key for the halted hatch; H-11 a refused Poke's reason beside it; H-12 the owner's waits keep their age.
+
 ### MCP log addendum (package 18)
 
 The owner's `V20-ADDENDUM-MCP-LOG.md` (2026-12-11): the factory's MCP server stops writing its secret, on this pull
