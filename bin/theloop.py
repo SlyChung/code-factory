@@ -416,6 +416,9 @@ ONE_A_SESSION = ("pick: one order a session (method/the-loop.md): %s; stop now, 
                  "your turn ends (/clear, then a line naming your job list); your next session picks")
 
 
+HALT_REFUSED = ("pick: the factory is %s: stop now; nothing is picked until the owner runs factory resume, and %s "
+                "stays open on your job list (V20, the halt)")
+
 PACE_REFUSED = ("the factory holds to its pace (%s); an order picked before the hold goes on, a new one "
                 "waits; picking resumes at %s, or when the reading is under the line (gate.pace_resume)")
 
@@ -449,8 +452,11 @@ def pick_refused(config, stem, oid, now=None):
     """The second review of #44 (F4): why `factory board pick` is refused to an agent's session, or None. One order a
     session: not while another order of its own is picked; not once its session has ended an order (a form, or a
     ruling, in the board's log since the loop's last pass), nor while the loop owes it a clear or the order its session
-    worked waits for its verdict or has moved off it."""
+    worked waits for its verdict or has moved off it. V20, the first review of #48 (H-3): the door first; while the
+    factory is halted no pick goes through (a turn under way ends with the order in hand, if any)."""
     import board
+    if halt.read(config) is not None:
+        return HALT_REFUSED % (halt.words(config), oid)
     paced = pace_refused(config, oid, now)
     if paced:
         return paced

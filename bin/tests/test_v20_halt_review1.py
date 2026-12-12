@@ -4,6 +4,8 @@
   H-1   the owner's alone, inside the functions: halt_factory, resume_factory, and the record's own writers refuse an
         agent's session (CLAUDECODE, or a Claude Code process among the callers, or callers that cannot be read), so
         `python3 -c "import halt; halt.resume_factory(...)"` changes nothing; the command's refusal is not the only one
+  H-3   `factory board pick` asks the door first: refused while halted, with the halt's line, a session with nothing
+        picked and a factory whose loop never ran included; done, stuck and a verdict are not refused (a turn finishes)
 
     python3 -m unittest discover -s bin/tests -p 'test_v20_halt_review1.py'
 """
@@ -116,6 +118,58 @@ class OwnersAlone(D.Halted):
         halt.resume_factory(self.config(), NOW + 3600)
         self.assertIsNone(self.record())
         self.assertEqual(len(self.spans_text().splitlines()), 1)
+
+
+class Picks(D.Halted):
+    """H-3: a pick asks the door first."""
+
+    def open_order(self, stem="readers"):
+        r = self.run_board("add", "order", "clock-t2", stem, where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.split()[0]
+
+    def assert_refused_halted(self, r, oid):
+        said = r.stdout + r.stderr
+        self.assertNotEqual(r.returncode, 0, said)
+        self.assertIn("halted since", said)
+        self.assertIn("nothing is picked until the owner runs factory resume", said)
+        self.assertEqual(self.board.load(self.vault).orders[oid]["status"], "open", "it stays open on the list")
+
+    def test_a_trade_with_nothing_picked_is_refused_a_pick_while_halted(self):
+        oid = self.open_order()
+        self.turn(NOW)
+        self.halt(NOW + MIN, why="a long weekend")
+        r = self.run_board("pick", oid, where="readers")
+        self.assert_refused_halted(r, oid)
+        self.assertIn("a long weekend", r.stdout + r.stderr)
+
+    def test_a_factory_whose_loop_never_ran_is_refused_too(self):
+        import theloop
+        self.assertEqual(theloop.read_state(self.config()), {}, "no loop state: the one-order check has nothing")
+        self.halt(NOW)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        r = self.run_board("pick", self.other, where="builders")
+        self.assert_refused_halted(r, self.other)
+
+    def test_the_control_unhalted_the_pick_goes_through(self):
+        oid = self.open_order()
+        self.turn(NOW)
+        r = self.run_board("pick", oid, where="readers")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_done_stuck_and_a_verdict_are_not_refused_while_halted(self):
+        oid = self.open_order()
+        self.assertEqual(self.run_board("pick", oid, where="readers").returncode, 0)
+        self.turn(NOW)
+        self.halt(NOW + MIN)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        r = self.run_board("stuck", oid, "--where", "the parser", "--why", "it hangs and no log says why",
+                           where="readers")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        r = self.run_board("rule", self.wo, "confirm", where="inspector")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        orders = self.board.load(self.vault).orders
+        self.assertEqual((orders[self.wo]["status"], orders[oid]["status"]), ("done", "stuck"))
 
 
 if __name__ == "__main__":

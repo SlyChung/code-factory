@@ -1317,3 +1317,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   the owner's shell has none. Red first: `test_v20_halt_review1` 5 of 6 failed; the fence's new group 60 of 123
   failed (the six import forms, ten agents; `rm`, `mv`, a redirect, a here-document and Edit on the record and its
   spans were already refused, and are kept as cases). Green: halt tests 73 OK; fence 2,834 checks, 0 failed.
+- 2026-12-12 V20 halt review, H-3: `theloop.pick_refused` asks the halt first, so `factory board pick` is refused
+  while halted with the halt's line ("nothing is picked until the owner runs factory resume", the order kept open), a
+  session with nothing picked and a factory whose loop never ran included; done, stuck and a verdict go through. Red
+  first: `Picks` 2 of 4 failed (both picks went through, the second a chain on a fresh install). Green with H-1's run.
