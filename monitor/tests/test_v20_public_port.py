@@ -225,6 +225,52 @@ class TheReadme(unittest.TestCase):
         self.assertRegex(s, r"collector stays bound to 127\.0\.0\.1")
 
 
+class InstallAsApp(Base):
+    """K3: the page can be installed as a browser app: a web manifest and its icon, served without the login cookie,
+    linked from the page, standalone, its start URL relative; no service worker, no offline cache."""
+
+    def make(self, **kw):
+        kw.setdefault("static_dir", collector.DEFAULT_STATIC)
+        kw.setdefault("public_port", PORT)
+        return super().make(**kw)
+
+    def test_the_manifest_is_served_without_the_cookie_parses_and_names_no_host(self):
+        for host in ("default", "%s:%d" % (PUBLIC, PORT)):
+            st, h, body = self.http.request("GET", "/static/manifest.json", host=host, auth=False)
+            self.assertEqual(st, 200, host)
+            self.assertTrue(h["content-type"].startswith("application/json"), h["content-type"])
+            doc = json.loads(body)
+            self.assertEqual(doc["display"], "standalone")
+            self.assertTrue(doc["name"] and doc["short_name"])
+            self.assertNotRegex(doc["start_url"], r"^[a-z][a-z0-9+.-]*:|^//", "relative, no scheme or host")
+            text = body.decode("utf-8")
+            self.assertNotIn("://", text)
+            self.assertNotIn("localhost", text)
+            self.assertNotIn("127.0.0.1", text)
+            self.assertNotIn(PUBLIC, text)
+            for icon in doc["icons"]:
+                self.assertTrue(icon["src"].startswith("/static/"), icon)
+                st, h, _ = self.http.request("GET", icon["src"], host=host, auth=False)
+                self.assertEqual((st, h["content-type"].split(";")[0]), (200, icon["type"]), icon)
+
+    def test_the_page_links_it_and_has_no_service_worker(self):
+        st, _, body = self.http.request("GET", "/", auth=False)
+        self.assertEqual(st, 200)
+        self.assertIn(b'<link rel="manifest" href="/static/manifest.json">', body)
+        for dirpath, _, files in os.walk(collector.DEFAULT_STATIC):
+            for name in files:
+                if name.endswith((".js", ".html", ".json")):
+                    with open(os.path.join(dirpath, name), encoding="utf-8") as h:
+                        self.assertNotIn("serviceWorker", h.read(), name)
+
+    def test_nothing_under_api_or_events_opens_without_the_cookie(self):
+        for host in ("default", "%s:%d" % (PUBLIC, PORT)):
+            for path in ("/api/snapshot", "/api/devices", "/api/manifest.json", "/events", "/api/../static/manifest.json"):
+                st = self.http.request("GET", path, host=host, auth=False,
+                                       headers={"Accept": "text/event-stream"} if path == "/events" else None)[0]
+                self.assertIn(st, (400, 401), (host, path))
+
+
 class NothingPublic(unittest.TestCase):
     """Check before sending: no code path binds anything but monitor.bind, and the kit never runs tailscale."""
 

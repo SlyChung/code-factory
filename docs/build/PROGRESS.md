@@ -1819,3 +1819,11 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   the README `/login`, the script's line the bare origin, as on 443) and adds the port; the README says one more thing
   the brief's check item names, corrected: a cookie is kept by name, not port (RFC 6265 8.5), so the app on 443 of the
   same name sees it from the same browser.
+- 2026-12-12 V20 addendum (package 20), K3: built, a few lines and no collector code. `static/manifest.json` (name and
+  short name "FLEET", the page's own title; `display: standalone`; `start_url` and `scope` "/", relative, no scheme
+  or host, so the app opens on whatever address it was installed from, port and all) and `static/icon.svg`, served as
+  the page's other static files are, without the cookie; `index.html` links the manifest. No service worker, no
+  offline cache. Red first: monitor `InstallAsApp` 3 tests, 2 failing (the "nothing under /api or /events without the
+  cookie" guard passes on the old code by design). Green as kit: `test_v20_public_port.py` 19 OK; node
+  `static.test.js` 8 pass, its index.html asset list gaining `manifest.json`. Decided: one SVG icon (`sizes: any`), no
+  PNG set; a static manifest, so its name is the default title, not `monitor.title`; the README says it in a paragraph.

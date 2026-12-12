@@ -1019,3 +1019,5 @@ its own commits:
   only `<public_host>:<public_port>` and its origin; the route and `--print-serve` carry it.
 - [x] K2, the words follow the setting: Health's Devices panel, `factory-monitor.sh`'s line and the README give the
   Serve command and the address for the port in use; on 443 they read as today; the README's three sentences.
+- [x] K3, installing it as an app: a web manifest and an icon served without the cookie, linked from the page,
+  standalone, its start URL relative; no service worker, no offline cache.

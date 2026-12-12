@@ -366,6 +366,11 @@ steps never use Funnel. Whatever the port, the collector stays bound to 127.0.0.
 another device. The cookie is kept by name, not by port, as browsers keep cookies, so it is sent to that name's other
 ports too: the address is private, but the app on 443 sees the cookie when you open it from the same browser.
 
+**As an app** (V20 addendum): the page links a web manifest (`static/manifest.json`, with `static/icon.svg`), served like
+the page's other files without the login cookie, so a browser can install the dashboard with its own name and icon
+("Add to Home Screen", "Install"). It opens standalone at the address it was installed from. There is no service worker
+and no offline cache: the page never shows figures it did not just read.
+
 **Remembered devices** live in `<tools_dir>/monitor/devices.json` (mode 0600, the secret's SHA-256 only; no agent reads
 or writes it), so a restart keeps them. A device past its expiry is dropped. **To revoke** one: Health → Revoke, or
 `factory monitor devices --revoke <name|all>` from the terminal, which works with the monitor stopped; the device's next
