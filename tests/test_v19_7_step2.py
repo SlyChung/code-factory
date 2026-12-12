@@ -910,9 +910,39 @@ class NothingNamedIsMissing(unittest.TestCase):
         self.assertLessEqual(NAMED_BEFORE, missing, "a name reported is still there until the owner rules")
 
 
+# Package 18, E1: every file of the three folders as the second review read them (6715c36; unchanged at the owner's
+# signature of amendment 1, 00e8734).
+REVIEWED = os.path.join(V197, "files.sha256")
+CHANGE_WITH_THE_RECORD = ("a file under agents/, method/ or mail/ differs from docs/build/v19.7/files.sha256: a later "
+                          "release changes a file by changing the record in the same commit")
+# The enforcement review's two same-length edits of a plain sentence no row lists (G7, G8).
+PLAIN_EDITS = (("agents/planner/charter.md", "A phase opens and closes by the owner's sign.",
+                "A phase opens and closes by the planner's sign."),
+               ("agents/vault/scribe.md", "name any file you created for the vault to remove,",
+                "name any file you created for the vault to keep,"))
+
+
+def reviewed():
+    """{path: sha256} from docs/build/v19.7/files.sha256; a line starting "#" is a comment."""
+    out = {}
+    with open(REVIEWED, encoding="utf-8") as fh:
+        for line in fh:
+            if line.strip() and not line.startswith("#"):
+                digest, path = line.rstrip("\n").split("  ", 1)
+                out[path] = digest
+    return out
+
+
+def unlike_the_record(now):
+    """The paths whose hash in `now` is not the record's, a file added or removed included."""
+    then = reviewed()
+    return sorted(p for p in set(now) | set(then) if now.get(p) != then.get(p))
+
+
 class TheGuard(unittest.TestCase):
     """Step 1's guard, turned into step 2's: a file under the three folders differs from its hash when step 1 began
-    only where a signed row was applied to it, or it is agents/README.md (C7) or a skill rendered from a page."""
+    only where a signed row was applied to it, or it is agents/README.md (C7) or a skill rendered from a page. And
+    each file is the one reviewed (docs/build/v19.7/files.sha256)."""
 
     @staticmethod
     def frozen():
@@ -965,6 +995,25 @@ class TheGuard(unittest.TestCase):
 
     def test_the_record_holds_every_file_of_the_three_folders(self):
         self.assertEqual({p.split("/", 1)[0] for p in self.frozen()}, set(FOLDERS))
+
+    def test_the_three_folders_are_the_files_reviewed(self):
+        """Package 18, E1: the files a row touched were held only by the rows' words, the joins around a cut and the
+        word count, so a same-length edit of a plain sentence passed. docs/build/v19.7/files.sha256 holds every file
+        of the three folders as reviewed; the tree is that record, byte for byte."""
+        self.assertEqual({p.split("/", 1)[0] for p in reviewed()}, set(FOLDERS))
+        self.assertEqual(unlike_the_record(self.tree()), [], CHANGE_WITH_THE_RECORD)
+
+    def test_a_same_length_edit_of_a_plain_sentence_fails(self):
+        """Package 18, E1: the two edits the enforcement review made, each the same number of words, in a sentence
+        no row lists: the planner's phase sign and the scribe's files left for the vault."""
+        for path, old, new in PLAIN_EDITS:
+            text = read(path)
+            with self.subTest(file=path):
+                self.assertEqual(text.count(old), 1, old)
+                self.assertEqual(len(old.split()), len(new.split()))
+                now = self.tree()
+                now[path] = hashlib.sha256(text.replace(old, new).encode("utf-8")).hexdigest()
+                self.assertIn(path, unlike_the_record(now))
 
 
 class TheBase(unittest.TestCase):

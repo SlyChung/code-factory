@@ -1113,3 +1113,11 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   Decided: his line goes in `signed.sha256` (package 17: "beside the first signature"), the hash stays in its own
   file. `TheSignedTable` checks the line, its link and time, and that his hash is the record's: red first, 2 failures
   of 7 (with TheAmendment).
+- 2026-12-12 v19.7 review 2, E1: `docs/build/v19.7/files.sha256` holds the sha256 of each of the 102 files under
+  `agents/`, `method/` and `mail/` at 6715c36, the tree the second review read (`git diff 6715c36 00e8734 -- agents
+  method mail` is empty); TheGuard compares the tree with it, and its message says a later release changes a file by
+  changing the record in the same commit. Red first: 3 errors of 5 (no record). The enforcement review's two edits
+  (the planner's "by the owner's sign" to "the planner's"; the scribe's "to remove" to "to keep") each pass the
+  `test_v19_7_*` files at HEAD (71 OK) and fail 2 with the record; `test_a_same_length_edit_of_a_plain_sentence_fails`
+  makes each edit in memory. The `test_v19_7_*` files, 73 tests, OK. Decided: the record's header says what it is; no
+  history pin, so a later release moves the record and the files together.
