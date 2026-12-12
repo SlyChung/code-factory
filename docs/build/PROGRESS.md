@@ -1491,3 +1491,16 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   Red first as kit: the new group `review_48b_disguised`, 33 of 41 failed (the 8 that pass are its controls). Green as
   kit: the fence suite 2,875 checks, 0 failed; `tests.test_hooks`, `test_two_factories`, `test_upgrades`,
   `test_v20_settings` 419 OK; the read fence's three files 55, 13 and 7 OK.
+- 2026-12-12 V20 review (package 19) M-3: the fence's halt text rule in two parts. The writers: `halt.write`,
+  `halt.append_span`, `halt.halt_factory`, `halt.resume_factory` (qualified), or `halt_factory` and `resume_factory`
+  bare (the two names nothing else has; `append_span` and `write` are common words), anywhere. The import (the six
+  forms as before): only when the text reaches the kit's `bin/` (`Fence.reaches_kit_bin`): a directory the command or
+  any part runs in is it, or one the scanner cannot fix (`cd "$X"`: fails closed); a word of the text resolves to it
+  absolute, from `~` or relative to any of those directories; or a word beside `bin` holds `$`. A commit's `-m` /
+  `--message` and `git log`/`rev-list`/`whatchanged`/`shortlog`'s `--grep`, `--grep-reflog`, `-S`, `-G` (glued, `=`,
+  or the next word; `-am` read as a cluster) are exempt beside grep's pattern (`halt_exempt_words`); a substitution in a
+  message is blanked by the scanner, so its command still counts. Decided: the exemption is the halt rule's only (the
+  CLAUDECODE rule keeps search patterns alone); `halt.write` in a trade's own code is still refused (as ruled). The
+  scanner is unchanged, so its pin too. Red first as kit: the new group `review_48b_halt_text`, 8 of 29 failed (the
+  review's 4 and their kin; 20 refusals and the pytest control already held). Green as kit: the fence suite 2,904
+  checks, 0 failed (`review_48_halt`'s six import forms, 10 agents each, still refused).

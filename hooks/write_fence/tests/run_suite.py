@@ -2796,6 +2796,45 @@ def review_48_halt():
     os.remove(spans)
 
 
+def review_48b_halt_text():
+    """The second review of #48 (package 19, M-3): the halt rule's text refuses the module's writers only qualified by
+    the module (halt.write, halt.append_span, halt.halt_factory, halt.resume_factory) or by the two names nothing else
+    has (halt_factory, resume_factory) bare; the import only where the command's text reaches the kit's bin/ (a path
+    to it, a directory the command runs in, or one it cannot fix); and never in a commit message or a log's search, as
+    a grep's pattern already was not. The six import forms of review_48_halt stay refused there."""
+    kit = os.path.dirname(KIT_HOOKS)
+    kit_bin = os.path.join(kit, "bin")
+    repo = P(AGENTS["builders"])
+    # ordinary work, each refused before (the review's fence_false_positive.py, 4 of 5, and its kin)
+    for name, cmd in (("a commit message naming resume_factory", 'git -C %s commit -m "call resume_factory once"' % repo),
+                      ("a commit message naming halt.append_span", 'git -C %s commit -am "halt.append_span once"' % repo),
+                      ("a log's --grep naming append_span", "git -C %s log --grep=append_span" % repo),
+                      ("a log's -S naming resume_factory", "git -C %s log -S resume_factory --oneline" % repo),
+                      ("a trade's own halt module", 'cd %s && python3 -c "import halt"' % repo),
+                      ("a trade's own halt module, from-import", 'cd %s && python3 -c "from halt import stop"' % repo),
+                      ("a trade's tests of its own halt", "cd %s && python3 -m pytest tests/test_halt.py" % repo),
+                      ("a note naming an import", 'echo "from halt import stop" >> %s/notes.txt' % SCRATCH),
+                      ("a tracer's append_span", 'cd %s && python3 -c "import tracing; tracing.Span().append_span(1)"' % repo)):
+        B("review 48b halt text: %s passes" % name, "builders", cmd, 0)
+    # still refused: the writers qualified or the unique names bare, anywhere; the import that reaches the kit's bin/
+    for name, cmd in (("resume_factory bare", 'cd %s && python3 -c "m.resume_factory(c, 0)"' % repo),
+                      ("halt_factory bare", 'cd %s && python3 -c "m.halt_factory(c, 0)"' % repo),
+                      ("halt.append_span", 'cd %s && python3 -c "import halt; halt.append_span(c, {})"' % repo),
+                      ("halt.write", 'cd %s && python3 -c "import halt; halt.write(c, {})"' % repo),
+                      ("the import by PYTHONPATH", 'cd %s && PYTHONPATH=%s python3 -c "import halt"' % (repo, kit_bin)),
+                      ("the import by sys.path", "cd %s && python3 -c \"import sys; sys.path.insert(0, '%s'); import halt\""
+                       % (repo, kit_bin)),
+                      ("the import by a relative path", "cd %s && python3 -c \"import sys; sys.path.insert(0, '../bin'); "
+                       "import halt\"" % KIT_HOOKS),
+                      ("the import by a cd it cannot fix", 'cd "$KITBIN" && python3 -c "import halt"'),
+                      ("the import beside a commit message", 'git -C %s commit -m "import halt" && cd %s && python3 -c '
+                       '"import halt"' % (repo, kit_bin)),
+                      ("the import inside a commit message's substitution", "cd %s && git commit -m \"$(python3 -c "
+                       "'import halt')\"" % kit_bin)):
+        for agent in ("builders", "millwright"):
+            B("review 48b halt text: %s is refused" % name, agent, cmd, 2, "HALT")
+
+
 def review_48b_disguised():
     """The second review of #48 (package 19, M-2): an interpreter reading its code from a pipe is unresolved, as a shell
     reading its commands from one already is; inline code (-c, -e, a here-document to `python3 -`, a here-string) that
@@ -2838,7 +2877,7 @@ def review_48b_disguised():
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, rulings_48_owner_only, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper, review_46_inspector_subagents, review_49_gate, v20_halt, review_48_halt, review_48b_disguised):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, rulings_48_owner_only, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper, review_46_inspector_subagents, review_49_gate, v20_halt, review_48_halt, review_48b_halt_text, review_48b_disguised):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

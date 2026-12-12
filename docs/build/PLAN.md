@@ -971,7 +971,7 @@ The second review of the halt (package 19, rulings of 2026-12-12), the kit's hal
 - [x] M-2, disguised code: the release text says it gets past the fence and the functions alike, the limit every fenced
   file has; the fence reads an interpreter fed its code from a pipe as unresolved and refuses `exec(`, `eval(`,
   `fromhex` and `b64decode` in inline code.
-- [ ] M-3, the halt rule's false refusals: the writers matched qualified (the two unique names bare), the import only
+- [x] M-3, the halt rule's false refusals: the writers matched qualified (the two unique names bare), the import only
   where the text reaches the kit's `bin/`, a commit message and a log search exempt.
 - [ ] M-4 (Q31, option c): `factory resume` names an install job waiting for a millwright whose session is down, and a
   closed update window; the test on the simulated clock (M-9).

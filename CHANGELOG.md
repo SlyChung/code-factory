@@ -670,8 +670,10 @@ enforces").
 
 `bin/halt.py` reads them: `read` (`halted`), `door`, `spans`, `elapsed`, `last_resumed`, `interrupted`. The monitor
 imports it from `bin/`. The fence refuses an agent any write, edit, move or delete there, by any tool, the millwright
-in an update window included, and Bash text that imports the `halt` module or names its writers (a search's pattern
-excepted).
+in an update window included, and Bash text that names the module's writers (`halt.write`, `halt.append_span`,
+`halt.halt_factory`, `halt.resume_factory`, or `halt_factory` and `resume_factory` bare) or imports the module where
+the text reaches the kit's `bin/` (a path to it, a directory the command runs in, or one the text cannot fix); a
+search's pattern, a commit's message and a log's search are excepted.
 
 **What a halt stops** (H2, the door). Every call that types into a session, starts one for a job, or runs the CLI
 headless asks `halt.door` first, and types nothing while the factory is halted:
@@ -785,6 +787,11 @@ owner halts it.
   refuses inline code (`-c`, `-e`, a here-document to `python3 -`, a here-string) holding `exec(`, `eval(`, `fromhex` or
   `b64decode`. Code from `-c` or `-m` with data piped in, and a script file named on the command line, pass as before.
   The scanner's pin in `hook.py` is `7529355f419dc6cd`. Red: 33 of the fence's 41 new checks.
+- **M-3, the halt rule refused ordinary work:** a commit message or `git log --grep` naming `append_span` or
+  `resume_factory`, `import halt` in a trade's own repository, a note naming an import. The four writers are matched
+  only qualified by the module, and `halt_factory` and `resume_factory` bare; the import only where the text reaches the
+  kit's `bin/`; a commit's `-m` and a log's `--grep`, `-S` and `-G` are exempt, as a grep's pattern was. The six import
+  forms of the first review stay refused. Red: 8 of the fence's 29 new checks.
 ### The MCP server stops writing its secret (the addendum of 2026-12-11, package 18)
 
 The server's only authentication is its secret, the first segment of its URL path (`/<secret>/mcp`). Until v20 the web
@@ -1021,7 +1028,9 @@ The six releases' lists, as they stand in v20.
   housekeeper's limits.
 - **That the owner sees the rehearsal's rows before installing:** v20 installs without them.
 - **The halt, where the fence reads only command text** (rule `HALT`): it refuses `factory halt` and `factory resume`
-  by name, any write to the record by a path it can read, and the `halt` module imported or its writers named. A
+  by name, any write to the record by a path it can read, the module's writers named, and the module imported where
+  the text reaches the kit's `bin/`. A trade's own code that calls its own `halt.write` or `halt.append_span` is still
+  refused, as is any text that names `halt_factory` or `resume_factory` outside a search or a commit message. A
   program that writes the file itself, or imports the module by a name built at run time, is past it; the two commands
   and the functions that write the record refuse a Claude Code caller themselves, which does not close it: disguised
   code (a name built at run time, hex, code piped into an interpreter, a script file) gets past the fence, and a process

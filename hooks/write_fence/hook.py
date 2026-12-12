@@ -41,10 +41,17 @@ BASH_SCAN_PIN = "7529355f419dc6cd"
 # agent from the owner; the fence reads the text with quotes, backslashes and line continuations inside words removed
 OWNER_NAME = "CLAUDECODE"
 # The first review of #48 (H-1): the halt module's writers, by name or by an import of the module, read in the text with
-# its quotes and backslashes gone (Fence.owner_text); a search may name them as its pattern
-HALT_MODULE_RE = re.compile(r"\b(?:halt_factory|resume_factory|append_span)\b|\bfrom\s+halt\s+import\b"
-                            r"|\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*halt\b"
+# its quotes and backslashes gone (Fence.owner_text); a search may name them as its pattern. The second review (package
+# 19, M-3): the four writers only qualified by the module, or the two names nothing else has bare; the import only where
+# the text reaches the kit's bin/ (Fence.reaches_kit_bin); a commit message or a log's search may name either
+HALT_WRITERS_RE = re.compile(r"\bhalt\s*\.\s*(?:write|append_span|halt_factory|resume_factory)\b"
+                             r"|\b(?:halt_factory|resume_factory)\b")
+HALT_IMPORT_RE = re.compile(r"\bfrom\s+halt\s+import\b|\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*halt\b"
                             r"|\b(?:import_module|__import__)\s*\(\s*halt\b")
+# git's subcommands whose words are text, never run: a commit's message, a log's search (package 19, M-3)
+GIT_TEXT_OPTIONS = {"commit": ("-m", "--message"), "log": ("--grep", "--grep-reflog", "-S", "-G"),
+                    "rev-list": ("--grep", "--grep-reflog", "-S", "-G"), "whatchanged": ("--grep", "-S", "-G"),
+                    "shortlog": ("--grep",)}
 PREFIX_EXPANSION_RE = re.compile(r"\$\{!([A-Za-z0-9_]*)[@*]\}")
 GREPS = ("grep", "egrep", "fgrep", "zgrep", "rg")    # may name it as a pattern: they run nothing (rg but --pre)
 GIT_OPTIONS_WITH_VALUES = ("-C", "--git-dir", "--work-tree", "--namespace", "-c", "--config-env")
@@ -1058,14 +1065,81 @@ class Fence:
     def judge_halt_text(self, command, scan=None):
         """HALT on the text (the first review of #48, H-1): the halt module imported, or its writers named, anywhere but
         as a search's pattern. The functions refuse an agent's session themselves; this refuses the attempt where the
-        text shows it (a program that imports the module by a name built at run time is past what the fence reads)."""
+        text shows it (a program that imports the module by a name built at run time is past what the fence reads).
+        The second review (package 19, M-3): the writers qualified by the module, or halt_factory and resume_factory
+        bare; the import only where the text reaches the kit's bin/; a commit message and a log's search exempt."""
         text = self.owner_text(command)
-        searched = sum(len(HALT_MODULE_RE.findall(a)) for c in (scan.commands if scan else []) for a in self.search_words(c))
-        if len(HALT_MODULE_RE.findall(text)) > searched:
-            raise Refusal("HALT", "the command imports the halt module or names its writers (halt_factory, resume_factory, "
-                          "write, append_span): the halt's record is the owner's, written by `factory halt` and `factory "
-                          "resume` alone; lane missed: none, write to the owner; `python3 <kit>/bin/halt.py door` reads "
-                          "whether the factory is halted")
+        exempt = [a for c in (scan.commands if scan else []) for a in self.halt_exempt_words(c)]
+        writers = len(HALT_WRITERS_RE.findall(text)) > sum(len(HALT_WRITERS_RE.findall(a)) for a in exempt)
+        imports = len(HALT_IMPORT_RE.findall(text)) > sum(len(HALT_IMPORT_RE.findall(a)) for a in exempt)
+        if writers or imports and self.reaches_kit_bin(text, scan):
+            raise Refusal("HALT", "the command imports the kit's halt module or names its writers (halt.write, "
+                          "halt.append_span, halt_factory, resume_factory): the halt's record is the owner's, written by "
+                          "`factory halt` and `factory resume` alone; lane missed: none, write to the owner; `python3 "
+                          "<kit>/bin/halt.py door` reads whether the factory is halted")
+
+    @staticmethod
+    def halt_exempt_words(c):
+        """-> the words that are text, never run, which may name the halt's writers or its import: a search's pattern
+        (search_words), a commit's message, a log's search (GIT_TEXT_OPTIONS), glued or as the next word."""
+        words = Fence.search_words(c)
+        if c.name != "git":
+            return words
+        args = list(c.args)
+        i = 0
+        while i < len(args) and args[i].startswith("-"):
+            i += 2 if args[i] in GIT_OPTIONS_WITH_VALUES else 1
+        options = GIT_TEXT_OPTIONS.get(args[i] if i < len(args) else "")
+        if not options:
+            return words
+        rest, out, j = args[i + 1:], [], 0
+        while j < len(rest) and rest[j] != "--":
+            a = rest[j]
+            for o in options:
+                if a == o and j + 1 < len(rest):
+                    out.append(rest[j + 1])
+                    j += 1
+                    break
+                if o.startswith("--") and a.startswith(o + "="):
+                    out.append(a[len(o) + 1:])
+                    break
+                cluster = re.fullmatch(r"-[aeinopqsvz]*%s(.*)" % re.escape(o[1]), a) if not o.startswith("--") else None
+                if cluster:
+                    if cluster.group(1):
+                        out.append(cluster.group(1))
+                    elif j + 1 < len(rest):
+                        out.append(rest[j + 1])
+                        j += 1
+                    break
+            j += 1
+        return words + out
+
+    def reaches_kit_bin(self, text, scan):
+        """Whether the command's text reaches the kit's bin/, where the halt module is (package 19, M-3): a directory
+        the command or any part of it runs in is it, or one the text cannot fix (fails closed); a word of the text names
+        it, absolute, from the home folder, or relative to any of those directories; or a word holds a run-time value
+        beside `bin`."""
+        kit_bin = os.path.join(self.kit, "bin")
+        targets = {os.path.normpath(kit_bin), os.path.realpath(kit_bin)}
+        cwds = [self.cwd] + [c.cwd for c in (scan.commands if scan else [])]
+        if any(d is None for d in cwds):
+            return True
+        cwds = sorted(set(cwds))
+        if any(os.path.realpath(d) in targets for d in cwds):
+            return True
+        for word in set(re.split(r"[\s;|&()<>=,:\[\]{}`]+", text)):
+            word = word.rstrip("/")
+            if not word or not ("bin" in word or re.fullmatch(r"[./]+", word) or word.startswith("~")):
+                continue
+            if "$" in word:
+                return True
+            if word.startswith("~"):
+                word = self.home + word[1:]
+            for d in cwds:
+                full = os.path.normpath(os.path.join(d, word))
+                if full in targets or os.path.realpath(full) in targets:
+                    return True
+        return False
 
     def judge_owner_commands(self, scan):
         """OWNER_SHELL on the commands: env -S always; a command that drops the environment beside a `factory` command."""
