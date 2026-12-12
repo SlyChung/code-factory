@@ -1326,3 +1326,11 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `/exit` reaches a session. `factory restart` and `trial` stay the owner's explicit restarts. The typists' EXEMPT
   reason for `fleetmodels.restart` now says what it types. Red first: `test_fleetmodels` 1 of 13 failed (a restart
   ran); green 13 OK.
+- 2026-12-12 V20 halt review, H-6: the list-of-typists scan (`test_v20_halt_door`) reads every module and shell
+  script under `bin/`, `hooks/`, `factory_mcp/` and the whole of `monitor/`, tests left out, and finds a command in a
+  string (`shell=True`), `os.system` and `os.popen`, `which("claude")` (kept in a name too), `respawn-pane` and
+  `respawn-window`, a name bound at module level to any of these, and in a shell script each function and what is
+  outside every function. Docstrings are not read. Two sites it now finds are named EXEMPT with why:
+  `fleetwatch.auth_status` (`claude auth status`, no model call, only in the mail pass a halted turn skips) and
+  `monitor/tools/factory-monitor.sh` (the collector's own session). Red first: the new Typists cases 12 failures and
+  1 error over 7 tests (8 of 10 Python forms, 3 of 4 shell forms, the walk); green: the file 29 OK.

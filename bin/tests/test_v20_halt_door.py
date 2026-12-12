@@ -4,8 +4,11 @@ headless asks one function, halt.door, and that function says no while the facto
 <tools_dir>/halt/halt.json, is there; one that cannot be read halts too).
 
   Typists     the list of typists, found by scanning the code: each call that types into a session (tmux send-keys),
-              starts one (factory-up up or restart, tmux new-session) or runs the CLI (claude -p) is in a function that
-              asks the door, or is named here with why it need not; a new one with neither fails
+              starts one (factory-up up or restart, tmux new-session or respawn) or runs the CLI (claude -p) is in a
+              function that asks the door, or is named here with why it need not; a new one with neither fails. The
+              scan reads every module and shell script under bin/, hooks/, factory_mcp/ and monitor/, and finds a
+              list, a command in a string (shell=True), os.system and os.popen, which("claude"), and a name bound at
+              module level to any of these (the first review of #48, H-6)
   each door   the poke and its callers, the loop's tell and clear, the fresh pass, a start for a job, the planner, the
               probe, the owner's poke and "I'm here", a dashboard reply, the MCP server's poke, housekeeping coming due,
               factory-up's start for a job, and the Stop hook (which lets every turn end while halted, and files nothing)
@@ -57,6 +60,10 @@ EXEMPT = {
                                         "never reaches it: expire writes the model back and says a restart finishes it "
                                         "(the first review of #48, H-4)"),
     ("hooks/write_fence/hook.py", "tmux_refusal"): "the write fence reading an agent's own tmux command: it types nothing",
+    ("bin/fleetwatch.py", "auth_status"): ("`claude auth status`, no model call: the alarm's reading of the login, run "
+                                         "only inside the watcher's mail pass, which a halted turn does not run"),
+    ("monitor/tools/factory-monitor.sh", "<script>"): ("the monitor's collector started in a tmux session of its own: no "
+                                                       "model, no agent's session"),
     ("factory_mcp/server.py", "_poke"): ("the explicit project form only (a project with no factory.toml is no kit "
                                         "factory and has no halt record); a factory's project goes through _kit_poke, "
                                         "which asks the door, then fleetagent.poke"),
@@ -66,13 +73,39 @@ POKE_CALLERS = {"bin/floor.py", "bin/fleetkit.py", "bin/fleetruns.py", "bin/pres
                 "bin/fleetagent.py", "monitor/collector/collector.py", "factory_mcp/server.py"}
 
 
-def python_files():
-    for top in ("bin", "factory_mcp", "hooks", os.path.join("monitor", "collector")):
-        for d, dirs, files in os.walk(os.path.join(KIT, top)):
-            dirs[:] = [x for x in dirs if x not in ("tests", "__pycache__", "node_modules")]
-            for f in files:
-                if f.endswith(".py"):
-                    yield os.path.relpath(os.path.join(d, f), KIT)
+SCANNED = ("bin", "factory_mcp", "hooks", "monitor")
+SKIPPED = ("tests", "test", "__pycache__", "node_modules")
+NOT_SCRIPTS = (".py", ".js", ".mjs", ".md", ".json", ".css", ".html", ".png", ".svg", ".toml", ".txt", ".lock")
+
+
+def walk(root):
+    for top in SCANNED:
+        for d, dirs, files in os.walk(os.path.join(root, top)):
+            dirs[:] = [x for x in dirs if x not in SKIPPED]
+            for f in sorted(files):
+                yield os.path.relpath(os.path.join(d, f), root)
+
+
+def python_files(root=KIT):
+    """Every Python module the kit runs: bin/, factory_mcp/, hooks/ and the whole of monitor/ (its tools included), tests
+    left out (the first review of #48, H-6)."""
+    return [rel for rel in walk(root) if rel.endswith(".py")]
+
+
+def shell_files(root=KIT):
+    """Every shell script the kit runs: a file whose first line names sh or bash, or one named *.sh or *.sh.in (H-6)."""
+    out = []
+    for rel in walk(root):
+        if rel.endswith(NOT_SCRIPTS):
+            continue
+        try:
+            with open(os.path.join(root, rel), encoding="utf-8") as h:
+                first = h.readline()
+        except (OSError, UnicodeDecodeError):
+            continue
+        if rel.endswith((".sh", ".sh.in")) or (first.startswith("#!") and re.search(r"\b(ba)?sh\b", first)):
+            out.append(rel)
+    return out
 
 
 def constants(node):
@@ -90,22 +123,60 @@ def own_nodes(fn):
         todo.extend(ast.iter_child_nodes(n))
 
 
-def typing_calls(fn):
-    """What in this function types into a session, starts one, or runs the CLI: [why]."""
+TMUX_TYPES = ("send-keys", "new-session", "respawn-pane", "respawn-window")
+# a command in one string, as a shell runs it: tmux typing or starting, or the CLI run headless
+COMMAND_TEXT = re.compile(r"\btmux(?:\s+-[A-Za-z]+(?:\s+[^\s-]\S*)?)*\s+(send-keys|new-session|respawn-pane|"
+                          r"respawn-window)\b|(?:^|[\s/'\"])claude\s+(?:-p|--print)\b")
+SHELL_RUNS = {("os", "system"), ("os", "popen")}
+
+
+def docstrings(tree):
+    """The ids of every docstring's node: words about typing are not typing."""
+    out = set()
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and n.body:
+            first = n.body[0]
+            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
+                out.add(id(first.value))
+    return out
+
+
+def finds_claude(n):
+    """A call to which("claude") (shutil.which, or which imported by name)."""
+    return (isinstance(n, ast.Call) and ast.unparse(n.func).split(".")[-1] == "which" and
+            any(isinstance(a, ast.Constant) and a.value == "claude" for a in n.args))
+
+
+def typing_nodes(nodes, typed_names=(), skip=()):
+    """What among these nodes types into a session, starts one, or runs the CLI: [why]. typed_names: the module's names
+    bound to a typist's words (a list or a command built at module level); skip: the docstrings."""
     out = []
-    for n in own_nodes(fn):
+    for n in nodes:
         if isinstance(n, (ast.List, ast.Tuple)):
             words = [e.value for e in n.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)]
-            if "send-keys" in words:
-                out.append("tmux send-keys")
-            if "new-session" in words:
-                out.append("tmux new-session")
-            if "claude" in words:
+            for w in TMUX_TYPES:
+                if w in words:
+                    out.append("tmux " + w)
+            if "claude" in words or any(finds_claude(e) for e in n.elts):
                 out.append("the CLI run")
             if any(isinstance(e, ast.Call) and "factory-up" in constants(e) for e in n.elts) and (
                     "up" in words or "restart" in words or "down" in words):
                 out.append("factory-up")
-    return out
+        elif isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in skip and COMMAND_TEXT.search(n.value):
+            out.append("a command in a string (%s)" % COMMAND_TEXT.search(n.value).group(0).strip(" /'\"\n")[:40])
+        elif finds_claude(n):
+            out.append("the CLI found by which()")
+        elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name) and (
+                (n.func.value.id, n.func.attr) in SHELL_RUNS):
+            out.append("%s.%s: a shell runs text the scan cannot read" % (n.func.value.id, n.func.attr))
+        elif isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id in typed_names:
+            out.append("%s, built at module level" % n.id)
+    return sorted(set(out))
+
+
+def typing_calls(fn, typed_names=(), skip=()):
+    """What in this function types into a session, starts one, or runs the CLI: [why]."""
+    return typing_nodes(own_nodes(fn), typed_names, skip)
 
 
 def asks_door(fn):
@@ -113,29 +184,72 @@ def asks_door(fn):
                and isinstance(n.func.value, ast.Name) and n.func.value.id == "halt" for n in own_nodes(fn))
 
 
-def found_python():
+def module_nodes(tree):
+    """The module's own nodes, outside every function and class body's functions."""
+    return list(own_nodes(tree))
+
+
+def scan_python(rel, text):
+    """{(rel, function): ([why], asks the door)} for one module's text. A name bound at module level to a typist's words
+    makes each function that reads it a typist; what types at module level itself is (rel, "<module>")."""
     out = {}
-    for rel in python_files():
-        with open(os.path.join(KIT, rel), encoding="utf-8") as h:
-            tree = ast.parse(h.read())
-        for fn in ast.walk(tree):
-            if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                calls = typing_calls(fn)
-                if calls:
-                    out[(rel, fn.name)] = (calls, asks_door(fn))
+    tree = ast.parse(text)
+    skip = docstrings(tree)
+    typed_names = set()
+    for n in tree.body:
+        targets = n.targets if isinstance(n, ast.Assign) else [n.target] if isinstance(n, ast.AnnAssign) and n.value else []
+        if targets and typing_nodes(ast.walk(n.value), skip=skip):
+            typed_names |= {t.id for t in targets if isinstance(t, ast.Name)}
+    for fn in ast.walk(tree):
+        if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            calls = typing_calls(fn, typed_names, skip)
+            if calls:
+                out[(rel, fn.name)] = (calls, asks_door(fn))
+    used = {n.id for fn in ast.walk(tree) if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef))
+            for n in own_nodes(fn) if isinstance(n, ast.Name)}
+    top = [n for n in module_nodes(tree) if not (isinstance(n, ast.Name) and n.id in typed_names)]
+    at_top = typing_nodes(top, skip=skip)
+    unread = sorted(typed_names - used)
+    if at_top and (unread or not typed_names):
+        out[(rel, "<module>")] = (at_top, False)
     return out
 
 
-def found_shell():
+SHELL_TYPING = re.compile(r"\b(send-keys|new-session|respawn-pane|respawn-window)\b|(?:^|[\s/'\"])claude\s+(?:-p|--print)\b")
+
+
+def scan_shell(rel, text):
+    """{(rel, function): ([why], asks the door)} for one shell script's text: each function, and what is outside every
+    function as (rel, "<script>"). A comment is no typing; the door is halt_door, or `halt.py door`."""
     out = {}
-    rel = "bin/factory-up"
-    with open(os.path.join(KIT, rel), encoding="utf-8") as h:
-        text = h.read()
-    for m in re.finditer(r"^([A-Za-z_]+)\(\) \{\n(.*?)^\}", text, re.S | re.M):
-        body = "\n".join(ln for ln in m.group(2).splitlines() if not ln.lstrip().startswith("#"))
-        calls = [w for w in ("send-keys", "new-session") if w in body]
+    lines = [ln for ln in text.splitlines() if not ln.lstrip().startswith("#")]
+    text = "\n".join(lines) + "\n"
+    rest = text
+    for m in re.finditer(r"^(?:function\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(\)\s*\{\n(.*?)^\}", text, re.S | re.M):
+        body = m.group(2)
+        calls = sorted({x.group(0).strip(" /'\"\n") for x in SHELL_TYPING.finditer(body)})
         if calls:
-            out[(rel, m.group(1))] = (calls, "halt_door" in body)
+            out[(rel, m.group(1))] = (calls, "halt_door" in body or "halt.py door" in body)
+        rest = rest.replace(m.group(0), "", 1)
+    calls = sorted({x.group(0).strip(" /'\"\n") for x in SHELL_TYPING.finditer(rest)})
+    if calls:
+        out[(rel, "<script>")] = (calls, "halt_door" in rest or "halt.py door" in rest)
+    return out
+
+
+def found_python(root=KIT):
+    out = {}
+    for rel in python_files(root):
+        with open(os.path.join(root, rel), encoding="utf-8") as h:
+            out.update(scan_python(rel, h.read()))
+    return out
+
+
+def found_shell(root=KIT):
+    out = {}
+    for rel in shell_files(root):
+        with open(os.path.join(root, rel), encoding="utf-8") as h:
+            out.update(scan_shell(rel, h.read()))
     return out
 
 
@@ -148,6 +262,40 @@ def poke_callers():
                                                                  re.search(r"[^\w.]poke\(config", text)):
             out.add(rel)
     return out
+
+
+# New typists without the door, one form each, as the first review of #48 put them into a scratch copy (H-6).
+PYTHON_TYPISTS = {
+    "a list, no door": ("def tell_new(config, stem):\n    import subprocess\n"
+                        "    subprocess.run(['tmux', 'send-keys', '-t', stem, '-l', 'go'])\n"),
+    "a string run with shell=True": ("def tell_new(config, stem):\n    import subprocess\n"
+                                     "    subprocess.run('tmux send-keys -t %s go Enter' % stem, shell=True)\n"),
+    "os.system": ("def tell_new(config, stem):\n    import os\n"
+                  "    os.system('tmux send-keys -t ' + stem + ' go Enter')\n"),
+    "a list built at module level": ("KEYS = ['tmux', 'send-keys']\n\n\ndef tell_new(config, stem):\n"
+                                     "    import subprocess\n    subprocess.run(KEYS + ['-t', stem, 'go'])\n"),
+    "the CLI, no door": "def tell_new(config, stem):\n    import subprocess\n    subprocess.run(['claude', '-p', 'hi'])\n",
+    "the CLI found by which()": ("def tell_new(config, stem):\n    import subprocess, shutil\n"
+                                 "    subprocess.run([shutil.which('claude'), '-p', 'hi'])\n"),
+    "the CLI's path kept in a name": ("def tell_new(config, stem):\n    import subprocess, shutil\n"
+                                      "    exe = shutil.which('claude')\n    subprocess.run([exe, '-p', 'hi'])\n"),
+    "tmux respawn-pane with the CLI in a string": (
+        "def tell_new(config, stem):\n    import subprocess\n"
+        "    subprocess.run(['tmux', 'respawn-pane', '-k', '-t', stem, 'claude -p hi'])\n"),
+    "a module-level string run by os.popen": ("TELL = 'tmux send-keys -t %s go Enter'\n\n\ndef tell_new(config, stem):\n"
+                                              "    import os\n    os.popen(TELL % stem)\n"),
+    "a shell run of text the scan cannot read": ("def tell_new(config, stem):\n    import os\n"
+                                                 "    os.system(config.get('tell'))\n"),
+}
+SHELL_TYPISTS = {
+    "a new function in factory-up": ("bin/factory-up", 'tell_new() {\n  tmux send-keys -t "$1:" go C-m\n}\n',
+                                     ("bin/factory-up", "tell_new")),
+    "a script with no function": ("bin/factory-tell", '#!/bin/sh\ntmux send-keys -t "$1:" go C-m\n',
+                                  ("bin/factory-tell", "<script>")),
+    "respawn-pane in a script": ("hooks/x/run.sh", '#!/bin/sh\ntmux respawn-pane -k -t "$1" "claude -p hi"\n',
+                                 ("hooks/x/run.sh", "<script>")),
+    "the CLI headless in a function": ("bin/factory-up", 'ask() {\n  claude -p "$1"\n}\n', ("bin/factory-up", "ask")),
+}
 
 
 class Typists(unittest.TestCase):
@@ -170,6 +318,43 @@ class Typists(unittest.TestCase):
         tree = ast.parse("def tell(config, stem):\n    if halt.door(config):\n        return\n"
                          "    subprocess.run(['tmux', 'send-keys', '-t', stem, 'go'])\n")
         self.assertTrue(asks_door(tree.body[0]))
+
+    def test_each_form_of_a_new_typist_is_found(self):
+        """The first review of #48 (H-6): the forms the scan missed, each a new typist without the door; and the ones it
+        found before, kept."""
+        for label, text in sorted(PYTHON_TYPISTS.items()):
+            with self.subTest(form=label):
+                got = scan_python("bin/fleetmodels.py", text)
+                self.assertIn(("bin/fleetmodels.py", "tell_new"), got, "%s: not found by the scan" % label)
+                self.assertFalse(got[("bin/fleetmodels.py", "tell_new")][1], "%s: it asks no door" % label)
+        got = scan_python("bin/fleetmodels.py", "def tell_new(config, stem):\n    if halt.door(config):\n        return\n"
+                          "    os.system('tmux send-keys -t ' + stem + ' go Enter')\n")
+        self.assertTrue(got[("bin/fleetmodels.py", "tell_new")][1], "the door asked first")
+
+    def test_a_shell_function_or_a_script_with_no_function_is_found(self):
+        for label, (rel, text, key) in sorted(SHELL_TYPISTS.items()):
+            with self.subTest(form=label):
+                got = scan_shell(rel, text)
+                self.assertIn(key, got, "%s: not found by the scan" % label)
+                self.assertFalse(got[key][1])
+
+    def test_every_script_and_module_in_the_kit_is_scanned(self):
+        """A new shell script in bin/ or hooks/, and a module in monitor/tools, are in what the scan reads."""
+        import shutil
+        import tempfile
+        root = tempfile.mkdtemp(prefix="typist_scan_")
+        self.addCleanup(shutil.rmtree, root, True)
+        for rel, text in (("bin/factory-tell", "#!/bin/sh\ntmux send-keys -t \"$1:\" go C-m\n"),
+                          ("hooks/tell/tell.sh", "#!/usr/bin/env bash\ntmux send-keys -t \"$1:\" go C-m\n"),
+                          ("monitor/tools/serve_more.py", PYTHON_TYPISTS["a list, no door"]),
+                          ("bin/factory-up", "#!/usr/bin/env bash\nhalt_door() {\n  :\n}\n")):
+            os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+            with open(os.path.join(root, rel), "w") as h:
+                h.write(text)
+        found = {**found_python(root), **found_shell(root)}
+        for key in (("bin/factory-tell", "<script>"), ("hooks/tell/tell.sh", "<script>"),
+                    ("monitor/tools/serve_more.py", "tell_new")):
+            self.assertIn(key, found)
 
     def test_the_pokes_eight_callers_go_through_its_door(self):
         self.assertEqual(sorted(poke_callers()), sorted(POKE_CALLERS),
