@@ -203,6 +203,11 @@ class PastTheLimit(unittest.TestCase):
         self.assertEqual((orders["job-6"]["hold"]["kind"], orders["job-6"]["hold"]["age"]), ("run", 30 * H))
         self.assertEqual(orders["job-5"]["hold"]["age"], 5 * H, "a question to the owner too")
         self.assertEqual(orders["job-11"]["hold"]["age"], 20 * H, "what waits on anyone else leaves the halt out")
+        # M-5 (package 19): a stuck order, which the Board lists under "Needs you", keeps its wall-clock age too
+        self.assertEqual((orders["job-12"]["hold"]["kind"], orders["job-12"]["hold"]["age"]), ("stuck", 4 * H))
+        stuck_row = [w for w in doc["health"]["waiting"] if w["order"] == "job-12"]
+        self.assertEqual([(w["row"], w["age"]) for w in stuck_row], [("stuck", 4 * H)], "Health's waiting chart too")
+        self.assertEqual(doc["summary"]["stuck"], ["job-12"])
         self.assertEqual(doc["summary"]["past_limit"], {"you": ["job-6"], "others": []})
         self.assertEqual(doc["health"]["summary"]["you"], 1)
 

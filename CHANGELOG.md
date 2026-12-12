@@ -757,9 +757,9 @@ the day's share. Overlapping spans merge as the kit merges them. The base measur
 `halt.resumes`, and History the halt and the resume as events. Efficiency leaves halted time out of the wake-ups and of
 a release's days live. No alarm fires because of a halt: what a halt raised is served `held` and shown muted under "held
 while halted", the banner stays down, and the ages that turn a letter, a link or a held order red leave halted time out.
-A stuck order is never held, and what waits on the owner keeps its wall-clock age: he was not halted. A refused Poke
-says why beside the button. Nothing it shows wakes anyone. `monitor/tools/serve_sample.py --halted` serves a halted
-factory.
+A stuck order is never held, and what waits on the owner keeps its wall-clock age, a stuck order's under "Needs you"
+included (package 19, M-5): he was not halted. A refused Poke says why beside the button. Nothing it shows wakes anyone.
+`monitor/tools/serve_sample.py --halted` serves a halted factory.
 
 **A running factory** that installs v20 while its agents were stopped by letter is not halted by the install. The
 owner halts it.
@@ -989,8 +989,8 @@ Each is a setting or a constant, and each release's own entry says why it was ch
     - an unreadable `halt.json` is a halt whose start is the record file's own time (a dangling link's own), as the
       kit's clocks take it: shown so, drawn from that time, and only what was raised since it is held; with no time at
       all, nothing is held by its start;
-    - a stuck order on the board is never held; what waits on the owner (his question, a run request, a letter in his
-      mailbox) keeps its wall-clock age;
+    - a stuck order on the board is never held; what waits on the owner (his question, a run request, a stuck order,
+      a letter in his mailbox) keeps its wall-clock age (`work_source.WALL_AGE`);
     - overlapping halted spans merge, a merged span keeping the first one's reason;
     - who still works past the grace: the watcher's last `halt working` entry for the halt under way;
     - the hatch's key, "halted by the owner", in a legend only while its window holds a span; a daily column hatched

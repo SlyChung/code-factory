@@ -42,6 +42,7 @@ CACHE_SECONDS = 10.0
 TEXT_MAX = 240                     # a question as asked, why stuck, what a gap misses: cut past this many characters
 HOLD_RANK = ("you", "run", "stuck", "vault", "other", "order", "unnamed")
 ON_YOU, ON_OTHERS = ("you", "run"), ("vault", "other", "order", "unnamed")
+WALL_AGE = ON_YOU + ("stuck",)      # what keeps its wall-clock age through a halt: it waits on the owner (H-12, M-5)
 # a task's work orders (met: an all-met task's check order, v19.3); mail, issue, question, gap, merge are not
 WORK_KINDS = ("tests", "code", "one", "met", None)
 PROVES = ("code", "one", None)                    # a done order of these kinds proves what it covers; tests does not
@@ -105,19 +106,20 @@ def halts(now):
 
 def hold_of(rec, o, now, owners, vault, halts=()):
     """What holds an order. Its age is the time held that was not halted (V20, H5: no order goes past its limit
-    because of a halt), but what waits on the owner (ON_YOU: his question, a run request) keeps its wall-clock age:
-    the owner was not halted (H-12 of the halt review)."""
+    because of a halt), but what waits on the owner (WALL_AGE: his question, a run request, a stuck order, which the
+    Board lists under "Needs you") keeps its wall-clock age: the owner was not halted (H-12 of the halt review, and
+    M-5 of package 19 for the stuck order)."""
     import board
     import halt_source
 
     def age(since, kind=None):
         if not since:
             return None
-        return halt_source.waited(halts, since, now) if halts and kind not in ON_YOU else now - since
+        return halt_source.waited(halts, since, now) if halts and kind not in WALL_AGE else now - since
     if o.get("status") == "stuck":
         since = o.get("since")
         return {"kind": "stuck", "why": _cut(o.get("stuck")), "by": o.get("stuck_by"), "since": since,
-                "age": age(since)}
+                "age": age(since, "stuck")}
     if o.get("status") not in ("held", "new"):
         return None
     for kind, nid in board.unresolved(rec, o):

@@ -977,6 +977,8 @@ The second review of the halt (package 19, rulings of 2026-12-12), the kit's hal
   closed update window; the test on the simulated clock (M-9).
 - [ ] M-6, the span reader skips a line it cannot decode or parse.
 - [ ] Release text: the halt's section, its defaults, Q31 closed.
+The second review of the halt (package 19, rulings of 2026-12-12), the dashboard's half:
+- [x] M-5, a stuck order under "Needs you" keeps its wall-clock age while halted, as H-12's holds on the owner do.
 
 ### MCP log addendum (package 18)
 

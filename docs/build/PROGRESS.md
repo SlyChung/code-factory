@@ -1516,3 +1516,10 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   Closed list; the CHANGELOG's known limit kept and now says what the resume names. Red first as kit: 2 of 8 in
   `test_v20_halt_after` (the two session-down tests: a closed window, and within the window). Green as kit: the halt
   files `test_v20_halt*.py` 91 OK.
+- 2026-12-12 V20 review (package 19) M-5: a stuck order, which the Board lists under "Needs you", keeps its
+  wall-clock age while halted: `work_source.hold_of` gives its hold's age through the new `WALL_AGE` (`ON_YOU` plus
+  "stuck"), so job-12, stuck 4 h inside a 30 h halt, reads 4 h on the work document and on Health's waiting chart
+  (it read 0). Decided: a separate `WALL_AGE` rather than "stuck" in `ON_YOU`, which also sorts the counts and "past
+  24h on you", where a stuck order is counted apart. Red first: monitor `test_halt_alarms.py` 14 tests, 1 failing
+  (`('stuck', 0.0) != ('stuck', 14400.0)`). Green as kit: `test_halt_*.py` 64 OK, `test_v19_5_work.py` 75 OK,
+  `test_health_source.py` 57 OK.
