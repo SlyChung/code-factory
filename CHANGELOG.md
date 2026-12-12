@@ -284,6 +284,11 @@ least refuses a last line that prints a variable the block set from `$?`.
   named (`test_keep_rows_keep_their_words`); the refused rows are checked byte for byte, bold included; a skip for want
   of history says why; `docs/build/v19.7/signed.sha256` quotes the owner's line with its link; and
   `tests/test_v19_7_release.py` walks `upgrades/v19.7.toml` on a fresh factory.
+- The second review of step 2 (package 18, 2026-12-11): `docs/build/v19.7/files.sha256` holds every file of the three
+  folders as reviewed, and the guard compares the tree with it (a later release changes a file by changing the record
+  in the same commit); amendment 1's hash and the owner's line are pinned in the test, anchored to `6165cb7`, and its
+  mark tables are held to the test's lists; R0069, R0083 and R0085 are checked byte for byte, bold included; R0953's
+  test shows the tests order reported, waiting for the inspector.
 - **Not fixed, reported:** `method/planning.md:16` names `factory install`, which is no command; no signed row
   changes it, and ruling 6 adds no word the table does not sign.
 

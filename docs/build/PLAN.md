@@ -860,7 +860,7 @@ or `mail/`; step 2 begins only from the owner's signed table.
 - [x] K4 · `upgrades/v19.7.toml` by agent type.
 - [x] Release: the CHANGELOG's v19.7 entry, the counts, the word counts against the caps.
 - [x] Package 10: verdicts wait their turn (from v20); #45's fifth review, items 1, 2 and 4, after #45 merged.
-- [ ] Step 2's second review (package 18, rulings of 2026-12-11 on pull request 50), each red first:
+- [x] Step 2's second review (package 18, rulings of 2026-12-11 on pull request 50), each red first:
   - [x] E1 · `docs/build/v19.7/files.sha256`: every file of the three folders as reviewed; the guard compares the tree.
   - [x] E2 · amendment 1's hash and the owner's line pinned, anchored to `6165cb7`; its mark tables against the test's.
   - [x] E3 · R0069, R0083, R0085 byte for byte, bold included.

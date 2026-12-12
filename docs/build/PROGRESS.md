@@ -1156,4 +1156,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   bullet names each cut by row, R0953 among them; under the fragment rows, one line per sentence cut whole (R1139 and
   R1140 one) names each test SHOWN gives it, with its path. Red first, 18 failures of 21 (subtests); now
   `test_v19_7_release` with `test_v19_changelog` and `test_v19_7_step2` 71 OK, `test_upgrades` 152 OK.
+- 2026-12-12 v19.7 review 2, closed: the CHANGELOG's "Fixed on the way" names the second review's guard and test
+  fixes (E1, E2, E3, E8); E6 needs nothing beyond E2 (the guard now fails on any edit of the amendment, its record
+  rehashed or not); F1-F4 change nothing (F3 and F4 a later brief). `amendment-1.md` and `table.md` are unchanged.
 
