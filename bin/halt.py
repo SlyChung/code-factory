@@ -167,20 +167,21 @@ def _stat_key(p):
 
 def spans(config, now=None):
     """H4: the halted spans, [(start, end)] in seconds, merged and in order: each line of spans.jsonl, and the halt
-    under way (end None: it has not ended) when the record is there. A line that cannot be read is left out; a record
-    that cannot be read counts from its file's time."""
+    under way (end None: it has not ended) when the record is there. A line that cannot be decoded (not UTF-8) or read
+    as a span is left out and the rest counted (the second review of #48, M-6); a record that cannot be read counts
+    from its file's time."""
     p = path(config, SPANS)
     key = (p, _stat_key(p))
     got = _SPANS_CACHE.get(key)
     if got is None:
         done, last = [], None
         try:
-            with open(p, encoding="utf-8") as h:
-                for line in h:
+            with open(p, "rb") as h:
+                for raw in h:
                     try:
-                        doc = json.loads(line)
+                        doc = json.loads(raw.decode("utf-8"))
                         a, b = epoch(doc.get("halted")), epoch(doc.get("resumed"))
-                    except (ValueError, AttributeError):
+                    except (ValueError, AttributeError, TypeError):
                         continue
                     if a is not None and b is not None and b > a:
                         done.append((a, b))

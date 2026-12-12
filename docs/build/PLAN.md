@@ -975,7 +975,7 @@ The second review of the halt (package 19, rulings of 2026-12-12), the kit's hal
   where the text reaches the kit's `bin/`, a commit message and a log search exempt.
 - [x] M-4 (Q31, option c): `factory resume` names an install job waiting for a millwright whose session is down, and a
   closed update window; the test on the simulated clock (M-9).
-- [ ] M-6, the span reader skips a line it cannot decode or parse.
+- [x] M-6, the span reader skips a line it cannot decode or parse.
 - [ ] Release text: the halt's section, its defaults, Q31 closed.
 The second review of the halt (package 19, rulings of 2026-12-12), the dashboard's half:
 - [x] M-5, a stuck order under "Needs you" keeps its wall-clock age while halted, as H-12's holds on the owner do.

@@ -1523,3 +1523,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   24h on you", where a stuck order is counted apart. Red first: monitor `test_halt_alarms.py` 14 tests, 1 failing
   (`('stuck', 0.0) != ('stuck', 14400.0)`). Green as kit: `test_halt_*.py` 64 OK, `test_v19_5_work.py` 75 OK,
   `test_health_source.py` 57 OK.
+- 2026-12-12 V20 review (package 19) M-6: `halt.spans` reads `spans.jsonl` in bytes and decodes each line alone; a
+  line that is not UTF-8, not JSON, not an object or not a span is skipped and the rest counted (`elapsed`,
+  `last_resumed` with it); the record alone says halted. The monitor's reader already replaced bad bytes, unchanged.
+  Red first as kit: `test_v20_halt_read.Spans`, 1 error of 6 (UnicodeDecodeError). Green as kit: the halt files
+  `test_v20_halt*.py` 92 OK; the monitor's `test_halt*.py` 64 OK.

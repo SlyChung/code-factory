@@ -799,6 +799,9 @@ owner halts it.
   <millwright>` starts it"; and a second when the window has closed: "its update window closed at <time>: run `factory
   apply kit <release>` again". It still starts nothing and leaves the window as written. M-9: the install test now
   writes the window as `factory apply kit` does, from the simulated clock. Red: 2 of 8 (`test_v20_halt_after`).
+- **M-6, a byte that is not UTF-8 in `spans.jsonl` made the kit's span reader raise,** and with it every clock that
+  reads elapsed time. `halt.spans` reads each line on its own and skips one it cannot decode or read as a span,
+  counting the rest; the record alone still says halted or not. Red: 1 error of 6 (`test_v20_halt_read`).
 ### The MCP server stops writing its secret (the addendum of 2026-12-11, package 18)
 
 The server's only authentication is its secret, the first segment of its URL path (`/<secret>/mcp`). Until v20 the web

@@ -62,5 +62,33 @@ class Read(unittest.TestCase):
         self.assertEqual(halt.parse("{"), "it is not JSON")
 
 
+class Spans(unittest.TestCase):
+    """The second review of #48 (package 19, M-6): a line of spans.jsonl that is not UTF-8, or not a span, is skipped
+    and the rest counted; every clock reads elapsed time through it, so it never raises. The record alone says halted."""
+
+    setUp = Read.setUp
+
+    def test_a_line_that_cannot_be_decoded_or_parsed_is_skipped_and_the_rest_counted(self):
+        a = ("2026-12-10T12:00:00Z", "2026-12-10T13:00:00Z")
+        b = ("2026-12-11T12:00:00Z", "2026-12-11T12:30:00Z")
+        with open(os.path.join(self.where, "spans.jsonl"), "wb") as h:
+            h.write(json.dumps({"halted": a[0], "resumed": a[1], "why": None, "now": False}).encode() + b"\n")
+            h.write(b'{"halted": "2026-12-10T20:00:00Z", "resumed": "\xff\xfe", "why": null}\n')
+            h.write(b"\x80 not a span at all\n")
+            h.write(b"[1, 2]\n")
+            h.write(b'{"halted": "2026-12-10T2\n')
+            h.write(json.dumps({"halted": b[0], "resumed": b[1], "why": "x", "now": True}).encode() + b"\n")
+        want = [(halt.epoch(a[0]), halt.epoch(a[1])), (halt.epoch(b[0]), halt.epoch(b[1]))]
+        self.assertEqual(halt.spans(self.where), want)
+        start, end = halt.epoch("2026-12-10T00:00:00Z"), halt.epoch("2026-12-12T00:00:00Z")
+        self.assertEqual(halt.elapsed(self.where, start, end), end - start - 3600 - 1800)
+        self.assertEqual(halt.last_resumed(self.where), b[1])
+        self.assertIsNone(halt.door(self.where), "the spans say nothing of a halt under way: the record does")
+        with open(self.record, "w") as h:
+            h.write(json.dumps({"since": "2026-12-11T18:00:00Z", "why": None, "now": False}))
+        self.assertEqual(halt.spans(self.where), want + [(halt.epoch("2026-12-11T18:00:00Z"), None)])
+        self.assertIsNotNone(halt.door(self.where))
+
+
 if __name__ == "__main__":
     unittest.main()
