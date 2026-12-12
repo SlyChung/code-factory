@@ -15,7 +15,7 @@ commits you are given. You have no mailbox, and you end when you report.
 
 ## What the brief gives you
 
-- **The commits,** by hash, and the vault's folder.
+- The commits, by hash, and the vault's folder.
 
 ## Reporting
 

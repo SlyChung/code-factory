@@ -1,8 +1,8 @@
 # The vault's layout
 
-**The vault is laid out for a person browsing it in Obsidian.** `spec-system.md` says what each note is; this page
-says where it lives. Every factory's vault follows it. The vault files every note but the conformance record; the
-inspector files that.
+The vault is laid out for a person browsing it in Obsidian. `spec-system.md` says what each note is; this page
+says where it lives. Every factory's vault follows it. The vault files every note but the conformance record, which the
+inspector files, and the board's notes, which the kit renders from the record.
 
 ## The rule
 
@@ -24,11 +24,11 @@ inspector files that.
 | an open or settled question | `Questions/<goal>/<title>.md`, or `Questions/Later/` |
 | a decision | `Decisions/<goal>/D-nnnn <Title>.md`, or `Decisions/Before phases/` |
 | a spec page | `Specs/<Area>/<Page>.md` |
-| a contract | `Specs/Interfaces/<Page>.md`, as now |
+| a contract | `Specs/Interfaces/<Page>.md` |
 
 ### The board and its record
 
-- **`Board/Tasks/<goal>/<task>.md`.** A task is filed under its goal when it is written and never moves,
+- `Board/Tasks/<goal>/<task>.md`. A task is filed under its goal when it is written and never moves,
   whatever its state. Its `goal:` names the same goal as its folder; one that does not is a misfiled note.
 - **A task carried to the next goal stays filed under the goal that gave it.** The giving goal's note says so,
   one line a task: `carried forward:: [[<task>]] - `<requirement>` <why>`, the requirement optional (whole, or its
@@ -36,13 +36,13 @@ inspector files that.
   goal whose `after:` names this one. A line naming another goal's task carries it into that goal, where it lives.
   The kit counts the task the receiver's from then on; neither goal is accomplished while it is undone and not
   carried on.
-- **`Conformance/<goal>/<task>.md`,** by the inspector, the same way: under the goal of the task it proves.
+- `Conformance/<goal>/<task>.md`, by the inspector, the same way: under the goal of the task it proves.
 
 ### Questions
 
-- **`Questions/<goal>/<title>.md`** holds a question a goal must settle before or during its build, so a goal's
+- `Questions/<goal>/<title>.md` holds a question a goal must settle before or during its build, so a goal's
   folder is its design session's agenda.
-- **`Questions/Later/`** holds a question no goal has taken yet. When a goal takes one, it moves to that goal's
+- `Questions/Later/` holds a question no goal has taken yet. When a goal takes one, it moves to that goal's
   folder: the one move the layout allows, made with `git mv` so the history follows it.
 - **A settled question stays where it is.** It carries a `settled::` line naming the decision note that settled it:
   `settled:: [[D-0042 The store keeps raw ticks]]`. A question with no `settled::` line is open, and an open
@@ -53,27 +53,27 @@ inspector files that.
 
 ### Decisions
 
-- **`Decisions/<goal>/D-nnnn <Title>.md`,** under the goal that was working when the decision was made. A kit
+- `Decisions/<goal>/D-nnnn <Title>.md`, under the goal that was working when the decision was made. A kit
   release's decision note goes there too.
-- **`Decisions/Before phases/`** holds anything made before the first goal started.
+- `Decisions/Before phases/` holds anything made before the first goal started.
 - **IDs and names do not change** when a decision is filed, so every link by name keeps working.
 
 ### The spec
 
-- **`Specs/<Area>/<Page>.md`.** A system area is a part of the finished system, named the way the spec names it:
+- `Specs/<Area>/<Page>.md`. A system area is a part of the finished system, named the way the spec names it:
   the parts a person would point at on a diagram of the running system, not the phases that build them.
 - **The vault proposes its areas, and the owner approves them as a decision note,** before any page moves.
 - **A page lives in one area and never moves when a later phase builds more of it.** Each goal's tasks
   name the sections the goal builds: that list is the phase's view of the spec.
 - **One map page per area is allowed:** `Specs/<Area>/<Area>.md`, linking the area's pages in reading order, for
   Obsidian's folder view. Its absence is not a finding.
-- **`Specs/Interfaces/`** stays where it is: a contract belongs to the two parts it joins, not to either one.
+- `Specs/Interfaces/` stays where it is: a contract belongs to the two parts it joins, not to either one.
 
 ## Finding your way
 
-- **Goal folders sort by ID, not by phase,** in Obsidian's file tree. **`Home.md`** keeps the phase line in order,
+- **Goal folders sort by ID, not by phase,** in Obsidian's file tree. `Home.md` keeps the phase line in order,
   with a link to each goal: that is where a person starts.
-- **A goal's story is its folders:** its tasks, their conformance, its questions and its decisions, each under its
+- A goal's story is its folders: its tasks, their conformance, its questions and its decisions, each under its
   ID.
 
 ## Moving a vault into this layout
@@ -89,7 +89,7 @@ monitor, the vault check, the fences and the records all find a note by its ID w
 - **Until a folder is moved, `factory check vault` lists each of its notes as `layout.ungrouped`:** a finding, not
   a failure, so nothing is held while the move is under way.
 - **The vault proposes its spec areas as a decision for the owner before it moves `Specs/`.**
-- **The check names a note filed in the wrong place:**
+- The check names a note filed in the wrong place:
   - a task whose folder is not its goal;
   - a decision filed under a goal that had not started when the decision was made (the day it was first
     committed, against the goal's `started:`);

@@ -23,10 +23,11 @@ that is skipped and why. _(What the suite does not cover, and what must never ru
   safety net; the plugin's summary names each one.
 - **A test that needs root, a network or real data** carries `run="owner"` (the requirement says
   `run:: owner`). It is skipped here; the owner runs it with `--run-owner`, through a run request.
-- **`pending-requirements.txt`**, at the root, lists the requirement IDs whose tests are accepted and whose
+- `pending-requirements.txt`, at the root, lists the requirement IDs whose tests are accepted and whose
   code has not landed. A listed test is expected to fail; one that passes fails the suite. The tests stage
-  adds the IDs, the code stage takes them off. **A frozen test is never edited to make the list right.** A quick run
-  of part of the suite may pass `--req-partial`; the whole-suite run before a commit never does.
+  adds the IDs, the code stage takes them off. **A frozen test is never edited to make the list right:** a frozen test
+  belongs to the inspector's ruling. A quick run of part of the suite may pass `--req-partial`; the whole-suite run
+  before a commit never does.
 
 How requirements and tests are written: `{{kit}}/method/spec-system.md`.
 

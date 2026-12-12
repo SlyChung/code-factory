@@ -1,6 +1,6 @@
 # Naming
 
-> **This page names agents, repositories, sessions, environments and mailboxes.** A project names its
+> This page names agents, repositories, sessions, environments and mailboxes. A project names its
 > payloads and files on its own pages.
 
 ## One stem per agent
@@ -10,14 +10,14 @@
 | Namespace | Form |
 | --- | --- |
 | repository directory | `<stem>`, under a trade's folder where one exists (`daemons/<stem>`) |
-| tmux session · `claude -n` name (the `SendMessage` address) · mailbox | `<stem>` |
-| **conda environment** | **`<prefix><stem>`**, the factory's `naming.env_prefix`, so every environment says which project it belongs to. **An agent with no code has no environment,** and gets one only when it has code and a declaration |
+| tmux session · `claude -n` name (the `SendMessage` address) | `<launcher.session_prefix><stem>`; its mailbox `<stem>` |
+| conda environment | `<prefix><stem>`, the factory's `naming.env_prefix`, so every environment says which project it belongs to. **An agent with no code has no environment,** and gets one only when it has code and a declaration |
 | fence lane | the agent's directory. **A lane never covers another agent's repository:** the fence matches by prefix, so a shared parent folder takes one lane per repository |
 
-**A stem is short:** lowercase letters, digits and underscores, starting with a letter
+A stem is short: lowercase letters, digits and underscores, starting with a letter
 (`naming.stem_pattern`). It says what the agent is, not that it is an agent: `inspector`, not `inspector_agent`.
 
-**Code is out of scope.** A package may be named for what it does, and a rename never rewrites data a
+Code is out of scope. A package may be named for what it does, and a rename never rewrites data a
 store has already recorded.
 
 **New agents get their names from `factory new`,** which refuses a stem already taken in any

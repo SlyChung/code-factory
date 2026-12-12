@@ -828,4 +828,41 @@ agent's charter, method page or subagent prose: settings files and subagent fron
 - [x] K4 · Each Opus seat's share of all the week's tokens; an order's cost in points (an estimate); tests and code
   orders apart; a denied order's two passes; cache-write weights as settings.
 - [x] Release: the CHANGELOG's v19.6 entry and its defaults, factory.toml.md, every suite as kit, the pull request.
+
+## v19.7 · The charters are audited for the current models, in two steps, the owner signing a table of every rule before any agent's file changes (claude_code_dev's V19.7 brief, 2026-12-05)
+
+From v19.6's branch (not yet merged), the last brief before v20. Step 1 changes no file under `agents/`, `method/`
+or `mail/`; step 2 begins only from the owner's signed table.
+
+- [x] K1 · The CLI's `/doctor prompt-audit` run on `agents`, `method` and `mail`, one run each on a clean tree; its
+  reports and diffs attached unedited, with the CLI's version and the model (`docs/build/v19.7/`).
+- [x] K2 · A row for every bolded rule and every plain rule a test holds, with what holds it and a proposal; the two
+  additions; the corrections apart; words now and applied (`docs/build/v19.7/table.md`).
+- [x] Step 1's guard: no file under the three folders changes (`tests/test_v19_7_step1.py`; step 2's guard from
+  step 2 on).
+- [x] Step 1 closes: a draft pull request, every suite as kit, a line saying step 2 waits for the owner.
+- [x] The table's first review (package 10), each red first:
+  - [x] 1 · every sentence a test holds by a phrase or a regex has a row (R1414 on; `tests/test_v19_7_table.py`).
+  - [x] 2 · FENCE-LANES, -FILES, -OWN-ROOT and -GENERATED marked [text] for Bash; their thirteen to-code rows are reasons.
+  - [x] 3 · the freeze record tied to a merged-in base (`base`), run with the history in CI's history job.
+  - [x] 4 · words counted from the files, additions included; cap rows say what gives.
+  - [x] 5 · R0006's reason and enforce.md's BOARD-DONE line.
+  - [x] 6 · IDs and an Owner column on corrections and additions; behaviour changes marked apart.
+  - [x] 7-10 · where the stray files were; each drop's model; "new hook" stays in prose; eleven clipped rows whole.
+  - [x] 11 · C45 fixed as a defect on #46 (the vault runs its board commands), merged in.
+  - [x] `changes.md`: what changes, risky first; keep and label rows signable as two blocks.
+- [x] K3 · Apply the signed table row by row (signed 2026-12-10, "signed as defaulted"). The 13 rows first stopped
+  are applied as the owner ruled them on 2026-12-11 (RULED in `tests/test_v19_7_step2.py`): the ten fragment rows'
+  whole sentences cut, the vault's charter (1,495 words) and `method/spec-system.md` (1,984) with every other row,
+  the test-inspector's three reasons not added (the 500 holds). Label rows: 308 of the 316 that say bold off have it
+  off (table.md, line 9); 8 have nothing to change, their span a correction's. Amendment 1 (signed 2026-12-11,
+  `docs/build/v19.7/amendment-1.md`): R0912 R, its words back; R1380, R1397, R1400 off on the corrected span.
+- [x] K4 · `upgrades/v19.7.toml` by agent type.
+- [x] Release: the CHANGELOG's v19.7 entry, the counts, the word counts against the caps.
 - [x] Package 10: verdicts wait their turn (from v20); #45's fifth review, items 1, 2 and 4, after #45 merged.
+- [x] Step 2's second review (package 18, rulings of 2026-12-11 on pull request 50), each red first:
+  - [x] E1 · `docs/build/v19.7/files.sha256`: every file of the three folders as reviewed; the guard compares the tree.
+  - [x] E2 · amendment 1's hash and the owner's line pinned, anchored to `6165cb7`; its mark tables against the test's.
+  - [x] E3 · R0069, R0083, R0085 byte for byte, bold included.
+  - [x] E4, E5, E7 · the release text: merge, never squash; two rules no hook enforces; the cuts' tests by row.
+  - [x] E8 · R0953's named test shows the tests order reported, waiting for the inspector.

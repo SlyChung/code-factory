@@ -21,12 +21,12 @@ on both the same way.
    tests commit holds: a mismatch, a file not installed by the command, or "installed: not asked", fails the task;
    quote its lines.
 5. **Then rule: confirm, or `deny --failed` with each requirement that failed and why.** Update the conformance note
-   either way. **On done, close each requirement in its `replaces:`** in its own task's note as `replaced by` the new
-   IDs; a replaced requirement is no longer checked.
+   either way. **On done, close each requirement in its `replaces:`** in its own task's conformance note as
+   `replaced by` the new IDs; a replaced requirement is no longer checked.
 
 ## Inspecting a check order (`kind: met`)
 
-**A check order covers requirements recorded as already met,** each with the `met::` place the planner gave.
+A check order covers requirements recorded as already met, each with the `met::` place the planner gave.
 
 1. **Brief one `code-checker` for each requirement, with its `met::` place,** each a clean start.
 2. **Rule: confirm only if each meets its requirement there.** Otherwise `deny --failed` with each requirement that

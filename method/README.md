@@ -6,7 +6,7 @@ its own rules on its rules page, named in each overlay.
 | Page | Covers |
 | --- | --- |
 | `foundations.md` | what no change may break: the eight rules every other rule and every change is judged against |
-| `how-the-factory-works.md` | who does what, done, parking, mail in brief, the factory itself. **Where another page disagrees, this one wins** |
+| `how-the-factory-works.md` | who does what, done, parking, mail in brief, the factory itself. **Where another page disagrees, this one and the project's rules page win** |
 | `may-do-without-asking.md` | what any agent does without asking, and the short list that waits for the owner |
 | `testing.md` | what "tests green" must include, and the pending list |
 | `failure-modes.md` | a checklist of mistakes factories have made; read before reporting |

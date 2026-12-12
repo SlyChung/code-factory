@@ -1,37 +1,37 @@
 # Testing
 
-**Done means tests green and merged.** **That is the whole proof: nobody re-verifies it before the
-merge.** So "green" has to mean something.
+**Done means tests green and merged.** **Green and merged is what the trade reports; the inspector's run at
+that commit confirms it.** So "green" has to mean something.
 
 ## What a green run must include
 
 - **The whole suite, not a subset.** A filtered run is not a green run.
 - **The real exit code.** **Piping through `tail`, `head` or `grep` replaces it with that tool's exit
   code:** capture the status separately.
-- **The count.** Report passed, failed, skipped, and expected failures. **A total nobody stated is a total
-  nobody can check.**
+- **The count.** Report passed, failed, skipped, and expected failures. A total nobody stated is a total
+  nobody can check.
 - **Every skip named.** A skip states what it could not reach. An unexplained skip is a gap presented as a
   pass.
 
 ## Demonstrate before you change
 
-**A change that fixes a defect commits the failing test first.** **A red you can construct is evidence; a
-red you predict is a guess.**
+**A change that fixes a defect commits the failing test first.** A red you can construct is evidence; a
+red you predict is a guess.
 
 ## Break the code before you call a rare path tested
 
 > **Before calling a rare path tested, break the code and watch the suite go red.**
 
-**A suite that stays green when you remove the thing it is meant to check is not testing it.** **A
+A suite that stays green when you remove the thing it is meant to check is not testing it. A
 demonstration against real data tests the paths that data happens to take, and the paths worth guarding are
-the rare ones:** the fallback, the tie, the reversal. **A corpus that cannot produce them is not evidence
-they work.**
+the rare ones: the fallback, the tie, the reversal. A corpus that cannot produce them is not evidence
+they work.
 
 ## Never fabricate a sample to fill a gap
 
 > **A sample that did not happen is worse than a gap that is written down.**
 
-**A fabricated sample teaches whatever is written against it to expect something that does not occur.**
+A fabricated sample teaches whatever is written against it to expect something that does not occur.
 **Record the gap and why it resists:** *"this source cannot produce an empty result, because every live
 item updates within the window"* is a different instruction from *"we have no sample."*
 
@@ -42,10 +42,10 @@ item updates within the window"* is a different instruction from *"we have no sa
   it at a pretend-live directory under the test's temporary folder, marked as such, so a broken guard
   writes only there. **A safety test expects exactly one exception;** one that accepts two still passes when
   the guard is gone.
-- **Copy more of a real store than it reads.** A test copies only what its component reads. **A copy is a
-  disclosure even when it never reaches git.**
+- **Copy more of a real store than it reads.** A test copies only what its component reads. A copy is a
+  disclosure even when it never reaches git.
 - **Put the owner's data in an assertion.** Fixtures carry shapes, never contents.
-- **Assume a clean tree.** **If the working tree is dirty, report it and stop.**
+- **Assume a clean tree.** **If the working tree is dirty, report it and stop,** since a run on it proves no commit.
 
 ## The tests order
 
@@ -56,13 +56,14 @@ refused,** and a test the trade did not mean to keep is deleted, never left unta
 - **A new test fails on the current code.** It is the proof the code isn't there yet.
 - **A requirement the code already meets gets a test marked as covering existing behaviour,** which passes. That is
   how an existing test is adopted: tagged with the ID and marked, never copied.
-- **A test that needs root, a network or real data is marked `run:: owner`;** the trade doesn't run it.
-- **A task's `replaces:`** (`method/spec-system.md`) names the requirements whose behaviour changes. A test tagged only
+- **A test that needs root, a network or real data: its requirement is marked `run:: owner` and the test
+  `run="owner"`;** the trade doesn't run it.
+- A task's `replaces:` (`method/spec-system.md`) names the requirements whose behaviour changes. A test tagged only
   with replaced IDs is rewritten to the new behaviour, tagged with the task's own ID and failing on the current
   code, or retired where the behaviour goes away. **No other frozen test is touched.**
 - **Each new test comes with one line, "passes when …":** what makes it pass.
 
-**What the inspector refuses** at the tests commit, naming the test or the pair: an untagged test; a test that pins
+What the inspector refuses at the tests commit, naming the test or the pair: an untagged test; a test that pins
 more than its requirement (setup asserted as outcome); a fixture that contradicts its own assertion; two tests that
 cannot both pass; a changed frozen test whose requirements are not all in `replaces:`; a new test that already passes
 and is not marked existing.
@@ -83,7 +84,7 @@ test whose code has not landed. **The list is never in a test,** so a frozen tes
   task done while any of its IDs is listed.
 - **On a merge, only a requirement that is not listed can break.**
 - **The kit's pytest plugin enforces all of this:** `testing/factory_req.py`, loaded with `-p factory_req`.
-- **A rewritten test** (a task's `replaces:`, `method/spec-system.md`) carries its new ID, listed like any other.
+- A rewritten test (a task's `replaces:`, `method/spec-system.md`) carries its new ID, listed like any other.
 
 ## Write the exclusion into the command
 

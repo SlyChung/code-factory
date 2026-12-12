@@ -834,6 +834,25 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   Every suite as kit, detached: kit 2,798 OK (1 skipped: `test_agents` on the retired verdict template); fence
   2,506 checks, 0 failed; bin/tests 1,999 OK; monitor Python 1,082 OK (1 skipped, `test_render`); node 585/0; mod
   95/0.
+- 2026-12-05 v19.7 K1, the CLI's audit: `claude -p "/doctor prompt-audit <folder>"` for `agents`, `method` and
+  `mail`, one run each on a clean checkout of `dfe8284`, Claude Code 2.1.337, each run on Opus 5.5, default permission
+  mode; each exited 0 and the tree's status was empty before and after. Each run asked to dry-run its patch and was
+  refused, so no patch has been applied or checked. The reports and diffs are in `docs/build/v19.7/` byte for byte.
+  Decided: the method run's final reply and the fuller report it wrote are both kept. Disclosed in the README: this
+  session's own working files sat in the checkout during part of the `agents` run; no transcript names them.
+- 2026-12-05 v19.7, step 1's guard: `tests/test_v19_7_step1.py` holds every file under `agents/`, `method/` and
+  `mail/` (102) to its hash in `docs/build/v19.7/frozen.sha256`. Red before the record existed: 2 errors of 2. Green:
+  2 OK; a copy with one line added to `method/board.md` fails it, naming that file.
+- 2026-12-05 v19.7 K2, the table: 1,413 rows (every bolded span, and every plain sentence a test's string holds, in
+  50 files): keep 854, label 394, to code 69, reason 66, new hook 18, drop 12. 86 corrections, apart; the two
+  additions; words now and applied. Decided: a bolded heading or lead-in is a row marked "label" (bold off or keep
+  bold), not left out, so the bold-list tests and the table count the same spans; an unmarked row counts as
+  refused. Six groups were classified against `enforce.md` (what code enforces, by ID) and `guidance.md` (quoted).
+  Applied, the trade charter would be 1,542 words and the vault's 1,513, over the cap; marked in the table.
+- 2026-12-05 v19.7 step 1 closes, with v19.6's release merged in (`3b019bc`): every suite as kit, detached: kit 2,800
+  OK (1 skipped: `test_agents` on the retired verdict template); fence 2,506 checks, 0 failed; bin/tests 1,999 OK;
+  monitor Python 1,082 OK (1 skipped, `test_render`); node 585/0; mod 95/0. No file under `agents/`, `method/` or
+  `mail/` changed. Step 2 waits for the owner's signed table.
 - 2026-12-06 review of #49, gate 1, 2, 8 (`bin/theloop.py`, `bin/fleetwatch.py`, `bin/floor.py`): a clear in a hold
   with nothing on the list that goes on is the clear alone, the agent `listening` and told once when it lifts; an agent
   told before a hold, its pick refused, is not named on Health; a hold lifted by the reset is said; one "refused:"; the
@@ -903,12 +922,241 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   1105 OK (skip 1, no Playwright for `kit`), node 599 of 599, mod 95 of 95. The first kit run read 4 failures and 75
   errors: a killed earlier run on the same copy was still replacing files under it. Run again alone on a fresh copy,
   green.
+- 2026-12-06 merge: #49 (with #45's fourth review, through #46 and #47) merged into v19.7 step 1 (`4bb2b73`,
+  `34d337c`, `512e9c2`); the freeze record retaken at `4bb2b73` (the inspector's and vault's charters, `board.md`,
+  `the-loop.md`, `change-orders.md`). As `kit`: the kit suite 2859 OK (skip 1, the retired verdict template), which is
+  #49's 2857 and this branch's `test_v19_7_step1` 2. The other five suites read nothing this branch adds (docs and one
+  kit test); they are #49's, green on `940175b`.
 - 2026-12-07 package 10: verdicts wait their turn, brought down from v20 (`board.jobs` sorts reported orders, linked or
   free, by how long they have waited; `test_v19_4_verdict_rank`, red 2 of 3 first); #45's fifth review items 1, 2 and 4
   (one advice line naming `factory board jobs`, a failing check-order pass told as a finding after the stall hours, the
   CHANGELOG's hold wording; `test_v19_4_review45_fifth`, red 2 of 2 first); items 3 and 5 left, as the review allows.
   Targeted run as `kit`: 159 OK.
 - 2026-12-07 (#46, C45 from #50's table): the read hook let the vault run only `factory check vault`, so the board commands and `factory spec apply` its charter names were refused (seen live with a probe). It now allows `factory board ...` and `factory spec apply` with one change order, a bare name or a path in the mail folder; the rest stays refused. `test_vault_board_commands` red 2 of 4 (9 subtests) first, then 4 OK; the read hook's three test files OK.
+- 2026-12-07 (#50, the table's first review, package 10): the extraction now takes every phrase constant (two words, 12 characters or more) and every regex the tests assert or search with; `test_v19_7_table` failed 2 of 2 first on step 1's table (253 held sentences with no row, implementation.md:12 among them), then OK. 248 new rows classified by three agents on step 1's brief with the review's two corrections; 3 left out as repeats of step-1 rows, so 245 (keep 191, label 46, reason 5, to code 3); 2 added for lines step 1's clipped rows had swept in, and 1 for the inspector's restored "or how" sentence: 1,661 rows. FENCE-LANES, -FILES, -OWN-ROOT and -GENERATED marked [text] for Bash and their thirteen to-code rows made reasons; R0601 and R0027 keep; R0006's reason and BOARD-DONE's line fixed. Words counted from the files with the additions: the trade charter (1,602) and the protocol (2,016) go over, and cap rows K1 and K2 say what gives. Corrections and additions carry IDs and an Owner column; 13 marked behaviour changes, C45 fixed in code. The guard now ties `frozen.sha256` to a merged-in base (`base`, v19.6's head): with an edited charter and the record retaken, the old test passed and the new one failed 1 of 4; CI's history job runs it and fails on a skip. `changes.md` lists what changes, risky first.
 - 2026-12-07 (#46): the C45 test named an order as a literal `wo-` number, which the generic-folders check reads as a
   concrete work-order number (the kit suite as `kit`: 3 failures, `test_agents.TestDenylist` twice and
   `test_ci_without_secret`). It builds the name as the fence suite does; those checks 3 OK.
+- 2026-12-07 v19.7, CI: the step-1 check in the history job ran after the history scan, which is red on `main`'s old
+  history (30 pattern-5 hits), so it never ran (seen on #48's run at `7164d19`: the job stopped at the scan). It now
+  runs whatever the scan found (`if: ${{ !cancelled() }}`).
+- 2026-12-07 v19.7, CI: `test_the_base_came_in_by_a_merge` failed in #50's history job (`0ddf736`): CI checks out a pull
+  request as its merge into the target branch, whose first parent is the target's tip, `99b42b9`, the base itself.
+  Reproduced on such a merge (1 of 4 red). The test judges `STEP1_HEAD` when set, and the job sets it to the pull
+  request's head: 4 OK on the merge with it, and on the branch.
+- 2026-12-08 (#50, the table's second review, package 11, finding 2): seven "to code" rows rested on a fence that judges a Bash command by its text, in files read by an agent or subagent whose Bash is no allow-list: R0051 and R0245 (the lead's call) and R0137, R0602, R0649, R0694, R0961 (found by the new check) are now "keep", each Why saying what the fence leaves; 7 changed, R0558 and R0583 stay (the vault's subagents, whose Bash READ-VAULT-BASH lists). enforce.md's header now says every fence and read-hook entry is judged from command text for Bash, marked or not; changes.md's to-code note says so. `test_no_to_code_row_rests_on_command_text_alone` failed on 5f4775e (1 test, those 7 rows; the red run of all three new checks: 4 of 6 tests, 36 failures with subtests), then 7 OK with test_v19_7_step1 as `kit`. Rows: keep 1055, to code 50.
+- 2026-12-08 (#50, review 2, findings 4, 9 and 10): the twelve reason clauses "the fence refuses a direct write, not what a program you run writes" named, in each agent's own file, the way round its fence. R0037 now gives the rule's reason ("since you would then be ruling on your own fix": the inspector rules on the trades' work); the other eleven (R0336, R0344, R0962, R0195, R0218, R0223, R0231, R0039, R0041, R0151, R0605) are "keep" with no clause, since the sentence after each already gives the route. The nine drops on pages the sonnet types and their subagents read (R0807-R0815, R0833 in failure-modes.md, R1247 in testing.md) are "keep": the self-check evidence covers Opus only. R0336's Why lost its old to-code text; R0558's Why says renaming is not held (the clerk's move may rename inside handled/, hook.py:719) and the kept filing sentence covers it. Rows: keep 1075, reason 73, drop 3; changes.md 245 rows, matching the table (the review's changes_vs_table.py). Both tests 7 OK as `kit`.
+- 2026-12-08 (#50, review 2, finding 5): three rule sentences a test holds lay inside a sentence another row quotes part of, so the held-sentence check counted them covered: R1665 (inspector charter:58, `--refiles` ... two purposes are never one request; keep, as the millwright's R0139), R1666 (trade charter:78, give the scout's findings to the test-maker and the implementation; keep) and R1667 (vault charter:51, the change order and the provisional decision naming the gap; keep). 1,664 rows, keep 1078. README says a subagent's front-matter `description:` is outside the table. `test_three_held_rule_sentences_have_rows_of_their_own` failed 3 of 3 subtests on 5f4775e, then 8 OK with test_v19_7_step1 as `kit`; the review's coverage2.py lists none of the three now.
+- 2026-12-08 (#50, review 2, findings 6 and 7): C75 is a behaviour change with its own wording (PROTOCOL.md:78 names the millwright's two letters to the owner, its install report and its morning summary of `issues`, as working-with-the-owner.md already does); R0629's Why points to it; changes.md 13 behaviour changes, 80 corrections. One default each, the other way named only as the alternative: C1 and C17 take C16's sentence (a renamed page an import names is an `issues` letter asking `a rules edit`); C19 takes the inspector out of handoff.md (the fresh pass never asks a list type; no behaviour changes); C23 names `replaces:` in the tests order's `--text` (keeps Q11); C34 keeps the order the charters give (how-the-factory-works.md with the project's page win; foundations is what a rule is judged against); C63 says only "the factory sets each worker's model". C45 restated as done by fe8e17f; a probe on this tree shows `factory check vault --provisional` (working-with-the-owner.md:70) still refused to the vault, said in C45 and left for the owner. enforce.md READ-VAULT-BASH lists `factory board ...` and `factory spec apply`, with the hook's lines now. Both tests 8 OK as `kit`.
+- 2026-12-08 (#50, review 2, finding 1): "to code" and "drop" take out exactly the words the row quotes, and what a Why says to keep stays (table.md's Words, its proposals and its "refused" line, changes.md's). Every file recounted on that reading (now, plus each reason clause, less each quoted span): over a cap with the additions are the trade charter 1,577, the vault charter 1,541, mail/PROTOCOL.md 2,060 and method/spec-system.md 2,006; the millwright's 1,482, the inspector's 1,046 and the planner's 1,091 fit. K1 (trade, over 77: five reasons and A1 placed only in implementation.md, saves 80) and K2 (protocol, over 60: R0592, R0606, R0621, R0619, R0666, saves 62; R0603 and R0613 kept, they guard letters and data) recounted, K3 (vault, over 41: R0533, R0526, R0517, saves 44) and K4 (spec-system, over 6: R1142, saves 9) new. On the way: K1 and K2 said over by 103 and 17 where the figures gave 102 and 16; A5 and A6 were counted with their "(planner)"/"(inspector)" tags (11 words, now 10); A3's copy in vault-workers.md and A1's half in implementation.md were not counted (now 10 and 7). No counting script kept: the method is in table.md's Words, and `WordsAndCaps` in tests/test_v19_7_table.py recounts it. Red on 5f4775e: 30 files' figures and 2 cap rows (32 subtests); then 10 OK with test_v19_7_step1 as `kit`, and the review's wordbounds.py agrees file by file.
+- 2026-12-08 (#50, review 2, findings 3, 8, 9 and 10): table.md is the one record the owner signs; table.md, changes.md and README say a mark anywhere else is ignored, and changes.md, now the order to read the rows in, lost its Owner column (247 rows, still matching the table). README says what the step-1 guard does not know: a reviewer checks that `base` is the lower release's head, not any merged-in commit; CI's push to `main` needs the lower release merged by a merge commit (a fast-forward or a squash fails it, a squash unless v19.7 itself comes in by a merge); once v19.7 merges, a release touching agents/, method/ or mail/ fails the guard until step 2 replaces it. No test change. The audit's "79 instruction files": at dfe8284 agents/ held 71 `.md` (32 skills, 19 subagent definitions, 6 CLAUDE.md, 5 charters, 2 overlays, 4 skeleton pages, 2 templates, README) and 5 settings templates; nothing in the tree makes 79 and the transcript is gone, so README says the figure is the CLI's, 8 over the files it names. table.md has a "Rows to read before signing" list, the drops of finding 9 in it. Both tests 10 OK as `kit`.
+- 2026-12-08 (#50, review 3, findings 2, 4, 5 and 9's A5): R0885 is keep with no clause, like the other eleven (its clause named the way round the fence in a page every type reads); R0006's reason is only "a frozen test belongs to the inspector's ruling" (the half about `factory board done` named what the check misses). R0707 quotes only the parenthetical tag at board.md:121, so it no longer takes out R0706's rule words a second time (board.md Applied 1870 to 1893; the review's recount gives 1894, the 1 being the "." its removal leaves standing alone), and C29 leaves :121 to it. R0214 is keep: the planner's charter is read by sonnet for order jobs (`planner.orders_model`, bin/floor.py), and README says so. "Where each addition goes" places each addition in a file, A5 in method/planning.md too (1233 with it). Four new checks in `test_v19_7_table`: no two rows of one file quote overlapping words (21 named pairs of a bold span and the sentence holding it, none taking words out, stand), no reason clause names what a check misses, no drop on the Opus evidence in a file another model reads, and With additions is Applied plus the placed words. Red on 364a28b: 4 of 10 (3 failures, 1 error); then 14 OK with test_v19_7_step1 as `kit`. Rows: keep 1080, reason 72, drop 2.
+- 2026-12-08 (#50, review 3, findings 1, 3, 6 and 8, and C12 with C76): every correction and behaviour change has one default, in exact words where it writes any, and table.md's new "Correction words" lists each edit (the words it takes out, quoted from the file at its line or as whole lines, and the words it writes, which must stand in its Fix word for word) with what it adds to the file's count, less any "to code" or "drop" row it holds (C11 holds R0521-R0524). The Words table has a "With corrections" column. Over their caps with it: the trade charter 1,582, the vault charter 1,538, the protocol 2,098 and spec-system.md 2,019. K1 refuses its five reasons, moves A1 and cuts one description line (:144, 9 words: saves 89 of 82); K2 refuses seven of nine reasons, all but R0603 and R0613, and cuts two description lines (:17, :146: saves 101 of 98); K3 is unchanged (44 of 38); K4 refuses R1142, R1129 and R1134 (26 of 19). A description line is a sentence that says what the kit does, with no row, no edit and no word a test holds, which the test checks. Decided: C12 takes C76's words (never edit or delete a letter, yours included); C2 and C18 send the import alarm to `issues` (the millwright's own charter keeps the owner); C27 keeps the handoff page with one line, C19 takes the inspector out of it; C38 keeps a gap a board row and a question note (the safer way, marked for the owner); C11 and C90 do not say what no check sees; shorter words than the old Fixes where the old ones would not fit (C75, C77, C52-C55, C73, C74, C79, C82). C94 is C45's remainder: `factory check vault --provisional`, a read-only option, is a code fix on a lower release by default (the page states a duty the owner set). Red on 336b90a: 3 of 12 tests (53 failures with subtests: no Fix with its words, no With corrections column, 16 Fixes with two ways); then 16 OK with test_v19_7_step1 as `kit`. The review's correction_words.py, its pairs taken from the new defaults, says all four fit; changes_vs_table.py finds nothing missing, extra or different.
+- 2026-12-08 (#50, review 3, findings 7 and 9): README's new "Step 2: what its guard holds" says step 2's guard holds a hash of the signed table.md beside the files' hashes, so a mark edited after signing fails it; nothing built in step 1, and what else it holds is left to step 2's brief. Under the Words table, why a recount that cuts the quoted words as a string gets the vault charter to 1533 and board.md to 1894: it counts the `;` after R0522's and R0523's words and the `.` after R0707's parenthetical as words; the table counts words, 1531 and 1893. Docs only, no red test. As `kit`: the final run below.
+- 2026-12-08 (#50, review 4, finding 3): the hash is taken when the owner signs, not with step 2. README's "Step 2: what its guard holds" and table.md's header say the sha256 of table.md as signed is recorded in the pull request with the signature, and step 2's first test compares the file with that recorded value, so a row reworded afterwards at the same length fails. New test (`TheHashIsTakenAtSigning`): red first, 1 test with 2 failures (README, table.md); now the v19.7 tests run 17, OK.
+- 2026-12-08 (#50, review 4, findings 1, 2, 5 and 6, as ruled): table.md's Owner column holds claude_code_dev's default mark on all 245 changing rows (142 R, 94 C, 5 additions, 4 cap rows; A4 is not proposed and stays unmarked), written `A`, `R`, `R: no change` or `C "<words>"` then "(default, claude_code_dev)"; the two block lines are pre-filled A and say what a block mark signs. R1323, R0543 and C72 are R, C82 `R: no change`; A2, A3, A5 and A6 are C "No subagent re-checks what you wrote or ruled this order." (A6's note asked for the same wording), placed in those words, each where it contradicts no kept row (A2 moved to the end of the trade's 'Done, for each order', away from R0312; A5 two bullets after R0216), a new Placed column saying where; C2, C27, C38 and C39 are A (each states what it rests on or moves no letter), and C18 is A once its Fix names what it rests on (mail/PROTOCOL.md:94, as C2). C82's What says the order would become the owner's to free; C94 is restated as fixed on the v20 branch. changes.md shows the same marks in an Owner column. New tests (`TheOwnersDefaultMarks`, 5, and the placement check): red first, 5 failures of 22 (the placement check 2 failures on a copy with A2's old words); now 22, OK.
+- 2026-12-08 (#50, review 4, findings 2 and 7, as ruled): recounted under the marks. The Words table has "As marked" (With corrections, with R1323's and R0543's quoted words kept, C72's and C82's words not written, the C words of A2, A3, A5 and A6 placed at the proposals' length, each cap row's Saves off) and "Under the cap by"; each cap row states the file as marked, its margin and the file if that row alone were refused (over in all four), in table.md and changes.md. Margins: the vault's charter 1499 (1 under), the trade's 1493 (7), spec-system.md 1993 (7), the protocol 1991 (9, not the ruling's 3: C72's 4 words and C82's 2 are refused), the millwright's 19; every other capped file at least 175 under. The review's real-text recount, run on a copy with C72 and C82 skipped, gives the same figures but for board.md (+3) and change-orders.md (+1), stray marks the table does not count. Caps are worded "under 1,500 / 2,000", and the cap-row test now catches a file at its cap (`>=`). New tests (3, and the changes.md check): red first, 6 failures of 25 (the changes.md check 1 failure on a copy with K3's margin misstated); now 25, OK.
+- 2026-12-08 (#50, review 4, as ruled): changes.md opens with "What you are signing", twelve plain lines: one file; 246 rows that would change something (142 rules, 94 corrections, 6 additions with A4 not proposed, 4 cap rows) and 1,522 keep and label rows in two blocks; the default marks (A on all but A2, A3, A5, A6 at C and the four refused); what changes what an agent does; R1323, R0543, C72 and C82 refused by default; the one answer, "signed as defaulted" or the rows changed. The earlier intro follows under "How to read the rest". New test: red first, 1 failure of 26; now 26, OK.
+- 2026-12-10 (#50, ruling 5): changes.md's top lines say 245 rows and 5 additions (A4 is not proposed), 49 to code and
+  1 drop under the marks, and that the owner answers as a comment on pull request 50 naming fc8fca9 and the sha256;
+  table.md untouched. `test_v19_7_table` pins the new figures: red 1 of 22 on the old lines, then 26 OK (v19.7 tests).
+- 2026-12-10 v19.7 step 2 begins: the owner signed on pull request 50, "signed as defaulted, table.md at fc8fca9" with
+  its sha256 (checked: `git show fc8fca9:docs/build/v19.7/table.md` hashes to it). Rulings 2 and 3: the commit and hash
+  are recorded in `docs/build/v19.7/signed.sha256`; `tests/test_v19_7_step2.py` reads table.md at that commit (skips
+  only without history, and CI's history job runs it, failing on a skip) and holds the working table to the signed one
+  plus ruling 2's header sentence, the one edit step 2 makes to it (a cap row signed A overrides the A of each reason it
+  refuses). Red 3 of 3 before the record existed (2 errors, 1 failure), then the v19.7 tests 29 OK, no skip.
+- 2026-12-10 v19.7 step 2, ruling 4: the recount under the marks took A1's 17 words off the trade's charter twice when
+  A1 is refused and K1 accepted (A1's placement there, and K1's Saves, which counts the move). An addition's placement
+  that a cap row signed A moves out of its file is now skipped. New test flips A1 to R: red 1 of 23 (1476 != 1493),
+  then the v19.7 tests 30 OK.
+- 2026-12-10 v19.7 step 2, K3 (applied): the signed table row by row in `agents/`, `method/` and `mail/`, exact words
+  only: 46 of 72 reasons (18 refused by K1-K4), 32 of 49 rules to code, 1 of 2 drops (R0707), 66 corrections whole and
+  C1 and C2 outside the vault's charter (112 edits), C7 (`agents/README.md`, the audit's H2 hunks) and C86
+  (`factory_mcp/server.py`'s comment); A2, A3 (not placed: its file is stopped), A5, A6 in the signed words, A1 in
+  `implementation.md` only; K1-K4's cuts; the 15 skills rendered again. Stopped, each kept in its words and named in
+  STOPPED with what applying it would leave: R0504 (the vault's charter; without it 1,509 words, so none of that
+  charter's rows), R1139 and R1140 (spec-system; without them 2,009, so none of that page's), R0583, R0697, R0759,
+  R0953, R0967, R1403, R1404 (each leaves a broken sentence), and R0069, R0083, R0085 (each alone takes the
+  test-inspector's definition past the 500 words `bin/tests/test_v19_4_inspector.py` allows). Words: every file the
+  table's As marked less what a stopped row leaves and one "-" per bullet a to-code row empties (trade 1,492, vault
+  1,495, protocol 1,991, spec-system 1,997, all under their caps). Not fixed: `method/planning.md:16` names `factory
+  install`, no command, and no signed row changes it. Step 1's guard is now step 2's (`TheGuard`, `TheBase`), and
+  `tests/test_v19_7_table.py` reads the files and tests at the signed commit. New `bin/tests/test_v19_7_to_code.py`
+  (5) shows five to-code rules refused by existing code (no red: the code was there). The v19.7 tests red first on a
+  copy with the three folders at the base: 48 run, 55 failures in 7 tests; now 48 OK.
+- 2026-12-10 v19.7 step 2, the bold-list and pinned sentences, by the table: `tests/fixtures/v19_1_bold.json` holds
+  the words now of 27 bold rules a correction reworded or a reason re-punctuated, and `REWORDED` in
+  `tests/test_v19_2_pages.py` names each with its row for the v18 fixtures; `REMOVED` gains R0042 and R1413 ("to code
+  (v19.7)") and C6's four names ("corrected (v19.7)"). Nine more tests changed only where the table changed the
+  sentence they pin (C6, C7, C17, C19, C20, C22, C23, C31, C60, C64-C70, R0194, R0261, R0566, R0567, R1383 and the
+  reasons' marks). Red first on the applied tree: `test_v19_2_pages` 30 failures; on a copy with the three folders at
+  the base, the changed kit tests 74 failures of 182 (1 skip) and the bin tests 6 of 15; now OK.
+- 2026-12-10 v19.7 step 2, K4 and the release: `upgrades/v19.7.toml` (37 changes, by type: four charters, 18
+  subagents, 15 skills; the vault's charter does not change); the CHANGELOG's v19.7 entry; PLAN's K3, K4 and Release
+  ticked, K3 saying what was stopped.
+- 2026-12-10 v19.7 step 2, label rows, as signed (table.md, line 9: "a label row signed A has its bold taken off or
+  kept as its own row says"; my brief had said they change nothing): of 442 label rows, 316 say bold off. 305 have the
+  `**` taken off exactly their span, words unchanged, the vault's charter and spec-system included; 11 are in STOPPED,
+  their span taken or reworded by a correction (C6, C19, C46, C60, C69, C70). The 77 keep-bold and 49 no-bold rows
+  stay. New tests in `tests/test_v19_7_step2.py` (TheLabelRows; the stopped files equal the signed ones with the bold
+  off; the guard counts the label files): red first on 3a52f01, 308 failures in 27 tests (305 rows). The bold lists:
+  `LABEL_OFF` in `tests/test_v19_2_pages.py` (94 fixture sentences, each with its row, "label, bold off (v19.7)"), 55
+  taken out of `v19_1_bold.json`, the v18 fixtures as shipped; the pins in `test_v19_3_k9_pages.py`,
+  `test_v19_3_planner_pages.py`, `test_v19_3_review45_pages.py` and `test_method_mail.py` follow (red first, 101
+  failures and 1 error of 106). `upgrades/v19.7.toml` gains the vault's charter, diff-reader, scribe and nine skills
+  (49 changes); the skills rendered again.
+- 2026-12-11 v19.7 step 2, the owner's rulings of 2026-12-11 on the 13 stopped rows. The ten fragment rows' whole
+  sentences cut (R0504, R0583, R0697, R0759, R0953, R0967 to its full stop, R1139 with R1140, R1403, R1404), and with
+  R0583's the scribe's "The fence refuses them, and the mail folder." (its "them" was the cut sentence's); three
+  bullets go whole. The vault's charter takes every other row (7 to code, 5 reasons, 10 edits of 9 corrections, A3
+  after R0535's reason): 1,495 words. spec-system takes C52-C57 and C87: 1,984. The test-inspector keeps 500, its
+  three reasons not added. RULED, TAILS, WHOLE_SENTENCE and SAME_SENTENCE in `tests/test_v19_7_step2.py`;
+  STOPPED_FILES empty; SHOWN names the code's test for the 17 new to-code rows; red first on 3c46f07, 21 failures in 8
+  of 31 tests. The bold lists follow (REMOVED, REWORDED, 7 sentences of `v19_1_bold.json`), and the pins in
+  `test_agents.py`, `test_method_mail.py`, `test_v19_3_planner_pages.py`. Decided: R1403's next sentence stays (it
+  names the fence); C56's corrected sentence bold whole; the vault's quote line left short so the count stays the
+  table's. `upgrades/v19.7.toml`: the vault's and the scribe's entries say what left (49 changes).
+- 2026-12-11 v19.7 step 2, the suites as kit on 3817920 (s4full): one red, `bin/tests/test_v17_6_subagents.py`'s
+  vault line pinned "second reader", which C8 takes from the vault's charter; the pin now names the three workers and
+  asserts the second reader absent (fails on 3817920, passes after).
+- 2026-12-11 v19.7 review (package 17, the enforcement review's rulings), 1: R1413 and R1659 stay out of the words as
+  signed; the CHANGELOG's "Rules no hook enforces yet" says the console refuses only a literal `$?` or `${?}` on a
+  block's last line (`rc=$?` then `echo "exit=$rc"` passes) and names a stronger check for a later brief. New
+  `tests/test_v19_7_release.py` holds the sentence and that `fleetruns.EXIT_REPORT_RE` passes `$rc`: red first, 9
+  failures in 1 test; now OK.
+- 2026-12-11 v19.7 review, 2: `test_keep_rows_keep_their_words` in `tests/test_v19_7_step2.py` (AKeptRowKeepsItsWords):
+  each of the 1,080 keep rows' words is in its file; 60 are not, and each is named. 54 in REWRITTEN, each with the
+  correction signed A on its file that rewrote it (the row's words with that correction applied are on the page; C43's
+  and C53's line spans read at the signed commit); 6 in ACROSS_ITEMS, whose words run across list items or into a code
+  block, found in the file's whole text (the millwright's R0140; change-orders' R0724-R0726; spec-system's R1169,
+  R1181). Red first by a mutation on a copy: "Never decide a gap" to "Always decide a gap" in the planner's charter,
+  1 failure (R0199) in 1 test; "moving it to handled/" to "copying" in the vault's charter, 1 failure (R1485, through
+  its correction C91). The suite, 32 tests, OK. Decided: keep rows only (label rows have TheLabelRows).
+- 2026-12-11 v19.7 review, 3: TheGuard's `test_a_changed_skill_is_the_rendering_of_its_page`: every skill file that
+  differs from the step 1 record is one `bin/kitskills.py` renders, and `kitskills.main(["check"])` returns 0. Red
+  first by a mutation on a copy: the trade's file-a-run-request skill without its line "One request is one purpose",
+  1 failure in TheGuard's 3 tests ("stale: agents/trade/skills/file-a-run-request/SKILL.md"); the step 2 suite, 33
+  tests, OK.
+- 2026-12-11 v19.7 review, 4: each type's `CLAUDE.md` line in `upgrades/v19.7.toml`, and its bullet in the CHANGELOG's
+  "What each agent will notice", gain what it will meet: an import that names a renamed page, or does not resolve, is
+  a letter to `issues` (C1, C2 for the trade and the vault; C16, C17, C18 for the planner and the inspector); no letter
+  is edited or deleted, its own included (C76, C12), every type; the millwright's two letters to the owner (C75); the
+  vault's C77 (retiring is the owner's), C39 (a design session sends it its gaps) and A3 through its charter and
+  `method/vault-workers.md`. TheNotes in `tests/test_v19_7_release.py`: red first, 25 failures in 2 tests; now OK;
+  `tests/test_upgrades.py` 152 OK. Decided: the millwright gets no import clause, since C2 leaves its alarm with the
+  owner (`issues` is its own mailbox), and its bullet says so; the planner's C23, C25 and C26 (the reviewer's list,
+  not the ruling's) are not added.
+- 2026-12-11 v19.7 review, 5: the refused rows byte for byte, in the raw file, not normalised:
+  `test_rows_marked_r_keep_their_bytes_bold_included` (R0543's and R1323's words as the table quotes them, bold marks
+  and all) and `test_c72_and_c82_change_no_byte` (their old words raw, their new words absent). Red first by a
+  mutation on a copy: R1323's bold taken off in `method/vault-workers.md`, 1 failure (R1323) of the 8 tests in
+  ARefusedRowIsUnchanged, which passed it before; the step 2 suite, 35 tests, OK.
+- 2026-12-11 v19.7 review, 6: three CHANGELOG wordings, recounted at 8639462 from the signed table. "742 kept rules"
+  is now "496 kept rules and 246 labels ... (742 of the 1,522 kept rows: Held by begins "prose only")". "The test ...
+  shows the code refusing" now names the 8 rows whose test is static (R0221's subagent half, R0261, R0266, R0392,
+  R0403, R0456, R0567, R1047: SHOWN names only a test of a `tools:` line or a type's settings) and what those tests
+  read. The vault's reader loses two lines (R0566, R0567), its mail clerk one (R0558). TheEntrysWords in
+  `tests/test_v19_7_release.py` counts each from the table and SHOWN: red first, 3 failures in 3 tests; the file's 6
+  tests OK.
+- 2026-12-11 v19.7 review, 7 (the signature and the skip): `docs/build/v19.7/signed.sha256` quotes the owner's line
+  word for word, with its link (pull request 50, the comment of 2026-12-10T19:44:17Z), its two data lines unchanged;
+  OWNER_LINE in `tests/test_v19_7_step2.py` holds it. A skip for want of history now says why (`no_history` in
+  `tests/test_v19_7_table.py`): git refusing the checkout, with git's own first line; a shallow checkout; or a history
+  without the commit. Red first: 1 failure and 1 error in TheSignedTable's 5 tests; the `test_v19_7_*` files, 66
+  tests, OK; without `.git`, OK with 69 skips, each "no history: git cannot read this checkout (...)".
+- 2026-12-11 v19.7 review, 7 (the release test): TheWalk in `tests/test_v19_7_release.py`, from the reviewer's walk of
+  v19.4's release test: on a fresh factory (init, a millwright, a trade) every change of `upgrades/v19.7.toml` expands
+  once for every agent of its type, by type only, and every read-back is None: 49 changes over the five types, 49
+  read-backs. It shows a fault by a mutation on a copy: the inspector's scout entry pointed at the trade's review
+  definition, 1 failure (that entry). The file's 7 tests OK; CI's history job runs it with the other `test_v19_7_*`.
+- 2026-12-11 v19.7 review, the CHANGELOG: "Fixed on the way" names what the enforcement review added; the defaults
+  table gains the millwright's note (no import clause, C2) and the keep rows a correction rewrote (54 named, 6 across
+  list items). The `test_v19_7_*` files 67 tests, `test_upgrades.py` 152, `test_v19_changelog.py` 8: OK.
+- 2026-12-11 v19.7 review, the suites as kit on fa91ece (s5full): kit 2,940 (1 skip: test_agents' retired v19.2
+  verdict template), fence 2,512 checks 0 failed, bin/tests 2,065 (`test_v18_2_groundings.py` holds no test), monitor
+  1,105 (1 skip: test_render, playwright not importable), page 599, mod 95; all pass.
+- 2026-12-11 v19.7 amendment 1 (the owner kept his answers of 2026-12-11 over package 17's marks):
+  `docs/build/v19.7/amendment-1.md`, each row's old and new mark with its sentence at fc8fca9 and after: the eight
+  fragment rows and R1139/R1140 "C: the whole sentence leaves" (applied in a27222b; R0504's "except `planned` to
+  `open`" held by code only, R0967's "one by Bash is not checked" nowhere); R0489 stays A; the vault's charter and
+  spec-system's other rows A; R0069, R0083, R0085 R; R0912 R, its four words back; R1380, R1397, R1400 bold off on
+  C70's and C69's words; the other 8 label rows nothing to do; every capped file's words after it, each under its cap.
+  Unsigned.
+- 2026-12-11 v19.7 amendment 1, R0912: its four words back in `method/housekeeping.md`, bold, as signed ("... or says
+  none is due; **one repository a housekeeping.**"; "due." is "due;" again). AMENDED_R in `tests/test_v19_7_step2.py`
+  (a to-code row amendment 1 marks R is not applied and keeps its words, the word count adds them back); R0912 out of
+  SHOWN. Red first, 3 failures in 38 tests (the new test and its subtest, housekeeping's word count); the `test_v19_7_*`
+  files, 68 tests, OK, and the page tests, `test_upgrades` and `bin/tests/test_v19_4_housekeeping.py` OK.
+- 2026-12-11 v19.7 amendment 1, R1380, R1397, R1400: the bold off "Still waits:", "It is written for a design session to
+  read with the owner:" and "Run requests are not mail:" in `method/working-with-the-owner.md` (the words C70 and C69
+  wrote). They leave STOPPED (8 label rows stay, nothing to change); AMENDED_SPAN gives each its corrected span
+  (`label_span`), and TheLabelRows counts 308 bold-off rows. In the bold lists: out of `REWORDED` and
+  `v19_1_bold.json`, into `LABEL_OFF` in their words now. Red first, 9 failures (6 in `test_v19_7_step2`, 3 in
+  `test_v19_2_pages`); now OK with the page tests, `test_upgrades` and the bin tests that pin pages.
+- 2026-12-11 v19.7 amendment 1, the guard: `docs/build/v19.7/amendment-1.sha256`, a record of its own beside
+  `signed.sha256`, holds amendment-1.md's sha256 (as committed in 6165cb7) under "# amendment 1, unsigned"; the owner's
+  line goes there when he signs. `test_amendment_1_is_the_one_its_record_holds` in TheSignedTable: red first, 1 error
+  (no record); a one-word edit of amendment-1.md on a copy, 1 failure; the `test_v19_7_*` files, 70 tests, OK.
+  Decided: a separate record, so `signed.sha256` stays as the owner's first signature left it.
+- 2026-12-11 v19.7 amendment 1, the CHANGELOG and PLAN: the rows table (housekeeping's to code 0, "R0912 (amendment 1:
+  R)"; 48 to code of 49), the labels (308 bold off, three on the corrected span; working-with-the-owner 13; 8 with
+  nothing to change), "Still stopped", a section "Amendment 1, not signed yet", the defaults (R0912's words; the 308;
+  the three labels out of `REWORDED`); PLAN's K3 line says the same. No type's upgrade note changes: the amendment
+  touches two method pages, and R0912's words are as v19.6 had them. TheAmendment in `tests/test_v19_7_release.py`
+  counts them from the table and step 2's lists: red first, 1 failure; the `test_v19_7_*` files 71 tests,
+  `test_v19_changelog` 8, `test_upgrades` 152, OK.
+- 2026-12-11 v19.7 amendment 1 signed: the owner signed it on pull request 50 ("signed amendment 1 as written, sha256
+  4b1e9328...", comment 7633141760, 2026-12-11T20:08:53Z, checked against the API). `docs/build/v19.7/signed.sha256`
+  quotes his line word for word with its link, beside his first; `amendment-1.sha256` loses its "unsigned" marker and
+  holds the hash he signed; the CHANGELOG's section is "Amendment 1, signed 2026-12-11" and PLAN's K3 says signed.
+  Decided: his line goes in `signed.sha256` (package 17: "beside the first signature"), the hash stays in its own
+  file. `TheSignedTable` checks the line, its link and time, and that his hash is the record's: red first, 2 failures
+  of 7 (with TheAmendment).
+- 2026-12-12 v19.7 review 2, E1: `docs/build/v19.7/files.sha256` holds the sha256 of each of the 102 files under
+  `agents/`, `method/` and `mail/` at 6715c36, the tree the second review read (`git diff 6715c36 00e8734 -- agents
+  method mail` is empty); TheGuard compares the tree with it, and its message says a later release changes a file by
+  changing the record in the same commit. Red first: 3 errors of 5 (no record). The enforcement review's two edits
+  (the planner's "by the owner's sign" to "the planner's"; the scribe's "to remove" to "to keep") each pass the
+  `test_v19_7_*` files at HEAD (71 OK) and fail 2 with the record; `test_a_same_length_edit_of_a_plain_sentence_fails`
+  makes each edit in memory. The `test_v19_7_*` files, 73 tests, OK. Decided: the record's header says what it is; no
+  history pin, so a later release moves the record and the files together.
+- 2026-12-12 v19.7 review 2, E2: AMENDMENT_SIGNED in `tests/test_v19_7_step2.py` pins amendment 1's commit (6165cb7)
+  and the sha256 the owner signed, as OWNER_SIGNED pins the table's: amendment-1.md and its record must hold it, and
+  amendment-1.md as committed in 6165cb7 hashes to it, 6165cb7 in the branch (a skip says why where the history is not
+  here). TheAmendmentsMarks reads the amendment's 18 table rows and holds them to RULED, TAILS, WHOLE_SENTENCE,
+  SAME_SENTENCE, AMENDED_R, AMENDED_SPAN and STOPPED, each row's file and line and its old mark the signed table's.
+  Found: 00e8734 already failed an edit of the amendment with its record rehashed (the record's hash must be in the
+  owner's line), 1 failure each for the review's G1b and G1c; now 2 and 4. Red first for the marks: R1380's
+  correction named C69 for C70 in AMENDED_SPAN, or R0759's line 155 for 154 in RULED, pass the `test_v19_7_*` files
+  at HEAD (73 OK) and fail 1 each now. The `test_v19_7_*` files, 80 tests, OK. Decided: the marks test also holds
+  SAME_SENTENCE, AMENDED_SPAN and STOPPED (section 8's eight rows), and each row's line number.
+- 2026-12-12 v19.7 review 2, E3: R0069, R0083 and R0085 (amendment 1: R, the 500 holds) are checked byte for byte,
+  bold included, as R0543 is (`test_rows_amendment_1_marks_r_from_a_reason_keep_their_bytes_bold_included`). Red
+  first: R0083's bold taken off passed the row checks at HEAD (ARefusedRowIsUnchanged with the kept-row, rulings and
+  word-count classes, 16 OK) and fails 1 now; E1's record also fails it. The `test_v19_7_*` files, 81 tests, OK. On a
+  copy with no `.git`, TheSignedTable runs 8 tests, 2 skipped, each saying why (E2's 6165cb7 check among them).
+- 2026-12-12 v19.7 review 2, E8: R0953's named test, `test_a_code_order_is_not_picked_before_its_tests_order_is_done`
+  in `bin/tests/test_v19_7_to_code.py`, shows the second case: the tests order reported, waiting for the inspector,
+  the kit settles and the code order stays held, the trade's pick refused ("wo-2 is held"); after the inspector's
+  `rule confirm` and a settle it is open. No code change: the board already held it. Red first, on the code: with
+  `board._resolved` counting a reported order as resolved, the module passed at HEAD (5 OK) and fails 1 now (the
+  trade picks the code order). The module, 5 tests, OK.
+- 2026-12-12 v19.7 review 2, E4: the CHANGELOG's v19.7 entry opens with "Merge with a merge commit, never a squash:
+  the guard needs `fc8fca9` reachable from `main`." (the pull request's text opens with it too, written by whoever
+  edits it). `TheSecondReview` in `tests/test_v19_7_release.py` holds the first line: red first, 1 failure of 17; now
+  `test_v19_7_release` with `test_v19_changelog` 17 OK, `test_upgrades` 152 OK.
+- 2026-12-12 v19.7 review 2, E5: two sentences in the CHANGELOG's "Rules no hook enforces yet": a program the vault or
+  a scribe runs writes past the write fence, which reads Bash by its text (the board's record file, a second letter to
+  the owner the same day); a run request written by Bash is unchecked until the console reads it. Each says the kept
+  words carry the rule (`factory board`, the Write tool, the form `factory board run`). No charter change. Red first,
+  4 failures (subtests) of 18; now `test_v19_7_release` with `test_v19_changelog` 18 OK.
+- 2026-12-12 v19.7 review 2, E7: the release text. The scribe's note in `upgrades/v19.7.toml` and the vault's line in
+  "What each agent will notice" name the task-note line "and the mail folder", which the fence holds; the method-pages
+  bullet names each cut by row, R0953 among them; under the fragment rows, one line per sentence cut whole (R1139 and
+  R1140 one) names each test SHOWN gives it, with its path. Red first, 18 failures of 21 (subtests); now
+  `test_v19_7_release` with `test_v19_changelog` and `test_v19_7_step2` 71 OK, `test_upgrades` 152 OK.
+- 2026-12-12 v19.7 review 2, closed: the CHANGELOG's "Fixed on the way" names the second review's guard and test
+  fixes (E1, E2, E3, E8); E6 needs nothing beyond E2 (the guard now fails on any edit of the amendment, its record
+  rehashed or not); F1-F4 change nothing (F3 and F4 a later brief). `amendment-1.md` and `table.md` are unchanged.
+

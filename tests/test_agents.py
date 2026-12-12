@@ -22,7 +22,7 @@ IMPORT_LINE = "@{{roots}}/{{stem}}.md"
 DEFAULTS = {
     "vault": ("opus", 400000),
     "planner": ("opus", 400000),         # v19.3 (K1)
-    "inspector": ("sonnet", 400000),
+    "inspector": ("sonnet", 200000),     # v19.7 (C7): the README says what hooks/factory_config.py sets (v17.8)
     "trade": ("sonnet", 150000),      # v16.7 (K1)
     "millwright": ("sonnet", 400000),
 }
@@ -217,10 +217,13 @@ class TestDraft3Charters(unittest.TestCase):
 
     def test_vault_keeps_the_spec_and_the_board(self):
         text = self.charter("vault")
-        for needle in ("method/spec-system.md", "board", "requirements", "pending callout", "never read component code",
-                       "signs each one off", "conformance"):
+        for needle in ("method/spec-system.md", "board", "requirements", "pending callout",
+                       "you learn what exists from the inspector and the owning trade", "signs each one off"):
             with self.subTest(needle=needle):
-                self.assertIn(needle, text)
+                self.assertIn(needle.lower(), text.lower())
+        # R0472, R0514 (v19.7, to code): the read hook keeps the vault out of component code, the fence holds its lanes
+        for gone in ("never read component code", "except its conformance folder"):
+            self.assertNotIn(gone, text)
         self.assertNotRegex(text, r"(?i)send them to the orchestrator|checking scripts")
 
     def test_vault_keeps_no_archive_copy_version_bump_or_changelog_section(self):
@@ -239,11 +242,13 @@ class TestDraft3Charters(unittest.TestCase):
     def test_the_planner_plans_from_the_spec_one_job_a_session(self):
         # v19.3 (K1, K2, K4): retargeted from the orchestrator's charter test (claims, stages, reports), which retired
         text = " ".join(self.charter("planner").replace("**", "").split())
+        # v19.7 (R0194, to code): "Only the kit issues an order's number" left the charter; `add order` takes no number
+        # (bin/tests/test_v19_7_to_code.py)
         for needle in ("factory board jobs", "One job a session", "word for word", "tests then code",
-                       "Only the kit issues an order's number", "never authorship", "factory board idle",
-                       "method/planning.md", "board.order_budget"):
+                       "never authorship", "factory board idle", "method/planning.md", "board.order_budget"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
+        self.assertNotIn("Only the kit issues an order's number", text)
         self.assertNotRegex(text, r"(?i)digest|fix order")
 
     def test_inspector_has_three_triggers_and_alone_calls_done(self):
@@ -415,7 +420,7 @@ class TestGapHunt(unittest.TestCase):
         "You never edit your own rules:", "a rule that should change is an `issues` letter asking `a rules edit`.",
         "Re-pointing an import at a renamed page is not a rule change: do it, commit it, say so.",
         "A broken import gives you no rules at all and nothing says so.",
-        "that is a letter to the owner before you do any work.")
+        "that is a letter to `issues` before you do any work.")      # C2 (v19.7): was "a letter to the owner"
 
     # v19.3 (K8): written plain under a bold rule that moved to the planner's charter (test_v19_3_planner_pages)
     K8_LEFT = ("One left out breaks on the next merge.",)
@@ -444,7 +449,7 @@ class TestGapHunt(unittest.TestCase):
         # ones that need the spec's words, in four steps (was: files each gap as a question note, `found:`, `kind:`)
         text = " ".join((AGENTS / "vault" / "charter.md").read_text().split())
         for needle in ("method/gap-hunt.md", "For a gap on your list, decide in this order:",
-                       "factory board gap escalate <gap-n>", "vault.gap_section_limit", "Is it in doubt? Escalate.",
+                       "factory board gap escalate <gap-n>", "vault.gap_section_limit", "Is it in doubt? Escalate;",   # R0490 (v19.7)
                        "`**Gap:** <gap-n>`", "`gap: <gap-n>`", "Board/Resolutions.md"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)

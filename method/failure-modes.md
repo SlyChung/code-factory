@@ -28,7 +28,6 @@ factory has already made.
 
 - **A register's stale row is cheapest to believe when believing it creates work for someone else.**
   Nothing pushes back on it.
-- **A spec amendment has no route into a frozen artefact.** Nothing tracks which rulings post-date a freeze.
 - **An absent grant and a stale grant look identical from outside the session.**
 - **A broken `@import` gives an agent no rules and nothing says so.** It looks like working normally.
 - **An enforcement whose trigger is untracked disappears silently**, and its disappearance looks like every

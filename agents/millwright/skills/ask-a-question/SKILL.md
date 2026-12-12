@@ -15,5 +15,5 @@ factory board ask <wo> --to <who> --question "<the question>" --where "<where it
 
 - **To whoever owns the answer:** the vault for the spec, another trade for its code, the vault for anything only
   the owner decides.
-- **Give your default when you have one.**
+- **Give your default when you have one,** so the answer can be one word: yes.
 - The order is held; **stop: the kit clears your session.** You are told when it is free.

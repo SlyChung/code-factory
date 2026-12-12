@@ -56,6 +56,11 @@ NOW = {
         "The kit opens a goal",
     ),
 }
+# v19.7: a label in NOW the signed table took the bold off ("label, bold off (v19.7)"), by its row
+LABEL_OFF = {
+    "method/working-with-the-owner.md": {"It is a design session's agenda with the owner.": "R1370",
+                                         "`## Operations`": "R1373", "`## Survey`": "R1374"},
+}
 CAPS = {"agents/vault/charter.md": 1500, "method/working-with-the-owner.md": 2000, "method/spec-system.md": 2000,
         "method/gap-hunt.md": 2000, "method/board.md": 2000, "method/vault-layout.md": 2000}
 
@@ -86,11 +91,15 @@ class TheRulesThatLeft(unittest.TestCase):
                     self.assertNotIn(s, now)
 
     def test_what_replaced_them_is_bold_on_the_page(self):
+        import test_v19_2_pages as V19_2
         for page, rules in NOW.items():
             now = set(bold((ROOT / page).read_text()))
             for s in rules:
                 with self.subTest(page=page, sentence=s[:60]):
-                    self.assertIn(s, now)
+                    if s in LABEL_OFF.get(page, {}):          # label, bold off (v19.7): on the page, not bold
+                        self.assertTrue(V19_2.not_bold_on_the_page(page, s))
+                    else:
+                        self.assertIn(s, now)
 
     def test_no_page_names_the_review_as_a_gate(self):
         for page in CAPS:

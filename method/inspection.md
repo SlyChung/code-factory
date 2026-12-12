@@ -1,6 +1,6 @@
 # Inspection
 
-> **How the inspector works each kind of order, from what its subagents return.** Read when an order is picked, not at
+> How the inspector works each kind of order, from what its subagents return. Read when an order is picked, not at
 > start; the inspector's skills are rendered from this page (`bin/kitskills.py`). Its rules are in its charter.
 
 **In its own session the inspector briefs, reads what came back and rules.** It reads no repository's code or tests
@@ -39,12 +39,12 @@ on both the same way.
    tests commit holds: a mismatch, a file not installed by the command, or "installed: not asked", fails the task;
    quote its lines.
 5. **Then rule: confirm, or `deny --failed` with each requirement that failed and why.** Update the conformance note
-   either way. **On done, close each requirement in its `replaces:`** in its own task's note as `replaced by` the new
-   IDs; a replaced requirement is no longer checked.
+   either way. **On done, close each requirement in its `replaces:`** in its own task's conformance note as
+   `replaced by` the new IDs; a replaced requirement is no longer checked.
 
 ## Inspecting a check order (`kind: met`)
 
-**A check order covers requirements recorded as already met,** each with the `met::` place the planner gave.
+A check order covers requirements recorded as already met, each with the `met::` place the planner gave.
 
 1. **Brief one `code-checker` for each requirement, with its `met::` place,** each a clean start.
 2. **Rule: confirm only if each meets its requirement there.** Otherwise `deny --failed` with each requirement that
@@ -52,7 +52,7 @@ on both the same way.
 
 ## Working a merge order
 
-**A merge order names a repository and its newest commit;** the kit makes one for each repository with a commit you
+A merge order names a repository and its newest commit; the kit makes one for each repository with a commit you
 have not checked, and moves its commit while it waits. It is never reported done and never ruled on.
 
 1. **Brief the `test-runner`** with the repository, the commit you last checked there (the order's `from`), the
