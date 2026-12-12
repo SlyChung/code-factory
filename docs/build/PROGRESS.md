@@ -1382,3 +1382,15 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   refusal by all four, whose message and output do not say the value. Both held on the code before (shown able to
   fail by widening `SECRET_RE` to 23 in a throwaway copy: 4 subtests red, the refusal 4 errors); 109 in the four
   `test_*mcp*.py` files as kit.
+- 2026-12-12: V20 MCP log release text. CHANGELOG v20 gains "The MCP server stops writing its secret": what changed,
+  what it writes at start, nothing to set, and the dashboard's access log checked (method and status only; the token
+  in the URL's fragment and a POST body, never logged; nothing secret); its defaults (the filter on `uvicorn.access`,
+  `<secret>` in place of the value); three lines in what no hook enforces (a reverse proxy's or a tunnel's own access
+  log, the lines written before v20, the rewrite reading only `sys.stdout`/`sys.stderr` text); and the owner's step 9
+  in the upgrading list, in order: v20 installed, a new secret, the server restarted, the connector's URL, then that
+  the release cannot remove lines already written and the journal's own `journalctl --rotate` and
+  `--vacuum-time=<age>`, the period the owner's call (steps 9 and 10 become 10 and 11). The server's README says what
+  it writes, a proxy's own log, and that `test_v20_mcp_log.py` needs `mcp`. Decided: the step after `factory up`, so
+  the restart is one `tmux kill-session` and `factory up` for the factory's own server. Red first: 4 of 4 in
+  `ReleaseText` (run as root, text only); as kit, 542 kit tests (1 skip: the retired verdict template, as before),
+  76 in the six bin/tests files that import the server or `mcpcalls` or read its README, 17 in the monitor's two.

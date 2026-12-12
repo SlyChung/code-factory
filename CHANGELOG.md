@@ -767,6 +767,42 @@ owner halts it.
 - **H-7, the day's halted check counted only lines typed and starts faked.** It counts every form. Red: 1 failure and
   1 error of 2.
 - **H-15,** the record's odd shapes besides the link are under "What no hook enforces".
+### The MCP server stops writing its secret (the addendum of 2026-12-11, package 18)
+
+The server's only authentication is its secret, the first segment of its URL path (`/<secret>/mcp`). Until v20 the web
+server's access log wrote every request's path, and so the secret, wherever the server's output went: a service's
+system journal, or the tmux session `factory up` runs it in. **The server now writes no request path, and nothing it
+writes says the secret. Nothing to set:** no setting turns either back on.
+
+- **No access log (K1).** `mcp.run()` builds the web server's configuration itself and offers no `access_log=False`
+  (checked in the installed mcp 2.3.0 and uvicorn 0.54.0), and the web server applies its own logging configuration
+  inside `mcp.run()`, which turns a logger disabled beforehand back on. `main()` puts a filter that drops every record
+  on the access logger, `uvicorn.access`: that configuration replaces the logger's handlers but keeps its filters.
+  `tests/test_v20_mcp_log.py` holds it with real requests, one to the secret path and one to a wrong path, sent to a
+  server started as `factory up` starts it, and reads its stdout, its stderr and every record a logging handler is
+  handed, so a later package that renames the logger fails there. Those tests need the `mcp` package for the
+  interpreter that runs them, and are skipped, by name, where it is missing.
+- **Nothing else (K2).** Once the secret is read, the server writes `<secret>` in place of its value on its stdout and
+  stderr, and through every logging handler on either, so an error, a traceback or a log line that carries the path
+  says `/<secret>/mcp`. Tested: the start by every name (`FACTORY_MCP_SECRET` and `MAILROOM_SECRET`, from the
+  environment and from the secret file, and the old `mailroom.json`), a refused host and a refused origin, a port
+  already taken, a tool call's reply and its record (`calls.jsonl` keeps the tool and the time, as before), and an
+  error that carries the path. The source interpolates the secret once, in the path handed to `mcp.run()`. No command
+  the server starts (a poke) carries it, and `factory up` leaves it in the secret file, off every command line.
+- **The short secret (K3)** is refused as before: 24 URL-safe characters or more, from either source by either name.
+  The refusal does not say the value.
+
+**What it writes at start:** the old names' lines, if any, each naming the new one; then the web server's own (the
+process started, the application started, `Uvicorn running on http://<host>:<port>`: an address, no path) and the
+package's "session manager started". A stop writes the matching lines. Each request writes the package's "Terminating
+session: None", and a refused one the header it refused (`Invalid Host header: <host>`), with no path.
+
+**The dashboard's own server** (not changed here, checked): its request log writes the method and the status only
+(`Handler.log_request` in `monitor/collector/collector.py`), its other request messages are silenced, and the agents'
+socket logs nothing. The login token travels in the URL's fragment, which a browser never sends, and the login is a POST
+body; neither, nor the login cookie, is logged. The token is printed once on the collector's stdout, which
+`factory-monitor.sh` and `start-collector.sh` refuse to start on anything but a terminal. Nothing secret reaches its
+access log.
 
 ### Defaults one edit can undo, across the series
 
@@ -918,6 +954,9 @@ Each is a setting or a constant, and each release's own entry says why it was ch
       last resume is held;
     - a held alarm is shown muted, never removed; the pace hold is said once, in the reason, not again in the work line;
     - halted spans are drawn in plain grey hatching, the halt's lines in the plain text colour, not red or amber.
+- **The MCP server's log (package 18):**
+  - every record of the web server's access logger, `uvicorn.access` (`server.ACCESS_LOG`), dropped;
+  - `<secret>` written in place of the secret's value on the server's stdout and stderr, once it is read.
 
 ### What no hook enforces
 
@@ -970,6 +1009,12 @@ The six releases' lists, as they stand in v20.
 - **Clocks outside `bin/`:** the monitor's own displays of waiting are the dashboard's.
 - **That `factory apply kit forget` waits for a factory that runs well.** It needs `factory verify` to have passed;
   how long to run on the new release first is the owner's call.
+- **A reverse proxy or a tunnel in front of the MCP server** keeps its own access log, with each request's path and so
+  the secret. The kit cannot see it.
+- **The MCP server's lines written before v20** stay where they were written until the owner trims them (Upgrading,
+  step 9).
+- **The server's `<secret>` rewrite reads what is written through `sys.stdout` and `sys.stderr`.** A write to their
+  file descriptors or byte buffers, or by a process the server starts, passes it; none of the lines the tests see does.
 
 ### What each agent will notice
 
@@ -1010,9 +1055,23 @@ Each step says what to check before the next.
    the way back is kept.
 8. **Run `factory up`.** It never starts the orchestrator. Check: after the watcher's first two turns, Health has no
    red line, and each amber line names what to do.
-9. **Run `factory probe` once** (v19.6), and `factory probe --yes` to start its sessions: one short session for each
+9. **Rotate the MCP server's secret** (package 18), since the old one is in the lines earlier releases wrote. In order,
+   v20 being installed (step 4):
+    - write a new secret, `openssl rand -hex 24`, as `FACTORY_MCP_SECRET=<it>` in the secret file
+      (`<tools_dir>/mcp/secret.env`, 0600, never committed), or in the old `mailroom` service's environment file if that
+      service still runs the server;
+    - restart the server: `tmux kill-session -t <session prefix>mcp`, then `factory up`, which starts it again; the
+      old service by `systemctl restart`;
+    - update the connector's URL in claude.ai to `https://<public host>/<the new secret>/mcp`.
+
+    Check: the connector lists the tools, and the old URL answers 404. The release cannot remove lines already written.
+    A service's lines stay in the system journal until it trims them: `journalctl --rotate`, then
+    `journalctl --vacuum-time=<age>`, as root, deletes the archived journal files older than `<age>`, with every
+    service's lines in them, not only the server's. How long the journal keeps is the owner's call. The factory's own
+    server wrote its lines to its tmux session, whose scrollback ends with the session.
+10. **Run `factory probe` once** (v19.6), and `factory probe --yes` to start its sessions: one short session for each
    subagent definition, recording its start size. Check: Health names no subagent as unmeasured.
-10. **Watch the first day.** Check that:
+11. **Watch the first day.** Check that:
     - an order goes picked, done, verdict and clear with no hand on it;
     - a cleared session takes its next order;
     - the planner takes one job for a spec commit;

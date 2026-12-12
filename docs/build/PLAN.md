@@ -971,4 +971,4 @@ request as its own commits:
   taken, the call record, an error that carries the path, the commands the server starts, the source.
 - [x] K3, the short secret still refused: 23 characters refused and 24 accepted by both sources and both names, the
   refusal without the value.
-- [ ] Release text: CHANGELOG, the owner's upgrading steps, the server's README on a proxy's own log.
+- [x] Release text: CHANGELOG, the owner's upgrading steps, the server's README on a proxy's own log.

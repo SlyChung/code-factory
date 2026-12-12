@@ -344,5 +344,46 @@ class TheSourceInterpolatesTheSecretOnce(unittest.TestCase):
         self.assertEqual(found, [], "a string or a call that takes the secret")
 
 
+def v20_section(name):
+    with open(os.path.join(REPO, "CHANGELOG.md"), encoding="utf-8") as h:
+        text = h.read()
+    entry = text[text.index("\n## v20\n"):text.index("\n## ", text.index("\n## v20\n") + 5)]
+    start = entry.index("\n### %s" % name)
+    end = entry.find("\n### ", start + 5)
+    return " ".join(entry[start:end if end != -1 else len(entry)].split())
+
+
+class ReleaseText(unittest.TestCase):
+    """The release: v20's entry says what the server writes now, the owner's steps in order (install, rotate, restart,
+    the connector's URL), that lines already written stay, with the journal's own trimming command and no retention
+    period; the defaults and what no hook enforces; the server's README on a reverse proxy's own log."""
+
+    def test_what_changed_and_what_it_writes_at_start(self):
+        text = v20_section("The MCP server stops writing its secret")
+        for words in ("no request path", "at start", "Nothing to set", "<secret>", "`uvicorn.access`"):
+            self.assertIn(words, text)
+
+    def test_the_owner_s_steps_in_order(self):
+        text = v20_section("Upgrading, for a factory on v18 or on v19.0")
+        order = ["factory apply kit v20` again", "Rotate the MCP server's secret", "openssl rand -hex 24",
+                 "restart the server", "the connector's URL", "cannot remove lines already written",
+                 "journalctl --vacuum-time=<age>"]
+        at = [text.find(w) for w in order]
+        self.assertNotIn(-1, at, dict(zip(order, at)))
+        self.assertEqual(at, sorted(at), dict(zip(order, at)))
+        self.assertIn("owner's call", text[at[-1]:at[-1] + 600])
+        self.assertNotRegex(text, r"vacuum-(time|size)=\d", "no retention period recommended")
+
+    def test_the_defaults_and_what_no_hook_enforces(self):
+        self.assertIn("`uvicorn.access`", v20_section("Defaults one edit can undo"))
+        self.assertIn("reverse proxy or a tunnel", v20_section("What no hook enforces"))
+
+    def test_the_server_s_readme_on_a_proxy_s_own_log(self):
+        with open(os.path.join(REPO, "factory_mcp", "README.md"), encoding="utf-8") as h:
+            text = " ".join(h.read().split())
+        self.assertRegex(text, r"reverse proxy or (a )?tunnel[^.]*keeps its own access log[^.]*\.")
+        self.assertIn("/<secret>/mcp", text)
+
+
 if __name__ == "__main__":
     unittest.main()
