@@ -651,7 +651,9 @@ Built to the owner's `V20-ADDENDUM-HALT.md` and the rulings of 2026-12-10 (eveni
 5559872, in ruling 1's order. Each change red first, counted in its commit and in `docs/build/PROGRESS.md`.
 
 **The two commands, the owner's alone.** Each is refused from an agent's session (CLAUDECODE, Claude Code among its
-callers, the managed settings' deny list), and the fence's new rule `HALT` refuses both by name.
+callers, the managed settings' deny list), and the fence's new rule `HALT` refuses both by name. The functions that
+write the record (`halt_factory`, `resume_factory`, `write`, `append_span`) refuse an agent's session themselves, so
+importing `halt` is no way round them.
 - **`factory halt [--now] [--why "..."]`** halts the factory and keeps it up. It says how many sessions are idle,
   how many it lets finish (named), and how many it interrupted: none.
 - **`factory resume`** puts it back where it stood.
@@ -666,8 +668,9 @@ callers, the managed settings' deny list), and the fence's new rule `HALT` refus
   removed at the resume.
 
 `bin/halt.py` reads them: `read` (`halted`), `door`, `spans`, `elapsed`, `last_resumed`, `interrupted`. The monitor
-imports it from `bin/`. The fence refuses an agent any write, edit or delete there, by any tool, the millwright in an
-update window included.
+imports it from `bin/`. The fence refuses an agent any write, edit, move or delete there, by any tool, the millwright
+in an update window included, and Bash text that imports the `halt` module or names its writers (a search's pattern
+excepted).
 
 **What a halt stops** (H2, the door). Every call that types into a session, starts one for a job, or runs the CLI
 headless asks `halt.door` first, and types nothing while the factory is halted:
@@ -678,16 +681,21 @@ headless asks `halt.door` first, and types nothing while the factory is halted:
 - `floor.session_start` and the planner's start (a spec commit's job waits, kept);
 - the millwright's install and closes jobs (filed as letters, not started);
 - housekeeping coming due;
+- a pick: `factory board pick` asks the door first and is refused with the halt's line, so a turn under way ends with
+  at most the order in hand; `done`, `stuck`, a verdict, a report and a commit are not refused;
 - `factory probe`;
 - `factory-up`'s start for a job, and the watcher's session.
 
-`bin/tests/test_v20_halt_door.py` finds every such call by scanning the code, and fails for a new one that does not
-ask the door. A halted watcher's turn runs no pass, the fresh pass included. A timer that comes due in a halt (the
-morning pass, the fresh pass, housekeeping, the planner's daily retry) runs once after the resume, not once for each
-time it was missed.
+`bin/tests/test_v20_halt_door.py` finds every such call by scanning the code, and fails for a new one that does not ask
+the door. The scan reads every module and shell script under `bin/`, `hooks/`, `factory_mcp/` and `monitor/`, and finds
+a list, a command in a string (`shell=True`), `os.system` and `os.popen`, `which("claude")`, `respawn-pane`, a name
+bound at module level to any of these, and a script's lines outside any function. A halted watcher's turn runs no pass,
+the fresh pass included. A timer that comes due in a halt (the morning pass, the fresh pass, housekeeping, the planner's
+daily retry) runs once after the resume, not once for each time it was missed.
 
 **What a halt leaves:**
-- the factory up: `factory up` works and types nothing, and it and `factory status` say halted;
+- the factory up: `factory up` works and types nothing, and it and `factory status` say halted; a model trial that
+  has expired has its model written back, and `factory up` says "restart <agent> to finish" instead of restarting it;
 - `factory down`, unchanged;
 - the write and read fences, which refuse nothing because of a halt (ruling 4);
 - the letters: filed, and delivered after;
@@ -714,14 +722,20 @@ subagent Claude spawns "starts in the background" by default, and that its resul
 notification in a later turn" (/sub-agents). Stopping background subagents is a separate key, `Ctrl+X Ctrl+K`, and
 the Stop hook "does not run if the stoppage occurred due to a user interrupt" (/hooks). So an interrupt can leave
 subagents running, and their results start a new turn. Under ruling 5 the halt is built without it:
-- a turn under way finishes, however long it takes;
+- a turn under way when the halt lands runs to its end, with no limit: nothing interrupts it, and its background
+  subagents run on. `halt.grace_minutes` only sets when the watcher names the session; it bounds no spend. With picks
+  refused while halted, "to its end" means at most the order in hand;
 - `--now` is recorded and interrupts nothing, and says so;
 - past `halt.grace_minutes` the watcher names each session still working, once for each change.
 
 Whether to send `Ctrl+X Ctrl+K` and Escape is the owner's question.
 
 **The tests run through the watcher's own turn** (ruling 10). The day (`bin/tests/day.py`) halts at noon for a
-simulated hour. From the end of the grace to the resume, no line is typed, no session started and no turn worked.
+simulated hour. From the end of the grace to the resume, no line is typed, no session started and no turn worked;
+the count takes every form the scan knows (any tmux call that is no read, a start for a job, a run of the CLI). What
+the review read from code only is a test through the turn too (`bin/tests/test_v20_halt_after.py`): the planner's job,
+its retry and housekeeping each run once after a resume; a halt in a pace hold; halted again within a minute of a
+resume; an install's millwright job filed while halted.
 The rehearsal's checklist gains one row: a halt of an hour, resumed, with no model call in the ledger from the
 grace's end to the resume.
 
@@ -737,6 +751,22 @@ Nothing it shows wakes anyone. `monitor/tools/serve_sample.py --halted` serves a
 
 **A running factory** that installs v20 while its agents were stopped by letter is not halted by the install. The
 owner halts it.
+
+### Fixed on the way: the first review of the halt (package 18), each red first
+
+- **H-1, an agent could resume the factory by importing `halt`.** The owner check is inside the functions that write
+  the record; the fence refuses the import in Bash text. Red: 5 of 6 (`test_v20_halt_review1`), and 60 of the fence's
+  123 new checks (six forms of the import, ten agents); a move, a delete, a redirect and Edit on the record and its
+  spans were already refused and stay as cases.
+- **H-3, a working agent could pick and work a whole order while halted,** and chain orders on a factory whose loop
+  never ran. A pick asks the door first. Red: 2 of 4.
+- **H-4, `factory up` while halted restarted an agent whose model trial had expired,** typing Escape and `/exit` into
+  its session. It writes the model back and says a restart finishes it. Red: 1 of 13 (`test_fleetmodels`).
+- **H-5,** the text above no longer reads as if the grace bounds the spend.
+- **H-6, the list of typists missed 7 of 12 new forms.** Red: 12 failures and 1 error over 7 tests.
+- **H-7, the day's halted check counted only lines typed and starts faked.** It counts every form. Red: 1 failure and
+  1 error of 2.
+- **H-15,** the record's odd shapes besides the link are under "What no hook enforces".
 
 ### Defaults one edit can undo, across the series
 
@@ -876,7 +906,12 @@ Each is a setting or a constant, and each release's own entry says why it was ch
     probe, the morning pass) is told once after the resume, while every clock that ends in a finding, an alarm, a
     clear or a restart leaves the halt out;
   - `--now` is recorded and interrupts nothing;
-  - the halt's record at `<tools_dir>/halt/`.
+  - the halt's record at `<tools_dir>/halt/`;
+  - from the first review of the halt (package 18): the functions that write the record refuse an agent's session,
+    and the fence refuses the `halt` module's import in Bash text; a pick is refused while halted (done, stuck, a
+    verdict, a report and a commit are not); `factory up` while halted writes an expired trial's model back and
+    restarts nothing; an install's millwright job filed during a halt waits for the owner's `factory up` when its
+    session is down (Q31).
   - what shows (H5):
     - a reason is cut at 240 characters (`halt_source.WHY_MAX`); the last 500 finished halts are read (`SPANS_MAX`);
     - an unreadable `halt.json` is a halt whose start is unknown: shown so, drawn on no axis, and everything since the
@@ -916,10 +951,20 @@ The six releases' lists, as they stand in v20.
   housekeeper's limits.
 - **That the owner sees the rehearsal's rows before installing:** v20 installs without them.
 - **The halt, where the fence reads only command text** (rule `HALT`): it refuses `factory halt` and `factory resume`
-  by name, and any write to the record by a path it can read. A program that writes the file itself is past it; the
-  two commands refuse a Claude Code caller themselves.
-- **A session inside the grace keeps spending.** Nothing interrupts a turn under way. It finishes, and the watcher
-  names it after `halt.grace_minutes`.
+  by name, any write to the record by a path it can read, and the `halt` module imported or its writers named. A
+  program that writes the file itself, or imports the module by a name built at run time, is past it; the two commands
+  and the functions that write the record refuse a Claude Code caller themselves.
+- **A session in a turn when the halt lands keeps spending until that turn ends, with no limit:** nothing interrupts
+  it, and its background subagents run on. The watcher names it after `halt.grace_minutes`, which bounds nothing.
+  It picks no new order while halted. Whether to interrupt (Escape, and `Ctrl+X Ctrl+K` for subagents) is the owner's
+  question.
+- **Odd shapes of the halt's record besides the link,** which only the owner or a fault can make (the fence refuses
+  them to an agent): a folder without permission is halted to the door, while the Stop hook's test reads it as not
+  halted, the clocks count its time, and `factory resume` fails; a directory in place of `halt.json` is halted, and
+  `factory resume` fails after appending a span, one more at each retry. The owner puts the folder right by hand.
+- **An install's millwright job filed during a halt** is told once after the resume when the millwright's session is
+  up; with its session down nothing starts it, and the update window keeps its wall-clock expiry. The owner runs
+  `factory up <millwright>` after the resume (`docs/build/OPEN.md`, Q31).
 - **A housekeeper working through a halt** is held to its run's deadline as written until the resume moves it. The
   fence and the `commit-msg` hook may refuse its late commit inside the grace.
 - **Clocks outside `bin/`:** the monitor's own displays of waiting are the dashboard's.

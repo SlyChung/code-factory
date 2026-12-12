@@ -1348,3 +1348,12 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   start for a job, and a run of the CLI (a `claude` stand-in on the day's PATH records each). The turn records them
   (`record_outside`). Red first: `DaysCount` 1 failure and 1 error of 2; green 2 OK, and `test_v20_day` 24 OK
   (1,474 s) with the wider count.
+- 2026-12-12 V20 halt review, release text (H-5, H-15 and every change above): the halt's section says the writers
+  refuse an agent, the fence refuses the import, a pick is refused while halted, `factory up` restarts no expired
+  trial's agent, what the scan and the day count, and the tests of what was read from code; the interrupt's bullet
+  and "What no hook enforces" say a turn under way runs to its end with no limit, the grace only sets when it is
+  named, and at most the order in hand; the record's odd shapes besides the link, and Q31, are known limits; a
+  section lists the review's fixes with their red counts; the defaults gain the review's. PLAN's boxes ticked. Text
+  only. Around it, green: `test_factory_up` 40, `test_fleetwatch` 23, `test_v19_2_loop` 9, `test_v19_6_pace` 15,
+  `test_v19_3_planner` 24, `test_fleetmodels` 13, the halt's files 84, `test_v19_4_housekeeping` 28, `tests/
+  test_agents` 66 (1 skip, the retired verdict template), the fence 2,834 checks, 0 failed.

@@ -952,3 +952,11 @@ after 5559872 ("v20 without the halt"), in ruling 1's order:
 - [x] Release text, the rehearsal's row, the day's halt at noon.
 - [x] H5, what shows on the dashboard: one reader (`monitor/collector/halt_source.py`); Health's one reason, the
   axes' halted spans, the base measures, no alarm because of a halt; `serve_sample --halted`.
+
+The first review of the halt (package 18, rulings of 2026-12-11), the kit's half:
+- [x] H-1, the owner check inside the functions that write the record; the fence refuses the `halt` module's import.
+- [x] H-3, a pick asks the door first. H-4, `factory up` while halted restarts no expired trial's agent.
+- [x] H-5 and H-15, the CHANGELOG: a turn under way is unbounded; the record's odd shapes besides the link.
+- [x] H-6, the list of typists' scan reads every form; H-7, the day's halted check counts each.
+- [x] What was read from code only, each a test through the watcher's turn. The millwright down after the resume is
+  Q31 in OPEN.md.
