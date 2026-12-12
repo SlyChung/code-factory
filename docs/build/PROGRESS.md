@@ -1456,3 +1456,12 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   (`tests/test_v20_mcp_log.py:27`, rule generic-api-key) in `a5330cb`. Its line now carries `gitleaks:allow`, and a new
   `.gitleaksignore` holds that one commit's fingerprint, as the history keeps the line unmarked. Red first: gitleaks
   8.21.2 over `claude/v20-rollup` found 1 leak; with the fix, none. The four `test_*mcp*.py` files: 113 OK as kit.
+- 2026-12-12 V20 review (package 19) M-1, the stand-in half: `tests/test_factory_mcp.py` `HiddenBeforeRun` calls
+  `main()` with the stand-in mcp and an invented secret, its `mcp.run` replaced by one that notes the state when it is
+  reached: the `uvicorn.access` logger drops a request's record (`Logger.filter`, so any dropping filter counts), and
+  `sys.stdout`/`sys.stderr` are `_Hidden` and write `/<secret>/mcp`. Decided: in the existing stand-in's file (its
+  `FactoryMode.load_factory`), no second stand-in; the start's `atexit` stop is unregistered so nothing is written
+  after the test's tree is gone. Red first, each in a throwaway copy, not committed: `no_access_log()` removed, 1
+  failure; `hide()` removed, 4 failures (two streams, two outputs). Green as kit (`/home/kit/venv`, mcp 2.3.0 and
+  uvicorn 0.54.0, so the real-server tests ran): the four `test_*mcp*.py` files 114 OK, 0 skipped; `tests/test_agents`
+  66 OK (1 skip, the retired verdict template). The CI half waits: `factory_mcp/README.md` names no pinned mcp version.

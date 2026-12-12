@@ -866,6 +866,56 @@ class SecretNeverWritten(Mailroom):
         self.assertNotIn(self.LONG, typed)
 
 
+class HiddenBeforeRun(Mailroom):
+    """V20 (K1, K2), package 19 M-1: when main() reaches mcp.run(), the web server's access logger already drops every
+    record and sys.stdout and sys.stderr are the hiding stream. The stand-in's run() notes the state at that moment;
+    the real server's own tests (tests/test_v20_mcp_log.py) need the mcp package, this one only the standard library."""
+
+    load_factory = FactoryMode.load_factory
+    SECRET = "invented-stand-in-secret-0123456789"      # invented for this test, 35 URL-safe characters; gitleaks:allow
+
+    def test_the_access_log_drops_and_the_streams_hide_when_run_is_reached(self):
+        import atexit
+        import logging
+        m = self.load_factory({"FACTORY_MCP_SECRET": self.SECRET})
+        access = logging.getLogger("uvicorn.access")
+        filters = list(access.filters)
+        self.addCleanup(setattr, access, "filters", filters)
+        seen = {}
+
+        def run(**kwargs):
+            record = access.makeRecord("uvicorn.access", logging.INFO, __file__, 1, '"POST %s HTTP/1.1" 200',
+                                       (kwargs["streamable_http_path"],), None)
+            seen["access_log_writes"] = bool(access.filter(record))
+            seen["streams"] = {name: getattr(sys, name) for name in ("stdout", "stderr")}
+            for name in ("stdout", "stderr"):
+                print("path " + kwargs["streamable_http_path"], file=getattr(sys, name))
+
+        m.mcp.run = run
+        out, err = io.StringIO(), io.StringIO()
+        saved = os.environ.get("FACTORY_MCP_SECRET")
+        os.environ["FACTORY_MCP_SECRET"] = self.SECRET
+        try:
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                m.main()
+        finally:
+            if saved is None:
+                os.environ.pop("FACTORY_MCP_SECRET", None)
+            else:
+                os.environ["FACTORY_MCP_SECRET"] = saved
+            if "mcpcalls" in sys.modules:           # the start was noted in this test's tree; no stop after it is gone
+                atexit.unregister(sys.modules["mcpcalls"].event)
+        self.assertIn("streams", seen, "main() reached mcp.run()")
+        self.assertFalse(seen["access_log_writes"], "the access logger drops a request's line before mcp.run()")
+        for name, stream in seen["streams"].items():
+            with self.subTest(stream=name):
+                self.assertIsInstance(stream, m._Hidden, "sys.%s is the hiding stream before mcp.run()" % name)
+        for name, written in (("stdout", out.getvalue()), ("stderr", err.getvalue())):
+            with self.subTest(written_to=name):
+                self.assertIn("path /<secret>/mcp", written)
+                self.assertNotIn(self.SECRET, written)
+
+
 class Instructions(FactoryMode):
     def test_the_instructions_say_what_the_server_is_and_the_rule(self):
         m = self.load_factory()
