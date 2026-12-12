@@ -34,7 +34,7 @@ import factory_config  # noqa: E402
 ISSUES = factory_config.ISSUES      # the millwright's mailbox (v14); its waiting/ is v17.4's middle state
 
 # The kit's pin for bash_scan.py; fence.bash_scan_sha256_prefix overrides it.
-BASH_SCAN_PIN = "897ee37ded5feb67"
+BASH_SCAN_PIN = "7529355f419dc6cd"
 
 # The rule ids. Every refusal's first line carries one of these in square brackets.
 # the review of #43 (item 1, and the second review's findings 3 and 7): a `factory` command reads CLAUDECODE to tell an

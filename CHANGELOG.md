@@ -653,7 +653,8 @@ Built to the owner's `V20-ADDENDUM-HALT.md` and the rulings of 2026-12-10 (eveni
 **The two commands, the owner's alone.** Each is refused from an agent's session (CLAUDECODE, Claude Code among its
 callers, the managed settings' deny list), and the fence's new rule `HALT` refuses both by name. The functions that
 write the record (`halt_factory`, `resume_factory`, `write`, `append_span`) refuse an agent's session themselves, so
-importing `halt` is no way round them.
+importing `halt` from an agent's session is no plain way round them (what still gets past both is under "What no hook
+enforces").
 - **`factory halt [--now] [--why "..."]`** halts the factory and keeps it up. It says how many sessions are idle,
   how many it lets finish (named), and how many it interrupted: none.
 - **`factory resume`** puts it back where it stood.
@@ -775,6 +776,15 @@ owner halts it.
 - **H-7, the day's halted check counted only lines typed and starts faked.** It counts every form. Red: 1 failure and
   1 error of 2.
 - **H-15,** the record's odd shapes besides the link are under "What no hook enforces".
+
+### Fixed on the way: the second review of the halt (package 19), each red first
+
+- **M-2, disguised code un-halts.** Accepted as the limit every fenced file has (the agents run as the owner's user),
+  and said so under "What no hook enforces". The fence now reads an interpreter that takes its code from a pipe
+  (`echo <hex> | xxd -r -p | python3`, `cat x.py | python3 -`, `| node`) as unresolved, as it already read a shell, and
+  refuses inline code (`-c`, `-e`, a here-document to `python3 -`, a here-string) holding `exec(`, `eval(`, `fromhex` or
+  `b64decode`. Code from `-c` or `-m` with data piped in, and a script file named on the command line, pass as before.
+  The scanner's pin in `hook.py` is `7529355f419dc6cd`. Red: 33 of the fence's 41 new checks.
 ### The MCP server stops writing its secret (the addendum of 2026-12-11, package 18)
 
 The server's only authentication is its secret, the first segment of its URL path (`/<secret>/mcp`). Until v20 the web
@@ -1013,7 +1023,10 @@ The six releases' lists, as they stand in v20.
 - **The halt, where the fence reads only command text** (rule `HALT`): it refuses `factory halt` and `factory resume`
   by name, any write to the record by a path it can read, and the `halt` module imported or its writers named. A
   program that writes the file itself, or imports the module by a name built at run time, is past it; the two commands
-  and the functions that write the record refuse a Claude Code caller themselves.
+  and the functions that write the record refuse a Claude Code caller themselves, which does not close it: disguised
+  code (a name built at run time, hex, code piped into an interpreter, a script file) gets past the fence, and a process
+  that drops its CLAUDECODE and leaves its parents gets past the functions' own check, the same limit every fenced file
+  has, since the agents run as the owner's user (agents as separate users are a later release).
 - **A session in a turn when the halt lands keeps spending until that turn ends, with no limit:** nothing interrupts
   it, and its background subagents run on. The watcher names it after `halt.grace_minutes`, which bounds nothing.
   It picks no new order while halted. Whether to interrupt (Escape, and `Ctrl+X Ctrl+K` for subagents) is the owner's

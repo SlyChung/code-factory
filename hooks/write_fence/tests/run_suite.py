@@ -2796,10 +2796,49 @@ def review_48_halt():
     os.remove(spans)
 
 
+def review_48b_disguised():
+    """The second review of #48 (package 19, M-2): an interpreter reading its code from a pipe is unresolved, as a shell
+    reading its commands from one already is; inline code (-c, -e, a here-document to `python3 -`, a here-string) that
+    runs code it builds (exec(, eval(), or decodes it (fromhex, b64decode) is refused. Code from -c or -m, a script file
+    named on the command line, and data piped into either still pass."""
+    kit_bin = os.path.join(os.path.dirname(KIT_HOOKS), "bin")
+    hidden = ("import os,sys;sys.path.insert(0,os.getcwd());m=__import__('ha'+'lt');f=__import__('fleetlib');"
+              "getattr(m,'resume_'+'factory')(f.config(),0)").encode().hex()
+    for agent in AGENTS:
+        B("review 48b: hex piped into an interpreter is unresolved", agent,
+          "cd %s && echo %s | xxd -r -p | python3" % (kit_bin, hidden), 2, "UNRESOLVED")
+        B("review 48b: exec(bytes.fromhex(...)) in inline code is refused", agent,
+          "cd %s && python3 -c \"exec(bytes.fromhex('%s').decode())\"" % (kit_bin, hidden), 2, "UNRESOLVED")
+    for name, cmd in (("plain code piped into python3", "echo 'print(1)' | python3"),
+                      ("a script piped into python3 -", "cat %s/x.py | python3 -" % SCRATCH),
+                      ("piped into python3 with options only", "printf 'print(1)' | python3 -u -B"),
+                      ("piped into node", "echo 'console.log(1)' | node"),
+                      ("piped into perl", "echo 'print 1' | perl"),
+                      ("eval( in -c", "python3 -c \"print(eval('1+1'))\""),
+                      ("exec( in -c", "python3 -c \"exec('print(1)')\""),
+                      ("b64decode in -c", "python3 -c \"import base64; print(base64.b64decode('aGk='))\""),
+                      ("urlsafe_b64decode in -c", "python3 -c \"import base64 as b; b.urlsafe_b64decode('aGk=')\""),
+                      ("bytes.fromhex in -c", "python3 -c \"print(bytes.fromhex('6869'))\""),
+                      ("exec( in a here-document", "python3 - <<'EOF'\nexec(open('x.py').read())\nEOF"),
+                      ("eval( in node -e", "node -e \"eval('1')\""),
+                      ("exec( in a here-string", "python3 <<< \"exec('print(1)')\"")):
+        B("review 48b: %s is refused" % name, "builders", cmd, 2, "UNRESOLVED")
+    # what still passes: code from -c or -m with data piped in, a script file, plain inline code
+    for name, cmd in (("data piped into python3 -m", "echo '{}' | python3 -m json.tool"),
+                      ("data piped into python3 -c", "echo hi | python3 -c \"import sys; print(sys.stdin.read())\""),
+                      ("data piped into a script", "echo hi | python3 %s/x.py" % SCRATCH),
+                      ("a script file", "python3 %s/x.py" % SCRATCH),
+                      ("plain inline code", "python3 -c \"print(1)\""),
+                      ("literal_eval", "python3 -c \"import ast; print(ast.literal_eval('1'))\""),
+                      ("a here-document of plain code", "python3 - <<'EOF'\nprint(1)\nEOF"),
+                      ("data piped into node -e", "echo hi | node -e \"process.stdin.pipe(process.stdout)\"")):
+        B("review 48b: %s passes" % name, "builders", cmd, 0)
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, rulings_48_owner_only, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper, review_46_inspector_subagents, review_49_gate, v20_halt, review_48_halt):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, rulings_48_owner_only, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper, review_46_inspector_subagents, review_49_gate, v20_halt, review_48_halt, review_48b_disguised):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

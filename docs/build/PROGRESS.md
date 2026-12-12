@@ -1477,3 +1477,17 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   say "skipped" and the step's last line exits 1. Green as kit: the new file 5 OK; the five `test_*mcp*.py` files 119
   OK; `tests/test_agents` 66 OK (1 skip, the retired verdict template); `test_ci_without_secret` 2, `test_v18_7_pages`
   7 and `bin/tests/test_v19_4_housekeeping` 28 OK.
+- 2026-12-12 V20 review (package 19) M-2: the halt's bullet under "What no hook enforces" says disguised code (a name
+  built at run time, hex, code piped into an interpreter, a script file) gets past the fence, and a process that drops
+  CLAUDECODE and leaves its parents gets past the functions' own check, the limit every fenced file has (agents run as
+  the owner's user; separate users later); the halt section's "importing `halt` is no way round them" now says "no
+  plain way" and points there. The scanner: an interpreter given no inline code, no script operand but `-` and no
+  `-m`, fed from a pipe, is unresolved `exec` (as a shell already was); inline code (`-c`/`-e`, a here-document to
+  `python3 -`, now also a here-string) holding `exec(`, `eval(`, `fromhex` or `b64decode` is unresolved `exec`; the
+  fence refuses both [UNRESOLVED] for every agent. Decided: `fromhex` and `b64decode` matched anywhere in the word
+  (`bytearray.fromhex`, `urlsafe_b64decode` too), `exec(`/`eval(` after no word character (`literal_eval(` passes);
+  the options taking a value are skipped per interpreter (`INTERPRETER_VALUED`), so `python3 -W ignore x.py` is a
+  script; `python3 -c "$X"` (code computed at run time) is left as it was. Pin `897ee37ded5feb67` -> `7529355f419dc6cd`.
+  Red first as kit: the new group `review_48b_disguised`, 33 of 41 failed (the 8 that pass are its controls). Green as
+  kit: the fence suite 2,875 checks, 0 failed; `tests.test_hooks`, `test_two_factories`, `test_upgrades`,
+  `test_v20_settings` 419 OK; the read fence's three files 55, 13 and 7 OK.

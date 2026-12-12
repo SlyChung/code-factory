@@ -33,8 +33,9 @@ What it reports
                 shell redirect into a CLAUDE.md (stage a4, a3.7: narrowed, not closed).
     Unresolved  something that WOULD be a write or an execution but whose target the
                 text does not fix (a variable, a substitution, xargs input, a shell
-                reading its commands from a pipe). decision.py refuses these for every
-                agent, with a message that names the cause.
+                or an interpreter reading its code from a pipe, inline code that runs
+                code it builds or decodes: exec(, eval(, fromhex, b64decode). decision.py
+                refuses these for every agent, with a message that names the cause.
     Seen        every simple command the text runs, wrappers and nested ones included: its
                 name, the directory it runs in, its words after quote removal, the variable
                 assignments before it, and whether a word or a redirection holds a run-time
@@ -700,6 +701,14 @@ INLINE_FLAGS = {
     "python": ("-c",), "pypy": ("-c",), "node": ("-e", "--eval", "-p"), "nodejs": ("-e", "--eval", "-p"),
     "ruby": ("-e",), "perl": ("-e", "-E"), "php": ("-r",), "lua": ("-e",), "deno": ("eval",), "bun": ("-e",),
 }
+# the second review of #48 (package 19, M-2): the options whose value is the next word, so it is no script operand
+INTERPRETER_VALUED = {
+    "python": ("-W", "-X", "--check-hash-based-pycs"), "pypy": ("-W", "-X"),
+    "node": ("-r", "--require", "--import", "--input-type", "-C", "--conditions"), "nodejs": ("-r", "--require"),
+    "ruby": ("-I", "-r", "-E", "-C"), "perl": ("-I", "-M", "-m"), "php": ("-c", "-d"), "lua": ("-l",),
+}
+# ... and inline code that runs code it builds or decodes is unresolved: what runs is not in the text
+BUILT_CODE = re.compile(r"(?<!\w)(?:exec|eval)\s*\(|fromhex|b64decode")
 
 DELETERS = {"rm", "rmdir", "unlink", "shred", "trash", "trash-put", "srm"}
 CREATORS = {"touch", "mkdir", "mkfifo", "mknod"}
@@ -1027,6 +1036,30 @@ class Scanner:
             self.scan_inline_code(command.heredoc, cwd, depth)
         elif code is None and command.heredoc is not None and not [w for w in args if not w.raw.startswith("-")]:
             self.scan_inline_code(command.heredoc, cwd, depth)
+        elif code is None and command.herestring is not None and self.code_from_stdin(family, args):
+            self.scan_inline_code(command.herestring, cwd, depth)
+        elif code is None and command.piped_in and self.code_from_stdin(family, args):
+            # the second review of #48 (package 19, M-2): as a shell reading its commands from a pipe
+            self.unresolve("exec", "an interpreter reading its code from a pipe: what runs is not visible")
+
+    @staticmethod
+    def code_from_stdin(family, args):
+        """Whether an interpreter given no inline code reads its program from standard input: no script operand but `-`,
+        and no option that names a module or a program (python's -m, node's -r and --import are read as taking a value)."""
+        valued = INTERPRETER_VALUED.get(family, ())
+        index = 0
+        while index < len(args):
+            raw = args[index].raw
+            if raw == "-":
+                return True
+            if raw == "--":
+                return index + 1 >= len(args) or args[index + 1].raw == "-"
+            if not raw.startswith("-"):
+                return False                          # a script file named on the command line
+            if family in ("python", "pypy") and not raw.startswith("--") and re.match(r"-[^WXcm]*m", raw):
+                return False                          # python -m: the code is a module's
+            index += 2 if raw in valued else 1
+        return True
 
     def scan_inline_code(self, code, cwd, depth):
         """
@@ -1036,6 +1069,10 @@ class Scanner:
         also contains something that writes, and as a read candidate always. This is a
         guess from text: code that builds its path at run time is invisible.
         """
+        built = BUILT_CODE.search(code)
+        if built:
+            self.unresolve("exec", "inline code runs code it builds or decodes (%s): what runs is not visible"
+                           % built.group(0).rstrip("( \t"))
         literals = [first or second for first, second in STRING_LITERAL.findall(code)]
         writes_something = bool(WRITE_TOKENS.search(code))
 

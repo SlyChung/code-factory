@@ -967,6 +967,17 @@ The same review, the dashboard's half:
 - [x] H-8 who still works past the grace, from the watcher's own entries; H-9 never holds "stuck"; H-13 spans merged.
 - [x] H-10 one key for the halted hatch; H-11 a refused Poke's reason beside it; H-12 the owner's waits keep their age.
 
+The second review of the halt (package 19, rulings of 2026-12-12), the kit's half:
+- [x] M-2, disguised code: the release text says it gets past the fence and the functions alike, the limit every fenced
+  file has; the fence reads an interpreter fed its code from a pipe as unresolved and refuses `exec(`, `eval(`,
+  `fromhex` and `b64decode` in inline code.
+- [ ] M-3, the halt rule's false refusals: the writers matched qualified (the two unique names bare), the import only
+  where the text reaches the kit's `bin/`, a commit message and a log search exempt.
+- [ ] M-4 (Q31, option c): `factory resume` names an install job waiting for a millwright whose session is down, and a
+  closed update window; the test on the simulated clock (M-9).
+- [ ] M-6, the span reader skips a line it cannot decode or parse.
+- [ ] Release text: the halt's section, its defaults, Q31 closed.
+
 ### MCP log addendum (package 18)
 
 The owner's `V20-ADDENDUM-MCP-LOG.md` (2026-12-11): the factory's MCP server stops writing its secret, on this pull
