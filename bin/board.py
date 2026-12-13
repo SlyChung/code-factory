@@ -2182,6 +2182,17 @@ RECORD_ONLY = ("id", "agent", "status", "since", "after", "links", "covers", "re
                "moves", "denials_from")   # the record's own fields of an order; the rest are the floor's
 
 
+def order_ids(vault):
+    """Every order's id in the record, from the files' names alone (each order's `id` is its file's name: _load refuses
+    any other), read under the shared lock: v20.1 (K4, Q33), the numbers taken without opening an order."""
+    out = []
+    top = os.path.join(record_dir(vault), "orders")
+    with _shared(vault):
+        for _, _, files in os.walk(top):
+            out += [name[:-5] for name in files if name.endswith(".json")]
+    return sorted(out)
+
+
 def floor_orders(vault):
     """{number: the floor's order} from the record: the record's order with the floor's names for id and agent."""
     out = {}
