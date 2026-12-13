@@ -1036,3 +1036,13 @@ its own commits:
 - [x] I-4, the rehearsal as the first, recommended step, with what it does not walk.
 - [x] I-5, A3 closed by the walk through v19.7; A5, the way back leaves each agent's charter and copies as they were.
 - [x] F-1 to F-3, the fence: a commit message by heredoc, `eval(`/`exec(` only as bare calls, the way round named.
+
+### Package 22 (the suites in parallel, by one command; the addendum of 2026-12-12)
+
+- [x] K1, `run_tests.py`: pieces through `run_detached.py`, own temporary folders, longest first, `--workers`,
+  `--max-workers`, `--suite`, `--file`, `--failed`, `--serial`; the plan refused unless it equals discover's.
+- [x] K2, one test that leaned on another (the halt door's MCP test) loads its own `mcp` stand-in.
+- [x] K3, the day split by class: the longest piece about 9 minutes.
+- [x] K4, the JSON result, skips with reasons, `--skips-fail` and `--allow-skip`.
+- [x] K5, CI's tests job runs the command, its skips named; the README and CLAUDE.md name it.
+- [ ] Close: one serial run and three parallel runs at 2 workers and at 4, totals equal; the figures in #48.
