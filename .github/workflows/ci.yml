@@ -41,6 +41,7 @@ jobs:
             --allow-skip "test_v19_7_table.ToCodeOnlyWhereTheCodeHoldsIt.*=no history in this shallow checkout; the history job runs these" \
             --allow-skip "test_v19_7_table.WordsAndCaps.*=no history in this shallow checkout; the history job runs these" \
             --allow-skip "test_v19_1_release.TheCharters.*=no v19 tag in this checkout" \
+            --allow-skip "test_v20_1_release.EachNamedCommitIsItsReleasesMerge.*=no history in this shallow checkout; the history job runs it" \
             --allow-skip "test_v20_mcp_log.NoAccessLog.*=no mcp in this step; the next one installs the pinned mcp and runs these" \
             --allow-skip "test_v20_mcp_log.NothingElseWritesTheSecret.*=no mcp in this step; the next one installs the pinned mcp and runs these" \
             --allow-skip "test_agents.TestVerdictLine.test_the_template=the verdict template, retired in v19.2" \
@@ -91,6 +92,12 @@ jobs:
           rc=0; python -m unittest discover -v -s tests -p "test_v19_7_*.py" > "$RUNNER_TEMP/step2.log" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/step2.log"
           test "$rc" -eq 0 && ! grep -q "skipped" "$RUNNER_TEMP/step2.log"
+      - name: v20.1 checks that each release commit step 3 names is that release's merge (needs the history)
+        if: ${{ !cancelled() }}     # as the step above: the scan is red on main's old history
+        run: |
+          rc=0; python -m unittest discover -v -s tests -p test_v20_1_release.py -k EachNamedCommitIsItsReleasesMerge > "$RUNNER_TEMP/merges.log" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/merges.log"
+          test "$rc" -eq 0 && ! grep -q "skipped" "$RUNNER_TEMP/merges.log"
 
   secrets:
     runs-on: ubuntu-24.04

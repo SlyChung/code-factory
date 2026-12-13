@@ -96,7 +96,7 @@ Package 22 gave `bin/tests` a suite of its own, so a full run ran all of it twic
 depended on the kit suite's copy: it is gone, CLAUDE.md and `tests/README.md` give `python3 -m unittest discover -s
 bin/tests`, and `tests/durations.json` drops the 202 `kit:bin/` entries. `tests/test_run_tests.py` now checks that no
 test file runs in two suites. Totals of tests run in a full run: before, kit 3,361 and bin 2,409 (the kit's count held
-bin's 2,409 again); after, kit 999 and bin 2,426, each test once (the new tests and the first review's included). All six suites now run 8,371 tests where package 22's closing runs counted 10,653, and the whole run takes 1,077 seconds at 4 workers here where it took 1,695 to 1,842. CI's allowed skips were re-read: none names a halt test, a v19.7 guard or an
+bin's 2,409 again); after, kit 999 (1,000 with the CI test that came after the run) and bin 2,426, each test once (the new tests and the first review's included). All six suites now run 8,371 tests where package 22's closing runs counted 10,653, and the whole run takes 1,077 seconds at 4 workers here where it took 1,695 to 1,842. CI's allowed skips were re-read: none names a halt test, a v19.7 guard or an
 MCP-log test that must run (K6 narrows the two that were wider).
 
 ### A user name with a hyphen (K3)
@@ -171,7 +171,8 @@ pass unchanged. The longest piece, a day class, run alone at 4 workers here: 344
 - **Small** (finding 8). `--file` on a node test file says node files are not selectable; `test_run_tests` names
   `tests/test_hooks.py` as the one file that runs another suite (the fence's); a test docstring in `bin/tests` names
   the pull request by number alone; v20's step 3 pushes the tags as `refs/tags/<tag>`, and a test confirms in git that
-  each named commit is its release's merge (skipped in a shallow clone).
+  each named commit is its release's merge (skipped in CI's shallow tests job, which allows that skip by name; the
+  history job, with every commit, runs it and is red on a skip).
 
 ### Defaults one edit can undo
 

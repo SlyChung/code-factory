@@ -65,6 +65,8 @@ class CIsAllowedSkips(unittest.TestCase):
         "test_v20_mcp_log.NoAccessLog.test_a_request_to_the_secret_path_and_one_to_a_wrong_path_write_no_path",
         "test_v20_mcp_log.NothingElseWritesTheSecret.test_a_port_already_taken",
         "test_v19_1_release.TheCharters.test_the_vault_keeps_every_rule_it_had_and_gains_one_line",
+        # review 1's finding 8: red on 69fa687's tests job, its skip not named (CI run 49168771386)
+        "test_v20_1_release.EachNamedCommitIsItsReleasesMerge.test_each_is_a_merge_of_its_release",
     )
 
     def setUp(self):
@@ -104,6 +106,16 @@ class CIsAllowedSkips(unittest.TestCase):
         for test_id in self.SKIP:
             with self.subTest(id=test_id):
                 self.assertTrue(self.allowed(test_id))
+
+    def test_the_history_job_runs_the_release_merges_and_is_red_on_a_skip(self):
+        """Allowed to skip in the shallow tests job only because the history job, with every commit, runs it."""
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("ci_steps", os.path.join(ROOT, "tests", "test_ci_without_secret.py"))
+        ci = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ci)
+        run = ci.job_run("history", "v20.1 checks that each release commit step 3 names is that release's merge")
+        self.assertIn("-p test_v20_1_release.py -k EachNamedCommitIsItsReleasesMerge", run)
+        self.assertIn('! grep -q "skipped"', run)
 
     def test_no_guard_and_no_class_that_never_skips_is_allowed(self):
         guarded = self.guarded()
