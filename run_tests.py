@@ -23,7 +23,10 @@ errors, skipped and seconds; the workers; every skip with its reason; every fail
 alone; the commit. --skips-fail makes any skip a failure, except those --allow-skip names ("<id pattern>=<reason>").
 
 v20.1 (K1): it never reads as passed when nothing passed. A run that selects nothing (no piece planned, a --file that
-matches no test file, a node folder whose pattern matches no file) is refused, and a suite that runs 0 tests fails. A
+matches no test file, a node folder whose pattern matches no file) is refused, and a suite that runs 0 tests fails.
+Review 1: every selected suite is judged, though another suite has tests (judged on the suites as selected, before
+--file and --failed narrow the pieces), and a suite that passed no test (every one skipped) fails too. A refused
+argument writes a refused result; the signal handler is set and the running marker written before git runs. A
 node folder holding a test file the command would not run (another extension, a subfolder) stops the plan, as a Python
 suite's does. The result file is replaced at the start by one that says running, and a refusal writes one too; its top
 level says state (running, finished, interrupted, refused), started, finished, exit_code, passed (true only for a
@@ -659,18 +662,54 @@ def picked_again(piece, last_failed):
     return False
 
 
+def result_path_of(argv):
+    """-> where a run given these arguments writes its result, read leniently: for arguments the parser refuses."""
+    loose = argparse.ArgumentParser(add_help=False)
+    loose.add_argument("--json")
+    loose.add_argument("--root", default=ROOT)
+    try:
+        known, _ = loose.parse_known_args(argv)
+    except SystemExit:
+        known = argparse.Namespace(json=None, root=ROOT)
+    return known.json or os.path.join(os.path.abspath(known.root), STATE, "result.json")
+
+
 def main(argv=None, out=sys.stdout):
-    args = parse(sys.argv[1:] if argv is None else argv)
+    argv = sys.argv[1:] if argv is None else argv
+    try:
+        args = parse(argv)
+    except SystemExit as stop:
+        if stop.code not in (0, None) and os.geteuid() != 0:
+            # Review 1 of v20.1 (finding 3): a refused argument takes the last run's pass away. argparse said why.
+            try:
+                write_result(result_path_of(argv), {
+                    "state": "refused", "passed": False, "exit_code": stop.code, "started": now_iso(),
+                    "finished": now_iso(), "reason": "the arguments were refused: %s" % " ".join(argv)})
+            except OSError:
+                pass
+        raise
     if os.geteuid() == 0:
         print(ROOT_REFUSAL, file=sys.stderr)      # nothing written: a file made as root would outlast every later run
         return 2
+    # Review 1 of v20.1 (finding 3): the handler first, then the running marker, then git; a signal at any point from
+    # here on leaves a file that says interrupted or running, never the last run's pass.
+    original = signal.signal(signal.SIGINT, signal.default_int_handler)
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    try:
+        return run_main(args, out)
+    finally:
+        signal.signal(signal.SIGINT, original)
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+
+
+def run_main(args, out):
     root = os.path.abspath(args.root)
     result_path = args.json or os.path.join(root, STATE, "result.json")
     suites = args.suite or list(SUITES)
     head = {"state": "running", "passed": False, "exit_code": None, "started": now_iso(), "finished": None,
             "selection": {"suites": suites, "files": args.file or [], "failed": bool(args.failed),
                           "serial": bool(args.serial)},
-            "skips_fail": bool(args.skips_fail), "commit": commit(root)}
+            "skips_fail": bool(args.skips_fail), "commit": "not read yet"}
 
     def refuse(text, code=2, state="refused"):
         """v20.1 (K1): said, and written: the result file never keeps the last run's pass through a refusal."""
@@ -678,6 +717,26 @@ def main(argv=None, out=sys.stdout):
         write_result(result_path, dict(head, state=state, exit_code=code, finished=now_iso(), reason=text))
         return code
 
+    try:
+        return run_body(args, out, root, result_path, suites, head, refuse)
+    except KeyboardInterrupt:
+        return refuse("interrupted before the run", 130, state="interrupted")
+
+
+def run_body(args, out, root, result_path, suites, head, refuse):
+    last_failed = None
+    if args.failed:                                  # read before the marker below takes the last result's place
+        try:
+            with open(result_path) as h:
+                last = json.load(h)
+            if last.get("state") == "running":
+                return refuse("the last run did not finish (%s says running): no result to take the failed pieces "
+                              "from" % result_path)
+            last_failed = {p["name"] for p in last["pieces"] if p["status"] != "ok"}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return refuse("no last run to read (%s)" % result_path)
+    write_result(result_path, head)                  # v20.1 (K1): from here until the end, the file says running
+    head["commit"] = commit(root)
     allowed = []
     for item in args.allow_skip:
         if "=" not in item or not item.split("=", 1)[1].strip():
@@ -692,18 +751,6 @@ def main(argv=None, out=sys.stdout):
         workers = min(workers, args.max_workers)
     timeout = args.timeout or (SERIAL_LIMIT if args.serial else LIMIT)
     durations = load_durations(root)
-    last_failed = None
-    if args.failed:
-        try:
-            with open(result_path) as h:
-                last = json.load(h)
-            if last.get("state") == "running":
-                return refuse("the last run did not finish (%s says running): no result to take the failed pieces "
-                              "from" % result_path)
-            last_failed = {p["name"] for p in last["pieces"] if p["status"] != "ok"}
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            return refuse("no last run to read (%s)" % result_path)
-    write_result(result_path, head)                  # v20.1 (K1): from here until the end, the file says running
 
     started = time.monotonic()
     pieces, problems = [], []
@@ -753,6 +800,7 @@ def main(argv=None, out=sys.stdout):
     signal.signal(signal.SIGTERM, signal.SIG_DFL)
     if problems:
         return refuse("\nrun_tests.py: ".join(problems), 1)
+    found_nothing = [s for s in suites if not any(p.suite == s for p in pieces)]   # judged before any narrowing
     if args.file:
         wanted = [os.path.abspath(f) for f in args.file]
 
@@ -760,6 +808,10 @@ def main(argv=None, out=sys.stdout):
             return p.spec and (os.path.abspath(os.path.join(p.cwd, p.spec["start"], p.spec["pattern"])) == w
                                or p.spec.get("only") == w)
         unmatched = [f for f, w in zip(args.file, wanted) if not any(holds(p, w) for p in pieces)]
+        node = [f for f in unmatched if f.endswith((".js", ".mjs", ".cjs"))]
+        if node:
+            return refuse("node test files are not selectable with --file (%s): run their suite, --suite pages or "
+                          "--suite mod" % ", ".join(node))
         if unmatched:
             return refuse("nothing selected: --file %s matches no test file of %s"
                           % (", ".join(unmatched), ", ".join(suites)))
@@ -790,12 +842,19 @@ def main(argv=None, out=sys.stdout):
     wall = time.monotonic() - started
 
     per, skips, failures, unallowed = tally(pieces, suites, allowed, args.skips_fail)
-    planned = collections.OrderedDict((s, None) for s in suites if any(p.suite == s for p in pieces))
+    # v20.1 (K1), and review 1 (findings 1, 2): every selected suite runs a test and passes one. A suite that found
+    # no test is judged though --file or --failed left it no piece; one they narrowed away is not.
+    judged = [s for s in suites if s in found_nothing or any(p.suite == s for p in pieces)]
     if not interrupted:
-        for s in planned:                             # v20.1 (K1): a suite that ran nothing did not pass
+        for s in judged:
+            said = None
             if per[s]["run"] == 0:
+                said = "%s ran 0 tests" % s
+            elif per[s]["passed"] == 0 and not (per[s]["failed"] or per[s]["errors"]):
+                said = "%s passed no test (%d skipped)" % (s, per[s]["skipped"])
+            if said:
                 per[s]["errors"] += 1
-                failures.append({"suite": s, "piece": s, "id": s, "traceback": "%s ran 0 tests" % s})
+                failures.append({"suite": s, "piece": s, "id": s, "traceback": said})
     longest = max(pieces, key=lambda p: p.seconds, default=None)
     bad = failures or unallowed or any(p.status != "ok" for p in pieces)
     code = 130 if interrupted else (1 if bad else 0)
