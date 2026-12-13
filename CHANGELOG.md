@@ -1266,9 +1266,13 @@ Each step says what to check before the next.
 2. **Bring the factory to rest.** Open no new task, and let the orders in flight finish or be reported. Then run
    `factory down`. Check: `factory status` shows no agent's session up. If `gate.owner_reserve` 0 and `gate.pace_lead`
    12 do not suit (v19.6's pace line), set them in `factory.toml` now: the install renders the settings once.
-3. **Read the plan.** The tags `v19.5`, `v19.6`, `v19.7` and `v20` are the owner's, made once when v20 is merged, each
-   on its release's merge commit on `main` (`v19.7` on `0778d3f`). Run `git -C <kit> fetch --tags`, then `factory apply
-   kit v20`, and answer `n`: the plan prints and nothing is written. Check: the walk lists 17 releases from v18 (8 from
+3. **Read the plan.** The tags `v19.5`, `v19.6`, `v19.7` and `v20` are the owner's, each on its release's merge commit
+   on `main`: `v19.5` on `0b1c99d`, `v19.6` on `028e20f`, `v19.7` on `0778d3f` and `v20` on `6f2b1e4` (corrected in
+   v20.1). `v19.5` and `v19.6` were first made on `5c726d2` and are moved, so on the kit's own repository the owner
+   runs `git tag -f v19.5 0b1c99d`, `git tag -f v19.6 028e20f`, `git tag -f v19.7 0778d3f`, `git tag -f v20 6f2b1e4`,
+   then `git push --force origin v19.5 v19.6 v19.7 v20`. The factory's checkout takes a moved tag only with
+   `git -C <kit> fetch --tags --force`: a plain fetch says `would clobber existing tag`, exits 1 and keeps the old one.
+   Then run `factory apply kit v20`, and answer `n`: the plan prints and nothing is written. Check: the walk lists 17 releases from v18 (8 from
    v19.0), ending v19.5, v19.6, v19.7, v20. v20's manifest carries v19.7's changes, so its files come in even without
    the tag, but the plan's titles and the vault's letter are read at each release's tag. If a release with an upgrade
    file in v20's tree is in neither the walk nor a manifest that carries it, the plan stops: its line names the
