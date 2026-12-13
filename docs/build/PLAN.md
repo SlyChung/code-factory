@@ -883,8 +883,8 @@ The V20 addendum (package 04, 2026-12-05), by the owner's ruling on package 05 (
 v19.6 and v19.7 too, A2 to A5 in place of A1. Its v19.7 parts wait for v19.7's step 2 (the owner's signed table).
 
 - [x] Merge v19.6, and v19.7's step 1.
-- [ ] A2 · "to v19.7" everywhere: the title, the walk and the window, the catch-up, the read-together, the CHANGELOG;
-  `upgrades/v20.toml` folds in `upgrades/v19.7.toml` (that part waits for step 2). To v19.6: done.
+- [x] A2 · "to v19.7" everywhere: the title, the walk and the window, the catch-up, the read-together, the CHANGELOG;
+  `upgrades/v20.toml` folds in `upgrades/v19.7.toml` (package 21, I-1).
 - [ ] A3 · The catch-up's two cases: installed mid-week (the line from the install's reading; nothing open held: done);
   the charters replaced under open work (waits for step 2).
 - [x] A4 · The rehearsal's three rows: the pace line holds and resumes; the probe measures every subagent (both read; the
@@ -949,7 +949,7 @@ Package 15 (2026-12-10 rulings): the sixth review of #48; #50 signed, its step 2
 - [x] #48 ruling 1 (the told clock kept for an order that goes on, told), 2 (`rehearsal read` on "seen to fail"), 5
   (`--provisional` alone), 6 (start over said), each red first; 3, 4 and 6's limits in the CHANGELOG.
 - [ ] v19.7's step 2 built, reviewed and merged, then taken in here (the addendum's A2, A3, A5). Merged (#50, `0778d3f`)
-  and taken in (`f46cb78`, package 19); A2's fold, A3's charters under open work and A5's v19.7 half are open.
+  and taken in (`f46cb78`, package 19); A2's fold built in package 21 (I-1); A3 and A5 with its I-5.
 
 ### Halt addendum (package 16)
 
@@ -1024,3 +1024,15 @@ its own commits:
   standalone, its start URL relative; no service worker, no offline cache.
 - [x] Release text and the checks before sending: the CHANGELOG's v20 section, its default and the one edit that
   undoes it, what no hook enforces, the upgrading note; the stream and the page on the page's own origin.
+
+### Package 21 (the third review of #48, rulings of 2026-12-12 evening)
+
+- [x] I-1 (blocking), an install from v18 skips v19.7 without its tag: (a) `upgrades/v20.toml` folds in
+  `upgrades/v19.7.toml` and carries v19.7; (b) the plan refuses a release with an upgrade file in the target's tree
+  that the walk does not read and no manifest carries; (c) the upgrading list's tags and the walk it prints (17, 8),
+  K1's counts; `SERIES` walks v19.7.
+- [x] I-2, v20's text caught up with v19.7 (the carried list, the range, what each agent will notice).
+- [x] I-3, the dashboard port's paragraph under v20's upgrading list; v19.7's entry as on `main`.
+- [x] I-4, the rehearsal as the first, recommended step, with what it does not walk.
+- [ ] I-5, A3 closed by the walk through v19.7; A5, the way back leaves each agent's charter and copies as they were.
+- [ ] F-1 to F-3, the fence: a commit message by heredoc, `eval(`/`exec(` only as bare calls, the way round named.

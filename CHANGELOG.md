@@ -69,10 +69,10 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 **v20: the release a factory installs, carrying v19.0 to v19.7.** From claude_code_dev's V20 brief, the last of the
 series, and its addendum of 2026-12-05 (package 04), which adds v19.6 and v19.7 to what it carries. **v19.7 joined
-with `main` (#50, merged as `0778d3f`) in package 19.** Its manifest, `upgrades/v19.7.toml`, is read in the same walk
-and window beside this one; folding it into `upgrades/v20.toml` (the addendum's A2), the catch-up with the charters
-replaced under open work (A3) and the way back's v19.7 half (A5) are still open. The rehearsal reads its row (A4).
-**It adds no feature.** It does for v19.1 to v19.6 what v19 did for v18.1 to v18.7:
+with `main` (#50, merged as `0778d3f`) in package 19**, and its manifest is folded into `upgrades/v20.toml` (the
+addendum's A2, package 21), so installing v20 depends on no tag but v20's. The catch-up walks v19.7 at rest and
+mid-flight (A3), the way back is checked across it (A5), and the rehearsal reads its row (A4).
+**It adds no feature.** It does for v19.1 to v19.7 what v19 did for v18.1 to v18.7:
 - one walk and one window from v18 or v19.0;
 - the install run on a toy factory shaped as the first one, at rest and mid-flight, and a day lived through the
   watcher's own `turn()`;
@@ -98,17 +98,24 @@ package 16), below.
 - **v19.5:** the dashboard's eight screens show the new board.
 - **v19.6:** the week is paced to its reset, subagents are limited and measured, effort is a setting, and Efficiency
   shows what each Opus seat costs.
+- **v19.7:** each agent's rules are rewritten from the owner's signed table (`docs/build/v19.7/table.md`): a rule the
+  code holds leaves the words, a rule gains its reason, a line that misdescribed the kit is corrected.
 
 ### One release, one walk, one window (K1)
 
-`factory apply kit v20` takes a factory on v18 (16 releases) or on v19.0 (7) to v20:
+`factory apply kit v20` takes a factory on v18 (17 releases) or on v19.0 (8) to v20:
 - it converts the board once and opens one update window;
 - agents are never started on a release in between;
-- **`upgrades/v20.toml` is the one file for agents.** It carries v19.1 to v19.4: in a walk that holds v20, their
-  manifests are not read. v19.5 and v19.6 have none (v19.6's settings and subagent front matter are rendered at the
-  install). It holds 57 changes by type, each marked with its point release. It retires the
-  orchestrator and names each crew repository's hooks (post-commit, post-merge, commit-msg). `factory verify` reads
-  both back.
+- **`upgrades/v20.toml` is the one file for agents.** It carries v19.1 to v19.4 and v19.7: in a walk that holds v20,
+  their manifests are not read, and a factory gets v19.7's files even when no tag names v19.7 (package 21, I-1). v19.5
+  and v19.6 have none (v19.6's settings and subagent front matter are rendered at the install). It holds 66 changes by
+  type, each marked with its point release (where v19.7 changed a file again, its words follow after "v19.7:"). It
+  retires the orchestrator and names each crew repository's hooks (post-commit, post-merge, commit-msg). `factory
+  verify` reads both back.
+- **The walk fails closed.** The walk's releases come from the kit's tags. A release between the installed one and
+  v20 that has an upgrade file in v20's tree, but whose manifest the walk does not read (no tag, or a tag on a commit
+  without the file) and no manifest in the walk carries, stops the plan, the dry run and the real one, with one line
+  naming the release and its tag; nothing has been written.
 
 Before it changes anything, the plan lists, for this factory:
 - each agent's new files;
@@ -1142,7 +1149,7 @@ The six releases' lists, as they stand in v20.
 - **A reverse proxy or a tunnel in front of the MCP server** keeps its own access log, with each request's path and so
   the secret. The kit cannot see it.
 - **The MCP server's lines written before v20** stay where they were written until the owner trims them (Upgrading,
-  step 9).
+  step 10).
 - **The server's `<secret>` rewrite reads what is written through `sys.stdout` and `sys.stderr`.** A write to their
   file descriptors or byte buffers, or by a process the server starts, passes it; none of the lines the tests see does.
 - **How the dashboard's address is published.** The kit cannot see it: whether it is Serve (tailnet only) or Funnel
@@ -1151,7 +1158,10 @@ The six releases' lists, as they stand in v20.
 
 ### What each agent will notice
 
-Their files change as `upgrades/v20.toml` says, by type, in one window:
+Their files change as `upgrades/v20.toml` says, by type, in one window. v19.7's rewritten rules come with them: every
+type's charter and the method pages read as the owner's signed table has them (`docs/build/v19.7/table.md`), and
+nine copied subagent and skill files (the trade's review, scout, test-maker and triage; the vault's mail clerk, reader,
+scribe and gap hunt; the inspector's scout) take v19.7's text:
 - **the vault:** its scribe and its mail clerk, the board commands, the gap rules, and the spec's change orders;
   one letter for the whole walk, with each release's decision line;
 - **the planner:** it is new, with its subagents and skills;
@@ -1171,30 +1181,41 @@ imported (package 19).
 
 Each step says what to check before the next.
 
-1. **Bring the factory to rest.** Open no new task, and let the orders in flight finish or be reported. Then run
+1. **Rehearse (Recommended).** From a second clone of the kit at the `v20` tag, run `<clone>/bin/factory rehearsal
+   make`, by the clone's path, let its agents work its four orders, then run `<clone>/bin/factory rehearsal read` and
+   read its rows. Check: every row the records can answer reads `seen`. The rehearsal installs v20 on a fresh
+   throwaway factory, so it does not walk from v18, and its v19.7 row checks charters only (each agent's import and
+   its charter's signed hash), not the copied subagent and skill files; the install's own plan (step 3) shows the walk.
+   Then `<clone>/bin/factory rehearsal remove --apply`.
+2. **Bring the factory to rest.** Open no new task, and let the orders in flight finish or be reported. Then run
    `factory down`. Check: `factory status` shows no agent's session up. If `gate.owner_reserve` 0 and `gate.pace_lead`
    12 do not suit (v19.6's pace line), set them in `factory.toml` now: the install renders the settings once.
-2. **Read the plan.** Run `git -C <kit> fetch --tags`, then `factory apply kit v20`, and answer `n`: the plan prints and
-   nothing is written. Check, for this factory: the walk, each order in flight and what it becomes, each task that
-   becomes a gap, the orchestrator's letters, each repository's hooks, the settings, and each agent's first job.
-3. **Back up the factory's folder and the monitor's history** (`monitor.history_db`). The install keeps its own way
-   back (step 4); this copy is the owner's.
-4. **Install.** Run `factory apply kit v20` again, and answer `y`. It prints the way back it keeps, then walks, and
+3. **Read the plan.** The tags `v19.5`, `v19.6`, `v19.7` and `v20` are the owner's, made once when v20 is merged, each
+   on its release's merge commit on `main` (`v19.7` on `0778d3f`). Run `git -C <kit> fetch --tags`, then `factory apply
+   kit v20`, and answer `n`: the plan prints and nothing is written. Check: the walk lists 17 releases from v18 (8 from
+   v19.0), ending v19.5, v19.6, v19.7, v20. v20's manifest carries v19.7's changes, so its files come in even without
+   the tag, but the plan's titles and the vault's letter are read at each release's tag. If a release with an upgrade
+   file in v20's tree is in neither the walk nor a manifest that carries it, the plan stops: its line names the
+   release and its tag. Check too, for this factory: each order in flight and what it becomes, each task that becomes
+   a gap, the orchestrator's letters, each repository's hooks, the settings, and each agent's first job.
+4. **Back up the factory's folder and the monitor's history** (`monitor.history_db`). The install keeps its own way
+   back (step 5); this copy is the owner's.
+5. **Install.** Run `factory apply kit v20` again, and answer `y`. It prints the way back it keeps, then walks, and
    the millwright works its one window. Check: the output ends with the window. If it stops part way, run the command
    it names (`python3 <factory>/way-back/back.py --apply`): the factory is back on its old release. Check too the
    pace's line: the install says where this week's line runs from, or that the meter had no fresh reading and the
    watcher takes the anchor at its first.
-5. **Repair the ledger.** Run `factory ledger repair` and read it, then `factory ledger repair --apply`. This is the
+6. **Repair the ledger.** Run `factory ledger repair` and read it, then `factory ledger repair --apply`. This is the
    owner's alone. Check: the marked rows are those of the fault's days.
-6. **Restart the monitor, before the agents start:** `tmux kill-session -t <session prefix>monitor` (the first
+7. **Restart the monitor, before the agents start:** `tmux kill-session -t <session prefix>monitor` (the first
    factory's prefix is empty: `monitor`), then `monitor/tools/factory-monitor.sh`. Check: Health reads "kit v20 ·
    latest v20 · 0 behind".
-7. **Run `factory verify`,** once the millwright reports. Check: it passes, writes the install's line, and says where
+8. **Run `factory verify`,** once the millwright reports. Check: it passes, writes the install's line, and says where
    the way back is kept.
-8. **Run `factory up`.** It never starts the orchestrator. Check: after the watcher's first two turns, Health has no
+9. **Run `factory up`.** It never starts the orchestrator. Check: after the watcher's first two turns, Health has no
    red line, and each amber line names what to do.
-9. **Rotate the MCP server's secret** (package 18), since the old one is in the lines earlier releases wrote. In order,
-   v20 being installed (step 4):
+10. **Rotate the MCP server's secret** (package 18), since the old one is in the lines earlier releases wrote. In order,
+   v20 being installed (step 5):
     - write a new secret, `openssl rand -hex 24`, as `FACTORY_MCP_SECRET=<it>` in the secret file
       (`<tools_dir>/mcp/secret.env`, 0600, never committed), or in the old `mailroom` service's environment file if that
       service still runs the server;
@@ -1207,9 +1228,9 @@ Each step says what to check before the next.
     `journalctl --vacuum-time=<age>`, as root, deletes the archived journal files older than `<age>`, with every
     service's lines in them, not only the server's. How long the journal keeps is the owner's call. The factory's own
     server wrote its lines to its tmux session, whose scrollback ends with the session.
-10. **Run `factory probe` once** (v19.6), and `factory probe --yes` to start its sessions: one short session for each
+11. **Run `factory probe` once** (v19.6), and `factory probe --yes` to start its sessions: one short session for each
    subagent definition, recording its start size. Check: Health names no subagent as unmeasured.
-11. **Watch the first day.** Check that:
+12. **Watch the first day.** Check that:
     - an order goes picked, done, verdict and clear with no hand on it;
     - a cleared session takes its next order;
     - the planner takes one job for a spec commit;
@@ -1218,6 +1239,12 @@ Each step says what to check before the next.
     To go back: `factory down`, then `python3 <factory>/way-back/back.py`. Read its list of what is lost since the
     install, then run `python3 <factory>/way-back/back.py --apply --accept-loss <the token it printed>`. Every
     letter the mail did not have before the install moves to `way-back-letters-<date>/`. Once the factory runs well, run `factory apply kit forget`.
+
+**The dashboard's port (package 20): nothing required.** For a server whose 443 on its tailnet name is used by
+something else: set `monitor.public_host` and `monitor.public_port` in `factory.toml`, restart the monitor, run the
+Serve line it prints yourself (`tailscale serve --bg --https=<public_port> http://127.0.0.1:<port>`), then on Health,
+Add a device, and open `https://<public_host>:<public_port>/login` on the phone.
+
 ## v19.7
 
 Merge with a merge commit, never a squash: the guard needs `fc8fca9` reachable from `main`.
@@ -1511,11 +1538,6 @@ least refuses a last line that prints a variable the block set from `$?`.
    verify`.
 3. Start the agents: `factory up`.
 4. Each reads its upgrade note once.
-
-**The dashboard's port (package 20): nothing required.** For a server whose 443 on its tailnet name is used by
-something else: set `monitor.public_host` and `monitor.public_port` in `factory.toml`, restart the monitor, run the
-Serve line it prints yourself (`tailscale serve --bg --https=<public_port> http://127.0.0.1:<port>`), then on Health,
-Add a device, and open `https://<public_host>:<public_port>/login` on the phone.
 
 ## v19.6
 

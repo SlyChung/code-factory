@@ -1850,3 +1850,18 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `tests/test_v18_7_pages.py` (the page among the agents' pages) and `tests/test_v19_3_planner_pages.py` (its cap).
   `tests/test_v18_loose_ends.py` keeps v20's edit: it is the retired fresh pass, not the page. As kit: the four
   files 66 OK (1 skip), 7 OK, 4 OK and 5 OK; `test_v20_names` 9 OK.
+- 2026-12-13 V20, package 21 I-1 (blocking): an install from v18 skipped v19.7 when its tag was missing. (a)
+  `upgrades/v20.toml` folds in `upgrades/v19.7.toml` (66 changes; carries v19.1 to v19.4 and v19.7; the 9 copied files
+  only v19.7 listed are new blocks marked `# v19.7`, and the 40 it changed again keep their check and expect, their
+  `what` gaining "v19.7: ..."). (b) `fleetkit.unread_releases`: the plan refuses, before anything is written, a release
+  between with an upgrade file in the target's tree that the walk does not read (no tag, or a tag without the file)
+  and no walked manifest carries; one line names the release and its tag. (c) The upgrading list: the rehearsal first,
+  the tags and the walk the plan prints (17 from v18, 8 from v19.0), K1's counts, the carried list, what each agent
+  will notice; the dashboard port's paragraph moved from v19.7's entry, which reads as on `main` again. Decided: the
+  plan's carries line still names only walked releases, so an untagged v19.7 shows in the window's files, not in that
+  line. Red first, as kit: `test_v20_install` 5 of 6 (the new `WithoutTheTag`, `FoldRemovedWithoutTheTag`,
+  `FoldRemovedTagWithoutTheFile`, the carries line and `TheOneFile`), and `WithoutTheTag` again with the fold reverted;
+  `tests/test_v20_install_text.py` 6 of 6; the port's text test 1 of 1 once it stops at v19.7's heading. Green: 12 OK,
+  6 OK, 1 OK; `test_upgrades` 152 OK, `test_v20_mcp_log` and `test_v20_names` 21 OK. No full suite yet (the owner:
+  none until package 22's runner).
+

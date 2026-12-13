@@ -290,7 +290,8 @@ class TheChangelog(unittest.TestCase):
         self.assertRegex(" ".join(defaults.split()), r"`monitor\.public_port = 443`[^;]*remove the line")
         hooks = " ".join(e.split("### What no hook enforces", 1)[1].split("\n### ", 1)[0].split())
         self.assertRegex(hooks, r"Serve \(tailnet only\) or Funnel \(public\)[^.]*owner's")
-        upgrading = " ".join(e.split("### Upgrading, for a factory on v18 or on v19.0", 1)[1].split())
+        upgrading = " ".join(e.split("### Upgrading, for a factory on v18 or on v19.0", 1)[1].split("\n## v19.7\n", 1)[0]
+                             .split())     # package 21 (I-3): in v20's list, not in v19.7's entry
         self.assertRegex(upgrading, r"dashboard's port[^.]*: nothing required")
         for needle in ("`monitor.public_host`", "`monitor.public_port`", "restart the monitor", "Add a device"):
             self.assertIn(needle, upgrading, needle)
