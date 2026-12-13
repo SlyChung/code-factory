@@ -708,7 +708,7 @@ INTERPRETER_VALUED = {
     "ruby": ("-I", "-r", "-E", "-C"), "perl": ("-I", "-M", "-m"), "php": ("-c", "-d"), "lua": ("-l",),
 }
 # ... and inline code that runs code it builds or decodes is unresolved: what runs is not in the text
-BUILT_CODE = re.compile(r"(?<!\w)(?:exec|eval)\s*\(|fromhex|b64decode")
+BUILT_CODE = re.compile(r"(?<![\w.])(?:exec|eval)\s*\(|fromhex|b64decode")   # package 21 (F-2): bare calls, not .eval(
 
 DELETERS = {"rm", "rmdir", "unlink", "shred", "trash", "trash-put", "srm"}
 CREATORS = {"touch", "mkdir", "mkfifo", "mknod"}
@@ -1040,7 +1040,8 @@ class Scanner:
             self.scan_inline_code(command.herestring, cwd, depth)
         elif code is None and command.piped_in and self.code_from_stdin(family, args):
             # the second review of #48 (package 19, M-2): as a shell reading its commands from a pipe
-            self.unresolve("exec", "an interpreter reading its code from a pipe: what runs is not visible")
+            self.unresolve("exec", "an interpreter reading its code from a pipe: what runs is not visible; write the "
+                           "code to a file and run it by name")      # package 21 (F-3): the way round
 
     @staticmethod
     def code_from_stdin(family, args):
@@ -1071,8 +1072,8 @@ class Scanner:
         """
         built = BUILT_CODE.search(code)
         if built:
-            self.unresolve("exec", "inline code runs code it builds or decodes (%s): what runs is not visible"
-                           % built.group(0).rstrip("( \t"))
+            self.unresolve("exec", "inline code runs code it builds or decodes (%s): what runs is not visible; write "
+                           "the code to a file and run it by name" % built.group(0).rstrip("( \t"))
         literals = [first or second for first, second in STRING_LITERAL.findall(code)]
         writes_something = bool(WRITE_TOKENS.search(code))
 

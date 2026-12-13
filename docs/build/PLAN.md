@@ -1035,4 +1035,4 @@ its own commits:
 - [x] I-3, the dashboard port's paragraph under v20's upgrading list; v19.7's entry as on `main`.
 - [x] I-4, the rehearsal as the first, recommended step, with what it does not walk.
 - [x] I-5, A3 closed by the walk through v19.7; A5, the way back leaves each agent's charter and copies as they were.
-- [ ] F-1 to F-3, the fence: a commit message by heredoc, `eval(`/`exec(` only as bare calls, the way round named.
+- [x] F-1 to F-3, the fence: a commit message by heredoc, `eval(`/`exec(` only as bare calls, the way round named.

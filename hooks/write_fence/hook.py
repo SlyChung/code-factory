@@ -33,8 +33,14 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "usage_gate"))
 import factory_config  # noqa: E402
 ISSUES = factory_config.ISSUES      # the millwright's mailbox (v14); its waiting/ is v17.4's middle state
 
+# Package 21 (F-1): a commit's message given by a here-document; the git command on one line, the body up to its
+# delimiter alone on a line
+COMMIT_HEREDOC_RE = re.compile(
+    r"\bgit\b[^\n;&|]*?\bcommit\b[^\n;&|]*?(?:-m|--message)[ =]\"\$\(cat <<-?(['\"]?)(\w+)\1\n(.*?)\n\2\n\s*\)\""
+    r"|\bgit\b[^\n;&|]*?\bcommit\b[^\n;&|]*?(?:-F|--file)[ =]-[ \t]*<<-?(['\"]?)(\w+)\4\n(.*?)\n\5(?=\n|$)", re.S)
+
 # The kit's pin for bash_scan.py; fence.bash_scan_sha256_prefix overrides it.
-BASH_SCAN_PIN = "7529355f419dc6cd"
+BASH_SCAN_PIN = "3701376e4a009e41"
 
 # The rule ids. Every refusal's first line carries one of these in square brackets.
 # the review of #43 (item 1, and the second review's findings 3 and 7): a `factory` command reads CLAUDECODE to tell an
@@ -1070,6 +1076,7 @@ class Fence:
         bare; the import only where the text reaches the kit's bin/; a commit message and a log's search exempt."""
         text = self.owner_text(command)
         exempt = [a for c in (scan.commands if scan else []) for a in self.halt_exempt_words(c)]
+        exempt += [self.owner_text(body) for body in self.commit_message_bodies(command)]      # package 21 (F-1)
         writers = len(HALT_WRITERS_RE.findall(text)) > sum(len(HALT_WRITERS_RE.findall(a)) for a in exempt)
         imports = len(HALT_IMPORT_RE.findall(text)) > sum(len(HALT_IMPORT_RE.findall(a)) for a in exempt)
         if writers or imports and self.reaches_kit_bin(text, scan):
@@ -1077,6 +1084,20 @@ class Fence:
                           "halt.append_span, halt_factory, resume_factory): the halt's record is the owner's, written by "
                           "`factory halt` and `factory resume` alone; lane missed: none, write to the owner; `python3 "
                           "<kit>/bin/halt.py door` reads whether the factory is halted")
+
+    @staticmethod
+    def commit_message_bodies(command):
+        """Package 21 (F-1): the here-documents that are a commit's message, `git ... commit ... -m "$(cat <<EOF ...
+        EOF)"` or `git ... commit ... -F - <<EOF ... EOF`, and that expand nothing: a quoted delimiter, or a body with no
+        `$` and no backquote. Text, never run, as a plain `-m "..."` is. Any other shape is not exempt (fails closed)."""
+        out = []
+        for m in COMMIT_HEREDOC_RE.finditer(command):
+            quote, delim, body = m.group(1, 2, 3) if m.group(2) is not None else m.group(4, 5, 6)
+            if any(line.lstrip("\t") == delim for line in body.split("\n")):
+                continue                  # the here-document ends earlier than the match: what follows runs
+            if quote or not re.search(r"[$`]", body):
+                out.append(body)
+        return out
 
     @staticmethod
     def halt_exempt_words(c):

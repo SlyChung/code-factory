@@ -2874,10 +2874,53 @@ def review_48b_disguised():
         B("review 48b: %s passes" % name, "builders", cmd, 0)
 
 
+def review_48c_fence():
+    """The third review of #48 (package 21): F-1, a commit message given by a here-document (`-m "$(cat <<'EOF' ...
+    EOF)"`, `-F - <<EOF`) may name the halt's writers, as `-m "..."` may, when the here-document expands nothing; F-2,
+    `eval(` and `exec(` in inline code are refused only as bare calls, not as a method after a dot; F-3, the two refusals
+    of package 19's M-2 name the way round."""
+    repo = P(AGENTS["builders"])
+    for name, cmd in (("-m $(cat <<'EOF') naming resume_factory",
+                       "git -C %s commit -m \"$(cat <<'EOF'\ncall resume_factory once\n\nmore words\nEOF\n)\""),
+                      ("-m $(cat <<EOF) with nothing to expand", 'git -C %s commit -m "$(cat <<EOF\nhalt.append_span once\nEOF\n)"'),
+                      ("-F - <<EOF naming halt.append_span", "git -C %s commit -F - <<EOF\nhalt.append_span once\nEOF"),
+                      ("-F - <<'EOF' naming resume_factory", "git -C %s commit -F - <<'EOF'\ncall resume_factory\nEOF")):
+        for agent in ("builders", "millwright"):
+            B("review 48c: a commit message by %s passes" % name, agent, cmd % P(AGENTS[agent]), 0)
+    for name, cmd in (("a message here-document that expands a substitution",
+                       'git -C %s commit -m "$(cat <<EOF\n$(python3 -c \'m.resume_factory(c, 0)\')\nEOF\n)"' % repo),
+                      ("a here-document substitution run by another command",
+                       "git -C %s commit -m \"$(sh <<'EOF'\nm.resume_factory(c, 0)\nEOF\n)\"" % repo),
+                      ("the writer after the message's here-document",
+                       "git -C %s commit -F - <<'EOF'\nresume_factory\nEOF\ncd %s && python3 -c \"m.resume_factory(c, 0)\""
+                       % (repo, repo)),
+                      ("a here-document into python3 naming a writer", "python3 - <<'EOF'\nm.resume_factory(c, 0)\nEOF"),
+                      ("a writer after the message's delimiter, inside the substitution",
+                       "git -C %s commit -m \"$(cat <<'EOF'\nmsg\nEOF\nm.resume_factory(c, 0)\nEOF\n)\"" % repo)):
+        for agent in ("builders", "millwright"):
+            B("review 48c: %s is refused" % name, agent, cmd, 2, "HALT")
+    for name, cmd in (("a method's .eval()", 'python3 -c "import torch; m = torch.nn.Linear(1, 1); m.eval()"'),
+                      ("a regular expression's .exec()", "node -e \"console.log(/a/.exec('a'))\""),
+                      ("a cursor's .exec(", 'python3 -c "cur = object(); getattr(cur, \'x\', None) and cur.exec(1)"')):
+        B("review 48c: %s passes" % name, "builders", cmd, 0)
+    for name, cmd in (("eval( bare after a semicolon", "python3 -c \"x = 1;eval('x')\""),
+                      ("exec( bare after a space", "python3 -c \"import os; exec('print(1)')\""),
+                      ("eval( bare in node", "node -e \"x = 1; eval('1')\""),
+                      ("eval( bare in parentheses", "python3 -c \"print((eval('1')))\"")):
+        B("review 48c: %s is refused" % name, "builders", cmd, 2, "UNRESOLVED")
+    for name, cmd in (("code piped into python3", "echo 'print(1)' | python3"),
+                      ("inline code that builds code", "python3 -c \"exec('print(1)')\"")):
+        got, err = drive("builders", {"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": ROOT,
+                                      "scratchpad_dir": SCRATCH})
+        record("review 48c: the refusal of %s names the way round [builders bash]" % name,
+               got == 2 and "write the code to a file and run it by name" in " ".join(err.split()), "exit %s; %s" % (got, err))
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, rulings_48_owner_only, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper, review_46_inspector_subagents, review_49_gate, v20_halt, review_48_halt, review_48b_halt_text, review_48b_disguised):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, rulings_48_owner_only, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper, review_46_inspector_subagents, review_49_gate, v20_halt, review_48_halt, review_48b_halt_text, review_48b_disguised,
+                      review_48c_fence):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

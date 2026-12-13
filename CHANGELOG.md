@@ -830,6 +830,22 @@ owner halts it.
   reads elapsed time. `halt.spans` reads each line on its own and skips one it cannot decode or read as a span,
   counting the rest; the record alone still says halted or not. Red: 1 error of 6 (`test_v20_halt_read`).
 
+### Fixed on the way: the third review of #48 (package 21), each red first
+
+- **I-1 (blocking), an install from v18 skipped v19.7 without its tag.** Folded, failing closed and written up under
+  K1 and the upgrading list. Red: 5 of 6 (`test_v20_install`), the text 6 of 6 (`tests/test_v20_install_text.py`).
+- **I-2 to I-4,** v20's text caught up with v19.7, the dashboard port's paragraph moved to v20's upgrading list, the
+  rehearsal first in it. **I-5,** A3 and A5, under K2 and K5.
+- **F-1, a commit message given by a here-document was refused** when it named a halt writer: `git commit -m "$(cat
+  <<'EOF' ... EOF)"`, Claude Code's usual form, and `git commit -F - <<EOF`. Both are exempt now, as `-m "..."` is,
+  when the here-document expands nothing (a quoted delimiter, or no `$` and no backquote in its body) and ends where
+  the match ends; any other shape is read as before.
+- **F-2, inline code was refused for `m.eval()` (PyTorch) or a regular expression's `.exec()`.** `eval(` and `exec(`
+  are refused only as bare calls, not as a method after a dot.
+- **F-3, the refusals of M-2 named no way round.** Both say: write the code to a file and run it by name. The
+  scanner's pin in `hook.py` is `3701376e4a009e41`. Red: 13 of the fence's 25 new checks (`review_48c_fence`, 29
+  with two more refused shapes).
+
 ### The MCP server stops writing its secret (the addendum of 2026-12-11, package 18)
 
 The server's only authentication is its secret, the first segment of its URL path (`/<secret>/mcp`). Until v20 the web
@@ -1175,10 +1191,11 @@ scribe and gap hunt; the inspector's scout) take v19.7's text:
 The orchestrator is retired: its letters are listed for the owner, and its tasks are the planner's gaps. Each agent is
 told of its first job once, after `factory up`.
 
-The fence, for every agent: code piped into an interpreter (`... | python3`) and inline code holding `exec(`, `eval(`,
-`fromhex` or `b64decode` are refused as unresolved; code written to a file and run by name, or `-c` and `-m` with data
-piped in, pass. A commit message or a log's search may name the halt's writers, and a trade's own `halt` module may be
-imported (package 19).
+The fence, for every agent: code piped into an interpreter (`... | python3`) and inline code holding a bare `exec(` or
+`eval(`, `fromhex` or `b64decode` are refused as unresolved, and the refusal says to write the code to a file and run it
+by name; a method's `.eval()` or `.exec(` passes, as do `-c` and `-m` with data piped in. A commit message, by `-m` or
+by a here-document that expands nothing, or a log's search may name the halt's writers, and a trade's own `halt`
+module may be imported (packages 19 and 21).
 
 ### Upgrading, for a factory on v18 or on v19.0
 

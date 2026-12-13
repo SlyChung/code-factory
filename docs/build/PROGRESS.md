@@ -1871,4 +1871,15 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   (the kit's charter among them) and every file under `.claude/agents/` and `.claude/skills/` byte for byte as before.
   It passed at once, as kit, 1 OK: a check of the way back, no behaviour changed, so nothing to show red; it asserts
   that the install changed them first. CHANGELOG (K2's A3 line, K5's tests) and PLAN (A3, A5, I-5) say so.
+- 2026-12-13 V20, package 21 F-1 to F-3, the fence. F-1: `hook.py`'s `commit_message_bodies` exempts a commit's message
+  given by `-m "$(cat <<EOF ... EOF)"` or `-F - <<EOF`, when the here-document expands nothing (a quoted delimiter, or
+  no `$` or backquote in its body) and no line of the body is its delimiter (so nothing after an earlier end is
+  exempted); the scanner keeps no here-document on its command records, so this reads the text, and any other shape is
+  read as before. F-2: `BUILT_CODE` matches `exec(`/`eval(` only with no word character or dot before them. F-3: both
+  M-2 refusals end "write the code to a file and run it by name". Pin `7529355f419dc6cd` -> `3701376e4a009e41`. Red, as
+  kit, with a runner of named groups (no full suite yet): `review_48c_fence` 13 of 25; then 2 more refused shapes (a
+  writer after an early delimiter inside the substitution, and the same into `python3 -`), and the passing commits
+  made in each agent's own repository (the millwright's first ran in the builders' and met OUT_OF_LANE, the test's
+  fault). Green: that group and `review_48b_halt_text`, `review_48b_disguised`, `review_48_halt`, `v20_halt`, 315
+  checks, 0 failed.
 
