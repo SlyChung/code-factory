@@ -955,7 +955,10 @@ on one core each: two hours here, past a 90-minute limit on the owner's server.
   started with it ignored.
 - **The simulated day (K3).** Its three classes (mid-flight, at rest, mid-week) each live their own day in their own
   folder and share nothing but constants, so each is a piece: the same assertions, the same turns through the
-  watcher's `turn()`. The longest piece is now one of them, about 8.5 minutes; the day took about 30 whole.
+  watcher's `turn()`. The longest piece is now one of them: 542 to 597 seconds in the closing runs here, at 2
+  workers and at 4; 688 and 756 seconds on CI's runners (3.11 and 3.12, 4 workers). The day took about 30 minutes
+  whole. One day is the floor, since its 144 turns build on each other; about half of it is the watcher re-reading
+  the whole order record for each task it looks at, which is factory code and left as it is (`OPEN.md` Q33).
 - **A result a machine reads (K4).** `.test-run/result.json` (or `--json`): per suite the tests run, passed, failed,
   errors, skipped and seconds; the workers; every skip with its reason; every failure with its traceback; the pieces
   run alone (none); the commit. The printout ends with the skips and their reasons. `--skips-fail` fails the run on any
@@ -972,7 +975,9 @@ on one core each: two hours here, past a 90-minute limit on the owner's server.
     loaded.
 
   No test was found sharing a machine-wide thing (a port, a fixed path, home, a tmux server by name, `~/.claude`, the
-  process table, an environment variable), and no timing bound was loosened.
+  process table, an environment variable), and no timing bound was loosened. The full run then passed three times in
+  a row at 2 workers and three times at 4, each with the serial run's totals, suite by suite: 10,653 run, 10,651
+  passed, 2 skipped. Wall time here: 6,562 seconds serial, 3,517 to 3,725 at 2 workers, 1,695 to 1,842 at 4.
 - **Refused as root,** with the suites' own reason: `fleet-seal`'s tests fail by design as root.
 
 ### Defaults one edit can undo, across the series

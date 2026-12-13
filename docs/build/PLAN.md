@@ -1042,7 +1042,7 @@ its own commits:
 - [x] K1, `run_tests.py`: pieces through `run_detached.py`, own temporary folders, longest first, `--workers`,
   `--max-workers`, `--suite`, `--file`, `--failed`, `--serial`; the plan refused unless it equals discover's.
 - [x] K2, one test that leaned on another (the halt door's MCP test) loads its own `mcp` stand-in.
-- [x] K3, the day split by class: the longest piece about 9 minutes.
+- [x] K3, the day split by class: the longest piece 542 to 597 seconds here, 688 to 756 on CI (the floor, Q33).
 - [x] K4, the JSON result, skips with reasons, `--skips-fail` and `--allow-skip`.
 - [x] K5, CI's tests job runs the command, its skips named; the README and CLAUDE.md name it.
-- [ ] Close: one serial run and three parallel runs at 2 workers and at 4, totals equal; the figures in #48.
+- [x] Close: one serial run and three parallel runs at 2 workers and at 4, totals equal; the figures in #48.
