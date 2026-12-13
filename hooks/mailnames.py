@@ -20,6 +20,14 @@ LETTER_RE = re.compile(r"^(?P<date>[0-9]{4}-[0-9]{2}-[0-9]{2})-(?P<sender>[a-z0-
 SENDER_RE = re.compile(r"[a-z0-9][a-z0-9_]*")
 
 
+def stem(text):
+    """Any name as a sender's stem, by the one rule every caller uses (v20.1, K3): lowercase, each run of anything but
+    letters, digits and _ one _, none at either end. None when nothing is left (a name written only in other scripts):
+    the caller names the setting to set then."""
+    s = re.sub(r"[^a-z0-9_]+", "_", (text or "").lower()).strip("_")
+    return s if SENDER_RE.fullmatch(s) else None
+
+
 def slugify(text, limit=70):
     """A slug from any text: lowercase words joined by hyphens, a task-shaped word split (t3 -> t-3), at most limit long."""
     s = text.lower()

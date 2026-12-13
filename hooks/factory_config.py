@@ -439,6 +439,9 @@ class Config:
         owner = self.table(data, "owner")
         self.owner = self.text(owner, "name", "owner")
         self.owner_mailbox = owner.get("mailbox") or self.owner.lower()
+        if "mailbox" not in owner and not re.fullmatch(r"[a-z0-9][a-z0-9_]*", self.owner_mailbox):
+            import mailnames            # v20.1 (K3): unset, and the name is no stem: the name made into one (kept if none)
+            self.owner_mailbox = mailnames.stem(self.owner) or self.owner_mailbox
 
         # sections with defaults
         self.layout = self.section(data, "layout")
