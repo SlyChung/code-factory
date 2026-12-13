@@ -885,13 +885,13 @@ v19.6 and v19.7 too, A2 to A5 in place of A1. Its v19.7 parts wait for v19.7's s
 - [x] Merge v19.6, and v19.7's step 1.
 - [x] A2 · "to v19.7" everywhere: the title, the walk and the window, the catch-up, the read-together, the CHANGELOG;
   `upgrades/v20.toml` folds in `upgrades/v19.7.toml` (package 21, I-1).
-- [ ] A3 · The catch-up's two cases: installed mid-week (the line from the install's reading; nothing open held: done);
-  the charters replaced under open work (waits for step 2).
+- [x] A3 · The catch-up's two cases: installed mid-week (the line from the install's reading; nothing open held: done);
+  the charters replaced under open work (the day's install walks v19.7: package 21, I-5).
 - [x] A4 · The rehearsal's three rows: the pace line holds and resumes; the probe measures every subagent (both read; the
   gate settings with the owner); each agent on v19.7's charter (read since package 19; no note reaches an agent:
   OPEN.md Q32).
-- [ ] A5 · The way back restores the charters and settings from before the upgrade, the gate's included: no v19.6
-  setting (done) and no v19.7 charter left (waits for step 2).
+- [x] A5 · The way back restores the charters and settings from before the upgrade, the gate's included: no v19.6
+  setting (done) and no v19.7 charter left (package 21, I-5).
 
 The owner's rulings of 2026-12-05 on #48 (package 07):
 
@@ -948,8 +948,8 @@ Package 15 (2026-12-10 rulings): the sixth review of #48; #50 signed, its step 2
 
 - [x] #48 ruling 1 (the told clock kept for an order that goes on, told), 2 (`rehearsal read` on "seen to fail"), 5
   (`--provisional` alone), 6 (start over said), each red first; 3, 4 and 6's limits in the CHANGELOG.
-- [ ] v19.7's step 2 built, reviewed and merged, then taken in here (the addendum's A2, A3, A5). Merged (#50, `0778d3f`)
-  and taken in (`f46cb78`, package 19); A2's fold built in package 21 (I-1); A3 and A5 with its I-5.
+- [x] v19.7's step 2 built, reviewed and merged, then taken in here (the addendum's A2, A3, A5). Merged (#50, `0778d3f`)
+  and taken in (`f46cb78`, package 19); A2's fold built in package 21 (I-1), A3 and A5 with its I-5.
 
 ### Halt addendum (package 16)
 
@@ -1034,5 +1034,5 @@ its own commits:
 - [x] I-2, v20's text caught up with v19.7 (the carried list, the range, what each agent will notice).
 - [x] I-3, the dashboard port's paragraph under v20's upgrading list; v19.7's entry as on `main`.
 - [x] I-4, the rehearsal as the first, recommended step, with what it does not walk.
-- [ ] I-5, A3 closed by the walk through v19.7; A5, the way back leaves each agent's charter and copies as they were.
+- [x] I-5, A3 closed by the walk through v19.7; A5, the way back leaves each agent's charter and copies as they were.
 - [ ] F-1 to F-3, the fence: a commit message by heredoc, `eval(`/`exec(` only as bare calls, the way round named.

@@ -285,5 +285,52 @@ class Kept(Base):
         self.assertEqual(self.differ(before, self.state()), [])
 
 
+class AcrossV19_7(Base):
+    """Package 21 (I-5, the addendum's A5): the way back from an install that walked v19.7, window worked and verify
+    passed, leaves each agent's charter and copied files byte for byte as they were: its CLAUDE.md, every page its
+    imports lead to (the kit's charter among them, read at the checkout the way back restores), and every file under
+    its `.claude/agents/` and `.claude/skills/`."""
+
+    def charters_and_copies(self):
+        import catchup as C
+        out = {}
+        for stem, kind in C.TYPES.items():
+            base = self.P(C.DIRS.get(stem, stem))
+            path, seen = os.path.join(base, "CLAUDE.md"), 0
+            while path and os.path.isfile(path) and seen < 4:       # the import chain: CLAUDE.md, its page, the charter
+                with open(path, "rb") as h:
+                    data = h.read()
+                out[(stem, os.path.realpath(path))] = data
+                first = data.decode("utf-8", "replace").split("\n", 1)[0]
+                path = first[1:].strip() if first.startswith("@") else None
+                seen += 1
+            for sub in ("agents", "skills"):
+                for d, dirs, names in os.walk(os.path.join(base, ".claude", sub)):
+                    for n in names:
+                        with open(os.path.join(d, n), "rb") as h:
+                            out[(stem, os.path.relpath(os.path.join(d, n), base))] = h.read()
+        return out
+
+    def test_the_way_back_leaves_every_charter_and_copy_as_it_was(self):
+        before = self.charters_and_copies()
+        self.assertTrue([k for k in before if k[1].endswith("charter.md")], "the chain reaches the kit's charters")
+        code, out = self.kit_cmd("v20", "--yes")
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertIn("v19.7", self.window()["releases"])
+        self.do_the_window(out)
+        code, said = self.kit_cmd("verify")
+        self.assertEqual(code, 0, "\n".join(l for l in said.splitlines() if "FAIL" in l)[-2000:])
+        self.assertNotEqual(self.charters_and_copies(), before, "the install changed them")
+        code, dry = self.back()
+        self.assertEqual(code, 0, dry[-2000:])
+        m = re.search(r"--accept-loss ([0-9a-f]{10})", dry)
+        code, said = self.back("--apply", *(["--accept-loss", m.group(1)] if m else []))
+        self.assertEqual(code, 0, said[-3000:])
+        after = self.charters_and_copies()
+        changed = sorted("%s %s: %s" % (k[0], k[1], "gone" if k not in after else "added" if k not in before
+                                        else "changed") for k in set(before) | set(after) if before.get(k) != after.get(k))
+        self.assertEqual(changed, [])
+
+
 if __name__ == "__main__":
     unittest.main()

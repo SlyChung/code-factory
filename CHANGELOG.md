@@ -161,7 +161,8 @@ anchor, so the week's line runs from 82 (the reading and the lead) to the ceilin
 `turn()` nothing holds: no hold is recorded, none is said, and every order open before the upgrade reaches an ending
 or is held on a named link, as on the other two shapes. Without the anchor the same day holds from its first pass and
 agents sit with work on their lists. (`test_v20_day.MidWeek`) The addendum's other case, the charters replaced under
-open work, waits for v19.7's step 2.
+open work, is the same day: its install walks v19.7 (package 21, I-5), so v19.7's charters replace each agent's under
+the orders open at the upgrade, and every one still reaches an ending or a named hold.
 
 ### What reading them together found (K3)
 
@@ -312,7 +313,9 @@ The board's conversion and the vault's pages are inside the point, and nothing i
 `factory ledger repair` stays a command the owner runs. (`bin/tests/test_v20_wayback.py`: the install killed after each
 of its 18 steps, on the mid-flight shape; each ends back at the start, or names the command, which restores it. And,
 from the addendum's A5: the way back from an install that crossed v19.6 leaves no pace record and no `effort:` in a
-subagent definition, and each agent's settings as they were.)
+subagent definition, and each agent's settings as they were; from one that walked v19.7, its window worked and
+`factory verify` passed, each agent's `CLAUDE.md`, every page its imports lead to, the kit's charter among them, and
+every copied subagent and skill file are byte for byte as before the install (package 21, I-5).)
 
 ### The owner's rulings of 2026-12-05, built
 

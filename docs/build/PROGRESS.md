@@ -1864,4 +1864,11 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `tests/test_v20_install_text.py` 6 of 6; the port's text test 1 of 1 once it stops at v19.7's heading. Green: 12 OK,
   6 OK, 1 OK; `test_upgrades` 152 OK, `test_v20_mcp_log` and `test_v20_names` 21 OK. No full suite yet (the owner:
   none until package 22's runner).
+- 2026-12-13 V20, package 21 I-5: A3 is the simulated day itself, whose install now walks v19.7 (`SERIES`), so v19.7's
+  charters replace each agent's under the orders open at the upgrade; it runs in the full suite. A5:
+  `test_v20_wayback.AcrossV19_7`, an install that walks v19.7 with its window worked and verify passed, then the way
+  back (with its loss token when the dry run prints one): each agent's `CLAUDE.md`, every page its imports lead to
+  (the kit's charter among them) and every file under `.claude/agents/` and `.claude/skills/` byte for byte as before.
+  It passed at once, as kit, 1 OK: a check of the way back, no behaviour changed, so nothing to show red; it asserts
+  that the install changed them first. CHANGELOG (K2's A3 line, K5's tests) and PLAN (A3, A5, I-5) say so.
 
