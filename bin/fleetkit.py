@@ -586,6 +586,26 @@ def tags(kit=None):
     return sorted(set(found), key=number)
 
 
+def upgrade_files_at(release):
+    """The releases with an upgrade file in release's own tree (upgrades/<r>.toml at its tag), in release order."""
+    r = subprocess.run(["git", "-C", KIT, "ls-tree", "--name-only", "%s:upgrades" % release], capture_output=True, text=True)
+    names = [n[:-5] for n in r.stdout.split() if n.endswith(".toml")] if r.returncode == 0 else []
+    return sorted((n for n in names if RELEASE.match(n)), key=number)
+
+
+def unread_releases(config, target, releases, manifests):
+    """Package 21 (I-1, b): a release between the installed one and the target that has an upgrade file in the target's
+    tree, but whose manifest the walk does not read (no tag, or a tag on a commit without the file) and no manifest in
+    the walk carries. The walk comes from tags; this is what it would otherwise skip without a word."""
+    current = config.kit_release
+    if not RELEASE.match(current or "") or number(target) <= number(current):
+        return []
+    read = {r for r in releases if manifests.get(r)}
+    carried = {c for r in releases for c in ((manifests.get(r) or {}).get("carries") or [])}
+    return [r for r in upgrade_files_at(target)
+            if number(current) < number(r) < number(target) and r not in read and r not in carried]
+
+
 def walk(config, target):
     """The releases a run to target applies, in order: every tagged release after kit_release up to target; the target
     alone for the same release, a factory with no release yet, or a downgrade."""
@@ -1233,6 +1253,14 @@ def apply_release(argv, ctx, config):
     import rollup
     manifests = {r: read_manifest_at(r) for r in releases}
     carried = rollup.carriers(releases, manifests.get)      # V20 (K1): a whole release's manifest is the one list
+    unread = unread_releases(config, release, releases, manifests)       # package 21 (I-1, b): fail closed
+    if unread:
+        refuse("%s: %s in %s's tree, but the walk reads no manifest of %s and none in the walk carries %s: the tag %s "
+               "is missing or on a commit without that file; tag %s on %s release commit, then `git -C %s fetch --tags`; "
+               "nothing has been written" % (
+                   ", ".join(unread), ", ".join("upgrades/%s.toml" % r for r in unread), release,
+                   "it" if len(unread) == 1 else "them", "it" if len(unread) == 1 else "them", " and ".join(unread),
+                   "it" if len(unread) == 1 else "each", "its", KIT))
 
     def changes_of(r):
         manifest = manifests[r]
