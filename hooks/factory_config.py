@@ -835,6 +835,27 @@ class Config:
         if cmd is not None and (not isinstance(cmd, list) or not cmd or not all(isinstance(c, str) and c for c in cmd)):
             raise ConfigError("%s: watch.alarm_cmd is a list: the command, then its arguments (run without a shell, the "
                               "alarm's line added as the last argument)" % self.path)
+        self.check_owner_mailbox("mailbox" in owner)
+
+    def check_owner_mailbox(self, given):
+        """Review 1 of v20.1 (finding 7): the owner's mailbox is no box another reader takes, and, when unset, the
+        cleaning K3 does moves no letters out of sight. One line each, a ConfigError."""
+        mine = self.owner_mailbox
+        taken = [(ISSUES, "the millwright's issues box"), (self.layout["broadcast"], "the broadcast box (layout.broadcast)"),
+                 (self.layout["runs"], "the run-request queue (layout.runs)")]
+        taken += [(self.mailbox(s), "agent %s's mailbox" % s) for s in sorted(self.agents)]
+        for box, whose in taken:
+            if mine == box:
+                raise ConfigError("%s: [owner] mailbox %r is %s: set [owner] mailbox to a name of its own, a stem "
+                                  "(lowercase letters, digits and _)" % (self.path, mine, whose))
+        old = self.owner.lower()
+        if not given and old != mine:
+            mail = self.correspondence
+            if os.path.isdir(os.path.join(mail, old)) and not os.path.isdir(os.path.join(mail, mine)):
+                raise ConfigError("%s: [owner] mailbox is unset and the owner's letters are in %r, the name lowercased, "
+                                  "while v20.1 reads %r, the name made a stem: rename the folder %s to %s, or set "
+                                  "[owner] mailbox" % (self.path, os.path.join(mail, old), os.path.join(mail, mine),
+                                                       old, mine))
 
     @staticmethod
     def table(data, name):

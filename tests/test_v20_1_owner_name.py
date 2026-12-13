@@ -121,6 +121,57 @@ class AFreshFactory(unittest.TestCase):
             self.assertEqual(c.owner_mailbox, expect, name)
 
 
+class TheOwnersBox(unittest.TestCase):
+    """Review 1 of v20.1 (finding 7): the owner's mailbox is checked at config load against the boxes that exist. It may
+    not be an agent's mailbox, the issues box, the broadcast box or the runs box; and with it unset, where letters went
+    to the owner's name lowercased (a folder the cleaning now moves), the folder found there and not at the cleaned name
+    stops the load with the rename to make. Each is one line, a ConfigError."""
+
+    def config(self, owner, folders=(), agents=None):
+        import factory_config
+        tmp = os.path.realpath(tempfile.mkdtemp(prefix="v20-1-box-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        for f in folders:
+            os.makedirs(os.path.join(tmp, "mail", f))
+        data = {"project": {"name": "toy", "root": "."}, "owner": owner, "layout": {"vault": "vault"}}
+        if agents:
+            data["agents"] = agents
+        return lambda: factory_config.Config(data, os.path.join(tmp, "factory.toml"))
+
+    def assert_stops(self, make, *words):
+        import factory_config
+        with self.assertRaises(factory_config.ConfigError) as caught:
+            make()
+        said = str(caught.exception)
+        self.assertNotIn("\n", said)
+        self.assertIn("[owner] mailbox", said)
+        for w in words:
+            self.assertIn(w, said)
+
+    def test_a_cleaned_name_that_is_a_box_already_stops(self):
+        for name, box in (("Issues.", "issues"), ("Vault?", "vault"), ("Runs.", "runs"), ("Everybody!", "everybody"),
+                          ("Planner", "planner")):
+            with self.subTest(name=name):
+                self.assert_stops(self.config({"name": name}), repr(box))
+
+    def test_a_mailbox_set_to_a_box_stops(self):
+        for box in ("issues", "vault", "runs", "everybody", "builders"):
+            with self.subTest(box=box):
+                self.assert_stops(self.config({"name": "x", "mailbox": box},
+                                              agents={"builders": {"type": "trade"}}), repr(box))
+
+    def test_the_old_lowercased_folder_without_the_cleaned_one_stops_with_the_rename(self):
+        self.assert_stops(self.config({"name": "Jane Doe"}, folders=["jane doe"]), "jane doe", "jane_doe", "rename")
+
+    def test_no_stop_when_the_cleaned_folder_is_there_or_neither_is(self):
+        self.assertEqual(self.config({"name": "Jane Doe"}, folders=["jane doe", "jane_doe"])().owner_mailbox, "jane_doe")
+        self.assertEqual(self.config({"name": "Jane Doe"})().owner_mailbox, "jane_doe")
+        self.assertEqual(self.config({"name": "Jane Doe", "mailbox": "jd"}, folders=["jane doe"])().owner_mailbox, "jd")
+
+    def test_a_valid_name_changes_nothing(self):
+        self.assertEqual(self.config({"name": "robin"}, folders=["robin"])().owner_mailbox, "robin")
+        self.assertEqual(self.config({"name": "Robin"}, folders=["robin"])().owner_mailbox, "robin")
+
 class TheOwnerCheck(unittest.TestCase):
     """Who may run an owner's command is the operating system's user, unchanged: a request as the user's own name runs
     unasked; one as its stem is another user's."""
