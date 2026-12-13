@@ -941,7 +941,7 @@ on one core each: two hours here, past a 90-minute limit on the owner's server.
   own process, started through `tests/run_detached.py` as every suite is, with its own temporary folder (`TMPDIR` and
   `TMUX_TMPDIR` point into it), longest first by the durations it records in `.test-run/durations.json` (seeded from
   `tests/durations.json`). The fence and the node suites run whole, one piece each. `--workers` (default: the
-  machine's cores), `--max-workers`, `--suite`, `--file`, `--failed`, `--timeout` (1,200 seconds a piece); `--serial`
+  machine's cores), `--max-workers`, `--suite`, `--file`, `--failed`, `--timeout` (2,400 seconds a piece); `--serial`
   runs each suite whole, one after another, as before. Any piece that fails, errors, passes its limit, cannot start or
   cannot load fails the run, and its output is printed once, whole, with its name.
 - **The same tests, provably.** The plan is made from `unittest discover`, per test file, and the command refuses to
@@ -966,7 +966,9 @@ on one core each: two hours here, past a 90-minute limit on the owner's server.
 - **CI (K5).** The `tests` job runs `python run_tests.py --skips-fail`, naming each skip it accepts with its reason, in
   place of the separate discover and node lines; it now runs `bin/tests` and the fence suite on their own too. The
   step that runs the MCP server's real-request tests with the pinned `mcp` is unchanged, red on a skip. `history` and
-  `secrets` are untouched. The README gives the command and the serial fallback.
+  `secrets` are untouched. The README gives the command and the serial fallback. A piece's limit was 1,200 seconds
+  until one CI runner took longer than that on all three day classes (about 565 seconds each here); it is now 2,400,
+  four times the longest piece the seed predicts, and CI's step names 3,600 (`tests/test_run_tests.py`, `TheLimit`).
 - **Independence (K2).** One test leaned on another, found by running each piece in its own process with Python 3.12
   and no `mcp`, as CI runs:
   - `bin/tests/test_v20_halt_door.py`, `Poke.test_the_mcp_servers_poke_types_nothing`, loads the MCP server, which
@@ -1159,7 +1161,7 @@ Each is a setting or a constant, and each release's own entry says why it was ch
   - `monitor.public_port = 443`: the bare name and `:443`, as before. A factory that sets another port undoes it by
     one edit: remove the line from `factory.toml`, then restart the monitor.
 - **The test command (package 22):** none reaches a factory. In `run_tests.py`: `SPLIT_AT = 60` seconds; a piece's limit
-  1,200 seconds (10,800 under `--serial`); as many workers as cores; the state in `.test-run/` under the root; `ALONE`
+  `LIMIT = 2400` seconds (`SERIAL_LIMIT = 10800` under `--serial`), and 3,600 on CI's step; as many workers as cores; the state in `.test-run/` under the root; `ALONE`
   empty.
 
 ### What no hook enforces

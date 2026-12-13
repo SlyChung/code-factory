@@ -30,7 +30,7 @@ jobs:
         env:
           FACTORY_DENYLIST: ${{ secrets.FACTORY_DENYLIST }}
         run: |
-          python run_tests.py --skips-fail \
+          python run_tests.py --skips-fail --timeout 3600 \
             --allow-skip "test_v19_7_*=no history in this shallow checkout; the history job runs these" \
             --allow-skip "setUpClass (test_v19_7_*=no history in this shallow checkout; the history job runs these" \
             --allow-skip "test_v19_1_release.TheCharters.*=no v19 tag in this checkout" \

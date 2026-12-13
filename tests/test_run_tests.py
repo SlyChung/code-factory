@@ -349,6 +349,42 @@ class TheMarks(unittest.TestCase):
         self.assertTrue(all(m.startswith(run.mark) for m in marks))
 
 
+class TheLimit(unittest.TestCase):
+    """A piece's limit catches a hang, not a slow machine: one CI runner took over 1,200 s on a day class that takes
+    about 565 s here (package 22's closing)."""
+
+    def longest_predicted(self):
+        """-> the longest piece the seed predicts: a Python file's time split over its classes, a whole suite's own."""
+        import ast
+        with open(os.path.join(REPO, run_tests.SEED), encoding="utf-8") as h:
+            seed = json.load(h)
+        out = 0.0
+        for key, secs in seed.items():
+            rel = key.split(":", 1)[1]
+            classes = 1
+            if rel.endswith(".py") and secs >= run_tests.SPLIT_AT:
+                with open(os.path.join(REPO, rel), encoding="utf-8") as h:
+                    tree = ast.parse(h.read())
+                classes = max(1, sum(isinstance(n, ast.ClassDef) for n in tree.body))
+            out = max(out, secs / classes)
+        return out
+
+    def test_the_default_limit_is_four_times_the_longest_piece_the_seed_predicts(self):
+        self.assertGreaterEqual(run_tests.LIMIT, 4 * self.longest_predicted())
+        with open(os.path.join(REPO, run_tests.SEED), encoding="utf-8") as h:
+            whole = sum(json.load(h).values())          # every suite's pieces end to end: more than any one suite
+        self.assertGreaterEqual(run_tests.SERIAL_LIMIT, whole)
+
+    def test_ci_names_a_limit_half_as_long_again_as_the_default(self):
+        with open(os.path.join(REPO, ".github", "workflows", "ci.yml"), encoding="utf-8") as h:
+            ci = h.read()
+        step = ci[ci.index("python run_tests.py"):]
+        step = step[:step.index("\n      - name:")]
+        got = [float(w.split()[1]) for w in step.split("--")[1:] if w.startswith("timeout ")]
+        self.assertEqual(len(got), 1, "CI's step names its limit a piece: %s" % step[:200])
+        self.assertGreaterEqual(got[0], 1.5 * run_tests.LIMIT)
+
+
 class Refusals(unittest.TestCase):
     def test_root_is_refused_with_the_suites_reason(self):
         err = []

@@ -49,6 +49,8 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 STATE = ".test-run"                      # under the root; ignored by git
 SEED = os.path.join("tests", "durations.json")
 SPLIT_AT = 60.0                          # a test file recorded at this many seconds or more runs one class a piece
+LIMIT = 2400.0                           # seconds a piece may take: a hang, not a slow machine (a day class ~565 s)
+SERIAL_LIMIT = 10800.0                   # ... under --serial, where a piece is a whole suite
 ONLY_VAR = "KIT_RUN_TESTS_ONLY"          # tests/test_bin.py and tests/test_hooks.py load only this file when it is set
 MARK_VAR = "KIT_RUN_TESTS_PIECE"         # every process a piece starts carries it, so none outlives the piece
 ROOT_REFUSAL = ("run_tests.py: refused: running as root. Run the suites as an ordinary user: fleet-seal's tests fail "
@@ -593,7 +595,8 @@ def parse(argv):
     ap.add_argument("--file", action="append", help="run only this test file, in every suite holding it (repeatable)")
     ap.add_argument("--failed", action="store_true", help="run only the pieces that failed in the last run")
     ap.add_argument("--serial", action="store_true", help="each suite whole, one after another, as before")
-    ap.add_argument("--timeout", type=float, help="seconds a piece may take (default 1200; 10800 under --serial)")
+    ap.add_argument("--timeout", type=float,
+                    help="seconds a piece may take (default %d; %d under --serial)" % (LIMIT, SERIAL_LIMIT))
     ap.add_argument("--python", default=sys.executable, help="the Python the suites run with (default: this one)")
     ap.add_argument("--json", help="where the result goes (default .test-run/result.json)")
     ap.add_argument("--skips-fail", action="store_true", help="any skip fails the run, except --allow-skip's")
@@ -632,7 +635,7 @@ def main(argv=None, out=sys.stdout):
     workers = 1 if args.serial else (args.workers or cores())
     if args.max_workers:
         workers = min(workers, args.max_workers)
-    timeout = args.timeout or (10800.0 if args.serial else 1200.0)
+    timeout = args.timeout or (SERIAL_LIMIT if args.serial else LIMIT)
     durations = load_durations(root)
     result_path = args.json or os.path.join(root, STATE, "result.json")
     last_failed = None
