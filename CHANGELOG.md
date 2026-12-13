@@ -929,6 +929,45 @@ that same `Host`, and `X-Forwarded-Proto: https` is set for a request that came 
 - **Nothing public:** the collector listens only on `monitor.bind` (127.0.0.1) and the port; the kit never runs
   `tailscale`, and no code in `monitor/` does.
 
+### The suites in parallel, by one command (the addendum of 2026-12-12, package 22)
+
+Test tooling and CI only: no agent's file, no hook, no command a factory runs, nothing to set and nothing to upgrade.
+**No factory behaviour changed.** A full check of one commit was six suites, about 10,600 tests, one test after another
+on one core each: two hours here, past a 90-minute limit on the owner's server.
+
+- **One command (K1).** `python3 run_tests.py` at the root runs the kit's tests, `bin/tests`, the write fence's checks,
+  the monitor's Python tests and its two node suites, and prints one result. The three Python suites are cut into
+  pieces, a test file each, or a test class each where a file is recorded at 60 seconds or more; each piece runs in its
+  own process, started through `tests/run_detached.py` as every suite is, with its own temporary folder (`TMPDIR` and
+  `TMUX_TMPDIR` point into it), longest first by the durations it records in `.test-run/durations.json` (seeded from
+  `tests/durations.json`). The fence and the node suites run whole, one piece each. `--workers` (default: the
+  machine's cores), `--max-workers`, `--suite`, `--file`, `--failed`, `--timeout` (1,200 seconds a piece); `--serial`
+  runs each suite whole, one after another, as before. Any piece that fails, errors, passes its limit, cannot start or
+  cannot load fails the run, and its output is printed once, whole, with its name.
+- **The same tests, provably.** The plan is made from `unittest discover`, per test file, and the command refuses to
+  run when the pieces' tests differ from discover's own list of the suite, counted with repeats.
+  `tests/test_run_tests.py` compares the two lists for every Python suite. `tests/test_bin.py` and
+  `tests/test_hooks.py`, which load other folders' tests by path, name those files in `aggregated_files()` and load
+  only one when the command asks (`KIT_RUN_TESTS_ONLY`), so each is a piece of its own.
+- **Nothing left running.** Every process a piece starts carries a mark in its environment; when the piece ends,
+  passes its limit or is interrupted, its process group, every marked process and any tmux server in its folder are
+  stopped. Ctrl-C stops every piece and exits 130. A piece starts with SIGINT at its default even when the command was
+  started with it ignored.
+- **The simulated day (K3).** Its three classes (mid-flight, at rest, mid-week) each live their own day in their own
+  folder and share nothing but constants, so each is a piece: the same assertions, the same turns through the
+  watcher's `turn()`. The longest piece is now one of them, about 8.5 minutes; the day took about 30 whole.
+- **A result a machine reads (K4).** `.test-run/result.json` (or `--json`): per suite the tests run, passed, failed,
+  errors, skipped and seconds; the workers; every skip with its reason; every failure with its traceback; the pieces
+  run alone (none); the commit. The printout ends with the skips and their reasons. `--skips-fail` fails the run on any
+  skip but those `--allow-skip "<id pattern>=<reason>"` names.
+- **CI (K5).** The `tests` job runs `python run_tests.py --skips-fail`, naming each skip it accepts with its reason, in
+  place of the separate discover and node lines; it now runs `bin/tests` and the fence suite on their own too. The
+  step that runs the MCP server's real-request tests with the pinned `mcp` is unchanged, red on a skip. `history` and
+  `secrets` are untouched. The README gives the command and the serial fallback.
+- **Independence (K2).** Run side by side, at 2 workers and at 4 (this machine's most), no test was found to depend on
+  another, on order, or on a machine-wide thing: no test was changed for it, and no timing bound was loosened.
+- **Refused as root,** with the suites' own reason: `fleet-seal`'s tests fail by design as root.
+
 ### Defaults one edit can undo, across the series
 
 Each is a setting or a constant, and each release's own entry says why it was chosen.
@@ -1107,6 +1146,9 @@ Each is a setting or a constant, and each release's own entry says why it was ch
 - **The dashboard's port (package 20):**
   - `monitor.public_port = 443`: the bare name and `:443`, as before. A factory that sets another port undoes it by
     one edit: remove the line from `factory.toml`, then restart the monitor.
+- **The test command (package 22):** none reaches a factory. In `run_tests.py`: `SPLIT_AT = 60` seconds; a piece's limit
+  1,200 seconds (10,800 under `--serial`); as many workers as cores; the state in `.test-run/` under the root; `ALONE`
+  empty.
 
 ### What no hook enforces
 

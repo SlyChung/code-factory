@@ -44,6 +44,7 @@ was asked to adopt; don't edit it.
   - `python3 hooks/write_fence/tests/run_suite.py` (the fence's own count)
   - in `monitor/`: `python3 -m unittest discover -s tests`, `node --test tests/*.test.js`, and in `monitor/mod`,
     `node --test test/*.js`
+  - or all six at once, in parallel: `python3 run_tests.py` (`--serial` runs them as above, one after another)
 - **Python.** The kit's own tools need 3.11+ and the standard library; they read `factory.toml` with `tomllib`. What
   runs inside a project's repositories (`testing/`) and in agents' environments stays on 3.10. The collector and the
   dispatcher are stdlib-only.
