@@ -114,13 +114,15 @@ and the history, never in the kit's own folders; a test keeps it so.
 ## Tests
 
 ```
-python3 -m unittest discover -s tests          # the kit, the toy factory, the deny-list
-python3 hooks/write_fence/tests/run_suite.py   # the write fence's own checks
-(cd monitor && python3 -m unittest discover -s tests && node --test tests/ && cd mod && node --test test/)
+python3 run_tests.py                           # all six suites in parallel, one result (.test-run/result.json)
+python3 run_tests.py --serial                  # each suite whole, one after another, if a machine misbehaves
 python3 tests/check_history.py                 # no personal value in any commit
 ```
 
-Run them as an ordinary user: `fleet-seal`'s tests fail by design as root. CI runs them and a secret scan on each
+`run_tests.py` runs the kit's tests, the owner's commands' (`bin/tests`), the write fence's checks, the monitor's
+Python tests and its two node suites, cut into pieces that run side by side, as many as the machine has cores
+(`--workers`, `--max-workers`); `--suite`, `--file` and `--failed` run part of it, and `--help` says the rest. Run it
+as an ordinary user: `fleet-seal`'s tests fail by design as root, and the command refuses. CI runs them and a secret scan on each
 pull request. See [CONTRIBUTING.md](CONTRIBUTING.md) to propose a change and [SECURITY.md](SECURITY.md) to report a
 weakness.
 
