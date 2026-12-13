@@ -119,10 +119,7 @@ python3 run_tests.py --serial                  # each suite whole, one after ano
 python3 tests/check_history.py                 # no personal value in any commit
 ```
 
-`run_tests.py` runs the kit's tests, the owner's commands' (`bin/tests`), the write fence's checks, the monitor's
-Python tests and its two node suites, cut into pieces that run side by side, as many as the machine has cores
-(`--workers`, `--max-workers`); `--suite`, `--file` and `--failed` run part of it, and `--help` says the rest. Run it
-as an ordinary user: `fleet-seal`'s tests fail by design as root, and the command refuses. CI runs them and a secret scan on each
+Run it as an ordinary user: `fleet-seal`'s tests fail by design as root, and the command refuses. CI runs them and a secret scan on each
 pull request. See [CONTRIBUTING.md](CONTRIBUTING.md) to propose a change and [SECURITY.md](SECURITY.md) to report a
 weakness.
 
