@@ -526,7 +526,10 @@ def cause_stands(config, f, now=None):
         return (theloop.read_state(config).get("stopped_found") or {}).get(c.get("agent")) == c.get("order")
     if kind == "no lanes":                                     # ... and the loop still without monitor lanes
         import theloop
-        return theloop.read_state(config).get("no_lanes_since") == c.get("since")
+        st = theloop.read_state(config)
+        if c.get("agent"):                                     # K2 (first-day faults): and that agent's pane unread
+            return st.get("no_lanes_since") == c.get("since") and c["agent"] in (st.get("paneless") or [])
+        return st.get("no_lanes_since") == c.get("since")
     if kind == "derive":                                       # v19.2: the worked-out states still waiting
         return bool(own(config).get("derive_waiting"))
     if kind == "met failing":                                  # the fifth review of #45 (4): still refused

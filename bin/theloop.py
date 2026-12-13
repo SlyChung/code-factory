@@ -544,7 +544,7 @@ def tell_line(rec, o, stem, freed=False, rules=False):
     return (OPEN_INSPECTOR_LINE if rules else OPEN_LINE) % (o["id"], task, stem)
 
 
-def overdue(config, state, lanes, failed, now):
+def overdue(config, state, lanes, failed, now, running=lambda stem: False):
     """The second review of #44 (F8): a clear owed past board.clear_owed_minutes is one finding on Health, kept while
     that clear is owed; so are that many minutes with no monitor lanes at all (no database, an unreadable one, or an
     empty table), kept while there are none. A clear that did not take has its own finding. -> [(stem, what)]."""
@@ -574,12 +574,23 @@ def overdue(config, state, lanes, failed, now):
         out.append((stem, "clear owed over %d min: on Health" % bound))
     if any(not v.get("pane") for v in lanes.values()) or not any(a["type"] in LIST_TYPES for a in config.agents.values()):
         state.pop("no_lanes_since", None)
+        state.pop("paneless", None)
         return out
     since = state.setdefault("no_lanes_since", now)
+    # K2 (first-day faults): the loop goes by each session's pane and the Stop hook; one whose pane cannot be read is
+    # left alone (no clear, no tell), named on its own while that holds
+    paneless = sorted(stem for stem, a in config.agents.items() if a["type"] in LIST_TYPES and not lanes.get(stem)
+                      and running(stem))
+    state["paneless"] = paneless
+    for stem in paneless:
+        floor.find(config, stem, "the loop reads no monitor lanes and %s's pane cannot be read: it cannot tell when its "
+                   "turn ends, so it types it no clear and tells it nothing until one of them is read" % stem, now,
+                   cause={"kind": "no lanes", "since": since, "agent": stem})
+        out.append((stem, "no lane and no pane: on Health"))
     if halt.elapsed(config, since, now) >= bound * 60:
-        floor.find(config, "loop", "the loop has read no monitor lanes for over %d min: no clear is typed and no idle "
-                   "agent is told until it does (the monitor's history database, monitor.history_db)" % bound, now,
-                   cause={"kind": "no lanes", "since": since})
+        floor.find(config, "loop", "the loop has read no monitor lanes for over %d min: it goes by each session's pane "
+                   "and the Stop hook's stamp meanwhile (the monitor's history database, monitor.history_db)" % bound,
+                   now, cause={"kind": "no lanes", "since": since})
         out.append(("loop", "no monitor lanes over %d min: on Health" % bound))
     return out
 
@@ -730,13 +741,15 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
 
 def read_lanes(config, now):
     """The monitor's lanes (none under a stale heartbeat, the fourth review of #44, finding 5), with a pane lane for
-    each agent the monitor leaves out (finding 1)."""
+    each agent the monitor leaves out (finding 1). The first-day faults brief (K2): with no monitor lanes at all (no
+    database, an unreadable one, or a heartbeat gone stale), every list-working agent gets its pane lane, so the loop
+    still clears and tells by the kit's own evidence; an agent whose pane cannot be read gets none."""
     try:
         import fleetwatch
         lanes = fleetwatch.fresh().read_lanes(config, now)
     except Exception:
         lanes = {}
-    return pane_lanes(config, lanes, now)
+    return pane_lanes(config, lanes, now, every=not lanes)
 
 
 TURN_SLACK_SECONDS = 30        # the fifth review of #44 (S3): the pane may print this long after the Stop hook ran
@@ -768,7 +781,7 @@ def turn_worked(config, stem):
         return None
 
 
-def pane_lanes(config, lanes, now, activity=None):
+def pane_lanes(config, lanes, now, activity=None, every=False):
     """The fourth review of #44 (1): the monitor leaves the millwright out of its roster, so it has no lane, and the
     loop never saw its turn end. Its tmux pane stands in: idle once it has printed nothing for PANE_QUIET_SECONDS and
     the Stop hook has let its turn end since it last printed (the fifth review, S3: a prompt or a long silent call is
@@ -776,8 +789,8 @@ def pane_lanes(config, lanes, now, activity=None):
     session id and no context, so a clear is judged taken by a print since it (took())."""
     out = dict(lanes or {})
     for stem, a in config.agents.items():
-        if a["type"] != "millwright" or out.get(stem):
-            continue
+        if (a["type"] != "millwright" and not (every and a["type"] in LIST_TYPES)) or out.get(stem):
+            continue                              # K2 (first-day faults): every: no monitor lanes at all
         try:
             import fleetwatch
             t = (activity or (lambda s: fleetwatch.session_activity(config, s)))(stem)
@@ -1101,7 +1114,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         out.append((t["agent"], "not told: %s free; it works, and its list has it at its next clear" % t["order"]))
         left.append(t)
     state["tells"] = left
-    out.extend(overdue(config, state, lanes, failed, now))
+    out.extend(overdue(config, state, lanes, failed, now, running))
     state["clear_failed"] = sorted(failed)
     state["log_seen"] = log_seen
     state.pop("idle_seen", None)
