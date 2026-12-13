@@ -964,8 +964,8 @@ on one core each: two hours here, past a 90-minute limit on the owner's server.
   place of the separate discover and node lines; it now runs `bin/tests` and the fence suite on their own too. The
   step that runs the MCP server's real-request tests with the pinned `mcp` is unchanged, red on a skip. `history` and
   `secrets` are untouched. The README gives the command and the serial fallback.
-- **Independence (K2).** Run side by side, at 2 workers and at 4 (this machine's most), no test was found to depend on
-  another, on order, or on a machine-wide thing: no test was changed for it, and no timing bound was loosened.
+- **Independence (K2).** Run side by side at 4 workers (this machine's most), no test was found to depend on another,
+  on order, or on a machine-wide thing: no test was changed for it, and no timing bound was loosened.
 - **Refused as root,** with the suites' own reason: `fleet-seal`'s tests fail by design as root.
 
 ### Defaults one edit can undo, across the series
