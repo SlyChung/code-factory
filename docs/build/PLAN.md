@@ -1056,5 +1056,5 @@ its own commits:
 - [x] K4, the watcher reads each order once a look (Q33): the bound, the same answers, the longest piece.
 - [x] K5, v20's step 3 names the moved tags and `fetch --tags --force`; the carries line and the letter name v19.7.
 - [x] K6, the fence's `cat` and `<<-`; the way back across v19.7 with old text; CI's two skip patterns narrowed.
-- [ ] Release: the CHANGELOG's v20.1 entry with its figures, OPEN.md's Q33 closed with the corrected figures, a full run
+- [x] Release: the CHANGELOG's v20.1 entry with its figures, OPEN.md's Q33 closed with the corrected figures, a full run
   as an ordinary user, the pull request.

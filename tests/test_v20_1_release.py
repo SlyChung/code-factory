@@ -112,5 +112,32 @@ class CIsAllowedSkips(unittest.TestCase):
                 self.assertEqual(self.allowed(test_id), [])
 
 
+class TheEntry(unittest.TestCase):
+    """v20.1's release text: each item, its figures, nothing to set, no agent's file changed, no `upgrades/` entry."""
+
+    def setUp(self):
+        with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as h:
+            self.text = h.read()
+        self.entry = " ".join(section(self.text, "\n## v20.1\n", "\n## v20\n").split())
+
+    def test_the_row_and_no_manifest(self):
+        rows = [l for l in self.text.splitlines() if l.startswith("| v20.1 |")]
+        self.assertEqual(len(rows), 1)
+        self.assertIn("| kit | proposed |", rows[0])
+        self.assertFalse(os.path.exists(os.path.join(ROOT, "upgrades", "v20.1.toml")))
+
+    def test_what_it_says(self):
+        for words in ("Nothing to set, no agent's file changed, and no `upgrades/` entry", "(K1)", "(K2)", "(K3)",
+                      "(K4", "(K5)", "(K6)", "33,002", "2,828", "596 to 609", "344 to 347", "kit 3,361 and bin 2,409",
+                      "### Defaults one edit can undo"):
+            with self.subTest(words=words):
+                self.assertIn(words, self.entry)
+
+    def test_no_figure_left_to_fill(self):
+        for marker in ("TOTALS_AFTER", "LONGEST_AFTER"):
+            with self.subTest(marker=marker):
+                self.assertNotIn(marker, self.entry)
+
+
 if __name__ == "__main__":
     unittest.main()

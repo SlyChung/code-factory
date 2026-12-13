@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v20.1 | at the tag | The test command never reads as passed when nothing passed, and the watcher reads each order once a look | kit | proposed |
 | v20 | at the tag | The release the first factory installs, carrying v19.0 to v19.7, with a way back | kit | proposed |
 | v19.7 | at the tag | Each agent's rules rewritten from the owner's signed table: a rule the code refuses leaves the words, a rule keeps its reason, and a line that misdescribed the kit says what the kit does | kit | proposed |
 | v19.6 | at the tag | The week is paced to its reset, subagents are limited and measured, effort is a setting, and Efficiency shows what each Opus seat costs | kit | proposed |
@@ -64,6 +65,98 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v20.1
+
+**v20.1: small, after v20.** From claude_code_dev's V20.1 brief (package 23), the findings ruled not to block v20
+(R-1 to R-8). **Nothing to set, no agent's file changed, and no `upgrades/` entry:** the install of v20.1 copies no
+file into an agent's folder and opens no window. Two changes reach a running factory: the watcher's reads (K4), which
+give the same answers, and the owner's letter sender (K3), which changes no one's permission.
+
+### The test command never reads as passed when nothing passed (K1)
+
+- **Nothing selected fails, and says so (exit 2):** no piece planned; a `--file` that matches no test file (each one
+  named); `--failed` when the last result failed nothing, or when it says it is still running. A suite that ran 0 tests
+  is a failure of its own ("<suite> ran 0 tests").
+- **The node suites are held:** the plan stops (exit 1) on a folder whose glob matches no file, or that holds a
+  `*.test.*` file the command would not run, at any depth.
+- **`--failed` after `--serial`** maps `<suite>:whole` to all of that suite's pieces.
+- **The result file is never stale.** A running marker is written before planning; a refusal writes its result; the top
+  level gives `state` (running, finished, interrupted, refused), `started`, `finished`, `exit_code`, `passed`, the
+  selection (suites, files, `--failed`, `--serial`) and `skips_fail`. A killed run leaves a file that says running, and
+  `--failed` refuses to read it as a result. The commit is never "unknown" without git's reason. The printout ends
+  "passed: yes" or "passed: no".
+- **The fence's count** is read only from its own last line.
+
+### `bin/tests` run once (K2)
+
+`tests/test_bin.py` loaded every `bin/tests` file by path, from when `discover -s tests` was the kit's one command.
+Package 22 gave `bin/tests` a suite of its own, so a full run ran all of it twice, the simulated day included. Nothing
+depended on the kit suite's copy: it is gone, CLAUDE.md and `tests/README.md` give `python3 -m unittest discover -s
+bin/tests`, and `tests/durations.json` drops the 202 `kit:bin/` entries. `tests/test_run_tests.py` now checks that no
+test file runs in two suites. Totals of tests run in a full run: before, kit 3,361 and bin 2,409 (the kit's count held
+bin's 2,409 again); after, kit 984 and bin 2,418, each test once (the new tests included). All six suites now run 8,314 tests where package 22's closing runs counted 10,653, and the whole run takes 971 seconds at 4 workers here where it took 1,695 to 1,842. CI's allowed skips were re-read: none names a halt test, a v19.7 guard or an
+MCP-log test that must run (K6 narrows the two that were wider).
+
+### A user name with a hyphen (K3)
+
+From the owner's server: 7 kit tests failed when the operating system's user name had a hyphen ("is not a stem"). An
+owner's letter is signed by the factory's `[owner] mailbox`; where it is unset, the owner's name in lowercase, and
+where that is not a stem (lowercase letters, digits and `_`), the name stemmed by one function (`mailnames.stem`:
+`ci-runner` gives `ci_runner`). A mailbox set by hand that is not a stem stops the letter with one line naming
+`[owner] mailbox` and a stem that would do, never a traceback. `factory init` proposes a stem and accepts only one.
+Who may run an owner's command is unchanged: the operating system's user. Tested with hyphenated, dotted and
+capitalised names (`tests/test_v20_1_owner_name.py`).
+
+### The watcher reads each order once a look (K4, `OPEN.md` Q33)
+
+`floor.task_state` and `floor.task_orders`, and every other caller that needs no order, read the record's bookkeeping
+alone (`floor.own`); 28 of the 38 locks take no order file (`Locked(..., orders=False)`), and one that would change an
+order refuses and writes nothing. A pending write is still retried. On the day's fixture, two watcher turns open
+2,828 order files where they opened 33,002 (per turn 1,129 and 1,699, where they were 6,669 and 26,333), and
+`floor.read` runs 4 times where it ran 1,184; a turn takes about 2.05 seconds where it took 2.6. The bound is a test
+(`ORDER_READS_A_TURN = 2500` for the two turns), and so is a write between two calls being seen. The day's 24 tests
+pass unchanged. The longest piece, a day class, run alone at 4 workers here: 344 to 347 seconds where it took 596 to
+609 (main's code, the same command); in the full run at 4 workers, the three day classes took 376 to 379 seconds, the longest piece.
+
+### The tags and the carried releases (K5)
+
+- **v20's upgrading step 3** names each tag's commit, says `v19.5` and `v19.6` were first made on `5c726d2` and are
+  moved, gives the owner's `git tag -f` and `git push --force` lines, and says the factory's checkout needs
+  `git -C <kit> fetch --tags --force`: a plain fetch rejects a moved tag and keeps the old one.
+- **The plan's carries line** prints the carrying manifest's whole list, so a walk without the `v19.7` tag still reads
+  "upgrades/v20.toml carries v19.1, v19.2, v19.3, v19.4, v19.7". The plan's letter line and the vault's one letter list
+  every release the install brings; a release no tag walked is marked "(carried by v20)", its line read from its
+  carrier's CHANGELOG. What is installed is unchanged. `installs.jsonl` and `applied.json` still list the walk.
+
+### Small (K6)
+
+- **The fence:** a command that defines a function or an alias named `cat`, anywhere outside a message's body, gets
+  no commit-message exemption, since the here-document then goes to what that `cat` runs; a `<<-` message, its
+  delimiter indented by tabs, is exempt as `<<` is. `bash_scan.py` is unchanged, so its pin is too. A `cat` defined
+  in a file the command sources is past what the fence reads, as the disguised-code limit already says.
+- **The way back across v19.7** is tested with each of v19.7's nine copied files holding older text before the
+  install, so a way back that took away what the install added but left changed files would fail it (it did, on a
+  restore broken that way; the old test passed it).
+- **CI's allowed skips:** `test_v19_7_*` and `*_v20_mcp_log.*` named whole files, so `test_v19_7_step2.TheGuard`,
+  `test_v19_7_release` and `test_v20_ci_mcp_log` could have skipped unseen. Each is now the classes that skip there
+  (nine for the history, two for the MCP log), found by running those files in a shallow clone with no `mcp`;
+  `tests/test_v20_1_release.py` holds both lists.
+
+### Defaults one edit can undo
+
+- **K1:** nothing selected exits 2; a suite with 0 tests run fails the run; the plan stops on a node folder with a
+  test file it would not run; the root refusal writes no result file (as root nothing is written).
+- **K3:** the owner's letter sender is `[owner] mailbox`, defaulting to the owner's name stemmed where the lowercase
+  name is not a stem. An owner whose name is not a stem and who set no mailbox now has the stem as its mailbox and its
+  mail folder's name (before, such a factory failed at its first letter).
+- **K4:** `ORDER_READS_A_TURN = 2500` in its test.
+
+### Upgrading
+
+`git -C <kit> fetch --tags --force`, then `factory apply kit v20.1` from v20: the plan names the one release and no
+window; answer `y`. Nothing to set. Restart the watcher's session (`factory down`, `factory up`) so it runs the new
+reads.
 
 ## v20
 
