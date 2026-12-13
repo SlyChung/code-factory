@@ -235,20 +235,22 @@ class App:
                     self.broadcast("agent", self._with_line(a))
 
     def history_loop(self, interval=history_store.TICK):
-        while not self.stop.wait(interval):
-            try:
-                self.history.tick()
-            except Exception as e:     # the type only
-                sys.stderr.write("history tick failed: %s\n" % type(e).__name__)
+        with said_if_it_ends("history"):
+            while not self.stop.wait(interval):
+                try:
+                    self.history.tick()
+                except Exception as e:     # the type only
+                    sys.stderr.write("history tick failed: %s\n" % type(e).__name__)
 
     def board_loop(self, interval=board_source.CACHE_SECONDS):
         """The board's own thread (review of #2): a slow vault never holds up the poll that feeds every other screen.
         Each pass rebuilds the documents when they are older than the cache and keeps the day's goal counts."""
-        while not self.stop.wait(interval):
-            try:
-                self.poll_board()
-            except Exception as e:     # the type only: never a note's name or content
-                sys.stderr.write("board failed: %s\n" % type(e).__name__)
+        with said_if_it_ends("board"):
+            while not self.stop.wait(interval):
+                try:
+                    self.poll_board()
+                except Exception as e:     # the type only: never a note's name or content
+                    sys.stderr.write("board failed: %s\n" % type(e).__name__)
 
     def history_doc(self, query):
         """GET /api/history?from=ISO&to=ISO&bin=N. -> (status, body). v15 (K9): from=all starts at the first record kept;
@@ -444,6 +446,10 @@ class App:
                                       for agent, rows in res["fleet"].items() for r in rows})
 
     def mail_loop(self, interval=mail_source.POLL_INTERVAL):
+        with said_if_it_ends("mail"):
+            self._mail_loop(interval)
+
+    def _mail_loop(self, interval):
         while not self.stop.wait(interval):
             try:
                 self.poll_mail()
@@ -587,11 +593,12 @@ class App:
         return snap
 
     def poll_loop(self, interval):
-        while not self.stop.wait(interval):
-            try:
-                self.poll_once()
-            except Exception as e:  # a source bug must not stop the others
-                sys.stderr.write("poll failed: %s\n" % type(e).__name__)
+        with said_if_it_ends("poll"):
+            while not self.stop.wait(interval):
+                try:
+                    self.poll_once()
+                except Exception as e:  # a source bug must not stop the others
+                    sys.stderr.write("poll failed: %s\n" % type(e).__name__)
 
     # -------------------------------------------------------------- static files
     def resolve_static(self, rel):
@@ -1160,6 +1167,57 @@ def model_family(value):
     return m.group(1).capitalize() if m else None
 
 
+class said_if_it_ends:
+    """The first-day faults brief (K1): a loop's thread that ends for any reason but the collector's own stop says so,
+    on stderr (the pane), with the type only."""
+
+    def __init__(self, name):
+        self.name = name
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, kind, value, tb):
+        if kind is not None:
+            sys.stderr.write("%s loop stopped: %s\n" % (self.name, kind.__name__))
+            sys.stderr.flush()
+        return False
+
+
+def thread_dump():
+    """K1: what each of the collector's threads is doing: its name and its stack frames (file, line, function and the
+    line's code), nothing of its locals. -> text."""
+    import traceback
+    frames = sys._current_frames()
+    out = []
+    for t in sorted(threading.enumerate(), key=lambda t: t.name):
+        frame = frames.get(t.ident)
+        out.append('thread "%s"%s' % (t.name, " (daemon)" if t.daemon else ""))
+        if frame is not None:
+            out.extend(line.rstrip("\n") for line in traceback.format_stack(frame))
+        out.append("")
+    return "\n".join(out)
+
+
+def on_thread_dump(path):
+    """K1: on SIGUSR1 the collector writes thread_dump() to `path` (owner-only), and says where on stderr. The watcher
+    asks before it restarts a collector whose heartbeat has stopped (bin/monitorwatch.py)."""
+    def dump(*_):
+        try:
+            text = "%s\n%s" % (time.strftime("%Y-%m-%dT%H:%M:%S%z"), thread_dump())
+            os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+            tmp = path + ".tmp"
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(text)
+            os.replace(tmp, path)
+            sys.stderr.write("thread dump written to %s\n" % path)
+        except OSError as e:
+            sys.stderr.write("thread dump failed: %s\n" % type(e).__name__)
+        sys.stderr.flush()
+    signal.signal(signal.SIGUSR1, dump)
+
+
 def subagent_model_of(lookup):
     """v15 (K3, K6): the ledger's model for a subagent's row: lookup(parent, subagent type) -> the model its definition
     names (subagent_models, or a trial), or None. `inherit`, none, or not a subagent: None, the row's own (its parent's).
@@ -1261,6 +1319,16 @@ def efficiency_of(config, vault_dir, history, app):
         crew={repo: trade for repo, _, trade in fleetkit.crew(config)}, kit=site.KIT, tz=tz, store=history,
         clock=app.clock, week_start=app.week_start, goals=goals, upgrades=upgrades, trials=trials,
         export_dir=config.at_root(os.path.join(config.layout["tools_dir"], "monitor", "export")))
+
+
+THREAD_DUMP = "threads.txt"
+
+
+def thread_dump_path(history, config):
+    """K1: beside the history database (the watcher finds it there), or under <tools_dir>/monitor without one."""
+    if history is not None and history.path != ":memory:":
+        return os.path.join(os.path.dirname(history.path), THREAD_DUMP)
+    return config.at_root(os.path.join(config.layout["tools_dir"], "monitor", THREAD_DUMP))
 
 
 def letterfile():
@@ -1527,6 +1595,7 @@ def main(argv=None):
         threading.Thread(target=figures.loop, args=(app, where, args.poll_interval, app.stop, extra),
                          daemon=True).start()
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=srv.shutdown, daemon=True).start())
+    on_thread_dump(thread_dump_path(history, config))     # K1 (first-day faults): what each thread does, on request
     if app.letters is None:
         letters = "off"
     else:   # counts only: no letter's name or path is ever printed
