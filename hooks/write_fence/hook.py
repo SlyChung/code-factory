@@ -38,9 +38,14 @@ ISSUES = factory_config.ISSUES      # the millwright's mailbox (v14); its waitin
 COMMIT_HEREDOC_RE = re.compile(
     r"\bgit\b[^\n;&|]*?\bcommit\b[^\n;&|]*?(?:-m|--message)[ =]\"\$\(cat <<(-)?(['\"]?)(\w+)\2\n(.*?)\n(?(1)\t*)\3\n\s*\)\""
     r"|\bgit\b[^\n;&|]*?\bcommit\b[^\n;&|]*?(?:-F|--file)[ =]-[ \t]*<<(-)?(['\"]?)(\w+)\6\n(.*?)\n(?(5)\t*)\7(?=\n|$)", re.S)
-# v20.1 (K6): a function or an alias named cat, defined anywhere in the command but a message's body: the here-document
-# then goes to what that cat runs, so no message is exempt
-CAT_DEFINED_RE = re.compile(r"\bcat\s*\(\s*\)|\bfunction\s+cat\b|\balias\b[^\n;&|]*\bcat\b")
+# v20.1 (K6), widened by its first review (finding 6): what can make the `cat` or the `git` that reads a message's body
+# something else, anywhere in the command but the bodies: eval, source, the dot command, hash, enable, alias, a PATH
+# assignment, or any function definition. With one of these in the text no message is exempt
+NO_EXEMPTION_RE = re.compile(r"\b(?:eval|source|hash|enable|alias)\b"
+                             r"|(?:^|[;&|(\n])[ \t]*\.[ \t]"
+                             r"|\bPATH\s*\+?="
+                             r"|\bfunction\s+[^\s(){};&|]+"
+                             r"|[^\s(){};&|<>$\"']+\s*\(\s*\)", re.M)
 
 # The kit's pin for bash_scan.py; fence.bash_scan_sha256_prefix overrides it.
 BASH_SCAN_PIN = "3701376e4a009e41"
@@ -1079,7 +1084,7 @@ class Fence:
         bare; the import only where the text reaches the kit's bin/; a commit message and a log's search exempt."""
         text = self.owner_text(command)
         exempt = [a for c in (scan.commands if scan else []) for a in self.halt_exempt_words(c)]
-        exempt += [self.owner_text(body) for body in self.commit_message_bodies(command)]      # package 21 (F-1)
+        exempt += [self.owner_text(body) for body in self.commit_message_bodies(command, scan)]   # package 21 (F-1)
         writers = len(HALT_WRITERS_RE.findall(text)) > sum(len(HALT_WRITERS_RE.findall(a)) for a in exempt)
         imports = len(HALT_IMPORT_RE.findall(text)) > sum(len(HALT_IMPORT_RE.findall(a)) for a in exempt)
         if writers or imports and self.reaches_kit_bin(text, scan):
@@ -1089,14 +1094,21 @@ class Fence:
                           "<kit>/bin/halt.py door` reads whether the factory is halted")
 
     @staticmethod
-    def commit_message_bodies(command):
+    def commit_message_bodies(command, scan=None):
         """Package 21 (F-1): the here-documents that are a commit's message, `git ... commit ... -m "$(cat <<EOF ...
         EOF)"` or `git ... commit ... -F - <<EOF ... EOF`, and that expand nothing: a quoted delimiter, or a body with no
         `$` and no backquote. Text, never run, as a plain `-m "..."` is. Any other shape is not exempt (fails closed).
-        v20.1 (K6): `<<-` as `<<`; none at all when the rest of the command defines a function or an alias named cat."""
+        v20.1 (K6): `<<-` as `<<`. Its first review (finding 6): `git` must start a command (nothing before it but the
+        start of the text or a `;`, `&`, `|`, `(` or newline, and blanks), the scan must show a git command whose words
+        hold `commit`, and none is exempt when the text outside the bodies holds what NO_EXEMPTION_RE names."""
+        if scan is not None and not any(c.name == "git" and "commit" in c.args for c in scan.commands):
+            return []
         out, spans = [], []
         for m in COMMIT_HEREDOC_RE.finditer(command):
             g = 1 if m.group(3) is not None else 5
+            first = max(command.rfind(ch, 0, m.start()) for ch in "\n;&|(") + 1
+            if command[first:m.start()].strip():
+                continue                  # git is not the command's first word: another program reads what follows
             quote, delim, body = m.group(g + 1, g + 2, g + 3)
             if any(line.lstrip("\t") == delim for line in body.split("\n")):
                 continue                  # the here-document ends earlier than the match: what follows runs
@@ -1108,7 +1120,7 @@ class Fence:
             rest.append(command[at:a])
             at = b
         rest.append(command[at:])
-        return [] if CAT_DEFINED_RE.search("\n".join(rest)) else out
+        return [] if NO_EXEMPTION_RE.search("\n".join(rest)) else out
 
     @staticmethod
     def halt_exempt_words(c):

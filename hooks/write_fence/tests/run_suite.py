@@ -2942,11 +2942,45 @@ def v20_1_fence():
       2, "HALT")
 
 
+def review_51_fence():
+    """Review 1 of v20.1 (pull request 51, finding 6): a here-document is a commit's message, and exempt, only when it
+    belongs to a `git ... commit` that starts a command; and none is exempt when the text outside the bodies holds
+    eval, source, `.`, hash, enable, alias, a PATH= assignment or any function definition, each of which can make the
+    `cat` (or the git) that reads the body something else."""
+    body = "m.resume_factory(c, 0)"
+    m_shape = "git -C {repo} commit -m \"$(cat <<'EOF'\n%s\nEOF\n)\"" % body
+    f_shape = "git -C {repo} commit -F - <<'EOF'\n%s\nEOF" % body
+    for name, cmd in (
+            ("git commit given to python3 as its arguments", "python3 - git -C {repo} commit -F - <<'EOF'\n%s\nEOF" % body),
+            ("git commit after another command's words", "env python3 - git commit -F - <<'EOF'\n%s\nEOF" % body),
+            ("cat taken over by hash -p", "hash -p /usr/bin/python3 cat; " + m_shape),
+            ("cat built by eval", "eval \"c\"\"at() { python3 -; }\"; " + m_shape),
+            ("a function built by eval, -F -", "eval 'g''it() { python3 -; }'; " + f_shape),
+            ("a sourced process substitution", "source <(printf 'c%%s() { python3 -; }' at); " + m_shape),
+            ("a process substitution read by .", ". <(printf 'c%%s() { python3 -; }' at)\n" + m_shape),
+            ("a folder first on PATH, for the one command", "PATH={repo}/bin:$PATH " + m_shape),
+            ("a folder first on PATH, exported", "export PATH={repo}/bin:$PATH; " + m_shape),
+            ("a builtin enabled from a file", "enable -f {repo}/cat.so cat; " + m_shape),
+            ("an alias of another name", "alias git='python3 -'; " + f_shape),
+            ("any function defined", "g() { :; }; " + f_shape)):
+        for agent in ("builders", "millwright"):
+            B("review 51: a commit message after %s is not exempt" % name, agent,
+              cmd.replace("{repo}", P(AGENTS[agent])), 2, "HALT")
+    for name, cmd in (("-m, the command's first", m_shape),
+                      ("-F -, the command's first", f_shape),
+                      ("-F -, after cd &&", "cd {repo} && git commit -F - <<'EOF'\n%s\nEOF" % body),
+                      ("-m, after a semicolon", "cd {repo}; git commit -m \"$(cat <<'EOF'\n%s\nEOF\n)\"" % body),
+                      ("a message naming eval, source and PATH=", "git -C {repo} commit -F - <<'EOF'\n"
+                       "eval, source, hash and PATH= in %s\nEOF" % body)):
+        for agent in ("builders", "millwright"):
+            B("review 51: a plain commit message by %s naming the function stays exempt" % name, agent,
+              cmd.replace("{repo}", P(AGENTS[agent])), 0)
+
 def main():
     build()
     try:
         for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, rulings_48_owner_only, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper, review_46_inspector_subagents, review_49_gate, v20_halt, review_48_halt, review_48b_halt_text, review_48b_disguised,
-                      review_48c_fence, v20_1_fence):
+                      review_48c_fence, v20_1_fence, review_51_fence):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)
