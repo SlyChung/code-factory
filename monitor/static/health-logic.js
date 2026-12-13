@@ -414,6 +414,11 @@
     (w.nolane || []).forEach(function (a) {
       out.push({ tone: "amber", text: a + ": no activity record; its plugin may not be reporting" });
     });
+    (w.clock_faults || []).forEach(function (f) {    // the first-day faults brief (K7): never a "since" later than now
+      var s = String(f.stamp || "");
+      out.push({ tone: "red", text: "watch: " + f.agent + ": a silence stamped " + s.slice(0, 10) + " " + s.slice(11, 16) +
+        (s.length > 19 ? " " + s.slice(19) : "") + ", later than now; the machine's clock or the watch log is wrong" });
+    });
     (w.fresh_cancelled || []).forEach(function (f) {          // v17.8 (K2): three cancelled fresh restarts in a day
       out.push({ tone: "amber", text: f.agent + ": " + f.count + " fresh restarts cancelled today (no handoff note, or mail arrived)" });
     });

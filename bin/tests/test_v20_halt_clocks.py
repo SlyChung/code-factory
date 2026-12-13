@@ -96,6 +96,7 @@ WALL = {
     ("bin/theloop.py", "pane_lanes", "now - t"): "a reading of the millwright's pane: quiet for a while is a turn over",
     ("bin/fleetwatch.py", "idle", "now - last"): "a reading of the session: no tool call for a while is a turn over",
     ("bin/fleetwatch.py", "fleet_alarm", "now - (alarm.get('since') or now)"): "how long an alarm lasted, recorded",
+    ("bin/fleetwatch.py", "monitor_stale", "now - beat"): "the monitor's heartbeat's age, as read_lanes judges it (K7)",
     ("bin/fleetwatch.py", "morning_pass", "now - oldest"): "the oldest issue's age, shown",
     ("bin/fleetwatch.py", "mail_pass", "now - last"): "the probe of an agent already silent: " + TIMER,
     ("bin/fleetwatch.py", "mail_pass", "now - t"): "a letter due its poke: " + TIMER,

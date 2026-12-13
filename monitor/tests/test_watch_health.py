@@ -42,7 +42,8 @@ class Watch(Base):
     def test_nothing_to_say(self):
         self.assertEqual(self.doc(), {"ceiling": None, "nolane": [], "silent": [], "down": [], "alarm": None,
                                       "cleared": None, "alarm_cmd": None, "watcher": None,
-                                      "fresh_cancelled": []})   # v17.8 (K2) added fresh_cancelled
+                                      "fresh_cancelled": [],    # v17.8 (K2) added fresh_cancelled
+                                      "clock_faults": []})      # the first-day faults brief (K7)
 
     def test_the_ceiling_reached_today(self):
         self.line(kind="report", to="vault", t=NOON - 3600, n=1)
@@ -72,6 +73,16 @@ class Watch(Base):
         doc = self.doc()
         self.assertEqual(doc["silent"], [{"agent": "builders", "since": "2026-10-12T11:00:00-04:00"}])
         self.assertEqual(doc["down"], ["store"])
+
+    def test_a_silence_stamped_later_than_now_is_a_clock_fault_not_a_time(self):
+        """The first-day faults brief (K7): a "since" later than now is never shown as one; Health names the fault."""
+        self.line(kind="silent", agent="builders", since=NOON + 5400, t=NOON - 60)
+        self.line(kind="silent", agent="readers", since=NOON - 3600, t=NOON - 60)
+        self.line(kind="clock_fault", agent="store", since=NOON + 7200, t=NOON - 30)
+        doc = self.doc()
+        self.assertEqual(doc["silent"], [{"agent": "readers", "since": "2026-10-12T11:00:00-04:00"}])
+        self.assertEqual(doc["clock_faults"], [{"agent": "builders", "stamp": "2026-10-12T13:30:00-04:00"},
+                                               {"agent": "store", "stamp": "2026-10-12T14:00:00-04:00"}])
 
     def test_the_open_alarm_and_its_failed_command(self):
         line = "5 of 9 sessions have not answered since 11:00. Check the login, the network and the machine."

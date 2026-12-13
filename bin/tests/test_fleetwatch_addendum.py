@@ -285,7 +285,7 @@ class Alarm(Base):
         a = self.alarms()[0]
         self.assertEqual((a["silent"], a["running"]), (5, 9))
         line = "5 of 9 sessions have not answered since %s. Check the login, the network and the machine." % (
-            fleetwatch.clock_text(self.config(), NOW))
+            fleetwatch.stamp_text(self.config(), NOW))      # the first-day faults brief (K7): dated, with its offset
         self.assertEqual(a["line"], line)
         self.assertEqual(len(self.calls), 1)
         argv, kw = self.calls[0]
