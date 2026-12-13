@@ -990,11 +990,12 @@ def report_stuck(config, newly, now, file_letter=None):
                      % (len(items), "" if len(items) == 1 else "s"), body, len(items), now, file_letter)
 
 
-def write_report(config, to, slug, subject, body, n, now, file_letter=None, ceiling=True):
+def write_report(config, to, slug, subject, body, n, now, file_letter=None, ceiling=True, kind=None):
     """One of the watcher's letters, from `factory`, under the day's ceiling (watch.reports_per_day, every kind counted):
     past it, a `ceiling` line and nothing written. -> True when written. ceiling=False: the five-hour shut's one letter,
     written past the ceiling (it is one a shut) and recorded as its own kind, `shut_report`, which the ceiling does not
-    count (the fifth review of #48, ruling 4)."""
+    count (the fifth review of #48, ruling 4). kind: the record's own kind for another such letter (the first-day faults
+    brief, K1: the monitor's one letter a stop, `monitor_report`)."""
     import fleetagent
     limit = config.watch["reports_per_day"]
     if ceiling and reports_today(config, now) >= limit:
@@ -1002,7 +1003,7 @@ def write_report(config, to, slug, subject, body, n, now, file_letter=None, ceil
         return False
     (file_letter or fleetagent.file_letter)(config, to, slug, subject, "awareness, no action", body, next_free=True,
                                             sender=SENDER)
-    record(config, {"kind": "report" if ceiling else "shut_report", "to": to, "t": now, "n": n})
+    record(config, {"kind": kind or ("report" if ceiling else "shut_report"), "to": to, "t": now, "n": n})
     return True
 
 
@@ -1101,6 +1102,16 @@ def halt_pass(config, now, found=None):
     return out
 
 
+def monitor_turn(config, now):
+    """The first-day faults brief (K1): the collector's heartbeat, every turn of the loop, before the halt and the gate
+    are read: restarting it uses no tokens. -> [(stem, outcome)]; a failure is one line, and the turn goes on."""
+    try:
+        import monitorwatch
+        return monitorwatch.monitor_pass(config, now)
+    except Exception as problem:
+        return [("monitor", "the monitor's pass failed: %s" % type(problem).__name__)]
+
+
 def turn(config, now):
     """The passes after the fresh pass, in order, each run when the one before it has finished; none while the usage
     gate is shut. -> [(name, [(stem, outcome)])], a generator, so a pass that raises stops the ones after it. V20, the
@@ -1135,6 +1146,9 @@ def main(argv):
     if "--once" in args:                  # v17 (K2), v18: one turn of the loop, in the loop's order
         config = lib().config()
         now = time.time()
+        if not dry:                       # K1 (first-day faults): the monitor's pass, halted or gated or not
+            for stem, outcome in monitor_turn(config, now):
+                print("%-6s %-14s %s" % ("monitor", stem, outcome))
         halted = not dry and halt.read(config) is not None    # V20, the halt (H2): no pass, the fresh pass included
         if not halted and not dry and gate_is_shut(config, now):     # as the loop: a shut gate runs no pass
             print("the usage gate is shut: no pass runs")
@@ -1160,6 +1174,9 @@ def main(argv):
             config = lib().config()
             now = time.time()
             beat(config, now, FRESH_EVERY)
+            for stem, outcome in monitor_turn(config, now):      # K1 (first-day faults): halted or not
+                if not outcome.startswith("not:"):
+                    print("%s monitor %-14s %s" % (time.strftime("%H:%M"), stem, outcome), flush=True)
             halted = halt.read(config) is not None    # V20, the halt (H2): no pass runs, the fresh pass included
             if not halted and gate_is_shut(config, now):
                 shut_letter(config, now)  # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut

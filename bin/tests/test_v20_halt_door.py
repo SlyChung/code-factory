@@ -64,6 +64,9 @@ EXEMPT = {
                                          "only inside the watcher's mail pass, which a halted turn does not run"),
     ("monitor/tools/factory-monitor.sh", "<script>"): ("the monitor's collector started in a tmux session of its own: no "
                                                        "model, no agent's session"),
+    ("bin/monitorwatch.py", "start"): ("the monitor's collector started in a tmux session of its own, as "
+                                       "factory-monitor.sh starts it: no model, no agent's session; the watcher restarts "
+                                       "a stopped one halted or not (the first-day faults brief, K1)"),
     ("factory_mcp/server.py", "_poke"): ("the explicit project form only (a project with no factory.toml is no kit "
                                         "factory and has no halt record); a factory's project goes through _kit_poke, "
                                         "which asks the door, then fleetagent.poke"),
