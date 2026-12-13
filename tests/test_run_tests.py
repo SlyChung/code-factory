@@ -339,6 +339,16 @@ class TheResult(Fixture):
             self.assertEqual(at, list(range(at[0], at[0] + 30)), "together, not interleaved")
 
 
+class TheMarks(unittest.TestCase):
+    def test_no_piece_s_mark_begins_another_s(self):
+        run = run_tests.Run(REPO, [], 1, 10, sys.executable)
+        self.addCleanup(shutil.rmtree, run.base, True)
+        marks = [run.piece_mark(n) for n in range(1200)]
+        clashes = [(a, b) for a in marks[:60] for b in marks if a != b and b.startswith(a)]
+        self.assertEqual(clashes[:3], [], "stopping one piece's processes would stop another's")
+        self.assertTrue(all(m.startswith(run.mark) for m in marks))
+
+
 class Refusals(unittest.TestCase):
     def test_root_is_refused_with_the_suites_reason(self):
         err = []

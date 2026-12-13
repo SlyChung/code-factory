@@ -388,6 +388,10 @@ class Run:
         self.mark = "%d-%d-" % (os.getpid(), int(time.time() * 1000))
         self.done = 0
 
+    def piece_mark(self, n):
+        """-> piece n's mark: the run's, its number and a full stop, so no piece's mark begins another's."""
+        return "%s%d." % (self.mark, n)
+
     def say(self, text):
         with self.lock:
             print(text, file=self.out, flush=True)
@@ -406,7 +410,7 @@ class Run:
         where = os.path.join(self.base, "%04d" % n)
         tmp = os.path.join(where, "tmp")
         os.makedirs(tmp)
-        mark = self.mark + str(n)
+        mark = self.piece_mark(n)
         env = clean_env(os.environ)
         env.update(TMPDIR=tmp, TMP=tmp, TEMP=tmp, TMUX_TMPDIR=tmp)
         env[MARK_VAR] = mark
