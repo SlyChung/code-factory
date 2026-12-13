@@ -462,5 +462,165 @@ class AnInterrupt(Fixture):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
 
+
+# ---------------------------------------------------------------------------------------------------------------------
+# v20.1 (K1): the test command never reads as passed when nothing passed.
+
+FAIL_ONE = "import unittest\nclass F(unittest.TestCase):\n    def test_f(self):\n        self.assertTrue(False)\n"
+
+
+class NothingSelected(Fixture):
+    """A run that selects nothing exits non-zero and says why (each of these exited 0 before)."""
+
+    def assert_refused(self, r, *words):
+        out = r.stdout + r.stderr
+        self.assertNotEqual(r.returncode, 0, out)
+        for w in words:
+            self.assertIn(w, out)
+        doc = self.result()
+        self.assertIs(doc["passed"], False)
+        self.assertEqual(doc["exit_code"], r.returncode)
+
+    def test_a_run_that_plans_no_piece(self):
+        self.assert_refused(self.run_tests("--suite", "kit"), "nothing selected")
+
+    def test_a_file_that_matches_nothing(self):
+        self.write("tests/test_ok.py", OK)
+        nope = os.path.join(self.root, "tests", "test_nope.py")
+        self.assert_refused(self.run_tests("--suite", "kit", "--file", nope), "test_nope.py")
+        ok = os.path.join(self.root, "tests", "test_ok.py")
+        self.assert_refused(self.run_tests("--suite", "kit", "--file", ok, "--file", nope), "test_nope.py")
+
+    def test_a_suite_that_runs_no_test(self):
+        self.write("hooks/write_fence/tests/run_suite.py", 'print("write_fence suite: 0 checks, 0 failed")\n')
+        r = self.run_tests("--suite", "fence")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("fence ran 0 tests", r.stdout)
+        self.assertIs(self.result()["passed"], False)
+
+    def test_a_fence_count_is_read_only_from_its_own_line(self):
+        self.write("hooks/write_fence/tests/run_suite.py", 'print("an old log said: 12 checks, 0 failed")\n')
+        r = self.run_tests("--suite", "fence")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertEqual(self.result()["suites"]["fence"]["run"], 0)
+
+    def test_a_node_suite_whose_pattern_matches_no_file(self):
+        os.makedirs(os.path.join(self.root, "monitor", "tests"))
+        self.assert_refused(self.run_tests("--suite", "pages"), "matches no file")
+
+
+class NodeSuitesHeld(Fixture):
+    def test_a_node_test_file_the_command_would_not_run_stops_the_run(self):
+        self.write("monitor/tests/a.test.js", "")
+        self.write("monitor/tests/sub/b.test.js", "")
+        self.write("monitor/tests/c.test.mjs", "")
+        r = self.run_tests("--suite", "pages")
+        out = r.stdout + r.stderr
+        self.assertNotEqual(r.returncode, 0, out)
+        self.assertIn(os.path.join("tests", "sub", "b.test.js"), out)
+        self.assertIn(os.path.join("tests", "c.test.mjs"), out)
+        self.assertIs(self.result()["passed"], False)
+
+    def test_the_kit_s_node_folders_hold_no_test_file_left_out(self):
+        for suite in ("pages", "mod"):
+            files, left_out = run_tests.node_files(REPO, suite)
+            self.assertTrue(files, suite)
+            self.assertEqual(left_out, [], suite)
+
+
+class FailedAfterSerial(Fixture):
+    def test_a_serial_piece_s_name_reruns_all_of_its_suite(self):
+        self.write("tests/test_ok.py", OK)
+        self.write("tests/test_f.py", FAIL_ONE)
+        self.write("bin/tests/test_b.py", OK)
+        self.assertEqual(self.run_tests("--suite", "kit", "--suite", "bin", "--serial").returncode, 1)
+        r = self.run_tests("--suite", "kit", "--suite", "bin", "--failed")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertEqual(sorted(p["name"] for p in self.result()["pieces"]),
+                         ["kit:tests/test_f.py", "kit:tests/test_ok.py"])
+
+    def test_a_parallel_failure_reruns_its_suite_whole_under_serial(self):
+        self.write("tests/test_f.py", FAIL_ONE)
+        self.write("bin/tests/test_b.py", OK)
+        self.assertEqual(self.run_tests("--suite", "kit", "--suite", "bin").returncode, 1)
+        self.run_tests("--suite", "kit", "--suite", "bin", "--failed", "--serial")
+        self.assertEqual([p["name"] for p in self.result()["pieces"]], ["kit:whole"])
+
+    def test_a_result_that_says_running_is_not_read_as_a_result(self):
+        self.write("tests/test_ok.py", OK)
+        with open(self.json, "w") as h:
+            json.dump({"state": "running", "passed": False, "pieces": [{"name": "kit:tests/test_ok.py",
+                                                                         "status": "fail"}]}, h)
+        r = self.run_tests("--suite", "kit", "--failed")
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("did not finish", r.stderr)
+
+
+class TheResultFile(Fixture):
+    def test_its_top_level_says_whether_the_run_passed(self):
+        self.write("tests/test_ok.py", OK)
+        r = self.run_tests("--suite", "kit")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        doc = self.result()
+        self.assertEqual((doc["state"], doc["passed"], doc["exit_code"], doc["skips_fail"]),
+                         ("finished", True, 0, False))
+        self.assertEqual(doc["selection"], {"suites": ["kit"], "files": [], "failed": False, "serial": False})
+        self.assertRegex(doc["started"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00$")
+        self.assertLessEqual(doc["started"], doc["finished"])
+        self.write("tests/test_f.py", FAIL_ONE)
+        r = self.run_tests("--suite", "kit", "--skips-fail")
+        doc = self.result()
+        self.assertEqual((doc["state"], doc["passed"], doc["exit_code"], doc["skips_fail"]),
+                         ("finished", False, 1, True))
+
+    def test_a_refusal_writes_a_result(self):
+        self.write("tests/test_ok.py", OK)
+        self.assertEqual(self.run_tests("--suite", "kit").returncode, 0)
+        r = self.run_tests("--suite", "kit", "--allow-skip", "no-reason")
+        self.assertEqual(r.returncode, 2)
+        doc = self.result()
+        self.assertEqual((doc["state"], doc["passed"], doc["exit_code"]), ("refused", False, 2))
+        self.assertIn("--allow-skip", doc["reason"])
+
+    def test_the_commit_is_never_unknown_without_a_reason(self):
+        self.write("tests/test_ok.py", OK)
+        self.run_tests("--suite", "kit")             # the fixture is no git checkout
+        commit = self.result()["commit"]
+        self.assertRegex(commit, r"^unknown \(.+\)$")
+
+    @unittest.skipUnless(os.path.isdir("/proc/self"), "finds the piece's process in /proc")
+    def test_a_run_killed_mid_way_leaves_a_file_that_says_running(self):
+        self.write("tests/test_ok.py", OK)
+        self.assertEqual(self.run_tests("--suite", "kit").returncode, 0)
+        self.assertIs(self.result()["passed"], True)
+        token = "%d.%d" % (40 + os.getpid() % 50, os.getpid() % 997)
+        self.write("tests/test_slow.py", """
+            import subprocess, unittest
+            class S(unittest.TestCase):
+                def test_slow(self):
+                    subprocess.call(["sleep", "%s"])
+            """ % token)
+        cmd = [sys.executable, os.path.join(self.root, "run_tests.py"), "--root", self.root, "--json", self.json,
+               "--suite", "kit"]
+        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        self.addCleanup(self.stop_sleep, token)
+        deadline = time.time() + 60
+        while time.time() < deadline and not sleeping(token):
+            time.sleep(0.2)
+        self.assertTrue(sleeping(token), "the slow piece never started")
+        os.kill(proc.pid, signal.SIGKILL)
+        proc.wait(10)
+        doc = self.result()
+        self.assertEqual((doc["state"], doc["passed"]), ("running", False))
+
+    @staticmethod
+    def stop_sleep(token):
+        for path in sleeping(token):
+            try:
+                os.kill(int(path.split("/")[2]), signal.SIGKILL)
+            except (OSError, ValueError):
+                pass
+
+
 if __name__ == "__main__":
     unittest.main()
