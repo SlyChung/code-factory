@@ -964,8 +964,15 @@ on one core each: two hours here, past a 90-minute limit on the owner's server.
   place of the separate discover and node lines; it now runs `bin/tests` and the fence suite on their own too. The
   step that runs the MCP server's real-request tests with the pinned `mcp` is unchanged, red on a skip. `history` and
   `secrets` are untouched. The README gives the command and the serial fallback.
-- **Independence (K2).** Run side by side at 4 workers (this machine's most), no test was found to depend on another,
-  on order, or on a machine-wide thing: no test was changed for it, and no timing bound was loosened.
+- **Independence (K2).** One test leaned on another, found by running each piece in its own process with Python 3.12
+  and no `mcp`, as CI runs:
+  - `bin/tests/test_v20_halt_door.py`, `Poke.test_the_mcp_servers_poke_types_nothing`, loads the MCP server, which
+    needs `mcp`. In one serial process it passed only on the stand-in `tests/test_factory_mcp.py` leaves in
+    `sys.modules`; alone, without `mcp`, it errored. It now loads that stand-in itself when no `mcp` is importable or
+    loaded.
+
+  No test was found sharing a machine-wide thing (a port, a fixed path, home, a tmux server by name, `~/.claude`, the
+  process table, an environment variable), and no timing bound was loosened.
 - **Refused as root,** with the suites' own reason: `fleet-seal`'s tests fail by design as root.
 
 ### Defaults one edit can undo, across the series
