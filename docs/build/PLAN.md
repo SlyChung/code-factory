@@ -1046,3 +1046,15 @@ its own commits:
 - [x] K4, the JSON result, skips with reasons, `--skips-fail` and `--allow-skip`.
 - [x] K5, CI's tests job runs the command, its skips named; the README and CLAUDE.md name it.
 - [x] Close: one serial run and three parallel runs at 2 workers and at 4, totals equal; the figures in #48.
+
+## v20.1 (package 23, `V20.1-BRIEF.md`; a new pull request after #48)
+
+- [x] K1, the test command never reads as passed when nothing passed: nothing selected fails, the node suites held,
+  `--failed` after `--serial`, the result file never stale.
+- [x] K2, `bin/tests` run once in a full run (`tests/test_bin.py` gone); no test file in two suites.
+- [x] K3, a user name with a hyphen: the owner's letter sender from `[owner] mailbox`, stemmed by one function.
+- [x] K4, the watcher reads each order once a look (Q33): the bound, the same answers, the longest piece.
+- [x] K5, v20's step 3 names the moved tags and `fetch --tags --force`; the carries line and the letter name v19.7.
+- [x] K6, the fence's `cat` and `<<-`; the way back across v19.7 with old text; CI's two skip patterns narrowed.
+- [ ] Release: the CHANGELOG's v20.1 entry with its figures, OPEN.md's Q33 closed with the corrected figures, a full run
+  as an ordinary user, the pull request.

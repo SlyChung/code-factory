@@ -31,10 +31,18 @@ jobs:
           FACTORY_DENYLIST: ${{ secrets.FACTORY_DENYLIST }}
         run: |
           python run_tests.py --skips-fail --timeout 3600 \
-            --allow-skip "test_v19_7_*=no history in this shallow checkout; the history job runs these" \
-            --allow-skip "setUpClass (test_v19_7_*=no history in this shallow checkout; the history job runs these" \
+            --allow-skip "test_v19_7_step2.AKeptRowKeepsItsWords.*=no history in this shallow checkout; the history job runs these" \
+            --allow-skip "test_v19_7_step2.TheBase.*=no history in this shallow checkout; the history job runs these" \
+            --allow-skip "test_v19_7_step2.TheRulingsOf20261211.*=no history in this shallow checkout; the history job runs these" \
+            --allow-skip "test_v19_7_step2.TheSignedTable.*=no history in this shallow checkout; the history job runs these" \
+            --allow-skip "setUpClass (test_v19_7_table.EveryHeldSentenceHasARow)=no history in this shallow checkout; the history job runs these" \
+            --allow-skip "test_v19_7_table.RulesTheSecondReviewNamed.*=no history in this shallow checkout; the history job runs these" \
+            --allow-skip "test_v19_7_table.RulesTheThirdReviewNamed.*=no history in this shallow checkout; the history job runs these" \
+            --allow-skip "test_v19_7_table.ToCodeOnlyWhereTheCodeHoldsIt.*=no history in this shallow checkout; the history job runs these" \
+            --allow-skip "test_v19_7_table.WordsAndCaps.*=no history in this shallow checkout; the history job runs these" \
             --allow-skip "test_v19_1_release.TheCharters.*=no v19 tag in this checkout" \
-            --allow-skip "*_v20_mcp_log.*=no mcp in this step; the next one installs the pinned mcp and runs these" \
+            --allow-skip "test_v20_mcp_log.NoAccessLog.*=no mcp in this step; the next one installs the pinned mcp and runs these" \
+            --allow-skip "test_v20_mcp_log.NothingElseWritesTheSecret.*=no mcp in this step; the next one installs the pinned mcp and runs these" \
             --allow-skip "test_agents.TestVerdictLine.test_the_template=the verdict template, retired in v19.2" \
             --allow-skip "test_render.RenderTest.*=no playwright on the runner; the screenshots are made by hand"
       - name: the MCP server's tests against the real server (the README's pinned mcp, one Python; red on a skip)

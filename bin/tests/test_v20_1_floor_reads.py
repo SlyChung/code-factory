@@ -27,6 +27,11 @@ import day as D  # noqa: E402
 
 ORDER_READS_A_TURN = 2500     # v20.0: 6,669 and 26,333 in the first two turns; v20.1: 1,129 and 1,699
 
+
+def WO(n):
+    """An invented order id (`wo-` and a number), spelled as catchup.py and day.py spell theirs."""
+    return "wo-%d" % n
+
 COUNTING = [None]
 OPENS = collections.Counter()
 
@@ -105,12 +110,12 @@ class TheWatchersTurn(unittest.TestCase):
         self.addCleanup(self._restore, floor.record_path(config), saved)
         with floor.Locked(config) as data:
             data.setdefault("task_writes", []).append({"task": task, "state": "a-state-no-note-has",
-                                                       "orders": ["wo-9999"], "since": 0})
+                                                       "orders": [WO(9999)], "since": 0})
         self.assertNotEqual(before_state, "a-state-no-note-has")
-        self.assertNotEqual(before_orders, ["wo-9999"])
+        self.assertNotEqual(before_orders, [WO(9999)])
         self.assertEqual(floor.task_state(config, task), "a-state-no-note-has")
         self.assertEqual(floor.task_state(config, task, pending=False), before_state)
-        self.assertEqual(floor.task_orders(config, task), ["wo-9999"])
+        self.assertEqual(floor.task_orders(config, task), [WO(9999)])
 
     def _keep_record(self, floor, config):
         with open(floor.record_path(config), encoding="utf-8") as h:
@@ -143,7 +148,7 @@ class TheWatchersTurn(unittest.TestCase):
             before = h.read()
         with self.assertRaises(RuntimeError):
             with floor.Locked(config, orders=False) as data:
-                data["orders"]["wo-9998"] = {"task": "x-t1"}
+                data["orders"][WO(9998)] = {"task": "x-t1"}
                 data["counted"] = ["changed"]
         with open(floor.record_path(config), encoding="utf-8") as h:
             self.assertEqual(h.read(), before)        # fails closed: nothing written
@@ -177,7 +182,7 @@ class TheWatchersTurn(unittest.TestCase):
         import floor
         config = self.day.config()
         number, order = sorted(floor.orders(config).items())[0]
-        self._put_pending(floor, config, {"wo-5000": dict(order)})
+        self._put_pending(floor, config, {WO(5000): dict(order)})
         real = D.board.put_floor_orders
 
         def refuse(*a, **k):
@@ -185,7 +190,7 @@ class TheWatchersTurn(unittest.TestCase):
         D.board.put_floor_orders = refuse
         self.addCleanup(setattr, D.board, "put_floor_orders", real)
         self.assertGreater(floor.number_of(floor.reserve_number(config)), 5000)
-        self.assertIn("wo-5000", floor.own(config)["orders_pending"])
+        self.assertIn(WO(5000), floor.own(config)["orders_pending"])
 
     @staticmethod
     def _restore(path, text):

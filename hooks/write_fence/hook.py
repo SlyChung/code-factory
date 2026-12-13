@@ -34,10 +34,13 @@ import factory_config  # noqa: E402
 ISSUES = factory_config.ISSUES      # the millwright's mailbox (v14); its waiting/ is v17.4's middle state
 
 # Package 21 (F-1): a commit's message given by a here-document; the git command on one line, the body up to its
-# delimiter alone on a line
+# delimiter alone on a line. v20.1 (K6): after `<<-` the delimiter may be indented by tabs, as bash reads it
 COMMIT_HEREDOC_RE = re.compile(
-    r"\bgit\b[^\n;&|]*?\bcommit\b[^\n;&|]*?(?:-m|--message)[ =]\"\$\(cat <<-?(['\"]?)(\w+)\1\n(.*?)\n\2\n\s*\)\""
-    r"|\bgit\b[^\n;&|]*?\bcommit\b[^\n;&|]*?(?:-F|--file)[ =]-[ \t]*<<-?(['\"]?)(\w+)\4\n(.*?)\n\5(?=\n|$)", re.S)
+    r"\bgit\b[^\n;&|]*?\bcommit\b[^\n;&|]*?(?:-m|--message)[ =]\"\$\(cat <<(-)?(['\"]?)(\w+)\2\n(.*?)\n(?(1)\t*)\3\n\s*\)\""
+    r"|\bgit\b[^\n;&|]*?\bcommit\b[^\n;&|]*?(?:-F|--file)[ =]-[ \t]*<<(-)?(['\"]?)(\w+)\6\n(.*?)\n(?(5)\t*)\7(?=\n|$)", re.S)
+# v20.1 (K6): a function or an alias named cat, defined anywhere in the command but a message's body: the here-document
+# then goes to what that cat runs, so no message is exempt
+CAT_DEFINED_RE = re.compile(r"\bcat\s*\(\s*\)|\bfunction\s+cat\b|\balias\b[^\n;&|]*\bcat\b")
 
 # The kit's pin for bash_scan.py; fence.bash_scan_sha256_prefix overrides it.
 BASH_SCAN_PIN = "3701376e4a009e41"
@@ -1089,15 +1092,23 @@ class Fence:
     def commit_message_bodies(command):
         """Package 21 (F-1): the here-documents that are a commit's message, `git ... commit ... -m "$(cat <<EOF ...
         EOF)"` or `git ... commit ... -F - <<EOF ... EOF`, and that expand nothing: a quoted delimiter, or a body with no
-        `$` and no backquote. Text, never run, as a plain `-m "..."` is. Any other shape is not exempt (fails closed)."""
-        out = []
+        `$` and no backquote. Text, never run, as a plain `-m "..."` is. Any other shape is not exempt (fails closed).
+        v20.1 (K6): `<<-` as `<<`; none at all when the rest of the command defines a function or an alias named cat."""
+        out, spans = [], []
         for m in COMMIT_HEREDOC_RE.finditer(command):
-            quote, delim, body = m.group(1, 2, 3) if m.group(2) is not None else m.group(4, 5, 6)
+            g = 1 if m.group(3) is not None else 5
+            quote, delim, body = m.group(g + 1, g + 2, g + 3)
             if any(line.lstrip("\t") == delim for line in body.split("\n")):
                 continue                  # the here-document ends earlier than the match: what follows runs
             if quote or not re.search(r"[$`]", body):
                 out.append(body)
-        return out
+                spans.append(m.span(g + 3))
+        rest, at = [], 0
+        for a, b in spans:
+            rest.append(command[at:a])
+            at = b
+        rest.append(command[at:])
+        return [] if CAT_DEFINED_RE.search("\n".join(rest)) else out
 
     @staticmethod
     def halt_exempt_words(c):

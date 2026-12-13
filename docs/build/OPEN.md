@@ -191,20 +191,17 @@ Options:
 Until decided: the rehearsal reads the first half (each agent's page imports this clone's charter, v19.7's signed one,
 and the agent has a session). When that half is seen, its words say that no upgrade note reaches an agent.
 
-### Q33 · The watcher re-reads every order for each task it looks at (raised by package 22, K3, 2026-12-13)
-
-Package 22 split the simulated day by class, one day a piece. One day is the floor: its 144 turns build on each
-other. A day takes 542 to 588 seconds here and 688 to 756 on CI's runners, past K3's 10 minutes there. Profiled, about
-half of a day is `floor.task_state` and `floor.task_orders`. Each call reads the whole order record again through
-`floor.read` and `board.floor_orders`: about 105,000 calls and 18 million small JSON reads in one day. A factory's
-watcher pays the same, every pass. Options:
-- the task reads read the record once per call, or once per pass (watcher code: its own change and tests, about half
-  a day piece off on every machine);
-- or leave it: the pieces' limit is 1,200 seconds.
-
-Until decided: left as it is; package 22 changed no factory code.
-
 ## Closed
+
+- **Q33 · The watcher re-reads every order for each task it looks at** (raised by package 22, K3, 2026-12-13 → ruled
+  2026-12-13 (package 23, R-3): option B, a separate change after v20; done in v20.1, K4). Corrected figures: a
+  simulated day took 542 to 623 seconds here (not 542 to 588) and 688 to 756 on CI's runners, and the pieces' limit is
+  now 2,400 seconds (not 1,200). The task reads (`floor.task_state`, `floor.task_orders`) and every caller that needs no
+  order read the record's bookkeeping alone (`floor.own`), and 28 of the 38 locks take no order file; on the day's
+  fixture, two watcher turns open 2,828 order files where they opened 33,002, and `floor.read` runs 4 times where it ran
+  1,184. A day piece, run alone at 4 workers here, takes 344 to 347 seconds where it took 596 to 609, under the
+  10 minutes K3 asked for. The answers are the same: the day's 24 tests pass unchanged, and a write between two calls is
+  seen (`bin/tests/test_v20_1_floor_reads.py`).
 
 - **Q31 · An install's millwright job filed during a halt, its session down** (the review of #48, package 18 → ruled
   2026-12-12 (package 19): option (c)): `factory resume` names the job and the window in its lines. When the open

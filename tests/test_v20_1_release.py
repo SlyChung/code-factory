@@ -44,5 +44,73 @@ class TheTagsInStepThree(unittest.TestCase):
         self.assertIn("would clobber existing tag", self.step3)       # what a plain fetch says, and keeps the old tag
 
 
+
+class CIsAllowedSkips(unittest.TestCase):
+    """v20.1 (K6): each of CI's allowed-skip patterns for the history tests and the MCP log names the classes that skip
+    there, and no other: no halt test, no v19.7 guard (test_v19_7_release), no test of CI's own MCP step and no class of
+    those files that never skips can become skippable."""
+
+    # one real id per class that skips in a shallow checkout with no mcp (a run of the six files, 2026-12-13)
+    SKIP = (
+        "test_v19_7_step2.AKeptRowKeepsItsWords.test_keep_rows_keep_their_words (row='R0818', file='method/failure-modes.md')",
+        "test_v19_7_step2.TheBase.test_the_base_came_in_by_a_merge",
+        "test_v19_7_step2.TheRulingsOf20261211.test_a_fragment_row_s_whole_sentence_is_gone_with_what_named_only_it",
+        "test_v19_7_step2.TheSignedTable.test_the_amendment_s_commit_holds_what_the_owner_signed",
+        "setUpClass (test_v19_7_table.EveryHeldSentenceHasARow)",
+        "test_v19_7_table.RulesTheSecondReviewNamed.test_three_held_rule_sentences_have_rows_of_their_own (file='agents/inspector/charter.md', line=58)",
+        "test_v19_7_table.RulesTheThirdReviewNamed.test_no_two_quotes_of_one_file_overlap",
+        "test_v19_7_table.ToCodeOnlyWhereTheCodeHoldsIt.test_no_to_code_row_rests_on_command_text_alone",
+        "test_v19_7_table.WordsAndCaps.test_a_file_over_its_cap_has_a_cap_row",
+        "test_v20_mcp_log.NoAccessLog.test_a_request_to_the_secret_path_and_one_to_a_wrong_path_write_no_path",
+        "test_v20_mcp_log.NothingElseWritesTheSecret.test_a_port_already_taken",
+        "test_v19_1_release.TheCharters.test_the_vault_keeps_every_rule_it_had_and_gains_one_line",
+    )
+
+    def setUp(self):
+        import re
+        with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as h:
+            self.patterns = re.findall(r'--allow-skip "([^"=]+)=', h.read())
+        self.assertTrue(self.patterns)
+
+    def allowed(self, test_id):
+        import fnmatch
+        return [p for p in self.patterns if fnmatch.fnmatchcase(test_id, p)]
+
+    def guarded(self):
+        """-> ids no pattern may match: every class of the guard files, and every class of the three files above
+        that does not skip, as `module.Class.test_x` and as its setUpClass."""
+        import ast
+        import glob
+        skipping = {i.split(" (")[1].rstrip(")") if i.startswith("setUpClass") else i.split(" (")[0].rsplit(".", 1)[0]
+                    for i in self.SKIP}
+        files = [os.path.join(ROOT, "tests", n) for n in ("test_v19_7_release.py", "test_v19_7_step2.py",
+                                                          "test_v19_7_table.py", "test_v20_mcp_log.py",
+                                                          "test_v20_ci_mcp_log.py")]
+        files += glob.glob(os.path.join(ROOT, "tests", "*halt*.py"))
+        out = []
+        for path in files:
+            module = os.path.basename(path)[:-3]
+            with open(path, encoding="utf-8") as h:
+                tree = ast.parse(h.read())
+            for node in tree.body:
+                if isinstance(node, ast.ClassDef) and "%s.%s" % (module, node.name) not in skipping:
+                    out += ["%s.%s.test_x" % (module, node.name), "setUpClass (%s.%s)" % (module, node.name)]
+        out += ["test_v19_7_step2.ANewClass.test_x", "test_v19_7_table.ANewClass.test_x",
+                "test_v20_mcp_log.ANewClass.test_x", "test_v20_ci_mcp_log.Any.test_x"]
+        return out
+
+    def test_every_skip_seen_is_allowed(self):
+        for test_id in self.SKIP:
+            with self.subTest(id=test_id):
+                self.assertTrue(self.allowed(test_id))
+
+    def test_no_guard_and_no_class_that_never_skips_is_allowed(self):
+        guarded = self.guarded()
+        self.assertGreater(len(guarded), 20)
+        for test_id in guarded:
+            with self.subTest(id=test_id):
+                self.assertEqual(self.allowed(test_id), [])
+
+
 if __name__ == "__main__":
     unittest.main()

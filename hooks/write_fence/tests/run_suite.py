@@ -2916,11 +2916,37 @@ def review_48c_fence():
                got == 2 and "write the code to a file and run it by name" in " ".join(err.split()), "exit %s; %s" % (got, err))
 
 
+def v20_1_fence():
+    """v20.1 (K6): a command that defines a function or an alias named `cat` gets no commit-message exemption, since its
+    here-document is then fed to whatever that `cat` runs; a `<<-` message here-document, its lines and delimiter
+    indented by tabs, is exempt as `<<` is."""
+    repo = P(AGENTS["builders"])
+    for name, define in (("a function cat()", "cat() { python3 -; }; "),
+                         ("a function cat () with a space", "cat () { python3 - ; }\n"),
+                         ("function cat", "function cat { python3 -; }; "),
+                         ("an alias cat", "alias cat='python3 -'; "),
+                         ("an alias among others", "alias ll='ls -l' cat='python3 -'\n")):
+        for shape in ("git -C %s commit -m \"$(cat <<'EOF'\nm.resume_factory(c, 0)\nEOF\n)\"",
+                      "git -C %s commit -F - <<'EOF'\nm.resume_factory(c, 0)\nEOF"):
+            for agent in ("builders", "millwright"):
+                B("v20.1: a commit message after %s is not exempt" % name, agent,
+                  define + shape % P(AGENTS[agent]), 2, "HALT")
+    for name, cmd in (("-m $(cat <<-'EOF') with tabs", "git -C %s commit -m \"$(cat <<-'EOF'\n\tcall resume_factory\n\tEOF\n)\""),
+                      ("-m $(cat <<-EOF) with nothing to expand", 'git -C %s commit -m "$(cat <<-EOF\n\thalt.append_span once\n\t\tEOF\n)"'),
+                      ("-F - <<-EOF with tabs", "git -C %s commit -F - <<-EOF\n\thalt.append_span once\n\tEOF"),
+                      ("a word 'cat' in the message", "git -C %s commit -m \"$(cat <<'EOF'\nthe cat() helper and alias cat= go\nresume_factory\nEOF\n)\"")):
+        for agent in ("builders", "millwright"):
+            B("v20.1: a commit message by %s passes" % name, agent, cmd % P(AGENTS[agent]), 0)
+    B("v20.1: a writer after a <<- message's tab-indented delimiter is refused", "builders",
+      "git -C %s commit -F - <<-'EOF'\nresume_factory\n\tEOF\ncd %s && python3 -c \"m.resume_factory(c, 0)\"" % (repo, repo),
+      2, "HALT")
+
+
 def main():
     build()
     try:
         for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, rulings_48_owner_only, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper, review_46_inspector_subagents, review_49_gate, v20_halt, review_48_halt, review_48b_halt_text, review_48b_disguised,
-                      review_48c_fence):
+                      review_48c_fence, v20_1_fence):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)
