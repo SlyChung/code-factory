@@ -69,14 +69,23 @@ class Locked:
         os.makedirs(folder(self.config), exist_ok=True)
         self.handle = open(os.path.join(folder(self.config), "orders.lock"), "a")
         fcntl.flock(self.handle, fcntl.LOCK_EX)
-        self.data = own(self.config)
-        self.board = _board(self.config)
-        # v20.1 (K4): the orders are read when the body needs them, or when a write the record did not take waits to
-        # be tried again (it is tried at every lock, as before); otherwise no order file is opened.
-        self.full = bool(self.board) and (self.orders or bool(self.data.get("orders_pending")))
-        if self.full:
-            _with_orders(self.board, self.config, self.data)
-        self.before = json.loads(json.dumps(self.data["orders"])) if self.board else None
+        try:
+            self.data = own(self.config)
+            self.board = _board(self.config)
+            # v20.1 (K4): the orders are read when the body needs them, or when a write the record did not take waits
+            # to be tried again (it is tried at every lock, as before). Otherwise (review 1, finding 4) the lock still
+            # confirms every order file reads, opening only one changed since this process last read it, so an
+            # unreadable record stops this lock before its body runs, as it stopped every lock on v20.0.
+            self.full = bool(self.board) and (self.orders or bool(self.data.get("orders_pending")))
+            if self.full:
+                _with_orders(self.board, self.config, self.data)
+            elif self.board:
+                self.board.orders_readable(self.config.vault_dir)
+            self.before = json.loads(json.dumps(self.data["orders"])) if self.board else None
+        except BaseException:
+            fcntl.flock(self.handle, fcntl.LOCK_UN)      # __exit__ never runs for a failed __enter__: let go here
+            self.handle.close()
+            raise
         return self.data
 
     def __exit__(self, kind, value, tb):
