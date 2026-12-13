@@ -70,8 +70,9 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 **v20.1: small, after v20.** From claude_code_dev's V20.1 brief (package 23), the findings ruled not to block v20
 (R-1 to R-8). **Nothing to set, no agent's file changed, and no `upgrades/` entry:** the install of v20.1 copies no
-file into an agent's folder and opens no window. Two changes reach a running factory: the watcher's reads (K4), which
-give the same answers, and the owner's letter sender (K3), which changes no one's permission.
+file into an agent's folder and opens no window. Three changes reach a running factory: the watcher's reads (K4), which
+give the same answers; the owner's letter sender (K3), which changes no one's permission; and, from the first review,
+a stop at config load when the owner's mailbox is another box or its letters would be left in an old folder.
 
 ### The test command never reads as passed when nothing passed (K1)
 
@@ -95,7 +96,7 @@ Package 22 gave `bin/tests` a suite of its own, so a full run ran all of it twic
 depended on the kit suite's copy: it is gone, CLAUDE.md and `tests/README.md` give `python3 -m unittest discover -s
 bin/tests`, and `tests/durations.json` drops the 202 `kit:bin/` entries. `tests/test_run_tests.py` now checks that no
 test file runs in two suites. Totals of tests run in a full run: before, kit 3,361 and bin 2,409 (the kit's count held
-bin's 2,409 again); after, kit 984 and bin 2,418, each test once (the new tests included). All six suites now run 8,314 tests where package 22's closing runs counted 10,653, and the whole run takes 971 seconds at 4 workers here where it took 1,695 to 1,842. CI's allowed skips were re-read: none names a halt test, a v19.7 guard or an
+bin's 2,409 again); after, kit 999 and bin 2,426, each test once (the new tests and the first review's included). All six suites now run 8,371 tests where package 22's closing runs counted 10,653, and the whole run takes 1,077 seconds at 4 workers here where it took 1,695 to 1,842. CI's allowed skips were re-read: none names a halt test, a v19.7 guard or an
 MCP-log test that must run (K6 narrows the two that were wider).
 
 ### A user name with a hyphen (K3)
@@ -143,14 +144,51 @@ pass unchanged. The longest piece, a day class, run alone at 4 workers here: 344
   (nine for the history, two for the MCP log), found by running those files in a shallow clone with no `mcp`;
   `tests/test_v20_1_release.py` holds both lists.
 
+### The first review (pull request 51)
+
+- **Every selected suite runs a test and passes one** (finding 1, blocking; finding 2, ruled). A suite whose discover
+  finds nothing fails the run beside a suite that has tests ("kit ran 0 tests"), judged on the suites as selected
+  before `--file` and `--failed` narrow the pieces, so a narrowed run still passes. A suite whose every test skipped
+  fails ("kit passed no test (2 skipped)"), with `--skips-fail` or without.
+- **The old pass never stays in the result file** (finding 3). A refused argument (`--suite kits`) writes a `refused`
+  result; `--help` writes none. The signal handler is set first and the running marker written before `git` runs, so
+  a SIGTERM while the commit is read leaves `running` or `interrupted`.
+- **A light lock still stops on an unreadable record** (finding 4). `Locked(..., orders=False)` confirms each order
+  file reads before its body runs (`board.orders_readable`), opening only a file whose size, time or inode changed
+  since this process last read it, and raises `Unreadable` as every lock did on v20; the floor's file is unchanged.
+  `board.order_ids` lists the top of the orders folder, as `floor_orders` does (finding 5's tidy).
+- **The same answers, shown** (finding 5). Two turns of the day from one installed fixture, run with every lock forced
+  to read the orders as v20 did and as shipped, give the same returns, letters, floor file and record files
+  (`TheSameAnswers`, which a planted difference fails).
+- **The fence** (finding 6). A here-document is a commit's message, and exempt from the halt rule, only when `git`
+  starts a command and the scan holds a `git ... commit`; none is exempt when the text outside the bodies holds eval,
+  source, `.`, hash, enable, alias, a PATH assignment or any function definition (K6's cat-only check widened).
+  `bash_scan.py` is unchanged, so its pin is too.
+- **The owner's mailbox at config load** (finding 7). One line and a stop when it is an agent's mailbox, the issues
+  box, the broadcast box or the runs box; and, with it unset, when the owner's name lowercased has a folder in the
+  mail folder and the stemmed name has none: the line names the rename. A factory whose name is already a stem is
+  unchanged.
+- **Small** (finding 8). `--file` on a node test file says node files are not selectable; `test_run_tests` names
+  `tests/test_hooks.py` as the one file that runs another suite (the fence's); a test docstring in `bin/tests` names
+  the pull request by number alone; v20's step 3 pushes the tags as `refs/tags/<tag>`, and a test confirms in git that
+  each named commit is its release's merge (skipped in a shallow clone).
+
 ### Defaults one edit can undo
 
 - **K1:** nothing selected exits 2; a suite with 0 tests run fails the run; the plan stops on a node folder with a
-  test file it would not run; the root refusal writes no result file (as root nothing is written).
+  test file it would not run; the root refusal writes no result file (as root nothing is written). From the first
+  review: every selected suite is judged on the suites as selected, and one that passed no test fails the run under
+  `--skips-fail` too; a refused argument writes a `refused` result.
 - **K3:** the owner's letter sender is `[owner] mailbox`, defaulting to the owner's name stemmed where the lowercase
   name is not a stem. An owner whose name is not a stem and who set no mailbox now has the stem as its mailbox and its
-  mail folder's name (before, such a factory failed at its first letter).
-- **K4:** `ORDER_READS_A_TURN = 2500` in its test.
+  mail folder's name (before, such a factory failed at its first letter). From the first review: an owner's mailbox
+  that is another box, or (unset) an old lowercased folder with no stemmed one, stops the config's load.
+- **K4:** `ORDER_READS_A_TURN = 2500` in its test. From the first review: a light lock confirms the order files read,
+  keyed by each file's size, time and inode.
+- **K5:** the vault's one letter, and the plan's letter line, list every release the install brings, a carried one
+  marked "(carried by v20)".
+- **K6 and the first review:** the words outside a message's body that end its exemption (`NO_EXEMPTION_RE`), and
+  `git` first in its command.
 
 ### Upgrading
 
@@ -1363,7 +1401,7 @@ Each step says what to check before the next.
    on `main`: `v19.5` on `0b1c99d`, `v19.6` on `028e20f`, `v19.7` on `0778d3f` and `v20` on `6f2b1e4` (corrected in
    v20.1). `v19.5` and `v19.6` were first made on `5c726d2` and are moved, so on the kit's own repository the owner
    runs `git tag -f v19.5 0b1c99d`, `git tag -f v19.6 028e20f`, `git tag -f v19.7 0778d3f`, `git tag -f v20 6f2b1e4`,
-   then `git push --force origin v19.5 v19.6 v19.7 v20`. The factory's checkout takes a moved tag only with
+   then `git push --force origin refs/tags/v19.5 refs/tags/v19.6 refs/tags/v19.7 refs/tags/v20`. The factory's checkout takes a moved tag only with
    `git -C <kit> fetch --tags --force`: a plain fetch says `would clobber existing tag`, exits 1 and keeps the old one.
    Then run `factory apply kit v20`, and answer `n`: the plan prints and nothing is written. Check: the walk lists 17 releases from v18 (8 from
    v19.0), ending v19.5, v19.6, v19.7, v20. v20's manifest carries v19.7's changes, so its files come in even without

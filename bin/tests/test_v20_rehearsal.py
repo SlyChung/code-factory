@@ -182,7 +182,7 @@ class Refuses(unittest.TestCase):
 
 
 class ThePortsTheTestsPick(unittest.TestCase):
-    """v20.1 review (CI on SlyChung/code-factory#51): make takes the port given and the next one; a port picked free
+    """v20.1 review (CI on pull request 51): make takes the port given and the next one; a port picked free
     can be taken by another suite's connection before make looks, most often the next one (Linux hands bind(0) odd
     ports and outgoing connections even ones). The tests' make takes another pair when make says one is in use."""
 

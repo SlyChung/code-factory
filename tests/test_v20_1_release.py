@@ -6,6 +6,7 @@ and are moved; the list names the commits, gives the owner's commands, and says 
     python3 -m unittest tests.test_v20_1_release
 """
 import os
+import subprocess
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -35,7 +36,7 @@ class TheTagsInStepThree(unittest.TestCase):
 
     def test_the_owners_commands(self):
         for command in ("git tag -f v19.5 0b1c99d", "git tag -f v19.6 028e20f", "git tag -f v19.7 0778d3f",
-                        "git push --force origin v19.5 v19.6 v19.7 v20"):
+                        "git push --force origin refs/tags/v19.5 refs/tags/v19.6 refs/tags/v19.7 refs/tags/v20"):
             with self.subTest(command=command):
                 self.assertIn(command, self.step3)
 
@@ -137,6 +138,34 @@ class TheEntry(unittest.TestCase):
         for marker in ("TOTALS_AFTER", "LONGEST_AFTER"):
             with self.subTest(marker=marker):
                 self.assertNotIn(marker, self.entry)
+
+
+
+TAGGED = (("v19.5", "0b1c99d"), ("v19.6", "028e20f"), ("v19.7", "0778d3f"), ("v20", "6f2b1e4"))
+
+
+def git(*args):
+    return subprocess.run(["git", "-C", ROOT] + list(args), capture_output=True, text=True)
+
+
+class EachNamedCommitIsItsReleasesMerge(unittest.TestCase):
+    """Review 1 of v20.1 (finding 8): each commit step 3 names is, in git, a merge on main's line whose CHANGELOG, and
+    its merged side's, open with that release. Skipped in a shallow clone, which holds none of them."""
+
+    def setUp(self):
+        if git("rev-parse", "--is-shallow-repository").stdout.strip() != "false":
+            self.skipTest("a shallow clone: the named commits are not in it")
+
+    def test_each_is_a_merge_of_its_release(self):
+        for tag, commit in TAGGED:
+            with self.subTest(tag=tag):
+                parents = git("rev-list", "--parents", "-n", "1", commit).stdout.split()
+                self.assertGreaterEqual(len(parents), 3, "%s is no merge" % commit)
+                self.assertEqual(git("merge-base", "--is-ancestor", commit, "HEAD").returncode, 0, commit)
+                for side in (commit, commit + "^2"):
+                    head = git("show", "%s:CHANGELOG.md" % side).stdout
+                    first = next(line for line in head.splitlines() if line.startswith("| v"))
+                    self.assertEqual(first.split("|")[1].strip(), tag, side)
 
 
 if __name__ == "__main__":
