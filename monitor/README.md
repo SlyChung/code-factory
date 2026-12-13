@@ -55,6 +55,13 @@ flags the snapshot is the file byte for byte.
 message's `asks`, `sources.letters`); with `--moment history` its owed spans (`sample-history-owed.json`) are in the
 history store too, so `/api/history` returns `owed`.
 
+    python3 tools/serve_sample.py --halted --moment health                         # V20 (H5): a halted factory
+
+`--halted` serves a halted factory: the snapshot and `/api/health` carry the halt block, built in memory through the
+collector's own reader (`collector/halt_source.py`): halted by the owner three hours before the served now, a finished
+halt the day before, two interrupted sessions; and Health's watcher block an alarm and a silence raised inside the halt
+(held, shown muted) beside a silence from before it (still red). SYNTHETIC.
+
 ## Letters awaiting a reply (item 7)
 
 The collector reads the header lines of letters in every mailbox under `correspondence/` (collector/README.md, "Letters
@@ -342,11 +349,27 @@ is set. `factory-monitor.sh` prints "On a phone: Health, Devices." after the log
 1. Set `monitor.public_host` in `factory.toml` to the server's full MagicDNS name (the name Tailscale's admin page shows for it), and
    restart the monitor. `factory-monitor.sh` prints, after the login line, the one command to run once, yourself:
    `tailscale serve --bg --https=443 http://127.0.0.1:<port>`. The kit never runs `tailscale`.
+   With `monitor.public_port` set (V20 addendum), the command is
+   `tailscale serve --bg --https=<public_port> http://127.0.0.1:<port>` and the address
+   `https://<public_host>:<public_port>/login`.
 2. In your tailnet's admin page, turn HTTPS and MagicDNS on. On the phone, sign the Tailscale app in to the same tailnet.
 3. On the desktop, sign in with the printed link: name the device and choose how long it is remembered (30 days,
    90 days, 1 year or never; `monitor.device_days` is the default). Then Health → Add a device: an 8-character code,
    valid 5 minutes, once.
-4. On the phone, open `https://<public_host>/login` and enter the code.
+4. On the phone, open `https://<public_host>/login` (with a port, `https://<public_host>:<public_port>/login`) and
+   enter the code.
+
+**A port of its own** (V20 addendum): set `monitor.public_port` when 443 on that name is used by something else, such as
+another app the server already serves there; on any other port the collector answers only that name on that port.
+Tailscale Serve is reachable on your tailnet only, while Tailscale Funnel is public on the internet, and the kit's
+steps never use Funnel. Whatever the port, the collector stays bound to 127.0.0.1 and Serve is the only way in from
+another device. The cookie is kept by name, not by port, as browsers keep cookies, so it is sent to that name's other
+ports too: the address is private, but the app on 443 sees the cookie when you open it from the same browser.
+
+**As an app** (V20 addendum): the page links a web manifest (`static/manifest.json`, with `static/icon.svg`), served like
+the page's other files without the login cookie, so a browser can install the dashboard with its own name and icon
+("Add to Home Screen", "Install"). It opens standalone at the address it was installed from. There is no service worker
+and no offline cache: the page never shows figures it did not just read.
 
 **Remembered devices** live in `<tools_dir>/monitor/devices.json` (mode 0600, the secret's SHA-256 only; no agent reads
 or writes it), so a restart keeps them. A device past its expiry is dropped. **To revoke** one: Health → Revoke, or

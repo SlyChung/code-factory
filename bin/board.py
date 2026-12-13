@@ -1410,13 +1410,17 @@ def done_before_lines(found, changes):
     return lines
 
 
-def for_owner(rec, now, limit_hours=HELD_LIMIT_HOURS):
-    """Every order held longer than the limit, and every stuck order. -> [{"order", "agent", "why"}]"""
+def for_owner(rec, now, limit_hours=HELD_LIMIT_HOURS, config=None):
+    """Every order held longer than the limit, and every stuck order. -> [{"order", "agent", "why"}]. config (the
+    factory's, or its halt folder): V20, the halt (H4): the limit counts no time the factory was halted."""
+    import halt                     # inside the function, as board's other kit imports: its top stays standard library
     out = []
     for oid, o in sorted(rec.orders.items()):
         if o["status"] == "stuck":
             out.append({"order": oid, "agent": o.get("agent"), "why": "stuck"})
-        elif o["status"] == "held" and now - (o.get("since") or now) > limit_hours * 3600:
+        elif o["status"] == "held" and (
+                halt.elapsed(config, o.get("since") or now, now) if config is not None else now - (o.get("since") or now)
+        ) > limit_hours * 3600:
             out.append({"order": oid, "agent": o.get("agent"), "why": "held %d h" % ((now - o["since"]) // 3600)})
     return out
 
@@ -1603,12 +1607,16 @@ USAGE = """usage: factory board <command> ...      (method/board.md)
   vault     add goal <id> "<title>" [--phase <n>] | add task <id> <goal> "<title>" [--component <repo>] [--rank <n>]
             [--chore] | add requirement <task|goal> "<sentence>" [--run-owner] [--spec <id>] | set <id> <field>=<value> ... |
             edit <id> "<line>" "<new line>" | priority <task> <n> | gap add <phase> scope|goal|task|order "<what is missing>"
-            [--kind <kind>] [--holds <id>,...] | gap close <gap-n> --by <what filled it> | gap escalate <gap-n> --why <why>
-  orders    add order <task> <agent> [--after <wo>,...] [--covers <requirement>,...] [--text "<the order's text>"]
-  status    pick <wo> | done <wo> <commit> [<requirement>=<test> ...] | stuck <wo> "<what was tried>" |
-            ask <wo> <to> "<question>" | run <wo> --command "<command>" ... | wait <wo> <wo> | rule <wo> confirm |
-            rule <wo> deny --failed <requirement>[,...] "<notes>" | checked <wo> <commit> | answer <q-n> "<answer>" |
-            result <R-n> "<result>" | idle <agent>
+            [--kind <kind>] [--holds <id>,...] | gap close <gap-n> --by <what filled it> |
+            gap escalate <gap-n> --why <why>
+  orders    add order <task> <agent> [--after <wo>,...] [--covers <requirement>,...] [--text "<the order's text>"] |
+            withdraw <wo> --replaced-by <wo> | met <requirement> --where "<where the code meets it>"
+  status    pick <wo> | done <wo> --commit <commit> [--test <requirement>=<test> ...] |
+            stuck <wo> --where "<where it stopped>" --why "<what was tried>" |
+            ask <wo> --to <agent> --question "<question>" --where "<where it stopped>" [--default "<answer>"] |
+            wait <wo> --on <wo> --where "<where it stopped>" | run <wo> --command "<command>" --why --where --cwd
+            --user --changes --undo --batch ... | rule <wo> confirm | rule <wo> deny --failed <requirement>[,...]
+            "<notes>" | checked <wo> <commit> | answer <q-n> "<answer>" | result <R-n> "<result>" | idle <agent>
   owner     add phase <n> | sign <phase> open|close | free <wo>"""
 READS = ("jobs", "show", "unplanned")         # v19.3 (K3): the unplanned board is anyone's to read
 
@@ -2015,9 +2023,9 @@ SET_ELSEWHERE = {                    # the second review of #43: what moves each
     "gaps": "a gap closes by `factory board gap close <gap-n> --by <what filled it>`",
 }
 KIT_FIELDS = {                       # a task's fields the kit keeps as the work moves; the owner may set them
-    "state": "the kit moves a task's state from its orders (only `planned` to `open` is the vault's, through the "
-             "readiness gate, and its own chores' states)",
-    "orders": "a task's orders are the kit's: `factory board add order` (the orchestrator's) adds one",
+    "state": "the kit moves a task's state from its orders (only `planned` to `open` is set by hand, and the vault's "
+             "own chores' states)",
+    "orders": "a task's orders are the kit's: `factory board add order` (the planner's) adds one",
     "holds": "a task's holds are the kit's: it holds an order on a question or a run request (`ask`, `run`, `wait`)",
     "log": "a task's log is the kit's: its lines are written as the work moves",
 }
@@ -2127,7 +2135,7 @@ def _rank(rec, task):
 def jobs(rec, agent, rules=False):
     """The agent's orders in rank, worked out, never stored: in progress, then those it can take (linked before free),
     then held, reported, stuck, new; by task priority within each, then by number; reported orders, linked or free,
-    by how long they have waited. rules: also every order reported, for the agent that rules on them.
+    by how long they have waited (v20). rules: also every order reported, for the agent that rules on them.
     -> [{"order", "status", "task", "rank", "linked", "waits"}]"""
     mine = [o for o in rec.orders.values() if o.get("status") not in ("done", "withdrawn")
             and (o.get("agent") == agent or (rules and o.get("status") == "reported"))]
@@ -2141,8 +2149,8 @@ def jobs(rec, agent, rules=False):
                     "task": subject(o),
                     "rank": _rank(rec, o.get("task")),
                     "linked": link, "waits": [i for _, i in unresolved(rec, o)],
-                    # a verdict waits its turn, linked or free, the longest waiting first, so a report on a low or a
-                    # free task is not passed over while the trades keep reporting (brought down from v20)
+                    # v20, found merging #49: a verdict waits its turn, linked or free, the longest waiting first,
+                    # so a report on a low or a free task is not passed over while the trades keep reporting
                     "key": (GROUPS.index(("reported", True)) if o["status"] == "reported" else
                             GROUPS.index((o["status"], link)) if (o["status"], link) in GROUPS else len(GROUPS),
                             (o.get("since") or 0) if o["status"] == "reported" else _rank(rec, o.get("task")),

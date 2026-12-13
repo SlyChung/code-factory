@@ -160,7 +160,7 @@ class Devices(Base):
         _, h, _ = self.login(days=30)
         cookie = self.cookie_of(h)
         doc = json.loads(self.get(cookie, "/api/devices")[2])
-        self.assertEqual(set(doc["route"]), {"public_host", "port"})
+        self.assertEqual(set(doc["route"]), {"public_host", "public_port", "port"})       # V20 addendum (package 20, K1)
         self.assertIsInstance(doc["route"]["port"], int)
         self.assertNotIn(TOKEN, json.dumps(doc))
 

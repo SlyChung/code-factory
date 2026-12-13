@@ -11,6 +11,7 @@
   "use strict";
   var E = window.EfficiencyLogic;
   var W = window.WorkLogic;
+  var HL = window.HaltLogic;      // V20 halt review (H-10): the halted hatch's key and a day's share
   var RELOAD_MS = 60000;
   var SVGNS = "http://www.w3.org/2000/svg";
   var HEAD = [["agent", "Agent"], ["model", "Model"], ["done", "Done"], ["per_req", "Tokens per requirement"],
@@ -113,20 +114,38 @@
     ];
   }
 
+  // H-10 of the halt review: the one key for the halted hatch
+  function haltKey() {
+    var i = el("i", "lg-halt");
+    i.setAttribute("aria-hidden", "true");
+    return append(el("span", "lg-halt-key"), [i, HL ? HL.KEY : "halted by the owner"]);
+  }
   // v19.6 (K2): one row a subagent type: tokens and runs each of the last seven days, then the fourteen days' total and
-  // the share of its own tokens spent on an order
+  // the share of its own tokens spent on an order. H-10 of the halt review: a halted day's column says its minutes and
+  // is hatched over the day's share, with the key under the table
   function subagentNode(s) {
     if (s.empty) return el("p", "ef-note", s.empty);
+    var halt = S.ctx && S.ctx.halt ? S.ctx.halt() : null;
+    var halted = s.days.map(function (d) { return HL ? HL.minutesText(HL.dayMinutes(halt, d)) : null; });
+    function mark(n, i) {
+      if (!halted[i]) return n;
+      n.className = (n.className ? n.className + " " : "") + "halt";
+      n.title = s.days[i] + ": " + halted[i];
+      n.style.backgroundSize = HL.shareSize(halt, s.days[i]);
+      return n;
+    }
     return append(el("div", "ef-subdays"), [append(el("table", "ef-tbl ef-subdays-t"), [
-      append(el("thead"), [append(el("tr"), ["Subagent"].concat(s.days.map(function (d, i) {
-        return d.slice(5) + (s.incomplete && s.incomplete[i] ? " (incomplete)" : "");       // v19.6 (K4)
+      append(el("thead"), [append(el("tr"), [el("th", null, "Subagent")].concat(s.days.map(function (d, i) {
+        return mark(el("th", null, d.slice(5) + (s.incomplete && s.incomplete[i] ? " (incomplete)" : "") +       // v19.6 (K4)
+          (halted[i] ? " (" + halted[i] + ")" : "")), i);
       }),
-        ["14 days", s.servedHead]).map(function (h) { return el("th", null, h); }))]),
+        ["14 days", s.servedHead].map(function (h) { return el("th", null, h); })))]),
       append(el("tbody"), s.rows.map(function (r) {
-        return append(el("tr"), [el("td", "mono", r.name)].concat(r.cells.map(function (c) { return el("td", "num", c); }),
+        return append(el("tr"), [el("td", "mono", r.name)].concat(r.cells.map(function (c, i) { return mark(el("td", "num", c), i); }),
           [el("td", "num", r.total), el("td", "num", r.served)]));
       }))]), el("p", "ef-small", s.unit.charAt(0).toUpperCase() + s.unit.slice(1) + ", in the factory's time zone. A probe (factory probe) is not a run. A day " +
-        "marked incomplete holds ledger rows the ledger fault wrote, left out: incomplete, not quiet.")]);
+        "marked incomplete holds ledger rows the ledger fault wrote, left out: incomplete, not quiet."),
+      halted.some(Boolean) ? haltKey() : null]);
   }
 
   function fetchDoc() {
@@ -257,20 +276,36 @@
     c.legend.forEach(function (l) {
       append(key, [append(el("span"), [el("i", "ef-sw " + l.cls), l.activity])]);
     });
+    if (tl.haltKey) key.appendChild(haltKey());      // H-10: the strip's hatch, keyed
     return append(el("div"), [words, sw, tl, plot, key]);
   }
 
   // K9: the phases and releases behind a chart, over the days it covers (first to last, the factory's days). The review
   // of #47 (screens 10): with the kit's upgrades from the work document (W.kitTimeline), and in the lines mode too.
+  // V20 (H5): the timeline with the owner's halt on it, from the live snapshot (app.js's ctx); a copy
+  function withHalt(tl) {
+    var h = S.ctx && S.ctx.halt ? S.ctx.halt() : null;
+    if (!h || !(h.spans || []).length) return tl;
+    var out = {};
+    Object.keys(tl || {}).forEach(function (k) { out[k] = tl[k]; });
+    out.halt = h;
+    return out;
+  }
   function timelineNode(d, firstDay, lastDay) {
     var off = offsetMin() * 60000;
     var from = Date.parse(firstDay + "T00:00:00Z") - off, to = Date.parse(lastDay + "T00:00:00Z") + DAY - off;
     var b0 = body();
-    var g = E.timeline(W ? W.kitTimeline(d.timeline, S.work) : d.timeline, from, to, nowMs(), offsetMin(), (b0 && b0.clientWidth) || 0);
+    var g = E.timeline(withHalt(W ? W.kitTimeline(d.timeline, S.work) : d.timeline), from, to, nowMs(), offsetMin(), (b0 && b0.clientWidth) || 0);
     var tl = el("div", "ef-tl");
     tl.style.height = (24 + g.rows * 14) + "px";
     g.gaps.forEach(function (s) {   // v19.2 (A8): hours whose use was lost, behind everything else
       var n = el("span", "ef-gap");
+      n.title = s.title; n.style.left = s.left.toFixed(2) + "%"; n.style.width = s.width.toFixed(2) + "%";
+      tl.appendChild(n);
+    });
+    tl.haltKey = g.halts.length > 0;
+    g.halts.forEach(function (s) {  // V20 (H5): the owner's halted spans, as the phases' bands
+      var n = el("span", "ef-halt");
       n.title = s.title; n.style.left = s.left.toFixed(2) + "%"; n.style.width = s.width.toFixed(2) + "%";
       tl.appendChild(n);
     });
@@ -422,6 +457,7 @@
     tot.title = "Click to draw the day's total (its value is always in the line above)";
     tot.addEventListener("click", function () { S.showTotal = !S.showTotal; render(); });
     key.appendChild(append(el("span", "ef-lki"), [tot]));
+    if (tl.haltKey) key.appendChild(haltKey());      // H-10: the strip's hatch, keyed
     return append(el("div"), [words, sw, tl, plot, key]);
   }
 

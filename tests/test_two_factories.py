@@ -122,7 +122,13 @@ class TwoFactories(unittest.TestCase):
             h.write(text.replace(rule, rule + MARK))
         cls.check(sh(*git, "commit", "-q", "-am", "v10", env=env))
         cls.check(sh(*git, "tag", "v10", env=env))
-        cls.factory = os.path.join(cls.kit, "bin", "factory")
+        # V20, the second review of #48 (2): two factories at two releases run separate clones of the kit, as the
+        # CHANGELOG tells the owner; `apply kit` refuses to move a checkout another factory runs at another release
+        cls.factories = {}
+        for name in ("alpha", "beta", "other"):
+            clone = os.path.join(tmp, "kit-" + name)
+            cls.check(sh("git", "clone", "-q", cls.kit, clone, env=env))
+            cls.factories[name] = os.path.join(clone, "bin", "factory")
 
         cls.roots = {}
         for slug, release in (("alpha", "v9"), ("beta", "v10")):
@@ -148,6 +154,7 @@ class TwoFactories(unittest.TestCase):
             with open(toml, "w") as h:
                 h.write(text)
             cls.check(cls.run_factory(root, "apply", "kit", release, "--yes"))
+            cls.check(cls.run_factory(root, "apply", "kit", "forget"))   # V20 (K5): the owner takes the way back away
             meter = os.path.join(root, "_tools", "usage", "meter.json")
             os.makedirs(os.path.dirname(meter), exist_ok=True)
             with open(meter, "w") as h:
@@ -166,7 +173,9 @@ class TwoFactories(unittest.TestCase):
 
     @classmethod
     def run_factory(cls, cwd, *args):
-        return sh(cls.factory, *args, cwd=cwd, env=cls.env)
+        mine = [slug for slug, root in getattr(cls, "roots", {}).items()     # a factory's root or its trade's folder
+                if os.path.realpath(cwd) in (os.path.realpath(root), os.path.realpath(os.path.join(root, "shop")))]
+        return sh(cls.factories[mine[0] if mine else "other"], *args, cwd=cwd, env=cls.env)
 
     def registry(self):
         with open(os.path.join(self.lib, "factories.json")) as h:
@@ -269,6 +278,7 @@ class TwoFactories(unittest.TestCase):
             before_managed = h.read()
         try:
             self.check(self.run_factory(self.roots["alpha"], "apply", "kit", "v10", "--yes"))
+            self.check(self.run_factory(self.roots["alpha"], "apply", "kit", "forget"))     # V20 (K5)
             self.assertEqual(self.registry()["factories"]["alpha"]["release"], "v10")
             self.assertEqual(self.registry()["factories"]["beta"], before_entry)
             self.assertEqual(self.snapshot(os.path.join(self.roots["beta"], "_tools", "hooks")), before_fence)
@@ -277,6 +287,7 @@ class TwoFactories(unittest.TestCase):
         finally:
             # back to v9 as the rest of the class expects (v14, K6: going back needs --downgrade)
             self.check(self.run_factory(self.roots["alpha"], "apply", "kit", "v9", "--yes", "--downgrade"))
+            self.check(self.run_factory(self.roots["alpha"], "apply", "kit", "forget"))     # V20 (K5)
 
     def test_the_registry_refuses_a_second_slug_or_an_overlapping_root(self):
         before = self.registry()

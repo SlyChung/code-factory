@@ -103,6 +103,7 @@ class Installs(T.Kit):
         self.do_the_changes()
         self.assertEqual(self.kit_cmd("v2", "--yes")[0], 0)
         self.assertEqual(self.kit_cmd("verify")[0], 0)
+        self.assertEqual(self.kit_cmd("forget")[0], 0)        # V20 (K5): the owner takes the way back away
         code, out = self.kit_cmd("v1", "--yes", "--downgrade")
         self.assertEqual(code, 0, out)
         last = self.lines()[-1]

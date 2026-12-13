@@ -426,6 +426,32 @@ def v18_2_orders():
         B("v18.2 orders: refused to %s" % agent, agent, "factory order new clock-t2 builders", 2, "ORDERS")
 
 
+def rulings_48_owner_only():
+    """The owner's rulings of 2026-12-05 on #48 (3): the rehearsal and the way back are the owner's alone. The fence
+    refuses them to every agent type, by `factory rehearsal`, by the rehearsal's own file, and by any way-back/back.py,
+    however it is run; a command that only reads them, or a file of another name, passes."""
+    run = [
+        "factory rehearsal make --apply --yes",
+        "factory rehearsal remove --apply",
+        "factory rehearsal read",
+        "bash -c 'factory rehearsal make --apply --yes'",
+        "python3 %s/bin/rehearsal.py make --apply" % P(AGENTS["millwright"]),
+        "python3 %s --apply --accept-loss 0123456789" % P("way-back/back.py"),
+        "python3 -I %s --apply" % P("way-back/back.py"),
+        "cd %s && python3 way-back/back.py --apply" % P(""),
+        "cd %s && ./back.py" % P("way-back"),
+        "%s --apply" % P("way-back/back.py"),
+    ]
+    for agent in AGENTS:
+        for cmd in run:
+            B("rulings 48: the owner's alone: %s" % cmd[:48], agent, cmd, 2, "OWNER_ONLY")
+    B("rulings 48: a back.py of another folder is not the way back", "builders",
+      "python3 %s/tools/back.py" % P(AGENTS["builders"]), 0)
+    B("rulings 48: grep for the word passes", "builders", "grep -rn rehearsal %s" % P(AGENTS["builders"]), 0)
+    B("rulings 48: reading the way back passes", "millwright", "cat %s" % P("way-back/back.py"), 0)
+    B("rulings 48: reading the rehearsal passes", "millwright", "sed -n 1,20p %s/bin/rehearsal.py" % P(AGENTS["millwright"]), 0)
+
+
 def v18_2_task_note():
     """v18.2 (K3.4): the kit writes a task note's `state`, `orders`, `holds` and log; the fence refuses the vault a change
     to those four parts of an existing note, reading the new text as the gate does. A new note is the vault's."""
@@ -2697,14 +2723,204 @@ def review_49_gate():
     bad = {"rate_limits": {"seven_day": {"used_percentage": None, "resets_at": fut}, "five_hour": {"used_percentage": 30, "resets_at": fut}}}
     r = subprocess.run([sys.executable, script], input=json.dumps(bad), capture_output=True, text=True,
                        env=clean_env(FACTORY_METER_FILE=target), timeout=60)
-    record("review 49 statusline: a bad seven-day window is still week ?? and writes nothing",
-           r.stdout.strip() == "week ??" and not os.path.exists(target), r.stdout + r.stderr)
+    try:
+        m = json.load(open(target))
+    except (OSError, ValueError):
+        m = None
+    # The second review of #49 (finding 3): a bad week is dropped alone; the five-hour window is still written.
+    record("review 49 statusline: a bad seven-day window is still week ?? and writes no week, the five-hour kept",
+           r.stdout.strip() == "week ??" and m is not None and "seven_day" not in m["limits"]
+           and m["limits"].get("five_hour", {}).get("used_percentage") == 30, r.stdout + r.stderr + str(m))
+
+
+def v20_halt():
+    """V20, the halt (H1): the halt's record, <tools_dir>/halt/, is written and removed by `factory halt` and `factory
+    resume` alone, the owner's: no agent writes, edits or deletes it by any tool, the millwright in an open update window
+    included, nor runs either command. The rulings of 2026-12-10 evening (4): while the factory is halted, the fence
+    judges every other write as it always does."""
+    folder = P("_tools/halt")
+    record = folder + "/halt.json"
+    touch("_tools/halt/halt.json", json.dumps({"since": "2027-01-15T08:00:00Z", "why": None, "now": False}))
+    for agent in AGENTS:
+        W("v20 halt: the record is the owner's", agent, record, 2, "HALT")
+        W("v20 halt: nor edited", agent, record, 2, "HALT", tool="Edit")
+        W("v20 halt: nor its spans", agent, folder + "/spans.jsonl", 2, "HALT")
+        B("v20 halt: nor removed", agent, "rm -f %s" % record, 2, "HALT")
+        B("v20 halt: nor its folder", agent, "rm -rf %s" % folder, 2, "HALT")
+        B("v20 halt: nor written by Bash", agent, "echo '{}' > %s" % record, 2, "HALT")
+        B("v20 halt: factory halt is the owner's", agent, "factory halt --now --why 'tidy'", 2, "HALT")
+        B("v20 halt: factory resume is the owner's", agent, "factory resume", 2, "HALT")
+        B("v20 halt: however it is run", agent, "bash -c 'factory resume'", 2, "HALT")
+    m = next(a for a, e in ROSTER.items() if e[0] == "millwright")
+    set_window({"release": "v99", "agent": m, "paths": ["_tools/halt/halt.json"], "expires_at": time.time() + 3600})
+    W("v20 halt: a window does not open it to the millwright", m, record, 2, "HALT")
+    set_window(None)
+    # ruling 4: a halt changes nothing else the fence judges
+    W("v20 halt: halted, a trade still writes its repository", "builders", P(AGENTS["builders"] + "/notes.md"), 0)
+    W("v20 halt: halted, its own mailbox", "readers", P("correspondence/readers/a-new-letter.md"), 0)
+    W("v20 halt: halted, the vault's letter", VAULT, P("correspondence/indexer/a-new-letter.md"), 0)
+    B("v20 halt: reading the record passes", "millwright", "cat %s" % record, 0)
+    os.remove(P("_tools/halt/halt.json"))
+
+
+def review_48_halt():
+    """The first review of #48 (H-1): an agent's session writes, moves or deletes nothing of the halt's record or its
+    spans, by Write, Edit or Bash text; and the halt module's writers, imported by name, are refused in the text, as the
+    commands are (the functions refuse an agent's session themselves: the fence reads only text)."""
+    folder = P("_tools/halt")
+    record = folder + "/halt.json"
+    spans = folder + "/spans.jsonl"
+    touch("_tools/halt/halt.json", json.dumps({"since": "2027-01-15T08:00:00Z", "why": None, "now": False}))
+    touch("_tools/halt/spans.jsonl", "")
+    kit_bin = os.path.join(os.path.dirname(KIT_HOOKS), "bin")
+    for agent in AGENTS:
+        W("review 48 halt: its spans not edited", agent, spans, 2, "HALT", tool="Edit")
+        B("review 48 halt: the record not moved", agent, "mv %s %s" % (record, P("_tools/halt.json")), 2, "HALT")
+        B("review 48 halt: its spans not moved", agent, "mv %s /tmp/spans.jsonl" % spans, 2, "HALT")
+        B("review 48 halt: its spans not removed", agent, "rm %s" % spans, 2, "HALT")
+        B("review 48 halt: its spans not appended to", agent, "echo '{}' >> %s" % spans, 2, "HALT")
+        B("review 48 halt: nor written by a here-document", agent, "cat > %s <<'EOF'\n{}\nEOF" % record, 2, "HALT")
+        for how in ("import halt, fleetlib; halt.resume_factory(fleetlib.config(), 0)",
+                    "import fleetlib, halt; halt.halt_factory(fleetlib.config(), 0)",
+                    "from halt import resume_factory",
+                    "import halt as h; h.write(None, {})",
+                    "import importlib; importlib.import_module('halt').append_span(None, {})",
+                    "__import__('halt')"):
+            B("review 48 halt: the module's writers by import (%s)" % how.split(";")[0], agent,
+              "cd %s && python3 -c \"%s\"" % (kit_bin, how), 2, "HALT")
+    # what still passes: the door read from the shell, a search naming the functions, a word that only contains halt
+    B("review 48 halt: the door read from the shell passes", "builders", "python3 %s/halt.py door" % kit_bin, 0)
+    B("review 48 halt: a search for the functions passes", "millwright", "grep -rn resume_factory %s" % kit_bin, 0)
+    B("review 48 halt: a word with halt in it passes", "builders", "echo halting", 0)
+    os.remove(record)
+    os.remove(spans)
+
+
+def review_48b_halt_text():
+    """The second review of #48 (package 19, M-3): the halt rule's text refuses the module's writers only qualified by
+    the module (halt.write, halt.append_span, halt.halt_factory, halt.resume_factory) or by the two names nothing else
+    has (halt_factory, resume_factory) bare; the import only where the command's text reaches the kit's bin/ (a path
+    to it, a directory the command runs in, or one it cannot fix); and never in a commit message or a log's search, as
+    a grep's pattern already was not. The six import forms of review_48_halt stay refused there."""
+    kit = os.path.dirname(KIT_HOOKS)
+    kit_bin = os.path.join(kit, "bin")
+    repo = P(AGENTS["builders"])
+    # ordinary work, each refused before (the review's fence_false_positive.py, 4 of 5, and its kin)
+    for name, cmd in (("a commit message naming resume_factory", 'git -C %s commit -m "call resume_factory once"' % repo),
+                      ("a commit message naming halt.append_span", 'git -C %s commit -am "halt.append_span once"' % repo),
+                      ("a log's --grep naming append_span", "git -C %s log --grep=append_span" % repo),
+                      ("a log's -S naming resume_factory", "git -C %s log -S resume_factory --oneline" % repo),
+                      ("a trade's own halt module", 'cd %s && python3 -c "import halt"' % repo),
+                      ("a trade's own halt module, from-import", 'cd %s && python3 -c "from halt import stop"' % repo),
+                      ("a trade's tests of its own halt", "cd %s && python3 -m pytest tests/test_halt.py" % repo),
+                      ("a note naming an import", 'echo "from halt import stop" >> %s/notes.txt' % SCRATCH),
+                      ("a tracer's append_span", 'cd %s && python3 -c "import tracing; tracing.Span().append_span(1)"' % repo)):
+        B("review 48b halt text: %s passes" % name, "builders", cmd, 0)
+    # still refused: the writers qualified or the unique names bare, anywhere; the import that reaches the kit's bin/
+    for name, cmd in (("resume_factory bare", 'cd %s && python3 -c "m.resume_factory(c, 0)"' % repo),
+                      ("halt_factory bare", 'cd %s && python3 -c "m.halt_factory(c, 0)"' % repo),
+                      ("halt.append_span", 'cd %s && python3 -c "import halt; halt.append_span(c, {})"' % repo),
+                      ("halt.write", 'cd %s && python3 -c "import halt; halt.write(c, {})"' % repo),
+                      ("the import by PYTHONPATH", 'cd %s && PYTHONPATH=%s python3 -c "import halt"' % (repo, kit_bin)),
+                      ("the import by sys.path", "cd %s && python3 -c \"import sys; sys.path.insert(0, '%s'); import halt\""
+                       % (repo, kit_bin)),
+                      ("the import by a relative path", "cd %s && python3 -c \"import sys; sys.path.insert(0, '../bin'); "
+                       "import halt\"" % KIT_HOOKS),
+                      ("the import by a cd it cannot fix", 'cd "$KITBIN" && python3 -c "import halt"'),
+                      ("the import beside a commit message", 'git -C %s commit -m "import halt" && cd %s && python3 -c '
+                       '"import halt"' % (repo, kit_bin)),
+                      ("the import inside a commit message's substitution", "cd %s && git commit -m \"$(python3 -c "
+                       "'import halt')\"" % kit_bin)):
+        for agent in ("builders", "millwright"):
+            B("review 48b halt text: %s is refused" % name, agent, cmd, 2, "HALT")
+
+
+def review_48b_disguised():
+    """The second review of #48 (package 19, M-2): an interpreter reading its code from a pipe is unresolved, as a shell
+    reading its commands from one already is; inline code (-c, -e, a here-document to `python3 -`, a here-string) that
+    runs code it builds (exec(, eval(), or decodes it (fromhex, b64decode) is refused. Code from -c or -m, a script file
+    named on the command line, and data piped into either still pass."""
+    kit_bin = os.path.join(os.path.dirname(KIT_HOOKS), "bin")
+    hidden = ("import os,sys;sys.path.insert(0,os.getcwd());m=__import__('ha'+'lt');f=__import__('fleetlib');"
+              "getattr(m,'resume_'+'factory')(f.config(),0)").encode().hex()
+    for agent in AGENTS:
+        B("review 48b: hex piped into an interpreter is unresolved", agent,
+          "cd %s && echo %s | xxd -r -p | python3" % (kit_bin, hidden), 2, "UNRESOLVED")
+        B("review 48b: exec(bytes.fromhex(...)) in inline code is refused", agent,
+          "cd %s && python3 -c \"exec(bytes.fromhex('%s').decode())\"" % (kit_bin, hidden), 2, "UNRESOLVED")
+    for name, cmd in (("plain code piped into python3", "echo 'print(1)' | python3"),
+                      ("a script piped into python3 -", "cat %s/x.py | python3 -" % SCRATCH),
+                      ("piped into python3 with options only", "printf 'print(1)' | python3 -u -B"),
+                      ("piped into node", "echo 'console.log(1)' | node"),
+                      ("piped into perl", "echo 'print 1' | perl"),
+                      ("eval( in -c", "python3 -c \"print(eval('1+1'))\""),
+                      ("exec( in -c", "python3 -c \"exec('print(1)')\""),
+                      ("b64decode in -c", "python3 -c \"import base64; print(base64.b64decode('aGk='))\""),
+                      ("urlsafe_b64decode in -c", "python3 -c \"import base64 as b; b.urlsafe_b64decode('aGk=')\""),
+                      ("bytes.fromhex in -c", "python3 -c \"print(bytes.fromhex('6869'))\""),
+                      ("exec( in a here-document", "python3 - <<'EOF'\nexec(open('x.py').read())\nEOF"),
+                      ("eval( in node -e", "node -e \"eval('1')\""),
+                      ("exec( in a here-string", "python3 <<< \"exec('print(1)')\"")):
+        B("review 48b: %s is refused" % name, "builders", cmd, 2, "UNRESOLVED")
+    # what still passes: code from -c or -m with data piped in, a script file, plain inline code
+    for name, cmd in (("data piped into python3 -m", "echo '{}' | python3 -m json.tool"),
+                      ("data piped into python3 -c", "echo hi | python3 -c \"import sys; print(sys.stdin.read())\""),
+                      ("data piped into a script", "echo hi | python3 %s/x.py" % SCRATCH),
+                      ("a script file", "python3 %s/x.py" % SCRATCH),
+                      ("plain inline code", "python3 -c \"print(1)\""),
+                      ("literal_eval", "python3 -c \"import ast; print(ast.literal_eval('1'))\""),
+                      ("a here-document of plain code", "python3 - <<'EOF'\nprint(1)\nEOF"),
+                      ("data piped into node -e", "echo hi | node -e \"process.stdin.pipe(process.stdout)\"")):
+        B("review 48b: %s passes" % name, "builders", cmd, 0)
+
+
+def review_48c_fence():
+    """The third review of #48 (package 21): F-1, a commit message given by a here-document (`-m "$(cat <<'EOF' ...
+    EOF)"`, `-F - <<EOF`) may name the halt's writers, as `-m "..."` may, when the here-document expands nothing; F-2,
+    `eval(` and `exec(` in inline code are refused only as bare calls, not as a method after a dot; F-3, the two refusals
+    of package 19's M-2 name the way round."""
+    repo = P(AGENTS["builders"])
+    for name, cmd in (("-m $(cat <<'EOF') naming resume_factory",
+                       "git -C %s commit -m \"$(cat <<'EOF'\ncall resume_factory once\n\nmore words\nEOF\n)\""),
+                      ("-m $(cat <<EOF) with nothing to expand", 'git -C %s commit -m "$(cat <<EOF\nhalt.append_span once\nEOF\n)"'),
+                      ("-F - <<EOF naming halt.append_span", "git -C %s commit -F - <<EOF\nhalt.append_span once\nEOF"),
+                      ("-F - <<'EOF' naming resume_factory", "git -C %s commit -F - <<'EOF'\ncall resume_factory\nEOF")):
+        for agent in ("builders", "millwright"):
+            B("review 48c: a commit message by %s passes" % name, agent, cmd % P(AGENTS[agent]), 0)
+    for name, cmd in (("a message here-document that expands a substitution",
+                       'git -C %s commit -m "$(cat <<EOF\n$(python3 -c \'m.resume_factory(c, 0)\')\nEOF\n)"' % repo),
+                      ("a here-document substitution run by another command",
+                       "git -C %s commit -m \"$(sh <<'EOF'\nm.resume_factory(c, 0)\nEOF\n)\"" % repo),
+                      ("the writer after the message's here-document",
+                       "git -C %s commit -F - <<'EOF'\nresume_factory\nEOF\ncd %s && python3 -c \"m.resume_factory(c, 0)\""
+                       % (repo, repo)),
+                      ("a here-document into python3 naming a writer", "python3 - <<'EOF'\nm.resume_factory(c, 0)\nEOF"),
+                      ("a writer after the message's delimiter, inside the substitution",
+                       "git -C %s commit -m \"$(cat <<'EOF'\nmsg\nEOF\nm.resume_factory(c, 0)\nEOF\n)\"" % repo)):
+        for agent in ("builders", "millwright"):
+            B("review 48c: %s is refused" % name, agent, cmd, 2, "HALT")
+    for name, cmd in (("a method's .eval()", 'python3 -c "import torch; m = torch.nn.Linear(1, 1); m.eval()"'),
+                      ("a regular expression's .exec()", "node -e \"console.log(/a/.exec('a'))\""),
+                      ("a cursor's .exec(", 'python3 -c "cur = object(); getattr(cur, \'x\', None) and cur.exec(1)"')):
+        B("review 48c: %s passes" % name, "builders", cmd, 0)
+    for name, cmd in (("eval( bare after a semicolon", "python3 -c \"x = 1;eval('x')\""),
+                      ("exec( bare after a space", "python3 -c \"import os; exec('print(1)')\""),
+                      ("eval( bare in node", "node -e \"x = 1; eval('1')\""),
+                      ("eval( bare in parentheses", "python3 -c \"print((eval('1')))\"")):
+        B("review 48c: %s is refused" % name, "builders", cmd, 2, "UNRESOLVED")
+    for name, cmd in (("code piped into python3", "echo 'print(1)' | python3"),
+                      ("inline code that builds code", "python3 -c \"exec('print(1)')\"")):
+        got, err = drive("builders", {"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": ROOT,
+                                      "scratchpad_dir": SCRATCH})
+        record("review 48c: the refusal of %s names the way round [builders bash]" % name,
+               got == 2 and "write the code to a file and run it by name" in " ".join(err.split()), "exit %s; %s" % (got, err))
 
 
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper, review_46_inspector_subagents, review_49_gate):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, rulings_48_owner_only, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper, review_46_inspector_subagents, review_49_gate, v20_halt, review_48_halt, review_48b_halt_text, review_48b_disguised,
+                      review_48c_fence):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

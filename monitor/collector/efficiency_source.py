@@ -78,7 +78,7 @@ class EfficiencySource:
         except Exception:
             ups = []
         days = base_measures.days(rec, self.tz, ledger_rows=self.store.ledger_rows(now - 2 * 86400.0, None),
-                                  samples=self.store.meter_samples(), upgrades=ups, today=today)
+                                  samples=self.store.meter_samples(), upgrades=ups, today=today, halts=self.halts(now))
         size = self.store.size()
         mine = days.setdefault(today, {})
         mine["store.ledger_rows"] = size["ledger_rows"]
@@ -126,7 +126,7 @@ class EfficiencySource:
                                  goals=self.goals(), upgrades=self.upgrades(), trials=self.trials(),
                                  fleet=[s for s, kind in (self.args["roster"] or {}).items() if kind in FLEET_TYPES],
                                  turns=self.store.turns() if hasattr(self.store, "turns") else [],
-                                 marked=self.marked())
+                                 marked=self.marked(), halts=self.halts(now))
         doc["vault_work"] = self.vault_work(tw, mw, frm, to)         # v18.3 (K4)
         doc["orders"] = self.store.order_rows() if hasattr(self.store, "order_rows") else []   # v19.4 (K6)
         doc["timeline"] = self.timeline()
@@ -135,6 +135,16 @@ class EfficiencySource:
         doc["from"] = None if frm is None else datetime.datetime.fromtimestamp(frm, self.tz).date().isoformat()
         doc["to"] = None if to is None else datetime.datetime.fromtimestamp(to - 1, self.tz).date().isoformat()
         return 200, doc
+
+    @staticmethod
+    def halts(now):
+        """V20 (H5): the owner's halted spans (halt_source.spans), the open one to now; [] when never halted."""
+        import factory_site
+        import halt_source
+        try:
+            return halt_source.spans(getattr(factory_site.SITE, "halt", None), now)
+        except Exception:
+            return []
 
     def marked(self):
         """v19.2 (A8): the epoch minutes holding a row `factory ledger repair` marked (none on a store without them)."""

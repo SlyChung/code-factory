@@ -866,3 +866,183 @@ or `mail/`; step 2 begins only from the owner's signed table.
   - [x] E3 · R0069, R0083, R0085 byte for byte, bold included.
   - [x] E4, E5, E7 · the release text: merge, never squash; two rules no hook enforces; the cuts' tests by row.
   - [x] E8 · R0953's named test shows the tests order reported, waiting for the inspector.
+
+## v20 · The release a factory installs, carrying v19.0 to v19.5, proved on the first factory's shape and rehearsed on a throwaway one (claude_code_dev's V20 brief, 2026-12-03)
+
+From v19.5's branch (#47, not yet merged; #46 and #45 under it), the last of the series. It adds no feature.
+
+- [x] K1 · One release, one walk, one window: `upgrades/v20.toml` carries v19.1 to v19.4, retires the orchestrator and
+  names each repository's hooks, each read back by `factory verify`; the plan names each item for this factory.
+- [x] K2 · The catch-up through the watcher: at rest and mid-flight, a simulated day.
+- [x] K3 · The point releases read together.
+- [x] K4 · A rehearsal on a throwaway factory, and three facts seen live.
+- [x] K5 · A way back.
+- [x] Release: the CHANGELOG's v20 entry, one upgrading list, README and docs, every suite as kit, the pull request.
+
+The V20 addendum (package 04, 2026-12-05), by the owner's ruling on package 05 ("Keep #48, extend it"): v20 carries
+v19.6 and v19.7 too, A2 to A5 in place of A1. Its v19.7 parts wait for v19.7's step 2 (the owner's signed table).
+
+- [x] Merge v19.6, and v19.7's step 1.
+- [x] A2 · "to v19.7" everywhere: the title, the walk and the window, the catch-up, the read-together, the CHANGELOG;
+  `upgrades/v20.toml` folds in `upgrades/v19.7.toml` (package 21, I-1).
+- [x] A3 · The catch-up's two cases: installed mid-week (the line from the install's reading; nothing open held: done);
+  the charters replaced under open work (the day's install walks v19.7: package 21, I-5).
+- [x] A4 · The rehearsal's three rows: the pace line holds and resumes; the probe measures every subagent (both read; the
+  gate settings with the owner); each agent on v19.7's charter (read since package 19; no note reaches an agent:
+  OPEN.md Q32).
+- [x] A5 · The way back restores the charters and settings from before the upgrade, the gate's included: no v19.6
+  setting (done) and no v19.7 charter left (package 21, I-5).
+
+The owner's rulings of 2026-12-05 on #48 (package 07):
+
+- [x] 1 · The rehearsal from a second clone: `make` refuses the checkout a registered factory runs on.
+- [x] 2 · The way back after v20 work: the loss list, `--accept-loss <token>`, the letters kept outside the mailboxes.
+- [x] 3 · The rehearsal and the way back among the commands an agent may not run (fence `OWNER_ONLY`, the managed
+  settings, each one's own caller check). The charters' lists gain both in v19.7's step 2.
+- [x] 4 · Reading each registered factory's `factory.toml`, read only, and nothing else: pinned.
+- [x] 5 · `make` says it spends the account's usage, shows the gate and the pace line, and asks (`--yes`).
+- [x] 6 · One install letter for the walk (claude_code_dev's pick; the owner can reverse it).
+- [x] 7 · An in-flight order the kit cannot place restarts as new on its trade: accepted as built, confirmed.
+
+The second review of #48 (package 10, 2026-12-06):
+
+- [x] Rehearsal blocking 1 (an empty prefix) and 2 (the agents run the clone's `factory`; make names it; `apply kit`
+  refuses another factory's checkout), each red first.
+- [x] Rehearsal 3 to 7 and N2, N3, N5 to N8, N12; install 2 (the anchor said, a stale or missing reading anchored at
+  the watcher's first fresh one).
+- [ ] Install's optional 3 (a mid-week day whose meter rises until a hold): not built.
+- [x] Package 10: verdicts wait their turn (from v20); #45's fifth review, items 1, 2 and 4, after #45 merged.
+
+Package 11 (2026-12-07): the third review of #48, and the second review of #49 built here, since #49 had merged into
+v19.5's branch:
+
+- [x] #48 blocking 1: an agent's `factory` is this kit's after the owner's rc file (`bin/own_factory.py`); `factory up`
+  and `rehearsal make` refuse otherwise. Non-blocking 2 to 5: the clone's command by its path, never `install.sh` in
+  the clone, the rehearsal's monitor, a prefix another rehearsal names.
+- [x] #49's gate: the owner's three decisions (answer and owner orders go on in a pace hold; one letter for a five-hour
+  shut; `medium`'s page named) and findings 1, 3 to 7.
+- [x] #49's figures: findings 1 to 8 (`v20-figures`, merged).
+- [x] #50's second review (the table, recounted) merged in; the recount leaves out the files v20 changes.
+
+Package 12 (2026-12-08): the fourth review of #48 (the rehearsal, and the v19.6 follow-ups), and #50's third review:
+
+- [x] Follow-ups blocking 1 (the owner's mark from the letter's name) and 2 (a hold keeps the told clock), and 3 and 4
+  (the shut letter past the ceiling, and its words), each red first.
+- [x] Rehearsal blocking 1: the agent's shell asked as a login shell, the login file named. The kit row (each
+  agent's kit noted, `bin/kitseen.py`); 2 (a refused restart on Health), 3 (the interactive guard not refused), 4
+  (the alias exception named), each red first.
+- [ ] Rehearsal 5 (a prefix in a folder beside neither): left, a documented limitation.
+- [x] #50's third review, merged in.
+
+Package 14 (2026-12-08, evening rulings): the fifth review of #48, and #50's fourth review:
+
+- [x] #48 rulings 1 (the kit row reads each agent's own shell), 2 (the told clock on the transition), 4 (the shut
+  letter its own kind, uncounted), 5 (the owner's mark from the name and the `From:` line), 7 (the reset's day; the
+  refusal names its file), 8 (`check vault --provisional` for the vault), each red first; 6 (the interactive guard
+  not refused) accepted.
+- [x] #48 ruling 3: the rehearsal's own short lead and resume. Its low ceiling not built (a question for
+  claude_code_dev).
+- [x] #50's fourth review (the default marks, the recount under them, the hash at signing, the summary), merged in.
+
+Package 15 (2026-12-10 rulings): the sixth review of #48; #50 signed, its step 2 on its own branch:
+
+- [x] #48 ruling 1 (the told clock kept for an order that goes on, told), 2 (`rehearsal read` on "seen to fail"), 5
+  (`--provisional` alone), 6 (start over said), each red first; 3, 4 and 6's limits in the CHANGELOG.
+- [x] v19.7's step 2 built, reviewed and merged, then taken in here (the addendum's A2, A3, A5). Merged (#50, `0778d3f`)
+  and taken in (`f46cb78`, package 19); A2's fold built in package 21 (I-1), A3 and A5 with its I-5.
+
+### Halt addendum (package 16)
+
+The owner's `V20-ADDENDUM-HALT.md` and the rulings of 2026-12-10 (evening), on this pull request as its own commits
+after 5559872 ("v20 without the halt"), in ruling 1's order:
+
+- [x] H2, the door: every typist asks `halt.door` (`bin/halt.py`); the list of typists found by scanning the code; the
+  Stop hook lets every turn end while halted; a halted turn runs no pass, and a timer due in a halt runs once after.
+- [x] H1, the two commands and the record: `factory halt [--now] [--why]` and `factory resume`, the owner's alone; the
+  fence refuses an agent the record; `factory up` and `status` say halted.
+- [x] H4, resume and the clocks: one function for elapsed time leaving out the halted spans, and a test naming every
+  clock; the resume staggered, one tell an order; no alarm after a halt longer than every clock.
+- [x] H3, the interrupt: the CLI's documentation read first (ruling 5). Not built: it can leave subagents running; the
+  halt says who still works, after `halt.grace_minutes`. The owner's question.
+- [x] Release text, the rehearsal's row, the day's halt at noon.
+- [x] H5, what shows on the dashboard: one reader (`monitor/collector/halt_source.py`); Health's one reason, the
+  axes' halted spans, the base measures, no alarm because of a halt; `serve_sample --halted`.
+
+The first review of the halt (package 18, rulings of 2026-12-11), the kit's half:
+- [x] H-1, the owner check inside the functions that write the record; the fence refuses the `halt` module's import.
+- [x] H-3, a pick asks the door first. H-4, `factory up` while halted restarts no expired trial's agent.
+- [x] H-5 and H-15, the CHANGELOG: a turn under way is unbounded; the record's odd shapes besides the link.
+- [x] H-6, the list of typists' scan reads every form; H-7, the day's halted check counts each.
+- [x] What was read from code only, each a test through the watcher's turn. The millwright down after the resume is
+  Q31 in OPEN.md.
+
+The same review, the dashboard's half:
+- [x] H-2, one reading of the halt record: the monitor reads it through the kit's `halt.read`; a dangling link, a
+  record that is not UTF-8 and every other odd shape halt; one test feeds the same shapes to both readers.
+- [x] H-8 who still works past the grace, from the watcher's own entries; H-9 never holds "stuck"; H-13 spans merged.
+- [x] H-10 one key for the halted hatch; H-11 a refused Poke's reason beside it; H-12 the owner's waits keep their age.
+
+The second review of the halt (package 19, rulings of 2026-12-12), the kit's half:
+- [x] M-2, disguised code: the release text says it gets past the fence and the functions alike, the limit every fenced
+  file has; the fence reads an interpreter fed its code from a pipe as unresolved and refuses `exec(`, `eval(`,
+  `fromhex` and `b64decode` in inline code.
+- [x] M-3, the halt rule's false refusals: the writers matched qualified (the two unique names bare), the import only
+  where the text reaches the kit's `bin/`, a commit message and a log search exempt.
+- [x] M-4 (Q31, option c): `factory resume` names an install job waiting for a millwright whose session is down, and a
+  closed update window; the test on the simulated clock (M-9).
+- [x] M-6, the span reader skips a line it cannot decode or parse.
+- [x] Release text: the halt's section, its defaults, Q31 closed.
+
+The second review of the halt (package 19, rulings of 2026-12-12), the dashboard's half:
+- [x] M-5, a stuck order under "Needs you" keeps its wall-clock age while halted, as H-12's holds on the owner do.
+- [x] M-7, the halt key's swatch in Health's daily-mail legend; Efficiency's subagent-table mark held by a rendered test.
+- [x] M-8, a refused Poke's note clears when the page next reads the halt as lifted, from a halt event or a snapshot.
+
+### MCP log addendum (package 18)
+
+The owner's `V20-ADDENDUM-MCP-LOG.md` (2026-12-11): the factory's MCP server stops writing its secret, on this pull
+request as its own commits:
+
+- [x] K1, no access log: a filter on the web server's access logger that survives its re-configuration inside
+  `mcp.run()`, held by real requests to a server started through `main()`'s own path.
+- [x] K2, nothing else writes the secret or a full URL: the start by every name, a refused host and origin, a port
+  taken, the call record, an error that carries the path, the commands the server starts, the source.
+- [x] K3, the short secret still refused: 23 characters refused and 24 accepted by both sources and both names, the
+  refusal without the value.
+- [x] Release text: CHANGELOG, the owner's upgrading steps, the server's README on a proxy's own log.
+
+### V20 addendum: the dashboard's port (package 20)
+
+`V20-ADDENDUM-MONITOR-PORT.md` (2026-12-12): the dashboard's private address may carry a port, on this pull request as
+its own commits:
+
+- [x] K1, a port for the public address: `monitor.public_port` (443 by default); on another port the collector answers
+  only `<public_host>:<public_port>` and its origin; the route and `--print-serve` carry it.
+- [x] K2, the words follow the setting: Health's Devices panel, `factory-monitor.sh`'s line and the README give the
+  Serve command and the address for the port in use; on 443 they read as today; the README's three sentences.
+- [x] K3, installing it as an app: a web manifest and an icon served without the cookie, linked from the page,
+  standalone, its start URL relative; no service worker, no offline cache.
+- [x] Release text and the checks before sending: the CHANGELOG's v20 section, its default and the one edit that
+  undoes it, what no hook enforces, the upgrading note; the stream and the page on the page's own origin.
+
+### Package 21 (the third review of #48, rulings of 2026-12-12 evening)
+
+- [x] I-1 (blocking), an install from v18 skips v19.7 without its tag: (a) `upgrades/v20.toml` folds in
+  `upgrades/v19.7.toml` and carries v19.7; (b) the plan refuses a release with an upgrade file in the target's tree
+  that the walk does not read and no manifest carries; (c) the upgrading list's tags and the walk it prints (17, 8),
+  K1's counts; `SERIES` walks v19.7.
+- [x] I-2, v20's text caught up with v19.7 (the carried list, the range, what each agent will notice).
+- [x] I-3, the dashboard port's paragraph under v20's upgrading list; v19.7's entry as on `main`.
+- [x] I-4, the rehearsal as the first, recommended step, with what it does not walk.
+- [x] I-5, A3 closed by the walk through v19.7; A5, the way back leaves each agent's charter and copies as they were.
+- [x] F-1 to F-3, the fence: a commit message by heredoc, `eval(`/`exec(` only as bare calls, the way round named.
+
+### Package 22 (the suites in parallel, by one command; the addendum of 2026-12-12)
+
+- [x] K1, `run_tests.py`: pieces through `run_detached.py`, own temporary folders, longest first, `--workers`,
+  `--max-workers`, `--suite`, `--file`, `--failed`, `--serial`; the plan refused unless it equals discover's.
+- [x] K2, one test that leaned on another (the halt door's MCP test) loads its own `mcp` stand-in.
+- [x] K3, the day split by class: the longest piece 542 to 597 seconds here, 688 to 756 on CI (the floor, Q33).
+- [x] K4, the JSON result, skips with reasons, `--skips-fail` and `--allow-skip`.
+- [x] K5, CI's tests job runs the command, its skips named; the README and CLAUDE.md name it.
+- [x] Close: one serial run and three parallel runs at 2 workers and at 4, totals equal; the figures in #48.

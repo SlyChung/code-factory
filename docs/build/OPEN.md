@@ -178,8 +178,41 @@ change's two sides summed from the rows once, by agent and time, rather than for
 - **7, the plain form passes any "The ... shall ..." sentence.** Optional: no comma in `<thing>`, one sentence an item.
   Until decided: as ruled (ruling 2), with the review's six false passes.
 
+### Q32 · No upgrade note reaches an agent (raised by package 19, 2026-12-12)
+
+The first v20 addendum's v19.7 rehearsal row reads "Each agent starts on v19.7's charter and reads its upgrade note
+once". The kit has no such note. `upgrades/<release>.toml` gives each type a `what` line, but only the millwright, in
+its install job, and the owner, in `factory apply kit`'s output, see it. v20's install files one letter, to the vault.
+Options:
+- a once-only note per agent at its next session start, built from its type's `what` lines (a new hook output and an
+  agent behaviour: a brief);
+- or the row loses its second half.
+
+Until decided: the rehearsal reads the first half (each agent's page imports this clone's charter, v19.7's signed one,
+and the agent has a session). When that half is seen, its words say that no upgrade note reaches an agent.
+
+### Q33 · The watcher re-reads every order for each task it looks at (raised by package 22, K3, 2026-12-13)
+
+Package 22 split the simulated day by class, one day a piece. One day is the floor: its 144 turns build on each
+other. A day takes 542 to 588 seconds here and 688 to 756 on CI's runners, past K3's 10 minutes there. Profiled, about
+half of a day is `floor.task_state` and `floor.task_orders`. Each call reads the whole order record again through
+`floor.read` and `board.floor_orders`: about 105,000 calls and 18 million small JSON reads in one day. A factory's
+watcher pays the same, every pass. Options:
+- the task reads read the record once per call, or once per pass (watcher code: its own change and tests, about half
+  a day piece off on every machine);
+- or leave it: the pieces' limit is 1,200 seconds.
+
+Until decided: left as it is; package 22 changed no factory code.
+
 ## Closed
 
+- **Q31 · An install's millwright job filed during a halt, its session down** (the review of #48, package 18 → ruled
+  2026-12-12 (package 19): option (c)): `factory resume` names the job and the window in its lines. When the open
+  update window's install letter waits in the millwright's mailbox and its session is down, it adds "the millwright's
+  install job <letter> waits, and its session is down: `factory up <millwright>` starts it"; when the window has closed
+  as well, "its update window closed at <time>: run `factory apply kit <release>` again" (`halt.install_words`). The
+  resume still starts nothing and moves no window; the CHANGELOG's known limit stays and says what it names. Tested on
+  the simulated clock, the session down (`test_v20_halt_after.Install`).
 - **Q13 · Whether every readiness review needs the owner's sign-off** (raised v14, K3 → closed 2026-12-03, retired by
   v19.3's K9): the readiness review, `reviewed::` and `factory check vault --ready` (with its `ready.reviewed`) are
   gone. A goal opens when it is planned: in a phase the owner signed open, once the goals it comes after are

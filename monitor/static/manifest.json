@@ -1,0 +1,11 @@
+{
+  "name": "FLEET",
+  "short_name": "FLEET",
+  "description": "The factory's dashboard",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0a0a0b",
+  "theme_color": "#0a0a0b",
+  "icons": [{"src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]
+}

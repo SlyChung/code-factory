@@ -292,6 +292,9 @@ class AfterInstall(C.Running):
         # v19.3: kept red on purpose. The finding was raised in floor.orchestrator_pass, which retired; nothing raises it
         # now (floor.left_elsewhere is still read by cause_stands). A kit regression to decide, not a stale test.
         self.assertEqual(len(said), 1, "counted on Health once")
+        # V20 (K2, the day): and it says what to do, as every finding does
+        self.assertIn("-> the owner: open the goal once it is planned, `factory board set gauge-g3 state=working`",
+                      said[0]["what"], "its own goal, the gauge's, named")
         self.assertNotIn("clock-t40", floor.to_resume(self.config))
         self.assertNotIn("orders@clock-t40", [j["id"] for j in floor.planner_jobs(self.config, self.now)],
                          "not on the planner's list (v19.3, K1: the orchestrator's was)")

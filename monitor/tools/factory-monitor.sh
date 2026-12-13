@@ -78,13 +78,17 @@ fail() {
 # v16.4: with monitor.public_host set, the one command the owner runs once to reach the monitor from his tailnet,
 # printed after the login line and never run (tailscale is the owner's, and system-wide).
 serve_line() {
-    local serve host port
+    local serve host port pport
     serve="$(python3 "$here/../collector/collector.py" --print-serve "$@" 2>/dev/null)" || return 0
     # v17.11 (K5): unset, one line says where the phone route is explained
     [ -n "$serve" ] || { echo "On a phone: Health, Devices."; return 0; }
-    host="${serve% *}"; port="${serve##* }"
-    printf '%s\n' "On your phone: https://$host (through Tailscale Serve). Run this once, yourself:" \
-        "  tailscale serve --bg --https=443 http://127.0.0.1:$port" \
+    # V20 addendum (package 20, K1): the public host, the collector's port and monitor.public_port
+    read -r host port pport <<< "$serve"
+    # K2: on any port but 443 the address and the command carry it; on 443 they read as before
+    local at="$host"
+    [ "${pport:-443}" = 443 ] || at="$host:$pport"
+    printf '%s\n' "On your phone: https://$at (through Tailscale Serve). Run this once, yourself:" \
+        "  tailscale serve --bg --https=${pport:-443} http://127.0.0.1:$port" \
         "HTTPS and MagicDNS must be on in your tailnet's admin page, and the phone needs the Tailscale app signed in" \
         "to the same tailnet. Then on Health, Add a device, and enter the code on the phone."
 }

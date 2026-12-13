@@ -46,7 +46,12 @@ class OneParser(unittest.TestCase):
                 theirs.add(node.module.split(".")[0])
         self.assertEqual(sorted(n for n in theirs if n not in sys.stdlib_module_names and n not in (
             "vaultnotes", "fleetlib", "fleetcheck", "floor",
-            "theloop", "fleetruns", "mailnames", "unplanned")), [])     # v19.2: inside the commands' functions
+            "theloop", "fleetruns", "mailnames", "unplanned", "halt")), [])     # v19.2: inside the commands' functions
+        # V20, the halt (H4): board's held limit leaves the halt out through bin/halt.py, whose top is standard library
+        tree = ast.parse(open(os.path.join(BIN, "halt.py")).read())
+        top = {a.name.split(".")[0] for node in tree.body if isinstance(node, ast.Import) for a in node.names}
+        top |= {n.module.split(".")[0] for n in tree.body if isinstance(n, ast.ImportFrom) and n.level == 0}
+        self.assertEqual(sorted(n for n in top if n not in sys.stdlib_module_names), [])
         # v19.3 (K3, K9): the unplanned board, which board reads to work out a goal's state, is standard library only
         # but for board and the note parser
         tree = ast.parse(open(os.path.join(BIN, "unplanned.py")).read())

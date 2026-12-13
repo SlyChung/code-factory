@@ -64,6 +64,14 @@ trap stamp_turn_end EXIT
 
 payload="$(cat)"
 
+# V20, the halt (H2): while the owner has the factory halted (bin/halt.py's record is there, readable or not: a record
+# that cannot be read halts too), the hook never blocks a stop and files nothing, as for a shut gate. Nothing types
+# into a session until he resumes, so the mail waits for that.
+if [ -e "$HALT_RECORD" ] || [ -L "$HALT_RECORD" ]; then
+  echo "Factory halted by the owner: mail held until he resumes." >&2
+  exit 0
+fi
+
 # While the weekly-usage gate is shut the write fence lets an agent write only new letters, so it cannot move mail
 # to handled/. Waking it over unread mail would burn the usage the gate exists to save. So hold the mail: say so in one
 # line, record nothing in the ledger (the mail surfaces once the gate opens), and never block the turn's end.

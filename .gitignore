@@ -30,3 +30,6 @@ Thumbs.db
 
 # the history sweep's backup: the old history, personal values included; never committed
 *.bundle
+
+# run_tests.py: the last result and this machine's durations
+.test-run/

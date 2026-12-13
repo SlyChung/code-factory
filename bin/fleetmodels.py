@@ -304,7 +304,9 @@ def end(config, target, how):
 
 def expire(config, command):
     """Before `factory up`, `restart` or `status`: revert every trial whose days are up. up and restart restart the
-    agent on its own model; status says a restart finishes it. -> the lines said."""
+    agent on its own model; status says a restart finishes it. V20, the first review of #48 (H-4): `factory up` while
+    the factory is halted types nothing into a session, so it writes the model back and says a restart finishes it, as
+    status does (a restart types Escape and /exit into the session, which would lose its context). -> the lines said."""
     at = now()
     trials = load_trials(config)
     over = [t for t in trials if t.get("end", 0) <= at]
@@ -312,6 +314,10 @@ def expire(config, command):
         return []
     save_trials(config, [t for t in trials if t.get("end", 0) > at])
     out = []
+    halted = None
+    if command == "up":
+        import halt
+        halted = halt.words(config)
     for t in over:
         stem, sub = t.get("agent"), t.get("sub")
         if stem not in config.agents:
@@ -319,7 +325,10 @@ def expire(config, command):
         write_agent(config, stem, sub)
         own = subagent_model(config, stem, sub) or "as released" if sub else config.agents[stem]["model"]
         name = stem + ("." + sub if sub else "")
-        if command in ("up", "restart"):
+        if halted:
+            out.append("trial over: %s back on %s; restart %s to finish (the factory is %s: factory up restarts no "
+                       "session)" % (name, own, stem, halted))
+        elif command in ("up", "restart"):
             ok = restart(config, stem)
             out.append("trial over: %s back on %s; %s" % (name, own, "restarted %s" % stem if ok else
                                                            "could not restart %s: factory restart %s" % (stem, stem)))

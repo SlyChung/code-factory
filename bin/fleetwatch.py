@@ -34,6 +34,7 @@ monitor's collector. While the usage gate is shut it pokes no one and restarts n
                                          outcome printed
     factory watch --once --dry-run       what the fresh pass would do; nothing changes, mail and open not run
 """
+import halt
 import json
 import os
 import shutil
@@ -188,8 +189,12 @@ def gate_is_shut(config, now=None):
         return True
 
 
+PACE_HOLDS = 50          # V20 addendum (A4): the last starts and lifts the pace's record keeps
+
+
 def pace_path(config):
-    """v19.6 (K1): the pace's own record beside the meter: {holding, resets_at, anchor, t}."""
+    """v19.6 (K1): the pace's own record beside the meter: {holding, resets_at, anchor, t, holds}; holds (V20 addendum,
+    A4) the last PACE_HOLDS starts and lifts, [{t, holding, used, line}]."""
     return os.path.join(os.path.dirname(config.at_root(config.gate["meter_file"])), "pace.json")
 
 
@@ -222,29 +227,71 @@ def pace_now(config, now=None, write=False):
     info = usage_gate.state(config.at_root(g["meter_file"]), g["threshold"], now)
     week = (info.get("limits") or {}).get(usage_gate.WEEK) or {}
     saved = _pace_record(config)
+    wanted = saved.get("anchor_wanted")             # the second review of #48 (install 2): no fresh reading at install
+    if isinstance(wanted, dict):
+        if _fresh(week, g, now):
+            if wanted.get("resets_at") is None or usage_gate.same_window(wanted["resets_at"], week["resets_at"]):
+                saved = dict(saved, anchor={"resets_at": week["resets_at"], "t": now,
+                                            "used": week["used_percentage"]})
+            saved = {k: v for k, v in saved.items() if k != "anchor_wanted"}
+            if write:
+                _write_pace(config, saved)
+        else:                                       # until the watcher's first fresh reading, the pace holds nothing
+            return {"line": None, "ceiling": g["threshold"] - g.get("owner_reserve", 0), "holding": False,
+                    "resumes_at": None, "used": week.get("used_percentage"), "state": info["state"], "changed": False}
     same = usage_gate.same_window(saved.get("resets_at"), week.get("resets_at"))
     was = bool(saved.get("holding")) and same
     got = usage_gate.pace(info, g, now, holding=was, anchor=saved.get("anchor"))
     changed = got["holding"] != was
     if write and (changed or not same):
-        _write_pace(config, dict(saved, holding=got["holding"], resets_at=week.get("resets_at"), t=now))
+        holds = [h for h in saved.get("holds") or [] if isinstance(h, dict)]
+        reset = not same and bool(saved.get("holding")) and not got["holding"]     # a hold the week's reset ended
+        if changed or reset:            # V20 addendum (A4): each start and lift, which the rehearsal's pace row reads
+            holds = (holds + [{"t": now, "holding": got["holding"], "used": got["used"], "line": got["line"]}])[-PACE_HOLDS:]
+        _write_pace(config, dict(saved, holding=got["holding"], resets_at=week.get("resets_at"), t=now, holds=holds))
     return dict(got, state=info["state"], changed=changed)
 
 
-def pace_anchor(config, now=None):
+def _fresh(week, g, now):
+    """A weekly reading the pace may anchor on: there, before its reset, and observed within gate.hold_seconds."""
+    seen = (week or {}).get("observed_at")
+    return bool(week) and now < week["resets_at"] and seen is not None and now - seen <= g["hold_seconds"]
+
+
+def pace_anchor(config, now=None, out=None):
     """v19.6 (K1), at the install: the weekly reading now, so the line of the week the factory is installed in runs from
-    it to the ceiling at the reset and a week already ahead of the line holds nothing. -> the anchor, or None (no
-    weekly reading)."""
+    it to the ceiling at the reset and a week already ahead of the line holds nothing. The second review of #48
+    (install 2): with no weekly reading, or one older than gate.hold_seconds, no anchor is taken from it; the record
+    asks for one at the watcher's first fresh reading, and until then the pace holds nothing. out, when given, is
+    told which. -> the anchor, or None."""
     now = time.time() if now is None else now
+    out = out or (lambda line: None)
     sys.path[:0] = [p for p in (os.path.join(KIT, "hooks", "usage_gate"),) if p not in sys.path]
     import usage_gate
-    info = usage_gate.state(config.at_root(config.gate["meter_file"]), config.gate["threshold"], now)
+    g = config.gate
+    info = usage_gate.state(config.at_root(g["meter_file"]), g["threshold"], now)
     week = (info.get("limits") or {}).get(usage_gate.WEEK)
-    if not week or now >= week["resets_at"]:
+    if week and now >= week["resets_at"]:
+        week = None                                 # a reading past its reset: no week to anchor
+    if not _fresh(week, g, now):
+        why = ("no weekly reading" if not week else "the weekly reading is %d h old (%s used)" % (
+            (now - (week.get("observed_at") or 0)) // 3600, _pct(week["used_percentage"])))
+        out("the pace: %s at the install, so this week's line is anchored at the watcher's first fresh reading; "
+            "until then the pace holds nothing" % why)
+        _write_pace(config, dict(_pace_record(config), anchor_wanted={
+            "t": now, "resets_at": week["resets_at"] if week else None}))
         return None
     anchor = {"resets_at": week["resets_at"], "t": now, "used": week["used_percentage"]}
-    _write_pace(config, dict(_pace_record(config), anchor=anchor))
+    record = {k: v for k, v in _pace_record(config).items() if k != "anchor_wanted"}
+    _write_pace(config, dict(record, anchor=anchor))
+    out("the pace: this week's line runs from %s at the install to %s at the reset (%s)" % (
+        _pct(anchor["used"]), _pct(g["threshold"] - g.get("owner_reserve", 0)),
+        time.strftime("%Y-%m-%d %H:%M", time.localtime(anchor["resets_at"]))))
     return anchor
+
+
+def _pct(x):
+    return ("%.1f" % x).rstrip("0").rstrip(".")
 
 
 def pace_holds(config, now=None):
@@ -391,10 +438,21 @@ def slug_of(name):
     return name[:-3][len(named["date"]) + 1 + len(named["sender"]) + 1:]
 
 
+def turn_over(lane):
+    """V20 (K3): the one notion of an agent's turn being over, the loop's and every pass's: its lane reads idle (the
+    monitor's, from the Stop hook; the millwright's, theloop.pane_lanes) and none of its subagents is running."""
+    lane = lane or {}
+    return lane.get("state") == "idle" and not lane.get("subs_running")
+
+
 def idle(lane, now):
-    """No tool call for MAIL_IDLE. v17.3 (A3): an agent with no lane (no last call in the monitor's history) is idle:
-    its session's running decides, and the answer to the poke (A2) says the rest."""
-    last = (lane or {}).get("last_call")
+    """Whether a line may be typed into an agent's session: its turn is over (turn_over). v17.3 (A3): an agent with no
+    lane (no last call in the monitor's history) is idle: its session's running decides, and the answer to the poke
+    (A2) says the rest. A lane that reads no state (a monitor before v19.2) is idle after MAIL_IDLE with no tool call."""
+    lane = lane or {}
+    if lane.get("state") is not None:
+        return turn_over(lane)
+    last = lane.get("last_call")
     return last is None or now - last >= MAIL_IDLE
 
 
@@ -465,6 +523,13 @@ def clock_text(config, t):
     return lib().letter_date(config, t)[1][11:16]
 
 
+def day_clock_text(config, t):
+    """A time days away as the owner reads it: "Monday 2026-12-14 at 08:00", in the factory's zone."""
+    import datetime
+    stamp = lib().letter_date(config, t)[1]
+    return "%s %s at %s" % (datetime.date.fromisoformat(stamp[:10]).strftime("%A"), stamp[:10], stamp[11:16])
+
+
 def auth_status(run=subprocess.run, which=shutil.which):
     """v17.3 (A2, 6): "logged out" when the CLI says so: `claude auth status` exits 1 with its JSON (authMethod), as its
     documentation states (cli-reference: "Exits with code 0 if logged in, 1 if not"). Any other answer, an older CLI
@@ -523,7 +588,7 @@ def update_silence(config, stem, st, lane, read_t, now, running):
             st["silent"].pop(stem)
         return
     unanswered = [t for t in st["asked"].get(stem, []) if life is None or t > life]
-    if unanswered and now - min(unanswered) >= config.watch["answer_minutes"] * 60 and running(stem):
+    if unanswered and halt.elapsed(config, min(unanswered), now) >= config.watch["answer_minutes"] * 60 and running(stem):
         record(config, {"kind": "silent", "agent": stem, "since": min(unanswered), "t": now})
         st["silent"][stem], st["silent_at"][stem] = min(unanswered), now
 
@@ -581,7 +646,7 @@ def fleet_alarm(config, st, now, running, file_letter, alarm_run, auth_check, la
         if roll_call(config, st, now, up, lanes or {}, poke or (lambda stem, line: None),
                      letters_of or (lambda stem: waiting(config, stem))):
             return
-    elif call.get("agents") and now - call["t"] < config.watch["answer_minutes"] * 60:
+    elif call.get("agents") and halt.elapsed(config, call["t"], now) < config.watch["answer_minutes"] * 60:
         return
     if not raised:
         return
@@ -620,16 +685,13 @@ def session_activity(config, stem):
         return None
 
 
-def with_millwright_lanes(config, lanes, activity):
-    """The lanes, with each millwright that has none given its session's last output as its last call (v17.4, K2), for
-    whether it is idle: marked `pane`, it is never a sign of life (the review of #25, item 4)."""
-    out = dict(lanes or {})
-    for stem, entry in config.agents.items():
-        if entry["type"] == "millwright" and not has_lane(out.get(stem)):
-            t = (activity or (lambda s: session_activity(config, s)))(stem)
-            if t is not None:
-                out[stem] = {"last_call": t, "state": "idle", "pane": True}   # idleness only (the review of #25, 4)
-    return out
+def with_millwright_lanes(config, lanes, activity, now=None):
+    """The lanes, with each millwright that has none given its pane's lane (v17.4, K2), for whether its turn is over:
+    marked `pane`, it is never a sign of life (the review of #25, item 4). V20 (K3): the loop's own reading
+    (theloop.pane_lanes: quiet, and the Stop hook has let the turn end), so a poke waits for the turn's end as a clear
+    does."""
+    import theloop
+    return theloop.pane_lanes(config, lanes, time.time() if now is None else now, activity=activity)
 
 
 def issues_held(config):
@@ -672,7 +734,7 @@ def morning_pass(config, now, poke=None, running=None, gate_shut=None, lanes=Non
     stem = stems[0]
     if not running(stem):
         return [(stem, "not: its session is not running")]
-    lanes = with_millwright_lanes(config, lanes, activity)
+    lanes = with_millwright_lanes(config, lanes, activity, now)
     if not idle(lanes.get(stem), now):
         return [(stem, "not: busy")]
     line = "issues: %d at the top, %d waiting on the kit, the oldest %d d" % (top, waiting, int((now - oldest) // 86400))
@@ -693,6 +755,51 @@ def on_lists(config):
     return planners | {s for s, a in config.agents.items() if a["type"] in theloop.LIST_TYPES}
 
 
+def shut_letter(config, now, file_letter=None):
+    """V20, the owner's decision on #49 (gate 2): a gate shut by a limit other than the week (the five-hour one) is one
+    letter to the owner, from `factory`, once for that shut (the limit and its window's reset), where each working
+    agent used to write one. The week's shut keeps each agent's own letter. -> True when written."""
+    sys.path[:0] = [p for p in (os.path.join(KIT, "hooks", "usage_gate"),) if p not in sys.path]
+    import usage_gate
+    g = config.gate
+    try:
+        info = usage_gate.state(config.at_root(g["meter_file"]), g["threshold"], now)
+    except Exception:
+        return False
+    limit = info.get("limit") or usage_gate.WEEK
+    if info["state"] != "gated" or limit == usage_gate.WEEK:
+        return False
+    reading = (info.get("limits") or {}).get(limit) or {}
+    key = "%s@%s" % (limit, reading.get("resets_at"))
+    if any(e.get("kind") == "shut_letter" and e.get("key") == key for e in read_log(config, now)):
+        return False
+    used = reading.get("used_percentage")
+    resets = reading.get("resets_at")
+    import board
+    try:
+        picked = sorted((o["id"], o.get("agent")) for o in board.load(config.vault_dir).orders.values()
+                        if o.get("status") == "picked")
+    except Exception:
+        picked = []
+    week = (info.get("limits") or {}).get(usage_gate.WEEK) or {}       # the fourth review of #48 (4): the week too
+    week_used, week_resets = week.get("used_percentage"), week.get("resets_at")
+    week_over = isinstance(week_used, (int, float)) and week_used >= g["threshold"]
+    then = ("then the week, at %d%% and over the threshold too, keeps it shut until it resets%s, and no other "
+            "letter comes for that." % (int(week_used), " on %s" % day_clock_text(config, week_resets)
+                                          if isinstance(week_resets, (int, float)) else "")
+            if week_over else "then the work goes on by itself.")
+    body = ("The usage gate shut the factory at %s of its %s limit. Each agent's writes are refused, apart from "
+            "letters, until the window resets%s; %s Nothing is asked of you.\n\n"
+            "Orders picked when it shut:\n%s" % (
+                "%d%%" % int(used) if isinstance(used, (int, float)) else "the threshold", limit,
+                " at %s" % clock_text(config, resets) if isinstance(resets, (int, float)) else "", then,
+                "\n".join("- %s (%s)" % p for p in picked) or "- none"))
+    written = write_report(config, config.owner_mailbox, "stopped", "Factory stopped at its %s limit" % limit, body,
+                           1, now, file_letter, ceiling=False)    # the fourth review of #48 (3): past the day's
+    record(config, {"kind": "shut_letter", "t": now, "key": key, "limit": limit, "used": used})   # ceiling too, and
+    return written                                                # recorded once written
+
+
 def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, reads=None, file_letter=None,
               read_times=None, alarm_run=None, auth_check=None, activity=None):
     """One mail pass. -> [(stem, outcome)]: "poked: <line>", "probed: <line>", "stuck: <letter>", or "not: <why>"."""
@@ -702,7 +809,7 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
     lanes, poke, running, gate_shut = defaults(config, lanes, poke, running, gate_shut, now)
     if gate_shut():
         return [("*", "not: the usage gate is shut")]
-    lanes = with_millwright_lanes(config, lanes, activity)
+    lanes = with_millwright_lanes(config, lanes, activity, now)
     asked = {}
     ask_running = running
     running = lambda stem: asked[stem] if stem in asked else asked.setdefault(stem, bool(ask_running(stem)))  # noqa: E731
@@ -762,7 +869,7 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
             continue
         for n, t in due:                              # poked mail_pokes times and still here: stuck, once
             times = pokes.get((stem, n), [])
-            if len(times) >= most and now - max(times) >= every:
+            if len(times) >= most and halt.elapsed(config, max(times), now) >= every:
                 record(config, {"kind": "stuck", "agent": stem, "letter": n, "t": now, "pokes": len(times), "since": t})
                 newly.append((stem, n, t, len(times)))
                 stuck.add((stem, n))
@@ -883,17 +990,19 @@ def report_stuck(config, newly, now, file_letter=None):
                      % (len(items), "" if len(items) == 1 else "s"), body, len(items), now, file_letter)
 
 
-def write_report(config, to, slug, subject, body, n, now, file_letter=None):
+def write_report(config, to, slug, subject, body, n, now, file_letter=None, ceiling=True):
     """One of the watcher's letters, from `factory`, under the day's ceiling (watch.reports_per_day, every kind counted):
-    past it, a `ceiling` line and nothing written. -> True when written."""
+    past it, a `ceiling` line and nothing written. -> True when written. ceiling=False: the five-hour shut's one letter,
+    written past the ceiling (it is one a shut) and recorded as its own kind, `shut_report`, which the ceiling does not
+    count (the fifth review of #48, ruling 4)."""
     import fleetagent
     limit = config.watch["reports_per_day"]
-    if reports_today(config, now) >= limit:
+    if ceiling and reports_today(config, now) >= limit:
         record(config, {"kind": "ceiling", "t": now, "limit": limit, "n": n, "to": to})
         return False
     (file_letter or fleetagent.file_letter)(config, to, slug, subject, "awareness, no action", body, next_free=True,
                                             sender=SENDER)
-    record(config, {"kind": "report", "to": to, "t": now, "n": n})
+    record(config, {"kind": "report" if ceiling else "shut_report", "to": to, "t": now, "n": n})
     return True
 
 
@@ -971,10 +1080,37 @@ def loop_pass(config, now):
 PASSES = ("runs", "floor", "loop", "mail", "open", "morning")
 
 
+def halt_pass(config, now, found=None):
+    """V20, the halt (H2): what a halted factory's turn does: nothing typed, nothing started; one line saying so. H3:
+    past halt.grace_minutes, each session still working is named, once for each change of who is (a turn under way
+    finishes: nothing interrupts it), in the watch log ("halt working") and as a line of its own."""
+    out = [("*", "not: " + (halt.door(config) or "the factory is halted"))]
+    h = halt.read(config)
+    if h is None or h["t"] is None or now - h["t"] < config.halt["grace_minutes"] * 60:
+        return out
+    try:
+        working = (found or halt.sessions(config, now))["working"]
+    except Exception:
+        return out
+    since = h["since"] or halt.iso(h["t"])
+    said = [e for e in read_log(config, now) if e.get("kind") == "halt working" and e.get("since") == since]
+    if (said[-1].get("agents") if said else []) != working:
+        record(config, {"kind": "halt working", "since": since, "agents": working, "t": now})
+        out += [(stem, "still working past the halt's grace (halt.grace_minutes): its turn finishes, nothing "
+                       "interrupts it") for stem in working]
+    return out
+
+
 def turn(config, now):
     """The passes after the fresh pass, in order, each run when the one before it has finished; none while the usage
-    gate is shut. -> [(name, [(stem, outcome)])], a generator, so a pass that raises stops the ones after it."""
+    gate is shut. -> [(name, [(stem, outcome)])], a generator, so a pass that raises stops the ones after it. V20, the
+    halt (H2): while the factory is halted, the halt's own pass alone; a timer that comes due in a halt runs once after
+    the resume (the rulings of 2026-12-10 evening, 3)."""
+    if halt.read(config) is not None:
+        yield "halt", halt_pass(config, now)
+        return
     if gate_is_shut(config, now):
+        shut_letter(config, now)          # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
         return
     try:                                  # v19.6 (K1): the pace, kept once a turn; its line in the turn's record,
         got = pace_now(config, now, write=True)       # said when a hold starts or lifts ("not:" lines are not printed)
@@ -999,11 +1135,13 @@ def main(argv):
     if "--once" in args:                  # v17 (K2), v18: one turn of the loop, in the loop's order
         config = lib().config()
         now = time.time()
-        if not dry and gate_is_shut(config, now):         # as the loop: a shut gate runs no pass
+        halted = not dry and halt.read(config) is not None    # V20, the halt (H2): no pass, the fresh pass included
+        if not halted and not dry and gate_is_shut(config, now):     # as the loop: a shut gate runs no pass
             print("the usage gate is shut: no pass runs")
             return 0
         beat(config, now, FRESH_EVERY)
-        for stem, outcome in fresh().pass_once(config, now, dry_run=dry, silent=silent_agents(config, now)):
+        for stem, outcome in ([] if halted else fresh().pass_once(config, now, dry_run=dry,
+                                                                  silent=silent_agents(config, now))):
             print("%-6s %-14s %s" % ("fresh", stem, outcome))
         if dry:
             print("mail and open passes: no dry run, not run")
@@ -1022,11 +1160,14 @@ def main(argv):
             config = lib().config()
             now = time.time()
             beat(config, now, FRESH_EVERY)
-            if not gate_is_shut(config, now):
-                for stem, outcome in fresh().pass_once(config, now, silent=silent_agents(config, now)):
+            halted = halt.read(config) is not None    # V20, the halt (H2): no pass runs, the fresh pass included
+            if not halted and gate_is_shut(config, now):
+                shut_letter(config, now)  # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
+            else:
+                for stem, outcome in ([] if halted else fresh().pass_once(config, now, silent=silent_agents(config, now))):
                     if not outcome.startswith("not:"):
                         print("%s fresh %-14s %s" % (time.strftime("%H:%M"), stem, outcome), flush=True)
-                if now - last_mail >= every:
+                if now - last_mail >= every:      # halted, turn() runs the halt's own pass alone
                     last_mail = now
                     for name, done in turn(config, now):
                         for stem, outcome in done:

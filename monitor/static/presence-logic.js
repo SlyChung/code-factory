@@ -22,8 +22,22 @@
     return { error: "not poked (" + status + ")" };
   }
 
+  // V20 halt review, H-11: the words to show beside the Poke button, the refusal's (a 409's error, or the kit's own
+  // "not poked: ..." line, the halt's included); null for a poke done
+  function pokeNote(r) {
+    if (!r) return null;
+    if (r.error) return r.error;
+    return r.done && /^not poked/.test(r.text || "") ? r.text : null;
+  }
+
+  // Package 19 (M-8): the halt read as lifted, from the page's last reading (before) to this one (after): halted
+  // before, not now (a halt event or a snapshot without it). A refused poke's note clears then.
+  function haltLifted(before, after) {
+    return !!(before && before.halted) && !(after && after.halted);
+  }
+
   var api = { leftText: leftText, lengths: lengths, hereBody: hereBody, endBody: endBody, pokeBody: pokeBody,
-    pokeResult: pokeResult };
+    pokeResult: pokeResult, pokeNote: pokeNote, haltLifted: haltLifted };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.PresenceLogic = api;
 })(this);

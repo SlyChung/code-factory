@@ -30,8 +30,8 @@ DESCRIPTIONS = {
                   "mistakes, wake-ups that did nothing, start-up cost; by agent, phase or release (group_by), each with "
                   "its change from the one before; or by order: each order's tokens, its sessions' start sizes, and "
                   "each subagent run on it (name, model, start size, its own tokens).",
-    "agents": "Each agent's state and since when, last activity, model, context in use, compactions and fresh "
-              "starts. Filter by agent.",
+    "agents": "Each agent's state and since when, last activity, model, context in use, compactions and "
+              "restarts. Filter by agent.",
     "mail_flow": "Who wrote to whom and how often, what waits unread, replies owed. Filter by mailbox.",
     "tasks": "The board's tasks: counts by state, and each one's state, goal, what it waits for and what holds it. "
              "Filter by state or goal.",
