@@ -523,6 +523,10 @@ class Poke(Halted):
         self.assertEqual(self.keys_sent(), [])
 
     def test_the_mcp_servers_poke_types_nothing(self):
+        if "mcp" not in sys.modules and importlib.util.find_spec("mcp") is None:   # its own stand-in (package 22)
+            sys.path.insert(0, os.path.join(KIT, "tests"))
+            import test_factory_mcp
+            test_factory_mcp.stub_mcp()
         spec = importlib.util.spec_from_file_location("factory_mcp_halt", os.path.join(KIT, "factory_mcp", "server.py"))
         server = importlib.util.module_from_spec(spec)
         sys.modules["factory_mcp_halt"] = server
