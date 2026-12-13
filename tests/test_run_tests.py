@@ -95,16 +95,33 @@ class TheSameTests(unittest.TestCase):
                 self.assertEqual((listing["missing"], listing["extra"]), ([], []))
                 self.assertGreater(sum(discovered.values()), 50)
 
-    def test_the_kit_suite_s_bin_and_hook_tests_are_pieces_of_their_own(self):
+    def test_the_kit_suite_s_hook_tests_are_pieces_of_their_own_and_bin_s_are_bin_s(self):
         base = tempfile.mkdtemp(prefix="run-tests-list-")
         self.addCleanup(shutil.rmtree, base, True)
-        listing, said = run_tests.list_python(REPO, "kit", sys.executable, base)
-        self.assertIsNotNone(listing, said[-3000:])
-        pieces = run_tests.python_pieces(REPO, "kit", listing, {})
-        names = {p.name for p in pieces}
-        self.assertIn("kit:bin/tests/test_v20_day.py", names)
+        names = set()
+        for suite in ("kit", "bin"):
+            listing, said = run_tests.list_python(REPO, suite, sys.executable, base)
+            self.assertIsNotNone(listing, said[-3000:])
+            names |= {p.name for p in run_tests.python_pieces(REPO, suite, listing, {})}
         self.assertIn("kit:hooks/usage_gate/tests/test_usage_gate.py", names)
         self.assertIn("kit:tests/test_hooks.py", names, "the fence suite's own test, in test_hooks.py")
+        self.assertIn("bin:bin/tests/test_v20_day.py", names)
+        self.assertNotIn("kit:bin/tests/test_v20_day.py", names)      # v20.1 (K2): the day runs once
+
+    def test_no_test_file_runs_in_two_suites(self):
+        """v20.1 (K2): a full run executes each test once. The kit suite gathered bin/tests (tests/test_bin.py) from
+        when `discover -s tests` was the one test command; the bin suite runs them now, so the simulated day ran twice."""
+        base = tempfile.mkdtemp(prefix="run-tests-list-")
+        self.addCleanup(shutil.rmtree, base, True)
+        seen = collections.defaultdict(set)
+        for suite in ("kit", "bin", "monitor"):
+            listing, said = run_tests.list_python(REPO, suite, sys.executable, base)
+            self.assertIsNotNone(listing, said[-3000:])
+            for g in listing["groups"]:
+                source = g["only"] if g["only"] and g["only"] != os.devnull else g["entry"]
+                seen[os.path.realpath(source)].add(suite)
+        twice = sorted(os.path.relpath(f, REPO) for f, suites in seen.items() if len(suites) > 1)
+        self.assertEqual(twice, [])
 
 
 class AScratchFile(Fixture):

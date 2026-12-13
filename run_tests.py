@@ -51,7 +51,7 @@ SEED = os.path.join("tests", "durations.json")
 SPLIT_AT = 60.0                          # a test file recorded at this many seconds or more runs one class a piece
 LIMIT = 2400.0                           # seconds a piece may take: a hang, not a slow machine (a day class ~565 s)
 SERIAL_LIMIT = 10800.0                   # ... under --serial, where a piece is a whole suite
-ONLY_VAR = "KIT_RUN_TESTS_ONLY"          # tests/test_bin.py and tests/test_hooks.py load only this file when it is set
+ONLY_VAR = "KIT_RUN_TESTS_ONLY"          # tests/test_hooks.py loads only this file when it is set
 MARK_VAR = "KIT_RUN_TESTS_PIECE"         # every process a piece starts carries it, so none outlives the piece
 ROOT_REFUSAL = ("run_tests.py: refused: running as root. Run the suites as an ordinary user: fleet-seal's tests fail "
                 "by design as root.")
@@ -109,7 +109,7 @@ def list_suite(start, pattern=PATTERN):
     """-> {"groups": [{entry, only, cls, ids}], "full": n, "missing": [...], "extra": [...]}: the suite's tests, per
     test file discover finds them in, against discover's own list of the whole suite.
 
-    A test file that loads other files' tests by path (tests/test_bin.py, tests/test_hooks.py) names them in
+    A test file that loads other files' tests by path (tests/test_hooks.py) names them in
     aggregated_files() and loads only the file KIT_RUN_TESTS_ONLY names when it is set; its tests are listed per such
     file, and its own classes with the variable set to a file that holds none (os.devnull)."""
     os.environ.pop(ONLY_VAR, None)
