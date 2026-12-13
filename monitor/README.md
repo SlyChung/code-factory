@@ -384,8 +384,11 @@ codes void the code outstanding.
 Runs `tools/start-collector.sh` in a detached tmux session named by `monitor.tmux_session` (default `<slug>-monitor`,
 read through `collector.py --print-tmux-session`, so `--config` among the arguments counts) and prints the
 `open http://localhost:PORT/login#<token>` line on your terminal. Run it again and it prints `already running` and the
-same line, re-read from the pane (never a second collector). If the collector dies or prints no login line within 8 s it
-exits non-zero, prints the pane output with the token line removed, and kills the session. It refuses unless stdout is
+same line, re-read from the pane (never a second collector). A collector alive and silent is waited for (it may be
+opening a large history), and after two seconds the script says so; if the collector dies, or prints no login line
+within 120 s (`FACTORY_MONITOR_WAIT_SECONDS`), it exits non-zero, prints the pane output with the token line removed, and
+kills the session. `factory up` starts the same session when the monitor is on and its session is gone (the login line
+stays on the pane for this script to show), `factory status` names it, and `factory down` leaves it running. It refuses unless stdout is
 a terminal. The token lives only in tmux's scrollback (server memory); it is never written to a file, the environment or
 a command line. `tmux attach -t <session>` shows the collector; stop it with `tmux kill-session -t <session>`.
 Tests use a private tmux server, a stub collector and a toy `factory.toml` (`tests/test_factory_monitor.py`).

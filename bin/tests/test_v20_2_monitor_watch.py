@@ -165,6 +165,9 @@ class Restarts(Watch):
         self.M.ask_dump = lambda config, pid: None
         os.environ["FACTORY_TOML"] = self.toml
         self.addCleanup(os.environ.pop, "FACTORY_TOML", None)
+        import fleetlib
+        fleetlib._CONFIG = None                   # read once per process: this test's factory.toml, not an earlier one's
+        self.addCleanup(setattr, fleetlib, "_CONFIG", None)
         clock = time.time
         self.addCleanup(setattr, time, "time", clock)
         time.time = lambda: NOW

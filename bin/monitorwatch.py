@@ -22,8 +22,8 @@ monitor. No letter reached him. So:
   ask_dump(config, pid)    SIGUSR1 to the collector, only when that process is one (its command line names
                            collector.py), so a reused process id is never signalled
 
-    python3 bin/monitorwatch.py status     up or down, and the heartbeat's age
-    python3 bin/monitorwatch.py start      started when its session is not up (factory up)
+    python3 bin/monitorwatch.py status     up or down, and the heartbeat's age (a line of factory status; none when off)
+    python3 bin/monitorwatch.py start      started when its session is not up (factory up; nothing when off)
 """
 import json
 import os
@@ -263,15 +263,15 @@ def main(argv):
     what = argv[0] if argv else "status"
     if what == "status":
         if not config.monitor.get("enabled"):
-            print("monitor    off (monitor.enabled)")
-            return 0
+            return 0          # K6: a monitor turned off is not named
         beat, _ = heartbeat(config)
-        age = "no heartbeat" if beat is None else "heartbeat %d s ago" % (time.time() - beat)
-        print("monitor    %-10s %s, %s" % ("up" if running(config) else "down", session(config), age))
+        age = "no heartbeat" if beat is None else "heartbeat %d s ago" % max(0, time.time() - beat)
+        # factory status's own columns: name, state, env, what
+        print("%-14s %-10s %-22s %s" % ("monitor", "up" if running(config) else "down", "-",
+                                        "%s, %s" % (session(config), age)))
         return 0
     if what == "start":
         if not config.monitor.get("enabled"):
-            print("=  monitor off (monitor.enabled)")
             return 0
         if running(config):
             print("=  monitor already up (%s)" % session(config))
@@ -280,7 +280,7 @@ def main(argv):
         if problem:
             print("!! monitor not started: %s" % problem, file=sys.stderr)
             return 1
-        print("+  monitor started (%s); factory-monitor shows its login line" % session(config))
+        print("+  monitor started (%s); factory monitor shows its login line" % session(config))
         return 0
     print("usage: monitorwatch.py status|start", file=sys.stderr)
     return 2
