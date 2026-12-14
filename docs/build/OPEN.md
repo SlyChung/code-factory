@@ -191,6 +191,29 @@ Options:
 Until decided: the rehearsal reads the first half (each agent's page imports this clone's charter, v19.7's signed one,
 and the agent has a session). When that half is seen, its words say that no upgrade note reaches an agent.
 
+### Q34 · What #51's second and third reviews carried past v20.1 (2026-12-14)
+
+Ruled carried: none makes a running factory worse than v20, and none can turn a full run green wrongly. Until each is
+done, the kit does as v20.1 ships.
+
+- **The fence's commit-message exemption** is a list of spellings matched on the command as typed (`NO_EXEMPTION_RE`);
+  quoted or escaped forms, `GIT_EDITOR` with `git commit -e`, and `PATH` or `BASH_CMDS[cat]` set other ways keep it.
+  Asked: the exemption holds only when every command outside the bodies, with quotes and backslashes removed, is on a
+  short list (`cd`, `git add`, `git commit` with no `-e` or `-c`, `export` of the author and committer variables).
+- **The light lock's check** keys a file by size, time and inode: the change time and the mode join the key.
+  `reserve_number` confirms the whole record (or the CHANGELOG says it does not); one rule lists the orders folder
+  for the loader, `order_ids` and `floor_orders`.
+- **A hand-set `[owner] mailbox`** must be a stem at load, and the frozen box joins the reserved boxes.
+- **The test command:** `--json` to a folder or an unwritable path gives one line, not a traceback; an interrupt after
+  the pieces finish says so; a run that writes the result carries forward the failures (pieces and `suites_failed`)
+  of suites it did not select, so a refused argument, a `--file` run or a narrowed `--failed` no longer forgets them;
+  a failed suite whose folder was then emptied is judged, not refused with "no piece failed"; `--file` with
+  `--serial` says what it does; one test reads a result of the older shape (no `suites_failed`).
+- **The tag test** checks ancestry, not that each commit is a merge on `main`'s first-parent line.
+- **v20.1's text, four loose points:** a run as root is a third case where the old pass stays; `BASH_CMDS[cat]` keeps
+  the exemption by a plain assignment too; Upgrading's "or set `[owner] mailbox` to the folder's name if it is a stem"
+  almost never applies; the install test proves the refusal at config load but does not run v20's hand-over.
+
 ## Closed
 
 - **Q33 · The watcher re-reads every order for each task it looks at** (raised by package 22, K3, 2026-12-13 → ruled
