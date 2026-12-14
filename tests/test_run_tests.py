@@ -689,6 +689,39 @@ class NothingPassed(Fixture):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
 
+class AFailedSuiteIsFailedAgain(Fixture):
+    """Review 2, finding 1: a suite that failed as a suite (it passed no test, or ran none) is recorded as failed, and
+    --failed selects it and judges it again: the next run never reads as passed for a suite nobody fixed."""
+
+    def fix_bin(self):
+        self.write("bin/tests/test_b.py", OK)
+
+    def test_a_suite_that_passed_no_test_fails_again_under_failed(self):
+        self.write("tests/test_skip.py", SKIP_TWO)
+        self.write("bin/tests/test_b.py", FAIL_ONE)
+        r = self.run_tests("--suite", "kit", "--suite", "bin")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("kit passed no test", r.stdout)
+        self.assertEqual(self.result()["suites_failed"], ["kit"])
+        self.fix_bin()
+        r = self.run_tests("--suite", "kit", "--suite", "bin", "--failed")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("kit passed no test", r.stdout)
+        self.assertIs(self.result()["passed"], False)
+        self.assertIn("kit:tests/test_skip.py", [p["name"] for p in self.result()["pieces"]])
+
+    def test_a_suite_that_ran_no_test_under_serial_fails_again_under_failed(self):
+        self.write("bin/tests/test_b.py", FAIL_ONE)
+        r = self.run_tests("--suite", "kit", "--suite", "bin", "--serial")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("kit ran 0 tests", r.stdout)
+        self.fix_bin()
+        r = self.run_tests("--suite", "kit", "--suite", "bin", "--failed", "--serial")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("kit ran 0 tests", r.stdout)
+        self.assertIs(self.result()["passed"], False)
+
+
 class TheOldPassNeverStays(Fixture):
     """Finding 3: the result file never keeps the last run's pass, through a refused argument or an early signal."""
 

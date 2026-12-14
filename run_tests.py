@@ -652,7 +652,7 @@ def now_iso():
 def picked_again(piece, last_failed):
     """--failed: a piece that failed, a class of a file that failed whole, a file one of whose classes failed, and
     (v20.1) every piece of a suite whose serial piece (suite:whole) failed, or under --serial, a suite's whole piece
-    when any piece of it failed."""
+    when any piece of it failed. Review 2 (finding 1): a suite that failed as a suite is named suite:whole too."""
     for f in last_failed:
         head = f.split("::")[0]
         if f == piece.name or head == piece.name or piece.name.split("::")[0] == f:
@@ -733,6 +733,10 @@ def run_body(args, out, root, result_path, suites, head, refuse):
                 return refuse("the last run did not finish (%s says running): no result to take the failed pieces "
                               "from" % result_path)
             last_failed = {p["name"] for p in last["pieces"] if p["status"] != "ok"}
+            # review 2 (finding 1): a suite that failed as a suite is picked again whole, and judged again
+            last_failed |= {s + ":whole" for s in last.get("suites_failed", [])}
+            last_failed |= {f["suite"] + ":whole" for f in last.get("failures", [])
+                            if f.get("id") == f.get("suite") == f.get("piece")}
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             return refuse("no last run to read (%s)" % result_path)
     write_result(result_path, head)                  # v20.1 (K1): from here until the end, the file says running
@@ -845,6 +849,7 @@ def run_body(args, out, root, result_path, suites, head, refuse):
     # v20.1 (K1), and review 1 (findings 1, 2): every selected suite runs a test and passes one. A suite that found
     # no test is judged though --file or --failed left it no piece; one they narrowed away is not.
     judged = [s for s in suites if s in found_nothing or any(p.suite == s for p in pieces)]
+    suites_failed = []
     if not interrupted:
         for s in judged:
             said = None
@@ -855,6 +860,7 @@ def run_body(args, out, root, result_path, suites, head, refuse):
             if said:
                 per[s]["errors"] += 1
                 failures.append({"suite": s, "piece": s, "id": s, "traceback": said})
+                suites_failed.append(s)
     longest = max(pieces, key=lambda p: p.seconds, default=None)
     bad = failures or unallowed or any(p.status != "ok" for p in pieces)
     code = 130 if interrupted else (1 if bad else 0)
@@ -867,6 +873,7 @@ def run_body(args, out, root, result_path, suites, head, refuse):
                 "longest_piece": {"name": longest.name, "seconds": round(longest.seconds, 1)} if longest else None,
                 "pieces": [{"name": p.name, "suite": p.suite, "status": p.status or "not run",
                             "seconds": round(p.seconds, 1)} for p in pieces],
+                "suites_failed": suites_failed,          # review 2 (finding 1): --failed picks these again
                 "interrupted": interrupted})
     write_result(result_path, doc)
     if not interrupted:
