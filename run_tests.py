@@ -33,6 +33,13 @@ level says state (running, finished, interrupted, refused), started, finished, e
 finished run that exited 0), the selection and whether skips fail. --failed reads no result that says running, and a
 serial piece's name (kit:whole) stands for every piece of its suite.
 
+v20.2 (K9): a piece is stopped for hanging, not for a slow machine. A piece with a recorded time (tests/durations.json,
+then .test-run/durations.json; a class with none of its own takes its file's) may take FACTOR times it and never less
+than FLOOR; one with none recorded, LIMIT. --timeout gives every piece one limit, as before. A piece that passes in more
+than SLOW_FACTOR times its recorded time is reported slow and passes. Each piece's scratch folder is TMPDIR/kXXXXXXXX/<n>
+(n in hex): a TMPDIR longer than TMPDIR_MAX bytes would leave the tests' Unix socket paths longer than a socket holds,
+and is refused at the start with the numbers. The mod suite runs test/*.test.js, not its helpers.
+
 Standard library only. Refuses to run as root: fleet-seal's tests fail by design as root.
 """
 import sys
@@ -61,8 +68,21 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 STATE = ".test-run"                      # under the root; ignored by git
 SEED = os.path.join("tests", "durations.json")
 SPLIT_AT = 60.0                          # a test file recorded at this many seconds or more runs one class a piece
-LIMIT = 2400.0                           # seconds a piece may take: a hang, not a slow machine (a day class ~565 s)
+LIMIT = 2400.0                           # seconds a piece with no recorded time may take (a day class ~565 s)
 SERIAL_LIMIT = 10800.0                   # ... under --serial, where a piece is a whole suite
+# v20.2 (K9): a piece is stopped for hanging, not for a slow machine. One with a recorded time may take FACTOR times it,
+# and never less than FLOOR: a six-second piece that hangs is stopped in five minutes, a 500-second one at 3,000.
+FLOOR = 300.0
+FACTOR = 6.0                             # one CI runner took 2.1 times this machine's time on a day class
+SLOW_FACTOR = 2.0                        # a piece that passes in more than this many times its recorded time ...
+SLOW_MIN = 60.0                          # ... and at least this many seconds is reported slow, and still passes
+# v20.2 (K9): a Unix socket path holds 107 bytes. Each piece's scratch folder is TMPDIR, /kXXXXXXXX (the run's) and
+# /<the piece's number in hex> (up to fff): 14 bytes more. The longest socket path a test makes under it is monitor's
+# tmux test, /eml-XXXXXXXX/tmux-<uid>/fm-XXXXXX, 39 bytes with a ten-digit uid: 40 allowed. A longer TMPDIR is refused.
+SOCKET_BYTES = 107
+RUNNER_ADDS = 14
+TESTS_ADD = 40
+TMPDIR_MAX = SOCKET_BYTES - RUNNER_ADDS - TESTS_ADD
 ONLY_VAR = "KIT_RUN_TESTS_ONLY"          # tests/test_hooks.py loads only this file when it is set
 MARK_VAR = "KIT_RUN_TESTS_PIECE"         # every process a piece starts carries it, so none outlives the piece
 ROOT_REFUSAL = ("run_tests.py: refused: running as root. Run the suites as an ordinary user: fleet-seal's tests fail "
@@ -81,7 +101,7 @@ SUITES = collections.OrderedDict([
     ("pages", {"kind": "node", "cwd": "monitor", "argv": ["node", "--test", "--test-reporter=tap"],
                "glob": os.path.join("tests", "*.test.js")}),
     ("mod", {"kind": "node", "cwd": os.path.join("monitor", "mod"), "argv": ["node", "--test", "--test-reporter=tap"],
-             "glob": os.path.join("test", "*.js")}),
+             "glob": os.path.join("test", "*.test.js")}),
 ])
 PATTERN = "test*.py"                     # discover's own default, as `python -m unittest discover -s <start>` uses it
 
@@ -250,15 +270,38 @@ def read_tap(text):
 # The plan.
 
 class Piece:
-    def __init__(self, suite, name, cwd, argv=None, spec=None, estimate=1.0, reader=None):
+    def __init__(self, suite, name, cwd, argv=None, spec=None, estimate=1.0, reader=None, recorded=None):
         self.suite, self.name, self.cwd, self.argv, self.spec = suite, name, cwd, argv, spec
         self.estimate, self.reader = estimate, reader
+        self.recorded = recorded           # v20.2 (K9): the seconds its limit follows; None: none recorded
+        self.limit = None
         self.alone = next((why for pattern, why in ALONE.items() if fnmatch.fnmatchcase(name, pattern)), None)
         self.status, self.seconds, self.result, self.output, self.code = None, 0.0, None, "", None
 
 
 def rel(root, path):
     return os.path.relpath(path, root)
+
+
+def piece_limit(recorded, timeout=None, serial=False):
+    """v20.2 (K9): -> the seconds a piece may take: --timeout's, when given; else FACTOR times its recorded time and no
+    less than FLOOR; else, with no time recorded, LIMIT (SERIAL_LIMIT under --serial)."""
+    if timeout:
+        return float(timeout)
+    if recorded is None:
+        return SERIAL_LIMIT if serial else LIMIT
+    return max(FLOOR, FACTOR * recorded)
+
+
+def scratch_refusal():
+    """v20.2 (K9): -> why the scratch folder is too long for the tests' Unix sockets, in one line; None when it is not."""
+    tmp = tempfile.gettempdir()
+    n = len(os.fsencode(tmp))
+    if n <= TMPDIR_MAX:
+        return None
+    return ("the scratch folder %s is %d bytes long; the longest a run allows is %d (a Unix socket path holds %d bytes, "
+            "and the runner adds %d and the tests %d). Set TMPDIR to a shorter folder." % (
+                tmp, n, TMPDIR_MAX, SOCKET_BYTES, RUNNER_ADDS, TESTS_ADD))
 
 
 def load_durations(root):
@@ -295,10 +338,12 @@ def python_pieces(root, suite, listing, durations, split=True):
         for pname, gs in parts:
             ids = [i for g in gs for i in g["ids"]]
             spec = {"start": conf["start"], "pattern": os.path.basename(entry), "only": only, "ids": ids}
-            guess = durations.get(pname)
+            own = durations.get(pname)
+            guess = own
             if guess is None:
                 guess = (whole / len(groups)) if (cut and whole) else (whole if whole is not None else len(ids) * 0.5)
-            pieces.append(Piece(suite, pname, cwd, spec=spec, estimate=guess))
+            # v20.2 (K9): a class with no time of its own is limited by its file's, which holds it
+            pieces.append(Piece(suite, pname, cwd, spec=spec, estimate=guess, recorded=own if own is not None else whole))
     return pieces
 
 
@@ -322,12 +367,14 @@ def whole_pieces(root, suite, python, durations):
     name = suite + ":whole"
     if conf["kind"] == "python":
         spec = {"start": conf["start"], "pattern": PATTERN, "only": None, "ids": None}
-        return [Piece(suite, name, cwd, spec=spec, estimate=durations.get(name, 600.0))]
+        return [Piece(suite, name, cwd, spec=spec, estimate=durations.get(name, 600.0),
+                      recorded=durations.get(name))]
     argv = [a.replace("{python}", python) for a in conf["argv"]]
     if conf.get("glob"):
         argv += node_files(root, suite)[0]
     reader = read_fence if conf["kind"] == "fence" else read_tap
-    return [Piece(suite, name, cwd, argv=argv, estimate=durations.get(name, 300.0), reader=reader)]
+    return [Piece(suite, name, cwd, argv=argv, estimate=durations.get(name, 300.0), reader=reader,
+                  recorded=durations.get(name))]
 
 
 def list_python(root, suite, python, base):
@@ -404,13 +451,15 @@ def stop_tmux(tmp):
 
 
 class Run:
-    def __init__(self, root, pieces, workers, timeout, python, quiet=False, out=sys.stdout):
+    def __init__(self, root, pieces, workers, timeout, python, quiet=False, out=sys.stdout, serial=False):
         self.root, self.pieces, self.workers, self.timeout, self.python = root, pieces, workers, timeout, python
         self.quiet, self.out = quiet, out
+        for p in pieces:                  # v20.2 (K9): each piece its own limit
+            p.limit = piece_limit(p.recorded, timeout, serial)
         self.lock = threading.Lock()
         self.stopping = threading.Event()
         self.running = {}                 # piece name -> pgid
-        self.base = tempfile.mkdtemp(prefix="kit-run-")
+        self.base = tempfile.mkdtemp(prefix="k")    # v20.2 (K9): short, for the tests' Unix sockets (RUNNER_ADDS)
         self.mark = "%d-%d-" % (os.getpid(), int(time.time() * 1000))
         self.done = 0
 
@@ -433,9 +482,11 @@ class Run:
         return detach + piece.argv
 
     def run_one(self, n, piece):
-        where = os.path.join(self.base, "%04d" % n)
-        tmp = os.path.join(where, "tmp")
+        # v20.2 (K9): the piece's scratch folder is <base>/<n in hex>, nothing longer; its own files lie beside it
+        tmp = os.path.join(self.base, "%x" % n)
+        where = tmp + ".run"
         os.makedirs(tmp)
+        os.makedirs(where)
         mark = self.piece_mark(n)
         env = clean_env(os.environ)
         env.update(TMPDIR=tmp, TMP=tmp, TEMP=tmp, TMUX_TMPDIR=tmp)
@@ -455,10 +506,14 @@ class Run:
                 with self.lock:
                     self.running[piece.name] = (proc.pid, mark)
                 try:
-                    piece.code = proc.wait(timeout=self.timeout)
+                    piece.code = proc.wait(timeout=piece.limit)
                 except subprocess.TimeoutExpired:
                     piece.status = "timeout"
                 stop_processes(proc.pid, mark)
+                try:
+                    proc.wait(timeout=10)       # v20.2 (K9): reaped, a stopped piece's process left no zombie
+                except subprocess.TimeoutExpired:
+                    pass
                 stop_tmux(tmp)
                 with self.lock:
                     self.running.pop(piece.name, None)
@@ -479,6 +534,7 @@ class Run:
             else:
                 piece.status = "ok"
         shutil.rmtree(where, ignore_errors=True)
+        shutil.rmtree(tmp, ignore_errors=True)
         self.report(piece)
 
     def read_result(self, piece, where):
@@ -497,13 +553,17 @@ class Run:
             if piece.status == "interrupted":
                 print(line, file=self.out, flush=True)
             elif piece.status != "ok":
-                why = {"timeout": "passed its limit of %ds" % self.timeout, "error": "ended without a result",
+                why = {"timeout": "passed its limit of %ds" % piece.limit, "error": "ended without a result",
                        "interrupted": "interrupted"}.get(piece.status, "")
                 bar = "=" * 100
                 print("%s\n%s %s\n%s\n%s\n%s" % (bar, line, why, bar, piece.output[-20000:], bar), file=self.out,
                       flush=True)
             elif not self.quiet:
                 print(line, file=self.out, flush=True)
+            if piece.status == "ok" and is_slow(piece):
+                print("slow: %s took %.0fs, %.1f times its recorded %.0fs (its limit %.0fs)" % (
+                    piece.name, piece.seconds, piece.seconds / piece.recorded, piece.recorded, piece.limit),
+                    file=self.out, flush=True)
 
     def go(self):
         queue = sorted((p for p in self.pieces if not p.alone), key=lambda p: -p.estimate)
@@ -562,6 +622,11 @@ def commit(root):
         why = next((l for l in said if l.startswith("fatal:")), said[0] if said else "git rev-parse HEAD named none")
         return "unknown (%s)" % why[:300]
     return head + (" (with uncommitted changes)" if dirty else "")
+
+
+def is_slow(piece):
+    """v20.2 (K9): a piece that passed in more than SLOW_FACTOR times its recorded time, and SLOW_MIN seconds or more."""
+    return bool(piece.recorded) and piece.seconds > SLOW_FACTOR * piece.recorded and piece.seconds >= SLOW_MIN
 
 
 def tally(pieces, suites, allowed, skips_fail):
@@ -627,7 +692,8 @@ def parse(argv):
     ap.add_argument("--failed", action="store_true", help="run only the pieces that failed in the last run")
     ap.add_argument("--serial", action="store_true", help="each suite whole, one after another, as before")
     ap.add_argument("--timeout", type=float,
-                    help="seconds a piece may take (default %d; %d under --serial)" % (LIMIT, SERIAL_LIMIT))
+                    help="seconds every piece may take (default: %d times its recorded time, at least %d; %d with none "
+                         "recorded, %d under --serial)" % (FACTOR, FLOOR, LIMIT, SERIAL_LIMIT))
     ap.add_argument("--python", default=sys.executable, help="the Python the suites run with (default: this one)")
     ap.add_argument("--json", help="where the result goes (default .test-run/result.json)")
     ap.add_argument("--skips-fail", action="store_true", help="any skip fails the run, except --allow-skip's")
@@ -753,7 +819,9 @@ def run_body(args, out, root, result_path, suites, head, refuse):
     workers = 1 if args.serial else (args.workers or cores())
     if args.max_workers:
         workers = min(workers, args.max_workers)
-    timeout = args.timeout or (SERIAL_LIMIT if args.serial else LIMIT)
+    too_long = scratch_refusal()                 # v20.2 (K9): before anything is made in it
+    if too_long:
+        return refuse(too_long)
     durations = load_durations(root)
 
     started = time.monotonic()
@@ -832,7 +900,7 @@ def run_body(args, out, root, result_path, suites, head, refuse):
     print("run_tests.py: %d pieces from %s, %d workers, %s; run alone: %s" % (
         len(pieces), ", ".join(suites), workers, mode,
         "; ".join("%s (%s)" % (p.name, p.alone) for p in pieces if p.alone) or "none"), file=out, flush=True)
-    run = Run(root, pieces, workers, timeout, args.python, quiet=args.quiet, out=out)
+    run = Run(root, pieces, workers, args.timeout, args.python, quiet=args.quiet, out=out, serial=bool(args.serial))
     interrupted = False
     previous = signal.signal(signal.SIGINT, signal.default_int_handler)
     signal.signal(signal.SIGTERM, signal.default_int_handler)
@@ -872,7 +940,9 @@ def run_body(args, out, root, result_path, suites, head, refuse):
                          [{"pattern": k, "reason": v} for k, v in ALONE.items()],
                 "longest_piece": {"name": longest.name, "seconds": round(longest.seconds, 1)} if longest else None,
                 "pieces": [{"name": p.name, "suite": p.suite, "status": p.status or "not run",
-                            "seconds": round(p.seconds, 1)} for p in pieces],
+                            "seconds": round(p.seconds, 1), "limit": p.limit} for p in pieces],
+                "slow": [{"piece": p.name, "seconds": round(p.seconds, 1), "recorded": p.recorded, "limit": p.limit}
+                         for p in pieces if p.status == "ok" and is_slow(p)],
                 "suites_failed": suites_failed,          # review 2 (finding 1): --failed picks these again
                 "interrupted": interrupted})
     write_result(result_path, doc)
@@ -897,6 +967,9 @@ def run_body(args, out, root, result_path, suites, head, refuse):
         print("FAILED %s: %s" % (f["piece"], f["traceback"] if f["id"] == f["suite"] else f["id"]), file=out)
     if interrupted:
         print("interrupted: every piece stopped", file=out)
+    for s in doc["slow"]:
+        print("slow: %s took %.0fs against %.0fs recorded (limit %.0fs)" % (s["piece"], s["seconds"], s["recorded"],
+                                                                          s["limit"]), file=out)
     print("skipped: %d" % len(skips), file=out)
     for s in skips:
         print("  %s: %s%s" % (s["id"], s["reason"], " (allowed: %s)" % s["allowed"] if s["allowed"] else ""),

@@ -27,7 +27,8 @@ export function makeHost({
     clock: {
       now: async () => nowMs,
       after: (ms, fn) => {
-        if (realTimers) { const t = setTimeout(fn, ms); if (ms >= 60000 && t.unref) t.unref(); return t; }
+        // v20.2 (K9): a real timer never keeps a test file alive; the tests wait with their own
+        if (realTimers) { const t = setTimeout(fn, ms); t.unref(); return t; }
         const t = { ms, fn, ping: ms === 60000, cancel() { this.dead = true; } }; timers.push(t); return t;
       },
     },

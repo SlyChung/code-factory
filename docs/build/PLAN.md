@@ -1071,4 +1071,6 @@ its own commits:
 - [x] K6, the monitor in `factory up` and `status`; its start waits 120 s.
 - [x] K7, the alarm's truth: no alarm on a stale heartbeat, dated times with offsets, a future stamp on Health.
 - [x] K8, the planner restarted after 15 minutes (3 tries); retired agents' leftovers on Health; the install letter.
+- [x] K9, the test command: a limit a piece from its recorded time; the mod suite cannot hang; a scratch folder too
+  long refused at the start; the fence's sandbox where its controls expect.
 - [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request (after #51).

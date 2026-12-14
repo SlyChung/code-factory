@@ -5,7 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
-| v20.2 | at the tag | The first day's faults: the collector cannot stop silently, an order's end always leads somewhere, and a held task with no order is released | kit | proposed |
+| v20.2 | at the tag | The first day's faults: the collector cannot stop silently, an order's end always leads somewhere, a held task with no order is released, and the test command stops a hang, not a slow machine | kit | proposed |
 | v20.1 | at the tag | The test command never reads as passed when nothing passed, and the watcher reads each order once a look | kit | proposed |
 | v20 | at the tag | The release the first factory installs, carrying v19.0 to v19.7, with a way back | kit | proposed |
 | v19.7 | at the tag | Each agent's rules rewritten from the owner's signed table: a rule the code refuses leaves the words, a rule keeps its reason, and a line that misdescribed the kit says what the kit does | kit | proposed |
@@ -132,6 +132,28 @@ stamp later than now is never printed, and a red Health line names the clock fau
 - **The install's letters** say "no agent's file changed" for a release with no manifest, and name only manifests that
   exist.
 
+### The test command (K9)
+
+From the lead's kit items on the test command, folded into this release. In a factory only the mail pass changes
+(the last item).
+
+- **A piece is stopped for hanging, not for a slow machine.** A piece with a recorded time may take six times it, and
+  never less than five minutes: a six-second piece that hangs is stopped in five minutes, a 500-second one is let run
+  to 3,000. A class with no time of its own takes its file's. A piece with none recorded keeps the old 2,400 s;
+  `--timeout` still gives every piece one limit. A piece that passes in more than twice its recorded time (and a
+  minute or more) is printed slow, and in the result's `slow`; it still passes. CI names no limit any more.
+- **The mod suite cannot hang.** Every listen in its tests goes through one helper that rejects on the server's error
+  or after five seconds; every request gives up after five; a stub host's real timers never keep a test file alive.
+  The suite runs `test/*.test.js` (93 tests), no longer its two helpers (counted 95).
+- **A scratch folder too long is refused at the start.** Each piece's scratch folder is now TMPDIR plus 14 bytes
+  (was 26), and a TMPDIR longer than 53 bytes is refused in one line with the numbers: a Unix socket path holds 107,
+  and the longest a test makes under its folder (monitor's tmux test, its socket name now `fm-XXXXXX`) is 40.
+- **The fence suite does not depend on where scratch is.** Its sandbox is made in `/tmp`, where its controls expect
+  it, whatever TMPDIR says. The fence is not changed.
+- **The day, cheaper where it can be.** The watcher's mail pass lists the tmux sessions once a pass instead of asking
+  about each agent (a day class spent 36 s of its 523 there). It already kept each answer for the pass, so nothing it
+  decides changes. The loop still asks live, because it asks again after it starts or clears a session.
+
 ### Defaults one edit can undo
 
 | Default | Where | Value |
@@ -146,6 +168,12 @@ stamp later than now is never printed, and a red Health line names the clock fau
 | ... and how many times | `[floor] planner_restarts` | 3 |
 | A run on a mail, answer or issue order with no `--task` | `bin/board.py` `request_run` | refused |
 | `factory down` and the monitor | `bin/factory-up` | left running |
+| A piece's limit, with a recorded time | `run_tests.py` `FACTOR`, `FLOOR` | 6 times it, at least 300 s |
+| ... with none recorded | `run_tests.py` `LIMIT` (`SERIAL_LIMIT` under `--serial`) | 2,400 s (10,800 s) |
+| A piece reported slow | `run_tests.py` `SLOW_FACTOR`, `SLOW_MIN` | over 2 times its recorded time, and 60 s |
+| The longest TMPDIR a run allows | `run_tests.py` `TMPDIR_MAX` (`SOCKET_BYTES` less `RUNNER_ADDS` and `TESTS_ADD`) | 53 bytes |
+| CI's limit a piece | `.github/workflows/ci.yml` | none named: each piece its own |
+| The mod suite's files | `run_tests.py` `SUITES`; `CLAUDE.md` | `test/*.test.js` |
 
 ### Upgrading
 

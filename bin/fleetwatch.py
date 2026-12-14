@@ -842,6 +842,14 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
     w = config.watch
     if not w["mail_enabled"]:
         return []
+    if running is None:                  # v20.2 (K9): tmux asked once a pass, not once an agent; each answer was
+        sessions = []                    # already kept for the pass (asked, below), so nothing it decides changes
+
+        def running(stem):
+            if not sessions:
+                import fleetagent
+                sessions.append(fleetagent.tmux_sessions())
+            return config.session(stem) in sessions[0]
     lanes, poke, running, gate_shut = defaults(config, lanes, poke, running, gate_shut, now)
     if gate_shut():
         return [("*", "not: the usage gate is shut")]

@@ -61,7 +61,9 @@ class FactoryMonitor(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="eml-")
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.sock = "factory-monitor-test-%d-%s" % (os.getpid(), secrets.token_hex(3))
+        # v20.2 (K9): short, so the socket path fits under the longest TMPDIR run_tests.py allows (TESTS_ADD there);
+        # TMUX_TMPDIR is this test's own folder, so the name needs no pid
+        self.sock = "fm-%s" % secrets.token_hex(3)
         self.addCleanup(self.kill_server)
         self.token = "FAKE" + secrets.token_urlsafe(24)
         self.count = os.path.join(self.tmp, "starts")

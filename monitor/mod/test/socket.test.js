@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeHost, EVENTS } from './_host.js';
-import { startServer, nodeFetch, sleep, until } from './_server.js';
+import { startServer, nodeFetch, sleep, until, listen } from './_server.js';
 import { Transport, chunkLines, MAX_LINES } from '../lib/transport.js';
 import * as M from '../lib/messages.js';
 
@@ -48,15 +48,13 @@ test('(f) collector absent is silent; appearing later it gets hello first', asyn
   const [r] = await h.fire('turn.start', EVENTS['turn.start'], async (x) => x);
   assert.equal(r, EVENTS['turn.start']);
   await sleep(200);
-  const srv2 = await startServer();
   // reuse the path the mod already has: restart a server on the same socket path
-  srv2.close();
   const http = await import('node:http'); const fs = await import('node:fs'); const path = await import('node:path');
   fs.mkdirSync(path.dirname(sock), { recursive: true });
   const got = [];
   const server = http.createServer((req, res) => { let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => { got.push(...b.split('\n').filter(Boolean)); res.writeHead(204); res.end(); }); });
-  await new Promise((rr) => server.listen(sock, rr));
   try {
+    await listen(server, sock);
     await until(() => got.length >= 2, 4000);
     assert.equal(JSON.parse(got[0]).event, 'hello');
     assert.equal(JSON.parse(got[1]).state, 'working');
@@ -118,7 +116,7 @@ test('batches split at 200 lines and 64 KB; the reference server accepts every p
     assert.ok(bytes.every((n) => n <= 1000));
     const timers = [];
     const t = new Transport({
-      fetch: nodeFetch, after: (ms, fn) => setTimeout(fn, ms), maxQueue: 1000, socketPath: srv.sock,
+      fetch: nodeFetch, after: (ms, fn) => { const x = setTimeout(fn, ms); x.unref(); return x; }, maxQueue: 1000, socketPath: srv.sock,
       snapshot: () => [M.encodeLine({ ...M.hello('vault', 'Opus'), session: 's1' }), M.encodeLine({ ...M.state('idle'), session: 's1' })],
     });
     lines.forEach((l) => t.queue.push(l));
