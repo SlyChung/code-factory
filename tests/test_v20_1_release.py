@@ -140,14 +140,17 @@ class TheEntry(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(ROOT, "upgrades", "v20.1.toml")))
 
     def test_what_it_says(self):
-        for words in ("Nothing to set, no agent's file changed, and no `upgrades/` entry", "(K1)", "(K2)", "(K3)",
-                      "(K4", "(K5)", "(K6)", "33,002", "2,828", "596 to 609", "344 to 347", "kit 3,361 and bin 2,409",
-                      "### Defaults one edit can undo"):
+        for words in ("No agent's file changed, and no `upgrades/` entry", "(K1)", "(K2)", "(K3)",
+                      "(K4", "(K5)", "(K6)", "33,002", "2,880", "1,169 and 1,711", "stat 1,954", "596 to 609",
+                      "344 to 347", "kit 3,361 and bin 2,409", "### Defaults one edit can undo",
+                      # the second review (finding 2): what is no longer so, said as it is
+                      "in two cases only", "What it does not refuse", "the resume command refuses an agent's session",
+                      "rename that folder", "the install refuses before its plan", "### The second review"):
             with self.subTest(words=words):
                 self.assertIn(words, self.entry)
 
     def test_no_figure_left_to_fill(self):
-        for marker in ("TOTALS_AFTER", "LONGEST_AFTER"):
+        for marker in ("TOTALS_AFTER", "LONGEST_AFTER", "TOTAL_AFTER", "DAY_CLASSES_AFTER"):
             with self.subTest(marker=marker):
                 self.assertNotIn(marker, self.entry)
 

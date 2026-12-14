@@ -69,8 +69,9 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 ## v20.1
 
 **v20.1: small, after v20.** From claude_code_dev's V20.1 brief (package 23), the findings ruled not to block v20
-(R-1 to R-8). **Nothing to set, no agent's file changed, and no `upgrades/` entry:** the install of v20.1 copies no
-file into an agent's folder and opens no window. Three changes reach a running factory: the watcher's reads (K4), which
+(R-1 to R-8). **No agent's file changed, and no `upgrades/` entry:** the install of v20.1 copies no file into an
+agent's folder and opens no window. Nothing to set, unless the owner's name is not a mailbox name and its letters are in
+the old folder (Upgrading, step 1). Three changes reach a running factory: the watcher's reads (K4), which
 give the same answers; the owner's letter sender (K3), which changes no one's permission; and, from the first review,
 a stop at config load when the owner's mailbox is another box or its letters would be left in an old folder.
 
@@ -96,7 +97,7 @@ Package 22 gave `bin/tests` a suite of its own, so a full run ran all of it twic
 depended on the kit suite's copy: it is gone, CLAUDE.md and `tests/README.md` give `python3 -m unittest discover -s
 bin/tests`, and `tests/durations.json` drops the 202 `kit:bin/` entries. `tests/test_run_tests.py` now checks that no
 test file runs in two suites. Totals of tests run in a full run: before, kit 3,361 and bin 2,409 (the kit's count held
-bin's 2,409 again); after, kit 999 (1,000 with the CI test that came after the run) and bin 2,426, each test once (the new tests and the first review's included). All six suites now run 8,371 tests where package 22's closing runs counted 10,653, and the whole run takes 1,077 seconds at 4 workers here where it took 1,695 to 1,842. CI's allowed skips were re-read: none names a halt test, a v19.7 guard or an
+bin's 2,409 again); after, at this head, kit 1,003 and bin 2,426, each `bin/tests` test once (the new tests and the first review's included; the fence's suite still runs twice, by its own command and from `tests/test_hooks.py`). All six suites now run 8,375 tests (8,373 passed, 2 skipped) where package 22's closing runs counted 10,653, and the whole run takes 943 seconds at 4 workers here where it took 1,695 to 1,842. CI's allowed skips were re-read: none names a halt test, a v19.7 guard or an
 MCP-log test that must run (K6 narrows the two that were wider).
 
 ### A user name with a hyphen (K3)
@@ -112,13 +113,16 @@ capitalised names (`tests/test_v20_1_owner_name.py`).
 ### The watcher reads each order once a look (K4, `OPEN.md` Q33)
 
 `floor.task_state` and `floor.task_orders`, and every other caller that needs no order, read the record's bookkeeping
-alone (`floor.own`); 28 of the 38 locks take no order file (`Locked(..., orders=False)`), and one that would change an
-order refuses and writes nothing. A pending write is still retried. On the day's fixture, two watcher turns open
-2,828 order files where they opened 33,002 (per turn 1,129 and 1,699, where they were 6,669 and 26,333), and
-`floor.read` runs 4 times where it ran 1,184; a turn takes about 2.05 seconds where it took 2.6. The bound is a test
-(`ORDER_READS_A_TURN = 2500` for the two turns), and so is a write between two calls being seen. The day's 24 tests
-pass unchanged. The longest piece, a day class, run alone at 4 workers here: 344 to 347 seconds where it took 596 to
-609 (main's code, the same command); in the full run at 4 workers, the three day classes took 376 to 379 seconds, the longest piece.
+alone (`floor.own`). 28 of the 38 lock sites in `floor.py` are light (`Locked(..., orders=False)`): they read no order
+into their data, but since the first review (finding 4) they confirm every order file reads, opening only one whose
+size, time or inode changed since this process last read it; one that would change an order refuses and writes
+nothing. A pending write is still retried. On the day's fixture, with the code as it is, two watcher turns open 2,880
+order files where they opened 33,002 (per turn 1,169 and 1,711, where they were 6,669 and 26,333) and stat 1,954 (910
+and 1,044), and `floor.read` runs 7 times where it ran 1,184; the two turns take 2.15 and 1.55 seconds where a turn
+took about 2.6. The bound is a test (`ORDER_READS_A_TURN = 2500` opens for the two turns), and so is a write between two
+calls being seen. The day's 24 tests pass unchanged. The longest piece, a day class, run alone at 4 workers here, as K4
+first shipped (before the first review's check): 344 to 347 seconds where it took 596 to 609 (main's code, the same
+command); in the full run at this head, at 4 workers, the three day classes took 344.8 to 345.3 seconds, the longest pieces.
 
 ### The tags and the carried releases (K5)
 
@@ -150,9 +154,12 @@ pass unchanged. The longest piece, a day class, run alone at 4 workers here: 344
   finds nothing fails the run beside a suite that has tests ("kit ran 0 tests"), judged on the suites as selected
   before `--file` and `--failed` narrow the pieces, so a narrowed run still passes. A suite whose every test skipped
   fails ("kit passed no test (2 skipped)"), with `--skips-fail` or without.
-- **The old pass never stays in the result file** (finding 3). A refused argument (`--suite kits`) writes a `refused`
-  result; `--help` writes none. The signal handler is set first and the running marker written before `git` runs, so
-  a SIGTERM while the commit is read leaves `running` or `interrupted`.
+- **The old pass stays in the result file in two cases only** (finding 3). A refused argument (`--suite kits`) writes
+  a `refused` result; `--help` writes none. The signal handler is set first and the running marker written before
+  `git` runs, so a SIGTERM while the commit is read leaves `running` or `interrupted`. What remains: a signal in about
+  the first tenth of a second, before the command has set its handler and written its marker; and a `--json` path that
+  cannot be written. The exit code is honest in both, and the second ends in a traceback (carried to the next
+  release, as are the review's other smalls).
 - **A light lock still stops on an unreadable record** (finding 4). `Locked(..., orders=False)` confirms each order
   file reads before its body runs (`board.orders_readable`), opening only a file whose size, time or inode changed
   since this process last read it, and raises `Unreadable` as every lock did on v20; the floor's file is unchanged.
@@ -163,10 +170,18 @@ pass unchanged. The longest piece, a day class, run alone at 4 workers here: 344
 - **The fence** (finding 6). A here-document is a commit's message, and exempt from the halt rule, only when `git`
   starts a command and the scan holds a `git ... commit`; none is exempt when the text outside the bodies holds eval,
   source, `.`, hash, enable, alias, a PATH assignment or any function definition (K6's cat-only check widened).
-  `bash_scan.py` is unchanged, so its pin is too.
+  `bash_scan.py` is unchanged, so its pin is too. **What it does not refuse:** the words are matched against the
+  command as typed, and bash removes quotes and backslashes first, so `e\val` or `"ev""al"` defining a `git` function,
+  `h\ash -p <python> cat`, `export GIT_EDITOR=python3` (or `EDITOR`, `VISUAL`) with `git commit -e -F -`, `PATH` set by
+  `read`, `printf -v` or a quoted `export`, `BASH_CMDS[cat]` set by `printf -v` or `declare`, and `\.` or `"."` sourcing
+  a substitution all keep the exemption, and bash then runs the message. Each is code disguised past the fence. The
+  guard behind it holds: the resume command refuses an agent's session itself. The second review carries the rest to
+  the next release, where the exemption changes shape: it holds only when every command outside the bodies is on a
+  short list.
 - **The owner's mailbox at config load** (finding 7). One line and a stop when it is an agent's mailbox, the issues
   box, the broadcast box or the runs box; and, with it unset, when the owner's name lowercased has a folder in the
-  mail folder and the stemmed name has none: the line names the rename. A factory whose name is already a stem is
+  mail folder and the stemmed name has none: the line names the rename. Every hook and command that reads the settings
+  then fails closed, the install of v20.1 included (Upgrading, step 1). A factory whose name is already a stem is
   unchanged.
 - **Small** (finding 8). `--file` on a node test file says node files are not selectable; `test_run_tests` names
   `tests/test_hooks.py` as the one file that runs another suite (the fence's); a test docstring in `bin/tests` names
@@ -179,7 +194,8 @@ pass unchanged. The longest piece, a day class, run alone at 4 workers here: 344
 - **K1:** nothing selected exits 2; a suite with 0 tests run fails the run; the plan stops on a node folder with a
   test file it would not run; the root refusal writes no result file (as root nothing is written). From the first
   review: every selected suite is judged on the suites as selected, and one that passed no test fails the run under
-  `--skips-fail` too; a refused argument writes a `refused` result.
+  `--skips-fail` too; a refused argument writes a `refused` result. From the second review: a suite that failed as a
+  suite is listed in the result (`suites_failed`) and `--failed` picks it again whole.
 - **K3:** the owner's letter sender is `[owner] mailbox`, defaulting to the owner's name stemmed where the lowercase
   name is not a stem. An owner whose name is not a stem and who set no mailbox now has the stem as its mailbox and its
   mail folder's name (before, such a factory failed at its first letter). From the first review: an owner's mailbox
@@ -191,11 +207,31 @@ pass unchanged. The longest piece, a day class, run alone at 4 workers here: 344
 - **K6 and the first review:** the words outside a message's body that end its exemption (`NO_EXEMPTION_RE`), and
   `git` first in its command.
 
+### The second review (pull request 51)
+
+- **A suite that failed as a suite fails again under `--failed`** (finding 1). A suite that passed no test, or ran 0
+  tests, failed the run while its pieces read ok, so `--failed` picked nothing of it and the next run passed. The
+  result file now lists it (`suites_failed`); `--failed` picks it whole and judges it again, with and without
+  `--serial`.
+- **The release text** (finding 2): K4's figures are the code's as it is; the two cases where the old pass stays are
+  named; the fence says what it does not refuse; Upgrading has the owner-name step; `tests/README.md` says the fence's
+  suite runs twice in a full run.
+- **Carried to the next release** (the review's ruling): the fence's exemption as a short list of commands (finding
+  3), the light lock's key gaining the change time and mode, `reserve_number` and one rule for listing the orders
+  (finding 4), a hand-set owner's mailbox checked at load and the frozen box reserved (finding 5), and the smalls
+  (finding 6). None makes a running factory worse than v20, and none can turn a full run green wrongly.
+
 ### Upgrading
 
-`git -C <kit> fetch --tags --force`, then `factory apply kit v20.1` from v20: the plan names the one release and no
-window; answer `y`. Nothing to set. Restart the watcher's session (`factory down`, `factory up`) so it runs the new
-reads.
+1. **Before the install, only if the owner's name is not a mailbox name** (lowercase letters, digits and `_`; the
+   first factory's is one): with `[owner] mailbox` unset and the owner's letters in the folder named for the name
+   lowercased (`mail/jane doe`), rename that folder to the stem (`mail/jane_doe`), or set `[owner] mailbox` to the
+   folder's name if it is a stem. Otherwise v20.1 reads no settings: the install refuses before its plan, with the
+   rename in one line and nothing written ("the factory's settings cannot be read (...); nothing was done"), and on
+   a factory moved to v20.1 by other means every hook and command fails closed with that line until it is done.
+2. `git -C <kit> fetch --tags --force`, then `factory apply kit v20.1` from v20: the plan names the one release and no
+   window; answer `y`.
+3. Restart the watcher's session (`factory down`, `factory up`) so it runs the new reads.
 
 ## v20
 

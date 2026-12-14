@@ -32,7 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import day as D  # noqa: E402
 
-ORDER_READS_A_TURN = 2500     # v20.0: 6,669 and 26,333 in the first two turns; v20.1: 1,129 and 1,699
+ORDER_READS_A_TURN = 2500     # v20.0: 6,669 and 26,333 in the first two turns; v20.1: 1,169 and 1,711 (1,129 and 1,699 before review 1's check)
 
 
 def WO(n):

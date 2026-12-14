@@ -86,6 +86,32 @@ class AFreshFactory(unittest.TestCase):
         with open(toml, "w", encoding="utf-8") as h:
             h.write("\n".join(lines))
 
+    def test_the_install_stops_before_it_writes_when_the_old_folder_holds_the_letters(self):
+        """Review 2 of v20.1 (finding 2): the install hands over to v20.1's own installer, which reads the settings with
+        v20.1's code: an owner's name that is not a stem, its letters in the old folder and no [owner] mailbox stops it
+        with the rename to make, before the plan and before anything is written."""
+        root, toml, env, run = self.factory("robin")
+        run("init", "--yes")
+        self.set_owner(toml, "Jane Doe", None)
+        old = os.path.join(root, "mail", "jane doe")
+        os.makedirs(old)
+        with open(os.path.join(old, "2026-12-01_job-7_from-shop.md"), "w", encoding="utf-8") as h:
+            h.write("a letter\n")
+        with open(toml, encoding="utf-8") as h:
+            before = h.read()
+        env.update(FACTORY_TOML=toml, FACTORY_KIT_HANDOVER="v20.1", FACTORY_KIT_CHECKOUT=str(REPO))
+        r = run("apply", "kit", "v20.1", ok=False)
+        out = r.stdout + r.stderr
+        self.assertNotEqual(r.returncode, 0, out)
+        for words in ("rename the folder jane doe to jane_doe", "or set [owner] mailbox", "nothing was done"):
+            self.assertIn(words, out)
+        self.assertNotIn("Traceback", out)
+        self.assertNotIn("window", out)
+        self.assertEqual(os.listdir(old), ["2026-12-01_job-7_from-shop.md"])
+        self.assertFalse(os.path.exists(os.path.join(root, "mail", "jane_doe")))
+        with open(toml, encoding="utf-8") as h:
+            self.assertEqual(h.read(), before)
+
     def assert_one_clear_line(self, r):
         out = r.stdout + r.stderr
         self.assertNotEqual(r.returncode, 0, out)
