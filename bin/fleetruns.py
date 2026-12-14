@@ -1030,7 +1030,7 @@ def file_result(config, req_or_sender, verdict, log=None, output=None, ran_by=No
             continue
         box = os.path.join(config.correspondence, config.mailbox(stem))     # v15.2: the millwright's is issues
         os.makedirs(box, exist_ok=True)
-        name = mailnames.build(today, config.owner_mailbox, about, task=task, wo=wo)
+        name = mailnames.build(today, lib().owner_sender(config), about, task=task, wo=wo)
         path, n = os.path.join(box, name), 2
         while os.path.lexists(path):
             path, n = os.path.join(box, name[:-3] + "-%d.md" % n), n + 1
@@ -1167,7 +1167,7 @@ def tell_dependents(config, rid, verdict, told, held=None):
         task, wo = deps[0][1]["task"], deps[0][1]["wo"]
         box = os.path.join(config.correspondence, config.mailbox(sender))
         os.makedirs(box, exist_ok=True)
-        letter = mailnames.build(today, config.owner_mailbox, "run held", task=task, wo=wo)
+        letter = mailnames.build(today, lib().owner_sender(config), "run held", task=task, wo=wo)
         path, n = os.path.join(box, letter), 2
         while os.path.lexists(path):
             path, n = os.path.join(box, letter[:-3] + "-%d.md" % n), n + 1

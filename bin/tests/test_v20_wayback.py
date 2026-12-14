@@ -311,7 +311,28 @@ class AcrossV19_7(Base):
                             out[(stem, os.path.relpath(os.path.join(d, n), base))] = h.read()
         return out
 
+    OLD = b"# the text before v19.7\n"
+
+    def seed(self):
+        """v20.1 (K6): each of v19.7's nine copied files, for every agent of its type, holds its text from before
+        v19.7, as a real v18 factory's copies may: the install changes them, so the way back must put that text back,
+        not only take away what the install added. -> the paths."""
+        import catchup as C
+        from test_v20_install import V19_7_ONLY
+        out = []
+        for kind, rel in sorted(V19_7_ONLY):
+            for stem, k in C.TYPES.items():
+                if k == kind:
+                    path = rel.replace("{dir}", self.P(C.DIRS.get(stem, stem)))
+                    os.makedirs(os.path.dirname(path), exist_ok=True)
+                    with open(path, "wb") as h:
+                        h.write(self.OLD)
+                    out.append(path)
+        return out
+
     def test_the_way_back_leaves_every_charter_and_copy_as_it_was(self):
+        seeded = self.seed()
+        self.assertTrue(seeded)
         before = self.charters_and_copies()
         self.assertTrue([k for k in before if k[1].endswith("charter.md")], "the chain reaches the kit's charters")
         code, out = self.kit_cmd("v20", "--yes")
@@ -321,6 +342,9 @@ class AcrossV19_7(Base):
         code, said = self.kit_cmd("verify")
         self.assertEqual(code, 0, "\n".join(l for l in said.splitlines() if "FAIL" in l)[-2000:])
         self.assertNotEqual(self.charters_and_copies(), before, "the install changed them")
+        for path in seeded:
+            with open(path, "rb") as h:
+                self.assertNotEqual(h.read(), self.OLD, "the install changed %s" % path)
         code, dry = self.back()
         self.assertEqual(code, 0, dry[-2000:])
         m = re.search(r"--accept-loss ([0-9a-f]{10})", dry)
@@ -330,6 +354,9 @@ class AcrossV19_7(Base):
         changed = sorted("%s %s: %s" % (k[0], k[1], "gone" if k not in after else "added" if k not in before
                                         else "changed") for k in set(before) | set(after) if before.get(k) != after.get(k))
         self.assertEqual(changed, [])
+        for path in seeded:
+            with open(path, "rb") as h:
+                self.assertEqual(h.read(), self.OLD, path)
 
 
 if __name__ == "__main__":

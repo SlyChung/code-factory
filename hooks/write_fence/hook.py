@@ -34,10 +34,18 @@ import factory_config  # noqa: E402
 ISSUES = factory_config.ISSUES      # the millwright's mailbox (v14); its waiting/ is v17.4's middle state
 
 # Package 21 (F-1): a commit's message given by a here-document; the git command on one line, the body up to its
-# delimiter alone on a line
+# delimiter alone on a line. v20.1 (K6): after `<<-` the delimiter may be indented by tabs, as bash reads it
 COMMIT_HEREDOC_RE = re.compile(
-    r"\bgit\b[^\n;&|]*?\bcommit\b[^\n;&|]*?(?:-m|--message)[ =]\"\$\(cat <<-?(['\"]?)(\w+)\1\n(.*?)\n\2\n\s*\)\""
-    r"|\bgit\b[^\n;&|]*?\bcommit\b[^\n;&|]*?(?:-F|--file)[ =]-[ \t]*<<-?(['\"]?)(\w+)\4\n(.*?)\n\5(?=\n|$)", re.S)
+    r"\bgit\b[^\n;&|]*?\bcommit\b[^\n;&|]*?(?:-m|--message)[ =]\"\$\(cat <<(-)?(['\"]?)(\w+)\2\n(.*?)\n(?(1)\t*)\3\n\s*\)\""
+    r"|\bgit\b[^\n;&|]*?\bcommit\b[^\n;&|]*?(?:-F|--file)[ =]-[ \t]*<<(-)?(['\"]?)(\w+)\6\n(.*?)\n(?(5)\t*)\7(?=\n|$)", re.S)
+# v20.1 (K6), widened by its first review (finding 6): what can make the `cat` or the `git` that reads a message's body
+# something else, anywhere in the command but the bodies: eval, source, the dot command, hash, enable, alias, a PATH
+# assignment, or any function definition. With one of these in the text no message is exempt
+NO_EXEMPTION_RE = re.compile(r"\b(?:eval|source|hash|enable|alias)\b"
+                             r"|(?:^|[;&|(\n])[ \t]*\.[ \t]"
+                             r"|\bPATH\s*\+?="
+                             r"|\bfunction\s+[^\s(){};&|]+"
+                             r"|[^\s(){};&|<>$\"']+\s*\(\s*\)", re.M)
 
 # The kit's pin for bash_scan.py; fence.bash_scan_sha256_prefix overrides it.
 BASH_SCAN_PIN = "3701376e4a009e41"
@@ -1076,7 +1084,7 @@ class Fence:
         bare; the import only where the text reaches the kit's bin/; a commit message and a log's search exempt."""
         text = self.owner_text(command)
         exempt = [a for c in (scan.commands if scan else []) for a in self.halt_exempt_words(c)]
-        exempt += [self.owner_text(body) for body in self.commit_message_bodies(command)]      # package 21 (F-1)
+        exempt += [self.owner_text(body) for body in self.commit_message_bodies(command, scan)]   # package 21 (F-1)
         writers = len(HALT_WRITERS_RE.findall(text)) > sum(len(HALT_WRITERS_RE.findall(a)) for a in exempt)
         imports = len(HALT_IMPORT_RE.findall(text)) > sum(len(HALT_IMPORT_RE.findall(a)) for a in exempt)
         if writers or imports and self.reaches_kit_bin(text, scan):
@@ -1086,18 +1094,33 @@ class Fence:
                           "<kit>/bin/halt.py door` reads whether the factory is halted")
 
     @staticmethod
-    def commit_message_bodies(command):
+    def commit_message_bodies(command, scan=None):
         """Package 21 (F-1): the here-documents that are a commit's message, `git ... commit ... -m "$(cat <<EOF ...
         EOF)"` or `git ... commit ... -F - <<EOF ... EOF`, and that expand nothing: a quoted delimiter, or a body with no
-        `$` and no backquote. Text, never run, as a plain `-m "..."` is. Any other shape is not exempt (fails closed)."""
-        out = []
+        `$` and no backquote. Text, never run, as a plain `-m "..."` is. Any other shape is not exempt (fails closed).
+        v20.1 (K6): `<<-` as `<<`. Its first review (finding 6): `git` must start a command (nothing before it but the
+        start of the text or a `;`, `&`, `|`, `(` or newline, and blanks), the scan must show a git command whose words
+        hold `commit`, and none is exempt when the text outside the bodies holds what NO_EXEMPTION_RE names."""
+        if scan is not None and not any(c.name == "git" and "commit" in c.args for c in scan.commands):
+            return []
+        out, spans = [], []
         for m in COMMIT_HEREDOC_RE.finditer(command):
-            quote, delim, body = m.group(1, 2, 3) if m.group(2) is not None else m.group(4, 5, 6)
+            g = 1 if m.group(3) is not None else 5
+            first = max(command.rfind(ch, 0, m.start()) for ch in "\n;&|(") + 1
+            if command[first:m.start()].strip():
+                continue                  # git is not the command's first word: another program reads what follows
+            quote, delim, body = m.group(g + 1, g + 2, g + 3)
             if any(line.lstrip("\t") == delim for line in body.split("\n")):
                 continue                  # the here-document ends earlier than the match: what follows runs
             if quote or not re.search(r"[$`]", body):
                 out.append(body)
-        return out
+                spans.append(m.span(g + 3))
+        rest, at = [], 0
+        for a, b in spans:
+            rest.append(command[at:a])
+            at = b
+        rest.append(command[at:])
+        return [] if NO_EXEMPTION_RE.search("\n".join(rest)) else out
 
     @staticmethod
     def halt_exempt_words(c):

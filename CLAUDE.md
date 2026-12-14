@@ -41,6 +41,7 @@ was asked to adopt; don't edit it.
 - **Real counts.** Report the real exit code and the counts, and name every skip. Red means you don't commit.
 - **Run the suites as an ordinary user.** A container that runs as root makes `fleet-seal`'s tests fail by design:
   - `python3 -m unittest discover -s tests` (the kit; pytest must be importable for `tests/test_factory_req.py`)
+  - `python3 -m unittest discover -s bin/tests` (the owner's commands)
   - `python3 hooks/write_fence/tests/run_suite.py` (the fence's own count)
   - in `monitor/`: `python3 -m unittest discover -s tests`, `node --test tests/*.test.js`, and in `monitor/mod`,
     `node --test test/*.js`

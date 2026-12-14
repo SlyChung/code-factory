@@ -381,7 +381,7 @@ def file_letter(config, to, slug, subject, asking, body, next_free=False, sender
     taken fails, or with next_free takes -2, -3. It goes in the agent's own mailbox (the millwright's is issues, v14).
     sender: v17.3 (K1), the kit's own `factory` for the watcher's reports; the owner's commands leave it unset."""
     import mailnames
-    who = sender or config.owner_mailbox
+    who = sender or lib().owner_sender(config)
     today, stamp = lib().letter_date(config)            # v16.8 (K7): the name keeps the day, the Date line the time
     box = os.path.join(config.correspondence, config.mailbox(to) if to in config.agents else to)
     path = os.path.join(box, mailnames.build(today, who, slug))
@@ -879,7 +879,15 @@ def as_zone(answer):
 
 
 def as_mailbox(answer):
-    return answer if re.fullmatch(r"[a-z][a-z0-9_.-]{0,63}", answer) else None
+    """v20.1 (K3): a stem, as a letter's sender must be (it signs every owner's letter); 64 characters at most."""
+    import mailnames
+    return answer if len(answer) <= 64 and mailnames.SENDER_RE.fullmatch(answer) else None
+
+
+def owner_stem(name):
+    """init's default for the owner's mailbox: the owner's name made into a stem (mailnames.stem), else `owner`."""
+    import mailnames
+    return (mailnames.stem(name) or "owner")[:64].rstrip("_") or "owner"
 
 
 def init_answers(cwd, yes):
@@ -889,7 +897,7 @@ def init_answers(cwd, yes):
     questions = (
         ("name", "Project name", lambda a: os.path.basename(cwd), lambda v: v.strip() or None),
         ("owner", "Owner name", lambda a: owner_default, lambda v: v.strip() or None),
-        ("mailbox", "Owner mailbox", lambda a: re.sub(r"[^a-z0-9_.-]+", "_", a["owner"].lower()).strip("_") or "owner", as_mailbox),
+        ("mailbox", "Owner mailbox", lambda a: owner_stem(a["owner"]), as_mailbox),
         ("vault", "Vault folder", lambda a: "vault", as_folder),
         ("factory", "Factory folder", lambda a: "factory", as_folder),
         ("mail", "Mail folder", lambda a: "mail", as_folder),
@@ -907,7 +915,7 @@ def init_answers(cwd, yes):
                                                  "factory": "a folder inside the project, no spaces",
                                                  "mail": "a folder inside the project, no spaces",
                                                  "timezone": "a zone name such as Europe/Paris or UTC",
-                                                 "mailbox": "lowercase letters, digits, _ . or -"}.get(key, "it cannot be empty"))
+                                                 "mailbox": "lowercase letters, digits and _"}.get(key, "it cannot be empty"))
         answers[key] = value
     return answers
 

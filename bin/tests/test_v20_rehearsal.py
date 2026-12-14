@@ -46,11 +46,17 @@ def busy_port():
 
 
 def free_port():
-    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port if port < 65000 else 18776
+    """A port free with the next one: make takes both."""
+    for _ in range(50):
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+        try:
+            if port < 65000 and rehearsal.port_free(port + 1):
+                return port
+        finally:
+            s.close()
+    return 18776
 
 
 class Machine:
@@ -93,8 +99,12 @@ class Machine:
                               env=self.env, capture_output=True, text=True, timeout=600)
 
     def make(self, port):
-        r = self.factory("rehearsal", "make", "--dir", self.rh, "--port", str(port), "--dispatch-dir", self.dispatch,
-                         "--no-start", "--apply")
+        for _ in range(5):      # a port picked free can be taken before make looks; a refused make makes nothing
+            r = self.factory("rehearsal", "make", "--dir", self.rh, "--port", str(port), "--dispatch-dir",
+                             self.dispatch, "--no-start", "--apply")
+            if r.returncode != 2 or "is in use: choose another --port" not in r.stderr:
+                break
+            port = free_port()
         if r.returncode != 0:
             raise AssertionError("make exited %d: %s" % (r.returncode, r.stdout[-3000:] + r.stderr[-3000:]))
         with open(os.path.join(self.rh, rehearsal.MARKER)) as h:
@@ -169,6 +179,19 @@ class Refuses(unittest.TestCase):
         self.assertIn("rehearsal-vault", r.stderr)
         self.assertFalse(os.path.exists(self.m.rh))
         self.assertEqual(self.m.snapshot(self.m.tmp), before)
+
+
+class ThePortsTheTestsPick(unittest.TestCase):
+    """v20.1 review (CI on pull request 51): make takes the port given and the next one; a port picked free
+    can be taken by another suite's connection before make looks, most often the next one (Linux hands bind(0) odd
+    ports and outgoing connections even ones). The tests' make takes another pair when make says one is in use."""
+
+    def test_make_takes_another_pair_when_the_next_port_is_taken(self):
+        m = Machine(self.addCleanup)
+        sock, port = busy_port()
+        self.addCleanup(sock.close)
+        marker = m.make(port - 1)
+        self.assertNotIn(port, (marker["port"], marker["port"] + 1))
 
 
 class Made(unittest.TestCase):

@@ -24,13 +24,39 @@ def carriers(releases, manifest_of):
     return out
 
 
-def carries_lines(carried):
-    by = {}
-    for r, carrier in carried.items():
-        by.setdefault(carrier, []).append(r)
+def carried_whole(releases, manifest_of, current):
+    """v20.1 (K5): {a release in the walk whose manifest carries others: each release its `carries` names that is newer
+    than the factory's release and older than the carrier, whether the walk holds it or not}. The walk comes from tags,
+    so a release whose tag is missing is not in it, yet its changes come in with its carrier's: the plan and the vault's
+    letter name it all the same. A factory with no release yet names none, as before."""
     import fleetkit
-    return ["upgrades/%s.toml carries %s: their changes are read from it, as one list"
-            % (carrier, ", ".join(sorted(rs, key=fleetkit.number))) for carrier, rs in sorted(by.items())]
+    if not fleetkit.RELEASE.match(current or ""):
+        return {}
+    out = {}
+    for r in releases:
+        whole = [c for c in (manifest_of(r) or {}).get("carries") or []
+                 if fleetkit.RELEASE.match(c) and fleetkit.number(current) < fleetkit.number(c) < fleetkit.number(r)]
+        if whole:
+            out[r] = sorted(set(whole), key=fleetkit.number)
+    return out
+
+
+def installed(releases, whole):
+    """v20.1 (K5): every release the install brings, in order: the walk's, and those its manifests carry. -> (list,
+    {a carried release the walk does not hold: its carrier})."""
+    import fleetkit
+    extra = {}
+    for carrier, rs in whole.items():
+        for r in rs:
+            if r not in releases:
+                extra.setdefault(r, carrier)
+    return sorted(set(releases) | set(extra), key=fleetkit.number), extra
+
+
+def carries_lines(whole):
+    """The plan's line for each carrying manifest: its whole list (v20.1, K5), not only the part the walk holds."""
+    return ["upgrades/%s.toml carries %s: their changes are read from it, as one list" % (carrier, ", ".join(rs))
+            for carrier, rs in sorted(whole.items())]
 
 
 def new_files_lines(config, changes, agents=None):

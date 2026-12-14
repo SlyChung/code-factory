@@ -997,13 +997,14 @@ def window_path(config):
     return config.at_root(config.ops["update_window"])
 
 
-def factory_line(release, today):
+def factory_line(release, today, at=None):
     """The upgrade's line for the vault's decision note (method/spec-system.md), from the CHANGELOG at the release's tag:
     `<today> factory: vN | <its Upgrade cell> | kind: mail, baseline or not mail (<kind>) | status: in force`. A release
-    with no row there is named by its number, kind `not mail (kit)`."""
+    with no row there is named by its number, kind `not mail (kit)`. at: the tag to read it at, where the release has none
+    of its own (v20.1, K5: a release its carrier brought)."""
     title, kind = release, "kit"
     try:
-        text = kit_file(release, "CHANGELOG.md").decode("utf-8", "replace")
+        text = kit_file(at or release, "CHANGELOG.md").decode("utf-8", "replace")
     except FileNotFoundError:
         text = ""
     for line in text.splitlines():
@@ -1061,15 +1062,18 @@ def notes_place(target, release):
     return "the kit's CHANGELOG.md (no section of its own: it is named in another's)"
 
 
-def tell_the_vault_once(config, target, releases):
+def tell_the_vault_once(config, target, releases, carried_only=None):
     """The owner's rulings of 2026-12-05 on #48 (claude_code_dev's pick; the owner can reverse it): the one letter to the
     vault for an install's whole walk, listing each release, its decision line and where its notes are. -> the lines
     to print."""
     import datetime
     import fleetagent
     today = datetime.date.today().isoformat()
-    rows = "\n".join("- %s: notes in %s\n  %s" % (r, notes_place(target, r), factory_line(r, today)) for r in releases)
-    body = ("The kit's install `factory apply kit %s` walked %d release%s, each now installed in this factory. Record each "
+    carried_only = carried_only or {}       # v20.1 (K5): a release its carrier brought though no tag walked it
+    rows = "\n".join("- %s%s: notes in %s\n  %s" % (
+        r, " (carried by %s)" % carried_only[r] if r in carried_only else "", notes_place(target, r),
+        factory_line(r, today, at=carried_only.get(r))) for r in releases)
+    body = ("The kit's install `factory apply kit %s` brought %d release%s, each now installed in this factory. Record each "
             "as a decision note, as `method/spec-system.md` says, with its line below in its body:\n\n%s"
             % (target, len(releases), "" if len(releases) == 1 else "s", rows))
     try:
@@ -1253,6 +1257,8 @@ def apply_release(argv, ctx, config):
     import rollup
     manifests = {r: read_manifest_at(r) for r in releases}
     carried = rollup.carriers(releases, manifests.get)      # V20 (K1): a whole release's manifest is the one list
+    whole = rollup.carried_whole(releases, manifests.get, config.kit_release)    # v20.1 (K5): the plan and the letter
+    brought, carried_only = rollup.installed(releases, whole)
     unread = unread_releases(config, release, releases, manifests)       # package 21 (I-1, b): fail closed
     if unread:
         refuse("%s: %s in %s's tree, but the walk reads no manifest of %s and none in the walk carries %s: the tag %s "
@@ -1344,7 +1350,7 @@ def apply_release(argv, ctx, config):
         print("  from %s, %d releases, in order:" % (config.kit_release, len(releases)))
     for r in releases if len(releases) > 1 else []:
         print("    %-6s %s" % (r, title_of(r)))
-    for line in rollup.carries_lines(carried):
+    for line in rollup.carries_lines(whole):
         print("  " + line)
     for line in left_out:
         print("  " + line)
@@ -1366,7 +1372,7 @@ def apply_release(argv, ctx, config):
     upgrade = config.kit_release != release
     if upgrade and one_letter(release):          # the owner's rulings of 2026-12-05 on #48
         print("  letter to %s: factory upgrade %s, one letter for the walk, listing %s with each one's decision line "
-              "and where its notes are" % (config.vault_stem, release, ", ".join(releases)))
+              "and where its notes are" % (config.vault_stem, release, ", ".join(brought)))
     elif upgrade:
         print("  letters to %s: factory upgrade %s, one per release, each for its decision note"
               % (config.vault_stem, ", ".join(releases)))
@@ -1557,15 +1563,15 @@ def apply_release(argv, ctx, config):
     if upgrade and one_letter(release):
         progress = read_json(progress_path(config), {"sent": []})
         sent = [r for r in progress.get("sent", []) if isinstance(r, str)]
-        if all(r in sent for r in releases):
+        if all(r in sent for r in brought):
             print("  the letter for the walk went in an earlier run")
         else:
             if os.environ.get("FACTORY_TEST_FAIL_LETTER") in releases:     # the tests' way to stop a run at the letter
                 raise lib().Failed("cannot file the vault's letter for %s (a test stop); run kit %s again"
                                    % (release, release))
-            for line in tell_the_vault_once(config, release, [r for r in releases if r not in sent]):
+            for line in tell_the_vault_once(config, release, [r for r in brought if r not in sent], carried_only):
                 print(line)
-            write_json(progress_path(config), {"to": release, "sent": list(releases)})
+            write_json(progress_path(config), {"to": release, "sent": list(brought)})
         wayback.step("letter " + release)
     elif upgrade:
         progress = read_json(progress_path(config), {"sent": []})

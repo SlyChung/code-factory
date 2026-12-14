@@ -2182,6 +2182,43 @@ RECORD_ONLY = ("id", "agent", "status", "since", "after", "links", "covers", "re
                "moves", "denials_from")   # the record's own fields of an order; the rest are the floor's
 
 
+def order_ids(vault):
+    """Every order's id in the record, from the files' names alone (each order's `id` is its file's name: _load refuses
+    any other), read under the shared lock: v20.1 (K4, Q33), the numbers taken without opening an order. Review 1: the
+    top of the orders folder alone, where every order's file is (item_rel) and where floor_orders reads."""
+    top = os.path.join(record_dir(vault), "orders")
+    with _shared(vault):
+        names = os.listdir(top) if os.path.isdir(top) else []
+    return sorted(name[:-5] for name in names if name.endswith(".json"))
+
+
+_READABLE = {}
+
+
+def orders_readable(vault):
+    """v20.1, review 1 (finding 4): raises Unreadable, naming the file, when an order file of the record cannot be read,
+    as floor_orders would. A file this process has read whole and that has not changed since (its size, its time and
+    its inode) is not opened again, so a lock that confirms the record reads costs a listing and a stat a file."""
+    top = os.path.join(record_dir(vault), "orders")
+    seen = _READABLE.setdefault(vault, {})
+    with _shared(vault):
+        for name in sorted(os.listdir(top)) if os.path.isdir(top) else []:
+            if not name.endswith(".json"):
+                continue
+            path, rel = os.path.join(top, name), os.path.join(RECORD, "orders", name)
+            try:
+                st = os.stat(path)
+            except OSError as e:
+                raise Unreadable("%s cannot be read: %s" % (rel, e.strerror or e))
+            key = (st.st_size, st.st_mtime_ns, st.st_ino)
+            if seen.get(path) == key:
+                continue
+            item = _read_json(path, rel)
+            if not isinstance(item, dict):
+                raise Unreadable("%s: not an order" % rel)
+            seen[path] = key
+
+
 def floor_orders(vault):
     """{number: the floor's order} from the record: the record's order with the floor's names for id and agent."""
     out = {}

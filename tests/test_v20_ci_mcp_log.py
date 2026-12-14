@@ -50,7 +50,7 @@ def steps(job):
 
 def the_step():
     """-> (the step's text, its run block dedented) for the step that runs test_v20_mcp_log."""
-    found = [s for s in steps(tests_job()) if "test_v20_mcp_log" in s]
+    found = [s for s in steps(tests_job()) if "tests.test_v20_mcp_log" in s]     # v20.1: by the name it runs
     if len(found) != 1:
         raise AssertionError("one step in the tests job runs test_v20_mcp_log; found %d" % len(found))
     block = re.search(r"run: \|\n((?:          .*\n|\s*\n)+)", found[0] + "\n").group(1)

@@ -60,24 +60,42 @@ def _board(config):
 class Locked:
     """The record, read and written under one lock (fcntl.flock on orders.lock)."""
 
-    def __init__(self, config, who="kit"):
+    def __init__(self, config, who="kit", orders=True):
         self.config = config
         self.who = who                  # V20 (K2): whose command changed the orders, as the record's log names it
+        self.orders = orders            # v20.1 (K4, Q33): False for a body that keeps only the floor's own bookkeeping
 
     def __enter__(self):
         os.makedirs(folder(self.config), exist_ok=True)
         self.handle = open(os.path.join(folder(self.config), "orders.lock"), "a")
         fcntl.flock(self.handle, fcntl.LOCK_EX)
-        self.data = read(self.config)
-        self.board = _board(self.config)
-        self.before = json.loads(json.dumps(self.data["orders"])) if self.board else None
+        try:
+            self.data = own(self.config)
+            self.board = _board(self.config)
+            # v20.1 (K4): the orders are read when the body needs them, or when a write the record did not take waits
+            # to be tried again (it is tried at every lock, as before). Otherwise (review 1, finding 4) the lock still
+            # confirms every order file reads, opening only one changed since this process last read it, so an
+            # unreadable record stops this lock before its body runs, as it stopped every lock on v20.0.
+            self.full = bool(self.board) and (self.orders or bool(self.data.get("orders_pending")))
+            if self.full:
+                _with_orders(self.board, self.config, self.data)
+            elif self.board:
+                self.board.orders_readable(self.config.vault_dir)
+            self.before = json.loads(json.dumps(self.data["orders"])) if self.board else None
+        except BaseException:
+            fcntl.flock(self.handle, fcntl.LOCK_UN)      # __exit__ never runs for a failed __enter__: let go here
+            self.handle.close()
+            raise
         return self.data
 
     def __exit__(self, kind, value, tb):
         try:
+            if kind is None and self.board and not self.full and self.data["orders"] != self.before:
+                # fails closed: a body taken without the orders changed them; nothing is written
+                raise RuntimeError("floor: the orders changed under a lock taken without them; nothing written")
             if kind is None:
                 keep = self.data
-                if self.board:          # v19.1: the orders that changed go to the record, their status worked out
+                if self.board and self.full:   # v19.1: the orders that changed go to the record, status worked out
                     changed = {n: o for n, o in self.data["orders"].items() if self.before.get(n) != o}
                     pending = dict(self.data.get("orders_pending") or {})
                     pending.update(changed)
@@ -98,7 +116,9 @@ class Locked:
             self.handle.close()
 
 
-def read(config):
+def own(config):
+    """The floor's own bookkeeping in orders.json (its queued task writes, the planner's state, the waits), read afresh
+    and without the orders: v20.1 (K4, Q33), so a reader that needs no order reads no order file."""
     data = {"orders": {}, "next": None}
     try:
         with open(record_path(config), encoding="utf-8") as h:
@@ -107,11 +127,20 @@ def read(config):
             data = found
     except (OSError, ValueError):
         pass
-    b = _board(config)
-    if b:
-        data["orders"] = b.floor_orders(config.vault_dir)
-        data["orders"].update(json.loads(json.dumps(data.get("orders_pending") or {})))   # not yet committed: newest
     return data
+
+
+def _with_orders(b, config, data):
+    data["orders"] = b.floor_orders(config.vault_dir)
+    data["orders"].update(json.loads(json.dumps(data.get("orders_pending") or {})))   # not yet committed: newest
+    return data
+
+
+def read(config):
+    """own() with the orders: in a converted vault, the record's orders, newest pending writes over them."""
+    data = own(config)
+    b = _board(config)
+    return _with_orders(b, config, data) if b else data
 
 
 def orders(config):
@@ -179,7 +208,7 @@ def waits_on(config, order):
 def reserve_number(config):
     """v19.2 (K7): the next work-order number, taken and not recorded as a floor order (a mail order is the board's
     alone, with no stage): 'wo-N'."""
-    with Locked(config) as data:
+    with Locked(config, orders=False) as data:
         n = max([data.get("next") or 1] + [u + 1 for u in used_numbers(config, data)] + [highest_in_mail(config) + 1])
         data["next"] = n + 1
     return "wo-%d" % n
@@ -187,10 +216,10 @@ def reserve_number(config):
 
 def used_numbers(config, data):
     """Every number taken: the floor's orders, and (v19.2) every order of the board's record, a board-only one too."""
-    used = [number_of(n) or 0 for n in data["orders"]]
+    used = [number_of(n) or 0 for n in list(data["orders"]) + list(data.get("orders_pending") or {})]
     b = _board(config)
     if b:
-        used += [number_of(n) or 0 for n in b.load(config.vault_dir).orders]
+        used += [number_of(n) or 0 for n in b.order_ids(config.vault_dir)]     # v20.1 (K4): the names, no order read
     return used
 
 
@@ -451,40 +480,40 @@ def cause_stands(config, f, now=None):
     if kind == "task":                                         # a task still in the state it was found in
         return task_state(config, c["task"]) == c["state"]
     if kind == "write":                                        # a change to a task's note still queued
-        return any(w["task"] == c["task"] for w in read(config).get("task_writes") or [])
+        return any(w["task"] == c["task"] for w in own(config).get("task_writes") or [])
     if kind == "note":                                         # a task whose note the kit cannot find
         return task_path(config, c["task"]) is None
     if kind == "elsewhere":                                    # tasks of goals that are not working, left
         return bool(left_elsewhere(config))
     if kind == "grounding":                                    # v19.3 (K1): the planner started, silent, not yet stopped
-        return bool((read(config).get("planner") or {}).get("told"))
+        return bool((own(config).get("planner") or {}).get("told"))
     if kind == "resolutions":                                  # v19.3 (K8): the resolution doc not yet written
-        return bool(read(config).get("resolutions_failed"))
+        return bool(own(config).get("resolutions_failed"))
     if kind == "planner down":                                 # the review of #45: a job its session ended before filing
-        st = read(config).get("planner") or {}
+        st = own(config).get("planner") or {}
         if c.get("job"):                                       # the fourth review (2): one a job, while it is counted
             return c["job"] in (st.get("early") or {})
         return bool(st.get("down"))
     if kind == "start refused":                                # the fourth review of #48 (2): until a start goes through
-        return c.get("agent") in (read(config).get("start_refused") or {})
+        return c.get("agent") in (own(config).get("start_refused") or {})
     if kind == "planner up":                                   # ... and its session up with no job of the kit's
-        return bool((read(config).get("planner") or {}).get("up_since"))
+        return bool((own(config).get("planner") or {}).get("up_since"))
     if kind == "planner repeat":                               # ... and a job filed for twice, still listed
-        return ((read(config).get("planner") or {}).get("repeat") or {}).get(c.get("job"), 0) >= 2
+        return ((own(config).get("planner") or {}).get("repeat") or {}).get(c.get("job"), 0) >= 2
     if kind == "escalated":                                    # ... (spec 6): a gap escalated, still open
-        return c.get("gap") in (read(config).get("escalated") or [])
+        return c.get("gap") in (own(config).get("escalated") or [])
     if kind == "planner gap":                                  # the review of #45 (spec 3): a gap still open
-        return c.get("gap") in (read(config).get("planner_gaps") or {})
+        return c.get("gap") in (own(config).get("planner_gaps") or {})
     if kind == "openings held":                                # the third review of #45 (5): a goal still held
-        return c.get("goal") in (read(config).get("openings_held") or {})
+        return c.get("goal") in (own(config).get("openings_held") or {})
     if kind == "merge wait":                                   # the second review of #46 (4): still open
-        return c.get("order") in (read(config).get("merge_waits") or {})
+        return c.get("order") in (own(config).get("merge_waits") or {})
     if kind == "met wait":                                     # the fourth review of #45 (1): still unruled
-        return c.get("order") in (read(config).get("met_waits") or {})
+        return c.get("order") in (own(config).get("met_waits") or {})
     if kind == "planner wait":                                 # v19.3: a task still waiting on the planner
-        return c.get("task") in (read(config).get("planner_waits") or {})
+        return c.get("task") in (own(config).get("planner_waits") or {})
     if kind == "holds":                                        # the holds unread at the last holds pass
-        return bool(read(config).get("holds_unread"))
+        return bool(own(config).get("holds_unread"))
     if kind == "clear":                                        # v19.2, the review of #44: a clear that did not take
         import theloop
         return c.get("agent") in (theloop.read_state(config).get("clear_failed") or [])
@@ -499,9 +528,9 @@ def cause_stands(config, f, now=None):
         import theloop
         return theloop.read_state(config).get("no_lanes_since") == c.get("since")
     if kind == "derive":                                       # v19.2: the worked-out states still waiting
-        return bool(read(config).get("derive_waiting"))
+        return bool(own(config).get("derive_waiting"))
     if kind == "met failing":                                  # the fifth review of #45 (4): still refused
-        return bool(read(config).get("met_failing"))
+        return bool(own(config).get("met_failing"))
     if kind == "board":                                        # v19.1: the board's record unreadable
         b = _board(config)
         try:
@@ -604,7 +633,7 @@ def floor_pass(config, now, poke=None):
             return [("board", "the record cannot be read")]
     import fleetwatch
     import mailnames
-    since = max(fleetwatch.started_at(config, now), read(config).get("since") or 0)   # K6: from the placing
+    since = max(fleetwatch.started_at(config, now), own(config).get("since") or 0)   # K6: from the placing
     out = []
     recorded = orders(config)
     # v19.2 (K4): in a converted vault an order's status is its only state, moved by the forms: no work-order letter,
@@ -654,10 +683,10 @@ def floor_pass(config, now, poke=None):
     if b:
         try:
             out += met_pass(config, now)                              # the third review of #45: nothing to build
-            with Locked(config) as data:
+            with Locked(config, orders=False) as data:
                 data.pop("met_failing", None)
         except Exception as problem:                                  # the fourth (10): the vault refused; the pass
-            with Locked(config) as data:                              # goes on, and it is tried on the next; the
+            with Locked(config, orders=False) as data:               # goes on, and it is tried on the next; the
                 first = data.setdefault("met_failing", now)           # fifth (4): named after floor.stall_hours
             if halt.elapsed(config, first, now) >= config.floor["stall_hours"] * 3600:
                 find(config, "board", "the kit's check orders (tasks whose every requirement is already met) have "
@@ -679,7 +708,7 @@ def floor_pass(config, now, poke=None):
             failed = True
             find(config, "resolutions", "the kit could not write the resolution doc: %s" % str(problem)[:200], now,
                  cause={"kind": "resolutions"})
-        with Locked(config) as data:                                  # the finding stands until a write succeeds
+        with Locked(config, orders=False) as data:                   # the finding stands until a write succeeds
             data["resolutions_failed"] = failed
         try:
             planner_waits(config, now)                                # v19.3: a task the planner has not reached
@@ -703,7 +732,7 @@ def floor_pass(config, now, poke=None):
             pass
     try:                                                              # the review of #41: a skipped task is never silent
         waits = waiting_open(config)
-        with Locked(config) as data:
+        with Locked(config, orders=False) as data:
             data["waiting"] = waits
     except Exception:
         pass
@@ -712,10 +741,10 @@ def floor_pass(config, now, poke=None):
         try:
             for c in b.derive(config.vault_dir, now, hold=planning(config)):
                 out.append((c["id"], c["worked_out"]))
-            with Locked(config) as data:
+            with Locked(config, orders=False) as data:
                 data.pop("derive_waiting", None)
         except OSError as problem:              # the vault's repository did not take it (its index held): next pass
-            with Locked(config) as data:
+            with Locked(config, orders=False) as data:
                 first = data.setdefault("derive_waiting", now)
             if halt.elapsed(config, first, now) >= config.floor["stall_hours"] * 3600:
                 find(config, "board", "the kit's worked-out states have waited %d h for the vault's repository: %s"
@@ -929,7 +958,7 @@ def start_result(config, stem, code, out, err, now=None):
     """The fourth review of #48 (2): a start factory-up refused (its own factory check, a port, settings) is a red
     finding on Health, with factory-up's words, kept until a start of that agent goes through."""
     now = time.time() if now is None else now
-    with Locked(config) as data:
+    with Locked(config, orders=False) as data:
         refused = data.setdefault("start_refused", {})
         if code == 0:
             refused.pop(stem, None)
@@ -1134,7 +1163,7 @@ def open_waits(config, now):
     """The review of #35 (item 5): an open task of a working goal that has waited floor.stall_hours unstarted is named
     on Health, once."""
     tasks = [t for _, t, state, goal in board_tasks(config) if state == "open" and goal == "working"]
-    with Locked(config) as data:
+    with Locked(config, orders=False) as data:
         seen = data.setdefault("open_since", {})
         for t in list(seen):
             if t not in tasks:
@@ -1376,7 +1405,7 @@ def planner_waits(config, now):
     if rec is None:
         return []
     near = [j["task"] for j in order_jobs(rec)]
-    with Locked(config) as data:
+    with Locked(config, orders=False) as data:
         seen = {t: s for t, s in (data.get("planner_waits") or {}).items() if t in near}
         for t in near:
             seen.setdefault(t, now)
@@ -1400,7 +1429,7 @@ def merge_waits(config, now):
     if rec is None:
         return []
     open_ = {oid: o for oid, o in rec.orders.items() if o.get("kind") == "merge" and o.get("status") == "open"}
-    with Locked(config) as data:
+    with Locked(config, orders=False) as data:
         seen = {k: s for k, s in (data.get("merge_waits") or {}).items() if k in open_}
         for k in open_:
             seen.setdefault(k, now)
@@ -1425,7 +1454,7 @@ def met_waits(config, now):
     if rec is None:
         return []
     waiting = {oid: o for oid, o in rec.orders.items() if o.get("kind") == "met" and o.get("status") == "reported"}
-    with Locked(config) as data:
+    with Locked(config, orders=False) as data:
         seen = {k: s for k, s in (data.get("met_waits") or {}).items() if k in waiting}
         for k, o in waiting.items():
             seen.setdefault(k, o.get("since") or now)
@@ -1453,7 +1482,7 @@ def planner_gaps(config, now):
     if rec is None:
         return []
     rows = {r["gap"]: r for r in unplanned.gap_rows(rec) if r["who"] == "planner"}
-    with Locked(config) as data:
+    with Locked(config, orders=False) as data:
         seen = {k: s for k, s in (data.get("planner_gaps") or {}).items() if k in rows}
         for k, r in rows.items():
             seen.setdefault(k, now)                           # from the first pass that saw it, as planner_waits
@@ -1479,7 +1508,7 @@ def escalated_gaps(config, now):
     if rec is None:
         return []
     rows = [r for r in unplanned.gap_rows(rec) if r["who"] == "owner"]
-    with Locked(config) as data:
+    with Locked(config, orders=False) as data:
         data["escalated"] = [r["gap"] for r in rows]
     out = []
     for r in rows:
@@ -1521,7 +1550,7 @@ def planner_jobs(config, now=None, state=None):
                      len(elsewhere), "" if len(elsewhere) == 1 else "s", ", ".join(elsewhere),
                      "; ".join("`factory board set %s state=working`" % g for g in goals)),   # V20 (K2): what to do
                  now, cause={"kind": "elsewhere"})
-    st = state if state is not None else (read(config).get("planner") or {})
+    st = state if state is not None else (own(config).get("planner") or {})
     taken = st.get("taken") or []              # the fourth review of #45 (2): ended cleanly, behind one not taken
     jobs = [j for j in spec_jobs(config, st.get("seen"), now) if j["id"] not in taken]
     if board.exists(config.vault_dir):
@@ -1589,7 +1618,7 @@ def planning(config):
     stem = getattr(config, "planner", None)
     if not stem or stem not in config.on_demand():
         return None
-    st = read(config).get("planner") or {}
+    st = own(config).get("planner") or {}
     jobs = [st["job"]] if st.get("job") else []
     try:
         jobs += planner_jobs(config, None, st)
@@ -1614,7 +1643,7 @@ def openings_held(config, rec=None):
                    and (hold == "all" or str(g["front"].get("phase") or "") in hold) and unplanned.opens(rec, gid))
     if not goals:
         return [], []
-    st = read(config).get("planner") or {}
+    st = own(config).get("planner") or {}
     jobs = [st["job"]] if st.get("job") else []
     try:
         jobs += planner_jobs(config, None, st)
@@ -1632,7 +1661,7 @@ def openings_waits(config, now):
     """The third review of #45 (5): a goal ready to open that the planner's job has held floor.stall_hours is a line
     on Health, naming the job, until it opens or the hold lifts."""
     goals, jobs = openings_held(config)
-    with Locked(config) as data:
+    with Locked(config, orders=False) as data:
         seen = {g: t for g, t in (data.get("openings_held") or {}).items() if g in goals}
         for g in goals:
             seen.setdefault(g, now)
@@ -1713,10 +1742,10 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
     stop = stop or (lambda s: session_stop(config, s))
     gate_shut = gate_shut or (lambda: fleetwatch.gate_is_shut(config, now))
     alarm = alarm or (lambda s, since: fleetwatch.record(config, {"kind": "silent", "agent": s, "since": since, "t": now}))
-    st = dict(read(config).get("planner") or {})
+    st = dict(own(config).get("planner") or {})
 
     def save():
-        with Locked(config) as data:
+        with Locked(config, orders=False) as data:
             data["planner"] = st
 
     if "seen" not in st:                       # the first look: the vault as it is makes no spec job
@@ -1869,7 +1898,7 @@ def budget_findings(config, costs, now):
     nothing. Nothing is refused or stopped. -> [the findings]."""
     budget = config.board.get("order_budget") or {}
     out = []
-    with Locked(config) as data:
+    with Locked(config, orders=False) as data:
         told = data.setdefault("budget_told", [])
         for oid, (kind, tokens) in sorted(costs.items(), key=lambda kv: order_key(kv[0])):
             cap = budget.get(kind)
@@ -1916,7 +1945,7 @@ def budget_pass(config, now):
 # ---------------------------------------------------------------- K4: stalls, and what Health counts
 def counted(config, kind, name, now):
     """One line in the log for a letter of the orchestrator's mailbox the pass acted on (filed) or left, once each."""
-    with Locked(config) as data:
+    with Locked(config, orders=False) as data:
         seen = data.setdefault("counted", [])
         key = "%s %s" % (kind, name)
         if key in seen:
@@ -2189,14 +2218,14 @@ def queue_write(config, task, now, on=None, **change):
     converted vault it is written to the record at once; only one that cannot be written waits in the queue."""
     b = _board(config)
     written = False
-    if b and not (read(config).get("task_writes") and any(w["task"] == task for w in read(config)["task_writes"])):
+    if b and not (own(config).get("task_writes") and any(w["task"] == task for w in own(config)["task_writes"])):
         try:
             record_write(config, dict(change, task=task), now)
             written = True
         except (b.Refused, b.Unreadable, OSError):
             written = False
     if not written:
-        with Locked(config) as data:
+        with Locked(config, orders=False) as data:
             data.setdefault("task_writes", []).append(dict(change, task=task, since=now))
     if change.get("state"):
         entry = {"kind": "task", "task": task, "state": change["state"], "t": now}
@@ -2214,7 +2243,7 @@ def overturned_pass(config, now):
         found = [d for d in provisional.read(config.vault_dir)["decisions"].values() if d["provisional"] == "overturned"]
     except Exception:
         return out
-    with Locked(config) as data:
+    with Locked(config, orders=False) as data:
         seen = set(data.get("overturned") or [])
         data["overturned"] = sorted(seen | {d["title"] for d in found})
     for d in found:
@@ -2264,7 +2293,7 @@ def apply_writes(config, now):
     """Write the queued task changes whose note is clean, each committed alone in the vault's repository; a dirty note
     waits (never someone else's half-written text), and after floor.stall_hours Health says so, once. -> [(task, what)]"""
     out = []
-    with Locked(config) as data:
+    with Locked(config, orders=False) as data:
         queued = list(data.get("task_writes") or [])
     left, held = [], set()
     b = _board(config)
@@ -2324,7 +2353,7 @@ def apply_writes(config, now):
                         cause={"kind": "write", "task": w["task"]})
                 continue
         out.append((w["task"], w.get("state") or "holds"))
-    with Locked(config) as data:
+    with Locked(config, orders=False) as data:
         done = [w for w in queued if w not in left]
         data["task_writes"] = [w for w in data.get("task_writes") or [] if w not in done]
     return out
@@ -2334,7 +2363,7 @@ def task_state(config, task, pending=True):
     """The state the note will have once the queued writes are in."""
     state = task_props(config, task).get("state")
     if pending:
-        for w in read(config).get("task_writes") or []:
+        for w in own(config).get("task_writes") or []:
             if w["task"] == task and w.get("state"):
                 state = w["state"]
     return state
@@ -2342,7 +2371,7 @@ def task_state(config, task, pending=True):
 
 def task_orders(config, task):
     orders_now = list(task_props(config, task).get("orders") or [])
-    for w in read(config).get("task_writes") or []:
+    for w in own(config).get("task_writes") or []:
         if w["task"] == task and w.get("orders") is not None:
             orders_now = list(w["orders"])
     return orders_now
@@ -2366,7 +2395,7 @@ def on_dispatched(config, number, now):
 
 def recheck(config, now, poke):
     """A task whose order was withdrawn: its other orders may all be code done now (on_code_done)."""
-    with Locked(config) as data:
+    with Locked(config, orders=False) as data:
         tasks, data["recheck"] = list(data.get("recheck") or []), []
     for task in tasks:
         mine = [n for n, o in orders(config).items() if o["task"] == task and o["stage"] != WITHDRAWN]
@@ -2376,7 +2405,7 @@ def recheck(config, now, poke):
 
 
 def task_once(config, task, key):
-    with Locked(config) as data:
+    with Locked(config, orders=False) as data:
         sent = data.setdefault("task_sent", {}).setdefault(task, [])
         if key in sent:
             return False
@@ -2412,7 +2441,7 @@ def on_task_verdict(config, name, path, f, now, poke):
             b.orders_done(config.vault_dir, task, now)
     else:
         queue_write(config, task, now, state="open", log="%s done not accepted: [[%s]]" % (today_mmdd(config, now), name[:-3]))
-        with Locked(config) as data:                       # a reopened task may be proposed done again
+        with Locked(config, orders=False) as data:        # a reopened task may be proposed done again
             data.setdefault("task_sent", {}).pop(task, None)
     file_letter(config, path)
     return [(task, value)]
@@ -2577,9 +2606,9 @@ def idle_pass(config, now, lanes=None):
         lanes = fleetfresh.read_lanes(config, now)
     recorded = orders(config)
     # the review of #41: from the later of the kit's placing and the watcher's own start (each `factory up` starts it)
-    since = max(read(config).get("since") or 0, fleetwatch.loop_started(config))
+    since = max(own(config).get("since") or 0, fleetwatch.loop_started(config))
     out, ended = [], []
-    with Locked(config) as data:
+    with Locked(config, orders=False) as data:
         state = data.setdefault("idle_free", {})
         for stem, a in config.agents.items():
             if a["type"] != "trade":
@@ -2658,13 +2687,13 @@ def holds_pass(config, now):
     try:
         owed, waiting = taskholds.inputs(config, now)
     except Exception as problem:                 # the Board's sources unreadable: no change on a guess
-        with Locked(config) as data:
+        with Locked(config, orders=False) as data:
             data["holds_unread"] = True
         find(config, "holds", "the kit could not read what holds the tasks: %s" % type(problem).__name__, now,
              cause={"kind": "holds"})
         return []
-    if read(config).get("holds_unread"):
-        with Locked(config) as data:
+    if own(config).get("holds_unread"):
+        with Locked(config, orders=False) as data:
             data["holds_unread"] = False
     out = held_orders_pass(config, now, owed, waiting)              # v18.5 (K9): which order is held, and on whom
     base = os.path.join(config.vault_dir, "Board", "Tasks")

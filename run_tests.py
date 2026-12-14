@@ -22,6 +22,17 @@ The result is printed and written as JSON (.test-run/result.json, or --json): pe
 errors, skipped and seconds; the workers; every skip with its reason; every failure with its traceback; the pieces run
 alone; the commit. --skips-fail makes any skip a failure, except those --allow-skip names ("<id pattern>=<reason>").
 
+v20.1 (K1): it never reads as passed when nothing passed. A run that selects nothing (no piece planned, a --file that
+matches no test file, a node folder whose pattern matches no file) is refused, and a suite that runs 0 tests fails.
+Review 1: every selected suite is judged, though another suite has tests (judged on the suites as selected, before
+--file and --failed narrow the pieces), and a suite that passed no test (every one skipped) fails too. A refused
+argument writes a refused result; the signal handler is set and the running marker written before git runs. A
+node folder holding a test file the command would not run (another extension, a subfolder) stops the plan, as a Python
+suite's does. The result file is replaced at the start by one that says running, and a refusal writes one too; its top
+level says state (running, finished, interrupted, refused), started, finished, exit_code, passed (true only for a
+finished run that exited 0), the selection and whether skips fail. --failed reads no result that says running, and a
+serial piece's name (kit:whole) stands for every piece of its suite.
+
 Standard library only. Refuses to run as root: fleet-seal's tests fail by design as root.
 """
 import sys
@@ -31,6 +42,7 @@ if __name__ == "__main__" and sys.argv[1:2] in (["--piece"], ["--list"]):
 
 import argparse
 import collections
+import datetime
 import fnmatch
 import glob
 import json
@@ -51,7 +63,7 @@ SEED = os.path.join("tests", "durations.json")
 SPLIT_AT = 60.0                          # a test file recorded at this many seconds or more runs one class a piece
 LIMIT = 2400.0                           # seconds a piece may take: a hang, not a slow machine (a day class ~565 s)
 SERIAL_LIMIT = 10800.0                   # ... under --serial, where a piece is a whole suite
-ONLY_VAR = "KIT_RUN_TESTS_ONLY"          # tests/test_bin.py and tests/test_hooks.py load only this file when it is set
+ONLY_VAR = "KIT_RUN_TESTS_ONLY"          # tests/test_hooks.py loads only this file when it is set
 MARK_VAR = "KIT_RUN_TESTS_PIECE"         # every process a piece starts carries it, so none outlives the piece
 ROOT_REFUSAL = ("run_tests.py: refused: running as root. Run the suites as an ordinary user: fleet-seal's tests fail "
                 "by design as root.")
@@ -109,7 +121,7 @@ def list_suite(start, pattern=PATTERN):
     """-> {"groups": [{entry, only, cls, ids}], "full": n, "missing": [...], "extra": [...]}: the suite's tests, per
     test file discover finds them in, against discover's own list of the whole suite.
 
-    A test file that loads other files' tests by path (tests/test_bin.py, tests/test_hooks.py) names them in
+    A test file that loads other files' tests by path (tests/test_hooks.py) names them in
     aggregated_files() and loads only the file KIT_RUN_TESTS_ONLY names when it is set; its tests are listed per such
     file, and its own classes with the variable set to a file that holds none (os.devnull)."""
     os.environ.pop(ONLY_VAR, None)
@@ -196,7 +208,7 @@ def run_piece(spec):
 # Reading what a whole-suite command printed (the fence's count, node's TAP).
 
 def read_fence(text):
-    counts = re.findall(r"(\d+) checks, (\d+) failed", text)
+    counts = re.findall(r"^write_fence suite: (\d+) checks, (\d+) failed$", text, re.M)   # v20.1: its own line
     if not counts:
         return None
     checks, failed = (int(n) for n in counts[-1])
@@ -290,6 +302,19 @@ def python_pieces(root, suite, listing, durations, split=True):
     return pieces
 
 
+def node_files(root, suite):
+    """v20.1 (K1): -> (the files a node suite's command runs, relative to its folder; the test files under its folder,
+    any depth and extension, named `*.test.*`, that it would not run). A file left out stops the plan."""
+    conf = SUITES[suite]
+    cwd = os.path.join(root, conf["cwd"])
+    files = sorted(rel(cwd, f) for f in glob.glob(os.path.join(cwd, conf["glob"])))
+    top = os.path.join(cwd, os.path.dirname(conf["glob"]))
+    found = []
+    for d, _, names in os.walk(top):
+        found += [rel(cwd, os.path.join(d, n)) for n in names if ".test." in n]
+    return files, sorted(set(found) - set(files))
+
+
 def whole_pieces(root, suite, python, durations):
     """The suite as one piece: the fence, the node suites, and every suite under --serial."""
     conf = SUITES[suite]
@@ -300,8 +325,7 @@ def whole_pieces(root, suite, python, durations):
         return [Piece(suite, name, cwd, spec=spec, estimate=durations.get(name, 600.0))]
     argv = [a.replace("{python}", python) for a in conf["argv"]]
     if conf.get("glob"):
-        argv += sorted(glob.glob(os.path.join(cwd, conf["glob"])))
-        argv = [rel(cwd, a) if os.path.isabs(a) else a for a in argv]
+        argv += node_files(root, suite)[0]
     reader = read_fence if conf["kind"] == "fence" else read_tap
     return [Piece(suite, name, cwd, argv=argv, estimate=durations.get(name, 300.0), reader=reader)]
 
@@ -525,13 +549,19 @@ class Run:
 # The result.
 
 def commit(root):
+    """-> the checkout's commit, marked when it has uncommitted changes; "unknown (<why>)" when git cannot say."""
     try:
-        head = subprocess.run(["git", "-C", root, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        r = subprocess.run(["git", "-C", root, "rev-parse", "HEAD"], capture_output=True, text=True)
         dirty = subprocess.run(["git", "-C", root, "status", "--porcelain", "--untracked-files=no"],
                                capture_output=True, text=True).stdout.strip()
-    except OSError:
-        return "unknown"
-    return (head or "unknown") + (" (with uncommitted changes)" if dirty else "")
+    except OSError as error:
+        return "unknown (git could not be run: %s)" % error
+    head = r.stdout.strip()
+    if r.returncode != 0 or not head:
+        said = [l.strip() for l in r.stderr.splitlines() if l.strip()]
+        why = next((l for l in said if l.startswith("fatal:")), said[0] if said else "git rev-parse HEAD named none")
+        return "unknown (%s)" % why[:300]
+    return head + (" (with uncommitted changes)" if dirty else "")
 
 
 def tally(pieces, suites, allowed, skips_fail):
@@ -561,9 +591,10 @@ def tally(pieces, suites, allowed, skips_fail):
 
 def write_result(path, doc):
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    with open(path + ".part", "w") as h:
+    part = "%s.%d.part" % (path, os.getpid())          # one run's own: two runs never share it
+    with open(part, "w") as h:
         json.dump(doc, h, indent=1)
-    os.replace(path + ".part", path)
+    os.replace(part, path)
 
 
 def save_durations(root, pieces):
@@ -614,38 +645,116 @@ def cores():
         return os.cpu_count() or 1
 
 
+def now_iso():
+    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+
+
+def picked_again(piece, last_failed):
+    """--failed: a piece that failed, a class of a file that failed whole, a file one of whose classes failed, and
+    (v20.1) every piece of a suite whose serial piece (suite:whole) failed, or under --serial, a suite's whole piece
+    when any piece of it failed. Review 2 (finding 1): a suite that failed as a suite is named suite:whole too."""
+    for f in last_failed:
+        head = f.split("::")[0]
+        if f == piece.name or head == piece.name or piece.name.split("::")[0] == f:
+            return True
+        if f == piece.suite + ":whole" or (piece.name == piece.suite + ":whole" and f.split(":")[0] == piece.suite):
+            return True
+    return False
+
+
+def result_path_of(argv):
+    """-> where a run given these arguments writes its result, read leniently: for arguments the parser refuses."""
+    loose = argparse.ArgumentParser(add_help=False)
+    loose.add_argument("--json")
+    loose.add_argument("--root", default=ROOT)
+    try:
+        known, _ = loose.parse_known_args(argv)
+    except SystemExit:
+        known = argparse.Namespace(json=None, root=ROOT)
+    return known.json or os.path.join(os.path.abspath(known.root), STATE, "result.json")
+
+
 def main(argv=None, out=sys.stdout):
-    args = parse(sys.argv[1:] if argv is None else argv)
+    argv = sys.argv[1:] if argv is None else argv
+    try:
+        args = parse(argv)
+    except SystemExit as stop:
+        if stop.code not in (0, None) and os.geteuid() != 0:
+            # Review 1 of v20.1 (finding 3): a refused argument takes the last run's pass away. argparse said why.
+            try:
+                write_result(result_path_of(argv), {
+                    "state": "refused", "passed": False, "exit_code": stop.code, "started": now_iso(),
+                    "finished": now_iso(), "reason": "the arguments were refused: %s" % " ".join(argv)})
+            except OSError:
+                pass
+        raise
     if os.geteuid() == 0:
-        print(ROOT_REFUSAL, file=sys.stderr)
+        print(ROOT_REFUSAL, file=sys.stderr)      # nothing written: a file made as root would outlast every later run
         return 2
+    # Review 1 of v20.1 (finding 3): the handler first, then the running marker, then git; a signal at any point from
+    # here on leaves a file that says interrupted or running, never the last run's pass.
+    original = signal.signal(signal.SIGINT, signal.default_int_handler)
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    try:
+        return run_main(args, out)
+    finally:
+        signal.signal(signal.SIGINT, original)
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+
+
+def run_main(args, out):
+    root = os.path.abspath(args.root)
+    result_path = args.json or os.path.join(root, STATE, "result.json")
+    suites = args.suite or list(SUITES)
+    head = {"state": "running", "passed": False, "exit_code": None, "started": now_iso(), "finished": None,
+            "selection": {"suites": suites, "files": args.file or [], "failed": bool(args.failed),
+                          "serial": bool(args.serial)},
+            "skips_fail": bool(args.skips_fail), "commit": "not read yet"}
+
+    def refuse(text, code=2, state="refused"):
+        """v20.1 (K1): said, and written: the result file never keeps the last run's pass through a refusal."""
+        print("run_tests.py: " + text, file=sys.stderr)
+        write_result(result_path, dict(head, state=state, exit_code=code, finished=now_iso(), reason=text))
+        return code
+
+    try:
+        return run_body(args, out, root, result_path, suites, head, refuse)
+    except KeyboardInterrupt:
+        return refuse("interrupted before the run", 130, state="interrupted")
+
+
+def run_body(args, out, root, result_path, suites, head, refuse):
+    last_failed = None
+    if args.failed:                                  # read before the marker below takes the last result's place
+        try:
+            with open(result_path) as h:
+                last = json.load(h)
+            if last.get("state") == "running":
+                return refuse("the last run did not finish (%s says running): no result to take the failed pieces "
+                              "from" % result_path)
+            last_failed = {p["name"] for p in last["pieces"] if p["status"] != "ok"}
+            # review 2 (finding 1): a suite that failed as a suite is picked again whole, and judged again
+            last_failed |= {s + ":whole" for s in last.get("suites_failed", [])}
+            last_failed |= {f["suite"] + ":whole" for f in last.get("failures", [])
+                            if f.get("id") == f.get("suite") == f.get("piece")}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return refuse("no last run to read (%s)" % result_path)
+    write_result(result_path, head)                  # v20.1 (K1): from here until the end, the file says running
+    head["commit"] = commit(root)
     allowed = []
     for item in args.allow_skip:
         if "=" not in item or not item.split("=", 1)[1].strip():
-            print("run_tests.py: --allow-skip needs a pattern and a reason: %r" % item, file=sys.stderr)
-            return 2
+            return refuse("--allow-skip needs a pattern and a reason: %r" % item)
         allowed.append(tuple(s.strip() for s in item.split("=", 1)))
-    root = os.path.abspath(args.root)
-    suites = args.suite or list(SUITES)
     missing = [s for s in suites if not os.path.isdir(os.path.join(root, SUITES[s]["cwd"],
                                                                    SUITES[s].get("start", ".")))]
     if missing:
-        print("run_tests.py: no such suite folder for %s" % ", ".join(missing), file=sys.stderr)
-        return 2
+        return refuse("no such suite folder for %s" % ", ".join(missing))
     workers = 1 if args.serial else (args.workers or cores())
     if args.max_workers:
         workers = min(workers, args.max_workers)
     timeout = args.timeout or (SERIAL_LIMIT if args.serial else LIMIT)
     durations = load_durations(root)
-    result_path = args.json or os.path.join(root, STATE, "result.json")
-    last_failed = None
-    if args.failed:
-        try:
-            with open(result_path) as h:
-                last_failed = {p["name"] for p in json.load(h)["pieces"] if p["status"] != "ok"}
-        except (OSError, ValueError, KeyError, TypeError):
-            print("run_tests.py: no last run to read (%s)" % result_path, file=sys.stderr)
-            return 2
 
     started = time.monotonic()
     pieces, problems = [], []
@@ -664,6 +773,15 @@ def main(argv=None, out=sys.stdout):
             while t.is_alive():
                 t.join(0.2)
         for s in suites:
+            if SUITES[s]["kind"] == "node":
+                files, left_out = node_files(root, s)
+                if not files:
+                    problems.append("%s: %s matches no file" % (s, SUITES[s]["glob"]))
+                    continue
+                if left_out:
+                    problems.append("%s: test files the command would not run (%s runs %s): %s"
+                                    % (s, SUITES[s]["glob"], len(files), ", ".join(left_out)))
+                    continue
             if s in listed:
                 listing, said = listings[s]
                 if listing is None:
@@ -677,22 +795,38 @@ def main(argv=None, out=sys.stdout):
             else:
                 pieces += whole_pieces(root, s, args.python, durations)
     except KeyboardInterrupt:
-        print("run_tests.py: interrupted while planning", file=sys.stderr)
-        return 130
+        signal.signal(signal.SIGINT, previous)
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        return refuse("interrupted while planning", 130, state="interrupted")
     finally:
         shutil.rmtree(plan_base, ignore_errors=True)
+    signal.signal(signal.SIGINT, previous)
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    if problems:
+        return refuse("\nrun_tests.py: ".join(problems), 1)
+    found_nothing = [s for s in suites if not any(p.suite == s for p in pieces)]   # judged before any narrowing
     if args.file:
         wanted = [os.path.abspath(f) for f in args.file]
-        pieces = [p for p in pieces if p.spec and any(os.path.abspath(os.path.join(p.cwd, p.spec["start"],
-                                                                                   p.spec["pattern"])) == w
-                                                      or p.spec.get("only") == w for w in wanted)]
+
+        def holds(p, w):
+            return p.spec and (os.path.abspath(os.path.join(p.cwd, p.spec["start"], p.spec["pattern"])) == w
+                               or p.spec.get("only") == w)
+        unmatched = [f for f, w in zip(args.file, wanted) if not any(holds(p, w) for p in pieces)]
+        node = [f for f in unmatched if f.endswith((".js", ".mjs", ".cjs"))]
+        if node:
+            return refuse("node test files are not selectable with --file (%s): run their suite, --suite pages or "
+                          "--suite mod" % ", ".join(node))
+        if unmatched:
+            return refuse("nothing selected: --file %s matches no test file of %s"
+                          % (", ".join(unmatched), ", ".join(suites)))
+        pieces = [p for p in pieces if any(holds(p, w) for w in wanted)]
     if last_failed is not None:
-        pieces = [p for p in pieces if p.name in last_failed or p.name.split("::")[0] in last_failed
-                  or any(f.split("::")[0] == p.name for f in last_failed)]
-    if problems:
-        for text in problems:
-            print("run_tests.py: " + text, file=sys.stderr)
-        return 1
+        pieces = [p for p in pieces if picked_again(p, last_failed)]
+        if not pieces:
+            return refuse("nothing selected: no piece of %s failed in the last run (%s)" % (", ".join(suites),
+                                                                                           result_path))
+    if not pieces:
+        return refuse("nothing selected: %s plan no piece" % ", ".join(suites))
 
     mode = "serial" if args.serial else "parallel"
     print("run_tests.py: %d pieces from %s, %d workers, %s; run alone: %s" % (
@@ -700,6 +834,8 @@ def main(argv=None, out=sys.stdout):
         "; ".join("%s (%s)" % (p.name, p.alone) for p in pieces if p.alone) or "none"), file=out, flush=True)
     run = Run(root, pieces, workers, timeout, args.python, quiet=args.quiet, out=out)
     interrupted = False
+    previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
         run.go()
     except KeyboardInterrupt:
@@ -710,15 +846,35 @@ def main(argv=None, out=sys.stdout):
     wall = time.monotonic() - started
 
     per, skips, failures, unallowed = tally(pieces, suites, allowed, args.skips_fail)
+    # v20.1 (K1), and review 1 (findings 1, 2): every selected suite runs a test and passes one. A suite that found
+    # no test is judged though --file or --failed left it no piece; one they narrowed away is not.
+    judged = [s for s in suites if s in found_nothing or any(p.suite == s for p in pieces)]
+    suites_failed = []
+    if not interrupted:
+        for s in judged:
+            said = None
+            if per[s]["run"] == 0:
+                said = "%s ran 0 tests" % s
+            elif per[s]["passed"] == 0 and not (per[s]["failed"] or per[s]["errors"]):
+                said = "%s passed no test (%d skipped)" % (s, per[s]["skipped"])
+            if said:
+                per[s]["errors"] += 1
+                failures.append({"suite": s, "piece": s, "id": s, "traceback": said})
+                suites_failed.append(s)
     longest = max(pieces, key=lambda p: p.seconds, default=None)
-    doc = {"commit": commit(root), "mode": mode, "workers": workers, "wall_seconds": round(wall, 1),
-           "python": args.python, "suites": per, "skips": skips, "failures": failures,
-           "alone": [{"piece": p.name, "reason": p.alone} for p in pieces if p.alone] or
-                    [{"pattern": k, "reason": v} for k, v in ALONE.items()],
-           "longest_piece": {"name": longest.name, "seconds": round(longest.seconds, 1)} if longest else None,
-           "pieces": [{"name": p.name, "suite": p.suite, "status": p.status or "not run",
-                       "seconds": round(p.seconds, 1)} for p in pieces],
-           "interrupted": interrupted}
+    bad = failures or unallowed or any(p.status != "ok" for p in pieces)
+    code = 130 if interrupted else (1 if bad else 0)
+    doc = dict(head, state="interrupted" if interrupted else "finished", exit_code=code, passed=code == 0,
+               finished=now_iso())
+    doc.update({"commit": commit(root), "mode": mode, "workers": workers, "wall_seconds": round(wall, 1),
+                "python": args.python, "suites": per, "skips": skips, "failures": failures,
+                "alone": [{"piece": p.name, "reason": p.alone} for p in pieces if p.alone] or
+                         [{"pattern": k, "reason": v} for k, v in ALONE.items()],
+                "longest_piece": {"name": longest.name, "seconds": round(longest.seconds, 1)} if longest else None,
+                "pieces": [{"name": p.name, "suite": p.suite, "status": p.status or "not run",
+                            "seconds": round(p.seconds, 1)} for p in pieces],
+                "suites_failed": suites_failed,          # review 2 (finding 1): --failed picks these again
+                "interrupted": interrupted})
     write_result(result_path, doc)
     if not interrupted:
         save_durations(root, pieces)
@@ -738,7 +894,7 @@ def main(argv=None, out=sys.stdout):
     print("run alone: %s" % ("; ".join("%s (%s)" % (a.get("piece") or a.get("pattern"), a["reason"])
                                        for a in doc["alone"]) or "none"), file=out)
     for f in failures:
-        print("FAILED %s: %s" % (f["piece"], f["id"]), file=out)
+        print("FAILED %s: %s" % (f["piece"], f["traceback"] if f["id"] == f["suite"] else f["id"]), file=out)
     if interrupted:
         print("interrupted: every piece stopped", file=out)
     print("skipped: %d" % len(skips), file=out)
@@ -747,11 +903,9 @@ def main(argv=None, out=sys.stdout):
               file=out)
     if unallowed:
         print("--skips-fail: %d skip(s) not allowed by name" % len(unallowed), file=out)
+    print("passed: %s" % ("yes" if code == 0 else "no"), file=out)
     print("result: %s" % result_path, file=out, flush=True)
-    if interrupted:
-        return 130
-    bad = failures or unallowed or any(p.status != "ok" for p in pieces)
-    return 1 if bad else 0
+    return code
 
 
 def _piece_main(argv):

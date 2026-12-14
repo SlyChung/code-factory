@@ -46,6 +46,20 @@ class Failed(Exception):
     """Something broke while doing the work. Exit 1."""
 
 
+def owner_sender(config):
+    """v20.1 (K3): the sender on an owner's letter, the factory's [owner] mailbox. A letter's sender is a stem
+    (lowercase letters, digits and _); a mailbox that is not one fails with the line naming the setting, never a
+    traceback. Who may run an owner's command is not decided here (the operating system's user, unchanged)."""
+    import mailnames
+    box = config.owner_mailbox
+    if mailnames.SENDER_RE.fullmatch(box or ""):
+        return box
+    could = mailnames.stem(box) or mailnames.stem(config.owner)
+    raise Failed("[owner] mailbox %r cannot sign a letter: a sender is lowercase letters, digits and _. Set [owner] "
+                 "mailbox in %s to one%s, and rename its mail folder to match"
+                 % (box, config.path, " such as %r" % could if could else ""))
+
+
 def config():
     """The factory's settings, read once. Raises factory_config.ConfigError."""
     global _CONFIG
