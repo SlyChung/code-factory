@@ -243,6 +243,9 @@ SAME_SENTENCE = {"R1139": ("R1140",)}
 WHOLE_SENTENCE = {"R0583": "The fence refuses them, and the mail folder."}
 # None is left: every file's signed rows are applied.
 STOPPED_FILES = {}
+# A later release that changes a file of the three folders changes docs/build/v19.7/files.sha256 in the same commit,
+# and its words here: {file: [(release, words added)]}.
+LATER_WORDS = {"method/the-loop.md": [("v20.2", 34)]}    # K5: `--task` on a mail, answer or issue order
 # Amendment 1 to the signed table (docs/build/v19.7/amendment-1.md, signed 2026-12-11): a "to code" row it marks R keeps
 # its words, bold included.
 AMENDED_R = {
@@ -964,7 +967,7 @@ class WordsAgainstTheCaps(unittest.TestCase):
             if r["id"] in RULED and r["id"] not in TAILS:
                 n -= len(words(r["proposal"].split(":", 1)[1]).split())
             n -= len(words(TAILS.get(r["id"], "")).split()) + len(words(WHOLE_SENTENCE.get(r["id"], "")).split())
-        return n - EMPTIED.get(f, (None, 0))[1]
+        return n - EMPTIED.get(f, (None, 0))[1] + sum(w for _, w in LATER_WORDS.get(f, []))
 
     def test_each_file_s_words_and_cap(self):
         t = signed_table_read()

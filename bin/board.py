@@ -954,6 +954,7 @@ def file_run(vault, oid, run, who, now):
 
 RUN_FORM = ("--command", "--why", "--where", "--cwd", "--user", "--changes", "--undo", "--batch")
 RUN_FORM_OPTIONAL = ("--kind", "--check", "--output", "--notify", "--after", "--refiles", "--expect", "--requirement")
+RUN_FORM_TASK = "--task"    # the first-day faults brief (K5): the task a mail, answer or issue order's run is for
 
 
 def request_run(config, f, who, now):
@@ -972,7 +973,17 @@ def request_run(config, f, who, now):
             oid, o["status"], o.get("agent")))
     m = ORDER_RE.match(oid)
     letter = os.path.basename(o["letter"]) if o.get("kind") == "issue" and o.get("letter") else None
-    fields = [("task", o.get("task")), ("wo", m.group(1) if m else "none"), ("from", who),
+    task, named = o.get("task"), (f.get(RUN_FORM_TASK) or "").strip() or None
+    if task and named and named != task:      # the first-day faults brief (K5)
+        raise Refused("run: %s is %s's order: --task names its own task, or is left out" % (oid, task))
+    if not task and named:
+        if named not in load(config.vault_dir).tasks:
+            raise Refused("run: --task %s is no task of the board: name the task the run is for" % named)
+        task = named
+    if not task and not (letter and (config.agents.get(who) or {}).get("type") == "millwright"):
+        raise Refused("run: %s is a %s order with no task: add --task <the task the run is for>" % (
+            oid, o.get("kind") or "work"))
+    fields = [("task", task), ("wo", m.group(1) if m else "none"), ("from", who),
               ("letter", letter),            # v19.2 (K9): the millwright's names the issues letter its order came from
               ("purpose", f["--why"]), ("cwd", f["--cwd"]), ("user", f["--user"]), ("changes", f["--changes"]),
               ("undo", f["--undo"]), ("batch", f["--batch"])]
@@ -986,7 +997,7 @@ def request_run(config, f, who, now):
     text = "---\n%s\n---\n\n```sh\n%s\n```\n" % ("\n".join("%s: %s" % (k, v) for k, v in fields if v), command)
     day = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).strftime("%Y-%m-%d")
     try:
-        name = mailnames.build(day, who, f["--why"], task=o.get("task"), wo=int(m.group(1)) if m else None)
+        name = mailnames.build(day, who, f["--why"], task=task, wo=int(m.group(1)) if m else None)
     except ValueError as e:
         raise Refused("run: %s" % e)
     queue = fleetruns.queue(config)
@@ -1927,7 +1938,7 @@ def run(argv, config, who, now, out=print):
         out("%s asked; %s held" % (ask(vault, f["order"], to, f["--question"], who, now, where=f["--where"],
                                        default=f.get("--default")), f["order"]))
     elif name == "run" and len(a) >= 2:
-        f = form(a, "run", RUN_FORM, optional=RUN_FORM_OPTIONAL)
+        f = form(a, "run", RUN_FORM, optional=RUN_FORM_OPTIONAL + (RUN_FORM_TASK,))
         where_words(config, f["--where"], out)
         rid = request_run(config, f, who, now)
         out("%s filed in the run queue for the owner; %s held on it" % (rid, f["order"]))

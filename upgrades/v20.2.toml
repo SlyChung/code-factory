@@ -1,0 +1,29 @@
+# What the millwright installs inside v20.2's update window, in any factory, and how `factory verify` reads it back
+# (docs/upgrade-toml.md). One skill changes: the run-request form takes `--task` on a mail, answer or issue order (the
+# first-day faults brief, K5), rendered from method/the-loop.md for each type that files runs. No charter changes.
+# Agents by type only.
+release = "v20.2"
+
+# The `issues` letters this release closes, by slug. None.
+closes = []
+
+[[change]]
+what = "the file-a-run-request skill, rendered from method/the-loop.md: on a mail, answer or issue order, --task names the task the run is for"
+agents = "type:inspector"
+path = "{dir}/.claude/skills/file-a-run-request/SKILL.md"
+check = "same_as"
+expect = "agents/inspector/skills/file-a-run-request/SKILL.md"
+
+[[change]]
+what = "the file-a-run-request skill, rendered from method/the-loop.md: on a mail, answer or issue order, --task names the task the run is for"
+agents = "type:trade"
+path = "{dir}/.claude/skills/file-a-run-request/SKILL.md"
+check = "same_as"
+expect = "agents/trade/skills/file-a-run-request/SKILL.md"
+
+[[change]]
+what = "the file-a-run-request skill, rendered from method/the-loop.md: on a mail, answer or issue order, --task names the task the run is for; the millwright's issue order may leave it out"
+agents = "type:millwright"
+path = "{dir}/.claude/skills/file-a-run-request/SKILL.md"
+check = "same_as"
+expect = "agents/millwright/skills/file-a-run-request/SKILL.md"
