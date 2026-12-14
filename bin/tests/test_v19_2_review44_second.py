@@ -471,7 +471,8 @@ class A7TheClearIsJudgedByTheNewSession(Wd.Watched):
         for n in (3, 8, 15, 30):
             self.lane("readers", ctx=9000, last_call=NOW + n * MIN, session="sess-a", session_t0=NOW - 3600)
             self.turn(NOW + n * MIN)
-        self.assertEqual(self.clears("readers"), ["/clear"], "fail closed: never typed again")
+        # the first-day faults brief (K3): tried once more when the check falls due with its turn over, then never again
+        self.assertEqual(self.clears("readers"), ["/clear", "/clear"], "fail closed: never typed a third time")
         self.assertEqual(len(self.did_not_take()), 1, self.did_not_take())
         self.assertIn("readers", self.did_not_take()[0]["what"])
 
@@ -479,7 +480,9 @@ class A7TheClearIsJudgedByTheNewSession(Wd.Watched):
         self.held()
         self.lane("readers", ctx=9000, last_call=NOW + 3 * MIN, session="sess-c", session_t0=NOW - 60)
         self.turn(NOW + 3 * MIN)
-        self.turn(NOW + 15 * MIN)
+        self.turn(NOW + 15 * MIN)                                # K3: not taken, typed once more
+        self.assertEqual(self.clears("readers"), ["/clear", "/clear"])
+        self.turn(NOW + 30 * MIN)
         self.assertEqual(len(self.did_not_take()), 1)
 
     def test_with_no_session_columns_the_context_check_still_judges(self):
@@ -549,16 +552,18 @@ class F8AnOwedClearIsOnHealth(Wd.Watched):
     def test_no_lanes_for_the_bound_is_one_finding(self):
         path = self.config().monitor["history_db"]
         self.write_lanes = lambda now: os.path.exists(path) and os.remove(path)     # no monitor database
+        # the loop's own finding; the first-day faults brief (K2) also names each agent whose pane cannot be read
+        loop = lambda: [f for f in self.said("no monitor lanes") if f["letter"] == "loop"]   # noqa: E731
         self.turn(NOW)
         self.turn(NOW + 30 * MIN)
-        self.assertEqual(self.said("no monitor lanes"), [], "under the bound")
+        self.assertEqual(loop(), [], "under the bound")
         self.turn(NOW + 61 * MIN)
         self.turn(NOW + 75 * MIN)
-        self.assertEqual(len(self.said("no monitor lanes")), 1, self.said(""))
+        self.assertEqual(len(loop()), 1, self.said(""))
         del self.write_lanes                                             # the monitor back
         self.turn(NOW + 76 * MIN)
         self.turn(NOW + 77 * MIN)
-        self.assertEqual(self.said("no monitor lanes"), [])
+        self.assertEqual(loop(), [])
 
 
 for _cls in (F1TheWatcherRunsTheLoop, F12DenialsBeforeStuck, F5InFlightOrdersAreOne, F6NoMailPokesForListTypes,

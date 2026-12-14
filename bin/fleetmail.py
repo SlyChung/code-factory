@@ -79,6 +79,30 @@ def record_path(config):
     return os.path.join(config.at_root(config.layout["tools_dir"]), "fleet", "mail-sweeps.jsonl")
 
 
+RETIRED_SWEEP = "factory mail sweep --old-names --apply"
+
+
+def retired_waiting(config):
+    """The first-day faults brief (K8): each retired agent's letters at the top of its mailbox, which nothing reads;
+    `factory mail sweep --old-names --apply` files them to the vault. -> [(stem, type, mailbox, count)]."""
+    out = []
+    for stem, a in sorted((getattr(config, "retired", None) or {}).items()):
+        box = a.get("mailbox") or stem
+        folder = os.path.join(config.correspondence, box)
+        try:
+            names = os.listdir(folder)
+        except OSError:
+            names = []
+        n = sum(1 for name in names if name.endswith(".md") and not name.startswith(".")
+                and os.path.isfile(os.path.join(folder, name)) and not os.path.islink(os.path.join(folder, name)))
+        out.append((stem, a.get("type"), box, n))
+    return out
+
+
+def letters_words(n):
+    return "%d letter%s" % (n, "" if n == 1 else "s")
+
+
 def deliver_old_names(config, apply=False):
     """v17.3 (K4): the letters at the top of each old name's folder, moved into the mailbox to use. -> the lines."""
     lines = ["factory mail sweep --old-names: %s; letters in a folder that is an agent's old name"

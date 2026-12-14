@@ -1138,7 +1138,7 @@ def halt_pass(config, now, found=None):
     return out
 
 
-def monitor_turn(config, now):
+def monitor_pass(config, now):
     """The first-day faults brief (K1): the collector's heartbeat, every turn of the loop, before the halt and the gate
     are read: restarting it uses no tokens. -> [(stem, outcome)]; a failure is one line, and the turn goes on."""
     try:
@@ -1183,7 +1183,7 @@ def main(argv):
         config = lib().config()
         now = time.time()
         if not dry:                       # K1 (first-day faults): the monitor's pass, halted or gated or not
-            for stem, outcome in monitor_turn(config, now):
+            for stem, outcome in monitor_pass(config, now):
                 print("%-6s %-14s %s" % ("monitor", stem, outcome))
         halted = not dry and halt.read(config) is not None    # V20, the halt (H2): no pass, the fresh pass included
         if not halted and not dry and gate_is_shut(config, now):     # as the loop: a shut gate runs no pass
@@ -1210,7 +1210,7 @@ def main(argv):
             config = lib().config()
             now = time.time()
             beat(config, now, FRESH_EVERY)
-            for stem, outcome in monitor_turn(config, now):      # K1 (first-day faults): halted or not
+            for stem, outcome in monitor_pass(config, now):      # K1 (first-day faults): halted or not
                 if not outcome.startswith("not:"):
                     print("%s monitor %-14s %s" % (time.strftime("%H:%M"), stem, outcome), flush=True)
             halted = halt.read(config) is not None    # V20, the halt (H2): no pass runs, the fresh pass included

@@ -659,6 +659,9 @@ class Day(V.Install):
             return False                            # the day writes the lanes every turn
         if kind == "clear owed":
             return stem in (theloop.read_state(config).get("clears_owed") or {})
+        if kind == "retired letters":               # the first-day faults brief (K8): letters at its mailbox's top
+            box = os.path.join(config.correspondence, (config.retired.get(stem) or {}).get("mailbox") or stem)
+            return os.path.isdir(box) and any(n.endswith(".md") for n in os.listdir(box))
         return None
 
     def stale(self):

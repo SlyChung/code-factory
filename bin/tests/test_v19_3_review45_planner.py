@@ -47,9 +47,10 @@ class EndedBeforeIdle(Review):
         self.turn(NOW + 13 * MIN)                                   # its session is not up
         self.assertEqual(len(self.spec_jobs(NOW + 20 * MIN)), 1, "the spec job is not taken")
         self.assertEqual(len(self.found("planner down")), 1)
-        self.turn(NOW + 30 * MIN)
-        self.assertEqual(len(self.planner_starts()), 1, "nothing filed: it waits floor.grounding_hours")
-        self.turn(NOW + 13 * MIN + 2 * HOUR)
+        # the first-day faults brief (K8): down with nothing filed, started again after floor.planner_restart_minutes
+        self.turn(NOW + 27 * MIN)
+        self.assertEqual(len(self.planner_starts()), 1, "not before 15 minutes")
+        self.turn(NOW + 28 * MIN)
         self.assertEqual(len(self.planner_starts()), 2, "then started again for it")
 
     def test_claude_gone_from_a_session_still_up_ends_the_job_and_stops_the_session(self):

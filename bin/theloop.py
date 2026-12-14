@@ -595,6 +595,50 @@ def overdue(config, state, lanes, failed, now, running=lambda stem: False):
     return out
 
 
+def start_line(config, stem):
+    return (START_INSPECTOR_LINE if (config.agents.get(stem) or {}).get("type") == "inspector" else START_LINE) % (stem, stem)
+
+
+def owner_letter(config, slug, subject, body, now):
+    """The first-day faults brief (K3): one of the loop's letters to the owner, from `factory`, under the day's ceiling.
+    None while the monitor's heartbeat is stale: a stop of the monitor gets its one letter, K1's, and the rest is on
+    Health. -> True when written."""
+    import fleetwatch
+    if fleetwatch.monitor_stale(config, now):
+        return False
+    return fleetwatch.write_report(config, config.owner_mailbox, slug, subject, body, 1, now)
+
+
+def ends_untold(config, rec, state, ends, told_now, holding, gate_shut, now):
+    """The first-day faults brief (K3): an agent whose order ended (done, stuck or held) with work left on its list is
+    cleared and told. Done with once it has been (a start line or a tell typed), has picked again, or has nothing left
+    to take up (in a pace hold, nothing that goes on); past board.told_minutes, counted on the halt's clock, Health
+    names it (red, kept while that holds) and the owner gets one letter. Nothing is named while the usage gate is shut:
+    nothing can be typed then. -> [(stem, what)]."""
+    import floor
+    bound = config.board.get("told_minutes", 10)
+    out = []
+    for stem, e in sorted(ends.items()):
+        picked = any(o.get("agent") == stem and o["status"] == "picked" for o in rec.orders.values())
+        work = [o for o in work_on_list(config, rec, stem) if not holding() or goes_on(o)]
+        if stem in told_now or picked or not work:
+            ends.pop(stem)
+            continue
+        if e.get("named") or halt.elapsed(config, e["since"], now) < bound * 60 or gate_shut():
+            continue
+        e["named"] = True
+        floor.find(config, stem, "%s's order %s ended over %d min ago and %s has not been cleared and told of %s on its "
+                   "job list: look at its session, or factory restart %s starts a clean one that reads its list"
+                   % (stem, e.get("order"), bound, stem, work[0]["id"], stem), now,
+                   cause={"kind": "untold", "agent": stem, "since": e["since"]})
+        owner_letter(config, "not-told", "%s not told after %s ended" % (stem, e.get("order")),
+                     "%s's order %s ended over %d minutes ago and the kit has not cleared it and told it of %s, on its "
+                     "job list. It is on Health while that holds. Look at its session, or factory restart %s."
+                     % (stem, e.get("order"), bound, work[0]["id"], stem), now)
+        out.append((stem, "not cleared and told %d min after %s ended: on Health" % (bound, e.get("order"))))
+    return out
+
+
 def took(check, lane):
     """Whether the clear a check records took (A7). With the monitor's session id on the lane: a session other than
     the one the clear was typed into, begun at or after it; a reading of the old session says nothing (it may still
@@ -856,6 +900,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     idles = [e for e in log if e.get("what") == "idle"]
     out = []
     cleared_now = set()                               # F11: one clear an agent a pass
+    told_now = set()                                  # K3 (first-day faults): a start line or a tell typed this pass
+    ends = state.setdefault("ended", {})              # ... an order's end, until its agent is cleared and told
     typed_now = set()                                 # the fourth review of #44 (2): a line typed this pass
     told_in = state.setdefault("told_session", {})    # ... (3): the session a stopped agent was told in
     ended_failed = state.setdefault("ended_failed", {})   # ... (8): an ending while its clears did not take
@@ -896,8 +942,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         state.setdefault("told", {}).pop(stem, None)
         send(stem, CLEAR)
         if line:                                  # the review of #44 (1): after an idle, the clear alone
-            send(stem, (START_INSPECTOR_LINE if (config.agents.get(stem) or {}).get("type") == "inspector"
-                        else START_LINE) % (stem, stem))
+            send(stem, start_line(config, stem))
+            told_now.add(stem)                    # K3 (first-day faults): cleared and told
             lane = lanes.get(stem) or {}
             checks[stem] = {"at": now, "ctx": lane.get("context_tokens"), "session": lane.get("session"), "why": why}
         record_clear(config, stem, "cleared", why, now)
@@ -934,6 +980,17 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             checks.pop(stem)
             failed.discard(stem)
         elif halt.elapsed(config, c["at"], now) >= CLEAR_CHECK_MINUTES * 60:
+            if not c.get("retried") and running(stem) and fleetwatch.turn_over(lane):
+                # K3 (first-day faults): tried once more, when it can be typed; a session still at work then is named
+                send(stem, CLEAR)
+                send(stem, start_line(config, stem))
+                cleared_now.add(stem)
+                told_now.add(stem)
+                checks[stem] = {"at": now, "ctx": lane.get("context_tokens"), "session": lane.get("session"),
+                                "why": c.get("why"), "retried": True}
+                record_clear(config, stem, "tried again", c.get("why"), now)
+                out.append((stem, "clear did not take: tried again"))
+                continue
             checks.pop(stem)
             failed.add(stem)
             failed_at[stem] = c
@@ -947,6 +1004,10 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                        "factory restart %s starts one" % (stem, c.get("why"), seen, stem), now,
                        cause={"kind": "clear", "agent": stem})
             record_clear(config, stem, "did not take", c.get("why"), now)
+            owner_letter(config, "clear-did-not-take", "%s's clear did not take" % stem,
+                         "The kit cleared %s (%s) twice and neither clear took: %s. It types it no clear until a newer "
+                         "session is seen, and it is on Health. factory restart %s starts a clean session."
+                         % (stem, c.get("why"), seen, stem), now)
             out.append((stem, "clear did not take: on Health"))
     for stem, o in list(owed.items()):            # a clear owed at the last pass, its turn over now
         if stem not in failed:
@@ -963,8 +1024,16 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             continue
         st = agents.get(stem) or {}
         order = rec.orders.get(st.get("order") or "")
+        if st.get("order") and (order is None or order.get("agent") != stem or order["status"] in ("new", "withdrawn")):
+            # K3 (first-day faults): a record naming an order gone (unknown, another agent's, withdrawn), corrected
+            out.append((stem, "the loop's record named %s (%s): corrected" % (
+                st["order"], "unknown" if order is None else order["status"] if order.get("agent") == stem
+                else "now %s's" % order.get("agent"))))
+            st, order = {}, None
         if order is not None:
             status = order["status"]
+            if status in ("held", "stuck", "done"):
+                ends.setdefault(stem, {"order": st["order"], "since": now})   # K3: told within board.told_minutes
             if status in ("held", "stuck"):
                 clear(stem, "%s %s" % (st["order"], status))
                 st = {}
@@ -1085,6 +1154,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                 out.append((stem, "not told, the usage gate is shut: %s" % new[0]["id"]))
                 continue
             send(stem, line)                      # its emptied session, cleared at its idle
+            told_now.add(stem)
             what = "told"
             if stem not in idle:                  # the fourth review (3): a stopped agent, told once in this session
                 told_in[stem] = session
@@ -1096,6 +1166,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             continue
         else:
             start(stem, line)
+            told_now.add(stem)
             what = "started"
         told[stem] = had + [told_key(o) for o in new]
         out.append((stem, "%s: %s" % (what, ", ".join(o["id"] for o in new))))
@@ -1114,6 +1185,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         out.append((t["agent"], "not told: %s free; it works, and its list has it at its next clear" % t["order"]))
         left.append(t)
     state["tells"] = left
+    out.extend(ends_untold(config, rec, state, ends, told_now, holding, gate_shut, now))
     out.extend(overdue(config, state, lanes, failed, now, running))
     state["clear_failed"] = sorted(failed)
     state["log_seen"] = log_seen
