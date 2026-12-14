@@ -223,7 +223,9 @@ class CatchUp(Kit):
         self.assertEqual(self.release(), "v2")
         calls = self.calls_text()
         self.assertIn("upgrades/v1.toml", calls, "the millwright's job names every release's manifest")
-        self.assertIn("upgrades/v2.toml", calls)
+        # the first-day faults brief (K8): a release with none is said as such, never named as a missing manifest
+        self.assertNotIn("upgrades/v2.toml", calls)
+        self.assertIn("v2 has no manifest: no agent", calls)
 
     def test_two_releases_changing_one_path_apply_the_later_only(self):
         self.commit("v2", manifest=True, text=V2_SAME_PATH)

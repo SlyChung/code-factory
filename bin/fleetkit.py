@@ -1062,7 +1062,7 @@ def notes_place(target, release):
     return "the kit's CHANGELOG.md (no section of its own: it is named in another's)"
 
 
-def tell_the_vault_once(config, target, releases, carried_only=None):
+def tell_the_vault_once(config, target, releases, carried_only=None, manifest_of=None):
     """The owner's rulings of 2026-12-05 on #48 (claude_code_dev's pick; the owner can reverse it): the one letter to the
     vault for an install's whole walk, listing each release, its decision line and where its notes are. -> the lines
     to print."""
@@ -1070,8 +1070,11 @@ def tell_the_vault_once(config, target, releases, carried_only=None):
     import fleetagent
     today = datetime.date.today().isoformat()
     carried_only = carried_only or {}       # v20.1 (K5): a release its carrier brought though no tag walked it
-    rows = "\n".join("- %s%s: notes in %s\n  %s" % (
-        r, " (carried by %s)" % carried_only[r] if r in carried_only else "", notes_place(target, r),
+    # the first-day faults brief (K8): a release with no manifest changed no agent's file, and the row says so
+    unchanged = {r for r in releases if manifest_of is not None and not manifest_of(r)}
+    rows = "\n".join("- %s%s%s: notes in %s\n  %s" % (
+        r, " (carried by %s)" % carried_only[r] if r in carried_only else "",
+        " (no manifest: no agent's file changed)" if r in unchanged else "", notes_place(target, r),
         factory_line(r, today, at=carried_only.get(r))) for r in releases)
     body = ("The kit's install `factory apply kit %s` brought %d release%s, each now installed in this factory. Record each "
             "as a decision note, as `method/spec-system.md` says, with its line below in its body:\n\n%s"
@@ -1120,9 +1123,12 @@ def spawn_millwright(config, stem, release, window, closes=()):
     closes: v17.3 (K3), the issues letters the releases close, a step of the same job once the changes read back."""
     import fleetagent
     releases = window.get("releases") or [release]
-    manifests = ", ".join("%s/upgrades/%s.toml" % (KIT, r) for r in releases)
+    # the first-day faults brief (K8): only the manifests there are; a release with none changed no agent's file
+    there = [r for r in releases if os.path.isfile(os.path.join(KIT, "upgrades", "%s.toml" % r))]
+    manifests = ", ".join("%s/upgrades/%s.toml" % (KIT, r) for r in there)
     later = (" Where two of them change one file, only the later release's change applies; the window lists the files."
-             if len(releases) > 1 else "")
+             if len(there) > 1 else "")
+    later += "".join(" %s has no manifest: no agent's file changed in it." % r for r in releases if r not in there)
     prompt = ("Install kit release %s. Apply each change in %s to every agent it names, then read each one back.%s The "
               "update window lets you write exactly those %d files until %s, a crew repository's CLAUDE.md with the Write or Edit "
               "tool only. Settings files are the kit's: it wrote them. Before you report, run `factory window check`: "
@@ -1569,7 +1575,8 @@ def apply_release(argv, ctx, config):
             if os.environ.get("FACTORY_TEST_FAIL_LETTER") in releases:     # the tests' way to stop a run at the letter
                 raise lib().Failed("cannot file the vault's letter for %s (a test stop); run kit %s again"
                                    % (release, release))
-            for line in tell_the_vault_once(config, release, [r for r in brought if r not in sent], carried_only):
+            for line in tell_the_vault_once(config, release, [r for r in brought if r not in sent], carried_only,
+                                            lambda r: manifests[r] if r in manifests else read_manifest_at(r)):
                 print(line)
             write_json(progress_path(config), {"to": release, "sent": list(brought)})
         wayback.step("letter " + release)
