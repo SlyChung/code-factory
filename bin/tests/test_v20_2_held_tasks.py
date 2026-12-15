@@ -6,7 +6,10 @@
   open       one held on a letter now answered is open, and on the unplanned board for the planner
   check      `factory check` on a record holding one such task names it
   running    one whose run request the console has claimed (in runs/running/) stays held while it runs
-  order      when the check order cannot be written, the task stays held, and the next pass writes it
+  claimed    one filed and claimed between two passes (never seen waiting) holds it too
+  order      when the check order cannot be written, the task stays held, and the next pass writes it; a task whose
+             order is refused does not stop the others being released, and Health names it
+  leftover   `factory check` names a task held only on a request a run that stopped short left in runs/running/
   twice      the pass run twice (the install's catch-up runs it) changes nothing the second time
 
     python3 -m unittest discover -s bin/tests -p 'test_v20_2_held_tasks.py'
@@ -92,6 +95,62 @@ class Held(F4.Fourth):
         rec = self.board.load(self.vault)
         self.assertEqual(rec.tasks["clock-t60"]["front"].get("holds"), ["[[%s]]" % RUN])
         self.assertFalse(rec.tasks["clock-t60"]["front"].get("released"))
+
+    def running(self, name, age=0):
+        import fleetruns
+        folder = fleetruns.running_dir(self.config())
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, name + ".md")
+        with open(path, "w") as h:
+            h.write("---\ntask: clock-t60\n---\n")
+        if age:                                    # `factory check` reads the machine's clock, not the tests' NOW
+            import time
+            os.utime(path, (time.time() - age, time.time() - age))
+        return path
+
+    def test_a_run_request_claimed_before_any_pass_saw_it_waiting_holds_it(self):
+        import board
+        board.change(self.vault, "clock-t60", {"holds": []}, "kit", NOW - 7000)
+        claimed = "2026-12-01-trade-clock-t60-the-key-again"
+        self.running(claimed)
+        self.turn(NOW)
+        self.assertEqual(self.state("clock-t60"), "held")
+        rec = self.board.load(self.vault)
+        self.assertEqual(rec.tasks["clock-t60"]["front"].get("holds"), ["[[%s]]" % claimed])
+
+    def test_one_task_whose_check_order_is_refused_does_not_stop_the_others(self):
+        import floor
+        self.board.add_task(self.vault, "clock-t62", self.goal, "the other key", "kit", NOW - 7200, component="owner",
+                            kind="chore")
+        self.board.change(self.vault, "clock-t62", {"state": "held"}, "kit", NOW - 7200)
+        self.ran()
+        real = self.board.add_order
+
+        def refuse(vault, task, *a, **kw):
+            if task == "clock-t60":
+                raise self.board.Refused("covers: refused for the test")
+            return real(vault, task, *a, **kw)
+        self.board.add_order = refuse
+        try:
+            self.turn(NOW)
+        finally:
+            self.board.add_order = real
+        self.assertEqual(self.state("clock-t60"), "held")
+        self.assertEqual(self.state("clock-t62"), "open", "released though the task before it was refused")
+        self.assertTrue(any("clock-t60" in f["what"] and "check order" in f["what"] for f in floor.findings(self.config())),
+                        floor.findings(self.config()))
+
+    def test_factory_check_names_a_task_held_only_on_a_run_left_in_running(self):
+        import board
+        import fleetcheck
+        board.change(self.vault, "clock-t60", {"holds": []}, "kit", NOW - 7000)
+        left = "2026-12-01-owner-clock-t60-left-behind"
+        self.running(left, age=3 * 86400)
+        out, err = io.StringIO(), io.StringIO()
+        with _Env(self.toml):
+            fleetcheck.main([], out=out, err=err)
+        self.assertIn("clock-t60", out.getvalue())
+        self.assertIn("stopped short", out.getvalue())
 
     def test_a_check_order_that_cannot_be_written_leaves_it_held_for_the_next_pass(self):
         self.ran()

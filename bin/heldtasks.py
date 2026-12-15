@@ -49,13 +49,32 @@ def holding(config, rec, tid, owed, waiting):
         if (mailnames.parse(name) or {}).get("task") == tid and link not in links:
             links.append(link)
     # a run request the console has claimed (moved to runs/running/) is no longer in the queue the Board reads, but it
-    # holds the task until its verdict is written: released now, its exit 0 would never be read
+    # holds the task until its verdict is written: released now, its exit 0 would never be read. Read by the task its
+    # name carries (one filed and claimed between two passes was never in holds) and by the links the task keeps.
     import fleetruns
+    for name in claimed(config):
+        link = "[[%s]]" % name
+        if (mailnames.parse(name + ".md") or {}).get("task") == tid and link not in links:
+            links.append(link)
     for h in rec.tasks[tid]["front"].get("holds") or []:
         link = "[[%s]]" % _bare(h)
         if link not in links and fleetruns.state_of(config, _bare(h))[0] in ("waiting", "running"):
             links.append(link)
     return links
+
+
+def claimed(config):
+    """-> the ids of the run requests in runs/running/: being run, or left there by a run that stopped short."""
+    import fleetruns
+    folder = fleetruns.running_dir(config)
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return []
+    return sorted(n[:-3] for n in names if n.endswith(".md") and os.path.isfile(os.path.join(folder, n)))
+
+
+LEFT_HOURS = 24     # the review of #52: a request in runs/running/ this long is named by `factory check` as maybe left
 
 
 def ran_clean(config, had):
@@ -94,9 +113,18 @@ def release_pass(config, now):
         if done:          # the check order first: if it cannot be written, the task stays held and the next pass tries
             reqs = board.requirements(rec.tasks[tid])
             place = "the owner's run %s, which ran with exit 0" % ", ".join(runs)
-            oid = board.add_order(config.vault_dir, tid, inspector, now, who="kit", covers=[r["id"] for r in reqs],
-                                  extra={"kind": "met", "status": "reported",
-                                         "report": {"met": {r["id"]: place for r in reqs}, "ran": runs}})
+            try:
+                oid = board.add_order(config.vault_dir, tid, inspector, now, who="kit", covers=[r["id"] for r in reqs],
+                                      extra={"kind": "met", "status": "reported",
+                                             "report": {"met": {r["id"]: place for r in reqs}, "ran": runs}})
+            except (board.Refused, OSError) as problem:     # this task only: the others are still released
+                import floor
+                floor.find(config, "holds", "%s: nothing holds it and %s ran with exit 0, but its check order for %s "
+                           "could not be written (%s): it stays held, and the next pass tries again" % (
+                               tid, ", ".join(runs), inspector, problem), now,
+                           cause={"kind": "task", "task": tid, "state": "held"})
+                out.append((tid, "not released: its check order could not be written"))
+                continue
         board.change(config.vault_dir, tid, {
             "state": "proposed done" if done else "open", "holds": [], "released": _day(now),
             "log": "%s released: nothing holds it%s" % (_day(now, "%m-%d"), (
@@ -121,12 +149,30 @@ def stuck(config, now=None):
     tasks = candidates(rec)
     if tasks:
         owed, waiting = taskholds.inputs(config, now or time.time())
+        import fleetruns
+        folder = fleetruns.running_dir(config)
         for tid in tasks:
-            if not holding(config, rec, tid, owed, waiting):
+            links = holding(config, rec, tid, owed, waiting)
+            if not links:
                 had = rec.tasks[tid]["front"].get("holds") or []
                 out.append((tid, "held with no order and nothing holding it%s: no agent's command moves it; the "
                                  "floor's next pass releases it" % (
                                      " (it names %s)" % ", ".join(_bare(h) for h in had) if had else "")))
+                continue
+            left = []            # the review of #52: held only on requests in runs/running/ for over LEFT_HOURS
+            for link in links:
+                path = os.path.join(folder, _bare(link) + ".md")
+                try:
+                    old = (now or time.time()) - os.lstat(path).st_mtime > LEFT_HOURS * 3600
+                except OSError:
+                    old = False
+                if not old:
+                    break
+                left.append(_bare(link))
+            else:
+                out.append((tid, "held only on %s, in %s for over %d h: being run, or a run that stopped short left "
+                                 "it there; move it back into the queue to run it again" % (
+                                     ", ".join(left), folder, LEFT_HOURS)))
     for tid in sorted(rec.tasks):
         t = rec.tasks[tid]["front"]
         if t.get("state") == "proposed done" and not board.task_orders(rec, tid):
