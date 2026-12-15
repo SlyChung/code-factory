@@ -77,14 +77,24 @@ def claimed(config):
 ORDER_REFUSED = "nothing holds it and"   # words of the finding for a refused check order (drop_refused finds them)
 
 
+def refused(f, tid=None):
+    """Whether finding f is the one for a refused check order (of tid, when named)."""
+    task = (f.get("cause") or {}).get("task")
+    return (f.get("letter") == "holds" and ORDER_REFUSED in (f.get("what") or "") and task is not None
+            and (tid is None or task == tid))
+
+
 def drop_refused(config, tid):
-    """The finding for tid's refused check order, dropped once the task is held on something again."""
+    """The finding for tid's refused check order, dropped once the task is held on something again. A findings file
+    that cannot be written leaves it for the next pass: never a reason to stop releasing the other tasks."""
     import floor
     have = floor.findings(config)
-    keep = [f for f in have if not ((f.get("cause") or {}).get("task") == tid and f.get("letter") == "holds"
-                                    and ORDER_REFUSED in (f.get("what") or ""))]
+    keep = [f for f in have if not refused(f, tid)]
     if len(keep) != len(have):
-        floor.write_findings(config, keep)
+        try:
+            floor.write_findings(config, keep)
+        except OSError:
+            pass
 
 
 LEFT_HOURS = 24     # the review of #52: a request in runs/running/ this long is named by `factory check` as maybe left
@@ -108,13 +118,16 @@ def release_pass(config, now):
     if not tasks:
         return []
     owed, waiting = taskholds.inputs(config, now)
+    import floor
+    retried = {f["cause"]["task"] for f in floor.findings(config) if refused(f)}     # read once a pass
     out = []
     for tid in tasks:
         front = rec.tasks[tid]["front"]
         had = list(front.get("holds") or [])
         links = holding(config, rec, tid, owed, waiting)
         if links:
-            drop_refused(config, tid)              # held on something again: no order is being retried for it
+            if tid in retried:                     # held on something again: no order is being retried for it
+                drop_refused(config, tid)
             if links != had:
                 board.change(config.vault_dir, tid, {"holds": links, "log": "%s held on %s" % (
                     _day(now, "%m-%d"), ", ".join(_bare(l) for l in links))}, who="kit", now=now)
@@ -131,14 +144,13 @@ def release_pass(config, now):
                 oid = board.add_order(config.vault_dir, tid, inspector, now, who="kit", covers=[r["id"] for r in reqs],
                                       extra={"kind": "met", "status": "reported",
                                              "report": {"met": {r["id"]: place for r in reqs}, "ran": runs}})
-            except Exception as problem:                     # this task only: the others are still released
+            except (board.Refused, OSError) as problem:      # this task only: the others are still released
                 try:
-                    import floor
                     floor.find(config, "holds", "%s: %s %s ran with exit 0, but its check order for %s could not be "
                                "written (%s): it stays held, and the next pass tries again" % (
                                    tid, ORDER_REFUSED, ", ".join(runs), inspector, problem), now,
                                cause={"kind": "task", "task": tid, "state": "held"})
-                except Exception:
+                except OSError:                              # the findings file too: named at the next pass
                     pass
                 out.append((tid, "not released: its check order could not be written"))
                 continue

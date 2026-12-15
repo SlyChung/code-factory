@@ -99,15 +99,18 @@ class Held(F4.Fourth):
         self.assertFalse(rec.tasks["clock-t60"]["front"].get("released"))
 
     def running(self, name, age=0):
+        """A request filed age seconds ago (by the machine's clock, which `factory check` reads), claimed now: moved
+        into runs/running/ by a rename, as fleetruns.claim moves it."""
         import fleetruns
         folder = fleetruns.running_dir(self.config())
         os.makedirs(folder, exist_ok=True)
-        path = os.path.join(folder, name + ".md")
-        with open(path, "w") as h:
+        filed = os.path.join(fleetruns.queue(self.config()), name + ".md")
+        with open(filed, "w") as h:
             h.write("---\ntask: clock-t60\n---\n")
-        if age:                                    # `factory check` reads the machine's clock, not the tests' NOW
-            import time
-            os.utime(path, (time.time() - age, time.time() - age))
+        if age:
+            os.utime(filed, (time.time() - age, time.time() - age))
+        path = os.path.join(folder, name + ".md")
+        os.rename(filed, path)
         return path
 
     def test_a_run_request_claimed_before_any_pass_saw_it_waiting_holds_it(self):
@@ -164,6 +167,30 @@ class Held(F4.Fourth):
         self.assertEqual(self.state("clock-t60"), "held")
         self.assertFalse(any("check order" in f["what"] for f in floor.findings(self.config())),
                          floor.findings(self.config()))
+
+    def test_a_findings_file_that_cannot_be_written_stops_no_other_task(self):
+        import floor
+        self.board.add_task(self.vault, "clock-t62", self.goal, "the other key", "kit", NOW - 7200, component="owner",
+                            kind="chore")
+        self.board.change(self.vault, "clock-t62", {"state": "held"}, "kit", NOW - 7200)
+        floor.find(self.config(), "holds", "clock-t60: nothing holds it and %s ran with exit 0, but its check order "
+                   "for inspector could not be written (x)" % RUN, NOW - 600,
+                   cause={"kind": "task", "task": "clock-t60", "state": "held"})
+        config = self.config()
+        box = os.path.join(config.correspondence, config.owner_mailbox)
+        os.makedirs(box, exist_ok=True)
+        with open(os.path.join(box, "2026-12-01-planner-clock-t60-about-the-key.md"), "w") as h:
+            h.write("a letter\n")
+
+        def cannot(*a, **kw):
+            raise OSError(28, "No space left on device")
+        with mock.patch.object(floor, "write_findings", cannot):
+            try:
+                self.turn(NOW)
+            except OSError:                        # the floor's own findings after this pass cannot be written either
+                pass
+        self.assertEqual(self.state("clock-t60"), "held")
+        self.assertEqual(self.state("clock-t62"), "open", "released though the findings file could not be written")
 
     def test_factory_check_names_a_task_held_only_on_a_run_left_in_running(self):
         import board
