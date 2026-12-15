@@ -1127,8 +1127,11 @@ class HealthSource:
                 lanes[agent] = kind
             elif kind == "silent" and named and isinstance(e.get("since"), (int, float)):
                 silent[agent] = e["since"]
+                if e["since"] <= e["t"]:      # K7: a true silence after a faulty stamp: the fault is over
+                    faults.pop(agent, None)
             elif kind == "answered" and named:
                 silent.pop(agent, None)
+                faults.pop(agent, None)       # K7: the silence the fault was stamped on is over
             elif kind == "clock_fault" and named and isinstance(e.get("since"), (int, float)):
                 faults[agent] = e["since"]
             elif kind in ("down", "up") and named:

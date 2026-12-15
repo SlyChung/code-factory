@@ -84,6 +84,15 @@ class Watch(Base):
         self.assertEqual(doc["clock_faults"], [{"agent": "builders", "stamp": "2026-10-12T13:30:00-04:00"},
                                                {"agent": "store", "stamp": "2026-10-12T14:00:00-04:00"}])
 
+    def test_a_clock_fault_goes_once_the_agent_answers_or_a_true_silence_follows(self):
+        self.line(kind="clock_fault", agent="store", since=NOON + 7200, t=NOON - 600)
+        self.line(kind="answered", agent="store", since=NOON + 7200, t=NOON - 500)
+        self.line(kind="clock_fault", agent="builders", since=NOON + 7200, t=NOON - 600)
+        self.line(kind="silent", agent="builders", since=NOON - 300, t=NOON - 60)
+        doc = self.doc()
+        self.assertEqual(doc["clock_faults"], [])
+        self.assertEqual(doc["silent"], [{"agent": "builders", "since": "2026-10-12T11:55:00-04:00"}])
+
     def test_the_open_alarm_and_its_failed_command(self):
         line = "5 of 9 sessions have not answered since 11:00. Check the login, the network and the machine."
         self.line(kind="alarm", t=NOON - 2400, since=NOON - 3600, silent=5, running=9, agents=["builders"], line=line,
