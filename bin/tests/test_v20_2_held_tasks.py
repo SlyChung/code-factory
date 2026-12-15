@@ -17,7 +17,9 @@
 import io
 import os
 import sys
+import time
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -140,17 +142,51 @@ class Held(F4.Fourth):
         self.assertTrue(any("clock-t60" in f["what"] and "check order" in f["what"] for f in floor.findings(self.config())),
                         floor.findings(self.config()))
 
+    def test_the_refused_order_s_finding_goes_once_the_task_is_held_on_something_again(self):
+        import floor
+        self.ran()
+        real = self.board.add_order
+
+        def refuse(*a, **kw):
+            raise self.board.Refused("covers: refused for the test")
+        self.board.add_order = refuse
+        try:
+            self.turn(NOW)
+            self.assertTrue(any("check order" in f["what"] for f in floor.findings(self.config())))
+            config = self.config()
+            box = os.path.join(config.correspondence, config.owner_mailbox)
+            os.makedirs(box, exist_ok=True)
+            with open(os.path.join(box, "2026-12-01-planner-clock-t60-about-the-key.md"), "w") as h:
+                h.write("a letter\n")
+            self.turn(NOW + MIN)
+        finally:
+            self.board.add_order = real
+        self.assertEqual(self.state("clock-t60"), "held")
+        self.assertFalse(any("check order" in f["what"] for f in floor.findings(self.config())),
+                         floor.findings(self.config()))
+
     def test_factory_check_names_a_task_held_only_on_a_run_left_in_running(self):
         import board
         import fleetcheck
         board.change(self.vault, "clock-t60", {"holds": []}, "kit", NOW - 7000)
         left = "2026-12-01-owner-clock-t60-left-behind"
-        self.running(left, age=3 * 86400)
+        self.running(left)
+        later = time.time() + 3 * 86400                  # three days after it was moved into runs/running/
         out, err = io.StringIO(), io.StringIO()
-        with _Env(self.toml):
+        with _Env(self.toml), mock.patch("time.time", lambda: later):
             fleetcheck.main([], out=out, err=err)
         self.assertIn("clock-t60", out.getvalue())
         self.assertIn("stopped short", out.getvalue())
+
+    def test_factory_check_does_not_name_a_run_claimed_just_now_that_was_filed_long_ago(self):
+        import board
+        import fleetcheck
+        board.change(self.vault, "clock-t60", {"holds": []}, "kit", NOW - 7000)
+        self.running("2026-12-01-owner-clock-t60-waited-long", age=3 * 86400)   # a rename keeps the filing mtime
+        out, err = io.StringIO(), io.StringIO()
+        with _Env(self.toml):
+            fleetcheck.main([], out=out, err=err)
+        self.assertNotIn("clock-t60", out.getvalue())
 
     def test_a_check_order_that_cannot_be_written_leaves_it_held_for_the_next_pass(self):
         self.ran()

@@ -104,7 +104,10 @@ another agent's is dropped. Nothing is named while the usage gate is shut or in 
 Since v19.2 nothing released a task held with no work order in a converted vault (the floor's letter passes no longer
 run there). Each pass now reads what holds such a task; once nothing does, it is open, on the unplanned board (rule
 `no orders`), or, when everything that held it was run requests that ran with exit 0, proposed done through one check
-order the inspector rules. `factory check` names each task stuck that way.
+order the inspector rules. `factory check` names each task stuck that way. A run request the console has claimed
+(in `runs/running/`) holds its task until its verdict is written; one there for over 24 hours is named by `factory
+check` as possibly left by a run that stopped short. A check order that cannot be written leaves its task held, named
+on Health, and the pass goes on to the other tasks.
 
 ### The run form takes mail, answer and issue orders (K5)
 
@@ -168,6 +171,7 @@ From the lead's kit items on the test command, folded into this release. In a fa
 | ... and how many times | `[floor] planner_restarts` | 3 |
 | A run on a mail, answer or issue order with no `--task` | `bin/board.py` `request_run` | refused |
 | `factory down` and the monitor | `bin/factory-up` | left running |
+| A claimed run request named by `factory check` as maybe left | `bin/heldtasks.py` `LEFT_HOURS` | over 24 h in `runs/running/` |
 | A piece's limit, with a recorded time | `run_tests.py` `FACTOR`, `FLOOR` | 6 times it, at least 300 s |
 | ... with none recorded | `run_tests.py` `LIMIT` (`SERIAL_LIMIT` under `--serial`) | 2,400 s (10,800 s) |
 | A piece reported slow | `run_tests.py` `SLOW_FACTOR`, `SLOW_MIN` | over 2 times its recorded time, and 60 s |

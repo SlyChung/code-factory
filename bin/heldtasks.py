@@ -74,6 +74,19 @@ def claimed(config):
     return sorted(n[:-3] for n in names if n.endswith(".md") and os.path.isfile(os.path.join(folder, n)))
 
 
+ORDER_REFUSED = "nothing holds it and"   # words of the finding for a refused check order (drop_refused finds them)
+
+
+def drop_refused(config, tid):
+    """The finding for tid's refused check order, dropped once the task is held on something again."""
+    import floor
+    have = floor.findings(config)
+    keep = [f for f in have if not ((f.get("cause") or {}).get("task") == tid and f.get("letter") == "holds"
+                                    and ORDER_REFUSED in (f.get("what") or ""))]
+    if len(keep) != len(have):
+        floor.write_findings(config, keep)
+
+
 LEFT_HOURS = 24     # the review of #52: a request in runs/running/ this long is named by `factory check` as maybe left
 
 
@@ -101,6 +114,7 @@ def release_pass(config, now):
         had = list(front.get("holds") or [])
         links = holding(config, rec, tid, owed, waiting)
         if links:
+            drop_refused(config, tid)              # held on something again: no order is being retried for it
             if links != had:
                 board.change(config.vault_dir, tid, {"holds": links, "log": "%s held on %s" % (
                     _day(now, "%m-%d"), ", ".join(_bare(l) for l in links))}, who="kit", now=now)
@@ -117,12 +131,15 @@ def release_pass(config, now):
                 oid = board.add_order(config.vault_dir, tid, inspector, now, who="kit", covers=[r["id"] for r in reqs],
                                       extra={"kind": "met", "status": "reported",
                                              "report": {"met": {r["id"]: place for r in reqs}, "ran": runs}})
-            except (board.Refused, OSError) as problem:     # this task only: the others are still released
-                import floor
-                floor.find(config, "holds", "%s: nothing holds it and %s ran with exit 0, but its check order for %s "
-                           "could not be written (%s): it stays held, and the next pass tries again" % (
-                               tid, ", ".join(runs), inspector, problem), now,
-                           cause={"kind": "task", "task": tid, "state": "held"})
+            except Exception as problem:                     # this task only: the others are still released
+                try:
+                    import floor
+                    floor.find(config, "holds", "%s: %s %s ran with exit 0, but its check order for %s could not be "
+                               "written (%s): it stays held, and the next pass tries again" % (
+                                   tid, ORDER_REFUSED, ", ".join(runs), inspector, problem), now,
+                               cause={"kind": "task", "task": tid, "state": "held"})
+                except Exception:
+                    pass
                 out.append((tid, "not released: its check order could not be written"))
                 continue
         board.change(config.vault_dir, tid, {
@@ -162,8 +179,9 @@ def stuck(config, now=None):
             left = []            # the review of #52: held only on requests in runs/running/ for over LEFT_HOURS
             for link in links:
                 path = os.path.join(folder, _bare(link) + ".md")
-                try:
-                    old = (now or time.time()) - os.lstat(path).st_mtime > LEFT_HOURS * 3600
+                try:             # ctime: the claim is a rename, which keeps the filing mtime and stamps ctime
+                    st = os.lstat(path)
+                    old = (now or time.time()) - max(st.st_mtime, st.st_ctime) > LEFT_HOURS * 3600
                 except OSError:
                     old = False
                 if not old:
