@@ -124,65 +124,47 @@ def release_pass(config, now):
     retried = {f["cause"]["task"] for f in floor.findings(config) if refused(f)}     # read once a pass
     out = []
     for tid in tasks:
-        try:
-            out += _release_one(config, rec, tid, owed, waiting, retried, now)
-        except (board.Refused, board.Unreadable, OSError) as problem:     # this task only: the others go on
+        front = rec.tasks[tid]["front"]
+        had = list(front.get("holds") or [])
+        links = holding(config, rec, tid, owed, waiting)
+        if links:
+            if tid in retried:                     # held on something again: no order is being retried for it
+                drop_refused(config, tid)
+            if links != had:
+                board.change(config.vault_dir, tid, {"holds": links, "log": "%s held on %s" % (
+                    _day(now, "%m-%d"), ", ".join(_bare(l) for l in links))}, who="kit", now=now)
+                out.append((tid, "held on %s" % ", ".join(_bare(l) for l in links)))
+            continue
+        runs = ran_clean(config, had)
+        inspector = getattr(config, "inspector", None)
+        done = bool(runs and inspector)
+        oid = None
+        if done:          # the check order first: if it cannot be written, the task stays held and the next pass tries
+            reqs = board.requirements(rec.tasks[tid])
+            place = "the owner's run %s, which ran with exit 0" % ", ".join(runs)
             try:
-                floor.find(config, "holds", "%s: the kit could not change this held task (%s): it stays as it is, and "
-                           "the next pass tries again" % (tid, problem), now,
-                           cause={"kind": "task", "task": tid, "state": "held"})
-            except OSError:                                  # the findings file too: named at the next pass
-                pass
-            out.append((tid, "not changed: %s" % type(problem).__name__))
-    return out
-
-
-def _release_one(config, rec, tid, owed, waiting, retried, now):
-    """One held, orderless task's holds read again; released once none holds it. -> [(task, what)]"""
-    import board
-    import floor
-    out = []
-    front = rec.tasks[tid]["front"]
-    had = list(front.get("holds") or [])
-    links = holding(config, rec, tid, owed, waiting)
-    if links:
-        if tid in retried:                     # held on something again: no order is being retried for it
-            drop_refused(config, tid)
-        if links != had:
-            board.change(config.vault_dir, tid, {"holds": links, "log": "%s held on %s" % (
-                _day(now, "%m-%d"), ", ".join(_bare(l) for l in links))}, who="kit", now=now)
-            out.append((tid, "held on %s" % ", ".join(_bare(l) for l in links)))
-        return out
-    runs = ran_clean(config, had)
-    inspector = getattr(config, "inspector", None)
-    done = bool(runs and inspector)
-    oid = None
-    if done:          # the check order first: if it cannot be written, the task stays held and the next pass tries
-        reqs = board.requirements(rec.tasks[tid])
-        place = "the owner's run %s, which ran with exit 0" % ", ".join(runs)
-        try:
-            oid = board.add_order(config.vault_dir, tid, inspector, now, who="kit", covers=[r["id"] for r in reqs],
-                                  extra={"kind": "met", "status": "reported",
-                                         "report": {"met": {r["id"]: place for r in reqs}, "ran": runs}})
-        except (board.Refused, board.Unreadable, OSError) as problem:  # held, named, tried next pass
-            try:
-                floor.find(config, "holds", "%s: %s %s ran with exit 0, but its check order for %s could not be "
-                           "written (%s): it stays held, and the next pass tries again" % (
-                               tid, ORDER_REFUSED, ", ".join(runs), inspector, problem), now,
-                           cause={"kind": "task", "task": tid, "state": "held"})
-            except OSError:                              # the findings file too: named at the next pass
-                pass
-            out.append((tid, "not released: its check order could not be written"))
-            return out
-    board.change(config.vault_dir, tid, {
-        "state": "proposed done" if done else "open", "holds": [], "released": _day(now),
-        "log": "%s released: nothing holds it%s" % (_day(now, "%m-%d"), (
-            "; %s ran with exit 0, proposed done" % ", ".join(runs)) if done else "")}, who="kit", now=now,
-        _derived=done)                      # with its check order written, its state is the order's
-    if done:
-        out.append((tid, "released: proposed done, check order %s for %s" % (oid, inspector)))
-    else:
-        out.append((tid, "released: open, with no order (on the unplanned board)"))
+                oid = board.add_order(config.vault_dir, tid, inspector, now, who="kit", covers=[r["id"] for r in reqs],
+                                      extra={"kind": "met", "status": "reported",
+                                             "report": {"met": {r["id"]: place for r in reqs}, "ran": runs}})
+            except (board.Refused, OSError) as problem:      # this task only: the others are still released
+                try:
+                    floor.find(config, "holds", "%s: %s %s ran with exit 0, but its check order for %s could not be "
+                               "written (%s): it stays held, and the next pass tries again" % (
+                                   tid, ORDER_REFUSED, ", ".join(runs), inspector, problem), now,
+                               cause={"kind": "task", "task": tid, "state": "held"})
+                except OSError:                              # the findings file too: named at the next pass
+                    pass
+                out.append((tid, "not released: its check order could not be written"))
+                continue
+        board.change(config.vault_dir, tid, {
+            "state": "proposed done" if done else "open", "holds": [], "released": _day(now),
+            "log": "%s released: nothing holds it%s" % (_day(now, "%m-%d"), (
+                "; %s ran with exit 0, proposed done" % ", ".join(runs)) if done else "")}, who="kit", now=now,
+            _derived=done)                      # with its check order written, its state is the order's
+        if done:
+            out.append((tid, "released: proposed done, check order %s for %s" % (oid, inspector)))
+        else:
+            out.append((tid, "released: open, with no order (on the unplanned board)"))
     return out
 
 
