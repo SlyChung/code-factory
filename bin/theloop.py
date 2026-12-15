@@ -1008,7 +1008,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                          "The kit cleared %s (%s) %s: %s. It types it no clear until a newer "
                          "session is seen, and it is on Health. factory restart %s starts a clean session."
                          % (stem, c.get("why"), "twice and neither clear took" if c.get("retried") else
-                            "once and it did not take (its turn was not over, so it was not tried again)",
+                            "once and it did not take (not tried again: its session was down, its lane unread or its turn "
+                            "not over when the check fell due)",
                             seen, stem), now)
             out.append((stem, "clear did not take: on Health"))
     for stem, o in list(owed.items()):            # a clear owed at the last pass, its turn over now
