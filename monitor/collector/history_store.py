@@ -38,6 +38,10 @@ import efficiency  # noqa: E402
 
 SCHEMA_VERSION = 6            # 2: usage_samples (stage 4); 3: owed (item 7); 4: mail_open (mail health); 5: goal_days (the board, v11); 6: ledger (v15)
 TICK = 15.0                  # seconds between flushes and stale checks (the collector's ticker)
+# The first-day faults brief (K1): the longest an event waits for the board's record to say which order its agent has
+# picked. The read is made outside the store's lock; one that has not answered costs that event its order (and every
+# event while it stays unanswered), never the tick or the beat.
+ORDER_WAIT = 1.0
 PRUNE_EVERY = 3600.0         # seconds between retention passes
 DEFAULT_RETENTION_DAYS = 0.0  # v15: keep everything (monitor.history_retention_days); a number of days prunes
 # v15 (K2): the activities a call can be given (the mod's nine; `rework` is set here, K4)
@@ -71,6 +75,38 @@ SESSIONS_KEPT = 16           # per agent: the sessions whose running totals the 
 
 class HistoryRefused(Exception):
     pass
+
+
+class Bounded:
+    """The first-day faults brief (K1): fn asked on a worker thread of its own, the caller waiting `wait` seconds at most.
+    -> (answered, value): (False, None) past the wait, and at once while an earlier call has not returned, so one read
+    that never returns costs answers, never the caller. An exception is an answer of None."""
+
+    def __init__(self, fn, wait, name="lookup"):
+        self.fn, self.wait, self.name = fn, wait, name
+        self._mu = threading.Lock()
+        self._busy = False
+
+    def __call__(self, *args):
+        with self._mu:
+            if self._busy:
+                return False, None
+            self._busy = True
+        box, done = {}, threading.Event()
+
+        def run():
+            try:
+                box["value"] = self.fn(*args)
+            except Exception:
+                box["value"] = None
+            finally:
+                with self._mu:
+                    self._busy = False
+                done.set()
+        threading.Thread(target=run, name="history " + self.name, daemon=True).start()
+        if done.wait(self.wait):
+            return True, box.get("value")
+        return False, None
 
 
 def default_path(folder="factory-monitor"):
@@ -177,7 +213,10 @@ class HistoryStore:
         self.fresh = set()     # v19.2 (A6): (agent, session) started for real: its first figure is its own, from nothing
         self.anomaly_ops = []  # (t, agent, session, kind, tokens): dips and readings past the bound, buffered
         # v19.2 (A5): each main session's tokens and calls by the order its agent had picked when they arrived
-        self.order_of = None   # callable(agent stem) -> the order it has picked now, or None (order_costs.OrderCosts)
+        self._order_of = None  # callable(agent stem) -> the order it has picked now, or None (order_costs.OrderCosts)
+        self._order_ask = None   # K1 (first-day faults): the same, asked on its own thread, ORDER_WAIT at most
+        self._event_order = None   # (agent stem, order or None): asked for the event being observed, before the lock
+        self.orders_unread = 0     # events kept with no order because the record's read had not answered
         self.smin = {}         # (minute, agent, session, model, order or "") -> [input, output, cache_read, cache_write, calls]
         self.started = set()   # sessions whose real start this store saw: their first context reading is their start size
         self.sess_ops = []     # buffered statements for the sessions table
@@ -220,6 +259,45 @@ class HistoryStore:
         self.ledger_effort = {}  # ledger key -> the effort its row was spent at, buffered
         self._recover()
         self._ledger_backfill()
+        self._note_pid()
+
+    # The first-day faults brief (K1): the board's record is read by another process's rules (its lock, its git), so
+    # the store asks it on its own thread, outside the store's lock, for ORDER_WAIT at most.
+    @property
+    def order_of(self):
+        return self._order_of
+
+    @order_of.setter
+    def order_of(self, fn):
+        self._order_of = fn
+        self._order_ask = None if fn is None else Bounded(fn, ORDER_WAIT, name="order_of")
+
+    def _ask_order(self, event, data):
+        """The order the event's agent has picked (a new subagent's: its parent's), asked before the lock is taken:
+        (stem, order), or None when the event needs none."""
+        if self._order_ask is None or event not in ("tool_call", "agent") or not isinstance(data, dict):
+            return None
+        aid = data.get("id")
+        if not isinstance(aid, str):
+            return None
+        stem = aid
+        if "/" in aid or data.get("kind") == "subagent":
+            if event != "agent" or aid in self.live:      # a subagent's run takes its parent's order as it begins
+                return None
+            stem = data.get("parent") if isinstance(data.get("parent"), str) else aid.split("/", 1)[0]
+        answered, order = self._order_ask(stem)
+        if not answered:
+            self.orders_unread += 1
+        return stem, order
+
+    def _note_pid(self):
+        """K1: the collector's process id beside the beat, so the watcher can ask it what its threads do."""
+        with self.lock:
+            try:
+                self.db.execute("INSERT INTO meta(k, v) VALUES ('pid', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
+                                (str(os.getpid()),))
+            except sqlite3.Error:
+                pass
 
     # ------------------------------------------------------------------ schema and restart
     def _schema(self):
@@ -424,9 +502,12 @@ class HistoryStore:
             self.observe("agent", a)
 
     def observe(self, event, data):
-        """One SSE event as the collector broadcasts it. Never raises."""
+        """One SSE event as the collector broadcasts it. Never raises. K1 (first-day faults): the board's record is
+        asked before the lock is taken, never under it."""
         try:
+            asked = self._ask_order(event, data)
             with self.lock:
+                self._event_order = asked
                 now = self.clock()
                 if event == "agent" and isinstance(data, dict) and isinstance(data.get("id"), str):
                     self._agent(data, now)
@@ -506,12 +587,8 @@ class HistoryStore:
         A row first seen without a token reading began here (a collector re-learns no subagent: tags of one it never
         saw start are dropped), so its first reading is its own, from nothing."""
         agent, sub, model = self._row(aid)
-        order = None
-        if self.order_of is not None:
-            try:
-                order = self.order_of(agent)
-            except Exception:
-                order = None
+        asked = self._event_order          # K1 (first-day faults): its parent's, asked before the lock
+        order = asked[1] if asked is not None and asked[0] == agent else None
         self.subrun[aid] = {"key": key, "sized": False}
         if not isinstance(a.get("tokens"), dict):
             self.fresh.add((aid, None))
@@ -557,12 +634,8 @@ class HistoryStore:
         agent, sub, model = self._row(aid)
         if sub or sid is None:
             return
-        order = None
-        if self.order_of is not None:
-            try:
-                order = self.order_of(agent)
-            except Exception:
-                order = None
+        asked = self._event_order          # K1: asked before the lock, for the event's own agent
+        order = asked[1] if asked is not None and asked[0] == agent else None
         k = (int(t // 60), agent, sid, model, order or "")
         row = self.smin.setdefault(k, [0, 0, 0, 0, 0])
         for i, v in enumerate(values):
@@ -570,7 +643,8 @@ class HistoryStore:
 
     def track_orders(self, order_of):
         """v19.2 (A5): give the store the board's picked orders; the first time, the store notes when it began, so an
-        order picked before it says its sessions are not all on record."""
+        order picked before it says its sessions are not all on record. K1 (first-day faults): asked outside the lock,
+        ORDER_WAIT at most (the order_of setter)."""
         self.order_of = order_of
         with self.lock:
             self.db.execute("INSERT INTO meta(k, v) VALUES ('orders_since', ?) ON CONFLICT(k) DO NOTHING",

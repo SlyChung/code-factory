@@ -1058,3 +1058,19 @@ its own commits:
 - [x] K6, the fence's `cat` and `<<-`; the way back across v19.7 with old text; CI's two skip patterns narrowed.
 - [x] Release: the CHANGELOG's v20.1 entry with its figures, OPEN.md's Q33 closed with the corrected figures, a full run
   as an ordinary user, the pull request.
+
+## v20.2 (package 25, `BRIEF-V20-FIRST-DAY-FAULTS.md`; a new pull request after #51)
+
+- [x] K1, the collector cannot stop silently: a thread dump, nothing outside under the lock, the watcher restarts it,
+  one alarm letter.
+- [x] K2, without monitor lanes the loop clears and tells by each pane and the Stop hook; an unread pane is named.
+- [x] K3, an order's end leads somewhere: told within ten minutes or on Health with one letter, a clear tried once
+  more, a stale record corrected.
+- [x] K4, held, orderless tasks released; `factory check` names stuck tasks; the catch-up idempotent.
+- [x] K5, the run form takes mail, answer and issue orders.
+- [x] K6, the monitor in `factory up` and `status`; its start waits 120 s.
+- [x] K7, the alarm's truth: no alarm on a stale heartbeat, dated times with offsets, a future stamp on Health.
+- [x] K8, the planner restarted after 15 minutes (3 tries); retired agents' leftovers on Health; the install letter.
+- [x] K9, the test command: a limit a piece from its recorded time; the mod suite cannot hang; a scratch folder too
+  long refused at the start; the fence's sandbox where its controls expect.
+- [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request (after #51).

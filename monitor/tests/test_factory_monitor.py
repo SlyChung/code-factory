@@ -61,7 +61,9 @@ class FactoryMonitor(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="eml-")
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.sock = "factory-monitor-test-%d-%s" % (os.getpid(), secrets.token_hex(3))
+        # v20.2 (K9): short, so the socket path fits under the longest TMPDIR run_tests.py allows (TESTS_ADD there);
+        # TMUX_TMPDIR is this test's own folder, so the name needs no pid
+        self.sock = "fm-%s" % secrets.token_hex(3)
         self.addCleanup(self.kill_server)
         self.token = "FAKE" + secrets.token_urlsafe(24)
         self.count = os.path.join(self.tmp, "starts")
@@ -158,6 +160,24 @@ class FactoryMonitor(unittest.TestCase):
         self.assertNotEqual(rc, 0, out)
         self.assertIn("no login line", out)
         self.assertEqual(self.tmux("has-session", "-t", "=" + SESSION).returncode, 1)
+
+    def test_a_collector_slow_to_print_its_login_line_is_waited_for_and_not_killed(self):
+        """The first-day faults brief (K6): opening a large history is no failure. With the default wait, a collector
+        alive and silent past the old 8 seconds is waited for, and the script says what it waits for."""
+        self.stub("time.sleep(60)", login=False)
+        path = self.env["FACTORY_COLLECTOR_PY"]
+        with open(path) as f:
+            body = f.read()
+        with open(path, "w") as f:      # silent for 10 seconds (opening its history), then the login line
+            f.write(body.replace("time.sleep(60)", "time.sleep(10)\nprint('open http://localhost:1/login#' + %r[::-1], "
+                                                    "flush=True)\ntime.sleep(60)" % self.token[::-1]))
+        self.env.pop("FACTORY_MONITOR_WAIT_SECONDS")
+        rc, out = self.run_script()
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.login_lines(out), ["open http://localhost:1/login#" + self.token])
+        self.assertIn("waiting for the collector", out)
+        self.assertEqual(self.starts(), 1)
+        self.assertEqual(self.tmux("has-session", "-t", "=" + SESSION).returncode, 0)
 
     def test_dead_session_is_cleared_before_fresh_start(self):
         self.stub("time.sleep(60)")

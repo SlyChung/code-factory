@@ -484,7 +484,7 @@ def watch_state(log):
     probes, open pokes), probes: {agent: last t}, alarm: the open alarm's line or None, lanes: {agent: nolane|lane},
     rollcall: this incident's roll call or None}."""
     st = {"silent": {}, "silent_at": {}, "down": set(), "asked": {}, "probes": {}, "alarm": None, "lanes": {},
-          "rollcall": None}
+          "rollcall": None, "clock_faults": set()}
     for e in log:
         kind, agent = e.get("kind"), e.get("agent")
         t = e.get("t") or 0
@@ -510,6 +510,8 @@ def watch_state(log):
             st["rollcall"] = None
         elif kind in ("nolane", "lane"):
             st["lanes"][agent] = kind
+        elif kind == "clock_fault" and agent:      # K7 (first-day faults): recorded once a stamp
+            st["clock_faults"].add((agent, e.get("since")))
     return st
 
 
@@ -519,15 +521,35 @@ def silent_agents(config, now):
 
 
 def clock_text(config, t):
-    """A time as the owner reads it, HH:MM in the factory's zone."""
-    return lib().letter_date(config, t)[1][11:16]
+    """A time as the owner reads it, HH:MM in the factory's zone with its offset: "14:20 -05:00" (the first-day faults
+    brief, K7: a time in a letter carries its offset)."""
+    return lib().letter_date(config, t)[1][11:]
+
+
+def stamp_text(config, t):
+    """A time that may be another day's, as the owner reads it: "2026-12-03 15:30 -05:00" (K7: the alarm's since could
+    be days old, and a bare HH:MM read as today's afternoon)."""
+    return lib().letter_date(config, t)[1]
 
 
 def day_clock_text(config, t):
-    """A time days away as the owner reads it: "Monday 2026-12-14 at 08:00", in the factory's zone."""
+    """A time days away as the owner reads it: "Monday 2026-12-14 at 08:00 -05:00", in the factory's zone."""
     import datetime
     stamp = lib().letter_date(config, t)[1]
-    return "%s %s at %s" % (datetime.date.fromisoformat(stamp[:10]).strftime("%A"), stamp[:10], stamp[11:16])
+    return "%s %s at %s" % (datetime.date.fromisoformat(stamp[:10]).strftime("%A"), stamp[:10], stamp[11:])
+
+
+def monitor_stale(config, now):
+    """The first-day faults brief (K7): the monitor's heartbeat is older than the lanes' own bound, so no session's
+    answer can be seen; a database with no heartbeat (or none at all) is not stale. Read-only."""
+    if not config.monitor.get("enabled", True):
+        return False
+    try:
+        import monitorwatch
+        beat, _ = monitorwatch.heartbeat(config)
+    except Exception:
+        return False
+    return beat is not None and now - beat > fresh().LANES_STALE_SECONDS
 
 
 def auth_status(run=subprocess.run, which=shutil.which):
@@ -636,6 +658,10 @@ def fleet_alarm(config, st, now, running, file_letter, alarm_run, auth_check, la
         return
     if alarm:
         return
+    if monitor_stale(config, now):
+        # K7 (first-day faults): with the heartbeat stale the lanes say nothing, so every poked agent reads as silent; the
+        # stop is the monitor's (K1: monitorwatch restarts it and writes its own letter), never "sessions not answering"
+        return
     call = st["rollcall"]
     if len(quiet) < 2:
         if call:
@@ -650,13 +676,23 @@ def fleet_alarm(config, st, now, running, file_letter, alarm_run, auth_check, la
         return
     if not raised:
         return
-    since = min(st["silent"][s] for s in quiet)
+    # K7 (first-day faults): a silence stamped later than now is never printed; it is recorded, once, for Health
+    later = [s for s in quiet if st["silent"][s] > now]
+    for s in later:
+        if (s, st["silent"][s]) not in st.setdefault("clock_faults", set()):
+            record(config, {"kind": "clock_fault", "agent": s, "since": st["silent"][s], "t": now})
+            st["clock_faults"].add((s, st["silent"][s]))
+    stamps = [st["silent"][s] for s in quiet if s not in later]
+    since = min(stamps) if stamps else None
     cause = (auth_check or auth_status)()
-    line = "%d of %d sessions have not answered since %s%s. Check the login, the network and the machine." % (
-        len(quiet), len(up), clock_text(config, since), (": " + cause) if cause else "")
-    record(config, {"kind": "alarm", "t": now, "since": since, "silent": len(quiet), "running": len(up), "agents": quiet,
-                    "line": line, "cause": cause})
-    body = "%s\n\n%s" % (line, "\n".join("- %s: silent since %s" % (s, clock_text(config, st["silent"][s])) for s in quiet))
+    line = "%d of %d sessions have not answered%s%s. Check the login, the network and the machine." % (
+        len(quiet), len(up), " since %s" % stamp_text(config, since) if since is not None else "",
+        (": " + cause) if cause else "")
+    record(config, {"kind": "alarm", "t": now, "since": since if since is not None else now, "silent": len(quiet),
+                    "running": len(up), "agents": quiet, "line": line, "cause": cause})
+    body = "%s\n\n%s" % (line, "\n".join(
+        "- %s: silent (its record is stamped later than now: the machine's clock or the watch log is wrong; on Health)"
+        % s if s in later else "- %s: silent since %s" % (s, stamp_text(config, st["silent"][s])) for s in quiet))
     write_report(config, config.owner_mailbox, "alarm", "Alarm: %d of %d sessions not answering" % (len(quiet), len(up)),
                  body, len(quiet), now, file_letter)
     cmd = config.watch.get("alarm_cmd")
@@ -806,6 +842,14 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
     w = config.watch
     if not w["mail_enabled"]:
         return []
+    if running is None:                  # v20.2 (K9): tmux asked once a pass, not once an agent; each answer was
+        sessions = []                    # already kept for the pass (asked, below), so nothing it decides changes
+
+        def running(stem):
+            if not sessions:
+                import fleetagent
+                sessions.append(fleetagent.tmux_sessions())
+            return config.session(stem) in sessions[0]
     lanes, poke, running, gate_shut = defaults(config, lanes, poke, running, gate_shut, now)
     if gate_shut():
         return [("*", "not: the usage gate is shut")]
@@ -990,11 +1034,12 @@ def report_stuck(config, newly, now, file_letter=None):
                      % (len(items), "" if len(items) == 1 else "s"), body, len(items), now, file_letter)
 
 
-def write_report(config, to, slug, subject, body, n, now, file_letter=None, ceiling=True):
+def write_report(config, to, slug, subject, body, n, now, file_letter=None, ceiling=True, kind=None):
     """One of the watcher's letters, from `factory`, under the day's ceiling (watch.reports_per_day, every kind counted):
     past it, a `ceiling` line and nothing written. -> True when written. ceiling=False: the five-hour shut's one letter,
     written past the ceiling (it is one a shut) and recorded as its own kind, `shut_report`, which the ceiling does not
-    count (the fifth review of #48, ruling 4)."""
+    count (the fifth review of #48, ruling 4). kind: the record's own kind for another such letter (the first-day faults
+    brief, K1: the monitor's one letter a stop, `monitor_report`)."""
     import fleetagent
     limit = config.watch["reports_per_day"]
     if ceiling and reports_today(config, now) >= limit:
@@ -1002,7 +1047,7 @@ def write_report(config, to, slug, subject, body, n, now, file_letter=None, ceil
         return False
     (file_letter or fleetagent.file_letter)(config, to, slug, subject, "awareness, no action", body, next_free=True,
                                             sender=SENDER)
-    record(config, {"kind": "report" if ceiling else "shut_report", "to": to, "t": now, "n": n})
+    record(config, {"kind": kind or ("report" if ceiling else "shut_report"), "to": to, "t": now, "n": n})
     return True
 
 
@@ -1101,6 +1146,16 @@ def halt_pass(config, now, found=None):
     return out
 
 
+def monitor_pass(config, now):
+    """The first-day faults brief (K1): the collector's heartbeat, every turn of the loop, before the halt and the gate
+    are read: restarting it uses no tokens. -> [(stem, outcome)]; a failure is one line, and the turn goes on."""
+    try:
+        import monitorwatch
+        return monitorwatch.monitor_pass(config, now)
+    except Exception as problem:
+        return [("monitor", "the monitor's pass failed: %s" % type(problem).__name__)]
+
+
 def turn(config, now):
     """The passes after the fresh pass, in order, each run when the one before it has finished; none while the usage
     gate is shut. -> [(name, [(stem, outcome)])], a generator, so a pass that raises stops the ones after it. V20, the
@@ -1135,6 +1190,9 @@ def main(argv):
     if "--once" in args:                  # v17 (K2), v18: one turn of the loop, in the loop's order
         config = lib().config()
         now = time.time()
+        if not dry:                       # K1 (first-day faults): the monitor's pass, halted or gated or not
+            for stem, outcome in monitor_pass(config, now):
+                print("%-6s %-14s %s" % ("monitor", stem, outcome))
         halted = not dry and halt.read(config) is not None    # V20, the halt (H2): no pass, the fresh pass included
         if not halted and not dry and gate_is_shut(config, now):     # as the loop: a shut gate runs no pass
             print("the usage gate is shut: no pass runs")
@@ -1160,6 +1218,9 @@ def main(argv):
             config = lib().config()
             now = time.time()
             beat(config, now, FRESH_EVERY)
+            for stem, outcome in monitor_pass(config, now):      # K1 (first-day faults): halted or not
+                if not outcome.startswith("not:"):
+                    print("%s monitor %-14s %s" % (time.strftime("%H:%M"), stem, outcome), flush=True)
             halted = halt.read(config) is not None    # V20, the halt (H2): no pass runs, the fresh pass included
             if not halted and gate_is_shut(config, now):
                 shut_letter(config, now)  # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut

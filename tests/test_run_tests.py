@@ -64,8 +64,19 @@ class Fixture(unittest.TestCase):
             h.write(textwrap.dedent(text))
         return path
 
+    def short_scratch(self):
+        """v20.2 (K9): -> a scratch folder a nested run accepts. A piece run at the longest TMPDIR has a longer one of
+        its own, so the runs it starts are given one under /tmp."""
+        if len(os.fsencode(tempfile.gettempdir())) <= run_tests.TMPDIR_MAX:
+            return tempfile.gettempdir()
+        if not getattr(self, "_short", None):
+            self._short = tempfile.mkdtemp(prefix="rt", dir="/tmp")
+            self.addCleanup(shutil.rmtree, self._short, True)
+        return self._short
+
     def run_tests(self, *args, timeout=300, **kw):
         cmd = [sys.executable, os.path.join(self.root, "run_tests.py"), "--root", self.root, "--json", self.json]
+        kw.setdefault("env", dict(os.environ, TMPDIR=self.short_scratch()))
         r = subprocess.run(cmd + list(args), capture_output=True, text=True, timeout=timeout, **kw)
         return r
 
@@ -154,7 +165,8 @@ class AScratchFile(Fixture):
             listing["missing"] = sorted(i for g in dropped for i in g["ids"])
             return listing, said
 
-        with mock.patch.object(run_tests, "list_python", without_scratch):
+        with mock.patch.object(run_tests, "list_python", without_scratch), \
+                mock.patch.object(tempfile, "tempdir", self.short_scratch()):
             err = []
             with mock.patch("sys.stderr") as stderr:
                 stderr.write.side_effect = err.append
@@ -401,14 +413,7 @@ class TheLimit(unittest.TestCase):
             whole = sum(json.load(h).values())          # every suite's pieces end to end: more than any one suite
         self.assertGreaterEqual(run_tests.SERIAL_LIMIT, whole)
 
-    def test_ci_names_a_limit_half_as_long_again_as_the_default(self):
-        with open(os.path.join(REPO, ".github", "workflows", "ci.yml"), encoding="utf-8") as h:
-            ci = h.read()
-        step = ci[ci.index("python run_tests.py"):]
-        step = step[:step.index("\n      - name:")]
-        got = [float(w.split()[1]) for w in step.split("--")[1:] if w.startswith("timeout ")]
-        self.assertEqual(len(got), 1, "CI's step names its limit a piece: %s" % step[:200])
-        self.assertGreaterEqual(got[0], 1.5 * run_tests.LIMIT)
+    # v20.2 (K9): CI names no limit; each piece has its own (test_v20_2_test_command.py holds it)
 
 
 class Refusals(unittest.TestCase):
@@ -448,7 +453,8 @@ class AnInterrupt(Fixture):
                 """ % (token, n, token, n, token, n, token, n))
         p = subprocess.Popen([sys.executable, os.path.join(self.root, "run_tests.py"), "--root", self.root,
                               "--json", self.json, "--suite", "kit", "--workers", "3"],
-                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                             env=dict(os.environ, TMPDIR=self.short_scratch()))
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline and len(sleeping(token + ".")) < 6:
             time.sleep(0.2)
@@ -611,7 +617,8 @@ class TheResultFile(Fixture):
             """ % token)
         cmd = [sys.executable, os.path.join(self.root, "run_tests.py"), "--root", self.root, "--json", self.json,
                "--suite", "kit"]
-        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+                                env=dict(os.environ, TMPDIR=self.short_scratch()))
         self.addCleanup(self.stop_sleep, token)
         deadline = time.time() + 60
         while time.time() < deadline and not sleeping(token):
@@ -752,7 +759,7 @@ class TheOldPassNeverStays(Fixture):
         with open(os.path.join(fake, "git"), "w") as h:
             h.write("#!/bin/sh\ntouch %s\nexec sleep 30\n" % mark)
         os.chmod(os.path.join(fake, "git"), 0o755)
-        env = dict(os.environ, PATH=fake + os.pathsep + os.environ.get("PATH", ""))
+        env = dict(os.environ, PATH=fake + os.pathsep + os.environ.get("PATH", ""), TMPDIR=self.short_scratch())
         cmd = [sys.executable, os.path.join(self.root, "run_tests.py"), "--root", self.root, "--json", self.json,
                "--suite", "kit"]
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)

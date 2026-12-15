@@ -53,7 +53,12 @@ elif cmd == "send-keys":
 elif cmd == "display-message":
     print(os.environ.get("FAKE_PANE", "claude"))
 elif cmd == "kill-session":
-    save([n for n in sessions() if n != target()])
+    save([n for n in sessions() if n != target().lstrip("=")])
+elif cmd == "list-panes":                 # the first-day faults brief (K6): a live pane for each session up
+    if target().lstrip("=") in sessions():
+        out("0")
+    else:
+        sys.exit(1)
 '''
 
 FAKE_CONDA = r'''#!/usr/bin/env python3
@@ -192,7 +197,8 @@ class TestUp(Sandbox):
         code, out, err = self.run_up("up")
         self.assertEqual(code, 0, err)
         self.assertEqual(self.sessions(), ["toy-inspector", "toy-vault", "toy-builders", "toy-store",
-                                           "toy-millwright", "toy-watch"])     # v16.8 (K1): and the watcher
+                                           "toy-millwright", "toy-watch",      # v16.8 (K1): and the watcher
+                                       "toy-monitor"])                     # first-day faults (K6): and the monitor
         self.assertEqual([c["agent"] for c in self.lines("claude.log")],
                          ["inspector", "vault", "builders", "store", "millwright"])
         self.assertIn("planner: on demand", out)

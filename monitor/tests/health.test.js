@@ -367,6 +367,16 @@ test("v17.3: Health names who is not answering, the alarm and the watcher", () =
     ["", "watch: the alarm of 23:31 cleared after 3 h 10 min"]]);
 });
 
+// ---- the first-day faults brief (K7): a silence stamped later than now is named as a fault, never shown as a time
+test("first-day faults (K7): Health names a silence stamped later than now as a clock fault", () => {
+  const d = sample();
+  d.watch = { ceiling: null, nolane: [], silent: [], down: [], alarm: null, alarm_cmd: null, cleared: null,
+    clock_faults: [{ agent: "builders", stamp: "2026-10-12T13:30:00-04:00" }] };
+  assert.deepEqual(H.prepare(d).signals.filter((s) => s.kind === "watch").map((s) => [s.tone, s.text]), [
+    ["red", "watch: builders: a silence stamped 2026-10-12 13:30 -04:00, later than now; the machine's clock or the " +
+      "watch log is wrong"]]);
+});
+
 // ---- v17.3 (K5): an inspector's Verdict line that is none of the four is a finding on Health, never a guess
 test("v17.3: a Verdict line none of the four is a signal", () => {
   const d = sample();

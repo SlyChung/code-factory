@@ -25,7 +25,7 @@ import vaultnotes
 LEVELS = ("scope", "goal", "task", "order")
 OPENING = ("goal", "task")                  # the levels that hold a goal from opening (K9)
 KINDS = vaultnotes.GAP_KINDS                # the gap hunt's (method/gap-hunt.md)
-RULES = ("uncovered", "covers nothing", "untested")
+RULES = ("uncovered", "covers nothing", "untested", "no orders")
 WORK = ("tests", "code", "one", None)       # a task's work orders by kind; mail, issue, question and built are not
 BY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:#/-]{0,79}$")
 USAGE = ("usage: factory board gap add <phase> <level> \"<what is missing>\" [--kind <kind>] [--holds <id>,...] | "
@@ -168,6 +168,11 @@ def coverage_rows(rec, log=None):
 
     for tid in sorted(rec.tasks):
         orders = sorted((o for o in board.task_orders(rec, tid) if o.get("kind") in WORK), key=lambda o: _n(o["id"]))
+        front = rec.tasks[tid]["front"]
+        if (not board.task_orders(rec, tid) and front.get("released") and front.get("state") in ("open", "claimed")
+                and not _done(rec, tid)):     # the first-day faults brief (K4): released from held with no order
+            row("no orders", tid, "%s: released from held with no order: close it, or write its order" % tid,
+                None)
         if not orders or _done(rec, tid):
             continue
         covered = {c for o in orders for c in o.get("covers") or []}

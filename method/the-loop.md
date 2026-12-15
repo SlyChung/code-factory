@@ -77,6 +77,8 @@ factory board run <wo> --command "<the exact command>" --why "<why>" --where "<w
 ```
 
 - **One request is one purpose;** two jobs are two requests.
+- **On a mail, answer or issue order, add `--task <task>`:** the task the run is for, which must exist. The
+  millwright's issue order may leave it out: its request names the issues letter.
 - **The console's other fields go the same way, when needed:** `--kind`, `--check`, `--output`, `--notify`, `--refiles`,
   `--after`, `--expect`, `--requirement`.
 - The kit files the request in the run queue for the owner, and the order is held. **Stop: the kit clears your

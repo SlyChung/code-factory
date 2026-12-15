@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v20.2 | at the tag | The first day's faults: the collector cannot stop silently, an order's end always leads somewhere, a held task with no order is released, and the test command stops a hang, not a slow machine | kit | proposed |
 | v20.1 | at the tag | The test command never reads as passed when nothing passed, and the watcher reads each order once a look | kit | proposed |
 | v20 | at the tag | The release the first factory installs, carrying v19.0 to v19.7, with a way back | kit | proposed |
 | v19.7 | at the tag | Each agent's rules rewritten from the owner's signed table: a rule the code refuses leaves the words, a rule keeps its reason, and a line that misdescribed the kit says what the kit does | kit | proposed |
@@ -65,6 +66,125 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v20.2
+
+**v20.2: the first day's faults.** From claude_code_dev's first-day faults brief (package 25): what the first factory
+did on its first day, each fault fixed where it starts. **Three agent types' files change** (the trade's, the
+inspector's and the millwright's run skill: one line, K5), so the install opens a window for the millwright;
+`upgrades/v20.2.toml` names the three types. `method/the-loop.md` is 932 words of its 2,000 (1,068 free); no charter
+changes.
+
+### The collector cannot stop silently (K1)
+
+- **Nothing outside under its lock.** The history store asks the board's record which order an agent has picked before
+  it takes its lock, on a thread of its own, one second at most; a read that does not answer costs that event its
+  order, never the tick or the beat.
+- **It says what it was doing.** Its process id beside the beat; on SIGUSR1, each thread's frames in `threads.txt`; a
+  loop thread that ends says so.
+- **The watcher restarts it.** Each turn, with the heartbeat older than five minutes, the watcher asks for the thread
+  dump and starts the collector again, at most three times an hour and not within 120 s of the last; one letter to the
+  owner a stop, with what it did and where the dump is.
+
+### Without the monitor's lanes the loop still clears and tells (K2)
+
+With no lanes at all (no database, an unreadable one, a stale heartbeat), every list-working agent is read by its pane
+and the Stop hook, as the millwright has been: quiet two minutes and its turn over. An agent whose pane cannot be read
+is typed nothing and named on Health (red, `no lanes`).
+
+### An order's end always leads somewhere (K3)
+
+An order that ends done, stuck or held is kept until its agent is cleared and told; past ten minutes a red Health line
+names it and the owner gets one letter. A clear judged not taken is typed once more, only when the session's turn is
+over; a second that does not take is named, with one letter. An agent's record naming an order unknown, withdrawn or
+another agent's is dropped. Nothing is named while the usage gate is shut or in a pace hold.
+
+### A held task with no order is released (K4)
+
+Since v19.2 nothing released a task held with no work order in a converted vault (the floor's letter passes no longer
+run there). Each pass now reads what holds such a task; once nothing does, it is open, on the unplanned board (rule
+`no orders`), or, when everything that held it was run requests that ran with exit 0, proposed done through one check
+order the inspector rules. `factory check` names each task stuck that way. A run request the console has claimed
+(in `runs/running/`) holds its task until its verdict is written; one there for over 24 hours is named by `factory
+check` as possibly left by a run that stopped short. A check order that cannot be written leaves its task held, named
+on Health, and the pass goes on to the other tasks.
+
+### The run form takes mail, answer and issue orders (K5)
+
+`factory board run --task <task>` on a mail, answer or issue order names the task the run is for (it must exist);
+without it the run is refused in one line, except the millwright's issue order, as before.
+
+### The monitor in `factory up` and `status`, and time to start (K6)
+
+`factory up` starts the collector when its session is gone; `factory status` names it with the heartbeat's age;
+`factory down` leaves it running. `factory-monitor.sh` waits up to 120 s (was 8) for the collector to start.
+
+### The alarm tells the truth (K7)
+
+No alarm is raised on a stale heartbeat (the stop is K1's letter). The alarm's times carry their day and offset; a
+stamp later than now is never printed, and a red Health line names the clock fault.
+
+### Small (K8)
+
+- **A planner session down with nothing filed** is started again after 15 minutes, three times at most, then Health and
+  one letter; once its tries are spent the job lapses as a held job does. The two-hour wait stays for a session that
+  is up and has filed nothing.
+- **A retired agent's leftovers.** Health counts the letters waiting in a retired agent's mailbox and names
+  `factory mail sweep --old-names --apply`, which files them to the vault. The install's plan says when a retired agent
+  still has a table in `factory.toml`, with its letters and what to do.
+- **The install's letters** say "no agent's file changed" for a release with no manifest, and name only manifests that
+  exist.
+
+### The test command (K9)
+
+From the lead's kit items on the test command, folded into this release. In a factory only the mail pass changes
+(the last item).
+
+- **A piece is stopped for hanging, not for a slow machine.** A piece with a recorded time may take six times it, and
+  never less than five minutes: a six-second piece that hangs is stopped in five minutes, a 500-second one is let run
+  to 3,000. A class with no time of its own takes its file's. A piece with none recorded keeps the old 2,400 s;
+  `--timeout` still gives every piece one limit. A piece that passes in more than twice its recorded time (and a
+  minute or more) is printed slow, and in the result's `slow`; it still passes. CI names no limit any more.
+- **The mod suite cannot hang.** Every listen in its tests goes through one helper that rejects on the server's error
+  or after five seconds; every request gives up after five; a stub host's real timers never keep a test file alive.
+  The suite runs `test/*.test.js` (93 tests), no longer its two helpers (counted 95).
+- **A scratch folder too long is refused at the start.** Each piece's scratch folder is now TMPDIR plus 14 bytes
+  (was 26), and a TMPDIR longer than 53 bytes is refused in one line with the numbers: a Unix socket path holds 107,
+  and the longest a test makes under its folder (monitor's tmux test, its socket name now `fm-XXXXXX`) is 40.
+- **The fence suite does not depend on where scratch is.** Its sandbox is made in `/tmp`, where its controls expect
+  it, whatever TMPDIR says. The fence is not changed.
+- **The day, cheaper where it can be.** The watcher's mail pass lists the tmux sessions once a pass instead of asking
+  about each agent (a day class spent 36 s of its 523 there). It already kept each answer for the pass, so nothing it
+  decides changes. The loop still asks live, because it asks again after it starts or clears a session.
+
+### Defaults one edit can undo
+
+| Default | Where | Value |
+| --- | --- | --- |
+| Restarts of a stopped collector | `bin/monitorwatch.py` `RESTARTS_PER_HOUR` | 3 an hour |
+| Time a started collector has before it is judged | `bin/monitorwatch.py` `START_SECONDS`; `monitor/tools/factory-monitor.sh` | 120 s |
+| A heartbeat stale, the alarm and the restart | `bin/fleetfresh.py` `LANES_STALE_SECONDS` | 5 minutes |
+| The order read under the collector's lock | `monitor/collector/history_store.py` `ORDER_WAIT` | 1 s |
+| An agent read by its pane: quiet for | `bin/theloop.py` `PANE_QUIET_SECONDS` | 120 s |
+| Told after an order ends | `[board] told_minutes` | 10 minutes |
+| A planner down with nothing filed: started again after | `[floor] planner_restart_minutes` | 15 minutes |
+| ... and how many times | `[floor] planner_restarts` | 3 |
+| A run on a mail, answer or issue order with no `--task` | `bin/board.py` `request_run` | refused |
+| `factory down` and the monitor | `bin/factory-up` | left running |
+| A claimed run request named by `factory check` as maybe left | `bin/heldtasks.py` `LEFT_HOURS` | over 24 h in `runs/running/` |
+| A piece's limit, with a recorded time | `run_tests.py` `FACTOR`, `FLOOR` | 6 times it, at least 300 s |
+| ... with none recorded | `run_tests.py` `LIMIT` (`SERIAL_LIMIT` under `--serial`) | 2,400 s (10,800 s) |
+| A piece reported slow | `run_tests.py` `SLOW_FACTOR`, `SLOW_MIN` | over 2 times its recorded time, and 60 s |
+| The longest TMPDIR a run allows | `run_tests.py` `TMPDIR_MAX` (`SOCKET_BYTES` less `RUNNER_ADDS` and `TESTS_ADD`) | 53 bytes |
+| CI's limit a piece | `.github/workflows/ci.yml` | none named: each piece its own |
+| The mod suite's files | `run_tests.py` `SUITES`; `CLAUDE.md` | `test/*.test.js` |
+
+### Upgrading
+
+`factory apply kit v20.2`, then restart the watcher and the monitor. The install's catch-up releases held tasks with no
+order once; run again it changes nothing. On a running factory nothing open is stopped: an order already ended is
+counted from the install, so its ten minutes run from then; nothing is restarted or alarmed while the install's window
+is open; and the owner's mailbox gets at most one letter per monitor stop.
 
 ## v20.1
 

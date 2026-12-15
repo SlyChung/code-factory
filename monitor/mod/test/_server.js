@@ -8,13 +8,25 @@ import path from 'node:path';
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const until = async (f, ms = 3000) => { const t = Date.now(); while (!f() && Date.now() - t < ms) await sleep(10); };
 
+// v20.2 (K9): every request ends: it answers, fails, or is given up after init.timeout ms (5 s by default).
 export const nodeFetch = (url, init) => new Promise((resolve, reject) => {
   const u = new URL(url);
   const req = http.request({ socketPath: init.socketPath, path: u.pathname, method: init.method, headers: { ...init.headers, host: u.host } }, (res) => {
     let t = ''; res.on('data', (d) => { t += d; });
     res.on('end', () => resolve({ status: res.statusCode, ok: res.statusCode >= 200 && res.statusCode < 300, headers: {}, text: t }));
+    res.on('error', reject);
   });
+  req.setTimeout(init.timeout || 5000, () => req.destroy(Object.assign(new Error('no answer in time'), { code: 'ETIMEDOUT' })));
   req.on('error', reject); req.end(init.body);
+});
+
+// v20.2 (K9): every listen in the tests goes through here: it resolves when the server listens, and rejects on its
+// error or after ms milliseconds, closing the server; its timer never keeps a test file alive.
+export const listen = (server, sock, ms = 5000) => new Promise((resolve, reject) => {
+  const timer = setTimeout(() => { server.close(); reject(Object.assign(new Error(`no listen on ${sock} in ${ms} ms`), { code: 'ETIMEDOUT' })); }, ms);
+  timer.unref();
+  server.once('error', (e) => { clearTimeout(timer); server.close(); reject(e); });
+  server.listen(sock, () => { clearTimeout(timer); resolve(server); });
 });
 
 const KEYS = ['v', 'event', 'session', 'agent', 'model', 'state', 'tool', 'title', 'done', 'total', 'context_pct', 'tokens', 'subagent', 'name', 'task', 'call', 'resume', 'context_tokens', 'context_limit', 'context_limit_kind', 'window', 'pct', 'resets_at', 'activity', 'start'];   // v1.4 (v15): tool.activity, hello.start
@@ -56,7 +68,7 @@ export async function startServer() {
       reply(204);
     });
   });
-  await new Promise((r) => s.server.listen(sock, r));
+  try { await listen(s.server, sock); } catch (e) { fs.rmSync(dir, { recursive: true, force: true }); throw e; }
   s.forget = () => s.known.clear(); // simulate a collector restart
   s.close = () => { s.server.close(); fs.rmSync(dir, { recursive: true, force: true }); };
   return s;

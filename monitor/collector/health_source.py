@@ -1116,6 +1116,7 @@ class HealthSource:
         now, held = self._now(), self.holder()
         iso = lambda t: datetime.datetime.fromtimestamp(t, self.tz).replace(microsecond=0).isoformat()  # noqa: E731
         ceiling, lanes, silent, down, alarm, cleared, cmd = None, {}, {}, {}, None, None, None
+        faults = {}                   # the first-day faults brief (K7): {agent: a silence's stamp later than now}
         for e in records:
             kind, agent = e.get("kind"), e.get("agent")
             named = isinstance(agent, str) and STEM_RE.fullmatch(agent)
@@ -1126,8 +1127,13 @@ class HealthSource:
                 lanes[agent] = kind
             elif kind == "silent" and named and isinstance(e.get("since"), (int, float)):
                 silent[agent] = e["since"]
+                if e["since"] <= e["t"]:      # K7: a true silence after a faulty stamp: the fault is over
+                    faults.pop(agent, None)
             elif kind == "answered" and named:
                 silent.pop(agent, None)
+                faults.pop(agent, None)       # K7: the silence the fault was stamped on is over
+            elif kind == "clock_fault" and named and isinstance(e.get("since"), (int, float)):
+                faults[agent] = e["since"]
             elif kind in ("down", "up") and named:
                 down[agent] = kind
             elif kind == "alarm":
@@ -1144,7 +1150,11 @@ class HealthSource:
                 cmd = None if e.get("ok") else {"error": str(e.get("error") or "failed"), "at": iso(e["t"])}
         if cleared:
             cleared.pop("_t")
-        return {"ceiling": ceiling, "nolane": sorted(a for a, k in lanes.items() if k == "nolane"),
+        for a, t in list(silent.items()):   # K7: a "since" later than now is never shown as one: Health names the fault
+            if t > now.timestamp():
+                faults[a] = silent.pop(a)
+        return {"clock_faults": [{"agent": a, "stamp": iso(t)} for a, t in sorted(faults.items(), key=lambda x: (x[1], x[0]))],
+                "ceiling": ceiling, "nolane": sorted(a for a, k in lanes.items() if k == "nolane"),
                 "silent": [_mark({"agent": a, "since": iso(t)}, held(t))
                            for a, t in sorted(silent.items(), key=lambda x: (x[1], x[0]))],
                 "down": sorted(a for a, k in down.items() if k == "down"), "alarm": alarm,

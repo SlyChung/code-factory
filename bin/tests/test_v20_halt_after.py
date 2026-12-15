@@ -74,7 +74,7 @@ class Planner(Owner, P.Planner):
         self.assertEqual([j["kind"] for j in self.jobs(NOW + 5 * HOUR)], ["spec"], "the job is kept")
         back = NOW + 5 * HOUR
         self.resume_at(back)
-        for k in range(0, 12):
+        for k in range(0, 3):                                  # before the first-day faults' restart (K8, 15 min)
             self.turn(back + k * 5 * MIN)
         self.assertEqual(len(self.planner_starts()), 1, "once after the resume")
         self.assertIn("spec", self.planner_starts()[0][1])
@@ -101,7 +101,7 @@ class Planner(Owner, P.Planner):
         self.turn(back)
         self.turn(due - 10 * MIN)
         self.assertEqual(len(self.planner_starts()), 1, "not at the resume: the wait counts no halted time")
-        for k in range(0, 6):
+        for k in range(0, 3):                                  # before the first-day faults' restart (K8, 15 min)
             self.turn(due + k * 10 * MIN)
         self.assertEqual(len(self.planner_starts()), 2, "once, at its own time")
         self.assertIn("clock-t5", self.planner_starts()[1][1])

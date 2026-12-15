@@ -206,6 +206,7 @@ DEFAULTS = {
         "verdict_wait_minutes": 30,          # v19.2 (K5): how long a reporter's session waits for the verdict
         "clear_owed_minutes": 60,            # the second review of #44 (F8): an owed clear, or no lanes, this long: Health
         "stopped_minutes": 10,               # the third review of #44 (2): a lane idle this long is a stopped agent
+        "told_minutes": 10,                  # first-day faults (K3): an order's end not cleared and told this long: Health
         "tests_and_code": "two",             # v19.2 (K4): two linked orders per trade's piece; "one": one order, two phases
         "denials_before_stuck": 1,           # v19.2's addendum (A1): denials that go back to the agent; the next is stuck
         "text_words": 300,       # the second review of #43: a free-text field past this many words is refused
@@ -232,6 +233,8 @@ DEFAULTS = {
         "enabled": True,
         "stall_hours": 24,
         "grounding_hours": 2,            # v19.3 (K1): the planner started for a job and nothing filed this long
+        "planner_restart_minutes": 15,   # first-day faults (K8): a planner session gone down with nothing filed is
+        "planner_restarts": 3,           # ... started again after this long, this many times at most
     },
     # v16.3 (K1): an invalid run request is denied with its fix, through fleetruns.deny, when the console reads it
     # v18.5 (K1): a question that states its default and what undoes it is settled at once by a provisional decision,
@@ -754,7 +757,7 @@ class Config:
             raise ConfigError("%s: halt.grace_minutes is a whole number, 0 or more" % self.path)
         self.board = self.section(data, "board")             # v19.1 (K3)
         for key in ("held_limit_hours", "denial_note_words", "where_stopped_words", "verdict_wait_minutes",
-                    "clear_owed_minutes", "stopped_minutes", "text_words"):
+                    "clear_owed_minutes", "stopped_minutes", "told_minutes", "text_words"):
             v = self.board.get(key)
             if type(v) is not int or v <= 0:
                 raise ConfigError("%s: board.%s is a whole number above 0" % (self.path, key))
@@ -796,10 +799,13 @@ class Config:
         if "orchestrator_idle_minutes" in self.floor:            # v19.3 (K1): the planner is stopped when its job is filed
             del self.floor["orchestrator_idle_minutes"]
             self.retired_lines.append("floor.orchestrator_idle_minutes: retired in v19.3 with the orchestrator; ignored")
-        for key in ("stall_hours", "grounding_hours"):
+        for key in ("stall_hours", "grounding_hours", "planner_restart_minutes"):
             v = self.floor.get(key)
             if isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0:
                 raise ConfigError("%s: floor.%s is a number above 0" % (self.path, key))
+        v = self.floor.get("planner_restarts")
+        if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+            raise ConfigError("%s: floor.planner_restarts is a whole number, 0 or more" % self.path)
         self.planner_settings = self.section(data, "planner")  # v19.3 (K1)
         for key in ("spec_model", "orders_model"):
             if self.planner_settings.get(key) not in SUBAGENT_MODELS[:-1]:

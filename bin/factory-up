@@ -335,6 +335,13 @@ start_mcp() {
   return 1
 }
 
+# The first-day faults brief (K6): the monitor's collector, started as factory-monitor.sh starts it, when the monitor is
+# on (monitor.enabled) and its session is gone. Its login line stays on its pane, for `factory monitor` to show; `down`
+# leaves it running, as it always has (the monitor is the owner's window on the factory, not one of its agents).
+start_monitor() {
+  FACTORY_TOML="$CONFIG" python3 "$HERE/monitorwatch.py" start
+}
+
 stop_mcp() {
   [ -n "${MCP_SESSION:-}" ] && session_up "$MCP_SESSION" || return 0
   tmux kill-session -t "$MCP_SESSION" 2>/dev/null && printf 'x  factory mcp stopped (%s)\n' "$MCP_SESSION"
@@ -360,6 +367,7 @@ cmd_up() {
   done < <(selected "$@")
   [ "$all" -eq 1 ] && { start_watch || rc=1; }
   [ "$all" -eq 1 ] && { start_mcp || rc=1; }
+  [ "$all" -eq 1 ] && { start_monitor || rc=1; }
   return "$rc"
 }
 
@@ -400,6 +408,9 @@ cmd_status() {
   if [ "$#" -eq 0 ] && [ "${MCP:-0}" = 1 ]; then     # v18.7 (K1): the factory's MCP server
     if session_up "$MCP_SESSION"; then st="up"; else st="down"; fi
     printf '%-14s %-10s %-22s %s\n' mcp "$st" - "$MCP_SESSION $MCP_ADDRESS"
+  fi
+  if [ "$#" -eq 0 ]; then                            # the first-day faults brief (K6): the monitor, when it is on
+    FACTORY_TOML="$CONFIG" python3 "$HERE/monitorwatch.py" status || true
   fi
 }
 

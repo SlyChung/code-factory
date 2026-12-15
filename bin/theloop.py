@@ -544,7 +544,7 @@ def tell_line(rec, o, stem, freed=False, rules=False):
     return (OPEN_INSPECTOR_LINE if rules else OPEN_LINE) % (o["id"], task, stem)
 
 
-def overdue(config, state, lanes, failed, now):
+def overdue(config, state, lanes, failed, now, running=lambda stem: False):
     """The second review of #44 (F8): a clear owed past board.clear_owed_minutes is one finding on Health, kept while
     that clear is owed; so are that many minutes with no monitor lanes at all (no database, an unreadable one, or an
     empty table), kept while there are none. A clear that did not take has its own finding. -> [(stem, what)]."""
@@ -574,13 +574,68 @@ def overdue(config, state, lanes, failed, now):
         out.append((stem, "clear owed over %d min: on Health" % bound))
     if any(not v.get("pane") for v in lanes.values()) or not any(a["type"] in LIST_TYPES for a in config.agents.values()):
         state.pop("no_lanes_since", None)
+        state.pop("paneless", None)
         return out
     since = state.setdefault("no_lanes_since", now)
+    # K2 (first-day faults): the loop goes by each session's pane and the Stop hook; one whose pane cannot be read is
+    # left alone (no clear, no tell), named on its own while that holds
+    paneless = sorted(stem for stem, a in config.agents.items() if a["type"] in LIST_TYPES and not lanes.get(stem)
+                      and running(stem))
+    state["paneless"] = paneless
+    for stem in paneless:
+        floor.find(config, stem, "the loop reads no monitor lanes and %s's pane cannot be read: it cannot tell when its "
+                   "turn ends, so it types it no clear and tells it nothing until one of them is read" % stem, now,
+                   cause={"kind": "no lanes", "since": since, "agent": stem})
+        out.append((stem, "no lane and no pane: on Health"))
     if halt.elapsed(config, since, now) >= bound * 60:
-        floor.find(config, "loop", "the loop has read no monitor lanes for over %d min: no clear is typed and no idle "
-                   "agent is told until it does (the monitor's history database, monitor.history_db)" % bound, now,
-                   cause={"kind": "no lanes", "since": since})
+        floor.find(config, "loop", "the loop has read no monitor lanes for over %d min: it goes by each session's pane "
+                   "and the Stop hook's stamp meanwhile (the monitor's history database, monitor.history_db)" % bound,
+                   now, cause={"kind": "no lanes", "since": since})
         out.append(("loop", "no monitor lanes over %d min: on Health" % bound))
+    return out
+
+
+def start_line(config, stem):
+    return (START_INSPECTOR_LINE if (config.agents.get(stem) or {}).get("type") == "inspector" else START_LINE) % (stem, stem)
+
+
+def owner_letter(config, slug, subject, body, now):
+    """The first-day faults brief (K3): one of the loop's letters to the owner, from `factory`, under the day's ceiling.
+    None while the monitor's heartbeat is stale: a stop of the monitor gets its one letter, K1's, and the rest is on
+    Health. -> True when written."""
+    import fleetwatch
+    if fleetwatch.monitor_stale(config, now):
+        return False
+    return fleetwatch.write_report(config, config.owner_mailbox, slug, subject, body, 1, now)
+
+
+def ends_untold(config, rec, state, ends, told_now, holding, gate_shut, now):
+    """The first-day faults brief (K3): an agent whose order ended (done, stuck or held) with work left on its list is
+    cleared and told. Done with once it has been (a start line or a tell typed), has picked again, or has nothing left
+    to take up (in a pace hold, nothing that goes on); past board.told_minutes, counted on the halt's clock, Health
+    names it (red, kept while that holds) and the owner gets one letter. Nothing is named while the usage gate is shut:
+    nothing can be typed then. -> [(stem, what)]."""
+    import floor
+    bound = config.board.get("told_minutes", 10)
+    out = []
+    for stem, e in sorted(ends.items()):
+        picked = any(o.get("agent") == stem and o["status"] == "picked" for o in rec.orders.values())
+        work = [o for o in work_on_list(config, rec, stem) if not holding() or goes_on(o)]
+        if stem in told_now or picked or not work:
+            ends.pop(stem)
+            continue
+        if e.get("named") or halt.elapsed(config, e["since"], now) < bound * 60 or gate_shut():
+            continue
+        e["named"] = True
+        floor.find(config, stem, "%s's order %s ended over %d min ago and %s has not been cleared and told of %s on its "
+                   "job list: look at its session, or factory restart %s starts a clean one that reads its list"
+                   % (stem, e.get("order"), bound, stem, work[0]["id"], stem), now,
+                   cause={"kind": "untold", "agent": stem, "since": e["since"]})
+        owner_letter(config, "not-told", "%s not told after %s ended" % (stem, e.get("order")),
+                     "%s's order %s ended over %d minutes ago and the kit has not cleared it and told it of %s, on its "
+                     "job list. It is on Health while that holds. Look at its session, or factory restart %s."
+                     % (stem, e.get("order"), bound, work[0]["id"], stem), now)
+        out.append((stem, "not cleared and told %d min after %s ended: on Health" % (bound, e.get("order"))))
     return out
 
 
@@ -730,13 +785,15 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
 
 def read_lanes(config, now):
     """The monitor's lanes (none under a stale heartbeat, the fourth review of #44, finding 5), with a pane lane for
-    each agent the monitor leaves out (finding 1)."""
+    each agent the monitor leaves out (finding 1). The first-day faults brief (K2): with no monitor lanes at all (no
+    database, an unreadable one, or a heartbeat gone stale), every list-working agent gets its pane lane, so the loop
+    still clears and tells by the kit's own evidence; an agent whose pane cannot be read gets none."""
     try:
         import fleetwatch
         lanes = fleetwatch.fresh().read_lanes(config, now)
     except Exception:
         lanes = {}
-    return pane_lanes(config, lanes, now)
+    return pane_lanes(config, lanes, now, every=not lanes)
 
 
 TURN_SLACK_SECONDS = 30        # the fifth review of #44 (S3): the pane may print this long after the Stop hook ran
@@ -768,7 +825,7 @@ def turn_worked(config, stem):
         return None
 
 
-def pane_lanes(config, lanes, now, activity=None):
+def pane_lanes(config, lanes, now, activity=None, every=False):
     """The fourth review of #44 (1): the monitor leaves the millwright out of its roster, so it has no lane, and the
     loop never saw its turn end. Its tmux pane stands in: idle once it has printed nothing for PANE_QUIET_SECONDS and
     the Stop hook has let its turn end since it last printed (the fifth review, S3: a prompt or a long silent call is
@@ -776,8 +833,8 @@ def pane_lanes(config, lanes, now, activity=None):
     session id and no context, so a clear is judged taken by a print since it (took())."""
     out = dict(lanes or {})
     for stem, a in config.agents.items():
-        if a["type"] != "millwright" or out.get(stem):
-            continue
+        if (a["type"] != "millwright" and not (every and a["type"] in LIST_TYPES)) or out.get(stem):
+            continue                              # K2 (first-day faults): every: no monitor lanes at all
         try:
             import fleetwatch
             t = (activity or (lambda s: fleetwatch.session_activity(config, s)))(stem)
@@ -843,6 +900,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     idles = [e for e in log if e.get("what") == "idle"]
     out = []
     cleared_now = set()                               # F11: one clear an agent a pass
+    told_now = set()                                  # K3 (first-day faults): a start line or a tell typed this pass
+    ends = state.setdefault("ended", {})              # ... an order's end, until its agent is cleared and told
     typed_now = set()                                 # the fourth review of #44 (2): a line typed this pass
     told_in = state.setdefault("told_session", {})    # ... (3): the session a stopped agent was told in
     ended_failed = state.setdefault("ended_failed", {})   # ... (8): an ending while its clears did not take
@@ -883,8 +942,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         state.setdefault("told", {}).pop(stem, None)
         send(stem, CLEAR)
         if line:                                  # the review of #44 (1): after an idle, the clear alone
-            send(stem, (START_INSPECTOR_LINE if (config.agents.get(stem) or {}).get("type") == "inspector"
-                        else START_LINE) % (stem, stem))
+            send(stem, start_line(config, stem))
+            told_now.add(stem)                    # K3 (first-day faults): cleared and told
             lane = lanes.get(stem) or {}
             checks[stem] = {"at": now, "ctx": lane.get("context_tokens"), "session": lane.get("session"), "why": why}
         record_clear(config, stem, "cleared", why, now)
@@ -921,6 +980,17 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             checks.pop(stem)
             failed.discard(stem)
         elif halt.elapsed(config, c["at"], now) >= CLEAR_CHECK_MINUTES * 60:
+            if not c.get("retried") and running(stem) and fleetwatch.turn_over(lane):
+                # K3 (first-day faults): tried once more, when it can be typed; a session still at work then is named
+                send(stem, CLEAR)
+                send(stem, start_line(config, stem))
+                cleared_now.add(stem)
+                told_now.add(stem)
+                checks[stem] = {"at": now, "ctx": lane.get("context_tokens"), "session": lane.get("session"),
+                                "why": c.get("why"), "retried": True}
+                record_clear(config, stem, "tried again", c.get("why"), now)
+                out.append((stem, "clear did not take: tried again"))
+                continue
             checks.pop(stem)
             failed.add(stem)
             failed_at[stem] = c
@@ -934,6 +1004,13 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                        "factory restart %s starts one" % (stem, c.get("why"), seen, stem), now,
                        cause={"kind": "clear", "agent": stem})
             record_clear(config, stem, "did not take", c.get("why"), now)
+            owner_letter(config, "clear-did-not-take", "%s's clear did not take" % stem,
+                         "The kit cleared %s (%s) %s: %s. It types it no clear until a newer "
+                         "session is seen, and it is on Health. factory restart %s starts a clean session."
+                         % (stem, c.get("why"), "twice and neither clear took" if c.get("retried") else
+                            "once and it did not take (not tried again: its session was down, its lane unread or its turn "
+                            "not over when the check fell due)",
+                            seen, stem), now)
             out.append((stem, "clear did not take: on Health"))
     for stem, o in list(owed.items()):            # a clear owed at the last pass, its turn over now
         if stem not in failed:
@@ -950,8 +1027,16 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             continue
         st = agents.get(stem) or {}
         order = rec.orders.get(st.get("order") or "")
+        if st.get("order") and (order is None or order.get("agent") != stem or order["status"] in ("new", "withdrawn")):
+            # K3 (first-day faults): a record naming an order gone (unknown, another agent's, withdrawn), corrected
+            out.append((stem, "the loop's record named %s (%s): corrected" % (
+                st["order"], "unknown" if order is None else order["status"] if order.get("agent") == stem
+                else "now %s's" % order.get("agent"))))
+            st, order = {}, None
         if order is not None:
             status = order["status"]
+            if status in ("held", "stuck", "done"):
+                ends.setdefault(stem, {"order": st["order"], "since": now})   # K3: told within board.told_minutes
             if status in ("held", "stuck"):
                 clear(stem, "%s %s" % (st["order"], status))
                 st = {}
@@ -1072,6 +1157,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                 out.append((stem, "not told, the usage gate is shut: %s" % new[0]["id"]))
                 continue
             send(stem, line)                      # its emptied session, cleared at its idle
+            told_now.add(stem)
             what = "told"
             if stem not in idle:                  # the fourth review (3): a stopped agent, told once in this session
                 told_in[stem] = session
@@ -1083,6 +1169,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             continue
         else:
             start(stem, line)
+            told_now.add(stem)
             what = "started"
         told[stem] = had + [told_key(o) for o in new]
         out.append((stem, "%s: %s" % (what, ", ".join(o["id"] for o in new))))
@@ -1101,7 +1188,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         out.append((t["agent"], "not told: %s free; it works, and its list has it at its next clear" % t["order"]))
         left.append(t)
     state["tells"] = left
-    out.extend(overdue(config, state, lanes, failed, now))
+    out.extend(ends_untold(config, rec, state, ends, told_now, holding, gate_shut, now))
+    out.extend(overdue(config, state, lanes, failed, now, running))
     state["clear_failed"] = sorted(failed)
     state["log_seen"] = log_seen
     state.pop("idle_seen", None)

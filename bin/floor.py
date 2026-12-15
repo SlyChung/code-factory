@@ -423,11 +423,11 @@ def findings(config):
 # (the loop reads no lanes, a session stopped with work, a start refused, the planner down, a clear that did not take or
 # is owed, the planner silent) or a board nothing can move; Health shows them with the watcher's lines. The rest are amber: what
 # waits on someone. A kind not listed comes after them, and a letter's own finding last.
-FINDING_RANK = ("board", "no lanes", "stopped", "start refused", "planner down", "clear", "clear owed", "grounding",
+FINDING_RANK = ("board", "no lanes", "stopped", "untold", "start refused", "planner down", "clear", "clear owed", "grounding",
                 "planner repeat", "planner up", "derive", "write", "note", "holds", "resolutions", "openings held",
                 "planner wait", "planner gap", "escalated", "task", "order", "budget", "met wait", "met failing",
-                "merge wait", "housekeeping", "elsewhere")
-RED_FINDINGS = FINDING_RANK[:8]       # the fourth review of #48 (2): a start refused, red
+                "merge wait", "housekeeping", "retired letters", "elsewhere")
+RED_FINDINGS = FINDING_RANK[:9]       # the fourth review of #48 (2): a start refused, red; first-day faults (K3): untold
 
 
 def finding_kind(f):
@@ -492,7 +492,7 @@ def cause_stands(config, f, now=None):
     if kind == "planner down":                                 # the review of #45: a job its session ended before filing
         st = own(config).get("planner") or {}
         if c.get("job"):                                       # the fourth review (2): one a job, while it is counted
-            return c["job"] in (st.get("early") or {})
+            return c["job"] in (st.get("early") or {}) or c["job"] in (st.get("downs") or {})   # K8: or its restarts
         return bool(st.get("down"))
     if kind == "start refused":                                # the fourth review of #48 (2): until a start goes through
         return c.get("agent") in (own(config).get("start_refused") or {})
@@ -512,6 +512,9 @@ def cause_stands(config, f, now=None):
         return c.get("order") in (own(config).get("met_waits") or {})
     if kind == "planner wait":                                 # v19.3: a task still waiting on the planner
         return c.get("task") in (own(config).get("planner_waits") or {})
+    if kind == "retired letters":                              # first-day faults (K8): letters still waiting there
+        import fleetmail
+        return any(stem == c.get("agent") and n for stem, _, _, n in fleetmail.retired_waiting(config))
     if kind == "holds":                                        # the holds unread at the last holds pass
         return bool(own(config).get("holds_unread"))
     if kind == "clear":                                        # v19.2, the review of #44: a clear that did not take
@@ -524,9 +527,15 @@ def cause_stands(config, f, now=None):
     if kind == "stopped":                                      # the third review of #44 (2a): still picked, still stopped
         import theloop
         return (theloop.read_state(config).get("stopped_found") or {}).get(c.get("agent")) == c.get("order")
+    if kind == "untold":                                       # first-day faults (K3): that ending still untold
+        import theloop
+        return ((theloop.read_state(config).get("ended") or {}).get(c.get("agent")) or {}).get("since") == c.get("since")
     if kind == "no lanes":                                     # ... and the loop still without monitor lanes
         import theloop
-        return theloop.read_state(config).get("no_lanes_since") == c.get("since")
+        st = theloop.read_state(config)
+        if c.get("agent"):                                     # K2 (first-day faults): and that agent's pane unread
+            return st.get("no_lanes_since") == c.get("since") and c["agent"] in (st.get("paneless") or [])
+        return st.get("no_lanes_since") == c.get("since")
     if kind == "derive":                                       # v19.2: the worked-out states still waiting
         return bool(own(config).get("derive_waiting"))
     if kind == "met failing":                                  # the fifth review of #45 (4): still refused
@@ -618,6 +627,20 @@ def letters_in(box, since=None):
     return out
 
 
+def retired_pass(config, now):
+    """The first-day faults brief (K8): a retired agent's mailbox, which nothing reads, with letters at its top: Health
+    counts them and names the command that files them to the vault, until the mailbox is empty. -> [(what, outcome)]."""
+    import fleetmail
+    out = []
+    for stem, kind, box, n in fleetmail.retired_waiting(config):
+        if n:
+            find(config, "retired " + stem, "%s, the retired %s: %s wait in %s/ and nothing reads them: `%s` files them "
+                 "to the vault" % (stem, kind, fleetmail.letters_words(n), box, fleetmail.RETIRED_SWEEP), now,
+                 cause={"kind": "retired letters", "agent": stem})
+            out.append((stem, "%s waiting in a retired mailbox" % fleetmail.letters_words(n)))
+    return out
+
+
 def floor_pass(config, now, poke=None):
     """One pass. -> [(what, outcome)]. Never the owner's mailbox; never a letter signed `factory`; nothing before the
     watcher's first-run cutoff (K6: nothing is sent about the past)."""
@@ -680,7 +703,18 @@ def floor_pass(config, now, poke=None):
         #                                                               v19 (K2): before the stall pokes
         out += stall_pass(config, now, poke)                          # K4: one poke per window
     out += opens_pass(config, now)                                    # K3.1: planned -> open, where the notes say
+    out += retired_pass(config, now)                                  # first-day faults (K8): a retired mailbox
     if b:
+        try:                                                          # the first-day faults brief (K4): a held task
+            import heldtasks                                          # with no order released, as holds_pass did
+            out += heldtasks.release_pass(config, now)                # before the record
+            with Locked(config, orders=False) as data:
+                data["holds_unread"] = False
+        except Exception as problem:                                  # its sources unreadable: no change on a guess
+            with Locked(config, orders=False) as data:
+                data["holds_unread"] = True
+            find(config, "holds", "the kit could not read what holds the tasks with no order: %s" % (
+                type(problem).__name__), now, cause={"kind": "holds"})
         try:
             out += met_pass(config, now)                              # the third review of #45: nothing to build
             with Locked(config, orders=False) as data:
@@ -1780,9 +1814,14 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
         if cur["kind"] == "phase" and filed and not down:   # K10: planned, or its scope gap filed: off the list
             st["first"] = [p for p in st.get("first") or [] if p != cur["phase"]]
         how = "filed" if filed else "nothing filed"
+        early = st.setdefault("early", {})
+        downs = st.setdefault("downs", {})
+        # the first-day faults brief (K8): down with nothing filed, started again after 15 minutes; never a job already
+        # counted as ending early (its own hold stands, as the third review of #45 gave it)
+        restart = ended == "down" and not filed and cur["id"] not in early
         if not filed:
             log(config, {"kind": "empty", "agent": stem, "job": cur["id"], "t": now})
-            if cur["kind"] != "spec" or down:
+            if (cur["kind"] != "spec" or down) and not restart:
                 st.setdefault("parked", {})[cur["id"]] = now
         elif down:                              # the third review of #45 (planner 4): filed, then down: it waits too
             st.setdefault("parked", {})[cur["id"]] = now
@@ -1799,8 +1838,28 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
                          now, cause={"kind": "planner repeat", "job": cur["id"]})
             else:
                 repeat.pop(cur["id"], None)
-        early = st.setdefault("early", {})
-        if down:        # the review of #45: ended before it registered idle; the job is not taken, and is named
+        if restart:     # K8: its session gone with nothing filed: started again after floor.planner_restart_minutes,
+            n = downs.get(cur["id"], 0) + 1       # floor.planner_restarts times at most, then Health and one letter
+            downs[cur["id"]] = n
+            tries, mins = config.floor["planner_restarts"], config.floor["planner_restart_minutes"]
+            st["down"] = {"job": cur["id"], "t": now}
+            if n <= tries:
+                st.setdefault("retry", {})[cur["id"]] = now
+                find(config, "planner", "the planner's session for %s went down with nothing filed: the kit starts it "
+                     "again after %d min (try %d of %d)" % (cur["id"], mins, n, tries),
+                     now, cause={"kind": "planner down", "job": cur["id"]})
+            else:                                 # spent: held, and after each lapse held again at its first down
+                st.setdefault("held", {})[cur["id"]] = now
+                what = ("the planner's session for %s was started again %d times and went down each time with "
+                        "nothing filed: the kit starts it no more for %d h (%d x floor.grounding_hours); factory "
+                        "board jobs planner names the job, and factory up planner starts a session that is yours" % (
+                            cur["id"], tries, HELD_ROUNDS * config.floor["grounding_hours"], HELD_ROUNDS))
+                find(config, "planner", what, now, cause={"kind": "planner down", "job": cur["id"]})
+                if n == tries + 1:                # one letter, when its tries are first spent
+                    import theloop
+                    theloop.owner_letter(config, "planner-down", "the planner's session keeps going down", what + ".",
+                                         now)
+        elif down:      # the review of #45: ended before it registered idle; the job is not taken, and is named
             early[cur["id"]] = early.get(cur["id"], 0) + 1
             st["down"] = {"job": cur["id"], "t": now}
             how_ended = ("its lane read idle board.stopped_minutes with no `factory board idle`" if ended == "stopped"
@@ -1822,6 +1881,7 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
         else:
             st.pop("down", None)
             early.pop(cur["id"], None)          # a clean end: the count starts again
+            downs.pop(cur["id"], None)
             (st.get("held") or {}).pop(cur["id"], None)
         board.job_log(config.vault_dir, "stop", cur["id"], stem, now, how=how if ended != "down" else "down")
         log(config, {"kind": "stop", "agent": stem, "job": cur["id"], "how": how, "t": now})
@@ -1832,8 +1892,10 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
     parked = st.get("parked") or {}
     wait = config.floor["grounding_hours"] * 3600
     held = st.get("held") or {}
+    retry, again = st.get("retry") or {}, config.floor["planner_restart_minutes"] * 60     # K8 (first-day faults)
     jobs = [j for j in planner_jobs(config, now, st) if halt.elapsed(config, parked.get(j["id"], -wait), now) >= wait
-            and halt.elapsed(config, held.get(j["id"], -HELD_ROUNDS * wait), now) >= HELD_ROUNDS * wait]   # the fourth review: it lapses
+            and halt.elapsed(config, held.get(j["id"], -HELD_ROUNDS * wait), now) >= HELD_ROUNDS * wait   # the fourth review: it lapses
+            and (j["id"] not in retry or halt.elapsed(config, retry[j["id"]], now) >= again)]
     listed = [j["id"] for j in planner_jobs(config, None, st)]
     all_spec = [j["id"] for j in spec_jobs(config, st.get("seen"))]
     if st.get("down") and st["down"]["job"] not in listed:
@@ -1842,7 +1904,7 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
     if any(j not in all_spec for j in st.get("taken") or []):   # a taken job seen passed, or regrouped
         st["taken"] = [j for j in st["taken"] if j in all_spec]
         save()
-    for key in ("early", "held"):              # the third review of #45: a job off the list is counted afresh
+    for key in ("early", "held", "downs", "retry"):   # the third review of #45: a job off the list is counted afresh
         if any(j not in listed for j in st.get(key) or {}):
             st[key] = {j: n for j, n in st[key].items() if j in listed}
             save()
@@ -1880,6 +1942,7 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
         job, stem=stem, n=n, s="" if n == 1 else "s", names=", ".join(job.get("names") or []) or "-",
         moved=moved_words(job, carried), failed=" (failed %s)" % ", ".join(job["failed"]) if job.get("failed") else "")
     start(stem, prompt, model)
+    (st.get("retry") or {}).pop(job["id"], None)
     board.job_log(config.vault_dir, "start", job["id"], stem, now)
     st.update(job=job, started_at=now, log_at_start=board.log_since(config.vault_dir, None)[1])
     st.pop("told", None)

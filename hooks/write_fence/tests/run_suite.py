@@ -16,7 +16,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 FENCE = os.path.dirname(HERE)                 # <kit>/hooks/write_fence
 KIT_HOOKS = os.path.dirname(FENCE)            # <kit>/hooks
-SB = tempfile.mkdtemp(prefix="fence_suite_")
+SB = tempfile.mkdtemp(prefix="fence_suite_", dir="/tmp")   # v20.2 (K9): where the controls expect, whatever TMPDIR is
 ROOT = os.path.join(SB, "factory")
 TMP = os.path.join(SB, "tmp")
 SCRATCH = os.path.join(SB, "scratch")

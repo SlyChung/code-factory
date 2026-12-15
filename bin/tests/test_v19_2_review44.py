@@ -126,7 +126,7 @@ class ClearsWaitAndAreChecked(Review):
         import floor
         self.assertFalse([f for f in floor.findings(self.config()) if "did not take" in f["what"]])
 
-    def test_a_clear_that_does_not_take_is_never_typed_again_and_health_says_so_once(self):
+    def test_a_clear_that_does_not_take_is_tried_once_more_then_never_again_and_health_says_so_once(self):
         self.run_pass()
         self.b("stuck", self.wo, "--where", "the build", "--why", "nothing to name")
         self.lane("builders", ctx=150000, last_call=NOW)
@@ -134,8 +134,10 @@ class ClearsWaitAndAreChecked(Review):
         self.assertEqual(self.clears(), ["/clear"])
         self.lane("builders", ctx=151000, last_call=NOW + 3 * MIN)    # the old session went on
         self.run_pass(NOW + 15 * MIN)
+        self.assertEqual(self.clears(), ["/clear", "/clear"], "the first-day faults brief (K3): tried once more")
         self.run_pass(NOW + 30 * MIN)
-        self.assertEqual(self.clears(), ["/clear"], "never typed again")
+        self.run_pass(NOW + 45 * MIN)
+        self.assertEqual(self.clears(), ["/clear", "/clear"], "never typed again")
         import floor
         said = [f for f in floor.findings(self.config()) if "did not take" in f["what"]]
         self.assertEqual(len(said), 1, floor.findings(self.config()))

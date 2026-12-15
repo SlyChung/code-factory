@@ -101,6 +101,14 @@ def settings_lines(config):
     happens to it: the retired types' settings (factory_config, v19.3) and those a list-working type no longer reads
     (fleetcheck.check_ignored, v19.2)."""
     lines = ["ignored: " + line for line in getattr(config, "retired_lines", [])]
+    try:                                    # the first-day faults brief (K8): a retired table, its letters, what to do
+        import fleetmail
+        for stem, kind, box, n in fleetmail.retired_waiting(config):
+            lines.append("agents.%s: the retired %s still has a table in factory.toml; %s" % (
+                stem, kind, "%s wait in %s/: `%s` files them to the vault, then delete the table" % (
+                    fleetmail.letters_words(n), box, fleetmail.RETIRED_SWEEP) if n else "its mailbox is empty: delete the table"))
+    except Exception as problem:            # the plan never stops on it
+        lines.append("retired mailboxes cannot be read (%s: %s)" % (type(problem).__name__, problem))
     try:
         import fleetcheck
         lines += ["ignored: " + line for _, line in fleetcheck.check_ignored(config)]

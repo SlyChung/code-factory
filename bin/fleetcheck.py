@@ -1124,6 +1124,19 @@ def check_start_sizes(config, now=None):
              % (w, n, what, "" if n == 1 else "s", START_DAYS, warn, top)) for w, n, top, what in found]
 
 
+def check_tasks(config):
+    """The first-day faults brief (K4): each task of the board's record that no command of an agent or the kit can
+    move (bin/heldtasks.py). A vault not converted, or a record that cannot be read, says nothing here."""
+    import board
+    if not board.exists(config.vault_dir):
+        return []
+    import heldtasks
+    try:
+        return [("task.stuck", "%s: %s" % (tid, why)) for tid, why in heldtasks.stuck(config)]
+    except Exception as problem:
+        return [("task.unread", "the board's tasks could not be read: %s" % type(problem).__name__)]
+
+
 def main_mail(out, err, pages=False):
     import factory_config
     try:
@@ -1132,7 +1145,7 @@ def main_mail(out, err, pages=False):
         print("factory check mail: cannot read the factory's settings: %s" % problem, file=err)
         return 2
     found = check_mail(config) + (check_pages(config) + check_ignored(config) + check_start_sizes(config)
-                                  + check_resume() if pages else [])
+                                  + check_resume() + check_tasks(config) if pages else [])
     for rule, line in found:
         out.write("%s: %s\n" % (rule, line))
     where = "in the mail folder and the agents' pages" if pages else "in the mail folder"

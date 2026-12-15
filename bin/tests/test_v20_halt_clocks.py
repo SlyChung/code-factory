@@ -78,6 +78,12 @@ WALL = {
     ("bin/factorytimes.py", "stats_of", "now - i['start']"): "a measure of the past, for figures",
     ("bin/factorytimes.py", "collect", "now - SERIES_DAYS * 86400.0"): "a window of the past, for figures",
     ("bin/fleetfresh.py", "read_lanes", "now - beat"): "the monitor's heartbeat: whether its reading is fresh",
+    # the first-day faults brief (K1): the watcher restarts a stopped collector halted or not (it uses no tokens)
+    ("bin/monitorwatch.py", "monitor_pass", "now - beat"): "the monitor's heartbeat: whether it is fresh",
+    ("bin/monitorwatch.py", "monitor_pass", "now - last"): "a restarted collector's start, which no halt pauses",
+    ("bin/monitorwatch.py", "monitor_pass", "now - t"): "the restarts of the last hour: a count, not a wait",
+    ("bin/monitorwatch.py", "tell", "now - beat"): "the heartbeat's age, said in the owner's letter",
+    ("bin/monitorwatch.py", "main", "time.time() - beat"): "the heartbeat's age, shown by factory status",
     ("bin/fleetfresh.py", "read_lanes", "now - t"): "the monitor's reading: whether it is fresh",
     ("bin/fleetruns.py", "supersede", "now - os.lstat(e['path']).st_mtime"): "a file settling before it is read",
     ("bin/fleetruns.py", "tell_withdrawn", "time.time() - os.lstat(os.path.join(folder, name)).st_mtime"):
@@ -90,6 +96,7 @@ WALL = {
     ("bin/theloop.py", "pane_lanes", "now - t"): "a reading of the millwright's pane: quiet for a while is a turn over",
     ("bin/fleetwatch.py", "idle", "now - last"): "a reading of the session: no tool call for a while is a turn over",
     ("bin/fleetwatch.py", "fleet_alarm", "now - (alarm.get('since') or now)"): "how long an alarm lasted, recorded",
+    ("bin/fleetwatch.py", "monitor_stale", "now - beat"): "the monitor's heartbeat's age, as read_lanes judges it (K7)",
     ("bin/fleetwatch.py", "morning_pass", "now - oldest"): "the oldest issue's age, shown",
     ("bin/fleetwatch.py", "mail_pass", "now - last"): "the probe of an agent already silent: " + TIMER,
     ("bin/fleetwatch.py", "mail_pass", "now - t"): "a letter due its poke: " + TIMER,
