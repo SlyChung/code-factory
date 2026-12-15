@@ -4,7 +4,8 @@
   told      an order goes stuck with two open orders on the agent's list: cleared and told in one pass
   bound     an ending not followed by a clear and a tell within board.told_minutes (10): Health names the agent, and
             the owner gets one letter
-  retried   a clear the session ignores is typed once more at its turn's end; ignored again, Health and one letter
+  retried   a clear the session ignores is typed once more at its turn's end; ignored again, Health and one letter;
+            a session still at work when the check falls due gets no second clear, and the letter says one was typed
   record    the loop's record of an agent's order that names an order gone (withdrawn, unknown, another agent's) is
             corrected at the next pass
 
@@ -30,6 +31,12 @@ class Ends(F4.Fourth):
             if n.endswith(".md") and word in n:
                 out.append(n)
         return out
+
+    def letter_text(self, word):
+        config = self.config()
+        box = os.path.join(config.correspondence, config.owner_mailbox)
+        with open(os.path.join(box, self.owner_letters(word)[0]), encoding="utf-8") as h:
+            return h.read()
 
     def stuck_with_two_left(self):
         a, b, c = self.new_order(), self.new_order(), self.new_order()
@@ -71,6 +78,20 @@ class Ends(F4.Fourth):
         self.assertEqual(self.typed_to("readers").count("/clear"), 2, self.typed_to("readers"))
         self.assertTrue(any("did not take" in w for w in self.findings()), self.findings())
         self.assertEqual(len(self.owner_letters("clear-did-not-take")), 1)
+        self.assertIn("twice", self.letter_text("clear-did-not-take"))
+
+    def test_a_clear_not_tried_again_because_its_turn_ran_on_is_told_as_one_clear(self):
+        self.stuck_with_two_left()
+        self.L("idle", session="a", last=NOW + 90)
+        self.turn(NOW + 2 * MIN)
+        for k in range(4, 40, 2):                            # at work in the same session: no second clear is typed
+            self.L("working", session="a", last=NOW + 90)
+            self.turn(NOW + k * MIN)
+        self.assertEqual(self.typed_to("readers").count("/clear"), 1, self.typed_to("readers"))
+        self.assertEqual(len(self.owner_letters("clear-did-not-take")), 1)
+        text = self.letter_text("clear-did-not-take")
+        self.assertNotIn("twice", text)
+        self.assertIn("once", text)
 
     def test_a_record_naming_an_order_gone_is_corrected(self):
         import theloop

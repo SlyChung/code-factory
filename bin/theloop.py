@@ -1005,9 +1005,11 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                        cause={"kind": "clear", "agent": stem})
             record_clear(config, stem, "did not take", c.get("why"), now)
             owner_letter(config, "clear-did-not-take", "%s's clear did not take" % stem,
-                         "The kit cleared %s (%s) twice and neither clear took: %s. It types it no clear until a newer "
+                         "The kit cleared %s (%s) %s: %s. It types it no clear until a newer "
                          "session is seen, and it is on Health. factory restart %s starts a clean session."
-                         % (stem, c.get("why"), seen, stem), now)
+                         % (stem, c.get("why"), "twice and neither clear took" if c.get("retried") else
+                            "once and it did not take (its turn was not over, so it was not tried again)",
+                            seen, stem), now)
             out.append((stem, "clear did not take: on Health"))
     for stem, o in list(owed.items()):            # a clear owed at the last pass, its turn over now
         if stem not in failed:
