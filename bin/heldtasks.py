@@ -48,6 +48,13 @@ def holding(config, rec, tid, owed, waiting):
         link = "[[%s]]" % name[:-3]
         if (mailnames.parse(name) or {}).get("task") == tid and link not in links:
             links.append(link)
+    # a run request the console has claimed (moved to runs/running/) is no longer in the queue the Board reads, but it
+    # holds the task until its verdict is written: released now, its exit 0 would never be read
+    import fleetruns
+    for h in rec.tasks[tid]["front"].get("holds") or []:
+        link = "[[%s]]" % _bare(h)
+        if link not in links and fleetruns.state_of(config, _bare(h))[0] in ("waiting", "running"):
+            links.append(link)
     return links
 
 
@@ -83,16 +90,19 @@ def release_pass(config, now):
         runs = ran_clean(config, had)
         inspector = getattr(config, "inspector", None)
         done = bool(runs and inspector)
-        board.change(config.vault_dir, tid, {
-            "state": "proposed done" if done else "open", "holds": [], "released": _day(now),
-            "log": "%s released: nothing holds it%s" % (_day(now, "%m-%d"), (
-                "; %s ran with exit 0, proposed done" % ", ".join(runs)) if done else "")}, who="kit", now=now)
-        if done:
+        oid = None
+        if done:          # the check order first: if it cannot be written, the task stays held and the next pass tries
             reqs = board.requirements(rec.tasks[tid])
             place = "the owner's run %s, which ran with exit 0" % ", ".join(runs)
             oid = board.add_order(config.vault_dir, tid, inspector, now, who="kit", covers=[r["id"] for r in reqs],
                                   extra={"kind": "met", "status": "reported",
                                          "report": {"met": {r["id"]: place for r in reqs}, "ran": runs}})
+        board.change(config.vault_dir, tid, {
+            "state": "proposed done" if done else "open", "holds": [], "released": _day(now),
+            "log": "%s released: nothing holds it%s" % (_day(now, "%m-%d"), (
+                "; %s ran with exit 0, proposed done" % ", ".join(runs)) if done else "")}, who="kit", now=now,
+            _derived=done)                      # with its check order written, its state is the order's
+        if done:
             out.append((tid, "released: proposed done, check order %s for %s" % (oid, inspector)))
         else:
             out.append((tid, "released: open, with no order (on the unplanned board)"))

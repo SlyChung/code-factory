@@ -5,6 +5,8 @@
              through a check order on the inspector's list, and a task waiting on it is freed (on the planner's list)
   open       one held on a letter now answered is open, and on the unplanned board for the planner
   check      `factory check` on a record holding one such task names it
+  running    one whose run request the console has claimed (in runs/running/) stays held while it runs
+  order      when the check order cannot be written, the task stays held, and the next pass writes it
   twice      the pass run twice (the install's catch-up runs it) changes nothing the second time
 
     python3 -m unittest discover -s bin/tests -p 'test_v20_2_held_tasks.py'
@@ -78,6 +80,35 @@ class Held(F4.Fourth):
         self.assertEqual(self.board.task_orders(rec, "clock-t60"), [])
         rows = [r for r in unplanned.view(rec) if r.get("holds") == ["clock-t60"]]
         self.assertTrue(rows and rows[0]["who"] == "planner", unplanned.view(rec))
+
+    def test_a_run_request_the_console_is_running_still_holds_it(self):
+        import fleetruns
+        folder = fleetruns.running_dir(self.config())
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, RUN + ".md"), "w") as h:
+            h.write("---\ntask: clock-t60\n---\n")
+        self.turn(NOW)
+        self.assertEqual(self.state("clock-t60"), "held")
+        rec = self.board.load(self.vault)
+        self.assertEqual(rec.tasks["clock-t60"]["front"].get("holds"), ["[[%s]]" % RUN])
+        self.assertFalse(rec.tasks["clock-t60"]["front"].get("released"))
+
+    def test_a_check_order_that_cannot_be_written_leaves_it_held_for_the_next_pass(self):
+        self.ran()
+        real = self.board.add_order
+
+        def refuse(*a, **kw):
+            raise self.board.Refused("covers: refused for the test")
+        self.board.add_order = refuse
+        try:
+            self.turn(NOW)
+        finally:
+            self.board.add_order = real
+        self.assertEqual(self.state("clock-t60"), "held")
+        self.turn(NOW + MIN)
+        self.assertEqual(self.state("clock-t60"), "proposed done")
+        rec = self.board.load(self.vault)
+        self.assertEqual(len([o for o in self.board.task_orders(rec, "clock-t60") if o.get("kind") == "met"]), 1)
 
     def test_factory_check_names_a_task_nothing_can_move(self):
         import fleetcheck
