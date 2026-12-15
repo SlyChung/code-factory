@@ -168,6 +168,43 @@ class Held(F4.Fourth):
         self.assertFalse(any("check order" in f["what"] for f in floor.findings(self.config())),
                          floor.findings(self.config()))
 
+    def two_held(self):
+        self.board.add_task(self.vault, "clock-t62", self.goal, "the other key", "kit", NOW - 7200, component="owner",
+                            kind="chore")
+        self.board.change(self.vault, "clock-t62", {"state": "held"}, "kit", NOW - 7200)
+
+    def test_a_record_that_cannot_be_read_for_one_task_s_order_stops_no_other_task(self):
+        import floor
+        self.two_held()
+        self.ran()
+        real = self.board.add_order
+
+        def unreadable(vault, task, *a, **kw):
+            if task == "clock-t60":
+                raise self.board.Unreadable("a journal that cannot be undone, for the test")
+            return real(vault, task, *a, **kw)
+        with mock.patch.object(self.board, "add_order", unreadable):
+            self.turn(NOW)
+        self.assertEqual(self.state("clock-t60"), "held")
+        self.assertEqual(self.state("clock-t62"), "open")
+        self.assertTrue(any("clock-t60" in f["what"] for f in floor.findings(self.config())), floor.findings(self.config()))
+
+    def test_a_vault_write_refused_for_one_task_stops_no_other_task(self):
+        import floor
+        self.two_held()
+        real = self.board.change
+
+        def refuse(vault, nid, *a, **kw):
+            if nid == "clock-t60":
+                raise OSError(5, "the commit was refused, for the test")
+            return real(vault, nid, *a, **kw)
+        self.ran("ran, exit 1")
+        with mock.patch.object(self.board, "change", refuse):
+            self.turn(NOW)
+        self.assertEqual(self.state("clock-t60"), "held")
+        self.assertEqual(self.state("clock-t62"), "open")
+        self.assertTrue(any("clock-t60" in f["what"] for f in floor.findings(self.config())), floor.findings(self.config()))
+
     def test_a_findings_file_that_cannot_be_written_stops_no_other_task(self):
         import floor
         self.board.add_task(self.vault, "clock-t62", self.goal, "the other key", "kit", NOW - 7200, component="owner",
