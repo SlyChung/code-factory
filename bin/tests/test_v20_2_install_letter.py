@@ -58,6 +58,14 @@ class InstallLetter(unittest.TestCase):
         self.assertIn("no manifest: no agent's file changed", row[0])
         self.assertNotIn("no agent's file changed", [line for line in body.splitlines() if line.startswith("- v9.2")][0])
 
+    def test_a_release_carried_by_another_is_not_said_to_have_no_manifest(self):
+        with mock.patch.object(fleetkit, "notes_place", lambda target, r: "the kit's CHANGELOG.md"):
+            fleetkit.tell_the_vault_once(Config(), "v9.2", ["v9.1", "v9.2"], carried_only={"v9.1": "v9.2"},
+                                         manifest_of={"v9.2": {"release": "v9.2"}}.get)
+        row = [line for line in self.letters[-1].splitlines() if line.startswith("- v9.1")][0]
+        self.assertIn("carried by v9.2", row)
+        self.assertNotIn("no manifest", row, "no tag was walked for it: its manifest is its carrier's to read")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1071,7 +1071,8 @@ def tell_the_vault_once(config, target, releases, carried_only=None, manifest_of
     today = datetime.date.today().isoformat()
     carried_only = carried_only or {}       # v20.1 (K5): a release its carrier brought though no tag walked it
     # the first-day faults brief (K8): a release with no manifest changed no agent's file, and the row says so
-    unchanged = {r for r in releases if manifest_of is not None and not manifest_of(r)}
+    # (a release its carrier brought had no tag walked, so no manifest was read for it: never said to have none)
+    unchanged = {r for r in releases if manifest_of is not None and r not in carried_only and not manifest_of(r)}
     rows = "\n".join("- %s%s%s: notes in %s\n  %s" % (
         r, " (carried by %s)" % carried_only[r] if r in carried_only else "",
         " (no manifest: no agent's file changed)" if r in unchanged else "", notes_place(target, r),
