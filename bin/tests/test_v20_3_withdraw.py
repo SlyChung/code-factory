@@ -135,6 +135,65 @@ class Covers(Withdraw):
         self.assertNotIn("warning", r.stdout)
 
 
+class Review53(Withdraw):
+    """The review of #53."""
+
+    def test_a_replacement_that_waits_through_an_earlier_withdrawal_is_refused(self):
+        f = self.add()
+        r1 = self.add("--after", f)
+        w1 = self.add()
+        r = self.add("--after", w1)
+        x = self.add()
+        self.board.settle(self.vault, NOW)
+        self.assertEqual(self.withdraw(w1, r1).returncode, 0)       # w1 now resolves through r1, after f
+
+        def after(rec, o):                                          # f after x
+            o["after"] = [x]
+        self.board._order_change(self.vault, f, "kit", NOW + 20, "test", after)
+        got = self.withdraw(x, r)                                   # r after w1 -> r1 -> f -> x: x would wait on itself
+        self.assertNotEqual(got.returncode, 0, got.stdout)
+        self.assertIn("would strand", got.stdout + got.stderr)
+
+    def test_an_order_held_on_what_its_agent_asked_is_not_withdrawn_without_picked_at(self):
+        a = self.add()
+        b = self.add()
+        self.board.settle(self.vault, NOW)
+
+        def held(rec, o):                                           # picked before v19.3 wrote picked_at, then asked
+            o["status"] = "held"
+            o.pop("picked_at", None)
+            o["links"] = [{"kind": "question", "id": "q-1"}]
+        self.board._order_change(self.vault, a, "kit", NOW + 5, "test", held)
+        r = self.withdraw(a, b)
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        self.assertIn("from under its agent", r.stdout + r.stderr)
+
+    def test_an_open_order_picked_before_is_refused_for_what_it_is(self):
+        a = self.add()
+        b = self.add()
+        self.board.settle(self.vault, NOW)
+
+        def reopened(rec, o):                                       # denied after its session was cleared: open again
+            o["status"], o["picked_at"] = "open", NOW
+        self.board._order_change(self.vault, a, "kit", NOW + 5, "test", reopened)
+        r = self.withdraw(a, b)
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        self.assertNotIn("held on what it asked", r.stdout + r.stderr)
+        self.assertIn("was picked", r.stdout + r.stderr)
+
+    def test_an_order_of_no_task_is_not_withdrawn(self):
+        import board
+        a = self.add()
+        rec = board.load(self.vault)
+        o1 = dict(rec.orders[a], id="wo-%d" % 901, task=None, kind="issue", after=[], covers=[])
+        o2 = dict(rec.orders[a], id="wo-%d" % 902, task=None, kind="question", after=[], covers=[])
+        o1["status"] = o2["status"] = "open"
+        board._save_many(self.vault, rec, [("orders", o1), ("orders", o2)], "kit", NOW, "test", {})
+        r = self.withdraw(o1["id"], o2["id"])
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(self.status(o1["id"]), "open")
+
+
 class Stuck(Withdraw):
     def test_an_order_stuck_by_denials_withdrawn_its_followers_follow_too(self):
         a, b, c = self.chain()

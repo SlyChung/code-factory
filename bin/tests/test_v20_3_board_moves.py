@@ -120,6 +120,17 @@ class CatchUp(Moves):
         board.unpick_reported(self.vault, NOW + 120)
         self.assertEqual([w for k, w in fleetcheck.check_tasks(self.config()) if k == "order.unruled"], [])
 
+    def test_a_later_change_that_moves_nothing_keeps_the_stray_named(self):
+        """The review of #53: a later log entry for the order that changes no status reset the flag."""
+        import board
+        self.stray_pick()
+
+        def touch(rec, o):
+            o["where"] = "the parser"
+        board._order_change(self.vault, self.wo, "owner", NOW + 90, "floor", touch)
+        self.assertEqual(self.order()["status"], "picked")
+        self.assertEqual(board.picked_from_reported(self.vault), [self.wo])
+
     def test_a_reported_order_picked_by_a_ruling_is_no_stray(self):
         import board
         self.reported()

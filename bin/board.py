@@ -1212,15 +1212,20 @@ def withdraw(vault, oid, replaced_by, who, now):
                 raise Refused("withdraw: %s was stuck by the stuck form, which stays the owner's (`factory board free`)"
                               % oid)
         elif o["status"] in ("new", "held", "open"):
-            if o.get("picked_at"):
-                raise Refused("withdraw: %s was picked by %s and is held on what it asked: an order is not withdrawn "
-                              "from under its agent" % (oid, o.get("agent")))
+            if not o.get("task"):                 # the review of #53: a mail, issue, question, gap or merge order is
+                raise Refused("withdraw: %s is no task's work order (a %s order): only a task's orders are withdrawn"
+                              % (oid, o.get("kind") or "kit's"))      # the kit's, closed by its own letter
+            asked = [l for l in o.get("links") or [] if l.get("kind") in ("question", "run", "order")]
+            if o.get("picked_at") or (o["status"] == "held" and asked):   # ... and one picked before v19.3 wrote
+                raise Refused("withdraw: %s was picked by %s%s: an order is not withdrawn from under its agent" % (
+                    oid, o.get("agent"), " and is held on what it asked" if o["status"] == "held" else
+                    " and is %s again" % o["status"]))
         else:
             raise Refused("withdraw: %s is %s%s: only an order nobody has picked, or one stuck by denials, is withdrawn"
                           % (oid, o["status"], " by %s, not withdrawn from under its agent" % o.get("agent")
                              if o["status"] in ("picked", "reported") else ""))
         new = rec.orders.get(replaced_by)
-        if new is None or new.get("task") != o.get("task") or replaced_by == oid:
+        if new is None or not new.get("task") or new.get("task") != o.get("task") or replaced_by == oid:
             raise Refused("withdraw: --replaced-by names a new order of %s, not %r" % (o.get("task"), replaced_by))
         if new.get("status") == "withdrawn":
             raise Refused("withdraw: %s is withdrawn itself: name the order that replaces it" % replaced_by)
@@ -1238,6 +1243,8 @@ def withdraw(vault, oid, replaced_by, who, now):
                 nxt = list(graph.get(n, []))
                 if n == oid:
                     nxt = [replaced_by]
+                elif (rec.orders.get(n) or {}).get("status") == "withdrawn" and rec.orders[n].get("replaced_by"):
+                    nxt = [rec.orders[n]["replaced_by"]]  # the review of #53: through an earlier withdrawal too
                 todo.extend(nxt)
             return False
         stranded = [f for f in followers(rec, oid) if f == replaced_by or reaches(replaced_by, f)]
@@ -2464,7 +2471,11 @@ def picked_from_reported(vault, rec=None):
         before = (last.get(e["id"]) or {}).get("status")
         fields = e.get("fields")
         status = fields.get("status") if isinstance(fields, dict) else None
-        last[e["id"]] = {"status": status if status else before,
+        if not status or (status == before and e.get("what") != "pick"):   # the review of #53: a change that moves
+            # nothing (its status the one before, as every order change logs it) keeps what was
+            last.setdefault(e["id"], {"status": before, "stray": False})
+            continue
+        last[e["id"]] = {"status": status,
                          "stray": e.get("what") == "pick" and before == "reported" and status == "picked"}
     return sorted(oid for oid, v in last.items() if v["stray"] and (rec.orders.get(oid) or {}).get("status") == "picked")
 

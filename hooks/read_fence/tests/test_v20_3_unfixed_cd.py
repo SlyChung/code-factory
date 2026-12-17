@@ -39,6 +39,15 @@ class UnfixedFolder(I.Inspector):
                     self.assertIn(code, (0, 2), err)
                     self.assertNotIn(FAILED, err)
 
+    def test_an_assignment_after_an_unfixed_cd_is_refused_even_on_factory_or_ls(self):
+        """The review of #53: `factory` and `ls` after an unfixed `cd` skipped the values check; refused, fail closed."""
+        shop = self.P("shop")
+        for command in ('cd "$R" && GIT_DIR=%s/.git factory board show x' % shop, 'cd - && GIT_DIR=%s/.git ls' % shop,
+                        'cd "$R" && X=y factory board jobs inspector'):
+            with self.subTest(command=command):
+                self.refused("inspector", "Bash", {"command": command}, "INSPECTOR_OWN")
+        self.allowed("inspector", "Bash", {"command": 'cd "$R" && factory board jobs inspector'})
+
     def test_a_literal_path_is_the_way_through(self):
         self.allowed("inspector", "Bash", {"command": "cd %s && git status" % self.P("factory/inspector")})
 

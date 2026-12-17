@@ -136,6 +136,24 @@ replaces) is refused and names it; a requirement the withdrawn order covered tha
 printed as a warning, not dropped. An order is issued as two halves (tests, then code), so each half is withdrawn by
 its replacement's half.
 
+### The first review (pull request 53)
+
+Twelve findings, each fixed with a test shown failing first (15 tests failed on a42c048).
+
+- **The sender.** A leftover kit line that goes in now ends that call (`waits`): the next line is owed to the next
+  pass, never typed into the turn the leftover began. The ledger names the line left in the box, not one never typed.
+  A long line the box collapsed to `[Pasted text #N]` is still the kit's own. A bare `/clear` left in the box gets its
+  Enter. `factory down`'s `/exit` goes in with the owner attached. The pass puts no box right while the gate is shut,
+  the factory holds or the agent's turn runs.
+- **The loop.** After a resume, a go-on line that did not go in is tried at the next pass. An idle agent cleared this
+  pass is told of new work only once its new session is seen. A clear owed with no line keeps it when its box is
+  emptied.
+- **The board.** A later change that moves nothing no longer hides an order `pick` took from reported. The strand
+  check follows earlier withdrawals as the orders after them do. An order held on what its agent asked is not withdrawn
+  though it was picked before v19.3 wrote `picked_at`, and an order open again is refused for what it is. Only a task's
+  orders are withdrawn.
+- **The read hook.** After an unfixed `cd`, `factory` and `ls` setting any value are refused, fail closed.
+
 ### Not in this release
 
 - **Every session stopped answering on 2026-12-14.** Not diagnosed: the kit reads no factory's panes or transcripts.

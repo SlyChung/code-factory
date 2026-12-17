@@ -678,7 +678,7 @@ def resume_tells(config, rec, state, lanes, running, gate_shut, send, skip, type
     if gate_shut():
         return [("*", "not told to go on after the resume at %s: the usage gate is shut" % resumed)]
     nudged = state.setdefault("nudged", {})
-    out, first = [], True
+    out, first, owed = [], True, False
     for stem, a in sorted(config.agents.items()):
         if a["type"] not in LIST_TYPES or stem in skip:
             continue
@@ -698,13 +698,15 @@ def resume_tells(config, rec, state, lanes, running, gate_shut, send, skip, type
                 halt.pause(config.launcher["stagger_seconds"])
             first = False
             got = send(stem, GO_ON_LINE % (oid, oid))
-            if not went_in(got):                  # v20.3 (K1): told only when it went in
+            if not went_in(got):                  # v20.3 (K1): told only when it went in; the review of #53: and the
                 out.append((stem, "not told to go on with %s: did not go in (%s)" % (oid, not_in(got))))
+                owed = True                       # resume's tells are owed until every one has gone in
                 continue
             nudged[stem] = {"key": key, "at": now, "order": oid}
             typed_now.add(stem)
             out.append((stem, "told to go on with %s after the resume" % oid))
-    state["resume_told"] = resumed
+    if not owed:
+        state["resume_told"] = resumed
     return out
 
 
@@ -935,16 +937,20 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     agents = state.setdefault("agents", {})
     settled, sent_at_start = [], {}
     if settle:                                    # v20.3 (K1): a box holding the kit's own unsent text, put right
+        import fleetwatch
         import typist
         for stem, a in sorted(config.agents.items()):
             if a["type"] not in LIST_TYPES or not running(stem):
                 continue
+            if not fleetwatch.turn_over(lanes.get(stem)) or gate_shut() or holding():
+                continue                          # the review of #53: never an Enter into a turn, a shut gate or a hold
             what, detail = typist.settle(config, stem, now)
             if what == "sent":                    # that line went in: the pass does not type it again
                 sent_at_start[stem] = detail
             if what == "emptied":                 # /clear run together with its line: nothing of it went in
-                state.setdefault("clears_owed", {})[stem] = {"why": "its box held the kit's lines unsent",
-                                                             "line": True, "since": now}
+                prev = state.setdefault("clears_owed", {}).get(stem) or {}    # the review of #53: an idle clear
+                state["clears_owed"][stem] = {"why": prev.get("why") or "its box held the kit's lines unsent",
+                                              "line": prev.get("line", True), "since": prev.get("since", now)}
                 state["clear_failed"] = [x for x in state.get("clear_failed") or [] if x != stem]
             if what:
                 settled.append((stem, "its box held the kit's own text unsent: %s" % what))
@@ -964,6 +970,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     idles = [e for e in log if e.get("what") == "idle"]
     out = list(settled)
     cleared_now = set()                               # F11: one clear an agent a pass
+    cleared_at = {}                                   # the review of #53: when each was typed its /clear
     told_now = set()                                  # K3 (first-day faults): a start line or a tell typed this pass
     ends = state.setdefault("ended", {})              # ... an order's end, until its agent is cleared and told
     typed_now = set()                                 # the fourth review of #44 (2): a line typed this pass
@@ -1031,6 +1038,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             return
         owed.pop(stem, None)
         cleared_now.add(stem)
+        cleared_at[stem] = t0                     # the review of #53: what is typed after it waits for the new session
         stopped.pop(stem, None)                   # a new session starts: its stop is counted afresh
         told_in.pop(stem, None)                   # the fourth review (3): ... and is told afresh
         state.setdefault("told", {}).pop(stem, None)
@@ -1084,6 +1092,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                     out.append((stem, "clear did not take; tried again, did not go in (%s)" % not_in(got)))
                     continue
                 cleared_now.add(stem)
+                cleared_at[stem] = t0
                 start_after(stem, t0, c.get("why"))
                 record_clear(config, stem, "tried again", c.get("why"), now)
                 out.append((stem, "clear did not take: tried again"))
@@ -1264,6 +1273,9 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             if stem not in idle and gate_shut():  # a stopped agent: never typed into while the gate is shut
                 out.append((stem, "not told, the usage gate is shut: %s" % new[0]["id"]))
                 continue
+            if stem in cleared_at and not seen(stem, cleared_at[stem]):   # the review of #53: cleared this pass, its
+                out.append((stem, "told once its new session is seen: %s" % new[0]["id"]))   # line never typed
+                continue                          # behind its /clear; tried again at the next pass
             got = send(stem, line)                # its emptied session, cleared at its idle
             if not went_in(got):                  # v20.3 (K1): told only when it went in; again at the next pass
                 out.append((stem, "not told, its line did not go in (%s): %s" % (not_in(got), new[0]["id"])))

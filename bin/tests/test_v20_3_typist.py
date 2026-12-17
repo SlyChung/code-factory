@@ -68,13 +68,15 @@ class Pane(L.Loop):
         os.environ.pop("TMUX", None)
         self.logs = {}
 
-    def standin(self, stem, never=False, hook=True, paste_ms=100):
+    def standin(self, stem, never=False, hook=True, paste_ms=100, collapse=0):
         session = self.config().session(stem)
         log = os.path.join(self.root, "standin-%s.jsonl" % stem)
         self.logs[stem] = log
         cmd = [sys.executable, STANDIN, "--log", log, "--paste-ms", str(paste_ms), "--clear-ms", "600"]
         if never:
             cmd.append("--never")
+        if collapse:
+            cmd += ["--collapse", str(collapse)]
         if hook:
             cmd += ["--hook", "%s %s --config %s %s" % (sys.executable, RECORD, self.toml, stem)]
         r = subprocess.run(["tmux", "new-session", "-d", "-s", session, "-x", "150", "-y", "40"] + cmd,
@@ -330,6 +332,137 @@ class TheBox(unittest.TestCase):
         import typist
         self.assertIsNone(typist.box("$ \n"))
         self.assertIsNone(typist.box(None))
+
+
+class Review53(Pane):
+    """The review of #53: the sender's own faults."""
+
+    def left(self, stem, text):
+        """The kit's line left in the box, unsent, as the ledger names it."""
+        import typist
+        target = self.config().session(stem) + ":"
+        subprocess.run(["tmux", "send-keys", "-t", target, "-l", text])
+        self.assertTrue(self.wait_for(lambda: norm(self.box(stem)) == norm(text)))
+        time.sleep(0.3)                             # left there earlier, not inside the paste window
+        typist.write_ledger(self.config(), stem, {"unsent": {"kind": "tell", "outcome": "held", "since": NOW,
+                                                             "hash": typist.digest(text), "named": False}})
+
+    def test_the_ledger_names_the_line_left_in_the_box_not_the_one_that_was_not_typed(self):
+        import typist
+        self.standin("builders", never=True)
+        config = self.config()
+        poke = "a letter from the floor: one the kit's own line list does not know"
+        self.left("builders", poke)
+        got = typist.send(config, "builders", "/clear", "clear", now=NOW + MIN)
+        self.assertEqual(got[0], "held")
+        self.assertEqual(typist.read_ledger(config, "builders")["unsent"]["hash"], typist.digest(poke))
+        self.assertEqual(norm(self.box("builders")), norm(poke), "/clear never typed behind it")
+
+    def test_a_leftover_line_that_goes_in_is_not_followed_by_the_next_in_the_same_breath(self):
+        import typist
+        self.standin("builders")
+        config = self.config()
+        line = self.loop_mod().OPEN_LINE % (self.other, "clock-t2", "builders")
+        self.left("builders", line)
+        got = typist.send(config, "builders", "/clear", "clear", now=NOW + MIN)
+        self.assertNotEqual(got[0], "submitted", got)
+        time.sleep(0.5)
+        self.assertEqual([norm(t) for t in self.texts("builders")], [norm(line)], "the leftover went in; /clear waits")
+        self.assertNotIn("unsent", typist.read_ledger(config, "builders"))
+
+    def test_a_bare_clear_left_in_the_box_gets_its_enter(self):
+        import typist
+        self.standin("builders")
+        self.left("builders", "/clear")
+        self.assertEqual(typist.settle(self.config(), "builders")[0], "sent")
+        self.assertTrue(self.wait_for(lambda: self.texts("builders")))
+        self.assertEqual(self.texts("builders"), ["/clear"])
+
+    def test_a_long_line_the_box_collapsed_is_still_the_kit_s(self):
+        import typist
+        self.standin("builders", never=True, collapse=40)
+        config = self.config()
+        line = self.loop_mod().OPEN_LINE % (self.other, "clock-t2", "builders")
+        self.assertEqual(typist.send(config, "builders", line, "tell", now=NOW)[0], "held")
+        self.assertIn("[Pasted text", self.pane("builders"))
+        got = typist.send(config, "builders", line, "tell", now=NOW + MIN)
+        self.assertEqual(got[0], "held", "its own line, given its Enter again, not someone else's text")
+        self.assertEqual(typist.settle(config, "builders")[1], "the kit's own line would not go in")
+
+    def test_factory_down_s_exit_goes_in_with_the_owner_attached(self):
+        import typist
+        session = self.standin("builders")
+        client = subprocess.Popen(["tmux", "-C", "attach", "-t", session], stdin=subprocess.PIPE,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(lambda: (client.kill(), client.wait()))
+        self.assertTrue(self.wait_for(lambda: subprocess.run(["tmux", "list-clients", "-t", session],
+                                                             capture_output=True, text=True).stdout.strip()))
+        self.assertEqual(typist.main(["line", session + ":", "/exit"]), 0)
+        self.assertTrue(self.wait_for(lambda: self.texts("builders")))
+        self.assertEqual(self.texts("builders"), ["/exit"])
+
+    def test_the_pass_puts_no_box_right_with_the_gate_shut_or_the_turn_running(self):
+        self.standin("builders")
+        line = self.loop_mod().OPEN_LINE % (self.other, "clock-t2", "builders")
+        self.left("builders", line)
+        theloop = self.loop_mod()
+        theloop.loop_pass(self.config(), NOW, running=lambda stem: stem in self.up, lanes=self.lanes(NOW),
+                          start=lambda stem, ln: None, gate_shut=lambda: True, holding=lambda: False)
+        working = {s: dict(v, state="working", last_call=NOW + MIN) for s, v in self.lanes(NOW + MIN).items()}
+        theloop.loop_pass(self.config(), NOW + MIN, running=lambda stem: stem in self.up, lanes=working,
+                          start=lambda stem, ln: None, gate_shut=lambda: False, holding=lambda: False)
+        time.sleep(0.4)
+        self.assertEqual(self.texts("builders"), [])
+        self.assertEqual(norm(self.box("builders")), norm(line))
+
+    def test_a_clear_owed_with_no_line_keeps_it_when_its_box_is_emptied(self):
+        self.standin("builders")
+        theloop = self.loop_mod()
+        config = self.config()
+        self.pass_(NOW)
+        st = theloop.read_state(config)
+        st.setdefault("clears_owed", {})["builders"] = {"why": "idle after housekeeping", "line": False, "since": NOW}
+        theloop.write_state(config, st)
+        target = config.session("builders") + ":"
+        subprocess.run(["tmux", "send-keys", "-t", target, "-l", "/clear"])
+        subprocess.run(["tmux", "send-keys", "-t", target, "Enter"])  # a new line in the paste window
+        subprocess.run(["tmux", "send-keys", "-t", target, "-l", theloop.start_line(config, "builders")])
+        time.sleep(0.3)
+        self.pass_(NOW + MIN)
+        time.sleep(1.0)
+        self.assertEqual(self.texts("builders"), ["/clear"], "the idle clear, and no start line behind it")
+
+
+class Review53Loop(L.Loop):
+    """The review of #53: the loop's own faults, with the test's own send."""
+
+    def test_a_go_on_line_that_did_not_go_in_after_a_resume_is_tried_again(self):
+        from unittest import mock
+        theloop, config = self.loop, self.config()
+        import board
+        rec = board.load(self.vault)
+        lanes = {s: {"state": "idle", "context_tokens": None, "last_call": NOW, "subs_running": 0} for s in self.up}
+        state, sent = {}, []
+        with mock.patch.object(theloop.halt, "last_resumed", lambda c: "2026-12-17T01:00:00+00:00"):
+            theloop.resume_tells(config, rec, state, lanes, lambda s: True, lambda: False,
+                                 lambda s, k: ("busy", "the owner is typing"), set(), set(), NOW)
+            theloop.resume_tells(config, rec, state, lanes, lambda s: True, lambda: False,
+                                 lambda s, k: sent.append((s, k)) or ("submitted", ""), set(), set(), NOW + MIN)
+        self.assertEqual([s for s, _ in sent], ["builders"])
+
+    def test_an_idle_agent_cleared_this_pass_is_told_only_once_its_new_session_is_seen(self):
+        self.run_pass(NOW)
+        r = self.run_board("idle", "readers", where="readers")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        r = self.run_board("add", "order", "clock-t2", "readers", where="planner")   # freed at the pass's start
+        self.assertEqual(r.returncode, 0, r.stderr)
+        lanes = {s: {"state": "idle", "context_tokens": None, "last_call": NOW + MIN, "subs_running": 0} for s in self.up}
+        self.loop.loop_pass(self.config(), NOW + MIN, send=lambda stem, keys: self.typed.append((stem, keys)),
+                            running=lambda stem: stem in self.up, lanes=lanes, seen=lambda s, t, b=None: False)
+        self.assertEqual([k for s, k in self.typed if s == "readers"], ["/clear"], "nothing behind its /clear")
+        self.loop.loop_pass(self.config(), NOW + 2 * MIN, send=lambda stem, keys: self.typed.append((stem, keys)),
+                            running=lambda stem: stem in self.up, lanes=lanes, seen=lambda s, t, b=None: True)
+        self.assertEqual(len([k for s, k in self.typed if s == "readers" and k != "/clear"]), 1)
 
 
 class Settings(unittest.TestCase):

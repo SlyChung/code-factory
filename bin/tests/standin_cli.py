@@ -8,6 +8,7 @@ cursor) and behaves as the fault does:
              session the SessionStart hook (--hook, a shell command given the hook's JSON on stdin) runs
   Ctrl+U     deletes from the end of the box to its line's start; on an empty line, the line break before it
   never      --never: Enter is taken as a new line always (a session that never submits)
+  collapse   --collapse N: a box holding over N characters is drawn as the CLI draws a long paste, `[Pasted text #1]`
 
 Each submission is one JSON line in --log: {"t", "text"}; each new session {"t", "session"}.
 """
@@ -32,6 +33,7 @@ def main():
     p.add_argument("--clear-ms", type=float, default=800)
     p.add_argument("--hook", default="")
     p.add_argument("--never", action="store_true")
+    p.add_argument("--collapse", type=int, default=0)
     a = p.parse_args()
     fd = sys.stdin.fileno()
     old = termios.tcgetattr(fd)
@@ -52,6 +54,8 @@ def main():
             pass
         else:
             lines = state["box"].split("\n")
+            if a.collapse and len(state["box"]) > a.collapse:
+                lines = ["[Pasted text #1 +%d lines]" % (len(lines) - 1) if len(lines) > 1 else "[Pasted text #1]"]
             if state["box"] == "":
                 rows.append("❯\xa0\x1b[7m%s\x1b[0;2m%s\x1b[0m\r\n" % (HINT[0], HINT[1:]))
             else:
