@@ -266,7 +266,11 @@ def line(tmux, target, session, text, pause=ENTER_PAUSE, tries=ENTER_TRIES, pend
             if got != SUBMITTED:
                 return got, LEFT_HELD
             return SUBMITTED, "it was in the box already: sent with its Enter"
-        if left and enter_left and not norm(found).startswith("/clear"):
+        if left and norm(found).startswith("/clear"):   # the fourth round on #53: only the loop puts a /clear right
+            return BUSY, "a /clear the kit typed waits in the box: the loop's next pass puts it right"
+        if left and pasted(found) and not enter_left:    # ... and a paste is never emptied: it may be the owner's
+            return BUSY, "a paste waits in the box: no Enter under a shut gate or a hold, and never emptied"
+        if left and enter_left:
             got = enter(tmux, target, found, pause, tries)
             if got != SUBMITTED:
                 return got, LEFT_HELD
@@ -388,7 +392,9 @@ def send(config, stem, text, kind="line", now=None, enter_left=None, follow=Fals
         if found and (digest(found) == left.get("hash") or (left.get("pasted") and pasted(found))):
             if typing("tmux", session):
                 return BUSY, "its last line is still unsent (on Health): nothing more is typed into it"
-            if not enter_left or norm(found).startswith("/clear"):   # emptied, never sent; the line is typed after
+            if norm(found).startswith("/clear") or (pasted(found) and not enter_left):   # the fourth round on #53
+                return BUSY, "its last line is still unsent (on Health): the loop's next pass puts it right"
+            if not enter_left:                    # emptied, never sent; the line is typed after
                 if not empty("tmux", session + ":", s["pause"]):
                     return BUSY, "its last line is still unsent (on Health) and would not empty"
                 led.pop("unsent", None)

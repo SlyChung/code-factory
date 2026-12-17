@@ -520,11 +520,11 @@ class Review53Third(Pane):
         self.standin("builders")
         self.left("builders", "/clear")
         got = fleetagent.poke(self.config(), "builders", None, "/a/letter.md")
-        self.assertTrue(got.startswith("poked"), got)
-        self.assertTrue(self.wait_for(lambda: self.texts("builders")))
+        self.assertTrue(got.startswith("poke owed"), got)   # the fourth round: only the loop puts a /clear right
         time.sleep(0.3)
-        self.assertEqual(self.texts("builders"), ["New mail: /a/letter.md"], "the /clear emptied, never sent")
-        self.assertNotIn("unsent", typist.read_ledger(self.config(), "builders"))
+        self.assertEqual(self.texts("builders"), [], "the /clear never sent by a poke")
+        self.assertEqual(self.box("builders"), "/clear")
+        self.assertIn("unsent", typist.read_ledger(self.config(), "builders"))
 
     def test_a_poke_under_a_shut_gate_gives_no_enter_to_a_line_left_in_the_box(self):
         from unittest import mock
@@ -553,6 +553,30 @@ class Review53Third(Pane):
                           start=lambda stem, ln: None, gate_shut=lambda: False, holding=lambda: True)
         self.assertTrue(self.wait_for(lambda: self.texts("builders")))
         self.assertEqual(self.texts("builders"), ["/clear"])
+
+
+class Review53Fourth(Pane):
+    """The fourth round of the review of #53."""
+
+    def test_a_paste_left_in_the_box_is_never_emptied_under_a_shut_gate(self):
+        from unittest import mock
+        import fleetagent
+        import fleetwatch
+        import typist
+        self.standin("builders", collapse=40)
+        config = self.config()
+        target = config.session("builders") + ":"
+        subprocess.run(["tmux", "send-keys", "-t", target, "-l", "the owner's own long draft, pasted, half written"])
+        time.sleep(0.3)
+        typist.write_ledger(config, "builders", {"unsent": {"kind": "tell", "outcome": "held", "since": NOW,
+                                                            "hash": typist.digest("a long kit line"), "pasted": True,
+                                                            "named": False}})
+        with mock.patch.object(fleetwatch, "gate_is_shut", lambda config, now=None: True):
+            got = fleetagent.poke(config, "builders", None, "/a/letter.md")
+        self.assertTrue(got.startswith("poke owed"), got)
+        time.sleep(0.3)
+        self.assertIn("[Pasted text", self.pane("builders"), "the paste kept: it may be the owner's")
+        self.assertEqual(self.texts("builders"), [])
 
 
 class Review53Loop(L.Loop):

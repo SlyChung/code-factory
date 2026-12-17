@@ -258,6 +258,32 @@ class Review53Third(Withdraw):
         self.assertIn("from under its agent", r.stdout + r.stderr)
 
 
+class Review53Fourth(Withdraw):
+    """The fourth round of the review of #53."""
+
+    def test_a_run_another_order_waits_on_stays_open_when_one_is_withdrawn(self):
+        a = self.add()
+        b = self.add()
+        c = self.add()
+        self.board.settle(self.vault, NOW)
+        run = {"id": "R-%d" % 2, "by": "builders", "result": None, "orders": [a, b]}
+
+        def held(rec, o):
+            o["status"] = "held"
+            o.pop("picked_at", None)
+            o["links"] = [{"kind": "run", "id": run["id"], "by": "kit"}]
+            rec.runs[run["id"]] = run
+            return [("runs", run)]
+        self.board._order_change(self.vault, a, "kit", NOW + 5, "test", held)
+        self.board._order_change(self.vault, b, "kit", NOW + 5, "test", held)
+        r = self.withdraw(a, c)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        got = self.board.load(self.vault).runs[run["id"]]
+        self.assertIsNone(got.get("result"), got)
+        self.assertEqual(got["orders"], [b])
+        self.assertEqual(self.status(b), "held")
+
+
 class Stuck(Withdraw):
     def test_an_order_stuck_by_denials_withdrawn_its_followers_follow_too(self):
         a, b, c = self.chain()

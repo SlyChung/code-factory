@@ -1279,12 +1279,18 @@ def withdraw(vault, oid, replaced_by, who, now):
         for l in o.get("links") or []:
             if l.get("by") != "kit" or _resolved(rec, l["kind"], l["id"]):
                 continue
-            if l["kind"] == "question" and l["id"] in rec.questions:
-                closed.append(("questions", dict(rec.questions[l["id"]], answer="withdrawn: its order %s was "
-                               "withdrawn, replaced by %s" % (oid, replaced_by), answered_by="kit", answered_at=now)))
-            elif l["kind"] == "run" and l["id"] in rec.runs:
-                closed.append(("runs", dict(rec.runs[l["id"]], result="withdrawn: its order %s was withdrawn" % oid,
-                                            result_at=now)))
+            part = {"question": rec.questions, "run": rec.runs}.get(l["kind"], {}).get(l["id"])
+            if part is None:
+                continue
+            others = [i for i in part.get("orders") or [] if i != oid and (rec.orders.get(i) or {}).get("status")
+                      not in ("withdrawn", "done")]
+            if others:                            # the fourth round on #53: another order still waits on it
+                closed.append((l["kind"] + "s", dict(part, orders=[i for i in part.get("orders") or [] if i != oid])))
+            elif l["kind"] == "question":
+                closed.append(("questions", dict(part, answer="withdrawn: its order %s was withdrawn, replaced by %s"
+                                                 % (oid, replaced_by), answered_by="kit", answered_at=now)))
+            else:
+                closed.append(("runs", dict(part, result="withdrawn: its order %s was withdrawn" % oid, result_at=now)))
         return [("orders", new)] + closed
     _order_change(vault, oid, who, now, "withdraw", apply)
     return warnings
