@@ -622,6 +622,19 @@ class Review53Fifth(Pane):
         self.assertIn("builders", theloop.read_state(config).get("clear_checks") or {}, "a clear the loop knows of")
 
 
+class Review53Sixth(Pane):
+    """The sixth round of the review of #53."""
+    left = Review53.left
+
+    def test_factory_down_s_exit_goes_in_over_a_clear_left_in_the_box(self):
+        import typist
+        session = self.standin("builders")
+        self.left("builders", "/clear")
+        self.assertEqual(typist.main(["line", session + ":", "/exit"]), 0)
+        self.assertTrue(self.wait_for(lambda: self.texts("builders")))
+        self.assertEqual(self.texts("builders"), ["/exit"], "the box emptied, then the owner's /exit")
+
+
 class Review53Loop(L.Loop):
     """The review of #53: the loop's own faults, with the test's own send."""
 

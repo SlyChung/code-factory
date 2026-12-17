@@ -266,8 +266,9 @@ def line(tmux, target, session, text, pause=ENTER_PAUSE, tries=ENTER_TRIES, pend
             if got != SUBMITTED:
                 return got, LEFT_HELD
             return SUBMITTED, "it was in the box already: sent with its Enter"
-        if norm(found).startswith("/clear") and own(found):   # the fourth round on #53: only the loop puts a /clear
-            # right, whether or not the ledger names it (the fifth round)
+        if norm(found).startswith("/clear") and own(found) and not blind:   # the fourth round on #53: only the loop
+            # puts a /clear right, whether or not the ledger names it (the fifth round); factory-up's /exit empties it
+            # and goes in (the sixth round)
             return BUSY, "a /clear the kit typed waits in the box: the loop's next pass puts it right"
         if left and pasted(found) and not enter_left:    # ... and a paste is never emptied: it may be the owner's
             return BUSY, "a paste waits in the box: no Enter under a shut gate or a hold, and never emptied"

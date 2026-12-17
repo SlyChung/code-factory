@@ -185,6 +185,9 @@ The fifth round: four more, each with a test shown failing first (4 tests failed
 - **The board.** A withdrawn order's kit run or question is closed unless another live order is still linked to it;
   an unrelated order no longer keeps it open.
 
+The sixth round: one more, its test shown failing first. `factory down`'s `/exit` empties a `/clear` left in the box
+and goes in, as before the fifth round, so a held clear never keeps a session from stopping.
+
 ### Not in this release
 
 - **Every session stopped answering on 2026-12-14.** Not diagnosed: the kit reads no factory's panes or transcripts.
