@@ -194,6 +194,34 @@ class Review53(Withdraw):
         self.assertEqual(self.status(o1["id"]), "open")
 
 
+class Review53Second(Withdraw):
+    """The second round of the review of #53."""
+
+    def test_an_order_waiting_on_an_earlier_withdrawal_is_not_stranded(self):
+        x = self.add()
+        w0 = self.add()
+        y = self.add("--after", w0)
+        r = self.add("--after", y)
+        self.board.settle(self.vault, NOW)
+        self.assertEqual(self.withdraw(w0, x).returncode, 0)        # y now waits on x, through w0
+        got = self.withdraw(x, r)                                   # r after y -> w0 -> x: x would wait on itself
+        self.assertNotEqual(got.returncode, 0, got.stdout)
+        self.assertIn("would strand %s" % y, got.stdout + got.stderr)
+
+    def test_an_order_the_kit_held_before_any_pick_is_withdrawn(self):
+        a = self.add()
+        b = self.add()
+        self.board.settle(self.vault, NOW)
+
+        def held(rec, o):                                           # held by the kit on a letter, never picked
+            o["status"] = "held"
+            o.pop("picked_at", None)
+            o["links"] = [{"kind": "question", "id": "q-1", "by": "kit"}]
+        self.board._order_change(self.vault, a, "kit", NOW + 5, "test", held)
+        r = self.withdraw(a, b)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+
 class Stuck(Withdraw):
     def test_an_order_stuck_by_denials_withdrawn_its_followers_follow_too(self):
         a, b, c = self.chain()

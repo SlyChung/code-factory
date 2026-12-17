@@ -436,7 +436,7 @@ def poke(config, to, subject, path, line=None):
         return "poke owed to %s (not running)" % to
     line = line or "New mail: %s" % path
     import typist                             # v20.3 (K1): through the one sender; poked only when it went in
-    outcome, detail = typist.send(config, to, line, "poke")
+    outcome, detail = typist.send(config, to, line, "poke", follow=True)   # one shot: no next pass to wait for
     if outcome != typist.SUBMITTED:
         return "poke owed to %s (%s%s)" % (to, outcome, ": " + detail if detail else "")
     return "poked %s" % session

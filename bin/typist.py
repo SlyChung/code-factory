@@ -244,27 +244,33 @@ def own(found):
 
 # ---------------------------------------------------------------- one line
 
-def line(tmux, target, session, text, pause=ENTER_PAUSE, tries=ENTER_TRIES, pending=None, blind=False):
+def line(tmux, target, session, text, pause=ENTER_PAUSE, tries=ENTER_TRIES, pending=None, blind=False,
+         pending_pasted=False, enter_left=True, follow=False):
     """Type one line into a session's input box and read it back. -> (outcome, detail). pending: the hash of the
     kit's own line left in the box, which gets its Enter rather than being emptied. blind: a session the kit stops
-    (factory-up's /exit), typed even with no box to read."""
+    (factory-up's /exit), typed even with no box to read. The review of #53: pending_pasted: the kit's own line left
+    there was seen collapsed (`[Pasted text #N]`), so such a box is the kit's; enter_left False: a line left in the box
+    gets no Enter (a shut gate, a hold); follow: a one-shot sender's line is typed after a leftover that went in."""
     found = box(capture(tmux, target))
     if found is None and not blind:
         return UNREAD, "no input box on the pane"
     if not blind and typing(tmux, session):       # the owner's own `factory down` types its /exit all the same
         return BUSY, "a client is attached and typing"
     if found:
-        left = digest(found) == pending or bool(pending and pasted(found))   # the review of #53: a collapsed paste
+        left = digest(found) == pending or bool(pending and pending_pasted and pasted(found))   # the review of #53
         if not own(found) and not left:
             return BUSY, "the box holds text that is not the kit's"
-        same = digest(found) == digest(text) or (pasted(found) and pending == digest(text))
+        same = digest(found) == digest(text) or (pasted(found) and left and pending == digest(text))
         if left or same:
+            if not enter_left:
+                return BUSY, "the kit's own line is left in the box: no Enter under a shut gate or a hold"
             got = enter(tmux, target, found, pause, tries)
             if got != SUBMITTED:
                 return got, LEFT_HELD
             if same:
                 return SUBMITTED, "it was in the box already: sent with its Enter"
-            return WAITS, "the kit's earlier line went in now: this one waits for the next pass, never typed into " \
+            if not follow:
+                return WAITS, "the kit's earlier line went in now: this one waits for the next pass, never typed into " \
                           "the turn that line began"
         else:
             if not empty(tmux, target, pause):
@@ -356,10 +362,13 @@ def unsent(config, stem):
     return read_ledger(config, stem).get("unsent")
 
 
-def send(config, stem, text, kind="line", now=None):
+def send(config, stem, text, kind="line", now=None, enter_left=True, follow=False):
     """One line into an agent's session, through the halt's door. -> (outcome, detail). A line that does not go in is
-    kept in the ledger (its kind, since when, never its words) and named on Health past launcher.unsent_minutes; once
-    named, the kit types into that session nothing more until its box is read empty or a line goes in."""
+    kept in the ledger (its kind, since when, the hash of what the box holds, never its words) and named on Health
+    past launcher.unsent_minutes; once named, the kit types into that session nothing more until its box is read empty
+    or a line goes in. The review of #53: enter_left False gives a line left in the box no Enter (the loop, under a
+    shut gate or a hold); follow: a one-shot sender (a poke, the handoff note's request), whose line has no next pass,
+    is typed after a leftover that went in."""
     import halt
     if halt.door(config):
         return HALTED, "the factory is halted"
@@ -372,21 +381,40 @@ def send(config, stem, text, kind="line", now=None):
     left = led.get("unsent") or None
     if left and left.get("named"):
         found = box(capture("tmux", session + ":"))
-        if found and (digest(found) == left.get("hash") or pasted(found)):
+        if found and (digest(found) == left.get("hash") or (left.get("pasted") and pasted(found))):
+            if not enter_left or typing("tmux", session):
+                return BUSY, "its last line is still unsent (on Health): nothing more is typed into it"
             got = enter("tmux", session + ":", found, s["pause"], 1)
             if got != SUBMITTED:
                 return got, "its last line is still unsent (on Health): nothing more is typed into it"
+            led.pop("unsent", None)
+            write_ledger(config, stem, led)
+            if not follow:                        # the review of #53: never typed into the turn that line began
+                return WAITS, "its last line went in now: this one waits for the next pass"
+            left = None
         elif found:
             return BUSY, "its last line is still unsent (on Health): nothing more is typed into it"
     outcome, detail = line("tmux", session + ":", session, text, s["pause"], s["tries"],
-                           pending=(left or {}).get("hash"))
+                           pending=(left or {}).get("hash"), pending_pasted=bool((left or {}).get("pasted")),
+                           enter_left=enter_left, follow=follow)
     if outcome in (SUBMITTED, WAITS):
         led.pop("unsent", None)
     elif outcome in (HELD, BUSY, UNREAD):
         same = left and left.get("kind") == kind and left.get("outcome") == outcome
-        led["unsent"] = {"kind": kind, "outcome": outcome, "since": left["since"] if same else now,
-                         "hash": (left or {}).get("hash") if outcome != HELD or detail == LEFT_HELD else digest(text),
-                         "named": bool(same and left.get("named"))}
+        entry = {"kind": kind, "outcome": outcome, "since": left["since"] if same else now,
+                 "hash": (left or {}).get("hash"), "pasted": bool((left or {}).get("pasted")),
+                 "named": bool(same and left.get("named"))}
+        if outcome == HELD:                       # the review of #53: the ledger names what the box holds now
+            found = box(capture("tmux", session + ":"))
+            if found and pasted(found):           # the kit's own line, collapsed: kept as the kit's
+                entry["pasted"] = True
+                if detail != LEFT_HELD:
+                    entry["hash"] = digest(text)
+            elif found:
+                entry["hash"], entry["pasted"] = digest(found), False
+            elif detail != LEFT_HELD:
+                entry["hash"] = digest(text)
+        led["unsent"] = entry
     write_ledger(config, stem, led)
     name_unsent(config, stem, now)
     return outcome, detail
@@ -435,11 +463,11 @@ def settle(config, stem, now=None):
             led.pop("unsent", None)               # read empty: whatever was held went in or was taken out
             write_ledger(config, stem, led)
         return "", "empty" if found == "" else "no box"
-    if typing("tmux", session) or not (own(found) or digest(found) == u.get("hash") or (u.get("hash") and pasted(found))):
+    if typing("tmux", session) or not (own(found) or digest(found) == u.get("hash") or (u.get("pasted") and pasted(found))):
         return "left", "not the kit's text, or someone typing"
     pause = settings(config)["pause"]
-    if not norm(found).startswith("/clear") or norm(found) == "/clear":   # sent whole: one line (a bare /clear too),
-        # or lines a session reads as one message
+    if not norm(found).startswith("/clear"):     # sent whole: one line, or lines a session reads as one message; any
+        # /clear is emptied and owed, so the loop clears it and knows (the second round on #53)
         if enter("tmux", session + ":", found, pause, settings(config)["tries"]) == SUBMITTED:
             led.pop("unsent", None)
             write_ledger(config, stem, led)

@@ -238,7 +238,7 @@ def say(config, stem, line):
     if halt.door(config):
         return
     import typist                             # v20.3 (K1): through the one sender, read back
-    return typist.send(config, stem, line, "fresh")
+    return typist.send(config, stem, line, "fresh", follow=True)   # one shot: the note is waited for now
 
 
 def restart(config, stem):

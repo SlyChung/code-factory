@@ -85,7 +85,7 @@ def write_state(config, data):
     os.replace(path + ".tmp", path)
 
 
-def tmux_send(config, stem, keys):
+def tmux_send(config, stem, keys, enter_left=True):
     """v20.3 (K1): one line through the kit's one sender (bin/typist.py): its text, its Enter after a pause, and the
     box read back. -> (outcome, detail); "submitted" only when the look says the line went in. V20, the halt (H2):
     the door is the typist's, in front of every line."""
@@ -93,7 +93,7 @@ def tmux_send(config, stem, keys):
     if halt.door(config):                         # V20, the halt (H2): the loop's tell and clear type nothing
         return typist.HALTED, "the factory is halted"
     kind = "clear" if keys == CLEAR else "start" if keys == start_line(config, stem) else "tell"
-    return typist.send(config, stem, keys, kind)
+    return typist.send(config, stem, keys, kind, enter_left=enter_left)
 
 
 def went_in(got):
@@ -673,14 +673,19 @@ def resume_tells(config, rec, state, lanes, running, gate_shut, send, skip, type
     evening, 8). Under a shut gate nothing is typed, and the tells wait until it opens. -> [(stem, what)]."""
     import fleetwatch
     resumed = halt.last_resumed(config)
-    if resumed is None or state.get("resume_told") == resumed:
+    only = None
+    if resumed is not None and state.get("resume_told") == resumed:
+        only = set(state.get("resume_owed") or [])    # the review of #53: only the tells that did not go in
+        if not only:
+            return []
+    if resumed is None:
         return []
     if gate_shut():
         return [("*", "not told to go on after the resume at %s: the usage gate is shut" % resumed)]
     nudged = state.setdefault("nudged", {})
-    out, first, owed = [], True, False
+    out, first, owed = [], True, []
     for stem, a in sorted(config.agents.items()):
-        if a["type"] not in LIST_TYPES or stem in skip:
+        if a["type"] not in LIST_TYPES or stem in skip or (only is not None and stem not in only):
             continue
         picked = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked")
         if not picked:
@@ -700,13 +705,12 @@ def resume_tells(config, rec, state, lanes, running, gate_shut, send, skip, type
             got = send(stem, GO_ON_LINE % (oid, oid))
             if not went_in(got):                  # v20.3 (K1): told only when it went in; the review of #53: and the
                 out.append((stem, "not told to go on with %s: did not go in (%s)" % (oid, not_in(got))))
-                owed = True                       # resume's tells are owed until every one has gone in
+                owed.append(stem)                 # resume's tells are owed until every one has gone in
                 continue
             nudged[stem] = {"key": key, "at": now, "order": oid}
             typed_now.add(stem)
             out.append((stem, "told to go on with %s after the resume" % oid))
-    if not owed:
-        state["resume_told"] = resumed
+    state["resume_told"], state["resume_owed"] = resumed, owed
     return out
 
 
@@ -905,7 +909,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         else:
             seen = lambda stem, since, bound=None: True                                           # noqa: E731
     settle = send is None                         # v20.3 (K1): the boxes are read only by the real sender
-    send = send or (lambda stem, keys: tmux_send(config, stem, keys))
+    send = send or (lambda stem, keys: tmux_send(config, stem, keys,   # the review of #53: a line left in the box
+                                                 enter_left=not (gate_shut() or holding())))   # gets no Enter then
     running = running or (lambda stem: tmux_running(config, stem))
     if start is None:
         import floor

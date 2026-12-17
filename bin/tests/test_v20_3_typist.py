@@ -370,13 +370,13 @@ class Review53(Pane):
         self.assertEqual([norm(t) for t in self.texts("builders")], [norm(line)], "the leftover went in; /clear waits")
         self.assertNotIn("unsent", typist.read_ledger(config, "builders"))
 
-    def test_a_bare_clear_left_in_the_box_gets_its_enter(self):
+    def test_a_bare_clear_left_in_the_box_is_emptied_and_owed_not_sent_unannounced(self):
+        """The second round on #53: a /clear settle sent would clear the session with the loop none the wiser."""
         import typist
         self.standin("builders")
         self.left("builders", "/clear")
-        self.assertEqual(typist.settle(self.config(), "builders")[0], "sent")
-        self.assertTrue(self.wait_for(lambda: self.texts("builders")))
-        self.assertEqual(self.texts("builders"), ["/clear"])
+        self.assertEqual(typist.settle(self.config(), "builders")[0], "emptied")
+        self.assertEqual(self.texts("builders"), [])
 
     def test_a_long_line_the_box_collapsed_is_still_the_kit_s(self):
         import typist
@@ -433,6 +433,76 @@ class Review53(Pane):
         self.assertEqual(self.texts("builders"), ["/clear"], "the idle clear, and no start line behind it")
 
 
+class Review53Second(Pane):
+    """The second round of the review of #53."""
+    left = Review53.left
+
+    def test_the_owner_s_long_paste_is_never_taken_for_the_kit_s_line(self):
+        import typist
+        self.standin("builders", never=True, collapse=40)
+        config = self.config()
+        typist.write_ledger(config, "builders", {"unsent": {"kind": "tell", "outcome": "held", "since": NOW,
+                                                            "hash": typist.digest("a short kit line"), "named": False}})
+        target = config.session("builders") + ":"
+        subprocess.run(["tmux", "send-keys", "-t", target, "-l", "the owner's own long draft, pasted, half written"])
+        time.sleep(0.3)
+        self.assertIn("[Pasted text", self.pane("builders"))
+        self.assertEqual(typist.send(config, "builders", "/clear", "clear", now=NOW + MIN)[0], "busy")
+        self.assertEqual(typist.settle(config, "builders")[0], "left")
+        self.assertIn("[Pasted text", self.pane("builders"), "no Enter, nothing typed behind it")
+
+    def test_the_ledger_names_the_line_in_the_box_when_none_was_pending(self):
+        import typist
+        self.standin("builders", never=True)
+        config = self.config()
+        line = self.loop_mod().OPEN_LINE % (self.other, "clock-t2", "builders")
+        target = config.session("builders") + ":"
+        subprocess.run(["tmux", "send-keys", "-t", target, "-l", line])
+        time.sleep(0.3)
+        self.assertEqual(typist.send(config, "builders", line, "tell", now=NOW)[0], "held")
+        self.assertEqual(typist.read_ledger(config, "builders")["unsent"]["hash"], typist.digest(line))
+
+    def test_a_named_leftover_that_goes_in_is_not_followed_in_the_same_breath(self):
+        import typist
+        self.standin("builders")
+        config = self.config()
+        line = self.loop_mod().OPEN_LINE % (self.other, "clock-t2", "builders")
+        self.left("builders", line)
+        led = typist.read_ledger(config, "builders")
+        led["unsent"]["named"] = True
+        typist.write_ledger(config, "builders", led)
+        got = typist.send(config, "builders", "/clear", "clear", now=NOW + MIN)
+        self.assertEqual(got[0], "waits", got)
+        time.sleep(0.5)
+        self.assertEqual([norm(t) for t in self.texts("builders")], [norm(line)])
+
+    def test_a_clear_under_a_shut_gate_gives_no_enter_to_a_line_left_in_the_box(self):
+        self.standin("builders")
+        theloop, config = self.loop_mod(), self.config()
+        self.pass_(NOW)
+        line = theloop.OPEN_LINE % (self.other, "clock-t2", "builders")
+        self.left("builders", line)
+        st = theloop.read_state(config)
+        st.setdefault("clears_owed", {})["builders"] = {"why": "owed", "line": True, "since": NOW}
+        theloop.write_state(config, st)
+        theloop.loop_pass(config, NOW + MIN, running=lambda stem: stem in self.up, lanes=self.lanes(NOW + MIN),
+                          start=lambda stem, ln: None, gate_shut=lambda: True, holding=lambda: False)
+        time.sleep(0.4)
+        self.assertEqual(self.texts("builders"), [])
+
+    def test_a_poke_behind_a_leftover_still_goes_in(self):
+        """A one-shot sender (a poke, the handoff note's request) has no next pass: its line follows the leftover."""
+        import fleetagent
+        self.standin("builders")
+        config = self.config()
+        line = self.loop_mod().OPEN_LINE % (self.other, "clock-t2", "builders")
+        self.left("builders", line)
+        got = fleetagent.poke(config, "builders", None, "/a/letter.md")
+        self.assertTrue(got.startswith("poked"), got)
+        self.assertTrue(self.wait_for(lambda: len(self.texts("builders")) >= 2))
+        self.assertEqual([norm(t) for t in self.texts("builders")], [norm(line), "New mail: /a/letter.md"])
+
+
 class Review53Loop(L.Loop):
     """The review of #53: the loop's own faults, with the test's own send."""
 
@@ -449,6 +519,19 @@ class Review53Loop(L.Loop):
             theloop.resume_tells(config, rec, state, lanes, lambda s: True, lambda: False,
                                  lambda s, k: sent.append((s, k)) or ("submitted", ""), set(), set(), NOW + MIN)
         self.assertEqual([s for s, _ in sent], ["builders"])
+
+    def test_after_a_resume_only_the_tells_that_did_not_go_in_are_owed(self):
+        from unittest import mock
+        theloop, config = self.loop, self.config()
+        import board
+        rec = board.load(self.vault)
+        lanes = {s: {"state": "idle", "context_tokens": None, "last_call": NOW, "subs_running": 0} for s in self.up}
+        state = {}
+        with mock.patch.object(theloop.halt, "last_resumed", lambda c: "2026-12-17T01:00:00+00:00"):
+            theloop.resume_tells(config, rec, state, lanes, lambda s: True, lambda: False,
+                                 lambda s, k: ("busy", "the owner is typing"), set(), set(), NOW)
+        self.assertEqual(state.get("resume_told"), "2026-12-17T01:00:00+00:00", "the resume is not done again for all")
+        self.assertEqual(state.get("resume_owed"), ["builders"])
 
     def test_an_idle_agent_cleared_this_pass_is_told_only_once_its_new_session_is_seen(self):
         self.run_pass(NOW)

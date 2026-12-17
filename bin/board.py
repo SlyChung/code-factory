@@ -1215,7 +1215,8 @@ def withdraw(vault, oid, replaced_by, who, now):
             if not o.get("task"):                 # the review of #53: a mail, issue, question, gap or merge order is
                 raise Refused("withdraw: %s is no task's work order (a %s order): only a task's orders are withdrawn"
                               % (oid, o.get("kind") or "kit's"))      # the kit's, closed by its own letter
-            asked = [l for l in o.get("links") or [] if l.get("kind") in ("question", "run", "order")]
+            asked = [l for l in o.get("links") or [] if l.get("kind") in ("question", "run", "order")
+                     and l.get("by") != "kit"]    # the kit's own hold on a letter is no question of its agent's
             if o.get("picked_at") or (o["status"] == "held" and asked):   # ... and one picked before v19.3 wrote
                 raise Refused("withdraw: %s was picked by %s%s: an order is not withdrawn from under its agent" % (
                     oid, o.get("agent"), " and is held on what it asked" if o["status"] == "held" else
@@ -1231,26 +1232,34 @@ def withdraw(vault, oid, replaced_by, who, now):
             raise Refused("withdraw: %s is withdrawn itself: name the order that replaces it" % replaced_by)
         graph = {i: [k for kind, k in _waits(x) if kind == "order"] for i, x in rec.orders.items()}
 
-        def reaches(start, goal):
-            todo, seen = [start], set()
+        def path_to_oid(start):
+            """The orders from start to oid, each waiting on the next (a withdrawn order on its replacement, as
+            _resolved follows it), or None: the replacement must not come, by any road, after the order it replaces
+            (the second round on #53: through an earlier withdrawal too)."""
+            todo, parent = [start], {start: None}
             while todo:
                 n = todo.pop()
-                if n == goal:
-                    return True
-                if n in seen:
-                    continue
-                seen.add(n)
-                nxt = list(graph.get(n, []))
                 if n == oid:
-                    nxt = [replaced_by]
-                elif (rec.orders.get(n) or {}).get("status") == "withdrawn" and rec.orders[n].get("replaced_by"):
-                    nxt = [rec.orders[n]["replaced_by"]]  # the review of #53: through an earlier withdrawal too
-                todo.extend(nxt)
-            return False
-        stranded = [f for f in followers(rec, oid) if f == replaced_by or reaches(replaced_by, f)]
-        if stranded:
-            raise Refused("withdraw: %s would strand %s: it waits on %s, and %s waits on it, so it would wait on itself; "
-                          "name a replacement that does not come after it" % (oid, ", ".join(stranded), oid, replaced_by))
+                    road = []
+                    while n is not None:
+                        road.append(n)
+                        n = parent[n]
+                    return road[::-1]
+                x = rec.orders.get(n) or {}
+                nxt = [x["replaced_by"]] if x.get("status") == "withdrawn" and x.get("replaced_by") else graph.get(n, [])
+                for m in nxt:
+                    if m not in parent:
+                        parent[m] = n
+                        todo.append(m)
+            return None
+        road = path_to_oid(replaced_by)
+        if road:
+            waiting = [n for n in road[:-1] if (rec.orders.get(n) or {}).get("status") != "withdrawn"]
+            stranded = waiting[-1] if waiting else replaced_by    # the live order that waits on it, through any
+                                                                  # withdrawal
+            raise Refused("withdraw: %s would strand %s: it waits on %s, and %s comes after it (%s), so it would wait "
+                          "on itself; name a replacement that does not come after it" % (
+                              oid, stranded, oid, replaced_by, " -> ".join(road)))
         _move(o, "withdrawn", "withdraw", now)
         o["replaced_by"] = replaced_by
         live = set(new.get("covers") or [])

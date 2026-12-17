@@ -154,6 +154,17 @@ Twelve findings, each fixed with a test shown failing first (15 tests failed on 
   orders are withdrawn.
 - **The read hook.** After an unfixed `cd`, `factory` and `ls` setting any value are refused, fail closed.
 
+The second round: nine more, each with a test shown failing first (9 tests failed on 69c47e1).
+
+- **The sender.** A collapsed paste is the kit's only when the ledger saw the kit's own line collapse, so the owner's
+  pasted draft never gets an Enter; the ledger names what the box holds, also when nothing was pending; a named
+  leftover that goes in ends the call too; under a shut gate or a hold a line left in the box gets no Enter, from any
+  path. A poke and the handoff note's request, which have no next pass, are typed after a leftover that went in. Any
+  `/clear` left in the box is emptied and owed, so the loop clears it and knows.
+- **The loop.** After a resume only the go-on lines that did not go in are owed (`resume_owed`); no agent is told twice.
+- **The board.** The strand check follows every road through earlier withdrawals and names the live order stranded;
+  an order the kit held on a letter before any pick is withdrawn.
+
 ### Not in this release
 
 - **Every session stopped answering on 2026-12-14.** Not diagnosed: the kit reads no factory's panes or transcripts.
