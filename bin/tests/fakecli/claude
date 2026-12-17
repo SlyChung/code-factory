@@ -1,0 +1,18 @@
+#!/usr/bin/env python3
+"""A stand-in Claude Code session for the tests (v20.3, K3): a process named `claude`, running in the folder it was
+started in (its session's folder), that runs one command as its child, as the CLI's Bash tool does, and exits with the
+command's code. `--cd DIR` runs the command in DIR, as a `cd` in the Bash tool moves the shell and not the CLI.
+
+    claude [--cd DIR] -- COMMAND...
+"""
+import os
+import subprocess
+import sys
+
+args = sys.argv[1:]
+cd = None
+if args[:1] == ["--cd"]:
+    cd, args = args[1], args[2:]
+if args[:1] == ["--"]:
+    args = args[1:]
+sys.exit(subprocess.run(args, cwd=cd or os.getcwd()).returncode)

@@ -229,6 +229,48 @@ def claude_ancestor(pid=None, proc="/proc", uid=None, ps="ps"):
     return None
 
 
+def claude_session(pid=None, proc="/proc", ps="ps", lsof="lsof"):
+    """v20.3 (K3): the session a command runs in: (pid, folder) of the nearest Claude Code process among pid's parents,
+    its folder the one it runs in (the CLI's own: the Bash tool's `cd` moves its shell, never the CLI), or None when
+    no such process is among them. folder None: the process found, its folder unreadable. Raises AncestryUnknown when
+    not even pid itself can be read. A parent that cannot be read ends the walk, as claude_ancestor's."""
+    pid = os.getpid() if pid is None else pid
+    read = (lambda p: _proc_entry(p, proc))
+    first = read(pid)
+    if first is None and ps:
+        read = (lambda p: _ps_entry(p, ps))
+        first = read(pid)
+    if first is None:
+        raise AncestryUnknown("no %s, and `ps` %s" % (proc, "did not answer" if ps else "is not used"))
+    seen, current = {pid}, first[0]
+    while current > 0 and current not in seen and len(seen) < 256:
+        seen.add(current)
+        entry = read(current)
+        if entry is None:
+            return None
+        ppid, comm, argv, _ = entry
+        if _is_claude(comm, argv):
+            return current, _folder(current, proc, lsof)
+        current = ppid
+    return None
+
+
+def _folder(pid, proc="/proc", lsof="lsof"):
+    """A process's working folder: /proc/<pid>/cwd, else `lsof -a -p <pid> -d cwd -Fn` (macOS). None when unread."""
+    try:
+        return os.path.realpath(os.readlink(os.path.join(proc, str(pid), "cwd")))
+    except OSError:
+        pass
+    try:
+        r = subprocess.run([lsof, "-a", "-p", str(pid), "-d", "cwd", "-Fn"], capture_output=True, text=True, timeout=5)
+        for line in r.stdout.splitlines():
+            if line.startswith("n/"):
+                return os.path.realpath(line[1:])
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return None
+
+
 def owner_shell_refusal(find=None):
     """-> why a command with no CLAUDECODE is still not the owner's own shell, or None: a Claude Code process among its
     parents (an agent that dropped the variable), or parents that cannot be read (fails closed)."""

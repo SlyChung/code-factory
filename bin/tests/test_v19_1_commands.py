@@ -15,6 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import test_fleetwatch as W  # noqa: E402
 import test_v19_1_record as R  # noqa: E402
+import session as S  # noqa: E402
 
 FACTORY = os.path.join(os.path.dirname(HERE), "factory")
 
@@ -30,14 +31,17 @@ class Board(W.Watch):
         self.board = board
         board.convert(self.vault, now=W.NOW)
 
-    def run_board(self, *args, where="vault", session=True):
+    def run_board(self, *args, where="vault", session=True, cd=None):
+        """v20.3 (K3): an agent's command runs in its session, a stand-in CLI started in its folder (session.py); cd:
+        where its shell stands, which decides nothing."""
         env = dict(os.environ, FACTORY_TOML=self.toml)
         env.pop("CLAUDECODE", None)
-        env.pop("CLAUDE_PROJECT_DIR", None)    # the working directory decides, as in an agent's shell
+        env.pop("CLAUDE_PROJECT_DIR", None)
+        cmd = [sys.executable, FACTORY, "board"] + list(args)
         if session:
             env["CLAUDECODE"] = "1"
-        return subprocess.run([sys.executable, FACTORY, "board"] + list(args), capture_output=True, text=True, env=env,
-                              cwd=os.path.join(self.root, where))
+            cmd = S.command(cmd, cd=os.path.join(self.root, cd) if cd else None)
+        return subprocess.run(cmd, capture_output=True, text=True, env=env, cwd=os.path.join(self.root, where))
 
     def front(self, task="clock-t2"):
         return self.board.load(self.vault).tasks[task]["front"]

@@ -1,0 +1,15 @@
+# What the millwright installs inside v20.3's update window, in any factory, and how `factory verify` reads it back
+# (docs/upgrade-toml.md). One charter changes: the planner withdraws an order a spec change overturned while nobody has
+# picked it, not only an order stuck by denials (the typed-lines brief, K5). The method pages it reads (method/planning.md,
+# method/board.md) come with the kit. No skill changes. Agents by type only.
+release = "v20.3"
+
+# The `issues` letters this release closes, by slug. None.
+closes = []
+
+[[change]]
+what = "the planner's charter: `withdraw` takes an order you replaced that nobody has picked, as well as one stuck by denials; through its one import"
+agents = "type:planner"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"

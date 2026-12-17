@@ -245,7 +245,10 @@ WHOLE_SENTENCE = {"R0583": "The fence refuses them, and the mail folder."}
 STOPPED_FILES = {}
 # A later release that changes a file of the three folders changes docs/build/v19.7/files.sha256 in the same commit,
 # and its words here: {file: [(release, words added)]}.
-LATER_WORDS = {"method/the-loop.md": [("v20.2", 34)]}    # K5: `--task` on a mail, answer or issue order
+LATER_WORDS = {"method/the-loop.md": [("v20.2", 34)],    # K5: `--task` on a mail, answer or issue order
+               # v20.3 (K5): an order nobody has picked is withdrawn, its followers follow the replacement
+               "agents/planner/charter.md": [("v20.3", 6)], "method/board.md": [("v20.3", 58)],
+               "method/planning.md": [("v20.3", 58)]}
 # Amendment 1 to the signed table (docs/build/v19.7/amendment-1.md, signed 2026-12-11): a "to code" row it marks R keeps
 # its words, bold included.
 AMENDED_R = {
