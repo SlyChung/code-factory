@@ -81,6 +81,8 @@ WALL = {
     # the first-day faults brief (K1): the watcher restarts a stopped collector halted or not (it uses no tokens)
     ("bin/monitorwatch.py", "monitor_pass", "now - beat"): "the monitor's heartbeat: whether it is fresh",
     ("bin/monitorwatch.py", "monitor_pass", "now - last"): "a restarted collector's start, which no halt pauses",
+    ("bin/typist.py", "typing", "now - int(ln)"): ("v20.3 (K1): a client's last keystroke, tmux's wall-clock stamp: "
+                                                 "someone typing now, which no halt pauses"),
     ("bin/monitorwatch.py", "monitor_pass", "now - t"): "the restarts of the last hour: a count, not a wait",
     ("bin/monitorwatch.py", "tell", "now - beat"): "the heartbeat's age, said in the owner's letter",
     ("bin/monitorwatch.py", "main", "time.time() - beat"): "the heartbeat's age, shown by factory status",

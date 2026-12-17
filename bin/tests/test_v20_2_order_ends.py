@@ -71,6 +71,7 @@ class Ends(F4.Fourth):
         self.assertEqual(len(self.owner_letters("not-told")), 1)
 
     def test_a_clear_the_session_ignores_is_tried_once_more_then_on_health_with_one_letter(self):
+        os.environ.pop("FAKE_TMUX_STAMPS", None)    # v20.3 (K1): the clear does not take: no new session
         self.stuck_with_two_left()
         for k in range(2, 40, 2):                            # idle, in the same session, never a call after the clear
             self.L("idle", session="a", last=NOW + 90)
@@ -81,6 +82,7 @@ class Ends(F4.Fourth):
         self.assertIn("twice", self.letter_text("clear-did-not-take"))
 
     def test_a_clear_not_tried_again_because_its_turn_ran_on_is_told_as_one_clear(self):
+        os.environ.pop("FAKE_TMUX_STAMPS", None)    # v20.3 (K1): the clear does not take: no new session
         self.stuck_with_two_left()
         self.L("idle", session="a", last=NOW + 90)
         self.turn(NOW + 2 * MIN)

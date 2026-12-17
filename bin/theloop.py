@@ -38,6 +38,8 @@ PANE_QUIET_SECONDS = 120       # the fourth review of #44 (1): an agent the moni
                                # tmux pane for a lane, its turn over once the pane has printed nothing this long
 FREE_LINE = ("%s is free (%s): every link it waited on is resolved, and it is back on your list at its priority. "
              "factory board jobs %s")
+FAILED_LINE = ("%s: the kit could not clear your session. Read your job list, factory board jobs %s, and pick the top "
+               "open order (method/the-loop.md); this session goes on.")    # v20.3 (K1): its clears do not take
 STOPPED_LINE = ("%s is still picked and your turn has ended with nothing filed for it. End it one of three ways "
                 "(method/the-loop.md): factory board done %s --commit <sha> --test <requirement>=<test>; held on a link "
                 "you file: ask (a question), run (a run request) or wait (on another order); or factory board stuck %s "
@@ -84,12 +86,23 @@ def write_state(config, data):
 
 
 def tmux_send(config, stem, keys):
-    import subprocess
+    """v20.3 (K1): one line through the kit's one sender (bin/typist.py): its text, its Enter after a pause, and the
+    box read back. -> (outcome, detail); "submitted" only when the look says the line went in. V20, the halt (H2):
+    the door is the typist's, in front of every line."""
+    import typist
     if halt.door(config):                         # V20, the halt (H2): the loop's tell and clear type nothing
-        return
-    session = config.session(stem)
-    subprocess.run(["tmux", "send-keys", "-t", session + ":", "-l", keys], capture_output=True)
-    subprocess.run(["tmux", "send-keys", "-t", session + ":", "Enter"], capture_output=True)
+        return typist.HALTED, "the factory is halted"
+    kind = "clear" if keys == CLEAR else "start" if keys == start_line(config, stem) else "tell"
+    return typist.send(config, stem, keys, kind)
+
+
+def went_in(got):
+    """Whether a line went in: the typist's look said so. A test's own send returns None: taken as gone in."""
+    return got is None or (isinstance(got, tuple) and got[:1] == ("submitted",))
+
+
+def not_in(got):
+    return "%s%s" % (got[0], ": " + got[1] if len(got) > 1 and got[1] else "") if isinstance(got, tuple) else str(got)
 
 
 def tmux_running(config, stem):
@@ -684,7 +697,10 @@ def resume_tells(config, rec, state, lanes, running, gate_shut, send, skip, type
             if not first:
                 halt.pause(config.launcher["stagger_seconds"])
             first = False
-            send(stem, GO_ON_LINE % (oid, oid))
+            got = send(stem, GO_ON_LINE % (oid, oid))
+            if not went_in(got):                  # v20.3 (K1): told only when it went in
+                out.append((stem, "not told to go on with %s: did not go in (%s)" % (oid, not_in(got))))
+                continue
             nudged[stem] = {"key": key, "at": now, "order": oid}
             typed_now.add(stem)
             out.append((stem, "told to go on with %s after the resume" % oid))
@@ -765,7 +781,10 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
             if gate_shut():
                 out.append((stem, "stopped with %s picked; not typed, the usage gate is shut" % oid))
                 continue
-            send(stem, STOPPED_LINE % (oid, oid, oid))
+            got = send(stem, STOPPED_LINE % (oid, oid, oid))
+            if not went_in(got):                  # v20.3 (K1): told only when it went in
+                out.append((stem, "stopped with %s picked: its line did not go in (%s)" % (oid, not_in(got))))
+                continue
             nudged[stem] = {"key": key, "at": now, "order": oid}
             out.append((stem, "stopped with %s picked: told its endings" % oid))
         elif halt.elapsed(config, max(n["at"], s["since"]), now) >= bound:
@@ -851,7 +870,8 @@ def pane_lanes(config, lanes, now, activity=None, every=False):
     return out
 
 
-def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=None, lanes=None, holding=None):
+def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=None, lanes=None, holding=None,
+              seen=None):
     """One pass over every list-working agent. -> [(stem, what)]. send(stem, keys) types a line into the session;
     running(stem) says whether its session is up (a session that is down starts clear at its next start); start(stem,
     line) starts an idle agent's session with the line; gate_shut() is the usage gate (shut: nobody is started).
@@ -862,12 +882,27 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     a clear is typed only once the session's turn has ended (state idle), and is checked by took(): a newer session
     seen (A7), or, with no session id, a call since it at under CLEAR_TOOK of the context before; one that does not
     take in CLEAR_CHECK_MINUTES is never typed again, and Health says so once; it blocks no tell (F7). After
-    an idle registration the kit types `/clear` and nothing else."""
+    an idle registration the kit types `/clear` and nothing else.
+
+    v20.3 (K1): every line goes through the one sender, and counts only when it went in (went_in): a clear or a tell
+    that did not is owed again at the next pass. /clear and the start line are two steps: the start line is typed
+    only once the new session is seen (seen(stem, since), the SessionStart hook's stamp, within
+    launcher.clear_seen_seconds); until then it is owed (state starts_owed). A box holding the kit's own unsent text
+    is put right before anything is typed (typist.settle). An agent whose clears did not take is not left silent: at
+    an order's end it is told its list in the session it has (FAILED_LINE)."""
     import board
     now = time.time() if now is None else now
     refused = halt.door(config)                   # V20, the halt (H2): a halted factory's loop runs nothing
     if refused:
         return [("*", "not: " + refused)]
+    stamped = seen is not None or send is None    # v20.3 (K1): a clear judged by the new session's stamp too
+    if seen is None:                              # ... but a test's own send has no session to see
+        if send is None:
+            import typist
+            seen = lambda stem, since, bound=None: typist.new_session(config, stem, since, bound)   # noqa: E731
+        else:
+            seen = lambda stem, since, bound=None: True                                           # noqa: E731
+    settle = send is None                         # v20.3 (K1): the boxes are read only by the real sender
     send = send or (lambda stem, keys: tmux_send(config, stem, keys))
     running = running or (lambda stem: tmux_running(config, stem))
     if start is None:
@@ -883,6 +918,11 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     if not board.exists(vault):
         return []
     lanes = read_lanes(config, now) if lanes is None else lanes
+    state0 = read_state(config)
+    if not state0.get("v20_3_unpicked"):          # v20.3 (K2), the install's catch-up, once: a reported order `pick`
+        board.unpick_reported(vault, now)         # took is reported again, where a ruling reaches it
+        state0["v20_3_unpicked"] = now
+        write_state(config, state0)
     freed = [oid for oid, frm, to in board.settle(vault, now) if (frm, to) == ("held", "open")]
     resolve_runs(config, vault, now)              # an order it frees is freed on the pass after
     resolve_kit_links(config, vault, now)
@@ -893,12 +933,36 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         o = rec.orders[oid]
         tells.append({"agent": o.get("agent"), "order": oid, "task": o.get("task")})
     agents = state.setdefault("agents", {})
+    settled, sent_at_start = [], {}
+    if settle:                                    # v20.3 (K1): a box holding the kit's own unsent text, put right
+        import typist
+        for stem, a in sorted(config.agents.items()):
+            if a["type"] not in LIST_TYPES or not running(stem):
+                continue
+            what, detail = typist.settle(config, stem, now)
+            if what == "sent":                    # that line went in: the pass does not type it again
+                sent_at_start[stem] = detail
+            if what == "emptied":                 # /clear run together with its line: nothing of it went in
+                state.setdefault("clears_owed", {})[stem] = {"why": "its box held the kit's lines unsent",
+                                                             "line": True, "since": now}
+                state["clear_failed"] = [x for x in state.get("clear_failed") or [] if x != stem]
+            if what:
+                settled.append((stem, "its box held the kit's own text unsent: %s" % what))
+    if sent_at_start:                             # v20.3 (K1): a line settle sent counts as this pass's own
+        import typist
+        typed = send
+
+        def send(stem, keys):
+            if sent_at_start.get(stem) == typist.digest(keys):
+                sent_at_start.pop(stem)
+                return typist.SUBMITTED, "its Enter, at the pass's start"
+            return typed(stem, keys)
     waited = set(state.get("cleared_waiting") or [])
     wait = config.board.get("verdict_wait_minutes", 30) * 60
     # the second review of #44 (F10): the loop's first run replays nothing of the board's log written before it
     log, log_seen = board.log_since(vault, state.get("log_seen"))
     idles = [e for e in log if e.get("what") == "idle"]
-    out = []
+    out = list(settled)
     cleared_now = set()                               # F11: one clear an agent a pass
     told_now = set()                                  # K3 (first-day faults): a start line or a tell typed this pass
     ends = state.setdefault("ended", {})              # ... an order's end, until its agent is cleared and told
@@ -914,10 +978,34 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
 
     import fleetwatch                             # V20 (K3): the one notion of a turn being over, fleetwatch's
 
+    starts = state.setdefault("starts_owed", {})     # v20.3 (K1): cleared, its start line waits for the new session
+
+    def start_after(stem, since, why, bound=None):
+        """The start line, once the new session is seen; owed until then. -> True when it went in."""
+        if not seen(stem, since, bound):
+            starts[stem] = {"at": since, "why": why, "since": (starts.get(stem) or {}).get("since", now)}
+            out.append((stem, "cleared; its new session not yet seen, its start line waits: " + why))
+            return False
+        got = send(stem, start_line(config, stem))
+        if not went_in(got):
+            starts[stem] = {"at": since, "why": why, "since": (starts.get(stem) or {}).get("since", now)}
+            out.append((stem, "its start line did not go in (%s), owed: %s" % (not_in(got), why)))
+            return False
+        starts.pop(stem, None)
+        told_now.add(stem)                        # K3 (first-day faults): cleared and told
+        return True
+
     def clear(stem, why, line=True):
         if stem in failed:                        # the third review of #44 (1): its clears did not take; it works on
             owed.pop(stem, None)
             ended_failed[stem] = {"why": why, "at": now}  # the fourth review (8): kept for when the failure ends
+            if (line and running(stem) and stem not in told_now and fleetwatch.turn_over(lanes.get(stem))
+                    and not gate_shut()):         # v20.3 (K1): never silent; told its list in the session it has
+                got = send(stem, FAILED_LINE % (stem, stem))
+                if went_in(got):
+                    told_now.add(stem)
+                    out.append((stem, "not cleared, its clears do not take (on Health); told its list: " + why))
+                    return
             out.append((stem, "not cleared, its clears do not take (on Health): " + why))
             return
         if stem in cleared_now:                   # F11: already cleared this pass; this ending is in the same session
@@ -935,17 +1023,23 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         if line and holding() and not any(goes_on(o) for o in work_on_list(config, board.load(vault), stem)):
             line = False                          # the first review of #49 (gate 1): in a hold with nothing on its list
             state.setdefault("idle", {})[stem] = now      # that goes on, the clear alone; it waits among the idle
-        owed.pop(stem, None)                      # agents and is told once when the hold lifts
+        t0 = time.time()                          # agents and is told once when the hold lifts
+        got = send(stem, CLEAR)
+        if not went_in(got):                      # v20.3 (K1): not cleared; owed, and tried at the next pass
+            owed[stem] = {"why": why, "line": line, "since": (owed.get(stem) or {}).get("since", now)}
+            out.append((stem, "clear did not go in (%s), owed: %s" % (not_in(got), why)))
+            return
+        owed.pop(stem, None)
         cleared_now.add(stem)
         stopped.pop(stem, None)                   # a new session starts: its stop is counted afresh
         told_in.pop(stem, None)                   # the fourth review (3): ... and is told afresh
         state.setdefault("told", {}).pop(stem, None)
-        send(stem, CLEAR)
+        starts.pop(stem, None)
         if line:                                  # the review of #44 (1): after an idle, the clear alone
-            send(stem, start_line(config, stem))
-            told_now.add(stem)                    # K3 (first-day faults): cleared and told
             lane = lanes.get(stem) or {}
-            checks[stem] = {"at": now, "ctx": lane.get("context_tokens"), "session": lane.get("session"), "why": why}
+            checks[stem] = {"at": now, "ctx": lane.get("context_tokens"), "session": lane.get("session"), "why": why,
+                            "t0": t0}
+            start_after(stem, t0, why)
         record_clear(config, stem, "cleared", why, now)
         out.append((stem, "cleared: " + why))
 
@@ -976,18 +1070,21 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             failed_at.pop(stem)
     for stem, c in list(checks.items()):         # the review of #44 (3b): did it take?
         lane = lanes.get(stem) or {}
-        if took(c, lane):
+        if took(c, lane) or (stamped and stem not in starts and c.get("t0") is not None and seen(stem, c["t0"], 0)):
             checks.pop(stem)
             failed.discard(stem)
         elif halt.elapsed(config, c["at"], now) >= CLEAR_CHECK_MINUTES * 60:
             if not c.get("retried") and running(stem) and fleetwatch.turn_over(lane):
                 # K3 (first-day faults): tried once more, when it can be typed; a session still at work then is named
-                send(stem, CLEAR)
-                send(stem, start_line(config, stem))
-                cleared_now.add(stem)
-                told_now.add(stem)
+                t0 = time.time()
+                got = send(stem, CLEAR)
                 checks[stem] = {"at": now, "ctx": lane.get("context_tokens"), "session": lane.get("session"),
-                                "why": c.get("why"), "retried": True}
+                                "why": c.get("why"), "retried": True, "t0": t0}
+                if not went_in(got):              # v20.3 (K1): typed nothing more; judged at the next check
+                    out.append((stem, "clear did not take; tried again, did not go in (%s)" % not_in(got)))
+                    continue
+                cleared_now.add(stem)
+                start_after(stem, t0, c.get("why"))
                 record_clear(config, stem, "tried again", c.get("why"), now)
                 out.append((stem, "clear did not take: tried again"))
                 continue
@@ -996,12 +1093,12 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             failed_at[stem] = c
             owed.pop(stem, None)
             import floor
-            seen = ("no session begun since, the monitor's lane still reads session %s" % lane.get("session")
-                    if lane.get("session") is not None else
-                    "no call since at under half its context of %s tokens" % c.get("ctx"))
+            since_why = ("no session begun since, the monitor's lane still reads session %s" % lane.get("session")
+                         if lane.get("session") is not None else
+                         "no call since at under half its context of %s tokens" % c.get("ctx"))
             floor.find(config, stem, "the clear of %s (%s) did not take: %s. Its sessions are not being cleared: it "
                        "works on in this one, and the kit types it no clear until a newer session is seen; "
-                       "factory restart %s starts one" % (stem, c.get("why"), seen, stem), now,
+                       "factory restart %s starts one" % (stem, c.get("why"), since_why, stem), now,
                        cause={"kind": "clear", "agent": stem})
             record_clear(config, stem, "did not take", c.get("why"), now)
             owner_letter(config, "clear-did-not-take", "%s's clear did not take" % stem,
@@ -1010,8 +1107,15 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                          % (stem, c.get("why"), "twice and neither clear took" if c.get("retried") else
                             "once and it did not take (not tried again: its session was down, its lane unread or its turn "
                             "not over when the check fell due)",
-                            seen, stem), now)
+                            since_why, stem), now)
             out.append((stem, "clear did not take: on Health"))
+    for stem, o in sorted(starts.items()):       # v20.3 (K1): a start line owed, once the new session is seen
+        if stem in cleared_now or stem in failed or not running(stem):
+            if not running(stem):
+                starts.pop(stem, None)            # down: it starts clear, its list named at its next start
+            continue
+        if start_after(stem, o["at"], o.get("why") or "owed", 0):
+            out.append((stem, "told its start line: " + (o.get("why") or "owed")))
     for stem, o in list(owed.items()):            # a clear owed at the last pass, its turn over now
         if stem not in failed:
             clear(stem, o.get("why") or "owed", line=o.get("line", True))
@@ -1057,7 +1161,11 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                 else:
                     line, what = DENIED_LINE % (st["order"], board.failed_words(order)), "denied: told"
                 if running(stem):
-                    send(stem, line)
+                    got = send(stem, line)
+                    if not went_in(got):              # v20.3 (K1): told at the next pass, the verdict kept
+                        out.append((stem, "%s %s: did not go in (%s)" % (st["order"], what, not_in(got))))
+                        agents[stem] = st
+                        continue
                     typed_now.add(stem)               # the fourth review (2): its stop is counted afresh
                     state.setdefault("told", {}).setdefault(stem, []).append(told_key(order))
                 out.append((stem, "%s %s" % (st["order"], what)))
@@ -1156,7 +1264,10 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             if stem not in idle and gate_shut():  # a stopped agent: never typed into while the gate is shut
                 out.append((stem, "not told, the usage gate is shut: %s" % new[0]["id"]))
                 continue
-            send(stem, line)                      # its emptied session, cleared at its idle
+            got = send(stem, line)                # its emptied session, cleared at its idle
+            if not went_in(got):                  # v20.3 (K1): told only when it went in; again at the next pass
+                out.append((stem, "not told, its line did not go in (%s): %s" % (not_in(got), new[0]["id"])))
+                continue
             told_now.add(stem)
             what = "told"
             if stem not in idle:                  # the fourth review (3): a stopped agent, told once in this session

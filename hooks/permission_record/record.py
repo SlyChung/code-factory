@@ -18,7 +18,8 @@ The documentation does not say whether either event fires for a session nobody i
 session with no client); it says the same events fire wherever Claude Code runs.
 
 The third review of #45 (4): a tool call (PostToolUse) and a permission prompt stamp `<drain.state_dir>/<stem>.turn-worked`,
-beside the Stop hook's `.turn-ended`; SessionStart and SessionEnd take it away. The millwright has no monitor lane, and
+beside the Stop hook's `.turn-ended`; SessionStart and SessionEnd take it away. v20.3 (K1): SessionStart also stamps
+`<drain.state_dir>/<stem>.session-started`, the kit's evidence that `/clear` began a new session (bin/typist.py). The millwright has no monitor lane, and
 its pane prints without a turn (a redraw when someone attaches): the loop calls a print after the turn ended no turn
 unless work was stamped since (theloop.pane_lanes).
 
@@ -75,6 +76,12 @@ def stamp_work(config, stem, event):
         if event in ("SessionStart", "SessionEnd"):
             if os.path.exists(stamp):
                 os.remove(stamp)
+            if event == "SessionStart":           # v20.3 (K1): the kit's evidence of a new session after /clear
+                os.makedirs(where, exist_ok=True)
+                started = os.path.join(where, stem + ".session-started")
+                with open(started, "a"):
+                    pass
+                os.utime(started, None)
             return
         os.makedirs(where, exist_ok=True)
         with open(stamp, "a"):

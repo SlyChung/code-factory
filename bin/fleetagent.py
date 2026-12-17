@@ -435,8 +435,10 @@ def poke(config, to, subject, path, line=None):
     if session not in tmux_sessions():
         return "poke owed to %s (not running)" % to
     line = line or "New mail: %s" % path
-    subprocess.run(["tmux", "send-keys", "-t", session + ":", "-l", line], capture_output=True)
-    subprocess.run(["tmux", "send-keys", "-t", session + ":", "Enter"], capture_output=True)
+    import typist                             # v20.3 (K1): through the one sender; poked only when it went in
+    outcome, detail = typist.send(config, to, line, "poke")
+    if outcome != typist.SUBMITTED:
+        return "poke owed to %s (%s%s)" % (to, outcome, ": " + detail if detail else "")
     return "poked %s" % session
 
 

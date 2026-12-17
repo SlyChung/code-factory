@@ -65,6 +65,8 @@ elif cmd == "display-message":
     print("claude")
 elif cmd == "send-keys":
     sys.exit(0 if target() in sessions else 1)
+elif cmd == "capture-pane":         # v20.3 (K1): an agent's input box, empty, as the CLI draws it
+    print("\\u2500" * 10 + "\\n\\u276f \\n" + "\\u2500" * 10)
 """
 
 FAKE_CONDA = "#!/bin/sh\nexit 1\n"
@@ -213,7 +215,9 @@ class TwoFactories(unittest.TestCase):
         self.assertEqual(len(sessions), len(set(sessions)), sessions)
         with open(self.log) as h:
             typed = [json.loads(line[5:]) for line in h if line.startswith("tmux ")]
-        lines = [a[-2] for a in typed if a[:1] == ["send-keys"] and len(a) > 2 and "claude -n" in a[-2]]
+        # v20.3 (K1): the one sender types the line's text (`-l`), then its Enter alone
+        lines = [a[a.index("-l") + 1] for a in typed if a[:1] == ["send-keys"] and "-l" in a[:-1]
+                 and "claude -n" in a[a.index("-l") + 1]]
         self.assertTrue(any("claude -n alpha-vault " in line for line in lines), lines)
         self.assertTrue(any("claude -n beta-shop " in line for line in lines), lines)
 

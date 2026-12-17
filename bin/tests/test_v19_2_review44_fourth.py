@@ -321,6 +321,8 @@ class StaleLanes(Fourth):
 
 
 class AFailureEndsLate(Fourth):
+    stamps = False            # v20.3 (K1): no SessionStart stamp: only the monitor's lane can show the new session
+
     def test_the_new_session_s_ending_is_kept_and_cleared_when_the_failure_ends(self):
         a, b, c = self.new_order(), self.new_order(), self.new_order()
         self.board.settle(self.vault, NOW)

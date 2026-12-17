@@ -105,6 +105,11 @@ DEFAULTS = {
         "plugin_dirs": [],
         "agent_env_var": "FACTORY_AGENT",
         "env_stamp": ".factory-env-complete",
+        # v20.3 (K1): the one sender, bin/typist.py
+        "enter_pause_seconds": 1.0,
+        "enter_tries": 3,
+        "clear_seen_seconds": 30,
+        "unsent_minutes": 10,
     },
     "ops": {
         "system_python": "/usr/bin/python3",

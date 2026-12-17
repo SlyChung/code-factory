@@ -44,6 +44,7 @@ TYPISTS = {
     ("bin/fleetfresh.py", "restart"): "the fresh pass's restart",
     ("bin/floor.py", "session_start"): "a session started for a job: the planner's, an idle agent's",
     ("bin/fleetprobe.py", "run_claude"): "the subagent probe, the CLI run headless",
+    ("bin/theloop.py", "loop_pass"): "v20.3 (K1): the pass settles each box first (typist.settle)",
     ("bin/factory-up", "start_one"): "an agent's session started (for a job when CLAUDE_ARGS gives one)",
     ("bin/factory-up", "start_watch"): "the watcher's session",
     ("bin/fleetkit.py", "spawn_millwright"): "the millwright started for an install's window, its job its first line",
@@ -67,6 +68,8 @@ EXEMPT = {
     ("bin/monitorwatch.py", "start"): ("the monitor's collector started in a tmux session of its own, as "
                                        "factory-monitor.sh starts it: no model, no agent's session; the watcher restarts "
                                        "a stopped one halted or not (the first-day faults brief, K1)"),
+    ("bin/typist.py", "_keys"): ("v20.3 (K1): the kit's one `tmux send-keys`, called only inside typist.py; the door is "
+                                 "in front of send and settle, and the raw forms (line, key, shell) are named here"),
     ("factory_mcp/server.py", "_poke"): ("the explicit project form only (a project with no factory.toml is no kit "
                                         "factory and has no halt record); a factory's project goes through _kit_poke, "
                                         "which asks the door, then fleetagent.poke"),
@@ -131,6 +134,7 @@ TMUX_TYPES = ("send-keys", "new-session", "respawn-pane", "respawn-window")
 COMMAND_TEXT = re.compile(r"\btmux(?:\s+-[A-Za-z]+(?:\s+[^\s-]\S*)?)*\s+(send-keys|new-session|respawn-pane|"
                           r"respawn-window)\b|(?:^|[\s/'\"])claude\s+(?:-p|--print)\b")
 SHELL_RUNS = {("os", "system"), ("os", "popen")}
+TYPIST_CALLS = ("send", "settle", "line", "shell", "key", "enter", "empty")   # v20.3 (K1): the one sender's typing
 
 
 def docstrings(tree):
@@ -169,6 +173,9 @@ def typing_nodes(nodes, typed_names=(), skip=()):
             out.append("a command in a string (%s)" % COMMAND_TEXT.search(n.value).group(0).strip(" /'\"\n")[:40])
         elif finds_claude(n):
             out.append("the CLI found by which()")
+        elif (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name)
+              and n.func.value.id == "typist" and n.func.attr in TYPIST_CALLS):
+            out.append("typist.%s, the one sender" % n.func.attr)
         elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name) and (
                 (n.func.value.id, n.func.attr) in SHELL_RUNS):
             out.append("%s.%s: a shell runs text the scan cannot read" % (n.func.value.id, n.func.attr))
@@ -218,7 +225,7 @@ def scan_python(rel, text):
     return out
 
 
-SHELL_TYPING = re.compile(r"\b(send-keys|new-session|respawn-pane|respawn-window)\b|(?:^|[\s/'\"])claude\s+(?:-p|--print)\b")
+SHELL_TYPING = re.compile(r"\b(send-keys|new-session|respawn-pane|respawn-window|typist\.py)\b|(?:^|[\s/'\"])claude\s+(?:-p|--print)\b")
 
 
 def scan_shell(rel, text):

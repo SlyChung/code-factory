@@ -1,0 +1,380 @@
+#!/usr/bin/env python3
+"""v20.3 (K1): a line the kit types is submitted, or the kit knows it was not.
+
+On v20.2 the kit sent a line's text and its Enter in two calls with nothing between, and the start line straight behind
+`/clear`. A session that takes fast input as a paste turns that Enter into a new line: the first factory's boxes held
+`/clear` and the start line, unsent, and the loop recorded the agents told. These tests run a stand-in session
+(standin_cli.py) in a real tmux pane, on a tmux server of the test's own, that behaves as the fault does: an Enter
+within a set time of text is a new line; input sent while it clears is dropped.
+
+  fifty       50 lines sent, 50 submitted, each once
+  clear       /clear and the start line arrive as two submissions, the second after the new session
+  left        a box left holding the kit's line gets its Enter, and the loop records it told; the install's catch-up
+              sends one line left unsent and empties /clear run together with the line after it
+  never       a session that never submits is named on Health after the bound and is not typed into without end
+  typing      someone's text in the box, or a client attached and typing: nothing is sent
+  halt        under a halt nothing is sent
+  one sender  `send-keys` appears in no file of the kit but typist.py
+
+    python3 -m unittest discover -s bin/tests -p 'test_v20_3_typist.py'
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BIN = os.path.dirname(HERE)
+KIT = os.path.dirname(BIN)
+sys.path.insert(0, HERE)
+import test_v19_2_loop as L  # noqa: E402
+
+NOW, MIN = L.NOW, L.MIN
+STANDIN = os.path.join(HERE, "standin_cli.py")
+RECORD = os.path.join(KIT, "hooks", "permission_record", "record.py")
+PAUSE = 0.25                   # the kit's pause in these tests; the stand-in's paste window is 0.1 s
+HAVE_TMUX = shutil.which("tmux") is not None
+
+
+@unittest.skipUnless(HAVE_TMUX, "tmux is not installed")
+class Pane(L.Loop):
+    """The loop's fixture with real tmux sessions running the stand-in for the agents the test starts."""
+
+    def setUp(self):
+        super().setUp()
+        self.write_config(
+            '\n[agents.inspector]\ntype = "inspector"\ndir = "inspector"\n'
+            '\n[board.may]\ntrade = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\ninspector = ["rule"]\n'
+            '\n[launcher]\nenter_pause_seconds = %s\nclear_seen_seconds = 5\n'
+            '\n[drain]\nstate_dir = "%s/drain"\n' % (PAUSE, self.root))
+        self.sock = tempfile.mkdtemp(prefix="tx", dir="/tmp")
+        self.addCleanup(shutil.rmtree, self.sock, ignore_errors=True)
+        saved = {k: os.environ.get(k) for k in ("TMUX_TMPDIR", "TMUX")}
+
+        def restore():
+            subprocess.run(["tmux", "kill-server"], capture_output=True)
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        self.addCleanup(restore)
+        os.environ["TMUX_TMPDIR"] = self.sock
+        os.environ.pop("TMUX", None)
+        self.logs = {}
+
+    def standin(self, stem, never=False, hook=True, paste_ms=100):
+        session = self.config().session(stem)
+        log = os.path.join(self.root, "standin-%s.jsonl" % stem)
+        self.logs[stem] = log
+        cmd = [sys.executable, STANDIN, "--log", log, "--paste-ms", str(paste_ms), "--clear-ms", "600"]
+        if never:
+            cmd.append("--never")
+        if hook:
+            cmd += ["--hook", "%s %s --config %s %s" % (sys.executable, RECORD, self.toml, stem)]
+        r = subprocess.run(["tmux", "new-session", "-d", "-s", session, "-x", "150", "-y", "40"] + cmd,
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.wait_for(lambda: "─" in self.pane(stem))
+        return session
+
+    def pane(self, stem):
+        return subprocess.run(["tmux", "capture-pane", "-p", "-t", self.config().session(stem) + ":"],
+                              capture_output=True, text=True).stdout
+
+    def box(self, stem):
+        import typist
+        return typist.box(subprocess.run(["tmux", "capture-pane", "-e", "-J", "-p", "-t", self.config().session(stem) + ":"],
+                                         capture_output=True, text=True).stdout)
+
+    def wait_for(self, check, seconds=5.0):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if check():
+                return True
+            time.sleep(0.05)
+        return check()
+
+    def submitted(self, stem):
+        try:
+            with open(self.logs[stem]) as h:
+                return [json.loads(ln) for ln in h if ln.strip()]
+        except OSError:
+            return []
+
+    def texts(self, stem):
+        return [e["text"] for e in self.submitted(stem) if "text" in e]
+
+    def as_v20_2(self, stem, *lines):
+        """Type as v20.2 did: each line's text and its Enter in two calls with nothing between."""
+        target = self.config().session(stem) + ":"
+        for ln in lines:
+            subprocess.run(["tmux", "send-keys", "-t", target, "-l", ln])
+            subprocess.run(["tmux", "send-keys", "-t", target, "Enter"])
+        time.sleep(0.3)
+
+    def lanes(self, now):
+        return {s: {"state": "idle", "context_tokens": None, "last_call": now, "subs_running": 0} for s in self.up}
+
+    def pass_(self, now):
+        return self.loop_mod().loop_pass(self.config(), now, running=lambda stem: stem in self.up,
+                                         lanes=self.lanes(now), start=lambda stem, line: None,
+                                         gate_shut=lambda: False, holding=lambda: False)
+
+    def loop_mod(self):
+        import theloop
+        return theloop
+
+
+class TheFault(Pane):
+    def test_the_stand_in_shows_the_fault_v20_2_typed_into(self):
+        """The control: typed as v20.2 typed, /clear and the start line sit in the box, unsent."""
+        self.standin("builders")
+        start = self.loop_mod().start_line(self.config(), "builders")
+        self.as_v20_2("builders", "/clear", start)
+        self.assertEqual(self.texts("builders"), [])
+        self.assertEqual(self.box("builders"), "/clear\n" + start)
+
+
+class Fifty(Pane):
+    def test_fifty_lines_sent_fifty_submitted_each_once(self):
+        self.standin("builders")
+        config = self.config()
+        lines = ["line %02d of fifty, the kit's words" % i for i in range(50)]
+        got = [self.loop_mod().tmux_send(config, "builders", ln) for ln in lines]
+        self.assertTrue(self.wait_for(lambda: len(self.texts("builders")) >= 50))
+        self.assertEqual(self.texts("builders"), lines)
+        self.assertEqual([g[0] if g else None for g in got], ["submitted"] * 50)
+
+
+class ClearThenStart(Pane):
+    def test_clear_and_the_start_line_arrive_as_two_submissions_the_second_after_the_new_session(self):
+        self.standin("builders")
+        self.pass_(NOW)
+        self.b("stuck", self.wo, "--where", "the build", "--why", "nothing to name")
+        out = self.pass_(NOW + MIN)
+        start = self.loop_mod().start_line(self.config(), "builders")
+        self.assertTrue(self.wait_for(lambda: len(self.texts("builders")) >= 2), out)
+        got = self.submitted("builders")
+        self.assertEqual([e.get("text", "session") for e in got], ["/clear", "session", start], got)
+        self.assertGreater(got[2]["t"], got[1]["t"], "the start line after the new session")
+
+    def test_a_new_session_not_seen_gets_no_start_line_until_it_is(self):
+        self.standin("builders", hook=False)        # the kit sees no SessionStart
+        self.pass_(NOW)
+        self.b("stuck", self.wo, "--where", "the build", "--why", "nothing to name")
+        self.pass_(NOW + MIN)
+        time.sleep(1.0)
+        self.assertEqual(self.texts("builders"), ["/clear"], "no start line behind /clear")
+        st = self.loop_mod().read_state(self.config())
+        self.assertIn("builders", st.get("starts_owed") or {})
+        import typist
+        stamp = typist.session_stamp(self.config(), "builders")
+        os.makedirs(os.path.dirname(stamp), exist_ok=True)
+        open(stamp, "a").close()                    # the session is seen
+        self.pass_(NOW + 2 * MIN)
+        start = self.loop_mod().start_line(self.config(), "builders")
+        self.assertTrue(self.wait_for(lambda: len(self.texts("builders")) >= 2))
+        self.assertEqual(self.texts("builders"), ["/clear", start])
+        self.assertNotIn("builders", self.loop_mod().read_state(self.config()).get("starts_owed") or {})
+
+
+class LeftInTheBox(Pane):
+    def test_a_box_left_holding_the_kit_s_line_gets_its_enter_and_the_loop_records_it_told(self):
+        self.standin("builders", hook=False)
+        self.pass_(NOW)
+        self.b("stuck", self.wo, "--where", "the build", "--why", "nothing to name")
+        self.pass_(NOW + MIN)                         # /clear went in; the new session not yet seen
+        start = self.loop_mod().start_line(self.config(), "builders")
+        import typist
+        stamp = typist.session_stamp(self.config(), "builders")
+        os.makedirs(os.path.dirname(stamp), exist_ok=True)
+        open(stamp, "a").close()
+        self.as_v20_2("builders", start)             # the line in the box, its Enter a new line
+        self.assertEqual(self.texts("builders"), ["/clear"])
+        out = self.pass_(NOW + 2 * MIN)
+        self.assertTrue(self.wait_for(lambda: len(self.texts("builders")) >= 2))
+        self.assertEqual(self.texts("builders"), ["/clear", start + "\n"], "its Enter; the text typed once")
+        self.assertIn(("builders", "told its start line"), [(s, w.split(":")[0]) for s, w in out])
+        self.assertNotIn("builders", self.loop_mod().read_state(self.config()).get("starts_owed") or {})
+
+    def test_the_catch_up_sends_one_line_left_unsent_and_empties_clear_run_together(self):
+        self.standin("builders")
+        self.standin("readers")
+        config = self.config()
+        line = self.loop_mod().OPEN_LINE % (self.other, "clock-t2", "builders")
+        self.as_v20_2("builders", line)
+        self.as_v20_2("readers", "/clear", self.loop_mod().start_line(config, "readers"))
+        import typist
+        self.assertEqual(typist.settle(config, "builders")[0], "sent")
+        self.assertEqual(typist.settle(config, "readers")[0], "emptied")
+        self.assertTrue(self.wait_for(lambda: self.texts("builders")))
+        self.assertEqual(self.texts("builders"), [line + "\n"])
+        self.assertEqual(self.texts("readers"), [], "nothing of /clear run together is sent")
+        self.assertEqual(self.box("readers"), "")
+        self.assertEqual((typist.settle(config, "builders")[0], typist.settle(config, "readers")[0]), ("", ""),
+                         "run twice, it tells no agent twice")
+        self.assertEqual(self.texts("builders"), [line + "\n"])
+
+
+class Never(Pane):
+    def test_a_session_that_never_submits_is_named_after_the_bound_and_not_typed_into_without_end(self):
+        self.standin("builders", never=True)
+        config = self.config()
+        line = "builders, a line that will not go in"
+        got = self.loop_mod().tmux_send(config, "builders", line)
+        self.assertEqual(got[0], "held")
+        import floor
+        import typist
+        for k in (3, 6, 9, 12, 15, 18):
+            typist.send(config, "builders", line, "tell", now=NOW + k * MIN)
+        self.assertEqual(self.texts("builders"), [])
+        self.assertEqual(norm(self.box("builders")), line, "the text typed once")
+        found = [f for f in floor.findings(config) if (f.get("cause") or {}).get("kind") == "unsent"]
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("has not gone in", found[0]["what"])
+        before = self.pane("builders")
+        got = typist.send(config, "builders", "another line", "tell", now=NOW + 30 * MIN)
+        self.assertNotEqual(got[0], "submitted")
+        self.assertNotIn("another line", self.pane("builders"))
+        self.assertEqual(norm(self.box("builders")), line)
+        self.assertTrue(before)
+
+    def test_the_finding_is_red_and_kept_only_while_that_line_stays_unsent(self):
+        self.standin("builders", never=True)
+        config = self.config()
+        import floor
+        import typist
+        typist.send(config, "builders", "builders, the first line", "tell", now=NOW)
+        typist.send(config, "builders", "builders, the first line", "tell", now=NOW + 15 * MIN)
+        found = [f for f in floor.findings(config) if floor.finding_kind(f) == "unsent"]
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("unsent", floor.RED_FINDINGS)
+        floor.clear_findings(config, NOW + 16 * MIN)
+        self.assertEqual(len([f for f in floor.findings(config) if floor.finding_kind(f) == "unsent"]), 1)
+        typist.write_ledger(config, "builders", {})        # the line went in, as the next read of the box finds
+        floor.clear_findings(config, NOW + 17 * MIN)
+        self.assertEqual([f for f in floor.findings(config) if floor.finding_kind(f) == "unsent"], [])
+
+
+class SomeoneThere(Pane):
+    def test_someone_s_text_in_the_box_is_left_and_nothing_is_sent(self):
+        self.standin("builders")
+        target = self.config().session("builders") + ":"
+        subprocess.run(["tmux", "send-keys", "-t", target, "-l", "the owner is typing"])
+        time.sleep(0.3)
+        got = self.loop_mod().tmux_send(self.config(), "builders", "a line of the kit's")
+        self.assertEqual(got[0], "busy")
+        self.assertEqual(self.box("builders"), "the owner is typing")
+        self.assertEqual(self.texts("builders"), [])
+
+    def test_a_client_attached_and_typing_gets_nothing(self):
+        session = self.standin("builders")
+        client = subprocess.Popen(["tmux", "-C", "attach", "-t", session], stdin=subprocess.PIPE,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(lambda: (client.kill(), client.wait()))
+        self.assertTrue(self.wait_for(lambda: subprocess.run(["tmux", "list-clients", "-t", session],
+                                                             capture_output=True, text=True).stdout.strip()))
+        got = self.loop_mod().tmux_send(self.config(), "builders", "a line of the kit's")
+        self.assertEqual(got[0], "busy")
+        self.assertEqual(self.box("builders"), "")
+        self.assertEqual(self.texts("builders"), [])
+
+
+class Halted(Pane):
+    def test_under_a_halt_nothing_is_sent(self):
+        self.standin("builders")
+        import halt
+        config = self.config()
+        os.makedirs(halt.folder(config), exist_ok=True)
+        with open(halt.path(config), "w") as h:
+            h.write(json.dumps({"since": halt.iso(time.time()), "why": "a test", "now": False}))
+        got = self.loop_mod().tmux_send(config, "builders", "a line of the kit's")
+        self.assertEqual(got[0], "halted")
+        import typist
+        self.assertEqual(typist.settle(config, "builders")[0], "")
+        time.sleep(0.3)
+        self.assertEqual(self.box("builders"), "")
+        self.assertEqual(self.texts("builders"), [])
+
+
+def norm(text):
+    return " ".join((text or "").split())
+
+
+class TheBox(unittest.TestCase):
+    """The box as the CLI draws it (v2.1.351, read in a tmux pane with capture-pane -e, 2026-12-17)."""
+    RULE = "\x1b[38;5;244m" + "─" * 40 + "\x1b[39m"
+
+    def read(self, *rows):
+        import typist
+        return typist.box("\n".join(["transcript", self.RULE] + list(rows) + [self.RULE, "  footer"]))
+
+    def test_an_empty_box_with_its_hint_is_empty(self):
+        self.assertEqual(self.read("\x1b[39m❯\xa0\x1b[7mO\x1b[0;2mnce fixed, resend your message\x1b[0m"), "")
+        self.assertEqual(self.read("\x1b[39m❯\xa0\x1b[7m \x1b[0m"), "")
+
+    def test_typed_text_and_a_slash_command_are_text(self):
+        self.assertEqual(self.read("\x1b[39m❯\xa0typed text here\x1b[7m \x1b[0m"), "typed text here")
+        self.assertEqual(self.read("\x1b[39m❯\xa0\x1b[38;5;153m/clear\x1b[7m\x1b[39m \x1b[0m"), "/clear")
+
+    def test_two_lines(self):
+        self.assertEqual(self.read("❯ /clear", "  Your session is clear."), "/clear\nYour session is clear.")
+
+    def test_no_box_is_none(self):
+        import typist
+        self.assertIsNone(typist.box("$ \n"))
+        self.assertIsNone(typist.box(None))
+
+
+class Settings(unittest.TestCase):
+    def test_the_four_defaults_are_launcher_settings(self):
+        import factory_config
+        la = factory_config.DEFAULTS["launcher"]
+        self.assertEqual((la["enter_pause_seconds"], la["enter_tries"], la["clear_seen_seconds"], la["unsent_minutes"]),
+                         (1.0, 3, 30, 10))
+        doc = open(os.path.join(KIT, "docs", "build", "factory.toml.md"), encoding="utf-8").read()
+        for key in ("enter_pause_seconds", "enter_tries", "clear_seen_seconds", "unsent_minutes"):
+            self.assertIn("| `%s` |" % key, doc)
+
+
+class OneSender(unittest.TestCase):
+    """Everything the kit types goes through typist.py: `send-keys` anywhere else in the kit fails."""
+
+    def test_send_keys_is_in_no_file_but_the_typist(self):
+        sys.path.insert(0, HERE)
+        import test_v20_halt_door as D
+        found = []
+        for rel in D.python_files() + D.shell_files():
+            if rel == "bin/typist.py":
+                continue
+            with open(os.path.join(KIT, rel), encoding="utf-8") as h:
+                text = h.read()
+            if rel.endswith(".py"):
+                import ast
+                tree = ast.parse(text)
+                skip = D.docstrings(tree)
+                hits = [n for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)
+                        and id(n) not in skip and re.search(r"\bsend-keys\b|\bsend\b", n.value)
+                        and re.search(r"\bsend-keys\b", n.value)]
+                if hits and rel != "hooks/write_fence/hook.py":   # the fence reads an agent's command: it types nothing
+                    found.append(rel)
+            else:
+                body = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith("#"))
+                if re.search(r"\bsend-keys\b", body):
+                    found.append(rel)
+        self.assertEqual(found, [], "a send-keys outside bin/typist.py: type through typist")
+
+    def test_the_scan_finds_a_send_keys_planted_in_a_module(self):
+        import ast
+        tree = ast.parse("def tell(s):\n    subprocess.run(['tmux', 'send-keys', '-t', s, 'go'])\n")
+        self.assertTrue(any(isinstance(n, ast.Constant) and n.value == "send-keys" for n in ast.walk(tree)))
+
+
+if __name__ == "__main__":
+    unittest.main()

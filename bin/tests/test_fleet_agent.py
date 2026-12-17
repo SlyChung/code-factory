@@ -24,6 +24,7 @@ FAKE_TMUX = """#!/bin/sh
 echo "tmux $*" >> "$FAKE_CALLS"
 case "$1" in
   list-sessions) [ -f "$FAKE_SESSIONS" ] && cat "$FAKE_SESSIONS" || exit 1 ;;
+  capture-pane) printf '%s\\n' '\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500' '\u276f ' '\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500' ;;   # v20.3 (K1): an empty input box
 esac
 """
 

@@ -24,6 +24,37 @@ NOW, MIN = L.NOW, L.MIN
 CONFIG = ('\n[agents.inspector]\ntype = "inspector"\ndir = "inspector"\n'      # test_v19_2_loop.Loop's
           '\n[board.may]\ntrade = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\ninspector = ["rule"]\n')
 
+# v20.3 (K1): the one sender reads the input box back and waits for the new session after /clear. The stand-in shows an
+# empty box always, says nobody is attached, and stamps the new session (record.py's SessionStart stamp) when /clear is
+# typed, in FAKE_TMUX_STAMPS for a session named FAKE_TMUX_PREFIX + the agent.
+BOX_STUB = r'''if a[:1] == ["capture-pane"]:
+    print("\u2500" * 40 + "\n\u276f \n" + "\u2500" * 40 + "\n  ? for shortcuts")
+    sys.exit(0)
+if a[:1] == ["list-clients"]:
+    sys.exit(0)
+if a[:1] == ["send-keys"] and "-l" in a and a[a.index("-l") + 1] == "/clear" and os.environ.get("FAKE_TMUX_STAMPS"):
+    _s = a[a.index("-t") + 1].lstrip("=").rstrip(":")
+    _p = os.environ.get("FAKE_TMUX_PREFIX", "")
+    if _s.startswith(_p):
+        os.makedirs(os.environ["FAKE_TMUX_STAMPS"], exist_ok=True)
+        with open(os.path.join(os.environ["FAKE_TMUX_STAMPS"], _s[len(_p):] + ".session-started"), "a"):
+            pass
+        _t = None                    # the day's own clock, when it keeps one (day.py): the stamp at its time
+        if os.environ.get("FAKE_TMUX_CLOCK") and os.path.exists(os.environ["FAKE_TMUX_CLOCK"]):
+            _t = float(open(os.environ["FAKE_TMUX_CLOCK"]).read())
+        os.utime(os.path.join(os.environ["FAKE_TMUX_STAMPS"], _s[len(_p):] + ".session-started"),
+                 (_t, _t) if _t else None)
+'''
+
+
+def box_env(config):
+    """The environment the stand-in tmux needs to stamp a new session: the drain's state folder and the prefix."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "hooks", "drain_inbox"))
+    import drain_settings
+    return {"FAKE_TMUX_STAMPS": drain_settings.state_dir(config.drain["state_dir"]),
+            "FAKE_TMUX_PREFIX": config.session("x")[:-1], "FACTORY_TEST_TYPIST_PAUSE": "0.001"}
+
+
 FAKE_TMUX = r'''#!/usr/bin/env python3
 import json, os, sys
 a = sys.argv[1:]
@@ -39,14 +70,16 @@ if a[:1] == ["list-sessions"]:
     sys.exit(0)
 if a[:1] == ["has-session"]:
     sys.exit(0 if a[a.index("-t") + 1].lstrip("=") in up else 1)
+#BOX
 if a[:1] == ["send-keys"]:
     sys.exit(0 if a[a.index("-t") + 1].rstrip(":") in up else 1)
 sys.exit(1)
-'''
+'''.replace("#BOX\n", BOX_STUB)
 
 
 class Watched(L.Loop):
     sessions = False          # A7: whether the monitor's lanes_now has the session columns
+    stamps = True             # v20.3 (K1): whether a /clear typed begins a new session (record.py's stamp)
 
     def setUp(self):
         super().setUp()
@@ -57,7 +90,8 @@ class Watched(L.Loop):
         os.chmod(os.path.join(fake, "tmux"), 0o755)
         self.tmux_log = os.path.join(self.root, "tmux.log")
         self.tmux_up = os.path.join(self.root, "tmux.up")
-        saved = {k: os.environ.get(k) for k in ("PATH", "FAKE_TMUX_LOG", "FAKE_TMUX_UP")}
+        saved = {k: os.environ.get(k) for k in ("PATH", "FAKE_TMUX_LOG", "FAKE_TMUX_UP", "FAKE_TMUX_STAMPS",
+                                                "FAKE_TMUX_PREFIX", "FACTORY_TEST_TYPIST_PAUSE")}
 
         def restore():
             for k, v in saved.items():
@@ -68,6 +102,9 @@ class Watched(L.Loop):
         self.addCleanup(restore)
         os.environ["PATH"] = fake + os.pathsep + os.environ.get("PATH", "")
         os.environ["FAKE_TMUX_LOG"], os.environ["FAKE_TMUX_UP"] = self.tmux_log, self.tmux_up
+        os.environ.update(box_env(self.config()))
+        if not self.stamps:                       # a clear that does not take: no new session begins
+            os.environ.pop("FAKE_TMUX_STAMPS", None)
         import fleetwatch
         import floor
         self.fleetwatch = fleetwatch
