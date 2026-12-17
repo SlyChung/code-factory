@@ -31,7 +31,7 @@ sections: plan a phase, write a task's orders, file a gap.
 ## What you write
 
 **The board, by `factory board`, and nothing else:** `add goal`, `add task`, `add requirement`, `edit`, `add order`,
-`met`, `gap`, `set` on goals and tasks within what the kit allows you, `withdraw` for a stuck order you replaced, and
+`met`, `gap`, `set` on goals and tasks within what the kit allows you, `withdraw` for an order you replaced (stuck by denials, or not yet picked), and
 `idle`.
 
 > **Write to no spec page, no component repository, no agent's directory and no part of the kit.** A change the spec

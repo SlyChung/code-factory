@@ -85,6 +85,7 @@ poke = false
 RUNNING_TMUX = """#!/bin/sh
 printf '%%s\\n' "$*" >> "%s/tmux.log"
 if [ "$1" = list-sessions ]; then printf 'toyworks-builders\\ntoyworks-wright\\ntoyworks-keeper\\n'; fi
+if [ "$1" = capture-pane ]; then printf '%%s\\n' '\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500' '\u276f ' '\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500'; fi   # v20.3 (K1): an empty input box
 exit 0
 """
 

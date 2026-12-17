@@ -32,6 +32,8 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import catchup as C  # noqa: E402
+import watched as W  # noqa: E402
+import session as S  # noqa: E402
 import test_v20_install as V  # noqa: E402
 
 C.real_kit_path()
@@ -75,6 +77,7 @@ if a[:1] == ["list-sessions"]:
     sys.exit(0)
 if a[:1] == ["has-session"]:
     sys.exit(0 if target() in up else 1)
+#BOX
 if a[:1] == ["send-keys"]:
     sys.exit(0 if target() in up else 1)
 if a[:1] == ["display-message"]:
@@ -90,7 +93,7 @@ if a[:1] == ["display-message"]:
 if a[:1] == ["kill-session"]:
     sys.exit(0 if target() in up else 1)
 sys.exit(1)
-'''
+'''.replace("#BOX\n", W.BOX_STUB)
 
 
 class Agent:
@@ -199,7 +202,8 @@ class Day(V.Install):
         self.tmux_up = os.path.join(self.root, "tmux.up")
         self.tmux_seen = os.path.join(self.root, "tmux.activity")
         saved = {k: os.environ.get(k) for k in ("PATH", "FAKE_TMUX_LOG", "FAKE_TMUX_UP", "FAKE_TMUX_ACTIVITY", "FAKE_CLAUDE_LOG",
-                                                "FACTORY_TOML", "XDG_STATE_HOME", "XDG_RUNTIME_DIR")}
+                                                "FACTORY_TOML", "XDG_STATE_HOME", "XDG_RUNTIME_DIR", "FAKE_TMUX_STAMPS",
+                                                "FAKE_TMUX_PREFIX", "FACTORY_TEST_TYPIST_PAUSE", "FAKE_TMUX_CLOCK")}
 
         def restore():
             for k, v in saved.items():
@@ -213,6 +217,9 @@ class Day(V.Install):
                           FAKE_CLAUDE_LOG=self.claude_log,
                           FACTORY_TOML=self.toml,     # the day's own state, never the user's
                           XDG_STATE_HOME=os.path.join(self.root, "state"), XDG_RUNTIME_DIR=os.path.join(self.root, "run"))
+        os.environ.update(W.box_env(self.config()))       # v20.3 (K1): the box read back, the new session stamped
+        self.clock = os.path.join(self.root, "tmux.clock")  # ... at the day's time, not the machine's
+        os.environ["FAKE_TMUX_CLOCK"] = self.clock
         import fleetwatch
         import floor
         self.fleetwatch, self.floor = fleetwatch, floor
@@ -327,6 +334,8 @@ class Day(V.Install):
 
     def turn(self, now):
         self.now, self.tick = now, 0
+        with open(self.clock, "w") as h:
+            h.write(repr(float(now)))
         config = self.config()
         self.write_lanes(config, now)
         states = {s: (a.up, a.state, a.session) for s, a in self.agents.items()}
@@ -403,8 +412,9 @@ class Day(V.Install):
         self.tick += 1                  # each command a second after the one before, inside the turn
         env = dict(os.environ, FACTORY_TOML=self.toml, CLAUDECODE="1", DAY_NOW=str(self.now + self.tick))
         env.pop("CLAUDE_PROJECT_DIR", None)
-        r = subprocess.run([sys.executable, "-c", AT_THE_DAYS_CLOCK, FACTORY, "board"] + list(args), capture_output=True,
-                           text=True, env=env, cwd=where)
+        # v20.3 (K3): run in the agent's session, a stand-in CLI started in its folder (session.py)
+        r = subprocess.run(S.command([sys.executable, "-c", AT_THE_DAYS_CLOCK, FACTORY, "board"] + list(args)),
+                           capture_output=True, text=True, env=env, cwd=where)
         self.acts.append((self.now, stem, list(args), r.returncode, (r.stdout + r.stderr).strip()[-400:]))
         if r.returncode != 0:
             self.refused.append((self.now, stem, list(args), (r.stdout + r.stderr).strip()[-400:]))

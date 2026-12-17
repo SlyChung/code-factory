@@ -237,9 +237,8 @@ def say(config, stem, line):
     factory is halted (V20, H2)."""
     if halt.door(config):
         return
-    session = config.session(stem)
-    subprocess.run(["tmux", "send-keys", "-t", session + ":", "-l", line], capture_output=True)
-    subprocess.run(["tmux", "send-keys", "-t", session + ":", "Enter"], capture_output=True)
+    import typist                             # v20.3 (K1): through the one sender, read back
+    return typist.send(config, stem, line, "fresh", follow=True)   # one shot: the note is waited for now
 
 
 def restart(config, stem):

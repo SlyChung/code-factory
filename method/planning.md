@@ -19,7 +19,9 @@ work is filed and it registers idle.** Four things make a job:
 **A spec job plans the phases it touches,** and **a phase job plans its one phase** (Planning a phase). **An orders job writes one task's orders** (Writing a
 task's orders). **A stuck job writes the stuck order's replacement** from the inspector's notes, and withdraws the stuck
 one with a link to it: `factory board withdraw <wo> --replaced-by <wo>`. An order stuck by the stuck form, and `free`,
-stay the owner's.
+stay the owner's. **An order a spec change overturned is withdrawn the same way,** while nobody has picked it: each
+half of a pair by its replacement's half. The orders after it follow its replacement; the board refuses a picked order
+and a replacement that would strand one, and names a requirement no order covers any more: cover it, or `met`.
 
 End every job the same way: file what you planned, file a gap for what you could not, then
 `factory board idle <you>`. **A session that files nothing is counted** with the wake-ups that did nothing.

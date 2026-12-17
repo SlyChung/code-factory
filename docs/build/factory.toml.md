@@ -178,6 +178,10 @@ defaults would change orchestrator and inspector to 400k, which is a C-phase cha
 | `agent_env_var` | `"FACTORY_AGENT"` | `ELIOT_AGENT` today; ELIOT's live mod reads it until C. The kit's mod reads `FACTORY_AGENT` only (a literal: the mod cannot read a setting), so keep the default |
 | `env_log_dir` | `"$TMPDIR/<slug>-env-logs"` | `/tmp/eliot-env-logs` |
 | `env_stamp` | `".factory-env-complete"` | `.eliot-env-complete` today |
+| `enter_pause_seconds` | 1.0 | default. v20.3 (K1): the kit's one sender (`bin/typist.py`) waits this long between a line's text and its Enter, and between an Enter and reading the box back |
+| `enter_tries` | 3 | default. Enters sent for one line at most, each after reading the box back; the text is never typed twice |
+| `clear_seen_seconds` | 30 | default. After `/clear`, the start line is typed only once the new session is seen (its SessionStart hook) within this; until then it is owed to the next pass |
+| `unsent_minutes` | 10 | default. A line not seen to go in this long is named on Health (red), and nothing more is typed into that session until its box is read empty or the line goes in |
 | `session_prefix` | `"<slug>-"` (characters tmux cannot name become `-`) | `""`: ELIOT's sessions keep their bare names. Letters, digits, `_` and `-` only. Every agent's tmux session and `claude -n` name; read by `factory up`/`down`/`status`/`attach`, `factory new`'s and the mailroom's poke, and the monitor's own session |
 
 ## `[fence]`

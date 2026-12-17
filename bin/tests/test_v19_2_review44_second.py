@@ -418,6 +418,7 @@ class F4OneOrderASession(Wd.Watched):
 
 
 class A7TheClearIsJudgedByTheNewSession(Wd.Watched):
+    stamps = False            # v20.3 (K1): these clears do not take: the CLI begins no new session
     """F7 and A7: the monitor writes each lane's session id and the time it began (lanes_now.session, session_t0); a
     clear took when a newer session is seen. The first factory's shape: the old session's reading keeps arriving after
     the new session's start."""

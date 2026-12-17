@@ -256,7 +256,7 @@ start_one() {
   # send-keys rather than passing the command to new-session, deliberately: the
   # shell outlives claude, so an exit shows as shell(!) in status instead of the
   # session vanishing and looking like it was never started.
-  tmux send-keys -t "$s:" "$cmd" C-m
+  python3 "$HERE/typist.py" shell "$s:" "$cmd"   # v20.3 (K1): the kit types through its one sender
   printf '>  %s up%s\n' "$name" "${env:+  (env $env)}"
 }
 
@@ -267,9 +267,10 @@ stop_one() {
   s="$(session_of "$name")"
   session_up "$s" || { printf '=  %s already down\n' "$name"; return 0; }
 
-  tmux send-keys -t "$s:" Escape 2>/dev/null
+  python3 "$HERE/typist.py" key "$s:" Escape 2>/dev/null
   sleep 0.3
-  tmux send-keys -t "$s:" "/exit" C-m 2>/dev/null
+  # v20.3 (K1): /exit, then its Enter apart, read back (v20.2 sent both in one call)
+  python3 "$HERE/typist.py" line "$s:" "/exit" 2>/dev/null
 
   local i=0
   while [ "$i" -lt "$STOP_TIMEOUT" ]; do

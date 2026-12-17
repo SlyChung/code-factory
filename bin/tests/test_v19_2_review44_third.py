@@ -75,6 +75,7 @@ class Third(Wd.Watched):
 
 
 class Item1AFailedClear(Third):
+    stamps = False            # v20.3 (K1): these clears do not take: the CLI begins no new session
     def test_a_newer_session_ends_the_failure_and_the_clear_owed_to_the_old_one(self):
         nxt = self.failed_clear()
         self.assertEqual(self.pick(nxt).returncode, 0)

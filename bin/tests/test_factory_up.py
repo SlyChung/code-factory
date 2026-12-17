@@ -43,7 +43,18 @@ if cmd == "list-sessions":
 elif cmd == "new-session":
     save(sessions() + [args[args.index("-s") + 1]])
 elif cmd == "send-keys":
-    name, text = target(), args[args.index("-t") + 2]
+    # v20.3 (K1): the kit types through typist.py: a line's text (-l), then its Enter apart; a key (Escape) alone
+    name, rest = target(), args[args.index("-t") + 2:]
+    pending = os.path.join(sb, "typed-" + name)
+    if rest[:1] == ["-l"]:
+        open(pending, "w").write(rest[1])
+        sys.exit(0)
+    if rest[:1] in (["Enter"], ["C-m"]):
+        text = open(pending).read() if os.path.exists(pending) else ""
+        if os.path.exists(pending):
+            os.remove(pending)
+    else:
+        text = rest[0]
     behaviour = os.environ.get("FAKE_EXIT", "clean")
     if text == "/exit":
         if behaviour == "clean":
@@ -282,7 +293,7 @@ class TestUp(Sandbox):
 
     def test_the_env_is_activated_for_an_agent_that_has_one(self):
         self.run_up("up", "builders", "store")
-        sent = [a[a.index("-t") + 2] for a in self.lines("tmux.log") if a[0] == "send-keys"]
+        sent = [a[a.index("-l") + 1] for a in self.lines("tmux.log") if a[0] == "send-keys" and "-l" in a]   # v20.3
         self.assertIn("conda activate toy_builders", sent[0])
         self.assertNotIn("conda activate", sent[1])
 

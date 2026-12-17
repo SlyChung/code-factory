@@ -403,11 +403,11 @@ def _poke(p: Project, mailbox: str, text: str) -> str:
                              capture_output=True, timeout=5)
         if has.returncode != 0:
             return f"POKE OWED: no tmux session {target!r} is running; poke when it next starts"
-        subprocess.run([tmux, "send-keys", "-t", target, "-l", text], check=True,
-                       capture_output=True, timeout=5)
-        time.sleep(0.3)   # let the TUI take the text before Enter
-        subprocess.run([tmux, "send-keys", "-t", target, "Enter"], check=True,
-                       capture_output=True, timeout=5)
+        sys.path[:0] = [p for p in (str(KIT / "bin"),) if p not in sys.path]
+        import typist     # v20.3 (K1): the kit's one sender: text, a pause, Enter, the box read back
+        outcome, detail = typist.line(tmux, target, target.split(":")[0], text, pause=0.5, tries=3)
+        if outcome != typist.SUBMITTED:
+            return f"POKE OWED: the line did not go in ({outcome}); poke {target!r} by hand"
         return f"poked tmux:{target}"
     except (OSError, subprocess.SubprocessError) as e:
         return f"POKE OWED: tmux failed ({e.__class__.__name__}); poke {target!r} by hand"

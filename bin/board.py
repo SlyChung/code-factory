@@ -691,10 +691,26 @@ MOVES = {                                   # (from, to): what moves it; no othe
     ("reported", "stuck"): "rule",          # v19.2's addendum (A1): the second denial
     ("stuck", "open"): "free",
     ("stuck", "withdrawn"): "withdraw: the planner's, an order stuck by denials, with its replacement",     # v19.3 (K4)
+    ("new", "withdrawn"): "withdraw: the planner's, an order nobody has picked, with its replacement",      # v20.3 (K5)
+    ("held", "withdrawn"): "withdraw: the planner's, an order nobody has picked, with its replacement",
+    ("open", "withdrawn"): "withdraw: the planner's, an order nobody has picked, with its replacement",
     ("reported", "open"): "rule, denied after the reporter's session was cleared past the verdict wait",   # v19.2 (K5)
     ("open", "done"): "the kit: a mail order's letter filed",                                              # v19.2 (K7)
     ("picked", "done"): "the kit: a mail order's letter filed; or checked: a merge order's commit recorded (v19.4)",
     ("stuck", "done"): "the kit: a mail order's letter filed",     # the fifth review of #44 (H1): stuck after filing
+}
+# v20.3 (K2): the verbs each move is taken by; a move is taken only by the verb it names. Until v20.3 any verb took any
+# move the table held, so `pick` took reported -> picked (rule's move, for a denial) and the order was never ruled.
+INSTALL = "the v19.2 install"
+MOVED_BY = {
+    ("new", "held"): {"the kit"}, ("new", "open"): {"the kit"}, ("open", "picked"): {"pick"},
+    ("picked", "held"): {"ask", "run", "wait"}, ("held", "open"): {"the kit"}, ("picked", "reported"): {"done"},
+    ("reported", "done"): {"rule", INSTALL}, ("reported", "picked"): {"rule"}, ("picked", "stuck"): {"stuck"},
+    ("reported", "stuck"): {"rule"}, ("stuck", "open"): {"free"}, ("stuck", "withdrawn"): {"withdraw"},
+    ("new", "withdrawn"): {"withdraw"}, ("held", "withdrawn"): {"withdraw"}, ("open", "withdrawn"): {"withdraw"},
+    ("reported", "open"): {"rule"}, ("open", "done"): {"the kit", INSTALL},
+    ("picked", "done"): {"the kit", "checked", "done", INSTALL},    # done: a built order's report ends it
+    ("stuck", "done"): {"the kit", INSTALL},
 }
 ORDER_RE = re.compile(r"^wo-([0-9]+)$")
 QUESTION_RE = re.compile(r"^q-([0-9]+)$")
@@ -709,7 +725,11 @@ def _next(ids, pattern, prefix, at_least=1):
 
 
 def _move(order, to, how, now):
-    if (order["status"], to) not in MOVES:
+    move = (order["status"], to)
+    if move in MOVES and how not in MOVED_BY.get(move, ()):     # v20.3 (K2): the move is another verb's
+        raise Refused("%s is %s: %s does not move it to %s; %s does" % (
+            order["id"], order["status"], how, to, " or ".join(sorted(MOVED_BY.get(move) or ["nothing"]))))
+    if move not in MOVES:
         raise Refused("%s is %s: %s does not move it to %s (%s)" % (
             order["id"], order["status"], how, to, ", ".join("%s -> %s by %s" % (f, t, w) for (f, t), w in MOVES.items()
                                                             if f == order["status"]) or "nothing moves it"))
@@ -746,9 +766,16 @@ def _waits(order):
     return [("order", a) for a in order.get("after") or []] + [(l["kind"], l["id"]) for l in order.get("links") or []]
 
 
-def _resolved(rec, kind, nid):
+def _resolved(rec, kind, nid, seen=None):
     if kind == "order":
-        return (rec.orders.get(nid) or {}).get("status") == "done"
+        o = rec.orders.get(nid) or {}
+        if o.get("status") == "withdrawn" and o.get("replaced_by"):    # v20.3 (K5): those after it follow its
+            seen = set() if seen is None else seen                     # replacement, on both withdrawal paths
+            if nid in seen:
+                return False
+            seen.add(nid)
+            return _resolved(rec, "order", o["replaced_by"], seen)
+        return o.get("status") == "done"
     if kind == "question":
         return bool((rec.questions.get(nid) or {}).get("answer"))
     if kind == "run":
@@ -1165,23 +1192,110 @@ def stuck(vault, oid, why, who, now, where=None):
     _order_change(vault, oid, who, now, "stuck", apply)
 
 
+def followers(rec, oid):
+    """The orders that wait on oid: after it, or linked to it by `wait`. -> [order ids]."""
+    return sorted(i for i, o in rec.orders.items() if i != oid and ("order", oid) in _waits(o))
+
+
 def withdraw(vault, oid, replaced_by, who, now):
     """v19.3 (K4): the planner withdraws an order stuck by denials, once it has written its replacement: an order of the
-    same task. The two link both ways; the stuck one leaves the planner's list and the owner's."""
+    same task. v20.3 (K5): or an order nobody has picked (new, held before any pick, or open), which a spec change
+    overturned. The two link both ways; the withdrawn one leaves every list. The orders after it follow its
+    replacement (_resolved). Refused: a picked or reported order (never from under its agent), and a withdrawal that
+    would strand an order (one that would then wait, through the replacement, on itself). -> warnings: each
+    requirement the withdrawn order covered that its replacement and no other live order of the task covers."""
+    warnings = []
+    ever_picked = {e.get("id") for e in log_entries(vault) if e.get("what") == "pick"}
+
     def apply(rec, o):
-        if o["status"] != "stuck":
-            raise Refused("withdraw: %s is %s: only an order stuck by denials is withdrawn" % (oid, o["status"]))
-        if o.get("stuck_by") == "form" or ("stuck_by" not in o and not str(o.get("stuck") or "").startswith("denied ")):
-            raise Refused("withdraw: %s was stuck by the stuck form, which stays the owner's (`factory board free`)" % oid)
+        if o["status"] == "stuck":
+            if o.get("stuck_by") == "form" or ("stuck_by" not in o and not str(o.get("stuck") or "").startswith("denied ")):
+                raise Refused("withdraw: %s was stuck by the stuck form, which stays the owner's (`factory board free`)"
+                              % oid)
+        elif o["status"] in ("new", "held", "open"):
+            if not o.get("task"):                 # the review of #53: a mail, issue, question, gap or merge order is
+                raise Refused("withdraw: %s is no task's work order (a %s order): only a task's orders are withdrawn"
+                              % (oid, o.get("kind") or "kit's"))      # the kit's, closed by its own letter
+            asked = [l for l in o.get("links") or [] if l.get("kind") in ("question", "run", "order")
+                     and l.get("by") != "kit"]    # the kit's own hold on a letter is no question of its agent's
+            if o.get("picked_at") or (o["status"] == "held" and asked) or oid in ever_picked:   # ... and one picked
+                # before v19.3 wrote picked_at: the board's log has its pick (the third round on #53)
+                raise Refused("withdraw: %s was picked by %s%s: an order is not withdrawn from under its agent" % (
+                    oid, o.get("agent"), " and is held on what it asked" if o["status"] == "held" else
+                    " and is %s again" % o["status"]))
+        else:
+            raise Refused("withdraw: %s is %s%s: only an order nobody has picked, or one stuck by denials, is withdrawn"
+                          % (oid, o["status"], " by %s, not withdrawn from under its agent" % o.get("agent")
+                             if o["status"] in ("picked", "reported") else ""))
         new = rec.orders.get(replaced_by)
-        if new is None or new.get("task") != o.get("task") or replaced_by == oid:
+        if new is None or not new.get("task") or new.get("task") != o.get("task") or replaced_by == oid:
             raise Refused("withdraw: --replaced-by names a new order of %s, not %r" % (o.get("task"), replaced_by))
+        if new.get("status") == "withdrawn":
+            raise Refused("withdraw: %s is withdrawn itself: name the order that replaces it" % replaced_by)
+        graph = {i: [k for kind, k in _waits(x) if kind == "order"] for i, x in rec.orders.items()}
+
+        def path_to_oid(start):
+            """The orders from start to oid, each waiting on the next (a withdrawn order on its replacement, as
+            _resolved follows it), or None: the replacement must not come, by any road, after the order it replaces
+            (the second round on #53: through an earlier withdrawal too)."""
+            todo, parent = [start], {start: None}
+            while todo:
+                n = todo.pop()
+                if n == oid:
+                    road = []
+                    while n is not None:
+                        road.append(n)
+                        n = parent[n]
+                    return road[::-1]
+                x = rec.orders.get(n) or {}
+                nxt = [x["replaced_by"]] if x.get("status") == "withdrawn" and x.get("replaced_by") else graph.get(n, [])
+                for m in nxt:
+                    if m not in parent:
+                        parent[m] = n
+                        todo.append(m)
+            return None
+        road = path_to_oid(replaced_by)
+        if road:
+            waiting = [n for n in road[:-1] if (rec.orders.get(n) or {}).get("status") != "withdrawn"]
+            stranded = waiting[-1] if waiting else replaced_by    # the live order that waits on it, through any
+                                                                  # withdrawal
+            raise Refused("withdraw: %s would strand %s: it waits on %s, and %s comes after it (%s), so it would wait "
+                          "on itself; name a replacement that does not come after it" % (
+                              oid, stranded, oid, replaced_by, " -> ".join(road)))
         _move(o, "withdrawn", "withdraw", now)
         o["replaced_by"] = replaced_by
+        live = set(new.get("covers") or [])
+        for i, x in rec.orders.items():
+            if i not in (oid, replaced_by) and x.get("task") == o.get("task") and x.get("status") != "withdrawn":
+                live |= set(x.get("covers") or [])
+        for r in o.get("covers") or []:
+            if r not in live:
+                warnings.append("%s covered %s, and no order of %s covers it now: cover it in an order "
+                                "(`factory board add order ... --covers %s`) or say where the code meets it (`met`)"
+                                % (oid, r, o.get("task"), r))
         new = json.loads(json.dumps(new))
         new["replaces"] = oid
-        return [("orders", new)]
+        closed = []                               # the third round on #53: the kit's own holds go with it
+        for l in o.get("links") or []:
+            if l.get("by") != "kit" or _resolved(rec, l["kind"], l["id"]):
+                continue
+            part = {"question": rec.questions, "run": rec.runs}.get(l["kind"], {}).get(l["id"])
+            if part is None:
+                continue
+            others = [i for i in part.get("orders") or [] if i != oid and (rec.orders.get(i) or {}).get("status")
+                      not in ("withdrawn", "done") and any(k.get("kind") == l["kind"] and k.get("id") == l["id"]
+                                                         for k in (rec.orders.get(i) or {}).get("links") or [])]
+            # the fifth round on #53: an order still linked to it, not only listed on it
+            if others:                            # the fourth round on #53: another order still waits on it
+                closed.append((l["kind"] + "s", dict(part, orders=[i for i in part.get("orders") or [] if i != oid])))
+            elif l["kind"] == "question":
+                closed.append(("questions", dict(part, answer="withdrawn: its order %s was withdrawn, replaced by %s"
+                                                 % (oid, replaced_by), answered_by="kit", answered_at=now)))
+            else:
+                closed.append(("runs", dict(part, result="withdrawn: its order %s was withdrawn" % oid, result_at=now)))
+        return [("orders", new)] + closed
     _order_change(vault, oid, who, now, "withdraw", apply)
+    return warnings
 
 
 def met(vault, rid, where, who, now):
@@ -1726,22 +1840,48 @@ def check_text(argv, cap):
                           "letter and name the letter here" % (command_name(argv), words, cap))
 
 
-def caller(config, cwd=None, env=None):
-    """-> (who, type): the agent the session is (fleetlib.session_agent, the fence's own notion: its project directory,
-    else the folder the command runs in, also_dirs included), or ("owner", None) in the owner's own shell. A session
-    (CLAUDECODE set) that is none of the agents is refused."""
+WALK = object()     # board.caller: find the session by the walk up the command's parents
+
+
+def caller(config, cwd=None, env=None, session=WALK):
+    """-> (who, type): the agent the session is, or ("owner", None) in the owner's own shell. v20.3 (K3): the session
+    is the nearest Claude Code process among the command's parents (fleetlib.claude_session), and the agent is the one
+    whose dir or also_dirs holds that process's own folder: the folder the fence names it by (its project directory).
+    Where the command's shell stands decides nothing (a `cd` into another agent's folder changes no one), nor does a
+    variable the agent could reset. Refused: a session that is none of the agents, a session whose folder cannot be
+    read, CLAUDECODE set with no session among the parents, and parents that cannot be read. cwd is not read (kept
+    for callers). session: what claude_session would return ((pid, folder), or None), for a test."""
     import fleetlib
     env = os.environ if env is None else env
-    if "CLAUDECODE" not in env:
-        why = fleetlib.owner_shell_refusal()       # the second review of #43: a Claude Code process above is no owner
-        if why:
-            raise Refused(why)
+    try:
+        found = fleetlib.claude_session() if session is WALK else session
+    except fleetlib.AncestryUnknown as unknown:
+        raise Refused("this command's parents cannot be read (%s), so which session runs it cannot be told" % unknown)
+    if found is None:
+        if "CLAUDECODE" in env:
+            raise Refused("CLAUDECODE is set and no Claude Code session is among this command's parents: which agent "
+                          "runs it cannot be told")
         return "owner", None
-    stem, kind = fleetlib.session_agent(config, cwd=cwd, env=env)
+    pid, folder = found
+    if folder is None:
+        raise Refused("the Claude Code session running this command (process %d) has a folder that cannot be read: "
+                      "which agent it is cannot be told" % pid)
+    stem, _ = fleetlib.session_agent(config, cwd=folder, env={})   # the folder alone: no variable decides
     if stem is None:
-        raise Refused("this session is none of this factory's agents: `factory board` writes from an agent's own folder "
-                      "(its dir or also_dirs), or from the owner's shell")
-    return stem, kind
+        raise Refused("this session (its folder %s) is none of this factory's agents: `factory board` writes from an "
+                      "agent's own session, started in its dir or also_dirs, or from the owner's shell" % folder)
+    return stem, config.agents[stem]["type"]
+
+
+def mine(config, oid, who, verb):
+    """v20.3 (K2): pick, stuck, done, ask and wait act on the caller's own order; the owner's on any. The order is read
+    again under the lock by the move itself; an order that is no order is refused there, naming it."""
+    if who == "owner":
+        return
+    o = load(config.vault_dir).orders.get(oid)
+    if o is not None and o.get("agent") != who:
+        raise Refused("%s: %s is %s's order, not %s's: an agent moves only its own orders" % (
+            verb, oid, o.get("agent"), who))
 
 
 def may_run(config, kind, name):
@@ -1906,6 +2046,7 @@ def run(argv, config, who, now, out=print):
     elif name == "add phase" and len(a) == 3:
         out("%s added by %s" % (add_phase(vault, a[2], who, now), who))
     elif name == "pick" and len(a) == 2:
+        mine(config, a[1], who, "pick")
         if who != "owner":
             import theloop                         # the second review of #44 (F4): one order a session
             why = theloop.pick_refused(config, who, a[1])
@@ -1921,16 +2062,19 @@ def run(argv, config, who, now, out=print):
                 raise Refused("done: --test is <requirement>=<test>, like --test clock-t2-r1=test_one_commit")
             k, v = pair.split("=", 1)
             tests[k.strip()] = v.strip()
+        mine(config, f["order"], who, "done")
         report_done(vault, f["order"], f["--commit"], tests, who, now)
         out("%s reported by %s" % (f["order"], who))
     elif name == "stuck" and len(a) >= 2:
         f = form(a, "stuck", ("--where", "--why"))
         where_words(config, f["--where"], out)
+        mine(config, f["order"], who, "stuck")
         stuck(vault, f["order"], f["--why"], who, now, where=f["--where"])
         out("%s stuck (%s): on the owner's list" % (f["order"], who))
     elif name == "ask" and len(a) >= 2:
         f = form(a, "ask", ("--to", "--question", "--where"), optional=("--default",))
         where_words(config, f["--where"], out)
+        mine(config, f["order"], who, "ask")
         to = f["--to"]
         of_type = sorted(s for s, ag in config.agents.items() if ag.get("type") == to)
         if to not in config.agents and len(of_type) == 1:  # v19.2 (K9): the vault by its type
@@ -1945,6 +2089,7 @@ def run(argv, config, who, now, out=print):
     elif name == "wait" and len(a) >= 2:
         f = form(a, "wait", ("--on", "--where"))
         where_words(config, f["--where"], out)
+        mine(config, f["order"], who, "wait")
         wait(vault, f["order"], f["--on"], who, now, where=f["--where"])
         out("%s held on %s" % (f["order"], f["--on"]))
     elif name == "rule" and len(a) >= 3:
@@ -1975,7 +2120,8 @@ def run(argv, config, who, now, out=print):
         a, by = _option(a, "--replaced-by")
         if len(a) != 2 or not by:
             raise Refused("usage: factory board withdraw <wo> --replaced-by <wo>")
-        withdraw(vault, a[1], by, who, now)
+        for w in withdraw(vault, a[1], by, who, now):
+            out("warning: " + w)
         out("%s withdrawn, replaced by %s (%s)" % (a[1], by, who))
     elif name == "met" and len(a) >= 2:
         a, where = _option(a, "--where")
@@ -2012,9 +2158,11 @@ def run(argv, config, who, now, out=print):
         out("%s (%s)" % (gap(vault, a[1:], who, now), who))
     elif name == "idle" and len(a) == 2:
         import theloop                             # the second review of #44 (F3): idle with nothing open or picked
-        mine = [o for o in theloop.work_on_list(config, load(vault), a[1]) if o.get("agent") == a[1]]
-        if mine:
-            o = mine[0]
+        if who != "owner" and a[1] != who:          # v20.3 (K2): an agent says only itself idle
+            raise Refused("idle: %s is not %s: an agent says only itself idle" % (a[1], who))
+        work = [o for o in theloop.work_on_list(config, load(vault), a[1]) if o.get("agent") == a[1]]
+        if work:
+            o = work[0]
             raise Refused("idle: %s is %s on your job list (%s): %s" % (
                 o["id"], o["status"], o.get("task") or o.get("letter") or o.get("question"),
                 "end it on a form first (method/the-loop.md)" if o["status"] == "picked"
@@ -2338,6 +2486,45 @@ def put_floor_orders(vault, changed, now, who="kit"):
             rec.orders[number] = o
             items.insert(0, ("orders", o))
         _save_many(vault, rec, items, who, now, "floor", {"orders": sorted(changed)})
+
+
+def picked_from_reported(vault, rec=None):
+    """v20.3 (K2): the orders `pick` took from reported to picked before v20.3 refused it, still picked: no ruling can
+    reach one (a ruling takes a reported order). Read from the board's log: the order's last change a pick, made while
+    the change before it had left the order reported. -> [order ids]."""
+    rec = load(vault) if rec is None else rec
+    last = {}
+    for e in log_entries(vault):
+        if e.get("kind") != "order" or not e.get("id"):
+            continue
+        before = (last.get(e["id"]) or {}).get("status")
+        fields = e.get("fields")
+        status = fields.get("status") if isinstance(fields, dict) else None
+        if not status or (status == before and e.get("what") != "pick"):   # the review of #53: a change that moves
+            # nothing (its status the one before, as every order change logs it) keeps what was
+            last.setdefault(e["id"], {"status": before, "stray": False})
+            continue
+        last[e["id"]] = {"status": status,
+                         "stray": e.get("what") == "pick" and before == "reported" and status == "picked"}
+    return sorted(oid for oid, v in last.items() if v["stray"] and (rec.orders.get(oid) or {}).get("status") == "picked")
+
+
+def unpick_reported(vault, now, who="kit"):
+    """v20.3 (K2), the install's catch-up: each order picked_from_reported names goes back to reported, where the
+    inspector's ruling reaches it. Run again it finds none. -> the orders moved."""
+    with locked(vault):
+        rec = load(vault)
+        found = picked_from_reported(vault, rec)
+        items = []
+        for oid in found:
+            o = json.loads(json.dumps(rec.orders[oid]))
+            o["status"], o["since"] = "reported", now     # the move the stray pick made, undone: no verb's own
+            o.setdefault("moves", []).append({"from": "picked", "to": "reported", "at": now, "by": who,
+                                              "how": "v20.3: a pick of a reported order undone"})
+            items.append(("orders", o))
+        if items:
+            _save_many(vault, rec, items, who, now, "unpick", {"status": "reported"})
+    return found
 
 
 def orders_done(vault, task, now, who="kit"):

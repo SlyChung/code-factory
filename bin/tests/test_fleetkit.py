@@ -99,6 +99,10 @@ expect = "{{hooks}}/drain_inbox/drain-inbox.sh {{stem}}"
 """
 
 
+# v20.3 (K1): the poke goes through the one sender, which reads the CLI's input box back: an empty box
+SH_BOX = "[ \"$1\" = capture-pane ] && printf '%s\\n' '\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500' '\u276f ' '\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500' && exit 0\n"
+
+
 class Kit(unittest.TestCase):
     def setUp(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="fleetkit-test-"))
@@ -489,6 +493,7 @@ class Closes(Kit):
         with open(self.P("correspondence/issues/" + letters[0])) as h:
             text = h.read()
         self.assertIn("drain-loops", text)
+        sys.path.insert(0, os.path.join(KIT, "bin"))      # this class alone, run as its own piece, imports it too
         self.assertIn("**Asking for:** " + __import__("fleetkit").CLOSES_ASK, text)    # the review of #24 (item 4): a job, not a notice
 
     def test_a_malformed_closes_is_refused_before_anything_changes(self):
@@ -513,7 +518,7 @@ class ApplyTests(Kit):
         # v14, K2: the millwright is a standing session; when it runs, the install is a letter in issues and a poke
         with open(os.path.join(self.fakes, "tmux"), "w") as h:
             h.write("#!/bin/sh\necho \"tmux $*\" >> \"$FAKE_CALLS\"\n"
-                    "[ \"$1\" = list-sessions ] && echo toyworks-wright\nexit 0\n")
+                    "[ \"$1\" = list-sessions ] && echo toyworks-wright\n" + SH_BOX + "exit 0\n")
         os.chmod(os.path.join(self.fakes, "tmux"), 0o755)
         os.makedirs(self.P("correspondence/issues/handled"))
         code, out = self.kit_cmd("v1", "--yes")

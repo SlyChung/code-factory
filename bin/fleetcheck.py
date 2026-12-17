@@ -1132,7 +1132,12 @@ def check_tasks(config):
         return []
     import heldtasks
     try:
-        return [("task.stuck", "%s: %s" % (tid, why)) for tid, why in heldtasks.stuck(config)]
+        out = [("task.stuck", "%s: %s" % (tid, why)) for tid, why in heldtasks.stuck(config)]
+        # v20.3 (K2): an order `pick` took from reported before v20.3 refused it: no ruling reaches a picked order
+        out += [("order.unruled", "%s: picked from reported by `pick`, so no ruling can reach it; the install's "
+                 "catch-up puts it back to reported (the watcher's next pass)" % oid)
+                for oid in board.picked_from_reported(config.vault_dir)]
+        return out
     except Exception as problem:
         return [("task.unread", "the board's tasks could not be read: %s" % type(problem).__name__)]
 

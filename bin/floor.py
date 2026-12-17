@@ -419,15 +419,17 @@ def findings(config):
         return []
 
 
-# V20 (K3): the findings, most urgent first, by their cause's kind. The first eight are red: an agent that is not working
-# (the loop reads no lanes, a session stopped with work, a start refused, the planner down, a clear that did not take or
-# is owed, the planner silent) or a board nothing can move; Health shows them with the watcher's lines. The rest are amber: what
-# waits on someone. A kind not listed comes after them, and a letter's own finding last.
-FINDING_RANK = ("board", "no lanes", "stopped", "untold", "start refused", "planner down", "clear", "clear owed", "grounding",
-                "planner repeat", "planner up", "derive", "write", "note", "holds", "resolutions", "openings held",
+# V20 (K3): the findings, most urgent first, by their cause's kind. The first ten are red: an agent that is not working
+# (the loop reads no lanes, a session stopped with work, an ending untold, a line typed that has not gone in, a start
+# refused, the planner down, a clear that did not take or is owed, the planner silent) or a board nothing can move;
+# Health shows them with the watcher's lines. The rest are amber: what waits on someone. A kind not listed comes after
+# them, and a letter's own finding last.
+FINDING_RANK = ("board", "no lanes", "stopped", "untold", "unsent", "start refused", "planner down", "clear", "clear owed",
+                "grounding", "planner repeat", "planner up", "derive", "write", "note", "holds", "resolutions", "openings held",
                 "planner wait", "planner gap", "escalated", "task", "order", "budget", "met wait", "met failing",
                 "merge wait", "housekeeping", "retired letters", "elsewhere")
-RED_FINDINGS = FINDING_RANK[:9]       # the fourth review of #48 (2): a start refused, red; first-day faults (K3): untold
+RED_FINDINGS = FINDING_RANK[:10]      # the fourth review of #48 (2): a start refused, red; first-day faults (K3): untold;
+#                                       v20.3 (K1): a line the kit typed that has not gone in
 
 
 def finding_kind(f):
@@ -530,6 +532,9 @@ def cause_stands(config, f, now=None):
     if kind == "untold":                                       # first-day faults (K3): that ending still untold
         import theloop
         return ((theloop.read_state(config).get("ended") or {}).get(c.get("agent")) or {}).get("since") == c.get("since")
+    if kind == "unsent":                                       # v20.3 (K1): that line still not seen to go in
+        import typist
+        return (typist.read_ledger(config, c.get("agent")).get("unsent") or {}).get("since") == c.get("since")
     if kind == "no lanes":                                     # ... and the loop still without monitor lanes
         import theloop
         st = theloop.read_state(config)

@@ -48,6 +48,9 @@ below and no other way:
 | picked | stuck | the stuck form is filed: nothing can be named | `stuck` |
 | stuck | open | the owner frees it | `free` |
 | stuck | withdrawn | stuck by denials, replaced by an order of the same task, the two linked | `withdraw` |
+| new | withdrawn | replaced by an order of the same task, the two linked; the orders after it follow the replacement | `withdraw` |
+| held | withdrawn | the same, never picked | `withdraw` |
+| open | withdrawn | the same | `withdraw` |
 | open | done | a mail, issue or answer order: its letter filed, its question answered | the kit |
 | picked | done | the same, once picked | the kit |
 | stuck | done | the same, once stuck | the kit |
@@ -103,7 +106,7 @@ change alone; reading is a command too.
 | `gap escalate <gap-n> --why "<why>"` | the owner's gap, and why | the vault |
 | `add order <task> <trade> [--after <wo>,...] [--covers <requirement>,...] [--text "<text>"]` | a work order, numbered by the kit | the planner |
 | `met <requirement> --where "<where>"` | a requirement already true in the code: no order, `met::` under it | the planner |
-| `withdraw <wo> --replaced-by <wo>` | an order stuck by denials, replaced | the planner |
+| `withdraw <wo> --replaced-by <wo>` | an order stuck by denials, or never picked, replaced; the orders after it follow the replacement | the planner |
 | `rule <wo> confirm` or `rule <wo> deny --failed <requirement>[,...] "<notes>"` | the ruling on a reported order | the inspector |
 | `checked <wo> <commit>` | a merge order's commit, checked | the inspector |
 | `pick <wo>`, `idle <agent>`, and the forms `done`, `stuck`, `ask`, `run`, `wait` (`method/the-loop.md`) | an order's status | the order's agent: each type its own forms |
