@@ -266,7 +266,8 @@ def line(tmux, target, session, text, pause=ENTER_PAUSE, tries=ENTER_TRIES, pend
             if got != SUBMITTED:
                 return got, LEFT_HELD
             return SUBMITTED, "it was in the box already: sent with its Enter"
-        if left and norm(found).startswith("/clear"):   # the fourth round on #53: only the loop puts a /clear right
+        if norm(found).startswith("/clear") and own(found):   # the fourth round on #53: only the loop puts a /clear
+            # right, whether or not the ledger names it (the fifth round)
             return BUSY, "a /clear the kit typed waits in the box: the loop's next pass puts it right"
         if left and pasted(found) and not enter_left:    # ... and a paste is never emptied: it may be the owner's
             return BUSY, "a paste waits in the box: no Enter under a shut gate or a hold, and never emptied"
@@ -416,6 +417,8 @@ def send(config, stem, text, kind="line", now=None, enter_left=None, follow=Fals
                            enter_left=enter_left, follow=follow)
     if outcome in (SUBMITTED, WAITS):
         led.pop("unsent", None)
+    elif outcome == BUSY and left:                # the fifth round on #53: turned away by what is left there, the
+        pass                                      # ledger keeps that line's own entry, its clock running
     elif outcome in (HELD, BUSY, UNREAD):
         same = left and left.get("kind") == kind and left.get("outcome") == outcome
         entry = {"kind": kind, "outcome": outcome, "since": left["since"] if same else now,
@@ -470,7 +473,7 @@ def name_unsent(config, stem, now):
     return True
 
 
-def settle(config, stem, now=None):
+def settle(config, stem, now=None, enter_ok=True):
     """The start of a pass, and the install's catch-up: a box holding the kit's own text is put right. The one line
     the ledger names, or one kit line alone, gets its Enter; anything else of the kit's (`/clear` run together with
     the line after it) is emptied, and the caller owes that agent a clear. Someone's own text is left. -> (what,
@@ -494,7 +497,10 @@ def settle(config, stem, now=None):
         return "left", "not the kit's text, or someone typing"
     pause = settings(config)["pause"]
     if not norm(found).startswith("/clear"):     # sent whole: one line, or lines a session reads as one message; any
-        # /clear is emptied and owed, so the loop clears it and knows (the second round on #53)
+        # /clear is emptied and owed, so the loop clears it and knows (the second round on #53); with enter_ok False
+        # (a shut gate, a hold, a turn running) nothing gets an Enter, but a /clear is still emptied (the fifth round)
+        if not enter_ok:
+            return "left", "no Enter now: a shut gate, a hold or a turn running"
         if enter("tmux", session + ":", found, pause, settings(config)["tries"]) == SUBMITTED:
             led.pop("unsent", None)
             write_ledger(config, stem, led)

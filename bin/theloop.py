@@ -947,9 +947,9 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         for stem, a in sorted(config.agents.items()):
             if a["type"] not in LIST_TYPES or not running(stem):
                 continue
-            if not fleetwatch.turn_over(lanes.get(stem)) or gate_shut() or holding():
-                continue                          # the review of #53: never an Enter into a turn, a shut gate or a hold
-            what, detail = typist.settle(config, stem, now)
+            enter_ok = fleetwatch.turn_over(lanes.get(stem)) and not gate_shut() and not holding()
+            what, detail = typist.settle(config, stem, now, enter_ok)   # the review of #53: never an Enter into a
+            # turn, a shut gate or a hold; a /clear left there is emptied and owed all the same (the fifth round)
             if what == "sent":                    # that line went in: the pass does not type it again
                 sent_at_start[stem] = detail
             if what == "emptied":                 # /clear run together with its line: nothing of it went in

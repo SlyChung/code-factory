@@ -1283,7 +1283,9 @@ def withdraw(vault, oid, replaced_by, who, now):
             if part is None:
                 continue
             others = [i for i in part.get("orders") or [] if i != oid and (rec.orders.get(i) or {}).get("status")
-                      not in ("withdrawn", "done")]
+                      not in ("withdrawn", "done") and any(k.get("kind") == l["kind"] and k.get("id") == l["id"]
+                                                         for k in (rec.orders.get(i) or {}).get("links") or [])]
+            # the fifth round on #53: an order still linked to it, not only listed on it
             if others:                            # the fourth round on #53: another order still waits on it
                 closed.append((l["kind"] + "s", dict(part, orders=[i for i in part.get("orders") or [] if i != oid])))
             elif l["kind"] == "question":

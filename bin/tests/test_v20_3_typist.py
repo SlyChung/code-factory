@@ -579,6 +579,49 @@ class Review53Fourth(Pane):
         self.assertEqual(self.texts("builders"), [])
 
 
+class Review53Fifth(Pane):
+    """The fifth round of the review of #53."""
+    left = Review53.left
+
+    def test_a_line_turned_away_keeps_the_ledger_s_own_entry(self):
+        import fleetagent
+        import typist
+        self.standin("builders")
+        config = self.config()
+        self.left("builders", "/clear")
+        led = typist.read_ledger(config, "builders")
+        led["unsent"]["kind"] = "clear"
+        typist.write_ledger(config, "builders", led)
+        fleetagent.poke(config, "builders", None, "/a/letter.md")
+        got = typist.read_ledger(config, "builders")["unsent"]
+        self.assertEqual((got["kind"], got["since"]), ("clear", NOW), "its clock runs from the /clear")
+
+    def test_a_clear_the_ledger_does_not_name_is_left_alone_too(self):
+        import fleetagent
+        import typist
+        self.standin("builders")
+        config = self.config()
+        target = config.session("builders") + ":"
+        subprocess.run(["tmux", "send-keys", "-t", target, "-l", "/clear"])
+        time.sleep(0.3)
+        got = fleetagent.poke(config, "builders", None, "/a/letter.md")
+        self.assertTrue(got.startswith("poke owed"), got)
+        time.sleep(0.3)
+        self.assertEqual(self.box("builders"), "/clear")
+        self.assertEqual(self.texts("builders"), [])
+
+    def test_under_a_shut_gate_the_pass_empties_a_clear_left_in_the_box_and_owes_it(self):
+        self.standin("builders")
+        theloop, config = self.loop_mod(), self.config()
+        self.pass_(NOW)
+        self.left("builders", "/clear")
+        theloop.loop_pass(config, NOW + MIN, running=lambda stem: stem in self.up, lanes=self.lanes(NOW + MIN),
+                          start=lambda stem, ln: None, gate_shut=lambda: True, holding=lambda: False)
+        self.assertTrue(self.wait_for(lambda: self.texts("builders")))
+        self.assertEqual(self.texts("builders")[0], "/clear", "the box emptied, then the loop's own clear")
+        self.assertIn("builders", theloop.read_state(config).get("clear_checks") or {}, "a clear the loop knows of")
+
+
 class Review53Loop(L.Loop):
     """The review of #53: the loop's own faults, with the test's own send."""
 

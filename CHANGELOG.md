@@ -177,6 +177,14 @@ The third and fourth rounds: eight more, each with a test shown failing first (6
   still waits on it (then only this order leaves it). An order whose pick the board's log records is not withdrawn,
   though it has no `picked_at` and only the kit holds it.
 
+The fifth round: four more, each with a test shown failing first (4 tests failed on a1866e6).
+
+- **The sender.** A `/clear` in the box is left by every other call, whether or not the ledger names it, and a line
+  turned away keeps the ledger's own entry. Under a shut gate, a hold or a running turn the loop's pass still empties a
+  `/clear` left in the box and owes it; any other kit line waits there for an open gate.
+- **The board.** A withdrawn order's kit run or question is closed unless another live order is still linked to it;
+  an unrelated order no longer keeps it open.
+
 ### Not in this release
 
 - **Every session stopped answering on 2026-12-14.** Not diagnosed: the kit reads no factory's panes or transcripts.

@@ -284,6 +284,28 @@ class Review53Fourth(Withdraw):
         self.assertEqual(self.status(b), "held")
 
 
+class Review53Fifth(Withdraw):
+    """The fifth round of the review of #53."""
+
+    def test_a_run_no_other_order_still_waits_on_is_closed(self):
+        a = self.add()
+        b = self.add()
+        c = self.add()
+        self.board.settle(self.vault, NOW)
+        run = {"id": "R-%d" % 3, "by": "builders", "result": None, "orders": [a, b]}   # b since freed: no link
+
+        def held(rec, o):
+            o["status"] = "held"
+            o.pop("picked_at", None)
+            o["links"] = [{"kind": "run", "id": run["id"], "by": "kit"}]
+            rec.runs[run["id"]] = run
+            return [("runs", run)]
+        self.board._order_change(self.vault, a, "kit", NOW + 5, "test", held)
+        r = self.withdraw(a, c)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue(self.board.load(self.vault).runs[run["id"]].get("result"))
+
+
 class Stuck(Withdraw):
     def test_an_order_stuck_by_denials_withdrawn_its_followers_follow_too(self):
         a, b, c = self.chain()
