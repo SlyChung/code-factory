@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v20.3 | at the tag | A line the kit types goes in or is named: one sender that reads the box back; each board verb moves only its own move on the caller's own order; the caller is the session; the read hook refuses, never fails; an unpicked order can be withdrawn | kit | proposed |
 | v20.2 | at the tag | The first day's faults: the collector cannot stop silently, an order's end always leads somewhere, a held task with no order is released, and the test command stops a hang, not a slow machine | kit | proposed |
 | v20.1 | at the tag | The test command never reads as passed when nothing passed, and the watcher reads each order once a look | kit | proposed |
 | v20 | at the tag | The release the first factory installs, carrying v19.0 to v19.7, with a way back | kit | proposed |
@@ -66,6 +67,106 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v20.3
+
+**v20.3: typed lines and board faults.** From the typed-lines brief (package 26): what the first factory's agents
+showed after v20.2. **One agent type's files change** (the planner's charter: one line, K5), so the install opens a
+window for the millwright; `upgrades/v20.3.toml` names the type. The planner's charter is 1,123 words of its 1,500
+(377 free); `method/planning.md` 1,300 of 2,000, `method/board.md` 1,862 of 2,000.
+
+### A line the kit types goes in, or the kit knows it did not (K1)
+
+- **What was wrong.** v20.2 sent a line's text and its Enter in two `send-keys` calls with nothing between, and the
+  start line straight behind `/clear`. On the CLI (v2.1.351, read in a tmux pane on 2026-12-17) `/clear`, Enter, the
+  start line and Enter sent back to back left `/clear` and the start line in the input box, on two lines, unsent; the
+  loop recorded the agent told. The CLI's documentation says how keys act (Enter submits; Ctrl+J or `\` and Enter add
+  a line; Ctrl+U deletes to the line's start; a long paste collapses) and nothing about timing, so the kit now reads
+  the box back instead of trusting a pause.
+- **One sender.** `bin/typist.py` is the only place in the kit that runs `tmux send-keys`; a test scans the kit for
+  any other. The loop, the fresh-start line, the pokes, the MCP server's poke and `factory up`/`down` all go through
+  it, and the halt's door stands in front of it.
+- **Text, a pause, Enter alone, read back.** The box is read first. Empty: the text is typed once, then after
+  `launcher.enter_pause_seconds` its Enter by itself, then the box is read; if the text is still there, Enter alone
+  again, `launcher.enter_tries` Enters in all. The text is never typed twice.
+- **`/clear` and the start line are two steps.** The start line is typed only once the new session is seen by the
+  kit's own evidence (its SessionStart hook leaves a stamp), within `launcher.clear_seen_seconds`; until then it is
+  owed to the next pass. An agent is recorded told only when the box read back says the line went in.
+- **An unsent line is recorded and named.** The ledger (`<tools_dir>/typist/<agent>.json`) keeps the agent, the
+  line's kind, its time and a hash of its words, never the words. The next pass tries again (its Enter, not its text).
+  Past `launcher.unsent_minutes` Health names it in red (`unsent`), and nothing more is typed into that session until
+  its box is read empty or the line goes in; the finding goes when that happens. The loop is never silent.
+- **A box left holding the kit's own text is put right** at the start of each pass: one kit line alone gets its Enter
+  (and counts as that line told, so it is not typed again); anything else of the kit's, such as `/clear` run together
+  with a start line, is emptied with Ctrl+U (the CLI's documented key) and the clear is owed again.
+- **Someone there, nothing typed.** A client attached and active in the last ten seconds, text in the box that is not
+  the kit's, or no box to read (a dialog over it, not a CLI): nothing is typed.
+- **A clear that failed is told.** An agent whose clear did not take is told once its turn is over that the kit could
+  not clear its session and to pick the top open order; the session goes on.
+
+### Each verb moves only its own move, on the caller's own order (K2)
+
+`_move` checks every verb against the move it names: `pick` moves only an open order, `stuck` only a picked one, and
+so on through the table; a wrong pair is refused in one line naming the verb that does move it. `pick`, `done`,
+`stuck`, `ask` and `wait` refuse another agent's order, and `idle` another agent's name; the owner is excepted. The
+catch-up: an order a `pick` took from reported (before this release refused it) goes back to reported once, at the
+watcher's first pass after the install; `factory check` names any order no ruling can reach (`order.unruled`).
+
+### The caller is the session (K3)
+
+`factory board` knows its caller by the nearest Claude Code process among its parents and that process's own folder,
+not the shell's folder and not a variable a command can reset. A verb run after `cd` into another agent's folder, or
+into a folder in no agent's lane, acts as the session's agent; no session among the parents, or a session whose own
+folder is no agent's, is refused in one line. The fence and the command name the same agent. The suites run an agent's command under a
+stand-in session (`bin/tests/session.py`).
+
+### The read hook refuses, never fails (K4)
+
+In the inspector's session a `cd` to a folder the text does not fix (`cd "$R" && git status`, `cd -`, `popd`) ended in
+a TypeError, shown as a failed hook. It now refuses with the rule's own line: the command runs in a folder the text
+does not fix, and a literal path is the way through. `bash_scan.py` is not changed.
+
+### An order a spec change overturned can be withdrawn (K5)
+
+The planner withdraws an order nobody has picked (new, held before any pick, or open) as it withdraws one stuck by
+denials: `factory board withdraw <wo> --replaced-by <wo>`, a new order of the same task. The orders after a withdrawn
+order follow its replacement, on both paths (before, they stayed held for good). A picked or reported order is refused
+("not withdrawn from under its agent"); a replacement that would strand an order (wait, through itself, on the order it
+replaces) is refused and names it; a requirement the withdrawn order covered that no live order of the task covers is
+printed as a warning, not dropped. An order is issued as two halves (tests, then code), so each half is withdrawn by
+its replacement's half.
+
+### Not in this release
+
+- **Every session stopped answering on 2026-12-14.** Not diagnosed: the kit reads no factory's panes or transcripts.
+  What K1 reproduced fits it: a pass that clears every list agent at once, typing `/clear` and the start line back to
+  back, leaves every box holding both lines unsent, and every session waits on its input at the same moment while the
+  loop has recorded them told. The settle step now puts such a box right on the next pass.
+- **The inspector's two smaller points** (the monitor's skipped-hook notice naming one more hook; the test runner
+  needing its interpreter named) stay for a later release.
+
+### Defaults one edit can undo
+
+| Default | Where | Value |
+| --- | --- | --- |
+| The pause between a line's text and its Enter, and an Enter and its read-back | `[launcher] enter_pause_seconds` | 1.0 s |
+| Enters sent for one line, the text typed once | `[launcher] enter_tries` | 3 |
+| The bound for the new session after `/clear`, before the start line is owed | `[launcher] clear_seen_seconds` | 30 s |
+| The bound before Health names an agent whose line has not gone in | `[launcher] unsent_minutes` | 10 minutes |
+| Someone typing: a client active this recently | `bin/typist.py` `TYPING_SECONDS` | 10 s |
+| Ctrl+U at most, emptying the kit's own text | `bin/typist.py` `EMPTY_TRIES` | 8 |
+| A box that cannot be read | `bin/typist.py` `line` | nothing typed (`factory down`'s `/exit` excepted) |
+| A failed clear, told | `bin/theloop.py` `FAILED_LINE` | once its turn is over |
+| The catch-ups | `bin/theloop.py` `loop_pass` | K2's once, at the watcher's first pass; K1's box settle every pass |
+| An unpicked order withdrawn, a requirement left uncovered | `bin/board.py` `withdraw` | a warning, the withdrawal stands |
+
+### Upgrading
+
+`factory apply kit v20.3`, then restart the watcher. The two catch-ups run at its first pass: an order picked from
+reported goes back to reported, once (a flag in the loop's state); a box holding the kit's own unsent text is put
+right, at that pass and every pass after, and a line it sends is counted told, so no agent is told twice. Run again,
+they change nothing. On a running factory nothing open is stopped: K1 types less, never more, and no line is typed twice; K2 and K3
+refuse only what was never the caller's to do. The owner's mailbox gets nothing new from this release.
 
 ## v20.2
 

@@ -1074,3 +1074,17 @@ its own commits:
 - [x] K9, the test command: a limit a piece from its recorded time; the mod suite cannot hang; a scratch folder too
   long refused at the start; the fence's sandbox where its controls expect.
 - [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request (after #51).
+
+## v20.3 (package 26, `BRIEF-V20.3-TYPED-LINES-AND-BOARD-FAULTS.md`; a new pull request after #52)
+
+- [x] K1, a line the kit types goes in or the kit knows it did not: one sender (`bin/typist.py`), text, pause, Enter
+  alone, read back; `/clear` and the start line two steps; an unsent line recorded, retried, named red on Health; a
+  box holding the kit's own text put right; nothing typed with someone there or under a halt.
+- [x] K2, each verb moves only its own move on the caller's own order; the catch-up for orders picked from reported;
+  `factory check` names an order no ruling reaches.
+- [x] K3, the caller is the session: the nearest Claude Code process among the parents, by its own folder.
+- [x] K4, the read hook refuses a folder the text does not fix, never fails.
+- [x] K5, an unpicked order withdrawn, its followers following the replacement; strands, picked orders refused;
+  an uncovered requirement named. The planner's charter by type (`upgrades/v20.3.toml`).
+- [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
+
