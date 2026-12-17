@@ -261,18 +261,20 @@ def line(tmux, target, session, text, pause=ENTER_PAUSE, tries=ENTER_TRIES, pend
         if not own(found) and not left:
             return BUSY, "the box holds text that is not the kit's"
         same = digest(found) == digest(text) or (pasted(found) and left and pending == digest(text))
-        if left or same:
-            if not enter_left:
-                return BUSY, "the kit's own line is left in the box: no Enter under a shut gate or a hold"
+        if same:                                  # the line asked for, already there: its Enter is its typing
             got = enter(tmux, target, found, pause, tries)
             if got != SUBMITTED:
                 return got, LEFT_HELD
-            if same:
-                return SUBMITTED, "it was in the box already: sent with its Enter"
+            return SUBMITTED, "it was in the box already: sent with its Enter"
+        if left and enter_left and not norm(found).startswith("/clear"):
+            got = enter(tmux, target, found, pause, tries)
+            if got != SUBMITTED:
+                return got, LEFT_HELD
             if not follow:
                 return WAITS, "the kit's earlier line went in now: this one waits for the next pass, never typed into " \
                           "the turn that line began"
-        else:
+        else:                                     # the third round on #53: a /clear left there, or anything left under
+            # a shut gate or a hold, is emptied, never sent: the loop owes its clear, and owes its tells
             if not empty(tmux, target, pause):
                 return BUSY, "the kit's own unsent text, which would not empty"
     _keys(tmux, target, ["-l", text])
@@ -362,7 +364,7 @@ def unsent(config, stem):
     return read_ledger(config, stem).get("unsent")
 
 
-def send(config, stem, text, kind="line", now=None, enter_left=True, follow=False):
+def send(config, stem, text, kind="line", now=None, enter_left=None, follow=False):
     """One line into an agent's session, through the halt's door. -> (outcome, detail). A line that does not go in is
     kept in the ledger (its kind, since when, the hash of what the box holds, never its words) and named on Health
     past launcher.unsent_minutes; once named, the kit types into that session nothing more until its box is read empty
@@ -377,13 +379,22 @@ def send(config, stem, text, kind="line", now=None, enter_left=True, follow=Fals
     session = config.session(stem)
     if not running(session):
         return DOWN, "its session is not up"
+    if enter_left is None:                        # the third round on #53: every caller, the gate's and the pace's
+        enter_left = gate_open(config, now)
     led = read_ledger(config, stem)
     left = led.get("unsent") or None
     if left and left.get("named"):
         found = box(capture("tmux", session + ":"))
         if found and (digest(found) == left.get("hash") or (left.get("pasted") and pasted(found))):
-            if not enter_left or typing("tmux", session):
+            if typing("tmux", session):
                 return BUSY, "its last line is still unsent (on Health): nothing more is typed into it"
+            if not enter_left or norm(found).startswith("/clear"):   # emptied, never sent; the line is typed after
+                if not empty("tmux", session + ":", s["pause"]):
+                    return BUSY, "its last line is still unsent (on Health) and would not empty"
+                led.pop("unsent", None)
+                write_ledger(config, stem, led)
+                found, left = "", None
+        if left and found and (digest(found) == left.get("hash") or (left.get("pasted") and pasted(found))):
             got = enter("tmux", session + ":", found, s["pause"], 1)
             if got != SUBMITTED:
                 return got, "its last line is still unsent (on Health): nothing more is typed into it"
@@ -418,6 +429,16 @@ def send(config, stem, text, kind="line", now=None, enter_left=True, follow=Fals
     write_ledger(config, stem, led)
     name_unsent(config, stem, now)
     return outcome, detail
+
+
+def gate_open(config, now):
+    """Whether a line left in a box may get its Enter: the usage gate open and no pace hold (fleetwatch's). Unknown:
+    no (fails closed: the leftover is emptied, and the line asked for is typed)."""
+    try:
+        import fleetwatch
+        return not (fleetwatch.gate_is_shut(config, now) or fleetwatch.pace_holds(config, now))
+    except Exception:
+        return False
 
 
 def name_unsent(config, stem, now):

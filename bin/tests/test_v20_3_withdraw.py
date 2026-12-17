@@ -222,6 +222,42 @@ class Review53Second(Withdraw):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
 
+class Review53Third(Withdraw):
+    """The third round of the review of #53."""
+
+    def kit_held(self, oid):
+        def held(rec, o):
+            o["status"] = "held"
+            o.pop("picked_at", None)
+            q = {"id": "q-7", "asked": "a reply to a letter", "by": o.get("agent"), "to": "keeper", "letter": "x.md",
+                 "answer": None, "orders": [o["id"]], "at": NOW}
+            rec.questions["q-7"] = q
+            o["links"] = [{"kind": "question", "id": "q-7", "by": "kit"}]
+            return [("questions", q)]
+        self.board._order_change(self.vault, oid, "kit", NOW + 5, "test", held)
+
+    def test_withdrawn_its_kit_question_is_closed_with_it(self):
+        a = self.add()
+        b = self.add()
+        self.board.settle(self.vault, NOW)
+        self.kit_held(a)
+        r = self.withdraw(a, b)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        q = self.board.load(self.vault).questions["q-7"]
+        self.assertTrue(q.get("answer"), q)
+        self.assertIn("withdrawn", q["answer"])
+
+    def test_an_order_its_agent_picked_is_not_withdrawn_though_the_kit_holds_it_and_picked_at_is_gone(self):
+        a = self.add()
+        b = self.add()
+        self.board.settle(self.vault, NOW)
+        self.assertEqual(self.run_board("pick", a, where="builders").returncode, 0)
+        self.kit_held(a)                                            # as a v19.2 order: no picked_at, held by the kit
+        r = self.withdraw(a, b)
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        self.assertIn("from under its agent", r.stdout + r.stderr)
+
+
 class Stuck(Withdraw):
     def test_an_order_stuck_by_denials_withdrawn_its_followers_follow_too(self):
         a, b, c = self.chain()

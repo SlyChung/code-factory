@@ -67,6 +67,12 @@ class Pane(L.Loop):
         os.environ["TMUX_TMPDIR"] = self.sock
         os.environ.pop("TMUX", None)
         self.logs = {}
+        from unittest import mock                  # the usage gate open and no pace hold, unless a test says so
+        import fleetwatch
+        for name in ("gate_is_shut", "pace_holds"):
+            patch = mock.patch.object(fleetwatch, name, lambda config, now=None: False)
+            patch.start()
+            self.addCleanup(patch.stop)
 
     def standin(self, stem, never=False, hook=True, paste_ms=100, collapse=0):
         session = self.config().session(stem)
@@ -488,7 +494,8 @@ class Review53Second(Pane):
         theloop.loop_pass(config, NOW + MIN, running=lambda stem: stem in self.up, lanes=self.lanes(NOW + MIN),
                           start=lambda stem, ln: None, gate_shut=lambda: True, holding=lambda: False)
         time.sleep(0.4)
-        self.assertEqual(self.texts("builders"), [])
+        self.assertNotIn(norm(line), [norm(t) for t in self.texts("builders")], "the leftover gets no Enter")
+        self.assertEqual(self.texts("builders")[:1], ["/clear"], "the third round on #53: emptied, the clear goes in")
 
     def test_a_poke_behind_a_leftover_still_goes_in(self):
         """A one-shot sender (a poke, the handoff note's request) has no next pass: its line follows the leftover."""
@@ -501,6 +508,51 @@ class Review53Second(Pane):
         self.assertTrue(got.startswith("poked"), got)
         self.assertTrue(self.wait_for(lambda: len(self.texts("builders")) >= 2))
         self.assertEqual([norm(t) for t in self.texts("builders")], [norm(line), "New mail: /a/letter.md"])
+
+
+class Review53Third(Pane):
+    """The third round of the review of #53."""
+    left = Review53.left
+
+    def test_a_poke_never_enters_a_clear_left_in_the_box(self):
+        import fleetagent
+        import typist
+        self.standin("builders")
+        self.left("builders", "/clear")
+        got = fleetagent.poke(self.config(), "builders", None, "/a/letter.md")
+        self.assertTrue(got.startswith("poked"), got)
+        self.assertTrue(self.wait_for(lambda: self.texts("builders")))
+        time.sleep(0.3)
+        self.assertEqual(self.texts("builders"), ["New mail: /a/letter.md"], "the /clear emptied, never sent")
+        self.assertNotIn("unsent", typist.read_ledger(self.config(), "builders"))
+
+    def test_a_poke_under_a_shut_gate_gives_no_enter_to_a_line_left_in_the_box(self):
+        from unittest import mock
+        import fleetagent
+        import fleetwatch
+        self.standin("builders")
+        line = self.loop_mod().OPEN_LINE % (self.other, "clock-t2", "builders")
+        self.left("builders", line)
+        with mock.patch.object(fleetwatch, "gate_is_shut", lambda config, now=None: True):
+            got = fleetagent.poke(self.config(), "builders", None, "/a/letter.md")
+        self.assertTrue(got.startswith("poked"), got)
+        self.assertTrue(self.wait_for(lambda: self.texts("builders")))
+        time.sleep(0.3)
+        self.assertEqual(self.texts("builders"), ["New mail: /a/letter.md"], "the leftover emptied, never sent")
+
+    def test_under_a_hold_a_clear_still_goes_in_past_a_line_left_in_the_box(self):
+        self.standin("builders")
+        theloop, config = self.loop_mod(), self.config()
+        self.pass_(NOW)
+        line = theloop.OPEN_LINE % (self.other, "clock-t2", "builders")
+        self.left("builders", line)
+        st = theloop.read_state(config)
+        st.setdefault("clears_owed", {})["builders"] = {"why": "owed", "line": False, "since": NOW}
+        theloop.write_state(config, st)
+        theloop.loop_pass(config, NOW + MIN, running=lambda stem: stem in self.up, lanes=self.lanes(NOW + MIN),
+                          start=lambda stem, ln: None, gate_shut=lambda: False, holding=lambda: True)
+        self.assertTrue(self.wait_for(lambda: self.texts("builders")))
+        self.assertEqual(self.texts("builders"), ["/clear"])
 
 
 class Review53Loop(L.Loop):

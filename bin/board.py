@@ -1205,6 +1205,7 @@ def withdraw(vault, oid, replaced_by, who, now):
     would strand an order (one that would then wait, through the replacement, on itself). -> warnings: each
     requirement the withdrawn order covered that its replacement and no other live order of the task covers."""
     warnings = []
+    ever_picked = {e.get("id") for e in log_entries(vault) if e.get("what") == "pick"}
 
     def apply(rec, o):
         if o["status"] == "stuck":
@@ -1217,7 +1218,8 @@ def withdraw(vault, oid, replaced_by, who, now):
                               % (oid, o.get("kind") or "kit's"))      # the kit's, closed by its own letter
             asked = [l for l in o.get("links") or [] if l.get("kind") in ("question", "run", "order")
                      and l.get("by") != "kit"]    # the kit's own hold on a letter is no question of its agent's
-            if o.get("picked_at") or (o["status"] == "held" and asked):   # ... and one picked before v19.3 wrote
+            if o.get("picked_at") or (o["status"] == "held" and asked) or oid in ever_picked:   # ... and one picked
+                # before v19.3 wrote picked_at: the board's log has its pick (the third round on #53)
                 raise Refused("withdraw: %s was picked by %s%s: an order is not withdrawn from under its agent" % (
                     oid, o.get("agent"), " and is held on what it asked" if o["status"] == "held" else
                     " and is %s again" % o["status"]))
@@ -1273,7 +1275,17 @@ def withdraw(vault, oid, replaced_by, who, now):
                                 % (oid, r, o.get("task"), r))
         new = json.loads(json.dumps(new))
         new["replaces"] = oid
-        return [("orders", new)]
+        closed = []                               # the third round on #53: the kit's own holds go with it
+        for l in o.get("links") or []:
+            if l.get("by") != "kit" or _resolved(rec, l["kind"], l["id"]):
+                continue
+            if l["kind"] == "question" and l["id"] in rec.questions:
+                closed.append(("questions", dict(rec.questions[l["id"]], answer="withdrawn: its order %s was "
+                               "withdrawn, replaced by %s" % (oid, replaced_by), answered_by="kit", answered_at=now)))
+            elif l["kind"] == "run" and l["id"] in rec.runs:
+                closed.append(("runs", dict(rec.runs[l["id"]], result="withdrawn: its order %s was withdrawn" % oid,
+                                            result_at=now)))
+        return [("orders", new)] + closed
     _order_change(vault, oid, who, now, "withdraw", apply)
     return warnings
 

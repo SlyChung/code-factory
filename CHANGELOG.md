@@ -165,6 +165,14 @@ The second round: nine more, each with a test shown failing first (9 tests faile
 - **The board.** The strand check follows every road through earlier withdrawals and names the live order stranded;
   an order the kit held on a letter before any pick is withdrawn.
 
+The third round: five more, each with a test shown failing first (6 tests failed on 66d2747).
+
+- **The sender.** A `/clear` left in the box is never sent by another line's call, a poke's included: it is emptied,
+  and the loop owes the clear. Every caller, not only the loop, reads the gate and the pace: under a shut gate or a
+  hold a line left in the box is emptied, never sent, and the line asked for is typed, so a clear still goes in.
+- **The board.** A withdrawn order's open kit question or run request is closed with it. An order whose pick the
+  board's log records is not withdrawn, though it has no `picked_at` and only the kit holds it.
+
 ### Not in this release
 
 - **Every session stopped answering on 2026-12-14.** Not diagnosed: the kit reads no factory's panes or transcripts.

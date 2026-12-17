@@ -85,7 +85,7 @@ def write_state(config, data):
     os.replace(path + ".tmp", path)
 
 
-def tmux_send(config, stem, keys, enter_left=True):
+def tmux_send(config, stem, keys, enter_left=None):
     """v20.3 (K1): one line through the kit's one sender (bin/typist.py): its text, its Enter after a pause, and the
     box read back. -> (outcome, detail); "submitted" only when the look says the line went in. V20, the halt (H2):
     the door is the typist's, in front of every line."""
