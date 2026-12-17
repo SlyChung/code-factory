@@ -539,6 +539,13 @@ class Reader:
                     if isinstance(a, str) and not a.startswith("-")}
 
         for seen in scan.commands:
+            if seen.cwd is None:                        # v20.3 (K4): a `cd` the text does not fix; refused by the
+                relative = [a for a in seen.args if isinstance(a, str) and not a.startswith(("-", "/", "~"))]
+                if seen.name in ("factory", "ls") and not (seen.name == "ls" and relative):
+                    continue                            # rule's own line, as the vault's judge, never a TypeError
+                raise Refusal("INSPECTOR_OWN", "`%s` runs in a directory the command text does not fix (a `cd` to a "
+                              "variable, `cd -`, `popd`), so whether it is in a trade's crew cannot be told: `cd` to a "
+                              "literal path, or name one, and the hook can judge it" % (seen.name or "an assignment"))
             values = [w.split("=", 1)[1] for w in list(seen.assignments) + [a for a in seen.args if isinstance(a, str)
                       and (seen.name in ("export", "env", "declare", "typeset", "local", "readonly") or
                            a.startswith("--") and seen.name != "factory") and "=" in a]]
