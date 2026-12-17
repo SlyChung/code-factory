@@ -91,7 +91,7 @@ class Watched(L.Loop):
         self.tmux_log = os.path.join(self.root, "tmux.log")
         self.tmux_up = os.path.join(self.root, "tmux.up")
         saved = {k: os.environ.get(k) for k in ("PATH", "FAKE_TMUX_LOG", "FAKE_TMUX_UP", "FAKE_TMUX_STAMPS",
-                                                "FAKE_TMUX_PREFIX", "FACTORY_TEST_TYPIST_PAUSE")}
+                                                "FAKE_TMUX_PREFIX", "FACTORY_TEST_TYPIST_PAUSE", "XDG_STATE_HOME")}
 
         def restore():
             for k, v in saved.items():
@@ -102,6 +102,9 @@ class Watched(L.Loop):
         self.addCleanup(restore)
         os.environ["PATH"] = fake + os.pathsep + os.environ.get("PATH", "")
         os.environ["FAKE_TMUX_LOG"], os.environ["FAKE_TMUX_UP"] = self.tmux_log, self.tmux_up
+        # the review of #53: the drain's state (each new session's stamp, each turn's end) in this test's own folder,
+        # never the user's ~/.local/state, which every test running beside it would share
+        os.environ["XDG_STATE_HOME"] = os.path.join(self.root, "state")
         os.environ.update(box_env(self.config()))
         if not self.stamps:                       # a clear that does not take: no new session begins
             os.environ.pop("FAKE_TMUX_STAMPS", None)
