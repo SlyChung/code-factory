@@ -773,7 +773,8 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
       - with an order picked, it is typed STOPPED_LINE, once for that order in that session; still picked and stopped
         the same time again, it is one finding on Health, kept while that holds (2a).
     A session not up with an order picked is a finding after the same time. Nothing is typed while the gate is shut.
-    -> [(stem, what)]."""
+    v20.4 (K5): an idle lane first seen is counted from its turn's end (the Stop hook's stamp, in this session), where
+    that is known, so a watcher restart does not cost board.stopped_minutes again. -> [(stem, what)]."""
     import floor
     stopped = state.setdefault("stopped", {})
     down = state.setdefault("down", {})
@@ -807,7 +808,10 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
             continue
         s = stopped.get(stem)
         if not s or s.get("session") != lane.get("session"):
-            s = stopped[stem] = {"since": now, "session": lane.get("session")}
+            since, ended, t0 = now, turn_ended(config, stem), lane.get("session_t0")
+            if ended is not None and ended <= now and (t0 is None or ended >= t0):
+                since = ended                     # v20.4 (K5): from its turn's end, not the watcher's start
+            s = stopped[stem] = {"since": since, "session": lane.get("session")}
         if halt.elapsed(config, s["since"], now) < bound:
             continue
         if not busy:
