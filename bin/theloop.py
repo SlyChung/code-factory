@@ -85,7 +85,7 @@ def write_state(config, data):
     os.replace(path + ".tmp", path)
 
 
-def tmux_send(config, stem, keys, enter_left=None):
+def tmux_send(config, stem, keys, enter_left=None, lane=None):
     """v20.3 (K1): one line through the kit's one sender (bin/typist.py): its text, its Enter after a pause, and the
     box read back. -> (outcome, detail); "submitted" only when the look says the line went in. V20, the halt (H2):
     the door is the typist's, in front of every line."""
@@ -93,7 +93,7 @@ def tmux_send(config, stem, keys, enter_left=None):
     if halt.door(config):                         # V20, the halt (H2): the loop's tell and clear type nothing
         return typist.HALTED, "the factory is halted"
     kind = "clear" if keys == CLEAR else "start" if keys == start_line(config, stem) else "tell"
-    return typist.send(config, stem, keys, kind, enter_left=enter_left)
+    return typist.send(config, stem, keys, kind, enter_left=enter_left, lane=lane)   # v20.4 (K2): the pass's lane
 
 
 def went_in(got):
@@ -910,7 +910,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             seen = lambda stem, since, bound=None: True                                           # noqa: E731
     settle = send is None                         # v20.3 (K1): the boxes are read only by the real sender
     send = send or (lambda stem, keys: tmux_send(config, stem, keys,   # the review of #53: a line left in the box
-                                                 enter_left=not (gate_shut() or holding())))   # gets no Enter then
+                                                 enter_left=not (gate_shut() or holding()),    # gets no Enter then
+                                                 lane=lanes.get(stem)))   # v20.4 (K2): no box, judged by its lane
     running = running or (lambda stem: tmux_running(config, stem))
     if start is None:
         import floor
@@ -944,6 +945,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     if settle:                                    # v20.3 (K1): a box holding the kit's own unsent text, put right
         import fleetwatch
         import typist
+        typist.new_pass()                         # v20.4 (K2): one line typed with no box, per agent, per pass
         for stem, a in sorted(config.agents.items()):
             if a["type"] not in LIST_TYPES or not running(stem):
                 continue
