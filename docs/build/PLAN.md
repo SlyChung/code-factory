@@ -1088,3 +1088,13 @@ its own commits:
   an uncovered requirement named. The planner's charter by type (`upgrades/v20.3.toml`).
 - [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
 
+## v20.4 (the owner's brief of 2026-12-17, `BRIEF-V20.4-THE-BOX-IS-FOUND-ON-THE-REAL-SCREEN.md`; a new pull request after #53)
+
+- [x] K1, the box found on the screen the factory makes: a rule may carry text; fixtures from the real CLI; a check
+  against the real CLI.
+- [x] K2, a line judged by the session's own sign of a turn where no box can be read; nothing typed into a turn, a
+  question or a dialog; disagreement not told.
+- [x] K3, an unreadable screen on Health at the first pass; one owner letter a stall; the poke in plain words.
+- [x] K4, verify reads every running session's box and fails on none of several.
+- [x] K5, an idle agent counted from its turn's end after a watcher restart.
+- [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
