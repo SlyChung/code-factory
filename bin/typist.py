@@ -54,7 +54,9 @@ CLEAR_SEEN_SECONDS = 30        # launcher.clear_seen_seconds: the new session af
 UNSENT_MINUTES = 10            # launcher.unsent_minutes: a line not gone in this long is named on Health, and left
 TYPING_SECONDS = 10            # a client attached and active this recently: someone is typing
 EMPTY_TRIES = 8                # Ctrl+U at most, emptying the kit's own text (one a line, repeated across lines)
-RULE = re.compile(r"^\s*─{8,}\s*$")
+RULE = re.compile(r"^\s*─{8,}\s*$")         # v20.3's rule: `─` and nothing else
+RULE_RUN = re.compile(r"─{8,}")               # v20.4 (K1): a rule may carry text (the session's name today)
+RULE_SHARE = 0.6                              # ... so long as `─` is at least this share of what is drawn on it
 PROMPTS = ("❯", ">")
 SGR = re.compile(r"\x1b\[([0-9;:]*)m")
 OTHER_ESCAPE = re.compile(r"\x1b(?:\[[0-9;?]*[A-Za-z]|\][^\x07]*\x07|.)")
@@ -134,14 +136,25 @@ def _text(cells):
     return "".join(keep)
 
 
+def ruled(plain):
+    """v20.4 (K1): whether a line is a rule as the CLI draws one: mostly `─`, beginning or ending with it, and maybe
+    carrying text (`claude -n <name>` prints the name at the top rule's right end, and v20.3, which took a rule for a
+    line of `─` alone, found no box on any named session)."""
+    drawn = "".join(plain.split())
+    if not drawn or not RULE_RUN.search(drawn) or not (drawn[0] == "─" or drawn[-1] == "─"):
+        return False
+    return drawn.count("─") >= RULE_SHARE * len(drawn)
+
+
 def box(pane):
-    """The input box's text ("" empty), or None when the pane shows no box: the last two rules, a prompt after the
-    first. Wrapped and added lines are joined with newlines, their indent dropped."""
+    """The input box's text ("" empty), or None when the pane shows no box: the prompt line with a rule under it and
+    a line that is mostly rule over it (v20.4, K1: the last two rules, a prompt after the first). Wrapped and added
+    lines are joined with newlines, their indent dropped."""
     if pane is None:
         return None
     lines = pane.split("\n")
     plain = [OTHER_ESCAPE.sub("", SGR.sub("", ln)) for ln in lines]
-    rules = [i for i, ln in enumerate(plain) if RULE.match(ln)]
+    rules = [i for i, ln in enumerate(plain) if ruled(ln)]
     if len(rules) < 2:
         return None
     top, bottom = rules[-2], rules[-1]
