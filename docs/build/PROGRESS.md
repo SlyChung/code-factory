@@ -1947,3 +1947,19 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 2026-12-18 · v20.4 K5: `stopped_agents` counts an idle lane first seen from its turn's end (the Stop hook's `.turn-ended` stamp, when it is no later than now and no earlier than the lane's session start), not from the pass that first saw it, so a watcher restart costs no `board.stopped_minutes`. Red first on b9c71dc (as `kit`): `test_v20_4_restart` 3 run, 1 failed. Green.
 2026-12-18 · v20.4, found on the first full run: K3's change to `presence.poke_agent` left its call's `(` open behind a comment (a SyntaxError, so `factory poke` and every test importing `presence` failed: `test_v20_halt_door` 4 errors); K3's own poke test went through `fleetagent.poke` only. New `test_v20_4_typed.OwnersPoke` through `presence.poke_agent`: 1 error on 0c63679's file, green fixed.
 - 2026-12-18: review (full run): three red in the v20.4 full run, fixed. K5 counted an idle lane from a turn's end even after the loop had typed into it, so a cleared millwright was found "told, nothing picked" early (test_v19_2_review44_fourth Millwright, red 1 of 3): the turn's end counts only when later than the loop last saw the lane working or typed into it (state stopped_reset). The blind-typing pass check is a wall clock no halt pauses: listed in WALL (test_v20_halt_clocks red 1 of 16). The monitor smoke test H-11 wanted a poke done to clear its note; K3 has it say what happened (test reworded, 2 of 2 green).
+- 2026-12-18: v20.5 K1-K5: `bin/repair.py` (`factory repair file|show|scout|open|apply|report|close|undo|status`), its
+  record in `<tools_dir>/repair/`; fleetkit (verify and install name repairs and unrecorded files; install replaces
+  them clean, kept in the way back), wayback (keeps changed kit files), fleetwatch (the window's limit and Health),
+  floor (cause kind `repair`), `[repair] window_minutes` 60. `bin/tests/test_v20_5_repair.py`: red on v20.4 (the
+  module missing, 1 error), 25 of 25 green. A proposal's tests run with `-B`: a same-size fix in the same second ran
+  the cached bytecode (found by the test). Decided: the never-list as `NEVER` in repair.py (hooks/, agents/, method/,
+  mail/, upgrades/, the window's own code, fleetlib, factorycli, the installer, the way back, the halt, CLAUDE.md,
+  .git/, factory.toml, root-owned).
+- 2026-12-18: v20.5 fence: rules `KIT` (no agent writes the installed kit, in a window or out of one; its hooks stay
+  FENCE_FILES) and `REPAIR`; `factory repair open|close|undo|scout` join OWNER_ONLY. Group `v20_5_repair` in the fence
+  suite: red on v20.4's hook.py (31 of 3,031 failed), green 3,031 checks, 0 failed. Two older cases changed on
+  purpose: the rest of a kit checkout was the millwright's lane, now refused `KIT`. Scanner unchanged, pin unchanged.
+- 2026-12-18: v20.5 K6: the millwright's charter, 1,481 to 1,493 words (7 free): five jobs, section 5, the never-outside
+  lines; cuts from description only. test_v19_2_pages red 4 (the four rules the brief changes), listed as "the repair
+  window (v20.5)"; test_v19_7_step2 keeps the signed rows (RELEASED names the four, LATER_WORDS +12,
+  files.sha256 re-recorded). CLAUDE.md and README say the exception; `upgrades/v20.5.toml` by type.
