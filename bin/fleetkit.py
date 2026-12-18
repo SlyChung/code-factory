@@ -1917,6 +1917,34 @@ def mcp_line(config, sessions=None):
         m["tmux_session"], address)
 
 
+def boxes_read(config, sessions=None, read=None):
+    """v20.4 (K4): the agents whose sessions are up, and those of them whose input box the kit's one sender can read
+    (bin/typist.py, as it reads a box before typing). Nothing is typed. -> (read, up), lists of stems."""
+    import fleetagent
+    import typist
+    sessions = fleetagent.tmux_sessions() if sessions is None else sessions
+    up = [stem for stem in config.agents if config.session(stem) in sessions]
+    read = read or (lambda stem: typist.box(typist.capture("tmux", config.session(stem) + ":")) is not None)
+    return [stem for stem in up if read(stem)], up
+
+
+def boxes_line(config):
+    """verify's line for the sessions' input boxes: (ok, line), or None with no session up. None read of two or more
+    fails, naming the two ways through: a restart, and the release's way back."""
+    got, up = boxes_read(config)
+    if not up:
+        return None
+    if got or len(up) < 2:
+        unread = [s for s in up if s not in got]
+        return True, "ok   input boxes: read %d of %d running sessions%s" % (
+            len(got), len(up), "" if not unread else " (not %s: it is named on Health while its turn is over)"
+            % ", ".join(unread))
+    import wayback
+    return False, ("FAIL input boxes: read 0 of %d running sessions (%s): the kit cannot check a line it types into "
+                   "any of them  -> the owner: restart them (factory restart <agent>), or go back: factory down, then "
+                   "python3 %s" % (len(up), ", ".join(up), os.path.join(wayback.point_dir(config), "back.py")))
+
+
 def verify(argv, ctx, config):
     refuse = lib().refuse
     path = window_path(config)
@@ -2026,6 +2054,9 @@ def verify(argv, ctx, config):
     import fleetagent                        # v17.4 (K1): a page whose block is not the kit's, or that has none
     for stem, page, what in fleetagent.block_findings(config):
         print("  WARN page %-9s %s: %s" % (stem, page, fleetagent.FINDING_WORDS[what]))
+    boxes = boxes_line(config)               # v20.4 (K4): proved able to type before it says yes; printed last
+    if boxes is not None and not boxes[0]:
+        failures.append("input boxes")
     # v18.1 (K4): a failed verify leaves an open window open, so the millwright can fix what it missed; the window
     # closes when verify passes or when it expires (ops.update_window_hours), whichever is first
     found = open_window(config) if window else None
@@ -2037,6 +2068,8 @@ def verify(argv, ctx, config):
         told = config.at_root(os.path.join(config.layout["tools_dir"], "fleet", "verify-told.json"))
         if os.path.exists(told):
             os.remove(told)
+    if boxes is not None:
+        print("  " + boxes[1])
     if failures:
         if still:
             tell_millwright(config, release, failures)
