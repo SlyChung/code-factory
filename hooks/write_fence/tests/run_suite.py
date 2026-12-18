@@ -302,7 +302,8 @@ def kit_inside_lane():
     shutil.copytree(KIT_HOOKS, os.path.join(kit, "hooks"), ignore=shutil.ignore_patterns("tests", "__pycache__"))
     hook = os.path.join(kit, "hooks", "write_fence", "hook.py")
     m = "millwright"
-    W("kit copy: own directory allowed", m, os.path.join(kit, "README.md"), 0, hook=hook)
+    # v20.5: the rest of the kit copy is refused too, by its own rule: no agent writes the installed kit
+    W("kit copy: the rest of it refused too (v20.5)", m, os.path.join(kit, "README.md"), 2, "KIT", hook=hook)
     W("kit copy: its hook.py refused in the own lane", m, hook, 2, "FENCE_FILES", hook=hook)
     W("kit copy: its config module refused in the own lane", m, os.path.join(kit, "hooks", "factory_config.py"), 2, "FENCE_FILES", hook=hook)
     W("kit copy: its gate module refused in the own lane", m, os.path.join(kit, "hooks", "usage_gate", "usage_gate.py"), 2, "FENCE_FILES", hook=hook)
@@ -1552,7 +1553,7 @@ def managed():
         record("managed: pinned fence: %s" % label, got == code and (code == 0 or "[FENCE_FILES]" in err), err)
     got, err = drive("millwright", {"tool_name": "Write", "tool_input": {"file_path": os.path.join(kit, "README.md"), "content": "y"},
                                     "cwd": kit, "scratchpad_dir": SCRATCH}, extra=["--kit", kit], hook=pinned)
-    record("managed: pinned fence: the rest of the checkout stays the millwright's", got == 0, err)
+    record("managed: pinned fence: the rest of the checkout is refused too (v20.5)", got == 2 and "[KIT]" in err, err)
     got, err = drive("millwright", {"tool_name": "Write", "tool_input": {"file_path": os.path.join(pin, "factory_config.py"), "content": "y"},
                                     "cwd": kit, "scratchpad_dir": SCRATCH}, hook=pinned)
     record("managed: pinned fence: its own folder is refused", got == 2 and "[FENCE_FILES]" in err, err)
@@ -2976,11 +2977,60 @@ def review_51_fence():
             B("review 51: a plain commit message by %s naming the function stays exempt" % name, agent,
               cmd.replace("{repo}", P(AGENTS[agent])), 0)
 
+def v20_5_repair():
+    """v20.5: the installed kit is no agent's to write, in a window or out of one; `factory repair apply`, `report` and
+    `file` are the millwright's; `open`, `close`, `undo` and `scout` are the owner's alone."""
+    kit = os.path.dirname(KIT_HOOKS)                  # the checkout this fence runs from
+    target = os.path.join(kit, "bin", "typist.py")
+    m = "millwright"
+    later, earlier = time.time() + 3600, time.time() - 60
+    repair_window = P("_tools/repair/window.json")
+
+    def set_repair(files, expires):
+        os.makedirs(os.path.dirname(repair_window), exist_ok=True)
+        if files is None:
+            if os.path.lexists(repair_window):
+                os.remove(repair_window)
+            return
+        with open(repair_window, "w") as h:
+            json.dump({"proposal": "p1", "digest": "0123456789abcdef", "files": files, "expires_at": expires,
+                       "state": "open"}, h)
+    set_repair(None, None)
+    W("v20.5 kit: the millwright writes a kit file with no window", m, target, 2, "KIT")
+    set_repair(["bin/typist.py"], earlier)
+    W("v20.5 kit: ... with an expired repair window", m, target, 2, "KIT")
+    set_repair(["bin/theloop.py"], later)
+    W("v20.5 kit: ... a file the window does not list", m, target, 2, "KIT")
+    set_repair(["bin/typist.py"], later)
+    for tool in ("Write", "Edit", "MultiEdit"):
+        W("v20.5 kit: ... by a hand edit inside an open window that lists it", m, target, 2, "KIT", tool=tool)
+    B("v20.5 kit: ... by a shell write inside an open window that lists it", m, "echo x >> %s" % target, 2, "KIT")
+    B("v20.5 kit: ... a delete", m, "rm %s" % target, 2, "KIT")
+    set_window({"release": "v99", "agent": m, "paths": [target], "expires_at": later})
+    W("v20.5 kit: an update window that lists a kit file opens nothing", m, target, 2)
+    set_window(None)
+    for agent in ("builders", "planner", "vault", "inspector"):
+        W("v20.5 kit: refused always to %s" % agent, agent, target, 2, "KIT")
+    set_repair(None, None)
+    W("v20.5 kit: the repair window's file is the owner's", m, repair_window, 2)
+    B("v20.5 repair: the millwright applies", m, "factory repair apply p1", 0)
+    B("v20.5 repair: the millwright reports", m, "factory repair report p1 --seen 'the boxes read'", 0)
+    B("v20.5 repair: the millwright files a proposal", m,
+      "factory repair file --fault 'x' --diff %s --test bin/tests/test_x.py --undo 'y'" % os.path.join(TMP, "f.diff"), 0)
+    for agent in ("builders", "planner", "vault", "inspector"):
+        B("v20.5 repair: apply refused to %s" % agent, agent, "factory repair apply p1", 2, "REPAIR")
+        B("v20.5 repair: show is anyone's: %s" % agent, agent, "factory repair show p1", 0)
+    for agent in ("builders", "vault", m):
+        for verb in ("open p1", "close", "undo p1", "scout 'the boxes'"):
+            B("v20.5 repair: %s is the owner's, refused to %s" % (verb, agent), agent, "factory repair " + verb, 2,
+              "OWNER_ONLY")
+
+
 def main():
     build()
     try:
         for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, rulings_48_owner_only, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper, review_46_inspector_subagents, review_49_gate, v20_halt, review_48_halt, review_48b_halt_text, review_48b_disguised,
-                      review_48c_fence, v20_1_fence, review_51_fence):
+                      review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)
