@@ -242,6 +242,19 @@ class Stall(T.L.Loop):
         self.assertEqual(len(self.letters), 2)
 
 
+class OwnersPoke(T.L.Loop):
+    """K3: `factory poke` and the dashboard's button go through presence.poke_agent: answered in plain words."""
+
+    def test_the_owners_poke_asks_for_plain_words(self):
+        import presence
+        import fleetagent
+        asked = []
+        with mock.patch.object(fleetagent, "poke", lambda config, stem, subject, path, line=None, plain=False:
+                               asked.append(plain) or "%s: sent: it went in" % stem):
+            said = presence.poke_agent(self.config(), "builders", NOW, anyway=True)
+        self.assertEqual((said, asked), ("builders: sent: it went in", [True]))
+
+
 class Poke(unittest.TestCase):
     """K3: the owner's poke answers with the outcome in plain words: sent, or not sent and why."""
 
