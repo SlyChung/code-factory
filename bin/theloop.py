@@ -774,9 +774,11 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
         the same time again, it is one finding on Health, kept while that holds (2a).
     A session not up with an order picked is a finding after the same time. Nothing is typed while the gate is shut.
     v20.4 (K5): an idle lane first seen is counted from its turn's end (the Stop hook's stamp, in this session), where
-    that is known, so a watcher restart does not cost board.stopped_minutes again. -> [(stem, what)]."""
+    that is known and later than the loop last saw it working or typed into it, so a watcher restart does not cost
+    board.stopped_minutes again and a line typed still starts the count again. -> [(stem, what)]."""
     import floor
     stopped = state.setdefault("stopped", {})
+    reset = state.setdefault("stopped_reset", {})     # v20.4 (K5): when the loop last saw it busy, or typed into it
     down = state.setdefault("down", {})
     nudged = state.setdefault("nudged", {})
     found = {}
@@ -805,11 +807,13 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
         down.pop(stem, None)
         if lane.get("state") != "idle" or lane.get("subs_running") or stem in cleared_now:
             stopped.pop(stem, None)
+            reset[stem] = now                     # v20.4 (K5): its count starts again after this pass, not before
             continue
         s = stopped.get(stem)
         if not s or s.get("session") != lane.get("session"):
             since, ended, t0 = now, turn_ended(config, stem), lane.get("session_t0")
-            if ended is not None and ended <= now and (t0 is None or ended >= t0):
+            if (ended is not None and ended <= now and (t0 is None or ended >= t0)
+                    and ended >= reset.get(stem, ended)):
                 since = ended                     # v20.4 (K5): from its turn's end, not the watcher's start
             s = stopped[stem] = {"since": since, "session": lane.get("session")}
         if halt.elapsed(config, s["since"], now) < bound:
