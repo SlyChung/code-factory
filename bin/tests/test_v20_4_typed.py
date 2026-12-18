@@ -24,8 +24,8 @@ NOW, MIN = T.NOW, T.MIN
 IDLE = {"state": "idle", "context_tokens": None, "last_call": 1.0, "subs_running": 0}
 
 
-class Blind(T.Pane):
-    """K2: no box found."""
+class BlindBase(T.Pane):
+    """A stand-in whose box the kit may not read."""
 
     def setUp(self):
         super().setUp()
@@ -60,6 +60,10 @@ class Blind(T.Pane):
     def send(self, stem, text, lane=IDLE):
         import typist
         return typist.send(self.config(), stem, text, "tell", lane=lane)
+
+
+class Blind(BlindBase):
+    """K2: no box found."""
 
     def test_a_box_the_kit_cannot_read_with_the_turn_over_takes_the_line_once_and_is_told(self):
         import typist
@@ -167,6 +171,108 @@ class Disagree(unittest.TestCase):
         import typist
         self.assertEqual(self.run_blind([""], "a tool call stamped by its hook")[0], typist.SUBMITTED)
         self.assertEqual(self.run_blind([None], None)[0], typist.UNSEEN)
+
+
+class Said(BlindBase):
+    """K3: a screen the kit cannot read is said at once."""
+
+    def findings(self):
+        import floor
+        floor.clear_findings(self.config(), NOW)
+        return [f for f in floor.findings(self.config()) if (f.get("cause") or {}).get("kind") == "unreadable"]
+
+    def test_the_finding_is_there_at_the_first_pass_and_gone_once_the_box_is_read(self):
+        self.up = {"builders"}
+        self.standin("builders", turn=False)
+        self.pass_(NOW)
+        got = self.findings()
+        self.assertEqual([f["letter"] for f in got], ["builders"])
+        subprocess.run(["tmux", "kill-session", "-t", self.config().session("builders")], capture_output=True)
+        self.standin("builders", unreadable=False)
+        self.pass_(NOW + MIN)
+        self.assertEqual(self.findings(), [])
+
+
+class Stall(T.L.Loop):
+    """K3: the owner, once a stall: one letter when no agent's box can be read, none for one."""
+
+    def setUp(self):
+        super().setUp()
+        import fleetwatch
+        self.letters = []
+        patch = mock.patch.object(fleetwatch, "write_report",
+                                  lambda config, to, slug, subject, body, n, now, **k: self.letters.append(
+                                      (slug, body, k)) or True)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def run_unreadable(self, boxes, now, state):
+        import theloop
+        lanes = {s: dict(IDLE) for s in boxes}
+        return theloop.unreadable(self.config(), state, boxes, lanes, now)
+
+    def test_one_letter_for_nine_unreadable_agents(self):
+        state = {}
+        nine = {"agent-%d" % i: False for i in range(9)}
+        self.run_unreadable(nine, NOW, state)
+        self.assertEqual(self.letters, [])                     # not before launcher.unreadable_letter_minutes
+        for k in range(1, 8):
+            self.run_unreadable(nine, NOW + k * MIN, state)
+        self.assertEqual(len(self.letters), 1)
+        slug, body, k = self.letters[0]
+        self.assertIn("way-back", body)
+        self.assertIn("factory restart", body)
+        self.assertFalse(k.get("ceiling"))                     # one a stall, past the day's ceiling
+
+    def test_none_for_one(self):
+        state = {}
+        for k in range(0, 8):
+            self.run_unreadable({"agent-0": False, "agent-1": True}, NOW + k * MIN, state)
+        self.run_unreadable({"agent-0": False}, NOW + 9 * MIN, state)
+        self.assertEqual(self.letters, [])
+
+    def test_a_second_stall_later_gets_its_own_letter(self):
+        state = {}
+        two = {"agent-0": False, "agent-1": False}
+        for k in range(0, 7):
+            self.run_unreadable(two, NOW + k * MIN, state)
+        self.run_unreadable({"agent-0": True, "agent-1": False}, NOW + 10 * MIN, state)
+        for k in range(11, 18):
+            self.run_unreadable(two, NOW + k * MIN, state)
+        self.assertEqual(len(self.letters), 2)
+
+
+class Poke(unittest.TestCase):
+    """K3: the owner's poke answers with the outcome in plain words: sent, or not sent and why."""
+
+    def test_each_outcome_in_plain_words(self):
+        import typist
+        import fleetagent
+        cfg = mock.Mock()
+        cfg.agents = {"builders": {"type": "trade"}}
+        cfg.session = lambda stem: "s-" + stem
+        cases = [(typist.SUBMITTED, "", "builders: sent: it went in"),
+                 (typist.SUBMITTED, "no box to read: a tool call stamped by its hook says a turn started after it",
+                  "builders: sent: it went in (no box to read"),
+                 (typist.UNREAD, typist.NO_BOX + ", and its turn runs: nothing typed",
+                  "builders: not sent: the kit cannot read the session's input box (no input box on the pane, and its turn runs"),
+                 (typist.BUSY, "a client is attached and typing", "builders: not sent: someone's text"),
+                 (typist.HELD, "", "builders: not sent: it was typed and still sits"),
+                 (typist.UNSEEN, "typed with no box to read", "builders: not counted sent:"),
+                 (typist.DISPUTED, "the box reads empty", "builders: not counted sent: what the kit could see disagrees (the box"),
+                 (typist.WAITS, "", "builders: not sent: the kit's earlier line"),
+                 (typist.DOWN, "", "builders: not sent: the session is not up")]
+        import halt
+        for outcome, detail, words in cases:
+            with mock.patch.object(halt, "door", lambda config: None), \
+                    mock.patch.object(fleetagent, "tmux_sessions", lambda: ["s-builders"]), \
+                    mock.patch.object(typist, "send", lambda *a, **k: (outcome, detail)):
+                said = fleetagent.poke(cfg, "builders", None, None, line="New mail: x", plain=True)
+            self.assertTrue(said.startswith(words), (said, words))
+        with mock.patch.object(halt, "door", lambda config: None), \
+                mock.patch.object(fleetagent, "tmux_sessions", lambda: []):
+            self.assertEqual(fleetagent.poke(cfg, "builders", None, None, plain=True),
+                             "builders: not sent: its session is not up")
 
 
 if __name__ == "__main__":

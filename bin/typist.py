@@ -472,6 +472,27 @@ def send(config, stem, text, kind="line", now=None, enter_left=None, follow=Fals
     return outcome, detail
 
 
+WORDS = {                                          # v20.4 (K3): what the owner's poke is answered with
+    SUBMITTED: "sent: it went in",
+    WAITS: "not sent: the kit's earlier line went in just now, and this one would have run into its turn",
+    HELD: "not sent: it was typed and still sits in the input box after every Enter",
+    BUSY: "not sent: someone's text is in the input box, or someone is typing there",
+    UNREAD: "not sent: the kit cannot read the session's input box",
+    UNSEEN: "not counted sent: it was typed with no input box to read, and no turn started after it",
+    DISPUTED: "not counted sent: what the kit could see disagrees",
+    DOWN: "not sent: the session is not up",
+    HALTED: "not sent: the factory is halted",
+}
+
+
+def plain(outcome, detail=""):
+    """A send's outcome in plain words, with its reason: for the owner, never a code."""
+    words = WORDS.get(outcome, "not sent: %s" % outcome)
+    if outcome == SUBMITTED and "turn started" not in (detail or ""):
+        return words                              # the box read back: nothing more to say
+    return words + (" (%s)" % detail if detail else "")
+
+
 # ---------------------------------------------------------------- v20.4 (K2): no box, the session's own sign
 
 _BLIND_TYPED = {}                                  # stem -> when a line was typed with no box: once a pass

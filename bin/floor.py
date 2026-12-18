@@ -424,7 +424,7 @@ def findings(config):
 # refused, the planner down, a clear that did not take or is owed, the planner silent) or a board nothing can move;
 # Health shows them with the watcher's lines. The rest are amber: what waits on someone. A kind not listed comes after
 # them, and a letter's own finding last.
-FINDING_RANK = ("board", "no lanes", "stopped", "untold", "unsent", "start refused", "planner down", "clear", "clear owed",
+FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent", "start refused", "planner down", "clear", "clear owed",
                 "grounding", "planner repeat", "planner up", "derive", "write", "note", "holds", "resolutions", "openings held",
                 "planner wait", "planner gap", "escalated", "task", "order", "budget", "met wait", "met failing",
                 "merge wait", "housekeeping", "retired letters", "elsewhere")
@@ -535,6 +535,9 @@ def cause_stands(config, f, now=None):
     if kind == "unsent":                                       # v20.3 (K1): that line still not seen to go in
         import typist
         return (typist.read_ledger(config, c.get("agent")).get("unsent") or {}).get("since") == c.get("since")
+    if kind == "unreadable":                                   # v20.4 (K3): that agent's box still unread
+        import theloop
+        return (theloop.read_state(config).get("unreadable") or {}).get(c.get("agent")) == c.get("since")
     if kind == "no lanes":                                     # ... and the loop still without monitor lanes
         import theloop
         st = theloop.read_state(config)

@@ -612,6 +612,54 @@ def start_line(config, stem):
     return (START_INSPECTOR_LINE if (config.agents.get(stem) or {}).get("type") == "inspector" else START_LINE) % (stem, stem)
 
 
+UNREADABLE_LETTER = (
+    "The kit cannot read the input box in any agent's session (%s) since %s, so it types nothing that it can check: no "
+    "line it sends is counted told, and the factory does little or no work.\n\nThe likely cause is a change in how the "
+    "CLI draws its screen (it updates itself). Two ways through:\n\n- a restart: `factory restart <agent>` for each, or "
+    "`factory down` then `factory up`; if the CLI updated itself, a restart runs the new version;\n- the release's way "
+    "back: `factory down`, then `python3 %s` (it says what it would do; `--apply` goes back).\n\nHealth names each "
+    "agent whose box cannot be read. This letter is one for this stall; the next stall gets its own.\n")
+
+
+def unreadable(config, state, boxes, lanes, now):
+    """v20.4 (K3): a screen the kit cannot read is said at once. boxes: {stem: whether its box was read}, for each
+    list-working agent whose session is up. Each whose turn is over and whose box cannot be found is one Health finding
+    from the first pass, kept while that holds. When no agent's box can be read (two or more up, none read), the owner
+    gets one letter for that stall once it has stood launcher.unreadable_letter_minutes. -> [(stem, what)]."""
+    import fleetwatch
+    import floor
+    out = []
+    seen = state.setdefault("unreadable", {})
+    for stem in list(seen):
+        if stem not in boxes or boxes[stem] or not fleetwatch.turn_over(lanes.get(stem)):
+            seen.pop(stem)
+    for stem, read in sorted(boxes.items()):
+        if read or not fleetwatch.turn_over(lanes.get(stem)):
+            continue
+        since = seen.setdefault(stem, now)
+        floor.find(config, stem, "the kit cannot read %s's input box (its turn is over): lines to it are typed only "
+                   "where its own sign of a turn can judge them, and anything it is sent may not go in; look at the "
+                   "session (tmux attach -t %s); a restart may draw it again" % (stem, config.session(stem)), now,
+                   cause={"kind": "unreadable", "agent": stem, "since": since})
+        out.append((stem, "its input box cannot be read: on Health"))
+    stall = state.get("stall") or {}
+    if len(boxes) >= 2 and not any(boxes.values()):
+        stall = state["stall"] = stall or {"since": now}
+        bound = float(config.launcher.get("unreadable_letter_minutes", 5)) * 60
+        if not stall.get("lettered") and halt.elapsed(config, stall["since"], now) >= bound:
+            import wayback
+            body = UNREADABLE_LETTER % (", ".join(sorted(boxes)), time.strftime("%Y-%m-%d %H:%M", time.localtime(
+                stall["since"])), os.path.join(wayback.point_dir(config), "back.py"))
+            if fleetwatch.write_report(config, config.owner_mailbox, "screens-unreadable",
+                                       "the kit cannot read any agent's screen", body, len(boxes), now,
+                                       ceiling=False, kind="unreadable_report"):
+                stall["lettered"] = now
+                out.append(("*", "no agent's input box can be read: the owner's letter"))
+    else:
+        state.pop("stall", None)
+    return out
+
+
 def owner_letter(config, slug, subject, body, now):
     """The first-day faults brief (K3): one of the loop's letters to the owner, from `factory`, under the day's ceiling.
     None while the monitor's heartbeat is stale: a stop of the monitor gets its one letter, K1's, and the rest is on
@@ -941,7 +989,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         o = rec.orders[oid]
         tells.append({"agent": o.get("agent"), "order": oid, "task": o.get("task")})
     agents = state.setdefault("agents", {})
-    settled, sent_at_start = [], {}
+    settled, sent_at_start, boxes = [], {}, {}
     if settle:                                    # v20.3 (K1): a box holding the kit's own unsent text, put right
         import fleetwatch
         import typist
@@ -961,6 +1009,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                 state["clear_failed"] = [x for x in state.get("clear_failed") or [] if x != stem]
             if what:
                 settled.append((stem, "its box held the kit's own text unsent: %s" % what))
+            boxes[stem] = detail != "no box"
+        settled += unreadable(config, state, boxes, lanes, now)
     if sent_at_start:                             # v20.3 (K1): a line settle sent counts as this pass's own
         import typist
         typed = send

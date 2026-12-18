@@ -1,6 +1,6 @@
 // V20 halt review, H-11: a refused Poke says why beside the button, not only in its tooltip. PresenceLogic.pokeNote
 // gives the words to show: the refusal (a 409's error, or the kit's own "not poked: ..." line, the halt's included);
-// nothing for a poke done.
+// v20.4 (K3): a poke done says what happened too.
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -15,8 +15,9 @@ test("H-11: the refusal's words, to show beside the button", () => {
   assert.equal(P.pokeNote({ error: "not poked" }), "not poked");
 });
 
-test("H-11: a poke done shows nothing beside the button", () => {
-  assert.equal(P.pokeNote(P.pokeResult(200, { poke: "poked toyworks-builders" })), null);
+test("H-11, v20.4 (K3): a poke done says what happened beside the button", () => {
+  // v20.4 (K3): a poke done says what happened, sent or not and why
+  assert.equal(P.pokeNote(P.pokeResult(200, { poke: "builders: sent: it went in" })), "builders: sent: it went in");
   assert.equal(P.pokeNote(null), null);
 });
 

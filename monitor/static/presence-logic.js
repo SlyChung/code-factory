@@ -23,11 +23,11 @@
   }
 
   // V20 halt review, H-11: the words to show beside the Poke button, the refusal's (a 409's error, or the kit's own
-  // "not poked: ..." line, the halt's included); null for a poke done
+  // "not poked: ..." line, the halt's included); v20.4 (K3): a poke done says what happened too, sent or not and why
   function pokeNote(r) {
     if (!r) return null;
     if (r.error) return r.error;
-    return r.done && /^not poked/.test(r.text || "") ? r.text : null;
+    return r.done && r.text ? r.text : null;      // v20.4 (K3): sent, or not sent and why, always said
   }
 
   // Package 19 (M-8): the halt read as lifted, from the page's last reading (before) to this one (after): halted

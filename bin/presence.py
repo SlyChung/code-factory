@@ -39,9 +39,9 @@ def _gate(config):
     return lambda: fleetwatch.gate_is_shut(config)
 
 
-def _poke(config):
+def _poke(config, plain=False):
     import fleetagent
-    return lambda stem, line: fleetagent.poke(config, stem, None, None, line=line)
+    return lambda stem, line: fleetagent.poke(config, stem, None, None, line=line, plain=plain)
 
 
 def halted(config):
@@ -182,7 +182,7 @@ def poke_agent(config, stem, now, anyway=False, gate_shut=None, poke=None, by="t
         raise Refused("%s was poked %d s ago: once a minute" % (stem, int(now - last)))
     if not anyway and (gate_shut or _gate(config))():
         raise Ask("the usage gate is shut: poke %s anyway?" % stem)
-    said = (poke or _poke(config))(stem, POKE_LINE % os.path.join(config.correspondence, config.mailbox(stem)))
+    said = (poke or _poke(config, plain=True))(stem, POKE_LINE   # v20.4 (K3): sent, or not sent and why % os.path.join(config.correspondence, config.mailbox(stem)))
     path = at(config, POKES)
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
     with open(path, "a", encoding="utf-8") as h:
