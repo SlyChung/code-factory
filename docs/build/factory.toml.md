@@ -534,6 +534,16 @@ started for a job, the CLI is not run, until `factory resume`. Its record is `<t
 | --- | --- | --- |
 | `grace_minutes` | 10 | A turn under way when the factory halts finishes: nothing interrupts it, `--now` included (the CLI's interrupt leaves a session's background subagents running, so the kit does not send it). Past this many minutes the watcher names each session still working, once, in its log and its output. A whole number, 0 or more. |
 
+## `[repair]` (v20.5, the owner's repair window)
+
+`factory repair open <proposal>` lets one filed fix of the millwright's into the installed kit, through
+`factory repair apply`, until the millwright reports, the owner closes it, or this limit. Its record is
+`<tools_dir>/repair/`.
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `window_minutes` | 60 | How long a repair window stays open when `--minutes` is not given. A whole number above 0. At the limit a repair the millwright had begun and not reported has the files it replaced put back. |
+
 ## `[trade]` (v19.4)
 
 | Key | Default | Notes |

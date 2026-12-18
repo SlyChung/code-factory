@@ -535,6 +535,9 @@ def cause_stands(config, f, now=None):
     if kind == "unsent":                                       # v20.3 (K1): that line still not seen to go in
         import typist
         return (typist.read_ledger(config, c.get("agent")).get("unsent") or {}).get("since") == c.get("since")
+    if kind == "repair":                                       # v20.5 (K4): a repair, or a hand change, still there
+        import repair
+        return repair.cause_stands(config, c)
     if kind == "unreadable":                                   # v20.4 (K3): that agent's box still unread
         import theloop
         return (theloop.read_state(config).get("unreadable") or {}).get(c.get("agent")) == c.get("since")
