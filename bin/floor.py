@@ -427,7 +427,8 @@ def findings(config):
 FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent", "start refused", "planner down", "clear", "clear owed",
                 "grounding", "planner repeat", "planner up", "derive", "write", "note", "holds", "resolutions", "openings held",
                 "planner wait", "planner gap", "escalated", "task", "order", "budget", "met wait", "met failing",
-                "merge wait", "housekeeping", "retired letters", "elsewhere")
+                "merge wait", "housekeeping", "retired letters", "elsewhere",
+                "repair")          # v20.5: a repair on the kit, or a kit file changed with no record; not red
 RED_FINDINGS = FINDING_RANK[:10]      # the fourth review of #48 (2): a start refused, red; first-day faults (K3): untold;
 #                                       v20.3 (K1): a line the kit typed that has not gone in
 

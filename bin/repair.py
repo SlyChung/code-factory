@@ -674,7 +674,11 @@ def give_order(config, w, p, sessions=None, poke=None, up=None, down=None, lane=
 
 
 def start(config, stem, prompt):
+    import halt
     import shlex
+    why = halt.door(config)                       # V20, the halt (H2): no session started for a job while halted
+    if why:
+        return "not started: " + why
     env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
     r = subprocess.run([os.path.join(BIN, "factory-up"), "up", stem], env=env)
     return "started" if r.returncode == 0 else "factory-up exit %d: start it by hand" % r.returncode

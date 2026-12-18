@@ -1963,3 +1963,4 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   lines; cuts from description only. test_v19_2_pages red 4 (the four rules the brief changes), listed as "the repair
   window (v20.5)"; test_v19_7_step2 keeps the signed rows (RELEASED names the four, LATER_WORDS +12,
   files.sha256 re-recorded). CLAUDE.md and README say the exception; `upgrades/v20.5.toml` by type.
+- 2026-12-18: review (v20.5 full run, red 4 in bin): test_fleetkit refusals still wanted a hand-changed kit refused (K4 changes that on purpose: the case leaves); repair.start asks the halt's door and is named in TYPISTS, its stop EXEMPT, repair.py a poke caller (test_v20_halt_door red 2); a repair finding has a place on Health, last, not red (test_v20_health red 1). Targeted: 75 of 75 green.
