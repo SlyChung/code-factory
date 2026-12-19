@@ -1123,4 +1123,4 @@ its own commits:
 - [x] K2, a start line owed for want of the stamp goes in on the lane's new session; Health's `hooks` finding.
 - [x] K3, the collector's stacks by faulthandler; the watcher waits 10 s, keeps the pane, names only what was written.
 - [x] Checked: v20.5's restart rests on no missing stamp; the vault's 14 minutes investigated, reported in the PR.
-- [ ] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
+- [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request (#56).

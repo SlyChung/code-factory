@@ -1995,3 +1995,4 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   fixed or named: bin's was the new stuck-collector test signalling before its child reached the lock (the Python
   handler ran in between; 1 s wait now, 10 parallel runs green); kit's is `test_v19_7_step2` base-in-HEAD, which fails
   on 25a884f too in this shallow clone (environment).
+- 2026-12-19: pull request #56 opened, built on #55; watched.
