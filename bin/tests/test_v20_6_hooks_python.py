@@ -276,6 +276,20 @@ class StartByLane(L.Loop):
         self.pass_(NOW + 3 * MIN, self.lanes(NOW + 3 * MIN, session="s-new", t0=NOW + MIN + 5), seen=True)
         self.assertFalse(floor.cause_stands(self.config(), found[0]), "its stamp came: the finding goes")
 
+    def test_a_stamp_after_a_restart_clears_the_finding_without_a_clear(self):
+        """Review 1 of #56 (1): the agent restarted on v20.6's settings stamps; Health goes green on the next pass,
+        not at its next clear, and the finding names the restart."""
+        self.cleared()
+        self.pass_(NOW + 2 * MIN, self.lanes(NOW + 2 * MIN, session="s-new", t0=NOW + MIN + 5))
+        found = self.findings()
+        self.assertEqual(len(found), 1)
+        self.assertIn("factory restart builders", found[0]["what"])
+        self.assertNotIn("builders", self.loop.read_state(self.config()).get("starts_owed") or {})
+        self.pass_(NOW + 6 * MIN, self.lanes(NOW + 6 * MIN, session="s-restarted", t0=NOW + 5 * MIN), seen=True)
+        import floor
+        self.assertFalse(floor.cause_stands(self.config(), found[0]), "its stamp came: the finding goes")
+        self.assertNotIn("builders", self.loop.read_state(self.config()).get("hooks_silent") or {})
+
 
 if __name__ == "__main__":
     unittest.main()

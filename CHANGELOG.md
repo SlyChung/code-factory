@@ -101,13 +101,17 @@ owner's letter named a `threads.txt` that was never written.
   the settings, a record they cannot write) in one line on stderr, with the interpreter, and exit 1, which the CLI
   shows as a hook error; never exit 2, never stdout. A payload that is not JSON, an event they do not record, or an
   agent the factory does not have is still exit 0. Before, every failure was exit 0 and silence.
+- **The vault's pre-commit picks its Python too.** `hooks/capcheck/pre-commit` runs `capcheck.py` and `reqform.py`
+  under the first of the drain's fallbacks that imports tomllib, so an older `python3` on PATH no longer refuses a
+  good commit as "caps above are broken"; with none the commit is refused and says why.
 - **`factory` hands itself over.** Run by a Python without tomllib (an agent's `factory board ...` inside a 3.10
   environment), `bin/factory` re-runs itself under `$FACTORY_PYTHON`, the registry's `python`, `python3.13` to
   `python3.11`, or `/usr/bin/python3`, with `-E`; with none it says so and exits 2.
 - **The lane's new session is the new session (K2).** A start line owed for want of the stamp is typed once the
   monitor's lane names a session other than the one the clear was typed into, begun at or after the pass that typed
   it, as `took()` already judged a clear. Health then names the agent (finding kind `hooks`, red): its hooks are not
-  running, so its mail is not checked either; the finding goes when a stamp comes again. While it stands the kit does
+  running, so its mail is not checked either; the finding goes on the first pass a stamp comes again (an agent
+  restarted on v20.6's settings, no clear needed), and its text names `factory restart <agent>`. While it stands the kit does
   not wait `launcher.clear_seen_seconds` for a stamp that is not coming.
 - **An install across older releases reads them back.** A `settings_hook` change from before v20.6 that expected a
   bare `python3 ...` or a drain without `--python` is in place when the command is the same but for the interpreter
@@ -124,14 +128,19 @@ owner's letter named a `threads.txt` that was never written.
   is over; the restart is judged by `factory-up`'s exit, not by a stamp. The poke itself, where no box can be read, is
   judged by v20.4's evidence (the hooks' stamps or the monitor's lane); the millwright has no lane, so that rests on
   its stamps, which K1 makes run under the factory's Python whatever environment it has.
-- **The vault's 14 minutes.** Not the Python fault, not fixed here: what was found is in the pull request.
+- **The vault's 14 minutes.** Not the Python fault, not fixed here: what was found is in the pull request. The
+  candidate that would reach trades now that their stamps come is parked as `OPEN.md` Q35.
+- **No `-E` on hook commands.** `bin/factory` re-runs itself with `-E` because it starts under the old interpreter.
+  The hooks start under `ops.system_python` itself; a conda activation sets neither `PYTHONPATH` nor `PYTHONHOME`, so
+  the hooks and the drain's helpers run without it. An environment that sets them would show as a hook error, now
+  loud, not silent.
 
 ### Defaults one edit can undo
 
 | Default | Where | Value |
 | --- | --- | --- |
 | The interpreter every hook command names | `ops.system_python` (`{{python}}`) | `/usr/bin/python3` |
-| The drain's fallbacks when not given one that can | `hooks/drain_inbox/drain-inbox.sh` | `$FACTORY_PYTHON`, `python3`, `/usr/bin/python3`, `python3.13`, `python3.12`, `python3.11` |
+| The drain's and the vault pre-commit's fallbacks when not given one that can | `hooks/drain_inbox/drain-inbox.sh`, `hooks/capcheck/pre-commit` | `$FACTORY_PYTHON`, `python3`, `/usr/bin/python3`, `python3.13`, `python3.12`, `python3.11` |
 | `factory`'s fallbacks under an older Python | `bin/factory` `NAMES`, `REGISTRY` | `$FACTORY_PYTHON`, the registry's, `python3.13` to `python3.11`, `/usr/bin/python3` |
 | A start line by the lane's new session; Health's `hooks` finding, red | `bin/theloop.py` `start_after`, `bin/floor.py` `RED_FINDINGS` | on |
 | How long the watcher waits for a dump | `bin/monitorwatch.py` `DUMP_WAIT` | 10 s |

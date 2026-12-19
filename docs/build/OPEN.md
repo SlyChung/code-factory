@@ -214,6 +214,17 @@ done, the kit does as v20.1 ships.
   the exemption by a plain assignment too; Upgrading's "or set `[owner] mailbox` to the folder's name if it is a stem"
   almost never applies; the install test proves the refusal at config load but does not run v20's hand-over.
 
+### Q35 · A start line typed right after `/clear` may be dropped (raised by the review of #56, 2026-12-19)
+
+The first factory's vault picked 13 seconds after the 10-minute stopped tell, 14 minutes after its clear, while the
+kit's state said its start line went in (no `starts_owed`, an empty typist ledger). One candidate: the line is typed
+as soon as the SessionStart stamp lands, while `/clear` is still finishing, and is lost; the empty box then reads as
+sent. v20.6 makes trades' stamps come too, so their start lines are typed the same way. Not guessed at: what would
+settle it is the watcher pane's lines and the agent's pane around one clear.
+
+Until decided: the stopped fallback (`board.stopped_minutes`, 10) tells the agent again, so a dropped line is a wait,
+never a lost order.
+
 ## Closed
 
 - **Q33 · The watcher re-reads every order for each task it looks at** (raised by package 22, K3, 2026-12-13 → ruled

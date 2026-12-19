@@ -1053,6 +1053,9 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     starts = state.setdefault("starts_owed", {})     # v20.3 (K1): cleared, its start line waits for the new session
 
     silent = state.setdefault("hooks_silent", {})   # v20.6: agents whose new session the lane showed, the hook did not
+    for stem in [s for s, at in silent.items() if seen(s, at, 0)]:
+        silent.pop(stem)                          # review 1 of #56 (1): restarted with working hooks, no clear needed
+        out.append((stem, "its SessionStart hook stamps again"))
 
     def start_after(stem, since, why, bound=None, old=None, cleared=None):
         """The start line, once the new session is seen; owed until then. -> True when it went in. v20.6: seen is the
@@ -1077,8 +1080,9 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                 import floor
                 floor.find(config, stem, "%s's new session is on the monitor's lane, but its SessionStart hook wrote no "
                            "stamp: its hooks are not running (its settings' interpreter must be ops.system_python, "
-                           "3.11+; factory apply settings writes it), so its mail is not checked at a turn's end "
-                           "either. The kit tells it its start line by the lane." % stem, now,
+                           "3.11+: factory apply settings writes it, then factory restart %s), so its mail is not "
+                           "checked at a turn's end either. The kit tells it its start line by the lane." % (stem, stem),
+                           now,
                            cause={"kind": "hooks", "agent": stem, "since": now})
         else:
             starts[stem] = {"at": since, "why": why, "since": o.get("since", now), "old": old, "cleared": cleared}

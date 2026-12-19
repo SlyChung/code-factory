@@ -197,6 +197,33 @@ class TestPreCommit(CapCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("settings could not be read", r.stderr)
 
+    def old_python3(self):
+        """v20.6 review 1 (2): `python3` on PATH is an agent's 3.10 (here: one whose tomllib will not import)."""
+        shadow = os.path.join(self.sb, "shadow")
+        bindir = os.path.join(self.sb, "oldbin")
+        os.makedirs(shadow)
+        os.makedirs(bindir)
+        with open(os.path.join(shadow, "tomllib.py"), "w") as h:
+            h.write("raise ImportError('No module named tomllib')\n")
+        shim = os.path.join(bindir, "python3")
+        with open(shim, "w") as h:
+            h.write('#!/bin/sh\nPYTHONPATH="%s" exec "%s" "$@"\n' % (shadow, sys.executable))
+        os.chmod(shim, 0o755)
+        self.env["PATH"] = bindir + os.pathsep + self.env.get("PATH", "")
+        self.env.pop("FACTORY_PYTHON", None)
+
+    def test_an_old_python3_on_path_does_not_refuse_a_good_commit(self):
+        self.old_python3()
+        r = self.commit()
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_an_old_python3_on_path_still_refuses_a_broken_cap(self):
+        self.old_python3()
+        self.page("01 Method/big.md", 201)
+        r = self.commit()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("commit REFUSED - the caps above are broken", r.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

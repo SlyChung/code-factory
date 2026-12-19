@@ -1996,3 +1996,11 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   handler ran in between; 1 s wait now, 10 parallel runs green); kit's is `test_v19_7_step2` base-in-HEAD, which fails
   on 25a884f too in this shallow clone (environment).
 - 2026-12-19: pull request #56 opened, built on #55; watched.
+- 2026-12-19: review 1 of #56 (one reviewer, at bdf62d9): ready, nothing blocking, four small items, all taken. (1) the
+  red `hooks` finding now goes on the first pass a stamp comes (an agent restarted on v20.6's settings), not at its
+  next clear, and names `factory restart <agent>`: red first 1 of 4 in `StartByLane`, and the reviewer's watcher-turn
+  repro (stamp at the day's clock) fails at bdf62d9 and passes. (2) the vault's pre-commit picks a 3.11+ the drain's
+  way: red first 1 failure of 19 in `test_capcheck`. (3) no `-E` on hooks: said why in the CHANGELOG. (4) the start line
+  dropped after `/clear` parked as OPEN Q35. Full run at bdf62d9 (8 workers): kit 1,023 run, 1 failed (the shallow
+  clone's base-in-HEAD), 71 skipped; bin 2,637, 0 failed, 3 skipped (the real CLI, the two v20.6 named skips); fence
+  3,031; monitor 1,212 (1 skipped); pages 660; mod 93.
