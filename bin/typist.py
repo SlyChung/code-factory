@@ -46,15 +46,23 @@ UNREAD = "unread"              # no input box on the pane: nothing typed
 DOWN = "down"                  # no such session
 HALTED = "halted"              # the factory is halted: nothing typed
 WAITS = "waits"                # the review of #53: the kit's earlier line went in now; this one waits for the next pass
+UNSEEN = "unseen"              # v20.4 (K2): typed with no box to read, and no turn started within the bound: not told
+DISPUTED = "disputed"          # v20.4 (K2): the box and the session's own sign disagree: not told, named on Health
+NO_BOX = "no input box on the pane"
 LEFT_HELD = "the kit's own line, left in the box, still there after its Enters"
 
 ENTER_PAUSE = 1.0              # launcher.enter_pause_seconds: between the text and its Enter, and an Enter and its look
 ENTER_TRIES = 3                # launcher.enter_tries: Enters for one line at most (the first and two more)
 CLEAR_SEEN_SECONDS = 30        # launcher.clear_seen_seconds: the new session after /clear, seen within this
 UNSENT_MINUTES = 10            # launcher.unsent_minutes: a line not gone in this long is named on Health, and left
+TURN_SEEN_SECONDS = 45         # launcher.turn_seen_seconds: v20.4 (K2), a line typed with no box is told only when a turn
+                               # starts within this (the monitor's lane is written every 15 s; a hook stamps at once)
+TYPE_WITHOUT_BOX = True        # launcher.type_without_box: v20.4 (K2), false types nothing where no box can be read
 TYPING_SECONDS = 10            # a client attached and active this recently: someone is typing
 EMPTY_TRIES = 8                # Ctrl+U at most, emptying the kit's own text (one a line, repeated across lines)
-RULE = re.compile(r"^\s*─{8,}\s*$")
+RULE = re.compile(r"^\s*─{8,}\s*$")         # v20.3's rule: `─` and nothing else
+RULE_RUN = re.compile(r"─{8,}")               # v20.4 (K1): a rule may carry text (the session's name today)
+RULE_SHARE = 0.6                              # ... so long as `─` is at least this share of what is drawn on it
 PROMPTS = ("❯", ">")
 SGR = re.compile(r"\x1b\[([0-9;:]*)m")
 OTHER_ESCAPE = re.compile(r"\x1b(?:\[[0-9;?]*[A-Za-z]|\][^\x07]*\x07|.)")
@@ -67,7 +75,9 @@ def settings(config):
     return {"pause": float(test) if test else float(la.get("enter_pause_seconds", ENTER_PAUSE)),
             "tries": max(1, int(la.get("enter_tries", ENTER_TRIES))),
             "clear_seen": float(la.get("clear_seen_seconds", CLEAR_SEEN_SECONDS)),
-            "unsent": float(la.get("unsent_minutes", UNSENT_MINUTES))}
+            "unsent": float(la.get("unsent_minutes", UNSENT_MINUTES)),
+            "turn_seen": float(la.get("turn_seen_seconds", TURN_SEEN_SECONDS)),
+            "blind": bool(la.get("type_without_box", TYPE_WITHOUT_BOX))}
 
 
 # ---------------------------------------------------------------- keys and the look
@@ -134,14 +144,25 @@ def _text(cells):
     return "".join(keep)
 
 
+def ruled(plain):
+    """v20.4 (K1): whether a line is a rule as the CLI draws one: mostly `─`, beginning or ending with it, and maybe
+    carrying text (`claude -n <name>` prints the name at the top rule's right end, and v20.3, which took a rule for a
+    line of `─` alone, found no box on any named session)."""
+    drawn = "".join(plain.split())
+    if not drawn or not RULE_RUN.search(drawn) or not (drawn[0] == "─" or drawn[-1] == "─"):
+        return False
+    return drawn.count("─") >= RULE_SHARE * len(drawn)
+
+
 def box(pane):
-    """The input box's text ("" empty), or None when the pane shows no box: the last two rules, a prompt after the
-    first. Wrapped and added lines are joined with newlines, their indent dropped."""
+    """The input box's text ("" empty), or None when the pane shows no box: the prompt line with a rule under it and
+    a line that is mostly rule over it (v20.4, K1: the last two rules, a prompt after the first). Wrapped and added
+    lines are joined with newlines, their indent dropped."""
     if pane is None:
         return None
     lines = pane.split("\n")
     plain = [OTHER_ESCAPE.sub("", SGR.sub("", ln)) for ln in lines]
-    rules = [i for i, ln in enumerate(plain) if RULE.match(ln)]
+    rules = [i for i, ln in enumerate(plain) if ruled(ln)]
     if len(rules) < 2:
         return None
     top, bottom = rules[-2], rules[-1]
@@ -253,7 +274,7 @@ def line(tmux, target, session, text, pause=ENTER_PAUSE, tries=ENTER_TRIES, pend
     gets no Enter (a shut gate, a hold); follow: a one-shot sender's line is typed after a leftover that went in."""
     found = box(capture(tmux, target))
     if found is None and not blind:
-        return UNREAD, "no input box on the pane"
+        return UNREAD, NO_BOX
     if not blind and typing(tmux, session):       # the owner's own `factory down` types its /exit all the same
         return BUSY, "a client is attached and typing"
     if found:
@@ -370,13 +391,15 @@ def unsent(config, stem):
     return read_ledger(config, stem).get("unsent")
 
 
-def send(config, stem, text, kind="line", now=None, enter_left=None, follow=False):
+def send(config, stem, text, kind="line", now=None, enter_left=None, follow=False, lane=None):
     """One line into an agent's session, through the halt's door. -> (outcome, detail). A line that does not go in is
     kept in the ledger (its kind, since when, the hash of what the box holds, never its words) and named on Health
     past launcher.unsent_minutes; once named, the kit types into that session nothing more until its box is read empty
     or a line goes in. The review of #53: enter_left False gives a line left in the box no Enter (the loop, under a
     shut gate or a hold); follow: a one-shot sender (a poke, the handoff note's request), whose line has no next pass,
-    is typed after a leftover that went in."""
+    is typed after a leftover that went in. v20.4 (K2): with no box to read, the line is typed once when the session's
+    turn is over with nothing pending, and judged by the session's own sign that a turn started (`blind`); lane: the
+    caller's reading of the agent's lane, else it is read here."""
     import halt
     if halt.door(config):
         return HALTED, "the factory is halted"
@@ -416,15 +439,21 @@ def send(config, stem, text, kind="line", now=None, enter_left=None, follow=Fals
     outcome, detail = line("tmux", session + ":", session, text, s["pause"], s["tries"],
                            pending=(left or {}).get("hash"), pending_pasted=bool((left or {}).get("pasted")),
                            enter_left=enter_left, follow=follow)
+    if outcome == UNREAD and detail == NO_BOX and s["blind"]:     # v20.4 (K2): judged by more than the drawing
+        outcome, detail = blind(config, stem, session, text, lane, left, s, now)
     if outcome in (SUBMITTED, WAITS):
         led.pop("unsent", None)
     elif outcome == BUSY and left:                # the fifth round on #53: turned away by what is left there, the
         pass                                      # ledger keeps that line's own entry, its clock running
-    elif outcome in (HELD, BUSY, UNREAD):
+    elif outcome in (HELD, BUSY, UNREAD, UNSEEN, DISPUTED):
         same = left and left.get("kind") == kind and left.get("outcome") == outcome
         entry = {"kind": kind, "outcome": outcome, "since": left["since"] if same else now,
                  "hash": (left or {}).get("hash"), "pasted": bool((left or {}).get("pasted")),
                  "named": bool(same and left.get("named"))}
+        if outcome in (UNSEEN, DISPUTED):         # v20.4 (K2): the kit's own line may sit in a box it cannot read
+            entry["blind"], entry["hash"] = True, digest(text)
+        if outcome == DISPUTED:
+            entry["disputed"] = detail
         if outcome == HELD:                       # the review of #53: the ledger names what the box holds now
             found = box(capture("tmux", session + ":"))
             if found and pasted(found):           # the kit's own line, collapsed: kept as the kit's
@@ -438,7 +467,158 @@ def send(config, stem, text, kind="line", now=None, enter_left=None, follow=Fals
         led["unsent"] = entry
     write_ledger(config, stem, led)
     name_unsent(config, stem, now)
+    if outcome == DISPUTED:                       # v20.4 (K2): said at once, naming which said what
+        name_disputed(config, stem, kind, detail, now)
     return outcome, detail
+
+
+WORDS = {                                          # v20.4 (K3): what the owner's poke is answered with
+    SUBMITTED: "sent: it went in",
+    WAITS: "not sent: the kit's earlier line went in just now, and this one would have run into its turn",
+    HELD: "not sent: it was typed and still sits in the input box after every Enter",
+    BUSY: "not sent: someone's text is in the input box, or someone is typing there",
+    UNREAD: "not sent: the kit cannot read the session's input box",
+    UNSEEN: "not counted sent: it was typed with no input box to read, and no turn started after it",
+    DISPUTED: "not counted sent: what the kit could see disagrees",
+    DOWN: "not sent: the session is not up",
+    HALTED: "not sent: the factory is halted",
+}
+
+
+def plain(outcome, detail=""):
+    """A send's outcome in plain words, with its reason: for the owner, never a code."""
+    words = WORDS.get(outcome, "not sent: %s" % outcome)
+    if outcome == SUBMITTED and "turn started" not in (detail or ""):
+        return words                              # the box read back: nothing more to say
+    return words + (" (%s)" % detail if detail else "")
+
+
+# ---------------------------------------------------------------- v20.4 (K2): no box, the session's own sign
+
+_BLIND_TYPED = {}                                  # stem -> when a line was typed with no box: once a pass
+BLIND_PASS_SECONDS = 50                            # a caller with no pass of its own (a poke): once in this long
+
+
+def new_pass():
+    """The loop's pass begins: each agent may take one line typed with no box again."""
+    _BLIND_TYPED.clear()
+
+
+def at_prompt(config, stem):
+    """Whether a permission prompt waits in the agent's session (record.py's <tools_dir>/watch/at-prompt.json)."""
+    path = os.path.join(config.at_root(config.layout["tools_dir"]), "watch", "at-prompt.json")
+    try:
+        with open(path, encoding="utf-8") as h:
+            data = json.load(h)
+        return isinstance(data, dict) and stem in data
+    except (OSError, ValueError):
+        return False
+
+
+def read_lane(config, stem, now):
+    """The agent's lane as the loop reads it (the monitor's, else its pane's), or None."""
+    try:
+        sys.path[:0] = [p for p in (BIN,) if p not in sys.path]
+        import theloop
+        return theloop.read_lanes(config, now).get(stem)
+    except Exception:
+        return None
+
+
+def turn_state(config, stem, now, lane=None):
+    """-> "over" (its turn ended, no subagent running, nothing pending), "question" (a permission prompt or a question
+    waits: an Enter would answer it), "working", or None (no lane: the kit cannot tell)."""
+    lane = read_lane(config, stem, now) if lane is None else lane
+    if at_prompt(config, stem) or (lane or {}).get("state") == "waiting":
+        return "question"
+    if not lane or lane.get("state") is None:
+        return None
+    import fleetwatch
+    return "over" if fleetwatch.turn_over(lane) else "working"
+
+
+def _stamp(config, stem, suffix):
+    try:
+        sys.path[:0] = [p for p in (os.path.join(KIT, "hooks", "drain_inbox"),) if p not in sys.path]
+        import drain_settings
+        return os.path.getmtime(os.path.join(drain_settings.state_dir(config.drain["state_dir"]), stem + suffix))
+    except Exception:
+        return None
+
+
+def turn_started(config, stem, since, lane=None):
+    """The second evidence (v20.4, K2), none of it from the drawing: since `since`, a hook stamped a tool call or a
+    permission prompt (`.turn-worked`, record.py), the end of a turn (`.turn-ended`, the Stop hook) or a new session
+    (`.session-started`, after /clear); or the monitor's lane left idle or made a call. -> what said so, or None."""
+    for suffix, what in ((".turn-worked", "a tool call stamped by its hook"), (".turn-ended", "its turn's end "
+                         "stamped by the Stop hook"), (".session-started", "a new session stamped by its hook")):
+        t = _stamp(config, stem, suffix)
+        if t is not None and t >= since - 1:
+            return what
+    try:
+        import fleetwatch
+        now_lane = (fleetwatch.fresh().read_lanes(config, time.time()) or {}).get(stem) or {}
+    except Exception:
+        now_lane = {}
+    if now_lane.get("state") in ("working", "waiting") and (lane or {}).get("state") == "idle":
+        return "the monitor's lane, which reads %s" % now_lane["state"]
+    if (now_lane.get("last_call") or 0) >= since:
+        return "the monitor's lane, which shows a call since"
+    return None
+
+
+def blind(config, stem, session, text, lane, left, s, now):
+    """v20.4 (K2): no box can be found. The session's turn over with nothing pending: the line is typed as v20.3 types
+    it (text, the pause, Enter alone), once, and judged by turn_started within launcher.turn_seen_seconds. Working, or
+    a question, a prompt or a dialog waiting, or a turn the kit cannot read: nothing is typed (an Enter into a dialog
+    would answer it). Never typed twice in one pass. -> (outcome, detail)."""
+    target = session + ":"
+    state = turn_state(config, stem, now, lane)
+    if state != "over":
+        return UNREAD, NO_BOX + ", and " + {"working": "its turn runs", "question": "a question or a prompt waits",
+                                            None: "the kit reads no lane for it"}[state] + ": nothing typed"
+    t = _BLIND_TYPED.get(stem)
+    if t is not None and time.time() - t < BLIND_PASS_SECONDS:
+        return UNREAD, NO_BOX + ": a line was typed with no box this pass already"
+    if typing("tmux", session):
+        return BUSY, "a client is attached and typing"
+    _BLIND_TYPED[stem] = time.time()
+    if left and left.get("blind"):              # the kit's own earlier line may sit there, unread: emptied first
+        for _ in range(EMPTY_TRIES):
+            _keys("tmux", target, ["C-u"])
+            wait(min(s["pause"], 0.3))
+    t0 = time.time()
+    _keys("tmux", target, ["-l", text])
+    wait(s["pause"])
+    _keys("tmux", target, ["Enter"])
+    bound = s["turn_seen"]
+    if os.environ.get("FACTORY_TEST_TYPIST_PAUSE") and bound:
+        bound = min(bound, 3.0)                   # the suites' stand-in stamps at once
+    end = time.monotonic() + bound
+    said = turn_started(config, stem, t0, lane)
+    while not said and time.monotonic() < end:
+        time.sleep(0.25)
+        said = turn_started(config, stem, t0, lane)
+    after = box(capture("tmux", target))
+    if said:
+        if after is not None and holds(after, text):
+            return DISPUTED, "the box still holds the line, and %s says a turn started" % said
+        return SUBMITTED, "no box to read: %s says a turn started after it" % said
+    if after == "":
+        return DISPUTED, "the box reads empty, and no sign of a turn within %d s (no hook stamp, no lane)" % bound
+    return UNSEEN, "typed with no box to read, and no turn started within %d s: not told; tried again next pass" % bound
+
+
+def name_disputed(config, stem, kind, detail, now):
+    """Two pieces of evidence that disagree: the line is not told, and Health says which said what, at once."""
+    try:
+        import floor
+        u = unsent(config, stem) or {}
+        floor.find(config, stem, "a %s line the kit typed into %s's session is not counted told: %s; look at the "
+                   "session (tmux attach -t %s)" % (kind, stem, detail, config.session(stem)), now,
+                   cause={"kind": "unsent", "agent": stem, "since": u.get("since")})
+    except Exception:
+        pass
 
 
 def gate_open(config, now):

@@ -110,6 +110,10 @@ DEFAULTS = {
         "enter_tries": 3,
         "clear_seen_seconds": 30,
         "unsent_minutes": 10,
+        # v20.4 (K2, K3): no box found, the session's own sign judges a line; a stall is the owner's letter
+        "turn_seen_seconds": 45,
+        "type_without_box": True,
+        "unreadable_letter_minutes": 5,
     },
     "ops": {
         "system_python": "/usr/bin/python3",

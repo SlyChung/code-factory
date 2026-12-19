@@ -419,12 +419,13 @@ def issues_status(config, sessions=False):
     return line
 
 
-def poke(config, to, subject, path, line=None):
+def poke(config, to, subject, path, line=None, plain=False):
     """The one-line notice in the agent's session (launcher.session_prefix + stem): the letter's path only, never its
     subject, which stays in the letter. Reports when it is owed instead (the session is not running). line: the
     watcher's own line instead (v16.8, K1: "N letters waiting: <slug>"). The review of #45 (planner 8): the planner is
     never typed to; the kit starts it fresh for one job, and nothing it is sent is a job. V20, the halt (H2): nothing
-    while the factory is halted; the letter stays filed and waits."""
+    while the factory is halted; the letter stays filed and waits. v20.4 (K3): plain: the owner's poke, answered in plain
+    words, sent or not sent and why (typist.plain)."""
     import halt
     refused = halt.door(config)
     if refused:
@@ -433,10 +434,12 @@ def poke(config, to, subject, path, line=None):
         return "not poked: the planner is never typed to (one job a session, started by the kit: method/planning.md)"
     session = config.session(to)
     if session not in tmux_sessions():
-        return "poke owed to %s (not running)" % to
+        return "%s: not sent: its session is not up" % to if plain else "poke owed to %s (not running)" % to
     line = line or "New mail: %s" % path
     import typist                             # v20.3 (K1): through the one sender; poked only when it went in
     outcome, detail = typist.send(config, to, line, "poke", follow=True)   # one shot: no next pass to wait for
+    if plain:
+        return "%s: %s" % (to, typist.plain(outcome, detail))
     if outcome != typist.SUBMITTED:
         return "poke owed to %s (%s%s)" % (to, outcome, ": " + detail if detail else "")
     return "poked %s" % session

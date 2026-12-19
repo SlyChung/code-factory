@@ -85,7 +85,7 @@ def write_state(config, data):
     os.replace(path + ".tmp", path)
 
 
-def tmux_send(config, stem, keys, enter_left=None):
+def tmux_send(config, stem, keys, enter_left=None, lane=None):
     """v20.3 (K1): one line through the kit's one sender (bin/typist.py): its text, its Enter after a pause, and the
     box read back. -> (outcome, detail); "submitted" only when the look says the line went in. V20, the halt (H2):
     the door is the typist's, in front of every line."""
@@ -93,7 +93,7 @@ def tmux_send(config, stem, keys, enter_left=None):
     if halt.door(config):                         # V20, the halt (H2): the loop's tell and clear type nothing
         return typist.HALTED, "the factory is halted"
     kind = "clear" if keys == CLEAR else "start" if keys == start_line(config, stem) else "tell"
-    return typist.send(config, stem, keys, kind, enter_left=enter_left)
+    return typist.send(config, stem, keys, kind, enter_left=enter_left, lane=lane)   # v20.4 (K2): the pass's lane
 
 
 def went_in(got):
@@ -612,6 +612,54 @@ def start_line(config, stem):
     return (START_INSPECTOR_LINE if (config.agents.get(stem) or {}).get("type") == "inspector" else START_LINE) % (stem, stem)
 
 
+UNREADABLE_LETTER = (
+    "The kit cannot read the input box in any agent's session (%s) since %s, so it types nothing that it can check: no "
+    "line it sends is counted told, and the factory does little or no work.\n\nThe likely cause is a change in how the "
+    "CLI draws its screen (it updates itself). Two ways through:\n\n- a restart: `factory restart <agent>` for each, or "
+    "`factory down` then `factory up`; if the CLI updated itself, a restart runs the new version;\n- the release's way "
+    "back: `factory down`, then `python3 %s` (it says what it would do; `--apply` goes back).\n\nHealth names each "
+    "agent whose box cannot be read. This letter is one for this stall; the next stall gets its own.\n")
+
+
+def unreadable(config, state, boxes, lanes, now):
+    """v20.4 (K3): a screen the kit cannot read is said at once. boxes: {stem: whether its box was read}, for each
+    list-working agent whose session is up. Each whose turn is over and whose box cannot be found is one Health finding
+    from the first pass, kept while that holds. When no agent's box can be read (two or more up, none read), the owner
+    gets one letter for that stall once it has stood launcher.unreadable_letter_minutes. -> [(stem, what)]."""
+    import fleetwatch
+    import floor
+    out = []
+    seen = state.setdefault("unreadable", {})
+    for stem in list(seen):
+        if stem not in boxes or boxes[stem] or not fleetwatch.turn_over(lanes.get(stem)):
+            seen.pop(stem)
+    for stem, read in sorted(boxes.items()):
+        if read or not fleetwatch.turn_over(lanes.get(stem)):
+            continue
+        since = seen.setdefault(stem, now)
+        floor.find(config, stem, "the kit cannot read %s's input box (its turn is over): lines to it are typed only "
+                   "where its own sign of a turn can judge them, and anything it is sent may not go in; look at the "
+                   "session (tmux attach -t %s); a restart may draw it again" % (stem, config.session(stem)), now,
+                   cause={"kind": "unreadable", "agent": stem, "since": since})
+        out.append((stem, "its input box cannot be read: on Health"))
+    stall = state.get("stall") or {}
+    if len(boxes) >= 2 and not any(boxes.values()):
+        stall = state["stall"] = stall or {"since": now}
+        bound = float(config.launcher.get("unreadable_letter_minutes", 5)) * 60
+        if not stall.get("lettered") and halt.elapsed(config, stall["since"], now) >= bound:
+            import wayback
+            body = UNREADABLE_LETTER % (", ".join(sorted(boxes)), time.strftime("%Y-%m-%d %H:%M", time.localtime(
+                stall["since"])), os.path.join(wayback.point_dir(config), "back.py"))
+            if fleetwatch.write_report(config, config.owner_mailbox, "screens-unreadable",
+                                       "the kit cannot read any agent's screen", body, len(boxes), now,
+                                       ceiling=False, kind="unreadable_report"):
+                stall["lettered"] = now
+                out.append(("*", "no agent's input box can be read: the owner's letter"))
+    else:
+        state.pop("stall", None)
+    return out
+
+
 def owner_letter(config, slug, subject, body, now):
     """The first-day faults brief (K3): one of the loop's letters to the owner, from `factory`, under the day's ceiling.
     None while the monitor's heartbeat is stale: a stop of the monitor gets its one letter, K1's, and the rest is on
@@ -725,9 +773,12 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
       - with an order picked, it is typed STOPPED_LINE, once for that order in that session; still picked and stopped
         the same time again, it is one finding on Health, kept while that holds (2a).
     A session not up with an order picked is a finding after the same time. Nothing is typed while the gate is shut.
-    -> [(stem, what)]."""
+    v20.4 (K5): an idle lane first seen is counted from its turn's end (the Stop hook's stamp, in this session), where
+    that is known and later than the loop last saw it working or typed into it, so a watcher restart does not cost
+    board.stopped_minutes again and a line typed still starts the count again. -> [(stem, what)]."""
     import floor
     stopped = state.setdefault("stopped", {})
+    reset = state.setdefault("stopped_reset", {})     # v20.4 (K5): when the loop last saw it busy, or typed into it
     down = state.setdefault("down", {})
     nudged = state.setdefault("nudged", {})
     found = {}
@@ -756,10 +807,15 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
         down.pop(stem, None)
         if lane.get("state") != "idle" or lane.get("subs_running") or stem in cleared_now:
             stopped.pop(stem, None)
+            reset[stem] = now                     # v20.4 (K5): its count starts again after this pass, not before
             continue
         s = stopped.get(stem)
         if not s or s.get("session") != lane.get("session"):
-            s = stopped[stem] = {"since": now, "session": lane.get("session")}
+            since, ended, t0 = now, turn_ended(config, stem), lane.get("session_t0")
+            if (ended is not None and ended <= now and (t0 is None or ended >= t0)
+                    and ended >= reset.get(stem, ended)):
+                since = ended                     # v20.4 (K5): from its turn's end, not the watcher's start
+            s = stopped[stem] = {"since": since, "session": lane.get("session")}
         if halt.elapsed(config, s["since"], now) < bound:
             continue
         if not busy:
@@ -910,7 +966,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             seen = lambda stem, since, bound=None: True                                           # noqa: E731
     settle = send is None                         # v20.3 (K1): the boxes are read only by the real sender
     send = send or (lambda stem, keys: tmux_send(config, stem, keys,   # the review of #53: a line left in the box
-                                                 enter_left=not (gate_shut() or holding())))   # gets no Enter then
+                                                 enter_left=not (gate_shut() or holding()),    # gets no Enter then
+                                                 lane=lanes.get(stem)))   # v20.4 (K2): no box, judged by its lane
     running = running or (lambda stem: tmux_running(config, stem))
     if start is None:
         import floor
@@ -940,10 +997,11 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         o = rec.orders[oid]
         tells.append({"agent": o.get("agent"), "order": oid, "task": o.get("task")})
     agents = state.setdefault("agents", {})
-    settled, sent_at_start = [], {}
+    settled, sent_at_start, boxes = [], {}, {}
     if settle:                                    # v20.3 (K1): a box holding the kit's own unsent text, put right
         import fleetwatch
         import typist
+        typist.new_pass()                         # v20.4 (K2): one line typed with no box, per agent, per pass
         for stem, a in sorted(config.agents.items()):
             if a["type"] not in LIST_TYPES or not running(stem):
                 continue
@@ -959,6 +1017,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                 state["clear_failed"] = [x for x in state.get("clear_failed") or [] if x != stem]
             if what:
                 settled.append((stem, "its box held the kit's own text unsent: %s" % what))
+            boxes[stem] = detail != "no box"
+        settled += unreadable(config, state, boxes, lanes, now)
     if sent_at_start:                             # v20.3 (K1): a line settle sent counts as this pass's own
         import typist
         typed = send

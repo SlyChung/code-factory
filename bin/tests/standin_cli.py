@@ -9,6 +9,11 @@ cursor) and behaves as the fault does:
   Ctrl+U     deletes from the end of the box to its line's start; on an empty line, the line break before it
   never      --never: Enter is taken as a new line always (a session that never submits)
   collapse   --collapse N: a box holding over N characters is drawn as the CLI draws a long paste, `[Pasted text #1]`
+  name       --name NAME: the box's top rule carries the session's name at its right end, as `claude -n` draws it
+             (v20.4, K1)
+  unreadable --unreadable: the box is drawn with rules the kit cannot read (`━`), as a CLI release might draw it
+  turn hook  --turn-hook CMD: each submission begins a turn, which the command is told of at once (record.py given a
+             PostToolUse: the session's own sign that a turn started, v20.4 K2)
 
 Each submission is one JSON line in --log: {"t", "text"}; each new session {"t", "session"}.
 """
@@ -34,6 +39,9 @@ def main():
     p.add_argument("--hook", default="")
     p.add_argument("--never", action="store_true")
     p.add_argument("--collapse", type=int, default=0)
+    p.add_argument("--name", default="")
+    p.add_argument("--unreadable", action="store_true")
+    p.add_argument("--turn-hook", default="")
     a = p.parse_args()
     fd = sys.stdin.fileno()
     old = termios.tcgetattr(fd)
@@ -49,7 +57,9 @@ def main():
         rows = ["\x1b[2J\x1b[H"]
         for ln in state["transcript"][-8:]:
             rows.append(ln + "\r\n")
-        rows.append("\r\n" + RULE + "\r\n")
+        rule = "━" * 60 if a.unreadable else RULE
+        top = (rule[:-len(a.name) - 3] + " %s " % a.name + rule[:1]) if a.name else rule
+        rows.append("\r\n" + top + "\r\n")
         if False:
             pass
         else:
@@ -62,7 +72,7 @@ def main():
                 rows.append("❯\xa0" + lines[0] + ("\x1b[7m \x1b[0m" if len(lines) == 1 else "") + "\r\n")
                 for i, ln in enumerate(lines[1:], 1):
                     rows.append("  " + ln + ("\x1b[7m \x1b[0m" if i == len(lines) - 1 else "") + "\r\n")
-        rows.append(RULE + "\r\n")
+        rows.append(rule + "\r\n")
         rows.append("  \x1b[2m? for shortcuts\x1b[0m\r\n")
         out.write("".join(rows))
         out.flush()
@@ -73,6 +83,9 @@ def main():
         if not text.strip():
             return
         log({"text": text})
+        if a.turn_hook and text.split("\n")[0].split(" ")[0] != "/clear":
+            subprocess.run(a.turn_hook, shell=True, input=json.dumps(
+                {"hook_event_name": "PostToolUse", "tool_name": "Read"}).encode(), capture_output=True)
         state["transcript"].append("> " + text.replace("\n", " / "))
         if text.split("\n")[0].split(" ")[0] == "/clear":
             state["clearing_until"] = time.time() + a.clear_ms / 1000.0

@@ -2484,7 +2484,8 @@
   }
   setInterval(tickHere, 15000);
   // One agent, the kit's line to read its mailbox; with the usage gate shut the page asks first. note: the element
-  // beside the button where a refusal is said (H-11 of the halt review: not only in the tooltip); a poke done clears it.
+  // beside the button where a refusal is said (H-11 of the halt review: not only in the tooltip); v20.4 (K3): a
+  // poke done says what happened there instead.
   // Package 19 (M-8): a refusal said stays until the next poke, a reload, or the page next reading the halt as lifted.
   var pokeNotes = [], haltRead = null;
   window.FleetPoke = function (agent, btn, note) {

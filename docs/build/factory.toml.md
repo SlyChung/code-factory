@@ -182,6 +182,9 @@ defaults would change orchestrator and inspector to 400k, which is a C-phase cha
 | `enter_tries` | 3 | default. Enters sent for one line at most, each after reading the box back; the text is never typed twice |
 | `clear_seen_seconds` | 30 | default. After `/clear`, the start line is typed only once the new session is seen (its SessionStart hook) within this; until then it is owed to the next pass |
 | `unsent_minutes` | 10 | default. A line not seen to go in this long is named on Health (red), and nothing more is typed into that session until its box is read empty or the line goes in |
+| `turn_seen_seconds` | 45 | default. v20.4 (K2): where no input box can be read, a line typed into a session whose turn is over is told only when the session's own sign of a turn (a hook's stamp, the monitor's lane) comes within this |
+| `type_without_box` | true | default. v20.4 (K2): false types nothing into a session whose box cannot be read (v20.3's way) |
+| `unreadable_letter_minutes` | 5 | default. v20.4 (K3): when no agent's box can be read, the owner's one letter for that stall comes once it has stood this long |
 | `session_prefix` | `"<slug>-"` (characters tmux cannot name become `-`) | `""`: ELIOT's sessions keep their bare names. Letters, digits, `_` and `-` only. Every agent's tmux session and `claude -n` name; read by `factory up`/`down`/`status`/`attach`, `factory new`'s and the mailroom's poke, and the monitor's own session |
 
 ## `[fence]`

@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v20.4 | at the tag | The kit finds the input box on the screen the factory makes, judges a line by the session's own sign where it cannot, and never stops in silence | kit | proposed |
 | v20.3 | at the tag | A line the kit types goes in or is named: one sender that reads the box back; each board verb moves only its own move on the caller's own order; the caller is the session; the read hook refuses, never fails; an unpicked order can be withdrawn | kit | proposed |
 | v20.2 | at the tag | The first day's faults: the collector cannot stop silently, an order's end always leads somewhere, a held task with no order is released, and the test command stops a hang, not a slow machine | kit | proposed |
 | v20.1 | at the tag | The test command never reads as passed when nothing passed, and the watcher reads each order once a look | kit | proposed |
@@ -67,6 +68,97 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v20.4
+
+**v20.4: the box is found on the real screen.** From the owner's brief of 2026-12-17 (urgent: on v20.3 the first
+factory typed nothing to any agent). No agent's file changes, so no `upgrades/` file and no window for the millwright.
+
+### The box is found on the screen the factory makes (K1)
+
+- **What was wrong.** `factory up` starts every agent named (`claude -n <name>`), and the CLI draws that name at the
+  right end of the box's top rule. v20.3's `typist.box()` took a rule to be a line of `─` and nothing else, so on
+  every agent it found no box, typed nothing, and named it on Health only after ten minutes. The bottom of one agent's
+  pane on the first factory (rules shortened):
+
+  ```
+  ✔ Update installed · /restart to apply
+  ──────────────────────────────────────────────── vault ─
+  ❯ Try "how do I log an error?"
+  ─────────────────────────────────────────────────────────
+    <the status line>
+    ⏵⏵ auto mode on (shift+tab to cycle)
+  ```
+
+  v20.3 read this as `unread`; v20.4 reads an empty box.
+- **A rule may carry text.** The box is the prompt line with a rule under it and a line that is mostly rule over it:
+  `─` at least `RULE_SHARE` (0.6) of what is drawn on the line, a run of eight or more, at one end or the other. A name
+  at either end is read; a heading of words between two short rules is not.
+- **Fixtures from the real CLI.** Six captures of the CLI v2.1.352 in a tmux pane, started as `factory up` starts an
+  agent (`bin/tests/fixtures/cli-2.1.352/`): an empty box, the hint with a notice above, typed text, a wrapped line, a
+  status line below, and the trust dialog (no box: its `❯` has no rule under it). The words are invented; the drawing
+  is the CLI's. The brief's own pane is one more.
+- **A check against the real CLI** (`bin/tests/test_v20_4_real_cli.py`): where `claude` is installed it is started
+  in a tmux pane as `factory up` starts it, with a throwaway config folder (no sign-in, nothing spent), a line is sent
+  through the typist, and the box reads empty after and the line stands above it. A named skip with no CLI, or when a
+  fresh config shows a sign-in screen. On v20.3's typist it fails (no box in 40 s).
+- **Why the build of v20.3 did not meet the named session.** It read the CLI in a tmux pane started without `-n`, so
+  its rule was plain, and the suite's stand-in drew a plain rule too. The check above, which starts the CLI as
+  `factory up` does, would have shown `─ vault ─` and failed on the first run.
+
+### A line's going in is judged by more than the drawing (K2)
+
+- **The second evidence** is the session's own sign that a turn started, none of it from the screen: a hook's stamp
+  after the line was typed (a tool call or a permission prompt, `record.py`; the turn's end, the Stop hook; a new
+  session, after `/clear`) or the monitor's lane leaving idle or showing a call.
+- **No box found, the turn over and nothing pending** (the lane idle with no subagent, no permission prompt in
+  `at-prompt.json`, the lane not `waiting`): the line is typed as v20.3 types it (text, the pause, Enter alone), once,
+  and told only when that sign comes within `launcher.turn_seen_seconds`. Not seen: `unseen`, not told, kept in the
+  ledger, tried again at the next pass after emptying the kit's own line (Ctrl+U); never typed twice in one pass.
+- **No box found and the session working, or a question or a prompt waiting, or no lane at all:** nothing is typed.
+  An Enter into a dialog would answer it.
+- **Where both exist and disagree** (the box reads empty and no turn starts, or a turn starts and the box still holds
+  the line), the line is `disputed`: not told, and Health says which said what at once.
+- Where the box is found, v20.3's read-back stands. `launcher.type_without_box = false` turns K2's typing off.
+
+### A screen the kit cannot read is said at once (K3)
+
+- **Health, at the first pass:** one finding per agent whose turn is over and whose box cannot be found (`unreadable`),
+  kept while that holds, gone once the box is read.
+- **The owner, once a stall:** when no agent's box can be read (two or more sessions up, none read), one letter
+  (`screens-unreadable`) once the stall has stood `launcher.unreadable_letter_minutes`: since when, a restart, and the
+  way back. It is written past the day's ceiling, as its own kind; one per stall, not per agent or per pass. A box read
+  ends the stall; the next gets its own letter.
+- **A poke says what happened.** The owner's poke (`factory poke`, the dashboard's button) answers in plain words: sent,
+  or not sent and why. The dashboard shows the words beside the button whatever the outcome.
+
+### An install proves it can type before it says yes (K4)
+
+`factory verify`, which the install ends in, reads each running session's box and says how many it read, in its last
+lines. None of two or more fails (`FAIL input boxes`), naming a restart and the way back's `back.py`; verify does not
+pass. It types nothing.
+
+### A watcher restart does not cost ten idle minutes (K5)
+
+An idle agent first seen by the watcher is counted from when its turn ended (the Stop hook's stamp, within its session),
+not from when the watcher started.
+
+### Defaults one edit can undo
+
+| Default | Where | Value |
+| --- | --- | --- |
+| How much of a rule must be `─` (text allowed on it) | `bin/typist.py` `RULE_SHARE` | 0.6 |
+| The bound for the second evidence, a line typed with no box | `[launcher] turn_seen_seconds` | 45 s |
+| Typing with no box, judged by the session's own sign | `[launcher] type_without_box` | true |
+| The time before the owner's letter, when no box can be read | `[launcher] unreadable_letter_minutes` | 5 minutes |
+| A line typed with no box, once in a pass (a poke: once in this long) | `bin/typist.py` `BLIND_PASS_SECONDS` | 50 s |
+| How many unread boxes fail verify | `bin/fleetkit.py` `boxes_line` | all of two or more |
+
+### Upgrading
+
+`factory apply kit v20.4`, then restart the watcher. Nothing replays: K3's letter counts a stall from the install, and
+a line v20.3 left `unread` is sent at the first pass, once (its box is read now). On a running factory nothing open is
+stopped; the owner's mailbox gets at most one letter per stall.
 
 ## v20.3
 

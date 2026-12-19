@@ -2452,7 +2452,8 @@ test("H5 (ruling 9): Health's top gives one reason nothing moves, the halt; the 
   assert.equal(cls(ids["body-health"], "hw-pace").length, 0, "the pace hold is said once, in the reasons");
 });
 
-test("H-11: a refused Poke says why beside the button; a poke done clears it", async () => {
+// v20.4 (K3): a poke done no longer clears the note: it says what happened in its place
+test("H-11: a refused Poke says why beside the button; a poke done says what happened instead", async () => {
   const refusal = "not poked: the factory is halted since 2026-10-09 08:30 -04:00 (the update is built); nothing is typed until the owner runs factory resume";
   let answer = refusal;
   const { ids, settle } = await boot((s) => { s.halt = HALT; }, { hash: "#/lanes", post: () => okJson({ poke: answer }) });
@@ -2465,10 +2466,11 @@ test("H-11: a refused Poke says why beside the button; a poke done clears it", a
   assert.equal(note.hidden, false);
   assert.equal(note.textContent, refusal);
   assert.equal(btn.textContent, "Poke");
-  answer = "poked toyworks-builders";
+  answer = "builders: typed; its turn started";
   btn.fire("click");
   await settle();
-  assert.equal(note.hidden, true, "a poke done clears the refusal");
+  assert.equal(note.hidden, false, "a poke done says what happened");
+  assert.equal(note.textContent, answer, "in place of the refusal");
 });
 
 // Package 19 (M-8): the note clears when the page next reads the halt as lifted, from a halt event or a snapshot,

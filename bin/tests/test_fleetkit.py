@@ -1106,5 +1106,43 @@ class VerifyTests(Kit):
         self.assertFalse(os.path.exists(self.P("_tools/fleet/update-window.json")))
 
 
+class Boxes(Kit):
+    """v20.4 (K4): with sessions up, verify reads each running session's input box and says how many it could read; none
+    of several fails, in its last lines, naming the way back. It types nothing."""
+    repo = VerifyTests.repo
+    SCREEN = "[ \"$1\" = capture-pane ] && printf '%s\\n' 'something the kit cannot read' '$ ' && exit 0\n"
+
+    def sessions(self, screen):
+        with open(os.path.join(self.fakes, "tmux"), "w") as h:
+            h.write("#!/bin/sh\necho \"tmux $*\" >> \"$FAKE_CALLS\"\n"
+                    "[ \"$1\" = list-sessions ] && printf '%s\\n' toyworks-builders toyworks-readers && exit 0\n"
+                    + screen + "exit 0\n")
+        os.chmod(os.path.join(self.fakes, "tmux"), 0o755)
+
+    def installed(self):
+        self.repo("builders")
+        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        self.do_the_changes()
+
+    def test_sessions_the_typist_cannot_read_are_said_and_do_not_verify(self):
+        self.installed()
+        self.sessions(self.SCREEN)
+        code, out = self.kit_cmd("verify")
+        self.assertEqual(code, 1, out)
+        tail = "\n".join(out.strip().splitlines()[-3:])
+        self.assertIn("FAIL input boxes: read 0 of 2", tail)
+        self.assertIn("way-back", tail)
+        self.assertNotIn("send-keys", self.calls_text())
+
+    def test_readable_sessions_are_quiet(self):
+        self.installed()
+        self.sessions(SH_BOX)
+        code, out = self.kit_cmd("verify")
+        self.assertEqual(code, 0, out)
+        self.assertIn("ok   input boxes: read 2 of 2", out)
+        self.assertNotIn("FAIL input boxes", out)
+        self.assertNotIn("send-keys", self.calls_text())
+
+
 if __name__ == "__main__":
     unittest.main()
