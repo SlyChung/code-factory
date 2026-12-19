@@ -20,7 +20,12 @@ monitor. No letter reached him. So:
                            detached session with remain-on-exit, its exit status as the pane's last line. The login line
                            stays on the pane (factory-monitor.sh reads it there); nothing here reads or prints it.
   ask_dump(config, pid)    SIGUSR1 to the collector, only when that process is one (its command line names
-                           collector.py), so a reused process id is never signalled
+                           collector.py), so a reused process id is never signalled. v20.6: twice the collector stopped
+                           and the letter named a threads.txt never written: it waits DUMP_WAIT (10) seconds, not 2, for
+                           threads.txt or faulthandler's threads-stuck.txt (written by a stuck interpreter too), and
+                           says which were written; the letter names only those, or says nothing came
+  keep_pane(config)        v20.6: the collector's pane kept beside the history before the restart ends it (its login
+                           line left out), and named in the letter
 
     python3 bin/monitorwatch.py status     up or down, and the heartbeat's age (a line of factory status; none when off)
     python3 bin/monitorwatch.py start      started when its session is not up (factory up; nothing when off)
@@ -42,7 +47,10 @@ START_SECONDS = 120        # K6: how long a started collector has to open its hi
 STATE = os.path.join("watch", "monitor.json")
 START_SCRIPT = os.path.join(KIT, "monitor", "tools", "start-collector.sh")
 THREADS = "threads.txt"    # the collector's own name for it (collector.THREAD_DUMP)
-DUMP_WAIT = 2              # seconds the watcher waits for it before the restart
+STUCK = "threads-stuck.txt"   # v20.6: faulthandler's, written even by a stuck interpreter (collector.FAULT_DUMP)
+PANE = "collector-pane.txt"   # v20.6: the collector's pane as it was before the restart, its login line left out
+DUMP_WAIT = 10             # seconds the watcher waits for a dump before the restart (v20.6: 2 was too short to say)
+PANE_LINES = 2000          # v20.6: how much of the pane's scrollback is kept
 
 
 def bound():
@@ -157,8 +165,10 @@ def restart(config):
 
 
 def ask_dump(config, pid):
-    """SIGUSR1 to the collector, which writes what each thread is doing beside its history. -> that file's path, or None
-    when pid is no collector's (or none)."""
+    """SIGUSR1 to the collector, which writes what each thread is doing beside its history: threads.txt from its Python
+    handler, and (v20.6) threads-stuck.txt from faulthandler's, which a stuck interpreter writes too. Waits up to
+    DUMP_WAIT seconds for either. -> the paths written in that time ([] when asked and nothing came, which says its
+    interpreter was stuck), or None when pid is no collector's (or none)."""
     if not pid:
         return None
     try:
@@ -168,29 +178,77 @@ def ask_dump(config, pid):
         return None
     if not any(os.path.basename(w) == b"collector.py" for w in words):
         return None
-    where = os.path.join(os.path.dirname(history_path(config)), THREADS)
-    before = os.path.getmtime(where) if os.path.exists(where) else None
+    folder = os.path.dirname(history_path(config))
+    files = [os.path.join(folder, THREADS), os.path.join(folder, STUCK)]
+
+    def mark(path):
+        try:
+            st = os.stat(path)
+            return (st.st_mtime_ns, st.st_size)
+        except OSError:
+            return None
+    before = [mark(f) for f in files]
     try:
         os.kill(pid, signal.SIGUSR1)
     except OSError:
         return None
-    for _ in range(DUMP_WAIT * 10):             # written by the collector's main thread: a stuck one may never write it
-        if os.path.exists(where) and os.path.getmtime(where) != before:
+
+    def written():
+        return [f for f, b in zip(files, before) if mark(f) is not None and mark(f) != b]
+    end = time.monotonic() + DUMP_WAIT
+    while time.monotonic() < end:               # threads.txt is the main thread's: a stuck one may never write it
+        if len(written()) == len(files):
             break
         time.sleep(0.1)
-    return where
+    if written() and files[0] not in written():  # faulthandler wrote at once: a moment more for the Python handler
+        time.sleep(0.5)
+    return written()
 
 
-def tell(config, now, stop, did, dump):
-    """The stop's one letter, and watch.alarm_cmd with its first line."""
+def keep_pane(config):
+    """v20.6: the collector's pane, dead or stuck, kept before the restart ends it: up to PANE_LINES lines of its
+    scrollback, every line holding the login token (`login#`) and blank padding left out, written owner-only beside the
+    history. -> the path, or None when there is no pane to read."""
+    try:
+        r = tm("capture-pane", "-p", "-J", "-S", "-%d" % PANE_LINES, "-t", "=%s:" % session(config))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if r.returncode != 0:
+        return None
+    lines = [ln.rstrip() for ln in r.stdout.splitlines() if "login#" not in ln]
+    while lines and not lines[-1]:
+        lines.pop()
+    path = os.path.join(os.path.dirname(history_path(config)), PANE)
+    try:
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        tmp = path + ".tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write("\n".join(lines) + "\n")
+        os.replace(tmp, path)
+    except OSError:
+        return None
+    return path
+
+
+def tell(config, now, stop, did, dump, pane=None):
+    """The stop's one letter, and watch.alarm_cmd with its first line. dump: what ask_dump returned (a path, the paths
+    written, [] for asked and nothing written, None for not asked); v20.6: a file is named only when it was written.
+    pane: where the pane was kept, or None."""
     import fleetwatch
     beat = stop["beat"]
     line = ("The monitor has stopped: its collector last wrote its heartbeat at %s, %d minutes ago, and the loop reads "
             "no lanes until it beats again, so no idle agent is told its next order and no clear is typed."
             % (at_text(config, beat), (now - beat) // 60))
     body = [line, "", "The watcher %s." % did]
-    if dump:
-        body.append("What its threads were doing is in %s." % dump)
+    dumps = [dump] if isinstance(dump, str) else list(dump or [])
+    if dumps:
+        body.append("What its threads were doing is in %s." % " and ".join(dumps))
+    elif dump is not None:
+        body.append("Asked what its threads were doing, it wrote nothing in %d seconds: its interpreter was stuck, "
+                    "not one thread." % DUMP_WAIT)
+    if pane:
+        body.append("Its pane as it was before the restart (the login line left out) is in %s." % pane)
     body += ["", "The watcher restarts it at most %d times an hour; this is the one letter for this stop. "
                  "factory-monitor shows its login line again." % RESTARTS_PER_HOUR]
     fleetwatch.write_report(config, config.owner_mailbox, "monitor-stopped", "The monitor has stopped",
@@ -201,11 +259,12 @@ def tell(config, now, stop, did, dump):
         fleetwatch.record(config, {"kind": "alarm_cmd", "t": now, "ok": problem is None, "error": problem})
 
 
-def monitor_pass(config, now, restart=None, ask_dump=None):
+def monitor_pass(config, now, restart=None, ask_dump=None, keep_pane=None):
     """K1: the watcher's look at the collector's heartbeat, every turn, halted or not. -> [(who, what)]."""
     import fleetwatch
     restart = restart or globals()["restart"]
     ask_dump = ask_dump or globals()["ask_dump"]
+    keep_pane = keep_pane or globals()["keep_pane"]
     if not config.monitor.get("enabled"):
         return []
     beat, pid = heartbeat(config)
@@ -227,7 +286,7 @@ def monitor_pass(config, now, restart=None, ask_dump=None):
         stop = st["stop"] = {"beat": beat, "at": now, "told": False}
     hour = [t for t in st.get("restarts") or [] if now - t < 3600]
     last = stop.get("restarted_at")
-    dump = None
+    dump, pane = None, None
     if last is not None and now - last < START_SECONDS:
         did = "restarted it at %s and waits for its first beat" % at_text(config, last)
         out.append(("monitor", "restarted at %s, waiting up to %d s for its first beat" % (at_text(config, last),
@@ -240,6 +299,7 @@ def monitor_pass(config, now, restart=None, ask_dump=None):
         out.append(("monitor", "stopped; not restarted: %d restarts in the last hour" % len(hour)))
     else:
         dump = ask_dump(config, pid)
+        pane = keep_pane(config)                  # v20.6: before the restart ends the pane
         problem = restart(config)
         hour.append(now)
         stop["restarted_at"] = now
@@ -250,7 +310,7 @@ def monitor_pass(config, now, restart=None, ask_dump=None):
         out.append(("monitor", "stopped since %s: %s" % (at_text(config, beat), did)))
     st["restarts"] = hour
     if not stop.get("told"):
-        tell(config, now, stop, did, dump)
+        tell(config, now, stop, did, dump, pane)
         stop["told"] = True
     write_state(config, st)
     return out
