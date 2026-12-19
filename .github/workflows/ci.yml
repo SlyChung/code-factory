@@ -46,6 +46,8 @@ jobs:
             --allow-skip "test_v20_mcp_log.NothingElseWritesTheSecret.*=no mcp in this step; the next one installs the pinned mcp and runs these" \
             --allow-skip "test_agents.TestVerdictLine.test_the_template=the verdict template, retired in v19.2" \
             --allow-skip "test_v20_4_real_cli.RealCli.*=no Claude Code CLI on the runner; the pull request gives the real-CLI run" \
+            --allow-skip "test_v20_6_hooks_python.LoudHooks.test_record_under_a_real_python_3_10=no python3.10 on the runner; the pull request gives the real-3.10 run" \
+            --allow-skip "test_v20_6_hooks_python.Drain.test_no_python_that_can_says_so_and_lets_the_stop_go=the runner has /usr/bin/python3, which the drain finds by its path" \
             --allow-skip "test_render.RenderTest.*=no playwright on the runner; the screenshots are made by hand"
       - name: the MCP server's tests against the real server (the README's pinned mcp, one Python; red on a skip)
         if: matrix.python == '3.12'

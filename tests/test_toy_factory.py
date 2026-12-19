@@ -67,7 +67,7 @@ class ToyFactory(unittest.TestCase):
             self.assertEqual(json.loads(settings)["env"]["FACTORY_TOML"], toml)
             self.assertIn("statusline_meter.py --config %s" % toml, settings)
             if stem != "millwright":
-                self.assertIn("drain-inbox.sh --config %s %s" % (toml, stem), settings)
+                self.assertIn("drain-inbox.sh --python /usr/bin/python3 --config %s %s" % (toml, stem), settings)   # v20.6
             self.assertTrue(os.path.isdir(os.path.join(self.root, "mail", stem, "handled")), stem)
         for name in ("test-maker", "implementation", "review", "triage"):
             self.assertTrue(os.path.isfile(os.path.join(self.root, "workshop", ".claude", "agents", name + ".md")), name)

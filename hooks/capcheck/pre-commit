@@ -9,7 +9,18 @@
 # Settings that cannot be read refuse the commit too (exit 2): a check that cannot run is not a pass.
 
 HERE="$(dirname "$(readlink -f "$0")")"
-python3 "$HERE/capcheck.py"
+# v20.6 (review 1 of #56): both checks need 3.11+ (tomllib). A `python3` on PATH can be an older one (an agent's
+# environment), so the first of $FACTORY_PYTHON, python3, /usr/bin/python3, python3.13, python3.12, python3.11 that
+# can import tomllib runs them; with none the commit is refused and says why.
+PY=""
+for c in "${FACTORY_PYTHON:-}" python3 /usr/bin/python3 python3.13 python3.12 python3.11; do
+    if [ -n "$c" ] && "$c" -c 'import tomllib' >/dev/null 2>&1; then PY="$c"; break; fi
+done
+if [ -z "$PY" ]; then
+    echo "capcheck: commit REFUSED - no Python 3.11+ (with tomllib) was found to run the checks." >&2
+    exit 1
+fi
+"$PY" "$HERE/capcheck.py"
 rc=$?
 if [ "$rc" -ne 0 ]; then
     echo "" >&2
@@ -21,7 +32,7 @@ if [ "$rc" -ne 0 ]; then
     fi
     exit 1
 fi
-python3 "$HERE/reqform.py" --staged
+"$PY" "$HERE/reqform.py" --staged
 rc=$?
 if [ "$rc" -ne 0 ]; then
     echo "" >&2

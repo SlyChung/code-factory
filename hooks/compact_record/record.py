@@ -8,8 +8,10 @@ PostCompact). This hook only measures: it appends one line to <tools_dir>/watch/
 pass's record, holding the time, the agent, its type, the trigger, and three counts taken then: the letters that ask
 waiting in the agent's mailbox, the notices waiting there (counted apart: #30's follow-up 1), and the run requests it
 filed that are running. Never a path, an id or any text: the payload's
-summary, transcript and directories are not read past `trigger`. Nothing on stdout. It exits 0 whatever happens to
-it (no config, a record it cannot write, a payload it cannot read): it is not enforcement, so it does not fail closed.
+summary, transcript and directories are not read past `trigger`. Nothing on stdout. It is not enforcement, so it does
+not fail closed (never exit 2). v20.6: run under the factory's own interpreter (`{{python}}`); anything that stops it (an
+import, the settings, a record it cannot write) is one line on stderr naming it and the interpreter, and exit 1, never
+silence. A payload it cannot read or an agent the factory does not have records nothing: exit 0.
 """
 import json
 import os
@@ -62,7 +64,10 @@ def main(argv, stdin_text):
     if len(args) != 3 or args[0] != "--config":
         return
     path, stem = args[1], args[2]
-    payload = json.loads(stdin_text)
+    try:
+        payload = json.loads(stdin_text)
+    except ValueError:
+        return
     trigger = payload.get("trigger") if isinstance(payload, dict) else None
     if trigger not in TRIGGERS:
         return
@@ -84,6 +89,15 @@ def main(argv, stdin_text):
 if __name__ == "__main__":
     try:
         main(sys.argv[1:], sys.stdin.read())
-    except BaseException:          # it only measures: nothing that goes wrong here may touch the session
+    except Exception as failure:   # it only measures, so never exit 2; but never in silence (v20.6)
+        try:
+            sys.stderr.write("compact_record: the compaction was not counted (%s: %s) under Python %s (%s); the kit "
+                             "needs 3.11+, ops.system_python, as every type's settings name it.\n"
+                             % (type(failure).__name__, str(failure)[:200], ".".join(map(str, sys.version_info[:3])),
+                                sys.executable))
+        except Exception:
+            pass
+        sys.exit(1)
+    except BaseException:          # an interrupt: nothing that goes wrong here may touch the session
         pass
     sys.exit(0)

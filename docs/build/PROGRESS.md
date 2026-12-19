@@ -1966,3 +1966,41 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-18: review (v20.5 full run, red 4 in bin): test_fleetkit refusals still wanted a hand-changed kit refused (K4 changes that on purpose: the case leaves); repair.start asks the halt's door and is named in TYPISTS, its stop EXEMPT, repair.py a poke caller (test_v20_halt_door red 2); a repair finding has a place on Health, last, not red (test_v20_health red 1). Targeted: 75 of 75 green.
 - 2026-12-18: v20.5 full run as an ordinary user at 8fe3754: exit 0, passed. kit 1,025 (2 skipped), bin 2,618 (1 skipped), fence 3,031, monitor 1,209 (1 skipped), pages 660, mod 93; 0 failed.
 - 2026-12-18: review (CI on #54): tests (3.11) red on one skip not allowed by name, test_v20_4_real_cli (no CLI on the runner, as K1 says it skips); ci.yml allows it by name, the reason given.
+- 2026-12-19: v20.6 from PR 55's head (25a884f, v20.5 unmerged), for the millwright's letter of 2026-12-18. K1: settings
+  templates render `{{python}}` (ops.system_python, the registry's) for every hook and the status line, the drain as
+  `--python`; `drain-inbox.sh` runs every helper under it, else the first 3.11+ it finds; `record.py`,
+  `compact_record.py` report what stopped them (stderr, exit 1; was exit 0 in silence); `bin/factory` re-runs under a
+  3.11+ with -E. K2: `start_after` takes the lane's new session (other than the cleared one, begun at or after the
+  clearing pass) and raises Health's `hooks` finding (red, rank 11) until a stamp comes. `test_v20_6_hooks_python`: red
+  on 25a884f, 13 run, 13 failures (5 of them subtests) and 1 error, 1 skipped (no 3.10); green after, and the real-3.10
+  case green with FACTORY_TEST_PY310. Decided: a missing config is reported too (exit 1), so the two old exit-0 tests
+  changed on purpose; not-JSON and unknown agents stay exit 0.
+- 2026-12-19: review (first full run on K1-K2, red 61): an install walking releases before v20.6 read their
+  `python3 ...` hook checks against the new settings and refused (test_v20_install, rulings48, wayback, review48 and
+  carries); `fleetkit.hook_forms` reads such a check as the same hook under the factory's interpreter, with
+  `OlderReleases` tests. The rest were tests naming the old commands or exit 0 (agents, toy factory, compactions,
+  permission stops, fleetkit context), and the v19.7 guard: the five settings templates are `LATER_FILES` (v20.6),
+  files.sha256 re-recorded. Targeted: those modules green.
+- 2026-12-19: v20.6 K3: the collector registers faulthandler on SIGUSR1 (chained), `threads-stuck.txt` appended across
+  starts; monitorwatch waits 10 s, returns only the dumps written, keeps the pane without its login line, and the
+  letter names only what exists. Red on 25a884f: `test_v20_6_stuck_dump` 3 errors of 3, `test_v20_6_monitor_dump` 2
+  failures and 2 errors of 4. A stuck interpreter is a child blocked in `pthread_mutex_lock` through ctypes.PyDLL
+  (the GIL held): its Python handler never ran, faulthandler wrote at once. Green after.
+- 2026-12-19: checked, not changed: v20.5's restart of the millwright is judged by factory-up's exit; its poke, with no
+  box, by v20.4's stamps or lane (the millwright has no lane), which K1 makes run. The vault's 14-minute waits: the
+  loop's record shows the start line counted as typed (no start owed, an empty typist ledger) and the vault picking
+  13 s after the 10-minute fallback's tell; the cause is not established (the PR says what would establish it).
+- 2026-12-19: full run as an ordinary user on 9c0aaa6 (8 workers, 18 min): exit 1, kit 1,023 run (1 failed, 71
+  skipped), bin 2,637 (1 failed, 2 skipped), fence 3,031, monitor 1,212 (1 skipped), pages 660, mod 93. Both red, then
+  fixed or named: bin's was the new stuck-collector test signalling before its child reached the lock (the Python
+  handler ran in between; 1 s wait now, 10 parallel runs green); kit's is `test_v19_7_step2` base-in-HEAD, which fails
+  on 25a884f too in this shallow clone (environment).
+- 2026-12-19: pull request #56 opened, built on #55; watched.
+- 2026-12-19: review 1 of #56 (one reviewer, at bdf62d9): ready, nothing blocking, four small items, all taken. (1) the
+  red `hooks` finding now goes on the first pass a stamp comes (an agent restarted on v20.6's settings), not at its
+  next clear, and names `factory restart <agent>`: red first 1 of 4 in `StartByLane`, and the reviewer's watcher-turn
+  repro (stamp at the day's clock) fails at bdf62d9 and passes. (2) the vault's pre-commit picks a 3.11+ the drain's
+  way: red first 1 failure of 19 in `test_capcheck`. (3) no `-E` on hooks: said why in the CHANGELOG. (4) the start line
+  dropped after `/clear` parked as OPEN Q35. Full run at bdf62d9 (8 workers): kit 1,023 run, 1 failed (the shallow
+  clone's base-in-HEAD), 71 skipped; bin 2,637, 0 failed, 3 skipped (the real CLI, the two v20.6 named skips); fence
+  3,031; monitor 1,212 (1 skipped); pages 660; mod 93.

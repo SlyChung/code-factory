@@ -675,7 +675,8 @@ class TestSettings(unittest.TestCase):
             with self.subTest(type=t):
                 # v14, K2: the millwright too, a standing session whose mailbox is issues
                 cmd = s["hooks"]["Stop"][0]["hooks"][0]["command"]
-                self.assertEqual(cmd, "{{hooks}}/drain_inbox/drain-inbox.sh --config {{config}} {{stem}}")
+                # v20.6: its helpers under the factory's own interpreter, never the session's python3
+                self.assertEqual(cmd, "{{hooks}}/drain_inbox/drain-inbox.sh --python {{python}} --config {{config}} {{stem}}")
 
     def test_committers_cannot_commit_all(self):
         for t in ("trade",):

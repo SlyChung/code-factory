@@ -73,12 +73,16 @@ class TheHook(Fixture):
         self.assertEqual(set(lines[0]), {"t", "agent", "type", "trigger", "inbox", "notices", "running"})
 
     def test_exit_0_on_a_missing_config_an_unwritable_record_and_a_malformed_payload(self):
+        """v20.6: a missing config and an unwritable record are said (stderr, exit 1), never in silence and never exit
+        2; a malformed payload and an unknown agent record nothing, exit 0."""
         stem = self.stem_of("vault")
-        self.assertEqual(self.hook(stem, dict(self.PAYLOAD, trigger="auto"), config="/no/such/factory.toml")[:2], (0, ""))
+        code, out, err = self.hook(stem, dict(self.PAYLOAD, trigger="auto"), config="/no/such/factory.toml")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("compact_record:", err)
         os.makedirs(self.P("_tools"), exist_ok=True)
         with open(self.P("_tools", "watch"), "w") as h:      # the record's folder is a file: it cannot be written
             h.write("x")
-        self.assertEqual(self.hook(stem, dict(self.PAYLOAD, trigger="auto"))[:2], (0, ""))
+        self.assertEqual(self.hook(stem, dict(self.PAYLOAD, trigger="auto"))[:2], (1, ""))
         os.remove(self.P("_tools", "watch"))
         for bad in ("not json", "[1, 2]", json.dumps({"trigger": 5}), ""):
             with self.subTest(payload=bad):
@@ -94,8 +98,9 @@ class TheHook(Fixture):
             want = fleetsettings.desired(self.config(), stem)
             with self.subTest(kind=kind):
                 commands = [h["command"] for e in want["hooks"].get("PostCompact", []) for h in e["hooks"]]
-                self.assertEqual(commands, ["python3 %s/compact_record/record.py --config %s %s"
-                                            % (os.path.join(KIT, "hooks"), self.toml, stem)])
+                self.assertEqual(commands, ["%s %s/compact_record/record.py --config %s %s"     # v20.6: its python
+                                            % (self.config().ops["system_python"], os.path.join(KIT, "hooks"),
+                                               self.toml, stem)])
 
 
 class IdleCompaction(Fixture):

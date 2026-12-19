@@ -1,0 +1,25 @@
+# What `factory apply kit v20.6` installs, in any factory, and how `factory verify` reads it back (docs/upgrade-toml.md).
+# Every type's settings run every hook under the factory's own interpreter, ops.system_python (the fence registry's
+# `python`), never a bare `python3`: an agent whose activated environment is Python 3.10 ran the hooks under 3.10, which
+# cannot read factory.toml, and they did nothing. The install writes every agent's settings itself (v18.1, K3); two
+# commands are read back for every agent. Agents by type only (here, every type). No charter, page or skill changes.
+release = "v20.6"
+
+# The `issues` letters this release closes, by slug. None.
+closes = []
+
+[[change]]
+what = "every agent's settings: the SessionStart hook (the kit's evidence of a new session after /clear) runs under ops.system_python"
+agents = "*"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "SessionStart"
+expect = "{python} {hooks}/permission_record/record.py --config {config} {stem}"
+
+[[change]]
+what = "every agent's settings: the Stop hook (mail at a turn's end) is given ops.system_python for its helpers"
+agents = "*"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "Stop"
+expect = "{hooks}/drain_inbox/drain-inbox.sh --python {python} --config {config} {stem}"

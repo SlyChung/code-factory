@@ -139,6 +139,9 @@ class SaysWhatEachThreadDoes(Base):
         where = os.path.join(self.dir, "state", "threads.txt")
         old = signal.getsignal(signal.SIGUSR1)
         self.addCleanup(signal.signal, signal.SIGUSR1, old)
+        import faulthandler                          # v20.6: on_thread_dump registers faulthandler on the signal too
+        self.addCleanup(faulthandler.unregister, signal.SIGUSR1)
+        self.addCleanup(lambda: [h.close() for h in getattr(collector, "_STACKS", [])])
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
             collector.on_thread_dump(where)

@@ -75,6 +75,7 @@ def values_for(config, stem, kind, directory, model, context):
         "rules_page": os.path.join(config.vault_dir, vault.get("rules_page", "")),
         "may_do_page": os.path.join(config.vault_dir, vault.get("may_do_page", "")),
         "model": model, "context": str(context), "hooks": os.path.join(KIT, "hooks"),
+        "python": config.ops["system_python"],       # v20.6: every hook runs under the factory's 3.11+, never python3
         "planner": config.planner or "",
         # v19.3 (K10): an older release's template names the orchestrator; its mailbox, read as retired, stays
         "orchestrator": next(iter(getattr(config, "retired", {})), "orchestrator"),

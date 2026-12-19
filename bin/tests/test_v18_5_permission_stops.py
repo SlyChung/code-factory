@@ -121,16 +121,20 @@ class TheHook(C.Fixture):
         self.assertEqual(self.refusals()[0], [])
 
     def test_exit_0_and_nothing_written_when_it_cannot(self):
+        """v20.6: what stops it (no config, a record it cannot write) is said on stderr with exit 1, never exit 2 and
+        never stdout; a payload that is not JSON and an unknown agent are no failure: exit 0."""
         stem = self.stem_of("trade")
-        self.assertEqual(self.hook(stem, self.refused(), config="/no/such/factory.toml")[:2], (0, ""))
+        code, out, err = self.hook(stem, self.refused(), config="/no/such/factory.toml")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("record.py:", err)
         self.assertEqual(self.hook(stem, "not json")[:2], (0, ""))
         self.assertEqual(self.hook("nobody", self.refused())[:2], (0, ""), "an unknown agent")
         self.assertEqual(self.refusals()[0], [])
         os.makedirs(self.P("_tools"), exist_ok=True)
         with open(self.P("_tools", "watch"), "w") as h:      # the record's folder is a file: it cannot be written
             h.write("x")
-        self.assertEqual(self.hook(stem, self.refused())[:2], (0, ""))
-        self.assertEqual(self.hook(stem, self.prompt())[:2], (0, ""))
+        self.assertEqual(self.hook(stem, self.refused())[:2], (1, ""))
+        self.assertEqual(self.hook(stem, self.prompt())[:2], (1, ""))
 
     def test_every_type_s_settings_carry_it(self):
         self.write_toml(C.WRIGHT)
@@ -138,8 +142,8 @@ class TheHook(C.Fixture):
         for kind in C.TYPES:
             stem = self.stem_of(kind)
             want = fleetsettings.desired(self.config(), stem)["hooks"]
-            command = "python3 %s/permission_record/record.py --config %s %s" % (os.path.join(KIT, "hooks"), self.toml,
-                                                                                stem)
+            command = "%s %s/permission_record/record.py --config %s %s" % (       # v20.6: under its own python
+                self.config().ops["system_python"], os.path.join(KIT, "hooks"), self.toml, stem)
             with self.subTest(kind=kind):
                 for event, matcher in (("PermissionDenied", None), ("Notification", "permission_prompt"),
                                        ("PostToolUse", None), ("Stop", None), ("SessionStart", None),

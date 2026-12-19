@@ -51,6 +51,7 @@ string in an array, such as `"{{allow}}"`, expands to that many strings.
 | `{{rules_page}}` `{{may_do_page}}` | `vault.rules_page`, `vault.may_do_page`, absolute (both `Rules.md` by default) |
 | `{{model}}` `{{context}}` | the agent's `model` and `context`, else the type's default; a string that is exactly `{{context}}` renders as an integer (v15.4: Claude Code ignores a string) |
 | `{{hooks}}` | the kit checkout's `hooks/` (absolute), where the drain and the status line run from; the fence runs from the factory's pin (`fence.pin_dir`) |
+| `{{python}}` | `ops.system_python`, the factory's 3.11+ interpreter (the fence registry's `python`): every hook command runs under it, never a bare `python3`, so an agent's activated environment (3.10) cannot run the kit's hooks (v20.6) |
 | `{{planner}}` | the stem of the factory's planner |
 | `{{mailbox}}` | the agent's own mailbox: its stem, but the millwright's is `issues` (v17.4) |
 | `{{lane}}` | a millwright's lane, in the write fence's own words (`lane_text` in `hooks/write_fence/hook.py`, v17.4); empty for other types |

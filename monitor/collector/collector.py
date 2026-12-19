@@ -1216,6 +1216,35 @@ def on_thread_dump(path):
             sys.stderr.write("thread dump failed: %s\n" % type(e).__name__)
         sys.stderr.flush()
     signal.signal(signal.SIGUSR1, dump)
+    stacks(os.path.join(os.path.dirname(path), FAULT_DUMP))
+
+
+STACKS_KEEP = 1 << 20  # v20.6: bytes of stack dumps kept across starts
+_STACKS = []          # v20.6: the open file faulthandler writes to; kept for the process's life
+
+
+def stacks(path):
+    """v20.6: twice the first factory's collector stopped beating and wrote no threads.txt when asked: its Python
+    handler runs only between two bytecodes of the main thread, so an interpreter stuck in one C call (or holding the
+    GIL) never runs it. faulthandler's handler is C: on the same SIGUSR1 it writes every thread's stack to `path` at
+    once, stuck or not, then hands the signal on to the Python handler (chain). The file (owner-only) is appended to,
+    never emptied by a start, so the collector the watcher starts next keeps what the stuck one wrote; each start writes
+    one line naming itself, and a file past STACKS_KEEP bytes starts afresh. Nothing of a frame's locals is written.
+    -> path, or None."""
+    import faulthandler
+    try:
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        big = os.path.exists(path) and os.path.getsize(path) > STACKS_KEEP
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | (os.O_TRUNC if big else 0), 0o600)
+        handle = os.fdopen(fd, "w")
+        handle.write("--- collector %d started %s\n" % (os.getpid(), time.strftime("%Y-%m-%dT%H:%M:%S%z")))
+        handle.flush()
+        faulthandler.register(signal.SIGUSR1, file=handle, all_threads=True, chain=True)
+    except (OSError, ValueError, RuntimeError) as e:
+        sys.stderr.write("stack dump not set up: %s\n" % type(e).__name__)
+        return None
+    _STACKS[:] = [handle]
+    return path
 
 
 def subagent_model_of(lookup):
@@ -1322,6 +1351,7 @@ def efficiency_of(config, vault_dir, history, app):
 
 
 THREAD_DUMP = "threads.txt"
+FAULT_DUMP = "threads-stuck.txt"      # v20.6: faulthandler's, written even when the interpreter is stuck
 
 
 def thread_dump_path(history, config):

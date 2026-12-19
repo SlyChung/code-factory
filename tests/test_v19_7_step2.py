@@ -251,6 +251,10 @@ LATER_WORDS = {"method/the-loop.md": [("v20.2", 34)],    # K5: `--task` on a mai
                "method/planning.md": [("v20.3", 58)],
                # v20.5 (K6): the fifth job, the repair window, and the description cut to hold the cap
                "agents/millwright/charter.md": [("v20.5", 12)]}
+# Files a later release changes outside the signed table's rows, with the release: v20.6 renders every hook command under
+# the factory's own interpreter ({{python}}), so every type's settings template changes.
+LATER_FILES = {"agents/%s/settings.template.json" % t: "v20.6"
+               for t in ("inspector", "millwright", "planner", "trade", "vault")}
 # Amendment 1 to the signed table (docs/build/v19.7/amendment-1.md, signed 2026-12-11): a "to code" row it marks R keeps
 # its words, bold included.
 AMENDED_R = {
@@ -1111,7 +1115,7 @@ class TheGuard(unittest.TestCase):
         touched = ({r["file"] for r in t["rows"] if applied_row(r, t)}
                    | {e["file"] for e in t["edits"] if applied_edit(e, t) and e["id"] not in ("C72", "C82")}
                    | {f for _, f, _ in t["cuts"]} | {"agents/trade/implementation.md", "agents/README.md"}
-                   | {r["file"] for r in t["rows"] if bold_off(r) and r["id"] not in STOPPED})
+                   | {r["file"] for r in t["rows"] if bold_off(r) and r["id"] not in STOPPED} | set(LATER_FILES))
         skills = {p for p in changed if re.fullmatch(r"agents/\w+/skills/[\w-]+/SKILL\.md", p)}
         self.assertEqual(sorted(changed - skills), sorted(touched))
         self.assertEqual(set(now), set(then), "no file added or removed")
