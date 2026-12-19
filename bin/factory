@@ -1,11 +1,72 @@
 #!/usr/bin/env python3
 """factory <command> [arguments]: the owner's one command (install.sh links it onto PATH). `factory help` lists the
-commands; factorycli.py runs them."""
+commands; factorycli.py runs them.
+
+v20.6: agents run `factory board ...` inside their sessions, where an activated environment can put a Python 3.10 first
+on PATH; the kit's commands need 3.11+ (they read factory.toml with tomllib). Run by an interpreter without tomllib,
+this file hands itself to one that has it, before anything else is imported: $FACTORY_PYTHON, then the `python` of each
+factory in the fence's registry (<dispatch_dir>/factories.json, plain JSON, readable by any Python), then python3.13,
+python3.12, python3.11 and /usr/bin/python3, each run with -E (the environment's PYTHONPATH and PYTHONHOME are
+the old interpreter's, not its). Found nowhere: one line saying so, and exit 2. So this part stays plain
+Python 3.6."""
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-import factorycli  # noqa: E402
+BIN = os.path.dirname(os.path.realpath(__file__))
+REGISTRY = os.path.join(os.environ.get("FACTORY_DISPATCH_DIR") or "/usr/local/lib/code-factory", "factories.json")
+NAMES = ("python3.13", "python3.12", "python3.11", "/usr/bin/python3")
+
+
+def has_tomllib():
+    try:
+        import tomllib  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+def candidates():
+    """The interpreters to try, in order, each an absolute path that exists."""
+    import json
+    import shutil
+    out = [os.environ.get("FACTORY_PYTHON") or ""]
+    try:
+        with open(REGISTRY, encoding="utf-8") as handle:
+            factories = json.load(handle).get("factories") or {}
+        out += [e.get("python") or "" for e in factories.values() if isinstance(e, dict)]
+    except (OSError, ValueError, AttributeError):
+        pass
+    out += [shutil.which(n) or "" for n in NAMES]
+    seen = []
+    for c in out:
+        if c and os.path.isabs(c) and os.access(c, os.X_OK) and c not in seen:
+            seen.append(c)
+    return seen
+
+
+def hand_over(argv):
+    """Exec the first candidate that can import tomllib; returns only when none can."""
+    import subprocess
+    me = os.path.realpath(sys.executable or "")
+    for c in candidates():
+        if os.path.realpath(c) == me:
+            continue
+        try:
+            ok = subprocess.run([c, "-E", "-c", "import tomllib"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                timeout=20).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            ok = False
+        if ok:
+            os.execv(c, [c, "-E", os.path.realpath(__file__)] + list(argv))
+
 
 if __name__ == "__main__":
+    if not has_tomllib():
+        hand_over(sys.argv[1:])
+        sys.stderr.write("factory: the kit's commands need Python 3.11+ and this is %s (%s); none was found "
+                         "($FACTORY_PYTHON, the fence registry's, python3.11+ on PATH, /usr/bin/python3)\n"
+                         % (".".join(map(str, sys.version_info[:3])), sys.executable))
+        sys.exit(2)
+    sys.path.insert(0, BIN)
+    import factorycli  # noqa: E402
     sys.exit(factorycli.main(sys.argv[1:]))

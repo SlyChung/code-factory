@@ -87,6 +87,7 @@ def placeholders(config, stem):
         "config": config.path,
         "kit": KIT,
         "hooks": os.path.join(KIT, "hooks"),
+        "python": config.ops["system_python"],       # v20.6: the interpreter every hook command names
         "roots": config.roots,
         "vault": config.vault_dir,
         "correspondence": config.correspondence,
@@ -182,6 +183,8 @@ def expand(config, manifest, release=None):
                 if real == bad or real.startswith(bad + os.sep):
                     refuse("manifest: change %d: %s is never opened by an update window" % (n, path))
             item = {"path": path, "check": check, "expect": expect, "event": change.get("event"), "what": change["what"], "agent": stem}
+            if check == "settings_hook":
+                item["python"] = values["python"]          # v20.6: an older release's bare python3 reads as this
             if check == "settings_value":
                 try:
                     item["want"] = json.loads(expect)
@@ -328,7 +331,25 @@ def read_back(change, text=None):
         commands = [h.get("command") for e in entries for h in e.get("hooks", [])]
     except (ValueError, AttributeError, TypeError):
         return "not settings JSON"
-    return None if change["expect"] in commands else "no %s hook runs the expected command" % change["event"]
+    return None if any(c in commands for c in hook_forms(change)) else "no %s hook runs the expected command" % change["event"]
+
+
+DRAIN = "/drain_inbox/drain-inbox.sh "
+
+
+def hook_forms(change):
+    """v20.6: the commands that hold a settings_hook change. Every hook now runs under the factory's own interpreter
+    (`{python}`, ops.system_python), and the drain is given it as --python; a release before v20.6 expected a bare
+    `python3 ...` or a drain with no --python. That release's hook is in place when the command is the same but for the
+    interpreter, so a walk across those releases reads them back against what v20.6 writes."""
+    expect, python = change["expect"], change.get("python")
+    forms = [expect]
+    if python and expect.startswith("python3 "):
+        forms.append(python + expect[len("python3"):])
+    if python and DRAIN in expect and " --python " not in expect:
+        at = expect.index(DRAIN) + len(DRAIN)
+        forms.append(expect[:at] + "--python %s " % python + expect[at:])
+    return forms
 
 
 # ---------------------------------------------------------------- root-owned parts

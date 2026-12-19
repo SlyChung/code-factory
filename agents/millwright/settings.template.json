@@ -22,7 +22,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "{{hooks}}/drain_inbox/drain-inbox.sh --config {{config}} {{stem}}",
+            "command": "{{hooks}}/drain_inbox/drain-inbox.sh --python {{python}} --config {{config}} {{stem}}",
             "timeout": 20
           }
         ]
@@ -31,7 +31,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
+            "command": "{{python}} {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
             "timeout": 10
           }
         ]
@@ -42,7 +42,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 {{hooks}}/compact_record/record.py --config {{config}} {{stem}}",
+            "command": "{{python}} {{hooks}}/compact_record/record.py --config {{config}} {{stem}}",
             "timeout": 10
           }
         ]
@@ -53,7 +53,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
+            "command": "{{python}} {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
             "timeout": 10
           }
         ]
@@ -65,7 +65,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
+            "command": "{{python}} {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
             "timeout": 10
           }
         ]
@@ -76,7 +76,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
+            "command": "{{python}} {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
             "timeout": 10
           }
         ]
@@ -87,7 +87,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
+            "command": "{{python}} {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
             "timeout": 10
           }
         ]
@@ -98,7 +98,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
+            "command": "{{python}} {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
             "timeout": 10
           }
         ]
@@ -108,7 +108,7 @@
   "crossSessionInbound": "accept",
   "statusLine": {
     "type": "command",
-    "command": "python3 {{hooks}}/usage_gate/statusline_meter.py --config {{config}}",
+    "command": "{{python}} {{hooks}}/usage_gate/statusline_meter.py --config {{config}}",
     "refreshInterval": 60
   }
 }

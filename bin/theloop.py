@@ -1052,15 +1052,41 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
 
     starts = state.setdefault("starts_owed", {})     # v20.3 (K1): cleared, its start line waits for the new session
 
-    def start_after(stem, since, why, bound=None):
-        """The start line, once the new session is seen; owed until then. -> True when it went in."""
-        if not seen(stem, since, bound):
-            starts[stem] = {"at": since, "why": why, "since": (starts.get(stem) or {}).get("since", now)}
+    silent = state.setdefault("hooks_silent", {})   # v20.6: agents whose new session the lane showed, the hook did not
+
+    def start_after(stem, since, why, bound=None, old=None, cleared=None):
+        """The start line, once the new session is seen; owed until then. -> True when it went in. v20.6: seen is the
+        SessionStart hook's stamp, or the monitor's lane naming a session other than `old` (the one the clear was typed
+        into), begun at or after the pass that typed it (`cleared`), as took() judges a clear. A hook that cannot run
+        (an agent's 3.10 environment) writes no stamp: the lane alone then tells the kit, and Health names the agent."""
+        o = starts.get(stem) or {}
+        old = o.get("old") if old is None else old
+        cleared = o.get("cleared") if cleared is None else cleared
+        lane = lanes.get(stem) or {}
+        by_lane = (cleared is not None and lane.get("session") is not None and lane.get("session") != old
+                   and lane.get("session_t0") is not None and lane["session_t0"] >= cleared)
+        if stem in silent or by_lane:
+            bound = 0                             # a stamp that has not come is not waited for
+        stamped_now = seen(stem, since, bound)
+        if stamped_now:
+            if silent.pop(stem, None) is not None:
+                out.append((stem, "its SessionStart hook stamps again"))
+        elif by_lane:
+            if stem not in silent:
+                silent[stem] = now
+                import floor
+                floor.find(config, stem, "%s's new session is on the monitor's lane, but its SessionStart hook wrote no "
+                           "stamp: its hooks are not running (its settings' interpreter must be ops.system_python, "
+                           "3.11+; factory apply settings writes it), so its mail is not checked at a turn's end "
+                           "either. The kit tells it its start line by the lane." % stem, now,
+                           cause={"kind": "hooks", "agent": stem, "since": now})
+        else:
+            starts[stem] = {"at": since, "why": why, "since": o.get("since", now), "old": old, "cleared": cleared}
             out.append((stem, "cleared; its new session not yet seen, its start line waits: " + why))
             return False
         got = send(stem, start_line(config, stem))
         if not went_in(got):
-            starts[stem] = {"at": since, "why": why, "since": (starts.get(stem) or {}).get("since", now)}
+            starts[stem] = {"at": since, "why": why, "since": o.get("since", now), "old": old, "cleared": cleared}
             out.append((stem, "its start line did not go in (%s), owed: %s" % (not_in(got), why)))
             return False
         starts.pop(stem, None)
@@ -1112,7 +1138,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             lane = lanes.get(stem) or {}
             checks[stem] = {"at": now, "ctx": lane.get("context_tokens"), "session": lane.get("session"), "why": why,
                             "t0": t0}
-            start_after(stem, t0, why)
+            start_after(stem, t0, why, old=lane.get("session"), cleared=now)
         record_clear(config, stem, "cleared", why, now)
         out.append((stem, "cleared: " + why))
 
@@ -1158,7 +1184,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                     continue
                 cleared_now.add(stem)
                 cleared_at[stem] = t0
-                start_after(stem, t0, c.get("why"))
+                start_after(stem, t0, c.get("why"), old=lane.get("session"), cleared=now)
                 record_clear(config, stem, "tried again", c.get("why"), now)
                 out.append((stem, "clear did not take: tried again"))
                 continue

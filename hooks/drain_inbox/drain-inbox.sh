@@ -6,7 +6,7 @@
 #
 # Each agent's settings call it with the agent's stem:
 #
-#   "command": "<kit>/hooks/drain_inbox/drain-inbox.sh --config <factory.toml> <stem>"
+#   "command": "<kit>/hooks/drain_inbox/drain-inbox.sh --python <ops.system_python> --config <factory.toml> <stem>"
 #
 # The stem is passed explicitly rather than inferred from cwd, because an
 # agent's directory need not be named after it.
@@ -28,10 +28,18 @@
 
 set -uo pipefail
 
-if [ "${1:-}" = "--config" ]; then
-  export FACTORY_TOML="${2:-}"
-  shift 2 2>/dev/null || shift $#
-fi
+# v20.6: --python names the factory's own interpreter (ops.system_python, 3.11+), which runs every helper below. The
+# session's activated environment may put a Python 3.10 first on PATH, which cannot read factory.toml (tomllib): the
+# helpers then failed and the mail was never checked. Given none, or one that cannot import tomllib (settings written
+# before v20.6), the first of $FACTORY_PYTHON, python3, /usr/bin/python3, python3.13, python3.12, python3.11 that can.
+PY=""
+while :; do
+  case "${1:-}" in
+    --python) PY="${2:-}"; shift 2 2>/dev/null || shift $# ;;
+    --config) export FACTORY_TOML="${2:-}"; shift 2 2>/dev/null || shift $# ;;
+    *) break ;;
+  esac
+done
 AGENT="${1:-}"
 if [ -z "$AGENT" ]; then
   echo "drain-inbox: no agent name argument; allowing stop." >&2
@@ -44,8 +52,20 @@ fi
 # Unreadable settings must not trap the agent in a turn it cannot end (it cannot fix them), so they
 # are reported and the stop proceeds: exit 1, which Claude Code shows and does not block on.
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if ! SETTINGS="$(python3 "$HERE/drain_settings.py" "$AGENT")"; then
-  echo "drain-inbox: the factory's settings could not be read; mail was not checked. Tell the owner." >&2
+py_ok() { [ -n "$1" ] && "$1" -c 'import tomllib' >/dev/null 2>&1; }
+GIVEN_PY="$PY"
+if ! py_ok "$PY"; then
+  PY=""
+  for c in "${FACTORY_PYTHON:-}" python3 /usr/bin/python3 python3.13 python3.12 python3.11; do
+    if py_ok "$c"; then PY="$(command -v "$c")"; break; fi
+  done
+fi
+if [ -z "$PY" ]; then
+  echo "drain-inbox: no Python 3.11+ to read the factory's settings (given: ${GIVEN_PY:-none}; python3 is $(python3 --version 2>&1 || echo missing)); mail was not checked. Tell the owner: ops.system_python." >&2
+  exit 1
+fi
+if ! SETTINGS="$("$PY" "$HERE/drain_settings.py" "$AGENT")"; then
+  echo "drain-inbox: the factory's settings could not be read with $PY; mail was not checked. Tell the owner." >&2
   exit 1
 fi
 eval "$SETTINGS"
@@ -77,7 +97,7 @@ fi
 # line, record nothing in the ledger (the mail surfaces once the gate opens), and never block the turn's end.
 # Only GATED stands down. A missing, malformed or unreadable meter, or no meter_status.py at all, leaves the hook as it was.
 # The decision is usage_gate.py's, through meter_status.py; this hook reads no meter itself. FACTORY_GATE_NOW is for tests.
-GATE_STATUS="$(python3 "$KIT/hooks/usage_gate/meter_status.py" ${FACTORY_GATE_NOW:+--now "$FACTORY_GATE_NOW"} 2>/dev/null || true)"
+GATE_STATUS="$("$PY" "$KIT/hooks/usage_gate/meter_status.py" ${FACTORY_GATE_NOW:+--now "$FACTORY_GATE_NOW"} 2>/dev/null || true)"
 case "$GATE_STATUS" in
   GATED\ *)
     gate_pct="${GATE_STATUS#*used=}"
@@ -113,7 +133,7 @@ touch "$SEEN" 2>/dev/null || exit 0
 # has ended (the kit closes it on its next pass), so it asks for nothing (the fifth review of #44). During an order, mail holds no session open:
 # it is read at housekeeping.
 if [ -n "${VAULT:-}" ]; then
-  PICKED_LINE="$(python3 "$HERE/picked_order.py" "$VAULT" "$AGENT" "${CORR:-}" 2>/dev/null || true)"
+  PICKED_LINE="$("$PY" "$HERE/picked_order.py" "$VAULT" "$AGENT" "${CORR:-}" 2>/dev/null || true)"
   PICKED="${PICKED_LINE%% *}"
   if [ -n "$PICKED" ]; then
     TOLD="$STATE_DIR/${AGENT}.${SESSION_ID}.endings-${PICKED}"
@@ -190,7 +210,7 @@ if [ -n "${VAULT:-}" ] && [ -f "$KIT/bin/mailclosed.py" ]; then
     finished+=("$line")
     name="${line#*$'\t'}"; name="${name%%$'\t'*}"
     finished_name["$name"]=1
-  done < <(python3 "$KIT/bin/mailclosed.py" list "$INBOX" --vault "$VAULT" --wo-prefix "${WO_PREFIX:-WO}" \
+  done < <("$PY" "$KIT/bin/mailclosed.py" list "$INBOX" --vault "$VAULT" --wo-prefix "${WO_PREFIX:-WO}" \
              --notice-days "${NOTICE_DAYS:-1}" --skip-sender "$AGENT" 2>/dev/null || true)
 fi
 

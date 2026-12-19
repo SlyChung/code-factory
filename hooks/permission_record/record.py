@@ -23,9 +23,14 @@ beside the Stop hook's `.turn-ended`; SessionStart and SessionEnd take it away. 
 its pane prints without a turn (a redraw when someone attaches): the loop calls a print after the turn ended no turn
 unless work was stamped since (theloop.pane_lanes).
 
-It never asks for a retry: nothing on stdout. It exits 0 whatever happens to it (no config, a record it cannot write,
-a payload it cannot read): it only records, so it does not fail closed. Both files are the owner's: the read hook
-refuses them to every agent (OWNER_FILE).
+It never asks for a retry: nothing on stdout, and never exit 2. It only records, so it does not fail closed. v20.6: it
+never fails in silence either. Every type's settings run it under the factory's own interpreter (`{{python}}`,
+ops.system_python); run under an agent's activated environment (Python 3.10, no tomllib) it could not load the factory's
+settings, exited 0 and wrote no `.session-started` stamp, so the kit never saw a new session after /clear and typed no
+start line. Now anything that stops it (an import, the settings, a record it cannot write) is one line on stderr naming
+the problem and the interpreter, and exit 1: the CLI shows a hook's non-blocking error and the turn goes on. A payload
+that is not a JSON object, an event it does not record or an agent the factory does not have is not a failure: exit 0.
+Both files are the owner's: the read hook refuses them to every agent (OWNER_FILE).
 """
 import fcntl
 import json
@@ -64,7 +69,8 @@ def update_prompts(path, change):
 
 def stamp_work(config, stem, event):
     """The third review of #45 (4): a tool ran or a prompt waits: the turn has worked; a session begins or ends: no
-    work yet. Never lets a failure reach the records below it."""
+    work yet. Never lets a failure reach the records below it: it is returned, and reported once they are written
+    (v20.6). -> None, or the exception."""
     if event not in ("PostToolUse", "Notification", "SessionStart", "SessionEnd") or not stem.replace("-", "").replace(
             "_", "").isalnum():
         return
@@ -87,8 +93,9 @@ def stamp_work(config, stem, event):
         with open(stamp, "a"):
             pass
         os.utime(stamp, None)
-    except Exception:
-        pass
+    except Exception as problem:
+        return problem
+    return None
 
 
 def main(argv, stdin_text):
@@ -96,7 +103,10 @@ def main(argv, stdin_text):
     if len(args) != 3 or args[0] != "--config":
         return
     path, stem = args[1], args[2]
-    payload = json.loads(stdin_text)
+    try:
+        payload = json.loads(stdin_text)
+    except ValueError:
+        return                                   # not the CLI's payload: nothing to record
     if not isinstance(payload, dict):
         return
     event = payload.get("hook_event_name")
@@ -111,7 +121,7 @@ def main(argv, stdin_text):
         return
     tools = config.at_root(config.layout["tools_dir"])
     now = round(time.time(), 3)
-    stamp_work(config, stem, event)
+    problem = stamp_work(config, stem, event)
     if event == "PermissionDenied":
         tool = payload.get("tool_name")
         out = os.path.join(tools, REFUSALS)
@@ -125,11 +135,26 @@ def main(argv, stdin_text):
         prompts = os.path.join(tools, PROMPTS)
         if os.path.exists(prompts):          # the common case, every tool call: nothing waits, nothing to change
             update_prompts(prompts, lambda d: {k: v for k, v in d.items() if k != stem})
+    if problem is not None:
+        raise problem
+
+
+def say(problem):
+    """v20.6: the one line a failure leaves on stderr: what stopped it, and under which Python."""
+    return ("record.py: the factory's hook did not record (%s: %s) under Python %s (%s); the kit needs 3.11+, "
+            "ops.system_python, as every type's settings name it. The kit's stamps for this session are not written."
+            % (type(problem).__name__, str(problem)[:200], ".".join(map(str, sys.version_info[:3])), sys.executable))
 
 
 if __name__ == "__main__":
     try:
         main(sys.argv[1:], sys.stdin.read())
-    except BaseException:          # it only records: nothing that goes wrong here may touch the session
+    except Exception as failure:   # it only records, so never exit 2; but never in silence (v20.6): exit 1, said
+        try:
+            sys.stderr.write(say(failure) + "\n")
+        except Exception:
+            pass
+        sys.exit(1)
+    except BaseException:          # an interrupt: nothing that goes wrong here may touch the session
         pass
     sys.exit(0)
