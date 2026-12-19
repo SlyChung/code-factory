@@ -1990,3 +1990,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   box, by v20.4's stamps or lane (the millwright has no lane), which K1 makes run. The vault's 14-minute waits: the
   loop's record shows the start line counted as typed (no start owed, an empty typist ledger) and the vault picking
   13 s after the 10-minute fallback's tell; the cause is not established (the PR says what would establish it).
+- 2026-12-19: full run as an ordinary user on 9c0aaa6 (8 workers, 18 min): exit 1, kit 1,023 run (1 failed, 71
+  skipped), bin 2,637 (1 failed, 2 skipped), fence 3,031, monitor 1,212 (1 skipped), pages 660, mod 93. Both red, then
+  fixed or named: bin's was the new stuck-collector test signalling before its child reached the lock (the Python
+  handler ran in between; 1 s wait now, 10 parallel runs green); kit's is `test_v19_7_step2` base-in-HEAD, which fails
+  on 25a884f too in this shallow clone (environment).

@@ -39,7 +39,7 @@ class Stuck(unittest.TestCase):
                              stderr=subprocess.DEVNULL, text=True)
         self.addCleanup(lambda: (p.kill(), p.wait(), p.stdout.close()))
         self.assertEqual(p.stdout.readline().strip(), "ready")
-        time.sleep(0.3)                                    # well inside the regex
+        time.sleep(1.0)                    # past its last bytecode, into the second lock (a loaded machine is slow)
         return p
 
     def size(self, path):

@@ -58,6 +58,7 @@ class Dump(MW.Watch):
                              stderr=subprocess.DEVNULL, text=True)
         self.addCleanup(lambda: (p.kill(), p.wait(), p.stdout.close()))
         self.assertEqual(p.stdout.readline().strip(), "ready")
+        time.sleep(1.0)                    # past its last bytecode, into the second lock (a loaded machine is slow)
         self.M.DUMP_WAIT, old = 2, self.M.DUMP_WAIT             # the bound itself is checked above
         self.addCleanup(setattr, self.M, "DUMP_WAIT", old)
         got = self.M.ask_dump(self.config(), p.pid)
