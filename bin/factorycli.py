@@ -29,7 +29,7 @@ SCRIPTS = {
 COMMANDS = ("init", "help") + tuple(SCRIPTS) + ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor",
                                                "fresh", "watch", "mail", "table", "window", "order", "floor", "here",
                                                "poke", "standing", "mailbox", "mcp", "board", "ledger", "spec",
-                                               "housekeep", "rehearsal", "probe", "halt", "resume")
+                                               "housekeep", "rehearsal", "probe", "halt", "resume", "repair")
 
 USAGE = """usage: factory <command> [arguments]
 
@@ -90,6 +90,10 @@ USAGE = """usage: factory <command> [arguments]
   here [minutes] | here --end        the owner is at the console: every agent with work in flight is told once to file
                                     now what it will need him for (runs.here_minutes); a second call extends, --end closes
   poke <agent>                      one agent gets the kit's line to read its mailbox; once a minute; asks if the gate is shut
+  repair file|show|scout|open|apply|report|close|undo|status ...
+                                    v20.5: a repair of the installed kit, inside a window the owner opens for one
+                                    proposal (factory repair, with no command, lists the forms); open, close, undo
+                                    and scout are the owner's; apply and report the millwright's
   window check                      the millwright's read-back of the open update window: every listed change, ok
                                     or FAIL with whose fix it is; changes nothing (verify stays the owner's)
   mail sweep [--apply] [--days N] | mail sweep --old-names [--apply]
@@ -216,6 +220,9 @@ def run(command, argv, prog=None):
         import presence
         return fleetagent.main(prog or "factory " + command, presence.here_body if command == "here" else presence.poke_body,
                                argv)
+    if command == "repair":              # v20.5: a repair window, the owner's; the millwright applies and reports
+        import repair
+        return fleetagent.main(prog or "factory repair", repair.body, argv, agents_run_it=("millwright",))
     if command == "window":              # v18.1 (K4): the millwright's read-back of the open update window
         import fleetkit
         return fleetagent.main(prog or "factory window", fleetkit.window_body, argv,
@@ -258,6 +265,12 @@ def standing():
     print(fleetkit.behind_line(b))
     for m in b["missed"]:
         print("  %s · %s" % (m["release"], m["title"]))
+    try:                                       # v20.5 (K4): every repair on the release, and every hand change
+        import repair
+        for line in repair.status_lines(fleetlib.config()):
+            print(line)
+    except Exception:
+        return
     try:                                       # v17.3 (K3): issues, and whether anyone is there to read them
         import fleetagent
         line = fleetagent.issues_status(fleetlib.config())

@@ -116,7 +116,7 @@ def _modified(repo):
     return sorted(p for p in r.stdout.split("\0") if p) if r.returncode == 0 else []
 
 
-def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of):
+def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of, kit_changed=()):
     """Write the restore point unless one for this release is kept already (a run stopped part way, run again, keeps the
     first). Refused when one from another install is kept. -> (folder, made now)."""
     folder = point_dir(config)
@@ -147,6 +147,9 @@ def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of
 
     keep(config.path, False)
     keep(config.at_root(config.layout["tools_dir"]), True)
+    for rel in kit_changed or ():               # v20.5 (K4): a repaired or hand-changed kit file, put back after the
+        keep(os.path.join(kit, rel), False)     # checkout of the old release
+
     # v19.6 (K1), carried by V20 (A5): the pace's record, where an install crossing v19.6 takes its anchor
     keep(os.path.join(os.path.dirname(config.at_root(config.gate["meter_file"])), "pace.json"), False)
     for stem, a in sorted(config.agents.items()):

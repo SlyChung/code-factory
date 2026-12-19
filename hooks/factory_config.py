@@ -262,6 +262,9 @@ DEFAULTS = {
     "halt": {                            # V20, the halt addendum (H3)
         "grace_minutes": 10,             # after `factory halt`, a turn under way has this long before the watcher names
     },                                   # each session still working (nothing interrupts it: the CLI's interrupt is not used)
+    "repair": {                          # v20.5: the millwright's repair of the installed kit
+        "window_minutes": 60,            # a repair window `factory repair open` opens without --minutes closes after this
+    },
     "trade": {
         "log_lines": 200,
     },
@@ -764,6 +767,9 @@ class Config:
         self.halt = self.section(data, "halt")               # V20, the halt addendum (H3)
         if type(self.halt.get("grace_minutes")) is not int or self.halt["grace_minutes"] < 0:
             raise ConfigError("%s: halt.grace_minutes is a whole number, 0 or more" % self.path)
+        self.repair = self.section(data, "repair")           # v20.5: the repair window
+        if type(self.repair.get("window_minutes")) is not int or self.repair["window_minutes"] <= 0:
+            raise ConfigError("%s: repair.window_minutes is a whole number above 0" % self.path)
         self.board = self.section(data, "board")             # v19.1 (K3)
         for key in ("held_limit_hours", "denial_note_words", "where_stopped_words", "verdict_wait_minutes",
                     "clear_owed_minutes", "stopped_minutes", "told_minutes", "text_words"):

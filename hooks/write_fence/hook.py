@@ -109,9 +109,11 @@ RULES = {
     "BOARD": "in a vault with a board record (Board/record/), the record and the goal and task notes it renders are the kit's: no agent writes, edits, moves or deletes them by any tool; every change is a `factory board` command, run by the agent type [board.may] names, and reading (jobs, show, and v19.3's unplanned) is anyone's; READY and TASK_NOTE judge a vault not converted yet (v19.1)",
     "STATUS_LETTER": "no letter carries a status: a new letter written with the Write tool that carries an order's typed lines (Order, Stage, Commit, Verdict) or asks for a work package or an inspection is refused, naming the board command to use instead; a question or a blocked report written as a plain letter is the charter's rule, not this hook's (v19.2)",
     "TASK_NOTE": "the kit writes an existing task note's `state`, `orders`, `holds` and log as the work moves; the vault's write to the note leaves those four as they are, except `planned` to `open`, which stays the vault's where the kit cannot read it, and a `component: vault` chore, the vault's own; a note whose front matter the fence cannot read is refused (v18.2)",
-    "OWNER_ONLY": "the rehearsal (`factory rehearsal`, or its file rehearsal.py) and the way back (way-back/back.py) are the owner's alone (the owner's rulings of 2026-12-05 on #48): a command that runs either, as its command word or by an interpreter (python, sh, bash, env and the like), is refused for every agent type; reading their text is not; each refuses a Claude Code caller itself too",
+    "OWNER_ONLY": "the rehearsal (`factory rehearsal`, or its file rehearsal.py), the way back (way-back/back.py) and the repair window's own commands (`factory repair open`, `close`, `undo`, `scout`: v20.5) are the owner's alone (the owner's rulings of 2026-12-05 on #48): a command that runs either, as its command word or by an interpreter (python, sh, bash, env and the like), is refused for every agent type; reading their text is not; each refuses a Claude Code caller itself too",
     "OWNER_SHELL": "an agent's command never drops or empties its own environment's CLAUDECODE, by which a `factory` command tells an agent from the owner: read with quotes, backslashes and line continuations inside words removed, a command text that names it anywhere but as the pattern of grep, rg or git grep (the third review of #43), or lists it by a prefix expansion (${!CLAUDE@}), or runs env -S, or runs a `factory` command beside one that drops the environment (env -i, -, --ignore-env*, -u, by any path; exec -c; unset or export -n of a name built at run time; sudo, su), is refused for every agent type; a program that clears its own environment is past what the fence reads, and the command itself refuses a caller with Claude Code among its parents (the review of #43 and its second review)",
     "OUTSIDE_SESSION": "an agent starts no process outside its own session, whose parents would not be the agent's: tmux but its reads (ls, list-*, has-session, show-*, capture-pane, display without #()) and a send-keys with no target, to its own pane (the third review of #43); at, batch, systemd-run, crontab (but -l), screen (the second review of #43)",
+    "KIT": "the installed kit (the checkout this fence came from, or --kit) is written by no agent, by any tool, in an update window or a repair window or out of one: the millwright's repair goes in by the owner's window and the kit's own command (`factory repair apply`), which checks the window itself; a program that writes the kit is past what the fence reads, and the charter carries that rule (v20.5)",
+    "REPAIR": "`factory repair apply`, `report` and `file` are the millwright's: every other agent is refused them; `open`, `close`, `undo` and `scout` are the owner's alone, refused to every agent (OWNER_ONLY), and the command refuses a Claude Code caller itself; `show` and `status` only read (v20.5)",
     "WINDOW_CHECK": "`factory window check`, the read-back of an open update window, is the millwright's: every other agent is refused it; `factory verify` stays the owner's (v18.1)",
     "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's: an open window that lists the file lets the millwright change it whole, with the Write or Edit tool, never by a shell write (v18.1), and no other agent changes it at all",
     "OWNER_MAIL": "the vault writes the owner one letter a day, by the Write tool, in its own name and dated today; a second only when it asks `an emergency`",
@@ -123,6 +125,8 @@ EMERGENCY = "an emergency"
 SETTINGS_NAMES = ("settings.json", "settings.local.json")
 WRITERS = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
 WRITE_OPS = ("write", "create", "modify", "delete")
+REPAIR_OWNER = ("open", "close", "undo", "scout")    # v20.5: the repair window's commands, the owner's alone
+REPAIR_READS = ("show", "status")                    # ... and those that only read
 RUNNERS = re.compile(r"^(python[0-9.]*|pypy[0-9.]*|sh|bash|dash|zsh|ksh|env|exec|nohup|timeout|nice|sudo|su|xargs"
                      r"|uv|runuser|setsid|stdbuf|time)$")     # the rulings of 2026-12-05: what runs a script it is given
 READ_ONLY_FACTORY = (["board", "jobs"], ["board", "show"], ["board", "unplanned"],   # v19.3 (K5); the review of #45
@@ -347,9 +351,18 @@ class Fence:
         # 0b. an open update window: the millwright writes exactly the listed paths (a file, never a folder below it),
         # settings files included. factory.toml, the window file and the kit's hooks are never listable (fleetkit refuses
         # them), and are refused here even if a window lists them.
-        protected = any(x in self.policy_files or self.under(x, k) for x in (literal, real) for k in self.kit_hooks)
+        protected = any(x in self.policy_files or self.under(x, k) for x in (literal, real) for k in self.kit_hooks + [self.kit])
         if not protected and op != "delete" and not makes_directory and real in self.window_paths():
             return
+        # 0b''. v20.5: the installed kit is no agent's to write, by any tool, in a window or out of one; a repair goes in
+        # by `factory repair apply`, which checks the owner's repair window itself
+        # (the kit's hooks stay FENCE_FILES, below)
+        in_kit_hooks = any(self.under(x, k) for x in (literal, real) for k in self.kit_hooks)
+        if op in WRITE_OPS and not in_kit_hooks and (any(self.under(x, self.kit) for x in (literal, real)) or (
+                op == "delete" and self.under(self.kit, real))):
+            raise Refusal("KIT", "%s is the installed kit, which no agent writes, in a window or out of one; lane missed: "
+                          "a fix is a proposal (`factory repair file`), applied only by `factory repair apply` inside a "
+                          "window the owner opens for it" % real)
         # 0b'. v14: the millwright's rules upkeep, a crew repository's CLAUDE.md whose new text judge_upkeep has read
         if self.kind == "millwright" and op in ("write", "modify") and self._upkeep is not None and real == self._upkeep:
             return
@@ -1065,6 +1078,10 @@ class Fence:
             if c.name == "factory" and c.args[:1] == ["rehearsal"]:
                 raise Refusal("OWNER_ONLY", "`factory rehearsal` is the owner's alone: it makes a rehearsal factory that "
                               "spends the account's usage; lane missed: none")
+            if c.name == "factory" and c.args[:1] == ["repair"] and len(c.args) > 1 and c.args[1] in REPAIR_OWNER:
+                raise Refusal("OWNER_ONLY", "`factory repair %s` is the owner's alone: no agent opens, widens, extends, "
+                              "closes or undoes a repair window, or files its own scout order; lane missed: none, never "
+                              "ask for one to be widened" % c.args[1])
             words = [c.word or c.name] + (list(c.args) if RUNNERS.match(c.name) else [])
             for w in words:
                 if not w or w.startswith("-"):
@@ -1299,6 +1316,12 @@ class Fence:
             if u.operation in WRITE_OPS or u.operation == "exec":
                 raise Refusal("UNRESOLVED", "unresolved %s: %s. The fence reads command text only; it cannot see what a script or program opens, and does not pretend to." % (u.operation, u.note))
         names = {seen.name for seen in scan.commands}
+        if getattr(self, "kind", None) not in (None, "millwright") and any(       # v20.5: the millwright's repair
+                c.name == "factory" and c.args[:1] == ["repair"] and (len(c.args) < 2 or c.args[1] not in REPAIR_READS
+                                                                       + REPAIR_OWNER)     # those: OWNER_ONLY, above
+                for c in scan.commands):
+            raise Refusal("REPAIR", "`factory repair` applies, reports and files a repair of the kit: the millwright's; "
+                          "lane missed: report a kit fault to `issues`; `factory repair show` and `status` only read")
         if getattr(self, "kind", None) not in (None, "millwright") and any(       # v18.1 (K4): the millwright's read-back
                 c.name == "factory" and c.args and c.args[0] == "window" for c in scan.commands):
             raise Refusal("WINDOW_CHECK", "`factory window check` is the millwright's read-back of an update window; "

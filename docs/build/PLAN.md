@@ -1098,3 +1098,19 @@ its own commits:
 - [x] K4, verify reads every running session's box and fails on none of several.
 - [x] K5, an idle agent counted from its turn's end after a watcher restart.
 - [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
+
+## v20.5 (the owner's brief of 2026-12-17, `BRIEF-V20.5-THE-OWNERS-REPAIR-WINDOW.md`; built on v20.4)
+
+- [x] K1, a proposal filed with its digest, its test failing before and passing after on a throwaway copy;
+  `factory repair show`; `factory repair scout`, the owner's, a letter in `issues`.
+- [x] K2, the repair window: the owner's alone, one proposal by its digest, its files exactly, 60 minutes; one at a
+  time, never beside an update window or under a halt; the never-list refused, named; the order reaches the
+  millwright when the kit cannot type.
+- [x] K3, `factory repair apply`: the window's digest only, the replaced files kept, read back, tests run; the fence's
+  `KIT` rule refuses every agent's write to the installed kit; expiry half applied puts the kept files back.
+- [x] K4, repairs and unrecorded differences named by status, Health and verify; `factory repair undo`; an install
+  replaces them clean, keeps them in the way back, and names a repair its release does not carry.
+- [x] K5, the report: `a fix in the kit` in `issues/waiting/`, the diff verbatim, into the morning summary.
+- [x] K6, the millwright's charter: five jobs, the repair rules, inside its cap; CLAUDE.md and README say the same;
+  `upgrades/v20.5.toml`.
+- [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.

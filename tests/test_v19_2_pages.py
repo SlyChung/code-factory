@@ -20,9 +20,11 @@ LIST_TYPES = ("trade", "inspector", "vault", "millwright")
 # what replaced a rule in v19.2; nothing else may leave a page. v19.7 adds what the owner's signed table
 # (docs/build/v19.7/table.md) took off a page: a rule moved to code (the code refuses it, and the words go), a rule
 # dropped, and a label a correction's words replaced. A rule a correction reworded, or whose reason changed its last
-# mark, is in tests/fixtures/v19_1_bold.json in its new words.
+# mark, is in tests/fixtures/v19_1_bold.json in its new words. v20.5 adds the millwright's rules the repair window
+# changed: its jobs are five, and it authors a kit change inside the owner's window (bin/tests/test_v20_5_repair.py
+# holds the new words).
 WHY = ("the loop", "the forms", "two orders", "clean starts", "mail without status", "the job list", "the board",
-       "to code (v19.7)", "dropped (v19.7)", "corrected (v19.7)")
+       "to code (v19.7)", "dropped (v19.7)", "corrected (v19.7)", "the repair window (v20.5)")
 REMOVED = {
     "agents/trade/charter.md": {
         "Your work arrives as work orders from the orchestrator, each carrying the requirements it must satisfy, word "
@@ -124,6 +126,10 @@ REMOVED = {
         "To change a waiting request, file the new one with `refiles:` naming it; the kit withdraws the old one.":
             "the forms",
         "Steps that must run in order are separate requests, each naming the one before it in `after:`;": "the forms",
+        "You have four jobs, and only these:": "the repair window (v20.5)",
+        "You never author a change to the kit,": "the repair window (v20.5)",
+        "never make it.": "the repair window (v20.5)",
+        "Edit the kit, or push to its repository.": "the repair window (v20.5)",
     },
     "agents/inspector/charter.md": {
         "Accept a task's tests commit only if": "two orders",

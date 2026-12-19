@@ -736,10 +736,8 @@ class ApplyTests(Kit):
             code, out = self.kit_cmd(*args)
             self.assertEqual(code, 2, "%s: %s" % (args, out))
             self.assertIn(why, out, args)
-        with open(os.path.join(self.kit, "bin", "README.md"), "a") as h:
-            h.write("dirty\n")
-        code, out = self.kit_cmd("v1", "--yes")
-        self.assertEqual((code, "uncommitted" in out), (2, True), out)
+        # v20.5 (K4): a kit changed by hand is no longer refused: the install names it, keeps it in the way back and
+        # lands clean (test_v20_5_repair.Install)
         self.assertEqual(self.release(), "v0")
         self.assertEqual(self.calls_text(), "")
 

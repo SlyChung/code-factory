@@ -71,6 +71,7 @@ A factory lives in your project, never in the kit. `factory init` asks seven que
 | `retire <name>` | retire one, deleting nothing |
 | `up`, `down`, `restart`, `status`, `envs`, `attach <agent>` | the agents' tmux sessions |
 | `apply kit vN`, `verify`, `window check` | install a kit release and the fence; read it back |
+| `repair` | a millwright fix, in your window |
 | `runs`, `run <id>`, `deny <id> "<reason>"` | commands agents asked you to run: read one as it will run, then run it or say no |
 | `run R-n --chain`, `run --batch <name>` | a request and what follows it, or a batch, in one go |
 | `watch`, `fresh` | the loop `factory up` starts: the floor, each agent's list, mail |
@@ -103,10 +104,10 @@ unless a setting says otherwise, with no default password: the
 ## How it is built
 
 The kit changes only here; a factory takes release `vN` with `factory apply kit vN`. Agents never edit the kit:
-they report to their factory's `issues` mailbox, and a fix is a new release.
+they report to their factory's `issues` mailbox, and a fix is a new release or a repair.
 
 A release starts as a brief written in a design chat. A Claude Code cloud session builds it, tests first, and
-opens a pull request with its real test counts; the owner reviews and merges. The plan, the progress log and the questions parked for later are in [docs/build/](docs/build/README.md).
+opens a pull request with real test counts; the owner reviews and merges. The plan, the progress log and the questions parked for later are in [docs/build/](docs/build/README.md).
 
 The kit grew out of one factory, "the first factory" in the record. It is named in `docs/build/`, the CHANGELOG
 and the history, never in the kit's own folders; a test keeps it so.

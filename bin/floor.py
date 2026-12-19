@@ -427,7 +427,8 @@ def findings(config):
 FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent", "start refused", "planner down", "clear", "clear owed",
                 "grounding", "planner repeat", "planner up", "derive", "write", "note", "holds", "resolutions", "openings held",
                 "planner wait", "planner gap", "escalated", "task", "order", "budget", "met wait", "met failing",
-                "merge wait", "housekeeping", "retired letters", "elsewhere")
+                "merge wait", "housekeeping", "retired letters", "elsewhere",
+                "repair")          # v20.5: a repair on the kit, or a kit file changed with no record; not red
 RED_FINDINGS = FINDING_RANK[:10]      # the fourth review of #48 (2): a start refused, red; first-day faults (K3): untold;
 #                                       v20.3 (K1): a line the kit typed that has not gone in
 
@@ -535,6 +536,9 @@ def cause_stands(config, f, now=None):
     if kind == "unsent":                                       # v20.3 (K1): that line still not seen to go in
         import typist
         return (typist.read_ledger(config, c.get("agent")).get("unsent") or {}).get("since") == c.get("since")
+    if kind == "repair":                                       # v20.5 (K4): a repair, or a hand change, still there
+        import repair
+        return repair.cause_stands(config, c)
     if kind == "unreadable":                                   # v20.4 (K3): that agent's box still unread
         import theloop
         return (theloop.read_state(config).get("unreadable") or {}).get(c.get("agent")) == c.get("since")

@@ -6,7 +6,9 @@ changes the kit. It never works on a project's product, and it never runs inside
 
 The kit changes only here. A project's own rules live in its vault, never in the kit. A factory's agents never edit
 the kit: they report problems to their factory's `issues` mailbox, and the millwright
-(`agents/millwright/charter.md`) installs releases and diagnoses faults.
+(`agents/millwright/charter.md`) installs releases and diagnoses faults. Its one write to an installed kit is a
+repair: one filed diff, applied by `factory repair apply` inside a window the owner opens, and reported to `issues`
+for a release here to carry or leave.
 
 A session working on someone else's contribution follows the same rules; `CONTRIBUTING.md` says how a change is
 proposed.

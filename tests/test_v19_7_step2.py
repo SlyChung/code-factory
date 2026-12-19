@@ -248,7 +248,9 @@ STOPPED_FILES = {}
 LATER_WORDS = {"method/the-loop.md": [("v20.2", 34)],    # K5: `--task` on a mail, answer or issue order
                # v20.3 (K5): an order nobody has picked is withdrawn, its followers follow the replacement
                "agents/planner/charter.md": [("v20.3", 6)], "method/board.md": [("v20.3", 58)],
-               "method/planning.md": [("v20.3", 58)]}
+               "method/planning.md": [("v20.3", 58)],
+               # v20.5 (K6): the fifth job, the repair window, and the description cut to hold the cap
+               "agents/millwright/charter.md": [("v20.5", 12)]}
 # Amendment 1 to the signed table (docs/build/v19.7/amendment-1.md, signed 2026-12-11): a "to code" row it marks R keeps
 # its words, bold included.
 AMENDED_R = {
@@ -692,6 +694,15 @@ ACROSS_ITEMS = {
     "R1181": "method/spec-system.md:199: a task note's example, in a code block",
 }
 
+# Keep rows a later release's brief changed on purpose: the old words are gone and the new ones are on the page.
+# v20.5 (K6): the millwright repairs the kit inside the owner's window (bin/tests/test_v20_5_repair.py, Charter).
+RELEASED = {
+    "R0110": ("v20.5", "**You have five jobs, and only these:**"),
+    "R0111": ("v20.5", "**You never author a change to the kit outside a repair window,**"),
+    "R0148": ("v20.5", "never made outside a repair window."),
+    "R0150": ("v20.5", "**Edit the kit by hand, or push to its repository.**"),
+}
+
 
 def overlap(a, b):
     """The length of the longest end of a that starts b, eight characters or more; 0 where there is none."""
@@ -748,10 +759,14 @@ class AKeptRowKeepsItsWords(unittest.TestCase):
         self.assertEqual(len(rows), 1080)
         self.assertLessEqual(set(REWRITTEN) | set(ACROSS_ITEMS), {r["id"] for r in rows})
         self.assertEqual(set(REWRITTEN) & set(ACROSS_ITEMS), set())
+        self.assertLessEqual(set(RELEASED), {r["id"] for r in rows} - set(REWRITTEN) - set(ACROSS_ITEMS))
         for r in rows:
             w, now = words(r["words"]), flat(r["file"])
             with self.subTest(row=r["id"], file=r["file"]):
-                if r["id"] in ACROSS_ITEMS:
+                if r["id"] in RELEASED:
+                    self.assertNotIn(w, now, "the words are back: take it out of RELEASED")
+                    self.assertIn(words(RELEASED[r["id"]][1]), now)
+                elif r["id"] in ACROSS_ITEMS:
                     self.assertTrue(ACROSS_ITEMS[r["id"]].startswith(r["file"] + ":"))
                     self.assertNotIn(w, now, "found whole now: take it out of ACROSS_ITEMS")
                     self.assertIn(w, whole(r["file"]))

@@ -1224,8 +1224,18 @@ def apply_release(argv, ctx, config):
     status = git_ok("status", "--porcelain", "--untracked-files=no")
     if status.returncode != 0:
         refuse("the kit at %s is not a git checkout" % KIT)
+    kit_changed = []                         # v20.5 (K4): a repaired or hand-changed kit is named, kept and replaced
+    import repair
+    if repair.window(config):
+        refuse("a repair window is open (factory repair close first): nothing has been written")
     if status.stdout.strip():
-        refuse("the kit has uncommitted changes to tracked files")
+        kit_changed = repair.changed_files(KIT) or []
+        live, unrecorded = repair.differences(config, KIT)
+        for r in live:
+            print("this install replaces repair %s (%s), applied %s: kept in the way back" % (
+                r["proposal"], ", ".join(f["rel"] for f in r.get("files") or []), repair.stamp(r.get("at"))))
+        for rel in unrecorded:
+            print("this install replaces %s, changed with no repair on record: kept in the way back" % rel)
     # V20, the second review of #48 (2): this checkout is another factory's, at another release; moving it would change
     # that factory's code under it (a rehearsal applied with the `factory` install.sh linked, the real factory's)
     for slug, entry in sorted(read_registry(registry_path(config))["factories"].items()):
@@ -1509,7 +1519,8 @@ def apply_release(argv, ctx, config):
                   (config.ops["seal_bin"], "0755")] + [(os.path.join(trigger_dir(config), n), "0755") for n in hook_files]
     root_dirs = [lib_dir] + ([os.path.dirname(trigger_dir(config)), trigger_dir(config)] if trigger is not None else [])
     try:
-        way, way_made = wayback.make_point(config, release, KIT, repos, root_files, root_dirs, hooks_path_of)
+        way, way_made = wayback.make_point(config, release, KIT, repos, root_files, root_dirs, hooks_path_of,
+                                           kit_changed=kit_changed)
     except (RuntimeError, OSError) as problem:
         raise lib().Failed("the way back could not be made (%s); nothing has been written" % problem)
     print("the way back, should this stop part way or be undone: %s (%s)" % (
@@ -1519,6 +1530,11 @@ def apply_release(argv, ctx, config):
 
     # 4. check out, 5. the pin, 6. root parts (the registry before the settings that send sessions to it),
     # 7. the release line, 8. the window
+    if kit_changed:                          # v20.5 (K4): kept in the way back; the release lands clean
+        out = git_ok("checkout", "--quiet", "--", *kit_changed)
+        if out.returncode != 0:
+            raise lib().Failed("the kit's changed files could not be put back to %s: %s" % (
+                config.kit_release, out.stderr.strip()))
     out = git_ok("checkout", "--quiet", "--detach", release)
     if out.returncode != 0:
         raise lib().Failed("git checkout %s failed: %s" % (release, out.stderr.strip()))
@@ -1690,9 +1706,33 @@ def apply_release(argv, ctx, config):
         print("installed %s; reading it back" % release)
         wayback.stamp_installed(config)
         config.kit_release = release
-        verify([], ctx, config)
-        if closes:
-            hand_closes(config, millwright, release, closes)
+        try:
+            verify([], ctx, config)
+            if closes:
+                hand_closes(config, millwright, release, closes)
+        finally:
+            repairs_replaced(config, release, closes)
+
+
+def repairs_replaced(config, release, closes):
+    """v20.5 (K4): after an install, every repair it replaced leaves the record (kept in the way back), and one the
+    release does not carry (its report's slug, `repair-<proposal>`, not in the walked releases' closes) is named in the
+    install's last lines, so the owner knows to bless it again or leave it."""
+    import repair
+    rec = repair.read_json(repair.record_path(config), {"repairs": []})
+    changed = False
+    for r in rec.get("repairs") or []:
+        if r.get("state") != "applied":
+            continue
+        r["state"], r["replaced_by"], changed = "replaced", release, True
+        if "repair-%s" % r["proposal"] in closes:
+            print("repair %s: %s carries it" % (r["proposal"], release))
+        else:
+            print("repair %s (%s) is not carried by %s: the release replaced it; bless it again (factory repair open "
+                  "%s, once its proposal applies to %s) or leave it" % (r["proposal"], r.get("fault"), release,
+                                                                       r["proposal"], release))
+    if changed:
+        repair.write_json(repair.record_path(config), rec)
 
 
 def planner_to_make(config, releases):
@@ -2054,6 +2094,9 @@ def verify(argv, ctx, config):
     import fleetagent                        # v17.4 (K1): a page whose block is not the kit's, or that has none
     for stem, page, what in fleetagent.block_findings(config):
         print("  WARN page %-9s %s: %s" % (stem, page, fleetagent.FINDING_WORDS[what]))
+    import repair                            # v20.5 (K4): the release installed, every repair on it, every hand change
+    for line in repair.status_lines(config):
+        print("  " + ("WARN " if line.startswith("changed with no repair") else "     ") + line)
     boxes = boxes_line(config)               # v20.4 (K4): proved able to type before it says yes; printed last
     if boxes is not None and not boxes[0]:
         failures.append("input boxes")

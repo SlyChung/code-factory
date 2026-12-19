@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v20.5 | at the tag | The millwright may repair the installed kit, one proposed fix at a time, inside a window the owner opens; every repair and every hand change is named, and an install replaces them clean | kit | proposed |
 | v20.4 | at the tag | The kit finds the input box on the screen the factory makes, judges a line by the session's own sign where it cannot, and never stops in silence | kit | proposed |
 | v20.3 | at the tag | A line the kit types goes in or is named: one sender that reads the box back; each board verb moves only its own move on the caller's own order; the caller is the session; the read hook refuses, never fails; an unpicked order can be withdrawn | kit | proposed |
 | v20.2 | at the tag | The first day's faults: the collector cannot stop silently, an order's end always leads somewhere, a held task with no order is released, and the test command stops a hang, not a slow machine | kit | proposed |
@@ -68,6 +69,92 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v20.5
+
+**v20.5: the owner's repair window.** From the owner's brief of 2026-12-17 (`BRIEF-V20.5-THE-OWNERS-REPAIR-WINDOW.md`),
+built on v20.4. **One agent type's files change** (the millwright's charter), so the install opens a window for the
+millwright; `upgrades/v20.5.toml` names the type. The charter is 1,493 words of its 1,500 (7 free; it was 1,481).
+
+### What no repair window may hold
+
+`factory repair file` refuses a diff that touches any of these, naming the file, and `factory repair open` checks again
+(`bin/repair.py` `NEVER`). They change only by a release:
+
+- `hooks/`: the fence, the read hook, their scanner and every other hook;
+- `agents/`: the charters and every agent's rules; `method/`: the method pages and the foundations; `mail/`: the
+  protocol and its templates; `upgrades/`: a release's manifests; the kit's `CLAUDE.md`;
+- `bin/repair.py` (the code that opens, checks and closes a window), `bin/fleetlib.py` (it tells the owner from an
+  agent), `bin/factorycli.py` and `bin/factory`;
+- the installer (`bin/fleetkit.py`, `bin/fleet-apply`, `install.sh`), the way back (`bin/wayback.py`), the halt
+  (`bin/halt.py`);
+- `.git/`, any `factory.toml`, and any file or folder owned by root.
+
+### What the millwright may now do (K1 to K3, K6)
+
+- **Propose.** `factory repair file --fault ... --diff ... --test ... --undo ...` files a proposal with the digest of
+  its diff, after running its test on a throwaway copy of the installed kit: it must fail before the diff and pass
+  after, or the proposal is refused. `factory repair show <p>` prints the fault, the files, the diff, the tests'
+  result and the digest; `factory repair status` lists them.
+- **Scout on request.** `factory repair scout "<what is broken>"`, the owner's, puts a letter in `issues` asking the
+  millwright why: it is an order on its list. The dashboard has no button for it in this release.
+- **The window is the owner's.** `factory repair open <p> [--minutes N]` refuses a caller with Claude Code among its
+  parents, names one proposal by its digest and exactly its files, and closes at `[repair] window_minutes` (60). One
+  at a time; never beside an update window, never under a halt. The millwright gets its order as an install's
+  manifest: its session's first prompt when it is not running, a letter in `issues` and a poke when it is; when the
+  poke cannot go in and its turn is over, its session is started again with the order as its first prompt.
+- **Apply only the blessed diff.** `factory repair apply <p>`, the millwright's, applies the filed diff only while the
+  window is open and only if its digest is the window's; keeps the files it replaces; reads the result back; runs the
+  proposal's tests against the installed kit. It restarts nothing.
+- **Report.** `factory repair report <p> --seen "..."` files the letter asking `a fix in the kit` in
+  `issues/waiting/`, with the diff verbatim, the digest, the tests and what the real factory showed; it goes into the
+  next morning summary whatever its age. The window closes then, at its limit, or by `factory repair close`; a window
+  that ends with the diff half applied puts the kept files back. The factory still never touches GitHub.
+- **The charter:** five jobs; "You never author a change to the kit outside a repair window"; propose before any fix;
+  apply only the blessed diff, only by `factory repair apply`, only while its window is open; never ask for a window
+  to be widened, never route around a refusal; a fix to a file `factory repair file` refuses is reported, not made.
+  "Edit the kit by hand, or push to its repository" and the run request's "the kit outside a repair window" change
+  with it. Description cut to fit (the foundations' yardstick sentence, the install's how-it-works sentence, the
+  morning summary's "the cause if you found it"); the rules the v19.2 and v19.7 page tests keep are all there, and the
+  four the brief changes are listed in them as the repair window's.
+
+### The fence: the installed kit is no agent's to write
+
+- **New rule `KIT`:** any write to the installed kit (the checkout the fence runs from, or `--kit`), by any agent and
+  any tool, in an update window or a repair window or out of one, is refused. Before v20.5 the millwright could write
+  the kit's files outside `hooks/`. The kit's hooks stay `FENCE_FILES`.
+- **New rule `REPAIR`:** `factory repair apply`, `report` and `file` are the millwright's; `show` and `status` are
+  anyone's. `open`, `close`, `undo` and `scout` join `OWNER_ONLY`, refused to every agent.
+- **The fence reads command text only.** A program or script that writes the kit is past what it reads: the charter
+  carries that rule ("Edit the kit by hand"), and `factory repair apply` is the only way in. The scanner
+  (`bash_scan.py`) does not change, so its pin does not.
+
+### A repair is never silent (K4)
+
+- `factory status`, Health (a finding per repair and per unrecorded file) and `factory verify` name the installed
+  release, every repair on it (proposal, files, when, digest), and every kit file that differs from its release with
+  no repair on record, file by file. `factory repair undo <p>`, the owner's, puts the kept files back.
+- `factory apply kit vN` says which repairs and which unrecorded differences it replaces, keeps them in the way back,
+  and installs the release clean (v20.4 refused a kit with changed files). A repair the release's `closes` does not
+  carry (`repair-pN`) is named in the install's last lines: bless it again, or leave it. No install while a repair
+  window is open.
+
+### Defaults one edit can undo
+
+| Default | Where | Value |
+| --- | --- | --- |
+| A repair window's time limit | `[repair] window_minutes` | 60 minutes (`--minutes` 1 to 480) |
+| What no window may hold | `bin/repair.py` `NEVER` | the list above |
+| How long a proposal's tests may run | `bin/repair.py` `TEST_TIMEOUT` | 900 s |
+| How the tests run | `bin/repair.py` `run_tests` | `python3 -B -m unittest <paths>`, in the kit's folder |
+| A poke that cannot go in, the turn over: the session started again with the order | `bin/repair.py` `give_order` | on |
+
+### Upgrading
+
+`factory apply kit v20.5`; the millwright applies its manifest (its one import line, read back); `factory verify`.
+Before the agents start, nothing else. No window is open after the install. A kit copy changed by hand before v20.5 is
+replaced by the install and named in its lines, kept in the way back; after it, `factory status` names any. The
+owner's mailbox gets nothing automatic from this release.
 
 ## v20.4
 

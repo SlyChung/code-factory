@@ -1146,6 +1146,19 @@ def halt_pass(config, now, found=None):
     return out
 
 
+def repair_pass(config, now):
+    """v20.5: a repair window past its time limit closes (a diff half applied put back), and Health names every repair
+    on the installed release and every file of it changed with no repair on record. Halted or not: it types nothing.
+    -> [(stem, outcome)]; a failure is one line, and the turn goes on."""
+    try:
+        import repair
+        out = [("repair", line) for line in repair.sweep(config, now)]
+        repair.health(config, now)
+        return out
+    except Exception as problem:
+        return [("repair", "the repair pass failed: %s" % type(problem).__name__)]
+
+
 def monitor_pass(config, now):
     """The first-day faults brief (K1): the collector's heartbeat, every turn of the loop, before the halt and the gate
     are read: restarting it uses no tokens. -> [(stem, outcome)]; a failure is one line, and the turn goes on."""
@@ -1193,6 +1206,8 @@ def main(argv):
         if not dry:                       # K1 (first-day faults): the monitor's pass, halted or gated or not
             for stem, outcome in monitor_pass(config, now):
                 print("%-6s %-14s %s" % ("monitor", stem, outcome))
+            for stem, outcome in repair_pass(config, now):       # v20.5: halted or not
+                print("%-6s %-14s %s" % ("repair", stem, outcome))
         halted = not dry and halt.read(config) is not None    # V20, the halt (H2): no pass, the fresh pass included
         if not halted and not dry and gate_is_shut(config, now):     # as the loop: a shut gate runs no pass
             print("the usage gate is shut: no pass runs")
@@ -1221,6 +1236,8 @@ def main(argv):
             for stem, outcome in monitor_pass(config, now):      # K1 (first-day faults): halted or not
                 if not outcome.startswith("not:"):
                     print("%s monitor %-14s %s" % (time.strftime("%H:%M"), stem, outcome), flush=True)
+            for stem, outcome in repair_pass(config, now):       # v20.5: a repair window's limit, halted or not
+                print("%s repair %-14s %s" % (time.strftime("%H:%M"), stem, outcome), flush=True)
             halted = halt.read(config) is not None    # V20, the halt (H2): no pass runs, the fresh pass included
             if not halted and gate_is_shut(config, now):
                 shut_letter(config, now)  # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
