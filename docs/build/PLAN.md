@@ -1114,3 +1114,13 @@ its own commits:
 - [x] K6, the millwright's charter: five jobs, the repair rules, inside its cap; CLAUDE.md and README say the same;
   `upgrades/v20.5.toml`.
 - [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
+
+## v20.6 (the millwright's letter of 2026-12-18, why agents are not handed their next order; built on v20.5)
+
+- [x] K1, every hook command names `ops.system_python`; the drain given it as `--python` and finding a 3.11+ without
+  it; `record.py` and `compact_record.py` say what stopped them; `factory` hands itself to a 3.11+;
+  `upgrades/v20.6.toml`; an install across older releases reads their hook checks back.
+- [x] K2, a start line owed for want of the stamp goes in on the lane's new session; Health's `hooks` finding.
+- [x] K3, the collector's stacks by faulthandler; the watcher waits 10 s, keeps the pane, names only what was written.
+- [x] Checked: v20.5's restart rests on no missing stamp; the vault's 14 minutes investigated, reported in the PR.
+- [ ] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.

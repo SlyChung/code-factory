@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v20.6 | at the tag | Every hook runs under the factory's own Python and never fails in silence, so a trade on a 3.10 environment is told its next order and has its mail checked; a stopped collector says what it was stuck on | kit | proposed |
 | v20.5 | at the tag | The millwright may repair the installed kit, one proposed fix at a time, inside a window the owner opens; every repair and every hand change is named, and an install replaces them clean | kit | proposed |
 | v20.4 | at the tag | The kit finds the input box on the screen the factory makes, judges a line by the session's own sign where it cannot, and never stops in silence | kit | proposed |
 | v20.3 | at the tag | A line the kit types goes in or is named: one sender that reads the box back; each board verb moves only its own move on the caller's own order; the caller is the session; the read hook refuses, never fails; an unpicked order can be withdrawn | kit | proposed |
@@ -69,6 +70,81 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v20.6
+
+**v20.6: the hooks run under the factory's Python.** From the millwright's letter of 2026-12-18 ("why agents are not
+handed their next order"), built on v20.5. **Every agent type's settings change** (their hook commands), which the
+install writes itself (v18.1, K3); `upgrades/v20.6.toml` reads two commands back for every agent. No charter, page or
+skill changes.
+
+### What the first factory showed
+
+Five trades run in conda environments whose Python is 3.10 (`naming.python`), activated before the CLI starts, so
+every hook ran under 3.10. `record.py` could not import `factory_config` (tomllib is 3.11+), exited 0 and wrote no
+`.session-started` stamp: the kit never saw the new session after `/clear`, owed the start line, and the agent sat
+until the 10-minute stopped fallback typed to it. One trade: 31 of 31 clears followed by a pick took 14 to 15 minutes.
+The Stop hook's settings helper failed the same way, so those trades' mail was not checked at a turn's end; the usage
+gate's check in the drain, and the compaction count, failed silently too. The monitor's collector stopped twice and the
+owner's letter named a `threads.txt` that was never written.
+
+### What changes
+
+- **Every hook names its interpreter (K1).** The settings templates render `{{python}}`, which is
+  `ops.system_python`, the interpreter the fence registry already runs the fence with, for every hook command and the
+  status line; the drain is given it as `--python`. Nothing an agent's settings run is a bare `python3`.
+- **The drain checks mail when the session's python3 cannot.** `drain-inbox.sh` runs all its helpers under
+  `--python`; given none, or one without tomllib (settings from before v20.6), it takes the first of
+  `$FACTORY_PYTHON`, `python3`, `/usr/bin/python3`, `python3.13`, `python3.12`, `python3.11` that imports tomllib.
+  With none it says why and lets the stop go (exit 1), as an unreadable config always did.
+- **A hook that cannot run says so.** `record.py` and `compact_record.py` now report what stopped them (an import,
+  the settings, a record they cannot write) in one line on stderr, with the interpreter, and exit 1, which the CLI
+  shows as a hook error; never exit 2, never stdout. A payload that is not JSON, an event they do not record, or an
+  agent the factory does not have is still exit 0. Before, every failure was exit 0 and silence.
+- **`factory` hands itself over.** Run by a Python without tomllib (an agent's `factory board ...` inside a 3.10
+  environment), `bin/factory` re-runs itself under `$FACTORY_PYTHON`, the registry's `python`, `python3.13` to
+  `python3.11`, or `/usr/bin/python3`, with `-E`; with none it says so and exits 2.
+- **The lane's new session is the new session (K2).** A start line owed for want of the stamp is typed once the
+  monitor's lane names a session other than the one the clear was typed into, begun at or after the pass that typed
+  it, as `took()` already judged a clear. Health then names the agent (finding kind `hooks`, red): its hooks are not
+  running, so its mail is not checked either; the finding goes when a stamp comes again. While it stands the kit does
+  not wait `launcher.clear_seen_seconds` for a stamp that is not coming.
+- **An install across older releases reads them back.** A `settings_hook` change from before v20.6 that expected a
+  bare `python3 ...` or a drain without `--python` is in place when the command is the same but for the interpreter
+  (`fleetkit.hook_forms`), so a walk from an older release passes against the settings v20.6 writes.
+- **A stopped collector says what it was stuck on (K3).** The collector registers `faulthandler` on SIGUSR1 (chained
+  to its Python handler), which writes every thread's stack to `threads-stuck.txt` beside the history even when the
+  interpreter cannot run Python; a start appends, so the restarted collector keeps the stuck one's. The watcher waits
+  10 seconds (was 2) for a dump, keeps the collector's pane (`collector-pane.txt`, owner-only, its login line left out)
+  before the restart ends it, and the owner's letter names only the files that were written, or says nothing came.
+
+### Checked, not changed
+
+- **v20.5's restart.** `factory repair`'s order restarts the millwright only when its poke did not go in and its turn
+  is over; the restart is judged by `factory-up`'s exit, not by a stamp. The poke itself, where no box can be read, is
+  judged by v20.4's evidence (the hooks' stamps or the monitor's lane); the millwright has no lane, so that rests on
+  its stamps, which K1 makes run under the factory's Python whatever environment it has.
+- **The vault's 14 minutes.** Not the Python fault, not fixed here: what was found is in the pull request.
+
+### Defaults one edit can undo
+
+| Default | Where | Value |
+| --- | --- | --- |
+| The interpreter every hook command names | `ops.system_python` (`{{python}}`) | `/usr/bin/python3` |
+| The drain's fallbacks when not given one that can | `hooks/drain_inbox/drain-inbox.sh` | `$FACTORY_PYTHON`, `python3`, `/usr/bin/python3`, `python3.13`, `python3.12`, `python3.11` |
+| `factory`'s fallbacks under an older Python | `bin/factory` `NAMES`, `REGISTRY` | `$FACTORY_PYTHON`, the registry's, `python3.13` to `python3.11`, `/usr/bin/python3` |
+| A start line by the lane's new session; Health's `hooks` finding, red | `bin/theloop.py` `start_after`, `bin/floor.py` `RED_FINDINGS` | on |
+| How long the watcher waits for a dump | `bin/monitorwatch.py` `DUMP_WAIT` | 10 s |
+| How much of the collector's pane is kept | `bin/monitorwatch.py` `PANE_LINES` | 2,000 lines |
+| Stack dumps kept across starts | `monitor/collector/collector.py` `STACKS_KEEP` | 1 MiB |
+
+### Upgrading
+
+`factory apply kit v20.6`; the install writes every agent's settings, and `factory verify` reads the two hook commands
+back. **Then restart every agent** (`factory down`, `factory up`): a running session keeps the hooks it started with.
+`ops.system_python` must be a 3.11+ (the install already refuses one that cannot import tomllib). The monitor:
+`factory monitor restart`, so the collector registers its stack dump. The owner's mailbox gets nothing automatic from
+this release.
 
 ## v20.5
 
