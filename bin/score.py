@@ -133,11 +133,11 @@ def ready(rec):
     return {a: [o for o in places.pickable(rec, a) if not denied_back(o)] for a in agents}
 
 
-def idle_agents(config, rec, ready_by=None):
-    """The trades with no work order in work and none they could pick now."""
+def idle_agents(config, rec):
+    """The trades with no work order in work and none they could pick now: a denial back on the list is work it can
+    pick, though it is not scored (review 1 of the v21.2 pull request), as places.trade_classes reads it."""
     import places
-    ready_by = ready(rec) if ready_by is None else ready_by
-    return sorted(t for t in places.trades(config) if not places.in_work(rec, t) and not ready_by.get(t))
+    return sorted(t for t in places.trades(config) if not places.in_work(rec, t) and not places.pickable(rec, t))
 
 
 def table(config, rec):
@@ -151,7 +151,7 @@ def table(config, rec):
     import board
     import places
     by = ready(rec)
-    idle = set(idle_agents(config, rec, by))
+    idle = set(idle_agents(config, rec))
     info = needs(rec)
     now, later, woken, after_it = {}, {}, {}, set()
     for oid, (got, _, blocked) in info.items():

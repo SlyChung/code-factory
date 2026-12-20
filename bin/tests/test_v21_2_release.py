@@ -39,21 +39,44 @@ class TheNotes(unittest.TestCase):
         import monitordevices
         import monitorwatch
         done = []
-        old = (factory_config.load, monitorwatch.restart, monitorwatch.session)
-        self.addCleanup(lambda: (setattr(factory_config, "load", old[0]), setattr(monitorwatch, "restart", old[1]),
+        old = (factory_config.load, monitorwatch.owner_restart, monitorwatch.session)
+        self.addCleanup(lambda: (setattr(factory_config, "load", old[0]), setattr(monitorwatch, "owner_restart", old[1]),
                                  setattr(monitorwatch, "session", old[2])))
         cfg = types.SimpleNamespace(monitor={"enabled": True, "tmux_session": "toy-monitor"})
         factory_config.load = lambda *a, **k: cfg
-        monitorwatch.restart = lambda config: done.append(config) or None
+        monitorwatch.owner_restart = lambda config: done.append(config) or None
         out, err = io.StringIO(), io.StringIO()
         self.assertEqual(monitordevices.main(["restart"], out, err), 0, err.getvalue())
         self.assertEqual(done, [cfg])
         self.assertIn("monitor restarted (toy-monitor)", out.getvalue())
-        monitorwatch.restart = lambda config: "tmux new-session failed (exit 1)"
+        monitorwatch.owner_restart = lambda config: "tmux new-session failed (exit 1)"
         self.assertEqual(monitordevices.main(["restart"], out, err), 1)
         cfg.monitor["enabled"] = False
         self.assertEqual(monitordevices.main(["restart"], out, err), 2)
         self.assertIn("the monitor is off", err.getvalue())
+
+    def test_the_owner_s_restart_gives_the_new_collector_its_start_before_the_watcher_judges_it(self):
+        """Review 1 of the v21.2 pull request (2): restarted by hand while its heartbeat is stale, the watcher's next
+        turn waits for its first beat; it neither kills it nor writes the owner a letter."""
+        import monitorwatch
+        state, did, told = {}, [], []
+        names = ("heartbeat", "read_state", "write_state", "restart", "tell", "window_open", "bound")
+        old = {n: getattr(monitorwatch, n) for n in names}
+        self.addCleanup(lambda: [setattr(monitorwatch, n, f) for n, f in old.items()])
+        now = 1800000000.0
+        monitorwatch.heartbeat = lambda config: (now - 900, 4242)
+        monitorwatch.read_state = lambda config: dict(state)
+        monitorwatch.write_state = lambda config, data: (state.clear(), state.update(data))
+        monitorwatch.restart = lambda config: did.append("restart") or None
+        monitorwatch.tell = lambda *a, **k: told.append(a)
+        monitorwatch.window_open = lambda config, now: False
+        monitorwatch.bound = lambda: 300
+        cfg = types.SimpleNamespace(monitor={"enabled": True, "tmux_session": "toy-monitor"}, timezone="UTC")
+        self.assertIsNone(monitorwatch.owner_restart(cfg, now))
+        got = monitorwatch.monitor_pass(cfg, now + 60, ask_dump=lambda c, p: None, keep_pane=lambda c: None)
+        self.assertEqual(did, ["restart"], "the owner's restart only: the watcher waits")
+        self.assertIn("waiting up to", got[0][1])
+        self.assertEqual(told, [], "no letter: the owner restarted it")
 
     def test_the_manifest_closes_the_repair_and_names_the_trade_by_type(self):
         import tomllib

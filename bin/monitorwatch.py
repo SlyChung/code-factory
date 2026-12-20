@@ -164,6 +164,23 @@ def restart(config):
     return start(config)
 
 
+def owner_restart(config, now=None):
+    """v21.2: `factory monitor restart`, the owner's. The session ended and started again, and, when the heartbeat is
+    already stale, the restart is recorded where monitor_pass looks (stop.restarted_at), so the watcher gives the new
+    collector START_SECONDS to beat before it judges it, and writes no letter for a stop the owner has acted on. Not
+    counted against RESTARTS_PER_HOUR, which bounds the watcher's own. -> None or what went wrong."""
+    now = time.time() if now is None else now
+    problem = restart(config)
+    beat, _ = heartbeat(config)
+    if problem is None and beat is not None and now - beat > bound():
+        st = read_state(config)
+        stop = st.get("stop") or {"beat": beat, "at": now}
+        stop.update(restarted_at=now, told=True)
+        st["stop"] = stop
+        write_state(config, st)
+    return problem
+
+
 def ask_dump(config, pid):
     """SIGUSR1 to the collector, which writes what each thread is doing beside its history: threads.txt from its Python
     handler, and (v20.6) threads-stuck.txt from faulthandler's, which a stuck interpreter writes too. Waits up to

@@ -2098,3 +2098,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `method/inspection.md` has the lent place and the limit (1,073); the trade picks "the order the kit names" (1,499 of
   1,500). `files.sha256` and `LATER_WORDS` re-recorded. `factory monitor restart` made to exist (v20.6's and v21's
   notes named it); `test_v21_2_release` holds every command the notes name. `upgrades/v21.2.toml` closes repair-p5.
+- 2026-12-20: review 1 of v21.2 (on d1cddef..e6d3271): two findings, both real. (1) a trade with a denied order back
+  on its list counted as idle (the score's idle test left denials out, as `ready` does), giving 20 points the capacity
+  record contradicted: idleness reads `places.pickable`. (2) `factory monitor restart` on a stale heartbeat left the
+  watcher no record, so its next turn could kill the new collector and write the owner a letter:
+  `monitorwatch.owner_restart` records `stop.restarted_at` (and the stop as told). Red first: score 1, release 1.

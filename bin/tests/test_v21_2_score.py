@@ -144,6 +144,16 @@ class TheScore(unittest.TestCase):
         self.assertEqual((s["idle"], s["now"], s["total"]), (2, 4, 0 + 40 + 12))
         self.assertEqual(score.idle_agents(cfg, b.rec), ["idle1", "idle2"])
 
+    def test_a_trade_with_a_denied_order_back_on_its_list_is_not_idle(self):
+        """Review 1 of the v21.2 pull request (1): a denial back is work it can pick, though it is not scored."""
+        b = Board()
+        b.o(W(1), "builders")
+        b.o(W(2), "masons", rulings=[{"verdict": "deny"}])
+        b.o(W(3), "masons", "held", after=[W(1)])
+        cfg = config({"builders": "trade", "masons": "trade"})
+        self.assertEqual(score.idle_agents(cfg, b.rec), [])
+        self.assertEqual(score.table(cfg, b.rec)[W(1)]["idle"], 0)
+
     def test_an_order_that_also_waits_on_a_question_counts_for_nothing_at_once_or_later(self):
         b = Board()
         b.o(W(1), "builders")

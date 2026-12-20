@@ -32,7 +32,7 @@ def restart(out, err):
         print("factory monitor restart: the monitor is off (monitor.enabled); nothing restarted", file=err)
         return 2
     import monitorwatch
-    problem = monitorwatch.restart(config)
+    problem = monitorwatch.owner_restart(config)
     if problem:
         print("factory monitor restart: not started: %s" % problem, file=err)
         return 1
