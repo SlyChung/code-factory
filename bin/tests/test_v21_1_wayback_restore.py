@@ -49,6 +49,24 @@ class Restore(unittest.TestCase):
                 wayback.put_back_tree(self.point, self.tools, self.copy)
         self.assertEqual(self.live(), ("live-secret\n", '{"devices": []}'))
 
+    def test_a_full_disk_keeps_them(self):
+        # the second review: held in memory and written back, a full disk loses them; moved aside, nothing is written
+        real_open = os.open
+
+        def full(path, flags, *a, **k):
+            if path in (self.key, self.devices) and flags & (os.O_WRONLY | os.O_CREAT):
+                raise OSError(28, "No space left on device")
+            return real_open(path, flags, *a, **k)
+
+        def broken(*a, **k):
+            raise OSError(28, "No space left on device")
+        with mock.patch.object(wayback.shutil, "copytree", broken), mock.patch.object(wayback.os, "open", full):
+            with self.assertRaises(OSError) as caught:
+                wayback.put_back_tree(self.point, self.tools, self.copy)
+        self.assertEqual(self.live(), ("live-secret\n", '{"devices": []}'))
+        self.assertEqual(caught.exception.errno, 28)
+        self.assertEqual([n for n in os.listdir(self.tmp) if n.startswith(".owner-records")], [], "nothing left aside")
+
     def test_a_tree_put_back_keeps_them(self):
         wayback.put_back_tree(self.point, self.tools, self.copy)
         self.assertTrue(os.path.exists(os.path.join(self.tools, "fleet", "applied.json")))
