@@ -116,6 +116,38 @@ def _modified(repo):
     return sorted(p for p in r.stdout.split("\0") if p) if r.returncode == 0 else []
 
 
+def owner_records(config):
+    """v21.1 (K1, K2): the monitor's owner records, by real path: the remembered devices and the front door's secret.
+    The point keeps no copy of them (beside factory.toml no fence keeps an agent from a copy), and going back leaves the
+    live ones as they are: a device remembered or revoked since stays so, and an old secret never works again."""
+    tools = config.at_root(config.layout["tools_dir"])
+    out = {os.path.realpath(os.path.join(tools, "monitor", "devices.json"))}
+    door = (getattr(config, "monitor", None) or {}).get("front_door_secret_file")
+    if door:
+        out.add(os.path.realpath(config.at_root(door)))
+    return out
+
+
+def _held_records(point, top):
+    """v21.1: the owner records under a folder about to be put back -> [(path, bytes, mode)], read before it goes."""
+    held = []
+    for p in point.get("owner_records") or ():
+        real_top = os.path.realpath(top)
+        if (p + os.sep).startswith(real_top + os.sep) and os.path.isfile(p) and not os.path.islink(p):
+            with open(p, "rb") as h:
+                held.append((p, h.read(), os.stat(p).st_mode & 0o777))
+    return held
+
+
+def _put_records(held):
+    for p, data, mode in held:
+        os.makedirs(os.path.dirname(p), mode=0o700, exist_ok=True)
+        fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        with os.fdopen(fd, "wb") as h:
+            h.write(data)
+        os.chmod(p, mode)
+
+
 def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of, kit_changed=()):
     """Write the restore point unless one for this release is kept already (a run stopped part way, run again, keeps the
     first). Refused when one from another install is kept. -> (folder, made now)."""
@@ -131,6 +163,10 @@ def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(os.path.join(tmp, "files"))
     saved, absent, n = [], [], 0
+    owners = owner_records(config)               # v21.1: never copied, never rolled back
+
+    def ignore(d, names):
+        return {x for x in names if x == "__pycache__" or os.path.realpath(os.path.join(d, x)) in owners}
 
     def keep(path, tree):
         nonlocal n
@@ -140,7 +176,7 @@ def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of
         n += 1
         copy = os.path.join(tmp, "files", str(n))
         if tree:
-            shutil.copytree(path, copy, symlinks=True, ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(path, copy, symlinks=True, ignore=ignore)
         else:
             shutil.copy2(path, copy)
         saved.append({"path": path, "copy": str(n), "tree": tree})
@@ -186,7 +222,7 @@ def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of
         "repos": {r: hooks_path_of(r) for r, _ in repos},
         "root": [{"path": p, "mode": mode, "text": _text(p)} for p, mode in root_files],
         "root_dirs": [d for d in root_dirs if not os.path.isdir(d)],
-        "saved": saved, "absent": absent,
+        "saved": saved, "absent": absent, "owner_records": sorted(owners),
         "sessions": sorted(config.session(s) for s in config.agents),
     }
     with open(os.path.join(tmp, "point.json"), "w", encoding="utf-8") as h:
@@ -519,9 +555,11 @@ def restore(point, folder, out=print, lost=()):
     for s in point["saved"]:
         copy = os.path.join(folder, "files", s["copy"])
         if s["tree"]:
+            held = _held_records(point, s["path"])     # v21.1: the live devices and secret stay as they are
             if os.path.lexists(s["path"]):
                 shutil.rmtree(s["path"])
             shutil.copytree(copy, s["path"], symlinks=True)
+            _put_records(held)
         else:
             shutil.copy2(copy, s["path"])
         out("put back: %s" % s["path"])

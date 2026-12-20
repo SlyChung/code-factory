@@ -316,6 +316,20 @@ def monitor_pass(config, now, restart=None, ask_dump=None, keep_pane=None):
     return out
 
 
+def front_door_line(config):
+    """v21.1 (K3): `factory status`'s line for the front door: on, with how many users, or off and why. Never the
+    secret."""
+    sys.path.insert(0, os.path.join(KIT, "monitor", "collector"))
+    import front_door
+    mon = config.monitor
+    door = front_door.FrontDoor(config.at_root(mon["front_door_secret_file"]), mon["front_door_users"],
+                                mon["front_door_user_header"], mon["front_door_secret_header"])
+    st = door.status()
+    n = len(door.users)
+    what = ("on, %d user%s listed" % (n, "" if n == 1 else "s")) if st["on"] else st["why"]
+    return "%-14s %-10s %-22s %s" % ("front door", "on" if st["on"] else "off", "-", what)
+
+
 def main(argv):
     sys.path.insert(0, BIN)
     import fleetlib
@@ -329,6 +343,7 @@ def main(argv):
         # factory status's own columns: name, state, env, what
         print("%-14s %-10s %-22s %s" % ("monitor", "up" if running(config) else "down", "-",
                                         "%s, %s" % (session(config), age)))
+        print(front_door_line(config))      # v21.1 (K3)
         return 0
     if what == "start":
         if not config.monitor.get("enabled"):

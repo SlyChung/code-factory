@@ -103,6 +103,8 @@ USAGE = """usage: factory <command> [arguments]
                                     open task's letter or a package folder
   monitor devices [--revoke <name|all>]
                                     the monitor's remembered devices; --revoke works with the monitor stopped
+  monitor front-door                the front door's secret, made new and printed once, for your sign-in proxy;
+                                    the old one stops at the monitor's next request; never from a Claude session
   spec apply <change-order> [--dry-run]
                                     the vault's: apply a change order (method/change-orders.md) whole to the spec
                                     pages, or change nothing and print the reply to send; committed alone, its

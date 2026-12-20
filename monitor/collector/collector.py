@@ -53,6 +53,7 @@ import compactions       # noqa: E402  (v17.9, K1)
 import letters_source    # noqa: E402
 import figures           # noqa: E402  (v18.7, K3: the figures file for the MCP server's tools)
 import devices as devices_mod  # noqa: E402
+import front_door as front_door_mod  # noqa: E402  (v21.1, K1)
 import usage_source      # noqa: E402
 import factory_site as site  # noqa: E402
 
@@ -129,7 +130,7 @@ class App:
                  mail_dir=None, token=None, history=None, letters_dir=None, awaiting_mailboxes=None, health_dir=None, vault_dir=None,
                  threshold=None, status_cwd=None, board=None, kit_status=None, efficiency=None, citations=None,
                  devices_path=None, public_host=None, public_port=443, device_days=90, reply_poke=None, reply_max_chars=REPLY_MAX_CHARS,
-                 presence=None, actions_log=None):
+                 presence=None, actions_log=None, front_door=None):
         # The login token lives in this object only. A restart builds a new App and so a new token.
         self.token = token or secrets.token_urlsafe(32)
         self.clock = clock
@@ -143,6 +144,8 @@ class App:
         # bare name and :443, as before; any other: only <public_host>:<public_port>)
         self.public_port = int(public_port)
         self.device_days = devices_mod.lifetime(device_days)
+        # v21.1 (K1): the owner's sign-in proxy, trusted by its secret and a listed user (None: none, as before)
+        self.front_door = front_door
         self.static = os.path.realpath(static_dir)
         self.handled_enabled = handled_enabled
         # v17.1 (K5): the Reply box, under the same switch as Handled: its body's cap (monitor.reply_max_chars) and the
@@ -709,6 +712,35 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     # -------------------------------------------------------------- login
+    def _signed_in(self):
+        """v21.1 (K1): True when the request is signed in: by the front door (its secret and a listed user, on every
+        request; the user kept in self._door), else by a remembered device's cookie (_cookie_ok). A front door's header
+        with no secret, a wrong one or an unlisted user is any unsigned request, and counts as a wrong try; while the
+        logins are locked the front door lets nobody in."""
+        app = self.server.app
+        self._door = None
+        door = app.front_door
+        if door is not None:
+            try:
+                got, user = door.check(self.headers)
+            except Exception:
+                got, user = "wrong", None
+            if got == "in" and not app.devices.locked():
+                self._device, self._secret, self._door = None, None, user
+                return True
+            if got == "wrong":
+                app.devices.wrong_try()
+        return self._cookie_ok()
+
+    def _origin_ok(self):
+        """A write's Origin: one of this monitor's own (_origins), or none from a browser signed in by a cookie (as
+        before). v21.1 (K1): a write the front door signed in must carry one, since the proxy adds its secret to
+        whatever reaches it and a browser sends Origin on every POST."""
+        origin = self.headers.get("Origin")
+        if origin is None:
+            return getattr(self, "_door", None) is None
+        return origin in self._origins()
+
     def _cookie_ok(self):
         """True when the request carries a remembered device's secret in the login cookie (v16.4; the device is kept in
         self._device). A malformed Cookie header is no cookie. v21.1 (K2): the cookie is found by its own name whatever
@@ -810,8 +842,7 @@ class Handler(BaseHTTPRequestHandler):
         logged-in device on this host's own origin."""
         app = self.server.app
         self.close_connection = True
-        origin = self.headers.get("Origin")
-        if origin is not None and origin not in self._origins():
+        if not self._origin_ok():
             return self._json(403, {"error": "cross-origin request refused"})
         doc, bad = self._body()
         if bad:
@@ -847,8 +878,7 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection = True
         if app.presence is None:
             return self._json(503, {"error": "not available"})
-        origin = self.headers.get("Origin")
-        if origin is not None and origin not in self._origins():
+        if not self._origin_ok():
             return self._json(403, {"error": "cross-origin request refused"})
         doc, bad = self._body()
         if bad:
@@ -888,6 +918,8 @@ class Handler(BaseHTTPRequestHandler):
         if not app.actions_log:
             return
         entry = {"t": app.clock(), "device": (self._device or {}).get("id"), "action": action}
+        if getattr(self, "_door", None):         # v21.1 (K1): by the front door; never the user or the secret
+            entry["by"] = "front door"
         try:
             os.makedirs(os.path.dirname(app.actions_log), mode=0o700, exist_ok=True)
             with open(app.actions_log, "a", encoding="utf-8") as h:
@@ -900,7 +932,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         app = self.server.app
         raw = urlsplit(self.path).path
-        if self._protected(raw) and not self._cookie_ok():
+        if self._protected(raw) and not self._signed_in():
             return self._unauthorized()
         if raw.startswith("/api/mail/"):
             # GET /api/mail/{id}: the full message from the cached table, by exact id. Anything odd is a plain 404.
@@ -922,9 +954,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, app.snapshot())
         if path == "/api/devices":                     # v16.4: the remembered devices, never their hashes
             now = app.clock()
-            return self._json(200, {"now": now, "devices": [dict(d, this=d["id"] == self._device["id"])
+            mine = (self._device or {}).get("id")
+            return self._json(200, {"now": now, "devices": [dict(d, this=d["id"] == mine)
                                                            for d in app.devices.listing()],
                                     "record": app.devices.status(),          # v21.1 (K2): could it be read
+                                    # v21.1 (K3): how this browser is signed in, and whether the front door is on
+                                    "signed_in": ({"by": "front door", "user": self._door} if self._door else
+                                                  {"by": "device", "name": (self._device or {}).get("name")}),
+                                    "front_door": (app.front_door.status() if app.front_door is not None else
+                                                   {"on": False, "why": "off: not set (monitor.front_door_users)"}),
                                     # v17.11 (K5): the phone route Health's Devices panel explains; no secret
                                     # V20 addendum (package 20, K1): and the port Serve answers on
                                     "route": {"public_host": app.public_host, "public_port": app.public_port,
@@ -1037,7 +1075,7 @@ class Handler(BaseHTTPRequestHandler):
         raw = urlsplit(self.path).path
         if raw == "/api/login":
             return self._login()
-        if self._protected(raw) and not self._cookie_ok():
+        if self._protected(raw) and not self._signed_in():
             return self._unauthorized()
         if raw.startswith("/api/devices/"):
             return self._device_post(raw)
@@ -1052,8 +1090,7 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection = True   # the body is never read
         if not self.server.app.handled_enabled:
             return self._json(403, {"error": "handled POST is disabled"})
-        origin = self.headers.get("Origin")
-        if origin is not None and origin not in self._origins():
+        if not self._origin_ok():
             return self._json(403, {"error": "cross-origin request refused"})
         # v15.2 (K4): the owner's letter, and its package folder, move to his handled/, as the MCP server's handled()
         # moves them. The id from the URL is never echoed; a letter is only ever one at his mailbox's root.
@@ -1093,8 +1130,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(403, {"error": "replies are off (monitor.handled)"})
         if self._public() and getattr(self, "_device", None) is None:
             return self._json(401, {"error": "unauthorized"})
-        origin = self.headers.get("Origin")
-        if origin is not None and origin not in self._origins():
+        if not self._origin_ok():
             return self._json(403, {"error": "cross-origin request refused"})
         cl = (self.headers.get("Content-Length") or "").strip()
         n = int(cl) if cl.isascii() and cl.isdigit() else -1
@@ -1529,6 +1565,13 @@ def citation_findings(config):
     return count
 
 
+def front_door_of(config):
+    """v21.1 (K1): the front door from [monitor]'s front_door_* settings: off (it says why) until the list is set."""
+    mon = config.monitor
+    return front_door_mod.FrontDoor(config.at_root(mon["front_door_secret_file"]), mon["front_door_users"],
+                                    mon["front_door_user_header"], mon["front_door_secret_header"])
+
+
 def devices_path(config):
     """v16.4: the remembered devices, <tools_dir>/monitor/devices.json: the owner's, kept from every agent."""
     return os.path.join(config.at_root(config.layout["tools_dir"]), "monitor", "devices.json")
@@ -1620,7 +1663,7 @@ def main(argv=None):
               public_host=mon.get("public_host"), public_port=mon.get("public_port", 443),
               device_days=mon.get("device_days", 90),
               reply_poke=reply_poke_of(config), reply_max_chars=mon.get("reply_max_chars", REPLY_MAX_CHARS),
-              presence=Presence(config), actions_log=config.at_root(os.path.join(config.layout["tools_dir"], "watch",
+              presence=Presence(config), front_door=front_door_of(config), actions_log=config.at_root(os.path.join(config.layout["tools_dir"], "watch",
                                                                                  "dashboard-actions.jsonl")),
               board=None if args.no_board else board_source.BoardSource(
                   vault_dir, usage_source.UsageSource(meter).tz, queue=os.path.join(config.correspondence, config.layout["runs"]),
