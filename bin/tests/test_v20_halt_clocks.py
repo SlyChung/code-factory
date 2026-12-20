@@ -77,6 +77,8 @@ WALL = {
     ("bin/places.py", "measure", "now - (last.get('t') or 0)"): "the capacity record's spacing: a measure, not a wait",
     ("bin/places.py", "waited", "now - since"): "the wall clock where the halt record cannot be read",
     ("bin/places.py", "allowed", "now - float(st['t'])"): "the places' freshness: a watcher that stopped gives none",
+    ("bin/places.py", "why_idle", "now - (o.get('since') or now)"):
+        "v21.2 (K3): the longest a report has waited, shown in the capacity record; nothing waits on it",
     ("bin/board.py", "for_owner", "now - o['since']"): "the hours shown, after the limit read through halt.elapsed",
     ("bin/board.py", "for_owner", "now - (o.get('since') or now)"): "a caller with no factory: no halt record to read",
     ("bin/floor.py", "stalled_for", "now - since"): "a caller with no factory: no halt record to read",
@@ -88,6 +90,9 @@ WALL = {
     # the first-day faults brief (K1): the watcher restarts a stopped collector halted or not (it uses no tokens)
     ("bin/monitorwatch.py", "monitor_pass", "now - beat"): "the monitor's heartbeat: whether it is fresh",
     ("bin/monitorwatch.py", "monitor_pass", "now - last"): "a restarted collector's start, which no halt pauses",
+    ("bin/monitorwatch.py", "owner_waits", "now - t"): "v21.2: the owner's restart's start, which no halt pauses",
+    ("bin/monitorwatch.py", "owner_record", "now - t"): "v21.2: whether the owner's record is ahead of the clock",
+    ("bin/monitorwatch.py", "drop_far_ahead", "now - t"): "v21.2: whether the owner's record is ahead of the clock",
     ("bin/typist.py", "typing", "now - int(ln)"): ("v20.3 (K1): a client's last keystroke, tmux's wall-clock stamp: "
                                                  "someone typing now, which no halt pauses"),
     ("bin/typist.py", "blind", "time.time() - t"): ("v20.4 (K2): a line typed without a box in this pass, a few "

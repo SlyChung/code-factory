@@ -124,7 +124,8 @@
     return (t.orders || []).map(function (oid) {
       var o = orders[oid] || { id: oid };
       var chip = { id: oid, agent: o.agent || "", status: o.status || "", joined: !!(prev && (o.after || []).indexOf(prev) >= 0),
-        free: o.linked === false, text: oid + " · " + (o.agent || "?") + " · " + (o.status || "?") };
+        free: o.linked === false && !o.score, score: o.score || null,       // v21.2 (K1): a ready order's score in words
+        text: oid + " · " + (o.agent || "?") + " · " + (o.status || "?") + (o.score ? " · " + o.score : "") };
       prev = oid;
       return chip;
     });
@@ -689,6 +690,13 @@
       { text: (sm.others || "none") + " held on others past " + L, tone: sm.others ? "other" : "muted" }],
       items: (named.stuck || []).concat(past.you || [], past.others || []).map(function (oid) { return orderItem(w, oid); }),
       more: "#/board", counts: HEALTH_COUNTS };
+    // v21.2 (K3): a report waiting past board.verdict_wait_minutes is a red item, and the top line says how many
+    var late = named.late_verdicts || [];
+    if (late.length) {
+      top.parts.push({ text: plural(late.length, "report") + " waiting past the verdict wait of " +
+        dur(named.verdict_wait || 1800), tone: "stuck" });
+      top.items = top.items.concat(late.map(function (oid) { return orderItem(w, oid); }));
+    }
     var scale = 2 * limit, rows = {};
     (h.waiting || []).forEach(function (x) {
       var age = x.age || 0, edge = age > scale;
@@ -820,8 +828,17 @@
     var land = p.landing || {};
     var why = land.landing != null ? "the week lands at " + land.landing + " of " + land.ceiling
       : (land.why || "no landing yet");
+    // v21.2 (K3): the places lent to the inspector and the reports queued past its limit, beside the places
+    var lent = p.lent != null ? " · " + p.lent + " lent to the inspector" : "";
+    var queued = p.queued ? " · " + p.queued + (p.queued === 1 ? " report" : " reports") + " queued" : "";
     return "Extra places " + p.places + " of " + p.max + " · " + p.used + " in use" +
-      (p.inspector ? " (" + p.inspector + " for verdicts)" : "") + " · " + why;
+      (p.inspector ? " (" + p.inspector + " for verdicts)" : "") + lent + queued + " · " + why;
+  }
+  // v21.2 (K3): why an idle trade is idle, in words, for its lane; null when it is not idle or nothing says
+  function idleReason(w, name) {
+    var p = w && w.places;
+    var why = p && p.idle ? p.idle[name] : null;
+    return why ? why.charAt(0).toUpperCase() + why.slice(1) : null;
   }
   // A subagent's lane: its parent and its own model, from the parent's picked order's parts (the newest part by that
   // name); without one, the model the lane reports. null for an agent that is not a subagent.
@@ -853,7 +870,7 @@
     phaseLine: phaseLine, segments: segments, goalTone: goalTone, orderChips: orderChips, noOrdersText: noOrdersText, goalView: goalView,
     agentView: agentView, gapRow: gapRow, readable: readable, unplannedView: unplannedView, viewKey: viewKey, planSteps: planSteps,
     phaseSpine: phaseSpine, phaseCounts: phaseCounts, BAR_KEY: BAR_KEY, designView: designView, spendView: spendView, orderParts: orderParts, tok: tok,
-    healthView: healthView, orderItem: orderItem, ownerView: ownerView, kitTimeline: kitTimeline, mailView: mailView, laneOrder: laneOrder, placesLine: placesLine, subagentLabel: subagentLabel,
+    healthView: healthView, orderItem: orderItem, ownerView: ownerView, kitTimeline: kitTimeline, mailView: mailView, laneOrder: laneOrder, placesLine: placesLine, idleReason: idleReason, subagentLabel: subagentLabel,
     historyMarks: historyMarks };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.WorkLogic = api;

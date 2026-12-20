@@ -2074,32 +2074,58 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   skipped); pages 665; mod 93. The three reds: a concrete order number in a new fixture (the deny-list, and its no-secret
   twin) and `places.allowed`'s freshness check not yet named in the halt clocks' WALL. Fixed and re-run as `kit`:
   test_agents 66 OK (1 skipped), ci_without_secret 2 OK, halt clocks 16 OK, several 27 OK. Skips as before.
-- 2026-12-20: v21.1 (the owner's general factory dev session's brief, "the monitor takes its sign-in from the owner's
-  front door"), built on v21 (PR 57, not merged: stacked on claude/v21-several-orders at 9af6ed4). K2 first: a restart
-  each way keeps a remembered device on v21's code (bin/tests/test_v21_1_restarts.py, the real collector under a tmux
-  of its own, started by `monitorwatch.py start` and the watcher's restart; test_v21_1_install_devices.py, the real
-  install), both green on v21 too. Found: the cookie dropped by SimpleCookie behind another app's cookie with a quote,
-  a space or a backslash (a browser sends every cookie for the host name, whatever the port), and an unreadable record
-  taken for an empty one and saved over by the next login. Red first 6 of 8 in monitor/tests/test_v21_1_devices.py.
-  Not established: why the first factory's record went from two to one (the record is the owner's and was not read;
-  its listing shows it rewritten at one device's size in the minute of the 2026-12-18 install).
-- 2026-12-20: v21.1 K1: monitor/collector/front_door.py (the secret and a listed user, both, every request; off unless
-  `monitor.front_door_users` is set; fail closed on no file, a link, another owner, mode beyond 0600, an empty or short
-  secret; read again when the file changes), wired before the cookie; a front door write needs an Origin;
-  `factory monitor front-door` (64 characters, 0600, printed once, refused under Claude Code or unreadable parents);
-  settings `front_door_users`, `front_door_user_header` (X-Forwarded-User), `front_door_secret_header`
-  (X-Factory-Front-Door), `front_door_secret_file` (<tools_dir>/monitor/front-door.key, refused outside tools_dir); the
-  read fence keeps the file (OWNER_FILE) wherever it is set; the write fence's 11 new checks passed first (tools_dir is
-  in no lane); the way back keeps no copy of it, the devices or the MCP secret. Red first: test_v21_1_front_door (no
-  module), the command 5 of 7, the read fence 3 of 3 (18 subtests), the way back 1 of 1.
-- 2026-12-20: v21.1 K3 and K4: Health's Devices panel (how this browser is in, the front door's line, a record that
-  could not be read; devices_v21_1.test.js red 4 of 4), `factory status`'s `front door` line; the README's "Behind your
-  sign-in proxy"; docs/build/factory.toml.md; OPEN Q36 (which header the owner's front door names the user in: the
-  homecloud session's answer had not come; X-Forwarded-User until then).
-- 2026-12-20: v21.1 review rounds (/code-review high, each fix red first): 1) a revoke or lifetime change on an
-  unreadable record refused (409, exit 2), a chmod alone read again, replies through the front door, the lock never
-  shuts the right secret out, the secret under tools_dir, the way back holding the records across a failure and an
-  absent folder and leaving out the MCP secret: 11 red; 2) a full disk while going back: 1 red (one finding not taken:
-  the setting outside tools_dir never shipped); 3) the way back clears around the records instead of moving them;
-  4) links: 4 of 11 red; 5) refused up front, the dry run too: 3 red; 6) checked again before clearing, refused only
-  under a folder it clears: 2 red; 7) under by either path: 2 red; 8) clear.
+- 2026-12-20: v21.2 (the owner's brief "which order goes next"), built on main once v21 merged (d1cddef). K5: repair
+  p5 carried from the factory's filed diff (`repair/proposals/p5.diff`, the millwright's, applied there 2026-12-20);
+  red first: `test_confirmed_and_ruled_gaps` 2 of 2.
+- 2026-12-20: v21.2 K1 to K3. `bin/score.py` works out each ready work order's total when read (kind, idle agents
+  woken, orders freed at once and a step later; needs followed down without recursion, a withdrawn order's replacement
+  in its place, a question, a run request, a withdrawn order with no replacement or a loop counting for nothing).
+  `board.jobs` (given the config) lists open orders: a denial back, answer and gap orders, mail, then ready work orders
+  by score, then the rest; `job_lines` and `show` give the words. `places.refusal` and `theloop.pick_refused` (no
+  ceiling too) refuse a lower pick, naming both totals; `places.kept_for` keeps a free extra place for the highest
+  across the factory. K2: `share` reserves nothing for reports (`lent` counts them); `to_rule_now` gives up to
+  `board.inspector_rulings` (4), one to a repository, the longest waiting first, the rest queued; the idle inspector is
+  told them too; a denial back in work is worked before any new pick; the inspector's subagents are its limit × 4, at
+  most the CLI's 20 (read from code.claude.com/docs/en/env-vars). K3: `trade_classes`/`why_idle` in each capacity line
+  (a growing wait alone writes none); Lanes, Efficiency's Places, Health's red late reports, the Board's scores, the
+  export's 14 columns. Decided: mail sits above scored work orders in the open group (the score replaces "linked before
+  free", so mail needed a place); "queued" counts repositories past the limit; an idle agent is any trade with nothing
+  in work and nothing pickable (the board cannot see whether its session is up). v21's tests changed where the brief
+  changes what they read (reserves gone; the class tests run with `score = false`). Red first, the new tests against
+  main: kit 2 modules unimportable (31 tests) and 6 of v21's changed tests; monitor 4 of 4; node 5 of 5.
+- 2026-12-20: v21.2 K4 and the release. The score explained once in `method/the-loop.md` (1,409 words); the board's
+  job line points there and keeps the signed row "linked orders before free ones" for the switch off (1,900);
+  `method/inspection.md` has the lent place and the limit (1,073); the trade picks "the order the kit names" (1,499 of
+  1,500). `files.sha256` and `LATER_WORDS` re-recorded. `factory monitor restart` made to exist (v20.6's and v21's
+  notes named it); `test_v21_2_release` holds every command the notes name. `upgrades/v21.2.toml` closes repair-p5.
+- 2026-12-20: review 1 of v21.2 (on d1cddef..e6d3271): two findings, both real. (1) a trade with a denied order back
+  on its list counted as idle (the score's idle test left denials out, as `ready` does), giving 20 points the capacity
+  record contradicted: idleness reads `places.pickable`. (2) `factory monitor restart` on a stale heartbeat left the
+  watcher no record, so its next turn could kill the new collector and write the owner a letter:
+  `monitorwatch.owner_restart` records `stop.restarted_at` (and the stop as told). Red first: score 1, release 1.
+- 2026-12-20: review 2 of v21.2 (on e6d3271..970ba1b): three findings on review 1's monitor fix, all real. The grace
+  was written only when the beat was already stale, `told` stopped every later letter about that stop, and the owner's
+  restart could race the watcher's own pass. `factory monitor restart` now writes its own record
+  (watch/monitor-owner-restart.json) before restarting; the watcher waits START_SECONDS from it and looks again just
+  before its own restart. Red first: release 2 of 5 (errors: no owner record), then 5 OK.
+- 2026-12-20: the first full run as kit (e6d3271) gave 6 failures; three were this release's: places.why_idle's
+  longest wait is a measure (named in the halt clocks' WALL), board now reaches bin/score.py and bin/places.py inside
+  its functions (allowed in vaultnotes' standard-library check, which now also checks both tops), and the committed
+  work sample regenerated (`score` per order, `late_verdicts`, `verdict_wait`). Two step2 base checks failed on a
+  shallow clone (fixed by unshallowing; CI's history job runs them); the monitor sockets/tmux failure was load.
+- 2026-12-20: review 3 of v21.2 (on 970ba1b..e4a09f6): five findings on the owner's monitor restart, all real. A stop
+  already told stayed told after the owner's restart failed to beat (now a new stop once the owner restarted since);
+  a record far ahead of the clock held the watcher (ignored past OWNER_AHEAD = DUMP_WAIT + 60 s); an unwritable record
+  raised (now said, and nothing restarted); a failed restart kept its record (taken back); the race was only narrowed
+  (both restarts now take a flock beside the record). Red first: release 5 of 10, then 10 OK; watcher suites 72 OK.
+- 2026-12-20: review 4 of v21.2 (on e4a09f6..c55fa52): two findings, both real. A stopped `factory monitor restart`
+  holding the lock froze the watcher's whole turn (the watcher now waits LOCK_WAIT = 5 s at most, then leaves the
+  owner's restart to start); a record ignored for being far ahead came due later as a restart nobody made (now taken
+  away when seen). Red first: release 2 of 11, then 11 OK (with halt clocks and the watch suite: 39 OK).
+- 2026-12-20: review 5 of v21.2 (on c55fa52..ade21d6): two findings, both real. A lock held past the owner's start
+  returned before the stop was recorded, so nobody was told (now a stop, told once, nothing restarted); the far-ahead
+  record was taken away unlocked and could take the owner's fresh one (now `drop_far_ahead`, under the lock, only while
+  the record holds what was read). Red first: release 2 of 13, then 13 OK; watcher suites 75 OK.
+- 2026-12-20: review 6 of v21.2 (on ade21d6..1ca1368): one finding, real. A slow owner's restart (its tmux calls past
+  LOCK_WAIT) with its record fresh was told as stuck; the watcher now reads the owner's record whether or not it got
+  the lock, and leaves a fresh one to start. Red first: release 1 of 14, then 14 OK (with the watch suite: 26 OK).

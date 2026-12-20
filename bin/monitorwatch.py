@@ -30,6 +30,8 @@ monitor. No letter reached him. So:
     python3 bin/monitorwatch.py status     up or down, and the heartbeat's age (a line of factory status; none when off)
     python3 bin/monitorwatch.py start      started when its session is not up (factory up; nothing when off)
 """
+import contextlib
+import fcntl
 import json
 import os
 import shutil
@@ -45,6 +47,7 @@ KIT = os.path.dirname(BIN)
 RESTARTS_PER_HOUR = 3      # K1: the watcher restarts a stopped collector at most this often in an hour
 START_SECONDS = 120        # K6: how long a started collector has to open its history and beat before it is judged
 STATE = os.path.join("watch", "monitor.json")
+OWNER_STATE = os.path.join("watch", "monitor-owner-restart.json")   # v21.2: `factory monitor restart`'s time
 START_SCRIPT = os.path.join(KIT, "monitor", "tools", "start-collector.sh")
 THREADS = "threads.txt"    # the collector's own name for it (collector.THREAD_DUMP)
 STUCK = "threads-stuck.txt"   # v20.6: faulthandler's, written even by a stuck interpreter (collector.FAULT_DUMP)
@@ -164,6 +167,112 @@ def restart(config):
     return start(config)
 
 
+def owner_path(config):
+    """v21.2: the owner's last restart, a file of its own so the watcher's writes of its state never undo it."""
+    return config.at_root(os.path.join(config.layout["tools_dir"], OWNER_STATE))
+
+
+def owner_restarted(config):
+    try:
+        with open(owner_path(config), encoding="utf-8") as handle:
+            return float(json.load(handle)["t"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+LOCK_WAIT = 5      # v21.2 (review 4): seconds the watcher's turn waits for the restart lock before it takes it as the
+                   # owner's restart in progress (a stopped `factory monitor restart` never holds the watcher's turn)
+
+
+@contextlib.contextmanager
+def restart_lock(config, wait=None):
+    """v21.2 (review 3): the owner's restart and the watcher's, one at a time (flock beside OWNER_STATE), so neither
+    kills the other's new session mid-start nor collides with it. `wait` None waits as long as it takes (the owner's);
+    else up to `wait` seconds, and yields False when it is still held (the watcher's). A lock that cannot be opened is
+    passed by (yields None): the owner's restart then finds its record unwritable too and says so; the watcher's goes
+    ahead as before v21.2. -> True when held."""
+    try:
+        path = owner_path(config) + ".lock"
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        handle = open(path, "a", encoding="utf-8")
+    except OSError:
+        yield None
+        return
+    with handle:
+        if wait is None:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+        else:
+            tries = max(1, int(wait / 0.1))
+            for n in range(tries):
+                try:
+                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if n == tries - 1:
+                        yield False
+                        return
+                    time.sleep(0.1)
+        try:
+            yield True
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def owner_restart(config, now=None):
+    """v21.2: `factory monitor restart`, the owner's: its time recorded first (OWNER_STATE), then the session ended and
+    started again, under restart_lock. For START_SECONDS after it the watcher's pass neither restarts the collector nor
+    writes a letter, whatever the heartbeat says (monitor_pass reads it at its start and again, under the lock, just
+    before its own restart); after that it judges it as it judges any, as a new stop. Not counted against
+    RESTARTS_PER_HOUR, which bounds the watcher's own. A record that cannot be written is not restarted (the watcher
+    would not know to wait for it); a restart that fails takes its record back. -> None or what went wrong."""
+    now = time.time() if now is None else now
+    path = owner_path(config)
+    with restart_lock(config):
+        try:
+            os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+            with open(path + ".tmp", "w", encoding="utf-8") as handle:
+                json.dump({"t": now}, handle)
+            os.replace(path + ".tmp", path)
+        except OSError as problem:
+            return "its record cannot be written at %s (%s), so the watcher would not wait for it" % (
+                path, type(problem).__name__)
+        problem = restart(config)
+        if problem is not None:
+            with contextlib.suppress(OSError):
+                os.remove(path)
+        return problem
+
+
+OWNER_AHEAD = DUMP_WAIT + 60    # v21.2 (review 3): how far past a pass's start an owner's record is still one made
+                                # while it looked; one further ahead (a clock stepped back, a bad record) is ignored
+
+
+def owner_record(config, now):
+    """The owner's restart's time when it can be one (no later than OWNER_AHEAD past `now`); else None."""
+    t = owner_restarted(config)
+    return t if t is not None and now - t > -OWNER_AHEAD else None
+
+
+def drop_far_ahead(config, now):
+    """v21.2 (review 4): an owner's record further than OWNER_AHEAD past `now` is taken away, so it never comes due
+    later as a restart nobody made; (review 5) under the restart lock, and only while it still holds what was read, so
+    an owner's restart that replaced it meanwhile stays."""
+    t = owner_restarted(config)
+    if t is None or now - t > -OWNER_AHEAD:
+        return
+    with restart_lock(config, wait=LOCK_WAIT) as held:
+        if held and owner_restarted(config) == t:
+            with contextlib.suppress(OSError):
+                os.remove(owner_path(config))
+
+
+def owner_waits(config, now):
+    """The owner's restart, when it is under START_SECONDS old at `now` (or later than it: made while a pass looked):
+    its time; else None."""
+    t = owner_record(config, now)
+    return t if t is not None and now - t < START_SECONDS else None
+
+
 def ask_dump(config, pid):
     """SIGUSR1 to the collector, which writes what each thread is doing beside its history: threads.txt from its Python
     handler, and (v20.6) threads-stuck.txt from faulthandler's, which a stuck interpreter writes too. Waits up to
@@ -272,8 +381,13 @@ def monitor_pass(config, now, restart=None, ask_dump=None, keep_pane=None):
         return []
     if window_open(config, now):
         return [("monitor", "not: the install's window is open")]
+    drop_far_ahead(config, now)
     st = read_state(config)
     stop = st.get("stop")
+    owner = owner_waits(config, now) if now - beat > bound() else None
+    if owner is not None:                         # v21.2: the owner restarted it; its start is waited for
+        return [("monitor", "restarted by the owner at %s, waiting up to %d s for its first beat" % (
+            at_text(config, owner), START_SECONDS))]
     if now - beat <= bound():
         if not stop:
             return []
@@ -282,6 +396,9 @@ def monitor_pass(config, now, restart=None, ask_dump=None, keep_pane=None):
         write_state(config, st)
         return [("monitor", "beats again (stopped at %s)" % at_text(config, stop.get("beat") or beat))]
     out = []
+    own = owner_record(config, now)
+    if stop and own is not None and own > (stop.get("at") or 0):
+        stop = None                               # v21.2 (review 3): the owner restarted it since; this stop is new
     if not stop:
         stop = st["stop"] = {"beat": beat, "at": now, "told": False}
     hour = [t for t in st.get("restarts") or [] if now - t < 3600]
@@ -300,14 +417,25 @@ def monitor_pass(config, now, restart=None, ask_dump=None, keep_pane=None):
     else:
         dump = ask_dump(config, pid)
         pane = keep_pane(config)                  # v20.6: before the restart ends the pane
-        problem = restart(config)
-        hour.append(now)
-        stop["restarted_at"] = now
-        fleetwatch.record(config, {"kind": "monitor restart", "t": now, "beat": beat, "n": len(hour),
-                                   "dump": bool(dump), "error": problem})
-        did = ("restarted it (%d of %d this hour)" % (len(hour), RESTARTS_PER_HOUR) if problem is None else
-               "tried to restart it and the restart failed: %s" % problem)
-        out.append(("monitor", "stopped since %s: %s" % (at_text(config, beat), did)))
+        with restart_lock(config, wait=LOCK_WAIT) as held:     # v21.2 (review 3): the owner's and this, one at a time
+            owner = owner_waits(config, now)      # review 6: read without the lock too: a slow owner's restart
+            if held is not False and owner is None:
+                problem = restart(config)
+        if owner is not None:                     # v21.2: the owner restarted it while this pass waited on the dump
+            return [("monitor", "restarted by the owner at %s while this pass looked; left to start" % at_text(
+                config, owner))]
+        if held is False:                         # v21.2 (reviews 4, 5): a `factory monitor restart` holds the lock
+            did = ("left it stopped (not restarted: a `factory monitor restart` has held the restart lock for over "
+                   "%d s without finishing; end it, then run it again)" % LOCK_WAIT)    # past its start: told once
+            out.append(("monitor", "stopped; not restarted: the owner's restart holds the restart lock"))
+        else:
+            hour.append(now)
+            stop["restarted_at"] = now
+            fleetwatch.record(config, {"kind": "monitor restart", "t": now, "beat": beat, "n": len(hour),
+                                       "dump": bool(dump), "error": problem})
+            did = ("restarted it (%d of %d this hour)" % (len(hour), RESTARTS_PER_HOUR) if problem is None else
+                   "tried to restart it and the restart failed: %s" % problem)
+            out.append(("monitor", "stopped since %s: %s" % (at_text(config, beat), did)))
     st["restarts"] = hour
     if not stop.get("told"):
         tell(config, now, stop, did, dump, pane)

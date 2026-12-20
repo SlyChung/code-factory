@@ -8,6 +8,7 @@
      "linked": true,
      "order": "job-4",
      "rank": 1,
+     "score": null,
      "status": "picked",
      "task": "store-t1",
      "waits": []
@@ -25,6 +26,7 @@
      "linked": false,
      "order": "job-5",
      "rank": 2,
+     "score": null,
      "status": "held",
      "task": "store-t2",
      "waits": [
@@ -44,6 +46,7 @@
      "linked": false,
      "order": "job-8",
      "rank": 4,
+     "score": null,
      "status": "held",
      "task": "store-t4",
      "waits": [
@@ -59,6 +62,7 @@
      "linked": false,
      "order": "job-13",
      "rank": 5,
+     "score": null,
      "status": "held",
      "task": "gauge-t5",
      "waits": []
@@ -83,6 +87,7 @@
      "linked": false,
      "order": "job-9",
      "rank": 1,
+     "score": null,
      "status": "held",
      "task": "gauge-t1",
      "waits": [
@@ -102,6 +107,7 @@
      "linked": false,
      "order": "job-11",
      "rank": 5,
+     "score": null,
      "status": "held",
      "task": "gauge-t5",
      "waits": [
@@ -119,6 +125,7 @@
      "linked": false,
      "order": "job-12",
      "rank": 2,
+     "score": null,
      "status": "stuck",
      "task": "gauge-t2",
      "waits": []
@@ -136,6 +143,7 @@
      "linked": false,
      "order": "job-7",
      "rank": 3,
+     "score": null,
      "status": "open",
      "task": "store-t3",
      "waits": []
@@ -150,6 +158,7 @@
      "linked": false,
      "order": "job-6",
      "rank": 3,
+     "score": null,
      "status": "held",
      "task": "store-t3",
      "waits": [
@@ -169,6 +178,7 @@
      "linked": true,
      "order": "job-14",
      "rank": 1000000000,
+     "score": null,
      "status": "picked",
      "task": "merge of /srv/store at aaaaaaaaaaaa",
      "waits": []
@@ -764,6 +774,7 @@
    "phase": "2",
    "replaced_by": null,
    "replaces": null,
+   "score": null,
    "since": 1795003200.0,
    "status": "done",
    "subject": "store-t1",
@@ -829,6 +840,7 @@
    "phase": "2",
    "replaced_by": null,
    "replaces": null,
+   "score": null,
    "since": 1795165200.0,
    "status": "picked",
    "subject": "store-t1",
@@ -858,6 +870,7 @@
    "phase": "2",
    "replaced_by": null,
    "replaces": null,
+   "score": null,
    "since": 1795158000.0,
    "status": "held",
    "subject": "store-t2",
@@ -884,6 +897,7 @@
    "phase": "2",
    "replaced_by": null,
    "replaces": null,
+   "score": null,
    "since": 1795068000.0,
    "status": "held",
    "subject": "store-t3",
@@ -905,6 +919,7 @@
    "phase": "2",
    "replaced_by": null,
    "replaces": null,
+   "score": null,
    "since": 1795172400.0,
    "status": "open",
    "subject": "store-t3",
@@ -934,6 +949,7 @@
    "phase": "2",
    "replaced_by": null,
    "replaces": null,
+   "score": null,
    "since": 1795168800.0,
    "status": "held",
    "subject": "store-t4",
@@ -962,6 +978,7 @@
    "phase": "2",
    "replaced_by": null,
    "replaces": null,
+   "score": null,
    "since": 1795154400.0,
    "status": "held",
    "subject": "gauge-t1",
@@ -999,6 +1016,7 @@
    "phase": "2",
    "replaced_by": "job-12",
    "replaces": null,
+   "score": null,
    "since": 1795082400.0,
    "status": "withdrawn",
    "subject": "gauge-t2",
@@ -1028,6 +1046,7 @@
    "phase": "2",
    "replaced_by": null,
    "replaces": null,
+   "score": null,
    "since": 1794996000.0,
    "status": "held",
    "subject": "gauge-t5",
@@ -1055,6 +1074,7 @@
    "phase": "2",
    "replaced_by": null,
    "replaces": "job-10",
+   "score": null,
    "since": 1795161600.0,
    "status": "stuck",
    "subject": "gauge-t2",
@@ -1080,6 +1100,7 @@
    "phase": "2",
    "replaced_by": null,
    "replaces": null,
+   "score": null,
    "since": 1795172400.0,
    "status": "held",
    "subject": "gauge-t5",
@@ -1119,6 +1140,7 @@
    "phase": null,
    "replaced_by": null,
    "replaces": null,
+   "score": null,
    "since": 1795172400.0,
    "status": "picked",
    "subject": "merge of /srv/store at aaaaaaaaaaaa",
@@ -1753,6 +1775,7 @@
   "subagents_from_t": 1794700800.0
  },
  "summary": {
+  "late_verdicts": [],
   "past_limit": {
    "others": [
     "job-11"
@@ -1763,7 +1786,8 @@
   },
   "stuck": [
    "job-12"
-  ]
+  ],
+  "verdict_wait": 1800
  },
  "tasks": [
   {

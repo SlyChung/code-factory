@@ -14,6 +14,14 @@ the brief, is never ruled on: brief it again once, then report the order stuck, 
 | `test-runner` | the repository, a commit and which tests | pass or fail for each, the failing lines, the command and the commit; the pending list's IDs, the frozen tests changed, the tests with no requirement tag |
 | `code-checker` | one requirement, its section, the commit and the commit the tests were accepted at | matches, or where it does not by file and line |
 
+## Several reports at once
+
+Where the factory gives extra places, a report keeps the place its order was picked on: at the report the place is
+yours to rule with, at the verdict it goes back to the trade (confirmed, free for its next pick; denied, the order is
+back in work on it). **A ruling takes no place of its own.** You rule up to `board.inspector_rulings` reports at once
+(4), one to a repository, the longest waiting first; the kit names them. Past that a report queues, its place parked;
+Lanes shows the places lent and the reports queued, and a report past `board.verdict_wait_minutes` is red on Health.
+
 ## Inspecting a tests order
 
 1. **Brief the `test-inspector`** with the order's requirements word for word, from the board (`factory board show

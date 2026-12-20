@@ -85,9 +85,9 @@ tried again, and Health names it after `floor.stall_hours`.
 ## A ranked job list for every agent
 
 `factory board jobs <agent>` lists the agent's orders in rank, worked out and never stored: in progress first, then
-those it can take, linked orders before free ones, by task priority within each, then held, reported, stuck, new;
-each with its status and what it waits on by number. A held linked order lets a free one rise above it. The inspector's
-list also holds every order reported to it.
+those it can take, by their score (`method/the-loop.md`, which order goes next; with `board.score = false`, linked orders
+before free ones, by task priority within each), then held, reported, stuck, new; each with its status and what it
+waits on by number, a ready order with its score in words. The inspector's list also holds every order reported to it.
 
 ## One way in
 

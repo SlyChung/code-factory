@@ -234,6 +234,22 @@ DEFAULTS = {
         "place_step": 10,
         "burn_hours": 6,
         "shortfall_minutes": 30,
+        # v21.2 (K1): which order goes next. Every work order that can be picked now has a total, worked out when read
+        # (bin/score.py): its kind (finishes a chain, continues one, a single order, starts one), score_idle_agent for
+        # each idle trade it frees an order of at once, score_frees_now for each order it frees at once and
+        # score_frees_later for each it frees a step later. The highest is listed first and a lower pick is refused.
+        # score = false: v21's order and refusals, line for line
+        "score": True,
+        "score_idle_agent": 20,
+        "score_finishes": 15,
+        "score_continues": 10,
+        "score_single": 5,
+        "score_starts": 0,
+        "score_frees_now": 3,
+        "score_frees_later": 1,
+        # v21.2 (K2): the reports the inspector rules at once, one to a repository, the longest waiting first, on the
+        # place each report's order already holds (a factory with extra places; unset ceiling: one at a time, as v20.6)
+        "inspector_rulings": 4,
         "may": {                             # v19.2 (K1, K2): the forms are the agents': each its own skills' commands
             "vault": ["set", "edit", "priority", "gap", "answer",
                       "pick", "done", "stuck", "ask", "wait", "idle"],
@@ -378,6 +394,8 @@ FRESH_TYPES = {
 IDLE_COMPACT_MIN = 100000
 IDLE_COMPACTION_KEYS = ("enabled", "min_tokens")
 # v19.6 (K2): each type's subagent limits and their defaults: how many at once; how deep (1: a subagent starts none)
+SCORE_POINTS = ("score_idle_agent", "score_finishes", "score_continues", "score_single", "score_starts",
+                "score_frees_now", "score_frees_later")      # v21.2 (K1): bin/score.py
 SUBAGENT_LIMITS = {"concurrent": 3, "depth": 1}
 # v21 (K3): a session may hold 1 + board.extra_places_max orders, each through its own subagents: a trade's or the
 # inspector's concurrent limit is multiplied by that, never past the CLI's own default of 20 at once
@@ -830,6 +848,17 @@ class Config:
         v = self.board.get("shortfall_minutes")
         if type(v) is not int or v < 0:
             raise ConfigError("%s: board.shortfall_minutes is a whole number, 0 or more, not %r" % (self.path, v))
+        if type(self.board.get("score")) is not bool:         # v21.2 (K1)
+            raise ConfigError("%s: board.score is true or false (false: v21's job list and refusals), not %r" % (
+                self.path, self.board.get("score")))
+        for key in SCORE_POINTS:
+            v = self.board.get(key)
+            if type(v) is not int or v < 0:
+                raise ConfigError("%s: board.%s is a whole number of points, 0 or more, not %r" % (self.path, key, v))
+        v = self.board.get("inspector_rulings")              # v21.2 (K2)
+        if type(v) is not int or v < 1:
+            raise ConfigError("%s: board.inspector_rulings is a whole number, 1 or more: the reports the inspector "
+                              "rules at once, not %r" % (self.path, v))
         budget = self.board.get("order_budget")
         if budget is not None and (not isinstance(budget, dict) or any(
                 k not in ORDER_KINDS or type(v) is not int or v <= 0 for k, v in budget.items())):

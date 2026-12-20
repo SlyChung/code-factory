@@ -1,0 +1,18 @@
+# What `factory apply kit v21.2` installs, in any factory, and how `factory verify` reads it back (docs/upgrade-toml.md).
+# Which order goes next: every work order that can be picked now has a score, worked out when read (bin/score.py); the
+# job list goes by it and a lower pick is refused, naming the higher. A report keeps the place its order was picked on,
+# lent to the inspector, who rules up to board.inspector_rulings (4) at once. The capacity record says why each trade is
+# idle. One charter changes, the trade's (it picks the order the kit names), through its one import; the loop's, the
+# board's and the inspection page change with the kit. It carries the first factory's repair p5.
+# Agents by type only. No skill changes.
+release = "v21.2"
+
+# The `issues` letters this release closes, by slug: the repair's report, which the install then names as carried.
+closes = ["repair-p5"]
+
+[[change]]
+what = "the trade's charter: pick the order the kit names (the top of the job list, by its score; the kit refuses a lower pick); through its one import"
+agents = "type:trade"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"

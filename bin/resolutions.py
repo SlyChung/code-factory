@@ -24,6 +24,23 @@ def _day(t):
     return datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%d") if t else "-"
 
 
+def _ruled(vault):
+    """{gap: (title, by)}: the decisions naming a gap that are not the vault's own (no `provisional:` field)."""
+    import os
+    import provisional
+    import vaultnotes as vn
+    out = {}
+    for rel, path in sorted(provisional._notes(vault, "Decisions")):
+        try:
+            props, _ = vn.front_matter(vn.read_note(path))
+        except vn.Malformed:
+            continue
+        gap, by = str(props.get("gap") or "").strip(), str(props.get("by") or "").strip()
+        if gap and by and by != "vault" and "provisional" not in props:
+            out[gap] = (os.path.basename(rel)[:-3], by)
+    return out
+
+
 def entries(config):
     """-> (open lines, closed lines)."""
     import provisional
@@ -36,6 +53,7 @@ def entries(config):
     for d in decisions.values():
         if d.get("gap"):
             by_gap.setdefault(d["gap"], []).append(d)
+    ruled = _ruled(config.vault_dir)
     opened, closed, named = [], [], set()
     import unplanned
     for gid, g in sorted(rec.gaps.items(), key=lambda kv: unplanned._n(kv[0])):
@@ -43,6 +61,9 @@ def entries(config):
             continue
         line = "- %s · settled by %s · %s · %s" % (gid, g["settled_by"], g.get("closed_by") or "-", _day(g["closed"]))
         mine = sorted(by_gap.get(gid) or [], key=lambda d: d["title"])
+        if not mine and gid in ruled:          # a design session's or the owner's own ruling: nothing to confirm
+            closed.append("%s · [[%s]] · ruled by %s" % ((line,) + ruled[gid]))
+            continue
         if not mine:
             opened.append(line + " · no provisional decision names it: write one, `gap: %s`" % gid)
             continue

@@ -1140,12 +1140,13 @@ its own commits:
 - [x] K8, documents built off the request with their age; the record dates an install by its day; repairs p3 and p4.
 - [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
 
-## v21.1 (the owner's general factory dev session's brief of 2026-12-20, `BRIEF-MONITOR-SIGN-IN-FROM-THE-FRONT-DOOR.md`; built on v21)
+## v21.2 (the owner's brief of 2026-12-20, `BRIEF-WHICH-ORDER-GOES-NEXT.md`; built on v21, merged)
 
-- [x] K2, why remembered devices were lost: the cookie dropped behind another app's (SimpleCookie), an unreadable record
-  saved over; both fixed; each way the collector starts tested with the real collector and the real install.
-- [x] K1, the front door: the secret and a listed user on every request, off unless set, failing closed;
-  `factory monitor front-door`; the read fence wherever the file is set; the restore point keeps no copy.
-- [x] K3, Health's Devices panel and `factory status` say how a browser is in and whether the front door is on.
-- [x] K4, the README's "Behind your sign-in proxy"; the settings page; OPEN Q36 (the header's name).
-- [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
+- [x] K5, repair p5 carried from its filed diff, its test shown failing first.
+- [x] K1, the score of a ready work order (`bin/score.py`): the job list, the pick, the extra places, the tells; the
+  settings and the switch.
+- [x] K2, a place travels with its order: no reserve for reports; the inspector rules up to `board.inspector_rulings`
+  at once, the longest waiting first; a denial back in work before any new pick; the inspector's subagents sized for it.
+- [x] K3, why idle: six classes in the capacity record; Lanes, Efficiency, Health, the Board, `factory status`, the export.
+- [x] K4, the pages inside their caps, the signed rows kept; `upgrades/v21.2.toml`.
+- [x] Release: the CHANGELOG's entry with its defaults; `factory monitor restart` made to exist, with a test.

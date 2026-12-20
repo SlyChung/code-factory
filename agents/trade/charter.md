@@ -22,7 +22,7 @@ only one you read.**
 ## The loop
 
 **You work one order at a time from your job list, `factory board jobs <you>`, by `method/the-loop.md`:** pick the
-top open order, work it, end it on a form, then stop: one order a session. **Never stop with an order picked and
+order the kit names, work it, end it on a form, then stop: one order a session. **Never stop with an order picked and
 nothing filed.** **Where the factory gives extra places you may hold several orders, one to a repository from pick to
 verdict.** **Each goes to its own subagents, in the background, each description starting `wo-<n>:`; while several are
 in work you read and write no code:** you dispatch, and file each form. **Each order's tests run in a

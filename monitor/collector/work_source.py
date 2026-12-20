@@ -208,15 +208,20 @@ def _chain(orders):
 
 def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, held_limit_hours=24,
          token_weights=None, model_weights=None, resolution=None, change_orders=None, upgrades=None, costs_since=None, housekeeping=None,
-         planner_jobs=None, tz=None, ledger_week=None, passes=None, week_unavailable=None, halts=()):
+         planner_jobs=None, tz=None, ledger_week=None, passes=None, week_unavailable=None, halts=(), config=None,
+         verdict_wait_minutes=30):
     """The document. rec: board.Record; log: its entries; agents: [{name, type, model, doing}] (the roster, with what
     the snapshot says of each), or None for the agents the orders name; costs: the history store's order rows, or None
     (no store); resolution: (open lines, closed lines) or None; change_orders: change_order_rows(), or None; upgrades:
     [{version, day}]; planner_jobs: the tasks on the planner's list (floor.order_jobs), worked out when None;
     ledger_week: week_figures() from the store's ledger (v19.6, K4), None without a store; passes: the store's
-    order_passes() for the denied orders; halts: the halted spans an order's age leaves out (V20, H5)."""
+    order_passes() for the denied orders; halts: the halted spans an order's age leaves out (V20, H5); config: the
+    factory's, for each ready order's score (v21.2, K1); verdict_wait_minutes: a report waiting longer is a red item on
+    Health (v21.2, K3)."""
     import board
+    import score
     import unplanned
+    scores = score.table(config, rec) if score.on(config) else {}
     owners = set(owners or ())
     log = list(log or [])
     by_cost = {r.get("order"): r for r in costs or []}
@@ -403,6 +408,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             "covers": list(o.get("covers") or []), "hold": holds.get(oid), "replaces": o.get("replaces"),
             "replaced_by": o.get("replaced_by"), "denials": sum(1 for r in o.get("rulings") or []
                                                                 if r.get("verdict") == "deny"),
+            "score": score.words(scores[oid]) if oid in scores else None,          # v21.2 (K1)
             "cost": _with_points(cost_of(by_cost.get(oid), token_weights, model_weights), oid, ledger_week)})
 
     names = [a for a in agents] if agents is not None else [
@@ -413,7 +419,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         if a.get("type") == "planner":         # the review of #47 (data 5): the planner's list is its jobs, as the kit
             agents_out.append(dict(a, jobs=planner_list))                       # reads them from the record
             continue
-        jobs = board.jobs(rec, a["name"], rules=a.get("type") == "inspector")
+        jobs = board.jobs(rec, a["name"], rules=a.get("type") == "inspector", config=config)
         agents_out.append(dict(a, jobs=[dict(j, hold=holds.get(j["order"])) for j in jobs]))
 
     since = now - WEEK
@@ -426,7 +432,10 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
                           if r.get("verdict") == "deny" and (r.get("at") or 0) >= since)}
 
     limit = held_limit_hours * 3600
-    summary = {"past_limit": {"you": [], "others": []}, "stuck": []}
+    summary = {"past_limit": {"you": [], "others": []}, "stuck": [],
+               "late_verdicts": sorted((o["id"] for o in rec.orders.values() if o.get("status") == "reported"   # v21.2
+                                        and now - (o.get("since") or now) > verdict_wait_minutes * 60), key=_n),
+               "verdict_wait": verdict_wait_minutes * 60}
     for oid in sorted(holds, key=_n):
         h = holds[oid]
         if not h:
@@ -454,6 +463,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
 
 
 CAPACITY_DAYS = 14        # v21 (K5): Efficiency's places allowed against places used
+IDLE_CLASSES = ("can pick", "behind", "question", "no work")    # v21.2 (K3): the idle classes Efficiency draws
 SUBAGENT_DAYS = 14        # v19.6 (K2): Efficiency's per-day rows for each subagent type
 
 WAIT_ROWS = ("you", "run", "vault", "other", "order", "unnamed", "stuck")
@@ -1146,13 +1156,25 @@ class WorkSource:
         hours = {}
         for l in lines:
             h = int(l.get("t") or 0) // 3600 * 3600
-            b = hours.setdefault(h, {"t": h, "allowed": 0, "in_use": 0, "idle_with_work": 0, "working": 0, "n": 0})
+            b = hours.setdefault(h, {"t": h, "allowed": 0, "in_use": 0, "idle_with_work": 0, "working": 0, "n": 0,
+                                     "classes": None, "measured": 0})
             b["allowed"] = max(b["allowed"], l.get("allowed") or 0)
             b["in_use"] = max(b["in_use"], l.get("in_use") or 0)
             b["working"] = max(b["working"], len(l.get("working") or []))
             b["idle_with_work"] = max(b["idle_with_work"], len(l.get("idle_with_work") or []))
             b["n"] += 1
-        return view, {"hours": [hours[h] for h in sorted(hours)], "days": CAPACITY_DAYS}
+            if isinstance(l.get("trades"), dict):        # v21.2 (K3): trade-hours in each class; a v21 line has none
+                b["measured"] += 1
+                c = b["classes"] = b["classes"] or dict.fromkeys(IDLE_CLASSES, 0.0)
+                for cls in l["trades"].values():
+                    if cls in c:
+                        c[cls] += 1
+        for b in hours.values():                         # the mean count over the hour's measured lines: trade-hours
+            if b["classes"] is not None:
+                b["classes"] = {k: round(v / b["measured"], 2) for k, v in b["classes"].items()}
+            del b["measured"]
+        return view, {"hours": [hours[h] for h in sorted(hours)], "days": CAPACITY_DAYS,
+                      "classes": list(IDLE_CLASSES)}
 
     def week(self, rec, rows, now, vault, tw, mw):
         """v19.6 (K4): (week_figures(), passes) from the store, or (None, None) without one: the ledger from a day
@@ -1187,7 +1209,8 @@ class WorkSource:
                    change_orders=change_order_rows(applied_change_orders(vault), rec.gaps),
                    upgrades=self.upgrades(), costs_since=since, housekeeping=self.housekeeping(), tz=self.tz,
                    ledger_week=fig, passes=passes, week_unavailable=getattr(self, "week_unavailable", None),
-                   halts=halts(now))
+                   halts=halts(now), config=self.config,
+                   verdict_wait_minutes=(getattr(self.config, "board", None) or {}).get("verdict_wait_minutes", 30))
 
     def doc(self):
         """-> (status, body): the last build's, with its age when it is older than the cache (v21, K8); before the first
