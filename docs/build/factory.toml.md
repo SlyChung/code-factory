@@ -328,7 +328,7 @@ are `<tools_dir>/monitor/figures.json`, both owner files.
 | `front_door_users` | `[]` (v21.1, K1: the users the owner's sign-in proxy may let in, as it names them in `front_door_user_header`; a list of strings. `[]`: the front door is off, and the monitor behaves as before) | `[]` |
 | `front_door_user_header` | `X-Forwarded-User` (v21.1: the header the proxy names the signed-in user in; a header name) | `X-Forwarded-User` |
 | `front_door_secret_header` | `X-Factory-Front-Door` (v21.1: the header the proxy carries the secret in; a header name, not the user header) | `X-Factory-Front-Door` |
-| `front_door_secret_file` | `<tools_dir>/monitor/front-door.key` (v21.1: the secret's file, made by `factory monitor front-door`, mode 0600, the owner's; kept from every agent by the read fence wherever it is set) | `<tools_dir>/monitor/front-door.key` |
+| `front_door_secret_file` | `<tools_dir>/monitor/front-door.key` (v21.1: the secret's file, made by `factory monitor front-door`, mode 0600, the owner's; a path under `layout.tools_dir`, refused elsewhere, so both fences keep it from every agent) | `<tools_dir>/monitor/front-door.key` |
 
 The usage target the monitor draws is `gate.threshold`; it no longer keeps its own 87.
 

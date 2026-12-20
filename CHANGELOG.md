@@ -94,14 +94,16 @@ it carries **the secret** (in `monitor.front_door_secret_header`, compared in co
 - **Fail closed.** No file, a file anyone else can read or that is not the owner's, a link, an empty or short secret:
   the front door is off, the token and the devices work as before, and Health and `factory status` say why.
 - **A header with no secret is nothing.** A user header with no secret, a wrong secret, an unlisted user, or either
-  header twice is any unsigned request and counts as a wrong try toward the lock; while the logins are locked the front
-  door lets nobody in. Its values are never logged.
+  header twice is any unsigned request and counts as a wrong try toward the logins' lock. The lock never shuts out the
+  right secret and a listed user: a process sending wrong headers cannot lock the owner out. Its values are never
+  logged.
 - **The secret is the owner's.** `factory monitor front-door` writes 64 random characters to the secret's file (mode
   0600 in a folder of 0700, written whole and renamed) and prints it once; run again, it makes a new one and the old
   stops at the next request. It refuses a caller with Claude Code among its parents, or one whose parents cannot be
-  read. The read fence keeps the file from every agent wherever the setting puts it (OWNER_FILE); writes were already
-  refused (tools_dir is in no lane). The install's restore point (`way-back/`) keeps no copy of it, nor of the
-  remembered devices, and going back leaves the live ones as they are.
+  read. The file must be under `layout.tools_dir`, where no lane reaches, so the write fence keeps it as it keeps the
+  devices record; the read fence keeps it from every agent (OWNER_FILE). The install's restore point (`way-back/`)
+  keeps no copy of it, nor of the remembered devices or the MCP server's secret, and going back leaves the live ones as
+  they are, even when it fails part way.
 - **The checks that guard a signed-in browser stay:** the host check, the origin check on every write (and a write the
   front door signed in must carry an origin, since the proxy adds its secret to whatever reaches it), the limit on
   wrong tries. The secret and the header names are never written to a log, a record, an export or a page; an action
@@ -120,7 +122,9 @@ was found:
   cookie is now found by its name whatever else the header holds, each value of that name tried.
 - **A record that could not be read was taken for an empty one**, and the next login saved one device over it. Now
   it keeps the devices already read, writes nothing over the file, and Health says the record could not be read; a
-  device added meanwhile is written once the record reads again. `factory monitor devices` says so too, exit 2.
+  device added meanwhile is written once the record reads again, a revoke or a lifetime change is refused (409, or
+  exit 2 from `factory monitor devices`) rather than undone when the record reads again, and a record put right by a
+  chmod alone is read again.
 - Not established: why the first factory's record went from two devices to one. The record was rewritten at one
   device's size in the minute of the 2026-12-18 install and again two minutes after the monitor came back on 2026-12-20;
   the record is the owner's and was not read.
@@ -142,7 +146,7 @@ read. `factory status` has a `front door` line: on, with how many users, or off 
 | The shortest secret taken | `monitor/collector/front_door.py` `MIN_SECRET` | 32 characters |
 | The secret's length when made | `bin/monitordevices.py` `front_door` | 48 random bytes, 64 characters |
 | A front door write needs an Origin | `monitor/collector/collector.py` `_origin_ok` | on |
-| While locked, the front door lets nobody in | `monitor/collector/collector.py` `_signed_in` | on |
+| The secret's file is under `layout.tools_dir` | `hooks/factory_config.py` | refused elsewhere |
 
 ### Upgrading
 

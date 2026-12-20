@@ -715,8 +715,9 @@ class Handler(BaseHTTPRequestHandler):
     def _signed_in(self):
         """v21.1 (K1): True when the request is signed in: by the front door (its secret and a listed user, on every
         request; the user kept in self._door), else by a remembered device's cookie (_cookie_ok). A front door's header
-        with no secret, a wrong one or an unlisted user is any unsigned request, and counts as a wrong try; while the
-        logins are locked the front door lets nobody in."""
+        with no secret, a wrong one or an unlisted user is any unsigned request, and counts as a wrong try toward the
+        logins' lock. The lock is for guessable tokens and codes: it never shuts out the right secret and a listed user,
+        so a process sending wrong headers cannot lock the owner out (v21.1's first review)."""
         app = self.server.app
         self._door = None
         door = app.front_door
@@ -725,7 +726,7 @@ class Handler(BaseHTTPRequestHandler):
                 got, user = door.check(self.headers)
             except Exception:
                 got, user = "wrong", None
-            if got == "in" and not app.devices.locked():
+            if got == "in":                  # the first review: the lock never shuts the right secret out
                 self._device, self._secret, self._door = None, None, user
                 return True
             if got == "wrong":
@@ -857,12 +858,14 @@ class Handler(BaseHTTPRequestHandler):
         m = DEVICE_ROUTE.match(raw)
         if not m:
             return self._text(405, "method not allowed")
-        if m.group(2) == "revoke":
-            if not app.devices.revoke(m.group(1)):
-                return self._json(404, {"error": "no such device"})
-            return self._send(204, b"", "text/plain; charset=utf-8")
         try:
+            if m.group(2) == "revoke":
+                if not app.devices.revoke(m.group(1)):
+                    return self._json(404, {"error": "no such device"})
+                return self._send(204, b"", "text/plain; charset=utf-8")
             done = app.devices.set_lifetime(m.group(1), devices_mod.offered(doc.get("days")))
+        except devices_mod.Unreadable as problem:      # v21.1 (the first review): undone when the record reads again
+            return self._json(409, {"error": str(problem)})
         except ValueError as problem:
             return self._json(400, {"error": str(problem)})
         if not done:
@@ -1128,7 +1131,7 @@ class Handler(BaseHTTPRequestHandler):
         app = self.server.app
         if not app.handled_enabled or app.mail is None:
             return self._json(403, {"error": "replies are off (monitor.handled)"})
-        if self._public() and getattr(self, "_device", None) is None:
+        if self._public() and getattr(self, "_device", None) is None and getattr(self, "_door", None) is None:
             return self._json(401, {"error": "unauthorized"})
         if not self._origin_ok():
             return self._json(403, {"error": "cross-origin request refused"})

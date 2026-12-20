@@ -43,6 +43,10 @@ def main(argv, out=None, err=None):
     import devices
     path = os.path.join(config.at_root(config.layout["tools_dir"]), "monitor", "devices.json")
     store = devices.Devices(path)
+    problem = store.status()["why"]
+    if problem:                          # v21.1 (K2): never read as no devices, nor revoked from
+        print("factory monitor devices: %s" % problem, file=err)
+        return 2
     if len(argv) == 3:
         gone = store.revoke(argv[2])
         if not gone:
@@ -51,10 +55,6 @@ def main(argv, out=None, err=None):
         for d in gone:
             print("revoked %s (%s): its next request is refused" % (d["name"], d["id"]), file=out)
         return 0
-    problem = store.status()["why"]
-    if problem:                          # v21.1 (K2): never read as no devices
-        print("factory monitor devices: %s" % problem, file=err)
-        return 2
     listed = store.listing()
     if not listed:
         print("no remembered devices in %s" % path, file=out)

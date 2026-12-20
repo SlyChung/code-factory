@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""The first review of v21.1: going back never loses the monitor's live owner records. A tree put back holds them
+across its removal even when the copy fails part way, and a folder the point says was not there yet is taken away
+with them kept. The MCP server's secret is left out of the point as the devices and the front door's secret are.
+
+    python3 -m unittest discover -s bin/tests -p 'test_v21_1_wayback_restore.py'
+"""
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BIN = os.path.dirname(HERE)
+sys.path.insert(0, BIN)
+import wayback  # noqa: E402
+
+
+class Restore(unittest.TestCase):
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="v21-1-wayback-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.tools = os.path.join(self.tmp, "_tools")
+        os.makedirs(os.path.join(self.tools, "monitor"))
+        self.key = os.path.join(self.tools, "monitor", "front-door.key")
+        self.devices = os.path.join(self.tools, "monitor", "devices.json")
+        for p, text in ((self.key, "live-secret\n"), (self.devices, '{"devices": []}')):
+            with open(p, "w") as h:
+                h.write(text)
+            os.chmod(p, 0o600)
+        self.copy = os.path.join(self.tmp, "copy")
+        os.makedirs(os.path.join(self.copy, "fleet"))
+        with open(os.path.join(self.copy, "fleet", "applied.json"), "w") as h:
+            h.write("{}")
+        self.point = {"owner_records": [self.key, self.devices]}
+
+    def live(self):
+        with open(self.key) as h, open(self.devices) as g:
+            return h.read(), g.read()
+
+    def test_a_copy_that_fails_part_way_keeps_the_live_records(self):
+        def broken(*a, **k):
+            os.makedirs(self.tools)
+            raise OSError(28, "No space left on device")
+        with mock.patch.object(wayback.shutil, "copytree", broken):
+            with self.assertRaises(OSError):
+                wayback.put_back_tree(self.point, self.tools, self.copy)
+        self.assertEqual(self.live(), ("live-secret\n", '{"devices": []}'))
+
+    def test_a_tree_put_back_keeps_them(self):
+        wayback.put_back_tree(self.point, self.tools, self.copy)
+        self.assertTrue(os.path.exists(os.path.join(self.tools, "fleet", "applied.json")))
+        self.assertEqual(self.live(), ("live-secret\n", '{"devices": []}'))
+        self.assertEqual(os.stat(self.key).st_mode & 0o777, 0o600)
+
+    def test_a_folder_that_was_not_there_is_taken_away_with_them_kept(self):
+        with open(os.path.join(self.tools, "added-by-the-install"), "w") as h:
+            h.write("x")
+        wayback.take_away(self.point, self.tools)
+        self.assertFalse(os.path.exists(os.path.join(self.tools, "added-by-the-install")))
+        self.assertEqual(self.live(), ("live-secret\n", '{"devices": []}'))
+
+    def test_the_mcp_secret_is_an_owner_record(self):
+        config = mock.Mock(layout={"tools_dir": "_tools"}, monitor={"front_door_secret_file": "_tools/x.key"})
+        config.at_root = lambda p: os.path.join(self.tmp, p)
+        config.mcp = {"secret_file": "_tools/mcp/secret.env"}
+        found = wayback.owner_records(config)
+        self.assertIn(os.path.join(self.tools, "mcp", "secret.env"), found)
+        self.assertIn(self.devices, found)
+        self.assertIn(os.path.join(self.tools, "x.key"), found)
+
+
+if __name__ == "__main__":
+    unittest.main()

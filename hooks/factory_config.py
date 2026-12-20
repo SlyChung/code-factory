@@ -627,8 +627,11 @@ class Config:
         if self.monitor["front_door_user_header"].lower() == self.monitor["front_door_secret_header"].lower():
             raise ConfigError("%s: monitor.front_door_user_header and monitor.front_door_secret_header are the same "
                               "header: the user and the secret come in two" % self.path)
-        if not (isinstance(self.monitor["front_door_secret_file"], str) and self.monitor["front_door_secret_file"]):
-            raise ConfigError("%s: monitor.front_door_secret_file is a path in quotes" % self.path)
+        door, tools = self.monitor["front_door_secret_file"], self.at_root(self.layout["tools_dir"])
+        if not (isinstance(door, str) and door and
+                os.path.realpath(self.at_root(door)).startswith(os.path.realpath(tools) + os.sep)):
+            raise ConfigError("%s: monitor.front_door_secret_file %r is a path under layout.tools_dir, where no agent's "
+                              "lane reaches (the write fence keeps it as it keeps the devices record)" % (self.path, door))
         # launcher.plugin_dirs left out: the kit's mod while the monitor is on, as docs/build/factory.toml.md says (the
         # review of #4: the code gave none, and every agent read "no heartbeat"); an explicit [] still means none
         if "plugin_dirs" not in (data.get("launcher") or {}):

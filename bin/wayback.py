@@ -125,15 +125,19 @@ def owner_records(config):
     door = (getattr(config, "monitor", None) or {}).get("front_door_secret_file")
     if door:
         out.add(os.path.realpath(config.at_root(door)))
+    mcp = (getattr(config, "mcp", None) or {}).get("secret_file")     # the first review: the MCP server's secret too
+    if mcp:
+        out.add(os.path.realpath(config.at_root(mcp)))
     return out
 
 
 def _held_records(point, top):
-    """v21.1: the owner records under a folder about to be put back -> [(path, bytes, mode)], read before it goes."""
+    """v21.1: the owner records under a folder (or the record itself) about to go -> [(path, bytes, mode)], read
+    before it goes."""
     held = []
+    real_top = os.path.realpath(top)
     for p in point.get("owner_records") or ():
-        real_top = os.path.realpath(top)
-        if (p + os.sep).startswith(real_top + os.sep) and os.path.isfile(p) and not os.path.islink(p):
+        if (p == real_top or p.startswith(real_top + os.sep)) and os.path.isfile(p) and not os.path.islink(p):
             with open(p, "rb") as h:
                 held.append((p, h.read(), os.stat(p).st_mode & 0o777))
     return held
@@ -146,6 +150,30 @@ def _put_records(held):
         with os.fdopen(fd, "wb") as h:
             h.write(data)
         os.chmod(p, mode)
+
+
+def put_back_tree(point, path, copy):
+    """A folder put back from its copy, the live owner records under it held across: written back even when the copy
+    fails part way (the first review of v21.1), since the point keeps no copy of them."""
+    held = _held_records(point, path)
+    try:
+        if os.path.lexists(path):
+            shutil.rmtree(path)
+        shutil.copytree(copy, path, symlinks=True)
+    finally:
+        _put_records(held)
+
+
+def take_away(point, path):
+    """A folder or file the point says was not there yet, taken away; the live owner records under it kept."""
+    held = _held_records(point, path)
+    try:
+        if os.path.isdir(path) and not os.path.islink(path):
+            shutil.rmtree(path)
+        elif os.path.lexists(path):
+            os.remove(path)
+    finally:
+        _put_records(held)
 
 
 def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of, kit_changed=()):
@@ -555,20 +583,13 @@ def restore(point, folder, out=print, lost=()):
     for s in point["saved"]:
         copy = os.path.join(folder, "files", s["copy"])
         if s["tree"]:
-            held = _held_records(point, s["path"])     # v21.1: the live devices and secret stay as they are
-            if os.path.lexists(s["path"]):
-                shutil.rmtree(s["path"])
-            shutil.copytree(copy, s["path"], symlinks=True)
-            _put_records(held)
+            put_back_tree(point, s["path"], copy)      # v21.1: the live devices and secrets stay as they are
         else:
             shutil.copy2(copy, s["path"])
         out("put back: %s" % s["path"])
     for p in point["absent"]:
-        if os.path.isdir(p) and not os.path.islink(p):
-            shutil.rmtree(p)
-            out("taken away: %s" % p)
-        elif os.path.lexists(p):
-            os.remove(p)
+        if os.path.lexists(p):
+            take_away(point, p)                        # v21.1: the live owner records under it kept
             out("taken away: %s" % p)
     if point.get("vault_head"):
         vault, head = point["vault"], point["vault_head"]

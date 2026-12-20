@@ -111,9 +111,10 @@ class SignedIn(Base):
         self.assertEqual(self.get(user=None, secret="y" * 40)[0], 401)       # the 20th: a secret with no user
         st, _, _ = self.http.request("POST", "/api/login", auth=False, body=json.dumps({"token": TOKEN}).encode())
         self.assertEqual(st, 429, "the logins are locked as by 20 wrong tokens")
-        self.assertEqual(self.get()[0], 401, "while locked the front door lets nobody in")
-        self.clock.t += 61
-        self.assertEqual(self.get()[0], 200)
+        # the first review of v21.1: the lock is for guessable tokens and codes; a process sending wrong headers must
+        # not shut the owner's front door
+        self.assertEqual(self.get()[0], 200, "while locked the right secret and a listed user still come in")
+        self.assertEqual(self.get(secret="z" * 40)[0], 401)
 
     def test_a_user_header_with_no_secret_counts_toward_the_lock(self):
         for _ in range(20):
@@ -146,6 +147,16 @@ class Writes(Base):
     def test_a_front_door_write_with_no_origin_is_refused(self):
         # a browser sends Origin on every POST; the proxy adds the secret to whatever reaches it
         self.assertEqual(self.post("/api/devices/pair", b"{}", origin=None)[0], 403)
+
+
+class ReviewOneWrites(Base):
+    def test_a_reply_through_the_front_door_is_not_refused_as_unsigned(self):
+        mail = os.path.join(self.t.root, "mail", "owner")
+        os.makedirs(mail)
+        app = self.make(handled_enabled=True, mail_dir=mail)
+        http = self.serve(app)
+        st, _, body = self.post("/api/mail/nope.md/reply", json.dumps({"body": "x"}).encode(), http=http)
+        self.assertNotIn(st, (401, 403), body)
 
 
 class FailClosed(Base):
@@ -261,7 +272,9 @@ class Unset(unittest.TestCase):
         self.assertEqual(door.state()[1], "off: no users are listed (monitor.front_door_users)")
         for bad in ('front_door_users = "owner"', "front_door_users = [1]", 'front_door_users = [""]',
                     'front_door_user_header = "X User"', 'front_door_secret_header = ""',
-                    'front_door_secret_header = "X-Forwarded-User"'):
+                    'front_door_secret_header = "X-Forwarded-User"',
+                    'front_door_secret_file = "%s/elsewhere/front-door.key"' % t.root,        # the first review:
+                    'front_door_secret_file = "vault/front-door.key"'):                     # outside tools_dir
             with open(path, "w") as h:
                 h.write(__import__("_samples").toy_factory_toml(t.root, meter=t.meter, extra="\n[monitor]\n%s\n" % bad))
             with self.assertRaises(factory_config.ConfigError, msg=bad):

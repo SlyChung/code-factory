@@ -443,7 +443,7 @@ class TheFrontDoorSecret(ReadFence):
                     self.assertEqual(code, 2, err)
 
     def test_wherever_the_setting_puts_it(self):
-        elsewhere = self.P("owner-secrets/door.txt")
+        elsewhere = self.P("_tools/private/door.txt")       # anywhere under tools_dir (v21.1's first review)
         os.makedirs(os.path.dirname(elsewhere))
         with open(elsewhere, "w") as h:
             h.write("x" * 64)

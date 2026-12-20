@@ -390,12 +390,12 @@ check a key itself (the collector is standard library only); it trusts the front
 - **A user header by itself is not accepted, and why.** The factory's agents run on the same machine as the monitor,
   and any process there can send it a request with any header it likes. Only the secret, which no agent can read,
   makes the proxy's word count. A request that names a user with no secret, or a wrong one, is any unsigned request,
-  and counts as a wrong try toward the lock (20 a minute, then every login and the front door answer nothing for a
-  minute).
+  and counts as a wrong try toward the logins' lock (20 a minute, then every token or code login answers 429 for a
+  minute). The lock never shuts out the right secret and a listed user.
 - **The secret is yours.** Run `factory monitor front-door` in your own shell (it refuses inside a Claude Code
   session): it writes a long random secret to `monitor.front_door_secret_file` (default
-  `<tools_dir>/monitor/front-door.key`, mode 0600, beside the devices record; no agent reads or writes it, and the
-  install's restore point keeps no copy) and prints it once, for you to give the proxy. Run it again for a new one;
+  `<tools_dir>/monitor/front-door.key`, mode 0600, beside the devices record; it must be under `layout.tools_dir`;
+  no agent reads or writes it, and the install's restore point keeps no copy) and prints it once, for you to give the proxy. Run it again for a new one;
   the old stops working at the monitor's next request.
 - **List who may come in**, in `factory.toml`, as your proxy names them:
 

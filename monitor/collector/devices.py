@@ -35,6 +35,11 @@ NAME_MAX = 40
 SEEN_EVERY = 60                                 # last-seen is written at most once a minute per device
 
 
+class Unreadable(Exception):
+    """v21.1 (the first review): a revoke or a lifetime change asked while the record cannot be read. It would change
+    memory only, and be undone when the record reads again (a revoked phone let back in), so it is refused."""
+
+
 def lifetime(value):
     """A lifetime as the login form, the list or the setting gives it -> days (int) or "never"; ValueError otherwise."""
     if value == "never":
@@ -96,7 +101,7 @@ class Devices:
     def _stat(self):
         try:
             st = os.stat(self.path)
-            return (st.st_mtime_ns, st.st_size)
+            return (st.st_mtime_ns, st.st_size, st.st_ino, st.st_mode, st.st_ctime_ns)
         except OSError:
             return None
 
@@ -104,7 +109,7 @@ class Devices:
         if not self.path:
             return
         stamp = self._stat()
-        if not force and stamp == self.stamp:
+        if not force and stamp == self.stamp and not self.problem:     # a record that failed is tried again each time
             return
         self.stamp = stamp
         try:
@@ -191,9 +196,12 @@ class Devices:
             return [{k: d.get(k) for k in ("id", "name", "made", "seen", "expires")} for d in self.devices]
 
     def revoke(self, which):
-        """which: a device's id or name, or "all". -> the devices revoked."""
+        """which: a device's id or name, or "all". -> the devices revoked. Raises Unreadable while the record cannot be
+        read (v21.1)."""
         with self.lock:
             self._load()
+            if self.problem:
+                raise Unreadable(self.problem)
             gone = [d for d in self.devices if which == "all" or which in (d["id"], d["name"])]
             if gone:
                 self.devices = [d for d in self.devices if d not in gone]
@@ -205,6 +213,8 @@ class Devices:
         days = lifetime(days)
         with self.lock:
             self._load()
+            if self.problem:
+                raise Unreadable(self.problem)
             for d in self.devices:
                 if d["id"] == device_id:
                     d["expires"] = None if days == "never" else self.clock() + days * DAY

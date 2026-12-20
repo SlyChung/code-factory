@@ -93,6 +93,57 @@ class Record(unittest.TestCase):
         self.assertEqual((fresh.listing(), fresh.status()["ok"]), ([], True), "no file yet: no devices, nothing wrong")
 
 
+class ReviewOne(unittest.TestCase):
+    """The first review of v21.1: a revoke or a lifetime change while the record cannot be read is refused (it would
+    be lost when the record reads again, letting a revoked phone back in), and a record put right by a chmod alone
+    (no new mtime or size) is read again."""
+
+    def setUp(self):
+        self.t = Tree()
+        self.addCleanup(self.t.close)
+        self.clock = Clock()
+        self.file = os.path.join(self.t.root, "tools", "monitor", "devices.json")
+        _, self.secrets = two(self.file, self.clock)
+
+    def broken(self, store):
+        with open(self.file, "rb") as h:
+            good = h.read()
+        with open(self.file, "w") as h:
+            h.write("{")
+        self.clock.t += 1
+        os.utime(self.file, (self.clock.t, self.clock.t))
+        self.assertFalse(store.status()["ok"])
+        return good
+
+    def test_a_revoke_while_the_record_cannot_be_read_is_refused(self):
+        store = D.Devices(self.file, clock=self.clock)
+        [desk] = [d for d in store.listing() if d["name"] == "the desk"]
+        good = self.broken(store)
+        with self.assertRaises(D.Unreadable):
+            store.revoke(desk["id"])
+        with self.assertRaises(D.Unreadable):
+            store.set_lifetime(desk["id"], 30)
+        with open(self.file, "wb") as h:
+            h.write(good)
+        self.clock.t += 1
+        self.assertEqual(len(store.listing()), 2)
+
+    def test_a_record_put_right_by_a_chmod_alone_is_read_again(self):
+        store = D.Devices(self.file, clock=self.clock)
+        st = os.stat(self.file)
+        os.chmod(self.file, 0o000)
+        self.addCleanup(os.chmod, self.file, 0o600)
+        if os.access(self.file, os.R_OK):
+            self.skipTest("running as root: a file of mode 000 is still readable")
+        os.utime(self.file, ns=(st.st_atime_ns, st.st_mtime_ns + 1))
+        self.assertFalse(store.status()["ok"])
+        os.chmod(self.file, 0o600)                     # mtime and size as they were
+        self.assertTrue(store.status()["ok"])
+        store.add("the laptop", 90)
+        with open(self.file) as h:
+            self.assertEqual(len(json.load(h)["devices"]), 3)
+
+
 class Collector(unittest.TestCase):
     def setUp(self):
         self.t = Tree()
@@ -136,6 +187,19 @@ class Collector(unittest.TestCase):
         name = cookie.split("=", 1)[0]
         header = "%s=not-a-device; %s" % (name, cookie)     # a stale cookie of the same name on another path
         self.assertEqual(http.request("GET", "/api/snapshot", auth=False, headers={"Cookie": header})[0], 200)
+
+    def test_a_revoke_from_health_while_the_record_cannot_be_read_answers_409_and_why(self):
+        http = self.serve(self.app())
+        cookie = self.login(http)
+        doc = json.loads(http.request("GET", "/api/devices", auth=False, headers={"Cookie": cookie})[2])
+        with open(self.file, "w") as h:
+            h.write("{")
+        self.clock.t += 1
+        os.utime(self.file, (self.clock.t, self.clock.t))
+        st, _, body = http.request("POST", "/api/devices/%s/revoke" % doc["devices"][0]["id"], auth=False,
+                                   headers={"Cookie": cookie}, body=b"{}")
+        self.assertEqual(st, 409, body)
+        self.assertIn("could not be read", json.loads(body)["error"])
 
     def test_health_s_devices_say_the_record_could_not_be_read(self):
         http = self.serve(self.app())

@@ -123,6 +123,20 @@ class Command(Base):
         self.assertFalse(os.path.exists(self.key))
 
 
+class ReviewOneRevoke(Base):
+    def test_a_revoke_from_the_terminal_on_an_unreadable_record_says_why(self):
+        rec = os.path.join(self.tmp, "_tools", "monitor", "devices.json")
+        os.makedirs(os.path.dirname(rec), mode=0o700)
+        with open(rec, "w") as h:
+            h.write("{")
+        code, out, err = self.factory("devices", "--revoke", "Safari on iPhone")
+        self.assertEqual(code, 2)
+        self.assertIn("could not be read", err)
+        self.assertNotIn("no remembered device", err)
+        with open(rec) as h:
+            self.assertEqual(h.read(), "{")
+
+
 class Status(Base):
     monitor = 'front_door_users = ["owner@example.invalid"]\nenabled = true'
 
