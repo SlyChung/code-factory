@@ -1,0 +1,283 @@
+#!/usr/bin/env python3
+"""v21 (K2, K3, K4): several orders in work at once.
+
+K2  Reports waiting for a verdict, past the one the inspector is on, take the extra places first; the trades' second
+    and later orders get the rest: an order denied and come back, a code order whose tests are confirmed, a new tests
+    order. A pick that needs a place there is none of is refused with one line saying what holds the places.
+K3  A trade has one order to a repository from its pick to its verdict; a report no longer makes it wait; its session
+    is cleared only when nothing is in work or past its context's cap, and a new session takes up each order in work;
+    an order nobody works is named.
+K4  The inspector rules several reports at once, one to a repository; its session is cleared once nothing is left.
+
+    python3 -m unittest discover -s bin/tests -p 'test_v21_several.py'
+"""
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import watched as Wd  # noqa: E402
+
+NOW, MIN = Wd.NOW, Wd.MIN
+REPOS = ("alpha", "beta", "gamma", "delta")
+REPORTERS = {"alpha": "readers", "beta": "masons", "gamma": "smiths"}   # each report from a trade of its own
+EXTRA = '\n[agents.masons]\ntype = "trade"\ndir = "masons"\n\n[agents.smiths]\ntype = "trade"\ndir = "smiths"\n'
+
+
+class Several(Wd.Watched):
+    def setUp(self):
+        super().setUp()
+        self.write_config(Wd.CONFIG + EXTRA + "\n[board]\nextra_places_max = 3\n")
+        for d in ("masons", "smiths", "mail/masons", "mail/smiths"):
+            os.makedirs(os.path.join(self.root, d), exist_ok=True)
+        import floor
+        floor.session_start = lambda config, stem, prompt, model=None: self.launched.append((stem, prompt))
+        import places
+        self.places = places
+        old = places.step
+        self.addCleanup(lambda: setattr(places, "step", old))
+        places.step = lambda config, now=None, rec=None: []       # the places are the test's: give()
+        for stem in self.up:
+            self.lane(stem, ctx=20000)
+        self.tasks = {}
+        for repo in REPOS:
+            tid = "%s-t1" % repo
+            r = self.run_board("add", "task", tid, "clock-g1", "a piece in %s" % repo, "--component", repo,
+                               where="planner")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.tasks[repo] = tid
+
+    def give(self, n):
+        self.places._write_state(self.config(), {"places": n})
+
+    def order(self, repo, agent="builders", kind=None):
+        """An open order of `agent` in `repo` (the toy's store: clock-t2). -> its number."""
+        task = "clock-t2" if repo == "store" else self.tasks[repo]
+        oid = self.board.add_order(self.vault, task, agent, NOW, who="planner",
+                                   extra={"kind": kind} if kind else None)
+        self.board.settle(self.vault, NOW)
+        self.assertEqual(self.status(oid), "open")
+        return oid
+
+    def reported(self, repo, agent=None):
+        """A report waiting for the verdict, in `repo`, put there by the board's own moves."""
+        agent = agent or REPORTERS[repo]
+        oid = self.order(repo, agent)
+        self.board.pick(self.vault, oid, agent, NOW)
+        self.board.report_done(self.vault, oid, "abc1234", {}, agent, NOW)
+        return oid
+
+    def pick(self, oid, stem="builders"):
+        return self.run_board("pick", oid, where=stem)
+
+    def picked(self, oid, stem="builders"):
+        r = self.pick(oid, stem)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+
+    def refused(self, oid, words, stem="builders"):
+        r = self.pick(oid, stem)
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        self.assertIn(words, r.stderr)
+        self.assertEqual(self.status(oid), "open")
+        return r.stderr
+
+
+class InspectionsFirst(Several):
+    def test_three_reports_waiting_and_two_places_leave_a_trade_no_second_order(self):
+        for repo in ("alpha", "beta", "gamma"):
+            self.reported(repo)
+        self.give(2)
+        gauge = self.order("delta")
+        why = self.refused(gauge, "no extra place free")
+        self.assertIn("2 held by reports waiting for a verdict (3 waiting)", why)
+        self.assertEqual(why.count("\n"), 1, "one line")
+
+    def test_one_place_and_two_reports_waiting_leave_the_trade_one_order(self):
+        self.reported("alpha")
+        self.reported("beta")
+        self.give(1)
+        self.refused(self.order("delta"), "no extra place free")
+
+    def test_a_report_ruled_frees_a_place(self):
+        first = self.reported("alpha")
+        self.reported("beta")
+        self.reported("gamma")
+        self.give(2)
+        gauge = self.order("delta")
+        self.refused(gauge, "no extra place free")
+        self.board.rule(self.vault, first, "confirm", None, "inspector", NOW)
+        self.turn(NOW + MIN)
+        self.picked(gauge)
+
+    def test_two_reports_in_one_repository_take_one_place_between_them(self):
+        self.reported("alpha")
+        self.reported("alpha", agent="masons")
+        self.give(1)
+        self.picked(self.order("delta"))
+
+    def test_the_three_kinds_of_trade_order_are_taken_in_order(self):
+        self.give(1)
+        denied = self.order("alpha")
+        self.board.pick(self.vault, denied, "builders", NOW)
+        self.board.report_done(self.vault, denied, "abc1234", {}, "builders", NOW)
+        self.board.rule(self.vault, denied, "deny", "the test proves nothing", "inspector", NOW, reopen=True)
+        self.assertEqual(self.status(denied), "open")
+        code = self.order("beta", kind="code")
+        tests = self.order("gamma", kind="tests")
+        self.refused(tests, "%s comes first: a denied order back on its list" % denied)
+        self.refused(code, "%s comes first: a denied order back on its list" % denied)
+        self.picked(denied)
+        self.refused(tests, "%s comes first: a code order whose tests are confirmed" % code)
+        self.refused(code, "no extra place free", )
+        self.give(2)
+        self.refused(tests, "%s comes first: a code order whose tests are confirmed" % code)
+        self.picked(code)
+
+    def test_a_lower_order_leaves_the_last_place_to_another_trade_s_higher_one(self):
+        self.give(1)
+        readers_first = self.order("alpha", agent="readers")
+        self.board.pick(self.vault, readers_first, "readers", NOW)
+        back = self.order("beta", agent="readers")
+        self.board.pick(self.vault, back, "readers", NOW)
+        self.board.report_done(self.vault, back, "abc1234", {}, "readers", NOW)
+        self.board.rule(self.vault, back, "deny", "no", "inspector", NOW, reopen=True)
+        mine = self.order("gamma", kind="tests")
+        why = self.refused(mine, "kept for %s" % back)
+        self.assertIn("on readers's list", why)
+
+
+class OneToARepository(Several):
+    def test_two_picks_in_one_repository_are_refused_in_two_accepted(self):
+        self.give(3)
+        same = self.order("store")
+        self.refused(same, "one order to a repository: %s is in work in store" % self.wo)
+        self.picked(self.order("alpha"))
+
+    def test_an_order_whose_task_names_no_repository_counts_as_every_one(self):
+        self.give(3)
+        self.board.change(self.vault, "alpha-t1", {"component": ""}, "planner", NOW)
+        self.refused(self.order("alpha"), "every repository")
+
+    def test_a_pick_straight_after_a_report(self):
+        self.give(1)
+        self.turn(NOW)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.turn(NOW + MIN)
+        self.picked(self.order("alpha"))
+        self.assertEqual(self.typed_to("builders"), [], "nothing cleared, nothing typed")
+
+    def test_with_no_place_free_a_report_still_holds_its_one(self):
+        self.give(0)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.refused(self.order("alpha"), "no extra place free: 0 now")
+
+    def test_an_ending_never_clears_while_another_order_is_in_work(self):
+        self.give(1)
+        self.turn(NOW)
+        alpha = self.order("alpha")
+        self.picked(alpha)
+        self.b("stuck", self.wo, "--where", "the build", "--why", "nothing to name")
+        self.turn(NOW + MIN)
+        self.assertNotIn("/clear", self.typed_to("builders"))
+        self.b("done", alpha, "--commit", "abc1234")
+        self.turn(NOW + 2 * MIN)
+        self.assertNotIn("/clear", self.typed_to("builders"), "a report is in work too")
+        self.board.rule(self.vault, alpha, "confirm", None, "inspector", NOW)
+        self.turn(NOW + 3 * MIN)
+        self.assertIn("/clear", self.typed_to("builders"), "nothing in work: cleared")
+
+    def test_a_denial_reaches_the_session_beside_the_other_order(self):
+        self.give(1)
+        self.turn(NOW)
+        alpha = self.order("alpha")
+        self.picked(alpha)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.turn(NOW + MIN)
+        self.board.rule(self.vault, self.wo, "deny", "the test proves nothing", "inspector", NOW,
+                        failed=["clock-t2-r1"])
+        self.turn(NOW + 2 * MIN)
+        self.assertIn("the test proves nothing", self.typed_to("builders")[-1])
+        self.assertNotIn("/clear", self.typed_to("builders"))
+
+
+class TheClear(Several):
+    def test_a_session_cleared_with_two_orders_in_work_takes_both_up(self):
+        self.give(1)
+        self.turn(NOW)
+        alpha = self.order("alpha")
+        self.picked(alpha)
+        self.lane("builders", ctx=95000)                          # past the trade's cap of 80,000
+        self.turn(NOW + MIN)
+        typed = self.typed_to("builders")
+        self.assertEqual(typed[0], "/clear", typed)
+        self.assertIn("2 orders in work: %s (picked), %s (picked)" % tuple(sorted([self.wo, alpha])), typed[1])
+        self.lane("builders", ctx=20000)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", alpha, "--commit", "abc1235")
+        self.assertEqual((self.status(self.wo), self.status(alpha)), ("reported", "reported"))
+
+    def test_only_reports_left_past_the_wait_it_is_cleared_and_a_denial_returns_open(self):
+        self.give(1)
+        self.turn(NOW)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.turn(NOW + MIN)
+        self.turn(NOW + 32 * MIN)
+        self.assertIn("/clear", self.typed_to("builders"))
+        r = self.run_board("rule", self.wo, "deny", "--failed", "clock-t2-r1", "no", where="inspector")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.status(self.wo), "open")
+
+
+class NobodyAnswers(Several):
+    def test_orders_in_work_with_no_subagent_running_are_named(self):
+        self.give(1)
+        self.turn(NOW)
+        alpha = self.order("alpha")
+        self.picked(alpha)
+        for k in range(1, 8):
+            self.turn(NOW + 2 * k * MIN)
+        lines = [l for l in self.typed_to("builders") if "none of your subagents is running" in l]
+        self.assertEqual(len(lines), 1, self.typed_to("builders"))
+        self.assertIn(", ".join(sorted([self.wo, alpha])), lines[0])
+
+
+class TheInspector(Several):
+    def test_two_reports_in_two_repositories_are_ruled_in_one_session(self):
+        self.give(1)
+        self.turn(NOW)
+        a, b = self.reported("alpha"), self.reported("beta")
+        self.turn(NOW + MIN)
+        told = [l for l in self.typed_to("inspector") if "rule up to 2 at once" in l]
+        self.assertEqual(len(told), 1, self.typed_to("inspector"))
+        r = self.run_board("rule", a, "confirm", where="inspector")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.turn(NOW + 2 * MIN)
+        self.assertNotIn("/clear", self.typed_to("inspector"), "one left to rule")
+        r = self.run_board("rule", b, "confirm", where="inspector")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.turn(NOW + 3 * MIN)
+        self.assertIn("/clear", self.typed_to("inspector"))
+
+    def test_two_in_one_repository_are_ruled_in_turn(self):
+        self.give(1)
+        self.turn(NOW)
+        self.reported("alpha")
+        self.reported("alpha", agent="masons")
+        self.turn(NOW + MIN)
+        self.assertEqual([l for l in self.typed_to("inspector") if "at once" in l], [])
+
+
+class TheSubagentLimit(Several):
+    def test_a_trade_and_the_inspector_may_run_subagents_for_every_place_they_may_hold(self):
+        import fleetsettings
+        limit = lambda stem: fleetsettings.desired(self.config(), stem)["env"]["CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS"]
+        self.assertEqual({s: limit(s) for s in ("builders", "inspector", "keeper")},
+                         {"builders": "12", "inspector": "12", "keeper": "3"}, "3 a place, 1 + 3 places")
+        self.write_config(Wd.CONFIG + EXTRA + "\n[board]\nextra_places_max = 9\n")
+        self.assertEqual(limit("builders"), "20", "never past the CLI's own")
+        self.write_config(Wd.CONFIG + EXTRA)
+        self.assertEqual(limit("builders"), "3", "unset: as v20.6")
+
+if __name__ == "__main__":
+    unittest.main()

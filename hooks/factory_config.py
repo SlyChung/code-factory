@@ -220,6 +220,15 @@ DEFAULTS = {
         "denials_before_stuck": 1,           # v19.2's addendum (A1): denials that go back to the agent; the next is stuck
         "text_words": 300,       # the second review of #43: a free-text field past this many words is refused
         "order_budget": None,    # v19.3 (K4): {kind of order: tokens}; an order that ended over it is a line on Health
+        # v21 (K1): extra places, for the whole factory, on top of one order in work for each trade and the inspector.
+        # Unset or 0: none, as v20.6. Each pass the kit sets them from where the week will land: one for each
+        # place_step points by which the landing (the reading now, plus the burn over the last burn_hours carried to
+        # the reset) falls short of the pace's ceiling, never over extra_places_max; up by one a pass once the
+        # shortfall has held shortfall_minutes, down at once
+        "extra_places_max": None,
+        "place_step": 10,
+        "burn_hours": 6,
+        "shortfall_minutes": 30,
         "may": {                             # v19.2 (K1, K2): the forms are the agents': each its own skills' commands
             "vault": ["set", "edit", "priority", "gap", "answer",
                       "pick", "done", "stuck", "ask", "wait", "idle"],
@@ -303,6 +312,7 @@ WHEN_SET = {
     ("fence", "bash_scan_sha256_prefix"): str, ("caps", "letter_cutoff"): str, ("caps", "spec_tier"): str,
     ("ops", "rebuild_script"): str, ("monitor", "status_cmd"): str, ("monitor", "public_host"): str,
     ("fresh", "agents"): list, ("watch", "alarm_cmd"): list, ("board", "order_budget"): dict,
+    ("board", "extra_places_max"): int,
     ("runs", "notice_cmd"): list,
 }
 ALSO = {("monitor", "device_days"): ("never",)}
@@ -364,6 +374,10 @@ IDLE_COMPACT_MIN = 100000
 IDLE_COMPACTION_KEYS = ("enabled", "min_tokens")
 # v19.6 (K2): each type's subagent limits and their defaults: how many at once; how deep (1: a subagent starts none)
 SUBAGENT_LIMITS = {"concurrent": 3, "depth": 1}
+# v21 (K3): a session may hold 1 + board.extra_places_max orders, each through its own subagents: a trade's or the
+# inspector's concurrent limit is multiplied by that, never past the CLI's own default of 20 at once
+# (code.claude.com/docs/en/sub-agents: "By default, at least 20 subagents can run at once in a session")
+CLI_SUBAGENTS = 20
 # v19.6 (K3): effort, fixed at a session's start. An agent's level is its settings file's `effortLevel`, which takes
 # these four (code.claude.com/docs/en/settings); a subagent's is its definition's `effort:`, which takes max too
 # (code.claude.com/docs/en/sub-agents). The default is the level every model the kit names runs at today
@@ -780,6 +794,17 @@ class Config:
         if type(v) is not int or v < 1:                      # the second review of #44 (F12)
             raise ConfigError("%s: board.denials_before_stuck is a whole number, 1 or more: how many denials go back to "
                               "the agent before the next makes the order stuck (not %r)" % (self.path, v))
+        v = self.board.get("extra_places_max")               # v21 (K1)
+        if v is not None and (type(v) is not int or v < 0):
+            raise ConfigError("%s: board.extra_places_max is a whole number, 0 or more (unset or 0: no extra places, "
+                              "one order in work for each agent), not %r" % (self.path, v))
+        for key in ("place_step", "burn_hours"):
+            v = self.board.get(key)
+            if type(v) not in (int, float) or v <= 0:
+                raise ConfigError("%s: board.%s is a number above 0, not %r" % (self.path, key, v))
+        v = self.board.get("shortfall_minutes")
+        if type(v) is not int or v < 0:
+            raise ConfigError("%s: board.shortfall_minutes is a whole number, 0 or more, not %r" % (self.path, v))
         budget = self.board.get("order_budget")
         if budget is not None and (not isinstance(budget, dict) or any(
                 k not in ORDER_KINDS or type(v) is not int or v <= 0 for k, v in budget.items())):

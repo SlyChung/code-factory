@@ -1,0 +1,455 @@
+#!/usr/bin/env python3
+"""places.py -- v21 (K1, K2, K5): several orders in work at once, a moving limit set by the pace, inspections first.
+
+The base is v20.6's rule: each trade and the inspector may have one order in work. On top of that the whole factory
+has extra places, which the watcher moves each turn between 0 and board.extra_places_max (unset or 0: none, and
+nothing changes from v20.6):
+
+  landing    where the week will land: the weekly reading now, plus the burn over the last board.burn_hours (the
+             readings this module keeps, one a turn) carried to the reset. No reading, or no burn to go by yet
+             (readings spanning less than BURN_MIN_SPAN): no landing, and no extra place.
+  target     one place for each board.place_step points by which the landing falls short of the pace's ceiling
+             (gate.threshold - gate.owner_reserve), never over the ceiling of places; none at or over the weekly line
+             (the pace's), and none in a hold.
+  places     moves to the target gently: up by one a turn at most, and only once the target has stood above the places
+             for board.shortfall_minutes; down at once. It keeps no memory of a past shortfall: an empty list for a day
+             builds no claim to more places later (the proportional part of a control loop with a dead band, no more).
+
+What an extra place is: a second or later work order in work (picked or reported) for one trade, or a second or later
+report the inspector rules at once. Mail, issue, answer, gap, merge and check orders, the vault, the planner and the
+millwright are outside the count. Reports waiting for a verdict, past the one the inspector is on, take the places
+first (one a repository: the inspector rules two reports of one repository in turn); the trades' second and later
+orders get the rest, in this order: an order denied and come back, a code order whose tests are confirmed, a new tests
+order (K2). A trade has one order to a repository, from its pick to its verdict (K3).
+
+Records, beside the loop's in <tools_dir>/floor/:
+  places.json     the state: places, since when the target has stood above them, the readings kept
+  places.jsonl    one line at each change of places: t, places, was, used, line, ceiling, burn (points an hour),
+                  landing, why; the owner tunes board.place_step and board.burn_hours from it
+  capacity.jsonl  K5: one line at each change and at least every MEASURE_EVERY seconds: places allowed and in use, the
+                  agents with an order in work, idle with work on their list, idle with none, the reports waiting
+Standard library only.
+"""
+import json
+import os
+import sys
+import time
+
+KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+NOT_WORK = ("mail", "issue", "question", "gap", "merge", "met", "built")   # orders outside the count
+BURN_MIN_SPAN = 3600          # the readings must span this long before a burn is read from them
+MEASURE_EVERY = 600           # K5: the capacity record's line at least this often
+SAMPLES_MAX = 400             # readings kept at most (one a turn: two minutes; six hours is 180)
+CLASSES = ("a denied order back on its list", "a code order whose tests are confirmed", "a new tests order")
+
+
+# ---------------------------------------------------------------- settings and records
+
+def settings(config):
+    b = config.board
+    return (b.get("extra_places_max") or 0, b.get("place_step", 10), b.get("burn_hours", 6),
+            b.get("shortfall_minutes", 30))
+
+
+def enabled(config):
+    """Whether the factory has a ceiling of extra places: unset or 0, everything is as v20.6."""
+    return bool(settings(config)[0])
+
+
+def multi(config, stem):
+    """An agent that may hold several orders in work: a trade or the inspector, in a factory with a ceiling."""
+    return enabled(config) and (config.agents.get(stem) or {}).get("type") in ("trade", "inspector")
+
+
+def _folder(config):
+    import floor
+    return floor.folder(config)
+
+
+def state_path(config):
+    return os.path.join(_folder(config), "places.json")
+
+
+def record_path(config):
+    return os.path.join(_folder(config), "places.jsonl")
+
+
+def capacity_path(config):
+    return os.path.join(_folder(config), "capacity.jsonl")
+
+
+def read_state(config):
+    try:
+        with open(state_path(config), encoding="utf-8") as h:
+            got = json.load(h)
+        return got if isinstance(got, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_state(config, data):
+    path = state_path(config)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as h:
+        json.dump(data, h, sort_keys=True)
+    os.replace(path + ".tmp", path)
+
+
+def _append(path, line):
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a", encoding="utf-8") as h:
+            h.write(json.dumps(line, sort_keys=True) + "\n")
+    except OSError:
+        pass                                      # a record is for reading back; nothing waits on it
+
+
+def read_lines(path, since=None):
+    out = []
+    try:
+        with open(path, encoding="utf-8") as h:
+            for raw in h:
+                try:
+                    line = json.loads(raw)
+                except ValueError:
+                    continue
+                if isinstance(line, dict) and (since is None or (line.get("t") or 0) >= since):
+                    out.append(line)
+    except OSError:
+        pass
+    return out
+
+
+def allowed(config):
+    """The extra places the factory has now: the watcher's last turn's, never over the ceiling."""
+    mx = settings(config)[0]
+    if not mx:
+        return 0
+    try:
+        return max(0, min(int(read_state(config).get("places") or 0), mx))
+    except (TypeError, ValueError):
+        return 0
+
+
+# ---------------------------------------------------------------- the landing (K1)
+
+def _gate():
+    sys.path[:0] = [p for p in (os.path.join(KIT, "hooks", "usage_gate"),) if p not in sys.path]
+    import usage_gate
+    return usage_gate
+
+
+def _week(config, now):
+    ug = _gate()
+    info = ug.state(config.at_root(config.gate["meter_file"]), config.gate["threshold"], now)
+    week = (info.get("limits") or {}).get(ug.WEEK)
+    if not week or now >= week["resets_at"]:
+        return None
+    return week
+
+
+def keep_reading(config, st, now):
+    """One reading a turn into the state's samples [[observed_at, used, resets_at]], of this week only, the last
+    board.burn_hours (and an hour more) kept."""
+    hours = settings(config)[2]
+    week = _week(config, now)
+    samples = [s for s in st.get("samples") or [] if isinstance(s, list) and len(s) == 3]
+    if week is not None:
+        ug = _gate()
+        samples = [s for s in samples if ug.same_window(s[2], week["resets_at"])]
+        seen = week.get("observed_at") or now
+        if not samples or seen > samples[-1][0]:
+            samples.append([seen, week["used_percentage"], week["resets_at"]])
+    samples = [s for s in samples if s[0] >= now - hours * 3600 - 3600][-SAMPLES_MAX:]
+    st["samples"] = samples
+    return samples
+
+
+def landing(config, now, samples=None):
+    """-> ({used, line, ceiling, holding, burn (points an hour), landing, hours_left}, None) or (None, why)."""
+    week = _week(config, now)
+    if week is None:
+        return None, "no weekly reading"
+    import fleetwatch
+    try:
+        pace = fleetwatch.pace_now(config, now)
+    except Exception:
+        pace = {"line": None, "holding": False,
+                "ceiling": config.gate["threshold"] - config.gate.get("owner_reserve", 0)}
+    hours = settings(config)[2]
+    ug = _gate()
+    seen, used = week.get("observed_at") or now, week["used_percentage"]
+    window = [s for s in (samples if samples is not None else read_state(config).get("samples") or [])
+              if ug.same_window(s[2], week["resets_at"]) and now - hours * 3600 <= s[0] <= seen]
+    if not window or seen - min(s[0] for s in window) < BURN_MIN_SPAN:
+        return None, "no burn to go by yet (the readings span under %d min)" % (BURN_MIN_SPAN // 60)
+    first = min(window, key=lambda s: s[0])
+    burn = max(0.0, used - first[1]) / (seen - first[0])          # points a second
+    left = max(0.0, week["resets_at"] - now)
+    return {"used": used, "line": pace.get("line"), "ceiling": pace.get("ceiling"), "holding": bool(pace.get("holding")),
+            "burn": round(burn * 3600, 3), "landing": round(used + burn * left, 2),
+            "hours_left": round(left / 3600, 1)}, None
+
+
+def target(config, land):
+    """The places the landing gives, before the gentle move: 0 with no landing, at or over the weekly line, or in a
+    hold; else one for each board.place_step points short of the ceiling, never over board.extra_places_max."""
+    mx, step, _, _ = settings(config)
+    if not mx or land is None or land["holding"]:
+        return 0
+    if land["line"] is not None and land["used"] >= land["line"]:
+        return 0
+    short = (land["ceiling"] or 0) - land["landing"]
+    if short <= 0:
+        return 0
+    return min(mx, int(short // step))
+
+
+def step(config, now=None, rec=None):
+    """The watcher's turn: keep a reading, work out the landing and move the places. -> [(stem, what)], a line when
+    the places changed ("not: ..." otherwise). Writes the K5 measure too."""
+    now = time.time() if now is None else now
+    mx, _, _, hold = settings(config)
+    st = read_state(config)
+    samples = keep_reading(config, st, now)
+    land, why = landing(config, now, samples)
+    want = target(config, land)
+    try:
+        was = max(0, min(int(st.get("places") or 0), mx))
+    except (TypeError, ValueError):
+        was = 0
+    new = was
+    if want < was:
+        new, st["short_since"] = want, None                       # down at once
+    elif want > was:
+        since = st.get("short_since")
+        if since is None or since > now:
+            since = st["short_since"] = now
+        if now - since >= hold * 60:
+            new = was + 1                                         # up by one a turn, once the shortfall has held
+    else:
+        st["short_since"] = None
+    st["places"], st["t"] = new, now
+    st["landing"] = land if land is not None else {"why": why}
+    st["target"] = want
+    _write_state(config, st)
+    out = []
+    if new != was:
+        line = {"t": now, "places": new, "was": was, "why": why if land is None else (
+            "the landing reaches the ceiling" if want == 0 and land else "the landing short by %s points" % round(
+                (land["ceiling"] or 0) - land["landing"], 1))}
+        for k in ("used", "line", "ceiling", "burn", "landing", "hours_left"):
+            line[k] = (land or {}).get(k)
+        _append(record_path(config), line)
+        out.append(("*", "extra places %d -> %d (%s)" % (was, new, line["why"])))
+    elif mx:
+        out.append(("*", "not: extra places %d (target %d%s)" % (new, want, "" if land else "; " + why)))
+    try:
+        measure(config, now, rec, new, changed=new != was)
+    except Exception:
+        pass                                      # the measure is a record; a turn never waits on it
+    return out
+
+
+# ---------------------------------------------------------------- what is in work (K2, K3)
+
+def repo_of(rec, o):
+    """The repository an order works in: a merge order's `repo`, else its task's `component`; None: not known, which
+    counts as every repository."""
+    if o.get("repo"):
+        return o["repo"]
+    t = rec.tasks.get(o.get("task") or "") or {}
+    return ((t.get("front") or {}).get("component") or None)
+
+
+def is_work(o):
+    return o.get("kind") not in NOT_WORK
+
+
+def in_work(rec, stem):
+    """The agent's work orders from its pick to its verdict: picked or reported. -> [order]"""
+    return sorted((o for o in rec.orders.values() if o.get("agent") == stem and is_work(o)
+                   and o.get("status") in ("picked", "reported")), key=lambda o: o["id"])
+
+
+def busy(rec, stem):
+    """Everything the agent has in work: any order of its own picked, and its work orders reported."""
+    return sorted((o for o in rec.orders.values() if o.get("agent") == stem and (
+        o.get("status") == "picked" or (o.get("status") == "reported" and is_work(o)))), key=lambda o: o["id"])
+
+
+def to_rule(rec):
+    """The reports waiting for the inspector's verdict."""
+    return sorted((o for o in rec.orders.values() if o.get("status") == "reported"), key=lambda o: o["id"])
+
+
+def at_once(rec, orders):
+    """How many of these may be in work at once, one to a repository (an unknown repository is all of them)."""
+    repos = {repo_of(rec, o) for o in orders}
+    return len(repos - {None}) + (1 if None in repos else 0)
+
+
+def clash(rec, o, others):
+    """The first of `others` in the same repository as `o` (either not known: every repository), or None."""
+    r = repo_of(rec, o)
+    for x in others:
+        if x["id"] == o["id"]:
+            continue
+        rx = repo_of(rec, x)
+        if r is None or rx is None or rx == r:
+            return x
+    return None
+
+
+def order_class(rec, o):
+    """K2: 0 an order denied and come back; 1 a code order whose tests are confirmed; 2 a new tests order (or any
+    other)."""
+    import board
+    if ((o.get("rulings") or [{}])[-1]).get("verdict") == "deny":
+        return 0
+    if o.get("kind") == "code" or board.phase_of(o) == "code":
+        return 1
+    return 2
+
+
+def trades(config):
+    return sorted(s for s, a in config.agents.items() if a.get("type") == "trade")
+
+
+def inspectors(config):
+    return sorted(s for s, a in config.agents.items() if a.get("type") == "inspector")
+
+
+def pickable(rec, stem):
+    """A trade's open work orders it could take now: nothing unresolved, its repository free of its own orders."""
+    import board
+    mine = in_work(rec, stem)
+    return [o for o in sorted(rec.orders.values(), key=lambda o: o["id"])
+            if o.get("agent") == stem and o.get("status") == "open" and is_work(o) and not board.unresolved(rec, o)
+            and clash(rec, o, mine) is None]
+
+
+def share(config, rec, places=None):
+    """How the places split now. -> {places, inspector, trades, waiting, trades_used, used}"""
+    places = allowed(config) if places is None else places
+    waiting = to_rule(rec)
+    demand = max(0, at_once(rec, waiting) - 1) if inspectors(config) else 0
+    reserved = min(places, demand)
+    used = sum(max(0, len(in_work(rec, t)) - 1) for t in trades(config))
+    return {"places": places, "inspector": reserved, "trades": places - reserved, "waiting": len(waiting),
+            "trades_used": used, "used": used + reserved}
+
+
+def refusal(config, rec, stem, oid, places=None):
+    """K2, K3: why a trade's pick of a work order needs what it may not have, or None. One order to a repository; a
+    denial back on its list worked first; a second or later order only on a free extra place, the reports waiting
+    served first and the trades' orders in K2's order."""
+    o = rec.orders.get(oid)
+    if o is None or not is_work(o):
+        return None
+    mine = [x for x in in_work(rec, stem) if x["id"] != oid]
+    other = clash(rec, o, mine)
+    if other is not None:
+        if repo_of(rec, o) is None:
+            return ("one order to a repository: %s's task names no repository, which counts as every repository, "
+                    "and %s is in work until its verdict" % (oid, other["id"]))
+        return ("one order to a repository: %s is in work in %s until its verdict"
+                % (other["id"], repo_of(rec, other) or "every repository (its task names none)"))
+    cls = order_class(rec, o)
+    first = [x for x in pickable(rec, stem) if x["id"] != oid and order_class(rec, x) < cls]
+    if first:
+        return "%s comes first: %s" % (first[0]["id"], CLASSES[order_class(rec, first[0])])
+    if not mine:
+        return None
+    sh = share(config, rec, places)
+    free = sh["trades"] - sh["trades_used"]
+    if free <= 0:
+        return holds(config, rec, sh)
+    ahead = [x for t in trades(config) if t != stem and in_work(rec, t)
+             for x in pickable(rec, t) if order_class(rec, x) < cls]
+    if len(ahead) >= free:
+        return ("the %s free extra place%s %s kept for %s (%s, on %s's list)" % (
+            free, "" if free == 1 else "s", "is" if free == 1 else "are", ahead[0]["id"],
+            CLASSES[order_class(rec, ahead[0])], ahead[0].get("agent")))
+    return None
+
+
+def holds(config, rec, sh=None):
+    """One line: what holds the places."""
+    sh = sh or share(config, rec)
+    st = read_state(config)
+    land = st.get("landing") or {}
+    why = ("the week lands at %s of a ceiling of %s" % (land.get("landing"), land.get("ceiling"))
+           if "landing" in land else land.get("why") or "no landing yet")
+    seconds = ["%s %s" % (t, ", ".join(x["id"] for x in in_work(rec, t)[1:]))
+               for t in trades(config) if len(in_work(rec, t)) > 1]
+    if not settings(config)[0]:
+        return "no extra places: board.extra_places_max is unset"
+    return ("no extra place free: %d now (%s); %d held by reports waiting for a verdict (%d waiting), %d by trades' "
+            "second orders%s" % (sh["places"], why, sh["inspector"], sh["waiting"], sh["trades_used"],
+                                 (" (%s)" % "; ".join(seconds)) if seconds else ""))
+
+
+# ---------------------------------------------------------------- the measure (K5)
+
+def measure(config, now, rec=None, places=None, changed=False):
+    """K5: one line in the capacity record at every change and at least every MEASURE_EVERY seconds."""
+    import board
+    if not board.exists(config.vault_dir):
+        return None
+    rec = rec or board.load(config.vault_dir)
+    import theloop
+    places = allowed(config) if places is None else places
+    sh = share(config, rec, places)
+    working, idle_work, idle_none = [], [], []
+    for stem, a in sorted(config.agents.items()):
+        if a.get("type") not in theloop.LIST_TYPES:
+            continue
+        if busy(rec, stem):
+            working.append(stem)
+        elif theloop.work_on_list(config, rec, stem):
+            idle_work.append(stem)
+        else:
+            idle_none.append(stem)
+    line = {"allowed": places, "in_use": min(places, sh["used"]), "working": working, "idle_with_work": idle_work,
+            "idle_without": idle_none, "waiting": sh["waiting"],
+            "orders": {s: [o["id"] for o in busy(rec, s)] for s in working}}
+    st = read_state(config)
+    last = st.get("measured") or {}
+    if not changed and last.get("line") == line and now - (last.get("t") or 0) < MEASURE_EVERY:
+        return None
+    _append(capacity_path(config), dict(line, t=now))
+    st["measured"] = {"t": now, "line": line}
+    _write_state(config, st)
+    return line
+
+
+def lanes_view(config, rec=None, now=None):
+    """K5: what Lanes and `factory status` show now: the places, their landing, each agent's orders in work."""
+    import board
+    rec = rec or (board.load(config.vault_dir) if board.exists(config.vault_dir) else None)
+    st = read_state(config)
+    sh = share(config, rec) if rec is not None else {"places": allowed(config), "used": 0, "waiting": 0,
+                                                       "inspector": 0, "trades": allowed(config), "trades_used": 0}
+    agents = {}
+    if rec is not None:
+        for stem in sorted(config.agents):
+            got = [{"order": o["id"], "status": o["status"], "repo": repo_of(rec, o)} for o in busy(rec, stem)]
+            if got:
+                agents[stem] = got
+    return {"max": settings(config)[0], "places": sh["places"], "used": min(sh["places"], sh["used"]),
+            "inspector": sh["inspector"], "waiting": sh["waiting"], "landing": st.get("landing"),
+            "target": st.get("target"), "agents": agents}
+
+
+def status_line(config, rec=None):
+    """`factory status`'s one line."""
+    v = lanes_view(config, rec)
+    if not v["max"]:
+        return "places: one order in work an agent (board.extra_places_max unset)"
+    land = v["landing"] or {}
+    said = ("the week lands at %s of %s" % (land["landing"], land["ceiling"]) if "landing" in land
+            else land.get("why") or "no landing yet")
+    return "places: %d extra of %d allowed, %d in use (%d for verdicts), %s; %d agent%s with an order in work" % (
+        v["places"], v["max"], v["used"], v["inspector"], said, len(v["agents"]), "" if len(v["agents"]) == 1 else "s")
