@@ -2069,3 +2069,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-20: review 5 of #57 (on a5c63e9..bce2446): one finding, real: with a cap clear's force beside a failed wait
   clear's, the first truthy one (the cap's) was tested and the wait's dropped: each is tested. Red first:
   `test_v21_several` 1.
+- 2026-12-20: review 6 of #57 (on bce2446..0ec10c6): no important findings. Full run as `kit` at 0ec10c6 (4 workers,
+  1,558 s): kit 1,027 run, 2 failed, 2 skipped; bin 2,693, 1 failed, 3 skipped; fence 3,031; monitor 1,229 (1
+  skipped); pages 665; mod 93. The three reds: a concrete order number in a new fixture (the deny-list, and its no-secret
+  twin) and `places.allowed`'s freshness check not yet named in the halt clocks' WALL. Fixed and re-run as `kit`:
+  test_agents 66 OK (1 skipped), ci_without_secret 2 OK, halt clocks 16 OK, several 27 OK. Skips as before.

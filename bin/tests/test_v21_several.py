@@ -341,7 +341,7 @@ class TheClear(Several):
         """Review 3 of #57 (2): overdue() moves a clear owed past clear_owed_minutes with no lane to the failed ones; the
         entry the lane's return rebuilds the owed clear from keeps its force."""
         import theloop
-        state = {"clears_owed": {"builders": {"why": "wo-1: no verdict in 30 min", "line": True, "since": NOW,
+        state = {"clears_owed": {"builders": {"why": "%s: no verdict in 30 min" % self.wo, "line": True, "since": NOW,
                                               "force": "wait"}}}
         failed = set()
         theloop.overdue(self.config(), state, {}, failed, NOW + 61 * MIN, lambda stem: True)
