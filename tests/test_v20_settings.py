@@ -24,7 +24,7 @@ WHEN_SET = {
     ("fence", "bash_scan_sha256_prefix"): str, ("caps", "letter_cutoff"): str, ("caps", "spec_tier"): str,
     ("ops", "rebuild_script"): str, ("monitor", "status_cmd"): str, ("monitor", "public_host"): str,
     ("fresh", "agents"): list, ("watch", "alarm_cmd"): list, ("board", "order_budget"): dict,
-    ("runs", "notice_cmd"): list,
+    ("runs", "notice_cmd"): list, ("board", "extra_places_max"): int,      # v21 (K1)
 }
 
 
