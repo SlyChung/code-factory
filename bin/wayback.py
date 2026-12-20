@@ -140,13 +140,21 @@ def _kept_under(point, top):
             and os.path.realpath(p) == p}
 
 
+def _under(path, top):
+    """A path is the folder or below it, by the folder's path as written or its real path."""
+    return any(path == t or path.startswith(t + os.sep) for t in {os.path.abspath(top), os.path.realpath(top)})
+
+
 def _linked(point, tops):
-    """The owner records under any of these folders (by their stored paths) that are reached through a link: the
-    record itself, or a folder on its way. Only those under a folder the way back clears can be lost."""
+    """The owner records reached through a link (the record itself, or a folder on its way, the factory's own
+    included) whose stored path or real path lies under any of these folders: the way back clears those, and could
+    lose what the link leads to."""
     out = []
     for p in point.get("owner_records") or ():
-        under = any(p == os.path.realpath(t) or p.startswith(os.path.realpath(t) + os.sep) for t in tops)
-        if under and os.path.lexists(p) and (os.path.islink(p) or os.path.realpath(p) != p):
+        if not os.path.lexists(p):
+            continue
+        real = os.path.realpath(p)
+        if real != p and any(_under(p, t) or _under(real, t) for t in tops):
             out.append(p)
     return out
 

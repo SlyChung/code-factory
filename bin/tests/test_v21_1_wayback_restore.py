@@ -159,6 +159,22 @@ class Restore(unittest.TestCase):
         point["owner_records"] = point["owner_records"] + [mcp]
         self.assertEqual(wayback.owner_problems(point, folder), [])
 
+    def test_a_factory_moved_and_linked_back_refuses(self):
+        moved = os.path.join(self.tmp, "moved")
+        os.rename(self.tools, moved)
+        os.symlink(moved, self.tools)
+        point, folder = self.point_on_disk()
+        self.assertEqual(len(wayback.owner_problems(point, folder)), 2)
+
+    def test_a_record_stored_outside_that_now_links_inside_refuses(self):
+        outside = os.path.join(self.tmp, "secrets")
+        os.makedirs(outside)
+        mcp = os.path.join(outside, "mcp.env")
+        os.symlink(self.key, mcp)
+        point, folder = self.point_on_disk()
+        point["owner_records"] = [mcp]
+        self.assertEqual(len(wayback.owner_problems(point, folder)), 1)
+
     def test_a_copy_with_a_link_where_a_holder_is_is_named_in_the_dry_run(self):
         os.symlink("../state/monitor", os.path.join(self.copy, "monitor"))
         point, folder = self.point_on_disk()
