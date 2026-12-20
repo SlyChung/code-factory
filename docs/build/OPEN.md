@@ -225,6 +225,15 @@ settle it is the watcher pane's lines and the agent's pane around one clear.
 Until decided: the stopped fallback (`board.stopped_minutes`, 10) tells the agent again, so a dropped line is a wait,
 never a lost order.
 
+### Q36 · Which header the owner's front door names the user in (raised by v21.1's brief, 2026-12-20)
+
+The brief's note to the homecloud session asks which header its security-key sign-in passes for the signed-in user,
+and in what form (a login name, an email); the answer had not come when v21.1 was built. The kit takes any header name
+(`monitor.front_door_user_header`) and any user names (`monitor.front_door_users`), so nothing waits on it but the
+default and the examples.
+
+Until decided: `X-Forwarded-User`, a common proxy's name, and an email-shaped example in the README; one edit undoes it.
+
 ## Closed
 
 - **Q33 · The watcher re-reads every order for each task it looks at** (raised by package 22, K3, 2026-12-13 → ruled
