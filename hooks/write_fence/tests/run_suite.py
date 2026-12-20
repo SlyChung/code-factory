@@ -2041,6 +2041,21 @@ def v16_4():
     set_window(None)
 
 
+def v21_1_front_door():
+    """v21.1 (K1): the front door's secret, <tools_dir>/monitor/front-door.key, is the owner's: no agent writes it, by
+    any tool, the millwright in an open update window included (tools_dir is in no lane)."""
+    record = P("_tools/monitor/front-door.key")
+    for agent in AGENTS:
+        W("v21.1 the front door's secret is never an agent's", agent, record, 2)
+        W("v21.1 nor edited", agent, record, 2, tool="Edit")
+        B("v21.1 nor written by Bash", agent, "echo x > %s" % record, 2)
+        B("v21.1 nor removed", agent, "rm -f %s" % record, 2)
+    m = next(a for a, e in ROSTER.items() if e[0] == "millwright")
+    set_window({"release": "v99", "agent": m, "paths": ["builders/CLAUDE.md"], "expires_at": time.time() + 3600})
+    W("v21.1 a window does not open it to the millwright", m, record, 2)
+    set_window(None)
+
+
 def v16_5():
     """v16.5: the run requests' numbers, <tools_dir>/fleet/run-numbers.jsonl, are the owner's: no agent writes them, by
     any tool, the millwright in an open update window included (tools_dir is in no lane)."""
@@ -3030,7 +3045,7 @@ def main():
     build()
     try:
         for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, rulings_48_owner_only, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper, review_46_inspector_subagents, review_49_gate, v20_halt, review_48_halt, review_48b_halt_text, review_48b_disguised,
-                      review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair):
+                      review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

@@ -29,8 +29,9 @@ The dispatcher runs it after the write fence has allowed a Read, Grep, Glob, LS 
   path in one (INSPECTOR_OWN), but a listing (`ls`, LS, Glob), `git` that reads what changed and never the code
   (GIT_META, but `git log`'s flags that print a commit's content: PRINTS_CODE) and the kit's own `factory`; command text it cannot read that names a crew is refused. Its subagents read
   and run as before. What a script opens without naming it is not seen: its charter carries that part.
-- **No agent** reads the monitor's remembered devices, <tools_dir>/monitor/devices.json (v16.4, OWNER_FILE): not by a
-  read tool, not a search of a folder that holds it, not a command whose text names it.
+- **No agent** reads the monitor's remembered devices, <tools_dir>/monitor/devices.json (v16.4, OWNER_FILE), nor its
+  front door's secret, monitor.front_door_secret_file (v21.1, K1; <tools_dir>/monitor/front-door.key by default): not by
+  a read tool, not a search of a folder that holds it, not a command whose text names it.
 - **No agent but its owner** reads an agent's handoff note, <agent dir>/.factory/handoff.md (v16.7, HANDOFF): not by a
   read tool, not a command whose text names it. A search of a folder that holds one is not refused: the note holds only
   its owner's in-flight reasoning, and refusing it would refuse every search of the project.
@@ -62,7 +63,7 @@ RULES = {
     "CODE_BLIND": "the vault reads no repository in any trade's crew: it learns what exists from the inspector and the trades",
     "VAULT_BASH": "the vault's Bash runs only the commands on its allowed list, with nothing computed at run time",
     "OVERLAY": "a trade reads its own overlay and no other agent's",
-    "OWNER_FILE": "the monitor's remembered devices (<tools_dir>/monitor/devices.json) and the watcher's records (<tools_dir>/watch/) are the owner's: no agent reads them",
+    "OWNER_FILE": "the monitor's remembered devices (<tools_dir>/monitor/devices.json), its front door's secret (monitor.front_door_secret_file) and the watcher's records (<tools_dir>/watch/) are the owner's: no agent reads them",
     "MILLWRIGHT_READS": "the millwright reads nothing under project.data_dir, no session transcript (~/.claude/projects/) and no secret (the never-served names): its charter's limits, held by the hook (v17.4; fence.millwright_read_limits = false turns it off)",
     "HANDOFF": "an agent's handoff note (<agent dir>/.factory/handoff.md) is its own: no other agent reads it",
     "INSPECTOR_OWN": "the inspector reads no repository's code or tests and runs nothing in one in its own session: its subagents do (v19.4)",
@@ -71,7 +72,8 @@ HANDOFF_NOTE = os.path.join(".factory", "handoff.md")     # v16.7 (K3), as bin/f
 OWNER_FILES = ("monitor/devices.json", "watch/reads.jsonl", "watch/pokes.jsonl",      # below tools_dir (v16.4, v16.8)
                "watch/permission-refusals.jsonl", "watch/at-prompt.json",         # v18.5 (K4)
                "mcp/calls.jsonl", "mcp/secret.env", "mcp/server.log",             # v18.7 (K1.5, K3)
-               "monitor/figures.json")
+               "monitor/figures.json",
+               "monitor/front-door.key")                                         # v21.1 (K1), and wherever the setting puts it
 LETTER_READERS = {"cat", "head", "tail", "less", "more", "bat", "sed", "awk", "grep", "nl", "view"}   # print a file
 READS = os.path.join("watch", "reads.jsonl")      # v16.8 (K2): a letter's first read, by the agent whose mailbox holds it
 READ_TOOLS = ("Read", "Grep", "Glob", "LS", "Bash")
@@ -316,6 +318,11 @@ class Reader:
         self.others = sorted(os.path.join(self.roots, stem + ".md") for stem in config.agents if stem != agent)
         tools = os.path.realpath(config.at_root(config.layout["tools_dir"]))
         self.owner_files = [os.path.join(tools, rel) for rel in OWNER_FILES]
+        door = (getattr(config, "monitor", None) or {}).get("front_door_secret_file")
+        if door:                                       # v21.1 (K1): the front door's secret, wherever it is set
+            door = os.path.realpath(config.at_root(door))
+            if door not in self.owner_files:
+                self.owner_files.append(door)
         self.handoffs = sorted(os.path.join(os.path.realpath(config.at_root(a["dir"])), HANDOFF_NOTE)
                                for stem, a in config.agents.items() if stem != agent)
         self.inbox = os.path.realpath(os.path.join(config.correspondence, config.mailbox(agent)))
@@ -504,8 +511,8 @@ class Reader:
                 raise Refusal("INSPECTOR_OWN", "the command text could not be read (%s) and names a repository in a "
                               "trade's crew: brief a subagent (test-runner, code-checker) instead" % problem)
             if any(os.path.basename(f) in command for f in self.owner_files):
-                raise Refusal("OWNER_FILE", "the command names the owner's record of the monitor's devices and its text "
-                              "could not be read (%s)" % problem)
+                raise Refusal("OWNER_FILE", "the command names an owner's record (the monitor's devices or its front "
+                              "door's secret) and its text could not be read (%s)" % problem)
             return
         if self.kind not in ("vault", "trade"):    # v16.4: the planner, the inspector, the millwright: only that file
             if self.kind == "inspector" and self.own:

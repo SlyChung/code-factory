@@ -169,6 +169,11 @@ DEFAULTS = {
         "device_days": 90,
         # V20 addendum (package 20, K1): the HTTPS port Serve answers on for public_host (443: the bare name, as before)
         "public_port": 443,
+        # v21.1 (K1): the owner's sign-in proxy (the front door): the users it may let in (none: off), the header naming
+        # who signed in, and the header carrying the secret in front_door_secret_file (<tools_dir>/monitor/front-door.key)
+        "front_door_users": [],
+        "front_door_user_header": "X-Forwarded-User",
+        "front_door_secret_header": "X-Factory-Front-Door",
     },
     # v16.7 (K3): `factory fresh` restarts an agent fresh when it is idle (idle_minutes) and its context is large
     # (threshold); agents: the agents it watches (None: every trade)
@@ -600,6 +605,8 @@ class Config:
         self.monitor = self.section(data, "monitor")
         self.monitor.setdefault("cookie_name", "%s_monitor" % self.slug)
         self.monitor.setdefault("tmux_session", self.launcher["session_prefix"] + "monitor")
+        # v21.1 (K1): the front door's secret, beside the devices record: the owner's, kept from every agent
+        self.monitor.setdefault("front_door_secret_file", self.layout["tools_dir"] + "/monitor/front-door.key")
         self.monitor.setdefault("socket", "$XDG_RUNTIME_DIR/%s-monitor/mod.sock" % self.slug)
         self.monitor.setdefault("history_db", "$XDG_STATE_HOME/%s-monitor/history.sqlite3" % self.slug)
         self.monitor["token_weights"], self.monitor["cache_lifetime"] = self.weights_table(
@@ -625,6 +632,24 @@ class Config:
             raise ConfigError("%s: monitor.public_port is set but monitor.public_host is not: the port is where the "
                               "server's tailnet name answers, so set monitor.public_host too, or remove "
                               "monitor.public_port" % self.path)
+        # v21.1 (K1): the front door's settings
+        users = self.monitor["front_door_users"]
+        if not (isinstance(users, list) and all(isinstance(u, str) and u.strip() == u and u and u.isprintable()
+                                                for u in users)):
+            raise ConfigError("%s: monitor.front_door_users %r is a list of the user names the front door passes, each "
+                              "in quotes, like [\"owner@example.invalid\"] ([]: the front door is off)" % (self.path, users))
+        for key in ("front_door_user_header", "front_door_secret_header"):
+            name = self.monitor[key]
+            if not (isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9!#$%&'*+.^_`|~-]+", name)):
+                raise ConfigError("%s: monitor.%s %r is a header name, like X-Forwarded-User" % (self.path, key, name))
+        if self.monitor["front_door_user_header"].lower() == self.monitor["front_door_secret_header"].lower():
+            raise ConfigError("%s: monitor.front_door_user_header and monitor.front_door_secret_header are the same "
+                              "header: the user and the secret come in two" % self.path)
+        door, tools = self.monitor["front_door_secret_file"], self.at_root(self.layout["tools_dir"])
+        if not (isinstance(door, str) and door and
+                os.path.realpath(self.at_root(door)).startswith(os.path.realpath(tools) + os.sep)):
+            raise ConfigError("%s: monitor.front_door_secret_file %r is a path under layout.tools_dir, where no agent's "
+                              "lane reaches (the write fence keeps it as it keeps the devices record)" % (self.path, door))
         # launcher.plugin_dirs left out: the kit's mod while the monitor is on, as docs/build/factory.toml.md says (the
         # review of #4: the code gave none, and every agent read "no heartbeat"); an explicit [] still means none
         if "plugin_dirs" not in (data.get("launcher") or {}):

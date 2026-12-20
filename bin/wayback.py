@@ -116,6 +116,153 @@ def _modified(repo):
     return sorted(p for p in r.stdout.split("\0") if p) if r.returncode == 0 else []
 
 
+def owner_records(config):
+    """v21.1 (K1, K2): the monitor's owner records, by real path: the remembered devices and the front door's secret.
+    The point keeps no copy of them (beside factory.toml no fence keeps an agent from a copy), and going back leaves the
+    live ones as they are: a device remembered or revoked since stays so, and an old secret never works again."""
+    tools = config.at_root(config.layout["tools_dir"])
+    out = {os.path.realpath(os.path.join(tools, "monitor", "devices.json"))}
+    door = (getattr(config, "monitor", None) or {}).get("front_door_secret_file")
+    if door:
+        out.add(os.path.realpath(config.at_root(door)))
+    mcp = (getattr(config, "mcp", None) or {}).get("secret_file")     # the first review: the MCP server's secret too
+    if mcp:
+        out.add(os.path.realpath(config.at_root(mcp)))
+    return out
+
+
+def _kept_under(point, top):
+    """v21.1: the live owner records under a folder (or the record itself): each a plain file at its own stored path,
+    no link on the way (owner_problems refuses the way back before anything else)."""
+    real_top = os.path.realpath(top)
+    return {p for p in point.get("owner_records") or ()
+            if (p == real_top or p.startswith(real_top + os.sep)) and os.path.isfile(p) and not os.path.islink(p)
+            and os.path.realpath(p) == p}
+
+
+def _under(path, top):
+    """A path is the folder or below it, by the folder's path as written or its real path."""
+    return any(path == t or path.startswith(t + os.sep) for t in {os.path.abspath(top), os.path.realpath(top)})
+
+
+def _linked(point, tops):
+    """The owner records reached through a link (the record itself, or a folder on its way, the factory's own
+    included) whose stored path or real path lies under any of these folders: the way back clears those, and could
+    lose what the link leads to."""
+    out = []
+    for p in point.get("owner_records") or ():
+        if not os.path.lexists(p):
+            continue
+        real = os.path.realpath(p)
+        if real != p and any(_under(p, t) or _under(real, t) for t in tops):
+            out.append(p)
+    return out
+
+
+def _refuse_linked(point, path):
+    """Checked again just before a folder is cleared: a record reached through a link is never cleared away."""
+    linked = _linked(point, [path])
+    if linked:
+        raise RuntimeError("%s is reached through a link: %s was not touched; put the record back at that path as a "
+                           "plain file and run this again" % (linked[0], path))
+
+
+def owner_problems(point, folder):
+    """v21.1 (the reviews): why the way back cannot keep the live owner records where they are -> [lines]; checked
+    before anything is changed, in the dry run as in --apply. A record reached through a link (the record itself, or a
+    folder on its way), or a copy with a file or a link where a folder holding a record is."""
+    out = []
+    tops = [s["path"] for s in point.get("saved") or () if s.get("tree")] + list(point.get("absent") or ())
+    for p in _linked(point, tops):
+            out.append("%s is reached through a link: put it back at that path as a plain file, with no link on the "
+                       "way, and run this again" % p)
+    for s in point.get("saved") or ():
+        if not s.get("tree"):
+            continue
+        kept = _kept_under(point, s["path"])
+        copy = os.path.join(folder, "files", s["copy"])
+        real = os.path.realpath(s["path"])
+        for h in sorted(_holders(s["path"], kept)):
+            there = os.path.join(copy, os.path.relpath(h, real))
+            if os.path.lexists(there) and (os.path.islink(there) or not os.path.isdir(there)):
+                out.append("%s holds the owner's records, and the copy to put back has a %s there: copy the records "
+                           "somewhere outside %s, go back, then put them back at their paths" % (
+                               h, "link" if os.path.islink(there) else "file", s["path"]))
+    return out
+
+
+def _holders(top, kept):
+    """The folders, by real path, from a folder down to each owner record kept under it."""
+    real = os.path.realpath(top)
+    out = set()
+    for k in kept:
+        d = os.path.dirname(k)
+        while d == real or d.startswith(real + os.sep):
+            out.add(d)
+            d = os.path.dirname(d)
+    return out
+
+
+def _clear(path, kept):
+    """Everything under a folder taken away but the owner records kept (plain files at their own real paths) and the
+    folders that hold them; every link is removed, never followed. Nothing kept is moved, copied or written, so no
+    failure part way (a full disk, a mount) can lose one (the reviews of v21.1)."""
+    real = os.path.realpath(path)
+    holders = _holders(path, kept)
+    for d, dirs, names in os.walk(real, topdown=False):
+        for n in names:
+            p = os.path.join(d, n)
+            if os.path.islink(p) or p not in kept:
+                os.remove(p)
+        for n in dirs:
+            p = os.path.join(d, n)
+            if os.path.islink(p):
+                os.remove(p)
+            elif p not in holders:
+                shutil.rmtree(p)
+
+
+def put_back_tree(point, path, copy):
+    """A folder put back from its copy. The live owner records under it (the point keeps no copy of them) stay where
+    they are, untouched: the rest is cleared around them and the copy laid over, never over a record. A copy that has a
+    file or a link where a folder holding a record is refuses before anything is cleared."""
+    _refuse_linked(point, path)
+    kept = _kept_under(point, path)
+    if not kept:
+        if os.path.lexists(path):
+            shutil.rmtree(path)
+        shutil.copytree(copy, path, symlinks=True)
+        return
+    real = os.path.realpath(path)
+    for h in sorted(_holders(path, kept)):
+        there = os.path.join(copy, os.path.relpath(h, real))
+        if os.path.lexists(there) and (os.path.islink(there) or not os.path.isdir(there)):
+            raise RuntimeError("%s holds the owner's records, and the copy to put back has a %s there (%s): this "
+                               "folder was not put back" % (h, "link" if os.path.islink(there) else "file", there))
+    _clear(path, kept)
+    shutil.copytree(copy, real, symlinks=True, dirs_exist_ok=True,
+                    ignore=lambda d, names: {n for n in names if os.path.join(
+                        real, os.path.relpath(os.path.join(d, n), copy)) in kept})
+
+
+def take_away(point, path):
+    """A folder or file the point says was not there yet, taken away; the live owner records under it stay. A link is
+    removed itself, which never touches what it points to."""
+    if os.path.islink(path):
+        os.remove(path)
+        return
+    _refuse_linked(point, path)
+    kept = _kept_under(point, path)
+    if kept:
+        if os.path.isdir(path):
+            _clear(path, kept)
+        return
+    if os.path.isdir(path):
+        shutil.rmtree(path)
+    elif os.path.lexists(path):
+        os.remove(path)
+
+
 def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of, kit_changed=()):
     """Write the restore point unless one for this release is kept already (a run stopped part way, run again, keeps the
     first). Refused when one from another install is kept. -> (folder, made now)."""
@@ -131,6 +278,10 @@ def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(os.path.join(tmp, "files"))
     saved, absent, n = [], [], 0
+    owners = owner_records(config)               # v21.1: never copied, never rolled back
+
+    def ignore(d, names):
+        return {x for x in names if x == "__pycache__" or os.path.realpath(os.path.join(d, x)) in owners}
 
     def keep(path, tree):
         nonlocal n
@@ -140,7 +291,7 @@ def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of
         n += 1
         copy = os.path.join(tmp, "files", str(n))
         if tree:
-            shutil.copytree(path, copy, symlinks=True, ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(path, copy, symlinks=True, ignore=ignore)
         else:
             shutil.copy2(path, copy)
         saved.append({"path": path, "copy": str(n), "tree": tree})
@@ -186,7 +337,7 @@ def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of
         "repos": {r: hooks_path_of(r) for r, _ in repos},
         "root": [{"path": p, "mode": mode, "text": _text(p)} for p, mode in root_files],
         "root_dirs": [d for d in root_dirs if not os.path.isdir(d)],
-        "saved": saved, "absent": absent,
+        "saved": saved, "absent": absent, "owner_records": sorted(owners),
         "sessions": sorted(config.session(s) for s in config.agents),
     }
     with open(os.path.join(tmp, "point.json"), "w", encoding="utf-8") as h:
@@ -519,18 +670,13 @@ def restore(point, folder, out=print, lost=()):
     for s in point["saved"]:
         copy = os.path.join(folder, "files", s["copy"])
         if s["tree"]:
-            if os.path.lexists(s["path"]):
-                shutil.rmtree(s["path"])
-            shutil.copytree(copy, s["path"], symlinks=True)
+            put_back_tree(point, s["path"], copy)      # v21.1: the live devices and secrets stay as they are
         else:
             shutil.copy2(copy, s["path"])
         out("put back: %s" % s["path"])
     for p in point["absent"]:
-        if os.path.isdir(p) and not os.path.islink(p):
-            shutil.rmtree(p)
-            out("taken away: %s" % p)
-        elif os.path.lexists(p):
-            os.remove(p)
+        if os.path.lexists(p):
+            take_away(point, p)                        # v21.1: the live owner records under it kept
             out("taken away: %s" % p)
     if point.get("vault_head"):
         vault, head = point["vault"], point["vault_head"]
@@ -671,6 +817,13 @@ def main(argv):
     if up:
         print("way back: refused: %s %s up: factory down first; nothing was changed" % (
             ", ".join(up), "is" if len(up) == 1 else "are"), file=sys.stderr)
+        return 2
+    problems = owner_problems(point, folder)       # v21.1: before anything changes, the dry run too
+    if problems:
+        print("way back: refused: the monitor's owner records (its devices and secrets) could not be kept where they "
+              "are; nothing was changed:", file=sys.stderr)
+        for line in problems:
+            print("  " + line, file=sys.stderr)
         return 2
     try:
         lost = losses(point, folder)
