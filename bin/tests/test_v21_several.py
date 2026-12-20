@@ -368,6 +368,30 @@ class TheClear(Several):
         self.assertNotIn("/clear", self.typed_to("builders"), "under its cap, an order in work: not cleared")
 
 
+    def test_a_wait_clear_s_force_outlives_a_cap_clear_tried_while_its_clears_failed(self):
+        """Review 5 of #57: the failed wait clear (force "wait") and a cap clear tried meanwhile (force True): the lane
+        read again under its cap, the wait clear is still owed forced, and typed."""
+        import theloop
+        self.give(1)
+        self.turn(NOW)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.turn(NOW + MIN)
+        config = self.config()
+        st = theloop.read_state(config)
+        st["clear_failed"] = sorted(set(st.get("clear_failed") or []) | {"builders"})
+        st["cleared_waiting"] = sorted(set(st.get("cleared_waiting") or []) | {self.wo})
+        st.setdefault("clear_failed_at", {})["builders"] = {
+            "at": NOW + MIN, "ctx": None, "session": None, "no_lane": True, "force": "wait",
+            "why": "%s: no verdict in 30 min" % self.wo}
+        st.setdefault("ended_failed", {})["builders"] = {"why": "its context past the cap", "at": NOW + MIN,
+                                                         "force": True}
+        theloop.write_state(config, st)
+        self.lane("builders", ctx=15000)
+        self.turn(NOW + 2 * MIN)
+        self.turn(NOW + 3 * MIN)
+        self.assertIn("/clear", self.typed_to("builders"))
+
+
 class NobodyAnswers(Several):
     def test_orders_in_work_with_no_subagent_running_are_named(self):
         self.give(1)

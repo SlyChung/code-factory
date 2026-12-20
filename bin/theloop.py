@@ -1281,7 +1281,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             if back and not down:                 # the session it could not clear is still the one: clear it now
                 owed[stem] = {"why": "%s (owed while the kit read no lane)" % ((ended or {}).get("why") or c.get("why")),
                               "line": True, "since": now}
-                if ((ended or {}).get("force") or c.get("force")) == "wait":   # review 2 and 4 of #57: a wait
+                if "wait" in ((ended or {}).get("force"), c.get("force")):     # review 2, 4, 5 of #57: a wait
                     owed[stem]["force"] = "wait"  # clear is checked again when replayed; a cap's is not kept, for the
                     # session now seen may be under its cap, and several() forces a clear again while it is over
             elif not down and ended and lane.get("session_t0") is not None and ended["at"] >= lane["session_t0"]:

@@ -2066,3 +2066,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   clear, was typed into the session seen afterwards even under its cap with an order in work. Only a wait clear's force
   is kept there (it is checked again when replayed); several() forces a cap clear again while the session is over its
   cap. Red first: `test_v21_several` 1.
+- 2026-12-20: review 5 of #57 (on a5c63e9..bce2446): one finding, real: with a cap clear's force beside a failed wait
+  clear's, the first truthy one (the cap's) was tested and the wait's dropped: each is tested. Red first:
+  `test_v21_several` 1.
