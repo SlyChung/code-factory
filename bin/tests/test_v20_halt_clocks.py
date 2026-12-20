@@ -90,6 +90,7 @@ WALL = {
     # the first-day faults brief (K1): the watcher restarts a stopped collector halted or not (it uses no tokens)
     ("bin/monitorwatch.py", "monitor_pass", "now - beat"): "the monitor's heartbeat: whether it is fresh",
     ("bin/monitorwatch.py", "monitor_pass", "now - last"): "a restarted collector's start, which no halt pauses",
+    ("bin/monitorwatch.py", "owner_waits", "now - t"): "v21.2: the owner's restart's start, which no halt pauses",
     ("bin/typist.py", "typing", "now - int(ln)"): ("v20.3 (K1): a client's last keystroke, tmux's wall-clock stamp: "
                                                  "someone typing now, which no halt pauses"),
     ("bin/typist.py", "blind", "time.time() - t"): ("v20.4 (K2): a line typed without a box in this pass, a few "
