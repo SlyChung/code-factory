@@ -140,13 +140,32 @@ def _kept_under(point, top):
             and os.path.realpath(p) == p}
 
 
+def _linked(point, tops):
+    """The owner records under any of these folders (by their stored paths) that are reached through a link: the
+    record itself, or a folder on its way. Only those under a folder the way back clears can be lost."""
+    out = []
+    for p in point.get("owner_records") or ():
+        under = any(p == os.path.realpath(t) or p.startswith(os.path.realpath(t) + os.sep) for t in tops)
+        if under and os.path.lexists(p) and (os.path.islink(p) or os.path.realpath(p) != p):
+            out.append(p)
+    return out
+
+
+def _refuse_linked(point, path):
+    """Checked again just before a folder is cleared: a record reached through a link is never cleared away."""
+    linked = _linked(point, [path])
+    if linked:
+        raise RuntimeError("%s is reached through a link: %s was not touched; put the record back at that path as a "
+                           "plain file and run this again" % (linked[0], path))
+
+
 def owner_problems(point, folder):
     """v21.1 (the reviews): why the way back cannot keep the live owner records where they are -> [lines]; checked
     before anything is changed, in the dry run as in --apply. A record reached through a link (the record itself, or a
     folder on its way), or a copy with a file or a link where a folder holding a record is."""
     out = []
-    for p in point.get("owner_records") or ():
-        if os.path.lexists(p) and (os.path.islink(p) or os.path.realpath(p) != p):
+    tops = [s["path"] for s in point.get("saved") or () if s.get("tree")] + list(point.get("absent") or ())
+    for p in _linked(point, tops):
             out.append("%s is reached through a link: put it back at that path as a plain file, with no link on the "
                        "way, and run this again" % p)
     for s in point.get("saved") or ():
@@ -199,6 +218,7 @@ def put_back_tree(point, path, copy):
     """A folder put back from its copy. The live owner records under it (the point keeps no copy of them) stay where
     they are, untouched: the rest is cleared around them and the copy laid over, never over a record. A copy that has a
     file or a link where a folder holding a record is refuses before anything is cleared."""
+    _refuse_linked(point, path)
     kept = _kept_under(point, path)
     if not kept:
         if os.path.lexists(path):
@@ -223,6 +243,7 @@ def take_away(point, path):
     if os.path.islink(path):
         os.remove(path)
         return
+    _refuse_linked(point, path)
     kept = _kept_under(point, path)
     if kept:
         if os.path.isdir(path):

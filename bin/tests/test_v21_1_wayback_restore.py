@@ -135,6 +135,30 @@ class Restore(unittest.TestCase):
         self.assertTrue(wayback.owner_problems(point, folder))
         self.assertNotIn(target, wayback._kept_under(point, self.tools))
 
+    def test_a_record_behind_a_link_after_the_check_is_never_cleared(self):
+        state = os.path.join(self.tools, "state")
+        os.makedirs(state)
+        os.rename(os.path.join(self.tools, "monitor"), os.path.join(state, "monitor"))
+        os.symlink(os.path.join(state, "monitor"), os.path.join(self.tools, "monitor"))
+        for call in (lambda: wayback.put_back_tree(self.point, self.tools, self.copy),
+                     lambda: wayback.take_away(self.point, self.tools)):
+            with self.assertRaises(RuntimeError):
+                call()
+            with open(os.path.join(state, "monitor", "devices.json")) as h:
+                self.assertEqual(h.read(), '{"devices": []}')
+
+    def test_a_linked_record_outside_every_folder_the_way_back_clears_is_no_reason_to_refuse(self):
+        outside = os.path.join(self.tmp, "secrets")
+        os.makedirs(outside)
+        real = os.path.join(outside, "mcp.real")
+        with open(real, "w") as h:
+            h.write("x")
+        mcp = os.path.join(outside, "mcp.env")
+        os.symlink(real, mcp)
+        point, folder = self.point_on_disk()
+        point["owner_records"] = point["owner_records"] + [mcp]
+        self.assertEqual(wayback.owner_problems(point, folder), [])
+
     def test_a_copy_with_a_link_where_a_holder_is_is_named_in_the_dry_run(self):
         os.symlink("../state/monitor", os.path.join(self.copy, "monitor"))
         point, folder = self.point_on_disk()
