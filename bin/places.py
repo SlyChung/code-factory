@@ -39,6 +39,7 @@ KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 NOT_WORK = ("mail", "issue", "question", "gap", "merge", "met", "built")   # orders outside the count
 BURN_MIN_SPAN = 3600          # the readings must span this long before a burn is read from them
+STATE_STALE = 600             # review 1 of #57: places older than this (five watcher turns) are none
 MEASURE_EVERY = 600           # K5: the capacity record's line at least this often
 SAMPLES_MAX = 400             # readings kept at most (one a turn: two minutes; six hours is 180)
 CLASSES = ("a denied order back on its list", "a code order whose tests are confirmed", "a new tests order")
@@ -121,15 +122,31 @@ def read_lines(path, since=None):
     return out
 
 
-def allowed(config):
-    """The extra places the factory has now: the watcher's last turn's, never over the ceiling."""
+def allowed(config, now=None):
+    """The extra places the factory has now: the watcher's last turn's, never over the ceiling. Review 1 of #57:
+    enforcement fails closed, so places the watcher has not worked out in STATE_STALE seconds (it stopped, or its step
+    keeps raising), or a state that says no time, are none."""
     mx = settings(config)[0]
     if not mx:
         return 0
+    now = time.time() if now is None else now
+    st = read_state(config)
     try:
-        return max(0, min(int(read_state(config).get("places") or 0), mx))
-    except (TypeError, ValueError):
+        if now - float(st["t"]) > STATE_STALE:
+            return 0
+        return max(0, min(int(st.get("places") or 0), mx))
+    except (KeyError, TypeError, ValueError):
         return 0
+
+
+def close(config, now=None):
+    """The watcher's step raised: no extra place until a step works again (fails closed). Never raises."""
+    try:
+        st = read_state(config)
+        st.update(places=0, t=time.time() if now is None else now)
+        _write_state(config, st)
+    except Exception:
+        pass
 
 
 # ---------------------------------------------------------------- the landing (K1)

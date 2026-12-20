@@ -49,7 +49,7 @@ class Several(Wd.Watched):
             self.tasks[repo] = tid
 
     def give(self, n):
-        self.places._write_state(self.config(), {"places": n})
+        self.places._write_state(self.config(), {"places": n, "t": NOW})
 
     def order(self, repo, agent="builders", kind=None):
         """An open order of `agent` in `repo` (the toy's store: clock-t2). -> its number."""
@@ -227,6 +227,42 @@ class TheClear(Several):
         r = self.run_board("rule", self.wo, "deny", "--failed", "clock-t2-r1", "no", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.status(self.wo), "open")
+
+
+    def test_a_wait_clear_owed_mid_turn_is_typed_once_the_turn_ends(self):
+        """Review 1 of #57 (1): the clear past the verdict wait, owed because the turn was running, keeps its force: the
+        next pass types it, not refuses it for the reports in work."""
+        self.give(1)
+        self.turn(NOW)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.turn(NOW + MIN)
+        self.lane("builders", state="working", ctx=20000)          # under its cap
+        self.turn(NOW + 32 * MIN)
+        self.assertNotIn("/clear", self.typed_to("builders"), "its turn runs: owed")
+        self.lane("builders", ctx=20000)
+        self.turn(NOW + 34 * MIN)
+        self.assertIn("/clear", self.typed_to("builders"))
+
+    def test_an_order_reported_again_after_a_wait_clear_is_cleared_past_the_wait_again(self):
+        """Review 1 of #57 (3): an order cleared past the wait, denied back open, picked and reported again is waited
+        for afresh: the record of the first clear does not stand for the second."""
+        self.lane("builders", ctx=20000)                          # under its cap: only the wait clears it
+        self.give(1)
+        self.turn(NOW)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.turn(NOW + MIN)
+        self.turn(NOW + 32 * MIN)
+        self.assertEqual(self.typed_to("builders").count("/clear"), 1)
+        r = self.run_board("rule", self.wo, "deny", "--failed", "clock-t2-r1", "no", where="inspector")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.turn(NOW + 33 * MIN)
+        self.picked(self.wo)
+        self.turn(NOW + 34 * MIN)
+        self.b("done", self.wo, "--commit", "abc1236", "--test", "clock-t2-r1=test_one")
+        self.turn(NOW + 35 * MIN)
+        before = self.typed_to("builders").count("/clear")
+        self.turn(NOW + 70 * MIN)
+        self.assertEqual(self.typed_to("builders").count("/clear"), before + 1, "past the wait again: cleared again")
 
 
 class NobodyAnswers(Several):

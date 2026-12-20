@@ -1228,6 +1228,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             return
         if not fleetwatch.turn_over(lanes.get(stem)):     # the review of #44 (3a): never mid-turn
             owed[stem] = {"why": why, "line": line, "since": (owed.get(stem) or {}).get("since", now)}   # F8
+            if force:                             # review 1 of #57 (1): a forced clear stays forced when owed
+                owed[stem]["force"] = True
             out.append((stem, "clear owed, its turn runs: " + why))
             return
         if line and holding() and not any(goes_on(o) for o in work_on_list(config, board.load(vault), stem)):
@@ -1237,6 +1239,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         got = send(stem, CLEAR)
         if not went_in(got):                      # v20.3 (K1): not cleared; owed, and tried at the next pass
             owed[stem] = {"why": why, "line": line, "since": (owed.get(stem) or {}).get("since", now)}
+            if force:
+                owed[stem]["force"] = True
             out.append((stem, "clear did not go in (%s), owed: %s" % (not_in(got), why)))
             return
         owed.pop(stem, None)
@@ -1330,7 +1334,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             out.append((stem, "told its start line: " + (o.get("why") or "owed")))
     for stem, o in list(owed.items()):            # a clear owed at the last pass, its turn over now
         if stem not in failed:
-            clear(stem, o.get("why") or "owed", line=o.get("line", True))
+            clear(stem, o.get("why") or "owed", line=o.get("line", True), force=bool(o.get("force")))
 
     for e in log:                                 # F4: a pick or a form by an agent names the order its session works,
         who, oid = e.get("who"), e.get("id")      # seen between two passes
@@ -1350,6 +1354,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                 track.pop(oid)
                 continue
             s, n = o["status"], len(o.get("rulings") or [])
+            if s != "reported":                   # review 1 of #57 (3): a wait clear stands for one report only
+                waited.discard(oid)
             if s == "picked" and t.get("status") == "reported" and n > t.get("rulings", 0):
                 last = ((o.get("rulings") or [{}])[-1]).get("verdict")
                 if last == "confirm":

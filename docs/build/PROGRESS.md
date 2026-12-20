@@ -2042,3 +2042,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `kit`: settings 4 OK, halt clocks 16 OK, places 17 OK, several 18 OK. Skips named: the retired verdict template, the
   shallow clone's named commits, the real CLI (not on kit's PATH), the drain's /usr/bin/python3 fallback, no python3.10,
   no playwright.
+- 2026-12-20: review 1 of #57 (code review, high, on 26bc536..9af6ed4): three findings, all real. (1) a verdict-wait
+  clear owed mid-turn lost its force and was then refused for the reports in work: the owed entry keeps `force`.
+  (2) places failed open: `allowed()` read the last places however old; now none past `STATE_STALE` (10 min) or with
+  no time, and a step that raises writes none. (3) `cleared_waiting` never forgot an order, so one cleared past the
+  wait, denied, picked and reported again was never cleared on the wait again: an id leaves it once its order is no
+  longer reported. Red first: `test_v21_several` 2 of 20, `test_v21_places` 2 of 19.

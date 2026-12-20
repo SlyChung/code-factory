@@ -149,6 +149,33 @@ class AHalt(Places):
         self.assertEqual(self.step(20.0 + 0.25, NOW - HOUR + 50 * MIN), 1, "30 minutes outside it: one place")
 
 
+class FailsClosed(Places):
+    """Review 1 of #57 (2): places the watcher has not worked out lately are none (enforcement fails closed)."""
+
+    def test_places_older_than_the_bound_are_none(self):
+        config = self.config()
+        self.places._write_state(config, {"places": 2, "t": NOW})
+        self.assertEqual(self.places.allowed(config, NOW + 60), 2)
+        self.assertEqual(self.places.allowed(config, NOW + self.places.STATE_STALE + 1), 0)
+        self.places._write_state(config, {"places": 2})
+        self.assertEqual(self.places.allowed(config, NOW), 0, "a state that says no time")
+
+    def test_a_step_that_raises_leaves_no_place(self):
+        config = self.config()
+        self.places._write_state(config, {"places": 3, "t": NOW})
+        old = self.places.step
+        self.addCleanup(lambda: setattr(self.places, "step", old))
+
+        def broken(config, now=None, rec=None):
+            raise OSError("the meter cannot be read")
+        self.places.step = broken
+        for name, lines in self.fleetwatch.turn(config, NOW + 60):
+            if name == "places":
+                self.assertIn("cannot be worked out", lines[0][1])
+                break
+        self.assertEqual(self.places.allowed(config, NOW + 60), 0)
+
+
 class Unset(Places):
     ceiling = None
 
