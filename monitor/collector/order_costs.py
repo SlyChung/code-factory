@@ -11,6 +11,7 @@ Counts, names, ids and times only: the record's notes, questions and reports are
 vault not converted) both answer nothing, and no order row is written.
 """
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -32,14 +33,19 @@ class OrderCosts:
         import board
         return board if board.exists(self.vault) else None
 
-    def order_of(self, agent):
+    def order_of(self, agent, hint=None):
+        """v21 (K5): with several orders picked, a subagent's run goes to the one its description names (`wo-<n>`, as
+        the charters ask), else to the first picked by number, as a main session's tokens do."""
         try:
             b = self._board()
             if b is None:
                 return None
-            for o in b.load_cached(self.vault).orders.values():
-                if o.get("agent") == agent and o.get("status") == "picked":
-                    return o["id"]
+            picked = sorted((o["id"] for o in b.load_cached(self.vault).orders.values()
+                             if o.get("agent") == agent and o.get("status") == "picked"),
+                            key=lambda i: (len(i), i))
+            named = [i for i in picked if hint and re.search(r"(?<![0-9a-z-])%s(?![0-9])" % re.escape(i), hint)]
+            if named or picked:
+                return (named or picked)[0]
             if self.types.get(agent) == "planner":      # v19.3 (K1): the job the kit started it for, until stopped
                 last = None
                 for e in b.log_entries(self.vault):

@@ -36,7 +36,7 @@ def goals_from_roadmap(doc):
 
 class EfficiencySource:
     def __init__(self, vault, mail, runs, roster, owner, crew, kit, tz, store, clock=time.time, week_start=None,
-                 goals=None, upgrades=None, trials=None, export_dir=None):
+                 goals=None, upgrades=None, trials=None, export_dir=None, capacity=None):
         """roster: {stem: type}; crew: {repository: trade}; week_start(): this week's start (the meter's), or None;
         goals() and upgrades(): the Roadmap's goals and Health's upgrades, for the timeline; trials(): K6's."""
         self.args = dict(vault=vault, mail=mail, runs=runs, roster=roster, owner=owner, crew=crew, kit=kit, tz=tz)
@@ -47,6 +47,7 @@ class EfficiencySource:
                         "done": {}}
         self.read_at = None
         self.export_dir = export_dir     # K8: <tools_dir>/monitor/export, or None: no CSV
+        self.capacity = capacity         # v21 (K5): the watcher's capacity record, exported beside the ledger
         self.lock = threading.Lock()
         self.costs = None
         if store is not None:
@@ -92,7 +93,7 @@ class EfficiencySource:
                 pass
         if self.export_dir:
             try:
-                base_export.write_csv(self.store, self.export_dir, today, self.tz)
+                base_export.write_csv(self.store, self.export_dir, today, self.tz, capacity=self.capacity)
             except OSError:
                 pass
 

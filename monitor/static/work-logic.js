@@ -801,9 +801,25 @@
 
   // v19.5 (K7): Lanes. The order an agent has picked (its job whose status is picked) and that status; none: null.
   function laneOrder(w, name) {
+    // v21 (K5): with extra places, every order the agent has in work, each with its repository
+    var several = w && w.places && w.places.max ? (w.places.agents || {})[name] : null;
+    if (several && several.length) {
+      return { order: several[0].order, status: several[0].status, orders: several,
+        text: several.map(function (x) { return x.order + " · " + x.status + (x.repo ? " · " + x.repo : ""); }).join(", ") };
+    }
     var a = ((w && w.agents) || []).filter(function (x) { return x.name === name; })[0];
     var j = a ? (a.jobs || []).filter(function (x) { return x.status === "picked"; })[0] : null;
     return j ? { order: j.order, status: j.status, text: j.order + " · " + j.status } : null;
+  }
+  // v21 (K5): the extra places for Lanes' head, in one line; null when the factory has no ceiling of them
+  function placesLine(w) {
+    var p = w && w.places;
+    if (!p || !p.max) return null;
+    var land = p.landing || {};
+    var why = land.landing != null ? "the week lands at " + land.landing + " of " + land.ceiling
+      : (land.why || "no landing yet");
+    return "Extra places " + p.places + " of " + p.max + " · " + p.used + " in use" +
+      (p.inspector ? " (" + p.inspector + " for verdicts)" : "") + " · " + why;
   }
   // A subagent's lane: its parent and its own model, from the parent's picked order's parts (the newest part by that
   // name); without one, the model the lane reports. null for an agent that is not a subagent.
@@ -835,7 +851,7 @@
     phaseLine: phaseLine, segments: segments, goalTone: goalTone, orderChips: orderChips, noOrdersText: noOrdersText, goalView: goalView,
     agentView: agentView, gapRow: gapRow, readable: readable, unplannedView: unplannedView, viewKey: viewKey, planSteps: planSteps,
     phaseSpine: phaseSpine, phaseCounts: phaseCounts, BAR_KEY: BAR_KEY, designView: designView, spendView: spendView, orderParts: orderParts, tok: tok,
-    healthView: healthView, orderItem: orderItem, ownerView: ownerView, kitTimeline: kitTimeline, mailView: mailView, laneOrder: laneOrder, subagentLabel: subagentLabel,
+    healthView: healthView, orderItem: orderItem, ownerView: ownerView, kitTimeline: kitTimeline, mailView: mailView, laneOrder: laneOrder, placesLine: placesLine, subagentLabel: subagentLabel,
     historyMarks: historyMarks };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.WorkLogic = api;

@@ -646,6 +646,26 @@
     return append(el("div", "ef-taskline-box"), [el("p", "ef-small", "Weighted tokens per task done, by day"), g]);
   }
 
+  // v21 (K5): places allowed (a step line) against places used (points), by the hour, with each release marked
+  function capacityNode() {
+    var c = E.capacity(S.work);
+    if (!c.points.length) return el("p", "ef-note", "No capacity record yet: the watcher writes one line every ten minutes.");
+    var g = svg("svg", { viewBox: "0 0 100 40", preserveAspectRatio: "none", class: "ef-taskline", role: "img",
+                         "aria-label": "extra places allowed and in use, by hour" });
+    var y = function (v) { return (38 - 34 * v / c.top).toFixed(2); };
+    var X = function (p) { return (2 + 96 * p.x).toFixed(2); };
+    c.marks.forEach(function (m) {
+      g.appendChild(svg("line", { x1: X(m), x2: X(m), y1: "2", y2: "38", class: "ef-relmark" }));
+      var t = svg("title"); t.textContent = m.release + " installed " + m.day; g.lastChild.appendChild(t);
+    });
+    g.appendChild(svg("polyline", { class: "ef-allowed", points: c.points.map(function (p) {
+      return X(p) + "," + y(p.allowed); }).join(" ") }));
+    g.appendChild(svg("polyline", { class: "ef-taskpath", points: c.points.map(function (p) {
+      return X(p) + "," + y(p.used); }).join(" ") }));
+    return append(el("div", "ef-taskline-box"), [el("p", "ef-small", "Extra places allowed (grey) and in use (line), by hour"),
+      g, el("p", null, c.text)]);
+  }
+
   function tableNode(d) {
     var t = el("table", "ef-table");
     var tr = el("tr");
@@ -730,7 +750,7 @@
         S.mode === "lines" ? linesNode(d) : barsNode(d), S.activity ? drillNode(d) : null]),
     ].concat(S.work && W ? spendNodes(d) : [], [
       section("By release", [releaseNode(d), taskLineNode(d), vaultWorkNode(d)])
-    ], fold(S.work && W, [
+    ], S.work ? [section("Places", [capacityNode()])] : [], fold(S.work && W, [
       section("Agents", [tableNode(d)]),
       section("Model changes and trials", modelsNode(d)),
       section("Design gaps by phase", designNode(d)),

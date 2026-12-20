@@ -1380,6 +1380,7 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-efficiency .ef-rel .ef-short { color: var(--warn, var(--muted)); }
 /* v17.8 (K1): a row whose window holds calls with no tokens: its figure is short */
 #view-efficiency .ef-taskline { width: 100%; height: 120px; display: block; }
+#view-efficiency .ef-allowed { fill: none; stroke: var(--muted); stroke-width: 0.6; vector-effect: non-scaling-stroke; stroke-dasharray: 2 1; }
 #view-efficiency .ef-taskpath { fill: none; stroke: var(--accent, var(--fg)); stroke-width: 0.4; vector-effect: non-scaling-stroke; }
 #view-efficiency .ef-taskpt { fill: var(--accent, var(--fg)); }
 #view-efficiency .ef-taskpt.hollow { fill: var(--bg); stroke: var(--accent, var(--fg)); stroke-width: 0.4; }
@@ -1726,6 +1727,7 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 
 /* V20 (H5): the owner's halt. A held factory reads as neither quiet nor a fault: a plain, solid statement on top, and
    its spans hatched in grey on every time axis. Ruling 9: one reason nothing moves, the others below it, smaller. */
+.lanes-places { margin: 0; padding: 6px var(--gutter); color: var(--muted); font-variant-numeric: tabular-nums; }
 .lanes-halt { margin: 0; padding: 10px var(--gutter); background: var(--panel); border-left: 4px solid var(--fg); color: var(--fg); font-weight: 600; }
 #view-health .hw-still { margin: 0 var(--gutter) 14px; padding: 10px 14px; background: var(--panel); border-left: 4px solid var(--fg); }
 #view-health .hw-still.gate, #view-health .hw-still.pace { border-left-color: var(--wait); }

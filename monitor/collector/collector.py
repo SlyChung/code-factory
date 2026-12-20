@@ -1347,7 +1347,8 @@ def efficiency_of(config, vault_dir, history, app):
         roster={s: a["type"] for s, a in config.agents.items()}, owner=config.owner_mailbox,
         crew={repo: trade for repo, _, trade in fleetkit.crew(config)}, kit=site.KIT, tz=tz, store=history,
         clock=app.clock, week_start=app.week_start, goals=goals, upgrades=upgrades, trials=trials,
-        export_dir=config.at_root(os.path.join(config.layout["tools_dir"], "monitor", "export")))
+        export_dir=config.at_root(os.path.join(config.layout["tools_dir"], "monitor", "export")),
+        capacity=config.at_root(os.path.join(config.layout["tools_dir"], "floor", "capacity.jsonl")))
 
 
 THREAD_DUMP = "threads.txt"

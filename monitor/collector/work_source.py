@@ -452,6 +452,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             "confirmed": confirmed_list(rec)}
 
 
+CAPACITY_DAYS = 14        # v21 (K5): Efficiency's places allowed against places used
 SUBAGENT_DAYS = 14        # v19.6 (K2): Efficiency's per-day rows for each subagent type
 
 WAIT_ROWS = ("you", "run", "vault", "other", "order", "unnamed", "stuck")
@@ -1126,8 +1127,30 @@ class WorkSource:
         doc["spend"]["subagent_days_unavailable"] = self.days_unavailable
         doc["spend"]["subagent_today"] = datetime.datetime.fromtimestamp(
             now, self.tz or datetime.timezone.utc).strftime("%Y-%m-%d")
+        doc["places"], doc["capacity"] = self.places(rec, now)
         doc["now"] = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).isoformat(timespec="seconds")
         return now, (200, fold(doc))
+
+    def places(self, rec, now):
+        """v21 (K5): the extra places now (places.lanes_view: allowed, in use, the landing that set them, each agent's
+        orders in work), for Lanes; and the capacity record over the last CAPACITY_DAYS, by the hour (the most allowed
+        and the most used in each hour, and how often agents sat idle with work on their list), for Efficiency."""
+        try:
+            import places
+            view = places.lanes_view(self.config, rec, now)
+            lines = places.read_lines(places.capacity_path(self.config), since=now - CAPACITY_DAYS * 86400)
+        except Exception:
+            return None, None
+        hours = {}
+        for l in lines:
+            h = int(l.get("t") or 0) // 3600 * 3600
+            b = hours.setdefault(h, {"t": h, "allowed": 0, "in_use": 0, "idle_with_work": 0, "working": 0, "n": 0})
+            b["allowed"] = max(b["allowed"], l.get("allowed") or 0)
+            b["in_use"] = max(b["in_use"], l.get("in_use") or 0)
+            b["working"] = max(b["working"], len(l.get("working") or []))
+            b["idle_with_work"] = max(b["idle_with_work"], len(l.get("idle_with_work") or []))
+            b["n"] += 1
+        return view, {"hours": [hours[h] for h in sorted(hours)], "days": CAPACITY_DAYS}
 
     def week(self, rec, rows, now, vault, tw, mw):
         """v19.6 (K4): (week_figures(), passes) from the store, or (None, None) without one: the ledger from a day

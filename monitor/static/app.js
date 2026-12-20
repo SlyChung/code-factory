@@ -700,7 +700,9 @@
     l.halt = el("p", "lanes-halt");      // V20 (H5): "Halted by the owner since <time>", with the reason
     l.halt.hidden = true;
     attr(l.halt, "role", "status");
-    append(body, [l.halt, hd, l.attn, l.host]);
+    l.places = el("p", "lanes-places");  // v21 (K5): the extra places, in use, and the landing that set them
+    l.places.hidden = true;
+    append(body, [l.halt, hd, l.places, l.attn, l.host]);
     return l;
   }
   // H-10 of the halt review: the one key for the halted hatch, in a legend only while its window holds a span
@@ -1106,6 +1108,9 @@
     var hl = HL ? HL.line(snap.halt) : null;          // V20 (H5)
     setText(l.halt, hl || "");
     if (l.halt.hidden !== !hl) l.halt.hidden = !hl;
+    var pl = WL.placesLine(workDoc);                  // v21 (K5)
+    setText(l.places, pl || "");
+    if (l.places.hidden !== !pl) l.places.hidden = !pl;
     var u = snap.usage;
     if (!u) {
       setText(l.v, "—"); setW(l.u, 0); setShow(l.mn, false); setShow(l.mg, false);
