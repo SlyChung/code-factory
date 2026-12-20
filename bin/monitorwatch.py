@@ -45,6 +45,7 @@ KIT = os.path.dirname(BIN)
 RESTARTS_PER_HOUR = 3      # K1: the watcher restarts a stopped collector at most this often in an hour
 START_SECONDS = 120        # K6: how long a started collector has to open its history and beat before it is judged
 STATE = os.path.join("watch", "monitor.json")
+OWNER_STATE = os.path.join("watch", "monitor-owner-restart.json")   # v21.2: `factory monitor restart`'s time
 START_SCRIPT = os.path.join(KIT, "monitor", "tools", "start-collector.sh")
 THREADS = "threads.txt"    # the collector's own name for it (collector.THREAD_DUMP)
 STUCK = "threads-stuck.txt"   # v20.6: faulthandler's, written even by a stuck interpreter (collector.FAULT_DUMP)
@@ -164,21 +165,39 @@ def restart(config):
     return start(config)
 
 
+def owner_path(config):
+    """v21.2: the owner's last restart, a file of its own so the watcher's writes of its state never undo it."""
+    return config.at_root(os.path.join(config.layout["tools_dir"], OWNER_STATE))
+
+
+def owner_restarted(config):
+    try:
+        with open(owner_path(config), encoding="utf-8") as handle:
+            return float(json.load(handle)["t"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def owner_restart(config, now=None):
-    """v21.2: `factory monitor restart`, the owner's. The session ended and started again, and, when the heartbeat is
-    already stale, the restart is recorded where monitor_pass looks (stop.restarted_at), so the watcher gives the new
-    collector START_SECONDS to beat before it judges it, and writes no letter for a stop the owner has acted on. Not
-    counted against RESTARTS_PER_HOUR, which bounds the watcher's own. -> None or what went wrong."""
+    """v21.2: `factory monitor restart`, the owner's: its time recorded first (OWNER_STATE), then the session ended and
+    started again. For START_SECONDS after it the watcher's pass neither restarts the collector nor writes a letter,
+    whatever the heartbeat says (monitor_pass reads it at its start and again just before its own restart, so a pass
+    already waiting on a dump leaves the owner's collector alone); after that it judges it as it judges any. Not counted
+    against RESTARTS_PER_HOUR, which bounds the watcher's own. -> None or what went wrong."""
     now = time.time() if now is None else now
-    problem = restart(config)
-    beat, _ = heartbeat(config)
-    if problem is None and beat is not None and now - beat > bound():
-        st = read_state(config)
-        stop = st.get("stop") or {"beat": beat, "at": now}
-        stop.update(restarted_at=now, told=True)
-        st["stop"] = stop
-        write_state(config, st)
-    return problem
+    path = owner_path(config)
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as handle:
+        json.dump({"t": now}, handle)
+    os.replace(path + ".tmp", path)
+    return restart(config)
+
+
+def owner_waits(config, now):
+    """The owner's restart, when it is under START_SECONDS old at `now` (or later than it: made while a pass looked):
+    its time; else None."""
+    t = owner_restarted(config)
+    return t if t is not None and now - t < START_SECONDS else None
 
 
 def ask_dump(config, pid):
@@ -291,6 +310,10 @@ def monitor_pass(config, now, restart=None, ask_dump=None, keep_pane=None):
         return [("monitor", "not: the install's window is open")]
     st = read_state(config)
     stop = st.get("stop")
+    owner = owner_waits(config, now) if now - beat > bound() else None
+    if owner is not None:                         # v21.2: the owner restarted it; its start is waited for
+        return [("monitor", "restarted by the owner at %s, waiting up to %d s for its first beat" % (
+            at_text(config, owner), START_SECONDS))]
     if now - beat <= bound():
         if not stop:
             return []
@@ -317,6 +340,10 @@ def monitor_pass(config, now, restart=None, ask_dump=None, keep_pane=None):
     else:
         dump = ask_dump(config, pid)
         pane = keep_pane(config)                  # v20.6: before the restart ends the pane
+        owner = owner_waits(config, now)
+        if owner is not None:                     # v21.2: the owner restarted it while this pass waited on the dump
+            return [("monitor", "restarted by the owner at %s while this pass looked; left to start" % at_text(
+                config, owner))]
         problem = restart(config)
         hour.append(now)
         stop["restarted_at"] = now

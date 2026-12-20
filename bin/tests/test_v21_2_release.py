@@ -60,7 +60,7 @@ class TheNotes(unittest.TestCase):
         turn waits for its first beat; it neither kills it nor writes the owner a letter."""
         import monitorwatch
         state, did, told = {}, [], []
-        names = ("heartbeat", "read_state", "write_state", "restart", "tell", "window_open", "bound")
+        names = ("heartbeat", "read_state", "write_state", "restart", "tell", "window_open", "bound", "owner_path")
         old = {n: getattr(monitorwatch, n) for n in names}
         self.addCleanup(lambda: [setattr(monitorwatch, n, f) for n, f in old.items()])
         now = 1800000000.0
@@ -71,12 +71,47 @@ class TheNotes(unittest.TestCase):
         monitorwatch.tell = lambda *a, **k: told.append(a)
         monitorwatch.window_open = lambda config, now: False
         monitorwatch.bound = lambda: 300
+        import fleetwatch
+        rec = fleetwatch.record
+        self.addCleanup(lambda: setattr(fleetwatch, "record", rec))
+        fleetwatch.record = lambda *a, **k: None
+        import tempfile
+        d = tempfile.mkdtemp(prefix="owner-restart-")
+        monitorwatch.owner_path = lambda config: os.path.join(d, "monitor-owner-restart.json")
         cfg = types.SimpleNamespace(monitor={"enabled": True, "tmux_session": "toy-monitor"}, timezone="UTC")
+        monitorwatch.heartbeat = lambda config: (now - 200, 4242)      # old, not yet past the bound (300)
         self.assertIsNone(monitorwatch.owner_restart(cfg, now))
-        got = monitorwatch.monitor_pass(cfg, now + 60, ask_dump=lambda c, p: None, keep_pane=lambda c: None)
+        monitorwatch.heartbeat = lambda config: (now - 200, 4242)      # the new collector has not beaten yet
+        got = monitorwatch.monitor_pass(cfg, now + 110, ask_dump=lambda c, p: None, keep_pane=lambda c: None)
         self.assertEqual(did, ["restart"], "the owner's restart only: the watcher waits")
-        self.assertIn("waiting up to", got[0][1])
-        self.assertEqual(told, [], "no letter: the owner restarted it")
+        self.assertIn("restarted by the owner", got[0][1])
+        self.assertEqual(told, [], "no letter while it starts")
+        got = monitorwatch.monitor_pass(cfg, now + 130, ask_dump=lambda c, p: None, keep_pane=lambda c: None)
+        self.assertEqual(did, ["restart", "restart"], "past its start and still no beat: judged as any")
+        self.assertEqual(len(told), 1, "and the owner is told")
+
+    def test_a_pass_waiting_on_its_dump_leaves_the_owner_s_new_collector_alone(self):
+        import monitorwatch
+        import tempfile
+        state, did = {}, []
+        names = ("heartbeat", "read_state", "write_state", "restart", "tell", "window_open", "bound", "owner_path")
+        old = {n: getattr(monitorwatch, n) for n in names}
+        self.addCleanup(lambda: [setattr(monitorwatch, n, f) for n, f in old.items()])
+        now = 1800000000.0
+        d = tempfile.mkdtemp(prefix="owner-race-")
+        monitorwatch.owner_path = lambda config: os.path.join(d, "monitor-owner-restart.json")
+        monitorwatch.heartbeat = lambda config: (now - 900, 4242)
+        monitorwatch.read_state = lambda config: dict(state)
+        monitorwatch.write_state = lambda config, data: (state.clear(), state.update(data))
+        monitorwatch.restart = lambda config: did.append("restart") or None
+        monitorwatch.tell = lambda *a, **k: None
+        monitorwatch.window_open = lambda config, now: False
+        monitorwatch.bound = lambda: 300
+        cfg = types.SimpleNamespace(monitor={"enabled": True, "tmux_session": "toy-monitor"}, timezone="UTC")
+        got = monitorwatch.monitor_pass(cfg, now, ask_dump=lambda c, p: monitorwatch.owner_restart(c, now + 10),
+                                        keep_pane=lambda c: None)
+        self.assertEqual(did, ["restart"], "the owner's, made while the pass waited; the pass does not kill it")
+        self.assertIn("while this pass looked", got[0][1])
 
     def test_the_manifest_closes_the_repair_and_names_the_trade_by_type(self):
         import tomllib
