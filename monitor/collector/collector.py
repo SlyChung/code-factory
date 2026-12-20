@@ -28,7 +28,6 @@ import signal
 import sys
 import threading
 import time
-from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, unquote, urlsplit
 
@@ -90,6 +89,23 @@ def token_matches(given, real):
     if not isinstance(given, str) or not isinstance(real, str) or not real:
         return False
     return hmac.compare_digest(given.encode("utf-8", "replace"), real.encode("utf-8"))
+
+
+def cookie_values(headers, name):
+    """v21.1 (K2): the values of every cookie called `name` in the Cookie headers, in order. Split by hand: the standard
+    library's SimpleCookie stops at the first cookie it cannot parse (a quote, a space or a backslash in another app's
+    value on the same host) and drops every cookie after it, the monitor's own included."""
+    out = []
+    for header in headers:
+        for part in str(header).split(";"):
+            key, eq, value = part.strip().partition("=")
+            if eq and key.strip() == name:
+                value = value.strip()
+                if len(value) >= 2 and value[0] == value[-1] == '"':
+                    value = value[1:-1]
+                if value:
+                    out.append(value)
+    return out
 
 
 def announce_login(port, token, out=None):
@@ -695,17 +711,16 @@ class Handler(BaseHTTPRequestHandler):
     # -------------------------------------------------------------- login
     def _cookie_ok(self):
         """True when the request carries a remembered device's secret in the login cookie (v16.4; the device is kept in
-        self._device). A malformed Cookie header is no cookie."""
+        self._device). A malformed Cookie header is no cookie. v21.1 (K2): the cookie is found by its own name whatever
+        else the header holds (cookie_values), and each value of that name is tried."""
         self._device, self._secret = None, None
         try:
-            jar = SimpleCookie()
-            jar.load("; ".join(self.headers.get_all("Cookie") or []))
-            morsel = jar.get(COOKIE_NAME)
-            if morsel is None or not morsel.value:
-                return False
-            self._device = self.server.app.devices.check(morsel.value)
-            self._secret = morsel.value if self._device else None
-            return self._device is not None
+            for value in cookie_values(self.headers.get_all("Cookie") or [], COOKIE_NAME):
+                device = self.server.app.devices.check(value)
+                if device is not None:
+                    self._device, self._secret = device, value
+                    return True
+            return False
         except Exception:
             return False
 
@@ -909,6 +924,7 @@ class Handler(BaseHTTPRequestHandler):
             now = app.clock()
             return self._json(200, {"now": now, "devices": [dict(d, this=d["id"] == self._device["id"])
                                                            for d in app.devices.listing()],
+                                    "record": app.devices.status(),          # v21.1 (K2): could it be read
                                     # v17.11 (K5): the phone route Health's Devices panel explains; no secret
                                     # V20 addendum (package 20, K1): and the port Serve answers on
                                     "route": {"public_host": app.public_host, "public_port": app.public_port,
