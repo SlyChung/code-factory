@@ -170,6 +170,12 @@ class OwnersRestartRound3(unittest.TestCase):
         self.assertEqual(len(self.did), 1, "a record an hour ahead is no restart in progress: the watcher restarts")
         self.look(self.NOW + 30)
         self.assertEqual(len(self.told), 1, "and it writes its one letter, not one a pass")
+        # review 4 (2): the record seen too far ahead is taken away, so it never comes due as a restart later
+        self.assertFalse(os.path.exists(self.mw.owner_path(self.cfg)))
+        got = self.look(self.NOW + 3550)
+        self.assertEqual(len(self.did), 2, got)
+        self.look(self.NOW + 3720)
+        self.assertEqual(len(self.told), 1, "no second letter for the same stop")
 
     def test_a_record_that_cannot_be_written_is_said_not_raised(self):
         with open(os.path.join(self.dir, "watch"), "w") as h:
@@ -184,6 +190,27 @@ class OwnersRestartRound3(unittest.TestCase):
         self.mw.restart = lambda config: self.did.append("watcher") or None
         self.look(self.NOW + 10)
         self.assertEqual(self.did, ["owner", "watcher"], "nothing is starting, so nothing is waited for")
+
+    def test_a_restart_lock_held_by_a_stuck_owner_does_not_hold_the_watcher_s_turn(self):
+        """Review 4 (1): the owner's command stopped (Ctrl-Z, a hung tmux) with the lock held: the watcher's pass waits
+        a few seconds at most, takes it for the owner's restart and leaves it to start."""
+        import fcntl
+        os.makedirs(os.path.join(self.dir, "watch"))
+        held = open(self.mw.owner_path(self.cfg) + ".lock", "a")
+        self.addCleanup(held.close)
+        fcntl.flock(held, fcntl.LOCK_EX)
+        old = getattr(self.mw, "LOCK_WAIT", None)
+        self.addCleanup(lambda: setattr(self.mw, "LOCK_WAIT", old))
+        self.mw.LOCK_WAIT = 0.3
+        got = []
+        t = threading.Thread(target=lambda: got.append(self.look(self.NOW)), daemon=True)
+        t.start()
+        t.join(8)
+        fcntl.flock(held, fcntl.LOCK_UN)
+        t.join(5)
+        self.assertEqual(len(got), 1, "the pass came back while the lock was held")
+        self.assertEqual(self.did, [], "nothing restarted under the owner's lock")
+        self.assertIn("left to start", got[0][0][1])
 
     def test_an_owner_restart_during_the_watcher_s_own_waits_for_it(self):
         events = []

@@ -180,22 +180,40 @@ def owner_restarted(config):
         return None
 
 
+LOCK_WAIT = 5      # v21.2 (review 4): seconds the watcher's turn waits for the restart lock before it takes it as the
+                   # owner's restart in progress (a stopped `factory monitor restart` never holds the watcher's turn)
+
+
 @contextlib.contextmanager
-def restart_lock(config):
+def restart_lock(config, wait=None):
     """v21.2 (review 3): the owner's restart and the watcher's, one at a time (flock beside OWNER_STATE), so neither
-    kills the other's new session mid-start nor collides with it. A lock that cannot be opened is passed by: the
-    owner's restart then finds its record unwritable too and says so; the watcher's goes ahead as before v21.2."""
+    kills the other's new session mid-start nor collides with it. `wait` None waits as long as it takes (the owner's);
+    else up to `wait` seconds, and yields False when it is still held (the watcher's). A lock that cannot be opened is
+    passed by (yields None): the owner's restart then finds its record unwritable too and says so; the watcher's goes
+    ahead as before v21.2. -> True when held."""
     try:
         path = owner_path(config) + ".lock"
         os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
         handle = open(path, "a", encoding="utf-8")
     except OSError:
-        yield
+        yield None
         return
     with handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
+        if wait is None:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+        else:
+            tries = max(1, int(wait / 0.1))
+            for n in range(tries):
+                try:
+                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if n == tries - 1:
+                        yield False
+                        return
+                    time.sleep(0.1)
         try:
-            yield
+            yield True
         finally:
             fcntl.flock(handle, fcntl.LOCK_UN)
 
@@ -230,9 +248,14 @@ OWNER_AHEAD = DUMP_WAIT + 60    # v21.2 (review 3): how far past a pass's start 
 
 
 def owner_record(config, now):
-    """The owner's restart's time when it can be one (no later than OWNER_AHEAD past `now`); else None."""
+    """The owner's restart's time when it can be one (no later than OWNER_AHEAD past `now`); else None. One further
+    ahead is taken away (review 4), so it never comes due later as a restart nobody made."""
     t = owner_restarted(config)
-    return t if t is not None and now - t > -OWNER_AHEAD else None
+    if t is not None and now - t <= -OWNER_AHEAD:
+        with contextlib.suppress(OSError):
+            os.remove(owner_path(config))
+        return None
+    return t
 
 
 def owner_waits(config, now):
@@ -385,10 +408,12 @@ def monitor_pass(config, now, restart=None, ask_dump=None, keep_pane=None):
     else:
         dump = ask_dump(config, pid)
         pane = keep_pane(config)                  # v20.6: before the restart ends the pane
-        with restart_lock(config):                # v21.2 (review 3): the owner's restart and this one, one at a time
-            owner = owner_waits(config, now)
-            if owner is None:
+        with restart_lock(config, wait=LOCK_WAIT) as held:     # v21.2 (review 3): the owner's and this, one at a time
+            owner = None if held is False else owner_waits(config, now)
+            if held is not False and owner is None:
                 problem = restart(config)
+        if held is False:                         # v21.2 (review 4): the owner's restart holds the lock
+            return [("monitor", "the owner's restart is under way (it holds the restart lock); left to start")]
         if owner is not None:                     # v21.2: the owner restarted it while this pass waited on the dump
             return [("monitor", "restarted by the owner at %s while this pass looked; left to start" % at_text(
                 config, owner))]

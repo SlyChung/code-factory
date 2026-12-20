@@ -2118,3 +2118,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   a record far ahead of the clock held the watcher (ignored past OWNER_AHEAD = DUMP_WAIT + 60 s); an unwritable record
   raised (now said, and nothing restarted); a failed restart kept its record (taken back); the race was only narrowed
   (both restarts now take a flock beside the record). Red first: release 5 of 10, then 10 OK; watcher suites 72 OK.
+- 2026-12-20: review 4 of v21.2 (on e4a09f6..c55fa52): two findings, both real. A stopped `factory monitor restart`
+  holding the lock froze the watcher's whole turn (the watcher now waits LOCK_WAIT = 5 s at most, then leaves the
+  owner's restart to start); a record ignored for being far ahead came due later as a restart nobody made (now taken
+  away when seen). Red first: release 2 of 11, then 11 OK (with halt clocks and the watch suite: 39 OK).
