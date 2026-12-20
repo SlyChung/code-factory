@@ -206,6 +206,16 @@ def target(config, land):
     return min(mx, int(short // step))
 
 
+def waited(config, since, now):
+    """The seconds a shortfall has stood, the halted spans left out (the rulings of 2026-12-10 evening, 2: a clock that
+    waits reads halt.elapsed); the wall clock where the halt record cannot be read."""
+    try:
+        import halt
+        return halt.elapsed(config, since, now)
+    except Exception:
+        return now - since
+
+
 def step(config, now=None, rec=None):
     """The watcher's turn: keep a reading, work out the landing and move the places. -> [(stem, what)], a line when
     the places changed ("not: ..." otherwise). Writes the K5 measure too."""
@@ -226,7 +236,7 @@ def step(config, now=None, rec=None):
         since = st.get("short_since")
         if since is None or since > now:
             since = st["short_since"] = now
-        if now - since >= hold * 60:
+        if waited(config, since, now) >= hold * 60:               # a halt is no shortfall held (halt.elapsed)
             new = was + 1                                         # up by one a turn, once the shortfall has held
     else:
         st["short_since"] = None

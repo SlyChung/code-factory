@@ -34,6 +34,7 @@ HOUR, DAY = 3600, 86400
 # The clocks that wait (ruling 2's list, and the watcher's alarms, H5's "no alarm fires because of a halt"): each
 # function named reads halt.elapsed.
 CLOCKS = {
+    "the places' shortfall": ("bin/places.py", "waited"),          # v21 (K1)
     "the told clock": ("bin/theloop.py", "stopped_agents"),
     "the verdict wait": ("bin/theloop.py", "loop_pass"),
     "a clear's check": ("bin/theloop.py", "loop_pass"),
@@ -70,6 +71,11 @@ CLOCKS = {
 TIMER = ("a timer that starts work: what comes due in a halt is told once after the resume (ruling 3), never once "
          "for each time it was missed")
 WALL = {
+    # v21 (K1, K5): the places' readings are the week's burn over real time; the shortfall's clock reads halt.elapsed
+    ("bin/places.py", "keep_reading", "now - hours * 3600"): "the window of meter readings the burn is read over",
+    ("bin/places.py", "landing", "now - hours * 3600"): "the window of meter readings the burn is read over",
+    ("bin/places.py", "measure", "now - (last.get('t') or 0)"): "the capacity record's spacing: a measure, not a wait",
+    ("bin/places.py", "waited", "now - since"): "the wall clock where the halt record cannot be read",
     ("bin/board.py", "for_owner", "now - o['since']"): "the hours shown, after the limit read through halt.elapsed",
     ("bin/board.py", "for_owner", "now - (o.get('since') or now)"): "a caller with no factory: no halt record to read",
     ("bin/floor.py", "stalled_for", "now - since"): "a caller with no factory: no halt record to read",

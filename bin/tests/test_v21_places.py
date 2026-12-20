@@ -129,6 +129,26 @@ class TheMove(Places):
         self.assertEqual(self.places.target(config, got), int((87 - got["landing"]) // 10))
 
 
+class AHalt(Places):
+    def test_the_shortfall_clock_leaves_a_halt_out(self):
+        """The rulings of 2026-12-10 evening, 2: a clock that waits reads halt.elapsed. A shortfall that stood 30 minutes,
+        20 of them inside a halt, has stood 10: no place yet."""
+        import json as _json
+        import halt
+        config = self.config()
+        self.a_slow_week(start=NOW - 2 * HOUR, until=NOW - HOUR)     # an hour of readings: the burn, and the target
+        st = self.places.read_state(config)
+        st.update(places=0, short_since=None)
+        self.places._write_state(config, st)
+        os.makedirs(halt.folder(config), exist_ok=True)
+        with open(halt.path(config, halt.SPANS), "a") as h:
+            h.write(_json.dumps({"halted": halt.iso(NOW - HOUR + 5 * MIN), "resumed": halt.iso(NOW - HOUR + 25 * MIN),
+                                 "why": None, "now": False}) + "\n")
+        self.step(20.0 + 0.25, NOW - HOUR)                           # the shortfall starts its clock
+        self.assertEqual(self.step(20.0 + 0.25, NOW - HOUR + 30 * MIN), 0, "10 minutes outside the halt: not yet")
+        self.assertEqual(self.step(20.0 + 0.25, NOW - HOUR + 50 * MIN), 1, "30 minutes outside it: one place")
+
+
 class Unset(Places):
     ceiling = None
 

@@ -2032,3 +2032,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   K6's code (the 6 others test the new module), `v21_dashboard.test.js` 2 of 2, `test_v21_install_day` 1 of 2.
   `monitor/tests/test_v21_places.py` renamed `test_v21_capacity.py` (it shadowed bin's in one discover). Monitor's
   suite as `kit`: 1,229 run, OK, 1 skipped.
+- 2026-12-20: v21 review of the full run: `test_v20_halt_clocks` named four new wall-clock subtractions in
+  `bin/places.py`. The shortfall's 30 minutes is a wait, so it now reads `halt.elapsed` (`places.waited`): red first
+  1 of 17 in `test_v21_places` (a shortfall 20 of whose 30 minutes were halted raised a place); the readings' window
+  and the capacity spacing are listed in WALL with why.

@@ -120,7 +120,7 @@ The watcher moves the extra places each turn, factory-wide, between 0 and `board
   pace's ceiling (`gate.threshold - gate.owner_reserve`, the same ceiling the pace line climbs to), never over
   `extra_places_max`; none at or over the pace line, and none in a hold.
 - **The places** go up by one a turn at most, once the target has stood above them for `board.shortfall_minutes`
-  (default 30); they go down to the target at once.
+  (default 30, a halt left out: `halt.elapsed`); they go down to the target at once.
 - **Why no I or D term.** A proportional rule with a dead band is all this needs. An integral term remembers: a quiet
   day on an empty list would build a claim to more places tomorrow, which the weekly limit then pays for at the end
   of the week. A derivative term reacts to the burn's slope, which is already in the landing, and to the meter's
