@@ -193,7 +193,7 @@ class OwnersRestartRound3(unittest.TestCase):
 
     def test_a_restart_lock_held_by_a_stuck_owner_does_not_hold_the_watcher_s_turn(self):
         """Review 4 (1): the owner's command stopped (Ctrl-Z, a hung tmux) with the lock held: the watcher's pass waits
-        a few seconds at most, takes it for the owner's restart and leaves it to start."""
+        a few seconds at most and restarts nothing under it (review 5: and says so, as a stop)."""
         import fcntl
         os.makedirs(os.path.join(self.dir, "watch"))
         held = open(self.mw.owner_path(self.cfg) + ".lock", "a")
@@ -210,7 +210,50 @@ class OwnersRestartRound3(unittest.TestCase):
         t.join(5)
         self.assertEqual(len(got), 1, "the pass came back while the lock was held")
         self.assertEqual(self.did, [], "nothing restarted under the owner's lock")
-        self.assertIn("left to start", got[0][0][1])
+        self.assertIn("restart lock", got[0][0][1])
+
+    def test_a_lock_held_past_the_owner_s_start_is_told_once(self):
+        """Review 5 (1): the owner's command stopped with the lock held past its start: the stop is recorded and the
+        owner told, once; nothing restarted under its lock."""
+        import fcntl
+        os.makedirs(os.path.join(self.dir, "watch"))
+        with open(self.mw.owner_path(self.cfg), "w") as h:
+            json.dump({"t": self.NOW - 600}, h)
+        held = open(self.mw.owner_path(self.cfg) + ".lock", "a")
+        self.addCleanup(held.close)
+        fcntl.flock(held, fcntl.LOCK_EX)
+        old = self.mw.LOCK_WAIT
+        self.addCleanup(lambda: setattr(self.mw, "LOCK_WAIT", old))
+        self.mw.LOCK_WAIT = 0.2
+        self.look(self.NOW)
+        self.look(self.NOW + 60)
+        fcntl.flock(held, fcntl.LOCK_UN)
+        self.assertEqual(self.did, [])
+        self.assertEqual(len(self.told), 1, "told once that the owner's restart holds the lock")
+        self.assertIn("restart lock", self.told[0])
+        self.assertIn("stop", self.state)
+
+    def test_a_far_ahead_record_replaced_by_the_owner_s_is_not_taken_away(self):
+        """Review 5 (2): the watcher read a far-ahead record, and the owner's restart replaced it before the watcher
+        took it away: the owner's stays, and the watcher waits for its start."""
+        os.makedirs(os.path.join(self.dir, "watch"))
+        path = self.mw.owner_path(self.cfg)
+        with open(path, "w") as h:
+            json.dump({"t": self.NOW + 3600}, h)
+        real = self.mw.owner_restarted
+        self.addCleanup(lambda: setattr(self.mw, "owner_restarted", real))
+        calls = []
+        def read(config):
+            t = real(config)
+            if not calls:                         # the owner's restart lands just after this first read
+                with open(path, "w") as h:
+                    json.dump({"t": self.NOW + 5}, h)
+            calls.append(t)
+            return t
+        self.mw.owner_restarted = read
+        got = self.look(self.NOW + 6)
+        self.assertTrue(os.path.exists(path), "the owner's record stays")
+        self.assertEqual(self.did, [], got)
 
     def test_an_owner_restart_during_the_watcher_s_own_waits_for_it(self):
         events = []

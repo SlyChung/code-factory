@@ -248,14 +248,22 @@ OWNER_AHEAD = DUMP_WAIT + 60    # v21.2 (review 3): how far past a pass's start 
 
 
 def owner_record(config, now):
-    """The owner's restart's time when it can be one (no later than OWNER_AHEAD past `now`); else None. One further
-    ahead is taken away (review 4), so it never comes due later as a restart nobody made."""
+    """The owner's restart's time when it can be one (no later than OWNER_AHEAD past `now`); else None."""
     t = owner_restarted(config)
-    if t is not None and now - t <= -OWNER_AHEAD:
-        with contextlib.suppress(OSError):
-            os.remove(owner_path(config))
-        return None
-    return t
+    return t if t is not None and now - t > -OWNER_AHEAD else None
+
+
+def drop_far_ahead(config, now):
+    """v21.2 (review 4): an owner's record further than OWNER_AHEAD past `now` is taken away, so it never comes due
+    later as a restart nobody made; (review 5) under the restart lock, and only while it still holds what was read, so
+    an owner's restart that replaced it meanwhile stays."""
+    t = owner_restarted(config)
+    if t is None or now - t > -OWNER_AHEAD:
+        return
+    with restart_lock(config, wait=LOCK_WAIT) as held:
+        if held and owner_restarted(config) == t:
+            with contextlib.suppress(OSError):
+                os.remove(owner_path(config))
 
 
 def owner_waits(config, now):
@@ -373,6 +381,7 @@ def monitor_pass(config, now, restart=None, ask_dump=None, keep_pane=None):
         return []
     if window_open(config, now):
         return [("monitor", "not: the install's window is open")]
+    drop_far_ahead(config, now)
     st = read_state(config)
     stop = st.get("stop")
     owner = owner_waits(config, now) if now - beat > bound() else None
@@ -412,18 +421,21 @@ def monitor_pass(config, now, restart=None, ask_dump=None, keep_pane=None):
             owner = None if held is False else owner_waits(config, now)
             if held is not False and owner is None:
                 problem = restart(config)
-        if held is False:                         # v21.2 (review 4): the owner's restart holds the lock
-            return [("monitor", "the owner's restart is under way (it holds the restart lock); left to start")]
         if owner is not None:                     # v21.2: the owner restarted it while this pass waited on the dump
             return [("monitor", "restarted by the owner at %s while this pass looked; left to start" % at_text(
                 config, owner))]
-        hour.append(now)
-        stop["restarted_at"] = now
-        fleetwatch.record(config, {"kind": "monitor restart", "t": now, "beat": beat, "n": len(hour),
-                                   "dump": bool(dump), "error": problem})
-        did = ("restarted it (%d of %d this hour)" % (len(hour), RESTARTS_PER_HOUR) if problem is None else
-               "tried to restart it and the restart failed: %s" % problem)
-        out.append(("monitor", "stopped since %s: %s" % (at_text(config, beat), did)))
+        if held is False:                         # v21.2 (reviews 4, 5): a `factory monitor restart` holds the lock
+            did = ("left it stopped (not restarted: a `factory monitor restart` has held the restart lock for over "
+                   "%d s without finishing; end it, then run it again)" % LOCK_WAIT)    # past its start: told once
+            out.append(("monitor", "stopped; not restarted: the owner's restart holds the restart lock"))
+        else:
+            hour.append(now)
+            stop["restarted_at"] = now
+            fleetwatch.record(config, {"kind": "monitor restart", "t": now, "beat": beat, "n": len(hour),
+                                       "dump": bool(dump), "error": problem})
+            did = ("restarted it (%d of %d this hour)" % (len(hour), RESTARTS_PER_HOUR) if problem is None else
+                   "tried to restart it and the restart failed: %s" % problem)
+            out.append(("monitor", "stopped since %s: %s" % (at_text(config, beat), did)))
     st["restarts"] = hour
     if not stop.get("told"):
         tell(config, now, stop, did, dump, pane)

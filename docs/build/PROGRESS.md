@@ -2122,3 +2122,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   holding the lock froze the watcher's whole turn (the watcher now waits LOCK_WAIT = 5 s at most, then leaves the
   owner's restart to start); a record ignored for being far ahead came due later as a restart nobody made (now taken
   away when seen). Red first: release 2 of 11, then 11 OK (with halt clocks and the watch suite: 39 OK).
+- 2026-12-20: review 5 of v21.2 (on c55fa52..ade21d6): two findings, both real. A lock held past the owner's start
+  returned before the stop was recorded, so nobody was told (now a stop, told once, nothing restarted); the far-ahead
+  record was taken away unlocked and could take the owner's fresh one (now `drop_far_ahead`, under the lock, only while
+  the record holds what was read). Red first: release 2 of 13, then 13 OK; watcher suites 75 OK.
