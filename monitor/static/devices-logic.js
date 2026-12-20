@@ -62,7 +62,32 @@
       "4. Here, Add a device, and enter its code on the phone at https://<public_host>/login."] };
   }
 
-  var api = { phoneRoute: phoneRoute, lifetimes: lifetimes, rows: rows, ago: ago, codeText: codeText, codeLeft: codeLeft, OFFERED: OFFERED };
+  // v21.1 (K3): how this browser is signed in, from GET /api/devices' signed_in ({by: "front door", user} or
+  // {by: "device", name}); null from a collector that does not say.
+  function signedIn(doc) {
+    var s = doc && doc.signed_in;
+    if (!s) return null;
+    if (s.by === "front door") return "This browser: signed in by the front door as " + s.user;
+    return "This browser: a remembered device" + (s.name ? ", " + s.name : "");
+  }
+
+  // v21.1 (K1, K3): the front door's line: on, or off and why. Off because nothing is set is no fault; any other off
+  // (no file, a file others can read, an empty secret) is, since the owner set it up and it is not working.
+  function frontDoor(doc) {
+    var f = doc && doc.front_door;
+    if (!f) return null;
+    if (f.on) return { text: "Front door: on", fail: false };
+    var why = String(f.why || "off");
+    return { text: "Front door: " + why, fail: !/^off: (not set|no users are listed)/.test(why) };
+  }
+
+  // v21.1 (K2): a devices record that could not be read: why, or null when it read.
+  function recordLine(doc) {
+    var r = doc && doc.record;
+    return r && r.ok === false ? String(r.why || "the devices record could not be read") : null;
+  }
+
+  var api = { signedIn: signedIn, frontDoor: frontDoor, recordLine: recordLine, phoneRoute: phoneRoute, lifetimes: lifetimes, rows: rows, ago: ago, codeText: codeText, codeLeft: codeLeft, OFFERED: OFFERED };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.DevicesLogic = api;
 })(this);

@@ -166,6 +166,12 @@
       sec.appendChild(how);
     }
     if (DEV.error) sec.appendChild(el("p", "hb-note fail", "Devices: " + DEV.error));
+    if (DV.signedIn && DEV.doc) {                         // v21.1 (K3): how this browser is in; the front door
+      var said = DV.signedIn(DEV.doc), door = DV.frontDoor(DEV.doc), rec = DV.recordLine(DEV.doc);
+      if (said) sec.appendChild(el("p", "hb-note hb-signed", said));
+      if (door) sec.appendChild(el("p", "hb-note hb-door" + (door.fail ? " fail" : ""), door.text));
+      if (rec) sec.appendChild(el("p", "hb-note fail", "Devices: " + rec));      // v21.1 (K2)
+    }
     var list = el("div", "hb-dev-list");
     DV.rows(DEV.doc).forEach(function (r) {
       var revoke = el("button", "hb-revoke", "Revoke");

@@ -7,6 +7,11 @@ temporary file and renamed. Read again whenever it changes on disk, so `factory 
 running collector on its next request. A device past its own expiry is dropped when the file is read. With no path
 the devices live in memory only (a restart forgets them), as the tests' default.
 
+v21.1 (K2): a record that cannot be read (unreadable, half written, not a record of devices) is never taken for an empty
+one. The devices already read are kept, nothing is written over the file, and status() says why, for Health. A device
+added meanwhile lives in memory and is written once the record reads again. Only a record that is not there at all is
+no devices.
+
 A pairing code is 8 characters of Crockford base32 (no I, L, O or U; read back with O as 0 and I or L as 1), valid
 for 5 minutes, used once; 5 wrong code tries void every code outstanding. Over 20 wrong tries (tokens and codes) in a
 minute, every login answers 429 for a minute.
@@ -28,6 +33,11 @@ CODE_LENGTH, CODE_SECONDS, CODE_TRIES = 8, 300, 5
 WRONG_PER_MINUTE, LOCK_SECONDS = 20, 60
 NAME_MAX = 40
 SEEN_EVERY = 60                                 # last-seen is written at most once a minute per device
+
+
+class Unreadable(Exception):
+    """v21.1 (the first review): a revoke or a lifetime change asked while the record cannot be read. It would change
+    memory only, and be undone when the record reads again (a revoked phone let back in), so it is refused."""
 
 
 def lifetime(value):
@@ -82,6 +92,8 @@ class Devices:
         self.code_wrong = 0
         self.wrong = []                         # times of wrong tries in the last minute
         self.locked_until = 0
+        self.problem = None                     # v21.1 (K2): why the record could not be read, or None
+        self.pending = []                       # devices added while it could not be read, written once it can
         with self.lock:
             self._load(force=True)
 
@@ -89,7 +101,7 @@ class Devices:
     def _stat(self):
         try:
             st = os.stat(self.path)
-            return (st.st_mtime_ns, st.st_size)
+            return (st.st_mtime_ns, st.st_size, st.st_ino, st.st_mode, st.st_ctime_ns)
         except OSError:
             return None
 
@@ -97,23 +109,33 @@ class Devices:
         if not self.path:
             return
         stamp = self._stat()
-        if not force and stamp == self.stamp:
+        if not force and stamp == self.stamp and not self.problem:     # a record that failed is tried again each time
             return
         self.stamp = stamp
         try:
             with open(self.path, encoding="utf-8") as h:
                 doc = json.load(h)
+            if not isinstance(doc, dict) or not isinstance(doc.get("devices", []), list):
+                raise ValueError("not a record of devices")
             found = [d for d in doc.get("devices", []) if isinstance(d, dict) and isinstance(d.get("hash"), str)]
-        except (OSError, ValueError, AttributeError):
-            found = []
+        except FileNotFoundError:
+            found = []                          # no record yet: no devices
+        except (OSError, ValueError) as problem:
+            # v21.1 (K2): never taken for an empty record; what was read before stays, and nothing is written
+            self.problem = "the devices record %s could not be read (%s): the devices already read are kept and " \
+                           "nothing is written over it" % (self.path, type(problem).__name__)
+            return
+        self.problem = None
         now = self.clock()
         kept = [d for d in found if d.get("expires") is None or d["expires"] > now]
-        self.devices = kept
-        if len(kept) != len(found):
+        ids = {d.get("id") for d in kept}
+        added = [d for d in self.pending if d.get("id") not in ids]
+        self.devices, self.pending = kept + added, []
+        if added or len(kept) != len(found):
             self._save()
 
     def _save(self):
-        if not self.path:
+        if not self.path or self.problem:       # v21.1 (K2): never over a record that could not be read
             return
         folder = os.path.dirname(self.path)
         os.makedirs(folder, mode=0o700, exist_ok=True)
@@ -136,8 +158,16 @@ class Devices:
         with self.lock:
             self._load()
             self.devices.append(device)
+            if self.problem:
+                self.pending.append(device)     # v21.1 (K2): written once the record reads again
             self._save()
         return secret, dict(device)
+
+    def status(self):
+        """v21.1 (K2): {"ok": the record read, "why": None or why it could not be read}, for Health."""
+        with self.lock:
+            self._load()
+            return {"ok": self.problem is None, "why": self.problem}
 
     def check(self, secret):
         """-> the device whose secret this is, its last-seen time brought up to date; None for no device, or one past its
@@ -166,9 +196,12 @@ class Devices:
             return [{k: d.get(k) for k in ("id", "name", "made", "seen", "expires")} for d in self.devices]
 
     def revoke(self, which):
-        """which: a device's id or name, or "all". -> the devices revoked."""
+        """which: a device's id or name, or "all". -> the devices revoked. Raises Unreadable while the record cannot be
+        read (v21.1)."""
         with self.lock:
             self._load()
+            if self.problem:
+                raise Unreadable(self.problem)
             gone = [d for d in self.devices if which == "all" or which in (d["id"], d["name"])]
             if gone:
                 self.devices = [d for d in self.devices if d not in gone]
@@ -180,6 +213,8 @@ class Devices:
         days = lifetime(days)
         with self.lock:
             self._load()
+            if self.problem:
+                raise Unreadable(self.problem)
             for d in self.devices:
                 if d["id"] == device_id:
                     d["expires"] = None if days == "never" else self.clock() + days * DAY

@@ -415,6 +415,45 @@ class TheOwnersDevicesFile(ReadFence):
         self.allowed("shop", "Bash", {"command": "cat %s" % self.P("_tools/fleet/registry.json")})
 
 
+class TheFrontDoorSecret(ReadFence):
+    """v21.1 (K1): the front door's secret (monitor.front_door_secret_file, <tools_dir>/monitor/front-door.key by
+    default) is the owner's: no agent reads it, by any read tool or a command that names it, nor searches a folder that
+    holds it; wherever the setting puts it."""
+
+    AGENTS = ("vault", "shop", "planner", "inspector", "millwright")
+
+    def setUp(self):
+        super().setUp()
+        self.file = self.P("_tools/monitor/front-door.key")
+        os.makedirs(os.path.dirname(self.file))
+        with open(self.file, "w") as h:
+            h.write("front-door-secret-NOT-REAL-0123456789abcdefghijklmnop\n")
+
+    def test_no_agent_reads_it(self):
+        for agent in self.AGENTS:
+            with self.subTest(agent=agent):
+                self.refused(agent, "Read", {"file_path": self.file}, "OWNER_FILE")
+                self.refused(agent, "Grep", {"pattern": "x", "path": self.P("_tools/monitor")}, "OWNER_FILE")
+
+    def test_nor_by_a_command(self):
+        for agent in self.AGENTS:
+            for command in ("cat %s" % self.file, "cd %s && cat front-door.key" % self.P("_tools/monitor")):
+                with self.subTest(agent=agent, command=command):
+                    code, err = self.run_hook(agent, "Bash", {"command": command})
+                    self.assertEqual(code, 2, err)
+
+    def test_wherever_the_setting_puts_it(self):
+        elsewhere = self.P("_tools/private/door.txt")       # anywhere under tools_dir (v21.1's first review)
+        os.makedirs(os.path.dirname(elsewhere))
+        with open(elsewhere, "w") as h:
+            h.write("x" * 64)
+        with open(self.toml, "a") as h:
+            h.write('\n[monitor]\nfront_door_secret_file = "%s"\n' % elsewhere)
+        for agent in self.AGENTS:
+            with self.subTest(agent=agent):
+                self.refused(agent, "Read", {"file_path": elsewhere}, "OWNER_FILE")
+
+
 class ThePermissionRecords(ReadFence):
     """v18.5 (K4): the record of permission refusals and of sessions waiting at a prompt is the owner's: no agent reads
     it, by a read tool, a search of the folder that holds it, or a command that names it."""
