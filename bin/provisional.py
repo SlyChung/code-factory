@@ -125,7 +125,7 @@ def problems(got, linked_from_interfaces, enabled):
                 out.append((rel, "provisional", "its question %s states no default (`default::`)" % q["title"]))
             if not q["undo"]:
                 out.append((rel, "provisional", "its question %s does not say what undoes it (`undo::`)" % q["title"]))
-        if d["title"] in linked_from_interfaces:
+        if d["provisional"] == "true" and d["title"] in linked_from_interfaces:
             out.append((rel, "provisional", "linked from the interface page %s: a page two components share waits for "
                                             "its answer" % linked_from_interfaces[d["title"]]))
         if d["provisional"] in ("confirmed", "overturned"):
