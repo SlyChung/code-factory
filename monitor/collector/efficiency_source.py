@@ -22,8 +22,11 @@ import base_measures
 import efficiency
 import efficiency_records
 import history_store
+import kept
 
 CACHE_SECONDS = 60.0
+KEPT_SECONDS = 30.0      # v21 (K8): a range's document is served this long before it is built again
+KEPT_RANGES = 16         # ranges kept at once; the oldest asked goes first
 FLEET_TYPES = ("vault", "planner", "inspector")   # serve every task: measured against the fleet's requirements
 
 
@@ -36,7 +39,7 @@ def goals_from_roadmap(doc):
 
 class EfficiencySource:
     def __init__(self, vault, mail, runs, roster, owner, crew, kit, tz, store, clock=time.time, week_start=None,
-                 goals=None, upgrades=None, trials=None, export_dir=None, capacity=None):
+                 goals=None, upgrades=None, trials=None, export_dir=None, capacity=None, wait=None):
         """roster: {stem: type}; crew: {repository: trade}; week_start(): this week's start (the meter's), or None;
         goals() and upgrades(): the Roadmap's goals and Health's upgrades, for the timeline; trials(): K6's."""
         self.args = dict(vault=vault, mail=mail, runs=runs, roster=roster, owner=owner, crew=crew, kit=kit, tz=tz)
@@ -49,6 +52,8 @@ class EfficiencySource:
         self.export_dir = export_dir     # K8: <tools_dir>/monitor/export, or None: no CSV
         self.capacity = capacity         # v21 (K5): the watcher's capacity record, exported beside the ledger
         self.lock = threading.Lock()
+        self.wait, self._kept = wait, {}    # v21 (K8): {(from, to): kept.Kept} when wait is set
+        self._changes, self._changes_lock = None, threading.Lock()   # v21 (repair p4): (read_at, changes)
         self.costs = None
         if store is not None:
             store.task_of = self.task_of
@@ -105,7 +110,9 @@ class EfficiencySource:
         return "rework" if start is not None and t >= start else activity
 
     def doc(self, query):
-        """GET /api/efficiency?from=YYYY-MM-DD&to=YYYY-MM-DD -> (status, body)."""
+        """GET /api/efficiency?from=YYYY-MM-DD&to=YYYY-MM-DD -> (status, body). v21 (K8): with self.wait set (the
+        collector's), each range's document is kept KEPT_SECONDS and built on a thread of its own, so a request waits
+        for the whole ledger's figures at most self.wait seconds and is otherwise given the last ones with their age."""
         if self.store is None:
             return 503, {"error": "history is off"}
         q = parse_qs(query or "")
@@ -116,6 +123,24 @@ class EfficiencySource:
             return 400, {"error": "from and to are YYYY-MM-DD"}
         if to is not None:
             to += 86400.0
+        if self.wait is None:
+            return self._doc(frm, to)
+        with self.lock:
+            k = self._kept.get((frm, to))
+            if k is None:
+                if len(self._kept) >= KEPT_RANGES:
+                    self._kept.pop(next(iter(self._kept)))
+                k = self._kept[(frm, to)] = kept.Kept(lambda: self._doc(frm, to), KEPT_SECONDS, wait=self.wait,
+                                                      clock=self.clock, name="efficiency")
+        got, info = k.get()
+        if got is None:
+            return kept.pending(info, "the ledger", self.clock)
+        code, doc = got
+        if code == 200 and info["age"] is not None and info["age"] > KEPT_SECONDS:
+            doc = kept.stamp(doc, info, self.clock)
+        return code, doc
+
+    def _doc(self, frm, to):
         self.poll()
         now = self.clock()
         ws = self.week_start()
@@ -215,7 +240,7 @@ class EfficiencySource:
             marks.append({"kind": "trial", "t": self._iso(t["start"]), "label": "trial: %s on %s" % (name, t["during"])})
             marks.append({"kind": "trial", "t": self._iso(t["end"]), "label": "trial ends: %s" % name})
         if self.store is not None:
-            for c in efficiency.model_changes(self.store.ledger_rows()):
+            for c in self.model_changes():
                 marks.append({"kind": "model", "t": self._iso(c["t"]),
                               "label": "%s%s: %s \u2192 %s" % (c["agent"], "." + c["sub"] if c["sub"] else "", c["from"], c["to"])})
         marks.sort(key=lambda m: m["t"])
@@ -226,6 +251,15 @@ class EfficiencySource:
                               "carried": list(u.get("carried") or [])} for u in rel],
                 "marks": marks, "ledger_since": self._iso(since) if since is not None else None,
                 "incomplete": self.incomplete_spans()}
+
+    def model_changes(self):
+        """v21 (repair p4): the model changes, read from the whole ledger at most once per CACHE_SECONDS. Before it,
+        every History request read the whole ledger under the history store's lock, and the requests queued."""
+        now = self.clock()
+        with self._changes_lock:
+            if self._changes is None or now - self._changes[0] >= CACHE_SECONDS:
+                self._changes = (now, efficiency.model_changes(self.store.ledger_rows()))
+            return self._changes[1]
 
     def incomplete_spans(self):
         """v19.2 (A8): the hours holding a marked row, as spans [{from, to}] (ISO, UTC; to is the end of the last hour):

@@ -34,6 +34,7 @@ for _part in ("hooks", "bin"):
     _p = os.path.join(KIT, _part)
     if _p not in sys.path:
         sys.path.insert(0, _p)
+import kept  # noqa: E402
 import mailnames  # noqa: E402
 from vaultnotes import (  # noqa: E402  the one parser of the vault's formats, shared with `factory check vault`
     CONFORMANCE, GOALS, ID_RE, MAX_AFTER, OUTSIDE, SPECS, TASKS, Malformed, _notes, grouped_notes, link, note_id,
@@ -803,18 +804,24 @@ class BoardSource:
     console's parser and the crews), or None; store: the history store (a daily count per goal), or None."""
 
     def __init__(self, vault, tz, queue=None, config=None, store=None, crew=None, decisions=DECISIONS, clock=time.time,
-                 cache_seconds=CACHE_SECONDS):
+                 cache_seconds=CACHE_SECONDS, wait=None):
         self.vault, self.tz, self.queue_dir, self.config, self.store, self.clock = vault, tz, queue, config, store, clock
         self.decisions, self.cache_seconds = decisions, cache_seconds
         self.crew = crew if crew is not None else (crew_of(config) if config is not None else {})
         self.lock = threading.Lock()
-        self._built = None        # (time, board doc, roadmap doc)
+        # v21 (K8): (board doc, roadmap doc, design doc), built on a thread of its own; a request waits for a build at
+        # most `wait` seconds (the collector's kept.REQUEST_WAIT; None: as long as it takes, for tests and tools)
+        self._kept = kept.Kept(self._build_all, cache_seconds, wait=wait, clock=clock, name="board")
         self._design = None       # v17.2 (K3): the Design screen's document, built with them
         self._tasks = {}          # v16.6: every task's state and orders, from the last build (the lanes' lines)
         self.inputs = lambda: ((), (), ())   # -> (letters verdicts, loops, agents): set by the collector
 
     def _today(self):
         return datetime.datetime.fromtimestamp(self.clock(), self.tz).date()
+
+    def _build_all(self):
+        _, board, roadmap = self.build()
+        return board, roadmap, self._design
 
     def build(self):
         now = self.clock()
@@ -881,18 +888,23 @@ class BoardSource:
 
     def snapshot(self):
         """v16.6: the stamp of the documents built last (None before the first build, or with no vault)."""
-        with self.lock:
-            return self._built[1].get("snapshot") if self._built is not None else None
+        got = self._kept.last()
+        return got[0].get("snapshot") if got is not None else None
 
-    def documents(self):
-        with self.lock:
-            if self._built is None or self.clock() - self._built[0] >= self.cache_seconds:
-                self._built = self.build()
-            return self._built[1], self._built[2]
+    def documents(self, design=False):
+        """-> (board, roadmap) or, with design, (board, roadmap, design): the last build's, each with its age (kept);
+        before the first build, documents that say the board is being read and for how long."""
+        got, info = self._kept.get()
+        if got is None:
+            _, doc = kept.pending(info, "the board", self.clock)
+            got = (doc, doc, doc)
+        elif info["age"] is not None and info["age"] > self.cache_seconds and "error" not in got[0]:
+            got = tuple(kept.stamp(d, info, self.clock) if d is not None else d for d in got)
+        return got if design else got[:2]
 
     def poll(self):
         """One collector pass: rebuild when the cache is old, so the daily counts are kept even with no page open."""
-        self.documents()
+        self._kept.poll()
 
     def board_doc(self):
         b, _ = self.documents()
@@ -904,11 +916,10 @@ class BoardSource:
 
     def design_doc(self):
         """v17.2 (K3): GET /api/design, built with the board and the roadmap (never a second walk of the vault)."""
-        _, r = self.documents()
+        _, r, d = self.documents(design=True)
         if "error" in r:
             return 503, r
-        with self.lock:
-            return 200, self._design
+        return 200, d
 
     def run_doc(self, rid):
         """GET /api/runs/<id>: a waiting request the console would run, as `factory run <id>` shows it: the file's text

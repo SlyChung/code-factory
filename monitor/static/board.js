@@ -116,6 +116,8 @@
       wrap.appendChild(box);
     }
     if (S.doc) wrap.appendChild(sources(d));
+    var kn = window.FleetLogic ? window.FleetLogic.keptNote(S.doc || S.work) : "";
+    if (kn) wrap.appendChild(el("p", "bd-note", kn));
     if (S.state === "fail") wrap.appendChild(el("p", "bd-note bad", "Refresh failed: " + S.error + " (showing the last board read)"));
     b.appendChild(wrap);
     // the review of #47 (screens 7): a task asked for by the hash waits for the record's view, which draws its row; the

@@ -30,6 +30,7 @@ import threading
 import time
 
 import factory_site as site
+import kept
 
 KIT = site.KIT
 for _part in ("hooks", "bin"):
@@ -992,12 +993,13 @@ class WorkSource:
     snapshot's agents ({name, type, model, doing}); upgrades: a function -> [{version, day}]."""
 
     def __init__(self, config, store=None, agents=lambda: None, upgrades=lambda: [], clock=time.time,
-                 cache_seconds=CACHE_SECONDS, tz=None):
+                 cache_seconds=CACHE_SECONDS, tz=None, wait=None):
         self.config, self.store, self.agents, self.upgrades, self.clock = config, store, agents, upgrades, clock
         self.tz = tz                    # the factory's time zone, as Health's mail panel reads it (review of #47, 8)
         self.cache_seconds = cache_seconds
         self.lock = threading.Lock()
-        self._built = None
+        # v21 (K8): built on a thread of its own; a request waits at most `wait` seconds (None: until it is built)
+        self._kept = kept.Kept(lambda: self.build()[1], cache_seconds, wait=wait, clock=clock, name="work")
 
     def housekeeping(self):
         """v19.5 (K6): bin/housekeep.py's record, <tools_dir>/housekeeping/runs.json, read as it is: no lock taken and
@@ -1188,7 +1190,16 @@ class WorkSource:
                    halts=halts(now))
 
     def doc(self):
-        with self.lock:
-            if self._built is None or self.clock() - self._built[0] >= self.cache_seconds:
-                self._built = self.build()
-            return self._built[1]
+        """-> (status, body): the last build's, with its age when it is older than the cache (v21, K8); before the first
+        build, a 503 that says how long the read has run."""
+        got, info = self._kept.get()
+        if got is None:
+            return kept.pending(info, "the board", self.clock)
+        code, doc = got
+        if code == 200 and info["age"] is not None and info["age"] > self.cache_seconds:
+            doc = kept.stamp(doc, info, self.clock)
+        return code, doc
+
+    def poll(self):
+        """v21 (K8): the collector's board thread keeps the document young, so a request finds it built."""
+        self._kept.poll()

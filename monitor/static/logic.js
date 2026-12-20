@@ -1484,7 +1484,21 @@
       : { x: plot.x, y: plot.y - READOUT_STRIP, w: plot.w, h: READOUT_STRIP };
     return { where: phone ? "below" : "above", readout: box, marker: { x: plot.x + (i + 0.5) / n * plot.w } };
   }
-  var api = { readoutLayout: readoutLayout, replyBox: replyBox, replyCount: replyCount, replyRequest: replyRequest, replyResult: replyResult, laneLine: laneLine, configure: configure, owner: owner, VIEWS: VIEWS, BAR: BAR, START: START, parseRoute: parseRoute, taskOf: taskOf, formatClock: formatClock, pageTitle: pageTitle,
+  // v21 (K8): a document the collector served from what it kept, older than its cache, says how old it is; "" when young
+  function keptNote(doc, nowMs) {
+    var k = doc && doc.kept;
+    if (!k || !k.as_of) return "";
+    var at = Date.parse(k.as_of);
+    if (isNaN(at)) return "";
+    var secs = Math.max(0, Math.round(((nowMs == null ? Date.now() : nowMs) - at) / 1000));
+    var age = secs < 90 ? secs + " second" + (secs === 1 ? "" : "s") : secs < 5400 ? Math.round(secs / 60) + " minutes"
+      : Math.round(secs / 3600) + " hours";
+    var d = new Date(at);
+    return "Shown as read at " + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ", " + age + " ago" +
+      (k.reading_since ? "; the collector is reading it again." : ".");
+  }
+
+  var api = { keptNote: keptNote, readoutLayout: readoutLayout, replyBox: replyBox, replyCount: replyCount, replyRequest: replyRequest, replyResult: replyResult, laneLine: laneLine, configure: configure, owner: owner, VIEWS: VIEWS, BAR: BAR, START: START, parseRoute: parseRoute, taskOf: taskOf, formatClock: formatClock, pageTitle: pageTitle,
     STATES: STATES, STALE_MS: STALE_MS, WINDOW_MS: WINDOW_MS, PACE_TOLERANCE: PACE_TOLERANCE,
     displayState: displayState, sections: sections, counts: counts, runningOf: runningOf, longRun: longRun,
     formatTokens: formatTokens, contextOf: contextOf,

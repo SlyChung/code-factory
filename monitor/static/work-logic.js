@@ -367,7 +367,9 @@
     });
     (show && show.accomplished === false ? [] : w.upgrades || []).forEach(function (u) {
       past.push({ day: u.day || "", item: { type: "upgrade", kicker: "FACTORY UPGRADE · " + (u.day || "day not recorded"),
-        text: "kit " + u.version, tone: "muted" } });
+        // v21 (K8): the releases the install carried (a catch-up's walk), after the one installed
+        text: "kit " + u.version + ((u.carried || []).length ? " (carried " + u.carried.join(", ") + ")" : ""),
+        tone: "muted" } });
     });
     past.sort(function (a, b) { return a.day < b.day ? -1 : a.day > b.day ? 1 : 0; });
     var out = past.map(function (x) { return x.item; });

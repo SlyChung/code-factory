@@ -746,6 +746,7 @@
     var start = E.startup(d), res = E.residual(d);
     append(b, [].concat([
       headlineNode(d),
+      window.FleetLogic && window.FleetLogic.keptNote(d) ? el("p", "ef-note", window.FleetLogic.keptNote(d)) : null,   // v21 (K8)
       section("Where the tokens went", [append(el("div", "ef-bar-row"), [spanNode(), modeNode()]),
         S.mode === "lines" ? linesNode(d) : barsNode(d), S.activity ? drillNode(d) : null]),
     ].concat(S.work && W ? spendNodes(d) : [], [

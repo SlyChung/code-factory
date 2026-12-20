@@ -5,7 +5,7 @@
   - the daily export carries the capacity record's lines (capacity-<day>.csv)
   - the work document carries the places now (for Lanes) and the capacity record by the hour (for Efficiency)
 
-    python3 -m unittest discover -s tests -p 'test_v21_places.py'     (in monitor/)
+    python3 -m unittest discover -s tests -p 'test_v21_capacity.py'     (in monitor/)
 """
 import csv
 import datetime
