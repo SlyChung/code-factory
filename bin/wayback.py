@@ -41,7 +41,6 @@ import json
 import os
 import shutil
 import subprocess
-import tempfile
 import sys
 import time
 
@@ -132,60 +131,64 @@ def owner_records(config):
     return out
 
 
-def _aside(point, top):
-    """v21.1: the live owner records under a folder (or the record itself) about to go, moved aside by rename into a
-    folder beside it on the same disk, so nothing is written to keep them (a full disk cannot lose them; the second
-    review). -> (the folder aside or None, [(record, its name there)])."""
+def _kept_under(point, top):
+    """v21.1: the live owner records under a folder (or the record itself), by real path."""
     real_top = os.path.realpath(top)
-    records = [p for p in point.get("owner_records") or ()
-               if (p == real_top or p.startswith(real_top + os.sep)) and os.path.isfile(p) and not os.path.islink(p)]
-    if not records:
-        return None, []
-    hold = tempfile.mkdtemp(prefix=".owner-records-", dir=os.path.dirname(real_top))
-    moved = []
-    for i, p in enumerate(records):
-        name = os.path.join(hold, str(i))
-        os.replace(p, name)
-        moved.append((p, name))
-    return hold, moved
+    return {p for p in point.get("owner_records") or ()
+            if (p == real_top or p.startswith(real_top + os.sep)) and os.path.lexists(p)}
 
 
-def _back(hold, moved):
-    """The records moved aside, renamed back where they were; the folder aside removed once empty. A record that
-    cannot go back is left there, and the error names the folder."""
-    for p, name in moved:
-        try:
-            os.makedirs(os.path.dirname(p), mode=0o700, exist_ok=True)
-            os.replace(name, p)
-        except OSError as problem:
-            raise OSError(problem.errno, "%s: the owner's records are kept in %s; move them back by hand"
-                          % (problem.strerror, hold)) from problem
-    if hold:
-        os.rmdir(hold)
+def _clear(path, kept):
+    """Everything under a folder taken away but the owner records kept and the folders that hold them. Nothing kept is
+    moved, copied or written, so no failure part way (a full disk, a mount) can lose one (the reviews of v21.1)."""
+    real = os.path.realpath(path)
+    holders = {os.path.dirname(k) for k in kept}
+    for k in kept:
+        d = os.path.dirname(k)
+        while d.startswith(real + os.sep):
+            d = os.path.dirname(d)
+            holders.add(d)
+    for d, dirs, names in os.walk(path, topdown=False):
+        rd = os.path.realpath(d)
+        for n in names:
+            p = os.path.join(d, n)
+            if os.path.realpath(p) not in kept:
+                os.remove(p)
+        for n in dirs:
+            p = os.path.join(d, n)
+            if os.path.islink(p):
+                os.remove(p)
+            elif os.path.join(rd, n) not in holders:
+                shutil.rmtree(p)
 
 
 def put_back_tree(point, path, copy):
-    """A folder put back from its copy, the live owner records under it moved aside across and back: kept even when
-    the copy fails part way (the first review of v21.1), since the point keeps no copy of them."""
-    hold, moved = _aside(point, path)
-    try:
+    """A folder put back from its copy. The live owner records under it (the point keeps no copy of them) stay where
+    they are, untouched: the rest is cleared around them and the copy laid over, never over a record."""
+    kept = _kept_under(point, path)
+    if not kept:
         if os.path.lexists(path):
             shutil.rmtree(path)
         shutil.copytree(copy, path, symlinks=True)
-    finally:
-        _back(hold, moved)
+        return
+    _clear(path, kept)
+    real = os.path.realpath(path)
+    shutil.copytree(copy, path, symlinks=True, dirs_exist_ok=True,
+                    ignore=lambda d, names: {n for n in names if os.path.join(
+                        real, os.path.relpath(os.path.join(d, n), copy)) in kept})
 
 
 def take_away(point, path):
-    """A folder or file the point says was not there yet, taken away; the live owner records under it kept."""
-    hold, moved = _aside(point, path)
-    try:
+    """A folder or file the point says was not there yet, taken away; the live owner records under it stay."""
+    kept = _kept_under(point, path)
+    if kept:
         if os.path.isdir(path) and not os.path.islink(path):
-            shutil.rmtree(path)
-        elif os.path.lexists(path):
-            os.remove(path)
-    finally:
-        _back(hold, moved)
+            _clear(path, kept)
+        return
+    if os.path.isdir(path) and not os.path.islink(path):
+        shutil.rmtree(path)
+    elif os.path.lexists(path):
+        os.remove(path)
 
 
 def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of, kit_changed=()):

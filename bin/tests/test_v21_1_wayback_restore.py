@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""The first review of v21.1: going back never loses the monitor's live owner records. A tree put back holds them
-across its removal even when the copy fails part way, and a folder the point says was not there yet is taken away
-with them kept. The MCP server's secret is left out of the point as the devices and the front door's secret are.
+"""The reviews of v21.1: going back never loses the monitor's live owner records. A tree put back is cleared around
+them and the copy laid over, so they are never moved, copied or written and no failure part way (a copy that fails, a
+full disk) can lose one; a folder the point says was not there yet is taken away with them kept. The MCP server's
+secret is left out of the point as the devices and the front door's secret are.
 
     python3 -m unittest discover -s bin/tests -p 'test_v21_1_wayback_restore.py'
 """
@@ -65,7 +66,24 @@ class Restore(unittest.TestCase):
                 wayback.put_back_tree(self.point, self.tools, self.copy)
         self.assertEqual(self.live(), ("live-secret\n", '{"devices": []}'))
         self.assertEqual(caught.exception.errno, 28)
-        self.assertEqual([n for n in os.listdir(self.tmp) if n.startswith(".owner-records")], [], "nothing left aside")
+
+    def test_a_folder_that_cannot_be_made_keeps_them(self):
+        def no_room(*a, **k):
+            raise OSError(28, "No space left on device")
+        with mock.patch.object(wayback.os, "mkdir", no_room), mock.patch.object(wayback.os, "makedirs", no_room):
+            with self.assertRaises(OSError):
+                wayback.put_back_tree(self.point, self.tools, self.copy)
+        self.assertEqual(self.live(), ("live-secret\n", '{"devices": []}'))
+
+    def test_the_rest_of_the_tree_is_the_copy_s(self):
+        with open(os.path.join(self.tools, "monitor", "export.json"), "w") as h:
+            h.write("added since")
+        os.makedirs(os.path.join(self.tools, "new-folder"))
+        wayback.put_back_tree(self.point, self.tools, self.copy)
+        found = sorted(os.path.relpath(os.path.join(d, n), self.tools) for d, _, names in os.walk(self.tools)
+                       for n in names)
+        self.assertEqual(found, ["fleet/applied.json", "monitor/devices.json", "monitor/front-door.key"])
+        self.assertFalse(os.path.exists(os.path.join(self.tools, "new-folder")))
 
     def test_a_tree_put_back_keeps_them(self):
         wayback.put_back_tree(self.point, self.tools, self.copy)
