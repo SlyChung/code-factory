@@ -2126,3 +2126,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   returned before the stop was recorded, so nobody was told (now a stop, told once, nothing restarted); the far-ahead
   record was taken away unlocked and could take the owner's fresh one (now `drop_far_ahead`, under the lock, only while
   the record holds what was read). Red first: release 2 of 13, then 13 OK; watcher suites 75 OK.
+- 2026-12-20: review 6 of v21.2 (on ade21d6..1ca1368): one finding, real. A slow owner's restart (its tmux calls past
+  LOCK_WAIT) with its record fresh was told as stuck; the watcher now reads the owner's record whether or not it got
+  the lock, and leaves a fresh one to start. Red first: release 1 of 14, then 14 OK (with the watch suite: 26 OK).

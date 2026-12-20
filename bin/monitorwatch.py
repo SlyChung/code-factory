@@ -418,7 +418,7 @@ def monitor_pass(config, now, restart=None, ask_dump=None, keep_pane=None):
         dump = ask_dump(config, pid)
         pane = keep_pane(config)                  # v20.6: before the restart ends the pane
         with restart_lock(config, wait=LOCK_WAIT) as held:     # v21.2 (review 3): the owner's and this, one at a time
-            owner = None if held is False else owner_waits(config, now)
+            owner = owner_waits(config, now)      # review 6: read without the lock too: a slow owner's restart
             if held is not False and owner is None:
                 problem = restart(config)
         if owner is not None:                     # v21.2: the owner restarted it while this pass waited on the dump

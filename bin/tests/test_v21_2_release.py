@@ -233,6 +233,25 @@ class OwnersRestartRound3(unittest.TestCase):
         self.assertIn("restart lock", self.told[0])
         self.assertIn("stop", self.state)
 
+    def test_a_slow_owner_restart_holding_the_lock_is_left_to_start_not_told(self):
+        """Review 6: the owner's restart, still in its tmux calls past the lock wait, with its record fresh: left to
+        start, no letter."""
+        import fcntl
+        os.makedirs(os.path.join(self.dir, "watch"))
+        held = open(self.mw.owner_path(self.cfg) + ".lock", "a")
+        self.addCleanup(held.close)
+        old = self.mw.LOCK_WAIT
+        self.addCleanup(lambda: setattr(self.mw, "LOCK_WAIT", old))
+        self.mw.LOCK_WAIT = 0.2
+        def dump(config, pid):                    # the owner's restart starts while the pass waits on its dump
+            fcntl.flock(held, fcntl.LOCK_EX)
+            with open(self.mw.owner_path(self.cfg), "w") as h:
+                json.dump({"t": self.NOW + 8}, h)
+        got = self.mw.monitor_pass(self.cfg, self.NOW, ask_dump=dump, keep_pane=lambda c: None)
+        fcntl.flock(held, fcntl.LOCK_UN)
+        self.assertEqual((self.did, self.told), ([], []))
+        self.assertIn("left to start", got[0][1])
+
     def test_a_far_ahead_record_replaced_by_the_owner_s_is_not_taken_away(self):
         """Review 5 (2): the watcher read a far-ahead record, and the owner's restart replaced it before the watcher
         took it away: the owner's stays, and the watcher waits for its start."""
