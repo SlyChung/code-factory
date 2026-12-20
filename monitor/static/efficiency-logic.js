@@ -179,6 +179,31 @@
         return { release: m.release, day: m.day, x: at[m.day] };
       }) };
   }
+  // v21 (K5): places allowed against places used, an hour a point over the work document's capacity record, each
+  // release a mark; and what held the factory back in each hour: the limit (every place in use, or none allowed, while
+  // an agent sat idle with work on its list) or a lack of work (a place free and no agent idle with work).
+  function capacity(w) {
+    var c = w && w.capacity, hours = (c && c.hours) || [];
+    if (!hours.length) return { points: [], marks: [], top: 1, text: null };
+    var t0 = hours[0].t, t1 = hours[hours.length - 1].t, span = t1 - t0;
+    var x = function (t) { return span > 0 ? (t - t0) / span : 0; };
+    var limit = 0, nowork = 0, allowedHours = 0;
+    var points = hours.map(function (h) {
+      if (h.allowed > 0) allowedHours += 1;
+      if (h.idle_with_work > 0 && h.in_use >= h.allowed) limit += 1;
+      else if (h.in_use < h.allowed && !h.idle_with_work) nowork += 1;
+      return { t: h.t, x: x(h.t), allowed: h.allowed, used: h.in_use, idle: h.idle_with_work };
+    });
+    var top = Math.max.apply(null, points.map(function (p) { return Math.max(p.allowed, p.used); }).concat([1]));
+    var marks = ((w && w.upgrades) || []).map(function (u) {
+      var t = Date.parse(u.day + "T00:00:00Z") / 1000;
+      return { release: u.version, day: u.day, x: x(t), t: t };
+    }).filter(function (m) { return m.t >= t0 && m.t <= t1; });
+    var n = function (k) { return k + (k === 1 ? " hour" : " hours"); };
+    return { points: points, marks: marks, top: top,
+      text: "Extra places allowed in " + n(allowedHours) + " of " + n(points.length) + ". The limit held work back in " +
+        n(limit) + "; a lack of work left places unused in " + n(nowork) + "." };
+  }
   // v17.9 (K1): the agent's compactions and fresh starts over the window, beside its row; nothing when it had none
   function compactionsText(a) {
     var c = a.compactions || 0, f = a.fresh || 0;
@@ -632,7 +657,7 @@
     return lines.join("\n") + "\n";
   }
 
-  var api = { relCells: relCells, vaultWork: vaultWork, wakeText: wakeText, fleetWakeups: fleetWakeups, taskLine: taskLine, undercounted: undercounted, labelStep: labelStep, labelShown: labelShown, lines: lines, toggleLine: toggleLine, isolateLine: isolateLine, dayText: dayText, drill: drill, activityHash: activityHash, activityOf: activityOf, chartMode: chartMode, CHART_MODES: CHART_MODES, releaseInitial: releaseInitial, releaseSort: releaseSort, releaseToggle: releaseToggle, showColumn: showColumn, mixParts: mixParts, mixText: mixText, releaseTable: releaseTable, releaseCsv: releaseCsv, RELEASE_COLUMNS: RELEASE_COLUMNS, designPhases: designPhases, ACTIVITIES: ACTIVITIES, timeline: timeline, spanQuery: spanQuery, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, chart: chart, initial: initial,
+  var api = { capacity: capacity, relCells: relCells, vaultWork: vaultWork, wakeText: wakeText, fleetWakeups: fleetWakeups, taskLine: taskLine, undercounted: undercounted, labelStep: labelStep, labelShown: labelShown, lines: lines, toggleLine: toggleLine, isolateLine: isolateLine, dayText: dayText, drill: drill, activityHash: activityHash, activityOf: activityOf, chartMode: chartMode, CHART_MODES: CHART_MODES, releaseInitial: releaseInitial, releaseSort: releaseSort, releaseToggle: releaseToggle, showColumn: showColumn, mixParts: mixParts, mixText: mixText, releaseTable: releaseTable, releaseCsv: releaseCsv, RELEASE_COLUMNS: RELEASE_COLUMNS, designPhases: designPhases, ACTIVITIES: ACTIVITIES, timeline: timeline, spanQuery: spanQuery, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, chart: chart, initial: initial,
     sortBy: sortBy, toggle: toggle, rows: rows, models: models, startup: startup, residual: residual, footer: footer,
     approximate: approximate, fleetNote: fleetNote };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

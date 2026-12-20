@@ -285,7 +285,10 @@ class HistoryStore:
             if event != "agent" or aid in self.live:      # a subagent's run takes its parent's order as it begins
                 return None
             stem = data.get("parent") if isinstance(data.get("parent"), str) else aid.split("/", 1)[0]
-        answered, order = self._order_ask(stem)
+        hint = None                                       # v21 (K5): a subagent's description naming its order
+        if data.get("kind") == "subagent" and isinstance(data.get("task"), dict):
+            hint = data["task"].get("title") if isinstance(data["task"].get("title"), str) else None
+        answered, order = self._order_ask(stem, hint) if hint else self._order_ask(stem)
         if not answered:
             self.orders_unread += 1
         return stem, order

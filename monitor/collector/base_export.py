@@ -111,9 +111,37 @@ def order_rows(store, lo, hi, tz):
     return out
 
 
-def write_csv(store, out_dir, day, tz):
+CAPACITY_COLS = ("t", "allowed", "in_use", "working", "idle_with_work", "idle_without", "waiting", "agents_working",
+                 "agents_idle_with_work")
+
+
+def capacity_rows(path, lo, hi, tz):
+    """v21 (K5): the capacity record's lines of the day (<tools_dir>/floor/capacity.jsonl, the watcher's): places
+    allowed and in use, how many agents had an order in work, were idle with work on their list or idle with none, the
+    reports waiting; the agents named, space-separated. A day with places allowed and none used says so."""
+    import json
+    out = []
+    try:
+        with open(path, encoding="utf-8") as h:
+            for raw in h:
+                try:
+                    r = json.loads(raw)
+                except ValueError:
+                    continue
+                if not isinstance(r, dict) or not lo <= (r.get("t") or 0) < hi:
+                    continue
+                out.append([datetime.datetime.fromtimestamp(r["t"], tz).isoformat(timespec="seconds"),
+                            r.get("allowed", 0), r.get("in_use", 0), len(r.get("working") or []),
+                            len(r.get("idle_with_work") or []), len(r.get("idle_without") or []), r.get("waiting", 0),
+                            " ".join(r.get("working") or []), " ".join(r.get("idle_with_work") or [])])
+    except OSError:
+        pass
+    return out
+
+
+def write_csv(store, out_dir, day, tz, capacity=None):
     """The day's CSV files (rewritten whole: a later pass that day replaces them); v17.9 (K3): wakeups; v19.2 (A5):
-    orders."""
+    orders; v21 (K5): capacity, from the capacity record at `capacity` when given."""
     os.makedirs(out_dir, exist_ok=True)
     d = datetime.date.fromisoformat(day)
     lo, hi = _bounds(d, d, tz)
@@ -125,7 +153,8 @@ def write_csv(store, out_dir, day, tz):
                                ("base", BASE_COLS, [[a, b, _num(c), int(bool(e)), gap]
                                                     for a, b, c, e in store.base_rows(day, day)]),
                                ("wakeups", WAKE_COLS, wake_rows(store, ledger, day, lo, hi, tz)),
-                               ("orders", ORDER_COLS, order_rows(store, lo, hi, tz))):
+                               ("orders", ORDER_COLS, order_rows(store, lo, hi, tz))) + (
+            (("capacity", CAPACITY_COLS, capacity_rows(capacity, lo, hi, tz)),) if capacity else ()):
         path = os.path.join(out_dir, "%s-%s.csv" % (name, day))
         with open(path + ".tmp", "w", newline="", encoding="utf-8") as h:
             w = csv.writer(h)

@@ -787,10 +787,14 @@ def record_install(config):
     if not applied.get("pending") or applied.get("release") != config.kit_release:
         backfill(config)
         return None
-    at, day = local_now(config)
+    now_at, now_day = local_now(config)
+    # v21 (K8): dated by the install, which apply wrote down; a verify run the next day once dated it by its own day
+    at, day = applied.get("installed_at") or now_at, applied.get("installed_day") or now_day
     line = {"at": at, "day": day, "from": applied.get("from"), "release": applied["release"],
             "releases": applied.get("releases") or [applied["release"]], "commit": applied.get("commit"),
             "downgrade": bool(applied.get("downgrade"))}
+    if day != now_day:
+        line["verified_day"] = now_day
     append_install(config, line)
     write_json(applied_path(config), {k: v for k, v in applied.items() if k != "pending"})
     print("recorded: %s installed (%s)" % (line["release"], installs_path(config)))
@@ -1713,9 +1717,10 @@ def apply_release(argv, ctx, config):
             shutil.rmtree(way, ignore_errors=True)
         print("%s is installed and every part is as it gives it: nothing written" % release)
     else:
+        at, day = local_now(config)            # v21 (K8): the record's line carries the install's day, not verify's
         write_json(applied_path(config), {"release": release, "releases": releases, "from": config.kit_release,
                                           "commit": ctx.commit, "downgrade": bool(older), "pending": True,
-                                          "pages": pages})
+                                          "pages": pages, "installed_at": at, "installed_day": day})
     wayback.step("applied")
     if changes:
         window = write_window(config, release, millwright, changes, time.time(), releases)

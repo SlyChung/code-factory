@@ -149,7 +149,11 @@ def settings_json(config, stem, kind, values):
     limits = (getattr(config, "subagent_limits", None) or {}).get(kind)
     if limits:
         env = data.setdefault("env", {})
-        env["CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS"] = str(limits["concurrent"])
+        concurrent = limits["concurrent"]
+        extra = (getattr(config, "board", None) or {}).get("extra_places_max") or 0
+        if extra and kind in ("trade", "inspector"):    # v21 (K3): the places a session may hold, inside the CLI's own
+            concurrent = min(_fc().CLI_SUBAGENTS, concurrent * (1 + extra))
+        env["CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS"] = str(concurrent)
         env["CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"] = str(limits["depth"])
     # v19.6 (K1): who resumes after a usage limit is the gate's decision, never the CLI's own
     data["autoContinueAtUsageLimit"] = False

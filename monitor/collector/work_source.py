@@ -30,6 +30,7 @@ import threading
 import time
 
 import factory_site as site
+import kept
 
 KIT = site.KIT
 for _part in ("hooks", "bin"):
@@ -452,6 +453,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             "confirmed": confirmed_list(rec)}
 
 
+CAPACITY_DAYS = 14        # v21 (K5): Efficiency's places allowed against places used
 SUBAGENT_DAYS = 14        # v19.6 (K2): Efficiency's per-day rows for each subagent type
 
 WAIT_ROWS = ("you", "run", "vault", "other", "order", "unnamed", "stuck")
@@ -991,12 +993,13 @@ class WorkSource:
     snapshot's agents ({name, type, model, doing}); upgrades: a function -> [{version, day}]."""
 
     def __init__(self, config, store=None, agents=lambda: None, upgrades=lambda: [], clock=time.time,
-                 cache_seconds=CACHE_SECONDS, tz=None):
+                 cache_seconds=CACHE_SECONDS, tz=None, wait=None):
         self.config, self.store, self.agents, self.upgrades, self.clock = config, store, agents, upgrades, clock
         self.tz = tz                    # the factory's time zone, as Health's mail panel reads it (review of #47, 8)
         self.cache_seconds = cache_seconds
         self.lock = threading.Lock()
-        self._built = None
+        # v21 (K8): built on a thread of its own; a request waits at most `wait` seconds (None: until it is built)
+        self._kept = kept.Kept(lambda: self.build()[1], cache_seconds, wait=wait, clock=clock, name="work")
 
     def housekeeping(self):
         """v19.5 (K6): bin/housekeep.py's record, <tools_dir>/housekeeping/runs.json, read as it is: no lock taken and
@@ -1126,8 +1129,30 @@ class WorkSource:
         doc["spend"]["subagent_days_unavailable"] = self.days_unavailable
         doc["spend"]["subagent_today"] = datetime.datetime.fromtimestamp(
             now, self.tz or datetime.timezone.utc).strftime("%Y-%m-%d")
+        doc["places"], doc["capacity"] = self.places(rec, now)
         doc["now"] = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).isoformat(timespec="seconds")
         return now, (200, fold(doc))
+
+    def places(self, rec, now):
+        """v21 (K5): the extra places now (places.lanes_view: allowed, in use, the landing that set them, each agent's
+        orders in work), for Lanes; and the capacity record over the last CAPACITY_DAYS, by the hour (the most allowed
+        and the most used in each hour, and how often agents sat idle with work on their list), for Efficiency."""
+        try:
+            import places
+            view = places.lanes_view(self.config, rec, now)
+            lines = places.read_lines(places.capacity_path(self.config), since=now - CAPACITY_DAYS * 86400)
+        except Exception:
+            return None, None
+        hours = {}
+        for l in lines:
+            h = int(l.get("t") or 0) // 3600 * 3600
+            b = hours.setdefault(h, {"t": h, "allowed": 0, "in_use": 0, "idle_with_work": 0, "working": 0, "n": 0})
+            b["allowed"] = max(b["allowed"], l.get("allowed") or 0)
+            b["in_use"] = max(b["in_use"], l.get("in_use") or 0)
+            b["working"] = max(b["working"], len(l.get("working") or []))
+            b["idle_with_work"] = max(b["idle_with_work"], len(l.get("idle_with_work") or []))
+            b["n"] += 1
+        return view, {"hours": [hours[h] for h in sorted(hours)], "days": CAPACITY_DAYS}
 
     def week(self, rec, rows, now, vault, tw, mw):
         """v19.6 (K4): (week_figures(), passes) from the store, or (None, None) without one: the ledger from a day
@@ -1165,7 +1190,16 @@ class WorkSource:
                    halts=halts(now))
 
     def doc(self):
-        with self.lock:
-            if self._built is None or self.clock() - self._built[0] >= self.cache_seconds:
-                self._built = self.build()
-            return self._built[1]
+        """-> (status, body): the last build's, with its age when it is older than the cache (v21, K8); before the first
+        build, a 503 that says how long the read has run."""
+        got, info = self._kept.get()
+        if got is None:
+            return kept.pending(info, "the board", self.clock)
+        code, doc = got
+        if code == 200 and info["age"] is not None and info["age"] > self.cache_seconds:
+            doc = kept.stamp(doc, info, self.clock)
+        return code, doc
+
+    def poll(self):
+        """v21 (K8): the collector's board thread keeps the document young, so a request finds it built."""
+        self._kept.poll()

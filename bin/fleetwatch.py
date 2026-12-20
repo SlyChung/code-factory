@@ -1190,6 +1190,17 @@ def turn(config, now):
         words = "the pace cannot be read (%s): nothing holds" % type(problem).__name__
     if words:
         yield "pace", [("*", words)]
+    try:                                  # v21 (K1, K5): the extra places, moved once a turn from the landing; the
+        import places                     # capacity record's line
+        moved = places.step(config, now)
+    except Exception as problem:
+        moved = [("*", "the extra places cannot be worked out (%s): none" % type(problem).__name__)]
+        try:
+            places.close(config, now)             # review 1 of #57: none means none (fails closed)
+        except Exception:
+            pass
+    if moved:
+        yield "places", moved
     for name in PASSES:
         yield name, globals()[name + "_pass"](config, now)
 

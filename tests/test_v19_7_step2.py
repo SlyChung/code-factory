@@ -250,7 +250,12 @@ LATER_WORDS = {"method/the-loop.md": [("v20.2", 34)],    # K5: `--task` on a mai
                "agents/planner/charter.md": [("v20.3", 6)], "method/board.md": [("v20.3", 58)],
                "method/planning.md": [("v20.3", 58)],
                # v20.5 (K6): the fifth job, the repair window, and the description cut to hold the cap
-               "agents/millwright/charter.md": [("v20.5", 12)]}
+               "agents/millwright/charter.md": [("v20.5", 12)],
+               # v21 (K6): several orders at once, one to a repository, dispatch, tests that do not share; the trade's
+               # description cut to hold its cap. K7: the board's held -> done move (the gap orders' repair)
+               "agents/trade/charter.md": [("v21", 6)], "agents/inspector/charter.md": [("v21", 63)]}
+LATER_WORDS["method/the-loop.md"].append(("v21", 232))
+LATER_WORDS["method/board.md"].append(("v21", 29))
 # Files a later release changes outside the signed table's rows, with the release: v20.6 renders every hook command under
 # the factory's own interpreter ({{python}}), so every type's settings template changes.
 LATER_FILES = {"agents/%s/settings.template.json" % t: "v20.6"

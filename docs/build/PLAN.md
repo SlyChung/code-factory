@@ -1124,3 +1124,18 @@ its own commits:
 - [x] K3, the collector's stacks by faulthandler; the watcher waits 10 s, keeps the pane, names only what was written.
 - [x] Checked: v20.5's restart rests on no missing stamp; the vault's 14 minutes investigated, reported in the PR.
 - [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request (#56).
+
+## v21 (the owner's brief of 2026-12-19, `BRIEF-SEVERAL-ORDERS-AT-ONCE.md`; built on v20.6)
+
+- [x] K7, repairs p2 (one unfinished gap order a gap; `method/board.md`'s held to done row) and p1 (`spec::` is no
+  block ID) carried, with why the vault's commit hook let such pages through.
+- [x] K1, the moving limit: extra places between 0 and `board.extra_places_max`, set by the week's landing
+  (`bin/places.py`), every change a line in `places.jsonl`.
+- [x] K2, inspections first, then denied and back, confirmed code, new tests; a refused pick says what holds the places.
+- [x] K3, a trade holds several orders, one to a repository from pick to verdict, each through its own subagents;
+  cleared only when nothing is in work or past its cap; the new session takes each up; nobody-answers named.
+- [x] K4, the inspector rules several reports at once, one to a repository.
+- [x] K5, `capacity.jsonl`; Lanes, `factory status`, Efficiency's Places, the export; a subagent's tokens to its order.
+- [x] K6, `method/the-loop.md`, the trade's and the inspector's charters inside their caps; `upgrades/v21.toml`.
+- [x] K8, documents built off the request with their age; the record dates an install by its day; repairs p3 and p4.
+- [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.

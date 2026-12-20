@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v21 | at the tag | Several orders at once: extra places moved by how the week is landing, inspections first, one order to a repository each through its own subagents; the dashboard answers at once and shows the kit's whole history | kit | proposed |
 | v20.6 | at the tag | Every hook runs under the factory's own Python and never fails in silence, so a trade on a 3.10 environment is told its next order and has its mail checked; a stopped collector says what it was stuck on | kit | proposed |
 | v20.5 | at the tag | The millwright may repair the installed kit, one proposed fix at a time, inside a window the owner opens; every repair and every hand change is named, and an install replaces them clean | kit | proposed |
 | v20.4 | at the tag | The kit finds the input box on the screen the factory makes, judges a line by the session's own sign where it cannot, and never stops in silence | kit | proposed |
@@ -70,6 +71,133 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v21
+
+**v21: several orders at once.** From the owner's brief of 2026-12-19 ("several orders at once"), built on v20.6. A
+trade, and the inspector, may have more than one order in work where the factory gives **extra places**, and how many
+there are moves with how the week's usage is landing. **Nothing changes for any agent until the owner sets
+`board.extra_places_max`**: unset (the default) or 0 is v20.6's one order a session, line for line. Two charters change,
+the trade's and the inspector's, through their one import (`upgrades/v21.toml`); `method/the-loop.md` and
+`method/board.md` change with the kit. It carries the first factory's four repairs, p1 to p4, and names them in its
+`closes`. The monitor's screens are served from documents built off the request (K8).
+
+### What changes for an agent
+
+- **A trade (K3).** With an extra place free, the kit tells a trade the next order it may pick beside what it has in
+  work (`PLACE_LINE`). It holds **one order to a repository, from its pick to its verdict**: an order whose task
+  names no repository counts as every repository. It dispatches each order to its own background subagents, naming
+  the order first in each subagent's description (`wo-<n>: ...`), and **while more than one order is in work the main
+  session reads and writes no code**: it dispatches, waits, files forms. A report no longer makes it wait for the
+  verdict: it goes on with what else it has in work. It is cleared only when nothing is in work, or when its context
+  passes its cap; the new session's start line names every order in work (`RESUME_LINE`), and it takes each up. Tests
+  run each in the order's own scratch folder: tests that share a folder, a port or a database across two orders are
+  a charter rule (the fence cannot see a test's files), and this entry says so.
+- **The inspector (K4).** With reports from more than one repository waiting, the kit tells it to rule up to
+  1 + the places it holds at once, one to a repository, each through its own subagents, each verdict filed by itself
+  (`RULE_SEVERAL_LINE`). It is not cleared while a report it was told of is still waiting, unless its context passes
+  its cap. Its subagents already read each report's commits in a throwaway worktree apart from the trade's tree.
+- **What comes first (K2).** Reports waiting for a verdict take the places first; then a trade's order denied and
+  come back, then a code order whose tests are confirmed, then a new tests order. A pick refused says, in one line,
+  what holds the places (`places.holds`: the places now, how many are held by reports and how many by trades' second
+  orders, and whose).
+- **Nobody answers.** A session with orders picked whose turn has ended with no subagent running and nothing filed is
+  named to its main session after `board.stopped_minutes` (`NOBODY_LINE`, every order it holds), and Health shows it
+  as a stopped agent, as before.
+- **The owner's run requests stay one at a time;** the vault, the planner and the millwright are untouched; mail,
+  issue, answer, gap, merge and check orders take no extra place and stay one a session.
+- **Subagents.** A trade's and the inspector's `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` is its v19.6 limit times
+  (1 + `extra_places_max`), never over the CLI's own default of 20 (`factory_config.CLI_SUBAGENTS`).
+
+### The moving limit (K1)
+
+The watcher moves the extra places each turn, factory-wide, between 0 and `board.extra_places_max`
+(`bin/places.py`, records in `<tools_dir>/floor/`):
+
+- **The landing** is the weekly reading now plus the burn over the last `board.burn_hours` (default 6), carried to the
+  reset. No reading, or readings spanning less than an hour: no landing, and no extra place.
+- **The target** is one place for each `board.place_step` points (default 10) by which the landing falls short of the
+  pace's ceiling (`gate.threshold - gate.owner_reserve`, the same ceiling the pace line climbs to), never over
+  `extra_places_max`; none at or over the pace line, and none in a hold.
+- **The places** go up by one a turn at most, once the target has stood above them for `board.shortfall_minutes`
+  (default 30, a halt left out: `halt.elapsed`); they go down to the target at once. A step that raises leaves none,
+  and places not worked out for 10 minutes count as none: enforcement fails closed.
+- **Why no I or D term.** A proportional rule with a dead band is all this needs. An integral term remembers: a quiet
+  day on an empty list would build a claim to more places tomorrow, which the weekly limit then pays for at the end
+  of the week. A derivative term reacts to the burn's slope, which is already in the landing, and to the meter's
+  noise, which is not worth reacting to. Up slowly and down at once keeps the loop from hunting.
+- **Every change is a line** in `places.jsonl`: when, the places and what they were, the reading, the pace line and
+  ceiling, the burn, the landing and the hours left, and why.
+
+### Measured (K5)
+
+- `capacity.jsonl` takes a line at every change and at least every 10 minutes: places allowed and in use, the agents
+  with an order in work, idle with work on their list, idle with none, and the reports waiting.
+- **Lanes** shows each agent's orders in work and, above, the extra places and the landing that set them;
+  `factory status` prints one line (`places: ...`); **Efficiency**'s new Places section draws places allowed against
+  places used by the hour over 14 days, with the kit's releases marked, and says in how many hours the limit held work
+  back and in how many a lack of work left places unused. The day's export writes `capacity-<day>.csv` beside the
+  ledger's.
+- **Tokens to the order.** The ledger gave every token an agent spent to its first picked order. A subagent's tokens
+  now go to the order its description names (`wo-<n>`), else to the first picked; the main session's stay with the
+  first picked, as before (`order_costs.order_of`).
+
+### Carried repairs (K7)
+
+- **p2, the gap orders** (applied on the first factory on 2026-12-19): one unfinished gap order a gap; a gap order
+  whose gap left the vault, or an extra one, goes held to done, by the kit. `method/board.md` gains that row.
+- **p1, the vault check** (filed the same day): a requirement's `spec:: ^<id>` line is a reference, not a block ID of
+  its own, so `factory check vault` no longer counts it twice. **Why the commit hook let such pages through:** the
+  vault's pre-commit runs `capcheck.py` and `reqform.py` only, never `factory check vault`'s block rule, and the kit
+  itself writes `spec:: ^<id>` under a requirement (`factory board add requirement --spec`): nothing at commit time
+  checked it, and the check that did was wrong.
+- **p3, the Roadmap's upgrades:** the work document passed Health's upgrades on as they were (`short`, `d`) and the page
+  reads `version` and `day`, so every install drew as "kit undefined, day not recorded". They now carry the page's
+  names, oldest first, a day's in release order (v20.2 before v20.3), with the releases each install carried.
+- **p4, the History timeline:** every History request read the whole usage ledger for the model changes, under the
+  history store's lock; they are read once a minute.
+- A factory that carries any of them has it replaced by the release, and the install says the release carries it.
+
+### The dashboard (K8)
+
+- **No request waits on a full read of the board.** The board's, the roadmap's, the design's, the work's and each
+  Efficiency range's documents are built on a thread of their own (`monitor/collector/kept.py`); the board thread
+  keeps the board's and the work's young. A request waits for a build at most 1 second (`kept.REQUEST_WAIT`), then gets the last document
+  with its age. Before the first, the answer says how long the read has run. The test board holds 2,000 orders and a
+  5,000-line log; each screen answers inside 3 seconds.
+- **Late data says how old it is.** Board, Roadmap, Design and Efficiency show "Shown as read at 14:02, 3 minutes ago;
+  the collector is reading it again" when what they show is older than the cache.
+- **The record dates an install by its day.** `factory apply kit` writes the install's time beside the pending
+  install; the read-back that passes takes it into the record's line, with `verified_day` when the verify ran on
+  another day. Lines already written keep their day.
+
+### Defaults one edit can undo
+
+| Default | Where | Value |
+| --- | --- | --- |
+| The ceiling of extra places | `board.extra_places_max` | unset: none, v20.6 unchanged |
+| Points of shortfall a place | `board.place_step` | 10 |
+| The stretch the burn is read over | `board.burn_hours` | 6 hours |
+| How long a shortfall holds before a place is added | `board.shortfall_minutes` | 30 minutes |
+| The bound before a silent order is named | `board.stopped_minutes` (v20.4's) | 10 minutes |
+| The least span of readings that gives a burn | `bin/places.py` `BURN_MIN_SPAN` | 1 hour |
+| Places the watcher has not worked out lately are none (fails closed) | `bin/places.py` `STATE_STALE` | 10 minutes |
+| How often capacity is measured at least | `bin/places.py` `MEASURE_EVERY` | 10 minutes |
+| One order to a repository, pick to verdict | `bin/places.py` `clash` | on |
+| Subagents at once for a trade or the inspector | `bin/fleetagent.py`, `factory_config.CLI_SUBAGENTS` | v19.6's limit × (1 + ceiling), at most 20 |
+| How long a request waits for a build | `monitor/collector/kept.py` `REQUEST_WAIT` | 1 s |
+| How long an Efficiency range is kept | `monitor/collector/efficiency_source.py` `KEPT_SECONDS` | 30 s |
+| Capacity days on Efficiency | `monitor/collector/work_source.py` `CAPACITY_DAYS` | 14 |
+
+### Upgrading
+
+`factory apply kit v21`; the millwright applies its manifest (the trade's and the inspector's first line);
+`factory verify`; then **restart the agents** (`factory down`, `factory up`) and the monitor (`factory monitor
+restart`). Then the owner sets the ceiling: `[board] extra_places_max = 3` in `factory.toml` (the first factory starts
+at 3). Until then nothing moves.
+
+**A running factory.** An order in work at the install is finished as it was started. Nothing is replayed. The owner's
+mailbox gets nothing new from this release.
 
 ## v20.6
 

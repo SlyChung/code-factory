@@ -43,6 +43,7 @@ import board_source      # noqa: E402
 import lane_line         # noqa: E402
 import efficiency_source  # noqa: E402
 import work_source        # noqa: E402
+import kept               # noqa: E402  (v21, K8)
 import base_export       # noqa: E402
 import health_source     # noqa: E402
 import halt_source       # noqa: E402  (V20, H5: the owner's halt, read from its record on disk)
@@ -288,7 +289,8 @@ class App:
     def poll_board(self):
         """The board, then the Efficiency source (v15: the records the ledger's task and rework come from), each on its
         own: one's failure never stops the other, and is logged under its own name, by type only (v15.1)."""
-        for name, part in (("board", self.board), ("efficiency", self.efficiency)):
+        for name, part in (("board", self.board), ("work", getattr(self, "work", None)),     # v21 (K8): work too
+                           ("efficiency", self.efficiency)):
             if part is None:
                 continue
             try:
@@ -1308,10 +1310,15 @@ def work_of(config, history, app):
         if app.board is None:
             return []
         code, doc = app.board.roadmap_doc()
-        return list(doc.get("upgrades") or []) if code == 200 else []
+        ups = (doc.get("upgrades") or []) if code == 200 else []
+        # v21 (repair p3): the page reads version and day; Health's upgrades carry short and d. K8: oldest first, a
+        # day's in release order (a catch-up and a point release on one day), each with the releases it carried
+        ups = sorted(ups, key=lambda u: (u.get("d") or "", efficiency.release_key(u.get("short"))))
+        return [{"version": u.get("short"), "day": u.get("d"),
+                 "carried": [c.get("release") for c in u.get("carried") or [] if isinstance(c, dict)]} for u in ups]
     usage = getattr(app, "usage_src", None)      # the review of #47 (data 8): days in the factory's time zone
     return work_source.WorkSource(config, store=history, agents=agents, upgrades=upgrades,
-                                  tz=getattr(usage, "tz", None))
+                                  tz=getattr(usage, "tz", None), wait=kept.REQUEST_WAIT)     # v21 (K8)
 
 
 def efficiency_of(config, vault_dir, history, app):
@@ -1347,7 +1354,9 @@ def efficiency_of(config, vault_dir, history, app):
         roster={s: a["type"] for s, a in config.agents.items()}, owner=config.owner_mailbox,
         crew={repo: trade for repo, _, trade in fleetkit.crew(config)}, kit=site.KIT, tz=tz, store=history,
         clock=app.clock, week_start=app.week_start, goals=goals, upgrades=upgrades, trials=trials,
-        export_dir=config.at_root(os.path.join(config.layout["tools_dir"], "monitor", "export")))
+        export_dir=config.at_root(os.path.join(config.layout["tools_dir"], "monitor", "export")),
+        capacity=config.at_root(os.path.join(config.layout["tools_dir"], "floor", "capacity.jsonl")),
+        wait=kept.REQUEST_WAIT)                                                          # v21 (K8)
 
 
 THREAD_DUMP = "threads.txt"
@@ -1599,7 +1608,7 @@ def main(argv=None):
                                                                                  "dashboard-actions.jsonl")),
               board=None if args.no_board else board_source.BoardSource(
                   vault_dir, usage_source.UsageSource(meter).tz, queue=os.path.join(config.correspondence, config.layout["runs"]),
-                  config=config, store=history, decisions=config.vault["decisions"]))
+                  config=config, store=history, decisions=config.vault["decisions"], wait=kept.REQUEST_WAIT))
     if not args.no_board:                     # v19.5 (K1): the record's document of work
         app.work = work_of(config, history, app)
     if history is not None and not args.no_board:

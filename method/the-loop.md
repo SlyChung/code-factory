@@ -1,13 +1,14 @@
 # The loop
 
 > **Every agent that works orders (a trade, the inspector, the vault, the millwright) works one order at a time from
-> its job list, ends each order on a form, and starts the next with a clear session.** This page is read when a
-> form is needed; each form below is also a skill, which loads only when it is used.
+> its job list, ends each order on a form, and starts the next with a clear session.** Where the factory gives extra
+> places, a trade or the inspector holds more (below). This page is read when a form is needed; each form below is
+> also a skill, which loads only when it is used.
 
 ## The loop
 
 1. Read your job list: `factory board jobs <you>`.
-2. **Pick the top open order:** `factory board pick <wo>`. A second pick is refused. The
+2. **Pick the top open order:** `factory board pick <wo>`. A second pick is refused, but on an extra place (below). The
    inspector: a reported order at the top of its list is ruled on first (`method/inspection.md`).
 3. Work it. It ends one of three ways: reported done, held on a link you filed (a question, a run request,
    another order), or reported stuck. File the form; never stop with an order picked and nothing filed, since the
@@ -17,6 +18,22 @@
    confirmed, it clears; denied within `board.verdict_wait_minutes`, the notes come to this session and you work on;
    past it, the kit clears you and a denial returns the order open.
 5. Nothing open on your list: your housekeeping, then `factory board idle <you>`. The kit clears you again.
+
+## Several orders at once
+
+Where `board.extra_places_max` is set, the kit moves extra places each pass from where the week will land, and a
+trade or the inspector may hold more than one order in work:
+
+- **One order to a repository, from its pick to its verdict.** A second pick there is refused, by name.
+- **A report no longer waits.** Pick the next order at once; a pick that needs a place there is none of is refused,
+  naming what holds the places, and the kit tells you when one frees. A denial comes back first.
+- **You dispatch, your subagents work.** Each order runs through its own subagents, in the background, each
+  subagent's description starting with its order (`wo-<n>: ...`). **While more than one order is in work you read no
+  code and write none:** you start subagents, read what they return, and file each order's form by itself.
+- **Tests do not share.** Each order's tests run in their own scratch folder and touch no store, port or file outside
+  their repository.
+- The kit clears your session only once nothing is in work, or past its context's cap; the new session is told each
+  order in work and takes each up from `factory board show <wo>`.
 
 `factory board idle` is refused while an order of yours is open or
 picked. Once you are idle, each order that comes onto your list (a new one, one freed, a denial, a ruling to make) is

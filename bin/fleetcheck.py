@@ -64,6 +64,7 @@ AGENT_OWN = ("CLAUDE.md", ".claude", ".factory")   # v17.8: .factory/ holds the 
 RETIRED_KEYS = ("status", "version", "source")
 WIKILINK_RE = re.compile(r"!?\[\[([^\[\]\n]*?)\]\]")
 BLOCK_RE = re.compile(r"(?:^|\s)\^([A-Za-z0-9-]+)\s*$")
+SPEC_REF_RE = re.compile(r"^\s*spec::")   # a requirement's reference to a spec ID, not a block ID of its own
 HEADING2_RE = re.compile(r"^##\s+\S")
 HEADING_RE = re.compile(r"^#{1,2}\s+\S")
 CALLOUT_RE = re.compile(r"^>\s*\[!pending\]")
@@ -105,7 +106,7 @@ class Note:
             self.fm_end = next((i for i in range(1, len(self.lines)) if self.lines[i].strip() == "---"), None)
         self.blocks = {}                       # block id -> line number
         for i, line in enumerate(self.plain):
-            if self.in_front_matter(i):
+            if self.in_front_matter(i) or SPEC_REF_RE.match(line):
                 continue
             m = BLOCK_RE.search(line)
             if m:

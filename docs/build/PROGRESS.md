@@ -2004,3 +2004,73 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   dropped after `/clear` parked as OPEN Q35. Full run at bdf62d9 (8 workers): kit 1,023 run, 1 failed (the shallow
   clone's base-in-HEAD), 71 skipped; bin 2,637, 0 failed, 3 skipped (the real CLI, the two v20.6 named skips); fence
   3,031; monitor 1,212 (1 skipped); pages 660; mod 93.
+- 2026-12-20: v21 K7 (commit 4aecbc7): repairs p2 and p1 applied as filed (`git apply`); `method/board.md` gains the
+  held to done row (1,891 words). Red first on the base: the release test 1 failure without the row,
+  `test_gap_order_live` 5 failures, `test_fleetcheck_spec_ref` 1. Why the commit hook let `spec::` lines through: the
+  vault's pre-commit runs capcheck and reqform only, and the kit itself writes `spec:: ^<id>`. Fixture numbers built
+  (`"wo-%d" % 900`) for the deny-list.
+- 2026-12-20: v21 K1 to K4 (4f92052): `bin/places.py` (landing, target, step; one to a repository; the order of
+  classes; holds and refusal); the loop's pick, clear, start line and tells for several orders; the watcher's turn
+  steps the places; subagent limits × (1 + ceiling), at most 20. Decided: the landing's ceiling is the pace's
+  (threshold − owner_reserve, equal by default); a burn needs readings spanning an hour; an inspector's places in use
+  are its reserved share; the verdict-wait clear stays when only reports remain; the task's repository is its
+  `component` (the brief says `repository`: the code wins). Red first: `test_v21_places` 16 of 16 and
+  `test_v21_several` 18 of 18 error on 4aecbc7 (no places module).
+- 2026-12-20: v21 K5 (2dee98f): `capacity.jsonl`, Lanes' places line, `factory status`, Efficiency's Places section,
+  `capacity-<day>.csv`; a subagent's tokens go to the order its description names. Red first: monitor
+  `test_v21_capacity` 4 of 4, `v21_places.test.js` 3 of 3.
+- 2026-12-20: v21 K6 (fb8199d): the loop page 1,164 words (+232), the trade's charter 1,498 (cuts from description,
+  never rules), the inspector's 1,106 (+63); v19.7's guard: word deltas registered, hashes re-recorded, the signed rows
+  kept verbatim; `upgrades/v21.toml` names trade and inspector by type; the four new keys documented.
+- 2026-12-20: v21 K8 (272a13c): the millwright's scout taken: p3 (the Roadmap's upgrades' field names) and p4 (the
+  timeline's ledger read once a minute) carried; `monitor/collector/kept.py` builds the board's, roadmap's, design's,
+  work's and Efficiency's documents off the request (a request waits at most 1 s, then gets the last with its age);
+  the screens say how old what they show is; the Roadmap's installs oldest first, a day's in release order, with what
+  each carried; `factory apply kit` writes the install's day and the record's line takes it (`verified_day` beside).
+  The fixture board: 2,000 orders, 5,000 log lines; builds 0.07 s (board) and 0.43 s (work) here, so the first
+  factory's waits were the locks and the ledger reads, not the board. Red first: `test_v21_dashboard` 7 of 13 on
+  K6's code (the 6 others test the new module), `v21_dashboard.test.js` 2 of 2, `test_v21_install_day` 1 of 2.
+  `monitor/tests/test_v21_places.py` renamed `test_v21_capacity.py` (it shadowed bin's in one discover). Monitor's
+  suite as `kit`: 1,229 run, OK, 1 skipped.
+- 2026-12-20: v21 review of the full run: `test_v20_halt_clocks` named four new wall-clock subtractions in
+  `bin/places.py`. The shortfall's 30 minutes is a wait, so it now reads `halt.elapsed` (`places.waited`): red first
+  1 of 17 in `test_v21_places` (a shortfall 20 of whose 30 minutes were halted raised a place); the readings' window
+  and the capacity spacing are listed in WALL with why.
+- 2026-12-20: v21 full run as `kit` at 23854a9 (4 workers, 1,331 s): kit 1,027 run, 1 error (`test_v20_settings`
+  keeps its own list of keys set only when set: `board.extra_places_max` added), 2 skipped; bin 2,680, 1 failed (the
+  halt clocks, above), 3 skipped; fence 3,031; monitor 1,229 (1 skipped); pages 665; mod 93. Both fixed and re-run as
+  `kit`: settings 4 OK, halt clocks 16 OK, places 17 OK, several 18 OK. Skips named: the retired verdict template, the
+  shallow clone's named commits, the real CLI (not on kit's PATH), the drain's /usr/bin/python3 fallback, no python3.10,
+  no playwright.
+- 2026-12-20: review 1 of #57 (code review, high, on 26bc536..9af6ed4): three findings, all real. (1) a verdict-wait
+  clear owed mid-turn lost its force and was then refused for the reports in work: the owed entry keeps `force`.
+  (2) places failed open: `allowed()` read the last places however old; now none past `STATE_STALE` (10 min) or with
+  no time, and a step that raises writes none. (3) `cleared_waiting` never forgot an order, so one cleared past the
+  wait, denied, picked and reported again was never cleared on the wait again: an id leaves it once its order is no
+  longer reported. Red first: `test_v21_several` 2 of 20, `test_v21_places` 2 of 19.
+- 2026-12-20: review 2 of #57 (on 9af6ed4..21d17cf): four findings, all real. (1) `allowed()` read the wall clock:
+  the caller's time is passed through `share`, `refusal`, `holds`, `lanes_view` and `measure` (the fixtures were dated
+  2027 and would have gone red on 2027-01-15). (2) an owed wait clear stayed forced after its reason went (an order
+  picked again): forced wait clears are owed as "wait" and replayed forced only while every order in work is a report
+  past the wait. (3) an order denied and reported again between two passes was never forgotten: forgotten when its
+  rulings go up, and when the loop stops following it. (4) the typist's settle, a clear that did not take and its
+  recovery rebuilt the owed clear without its force: they keep it. Also: the start line says "1 order", not "1 orders".
+  Red first: `test_v21_places` 1 of 20, `test_v21_several` 3 of 23.
+- 2026-12-20: review 3 of #57 (on 21d17cf..730d3e3): three findings, all real. (1) the owed wait clear's check read
+  `waited` before the loop refreshed it, so an order denied, picked and reported again between two passes was cleared
+  on its old wait: the replay also compares each report's rulings with the loop's last look. (2) `overdue()` moved a
+  forced clear owed with no lane to the failed ones without its force: kept. (3) two places tests and the pick path
+  still read the wall clock against fixtures dated 2027: `status_line` and `several_refused` take the caller's time,
+  the tests pass NOW. Red first: `test_v21_several` 2 (the between-passes replay; overdue's force).
+- 2026-12-20: review 4 of #57 (on 730d3e3..a5c63e9): one finding, real: a cap clear's force, kept through a failed
+  clear, was typed into the session seen afterwards even under its cap with an order in work. Only a wait clear's force
+  is kept there (it is checked again when replayed); several() forces a cap clear again while the session is over its
+  cap. Red first: `test_v21_several` 1.
+- 2026-12-20: review 5 of #57 (on a5c63e9..bce2446): one finding, real: with a cap clear's force beside a failed wait
+  clear's, the first truthy one (the cap's) was tested and the wait's dropped: each is tested. Red first:
+  `test_v21_several` 1.
+- 2026-12-20: review 6 of #57 (on bce2446..0ec10c6): no important findings. Full run as `kit` at 0ec10c6 (4 workers,
+  1,558 s): kit 1,027 run, 2 failed, 2 skipped; bin 2,693, 1 failed, 3 skipped; fence 3,031; monitor 1,229 (1
+  skipped); pages 665; mod 93. The three reds: a concrete order number in a new fixture (the deny-list, and its no-secret
+  twin) and `places.allowed`'s freshness check not yet named in the halt clocks' WALL. Fixed and re-run as `kit`:
+  test_agents 66 OK (1 skipped), ci_without_secret 2 OK, halt clocks 16 OK, several 27 OK. Skips as before.

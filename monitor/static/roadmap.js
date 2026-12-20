@@ -85,6 +85,8 @@
       ps.setAttribute("aria-label", "Phases, oldest first");
       W.phaseSpine(S.work, S.show).forEach(function (item) { ps.appendChild(phaseNode(item)); });
       wrap.appendChild(ps);
+      var kw = window.FleetLogic ? window.FleetLogic.keptNote(S.work) : "";     // v21 (K8): how old
+      if (kw) wrap.appendChild(el("p", "rm-note", kw));
       b.appendChild(wrap);
       return;
     }
@@ -95,6 +97,8 @@
     spine.setAttribute("aria-label", "Phases, oldest first");
     B.spine(S.doc, S.show).forEach(function (item) { spine.appendChild(node(item)); });
     wrap.appendChild(spine);
+    var kn = window.FleetLogic ? window.FleetLogic.keptNote(S.doc) : "";
+    if (kn) wrap.appendChild(el("p", "rm-note", kn));
     if (S.state === "fail") wrap.appendChild(el("p", "rm-note bad", "Refresh failed: " + S.error + " (showing the last roadmap read)"));
     b.appendChild(wrap);
   }

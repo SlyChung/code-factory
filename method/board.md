@@ -54,6 +54,7 @@ below and no other way:
 | open | done | a mail, issue or answer order: its letter filed, its question answered | the kit |
 | picked | done | the same, once picked | the kit |
 | stuck | done | the same, once stuck | the kit |
+| held | done | a gap order whose gap left the vault, or an extra order of one gap (one unfinished order a gap) | the kit |
 | picked | done | a merge order, checked | `checked` |
 
 - **A question is resolved when it has its answer; a run request when it has its result; an order when it is done.**

@@ -1,0 +1,26 @@
+# What `factory apply kit v21` installs, in any factory, and how `factory verify` reads it back (docs/upgrade-toml.md).
+# Several orders in work at once: a trade or the inspector may hold more than one order where the factory gives extra
+# places (board.extra_places_max, unset by default: nothing changes until the owner sets it), one to a repository, each
+# through its own subagents. Two charters change, the trade's and the inspector's, through their one import; the loop's
+# page and the board's page change with the kit. It carries the first factory's four repairs (proposals p1 to p4), and
+# the monitor serves every screen from documents built off the request (K8).
+# Agents by type only. No skill changes.
+release = "v21"
+
+# The `issues` letters this release closes, by slug: the four repairs' reports, which the install then names as
+# carried by this release, and the millwright's report of the slow dashboard and the Roadmap's upgrades.
+closes = ["repair-p1", "repair-p2", "repair-p3", "repair-p4", "dashboard-slow-and-roadmap-upgrades"]
+
+[[change]]
+what = "the trade's charter: several orders in work where the factory gives extra places, one to a repository from pick to verdict, each through its own subagents; no code read or written in the main session while several are in work; tests that do not share; through its one import"
+agents = "type:trade"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the inspector's charter: several reports ruled at once where the factory gives extra places, one to a repository, each verdict filed by itself; through its one import"
+agents = "type:inspector"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"

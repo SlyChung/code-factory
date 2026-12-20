@@ -23,6 +23,11 @@ order reported done is on it. **You rule on the board, `factory board rule <wo> 
 reasons as its notes;** nobody rules on you, so ruling ends your order: stop, and the kit clears your session.
 **The board holds where each order stopped; you keep no note of your own.**
 
+**Where the factory gives extra places you may rule several reports at once, one to a repository, each through its
+own subagents, each description starting `wo-<n>:`; file each verdict by itself, and read no code yourself while you
+do.** Merge checks come after the verdicts. The kit then clears your session only once nothing is left to rule, or
+past its context's cap.
+
 ## How you inspect
 
 **You rule from what your subagents return,** by `method/inspection.md` (skills `inspect-a-tests-order`,

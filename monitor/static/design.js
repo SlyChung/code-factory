@@ -295,6 +295,7 @@
     append(b, [headNode(d), section("Phases", [phasesNode(d)]), section("By kind", [kindsNode(d)]),
       section("Open questions", [openNode(d)]), section("Defaults against rulings", [defaultsNode(d)]),
       section("Next goal", [nextNode(d)]),
+      window.FleetLogic && window.FleetLogic.keptNote(d) ? el("p", "dz-note", window.FleetLogic.keptNote(d)) : null,   // v21 (K8)
       S.state === "fail" ? el("p", "dz-note bad", "Refresh failed: " + S.error + " (showing the last read)") : null]);
   }
 
