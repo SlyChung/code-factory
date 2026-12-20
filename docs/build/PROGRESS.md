@@ -2074,6 +2074,35 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   skipped); pages 665; mod 93. The three reds: a concrete order number in a new fixture (the deny-list, and its no-secret
   twin) and `places.allowed`'s freshness check not yet named in the halt clocks' WALL. Fixed and re-run as `kit`:
   test_agents 66 OK (1 skipped), ci_without_secret 2 OK, halt clocks 16 OK, several 27 OK. Skips as before.
+- 2026-12-20: v21.1 (the owner's general factory dev session's brief, "the monitor takes its sign-in from the owner's
+  front door"), built on v21 (PR 57, not merged: stacked on claude/v21-several-orders at 9af6ed4). K2 first: a restart
+  each way keeps a remembered device on v21's code (bin/tests/test_v21_1_restarts.py, the real collector under a tmux
+  of its own, started by `monitorwatch.py start` and the watcher's restart; test_v21_1_install_devices.py, the real
+  install), both green on v21 too. Found: the cookie dropped by SimpleCookie behind another app's cookie with a quote,
+  a space or a backslash (a browser sends every cookie for the host name, whatever the port), and an unreadable record
+  taken for an empty one and saved over by the next login. Red first 6 of 8 in monitor/tests/test_v21_1_devices.py.
+  Not established: why the first factory's record went from two to one (the record is the owner's and was not read;
+  its listing shows it rewritten at one device's size in the minute of the 2026-12-18 install).
+- 2026-12-20: v21.1 K1: monitor/collector/front_door.py (the secret and a listed user, both, every request; off unless
+  `monitor.front_door_users` is set; fail closed on no file, a link, another owner, mode beyond 0600, an empty or short
+  secret; read again when the file changes), wired before the cookie; a front door write needs an Origin;
+  `factory monitor front-door` (64 characters, 0600, printed once, refused under Claude Code or unreadable parents);
+  settings `front_door_users`, `front_door_user_header` (X-Forwarded-User), `front_door_secret_header`
+  (X-Factory-Front-Door), `front_door_secret_file` (<tools_dir>/monitor/front-door.key, refused outside tools_dir); the
+  read fence keeps the file (OWNER_FILE) wherever it is set; the write fence's 11 new checks passed first (tools_dir is
+  in no lane); the way back keeps no copy of it, the devices or the MCP secret. Red first: test_v21_1_front_door (no
+  module), the command 5 of 7, the read fence 3 of 3 (18 subtests), the way back 1 of 1.
+- 2026-12-20: v21.1 K3 and K4: Health's Devices panel (how this browser is in, the front door's line, a record that
+  could not be read; devices_v21_1.test.js red 4 of 4), `factory status`'s `front door` line; the README's "Behind your
+  sign-in proxy"; docs/build/factory.toml.md; OPEN Q36 (which header the owner's front door names the user in: the
+  homecloud session's answer had not come; X-Forwarded-User until then).
+- 2026-12-20: v21.1 review rounds (/code-review high, each fix red first): 1) a revoke or lifetime change on an
+  unreadable record refused (409, exit 2), a chmod alone read again, replies through the front door, the lock never
+  shuts the right secret out, the secret under tools_dir, the way back holding the records across a failure and an
+  absent folder and leaving out the MCP secret: 11 red; 2) a full disk while going back: 1 red (one finding not taken:
+  the setting outside tools_dir never shipped); 3) the way back clears around the records instead of moving them;
+  4) links: 4 of 11 red; 5) refused up front, the dry run too: 3 red; 6) checked again before clearing, refused only
+  under a folder it clears: 2 red; 7) under by either path: 2 red; 8) clear.
 - 2026-12-20: v21.2 (the owner's brief "which order goes next"), built on main once v21 merged (d1cddef). K5: repair
   p5 carried from the factory's filed diff (`repair/proposals/p5.diff`, the millwright's, applied there 2026-12-20);
   red first: `test_confirmed_and_ruled_gaps` 2 of 2.
@@ -2129,3 +2158,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-20: review 6 of v21.2 (on ade21d6..1ca1368): one finding, real. A slow owner's restart (its tmux calls past
   LOCK_WAIT) with its record fresh was told as stuck; the watcher now reads the owner's record whether or not it got
   the lock, and leaves a fresh one to start. Red first: release 1 of 14, then 14 OK (with the watch suite: 26 OK).
+- 2026-12-20: after PR 59's merge (0f48537): its merge of main had dropped v21.1's pieces where the two met:
+  `factory monitor front-door`'s dispatch and usage lines (bin/monitordevices.py, bin/factorycli.py) and v21.1's
+  CHANGELOG entry and row, PLAN section and PROGRESS lines. Restored beside v21.2's. Red first on main:
+  test_v21_1_front_door_cmd 4 of 8; then with test_v21_2_release 22 OK.
