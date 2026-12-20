@@ -471,9 +471,9 @@ def lanes_view(config, rec=None, now=None):
             "target": st.get("target"), "agents": agents}
 
 
-def status_line(config, rec=None):
+def status_line(config, rec=None, now=None):
     """`factory status`'s one line."""
-    v = lanes_view(config, rec)
+    v = lanes_view(config, rec, now)
     if not v["max"]:
         return "places: one order in work an agent (board.extra_places_max unset)"
     land = v["landing"] or {}

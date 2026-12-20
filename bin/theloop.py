@@ -483,7 +483,7 @@ def pick_refused(config, stem, oid, now=None):
     rec = board.load(config.vault_dir)
     import places
     if places.multi(config, stem):                # v21 (K2, K3): several orders in work, one to a repository
-        return several_refused(config, rec, stem, oid)
+        return several_refused(config, rec, stem, oid, now)
     other = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked"
                    and o["id"] != oid)
     if other:
@@ -508,7 +508,7 @@ def pick_refused(config, stem, oid, now=None):
     if ended:
         return ONE_A_SESSION % ("this session ended %s (%s)" % (ended[-1].get("id"), ended[-1].get("what")))
     return None
-def several_refused(config, rec, stem, oid):
+def several_refused(config, rec, stem, oid, now=None):
     """v21 (K2, K3): a trade's or the inspector's pick, in a factory with extra places. A work order: one to a
     repository from its pick to its verdict, a denial back on the list first, and a second or later one only on a free
     extra place (places.refusal). An order outside the count (mail, issue, answer, gap, merge): one such at a time,
@@ -519,7 +519,7 @@ def several_refused(config, rec, stem, oid):
     if o is None:
         return None                               # the board refuses an order it does not have, by its own words
     if (config.agents.get(stem) or {}).get("type") == "trade" and places.is_work(o):
-        why = places.refusal(config, rec, stem, oid)
+        why = places.refusal(config, rec, stem, oid, now=now)
         return (SEVERAL_REFUSED % why) if why else None
     other = sorted(x["id"] for x in rec.orders.values() if x.get("agent") == stem and x["status"] == "picked"
                    and x["id"] != oid and not places.is_work(x))
@@ -605,6 +605,8 @@ def overdue(config, state, lanes, failed, now, running=lambda stem: False):
             failed.add(stem)                      # turn ends: as a clear that did not take, it holds back no pick
             state.setdefault("clear_failed_at", {})[stem] = {"at": now, "ctx": None, "session": None, "no_lane": True,
                                                              "why": o.get("why")}
+            if o.get("force"):                    # review 3 of #57 (2): owed again forced when the lane comes back
+                state["clear_failed_at"][stem]["force"] = o["force"]
             state["clears_owed"].pop(stem, None)
             floor.find(config, stem, "a clear of %s (%s) has been owed over %d min and the kit reads no lane for it: it "
                        "cannot tell when its turn ends, so it types it no clear and holds back no pick; factory restart "
@@ -1348,8 +1350,11 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     for stem, o in list(owed.items()):            # a clear owed at the last pass, its turn over now
         if stem not in failed:
             force = o.get("force") or False
-            if force == "wait" and not all(w["status"] == "reported" and w["id"] in waited
-                                           for w in places.busy(rec, stem)):
+            looked = (state.get("several") or {}).get(stem) or {}
+            if force == "wait" and not all(        # review 3 of #57 (1): the same reports, none made again since
+                    w["status"] == "reported" and w["id"] in waited
+                    and len(w.get("rulings") or []) == (looked.get(w["id"]) or {}).get("rulings")
+                    for w in places.busy(rec, stem)):
                 force = False                     # review 2 of #57 (2): its reason, only reports left, is gone
             clear(stem, o.get("why") or "owed", line=o.get("line", True), force=force)
 

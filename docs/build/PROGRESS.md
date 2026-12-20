@@ -2056,3 +2056,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   rulings go up, and when the loop stops following it. (4) the typist's settle, a clear that did not take and its
   recovery rebuilt the owed clear without its force: they keep it. Also: the start line says "1 order", not "1 orders".
   Red first: `test_v21_places` 1 of 20, `test_v21_several` 3 of 23.
+- 2026-12-20: review 3 of #57 (on 21d17cf..730d3e3): three findings, all real. (1) the owed wait clear's check read
+  `waited` before the loop refreshed it, so an order denied, picked and reported again between two passes was cleared
+  on its old wait: the replay also compares each report's rulings with the loop's last look. (2) `overdue()` moved a
+  forced clear owed with no lane to the failed ones without its force: kept. (3) two places tests and the pick path
+  still read the wall clock against fixtures dated 2027: `status_line` and `several_refused` take the caller's time,
+  the tests pass NOW. Red first: `test_v21_several` 2 (the between-passes replay; overdue's force).

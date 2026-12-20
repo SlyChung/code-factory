@@ -320,6 +320,35 @@ class TheClear(Several):
         self.assertIn("/clear", self.typed_to("builders"))
 
 
+    def test_an_owed_wait_clear_is_dropped_for_a_report_made_again_between_two_passes(self):
+        """Review 3 of #57 (1): denied, picked and reported again before the pass that would type the owed clear: the new
+        report has not waited, so the clear is not forced."""
+        self.give(1)
+        self.turn(NOW)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.turn(NOW + MIN)
+        self.lane("builders", state="working", ctx=20000)
+        self.turn(NOW + 32 * MIN)
+        r = self.run_board("rule", self.wo, "deny", "--failed", "clock-t2-r1", "no", where="inspector")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.picked(self.wo)
+        self.b("done", self.wo, "--commit", "abc1236", "--test", "clock-t2-r1=test_one")
+        self.lane("builders", ctx=20000)
+        self.turn(NOW + 34 * MIN)
+        self.assertNotIn("/clear", self.typed_to("builders"), "a fresh report: not cleared on the old wait")
+
+    def test_a_forced_clear_owed_with_no_lane_keeps_its_force_for_when_the_lane_comes_back(self):
+        """Review 3 of #57 (2): overdue() moves a clear owed past clear_owed_minutes with no lane to the failed ones; the
+        entry the lane's return rebuilds the owed clear from keeps its force."""
+        import theloop
+        state = {"clears_owed": {"builders": {"why": "wo-1: no verdict in 30 min", "line": True, "since": NOW,
+                                              "force": "wait"}}}
+        failed = set()
+        theloop.overdue(self.config(), state, {}, failed, NOW + 61 * MIN, lambda stem: True)
+        self.assertIn("builders", failed)
+        self.assertEqual(state["clear_failed_at"]["builders"].get("force"), "wait")
+
+
 class NobodyAnswers(Several):
     def test_orders_in_work_with_no_subagent_running_are_named(self):
         self.give(1)

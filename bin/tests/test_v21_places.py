@@ -191,7 +191,7 @@ class Unset(Places):
         self.assertEqual((config.board["extra_places_max"], config.board["place_step"], config.board["burn_hours"],
                           config.board["shortfall_minutes"]), (None, 10, 6, 30))
         self.a_slow_week()
-        self.assertEqual(self.places.allowed(config), 0)
+        self.assertEqual(self.places.allowed(config, NOW), 0)
         self.assertFalse(self.places.multi(config, "builders"))
 
     def test_unset_a_second_pick_is_refused_as_in_v20_6(self):
@@ -219,10 +219,10 @@ class AHold(Places):
     def test_a_hold_still_holds(self):
         self.a_slow_week()
         config = self.config()
-        self.assertEqual(self.places.allowed(config), 3)
+        self.assertEqual(self.places.allowed(config, NOW), 3)
         write_meter(config, 60, NOW + 10 * MIN)     # over the line: the pace holds
         self.places.step(config, NOW + 10 * MIN)
-        self.assertEqual(self.places.allowed(config), 0)
+        self.assertEqual(self.places.allowed(config, NOW + 10 * MIN), 0)
         r = self.run_board("add", "order", "gauge-t1", "builders", where="planner")
         gauge = r.stdout.split()[0]
         self.board.settle(self.vault, NOW)
@@ -260,7 +260,7 @@ class TheMeasure(Places):
 
     def test_status_says_it_in_one_line(self):
         self.a_slow_week()
-        line = self.places.status_line(self.config())
+        line = self.places.status_line(self.config(), now=NOW)
         self.assertNotIn("\n", line)
         self.assertRegex(line, r"^places: 3 extra of 3 allowed, 0 in use \(0 for verdicts\), the week lands at [0-9.]+ of 87")
         self.write_config(Wd.CONFIG)
