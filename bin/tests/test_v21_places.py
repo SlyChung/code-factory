@@ -149,6 +149,40 @@ class AHalt(Places):
         self.assertEqual(self.step(20.0 + 0.25, NOW - HOUR + 50 * MIN), 1, "30 minutes outside it: one place")
 
 
+class FailsClosed(Places):
+    """Review 1 of #57 (2): places the watcher has not worked out lately are none (enforcement fails closed)."""
+
+    def test_places_older_than_the_bound_are_none(self):
+        config = self.config()
+        self.places._write_state(config, {"places": 2, "t": NOW})
+        self.assertEqual(self.places.allowed(config, NOW + 60), 2)
+        self.assertEqual(self.places.allowed(config, NOW + self.places.STATE_STALE + 1), 0)
+        self.places._write_state(config, {"places": 2})
+        self.assertEqual(self.places.allowed(config, NOW), 0, "a state that says no time")
+
+    def test_the_caller_s_clock_decides_not_the_wall_clock(self):
+        """Review 2 of #57 (1): the Lanes view and the share read the places at the time they are given."""
+        config = self.config()
+        self.places._write_state(config, {"places": 2, "t": 1000.0})
+        self.assertEqual(self.places.lanes_view(config, None, 1060.0)["places"], 2)
+        self.assertEqual(self.places.share(config, self.board.load(self.vault), now=1060.0)["places"], 2)
+
+    def test_a_step_that_raises_leaves_no_place(self):
+        config = self.config()
+        self.places._write_state(config, {"places": 3, "t": NOW})
+        old = self.places.step
+        self.addCleanup(lambda: setattr(self.places, "step", old))
+
+        def broken(config, now=None, rec=None):
+            raise OSError("the meter cannot be read")
+        self.places.step = broken
+        for name, lines in self.fleetwatch.turn(config, NOW + 60):
+            if name == "places":
+                self.assertIn("cannot be worked out", lines[0][1])
+                break
+        self.assertEqual(self.places.allowed(config, NOW + 60), 0)
+
+
 class Unset(Places):
     ceiling = None
 
@@ -157,7 +191,7 @@ class Unset(Places):
         self.assertEqual((config.board["extra_places_max"], config.board["place_step"], config.board["burn_hours"],
                           config.board["shortfall_minutes"]), (None, 10, 6, 30))
         self.a_slow_week()
-        self.assertEqual(self.places.allowed(config), 0)
+        self.assertEqual(self.places.allowed(config, NOW), 0)
         self.assertFalse(self.places.multi(config, "builders"))
 
     def test_unset_a_second_pick_is_refused_as_in_v20_6(self):
@@ -185,10 +219,10 @@ class AHold(Places):
     def test_a_hold_still_holds(self):
         self.a_slow_week()
         config = self.config()
-        self.assertEqual(self.places.allowed(config), 3)
+        self.assertEqual(self.places.allowed(config, NOW), 3)
         write_meter(config, 60, NOW + 10 * MIN)     # over the line: the pace holds
         self.places.step(config, NOW + 10 * MIN)
-        self.assertEqual(self.places.allowed(config), 0)
+        self.assertEqual(self.places.allowed(config, NOW + 10 * MIN), 0)
         r = self.run_board("add", "order", "gauge-t1", "builders", where="planner")
         gauge = r.stdout.split()[0]
         self.board.settle(self.vault, NOW)
@@ -226,7 +260,7 @@ class TheMeasure(Places):
 
     def test_status_says_it_in_one_line(self):
         self.a_slow_week()
-        line = self.places.status_line(self.config())
+        line = self.places.status_line(self.config(), now=NOW)
         self.assertNotIn("\n", line)
         self.assertRegex(line, r"^places: 3 extra of 3 allowed, 0 in use \(0 for verdicts\), the week lands at [0-9.]+ of 87")
         self.write_config(Wd.CONFIG)

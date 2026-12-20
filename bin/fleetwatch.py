@@ -1195,6 +1195,10 @@ def turn(config, now):
         moved = places.step(config, now)
     except Exception as problem:
         moved = [("*", "the extra places cannot be worked out (%s): none" % type(problem).__name__)]
+        try:
+            places.close(config, now)             # review 1 of #57: none means none (fails closed)
+        except Exception:
+            pass
     if moved:
         yield "places", moved
     for name in PASSES:

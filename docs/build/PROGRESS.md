@@ -2042,6 +2042,38 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `kit`: settings 4 OK, halt clocks 16 OK, places 17 OK, several 18 OK. Skips named: the retired verdict template, the
   shallow clone's named commits, the real CLI (not on kit's PATH), the drain's /usr/bin/python3 fallback, no python3.10,
   no playwright.
+- 2026-12-20: review 1 of #57 (code review, high, on 26bc536..9af6ed4): three findings, all real. (1) a verdict-wait
+  clear owed mid-turn lost its force and was then refused for the reports in work: the owed entry keeps `force`.
+  (2) places failed open: `allowed()` read the last places however old; now none past `STATE_STALE` (10 min) or with
+  no time, and a step that raises writes none. (3) `cleared_waiting` never forgot an order, so one cleared past the
+  wait, denied, picked and reported again was never cleared on the wait again: an id leaves it once its order is no
+  longer reported. Red first: `test_v21_several` 2 of 20, `test_v21_places` 2 of 19.
+- 2026-12-20: review 2 of #57 (on 9af6ed4..21d17cf): four findings, all real. (1) `allowed()` read the wall clock:
+  the caller's time is passed through `share`, `refusal`, `holds`, `lanes_view` and `measure` (the fixtures were dated
+  2027 and would have gone red on 2027-01-15). (2) an owed wait clear stayed forced after its reason went (an order
+  picked again): forced wait clears are owed as "wait" and replayed forced only while every order in work is a report
+  past the wait. (3) an order denied and reported again between two passes was never forgotten: forgotten when its
+  rulings go up, and when the loop stops following it. (4) the typist's settle, a clear that did not take and its
+  recovery rebuilt the owed clear without its force: they keep it. Also: the start line says "1 order", not "1 orders".
+  Red first: `test_v21_places` 1 of 20, `test_v21_several` 3 of 23.
+- 2026-12-20: review 3 of #57 (on 21d17cf..730d3e3): three findings, all real. (1) the owed wait clear's check read
+  `waited` before the loop refreshed it, so an order denied, picked and reported again between two passes was cleared
+  on its old wait: the replay also compares each report's rulings with the loop's last look. (2) `overdue()` moved a
+  forced clear owed with no lane to the failed ones without its force: kept. (3) two places tests and the pick path
+  still read the wall clock against fixtures dated 2027: `status_line` and `several_refused` take the caller's time,
+  the tests pass NOW. Red first: `test_v21_several` 2 (the between-passes replay; overdue's force).
+- 2026-12-20: review 4 of #57 (on 730d3e3..a5c63e9): one finding, real: a cap clear's force, kept through a failed
+  clear, was typed into the session seen afterwards even under its cap with an order in work. Only a wait clear's force
+  is kept there (it is checked again when replayed); several() forces a cap clear again while the session is over its
+  cap. Red first: `test_v21_several` 1.
+- 2026-12-20: review 5 of #57 (on a5c63e9..bce2446): one finding, real: with a cap clear's force beside a failed wait
+  clear's, the first truthy one (the cap's) was tested and the wait's dropped: each is tested. Red first:
+  `test_v21_several` 1.
+- 2026-12-20: review 6 of #57 (on bce2446..0ec10c6): no important findings. Full run as `kit` at 0ec10c6 (4 workers,
+  1,558 s): kit 1,027 run, 2 failed, 2 skipped; bin 2,693, 1 failed, 3 skipped; fence 3,031; monitor 1,229 (1
+  skipped); pages 665; mod 93. The three reds: a concrete order number in a new fixture (the deny-list, and its no-secret
+  twin) and `places.allowed`'s freshness check not yet named in the halt clocks' WALL. Fixed and re-run as `kit`:
+  test_agents 66 OK (1 skipped), ci_without_secret 2 OK, halt clocks 16 OK, several 27 OK. Skips as before.
 - 2026-12-20: v21.1 (the owner's general factory dev session's brief, "the monitor takes its sign-in from the owner's
   front door"), built on v21 (PR 57, not merged: stacked on claude/v21-several-orders at 9af6ed4). K2 first: a restart
   each way keeps a remembered device on v21's code (bin/tests/test_v21_1_restarts.py, the real collector under a tmux

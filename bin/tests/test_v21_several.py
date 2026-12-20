@@ -13,6 +13,7 @@ K4  The inspector rules several reports at once, one to a repository; its sessio
 """
 import os
 import sys
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -49,7 +50,8 @@ class Several(Wd.Watched):
             self.tasks[repo] = tid
 
     def give(self, n):
-        self.places._write_state(self.config(), {"places": n})
+        # the loop's clock (NOW) and the board command's (the wall clock) both read it as fresh
+        self.places._write_state(self.config(), {"places": n, "t": max(NOW, time.time())})
 
     def order(self, repo, agent="builders", kind=None):
         """An open order of `agent` in `repo` (the toy's store: clock-t2). -> its number."""
@@ -227,6 +229,167 @@ class TheClear(Several):
         r = self.run_board("rule", self.wo, "deny", "--failed", "clock-t2-r1", "no", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.status(self.wo), "open")
+
+
+    def test_a_wait_clear_owed_mid_turn_is_typed_once_the_turn_ends(self):
+        """Review 1 of #57 (1): the clear past the verdict wait, owed because the turn was running, keeps its force: the
+        next pass types it, not refuses it for the reports in work."""
+        self.give(1)
+        self.turn(NOW)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.turn(NOW + MIN)
+        self.lane("builders", state="working", ctx=20000)          # under its cap
+        self.turn(NOW + 32 * MIN)
+        self.assertNotIn("/clear", self.typed_to("builders"), "its turn runs: owed")
+        self.lane("builders", ctx=20000)
+        self.turn(NOW + 34 * MIN)
+        self.assertIn("/clear", self.typed_to("builders"))
+
+    def test_an_order_reported_again_after_a_wait_clear_is_cleared_past_the_wait_again(self):
+        """Review 1 of #57 (3): an order cleared past the wait, denied back open, picked and reported again is waited
+        for afresh: the record of the first clear does not stand for the second."""
+        self.lane("builders", ctx=20000)                          # under its cap: only the wait clears it
+        self.give(1)
+        self.turn(NOW)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.turn(NOW + MIN)
+        self.turn(NOW + 32 * MIN)
+        self.assertEqual(self.typed_to("builders").count("/clear"), 1)
+        r = self.run_board("rule", self.wo, "deny", "--failed", "clock-t2-r1", "no", where="inspector")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.turn(NOW + 33 * MIN)
+        self.picked(self.wo)
+        self.turn(NOW + 34 * MIN)
+        self.b("done", self.wo, "--commit", "abc1236", "--test", "clock-t2-r1=test_one")
+        self.turn(NOW + 35 * MIN)
+        before = self.typed_to("builders").count("/clear")
+        self.turn(NOW + 70 * MIN)
+        self.assertEqual(self.typed_to("builders").count("/clear"), before + 1, "past the wait again: cleared again")
+
+
+    def test_an_owed_wait_clear_is_dropped_once_a_new_order_is_picked(self):
+        """Review 2 of #57 (2): the wait clear owed mid-turn is forced only while its reason holds: denied back open and
+        picked again in the same turn, the busy guard applies again."""
+        self.give(1)
+        self.turn(NOW)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.turn(NOW + MIN)
+        self.lane("builders", state="working", ctx=20000)
+        self.turn(NOW + 32 * MIN)
+        r = self.run_board("rule", self.wo, "deny", "--failed", "clock-t2-r1", "no", where="inspector")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.picked(self.wo)                                       # picked again in the same session
+        self.lane("builders", ctx=20000)
+        self.turn(NOW + 34 * MIN)
+        self.assertNotIn("/clear", self.typed_to("builders"), "an order picked again in work: not cleared")
+
+    def test_a_report_denied_and_reported_again_between_two_passes_is_waited_for_afresh(self):
+        """Review 2 of #57 (3): the loop never sees the order out of reported, but its rulings went up."""
+        self.lane("builders", ctx=20000)
+        self.give(1)
+        self.turn(NOW)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.turn(NOW + MIN)
+        self.turn(NOW + 32 * MIN)
+        self.assertEqual(self.typed_to("builders").count("/clear"), 1)
+        r = self.run_board("rule", self.wo, "deny", "--failed", "clock-t2-r1", "no", where="inspector")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.picked(self.wo)
+        self.b("done", self.wo, "--commit", "abc1236", "--test", "clock-t2-r1=test_one")
+        self.turn(NOW + 33 * MIN)
+        before = self.typed_to("builders").count("/clear")
+        self.turn(NOW + 70 * MIN)
+        self.assertEqual(self.typed_to("builders").count("/clear"), before + 1, "past the wait again: cleared again")
+
+    def test_a_forced_clear_emptied_from_the_box_stays_forced(self):
+        """Review 2 of #57 (4): the typist's settle rebuilds the owed clear; it keeps the force."""
+        import typist
+        self.give(1)
+        self.turn(NOW)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.turn(NOW + MIN)
+        self.lane("builders", state="working", ctx=20000)
+        self.turn(NOW + 32 * MIN)
+        old = typist.settle
+        self.addCleanup(lambda: setattr(typist, "settle", old))
+        typist.settle = lambda config, stem, now, enter_ok: ("emptied", "box") if stem == "builders" else (None, "box")
+        self.lane("builders", ctx=20000)
+        self.turn(NOW + 34 * MIN)
+        typist.settle = old
+        self.turn(NOW + 36 * MIN)
+        self.assertIn("/clear", self.typed_to("builders"))
+
+
+    def test_an_owed_wait_clear_is_dropped_for_a_report_made_again_between_two_passes(self):
+        """Review 3 of #57 (1): denied, picked and reported again before the pass that would type the owed clear: the new
+        report has not waited, so the clear is not forced."""
+        self.give(1)
+        self.turn(NOW)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.turn(NOW + MIN)
+        self.lane("builders", state="working", ctx=20000)
+        self.turn(NOW + 32 * MIN)
+        r = self.run_board("rule", self.wo, "deny", "--failed", "clock-t2-r1", "no", where="inspector")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.picked(self.wo)
+        self.b("done", self.wo, "--commit", "abc1236", "--test", "clock-t2-r1=test_one")
+        self.lane("builders", ctx=20000)
+        self.turn(NOW + 34 * MIN)
+        self.assertNotIn("/clear", self.typed_to("builders"), "a fresh report: not cleared on the old wait")
+
+    def test_a_forced_clear_owed_with_no_lane_keeps_its_force_for_when_the_lane_comes_back(self):
+        """Review 3 of #57 (2): overdue() moves a clear owed past clear_owed_minutes with no lane to the failed ones; the
+        entry the lane's return rebuilds the owed clear from keeps its force."""
+        import theloop
+        state = {"clears_owed": {"builders": {"why": "%s: no verdict in 30 min" % self.wo, "line": True, "since": NOW,
+                                              "force": "wait"}}}
+        failed = set()
+        theloop.overdue(self.config(), state, {}, failed, NOW + 61 * MIN, lambda stem: True)
+        self.assertIn("builders", failed)
+        self.assertEqual(state["clear_failed_at"]["builders"].get("force"), "wait")
+
+
+    def test_a_cap_clear_owed_with_no_lane_is_not_forced_into_a_session_now_under_its_cap(self):
+        """Review 4 of #57: the lane read again shows a session under its cap (restarted): the cap's force is gone, and
+        the busy guard keeps the clear out while an order is in work."""
+        import theloop
+        self.give(1)
+        self.turn(NOW)
+        config = self.config()
+        st = theloop.read_state(config)
+        st["clear_failed"] = sorted(set(st.get("clear_failed") or []) | {"builders"})
+        st.setdefault("clear_failed_at", {})["builders"] = {
+            "at": NOW, "ctx": None, "session": None, "no_lane": True, "force": True,
+            "why": "its context 95000 tokens, past the cap of 80000, with %s in work" % self.wo}
+        theloop.write_state(config, st)
+        self.lane("builders", ctx=15000)
+        self.turn(NOW + MIN)
+        self.turn(NOW + 2 * MIN)
+        self.assertNotIn("/clear", self.typed_to("builders"), "under its cap, an order in work: not cleared")
+
+
+    def test_a_wait_clear_s_force_outlives_a_cap_clear_tried_while_its_clears_failed(self):
+        """Review 5 of #57: the failed wait clear (force "wait") and a cap clear tried meanwhile (force True): the lane
+        read again under its cap, the wait clear is still owed forced, and typed."""
+        import theloop
+        self.give(1)
+        self.turn(NOW)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.turn(NOW + MIN)
+        config = self.config()
+        st = theloop.read_state(config)
+        st["clear_failed"] = sorted(set(st.get("clear_failed") or []) | {"builders"})
+        st["cleared_waiting"] = sorted(set(st.get("cleared_waiting") or []) | {self.wo})
+        st.setdefault("clear_failed_at", {})["builders"] = {
+            "at": NOW + MIN, "ctx": None, "session": None, "no_lane": True, "force": "wait",
+            "why": "%s: no verdict in 30 min" % self.wo}
+        st.setdefault("ended_failed", {})["builders"] = {"why": "its context past the cap", "at": NOW + MIN,
+                                                         "force": True}
+        theloop.write_state(config, st)
+        self.lane("builders", ctx=15000)
+        self.turn(NOW + 2 * MIN)
+        self.turn(NOW + 3 * MIN)
+        self.assertIn("/clear", self.typed_to("builders"))
 
 
 class NobodyAnswers(Several):

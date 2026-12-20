@@ -39,6 +39,7 @@ KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 NOT_WORK = ("mail", "issue", "question", "gap", "merge", "met", "built")   # orders outside the count
 BURN_MIN_SPAN = 3600          # the readings must span this long before a burn is read from them
+STATE_STALE = 600             # review 1 of #57: places older than this (five watcher turns) are none
 MEASURE_EVERY = 600           # K5: the capacity record's line at least this often
 SAMPLES_MAX = 400             # readings kept at most (one a turn: two minutes; six hours is 180)
 CLASSES = ("a denied order back on its list", "a code order whose tests are confirmed", "a new tests order")
@@ -121,15 +122,31 @@ def read_lines(path, since=None):
     return out
 
 
-def allowed(config):
-    """The extra places the factory has now: the watcher's last turn's, never over the ceiling."""
+def allowed(config, now=None):
+    """The extra places the factory has now: the watcher's last turn's, never over the ceiling. Review 1 of #57:
+    enforcement fails closed, so places the watcher has not worked out in STATE_STALE seconds (it stopped, or its step
+    keeps raising), or a state that says no time, are none."""
     mx = settings(config)[0]
     if not mx:
         return 0
+    now = time.time() if now is None else now
+    st = read_state(config)
     try:
-        return max(0, min(int(read_state(config).get("places") or 0), mx))
-    except (TypeError, ValueError):
+        if now - float(st["t"]) > STATE_STALE:
+            return 0
+        return max(0, min(int(st.get("places") or 0), mx))
+    except (KeyError, TypeError, ValueError):
         return 0
+
+
+def close(config, now=None):
+    """The watcher's step raised: no extra place until a step works again (fails closed). Never raises."""
+    try:
+        st = read_state(config)
+        st.update(places=0, t=time.time() if now is None else now)
+        _write_state(config, st)
+    except Exception:
+        pass
 
 
 # ---------------------------------------------------------------- the landing (K1)
@@ -340,9 +357,9 @@ def pickable(rec, stem):
             and clash(rec, o, mine) is None]
 
 
-def share(config, rec, places=None):
+def share(config, rec, places=None, now=None):
     """How the places split now. -> {places, inspector, trades, waiting, trades_used, used}"""
-    places = allowed(config) if places is None else places
+    places = allowed(config, now) if places is None else places
     waiting = to_rule(rec)
     demand = max(0, at_once(rec, waiting) - 1) if inspectors(config) else 0
     reserved = min(places, demand)
@@ -351,7 +368,7 @@ def share(config, rec, places=None):
             "trades_used": used, "used": used + reserved}
 
 
-def refusal(config, rec, stem, oid, places=None):
+def refusal(config, rec, stem, oid, places=None, now=None):
     """K2, K3: why a trade's pick of a work order needs what it may not have, or None. One order to a repository; a
     denial back on its list worked first; a second or later order only on a free extra place, the reports waiting
     served first and the trades' orders in K2's order."""
@@ -372,10 +389,10 @@ def refusal(config, rec, stem, oid, places=None):
         return "%s comes first: %s" % (first[0]["id"], CLASSES[order_class(rec, first[0])])
     if not mine:
         return None
-    sh = share(config, rec, places)
+    sh = share(config, rec, places, now)
     free = sh["trades"] - sh["trades_used"]
     if free <= 0:
-        return holds(config, rec, sh)
+        return holds(config, rec, sh, now)
     ahead = [x for t in trades(config) if t != stem and in_work(rec, t)
              for x in pickable(rec, t) if order_class(rec, x) < cls]
     if len(ahead) >= free:
@@ -385,9 +402,9 @@ def refusal(config, rec, stem, oid, places=None):
     return None
 
 
-def holds(config, rec, sh=None):
+def holds(config, rec, sh=None, now=None):
     """One line: what holds the places."""
-    sh = sh or share(config, rec)
+    sh = sh or share(config, rec, now=now)
     st = read_state(config)
     land = st.get("landing") or {}
     why = ("the week lands at %s of a ceiling of %s" % (land.get("landing"), land.get("ceiling"))
@@ -410,8 +427,8 @@ def measure(config, now, rec=None, places=None, changed=False):
         return None
     rec = rec or board.load(config.vault_dir)
     import theloop
-    places = allowed(config) if places is None else places
-    sh = share(config, rec, places)
+    places = allowed(config, now) if places is None else places
+    sh = share(config, rec, places, now)
     working, idle_work, idle_none = [], [], []
     for stem, a in sorted(config.agents.items()):
         if a.get("type") not in theloop.LIST_TYPES:
@@ -440,8 +457,9 @@ def lanes_view(config, rec=None, now=None):
     import board
     rec = rec or (board.load(config.vault_dir) if board.exists(config.vault_dir) else None)
     st = read_state(config)
-    sh = share(config, rec) if rec is not None else {"places": allowed(config), "used": 0, "waiting": 0,
-                                                       "inspector": 0, "trades": allowed(config), "trades_used": 0}
+    n = allowed(config, now)                  # review 2 of #57: at the caller's time, not the wall clock
+    sh = share(config, rec, now=now) if rec is not None else {"places": n, "used": 0, "waiting": 0, "inspector": 0,
+                                                               "trades": n, "trades_used": 0}
     agents = {}
     if rec is not None:
         for stem in sorted(config.agents):
@@ -453,9 +471,9 @@ def lanes_view(config, rec=None, now=None):
             "target": st.get("target"), "agents": agents}
 
 
-def status_line(config, rec=None):
+def status_line(config, rec=None, now=None):
     """`factory status`'s one line."""
-    v = lanes_view(config, rec)
+    v = lanes_view(config, rec, now)
     if not v["max"]:
         return "places: one order in work an agent (board.extra_places_max unset)"
     land = v["landing"] or {}

@@ -204,7 +204,8 @@ The watcher moves the extra places each turn, factory-wide, between 0 and `board
   pace's ceiling (`gate.threshold - gate.owner_reserve`, the same ceiling the pace line climbs to), never over
   `extra_places_max`; none at or over the pace line, and none in a hold.
 - **The places** go up by one a turn at most, once the target has stood above them for `board.shortfall_minutes`
-  (default 30, a halt left out: `halt.elapsed`); they go down to the target at once.
+  (default 30, a halt left out: `halt.elapsed`); they go down to the target at once. A step that raises leaves none,
+  and places not worked out for 10 minutes count as none: enforcement fails closed.
 - **Why no I or D term.** A proportional rule with a dead band is all this needs. An integral term remembers: a quiet
   day on an empty list would build a claim to more places tomorrow, which the weekly limit then pays for at the end
   of the week. A derivative term reacts to the burn's slope, which is already in the landing, and to the meter's
@@ -264,6 +265,7 @@ The watcher moves the extra places each turn, factory-wide, between 0 and `board
 | How long a shortfall holds before a place is added | `board.shortfall_minutes` | 30 minutes |
 | The bound before a silent order is named | `board.stopped_minutes` (v20.4's) | 10 minutes |
 | The least span of readings that gives a burn | `bin/places.py` `BURN_MIN_SPAN` | 1 hour |
+| Places the watcher has not worked out lately are none (fails closed) | `bin/places.py` `STATE_STALE` | 10 minutes |
 | How often capacity is measured at least | `bin/places.py` `MEASURE_EVERY` | 10 minutes |
 | One order to a repository, pick to verdict | `bin/places.py` `clash` | on |
 | Subagents at once for a trade or the inspector | `bin/fleetagent.py`, `factory_config.CLI_SUBAGENTS` | v19.6's limit × (1 + ceiling), at most 20 |
