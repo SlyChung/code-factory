@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v21.2 | at the tag | Which order goes next: a score for every ready order, the highest picked first; a report keeps the place its order was picked on, lent to the inspector, who rules up to four at once; the measure says why an agent is idle | kit | proposed |
 | v21 | at the tag | Several orders at once: extra places moved by how the week is landing, inspections first, one order to a repository each through its own subagents; the dashboard answers at once and shows the kit's whole history | kit | proposed |
 | v20.6 | at the tag | Every hook runs under the factory's own Python and never fails in silence, so a trade on a 3.10 environment is told its next order and has its mail checked; a stopped collector says what it was stuck on | kit | proposed |
 | v20.5 | at the tag | The millwright may repair the installed kit, one proposed fix at a time, inside a window the owner opens; every repair and every hand change is named, and an install replaces them clean | kit | proposed |
@@ -71,6 +72,108 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v21.2
+
+**v21.2: which order goes next.** From the owner's brief of 2026-12-20 ("which order goes next: a priority score, and a
+place that travels with its order"), built on v21. Every work order that can be picked now has **one total**, worked
+out when read and never stored, and the highest is picked first: the job list goes by it, a lower pick is refused (the
+kit enforces it; this is not a charter-only rule), and a free extra place is kept for the highest across the factory.
+**A report keeps the place its order was picked on**, lent to the inspector until the verdict, so one order never holds
+two. The capacity record says **why** each trade is idle. One charter changes, the trade's, through its one import
+(`upgrades/v21.2.toml`); `method/the-loop.md`, `method/board.md` and `method/inspection.md` change with the kit. It
+carries the first factory's repair p5 and names it in its `closes`.
+
+### What changes for an agent
+
+- **A trade.** It picks the order the kit names: the top of its list. `factory board jobs` lists the orders it can
+  take by score, each with the score in words ("score 26: idle agent 20, frees 6"); `factory board show <wo>` gives it
+  too. A pick of a ready work order is refused when another ready order on its own list scores higher, in one line
+  naming that order and both totals; this holds in a factory with no extra places too. A denied order back on its list
+  is not scored and is worked first, as in v21; **a denied order back in work is worked before any new pick**. The
+  owner's own pick is never refused. An order in work at the install is finished as it was started.
+- **The inspector.** Where the factory gives extra places, it rules up to `board.inspector_rulings` reports at once
+  (4), one to a repository, the longest waiting first, with no extra place free: the kit names them (`RULE_SEVERAL_LINE`,
+  also to an idle inspector). Past the limit a report queues, its place parked. A factory with no ceiling set rules one
+  at a time, as v20.6. Its subagents at once are sized for four rulings (v19.6's limit × 4), never over the CLI's own
+  default (20: "at least 20", code.claude.com/docs/en/env-vars, read 2026-12-20).
+
+### The score (K1)
+
+`bin/score.py`. A work order is scored when it is open, waits on nothing unresolved and its repository is free of its
+agent's own orders (v21's `places.pickable`), and is not a denial back on its list. What it needs is followed all the
+way down, through `after` and order links, a withdrawn order's replacement in its place; an order that waits on an
+unanswered question or an unfinished run request, itself or through what it needs, counts for nothing while that
+stands (so does one behind a withdrawn order with no replacement, or a loop). The parts, added:
+
+| Part | When | Points |
+| --- | --- | --- |
+| Kind, exactly one | finishes a chain / continues one / a single order / starts one | 15 / 10 / 5 / 0 |
+| Puts an idle agent to work | each idle trade (no work order in work, none it could pick) holding an order this one frees at once | 20 |
+| Frees an order at once | each work order that needs this one and no other | 3 |
+| Frees an order a step later | each work order that needs exactly two, this one and one other | 1 |
+
+Ties go to the planner's rank, then the lower number. The job list's open orders, with the score on: a denial back
+first, then answer and gap orders, then mail, then the ready work orders by score, then any not ready (its repository
+taken by its own order in work). `board.score = false` gives v21's job list and refusals line for line. The tell that
+offers an extra place (`PLACE_LINE`) names the top order with its score; the idle tell names the top of the list.
+
+### A place travels with its order (K2)
+
+`places.share` no longer reserves places for reports waiting: a ruling takes no place of its own, and every extra place
+is the trades'. A trade's two reports in two repositories hold one extra place (v21 read two). `places.holds` speaks
+only of trades' second orders. An inspector that is not ruling leaves its lent places lent: Lanes shows them and Health
+makes a report past `board.verdict_wait_minutes` a red item.
+
+### Why idle (K3)
+
+Each capacity line puts every trade in exactly one class, the first that fits: working; waiting on a verdict; idle
+with an order it could pick; idle, held behind another agent's order; idle, held on a question or a run request; idle
+with no work. It also gives the places lent to the inspector, the reports queued past its limit, the longest a report
+has waited (minutes; a wait growing alone writes no new line), the ready orders by kind and how many carry idle-agent
+points. A line without the new fields reads as not measured, never zero. Lanes shows the places lent and the reports
+queued beside the places, and each idle trade's reason in its lane; Efficiency's Places draws the trade-hours in each
+idle class over its 14 days with the releases marked; Health names each report past the verdict wait in red; the Board
+shows each ready order's score; `factory status` and the day's export (`capacity-<day>.csv`, fourteen new columns)
+carry the new figures.
+
+### Fixed on the way
+
+- **`factory monitor restart` did not exist.** v20.6's and v21's upgrade notes named it, and the first factory did not
+  have it. It does now (`bin/monitordevices.py`: the collector's session ended and started again, as the watcher
+  restarts it), and a test holds every command this release's notes name.
+
+### Carried repair (K5)
+
+- **p5** (`bin/provisional.py`, `bin/resolutions.py`): a confirmed decision linked from an interface page failed the
+  vault check, and a gap closed by a design session's ruling stayed Open. Its filed diff carried as applied, with its
+  test shown failing first (2 of 2).
+
+### Defaults one edit can undo
+
+| Default | Where | Value |
+| --- | --- | --- |
+| The score decides the job list, the pick and the extra places | `board.score` | true (false: v21's order) |
+| Points for each idle agent put to work | `board.score_idle_agent` | 20 |
+| Points for finishing a chain | `board.score_finishes` | 15 |
+| Points for continuing a chain | `board.score_continues` | 10 |
+| Points for a single order | `board.score_single` | 5 |
+| Points for starting a chain | `board.score_starts` | 0 |
+| Points for each order freed at once | `board.score_frees_now` | 3 |
+| Points for each order freed a step later | `board.score_frees_later` | 1 |
+| Reports the inspector rules at once | `board.inspector_rulings` | 4 (a factory with extra places) |
+| Subagents at once for the inspector | `bin/fleetagent.py`, `factory_config.CLI_SUBAGENTS` | v19.6's limit × `board.inspector_rulings`, at most 20 |
+
+### Upgrading
+
+`factory apply kit v21.2`; the millwright applies its manifest (the trade's first line); `factory verify`; then
+restart the agents (`factory down`, `factory up`) and the monitor (`factory monitor restart`). Nothing must happen
+before the agents start beyond the manifest.
+
+**A running factory.** An order in work at the install is finished as it was started; the new refusal applies to picks
+made after it. Nothing is replayed and no letter is sent. Reports waiting at the install are ruled under the new limit
+from the next pass. A tell is sent once for an agent and an order, as v21's is, and not again because the totals moved.
+The owner's mailbox gets nothing new from this release.
 
 ## v21
 

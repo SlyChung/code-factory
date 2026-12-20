@@ -1899,7 +1899,7 @@ def _value(text):
     return vaultnotes._list(text) if text.strip().startswith("[") else text.strip()
 
 
-def show(rec, nid):
+def show(rec, nid, config=None):
     kind, item = rec.find(nid)
     if item is None:
         raise Refused("%s is no part of the board" % nid)
@@ -1930,8 +1930,17 @@ def show(rec, nid):
             ("waits on " + ", ".join(i for _, i in left)) if left else "",
             ("covers " + ", ".join(item["covers"])) if item.get("covers") else "",
             ("stage " + item["stage"]) if item.get("stage") else "",
-            ("text: " + item["text"]) if item.get("text") else ""] if p)
+            ("text: " + item["text"]) if item.get("text") else "", _shown_score(rec, nid, config)] if p)
     return "%s · %s · %s" % (nid, kind[:-1], json.dumps({k: v for k, v in item.items() if k != "id"}, ensure_ascii=False))
+
+
+def _shown_score(rec, nid, config):
+    """v21.2 (K1): a ready order's score in words on `show`, or nothing."""
+    import score
+    if not score.on(config):
+        return ""
+    got = score.table(config, rec).get(nid)
+    return score.words(got) if got else ""
 
 
 def _title(item):
@@ -1984,7 +1993,7 @@ def run(argv, config, who, now, out=print):
     name, a = command_name(argv), list(argv)
     check_text(a, config.board["text_words"])
     if name == "show" and len(a) == 2:
-        out(show(load(vault), a[1]))
+        out(show(load(vault), a[1], config))
     elif name == "jobs" and len(a) == 2 and (config.agents.get(a[1]) or {}).get("type") == "planner":
         import floor                               # v19.3 (K1): spec changes, stuck orders, tasks nearing opening
         found = floor.planner_jobs(config)
@@ -2001,7 +2010,7 @@ def run(argv, config, who, now, out=print):
             out("%s: no jobs" % a[1])
     elif name == "jobs" and len(a) == 2:
         rules = (config.agents.get(a[1]) or {}).get("type") == "inspector"
-        for line in job_lines(load(vault), a[1], rules=rules):
+        for line in job_lines(load(vault), a[1], rules=rules, config=config):
             out(line)
     elif name == "set" and len(a) >= 3:
         fields = {}
@@ -2293,11 +2302,31 @@ def _rank(rec, task):
         return 10 ** 9
 
 
-def jobs(rec, agent, rules=False):
+def _open_key(rec, o, scores):
+    """v21.2 (K1): with the score on, the open orders an agent can take: a denied order back on its list first, then
+    an answer or gap order, then mail, then the ready work orders by score (ties: rank, then number), then any open
+    work order not ready to pick (its repository taken by its own order in work)."""
+    import places
+    import score
+    if places.is_work(o) and score.denied_back(o):
+        return (0, 0, _rank(rec, o.get("task")))
+    if o.get("kind") in ("question", "gap"):
+        return (1, 0, _rank(rec, o.get("task")))
+    if o.get("kind") in ("mail", "issue"):
+        return (2, 0, _rank(rec, o.get("task")))
+    if o["id"] in scores:
+        return (3, -scores[o["id"]]["total"], _rank(rec, o.get("task")))
+    return (4, 0, _rank(rec, o.get("task")))
+
+
+def jobs(rec, agent, rules=False, config=None):
     """The agent's orders in rank, worked out, never stored: in progress, then those it can take (linked before free),
     then held, reported, stuck, new; by task priority within each, then by number; reported orders, linked or free,
     by how long they have waited (v20). rules: also every order reported, for the agent that rules on them.
-    -> [{"order", "status", "task", "rank", "linked", "waits"}]"""
+    v21.2 (K1): given the factory's config with board.score on, those it can take go by their score (_open_key) and
+    each scored order carries its words. -> [{"order", "status", "task", "rank", "linked", "waits", "score"}]"""
+    import score as _score
+    scores = _score.table(config, rec) if _score.on(config) else None
     mine = [o for o in rec.orders.values() if o.get("status") not in ("done", "withdrawn")
             and (o.get("agent") == agent or (rules and o.get("status") == "reported"))]
     out = []
@@ -2316,19 +2345,25 @@ def jobs(rec, agent, rules=False):
                             GROUPS.index((o["status"], link)) if (o["status"], link) in GROUPS else len(GROUPS),
                             (o.get("since") or 0) if o["status"] == "reported" else _rank(rec, o.get("task")),
                             int(ORDER_RE.match(o["id"]).group(1)) if ORDER_RE.match(o["id"]) else 0)})
+        out[-1]["score"] = None
+        if scores is not None and o["status"] == "open" and o.get("kind") != "merge":
+            k = out[-1]["key"]
+            out[-1]["key"] = (GROUPS.index(("open", True)), _open_key(rec, o, scores), k[2])
+            if o["id"] in scores:
+                out[-1]["score"] = _score.words(scores[o["id"]])
     out.sort(key=lambda j: j["key"])
     for j in out:
         del j["key"]
     return out
 
 
-def job_lines(rec, agent, rules=False):
-    found = jobs(rec, agent, rules)
+def job_lines(rec, agent, rules=False, config=None):
+    found = jobs(rec, agent, rules, config)
     if not found:
         return ["%s: no work orders" % agent]
     return ["%d. %s · %s · %s · rank %s · %s%s" % (
         n, j["order"], j["status"], j["task"], j["rank"] if j["rank"] < 10 ** 9 else "-",
-        "linked" if j["linked"] else "free", (" · waits on " + ", ".join(j["waits"])) if j["waits"] else "")
+        j["score"] or ("linked" if j["linked"] else "free"), (" · waits on " + ", ".join(j["waits"])) if j["waits"] else "")
         for n, j in enumerate(found, 1)]
 
 

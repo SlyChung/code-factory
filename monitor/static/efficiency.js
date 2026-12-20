@@ -663,7 +663,30 @@
     g.appendChild(svg("polyline", { class: "ef-taskpath", points: c.points.map(function (p) {
       return X(p) + "," + y(p.used); }).join(" ") }));
     return append(el("div", "ef-taskline-box"), [el("p", "ef-small", "Extra places allowed (grey) and in use (line), by hour"),
-      g, el("p", null, c.text)]);
+      g, el("p", null, c.text), idleNode(c)]);
+  }
+
+  // v21.2 (K3): the trades idle in each class, by hour, a line a class, with each release marked
+  function idleNode(c) {
+    var d = c.idle;
+    if (!d || !d.points.length) return el("p", "ef-note", d ? d.text : "");
+    var g = svg("svg", { viewBox: "0 0 100 40", preserveAspectRatio: "none", class: "ef-taskline", role: "img",
+                         "aria-label": "trades idle in each class, by hour" });
+    var y = function (v) { return (38 - 34 * v / d.top).toFixed(2); };
+    var X = function (p) { return (2 + 96 * p.x).toFixed(2); };
+    c.marks.forEach(function (m) {
+      g.appendChild(svg("line", { x1: X(m), x2: X(m), y1: "2", y2: "38", class: "ef-relmark" }));
+      var t = svg("title"); t.textContent = m.release + " installed " + m.day; g.lastChild.appendChild(t);
+    });
+    d.classes.forEach(function (k, i) {
+      g.appendChild(svg("polyline", { class: "ef-idle ef-idle-" + i, points: d.points.map(function (p) {
+        return X(p) + "," + y(p[k]); }).join(" ") }));
+      var t = svg("title"); t.textContent = d.words[k]; g.lastChild.appendChild(t);
+    });
+    var key = el("p", "ef-small");
+    d.classes.forEach(function (k, i) { key.appendChild(el("span", "ef-idle-key ef-idle-" + i, d.words[k])); });
+    return append(el("div", "ef-taskline-box"), [el("p", "ef-small", "Trades idle, by why, by hour"), g, key,
+      el("p", null, d.text)]);
   }
 
   function tableNode(d) {

@@ -2074,3 +2074,27 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   skipped); pages 665; mod 93. The three reds: a concrete order number in a new fixture (the deny-list, and its no-secret
   twin) and `places.allowed`'s freshness check not yet named in the halt clocks' WALL. Fixed and re-run as `kit`:
   test_agents 66 OK (1 skipped), ci_without_secret 2 OK, halt clocks 16 OK, several 27 OK. Skips as before.
+- 2026-12-20: v21.2 (the owner's brief "which order goes next"), built on main once v21 merged (d1cddef). K5: repair
+  p5 carried from the factory's filed diff (`repair/proposals/p5.diff`, the millwright's, applied there 2026-12-20);
+  red first: `test_confirmed_and_ruled_gaps` 2 of 2.
+- 2026-12-20: v21.2 K1 to K3. `bin/score.py` works out each ready work order's total when read (kind, idle agents
+  woken, orders freed at once and a step later; needs followed down without recursion, a withdrawn order's replacement
+  in its place, a question, a run request, a withdrawn order with no replacement or a loop counting for nothing).
+  `board.jobs` (given the config) lists open orders: a denial back, answer and gap orders, mail, then ready work orders
+  by score, then the rest; `job_lines` and `show` give the words. `places.refusal` and `theloop.pick_refused` (no
+  ceiling too) refuse a lower pick, naming both totals; `places.kept_for` keeps a free extra place for the highest
+  across the factory. K2: `share` reserves nothing for reports (`lent` counts them); `to_rule_now` gives up to
+  `board.inspector_rulings` (4), one to a repository, the longest waiting first, the rest queued; the idle inspector is
+  told them too; a denial back in work is worked before any new pick; the inspector's subagents are its limit × 4, at
+  most the CLI's 20 (read from code.claude.com/docs/en/env-vars). K3: `trade_classes`/`why_idle` in each capacity line
+  (a growing wait alone writes none); Lanes, Efficiency's Places, Health's red late reports, the Board's scores, the
+  export's 14 columns. Decided: mail sits above scored work orders in the open group (the score replaces "linked before
+  free", so mail needed a place); "queued" counts repositories past the limit; an idle agent is any trade with nothing
+  in work and nothing pickable (the board cannot see whether its session is up). v21's tests changed where the brief
+  changes what they read (reserves gone; the class tests run with `score = false`). Red first, the new tests against
+  main: kit 2 modules unimportable (31 tests) and 6 of v21's changed tests; monitor 4 of 4; node 5 of 5.
+- 2026-12-20: v21.2 K4 and the release. The score explained once in `method/the-loop.md` (1,409 words); the board's
+  job line points there and keeps the signed row "linked orders before free ones" for the switch off (1,900);
+  `method/inspection.md` has the lent place and the limit (1,073); the trade picks "the order the kit names" (1,499 of
+  1,500). `files.sha256` and `LATER_WORDS` re-recorded. `factory monitor restart` made to exist (v20.6's and v21's
+  notes named it); `test_v21_2_release` holds every command the notes name. `upgrades/v21.2.toml` closes repair-p5.

@@ -490,9 +490,9 @@ def pick_refused(config, stem, oid, now=None):
         return ONE_A_SESSION % ("%s is picked: end it on a form first" % other[0])
     state = read_state(config)
     if not state:                                 # the loop has not run: nothing it owes
-        return None
+        return score_refused(config, rec, stem, oid)
     if stem in (state.get("clear_failed") or []):  # the third review of #44 (1): the kit clears this session no more,
-        return None                               # so nothing it would clear holds a pick back
+        return score_refused(config, rec, stem, oid)   # so nothing it would clear holds a pick back
     owed = (state.get("clears_owed") or {}).get(stem)
     if owed:
         return ONE_A_SESSION % ("this session ended %s" % owed.get("why"))
@@ -507,7 +507,19 @@ def pick_refused(config, stem, oid, now=None):
     ended = [e for e in log if e.get("who") == stem and (e.get("what") in ENDINGS or str(e.get("what")).startswith("rule "))]
     if ended:
         return ONE_A_SESSION % ("this session ended %s (%s)" % (ended[-1].get("id"), ended[-1].get("what")))
-    return None
+    return score_refused(config, rec, stem, oid)
+
+
+def score_refused(config, rec, stem, oid):
+    """v21.2 (K1): a trade's pick of a ready work order, refused when another ready order of its own scores higher
+    (bin/score.py); with the score off, or for any other agent, never. The owner's pick never comes here."""
+    import score
+    if (config.agents.get(stem) or {}).get("type") != "trade":
+        return None
+    why = score.refusal(config, rec, stem, oid)
+    return (SEVERAL_REFUSED % why) if why else None
+
+
 def several_refused(config, rec, stem, oid, now=None):
     """v21 (K2, K3): a trade's or the inspector's pick, in a factory with extra places. A work order: one to a
     repository from its pick to its verdict, a denial back on the list first, and a second or later one only on a free
@@ -556,7 +568,7 @@ def work_on_list(config, rec, stem):
     on its list, already reported (the fourth review of #45, blocking 1); none the kit is about to close."""
     import board
     rules = (config.agents.get(stem) or {}).get("type") == "inspector"
-    place = {j["order"]: n for n, j in enumerate(board.jobs(rec, stem, rules))}   # the second review of #46 (1): in
+    place = {j["order"]: n for n, j in enumerate(board.jobs(rec, stem, rules, config))}   # the second review of #46 (1): in
     out = []                                                                    # the list's rank, not by number
     for o in sorted(rec.orders.values(), key=lambda o: (place.get(o["id"], len(place)), o["id"])):
         mine = o.get("agent") == stem and o["status"] in ("open", "picked")
@@ -662,8 +674,9 @@ RESUME_LINE = ("Your session is clear, with %s in work: %s. Read where each stan
                "(method/the-loop.md); then factory board jobs %s for the rest.")
 PLACE_LINE = ("%s can be picked now beside what you have in work (%s, an extra place): pick it and dispatch it to its "
               "own subagents (method/the-loop.md). factory board jobs %s")
-RULE_SEVERAL_LINE = ("%d reports wait for your verdict (%s): rule up to %d at once, one to a repository, each through "
-                     "its own subagents, and file each verdict by itself (method/inspection.md). factory board jobs %s")
+RULE_SEVERAL_LINE = ("%d reports wait for your verdict: rule these %d at once, the longest waiting first, one to a "
+                     "repository, each through its own subagents (%s), and file each verdict by itself; the rest wait "
+                     "their turn (method/inspection.md). factory board jobs %s")
 NOBODY_LINE = ("%s: %s picked and none of your subagents is running, and your turn has ended with nothing filed for "
                "%s. Dispatch each again to its subagents, or end it on a form (method/the-loop.md).")
 
@@ -840,20 +853,26 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
             can = [o for o in places.pickable(rec, stem) if places.refusal(config, rec, stem, o["id"], now=now) is None]
             if not can:
                 continue
+            import score
+            said = ""
+            if score.on(config):                  # v21.2 (K1): the top order by its score, and the score said
+                scores = score.table(config, rec)
+                can.sort(key=lambda o: score.sort_key(rec, o["id"], scores) if o["id"] in scores else (1,))
+                said = " (%s)" % score.words(scores[can[0]["id"]]) if can[0]["id"] in scores else ""
             key = told_key(can[0])
             if key in (told.get(stem) or []):
                 continue
-            line = PLACE_LINE % (can[0]["id"], ", ".join(o["id"] for o in places.busy(rec, stem)), stem)
+            line = PLACE_LINE % (can[0]["id"] + said, ", ".join(o["id"] for o in places.busy(rec, stem)), stem)
         else:
-            sh = places.share(config, rec, now=now)
             waiting = [o for o in places.to_rule(rec) if o.get("agent") != stem or o.get("kind") == "met"]
-            n = min(1 + sh["inspector"], places.at_once(rec, waiting))
+            ruling, queued, _ = places.to_rule_now(config, rec, stem)   # v21.2 (K2): up to board.inspector_rulings,
+            n = len(ruling)                                              # on the places the reports hold
             if n < 2:
                 continue
-            key = "rule:" + ",".join(o["id"] for o in waiting)
+            key = "rule:" + ",".join(o["id"] for o in ruling)
             if key in (told.get(stem) or []):
                 continue
-            line = RULE_SEVERAL_LINE % (len(waiting), ", ".join(o["id"] for o in waiting), n, stem)
+            line = RULE_SEVERAL_LINE % (len(waiting), n, ", ".join(o["id"] for o in ruling), stem)
         got = send(stem, line)
         if not went_in(got):
             out.append((stem, "not told, its line did not go in (%s): %s" % (not_in(got), key)))
@@ -1571,6 +1590,13 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             continue
         line = tell_line(rec, new[0], stem, new[0]["id"] in freed_now,
                          (config.agents.get(stem) or {}).get("type") == "inspector")
+        rule_key = None
+        if new[0]["status"] == "reported" and multi(stem):     # v21.2 (K2): an idle inspector is told every report
+            ruling, _, _ = places.to_rule_now(config, rec, stem)   # it is to rule at once, not the top one alone
+            if len(ruling) > 1:
+                waiting = [o for o in places.to_rule(rec) if o.get("agent") != stem or o.get("kind") == "met"]
+                line = RULE_SEVERAL_LINE % (len(waiting), len(ruling), ", ".join(o["id"] for o in ruling), stem)
+                rule_key = "rule:" + ",".join(o["id"] for o in ruling)     # kept once the line went in
         if running(stem):
             if not fleetwatch.turn_over(lanes.get(stem)):
                 out.append((stem, "told at its turn's end: %s" % new[0]["id"]))
@@ -1600,6 +1626,9 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             told_now.add(stem)
             what = "started"
         told[stem] = had + [told_key(o) for o in new]
+        if rule_key:                              # v21.2 (K2): not told the same again between its turns
+            several = state.setdefault("several_told", {})
+            several[stem] = ((several.get(stem) or []) + [rule_key])[-20:]
         out.append((stem, "%s: %s" % (what, ", ".join(o["id"] for o in new))))
     for stem in [s for s in told if s not in listening]:
         if stem in told_in and told_in[stem] == (lanes.get(stem) or {}).get("session"):

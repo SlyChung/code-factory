@@ -103,6 +103,7 @@ USAGE = """usage: factory <command> [arguments]
                                     open task's letter or a package folder
   monitor devices [--revoke <name|all>]
                                     the monitor's remembered devices; --revoke works with the monitor stopped
+  monitor restart                   the monitor's collector ended and started again (v21.2: the upgrade notes' step)
   spec apply <change-order> [--dry-run]
                                     the vault's: apply a change order (method/change-orders.md) whole to the spec
                                     pages, or change nothing and print the reply to send; committed alone, its

@@ -358,14 +358,38 @@ def pickable(rec, stem):
 
 
 def share(config, rec, places=None, now=None):
-    """How the places split now. -> {places, inspector, trades, waiting, trades_used, used}"""
+    """How the places split now. -> {places, inspector, trades, waiting, trades_used, used, lent}. v21.2 (K2): a
+    ruling takes no place of its own; a reported order keeps the place it was picked on, lent to the inspector
+    (lent: the trades' reports waiting), so every extra place is the trades' (inspector stays 0, for old readers)."""
     places = allowed(config, now) if places is None else places
     waiting = to_rule(rec)
-    demand = max(0, at_once(rec, waiting) - 1) if inspectors(config) else 0
-    reserved = min(places, demand)
     used = sum(max(0, len(in_work(rec, t)) - 1) for t in trades(config))
-    return {"places": places, "inspector": reserved, "trades": places - reserved, "waiting": len(waiting),
-            "trades_used": used, "used": used + reserved}
+    return {"places": places, "inspector": 0, "trades": places, "waiting": len(waiting),
+            "trades_used": used, "used": used, "lent": len([o for o in waiting if is_work(o)])}
+
+
+def rulings_limit(config):
+    """v21.2 (K2): the reports the inspector rules at once (board.inspector_rulings), in a factory with extra places;
+    one, as v20.6, without."""
+    return (config.board.get("inspector_rulings") or 4) if enabled(config) else 1
+
+
+def to_rule_now(config, rec, stem=None):
+    """v21.2 (K2): -> (the reports the inspector is to rule now, how many are queued past its limit, the rest). Up to
+    rulings_limit at once, one to a repository (an unknown repository is every repository), the longest waiting first;
+    the rest wait their turn: a second report of a repository told is ruled after it, and a report of a repository past
+    the limit is queued, its place parked (counted by repository, as the inspector rules them)."""
+    waiting = [o for o in to_rule(rec) if stem is None or o.get("agent") != stem or o.get("kind") == "met"]
+    waiting.sort(key=lambda o: (o.get("since") or 0, o["id"]))
+    limit, now = rulings_limit(config), []
+    for o in waiting:
+        if len(now) >= limit:
+            break
+        if clash(rec, o, now) is None:
+            now.append(o)
+    rest = [o for o in waiting if o not in now]
+    queued = max(0, at_once(rec, waiting) - len(now))
+    return now, queued, rest
 
 
 def refusal(config, rec, stem, oid, places=None, now=None):
@@ -383,23 +407,58 @@ def refusal(config, rec, stem, oid, places=None, now=None):
                     "and %s is in work until its verdict" % (oid, other["id"]))
         return ("one order to a repository: %s is in work in %s until its verdict"
                 % (other["id"], repo_of(rec, other) or "every repository (its task names none)"))
+    import score
+    back = [x for x in mine if x["status"] == "picked" and order_class(rec, x) == 0]
+    if back:                                      # v21.2 (K2): a denial back in work is worked before any new pick
+        return ("%s was denied and is back in work on its place: work it and report it again before a new pick"
+                % back[0]["id"])
     cls = order_class(rec, o)
-    first = [x for x in pickable(rec, stem) if x["id"] != oid and order_class(rec, x) < cls]
-    if first:
-        return "%s comes first: %s" % (first[0]["id"], CLASSES[order_class(rec, first[0])])
+    if score.on(config):                          # v21.2 (K1): a denial first, as v21; then the higher score
+        first = [x for x in pickable(rec, stem) if x["id"] != oid and order_class(rec, x) == 0 < cls]
+        if first:
+            return "%s comes first: %s" % (first[0]["id"], CLASSES[0])
+        why = score.refusal(config, rec, stem, oid)
+        if why:
+            return why
+    else:
+        first = [x for x in pickable(rec, stem) if x["id"] != oid and order_class(rec, x) < cls]
+        if first:
+            return "%s comes first: %s" % (first[0]["id"], CLASSES[order_class(rec, first[0])])
     if not mine:
         return None
     sh = share(config, rec, places, now)
     free = sh["trades"] - sh["trades_used"]
     if free <= 0:
         return holds(config, rec, sh, now)
-    ahead = [x for t in trades(config) if t != stem and in_work(rec, t)
-             for x in pickable(rec, t) if order_class(rec, x) < cls]
+    ahead = kept_for(config, rec, stem, o)
     if len(ahead) >= free:
         return ("the %s free extra place%s %s kept for %s (%s, on %s's list)" % (
             free, "" if free == 1 else "s", "is" if free == 1 else "are", ahead[0]["id"],
-            CLASSES[order_class(rec, ahead[0])], ahead[0].get("agent")))
+            ahead_words(config, rec, ahead[0]), ahead[0].get("agent")))
     return None
+
+
+def kept_for(config, rec, stem, o):
+    """The orders on other trades' lists, each beside an order in work (so needing an extra place), that a free extra
+    place is kept for ahead of `o`: v21, a lower order class; v21.2 (K1) with the score on, a denial back on its list,
+    or a higher score across the factory, the highest first."""
+    import score
+    cls = order_class(rec, o)
+    others = [x for t in trades(config) if t != stem and in_work(rec, t) for x in pickable(rec, t)]
+    if not score.on(config):
+        return [x for x in others if order_class(rec, x) < cls]
+    scores = score.table(config, rec)
+    mine = (scores.get(o["id"]) or {}).get("total")
+    denied = [x for x in others if order_class(rec, x) == 0 < cls]
+    higher = [x for x in others if x["id"] in scores and mine is not None and scores[x["id"]]["total"] > mine]
+    return denied + sorted(higher, key=lambda x: score.sort_key(rec, x["id"], scores))
+
+
+def ahead_words(config, rec, x):
+    import score
+    if score.on(config) and order_class(rec, x) != 0:
+        return score.words(score.table(config, rec)[x["id"]])
+    return CLASSES[order_class(rec, x)]
 
 
 def holds(config, rec, sh=None, now=None):
@@ -413,9 +472,8 @@ def holds(config, rec, sh=None, now=None):
                for t in trades(config) if len(in_work(rec, t)) > 1]
     if not settings(config)[0]:
         return "no extra places: board.extra_places_max is unset"
-    return ("no extra place free: %d now (%s); %d held by reports waiting for a verdict (%d waiting), %d by trades' "
-            "second orders%s" % (sh["places"], why, sh["inspector"], sh["waiting"], sh["trades_used"],
-                                 (" (%s)" % "; ".join(seconds)) if seconds else ""))
+    return ("no extra place free: %d now (%s), %d held by trades' second orders%s" % (
+        sh["places"], why, sh["trades_used"], (" (%s)" % "; ".join(seconds)) if seconds else ""))
 
 
 # ---------------------------------------------------------------- the measure (K5)
@@ -442,14 +500,66 @@ def measure(config, now, rec=None, places=None, changed=False):
     line = {"allowed": places, "in_use": min(places, sh["used"]), "working": working, "idle_with_work": idle_work,
             "idle_without": idle_none, "waiting": sh["waiting"],
             "orders": {s: [o["id"] for o in busy(rec, s)] for s in working}}
+    line.update(why_idle(config, rec, now))          # v21.2 (K3)
     st = read_state(config)
     last = st.get("measured") or {}
-    if not changed and last.get("line") == line and now - (last.get("t") or 0) < MEASURE_EVERY:
+    same = {k: v for k, v in line.items() if k != "longest_wait"}    # v21.2 (K3): a wait growing is no change
+    if not changed and last.get("line") == same and now - (last.get("t") or 0) < MEASURE_EVERY:
         return None
     _append(capacity_path(config), dict(line, t=now))
-    st["measured"] = {"t": now, "line": line}
+    st["measured"] = {"t": now, "line": same}
     _write_state(config, st)
     return line
+
+
+TRADE_CLASSES = ("working", "verdict", "can pick", "behind", "question", "no work")   # v21.2 (K3), in precedence
+CLASS_WORDS = {"working": "working", "verdict": "waiting on a verdict", "can pick": "idle with an order it could pick",
+               "behind": "idle, held behind another agent's order", "question": "idle, held on a question or a run request",
+               "no work": "idle with no work"}
+
+
+def trade_classes(config, rec, info=None):
+    """v21.2 (K3): every trade in exactly one class, the first that fits (TRADE_CLASSES): working (a picked work order);
+    waiting on a verdict (every work order in work reported); idle with an order it could pick; idle, held behind
+    another agent's order (an order of its own needs one, all the way down); idle, held on a question or a run request
+    (one waits on that, itself or through what it needs); idle with no work. -> {stem: class}"""
+    import score
+    info = score.needs(rec) if info is None else info
+    out = {}
+    for stem in trades(config):
+        work = in_work(rec, stem)
+        if any(o["status"] == "picked" for o in work):
+            out[stem] = "working"
+        elif work:
+            out[stem] = "verdict"
+        elif pickable(rec, stem):
+            out[stem] = "can pick"
+        else:
+            held = [info[o["id"]] for o in rec.orders.values() if o.get("agent") == stem and is_work(o)
+                    and o.get("status") in score.FREEABLE and o["id"] in info]
+            if any(agents - {stem} for _, agents, _ in held):
+                out[stem] = "behind"
+            elif any(blocked for _, _, blocked in held):
+                out[stem] = "question"
+            else:
+                out[stem] = "no work"
+    return out
+
+
+def why_idle(config, rec, now):
+    """v21.2 (K3): the capacity record's new fields: each trade's class, the places lent to the inspector, the reports
+    queued past its limit, the longest a report has waited (minutes), the ready orders by kind and how many of them
+    carry idle-agent points."""
+    import score
+    info = score.needs(rec)
+    scores = score.table(config, rec)
+    waiting = to_rule(rec)
+    _, queued, _ = to_rule_now(config, rec)
+    return {"trades": trade_classes(config, rec, info), "lent": len([o for o in waiting if is_work(o)]),
+            "queued": queued if enabled(config) else 0,
+            "longest_wait": max((round((now - (o.get("since") or now)) / 60.0, 1) for o in waiting), default=0),
+            "ready": {k: sum(1 for s in scores.values() if s["kind"] == k) for k in score.KINDS},
+            "ready_idle": sum(1 for s in scores.values() if s["idle"])}
 
 
 def lanes_view(config, rec=None, now=None):
@@ -461,14 +571,19 @@ def lanes_view(config, rec=None, now=None):
     sh = share(config, rec, now=now) if rec is not None else {"places": n, "used": 0, "waiting": 0, "inspector": 0,
                                                                "trades": n, "trades_used": 0}
     agents = {}
+    idle = {}
+    extra = {"lent": 0, "queued": 0, "longest_wait": 0}
     if rec is not None:
         for stem in sorted(config.agents):
             got = [{"order": o["id"], "status": o["status"], "repo": repo_of(rec, o)} for o in busy(rec, stem)]
             if got:
                 agents[stem] = got
-    return {"max": settings(config)[0], "places": sh["places"], "used": min(sh["places"], sh["used"]),
-            "inspector": sh["inspector"], "waiting": sh["waiting"], "landing": st.get("landing"),
-            "target": st.get("target"), "agents": agents}
+        why = why_idle(config, rec, time.time() if now is None else now)    # v21.2 (K3)
+        idle = {s: CLASS_WORDS[c] for s, c in why["trades"].items() if c not in ("working", "verdict")}
+        extra = {k: why[k] for k in extra}
+    return dict({"max": settings(config)[0], "places": sh["places"], "used": min(sh["places"], sh["used"]),
+                 "inspector": sh["inspector"], "waiting": sh["waiting"], "landing": st.get("landing"),
+                 "target": st.get("target"), "agents": agents, "idle": idle}, **extra)
 
 
 def status_line(config, rec=None, now=None):
@@ -479,5 +594,7 @@ def status_line(config, rec=None, now=None):
     land = v["landing"] or {}
     said = ("the week lands at %s of %s" % (land["landing"], land["ceiling"]) if "landing" in land
             else land.get("why") or "no landing yet")
-    return "places: %d extra of %d allowed, %d in use (%d for verdicts), %s; %d agent%s with an order in work" % (
-        v["places"], v["max"], v["used"], v["inspector"], said, len(v["agents"]), "" if len(v["agents"]) == 1 else "s")
+    return ("places: %d extra of %d allowed, %d in use, %s; %d agent%s with an order in work; %d lent to the inspector, "
+            "%d report%s queued, the longest waiting %s min" % (
+                v["places"], v["max"], v["used"], said, len(v["agents"]), "" if len(v["agents"]) == 1 else "s",
+                v["lent"], v["queued"], "" if v["queued"] == 1 else "s", v["longest_wait"]))

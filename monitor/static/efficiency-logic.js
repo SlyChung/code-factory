@@ -202,7 +202,28 @@
     var n = function (k) { return k + (k === 1 ? " hour" : " hours"); };
     return { points: points, marks: marks, top: top,
       text: "Extra places allowed in " + n(allowedHours) + " of " + n(points.length) + ". The limit held work back in " +
-        n(limit) + "; a lack of work left places unused in " + n(nowork) + "." };
+        n(limit) + "; a lack of work left places unused in " + n(nowork) + ".", idle: idleClasses(hours, x) };
+  }
+  // v21.2 (K3): the trade-hours in each idle class, an hour a point; an hour whose lines predate v21.2 is not measured
+  // (never drawn as zero)
+  var IDLE_WORDS = { "can pick": "could pick an order", "behind": "held behind another agent's order",
+    "question": "held on a question or a run request", "no work": "no work" };
+  function idleClasses(hours, x) {
+    var classes = Object.keys(IDLE_WORDS), sums = {}, unmeasured = 0, top = 1;
+    classes.forEach(function (k) { sums[k] = 0; });
+    var points = hours.filter(function (h) {
+      if (!h.classes) unmeasured += 1;
+      return !!h.classes;
+    }).map(function (h) {
+      var p = { t: h.t, x: x(h.t) };
+      classes.forEach(function (k) { p[k] = h.classes[k] || 0; sums[k] += p[k]; if (p[k] > top) top = p[k]; });
+      return p;
+    });
+    var r = function (v) { return Math.round(v * 10) / 10; };
+    return { classes: classes, words: IDLE_WORDS, points: points, top: top, unmeasured: unmeasured,
+      text: points.length ? "Idle trade-hours: " + classes.map(function (k) { return IDLE_WORDS[k] + " " + r(sums[k]); }).join(
+        ", ") + "." + (unmeasured ? " " + unmeasured + (unmeasured === 1 ? " hour" : " hours") + " before v21.2: not measured." : "")
+        : "Why trades sat idle is not measured yet: the record says it from v21.2." };
   }
   // v17.9 (K1): the agent's compactions and fresh starts over the window, beside its row; nothing when it had none
   function compactionsText(a) {
@@ -657,7 +678,7 @@
     return lines.join("\n") + "\n";
   }
 
-  var api = { capacity: capacity, relCells: relCells, vaultWork: vaultWork, wakeText: wakeText, fleetWakeups: fleetWakeups, taskLine: taskLine, undercounted: undercounted, labelStep: labelStep, labelShown: labelShown, lines: lines, toggleLine: toggleLine, isolateLine: isolateLine, dayText: dayText, drill: drill, activityHash: activityHash, activityOf: activityOf, chartMode: chartMode, CHART_MODES: CHART_MODES, releaseInitial: releaseInitial, releaseSort: releaseSort, releaseToggle: releaseToggle, showColumn: showColumn, mixParts: mixParts, mixText: mixText, releaseTable: releaseTable, releaseCsv: releaseCsv, RELEASE_COLUMNS: RELEASE_COLUMNS, designPhases: designPhases, ACTIVITIES: ACTIVITIES, timeline: timeline, spanQuery: spanQuery, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, chart: chart, initial: initial,
+  var api = { capacity: capacity, idleClasses: idleClasses, relCells: relCells, vaultWork: vaultWork, wakeText: wakeText, fleetWakeups: fleetWakeups, taskLine: taskLine, undercounted: undercounted, labelStep: labelStep, labelShown: labelShown, lines: lines, toggleLine: toggleLine, isolateLine: isolateLine, dayText: dayText, drill: drill, activityHash: activityHash, activityOf: activityOf, chartMode: chartMode, CHART_MODES: CHART_MODES, releaseInitial: releaseInitial, releaseSort: releaseSort, releaseToggle: releaseToggle, showColumn: showColumn, mixParts: mixParts, mixText: mixText, releaseTable: releaseTable, releaseCsv: releaseCsv, RELEASE_COLUMNS: RELEASE_COLUMNS, designPhases: designPhases, ACTIVITIES: ACTIVITIES, timeline: timeline, spanQuery: spanQuery, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, chart: chart, initial: initial,
     sortBy: sortBy, toggle: toggle, rows: rows, models: models, startup: startup, residual: residual, footer: footer,
     approximate: approximate, fleetNote: fleetNote };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

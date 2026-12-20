@@ -23,6 +23,7 @@ import watched as Wd  # noqa: E402
 NOW, MIN = Wd.NOW, Wd.MIN
 REPOS = ("alpha", "beta", "gamma", "delta")
 REPORTERS = {"alpha": "readers", "beta": "masons", "gamma": "smiths"}   # each report from a trade of its own
+SCORE_OFF = "\n[board]\nextra_places_max = 3\nscore = false\n"
 EXTRA = '\n[agents.masons]\ntype = "trade"\ndir = "masons"\n\n[agents.smiths]\ntype = "trade"\ndir = "smiths"\n'
 
 
@@ -86,31 +87,27 @@ class Several(Wd.Watched):
 
 
 class InspectionsFirst(Several):
-    def test_three_reports_waiting_and_two_places_leave_a_trade_no_second_order(self):
+    """v21.2 (K2) changes what these read: a report waiting holds the place its order was picked on, lent to the
+    inspector, and reserves none of its own, so reports of other trades no longer take a trade's second place."""
+
+    def test_three_reports_waiting_and_two_places_leave_a_trade_its_second_order(self):
         for repo in ("alpha", "beta", "gamma"):
             self.reported(repo)
         self.give(2)
-        gauge = self.order("delta")
-        why = self.refused(gauge, "no extra place free")
-        self.assertIn("2 held by reports waiting for a verdict (3 waiting)", why)
+        self.picked(self.order("delta"))
+
+    def test_with_its_places_taken_a_pick_says_so_in_one_line(self):
+        self.give(1)
+        self.picked(self.order("alpha"))
+        why = self.refused(self.order("delta"), "no extra place free")
+        self.assertIn("1 held by trades' second orders (builders ", why)
         self.assertEqual(why.count("\n"), 1, "one line")
 
-    def test_one_place_and_two_reports_waiting_leave_the_trade_one_order(self):
+    def test_a_report_ruled_frees_nothing_a_trade_s_second_order_waits_for(self):
         self.reported("alpha")
         self.reported("beta")
         self.give(1)
-        self.refused(self.order("delta"), "no extra place free")
-
-    def test_a_report_ruled_frees_a_place(self):
-        first = self.reported("alpha")
-        self.reported("beta")
-        self.reported("gamma")
-        self.give(2)
-        gauge = self.order("delta")
-        self.refused(gauge, "no extra place free")
-        self.board.rule(self.vault, first, "confirm", None, "inspector", NOW)
-        self.turn(NOW + MIN)
-        self.picked(gauge)
+        self.picked(self.order("delta"))
 
     def test_two_reports_in_one_repository_take_one_place_between_them(self):
         self.reported("alpha")
@@ -119,6 +116,7 @@ class InspectionsFirst(Several):
         self.picked(self.order("delta"))
 
     def test_the_three_kinds_of_trade_order_are_taken_in_order(self):
+        self.write_config(Wd.CONFIG + EXTRA + SCORE_OFF)          # v21.2 (K1): v21's classes, with the score off
         self.give(1)
         denied = self.order("alpha")
         self.board.pick(self.vault, denied, "builders", NOW)
@@ -130,6 +128,8 @@ class InspectionsFirst(Several):
         self.refused(tests, "%s comes first: a denied order back on its list" % denied)
         self.refused(code, "%s comes first: a denied order back on its list" % denied)
         self.picked(denied)
+        self.refused(tests, "%s was denied and is back in work on its place" % denied)    # v21.2 (K2)
+        self.b("done", denied, "--commit", "abc1235")
         self.refused(tests, "%s comes first: a code order whose tests are confirmed" % code)
         self.refused(code, "no extra place free", )
         self.give(2)
@@ -137,6 +137,7 @@ class InspectionsFirst(Several):
         self.picked(code)
 
     def test_a_lower_order_leaves_the_last_place_to_another_trade_s_higher_one(self):
+        self.write_config(Wd.CONFIG + EXTRA + SCORE_OFF)          # v21.2 (K1): v21's classes, with the score off
         self.give(1)
         readers_first = self.order("alpha", agent="readers")
         self.board.pick(self.vault, readers_first, "readers", NOW)
@@ -411,7 +412,7 @@ class TheInspector(Several):
         self.turn(NOW)
         a, b = self.reported("alpha"), self.reported("beta")
         self.turn(NOW + MIN)
-        told = [l for l in self.typed_to("inspector") if "rule up to 2 at once" in l]
+        told = [l for l in self.typed_to("inspector") if "rule these 2 at once" in l]      # v21.2 (K2): its words
         self.assertEqual(len(told), 1, self.typed_to("inspector"))
         r = self.run_board("rule", a, "confirm", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)

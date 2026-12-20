@@ -112,7 +112,25 @@ def order_rows(store, lo, hi, tz):
 
 
 CAPACITY_COLS = ("t", "allowed", "in_use", "working", "idle_with_work", "idle_without", "waiting", "agents_working",
-                 "agents_idle_with_work")
+                 "agents_idle_with_work",
+                 # v21.2 (K3): trades by class, the places lent, the reports queued, the longest wait, the ready orders by
+                 # kind and those carrying idle-agent points; empty on a line written before v21.2 (not measured)
+                 "trades_working", "trades_verdict", "trades_can_pick", "trades_behind", "trades_question",
+                 "trades_no_work", "lent", "queued", "longest_wait_minutes", "ready_finishes", "ready_continues",
+                 "ready_single", "ready_starts", "ready_idle")
+TRADE_CLASSES = ("working", "verdict", "can pick", "behind", "question", "no work")     # bin/places.py's, in order
+READY_KINDS = ("finishes", "continues", "single", "starts")
+
+
+def measured(r):
+    """v21.2 (K3): a capacity line's new figures, in CAPACITY_COLS' order; each "" on a line without them."""
+    trades = r.get("trades") if isinstance(r.get("trades"), dict) else None
+    ready = r.get("ready") if isinstance(r.get("ready"), dict) else None
+    out = [("" if trades is None else sum(1 for c in trades.values() if c == k)) for k in TRADE_CLASSES]
+    out += [r.get(k, "") if r.get(k) is not None else "" for k in ("lent", "queued", "longest_wait")]
+    out += [("" if ready is None else ready.get(k, 0)) for k in READY_KINDS]
+    out.append(r.get("ready_idle", "") if r.get("ready_idle") is not None else "")
+    return out
 
 
 def capacity_rows(path, lo, hi, tz):
@@ -133,7 +151,7 @@ def capacity_rows(path, lo, hi, tz):
                 out.append([datetime.datetime.fromtimestamp(r["t"], tz).isoformat(timespec="seconds"),
                             r.get("allowed", 0), r.get("in_use", 0), len(r.get("working") or []),
                             len(r.get("idle_with_work") or []), len(r.get("idle_without") or []), r.get("waiting", 0),
-                            " ".join(r.get("working") or []), " ".join(r.get("idle_with_work") or [])])
+                            " ".join(r.get("working") or []), " ".join(r.get("idle_with_work") or [])] + measured(r))
     except OSError:
         pass
     return out

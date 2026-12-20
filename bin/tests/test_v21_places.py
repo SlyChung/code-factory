@@ -262,7 +262,7 @@ class TheMeasure(Places):
         self.a_slow_week()
         line = self.places.status_line(self.config(), now=NOW)
         self.assertNotIn("\n", line)
-        self.assertRegex(line, r"^places: 3 extra of 3 allowed, 0 in use \(0 for verdicts\), the week lands at [0-9.]+ of 87")
+        self.assertRegex(line, r"^places: 3 extra of 3 allowed, 0 in use, the week lands at [0-9.]+ of 87")   # v21.2
         self.write_config(Wd.CONFIG)
         self.assertIn("unset", self.places.status_line(self.config()))
 

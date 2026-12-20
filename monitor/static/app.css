@@ -1384,6 +1384,13 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-efficiency .ef-taskpath { fill: none; stroke: var(--accent, var(--fg)); stroke-width: 0.4; vector-effect: non-scaling-stroke; }
 #view-efficiency .ef-taskpt { fill: var(--accent, var(--fg)); }
 #view-efficiency .ef-taskpt.hollow { fill: var(--bg); stroke: var(--accent, var(--fg)); stroke-width: 0.4; }
+/* v21.2 (K3): the idle classes, one line each */
+#view-efficiency .ef-idle { fill: none; stroke-width: 0.5; vector-effect: non-scaling-stroke; }
+#view-efficiency .ef-idle.ef-idle-0 { stroke: var(--good); } #view-efficiency .ef-idle.ef-idle-1 { stroke: var(--bad); }
+#view-efficiency .ef-idle.ef-idle-2 { stroke: var(--warn, var(--fg)); } #view-efficiency .ef-idle.ef-idle-3 { stroke: var(--muted); }
+#view-efficiency .ef-idle-key { margin-right: 12px; } #view-efficiency .ef-idle-key::before { content: "\2014  "; }
+#view-efficiency .ef-idle-key.ef-idle-0::before { color: var(--good); } #view-efficiency .ef-idle-key.ef-idle-1::before { color: var(--bad); }
+#view-efficiency .ef-idle-key.ef-idle-2::before { color: var(--warn, var(--fg)); } #view-efficiency .ef-idle-key.ef-idle-3::before { color: var(--muted); }
 #view-efficiency .ef-relmark { stroke: var(--muted); stroke-width: 0.3; stroke-dasharray: 1 1; vector-effect: non-scaling-stroke; }
 #view-efficiency .ef-compact { display: block; font-size: 0.8em; color: var(--muted); font-weight: normal; }
 #view-efficiency .ef-under { display: block; font-size: 0.8em; color: var(--warn, var(--bad)); font-weight: normal; }

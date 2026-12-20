@@ -784,8 +784,9 @@
     setText(o.nm, a.name);
     setText(o.km, WL.subagentLabel(a, workDoc) || (KIND_LABEL[a.kind] || a.kind) + " · " + (a.model || ""));
     var picked = a.kind === "subagent" ? null : WL.laneOrder(workDoc, a.name);
-    setText(o.ord, picked ? picked.text : "");
-    setShow(o.ord, !!picked);
+    var idleWhy = picked || a.kind === "subagent" ? null : WL.idleReason(workDoc, a.name);   // v21.2 (K3)
+    setText(o.ord, picked ? picked.text : idleWhy || "");
+    setShow(o.ord, !!(picked || idleWhy));
     drawOn(o, a, now);
     setText(o.stLabel, STATE_LABEL[m.st]);
     setText(o.tool, L.longRun(a, now) && !removing[a.id] ? "" : (a.tool || "")); // "running <tool> <age>" names it already

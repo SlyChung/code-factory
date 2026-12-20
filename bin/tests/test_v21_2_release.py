@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""v21.2 (Release): every command the upgrade notes name exists, `factory monitor restart` among them (v20.6's and
+v21's notes named it, and the first factory did not have it).
+
+    python3 -m unittest discover -s bin/tests -p 'test_v21_2_release.py'
+"""
+import io
+import os
+import re
+import sys
+import types
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BIN = os.path.dirname(HERE)
+KIT = os.path.dirname(BIN)
+sys.path[:0] = [BIN, os.path.join(KIT, "hooks")]
+
+
+def section(release, title):
+    with open(os.path.join(KIT, "CHANGELOG.md"), encoding="utf-8") as h:
+        text = h.read()
+    entry = text.split("\n## %s\n" % release, 1)[1].split("\n## ", 1)[0]
+    return entry.split("\n### %s\n" % title, 1)[1].split("\n### ", 1)[0]
+
+
+class TheNotes(unittest.TestCase):
+    def test_every_command_the_upgrading_section_names_exists(self):
+        import factorycli
+        named = re.findall(r"`(factory [^`]+)`", section("v21.2", "Upgrading"))
+        self.assertIn("factory monitor restart", named)
+        for cmd in named:
+            with self.subTest(cmd=cmd):
+                self.assertIn(cmd.split()[1], factorycli.COMMANDS)
+        self.assertIn("monitor restart", factorycli.USAGE)
+
+    def test_factory_monitor_restart_ends_the_collector_s_session_and_starts_it_again(self):
+        import factory_config
+        import monitordevices
+        import monitorwatch
+        done = []
+        old = (factory_config.load, monitorwatch.restart, monitorwatch.session)
+        self.addCleanup(lambda: (setattr(factory_config, "load", old[0]), setattr(monitorwatch, "restart", old[1]),
+                                 setattr(monitorwatch, "session", old[2])))
+        cfg = types.SimpleNamespace(monitor={"enabled": True, "tmux_session": "toy-monitor"})
+        factory_config.load = lambda *a, **k: cfg
+        monitorwatch.restart = lambda config: done.append(config) or None
+        out, err = io.StringIO(), io.StringIO()
+        self.assertEqual(monitordevices.main(["restart"], out, err), 0, err.getvalue())
+        self.assertEqual(done, [cfg])
+        self.assertIn("monitor restarted (toy-monitor)", out.getvalue())
+        monitorwatch.restart = lambda config: "tmux new-session failed (exit 1)"
+        self.assertEqual(monitordevices.main(["restart"], out, err), 1)
+        cfg.monitor["enabled"] = False
+        self.assertEqual(monitordevices.main(["restart"], out, err), 2)
+        self.assertIn("the monitor is off", err.getvalue())
+
+    def test_the_manifest_closes_the_repair_and_names_the_trade_by_type(self):
+        import tomllib
+        with open(os.path.join(KIT, "upgrades", "v21.2.toml"), "rb") as h:
+            m = tomllib.load(h)
+        self.assertEqual((m["release"], m["closes"]), ("v21.2", ["repair-p5"]))
+        self.assertEqual([c["agents"] for c in m["change"]], ["type:trade"])
+
+
+if __name__ == "__main__":
+    unittest.main()

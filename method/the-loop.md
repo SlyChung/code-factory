@@ -35,6 +35,24 @@ trade or the inspector may hold more than one order in work:
 - The kit clears your session only once nothing is in work, or past its context's cap; the new session is told each
   order in work and takes each up from `factory board show <wo>`.
 
+## Which order goes next
+
+**Pick the order the kit names: the top of your list.** Every work order you could pick now has a score, worked out
+when read (`bin/score.py`), and `factory board jobs` lists them by it; a pick of a lower one is refused, naming the
+higher and both totals, and a free extra place is kept for the highest across the factory. A denied order back on your
+list is worked first, unscored; the owner's own pick is never refused. The score adds:
+
+- its kind, exactly one: it **finishes a chain** (it comes after another order and nothing waits on it, 15), it
+  **continues one** (it comes after one and something waits on it, 10), it is **a single order** (5), or it **starts a
+  chain** (0);
+- **20 for each idle trade** (nothing in work, nothing it could pick) holding an order this one frees at once;
+- **3 for each order it frees at once** (that order needs it and no other) and **1 for each it frees a step later**
+  (that order needs exactly it and one other), whoever's that order is.
+
+What an order needs is followed all the way down, a withdrawn order's replacement in its place; an order that waits on
+an unanswered question or an unfinished run request counts for nothing. Ties go to the task's rank, then the lower
+number. Each value is a `board.score_*` setting; `board.score = false` gives v21's order.
+
 `factory board idle` is refused while an order of yours is open or
 picked. Once you are idle, each order that comes onto your list (a new one, one freed, a denial, a ruling to make) is
 told to you once: the kit starts you, or types one line naming it.
