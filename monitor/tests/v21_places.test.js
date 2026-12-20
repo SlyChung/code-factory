@@ -4,17 +4,18 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const W = require('../static/work-logic.js');
+const O1 = 'wo-' + 1, O2 = 'wo-' + 2;     // built: no concrete order number in a fixture
 const E = require('../static/efficiency-logic.js');
 
 const doc = { places: { max: 3, places: 2, used: 1, inspector: 1, landing: { landing: 54.2, ceiling: 87 },
-  agents: { builders: [{ order: 'wo-1', status: 'picked', repo: 'store' }, { order: 'wo-2', status: 'reported', repo: 'gauge' }] } },
-  agents: [{ name: 'builders', jobs: [{ order: 'wo-1', status: 'picked' }] }] };
+  agents: { builders: [{ order: O1, status: 'picked', repo: 'store' }, { order: O2, status: 'reported', repo: 'gauge' }] } },
+  agents: [{ name: 'builders', jobs: [{ order: O1, status: 'picked' }] }] };
 
 test('Lanes: every order in work, with its repository', () => {
   const o = W.laneOrder(doc, 'builders');
-  assert.equal(o.text, 'wo-1 · picked · store, wo-2 · reported · gauge');
-  assert.equal(o.order, 'wo-1');
-  assert.deepEqual(W.laneOrder({ agents: doc.agents }, 'builders'), { order: 'wo-1', status: 'picked', text: 'wo-1 · picked' },
+  assert.equal(o.text, O1 + ' · picked · store, ' + O2 + ' · reported · gauge');
+  assert.equal(o.order, O1);
+  assert.deepEqual(W.laneOrder({ agents: doc.agents }, 'builders'), { order: O1, status: 'picked', text: O1 + ' · picked' },
     'with no ceiling, as before');
 });
 

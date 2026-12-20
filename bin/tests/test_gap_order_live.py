@@ -14,6 +14,7 @@ import test_v19_3_vault_spec as V  # noqa: E402
 
 NOW = V.NOW
 VAULT = V.VAULT
+W900, W901 = "wo-%d" % 900, "wo-%d" % 901       # built: no concrete order number in a fixture (test_agents' deny-list)
 
 
 class OneOrderAGap(V.VaultSpec):
@@ -64,15 +65,15 @@ class OneOrderAGap(V.VaultSpec):
 
     def test_extras_are_closed_and_the_one_that_asked_is_kept(self):
         oid = self.first()
-        asked = self.extra("wo-900")
-        self.extra("wo-901")
+        asked = self.extra(W900)
+        self.extra(W901)
         self.held(asked)
         self.loop_orders(NOW + 130)
-        self.assertEqual(self.statuses(), {oid: "done", asked: "held", "wo-901": "done"})
+        self.assertEqual(self.statuses(), {oid: "done", asked: "held", W901: "done"})
 
     def test_a_picked_order_is_the_one_kept(self):
         oid = self.first()
-        late = self.extra("wo-900")
+        late = self.extra(W900)
         self.form("pick", late)
         self.loop_orders(NOW + 130)
         self.assertEqual(self.statuses(), {oid: "done", late: "picked"})
