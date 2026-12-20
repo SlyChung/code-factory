@@ -325,7 +325,9 @@ def question_orders(config, rec, now):
 def gap_orders(config, rec, now):
     """v19.3 (K8): each open gap that needs the spec's words (unplanned.holder: the vault's; the planner's `order` gap
     and an escalated one are not) is one gap order on the vault's list; the order is done on the pass after its gap
-    closes or leaves the vault. A gap reopened (an overturned decision) is a new order. -> [(stem, what)]"""
+    closes or leaves the vault. A gap reopened (an overturned decision) is a new order. A gap has one unfinished order,
+    whatever its status; extras are closed, keeping the picked one, else one that asked or filed a run, else the
+    oldest. -> [(stem, what)]"""
     import board
     import floor
     import unplanned
@@ -333,17 +335,22 @@ def gap_orders(config, rec, now):
     if len(stems) != 1:
         return []
     keeper, out = stems[0], []
-    live = {o.get("gap"): o for o in rec.orders.values() if o.get("kind") == "gap" and o["status"] in ("open", "picked")}
+    live = {}
+    for o in rec.orders.values():
+        if o.get("kind") == "gap" and o["status"] not in ("done", "withdrawn"):
+            live.setdefault(o.get("gap"), []).append(o)
     for gid, g in sorted(rec.gaps.items()):
         vaults = not g.get("closed") and unplanned.holder(g)[0] == "vault"
-        o = live.get(gid)
-        if vaults and o is None:
+        mine = sorted(live.get(gid, []), key=lambda o: (
+            o["status"] != "picked", not any(l["kind"] in ("question", "run") for l in o.get("links") or []),
+            int(o["id"].split("-")[1])))
+        if vaults and not mine:
             number = board.add_gap_order(config.vault_dir, keeper, gid, floor.reserve_number(config), now)
             out.append((keeper, "gap order %s: %s" % (number, gid)))
-        elif not vaults and o is not None:
+        for o in mine[1:] if vaults else mine:
             board.close_mail_order(config.vault_dir, o["id"], now)
-            out.append((keeper, "gap order %s done: %s %s" % (o["id"], gid, "closed" if g.get("closed")
-                                                                  else "escalated")))
+            why = "has %s" % mine[0]["id"] if vaults else "closed" if g.get("closed") else "escalated"
+            out.append((keeper, "gap order %s done: %s %s" % (o["id"], gid, why)))
     return out
 
 

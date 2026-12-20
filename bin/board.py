@@ -698,6 +698,7 @@ MOVES = {                                   # (from, to): what moves it; no othe
     ("open", "done"): "the kit: a mail order's letter filed",                                              # v19.2 (K7)
     ("picked", "done"): "the kit: a mail order's letter filed; or checked: a merge order's commit recorded (v19.4)",
     ("stuck", "done"): "the kit: a mail order's letter filed",     # the fifth review of #44 (H1): stuck after filing
+    ("held", "done"): "the kit: a gap order whose gap left the vault, or an extra order of one gap",
 }
 # v20.3 (K2): the verbs each move is taken by; a move is taken only by the verb it names. Until v20.3 any verb took any
 # move the table held, so `pick` took reported -> picked (rule's move, for a denial) and the order was never ruled.
@@ -711,6 +712,7 @@ MOVED_BY = {
     ("reported", "open"): {"rule"}, ("open", "done"): {"the kit", INSTALL},
     ("picked", "done"): {"the kit", "checked", "done", INSTALL},    # done: a built order's report ends it
     ("stuck", "done"): {"the kit", INSTALL},
+    ("held", "done"): {"the kit"},
 }
 ORDER_RE = re.compile(r"^wo-([0-9]+)$")
 QUESTION_RE = re.compile(r"^q-([0-9]+)$")
