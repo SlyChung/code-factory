@@ -1139,3 +1139,13 @@ its own commits:
 - [x] K6, `method/the-loop.md`, the trade's and the inspector's charters inside their caps; `upgrades/v21.toml`.
 - [x] K8, documents built off the request with their age; the record dates an install by its day; repairs p3 and p4.
 - [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
+
+## v21.1 (the owner's general factory dev session's brief of 2026-12-20, `BRIEF-MONITOR-SIGN-IN-FROM-THE-FRONT-DOOR.md`; built on v21)
+
+- [x] K2, why remembered devices were lost: the cookie dropped behind another app's (SimpleCookie), an unreadable record
+  saved over; both fixed; each way the collector starts tested with the real collector and the real install.
+- [x] K1, the front door: the secret and a listed user on every request, off unless set, failing closed;
+  `factory monitor front-door`; the read fence wherever the file is set; the restore point keeps no copy.
+- [x] K3, Health's Devices panel and `factory status` say how a browser is in and whether the front door is on.
+- [x] K4, the README's "Behind your sign-in proxy"; the settings page; OPEN Q36 (the header's name).
+- [ ] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.

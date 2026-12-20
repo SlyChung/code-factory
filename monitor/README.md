@@ -377,6 +377,50 @@ or writes it), so a restart keeps them. A device past its expiry is dropped. **T
 request is refused. A wrong token or code counts; over 20 a minute, every login answers 429 for a minute, and 5 wrong
 codes void the code outstanding.
 
+## Behind your sign-in proxy (v21.1)
+
+If your other services already sit behind a sign-in proxy (a front door that signs you in with a security key, say),
+the monitor can sit behind it too, and then no browser needs a token, a code or a remembered device. The kit does not
+check a key itself (the collector is standard library only); it trusts the front door, safely:
+
+- **Two headers, every request.** The proxy passes the monitor a secret only it and the monitor know, in
+  `monitor.front_door_secret_header` (default `X-Factory-Front-Door`), and the user it signed in, in
+  `monitor.front_door_user_header` (default `X-Forwarded-User`). A request is signed in when the secret matches,
+  compared in constant time, **and** the user is on `monitor.front_door_users`. Both, on every request.
+- **A user header by itself is not accepted, and why.** The factory's agents run on the same machine as the monitor,
+  and any process there can send it a request with any header it likes. Only the secret, which no agent can read,
+  makes the proxy's word count. A request that names a user with no secret, or a wrong one, is any unsigned request,
+  and counts as a wrong try toward the lock (20 a minute, then every login and the front door answer nothing for a
+  minute).
+- **The secret is yours.** Run `factory monitor front-door` in your own shell (it refuses inside a Claude Code
+  session): it writes a long random secret to `monitor.front_door_secret_file` (default
+  `<tools_dir>/monitor/front-door.key`, mode 0600, beside the devices record; no agent reads or writes it, and the
+  install's restore point keeps no copy) and prints it once, for you to give the proxy. Run it again for a new one;
+  the old stops working at the monitor's next request.
+- **List who may come in**, in `factory.toml`, as your proxy names them:
+
+      [monitor]
+      front_door_users = ["owner@example.invalid"]
+
+  Restart the monitor after changing the list or the header names.
+- **Set the proxy up** to reach the monitor on its local address and port only (`http://127.0.0.1:<monitor.port>`),
+  to add both headers to every request it passes, to **remove both from anything a browser sends**, to keep the `Host`
+  the monitor expects (`monitor.public_host`) and to pass responses through unbuffered (the page's live updates are a
+  stream). Keep the secret where only the proxy's own account can read it: never in a log, a unit file's command line
+  or a repository.
+- **Fail closed.** With no list, no secret file, a file anyone else can read or that is not yours, a link, or an empty
+  or short secret, the front door is off: the token and remembered devices work as before, and Health's Devices panel
+  and `factory status` say why. The host check, the origin check on every write (the proxy's public name is
+  `monitor.public_host`; a write the front door signed in must carry its origin) and the limit on wrong tries stay.
+- Health's Devices panel says how this browser is signed in: by the front door, with your user name, or as a
+  remembered device. The secret and the header names are never written to a log, a record, an export or a page.
+
+**Why remembered devices were asked again** (v21.1, K2): a browser sends the monitor every cookie it holds for that
+host name, whatever the port, so the other apps on it send theirs too, and one with a quote or a space in its value
+made the collector's cookie parser drop the monitor's own; the cookie is now found by its name whatever else comes with
+it. A devices record the collector cannot read is no longer taken for an empty one: it keeps the devices it had, writes
+nothing over the file, and Health says the record could not be read.
+
 ## One command to start the monitor
 
     tools/factory-monitor.sh [collector args]
