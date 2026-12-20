@@ -1,4 +1,5 @@
-"""monitordevices.py -- `factory monitor devices [--revoke <name|id|all>]` (v16.4): the monitor's remembered devices.
+"""monitordevices.py -- `factory monitor devices [--revoke <name|id|all>]` (v16.4): the monitor's remembered devices;
+`factory monitor front-door` (v21.1, K1): the front door's secret.
 v21.2: `factory monitor restart`, the collector's session ended and started again (bin/monitorwatch.py's restart, as
 the watcher restarts it); v20.6's and v21's upgrade notes named it before it existed.
 
@@ -19,7 +20,8 @@ import time
 
 BIN = os.path.dirname(os.path.realpath(__file__))
 KIT = os.path.dirname(BIN)
-USAGE = "usage: factory monitor devices [--revoke <name|id|all>] | factory monitor restart"
+USAGE = ("usage: factory monitor devices [--revoke <name|id|all>] | factory monitor front-door | "
+         "factory monitor restart")
 
 
 def when(t):
@@ -51,6 +53,8 @@ def main(argv, out=None, err=None):
     out, err = out or sys.stdout, err or sys.stderr
     if argv == ["restart"]:
         return restart(out, err)
+    if argv[:1] == ["front-door"]:
+        return front_door(argv[1:], out, err)
     if argv[:1] != ["devices"] or len(argv) not in (1, 3) or (len(argv) == 3 and argv[1] != "--revoke") or (
             len(argv) == 3 and not argv[2].strip()):
         print(USAGE, file=err)

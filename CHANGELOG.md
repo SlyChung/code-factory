@@ -6,6 +6,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
 | v21.2 | at the tag | Which order goes next: a score for every ready order, the highest picked first; a report keeps the place its order was picked on, lent to the inspector, who rules up to four at once; the measure says why an agent is idle | kit | proposed |
+| v21.1 | at the tag | The monitor takes its sign-in from the owner's front door, by a secret only it and the monitor know and a listed user, and remembered devices survive a restart | monitor | proposed |
 | v21 | at the tag | Several orders at once: extra places moved by how the week is landing, inspections first, one order to a repository each through its own subagents; the dashboard answers at once and shows the kit's whole history | kit | proposed |
 | v20.6 | at the tag | Every hook runs under the factory's own Python and never fails in silence, so a trade on a 3.10 environment is told its next order and has its mail checked; a stopped collector says what it was stuck on | kit | proposed |
 | v20.5 | at the tag | The millwright may repair the installed kit, one proposed fix at a time, inside a window the owner opens; every repair and every hand change is named, and an install replaces them clean | kit | proposed |
@@ -182,6 +183,89 @@ before the agents start beyond the manifest.
 made after it. Nothing is replayed and no letter is sent. Reports waiting at the install are ruled under the new limit
 from the next pass. A tell is sent once for an agent and an order, as v21's is, and not again because the totals moved.
 The owner's mailbox gets nothing new from this release.
+
+## v21.1
+
+**v21.1: the monitor takes its sign-in from the owner's front door, and remembered devices survive a restart.** From the
+owner's general factory dev session's brief of 2026-12-20, built on v21. **Nothing changes for a running factory until
+the owner makes the secret (`factory monitor front-door`) and lists who may come in (`monitor.front_door_users`)**:
+until then the token and remembered devices work as in v21. No agent's file changes, so there is no `upgrades/` file.
+
+### The front door (K1)
+
+The owner's other services sit behind one sign-in proxy that signs him in with a security key. The collector is
+standard library only and cannot check a key's signature, so it trusts the proxy instead, and a header alone is not
+enough: a factory's agents run on the same machine and can send the monitor any header. A request is signed in when
+it carries **the secret** (in `monitor.front_door_secret_header`, compared in constant time with
+`monitor.front_door_secret_file`) **and** its user header (`monitor.front_door_user_header`) names a user on
+`monitor.front_door_users`. Both, on every request; no token and no code.
+
+- **Off unless set.** With the list empty (the default) the monitor behaves as before, and a front door's headers are
+  nothing and counted as nothing.
+- **Fail closed.** No file, a file anyone else can read or that is not the owner's, a link, an empty or short secret:
+  the front door is off, the token and the devices work as before, and Health and `factory status` say why.
+- **A header with no secret is nothing.** A user header with no secret, a wrong secret, an unlisted user, or either
+  header twice is any unsigned request and counts as a wrong try toward the logins' lock. The lock never shuts out the
+  right secret and a listed user: a process sending wrong headers cannot lock the owner out. Its values are never
+  logged.
+- **The secret is the owner's.** `factory monitor front-door` writes 64 random characters to the secret's file (mode
+  0600 in a folder of 0700, written whole and renamed) and prints it once; run again, it makes a new one and the old
+  stops at the next request. It refuses a caller with Claude Code among its parents, or one whose parents cannot be
+  read. The file must be under `layout.tools_dir`, where no lane reaches, so the write fence keeps it as it keeps the
+  devices record; the read fence keeps it from every agent (OWNER_FILE). The install's restore point (`way-back/`)
+  keeps no copy of it, nor of the remembered devices or the MCP server's secret (beside factory.toml no fence keeps an
+  agent from a copy), and going back leaves the live ones where they are: the folder is cleared around them and its
+  copy laid over, so nothing kept is moved or written and no failure part way loses one. Where a record is reached
+  through a link, going back refuses before it changes anything, in the dry run too, and says where to put it.
+- **The checks that guard a signed-in browser stay:** the host check, the origin check on every write (and a write the
+  front door signed in must carry an origin, since the proxy adds its secret to whatever reaches it), the limit on
+  wrong tries. The secret and the header names are never written to a log, a record, an export or a page; an action
+  done through the front door is logged as `"by": "front door"`, without the user.
+
+### Remembered devices survive a restart (K2)
+
+Each of the three ways the collector starts (`factory up`, the watcher's restart, after an install) keeps a remembered
+device on v21 already: tested with the real collector under tmux and the real install, both pass on v21's code. What
+was found:
+
+- **The login cookie was dropped behind another app's cookie.** A browser sends the monitor every cookie it holds for
+  the host name, whatever the port, so the other apps on the same name send theirs. The collector parsed them with the
+  standard library's `SimpleCookie`, which stops at the first cookie it cannot parse (a quote, a space or a backslash in
+  the value) and drops every cookie after it, the monitor's own included: the browser was asked to unlock again. The
+  cookie is now found by its name whatever else the header holds, each value of that name tried.
+- **A record that could not be read was taken for an empty one**, and the next login saved one device over it. Now
+  it keeps the devices already read, writes nothing over the file, and Health says the record could not be read; a
+  device added meanwhile is written once the record reads again, a revoke or a lifetime change is refused (409, or
+  exit 2 from `factory monitor devices`) rather than undone when the record reads again, and a record put right by a
+  chmod alone is read again.
+- Not established: why the first factory's record went from two devices to one. The record was rewritten at one
+  device's size in the minute of the 2026-12-18 install and again two minutes after the monitor came back on 2026-12-20;
+  the record is the owner's and was not read.
+
+### Shown (K3)
+
+Health's Devices panel says how this browser is signed in (by the front door, with the user's name, or as a
+remembered device, by its name), whether the front door is on and why not, and a devices record that could not be
+read. `factory status` has a `front door` line: on, with how many users, or off and why.
+
+### Defaults one edit can undo
+
+| Default | Where | Value |
+| --- | --- | --- |
+| Who the front door lets in | `monitor.front_door_users` | `[]`: off |
+| The header naming the signed-in user | `monitor.front_door_user_header` | `X-Forwarded-User` |
+| The header carrying the secret | `monitor.front_door_secret_header` | `X-Factory-Front-Door` |
+| The secret's file | `monitor.front_door_secret_file` | `<tools_dir>/monitor/front-door.key` |
+| The shortest secret taken | `monitor/collector/front_door.py` `MIN_SECRET` | 32 characters |
+| The secret's length when made | `bin/monitordevices.py` `front_door` | 48 random bytes, 64 characters |
+| A front door write needs an Origin | `monitor/collector/collector.py` `_origin_ok` | on |
+| The secret's file is under `layout.tools_dir` | `hooks/factory_config.py` | refused elsewhere |
+
+### Upgrading
+
+`factory apply kit v21.1`; `factory verify`; restart the monitor. Nothing replays. Devices already remembered stay.
+**A running factory:** nothing changes until the owner runs `factory monitor front-door`, gives the secret to his
+front door and sets `monitor.front_door_users`, then restarts the monitor. The owner's mailbox gets nothing new.
 
 ## v21
 
