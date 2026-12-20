@@ -141,7 +141,13 @@ carry the new figures.
 
 - **`factory monitor restart` did not exist.** v20.6's and v21's upgrade notes named it, and the first factory did not
   have it. It does now (`bin/monitordevices.py`: the collector's session ended and started again, as the watcher
-  restarts it), and a test holds every command this release's notes name.
+  restarts it), and a test holds every command this release's notes name. It writes its own record
+  (`watch/monitor-owner-restart.json`) before it restarts, and the watcher gives that collector its start (120 s)
+  before it judges it, neither restarting it nor writing a letter; after that a stale heartbeat is a new stop, told
+  once. The owner's restart and the watcher's take one lock beside the record, so neither kills the other's new session;
+  the watcher waits 5 s at most for it, and a lock held past the owner's start is a stop, told once. A record that
+  cannot be written restarts nothing and says so; a restart that fails takes its record back; a record more than 70 s
+  ahead of the clock is ignored and taken away.
 
 ### Carried repair (K5)
 
@@ -163,6 +169,8 @@ carry the new figures.
 | Points for each order freed a step later | `board.score_frees_later` | 1 |
 | Reports the inspector rules at once | `board.inspector_rulings` | 4 (a factory with extra places) |
 | Subagents at once for the inspector | `bin/fleetagent.py`, `factory_config.CLI_SUBAGENTS` | v19.6's limit × `board.inspector_rulings`, at most 20 |
+| How long the watcher waits for the restart lock | `bin/monitorwatch.py`, `LOCK_WAIT` | 5 s |
+| How far ahead of the clock an owner's restart record still counts | `bin/monitorwatch.py`, `OWNER_AHEAD` | 70 s (the dump wait + 60) |
 
 ### Upgrading
 
