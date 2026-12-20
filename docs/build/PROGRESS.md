@@ -2036,3 +2036,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `bin/places.py`. The shortfall's 30 minutes is a wait, so it now reads `halt.elapsed` (`places.waited`): red first
   1 of 17 in `test_v21_places` (a shortfall 20 of whose 30 minutes were halted raised a place); the readings' window
   and the capacity spacing are listed in WALL with why.
+- 2026-12-20: v21 full run as `kit` at 23854a9 (4 workers, 1,331 s): kit 1,027 run, 1 error (`test_v20_settings`
+  keeps its own list of keys set only when set: `board.extra_places_max` added), 2 skipped; bin 2,680, 1 failed (the
+  halt clocks, above), 3 skipped; fence 3,031; monitor 1,229 (1 skipped); pages 665; mod 93. Both fixed and re-run as
+  `kit`: settings 4 OK, halt clocks 16 OK, places 17 OK, several 18 OK. Skips named: the retired verdict template, the
+  shallow clone's named commits, the real CLI (not on kit's PATH), the drain's /usr/bin/python3 fallback, no python3.10,
+  no playwright.
