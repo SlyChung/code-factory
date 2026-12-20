@@ -102,8 +102,10 @@ it carries **the secret** (in `monitor.front_door_secret_header`, compared in co
   stops at the next request. It refuses a caller with Claude Code among its parents, or one whose parents cannot be
   read. The file must be under `layout.tools_dir`, where no lane reaches, so the write fence keeps it as it keeps the
   devices record; the read fence keeps it from every agent (OWNER_FILE). The install's restore point (`way-back/`)
-  keeps no copy of it, nor of the remembered devices or the MCP server's secret, and going back leaves the live ones as
-  they are, even when it fails part way.
+  keeps no copy of it, nor of the remembered devices or the MCP server's secret (beside factory.toml no fence keeps an
+  agent from a copy), and going back leaves the live ones where they are: the folder is cleared around them and its
+  copy laid over, so nothing kept is moved or written and no failure part way loses one. Where a record is reached
+  through a link, going back refuses before it changes anything, in the dry run too, and says where to put it.
 - **The checks that guard a signed-in browser stay:** the host check, the origin check on every write (and a write the
   front door signed in must carry an origin, since the proxy adds its secret to whatever reaches it), the limit on
   wrong tries. The secret and the header names are never written to a log, a record, an export or a page; an action

@@ -2042,3 +2042,32 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `kit`: settings 4 OK, halt clocks 16 OK, places 17 OK, several 18 OK. Skips named: the retired verdict template, the
   shallow clone's named commits, the real CLI (not on kit's PATH), the drain's /usr/bin/python3 fallback, no python3.10,
   no playwright.
+- 2026-12-20: v21.1 (the owner's general factory dev session's brief, "the monitor takes its sign-in from the owner's
+  front door"), built on v21 (PR 57, not merged: stacked on claude/v21-several-orders at 9af6ed4). K2 first: a restart
+  each way keeps a remembered device on v21's code (bin/tests/test_v21_1_restarts.py, the real collector under a tmux
+  of its own, started by `monitorwatch.py start` and the watcher's restart; test_v21_1_install_devices.py, the real
+  install), both green on v21 too. Found: the cookie dropped by SimpleCookie behind another app's cookie with a quote,
+  a space or a backslash (a browser sends every cookie for the host name, whatever the port), and an unreadable record
+  taken for an empty one and saved over by the next login. Red first 6 of 8 in monitor/tests/test_v21_1_devices.py.
+  Not established: why the first factory's record went from two to one (the record is the owner's and was not read;
+  its listing shows it rewritten at one device's size in the minute of the 2026-12-18 install).
+- 2026-12-20: v21.1 K1: monitor/collector/front_door.py (the secret and a listed user, both, every request; off unless
+  `monitor.front_door_users` is set; fail closed on no file, a link, another owner, mode beyond 0600, an empty or short
+  secret; read again when the file changes), wired before the cookie; a front door write needs an Origin;
+  `factory monitor front-door` (64 characters, 0600, printed once, refused under Claude Code or unreadable parents);
+  settings `front_door_users`, `front_door_user_header` (X-Forwarded-User), `front_door_secret_header`
+  (X-Factory-Front-Door), `front_door_secret_file` (<tools_dir>/monitor/front-door.key, refused outside tools_dir); the
+  read fence keeps the file (OWNER_FILE) wherever it is set; the write fence's 11 new checks passed first (tools_dir is
+  in no lane); the way back keeps no copy of it, the devices or the MCP secret. Red first: test_v21_1_front_door (no
+  module), the command 5 of 7, the read fence 3 of 3 (18 subtests), the way back 1 of 1.
+- 2026-12-20: v21.1 K3 and K4: Health's Devices panel (how this browser is in, the front door's line, a record that
+  could not be read; devices_v21_1.test.js red 4 of 4), `factory status`'s `front door` line; the README's "Behind your
+  sign-in proxy"; docs/build/factory.toml.md; OPEN Q36 (which header the owner's front door names the user in: the
+  homecloud session's answer had not come; X-Forwarded-User until then).
+- 2026-12-20: v21.1 review rounds (/code-review high, each fix red first): 1) a revoke or lifetime change on an
+  unreadable record refused (409, exit 2), a chmod alone read again, replies through the front door, the lock never
+  shuts the right secret out, the secret under tools_dir, the way back holding the records across a failure and an
+  absent folder and leaving out the MCP secret: 11 red; 2) a full disk while going back: 1 red (one finding not taken:
+  the setting outside tools_dir never shipped); 3) the way back clears around the records instead of moving them;
+  4) links: 4 of 11 red; 5) refused up front, the dry run too: 3 red; 6) checked again before clearing, refused only
+  under a folder it clears: 2 red; 7) under by either path: 2 red; 8) clear.

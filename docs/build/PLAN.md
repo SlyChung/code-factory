@@ -1148,4 +1148,4 @@ its own commits:
   `factory monitor front-door`; the read fence wherever the file is set; the restore point keeps no copy.
 - [x] K3, Health's Devices panel and `factory status` say how a browser is in and whether the front door is on.
 - [x] K4, the README's "Behind your sign-in proxy"; the settings page; OPEN Q36 (the header's name).
-- [ ] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
+- [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
