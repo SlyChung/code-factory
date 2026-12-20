@@ -2062,3 +2062,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   forced clear owed with no lane to the failed ones without its force: kept. (3) two places tests and the pick path
   still read the wall clock against fixtures dated 2027: `status_line` and `several_refused` take the caller's time,
   the tests pass NOW. Red first: `test_v21_several` 2 (the between-passes replay; overdue's force).
+- 2026-12-20: review 4 of #57 (on 730d3e3..a5c63e9): one finding, real: a cap clear's force, kept through a failed
+  clear, was typed into the session seen afterwards even under its cap with an order in work. Only a wait clear's force
+  is kept there (it is checked again when replayed); several() forces a cap clear again while the session is over its
+  cap. Red first: `test_v21_several` 1.

@@ -349,6 +349,25 @@ class TheClear(Several):
         self.assertEqual(state["clear_failed_at"]["builders"].get("force"), "wait")
 
 
+    def test_a_cap_clear_owed_with_no_lane_is_not_forced_into_a_session_now_under_its_cap(self):
+        """Review 4 of #57: the lane read again shows a session under its cap (restarted): the cap's force is gone, and
+        the busy guard keeps the clear out while an order is in work."""
+        import theloop
+        self.give(1)
+        self.turn(NOW)
+        config = self.config()
+        st = theloop.read_state(config)
+        st["clear_failed"] = sorted(set(st.get("clear_failed") or []) | {"builders"})
+        st.setdefault("clear_failed_at", {})["builders"] = {
+            "at": NOW, "ctx": None, "session": None, "no_lane": True, "force": True,
+            "why": "its context 95000 tokens, past the cap of 80000, with %s in work" % self.wo}
+        theloop.write_state(config, st)
+        self.lane("builders", ctx=15000)
+        self.turn(NOW + MIN)
+        self.turn(NOW + 2 * MIN)
+        self.assertNotIn("/clear", self.typed_to("builders"), "under its cap, an order in work: not cleared")
+
+
 class NobodyAnswers(Several):
     def test_orders_in_work_with_no_subagent_running_are_named(self):
         self.give(1)
