@@ -132,13 +132,35 @@ def owner_records(config):
 
 
 def _kept_under(point, top):
-    """v21.1: the live owner records under a folder (or the record itself), each by its real path, links followed."""
+    """v21.1: the live owner records under a folder (or the record itself): each a plain file at its own stored path,
+    no link on the way (owner_problems refuses the way back before anything else)."""
     real_top = os.path.realpath(top)
-    out = set()
+    return {p for p in point.get("owner_records") or ()
+            if (p == real_top or p.startswith(real_top + os.sep)) and os.path.isfile(p) and not os.path.islink(p)
+            and os.path.realpath(p) == p}
+
+
+def owner_problems(point, folder):
+    """v21.1 (the reviews): why the way back cannot keep the live owner records where they are -> [lines]; checked
+    before anything is changed, in the dry run as in --apply. A record reached through a link (the record itself, or a
+    folder on its way), or a copy with a file or a link where a folder holding a record is."""
+    out = []
     for p in point.get("owner_records") or ():
-        real = os.path.realpath(p)
-        if (real == real_top or real.startswith(real_top + os.sep)) and os.path.isfile(real):
-            out.add(real)
+        if os.path.lexists(p) and (os.path.islink(p) or os.path.realpath(p) != p):
+            out.append("%s is reached through a link: put it back at that path as a plain file, with no link on the "
+                       "way, and run this again" % p)
+    for s in point.get("saved") or ():
+        if not s.get("tree"):
+            continue
+        kept = _kept_under(point, s["path"])
+        copy = os.path.join(folder, "files", s["copy"])
+        real = os.path.realpath(s["path"])
+        for h in sorted(_holders(s["path"], kept)):
+            there = os.path.join(copy, os.path.relpath(h, real))
+            if os.path.lexists(there) and (os.path.islink(there) or not os.path.isdir(there)):
+                out.append("%s holds the owner's records, and the copy to put back has a %s there: copy the records "
+                           "somewhere outside %s, go back, then put them back at their paths" % (
+                               h, "link" if os.path.islink(there) else "file", s["path"]))
     return out
 
 
@@ -187,9 +209,8 @@ def put_back_tree(point, path, copy):
     for h in sorted(_holders(path, kept)):
         there = os.path.join(copy, os.path.relpath(h, real))
         if os.path.lexists(there) and (os.path.islink(there) or not os.path.isdir(there)):
-            raise RuntimeError("%s holds the owner's records, and the copy to put back has a %s there (%s): nothing "
-                               "was changed; move the records out by hand first" % (
-                                   h, "link" if os.path.islink(there) else "file", there))
+            raise RuntimeError("%s holds the owner's records, and the copy to put back has a %s there (%s): this "
+                               "folder was not put back" % (h, "link" if os.path.islink(there) else "file", there))
     _clear(path, kept)
     shutil.copytree(copy, real, symlinks=True, dirs_exist_ok=True,
                     ignore=lambda d, names: {n for n in names if os.path.join(
@@ -767,6 +788,13 @@ def main(argv):
     if up:
         print("way back: refused: %s %s up: factory down first; nothing was changed" % (
             ", ".join(up), "is" if len(up) == 1 else "are"), file=sys.stderr)
+        return 2
+    problems = owner_problems(point, folder)       # v21.1: before anything changes, the dry run too
+    if problems:
+        print("way back: refused: the monitor's owner records (its devices and secrets) could not be kept where they "
+              "are; nothing was changed:", file=sys.stderr)
+        for line in problems:
+            print("  " + line, file=sys.stderr)
         return 2
     try:
         lost = losses(point, folder)

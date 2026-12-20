@@ -106,16 +106,41 @@ class Restore(unittest.TestCase):
         self.assertEqual(self.live(), ("live-secret\n", '{"devices": []}'))
         self.assertFalse(os.path.islink(os.path.join(self.tools, "door.key")))
 
-    def test_a_record_whose_folder_became_a_link_stays(self):
+    def point_on_disk(self):
+        folder = os.path.join(self.tmp, "way-back")
+        os.makedirs(os.path.join(folder, "files"))
+        shutil.copytree(self.copy, os.path.join(folder, "files", "1"), symlinks=True)
+        return dict(self.point, saved=[{"path": self.tools, "copy": "1", "tree": True}]), folder
+
+    def test_a_record_reached_through_a_link_refuses_the_way_back_before_anything(self):
         state = os.path.join(self.tools, "state")
         os.makedirs(state)
         os.rename(os.path.join(self.tools, "monitor"), os.path.join(state, "monitor"))
         os.symlink(os.path.join(state, "monitor"), os.path.join(self.tools, "monitor"))
-        wayback.put_back_tree(self.point, self.tools, self.copy)
-        with open(os.path.join(state, "monitor", "devices.json")) as h:
-            self.assertEqual(h.read(), '{"devices": []}')
-        with open(os.path.join(state, "monitor", "front-door.key")) as h:
-            self.assertEqual(h.read(), "live-secret\n")
+        point, folder = self.point_on_disk()
+        problems = wayback.owner_problems(point, folder)
+        self.assertEqual(len(problems), 2, problems)
+        self.assertIn(self.devices, "\n".join(problems))
+        self.assertIn("as a plain file", problems[0])
+
+    def test_a_record_s_path_made_a_link_elsewhere_is_never_kept_in_its_place(self):
+        os.makedirs(os.path.join(self.copy, "fleet"), exist_ok=True)
+        target = os.path.join(self.tools, "fleet", "applied.json")
+        os.makedirs(os.path.dirname(target))
+        with open(target, "w") as h:
+            h.write("the install's")
+        os.remove(self.devices)
+        os.symlink(target, self.devices)
+        point, folder = self.point_on_disk()
+        self.assertTrue(wayback.owner_problems(point, folder))
+        self.assertNotIn(target, wayback._kept_under(point, self.tools))
+
+    def test_a_copy_with_a_link_where_a_holder_is_is_named_in_the_dry_run(self):
+        os.symlink("../state/monitor", os.path.join(self.copy, "monitor"))
+        point, folder = self.point_on_disk()
+        problems = wayback.owner_problems(point, folder)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("outside", problems[0])
 
     def test_a_link_the_install_added_is_taken_away_whatever_it_points_to(self):
         link = os.path.join(self.tools, "live")
@@ -124,7 +149,7 @@ class Restore(unittest.TestCase):
         self.assertFalse(os.path.lexists(link))
         self.assertEqual(self.live(), ("live-secret\n", '{"devices": []}'))
 
-    def test_a_copy_with_a_link_where_a_holder_is_refuses_before_clearing(self):
+    def test_and_put_back_alone_still_refuses_before_clearing(self):
         os.symlink("../state/monitor", os.path.join(self.copy, "monitor"))
         with open(os.path.join(self.tools, "kept-until-refused"), "w") as h:
             h.write("x")
