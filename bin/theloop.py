@@ -648,13 +648,14 @@ def start_line(config, stem):
         if places.multi(config, stem) and board.exists(config.vault_dir):
             work = places.busy(board.load(config.vault_dir), stem)
             if work:                              # v21 (K3): a session cleared with orders in work takes each up
-                line = RESUME_LINE % (len(work), ", ".join("%s (%s)" % (o["id"], o["status"]) for o in work), stem)
+                count = "%d order%s" % (len(work), "" if len(work) == 1 else "s")
+                line = RESUME_LINE % (count, ", ".join("%s (%s)" % (o["id"], o["status"]) for o in work), stem)
     except Exception:
         pass
     return line
 
 
-RESUME_LINE = ("Your session is clear, with %d orders in work: %s. Read where each stands (factory board show <wo>) and "
+RESUME_LINE = ("Your session is clear, with %s in work: %s. Read where each stands (factory board show <wo>) and "
                "take each up: dispatch a picked one to its subagents again, and wait for a reported one's verdict "
                "(method/the-loop.md); then factory board jobs %s for the rest.")
 PLACE_LINE = ("%s can be picked now beside what you have in work (%s, an extra place): pick it and dispatch it to its "
@@ -834,7 +835,7 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
         if a["type"] == "trade":
             if not places.busy(rec, stem):
                 continue
-            can = [o for o in places.pickable(rec, stem) if places.refusal(config, rec, stem, o["id"]) is None]
+            can = [o for o in places.pickable(rec, stem) if places.refusal(config, rec, stem, o["id"], now=now) is None]
             if not can:
                 continue
             key = told_key(can[0])
@@ -842,7 +843,7 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
                 continue
             line = PLACE_LINE % (can[0]["id"], ", ".join(o["id"] for o in places.busy(rec, stem)), stem)
         else:
-            sh = places.share(config, rec)
+            sh = places.share(config, rec, now=now)
             waiting = [o for o in places.to_rule(rec) if o.get("agent") != stem or o.get("kind") == "met"]
             n = min(1 + sh["inspector"], places.at_once(rec, waiting))
             if n < 2:
@@ -1116,6 +1117,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                 prev = state.setdefault("clears_owed", {}).get(stem) or {}    # the review of #53: an idle clear
                 state["clears_owed"][stem] = {"why": prev.get("why") or "its box held the kit's lines unsent",
                                               "line": prev.get("line", True), "since": prev.get("since", now)}
+                if prev.get("force"):             # review 2 of #57 (4): a forced clear stays forced
+                    state["clears_owed"][stem]["force"] = prev["force"]
                 state["clear_failed"] = [x for x in state.get("clear_failed") or [] if x != stem]
             if what:
                 settled.append((stem, "its box held the kit's own text unsent: %s" % what))
@@ -1209,6 +1212,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         if stem in failed:                        # the third review of #44 (1): its clears did not take; it works on
             owed.pop(stem, None)
             ended_failed[stem] = {"why": why, "at": now}  # the fourth review (8): kept for when the failure ends
+            if force:
+                ended_failed[stem]["force"] = force       # review 2 of #57 (4)
             if (line and running(stem) and stem not in told_now and fleetwatch.turn_over(lanes.get(stem))
                     and not gate_shut()):         # v20.3 (K1): never silent; told its list in the session it has
                 got = send(stem, FAILED_LINE % (stem, stem))
@@ -1229,7 +1234,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         if not fleetwatch.turn_over(lanes.get(stem)):     # the review of #44 (3a): never mid-turn
             owed[stem] = {"why": why, "line": line, "since": (owed.get(stem) or {}).get("since", now)}   # F8
             if force:                             # review 1 of #57 (1): a forced clear stays forced when owed
-                owed[stem]["force"] = True
+                owed[stem]["force"] = force
             out.append((stem, "clear owed, its turn runs: " + why))
             return
         if line and holding() and not any(goes_on(o) for o in work_on_list(config, board.load(vault), stem)):
@@ -1240,7 +1245,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         if not went_in(got):                      # v20.3 (K1): not cleared; owed, and tried at the next pass
             owed[stem] = {"why": why, "line": line, "since": (owed.get(stem) or {}).get("since", now)}
             if force:
-                owed[stem]["force"] = True
+                owed[stem]["force"] = force
             out.append((stem, "clear did not go in (%s), owed: %s" % (not_in(got), why)))
             return
         owed.pop(stem, None)
@@ -1254,6 +1259,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             lane = lanes.get(stem) or {}
             checks[stem] = {"at": now, "ctx": lane.get("context_tokens"), "session": lane.get("session"), "why": why,
                             "t0": t0}
+            if force:
+                checks[stem]["force"] = force     # review 2 of #57 (4): owed again forced if it does not take
             start_after(stem, t0, why, old=lane.get("session"), cleared=now)
         record_clear(config, stem, "cleared", why, now)
         out.append((stem, "cleared: " + why))
@@ -1272,8 +1279,12 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             if back and not down:                 # the session it could not clear is still the one: clear it now
                 owed[stem] = {"why": "%s (owed while the kit read no lane)" % ((ended or {}).get("why") or c.get("why")),
                               "line": True, "since": now}
+                if (ended or {}).get("force") or c.get("force"):          # review 2 of #57 (4)
+                    owed[stem]["force"] = (ended or {}).get("force") or c.get("force")
             elif not down and ended and lane.get("session_t0") is not None and ended["at"] >= lane["session_t0"]:
                 owed[stem] = {"why": "%s, in the session now seen" % ended["why"], "line": True, "since": now}
+                if ended.get("force"):                                      # review 2 of #57 (4)
+                    owed[stem]["force"] = ended["force"]
             out.append((stem, "its session is down: its clears resume" if down else
                         "its lane is read again: the clear it was owed is owed" if back else
                         "a newer session: its clears resume"))
@@ -1295,6 +1306,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                 got = send(stem, CLEAR)
                 checks[stem] = {"at": now, "ctx": lane.get("context_tokens"), "session": lane.get("session"),
                                 "why": c.get("why"), "retried": True, "t0": t0}
+                if c.get("force"):
+                    checks[stem]["force"] = c["force"]
                 if not went_in(got):              # v20.3 (K1): typed nothing more; judged at the next check
                     out.append((stem, "clear did not take; tried again, did not go in (%s)" % not_in(got)))
                     continue
@@ -1334,7 +1347,11 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             out.append((stem, "told its start line: " + (o.get("why") or "owed")))
     for stem, o in list(owed.items()):            # a clear owed at the last pass, its turn over now
         if stem not in failed:
-            clear(stem, o.get("why") or "owed", line=o.get("line", True), force=bool(o.get("force")))
+            force = o.get("force") or False
+            if force == "wait" and not all(w["status"] == "reported" and w["id"] in waited
+                                           for w in places.busy(rec, stem)):
+                force = False                     # review 2 of #57 (2): its reason, only reports left, is gone
+            clear(stem, o.get("why") or "owed", line=o.get("line", True), force=force)
 
     for e in log:                                 # F4: a pick or a form by an agent names the order its session works,
         who, oid = e.get("who"), e.get("id")      # seen between two passes
@@ -1352,10 +1369,13 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             t, o = track[oid], rec.orders.get(oid)
             if o is None or o.get("agent") != stem or o["status"] in ("new", "withdrawn"):
                 track.pop(oid)
+                waited.discard(oid)               # review 2 of #57 (3): forgotten with the order
                 continue
             s, n = o["status"], len(o.get("rulings") or [])
-            if s != "reported":                   # review 1 of #57 (3): a wait clear stands for one report only
-                waited.discard(oid)
+            if s != "reported" or n > t.get("rulings", 0):
+                waited.discard(oid)               # review 1 and 2 of #57 (3): a wait clear stands for one report
+            if s == "reported" and n > t.get("rulings", 0):
+                t = dict(t, status=None)          # reported again since the last pass: its wait starts afresh
             if s == "picked" and t.get("status") == "reported" and n > t.get("rulings", 0):
                 last = ((o.get("rulings") or [{}])[-1]).get("verdict")
                 if last == "confirm":
@@ -1392,7 +1412,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         elif len(reported) == len(work) and all(
                 halt.elapsed(config, track[o["id"]]["since"], now) >= wait for o in reported):
             waited.update(o["id"] for o in reported)  # only reports left, past the wait: cleared, as one order was
-            clear(stem, "%s: no verdict in %d min" % (", ".join(o["id"] for o in reported), wait // 60), force=True)
+            clear(stem, "%s: no verdict in %d min" % (", ".join(o["id"] for o in reported), wait // 60), force="wait")
             return
         lane = lanes.get(stem) or {}
         cap = config.fresh_for(stem).get("threshold")

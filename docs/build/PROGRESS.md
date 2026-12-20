@@ -2048,3 +2048,11 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   no time, and a step that raises writes none. (3) `cleared_waiting` never forgot an order, so one cleared past the
   wait, denied, picked and reported again was never cleared on the wait again: an id leaves it once its order is no
   longer reported. Red first: `test_v21_several` 2 of 20, `test_v21_places` 2 of 19.
+- 2026-12-20: review 2 of #57 (on 9af6ed4..21d17cf): four findings, all real. (1) `allowed()` read the wall clock:
+  the caller's time is passed through `share`, `refusal`, `holds`, `lanes_view` and `measure` (the fixtures were dated
+  2027 and would have gone red on 2027-01-15). (2) an owed wait clear stayed forced after its reason went (an order
+  picked again): forced wait clears are owed as "wait" and replayed forced only while every order in work is a report
+  past the wait. (3) an order denied and reported again between two passes was never forgotten: forgotten when its
+  rulings go up, and when the loop stops following it. (4) the typist's settle, a clear that did not take and its
+  recovery rebuilt the owed clear without its force: they keep it. Also: the start line says "1 order", not "1 orders".
+  Red first: `test_v21_places` 1 of 20, `test_v21_several` 3 of 23.

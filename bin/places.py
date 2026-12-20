@@ -357,9 +357,9 @@ def pickable(rec, stem):
             and clash(rec, o, mine) is None]
 
 
-def share(config, rec, places=None):
+def share(config, rec, places=None, now=None):
     """How the places split now. -> {places, inspector, trades, waiting, trades_used, used}"""
-    places = allowed(config) if places is None else places
+    places = allowed(config, now) if places is None else places
     waiting = to_rule(rec)
     demand = max(0, at_once(rec, waiting) - 1) if inspectors(config) else 0
     reserved = min(places, demand)
@@ -368,7 +368,7 @@ def share(config, rec, places=None):
             "trades_used": used, "used": used + reserved}
 
 
-def refusal(config, rec, stem, oid, places=None):
+def refusal(config, rec, stem, oid, places=None, now=None):
     """K2, K3: why a trade's pick of a work order needs what it may not have, or None. One order to a repository; a
     denial back on its list worked first; a second or later order only on a free extra place, the reports waiting
     served first and the trades' orders in K2's order."""
@@ -389,10 +389,10 @@ def refusal(config, rec, stem, oid, places=None):
         return "%s comes first: %s" % (first[0]["id"], CLASSES[order_class(rec, first[0])])
     if not mine:
         return None
-    sh = share(config, rec, places)
+    sh = share(config, rec, places, now)
     free = sh["trades"] - sh["trades_used"]
     if free <= 0:
-        return holds(config, rec, sh)
+        return holds(config, rec, sh, now)
     ahead = [x for t in trades(config) if t != stem and in_work(rec, t)
              for x in pickable(rec, t) if order_class(rec, x) < cls]
     if len(ahead) >= free:
@@ -402,9 +402,9 @@ def refusal(config, rec, stem, oid, places=None):
     return None
 
 
-def holds(config, rec, sh=None):
+def holds(config, rec, sh=None, now=None):
     """One line: what holds the places."""
-    sh = sh or share(config, rec)
+    sh = sh or share(config, rec, now=now)
     st = read_state(config)
     land = st.get("landing") or {}
     why = ("the week lands at %s of a ceiling of %s" % (land.get("landing"), land.get("ceiling"))
@@ -427,8 +427,8 @@ def measure(config, now, rec=None, places=None, changed=False):
         return None
     rec = rec or board.load(config.vault_dir)
     import theloop
-    places = allowed(config) if places is None else places
-    sh = share(config, rec, places)
+    places = allowed(config, now) if places is None else places
+    sh = share(config, rec, places, now)
     working, idle_work, idle_none = [], [], []
     for stem, a in sorted(config.agents.items()):
         if a.get("type") not in theloop.LIST_TYPES:
@@ -457,8 +457,9 @@ def lanes_view(config, rec=None, now=None):
     import board
     rec = rec or (board.load(config.vault_dir) if board.exists(config.vault_dir) else None)
     st = read_state(config)
-    sh = share(config, rec) if rec is not None else {"places": allowed(config), "used": 0, "waiting": 0,
-                                                       "inspector": 0, "trades": allowed(config), "trades_used": 0}
+    n = allowed(config, now)                  # review 2 of #57: at the caller's time, not the wall clock
+    sh = share(config, rec, now=now) if rec is not None else {"places": n, "used": 0, "waiting": 0, "inspector": 0,
+                                                               "trades": n, "trades_used": 0}
     agents = {}
     if rec is not None:
         for stem in sorted(config.agents):
