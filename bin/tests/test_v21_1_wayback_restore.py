@@ -98,6 +98,41 @@ class Restore(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.tools, "added-by-the-install")))
         self.assertEqual(self.live(), ("live-secret\n", '{"devices": []}'))
 
+    def test_a_link_to_a_record_is_removed_and_the_copy_never_writes_through_it(self):
+        os.symlink(self.key, os.path.join(self.tools, "door.key"))
+        with open(os.path.join(self.copy, "door.key"), "w") as h:
+            h.write("the copy's file")
+        wayback.put_back_tree(self.point, self.tools, self.copy)
+        self.assertEqual(self.live(), ("live-secret\n", '{"devices": []}'))
+        self.assertFalse(os.path.islink(os.path.join(self.tools, "door.key")))
+
+    def test_a_record_whose_folder_became_a_link_stays(self):
+        state = os.path.join(self.tools, "state")
+        os.makedirs(state)
+        os.rename(os.path.join(self.tools, "monitor"), os.path.join(state, "monitor"))
+        os.symlink(os.path.join(state, "monitor"), os.path.join(self.tools, "monitor"))
+        wayback.put_back_tree(self.point, self.tools, self.copy)
+        with open(os.path.join(state, "monitor", "devices.json")) as h:
+            self.assertEqual(h.read(), '{"devices": []}')
+        with open(os.path.join(state, "monitor", "front-door.key")) as h:
+            self.assertEqual(h.read(), "live-secret\n")
+
+    def test_a_link_the_install_added_is_taken_away_whatever_it_points_to(self):
+        link = os.path.join(self.tools, "live")
+        os.symlink(os.path.join(self.tools, "monitor"), link)
+        wayback.take_away(self.point, link)
+        self.assertFalse(os.path.lexists(link))
+        self.assertEqual(self.live(), ("live-secret\n", '{"devices": []}'))
+
+    def test_a_copy_with_a_link_where_a_holder_is_refuses_before_clearing(self):
+        os.symlink("../state/monitor", os.path.join(self.copy, "monitor"))
+        with open(os.path.join(self.tools, "kept-until-refused"), "w") as h:
+            h.write("x")
+        with self.assertRaises(RuntimeError):
+            wayback.put_back_tree(self.point, self.tools, self.copy)
+        self.assertTrue(os.path.exists(os.path.join(self.tools, "kept-until-refused")), "nothing cleared")
+        self.assertEqual(self.live(), ("live-secret\n", '{"devices": []}'))
+
     def test_the_mcp_secret_is_an_owner_record(self):
         config = mock.Mock(layout={"tools_dir": "_tools"}, monitor={"front_door_secret_file": "_tools/x.key"})
         config.at_root = lambda p: os.path.join(self.tmp, p)

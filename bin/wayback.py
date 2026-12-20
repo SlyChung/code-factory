@@ -132,60 +132,82 @@ def owner_records(config):
 
 
 def _kept_under(point, top):
-    """v21.1: the live owner records under a folder (or the record itself), by real path."""
+    """v21.1: the live owner records under a folder (or the record itself), each by its real path, links followed."""
     real_top = os.path.realpath(top)
-    return {p for p in point.get("owner_records") or ()
-            if (p == real_top or p.startswith(real_top + os.sep)) and os.path.lexists(p)}
+    out = set()
+    for p in point.get("owner_records") or ():
+        real = os.path.realpath(p)
+        if (real == real_top or real.startswith(real_top + os.sep)) and os.path.isfile(real):
+            out.add(real)
+    return out
+
+
+def _holders(top, kept):
+    """The folders, by real path, from a folder down to each owner record kept under it."""
+    real = os.path.realpath(top)
+    out = set()
+    for k in kept:
+        d = os.path.dirname(k)
+        while d == real or d.startswith(real + os.sep):
+            out.add(d)
+            d = os.path.dirname(d)
+    return out
 
 
 def _clear(path, kept):
-    """Everything under a folder taken away but the owner records kept and the folders that hold them. Nothing kept is
-    moved, copied or written, so no failure part way (a full disk, a mount) can lose one (the reviews of v21.1)."""
+    """Everything under a folder taken away but the owner records kept (plain files at their own real paths) and the
+    folders that hold them; every link is removed, never followed. Nothing kept is moved, copied or written, so no
+    failure part way (a full disk, a mount) can lose one (the reviews of v21.1)."""
     real = os.path.realpath(path)
-    holders = {os.path.dirname(k) for k in kept}
-    for k in kept:
-        d = os.path.dirname(k)
-        while d.startswith(real + os.sep):
-            d = os.path.dirname(d)
-            holders.add(d)
-    for d, dirs, names in os.walk(path, topdown=False):
-        rd = os.path.realpath(d)
+    holders = _holders(path, kept)
+    for d, dirs, names in os.walk(real, topdown=False):
         for n in names:
             p = os.path.join(d, n)
-            if os.path.realpath(p) not in kept:
+            if os.path.islink(p) or p not in kept:
                 os.remove(p)
         for n in dirs:
             p = os.path.join(d, n)
             if os.path.islink(p):
                 os.remove(p)
-            elif os.path.join(rd, n) not in holders:
+            elif p not in holders:
                 shutil.rmtree(p)
 
 
 def put_back_tree(point, path, copy):
     """A folder put back from its copy. The live owner records under it (the point keeps no copy of them) stay where
-    they are, untouched: the rest is cleared around them and the copy laid over, never over a record."""
+    they are, untouched: the rest is cleared around them and the copy laid over, never over a record. A copy that has a
+    file or a link where a folder holding a record is refuses before anything is cleared."""
     kept = _kept_under(point, path)
     if not kept:
         if os.path.lexists(path):
             shutil.rmtree(path)
         shutil.copytree(copy, path, symlinks=True)
         return
-    _clear(path, kept)
     real = os.path.realpath(path)
-    shutil.copytree(copy, path, symlinks=True, dirs_exist_ok=True,
+    for h in sorted(_holders(path, kept)):
+        there = os.path.join(copy, os.path.relpath(h, real))
+        if os.path.lexists(there) and (os.path.islink(there) or not os.path.isdir(there)):
+            raise RuntimeError("%s holds the owner's records, and the copy to put back has a %s there (%s): nothing "
+                               "was changed; move the records out by hand first" % (
+                                   h, "link" if os.path.islink(there) else "file", there))
+    _clear(path, kept)
+    shutil.copytree(copy, real, symlinks=True, dirs_exist_ok=True,
                     ignore=lambda d, names: {n for n in names if os.path.join(
                         real, os.path.relpath(os.path.join(d, n), copy)) in kept})
 
 
 def take_away(point, path):
-    """A folder or file the point says was not there yet, taken away; the live owner records under it stay."""
+    """A folder or file the point says was not there yet, taken away; the live owner records under it stay. A link is
+    removed itself, which never touches what it points to."""
+    if os.path.islink(path):
+        os.remove(path)
+        return
     kept = _kept_under(point, path)
     if kept:
-        if os.path.isdir(path) and not os.path.islink(path):
+        if os.path.isdir(path):
             _clear(path, kept)
         return
-    if os.path.isdir(path) and not os.path.islink(path):
+    if os.path.isdir(path):
         shutil.rmtree(path)
     elif os.path.lexists(path):
         os.remove(path)
