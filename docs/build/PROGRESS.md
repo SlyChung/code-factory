@@ -2103,3 +2103,13 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   record contradicted: idleness reads `places.pickable`. (2) `factory monitor restart` on a stale heartbeat left the
   watcher no record, so its next turn could kill the new collector and write the owner a letter:
   `monitorwatch.owner_restart` records `stop.restarted_at` (and the stop as told). Red first: score 1, release 1.
+- 2026-12-20: review 2 of v21.2 (on e6d3271..970ba1b): three findings on review 1's monitor fix, all real. The grace
+  was written only when the beat was already stale, `told` stopped every later letter about that stop, and the owner's
+  restart could race the watcher's own pass. `factory monitor restart` now writes its own record
+  (watch/monitor-owner-restart.json) before restarting; the watcher waits START_SECONDS from it and looks again just
+  before its own restart. Red first: release 2 of 5 (errors: no owner record), then 5 OK.
+- 2026-12-20: the first full run as kit (e6d3271) gave 6 failures; three were this release's: places.why_idle's
+  longest wait is a measure (named in the halt clocks' WALL), board now reaches bin/score.py and bin/places.py inside
+  its functions (allowed in vaultnotes' standard-library check, which now also checks both tops), and the committed
+  work sample regenerated (`score` per order, `late_verdicts`, `verdict_wait`). Two step2 base checks failed on a
+  shallow clone (fixed by unshallowing; CI's history job runs them); the monitor sockets/tmux failure was load.

@@ -77,6 +77,8 @@ WALL = {
     ("bin/places.py", "measure", "now - (last.get('t') or 0)"): "the capacity record's spacing: a measure, not a wait",
     ("bin/places.py", "waited", "now - since"): "the wall clock where the halt record cannot be read",
     ("bin/places.py", "allowed", "now - float(st['t'])"): "the places' freshness: a watcher that stopped gives none",
+    ("bin/places.py", "why_idle", "now - (o.get('since') or now)"):
+        "v21.2 (K3): the longest a report has waited, shown in the capacity record; nothing waits on it",
     ("bin/board.py", "for_owner", "now - o['since']"): "the hours shown, after the limit read through halt.elapsed",
     ("bin/board.py", "for_owner", "now - (o.get('since') or now)"): "a caller with no factory: no halt record to read",
     ("bin/floor.py", "stalled_for", "now - since"): "a caller with no factory: no halt record to read",
