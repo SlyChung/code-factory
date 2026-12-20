@@ -5,9 +5,11 @@ v21's notes named it, and the first factory did not have it).
     python3 -m unittest discover -s bin/tests -p 'test_v21_2_release.py'
 """
 import io
+import json
 import os
 import re
 import sys
+import threading
 import types
 import unittest
 
@@ -119,6 +121,91 @@ class TheNotes(unittest.TestCase):
             m = tomllib.load(h)
         self.assertEqual((m["release"], m["closes"]), ("v21.2", ["repair-p5"]))
         self.assertEqual([c["agents"] for c in m["change"]], ["type:trade"])
+
+
+class OwnersRestartRound3(unittest.TestCase):
+    """Review 3 of the v21.2 pull request: the owner's restart and the watcher's, five ways they went wrong."""
+    NOW = 1800000000.0
+
+    def setUp(self):
+        import fleetwatch
+        import monitorwatch
+        import tempfile
+        self.mw = monitorwatch
+        self.state, self.did, self.told = {}, [], []
+        names = ("heartbeat", "read_state", "write_state", "restart", "tell", "window_open", "bound", "owner_path")
+        old = {n: getattr(monitorwatch, n) for n in names}
+        self.addCleanup(lambda: [setattr(monitorwatch, n, f) for n, f in old.items()])
+        rec = fleetwatch.record
+        self.addCleanup(lambda: setattr(fleetwatch, "record", rec))
+        fleetwatch.record = lambda *a, **k: None
+        self.dir = tempfile.mkdtemp(prefix="owner-r3-")
+        monitorwatch.owner_path = lambda config: os.path.join(self.dir, "watch", "monitor-owner-restart.json")
+        monitorwatch.heartbeat = lambda config: (self.NOW - 900, 4242)
+        monitorwatch.read_state = lambda config: json.loads(json.dumps(self.state))
+        monitorwatch.write_state = lambda config, data: (self.state.clear(), self.state.update(data))
+        monitorwatch.restart = lambda config: self.did.append(threading.current_thread().name) or None
+        monitorwatch.tell = lambda config, now, stop, did, *a: self.told.append(did)
+        monitorwatch.window_open = lambda config, now: False
+        monitorwatch.bound = lambda: 300
+        self.cfg = types.SimpleNamespace(monitor={"enabled": True, "tmux_session": "toy-monitor"}, timezone="UTC")
+
+    def look(self, at):
+        return self.mw.monitor_pass(self.cfg, at, ask_dump=lambda c, p: None, keep_pane=lambda c: None)
+
+    def test_an_owner_restart_that_never_beats_is_told_though_the_stop_before_it_was(self):
+        n = self.NOW
+        self.state.update({"stop": {"beat": n - 2000, "at": n - 1900, "told": True, "refused": True},
+                           "restarts": [n - 300, n - 600, n - 900]})
+        self.assertIsNone(self.mw.owner_restart(self.cfg, n))
+        self.look(n + 130)
+        self.assertEqual(len(self.told), 1, "the owner's restart failed to beat: a new stop, and the owner is told")
+        self.assertIn("left it stopped", self.told[0])
+
+    def test_an_owner_record_far_ahead_of_the_clock_does_not_hold_the_watcher(self):
+        os.makedirs(os.path.dirname(self.mw.owner_path(self.cfg)))
+        with open(self.mw.owner_path(self.cfg), "w") as h:
+            json.dump({"t": self.NOW + 3600}, h)
+        self.look(self.NOW)
+        self.assertEqual(len(self.did), 1, "a record an hour ahead is no restart in progress: the watcher restarts")
+        self.look(self.NOW + 30)
+        self.assertEqual(len(self.told), 1, "and it writes its one letter, not one a pass")
+
+    def test_a_record_that_cannot_be_written_is_said_not_raised(self):
+        with open(os.path.join(self.dir, "watch"), "w") as h:
+            h.write("a file where the folder goes")
+        problem = self.mw.owner_restart(self.cfg, self.NOW)
+        self.assertIn("cannot be written", problem or "")
+        self.assertEqual(self.did, [], "not restarted: the watcher would not know to wait for it")
+
+    def test_a_failed_owner_restart_leaves_the_watcher_free_to_restart(self):
+        self.mw.restart = lambda config: self.did.append("owner") or "tmux new-session failed (exit 1)"
+        self.assertEqual(self.mw.owner_restart(self.cfg, self.NOW), "tmux new-session failed (exit 1)")
+        self.mw.restart = lambda config: self.did.append("watcher") or None
+        self.look(self.NOW + 10)
+        self.assertEqual(self.did, ["owner", "watcher"], "nothing is starting, so nothing is waited for")
+
+    def test_an_owner_restart_during_the_watcher_s_own_waits_for_it(self):
+        events = []
+        def owner():
+            self.mw.owner_restart(self.cfg, self.NOW + 12)
+            events.append("owner done")
+        def restart(config):
+            name = threading.current_thread().name
+            events.append(name + " restarts")
+            if name == "MainThread":
+                t = threading.Thread(target=owner, name="owner")
+                t.start()
+                t.join(0.5)
+                events.append("watcher done")
+                self.addCleanup(t.join)
+                self.thread = t
+            return None
+        self.mw.restart = restart
+        self.look(self.NOW)
+        self.thread.join(5)
+        self.assertEqual(events, ["MainThread restarts", "watcher done", "owner restarts", "owner done"],
+                         "the owner's restart waits for the watcher's: it neither kills it mid-start nor collides")
 
 
 if __name__ == "__main__":

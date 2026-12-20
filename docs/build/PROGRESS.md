@@ -2113,3 +2113,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   its functions (allowed in vaultnotes' standard-library check, which now also checks both tops), and the committed
   work sample regenerated (`score` per order, `late_verdicts`, `verdict_wait`). Two step2 base checks failed on a
   shallow clone (fixed by unshallowing; CI's history job runs them); the monitor sockets/tmux failure was load.
+- 2026-12-20: review 3 of v21.2 (on 970ba1b..e4a09f6): five findings on the owner's monitor restart, all real. A stop
+  already told stayed told after the owner's restart failed to beat (now a new stop once the owner restarted since);
+  a record far ahead of the clock held the watcher (ignored past OWNER_AHEAD = DUMP_WAIT + 60 s); an unwritable record
+  raised (now said, and nothing restarted); a failed restart kept its record (taken back); the race was only narrowed
+  (both restarts now take a flock beside the record). Red first: release 5 of 10, then 10 OK; watcher suites 72 OK.
