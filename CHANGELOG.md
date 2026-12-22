@@ -91,7 +91,7 @@ minutes later with its letter unread.
   it began. Written whole, about once a minute, halted, shut or not.
 - **One line of the same,** `<tools_dir>/watch/status.txt`: `OK 11:49 | pace go 76/78 | working 2 | ready 5 | waiting 0 |
   meter 76% (4 stale) | flags 0`. Its first word is `RED` when anything on Health is red, `UNREAD` when a part could not
-  be read (the monitor stopped, for one), `HALTED`, `SHUT` (the usage gate), else `OK`. Its time stands still when the watcher has stopped.
+  be read (the monitor stopped, or the watcher's own passes failing), `HALTED`, `SHUT` (the usage gate), else `OK`. Its time stands still when the watcher has stopped.
 - **The meter says who wrote what (K2),** `<tools_dir>/usage/meter-writes.jsonl`: a line when a status line brings a
   figure new to its session, or changes the stored one, and when one is refused: the agent, the figure and reset time it
   brought, what was stored and whose, whether it was taken and why not. The same refusal is written once, so a redraw
@@ -108,7 +108,8 @@ minutes later with its letter unread.
   mailbox before and after, whether it was cleared and why.
 - **No idle clear over an unread letter (K6).** An agent that says it is idle is not cleared while a letter at the top of
   its mailbox has no first read by it in the read hook's record. The watcher says so once, and clears it when
-  they are read or filed, if it is idle still. Its own letters, a README and a letter about closed work count for
+  they are read or filed, if it is idle still. Held as long as `board.clear_owed_minutes`, it is an amber line on Health, for
+  nothing asks an agent to read a letter that asks nothing. Its own letters, a README and a letter about closed work count for
   nothing. Every other clear is as before.
 - **The retired mailbox's warning is printed once a day (K7).** Health's line stands as before.
 

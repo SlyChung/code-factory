@@ -136,7 +136,8 @@ def agents(config, rec, now, lanes, running, stale=()):
     for stem in config.agents:
         lane, mine, clear = lanes.get(stem) or {}, kept.get(stem) or {}, clears.get(stem) or {}
         work = places.busy(rec, stem) if rec is not None else []
-        turn = max((t for t in (lane.get("last_call"), theloop.turn_ended(config, stem), theloop.turn_worked(config, stem))
+        call = None if lane.get("pane") else lane.get("last_call")      # a pane's is its last print, not a turn
+        turn = max((t for t in (call, theloop.turn_ended(config, stem), theloop.turn_worked(config, stem))
                     if t is not None), default=None)
         if not running(stem):
             state = "down"
@@ -252,13 +253,13 @@ def line_of(doc, clock):
         pct(m and m["used"]), len(m["stale"]) if m else "?", len(doc["red"]) if doc["red"] is not None else "?")
 
 
-def build(config, now, lanes=None, running=None):
-    """The status document. A part that cannot be read is null and named in `unread`; it stops no other."""
+def build(config, now, lanes=None, running=None, failed=None):
+    """The status document. failed: what stopped the watcher's own passes, when something did. A part that cannot be read is null and named in `unread`; it stops no other."""
     import fleetagent
     import fleetfresh
     import fleetwatch
     import halt
-    unread = []
+    unread = ["a pass of the watcher: %s" % failed] if failed else []
 
     def part(name, make):
         try:

@@ -658,6 +658,13 @@ def overdue(config, state, lanes, failed, now, running=lambda stem: False):
                                                                   "nothing"), now,
                    cause={"kind": "clear owed", "agent": stem, "since": since})
         out.append((stem, "clear owed over %d min: on Health" % bound))
+    for stem, since in sorted((state.get("unread_held") or {}).items()):     # v21.4 (K6): nothing asks it to read a
+        letters = unread(config, stem)                                     # letter that asks nothing, so Health does
+        if letters and halt.elapsed(config, since, now) >= bound * 60:
+            floor.find(config, stem, "%s is idle and has not been cleared for over %d min: %s in its mailbox (the first %s) "
+                       "not read since it came; it is cleared once they are read or filed" % (
+                           stem, bound, "1 letter" if len(letters) == 1 else "%d letters" % len(letters), letters[0]),
+                       now, cause={"kind": "clear held", "agent": stem, "since": since})
     if any(not v.get("pane") for v in lanes.values()) or not any(a["type"] in LIST_TYPES for a in config.agents.values()):
         state.pop("no_lanes_since", None)
         state.pop("paneless", None)
@@ -1286,7 +1293,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             if stem not in unread_held:
                 out.append((stem, "not cleared, %d unread letter%s in its mailbox (%s): %s" % (
                     len(letters), "" if len(letters) == 1 else "s", letters[0], why)))
-            unread_held[stem] = now
+            unread_held.setdefault(stem, now)
             return
         unread_held.pop(stem, None)
         if not fleetwatch.turn_over(lanes.get(stem)):     # the review of #44 (3a): never mid-turn

@@ -89,6 +89,14 @@ class EachState(Status):
         lanes["keeper"]["last_call"] = NOW
         self.assertEqual(self.state_of("keeper", lanes=lanes)["state"], "idle")
 
+    def test_a_pane_that_prints_is_no_turn(self):
+        import theloop
+        theloop.record_clear(self.config(), "keeper", "cleared", "idle after housekeeping", NOW - MIN)
+        lanes = self.lanes_now()
+        lanes["keeper"] = {"state": "idle", "last_call": NOW, "pane": True}
+        got = self.state_of("keeper", lanes=lanes)
+        self.assertEqual((got["state"], got["last_turn"]), ("cleared", None))
+
     def test_down(self):
         self.up.discard("keeper")
         self.assertEqual(self.state_of("keeper")["state"], "down")
@@ -146,6 +154,10 @@ class TheLine(Status):
         self.assertEqual((doc["word"], doc["meter"]), ("UNREAD", None))
         self.assertTrue(any(x.startswith("meter: ") for x in doc["unread"]), doc["unread"])
         self.assertEqual(doc["agents"]["builders"]["state"], "working", "the others stand")
+
+    def test_never_ok_while_the_watchers_own_passes_fail(self):
+        doc = self.S.build(self.config(), NOW, lanes=self.lanes_now(), running=lambda s: True, failed="KeyError")
+        self.assertEqual((doc["word"], doc["unread"]), ("UNREAD", ["a pass of the watcher: KeyError"]))
 
     def test_halted_and_shut(self):
         self.gate = True

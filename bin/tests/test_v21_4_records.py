@@ -140,6 +140,42 @@ class UnreadLetter(Wd.Watched):
         self.turn(NOW + 3 * MIN)
         self.assertEqual(self.cleared(), 1)
 
+    def test_a_clear_owed_once_the_letter_is_read_lands_on_no_order(self):
+        """The agent is told an order while its clear is owed: the pick is refused until the clear, then told again."""
+        self.letter()
+        self.idles(NOW)
+        self.turn(NOW + MIN)
+        order = self.run_board("add", "order", "clock-t2", "builders", where="planner").stdout.split()[0]
+        self.board.settle(self.vault, NOW + 2 * MIN)
+        self.read()
+        self.lane("builders", state="working", last_call=NOW + 2 * MIN)
+        self.turn(NOW + 3 * MIN)                    # read, its turn still runs
+        self.assertEqual(self.run_board("pick", order, where="builders").returncode, 2)
+        self.lane("builders", state="idle", last_call=NOW + 4 * MIN)
+        self.turn(NOW + 5 * MIN)
+        self.assertEqual(self.cleared(), 1)
+        self.turn(NOW + 7 * MIN)
+        self.assertIn("factory board jobs builders", self.typed_to("builders")[-1], "told its list again, clean")
+
+    def test_a_clear_held_for_an_hour_is_named_on_health_until_the_letter_is_read(self):
+        import floor
+
+        def held():
+            floor.clear_findings(self.config())
+            return [f for f in floor.findings(self.config()) if floor.finding_kind(f) == "clear held"]
+        self.letter()
+        self.idles(NOW)
+        self.turn(NOW + MIN)
+        self.turn(NOW + 30 * MIN)
+        self.assertEqual(held(), [])
+        self.turn(NOW + 62 * MIN)
+        f, = held()
+        self.assertIn(self.NAME, f["what"])
+        self.assertNotIn("clear held", floor.RED_FINDINGS)
+        self.read()
+        self.turn(NOW + 64 * MIN)
+        self.assertEqual((held(), self.cleared()), ([], 1))
+
     def test_a_letter_about_closed_work_holds_nothing(self):
         import mailclosed
         self.addCleanup(setattr, mailclosed, "closed", mailclosed.closed)
@@ -265,6 +301,15 @@ class TheLines(W.Watch):
             self.assertEqual(h.read(), out)
         self.assertIn("poked: 1 unread letter: x", out)
         self.assertNotIn("not:", out)
+
+    def test_a_pass_that_fails_is_told_to_the_status_file_until_one_runs_through(self):
+        import fleetwatch
+        told = []
+        self.addCleanup(setattr, fleetwatch, "status_written", fleetwatch.status_written)
+        fleetwatch.status_written = lambda c, now, failed=None: told.append(failed)
+        self.turns([NOW], [], fail=ValueError("x"))
+        self.turns([NOW], [])
+        self.assertEqual(told, ["ValueError", None])
 
     def test_a_pass_that_fails_is_in_it_too(self):
         _, err = self.turns([NOW], [], fail=ValueError("a letter's words"))

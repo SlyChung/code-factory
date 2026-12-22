@@ -2287,3 +2287,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   closed work holds nothing. A clear is stamped when it is typed, so one after a poke in the same pass is seen to follow
   it. The read hook let agents read the three new files in `watch/`. Red first: 6 of 40 in bin, 15 cases in the read
   fence; then OK. Also: the board's log could not find `localtime` for a caller without the hooks on its path.
+- 2026-12-22: review 2 of v21.4 (on ed9ad7f..3324b70): four findings, three real. A pane's print read as the
+  millwright's turn; the line said `OK` while the watcher's own passes failed; an idle clear held by a letter that asks
+  nothing was held in silence (kept, since the brief says any unread letter, and now on Health in amber after
+  `board.clear_owed_minutes`). Not real: a clear owed never lands on a picked order, for the pick is refused while one is
+  owed; a test now says so. Red first: 4 of 45; then OK.

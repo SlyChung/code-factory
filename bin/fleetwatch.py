@@ -1275,14 +1275,14 @@ def turn(config, now):
         yield "pokes", followed
 
 
-def status_written(config, now):
-    """v21.4 (K3): the status file and its line (statusfile.py), after every pass, halted, shut or failed. -> None, or
-    what went wrong."""
+def status_written(config, now, failed=None):
+    """v21.4 (K3): the status file and its line (statusfile.py), after every pass, halted, shut or failed (failed: the
+    type of what stopped the last ones, until they run through). -> None, or what went wrong."""
     if config is None:
         return None
     try:
         import statusfile
-        statusfile.write(config, now)
+        statusfile.write(config, now, failed=failed)
     except Exception as problem:
         return "the status file cannot be written: %s" % type(problem).__name__
     return None
@@ -1344,7 +1344,7 @@ def main(argv):
         if problem:
             print("watch: " + problem, file=sys.stderr)
         return 0
-    last_mail, config = 0.0, None
+    last_mail, config, failed = 0.0, None, None
 
     def say(line, err=False):             # v21.4 (K5): printed, and in the day's file
         print(line, file=sys.stderr if err else sys.stdout, flush=True)
@@ -1370,6 +1370,7 @@ def main(argv):
             halted = halt.read(config) is not None    # V20, the halt (H2): no pass runs, the fresh pass included
             if not halted and gate_is_shut(config, now):
                 shut_letter(config, now)  # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
+                failed = None
             else:
                 if not halted:
                     said("fresh", fresh().pass_once(config, now, silent=silent_agents(config, now)))
@@ -1377,9 +1378,11 @@ def main(argv):
                     last_mail = now
                     for name, done in turn(config, now):
                         said(name, done)
+                    failed = None         # every pass ran: a failure stands until then
         except Exception as problem:          # a pass that fails is said, and the watcher carries on
+            failed = type(problem).__name__
             say("%s watch: a pass failed: %s" % (time.strftime("%H:%M"), type(problem).__name__), err=True)
-        problem = status_written(config, time.time())
+        problem = status_written(config, time.time(), failed)
         if problem:
             say("%s watch: %s" % (time.strftime("%H:%M"), problem), err=True)
         time.sleep(FRESH_EVERY)
