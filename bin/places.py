@@ -166,7 +166,7 @@ def _week(config, now):
     return week
 
 
-RESET_DROP = 5.0              # v21.3: the week's figure this many points under one before it is a reset
+RESET_DROP = 5.0              # v21.3: the week's figure this many points to one under it is a reset
 
 
 def _seen(config, week, now):
@@ -185,20 +185,16 @@ def _seen(config, week, now):
 
 
 def last_reset(window):
-    """v21.3: the reading a mid-week reset shows at, or None: the window's lowest, when the figure stood RESET_DROP over
-    it before. The lowest is the one mark of a reset that no other session's old figure can move: one from before the
-    reset is higher, and one since is no lower. Where a reset first reads above the window's first figure, or a second
-    one in the same few hours reads above the first, it is not seen, and the burn is what it was without it. Only the
-    readings that say when their response came, after the last that does not, can show one: any others may be two
-    sessions' old figures, in turn."""
+    """v21.3: the reading a mid-week reset shows at, or None: the first at the window's lowest figure, when that is near
+    0 (under RESET_DROP), where a reset leaves the week, and the figure stood RESET_DROP over it before. No old figure
+    of another session's moves it: one from before the reset is higher, and one since is no lower. Not seen, by choice:
+    a reset that first reads higher than that, and a second one within the window. The burn is then v21.2's, or
+    counts from the first; the figure, the gate and the pace are right all the same. Only the readings that say when their response
+    came, after the last that does not, can show one: any others may be two sessions' old figures, in turn."""
     n = max((i + 1 for i, s in enumerate(window) if len(s) < 4 or s[3] is None), default=0)
-    low = min((s[1] for s in window[n:]), default=None)
-    if low is None or low > window[0][1]:
-        return None
-    at = max(i for i in range(n, len(window)) if window[i][1] == low)
-    while at > n and window[at - 1][1] == low:     # the first of its turns at that figure: idle time counts
-        at -= 1
-    return window[at] if at and max(s[1] for s in window[:at]) - low >= RESET_DROP else None
+    at = min(range(n, len(window)), key=lambda i: window[i][1], default=0)         # the first of the lowest
+    low = window[at][1]
+    return window[at] if at and low < RESET_DROP and max(s[1] for s in window[:at]) - low >= RESET_DROP else None
 
 
 def points_a_second(window, seen, used):

@@ -2254,3 +2254,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   far holds. Decided, for the owner to check: two rare resets are left unseen by the burn (one that first reads above the
   window's first figure, and a second within `board.burn_hours` that reads above the first); the burn is then as if the
   reset had not been, and the gate, the pace and the figure itself are right all the same. Red first: places 1 test (8 cases) of 11; then OK.
+- 2026-12-22: review 19 of v21.3 (on 21257cf..0fecf03): four findings. Two real, fixed: an old low figure high in the week
+  taken for a reset (a reset now reads near 0), and the reset moved to a later reading as low (now the first). Two are
+  the limits decided in review 18, kept: a reset that first reads higher, and a second one within the window. Every
+  rule tried that saw those let some old figure make or move a reset (reviews 8 to 18). Red first: places 1 test
+  (4 cases) of 11; then OK.

@@ -111,8 +111,10 @@ landing of 82.9 against a ceiling of 87, no extra place, with most of the week f
 - **The pace and the places work from the new reading on the same pass.** A factory that gets no response uses nothing,
   so such a reading stands until a later one while any status line is still drawn: the burn falls with the clock, as it
   did when each redraw stamped it afresh. A meter nothing writes any more ages out and gives no place, as before. The
-  burn is counted as in v21.2, and after a mid-week reset from the reset. Readings that do not say
-  when their response came (those kept from before the install, an older CLI's) show no reset to it.
+  burn is counted as in v21.2, and after a mid-week reset from the reset. By choice it does not see a reset whose first
+  reading is 5 points or more (the burn is v21.2's), nor a second one within `board.burn_hours` (it counts from the
+  first). Readings that do not say when their response came (those kept from before the install, an older CLI's) show
+  no reset to it.
 - **The gate still fails closed.** A missing or malformed meter decides as it did; a response time that does not read is
   no time.
 
@@ -132,7 +134,7 @@ landing of 82.9 against a ceiling of 87, no extra place, with most of the week f
 | How long an agent not drawn stays in the readings | `hooks/usage_gate/readings.py` `KEEP_SECONDS` | 14 days |
 | How long a status line waits for another's write | `hooks/usage_gate/readings.py` `LOCK_SECONDS` | 10 s |
 | How many of an agent's sessions are kept apart | `hooks/usage_gate/readings.py` `SESSIONS_KEPT` | 4 |
-| How far under an earlier figure the burn's lowest is to be a reset | `bin/places.py` `RESET_DROP` | 5 points |
+| How far the week's figure falls, to one under this, to be a reset to the burn | `bin/places.py` `RESET_DROP` | 5 points |
 | How long after the last status line drawn the dashboard shows the live figure instead, unkept | `monitor/collector/usage_source.py` `DRAWN_STALE` | 10 minutes |
 | How long a lower reading that cannot be told is held off | `gate.hold_seconds` | 600, as before |
 

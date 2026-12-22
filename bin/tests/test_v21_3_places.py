@@ -93,15 +93,15 @@ class TheReset(V.Places):
         self.assertEqual(self.burn(76, 76, 4, 0, 6), 6, "review 16: down in two steps")
 
     def test_which_reading_a_reset_shows_at(self):
-        """Reviews 15 to 18: (figures an hour apart, the place of the reset's reading)."""
+        """Reviews 15 to 19: (figures an hour apart, the place of the reset's reading)."""
         for figures, place in (((76, 0, 0, 0, 0, 0, 5), 1), ((8, 0, 9, 10, 11), 1), ((4, 40, 0, 12), 2), ((76, 4, 0, 6), 2),
-                               ((76, 0, 30, 0, 10, 18), 3),                                  # two resets
+                               ((76, 0, 0, 76, 0, 5), 1), ((76, 0, 1, 2, 0, 3), 1),
                                ((76, 0, 0, 76, 76, 1, 2), 1), ((70, 0, 10, 20, 75, 76, 21, 22), 1),     # old high ones
                                ((70, 0, 10, 20, 76, 19, 22), 1),
-                               ((60, 70, 64, 64, 70, 71), None), ((60, 70, 64, 65, 70), None),          # old low ones
+                               ((60, 70, 64, 64, 70, 71), None), ((66, 70, 64, 70), None),              # old low ones
                                ((1, 8, 9, 3, 9, 10), None), ((76, 0, 10, 20, 29, 30, 24, 30), 1),
                                ((10, 20, 30), None), ((5,), None),
-                               ((76, 0, 10, 20, 30, 2, 10, 18), 1), ((4, 40, 5, 12), None)):   # known, and left: not seen
+                               ((76, 0, 10, 20, 30, 2, 10, 18), 1), ((76, 9, 12), None)):      # by choice, not seen
             with self.subTest(figures=figures):
                 window = [[NOW + n * HOUR, u, RESETS, NOW + n * HOUR] for n, u in enumerate(figures)]
                 self.assertEqual(self.places.last_reset(window), None if place is None else window[place])
