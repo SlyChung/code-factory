@@ -2557,3 +2557,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   export; a check's reading was filed at the agents' last drawing. Red first: bin 1 of 7, monitor 2 of 11, pages 1 of
   679; then all OK.
 - 2026-12-22: review 10 of v21.6: nothing in the release's own code; restacked on v21.5's review 6.
+- 2026-12-22: v21.6, what a full run named: the roster `factory up` starts has the check's session; the catch-up's stand-in
+  tmux took the check's `--strict-mcp-config` for the MCP session.

@@ -564,7 +564,7 @@ class Running(Factory):
         with open(os.path.join(listen, "tmux"), "w") as h:
             h.write('#!/bin/sh\n'
                     'if [ "$1" = new-session ] && [ -n "$FAKE_LISTEN" ]; then\n'
-                    '  case "$*" in *-mcp*) python3 -c "import socket,sys,time\n'
+                    '  case "$*" in *-mcp\\ *) python3 -c "import socket,sys,time\n'
                     's=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n'
                     "s.bind(('127.0.0.1', int(sys.argv[1]))); s.listen(5); time.sleep(6)\" \"$FAKE_LISTEN\" "
                     '>/dev/null 2>&1 & ;; esac\nfi\nexec %s "$@"\n' % os.path.join(bin_, "tmux"))
