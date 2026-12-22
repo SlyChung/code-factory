@@ -5,11 +5,16 @@ knows a hold ended there; and the check session's redraws do not make its readin
     python3 -m unittest discover -s hooks/usage_gate/tests -p 'test_v21_6_check_reading.py'
 """
 import json
+import os
+import sys
 import time
 import unittest
 
-import usage_gate
-from test_v21_3_newest_response import Sessions as _Sessions
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import test_v21_3_newest_response as N  # noqa: E402
+import usage_gate  # noqa: E402
+
+_Sessions = N.Sessions
 
 
 def window(used, resets, seen):
@@ -49,7 +54,8 @@ class NoStaleWriter(_Sessions):
         self.start("builders")
         self.redraw("builders")
         self.respond("builders", 41)
-        self.assertEqual(json.load(open(self.meter))["stale"], [])
+        with open(self.meter) as h:
+            self.assertEqual(json.load(h)["stale"], [])
 
 
 if __name__ == "__main__":

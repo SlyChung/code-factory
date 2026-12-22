@@ -78,6 +78,7 @@ WALL = {
     ("bin/usagecheck.py", "due", "now - came"): "how old the stored reading is: a halt makes it older too",
     ("bin/usagecheck.py", "settled", "now - t"): "the spacing of two checks, a call to Claude each: real time",
     ("bin/usagecheck.py", "waits", "now - beat"): "whether the watcher that sends the check is running",
+    ("bin/usagecheck.py", "left_hanging", "time.time() - began"): "a check that never ended: its process's own time",
     ("bin/usagecheck.py", "read_words", "now - at"): "the reading's age, shown",
     # v21 (K1, K5): the places' readings are the week's burn over real time; the shortfall's clock reads halt.elapsed
     ("bin/places.py", "keep_reading", "now - hours * 3600"): "the window of meter readings the burn is read over",

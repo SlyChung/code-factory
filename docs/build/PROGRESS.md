@@ -2568,3 +2568,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   the threshold as written, not as the gate reads it. Red first: 1 of 1 (both values); then OK.
 - 2026-12-22: review 12 of v21.6: one finding, real, fixed: a live figure that names no reset was put on the week that
   ended, now that the meter keeps it. Red first: 1 of 11; then OK (monitor's v21 74, usage 18).
+- 2026-12-22: the first full run of v21.6 on the whole stack (at 1cdf284, 466 pieces): 9175 tests, 9162 passed, 5
+  skipped, 11 named as failed. Two causes were this release's, fixed: the README past its 1,200 words, and a test file that did
+  not find its modules under the runner. The rest are v21.4's and v21.5's own (told).
+- 2026-12-22: review 13 of v21.6: one finding, real, fixed: an owner's check stopped halfway (Ctrl-Z) held the factory
+  until it ended; past its wait and a minute the clock now decides, and Health says so. Red first: 1 of 1; then OK.

@@ -127,6 +127,7 @@ the lift is decided on the answer.
 | The model asked | `gate.check_model` | `haiku` |
 | How old the watcher's last pass may be for a hold to wait for its check | `bin/usagecheck.py` `WATCHER_SECONDS` | 600 s |
 | How long a reset waits after an earlier check for its own | `bin/usagecheck.py` `RESET_WAIT` | 600 s |
+| How long past its wait a check that never ends still holds a lift | `bin/usagecheck.py` `HANGING` | 60 s |
 | How many checks are kept on record | `bin/usagecheck.py` `RECORDS` | 500 |
 
 ### Upgrading

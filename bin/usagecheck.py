@@ -41,6 +41,7 @@ LINE = "usage check"
 SYSTEM = "Reply with the single word ok."
 CLEAR_SECONDS = 10                   # how long a /clear is given to show a new session
 SLACK = 2.0                          # seconds a response may be dated before the check that it answers
+HANGING = 60.0                       # past gate.check_wait_seconds, its clears included: a check that never ended
 BEAT_SECONDS = 30.0                  # the watcher's sign of life is renewed this often while a check waits
 RECORDS = 500                        # the lines checks.jsonl keeps
 WATCHER_SECONDS = 600                # a watcher with no turn in this long is down: nothing would send the check
@@ -272,7 +273,17 @@ def only_one(config):
         except BlockingIOError:
             yield False
             return
+        os.utime(h.fileno())                      # when this check began
         yield True
+
+
+def left_hanging(config):
+    """Whether the check under way began longer ago than any takes: its process is stopped or stuck."""
+    try:
+        began = os.stat(folder(config, "lock")).st_mtime
+    except OSError:
+        return False
+    return time.time() - began > config.gate["check_wait_seconds"] + HANGING
 
 
 def fresh_answer(config, before):
@@ -453,6 +464,8 @@ def before_lift(config, now, pause=1.0):
     import fleetwatch
     entry = check(config, now, kind, pause, lambda t: fleetwatch.beat(config, t, fleetwatch.FRESH_EVERY))
     if entry is None:
+        if left_hanging(config):                  # as any check that fails (fleetwatch.check_pass): the clock decides
+            raise TimeoutError("another usage check has not ended")
         return [("*", "not: another usage check is under way")], True
     after = now + entry["took"]
     if entry["outcome"] == "halted":

@@ -573,6 +573,19 @@ class BeforeALift(Checks):
                 config.gate["threshold"] = written
                 self.assertTrue(self.uc.quiet(config, t + 61, "soon"))
 
+    def test_a_check_left_hanging_holds_the_factory_no_longer_than_a_check_takes(self):
+        due = self.a_hold()
+        self.fleetwatch.beat(self.config(), due, 60)
+        with self.uc.only_one(self.config()):                                # the owner's own, stopped with Ctrl-Z
+            self.assertTrue(self.fleetwatch.check_pass(self.config(), due)[1], "it may still answer")
+            old = time.time() - 90
+            os.utime(self.uc.folder(self.config(), "lock"), (old, old))
+            lines, wait = self.fleetwatch.check_pass(self.config(), due)
+            self.assertFalse(wait)
+            self.assertIn("the clock decides", lines[0][1])
+            self.assertFalse(self.fleetwatch.pace_now(self.config(), due + 1)["holding"])
+        self.assertIn("unanswered", self.uc.state(self.config()))
+
     # ---- on v21.4's files: the status file, the watcher's lines, the times a person can read
 
     def test_the_status_file_says_an_unanswered_check_and_no_week_that_is_over(self):
