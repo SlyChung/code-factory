@@ -115,7 +115,7 @@ class TheFloorWritesIt(unittest.TestCase):
             lines = [json.loads(l) for l in h]
         mine = [l for l in lines if l.get("kind") == "task"]
         self.assertEqual(mine, [{"kind": "task", "task": "clock-t2", "state": "held", "on": ["owner"], "t": at(1),
-                                 "at": __import__("localtime").stamp(at(1), t.config().project["timezone"])}])   # v21.4
+                                 "at": "2027-01-15T09:00:00+00:00"}])   # v21.4 (K4)
 
     def test_the_kinds_of_a_task_s_holds(self):
         import floor
