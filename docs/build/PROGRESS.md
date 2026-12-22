@@ -2609,3 +2609,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   (`monitor/tools/places_sample.py`). V21.7 K1, the screen, looked at in Chromium at 1400 and 390 px, dark and light: the
   mock-up's counts, words and totals (its history rounds differently). Red first: monitor's module and the page's file
   fail to load, 2 of `static.test.js`, 1 of `test_serve_sample`; then 12 and 14 OK.
+- 2026-12-22: review 1 of v21.7: eight findings, all real, all fixed. With no ceiling, an order waiting for its trade's own
+  place read "higher order first"; a halt or a shut gate read as a watcher that had stopped (now named, a halted hour
+  hatched); a denied order picked again lost its verdict's time; a denial's own line was recorded as a tell; a ruling told
+  and given between two turns had no start; a day's files lost its last minutes; the inspector's slots were the monitor's
+  settings at its start; the range switch lost the keyboard's focus every 15 seconds. Red first: bin 6 of 31, page 3 of
+  17, monitor 1 of 13; then all OK.

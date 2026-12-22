@@ -93,8 +93,9 @@
     return "Queued " + i.queue.length + (i.longest_since ? " · longest wait " + span(d.now - i.longest_since) : "");
   }
 
-  // the history: a column an hour (or a day); one that was not measured has no figures, and is never drawn as zero
-  function history(d, key) {
+  // the history: a column an hour (or a day); one that was not measured has no figures, and is never drawn as zero.
+  // over(fromMs, toMs): the milliseconds of it the owner's halt covers (HaltLogic.overlap), when the page has one
+  function history(d, key, over) {
     var r = d.ranges[key], t = r.totals, top = 1, missing = 0;
     r.columns.forEach(function (c) {
       if (!c.places) { missing += 1; return; }
@@ -108,16 +109,17 @@
       var rel = r.events.filter(function (e) {
         return e.release && Date.parse(e.at) >= Date.parse(c.at) && (!next || Date.parse(e.at) < Date.parse(next.at));
       }).map(function (e) { return e.release; });
-      return { label: k % every === 0 ? when : "", none: !c.places, release: rel.join(", ") || null,
+      var from = Date.parse(c.at), to = next ? Date.parse(next.at) : d.now * 1000, held = over && to > from ? over(from, to) : 0;
+      return { halted: held / (to - from) || 0, label: k % every === 0 ? when : "", none: !c.places, release: rel.join(", ") || null,
         title: when + ": " + (c.places ? STATES.map(function (s) { return c.places[s] + " " + PAST_WORD[s]; }).join(", ") +
           (c.measured < 0.95 ? " (measured for " + Math.round(c.measured * 100) + "% of it)" : "") : "not measured") +
-          (rel.length ? "; " + rel.join(", ") + " installed" : ""),
+          (rel.length ? "; " + rel.join(", ") + " installed" : "") + (held ? "; halted by the owner " + span(held / 1000) : ""),
         bars: c.places ? STATES.filter(function (s) { return c.places[s] > 0; }).map(function (s) {
           return { state: s, pct: 100 * c.places[s] / top }; }) : [] };
     });
     var part = function (v, share) { return t.measured ? Math.round(v) + (share == null ? "" : " · " + share + "%") : "–"; };
     var unit = r.unit === "hour" ? "hour" : "day";
-    return { top: top, columns: cols, unit: unit, missing: missing,
+    return { top: top, columns: cols, halted: cols.some(function (c) { return c.halted > 0; }), unit: unit, missing: missing,
       note: "Places in each " + unit + (!missing ? "" : " · " + n(missing, unit) + " not measured" +
         (d.measured_since ? " · the record starts " + local(d, d.measured_since).slice(0, 10) + " " + local(d, d.measured_since).slice(11, 16)
           : " · the record starts at the watcher's next turn")),
@@ -132,7 +134,12 @@
           note: t.picks ? "middle value, " + n(t.picks, "pick") : "no pick after a tell" }] };
   }
 
-  function status(d) { return d.turning ? null : "The watcher has not turned in the last 10 minutes, so no extra place is open and nothing is matched to one."; }
+  // why nothing moves, or null: a halt and a shut gate are the factory's own state, a silent watcher is a fault
+  function status(d) {
+    if (d.stopped === "halt") return { bad: false, text: "The factory is halted by the owner: no place moves, and nothing is measured until it resumes." };
+    if (d.stopped === "gate") return { bad: false, text: "The usage gate is shut: no place moves, and nothing is measured until it opens." };
+    return d.turning ? null : { bad: true, text: "The watcher has not turned in the last 10 minutes, so no extra place is open and nothing is matched to one." };
+  }
 
   var api = { STATES: STATES, PAST_WORD: PAST_WORD, RANGES: RANGES, counts: counts, squareWord: squareWord, tally: tally, row: row,
     tradeHead: tradeHead, foldNote: foldNote, slots: slots, queue: queue, queueNote: queueNote, history: history,

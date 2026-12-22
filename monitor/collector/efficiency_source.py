@@ -24,6 +24,7 @@ import efficiency_records
 import history_store
 import kept
 
+CLOSE_AFTER = 600.0          # v21.7: a day's files are written a last time this long past its midnight
 CACHE_SECONDS = 60.0
 KEPT_SECONDS = 30.0      # v21 (K8): a range's document is served this long before it is built again
 KEPT_RANGES = 16         # ranges kept at once; the oldest asked goes first
@@ -52,6 +53,7 @@ class EfficiencySource:
         self.export_dir = export_dir     # K8: <tools_dir>/monitor/export, or None: no CSV
         self.capacity = capacity         # v21 (K5): the watcher's capacity record, exported beside the ledger
         self.checks = checks or (lambda: [])   # v21.6 (K2): the usage checks on record (bin/usagecheck.py)
+        self.closed_day = None           # v21.7: the day whose files were last written after its midnight
         self.lock = threading.Lock()
         self.wait, self._kept = wait, {}    # v21 (K8): {(from, to): kept.Kept} when wait is set
         self._changes, self._changes_lock = None, threading.Lock()   # v21 (repair p4): (read_at, changes)
@@ -102,10 +104,23 @@ class EfficiencySource:
             except Exception:
                 pass
         if self.export_dir:
+            self.export(now)
+
+    def export(self, now):
+        """The day's files, and once a day the day before's again (v21.7), CLOSE_AFTER past midnight: the watcher writes
+        the day's last minutes at a turn after it."""
+        at = datetime.datetime.fromtimestamp(now, self.tz)
+        days = [at.date()]
+        before = at.date() - datetime.timedelta(days=1)
+        if self.closed_day != before and datetime.datetime.fromtimestamp(now - CLOSE_AFTER, self.tz).date() == at.date():
+            days.insert(0, before)
+        for day in days:
             try:
-                base_export.write_csv(self.store, self.export_dir, today, self.tz, capacity=self.capacity)
+                base_export.write_csv(self.store, self.export_dir, day.isoformat(), self.tz, capacity=self.capacity)
             except OSError:
-                pass
+                continue
+            if day == before:
+                self.closed_day = before
 
     def task_of(self, agent, sub, t):
         return efficiency_records.task_at(self.records.get("active", {}), agent, t)

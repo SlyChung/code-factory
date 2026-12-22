@@ -154,18 +154,24 @@ def follow(config, st, now):
         for oid in sorted(_held_of(config, rec), key=lambda i: (rec.orders[i].get("picked_at") or 0, i)):
             _entry(rec, oid, held, old=True)
         entries, tells = [], []
-    inspectors, begun = set(places.inspectors(config)), {}
-    for stem, oid, t in tells:
-        o = rec.orders.get(oid)
-        if stem in inspectors:
-            begun[oid] = t
-        elif o is not None and stem in trades and places.is_work(o):
+    inspectors = set(places.inspectors(config))
+    begun = {oid: t for stem, oid, t in tells if stem in inspectors}
+    tells = sorted((t, stem, oid) for stem, oid, t in tells if stem in trades)
+
+    def tell(until):
+        """The trades' tells up to `until`. The loop keeps its lines about an order in work (a denial, tests accepted)
+        beside its tells: an order that holds a place then was not told to be picked."""
+        while tells and tells[0][0] <= until:
+            t, _, oid = tells.pop(0)
             last = told.get(oid)
+            if oid in held or oid not in rec.orders or not places.is_work(rec.orders[oid]):
+                continue
             if last is None or (last.get("picked") is not None and t > last["picked"]):
                 told[oid] = {"t": t}
                 add(t, "told", oid)
     for e in entries:
         oid, what, t = e.get("id"), e.get("what"), e.get("t") or now
+        tell(t)
         o = rec.orders.get(oid)
         if e.get("kind") != "order" or o is None or not places.is_work(o) or o.get("agent") not in trades:
             continue
@@ -182,12 +188,15 @@ def follow(config, st, now):
             add(t, "reported", oid)
         elif what in ("rule confirm", "rule deny"):
             h = held.get(oid) or _entry(rec, oid, held, old=True)
+            if h.get("reported") and not h.get("ruling") and h["reported"] <= begun.get(oid, 0) <= t:
+                add(begun[oid], "ruling started", oid)       # named and ruled on between two turns
             add(t, "verdict", oid, verdict="confirmed" if what == "rule confirm" else "denied")
             h.update(reported=None, ruling=None, denied=t if what == "rule deny" else None)
             if status != "picked":
                 release(t, oid, status)
         elif oid in held and status is not None and status not in ("picked", "reported"):
             release(t, oid, status)
+    tell(now)
     work = _held_of(config, rec)                  # what the log did not say (a move it names no order of) is put right
     for oid in [i for i in held if i not in work]:
         o = rec.orders.get(oid) or {}
@@ -334,8 +343,8 @@ def _times(o, h, log):
     h, last = h or {}, log["t"]
     ruled = ((o.get("rulings") or [{}])[-1])
     denied = h.get("denied")
-    if denied is None and ruled.get("verdict") == "deny" and (ruled.get("at") or 0) > last:
-        denied = ruled["at"]
+    if denied is None and ruled.get("verdict") == "deny" and (ruled.get("at") or 0) >= (log.get("since") or last):
+        denied = ruled["at"]                      # since the last turn, or before the order was freed and picked again
     picked = h.get("picked") if h else o.get("since") if o["status"] == "picked" else o.get("picked_at")
     reported = h.get("reported")
     if o["status"] == "reported":
@@ -360,9 +369,20 @@ def _waits_for(config, rec, stem, o, mine, ready, allowed, holding, aside):
     why = places.refusal(config, rec, stem, o["id"], allowed, aside=aside)
     if why is None:
         return "Waits", "behind the orders named before it" if ready else "the watcher has not matched it yet"
-    if "no extra place free" in why:
-        return "No place free", "every extra place is held"
+    if why.startswith("no extra place"):          # places.holds, with a ceiling set or none
+        return "No place free", ("every extra place is held" if places.enabled(config) else
+                                 "its trade's own place is held, and extra places are off")
     return "Higher order first", why
+
+
+def stopped(config, now):
+    """Why the watcher's turns move no place now, though it runs: "halt" (the owner's), "gate" (the usage gate is shut)
+    or None."""
+    import fleetwatch
+    import halt
+    if halt.read(config) is not None:
+        return "halt"
+    return "gate" if fleetwatch.gate_is_shut(config, now) else None
 
 
 def view(config, rec, now):
@@ -423,7 +443,7 @@ def view(config, rec, now):
     could = [r for t in trades for r in t["rows"] if r["state"] == "could"]
     land = st.get("landing") or {}
     return {
-        "now": now, "turning": turning, "ceiling": mx, "stripe_minutes": STRIPE_MINUTES,
+        "now": now, "turning": turning, "stopped": stopped(config, now), "ceiling": mx, "stripe_minutes": STRIPE_MINUTES,
         "measured_since": log.get("since"),
         "counts": dict(s["states"], open=s["own"] + s["extra"], own=s["own"], extra=s["extra"],
                        free_own=s["split"]["free"][0], free_extra=s["split"]["free"][1],
@@ -576,8 +596,9 @@ def tell_to_pick(events, since):
 
 
 def happened(lines, steps, installs, since, until):
-    """The period's own events, in order: [{t, text, release (an install's)}]: each pace hold and its lift, each change of the ceiling, the pool's
-    steps (a run of them the same way, each within LINE_HOLDS of the one before, in one), each release installed."""
+    """The period's own events, in order: [{t, text, release (an install's)}]: each pace hold and its lift, each change
+    of the ceiling, the pool's steps (a run of them the same way, each within LINE_HOLDS of the one before, in one), each
+    release installed."""
     out, last = [], {}
     for l in sorted((l for l in lines if isinstance(l.get("places"), dict)), key=lambda l: l["t"]):
         if last and l.get("holding") != last.get("holding"):
@@ -631,7 +652,8 @@ def history(config, now, tz):
                                                                                         max(1.0, now - c["from"])), 3),
                          "places": {s: round(c[s] / c["measured"], 2) for s in STATES} if c["measured"] else None}
                         for c in got],
-            "events": [dict({k: v for k, v in e.items() if k != "t"}, at=iso(e["t"], tz)) for e in happened(lines, steps, installs, since, now)],
+            "events": [dict({k: v for k, v in e.items() if k != "t"}, at=iso(e["t"], tz))
+                       for e in happened(lines, steps, installs, since, now)],
             "totals": dict({s: round(hours[s], 1) for s in ("working", "lent", "could")}, open=round(whole, 1),
                            working_share=round(100 * hours["working"] / whole) if whole else None,
                            lent_share=round(100 * hours["lent"] / whole) if whole else None,

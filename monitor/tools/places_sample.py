@@ -92,6 +92,10 @@ def document():
         folder = os.path.dirname(places.capacity_path(conf))
         os.makedirs(os.path.join(root, "tools", "fleet"))
         os.makedirs(folder)
+        week = {"used_percentage": 1.0, "resets_at": NOW + 6 * 86400, "observed_at": NOW - 60}
+        os.makedirs(os.path.join(root, "tools", "usage"))
+        with open(conf.at_root(conf.gate["meter_file"]), "w") as h:
+            json.dump(dict(week, limits={"seven_day": week}), h)
         ready = {"weavers": ["job-%d" % n for n in (43, 44, 45, 46)]}
         land = {"landing": 1.0, "ceiling": 87, "used": 1.0, "line": 14.0, "holding": False}
         with open(places.state_path(conf), "w") as h:

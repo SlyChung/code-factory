@@ -584,7 +584,7 @@ kept 10 seconds (the history, 60). Times are epoch seconds; `now_iso` carries th
 
 - `counts`: `open`, `own`, `extra`, `working`, `lent`, `could`, `free` (the last four sum to `open`), `could_since`,
   `could_stripe`; `ceiling` 0 when extra places are off; `why` and `next` in words; `turning` false once the watcher has
-  not turned for 10 minutes.
+  not turned for 10 minutes; `stopped` is `halt` or `gate` while the owner's halt or the shut gate keeps it still.
 - `pool` and `own`: one entry a place, `{state, order, agent, mark, stripe}`. `trades`: `{agent, holds, could, more, rows}`,
   a row's `state` one of `working`, `lent`, `denied`, `could`, `waits`. `folded`: the trades with nothing.
 - `inspector`: `slots`, `queue`, `limit`, `ruling`, `longest_since`. A slot's `mark` is its lent place's.

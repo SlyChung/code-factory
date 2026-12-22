@@ -204,6 +204,19 @@ class Export(unittest.TestCase):
         first = next(h for h in hours if h["agent"] == "")
         self.assertEqual((float(first["open"]), float(first["working"]), float(first["measured_minutes"])), (6, 2, 60))
 
+    def test_the_day_before_is_written_once_more_after_midnight(self):
+        import efficiency_source
+        got = []
+        old = base_export.write_csv
+        self.addCleanup(lambda: setattr(base_export, "write_csv", old))
+        base_export.write_csv = lambda store, out, day, tz, capacity=None: got.append(day)
+        src = efficiency_source.EfficiencySource.__new__(efficiency_source.EfficiencySource)
+        src.store, src.export_dir, src.tz, src.capacity, src.closed_day = None, self.d, UTC, self.capacity, None
+        for t in (LO - 60, LO + 60, LO + 11 * 60, LO + 12 * 60):
+            src.export(t)
+        self.assertEqual(got, ["2026-12-20", "2026-12-21", "2026-12-22", "2026-12-21", "2026-12-22", "2026-12-22"],
+                         "at its start, and once past each midnight")
+
     def test_a_record_from_before_leaves_both_files_with_their_heads_alone(self):
         write(self.capacity, [v21_2_line(LO + 60)])
         got = self.files()

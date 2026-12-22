@@ -580,6 +580,7 @@
    "unit": "hour"
   }
  },
+ "stopped": null,
  "stripe_minutes": 10,
  "trades": [
   {

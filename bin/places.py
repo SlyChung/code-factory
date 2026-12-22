@@ -345,6 +345,7 @@ def step(config, now=None, rec=None):
     st["places"], st["t"], st["gap"] = new, now, GAP
     st["landing"] = land if land is not None else {"why": why}
     st["target"], st["max"] = want, mx                            # v21.5 (K4): the ceiling the watcher goes by now
+    st["rulings"] = config.board.get("inspector_rulings") or 4    # v21.7: and the reports the inspector rules at once
     rec = _fillable(config, st, new, now, rec)                    # v21.5 (K3)
     _write_state(config, st)
     try:                                          # v21.7: what happened to each place since the last turn, on its record
@@ -894,12 +895,14 @@ def why_idle(config, rec, now):
 
 
 def as_watched(config, st, now=None):
-    """The settings with the ceiling the watcher goes by now (its state's), while it turns: for the monitor, whose own
-    are its start's."""
+    """The settings with the ceiling and the inspector's limit the watcher goes by now (its state's), while it turns: for
+    the monitor, whose own are its start's."""
     if type(st.get("max")) is not int or not turning(st, now):
         return config
     config = copy.copy(config)
     config.board = dict(config.board, extra_places_max=st["max"])
+    if type(st.get("rulings")) is int:            # v21.7
+        config.board["inspector_rulings"] = st["rulings"]
     return config
 
 

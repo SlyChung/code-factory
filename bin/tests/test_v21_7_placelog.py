@@ -229,6 +229,42 @@ class TheScreen(Log):
         self.assertIn("holds to its pace", self.view(NOW)["why"])
 
 
+    def test_the_inspector_s_limit_is_the_one_the_watcher_goes_by(self):
+        self.shipped.step(self.config(), NOW)
+        self.assertEqual(self.places.read_state(self.config())["rulings"], 4)
+        self.write_config(Wd.CONFIG + V.EXTRA + "\n[board]\n" + self.board_set + "inspector_rulings = 6\n")
+        self.shipped.step(self.config(), NOW + 2 * MIN)
+        old = self.config()
+        old.board = dict(old.board, inspector_rulings=4)      # the monitor's settings are its start's
+        import board
+        self.assertEqual(self.log.view(old, board.load(self.vault), NOW + 2 * MIN)["inspector"]["limit"], 6)
+
+    def test_a_denied_order_picked_again_says_when_its_verdict_came(self):
+        self.pass_(NOW - 60 * MIN)
+        oid = self.order("alpha")
+        self.take(oid, NOW - 50 * MIN)
+        self.done(oid, NOW - 40 * MIN)
+        self.pass_(NOW - 39 * MIN)
+        self.board.rule(self.vault, oid, "deny", "it proves nothing", "inspector", NOW - 30 * MIN, reopen=True)
+        self.pass_(NOW - 29 * MIN)
+        self.take(oid, NOW - 10 * MIN)
+        self.pass_(NOW)
+        r = self.rows(NOW)[0]
+        self.assertEqual((r["state"], r["at"]), ("denied", NOW - 30 * MIN))
+
+    def test_a_halted_factory_and_a_shut_gate_are_named_and_the_watcher_is_not_blamed(self):
+        import fleetwatch
+        import halt
+        self.pass_(NOW - 60 * MIN)
+        self.assertIsNone(self.view(NOW - 60 * MIN)["stopped"])
+        old = halt.read, fleetwatch.gate_is_shut
+        self.addCleanup(lambda: (setattr(halt, "read", old[0]), setattr(fleetwatch, "gate_is_shut", old[1])))
+        fleetwatch.gate_is_shut = lambda *a, **k: True
+        self.assertEqual((self.view(NOW)["turning"], self.view(NOW)["stopped"]), (False, "gate"))
+        halt.read = lambda c: {"since": None, "t": NOW}
+        self.assertEqual(self.view(NOW)["stopped"], "halt")
+
+
 class NoCeiling(Log):
     board_set = "score = true\n"
 
@@ -240,6 +276,15 @@ class NoCeiling(Log):
         c, own = v["counts"], len(self.places.trades(self.config()))
         self.assertEqual((v["ceiling"], c["open"], c["extra"], c["could"], c["free"]), (0, own, 0, 1, own - 1))
         self.assertEqual((v["pool"], v["why"], v["next"], v["inspector"]["limit"]), ([], None, None, 1))
+
+
+    def test_a_second_order_with_the_own_place_held_waits_for_a_place(self):
+        self.take(self.order("alpha"), NOW - 5 * MIN)
+        second = self.order("beta")
+        self.pass_(NOW, extra=0)
+        r = next(r for r in self.rows(NOW) if r["order"] == second)
+        self.assertEqual((r["state"], r["word"], r["detail"]),
+                         ("waits", "No place free", "its trade's own place is held, and extra places are off"))
 
 
 class TheRecord(Log):
@@ -289,6 +334,34 @@ class TheRecord(Log):
                                ("reported", None)])
         self.assertEqual(self.log.order_times(self.events(oid))["working"], 30 * MIN, "both stretches at work")
         self.assertIsNone(self.log.order_times(self.events(oid))["ruled"], "its start was not seen: not measured")
+
+    def test_a_line_about_an_order_in_work_is_no_tell(self):
+        import theloop
+        oid = self.followed()
+        self.done(oid, NOW + 10 * MIN)
+        self.board.rule(self.vault, oid, "deny", "it proves nothing", "inspector", NOW + 20 * MIN)
+        state = theloop.read_state(self.config())             # the denial's own line, typed to the trade
+        state.setdefault("told", {})["builders"] = [theloop.told_key(self.board.load(self.vault).orders[oid])]
+        state["places_pass"] = NOW + 21 * MIN
+        theloop.write_state(self.config(), state)
+        self.pass_(NOW + 22 * MIN)
+        self.assertEqual([e["event"] for e in self.events(oid)].count("told"), 1)
+
+    def test_a_ruling_told_and_given_between_two_turns_has_its_start(self):
+        import theloop
+        oid = self.followed()
+        self.done(oid, NOW + 25 * MIN)
+        self.lane("inspector", state="idle", ctx=20000)
+        self.pass_(NOW + 26 * MIN)
+        state = theloop.read_state(self.config())
+        state.setdefault("told", {})["inspector"] = [theloop.told_key(self.board.load(self.vault).orders[oid])]
+        state["places_pass"] = NOW + 26 * MIN
+        theloop.write_state(self.config(), state)
+        self.board.rule(self.vault, oid, "confirm", None, "inspector", NOW + 27.5 * MIN)
+        self.pass_(NOW + 28 * MIN)
+        self.assertEqual([e["event"] for e in self.events(oid)], list(self.log.TELL_KINDS))
+        got = self.log.order_times(self.events(oid))
+        self.assertEqual((got["slot_wait"], got["ruled"]), (MIN, 1.5 * MIN))
 
     def test_an_order_held_on_a_question_gives_up_its_place(self):
         oid = self.followed()

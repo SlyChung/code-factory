@@ -107,6 +107,27 @@ test("a release installed marks its column and is named among the events", () =>
   assert.match(cols[0].title, /^09:00: .*; v21.7 installed$/);
 });
 
+test("a halted factory or a shut gate says so, never a watcher that stopped", () => {
+  const d = Object.assign(doc(), { turning: false });
+  assert.match(P.status(d).text, /^The watcher has not turned/);
+  assert.equal(P.status(d).bad, true);
+  assert.deepEqual(P.status(Object.assign(d, { stopped: "halt" })), { bad: false,
+    text: "The factory is halted by the owner: no place moves, and nothing is measured until it resumes." });
+  assert.match(P.status(Object.assign(d, { stopped: "gate" })).text, /^The usage gate is shut: /);
+  assert.equal(P.status(doc()), null);
+});
+
+test("a halted hour is hatched for its share and says its minutes", () => {
+  const HL = require("../static/halt-logic.js");
+  const halt = { halted: false, spans: [{ from: "2026-12-22T09:15:00-05:00", to: "2026-12-22T10:00:00-05:00" }] };
+  const h = P.history(doc(), "24h", (a, b) => HL.overlap(halt, a, b, b));
+  const c = h.columns.filter((x) => x.halted);
+  assert.deepEqual(c.map((x) => x.halted), [0.75]);
+  assert.match(c[0].title, /; halted by the owner 45 min$/);
+  assert.equal(h.halted, true);
+  assert.equal(P.history(doc(), "24h").halted, false);
+});
+
 // ---------------------------------------------------------------- the page
 class El {
   constructor(tag) { this.tag = tag; this.className = ""; this.children = []; this.attrs = {}; this.style = {}; this._t = ""; this.on = {}; }
@@ -118,6 +139,10 @@ class El {
   setAttribute(k, v) { this.attrs[k] = String(v); }
   getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
   addEventListener(t, f) { this.on[t] = f; }
+  focus() { this.focused = (this.focused || 0) + 1; }
+  querySelectorAll(q) { const [a, b] = q.split(" ").map((s) => s.replace(".", ""));
+    if (!b) return this.all(a);
+    return this.all(a).flatMap((n) => (b === "button" ? n.children : n.all(b))); }
   all(cls, out = []) { this.children.forEach((c) => { if (c.className.split(" ").includes(cls)) out.push(c); c.all(cls, out); }); return out; }
 }
 async function page(answer) {
@@ -133,7 +158,7 @@ async function page(answer) {
   const settle = () => new Promise((r) => setTimeout(r, 5));
   box.FleetPlaces.show(ctx);
   await settle();
-  return { body, urls, kept, settle, tick: (ms) => { t += ms; box.FleetPlaces.tick(ctx); } };
+  return { box, body, urls, kept, settle, tick: (ms) => { t += ms; box.FleetPlaces.tick(ctx); } };
 }
 const ok = (d) => () => ({ ok: true, status: 200, json: () => Promise.resolve(d) });
 
@@ -171,6 +196,16 @@ test("the switch to 14 days redraws and is kept; the page reads again after 15 s
   assert.equal(p.urls.length, 2);
   assert.match(p.body.textContent, /Not read again since 14:10: the board is off/);
   assert.equal(p.body.all("pl-row").length, 7, "the last places stay");
+});
+
+test("the range switch keeps the keyboard's focus when the page is read again", async () => {
+  const d = doc();
+  const p = await page(() => ok(d)());
+  p.box.document.activeElement = p.body.all("seg-ctl")[0].children[0];
+  d.now += 15;
+  p.tick(16000);
+  await p.settle();
+  assert.equal(p.body.all("seg-ctl")[0].children[0].focused, 1);
 });
 
 test("nothing on the screen is amber, and it never reads the browser's clock or writes markup", () => {
