@@ -2162,3 +2162,10 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `factory monitor front-door`'s dispatch and usage lines (bin/monitordevices.py, bin/factorycli.py) and v21.1's
   CHANGELOG entry and row, PLAN section and PROGRESS lines. Restored beside v21.2's. Red first on main:
   test_v21_1_front_door_cmd 4 of 8; then with test_v21_2_release 22 OK.
+- 2026-12-22: v21.3, K1 of the owner's brief of 2026-12-22 (the meter after a mid-week reset), alone: the fault costs the
+  first factory work now. The response's sign is `cost.total_api_duration_ms`: the CLI's documentation, then the real
+  CLI 2.1.356 against a local stand-in API (0, 516 after a response, unmoved over five redraws, 0 after /clear, 509).
+  `usage_gate.merge` takes the later response; `readings.py` keeps each agent's; `places` counts the burn across a
+  reset and dates a told reading by the clock. Decided: a session first seen with a figure loses to a later response
+  (its own is no later than that); a new session's old figure is no response; the dashboard prefers a told meter. Red
+  first: the gate 9 of 14, the places 2 of 4 (then a fourth case set to the day's figures), the monitor 1 of 2.

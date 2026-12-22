@@ -26,6 +26,30 @@ def line(event, session=S, **kw):
     return json.dumps(d).encode("utf-8")
 
 
+class TheMetersResponse(unittest.TestCase):
+    """v21.3: the meter that says when its response came is the reading, over a mod's figure sent again on a new
+    connection (received now, however old). One that does not say leaves the live figure preferred, as before."""
+
+    def poll(self, **week):
+        d = tempfile.mkdtemp(prefix="told-")
+        self.addCleanup(shutil.rmtree, d, True)
+        path = os.path.join(d, "meter.json")
+        meter = dict({"used_percentage": 0, "resets_at": RESETS, "observed_at": RESETS - 9000}, **week)
+        with open(path, "w") as h:
+            json.dump(meter, h)
+        src = usage_source.UsageSource(path, clock=lambda: RESETS - 8000, threshold=87)
+        return src.poll(live={"pct": 76, "resets_at": RESETS, "at": RESETS - 8001})[0]
+
+    def test_a_told_meter_is_the_reading(self):
+        got = self.poll(responded_at=RESETS - 8500)
+        self.assertEqual((got["used_pct"], got["source"], got["observed_at"]),
+                         (0, "meter", usage_source.UsageSource("x").iso(RESETS - 8500)))
+
+    def test_an_untold_one_leaves_the_live_figure(self):
+        got = self.poll()
+        self.assertEqual((got["used_pct"], got["source"]), (76, "rate_limits"))
+
+
 class RateLimitIngest(unittest.TestCase):
     def setUp(self):
         self.t = 1.7e9

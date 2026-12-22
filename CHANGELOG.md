@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v21.3 | at the tag | The newest response wins: the usage meter takes the figure of the session that last got a response, so a mid-week reset is seen at once and an old figure drawn again changes nothing | kit | proposed |
 | v21.2 | at the tag | Which order goes next: a score for every ready order, the highest picked first; a report keeps the place its order was picked on, lent to the inspector, who rules up to four at once; the measure says why an agent is idle | kit | proposed |
 | v21.1 | at the tag | The monitor takes its sign-in from the owner's front door, by a secret only it and the monitor know and a listed user, and remembered devices survive a restart | monitor | proposed |
 | v21 | at the tag | Several orders at once: extra places moved by how the week is landing, inspections first, one order to a repository each through its own subagents; the dashboard answers at once and shows the kit's whole history | kit | proposed |
@@ -73,6 +74,65 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v21.3
+
+**v21.3: the newest response wins.** The first part (K1) of the owner's brief of 2026-12-22 ("the meter after a
+mid-week reset, and a factory that can be read from its files"), shipped alone because the fault costs work now. The
+week's reading is the one from the session that last got a response from Claude, not the highest figure and not the
+latest write. The rest of the brief is v21.4.
+
+### The fault
+
+On 2026-12-22 the first factory's plan had its usage reset in the middle of its week, its reset time unmoved.
+`meter.json` went on reading 76% for over 90 minutes, each time freshly written, then 62%; the one session that asked
+Claude for anything read 0%, and that reading was lost. Every session draws its status line again once a minute with
+the figures its own last response brought, and the meter kept the higher of two figures for ten minutes: eight sessions
+that had asked nothing since the reset wrote their old figure back between them. The places went on from 76% used, a
+landing of 82.9 against a ceiling of 87, no extra place, with most of the week free.
+
+### What changed
+
+- **When a response came is read from the status line's input.** `cost.total_api_duration_ms`, "total time spent
+  waiting for API responses" (code.claude.com/docs/en/statusline, read 2026-12-22), moves when a response comes back
+  and never on a redraw, and starts at 0 again after `/clear`; seen on the real CLI, 2.1.356, against a stand-in API.
+- **Each agent's own reading is kept** in `<tools_dir>/usage/readings.json`, beside the meter: its session, its figures,
+  when it was read and when its response came (`responded_at`). An agent not drawn for 14 days leaves it.
+- **The later response wins inside a week,** lower or higher, at once: `gate.hold_seconds` no longer holds it off. A
+  redraw changes neither the figure nor its response time. A later week replaces the earlier one, as before, and a
+  reset time that moved by seconds is the same week.
+- **A reading whose response time cannot be told is treated as before:** a higher one at once, a lower one after
+  `gate.hold_seconds`. One case is told apart: a session first seen with a figure already there (each session up at the
+  install) had its response no later than that, so it loses to any response seen after it.
+- **The pace and the places work from the new reading on the same pass.** A factory that gets no response uses
+  nothing, so such a reading stands until a later one: the burn falls with the clock, as it did when each redraw stamped
+  it afresh. The burn counts what was used before a mid-week reset and after it, each by itself.
+- **The gate still fails closed.** A missing or malformed meter decides as it did; a response time that does not read is
+  no time.
+
+### Fixed on the way
+
+- **Two status lines writing at once** could each undo the other's reading. They now take turns (a lock beside the
+  meter, waited for 2 s at most; a drawing that does not get it writes nothing, and the next brings the same reading).
+- **The dashboard** preferred the last figure a session's mod sent, and a mod sends its old one again when it connects
+  again. It now shows the meter's, with its response's time, once the meter says when its response came.
+
+### Defaults one edit can undo
+
+| Default | Where | Value |
+| --- | --- | --- |
+| How long an agent not drawn stays in the readings | `hooks/usage_gate/readings.py` `KEEP_SECONDS` | 14 days |
+| How long a status line waits for another's write | `hooks/usage_gate/readings.py` `LOCK_SECONDS` | 2 s |
+| How far the week's figure falls to be read as a reset by the burn | `bin/places.py` `RESET_DROP` | 5 points |
+| How long a lower reading that cannot be told is held off | `gate.hold_seconds` | 600, as before |
+
+### Upgrading
+
+`factory apply kit v21.3`; `factory verify`; then `factory down`, `factory up`, and `factory monitor restart`. No agent's
+file changes, so there is no `upgrades/v21.3.toml`.
+
+**A running factory.** The rule applies to the first drawing after the install. Nothing is replayed, no letter is sent,
+and a v21.2 meter is read as it is. A hold in force lifts, or not, on the next response's figure.
 
 ## v21.2
 

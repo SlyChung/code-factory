@@ -166,8 +166,33 @@ def _week(config, now):
     return week
 
 
+RESET_DROP = 5.0              # v21.3: the week's figure falling this many points inside a week is a reset of the usage
+
+
+def _seen(week, now):
+    """v21.3: when a reading stands from. One that says when its response came is every session's newest until a later
+    response replaces it, and a factory that gets no response uses nothing: it stands now. One that does not say
+    stands from when it was written, as before."""
+    if week.get("responded_at") is not None:
+        return now
+    return week.get("observed_at") or now
+
+
+def used_over(window):
+    """v21.3: the points used across the readings, in time order: each stretch between two resets of the usage
+    counted by itself, so what is used after a mid-week reset is not hidden behind the figure before it."""
+    total, first, last = 0.0, None, None
+    for _, used, _ in sorted(window):
+        if first is None:
+            first = used
+        elif last - used >= RESET_DROP:
+            total, first = total + max(0.0, last - first), used
+        last = used
+    return total + max(0.0, (last or 0.0) - (first or 0.0))
+
+
 def keep_reading(config, st, now):
-    """One reading a turn into the state's samples [[observed_at, used, resets_at]], of this week only, the last
+    """One reading a turn into the state's samples [[seen, used, resets_at]] (_seen), of this week only, the last
     board.burn_hours (and an hour more) kept."""
     hours = settings(config)[2]
     week = _week(config, now)
@@ -175,7 +200,7 @@ def keep_reading(config, st, now):
     if week is not None:
         ug = _gate()
         samples = [s for s in samples if ug.same_window(s[2], week["resets_at"])]
-        seen = week.get("observed_at") or now
+        seen = _seen(week, now)
         if not samples or seen > samples[-1][0]:
             samples.append([seen, week["used_percentage"], week["resets_at"]])
     samples = [s for s in samples if s[0] >= now - hours * 3600 - 3600][-SAMPLES_MAX:]
@@ -196,13 +221,13 @@ def landing(config, now, samples=None):
                 "ceiling": config.gate["threshold"] - config.gate.get("owner_reserve", 0)}
     hours = settings(config)[2]
     ug = _gate()
-    seen, used = week.get("observed_at") or now, week["used_percentage"]
+    seen, used = _seen(week, now), week["used_percentage"]
     window = [s for s in (samples if samples is not None else read_state(config).get("samples") or [])
               if ug.same_window(s[2], week["resets_at"]) and now - hours * 3600 <= s[0] <= seen]
     if not window or seen - min(s[0] for s in window) < BURN_MIN_SPAN:
         return None, "no burn to go by yet (the readings span under %d min)" % (BURN_MIN_SPAN // 60)
     first = min(window, key=lambda s: s[0])
-    burn = max(0.0, used - first[1]) / (seen - first[0])          # points a second
+    burn = used_over(window + [[seen, used, week["resets_at"]]]) / (seen - first[0])      # points a second
     left = max(0.0, week["resets_at"] - now)
     return {"used": used, "line": pace.get("line"), "ceiling": pace.get("ceiling"), "holding": bool(pace.get("holding")),
             "burn": round(burn * 3600, 3), "landing": round(used + burn * left, 2),

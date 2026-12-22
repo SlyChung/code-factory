@@ -11,6 +11,11 @@ This script stores them, with the time they were observed, in the factory's gate
 short status line. It writes only when both fields are present and valid, writes atomically, and never exits
 non-zero or prints a traceback: a statusline that fails must not disturb the session it sits in.
 
+v21.3: Claude Code draws a status line again and again with the limits the session last received, so a drawing is not a
+reading. Each agent's own figures are kept in readings.json beside the meter with the time of its session's last
+response (readings.py), and the meter takes the later response. The agent is named by launcher.agent_env_var, which
+factory-up sets, else by its session. Both files are written under one lock, so two sessions never undo each other.
+
 Usage: statusline_meter.py [--config FACTORY_TOML]. FACTORY_METER_FILE overrides the target (tests only). Without
 --config the factory.toml is found as factory_config finds it.
 """
@@ -24,8 +29,40 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
 
 
+def store(path, document, name, windows, now, hold):
+    """This drawing's reading into readings.json and, when it has figures, into the meter, under the lock."""
+    import readings
+    import usage_gate
+    with readings.hold(path) as held:
+        if not held:
+            return                       # another session is writing: the next drawing brings the same reading
+        if isinstance(name, str) and name:
+            kept = readings.read(path)
+            mine = readings.note(kept, name[:readings.NAME_CHARS], document, windows, now)
+            readings.write(path, kept)
+            for w in windows.values():
+                if mine["responded_at"] is not None:
+                    w["responded_at"] = mine["responded_at"]
+        if not windows:
+            return
+        incoming = usage_gate.parse_meter(json.dumps({"limits": windows}))
+        if isinstance(name, str) and name and mine["responded_at"] is None and mine["api_ms"] is not None:
+            for w in incoming["limits"].values():
+                w["no_later_than"] = mine["first_seen"]
+        try:
+            with open(path, encoding="utf-8") as h:
+                existing = usage_gate.parse_meter(h.read())
+        except (OSError, ValueError):
+            existing = None
+        got = usage_gate.merge(existing, incoming, now, hold)
+        for w in list(got["limits"].values()) + [got]:
+            w.pop("no_later_than", None)
+        usage_gate.write_meter(path, got)
+
+
 def main():
     try:
+        import readings
         import usage_gate
         document = json.load(sys.stdin)
         limits = (document.get("rate_limits") or {}) if isinstance(document, dict) else {}
@@ -43,28 +80,24 @@ def main():
                     bad_week = bad_week or name == "seven_day"
                     continue
                 windows[name] = window
-        if not windows:
-            print("week ??" if bad_week else "week --")
-            return
-        incoming = usage_gate.parse_meter(json.dumps({"limits": windows}))
         path = os.environ.get("FACTORY_METER_FILE")
-        hold = usage_gate.HOLD_SECONDS
+        hold, agent_var = usage_gate.HOLD_SECONDS, "FACTORY_AGENT"
         if not path:
             import factory_config
             argv = sys.argv[1:]
             config = factory_config.load(argv[1] if argv[:1] == ["--config"] and len(argv) == 2 else None)
             path = config.at_root(config.gate["meter_file"])
-            hold = config.gate["hold_seconds"]
-        try:
-            with open(path, encoding="utf-8") as h:
-                existing = usage_gate.parse_meter(h.read())
-        except (OSError, ValueError):
-            existing = None
-        usage_gate.write_meter(path, usage_gate.merge(existing, incoming, now, hold))
+            hold, agent_var = config.gate["hold_seconds"], config.launcher["agent_env_var"]
+        name = os.environ.get(agent_var) or (document.get("session_id") if isinstance(document, dict) else None)
+        if windows or (isinstance(name, str) and readings.api_ms(document) is not None):
+            store(path, document, name, windows, now, hold)
+        if not windows:
+            print("week ??" if bad_week else "week --")
+            return
         if bad_week:
             print("week ??")
         else:
-            print("week %d%%" % int(incoming["used_percentage"]) if isinstance(seven, dict) else "week --")
+            print("week %d%%" % int(windows["seven_day"]["used_percentage"]) if isinstance(seven, dict) else "week --")
     except BaseException:
         print("week ??")
 

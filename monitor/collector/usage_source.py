@@ -54,7 +54,13 @@ def parse_meter(text):
         raise ValueError("used_percentage outside 0..100")
     if resets <= 0 or seen <= 0:
         raise ValueError("a timestamp is not positive")
-    return {"used_percentage": used, "resets_at": resets, "observed_at": seen}
+    out = {"used_percentage": used, "resets_at": resets, "observed_at": seen}
+    try:                                 # v21.3: when its response came, where the meter can say
+        if _number(m.get("responded_at")) > 0:
+            out["responded_at"] = float(m["responded_at"])
+    except ValueError:
+        pass
+    return out
 
 
 def valid_threshold(value):
@@ -190,10 +196,13 @@ class UsageSource:
         """Read the usage now. -> (usage dict | None, source dict). Never raises; never invents a number.
         live: the freshest seven_day rate limit a live session reported ({"pct", "resets_at" epoch | None, "at"}) or
         None. When given, it is the reading (source "rate_limits"); its reset time, else the meter's, sets the week.
-        Otherwise the meter is (source "meter")."""
+        Otherwise the meter is (source "meter"). v21.3: a meter that says when its response came is the reading, live or
+        not: a mod that connects again re-sends the figure its session last had, received now, however old it is."""
         m, err = self.read_meter()
         now = self.clock()
-        if live is not None and (live.get("resets_at") or m is not None):
+        if m is not None and m.get("responded_at") is not None:
+            resets, seen, used, origin = m["resets_at"], m["responded_at"], m["used_percentage"], "meter"
+        elif live is not None and (live.get("resets_at") or m is not None):
             resets = live.get("resets_at") or m["resets_at"]
             seen, used, origin = live["at"], float(live["pct"]), "rate_limits"
         elif m is not None:
