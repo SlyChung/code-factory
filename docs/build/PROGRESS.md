@@ -2205,3 +2205,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   (those are every session's newest, so none is stray) and counts any others as v21.2 did, last less first; the
   dashboard shows the live figure once no line is drawn, and keeps it nowhere, so a re-sent old one leaves no mark. Red
   first: places 2 tests (4 cases) of 10, monitor 1 of 62; then OK.
+- 2026-12-22: review 8 of v21.3 (on 2b52e14..76cfa56): five findings, all real. The burn no longer asks which readings
+  are told: every reading counts alike, each stretch between two falls of 5 points by itself, and a rise counts for at
+  most 30 points an hour, so a stray figure adds a point or two whatever its cause. The dashboard's fallback figure
+  touches neither the series nor its week, and is never one older than the meter's response or of an earlier week. Red
+  first: places 1 test (4 cases) of 9, monitor 1 of 63; then OK.

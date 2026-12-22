@@ -71,7 +71,8 @@ class TheMetersResponse(unittest.TestCase):
         history = type("Kept", (), {"record_usage": lambda self, t, used, origin, resets: kept.append((t, used)),
                                     "hourly_series": lambda self, resets: []})()
         src = usage_source.UsageSource(path, clock=clock, threshold=87, history=history)
-        return clock, draw, kept, lambda: src.poll(live={"pct": 76, "resets_at": RESETS, "at": clock()})[0]
+        return clock, draw, kept, lambda **live: src.poll(live=dict({"pct": 76, "resets_at": RESETS, "at": clock()},
+                                                                    **live))[0]
 
     def test_a_meter_nothing_writes_any_more_gives_way_to_the_live_figure_unkept(self):
         """Reviews 3 to 7: the status lines stopped (a full disk, or a machine that slept): the live figure is shown, and
@@ -87,6 +88,16 @@ class TheMetersResponse(unittest.TestCase):
         self.assertEqual({used for _, used in kept}, {0})
         draw()                                   # no drawing on record, or none that reads
         self.assertEqual((poll()["used_pct"], {used for _, used in kept}), (76, {0}))
+
+    def test_a_live_figure_older_than_the_meter_s_or_of_an_earlier_week_is_not_shown(self):
+        """Review 8: with no line drawn; and none of it reaches the week's series."""
+        clock, _, _, poll = self.drawing(RESETS - 8010)
+        poll()
+        clock.t += 28 * 60
+        for live in ({"at": RESETS - 9001}, {"resets_at": RESETS - 7 * 86400}):
+            got = poll(**live)
+            self.assertEqual((got["used_pct"], got["source"], len(got["series_hourly"])), (0, "meter", 1), live)
+        self.assertEqual(len(poll(resets_at=RESETS + 30)["series_hourly"]), 1)
 
     def test_one_agent_s_bad_time_hides_no_other_s(self):
         """Review 4: a clock put back leaves a stopped agent's time ahead; another's does not read."""

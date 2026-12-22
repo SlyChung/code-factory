@@ -228,26 +228,31 @@ class UsageSource:
         drawings = self.drawings()
         now = self.clock()               # read after the files: a drawing written meanwhile is not ahead of it
         drawn = max((t for t in drawings if t <= now), default=None)
-        told, keep = self._told(m, live, now), True
+        told = self._told(m, live, now)
+        standing = told and drawn is not None and now - drawn <= DRAWN_STALE
+        if told and live is not None and (live["at"] <= m["responded_at"]
+                                          or m["resets_at"] - (live.get("resets_at") or m["resets_at"]) >= SAME_WEEK):
+            live = None                  # older than the meter's, or of an earlier week
         kept = None                      # the time the series keeps the figure at, where that is not the reading's own
-        if told and drawn is not None and now - drawn <= DRAWN_STALE:
+        if standing or told and live is None:
             kept = drawn                 # it stands while the status lines are drawn: an idle factory's burn falls to 0
             resets, seen, used, origin = m["resets_at"], m["responded_at"], m["used_percentage"], "meter"
         elif live is not None and (live.get("resets_at") or m is not None):
             resets = live.get("resets_at") or m["resets_at"]
             seen, used, origin = live["at"], float(live["pct"]), "rate_limits"
-            keep = not told
         elif m is not None:
             resets, seen, used, origin = m["resets_at"], m["observed_at"], m["used_percentage"], "meter"
         else:
             return None, {"ok": False, "error": err}
         kept = seen if kept is None else kept
+        keep = origin == "meter" or not told
+        week = resets if keep else m["resets_at"]
         with self.lock:
             if self.resets_at is None:
-                self._restore(resets)        # keeps a saved series only when it is for this very reset
-            elif abs(resets - self.resets_at) >= SAME_WEEK:   # a new week: the old series is not this week's
+                self._restore(week)          # keeps a saved series only when it is for this very reset
+            elif abs(week - self.resets_at) >= SAME_WEEK:   # a new week: the old series is not this week's
                 self.series = []
-            self.resets_at = resets
+            self.resets_at = week
             changed = False
             if keep and (not self.series or kept - self.series[-1][0] >= HOUR):
                 self.series.append((kept, used, origin))     # the reading's own time, not the poll time

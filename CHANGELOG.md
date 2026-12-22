@@ -111,8 +111,9 @@ landing of 82.9 against a ceiling of 87, no extra place, with most of the week f
 - **The pace and the places work from the new reading on the same pass.** A factory that gets no response uses nothing,
   so such a reading stands until a later one while any status line is still drawn: the burn falls with the clock, as it
   did when each redraw stamped it afresh. A meter nothing writes any more ages out and gives no place, as before. The
-  burn counts what was used before a mid-week reset and after it, each by itself. Readings that do not say when their
-  response came (those kept from before the install, or an older CLI's) count as before: the last less the first.
+  burn counts what was used before a mid-week reset and after it, each by itself. A rise faster than
+  30 points an hour is another session's old figure, and counts for no more than that (and a
+  point for rounding).
 - **The gate still fails closed.** A missing or malformed meter decides as it did; a response time that does not read is
   no time.
 
@@ -133,6 +134,7 @@ landing of 82.9 against a ceiling of 87, no extra place, with most of the week f
 | How long a status line waits for another's write | `hooks/usage_gate/readings.py` `LOCK_SECONDS` | 10 s |
 | How many of an agent's sessions are kept apart | `hooks/usage_gate/readings.py` `SESSIONS_KEPT` | 4 |
 | How far the week's figure falls between two readings to be a reset to the burn | `bin/places.py` `RESET_DROP` | 5 points |
+| How fast the week's figure can rise and all of it count as used | `bin/places.py` `RISE_MOST` | 30 points an hour |
 | How long after the last status line drawn the dashboard shows the live figure instead, unkept | `monitor/collector/usage_source.py` `DRAWN_STALE` | 10 minutes |
 | How long a lower reading that cannot be told is held off | `gate.hold_seconds` | 600, as before |
 

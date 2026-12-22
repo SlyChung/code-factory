@@ -167,6 +167,7 @@ def _week(config, now):
 
 
 RESET_DROP = 5.0              # v21.3: the week's figure falling this many points between two readings is a reset
+RISE_MOST = 30.0              # v21.3: ... and points an hour a rise counts for at most: the whole week in 3.3 hours
 
 
 def _seen(config, week, now):
@@ -184,32 +185,32 @@ def _seen(config, week, now):
 
 
 def used_over(window):
-    """v21.3: the points used across the readings [seen, used, resets_at, told], in time order. Told ones (each says
-    when its response came: every session's newest) are counted from one mid-week reset to the next, so what is used
-    after a reset is not hidden behind the figure before it. Any other may be one session's old figure, taken in turn
-    with another's: a run of those counts the last less the first, as before. What came between a run of the one and a
-    run of the other is not known, and counts for nothing."""
-    total, first, last, was = 0.0, None, None, None
-    for _, used, _, *told in sorted(window, key=lambda s: s[0]):
-        told = bool(told and told[0])
-        if first is not None and (told != was or told and last - used >= RESET_DROP):
-            total, first = total + max(0.0, last - first), None
-        first, last, was = used if first is None else first, used, told
-    return total + (max(0.0, last - first) if first is not None else 0.0)
+    """v21.3: the points used across the readings [seen, used, resets_at], in time order: from one mid-week reset (a
+    fall of RESET_DROP) to the next, so what is used after a reset is not hidden behind the figure before it. A figure
+    that jumps up faster than any factory uses the week (RISE_MOST) is another session's old one, and counts for no
+    more than could have been used since the reading before (and a point, which the figure is rounded to)."""
+    at = sorted(s[:2] for s in window)
+    total, run = 0.0, 0.0                          # run: the use since the last reset, which a small step down lowers
+    for (t0, before), (t, u) in zip(at, at[1:]):
+        if before - u >= RESET_DROP:
+            total, run = total + max(0.0, run), 0.0
+        else:
+            run += min(u - before, 1.0 + RISE_MOST * (t - t0) / 3600.0)
+    return total + max(0.0, run)
 
 
 def keep_reading(config, st, now):
-    """One reading a turn into the state's samples [[seen, used, resets_at, told]] (_seen; told since v21.3), of this
-    week only, the last board.burn_hours (and an hour more) kept."""
+    """One reading a turn into the state's samples [[seen, used, resets_at]] (_seen), of this week only, the last
+    board.burn_hours (and an hour more) kept."""
     hours = settings(config)[2]
     week = _week(config, now)
-    samples = [s for s in st.get("samples") or [] if isinstance(s, list) and len(s) in (3, 4)]
+    samples = [s for s in st.get("samples") or [] if isinstance(s, list) and len(s) == 3]
     if week is not None:
         ug = _gate()
         samples = [s for s in samples if ug.same_window(s[2], week["resets_at"])]
         seen = _seen(config, week, now)
         if not samples or seen > samples[-1][0]:
-            samples.append([seen, week["used_percentage"], week["resets_at"], week.get("responded_at") is not None])
+            samples.append([seen, week["used_percentage"], week["resets_at"]])
     samples = [s for s in samples if s[0] >= now - hours * 3600 - 3600][-SAMPLES_MAX:]
     st["samples"] = samples
     return samples
@@ -234,8 +235,7 @@ def landing(config, now, samples=None):
     if not window or seen - min(s[0] for s in window) < BURN_MIN_SPAN:
         return None, "no burn to go by yet (the readings span under %d min)" % (BURN_MIN_SPAN // 60)
     first = min(window, key=lambda s: s[0])
-    burn = used_over(window + [[seen, used, week["resets_at"], week.get("responded_at") is not None]]) / (
-        seen - first[0])                          # points a second
+    burn = used_over(window + [[seen, used, week["resets_at"]]]) / (seen - first[0])      # points a second
     left = max(0.0, week["resets_at"] - now)
     return {"used": used, "line": pace.get("line"), "ceiling": pace.get("ceiling"), "holding": bool(pace.get("holding")),
             "burn": round(burn * 3600, 3), "landing": round(used + burn * left, 2),
