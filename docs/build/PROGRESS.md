@@ -2281,3 +2281,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   records, never by asking the monitor, so the file stands while the monitor is down; the two lists are held together by
   a test that runs the page's own code. A part that cannot be read makes the line `UNREAD`, never `OK`. 18 tests, and 2 in
   `monitor/`.
+- 2026-12-22: review 1 of v21.4 (on 87ba2bc..b73e837): five findings, all real. A monitor that has stopped made the line
+  `OK`: now `UNREAD`, and an agent with no lane is `unknown`. An idle clear owed in other words passed the guard. An idle
+  clear refused was never made: now held until the letters are read or filed, while the agent is idle; a letter about
+  closed work holds nothing. A clear is stamped when it is typed, so one after a poke in the same pass is seen to follow
+  it. The read hook let agents read the three new files in `watch/`. Red first: 6 of 40 in bin, 15 cases in the read
+  fence; then OK. Also: the board's log could not find `localtime` for a caller without the hooks on its path.

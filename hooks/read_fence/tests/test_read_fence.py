@@ -478,6 +478,32 @@ class ThePermissionRecords(ReadFence):
                     self.assertEqual(code, 2, err)
 
 
+class TheWatchersOwnFiles(ReadFence):
+    """v21.4 (K3, K5): the factory's state in one file and one line, and the watcher's printed lines, are written for a
+    session outside the factory: no agent reads them, whatever the day in the name."""
+
+    AGENTS = ("vault", "shop", "planner", "inspector", "millwright")
+
+    def setUp(self):
+        super().setUp()
+        self.files = [self.P("_tools/watch/status.json"), self.P("_tools/watch/status.txt"),
+                      self.P("_tools/watch/lines-2027-01-15.log")]
+        os.makedirs(self.P("_tools/watch"))
+
+    def test_no_agent_reads_them(self):
+        for f in self.files:
+            with open(f, "w") as h:
+                h.write("{}\n")
+            for agent in self.AGENTS:
+                with self.subTest(agent=agent, file=f):
+                    self.refused(agent, "Read", {"file_path": f}, "OWNER_FILE")
+                    self.refused(agent, "Grep", {"pattern": "t", "path": self.P("_tools/watch")}, "OWNER_FILE")
+                    for command in ("cat %s" % f, "cat %s*" % f[:-5], "cat %s; echo 'half" % f):
+                        code, err = self.run_hook(agent, "Bash", {"command": command})
+                        self.assertEqual(code, 2, (command, err))
+            os.remove(f)
+
+
 class TheMcpServersFiles(ReadFence):
     """v18.7 (K1.5, K3): the factory's MCP server's record of calls and its secret file, and the figures file the
     collector writes for its tools, are the owner's: no agent reads them."""

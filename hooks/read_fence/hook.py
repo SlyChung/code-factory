@@ -71,9 +71,11 @@ RULES = {
 HANDOFF_NOTE = os.path.join(".factory", "handoff.md")     # v16.7 (K3), as bin/fleetfresh.py writes it
 OWNER_FILES = ("monitor/devices.json", "watch/reads.jsonl", "watch/pokes.jsonl",      # below tools_dir (v16.4, v16.8)
                "watch/permission-refusals.jsonl", "watch/at-prompt.json",         # v18.5 (K4)
+               "watch/status.json", "watch/status.txt",                           # v21.4 (K3)
                "mcp/calls.jsonl", "mcp/secret.env", "mcp/server.log",             # v18.7 (K1.5, K3)
                "monitor/figures.json",
                "monitor/front-door.key")                                         # v21.1 (K1), and wherever the setting puts it
+OWNER_LINES = re.compile(r"lines-\d{4}-\d\d-\d\d\.log")    # v21.4 (K5): the watcher's printed lines, one file a day, in watch/
 LETTER_READERS = {"cat", "head", "tail", "less", "more", "bat", "sed", "awk", "grep", "nl", "view"}   # print a file
 READS = os.path.join("watch", "reads.jsonl")      # v16.8 (K2): a letter's first read, by the agent whose mailbox holds it
 READ_TOOLS = ("Read", "Grep", "Glob", "LS", "Bash")
@@ -318,6 +320,7 @@ class Reader:
         self.others = sorted(os.path.join(self.roots, stem + ".md") for stem in config.agents if stem != agent)
         tools = os.path.realpath(config.at_root(config.layout["tools_dir"]))
         self.owner_files = [os.path.join(tools, rel) for rel in OWNER_FILES]
+        self.watch = os.path.join(tools, "watch")
         door = (getattr(config, "monitor", None) or {}).get("front_door_secret_file")
         if door:                                       # v21.1 (K1): the front door's secret, wherever it is set
             door = os.path.realpath(config.at_root(door))
@@ -347,11 +350,24 @@ class Reader:
         joined = os.path.join(base or self.cwd, p)
         return os.path.normpath(joined), os.path.realpath(joined)
 
+    def holds_lines(self):
+        """Whether the watcher's lines are there; a folder that cannot be listed counts as holding them."""
+        try:
+            return any(OWNER_LINES.fullmatch(n) for n in os.listdir(self.watch))
+        except FileNotFoundError:
+            return False
+        except OSError:
+            return True
+
     def judge_path(self, literal, real, recursive, content=True):
         """Raises Refusal when this agent may not read the path (recursive: a search or listing that descends into it)."""
         for path in (literal, real):
             if path in self.handoffs:                  # v16.7: another agent's handoff note
                 raise Refusal("HANDOFF", "%s is another agent's handoff note" % path)
+            if os.path.dirname(path) == self.watch and OWNER_LINES.fullmatch(os.path.basename(path)):     # v21.4 (K5)
+                raise Refusal("OWNER_FILE", "%s is the watcher's own lines, an owner's record" % path)
+            if content and recursive and (path == self.watch or under(self.watch, path)) and self.holds_lines():
+                raise Refusal("OWNER_FILE", "%s holds the watcher's own lines, an owner's record" % path)
             for owned in self.owner_files:             # v16.4: every agent, whatever its kind
                 if path == owned or (content and recursive and under(owned, path) and os.path.exists(owned)):
                     raise Refusal("OWNER_FILE", "%s %s %s, an owner's record" % (
@@ -510,7 +526,7 @@ class Reader:
             if self.kind == "inspector" and self.own and any(c in command for c in self.crews):
                 raise Refusal("INSPECTOR_OWN", "the command text could not be read (%s) and names a repository in a "
                               "trade's crew: brief a subagent (test-runner, code-checker) instead" % problem)
-            if any(os.path.basename(f) in command for f in self.owner_files):
+            if any(os.path.basename(f) in command for f in self.owner_files) or OWNER_LINES.search(command):
                 raise Refusal("OWNER_FILE", "the command names an owner's record (the monitor's devices or its front "
                               "door's secret) and its text could not be read (%s)" % problem)
             return

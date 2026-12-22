@@ -58,13 +58,14 @@ def clears_path(config):
     return os.path.join(floor.folder(config), "clears.jsonl")
 
 
-def record_clear(config, stem, what, why, now):
+def record_clear(config, stem, what, why, now, typed=None):
+    """typed: when /clear was typed (v21.4: after the pass began, so after a poke that same pass typed before it)."""
     import localtime
     try:
         path = clears_path(config)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "a", encoding="utf-8") as h:
-            h.write(json.dumps(localtime.beside({"t": now, "agent": stem, "what": what, "why": why},     # v21.4 (K4)
+            h.write(json.dumps(localtime.beside({"t": max(now, typed or now), "agent": stem, "what": what, "why": why},     # v21.4 (K4)
                                                 timezone=config.timezone), sort_keys=True) + "\n")
     except OSError:
         pass                                      # the record is for reading back; a clear never waits on it
@@ -75,15 +76,20 @@ IDLE_CLEAR = "idle after housekeeping"
 
 def unread(config, stem):
     """v21.4 (K6): the letters at the top of the agent's mailbox it has not read (no first read by it in the read hook's
-    record), oldest first. Its own letters and a README are none to it."""
+    record), by name. Its own letters, a README and a letter about work that is closed (the sweep's to file) are none."""
     import fleetfresh
     import fleetwatch
+    import mailclosed
     import mailnames
     reads = fleetwatch.first_reads(config)
-    out = []
+    brd, out = None, []
+    box, prefix = os.path.join(config.correspondence, config.mailbox(stem)), config.mail.get("wo_prefix", "WO")
     for name in fleetfresh.inbox(config, stem):
         named = mailnames.parse(name)
         if (stem, name) in reads or name.lower().startswith("readme") or (named is not None and named["sender"] == stem):
+            continue
+        brd = mailclosed.board(config.vault_dir) if brd is None else brd
+        if mailclosed.closed(name, mailclosed.head(os.path.join(box, name)), brd, prefix):
             continue
         out.append(name)
     return out
@@ -1189,6 +1195,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     told_in = state.setdefault("told_session", {})    # ... (3): the session a stopped agent was told in
     ended_failed = state.setdefault("ended_failed", {})   # ... (8): an ending while its clears did not take
     owed = state.setdefault("clears_owed", {})
+    unread_held = state.setdefault("unread_held", {})     # v21.4 (K6): idle clears a letter not read holds
     checks = state.setdefault("clear_checks", {})
     failed = set(state.get("clear_failed") or [])
     failed_at = state.setdefault("clear_failed_at", {})
@@ -1273,12 +1280,15 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             owed.pop(stem, None)
             out.append((stem, "starts clear at its next start: " + why))
             return
-        letters = unread(config, stem) if why == IDLE_CLEAR else []
-        if letters:                               # v21.4 (K6): what woke it is not lost: it reads them, and says
-            owed.pop(stem, None)                  # again when it is idle
-            out.append((stem, "not cleared, %d unread letter%s in its mailbox (%s): %s" % (
-                len(letters), "" if len(letters) == 1 else "s", letters[0], why)))
+        letters = unread(config, stem) if why.startswith(IDLE_CLEAR) else []      # (its other words add to these)
+        if letters:                               # v21.4 (K6): what woke it is not lost: the clear comes once they
+            owed.pop(stem, None)                  # are read or filed, while it is still idle
+            if stem not in unread_held:
+                out.append((stem, "not cleared, %d unread letter%s in its mailbox (%s): %s" % (
+                    len(letters), "" if len(letters) == 1 else "s", letters[0], why)))
+            unread_held[stem] = now
             return
+        unread_held.pop(stem, None)
         if not fleetwatch.turn_over(lanes.get(stem)):     # the review of #44 (3a): never mid-turn
             owed[stem] = {"why": why, "line": line, "since": (owed.get(stem) or {}).get("since", now)}   # F8
             if force:                             # review 1 of #57 (1): a forced clear stays forced when owed
@@ -1310,7 +1320,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             if force:
                 checks[stem]["force"] = force     # review 2 of #57 (4): owed again forced if it does not take
             start_after(stem, t0, why, old=lane.get("session"), cleared=now)
-        record_clear(config, stem, "cleared", why, now)
+        record_clear(config, stem, "cleared", why, now, typed=t0)
         out.append((stem, "cleared: " + why))
 
     for stem in sorted(failed):                   # the third review of #44 (1): a newer session seen ends the failure
@@ -1576,6 +1586,12 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         else:
             clear(stem, IDLE_CLEAR, line=False)
         idle[stem] = e.get("t")
+    for stem in list(unread_held):                # v21.4 (K6): read or filed by now, and still idle: the clear held
+        if stem not in idle or places.busy(rec, stem):
+            unread_held.pop(stem)
+        elif not unread(config, stem):
+            unread_held.pop(stem)
+            clear(stem, IDLE_CLEAR, line=False)
     rec = board.load(vault)                       # with the orders this pass made
     listening = set(idle)
     out.extend(resume_tells(config, rec, state, lanes, running, gate_shut, send, cleared_now | typed_now, typed_now, now))

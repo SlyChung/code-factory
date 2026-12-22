@@ -11,7 +11,7 @@ is a watcher that has stopped: its time says so.
 
   agents    {name: {state, orders, usage, context, last_turn, last_clear, clear_why, cli, cli_old}}; state: working (its
             turn runs, or an order of its own is picked), verdict (every order it has in work is reported), cleared (no
-            turn since its last clear), idle, or down (its session is not up)
+            turn since its last clear), idle, down (its session is not up), or unknown (no lane to read its turn from)
   usage     the agent's own figure: {used, at, responded, stale}, from readings.json
   cli_old   whether the Claude Code its session runs is older than the one installed (it starts the new one when it is
             next restarted); null when either is not known
@@ -145,6 +145,8 @@ def agents(config, rec, now, lanes, running, stale=()):
             state = "working"
         elif work:
             state = "verdict"
+        elif lane.get("state") is None:
+            state = "unknown"                     # no lane: whether its turn runs cannot be told
         elif clear and (turn is None or turn <= clear["t"]):
             state = "cleared"
         else:
@@ -160,35 +162,39 @@ def agents(config, rec, now, lanes, running, stale=()):
     return out
 
 
+class Stopped(Exception):
+    """The monitor's collector is not running."""
+
+
 def _collectors(config, now):
     """What only the monitor's collector knows, from its database, read-only: the parts of it that keep failing, and the
-    sessions whose tokens it cannot count. Nothing from a collector that has stopped: the watcher names that itself."""
+    sessions whose tokens it cannot count. Raises Stopped when the factory runs a monitor and its heartbeat is old, or
+    there is none: these are not known then, nor whether an agent's turn runs."""
     import fleetfresh
     import history_store
     import sqlite3
     path = fleetfresh.history_db(config)
     out = {"failing": [], "not_counted": []}
-    if not config.monitor.get("enabled", True) or not os.path.isfile(path):
+    if not config.monitor.get("enabled", True):
         return out
+    if not os.path.isfile(path):
+        raise Stopped
     con = sqlite3.connect("file:%s?mode=ro" % path, uri=True)
     try:
         meta = dict(con.execute("SELECT k, v FROM meta WHERE k IN ('beat', 'failing')").fetchall())
         if now - float(meta.get("beat") or 0) > fleetfresh.LANES_STALE_SECONDS:
-            return out
+            raise Stopped
         out["failing"] = json.loads(meta.get("failing") or "[]")
         out["not_counted"] = history_store.not_counted_in(con, now, _tz(config))
-    except sqlite3.OperationalError as problem:
-        if "no such table" not in str(problem):   # a database from before there was one
-            raise
     finally:
         con.close()
     return out
 
 
-def red(config, rec, now, was=()):
+def red(config, rec, now, was=(), collected=None):
     """Every red item on Health now, [{kind, text, since}], worked out as the dashboard does it, from the same records
     (monitor/collector/health_source.py) and never by asking it. since: when it began; where nothing says, when this
-    file first listed it (`was`, the last one's)."""
+    file first listed it (`was`, the last one's). collected: what only the collector knows (_collectors)."""
     collector = os.path.join(KIT, "monitor", "collector")
     if collector not in sys.path:
         sys.path.insert(0, collector)
@@ -209,7 +215,7 @@ def red(config, rec, now, was=()):
                    hs.holder()),
                "permissions": permstops.health_at(here.permissions["refusals"], here.permissions["prompts"], now),
                "mcp": hs.mcp_now(), "issues": hs.issues_now()}
-        doc.update(_collectors(config, now))
+        doc.update(collected or {})
         records = hs.watch_records()
     finally:
         factory_site.use(before)
@@ -271,12 +277,20 @@ def build(config, now, lanes=None, running=None):
     except (OSError, ValueError, AttributeError):
         was = ()
     rec = part("board", lambda: _record(config))
+    try:
+        collected = _collectors(config, now)
+    except Stopped:
+        collected = None
+        unread.append("monitor: stopped")
+    except Exception as problem:
+        collected = None
+        unread.append("monitor: %s" % type(problem).__name__)
     lanes = part("lanes", lambda: fleetfresh.read_lanes(config, now)) if lanes is None else lanes
     doc = {"t": now, "at": _iso(config, now), "halted": halt.read(config) is not None,
            "gate": "shut" if fleetwatch.gate_is_shut(config, now) else "open",
            "pace": part("pace", lambda: pace(config, now)), "places": part("places", lambda: places_part(config, now)),
            "meter": part("meter", lambda: meter(config)), "counts": part("counts", lambda: counts(config, rec, now)),
-           "red": part("health", lambda: red(config, rec, now, was))}
+           "red": part("health", lambda: red(config, rec, now, was, collected))}
     stale = (doc["meter"] or {}).get("stale") or ()
     doc["agents"] = part("agents", lambda: agents(config, rec, now, lanes or {}, running, stale))
     doc["unread"] = unread

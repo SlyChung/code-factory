@@ -120,6 +120,65 @@ class UnreadLetter(Wd.Watched):
         self.turn(NOW + 5 * MIN)
         self.assertEqual(self.cleared(), 0)
 
+    def test_once_it_has_read_it_the_clear_comes(self):
+        self.letter()
+        self.idles(NOW)
+        self.turn(NOW + MIN)
+        self.turn(NOW + 3 * MIN)
+        self.assertEqual(self.cleared(), 0)
+        self.read()
+        self.turn(NOW + 5 * MIN)
+        self.assertEqual(self.cleared(), 1)
+        self.turn(NOW + 7 * MIN)
+        self.assertEqual(self.cleared(), 1, "once")
+
+    def test_filed_unread_it_holds_nothing(self):
+        self.letter()
+        self.idles(NOW)
+        self.turn(NOW + MIN)
+        os.remove(os.path.join(self.root, "mail", "builders", self.NAME))
+        self.turn(NOW + 3 * MIN)
+        self.assertEqual(self.cleared(), 1)
+
+    def test_a_letter_about_closed_work_holds_nothing(self):
+        import mailclosed
+        self.addCleanup(setattr, mailclosed, "closed", mailclosed.closed)
+        mailclosed.closed = lambda *a: "clock-t2 done"
+        self.letter()
+        self.idles(NOW)
+        self.turn(NOW + MIN)
+        self.assertEqual(self.cleared(), 1)
+
+    def test_at_work_again_before_it_is_read_there_is_no_clear(self):
+        self.letter()
+        self.idles(NOW)
+        self.turn(NOW + MIN)
+        r = self.run_board("add", "order", "clock-t2", "builders", where="planner")
+        self.board.settle(self.vault, NOW + 2 * MIN)
+        self.assertEqual(self.run_board("pick", r.stdout.split()[0], where="builders").returncode, 0)
+        before = self.cleared()
+        self.read()
+        self.turn(NOW + 5 * MIN)
+        self.turn(NOW + 7 * MIN)
+        self.assertEqual(self.cleared(), before)
+
+    def test_an_idle_clear_owed_in_other_words_is_held_too(self):
+        import theloop
+        self.letter()
+        st = theloop.read_state(self.config())
+        st.setdefault("clears_owed", {})["builders"] = {"why": theloop.IDLE_CLEAR + ", in the session now seen",
+                                                        "line": True, "since": NOW}
+        theloop.write_state(self.config(), st)
+        self.turn(NOW + MIN)
+        self.assertEqual(self.cleared(), 0)
+
+    def test_a_clear_typed_after_a_poke_in_the_same_pass_is_seen_to_follow_it(self):
+        import theloop
+        import time
+        now = time.time()
+        theloop.record_clear(self.config(), "builders", "cleared", "wo ended", now - 6, typed=now)
+        self.assertEqual(self.fleetwatch._cleared_since(self.config(), "builders", now - 3)["why"], "wo ended")
+
     def test_a_poke_nothing_followed_says_no_turn(self):
         self.letter()
         self.poke()

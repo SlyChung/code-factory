@@ -6,7 +6,6 @@ counts and every red item on Health.
 """
 import json
 import os
-import sqlite3
 import sys
 import unittest
 
@@ -30,6 +29,7 @@ class Status(V.Places):
         self.write_config(V.Wd.CONFIG + "\n[floor]\nstall_hours = 99999\n\n[board]\nextra_places_max = 3\n"
                           "held_limit_hours = 99999\n")
         V.write_meter(self.config(), 40, NOW)
+        self.database(NOW)                        # the monitor's collector, running
 
     def lanes_now(self, **state):
         return {s: dict({"state": "idle", "context_tokens": 90000, "last_call": NOW - 10 * MIN, "subs_running": 0},
@@ -50,6 +50,19 @@ class Status(V.Places):
     def red_finding(self, what="readers has stopped with job-7 picked"):
         import floor
         floor.find(self.config(), "readers", what, NOW - HOUR, cause={"kind": "stopped", "agent": "readers"})
+
+
+    def database(self, beat, failing=()):
+        import fleetfresh
+        path = fleetfresh.history_db(self.config())
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        os.chmod(os.path.dirname(path), 0o700)
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "monitor", "collector"))
+        import history_store
+        store = history_store.HistoryStore(path, str, clock=lambda: beat)
+        store.keep_failing(list(failing))
+        store.tick()
+        store.close()
 
 
 class EachState(Status):
@@ -155,34 +168,24 @@ class TheLine(Status):
 
 
 class TheCollectorsOwn(Status):
-    def database(self, beat):
-        import fleetfresh
-        path = fleetfresh.history_db(self.config())
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        os.chmod(os.path.dirname(path), 0o700)
-        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "monitor", "collector"))
-        import history_store
-        store = history_store.HistoryStore(path, str, clock=lambda: beat)
-        self.addCleanup(store.close)
-        store.keep_failing([{"source": "work", "since": "2027-01-15T07:00:00+00:00", "error": "KeyError"}])
-        store.tick()
-        store.db.commit() if store.db.in_transaction else None
-
     def test_a_part_of_it_that_keeps_failing_is_red_while_it_runs(self):
-        self.database(NOW)
+        self.database(NOW, [{"source": "work", "since": "2027-01-15T07:00:00+00:00", "error": "KeyError"}])
         self.assertEqual([(x["kind"], x["text"]) for x in self.build()["red"]],
                          [("failing", "work: failing since 2027-01-15 07:00, KeyError")])
 
-    def test_nothing_from_one_that_has_stopped(self):
+    def test_one_that_has_stopped_is_said_and_never_ok(self):
         self.database(NOW - HOUR)
-        self.assertEqual(self.build()["red"], [])
+        doc = self.build(lanes={})
+        self.assertEqual((doc["red"], doc["unread"], doc["word"]), ([], ["monitor: stopped"], "UNREAD"))
 
-    def test_a_database_of_another_shape_is_no_failure(self):
-        import fleetfresh
-        path = fleetfresh.history_db(self.config())
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        sqlite3.connect(path).close()
-        self.assertEqual(self.build()["unread"], [])
+    def test_with_no_lane_to_read_a_state_is_not_guessed(self):
+        got = {s: a["state"] for s, a in self.build(lanes={})["agents"].items()}
+        self.assertEqual((got["builders"], got["keeper"]), ("working", "unknown"), "a picked order says so; nothing else")
+
+    def test_a_factory_that_runs_no_monitor_is_not_told_so_each_pass(self):
+        config = self.config()
+        config.monitor["enabled"] = False
+        self.assertEqual(self.S.build(config, NOW, lanes={}, running=lambda s: True)["unread"], [])
 
 
 class TheFiles(Status):

@@ -86,12 +86,12 @@ minutes later with its letter unread.
 ### What changed
 
 - **One status file each pass (K3),** `<tools_dir>/watch/status.json`: the pace, the places, each agent (working, idle,
-  waiting on a verdict, cleared, or down; its orders, its own usage figure, its context, its last turn, its last clear
+  waiting on a verdict, cleared, down, or unknown with no lane to read it from; its orders, its own usage figure, its context, its last turn, its last clear
   and why, whether its Claude Code is older than the one installed), the counts, and every red item on Health with when
   it began. Written whole, about once a minute, halted, shut or not.
 - **One line of the same,** `<tools_dir>/watch/status.txt`: `OK 11:49 | pace go 76/78 | working 2 | ready 5 | waiting 0 |
   meter 76% (4 stale) | flags 0`. Its first word is `RED` when anything on Health is red, `UNREAD` when a part could not
-  be read, `HALTED`, `SHUT` (the usage gate), else `OK`. Its time stands still when the watcher has stopped.
+  be read (the monitor stopped, for one), `HALTED`, `SHUT` (the usage gate), else `OK`. Its time stands still when the watcher has stopped.
 - **The meter says who wrote what (K2),** `<tools_dir>/usage/meter-writes.jsonl`: a line when a status line brings a
   figure new to its session, or changes the stored one, and when one is refused: the agent, the figure and reset time it
   brought, what was stored and whose, whether it was taken and why not. The same refusal is written once, so a redraw
@@ -107,11 +107,13 @@ minutes later with its letter unread.
   it, and `followed` once its agent is cleared, else half an hour later: whether it took a turn, the letters in its
   mailbox before and after, whether it was cleared and why.
 - **No idle clear over an unread letter (K6).** An agent that says it is idle is not cleared while a letter at the top of
-  its mailbox has no first read by it in the read hook's record. The watcher says so; the agent is cleared at its next
-  idle, once it has read them. Its own letters and a README count for nothing. Every other clear is as before.
+  its mailbox has no first read by it in the read hook's record. The watcher says so once, and clears it when
+  they are read or filed, if it is idle still. Its own letters, a README and a letter about closed work count for
+  nothing. Every other clear is as before.
 - **The retired mailbox's warning is printed once a day (K7).** Health's line stands as before.
 
-No letter is sent, no agent is woken, and nothing goes to the owner's mailbox for any of it. No text from a session or a
+No letter is sent, no agent is woken, and nothing goes to the owner's mailbox for any of it. The status file, its line and
+the watcher's lines are the owner's, as the watcher's records are: the read hook lets no agent read them. No text from a session or a
 letter goes in a file.
 
 ### Defaults one edit can undo
