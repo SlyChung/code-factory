@@ -75,16 +75,27 @@ class TheMetersResponse(unittest.TestCase):
 
     def test_a_meter_nothing_writes_any_more_leaves_the_live_figure(self):
         """Review 3: the status lines stopped (a full disk) while the sessions go on."""
-        clock, _, _, poll = self.drawing(RESETS - 8900)
-        poll()
-        clock.t += 180
-        self.assertEqual(poll(), 76)
+        clock, _, _, poll = self.drawing(RESETS - 8010)
+        self.assertEqual(poll(), 0)
+        for _ in range(26):
+            clock.t += 30
+            got = poll()
+        self.assertEqual(got, 76)
+
+    def test_a_collector_started_on_a_dead_meter_shows_the_live_figure(self):
+        """Review 5."""
+        self.assertEqual(self.drawing(RESETS - 8900)[3](), 76)
+        self.assertEqual(self.drawing()[3](), 76)
 
     def test_a_machine_that_slept_keeps_the_meter_until_a_line_is_drawn(self):
         """Review 4: the first polls after a wake come before any status line's next drawing."""
         clock, draw, kept, poll = self.drawing(RESETS - 8010)
         self.assertEqual(poll(), 0)
         clock.t += 28 * 60
+        self.assertEqual(poll(), 0)
+        clock.t += 30
+        self.assertEqual(poll(), 0)
+        clock.t += 30 * 60               # review 5: asleep again before a line was drawn
         self.assertEqual(poll(), 0)
         clock.t += 50
         self.assertEqual(poll(), 0)

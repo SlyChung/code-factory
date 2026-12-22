@@ -2191,3 +2191,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   reset climbing back, and a rise across a gap, were taken for stray figures (a stray one jumps both ways, and is back
   to within a point); one agent's drawing time ahead of the clock hid every other's; a machine that slept showed and
   kept a re-sent old figure until the next drawing. Red first: gate 2 of 67, places 3 of 10, monitor 2 of 63; then OK.
+- 2026-12-22: review 5 of v21.3 (on 998fb4b..ddbb3dd): six findings, all real, all in review 4's own fixes. A line drawn
+  during the watcher's first passes read as ahead of the clock; a stray figure counted when the work went on under it,
+  or when it came first after a gap; the dashboard kept a dead meter for two minutes after a restart, counted time
+  asleep, and could raise with two polls at once. Red first: places 5 (2 tests, 4 cases) of 12, monitor 2 of 64; then OK.

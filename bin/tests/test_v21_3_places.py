@@ -97,6 +97,20 @@ class TheReset(V.Places):
         self.assertEqual(self.used_over((3, 6, 0, 2, 10), 5), 3 + 10)
         self.assertEqual(self.used_over((3, 6, 0, 2, 4, 6), 2), 3 + 6)
 
+    def test_a_stray_figure_while_the_work_goes_on_is_no_use(self):
+        """Review 5: the true figure moved on while the stray one stood; one after a gap in the readings."""
+        for figures, used in (((40, 76, 41.5, 42), 2), ((40, 76, 76, 76, 42), 2), ((70, 71, 0, 0, 73, 74), 4)):
+            with self.subTest(figures=figures):
+                self.assertEqual(self.used_over(figures, 2), used)
+        self.assertEqual(self.places.used_over([[NOW, 40, RESETS], [NOW + 1000, 76, RESETS], [NOW + 1120, 40, RESETS],
+                                                [NOW + 1240, 40, RESETS]]), 0)
+
+    def test_a_line_drawn_while_the_watcher_worked_is_a_drawing(self):
+        """Review 5: the turn's time is taken before its first passes."""
+        write_told(self.config(), 40, NOW - 2 * HOUR)
+        drawn(self.config(), NOW + 20)
+        self.assertEqual(self.places.keep_reading(self.config(), {}, NOW)[-1][0], NOW)
+
     def test_a_rise_across_a_gap_before_a_reset_counts(self):
         """Review 4: the watcher was stopped for hours, and the usage reset just after it started again."""
         window = [[NOW, 2, RESETS], [NOW + 3 * HOUR, 10, RESETS], [NOW + 3 * HOUR + 5 * MIN, 0, RESETS],

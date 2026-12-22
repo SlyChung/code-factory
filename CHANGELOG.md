@@ -133,8 +133,8 @@ landing of 82.9 against a ceiling of 87, no extra place, with most of the week f
 | How long a status line waits for another's write | `hooks/usage_gate/readings.py` `LOCK_SECONDS` | 10 s |
 | How many of an agent's sessions are kept apart | `hooks/usage_gate/readings.py` `SESSIONS_KEPT` | 4 |
 | How far the week's figure falls between two readings to be a reset to the burn | `bin/places.py` `RESET_DROP` | 5 points |
-| How soon a figure that jumped is back to be a stray one | `bin/places.py` `STRAY_SECONDS`, and to within `STRAY_POINTS` | 15 min, 1 point |
-| How long the dashboard keeps the meter once no status line is drawn | `monitor/collector/usage_source.py` `DRAWN_STALE`, then `STOPPED_AFTER` | 10 min, then 2 min of polls |
+| How soon a figure that jumped is back to be a stray one | `bin/places.py` `STRAY_SECONDS`; how near, `STRAY_POINTS` and `STRAY_BURN` | 15 min; 1 point, and 12 more an hour |
+| How long the dashboard keeps the meter once no status line is drawn | `monitor/collector/usage_source.py` `DRAWN_STALE`, then `STOPPED_AFTER`; a gap between polls over `SLEPT` is the machine asleep | 10 min, then 2 min of polls; 90 s |
 | How long a lower reading that cannot be told is held off | `gate.hold_seconds` | 600, as before |
 
 ### Upgrading

@@ -19,6 +19,7 @@ HOUR = 3600
 BURN_WINDOW = 3 * HOUR
 DRAWN_STALE = 600          # v21.3: seconds without any status line drawn: the meter is no longer written
 STOPPED_AFTER = 120.0     # ... for this long of polls: a line is drawn once a minute
+SLEPT = 90.0              # ... and a longer gap than this between two polls is the machine asleep
 FALLBACK_OFFSET = datetime.timezone.utc
 SAME_WEEK = HOUR             # reset times this close are the same week (the meter's and the engine's may differ a little)
 
@@ -127,7 +128,8 @@ class UsageSource:
         # source)] (the history store): every reading is kept there, and the hourly series survives a restart.
         self.history = history
         self._last_seen = None
-        self._stopped = None  # when the polls first found the status lines not drawn
+        self._polled = 0.0    # the last poll's time, and how long the meter still stands with no status line drawn
+        self._grace = 0.0
 
     def iso(self, ts):
         return iso(ts, self.tz)
@@ -212,14 +214,16 @@ class UsageSource:
         return out
 
     def _standing(self, drawn, now):
-        """v21.3: whether the status lines are still drawn: a meter nothing writes any more is no session's newest. Not
-        drawn within DRAWN_STALE, for STOPPED_AFTER of polls: a machine that slept wakes to old drawings, and the lines
-        are drawn again within the minute."""
-        if drawn is not None and now - drawn <= DRAWN_STALE:
-            self._stopped = None
-        elif self._stopped is None or self._stopped > now:
-            self._stopped = now
-        return self._stopped is None or now - self._stopped < STOPPED_AFTER
+        """v21.3: whether the status lines are still drawn: a meter nothing writes any more is no session's newest. Once
+        they are not, for DRAWN_STALE, the meter still stands STOPPED_AFTER of polls: a machine that slept wakes to old
+        drawings, and the lines are drawn again within the minute. A gap between polls over SLEPT is such a sleep."""
+        with self.lock:
+            gap, self._polled = now - self._polled, now
+            if drawn is not None and now - drawn <= DRAWN_STALE:
+                self._grace = STOPPED_AFTER
+            elif self._grace > 0:
+                self._grace = STOPPED_AFTER if gap > SLEPT else self._grace - max(0.0, gap)
+            return self._grace > 0
 
     @staticmethod
     def _told(m, live, now, standing):

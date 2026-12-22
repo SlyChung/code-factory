@@ -168,18 +168,19 @@ def _week(config, now):
 
 RESET_DROP = 5.0              # v21.3: the week's figure falling this many points between two readings is a reset
 STRAY_SECONDS = 900.0         # ... unless it is back where it was within this long: a stray figure
-STRAY_POINTS = 1.0            # ... to within this many points
+STRAY_POINTS = 1.0            # ... to within this many points,
+STRAY_BURN = 12.0             # and this many more for each hour the work went on meanwhile
 
 
 def _seen(config, week, now):
     """v21.3: when a reading stands from. One that says when its response came is every session's newest until a later
     response replaces it, and a factory that gets no response uses nothing: it stands now, while any agent's status
-    line is still drawn (within STATE_STALE). One that does not say, or one nothing writes any more, stands from when
+    line is still drawn (within STATE_STALE, either way: the turn's time is taken before its first passes). One that does not say, or one nothing writes any more, stands from when
     it was written, as before: a meter that stopped is no slow week."""
     if week.get("responded_at") is not None:
         _gate()
         import readings
-        drawn = readings.last_drawn(config.at_root(config.gate["meter_file"]), now)
+        drawn = readings.last_drawn(config.at_root(config.gate["meter_file"]), now + STATE_STALE)
         if drawn is not None and now - drawn <= STATE_STALE:
             return now
     return week.get("observed_at") or now
@@ -190,19 +191,26 @@ def used_over(window):
     counted by itself, so what is used after a mid-week reset is not hidden behind the figure before it. A jump either
     way that jumps back within STRAY_SECONDS is a stray figure (two sessions' figures taken in turn, as v21.2's meter
     took them) and counts for nothing: no factory uses that much and gives it back. One that climbs back is use, and
-    one across a gap in the readings may be."""
+    so is a rise across a gap in the readings that ends near 0: that end is a reset."""
     at = sorted({s[0]: s[1] for s in window}.items())
-    used, i = [], 0
+    used, i, last = [], 0, None
+
+    def returned(j, t):
+        at_j, u = at[j]
+        away = min(at_j - last, STRAY_SECONDS)
+        return (at_j - t <= STRAY_SECONDS and abs(u - at[j - 1][1]) >= RESET_DROP
+                and abs(u - used[-1]) < STRAY_POINTS + STRAY_BURN * away / 3600.0
+                and (t - last <= STRAY_SECONDS or u >= RESET_DROP))
+
     while i < len(at):
         t, u = at[i]
-        if used and abs(u - used[-1]) >= RESET_DROP and t - at[i - 1][0] <= STRAY_SECONDS:
-            back = [j for j in range(i + 1, len(at)) if at[j][0] - t <= STRAY_SECONDS
-                    and abs(at[j][1] - used[-1]) <= STRAY_POINTS and abs(at[j][1] - at[j - 1][1]) >= RESET_DROP]
+        if used and abs(u - used[-1]) >= RESET_DROP:
+            back = [j for j in range(i + 1, len(at)) if returned(j, t)]
             if back:
                 i = back[0]
                 continue
         used.append(u)
-        i += 1
+        last, i = t, i + 1
     total, first = 0.0, used[0] if used else 0.0
     for before, u in zip(used, used[1:]):
         if before - u >= RESET_DROP:
