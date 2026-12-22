@@ -2649,3 +2649,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   took the name of the loop's own `told_session`, so a stopped agent was told again and again and an older state broke the
   pass (`told_orders` now); a shut gate is believed only while the watcher beats. Red first: 3 of the new tests and 4 of
   v19.2's; then every test file that turns the loop: 860 run, 858 passed, 0 failed, 2 skipped (no Python 3.10 here).
+- 2026-12-22: v21.7 restacked on v21.6's review 13 (v21.4 under it): the record's lines take `at` from v21.4's helper; an
+  offer v21.5 keeps for a trade named on Health is not taken back. The files it touches: 224 run, 223 passed, 1 skipped.

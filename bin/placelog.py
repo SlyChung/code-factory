@@ -112,7 +112,7 @@ def note_stop(config, now, why):
     if not isinstance(log.get("held"), dict) or log.get("stopped") == why:
         return
     if not log.get("stopped"):                    # a gate found shut when a halt ends: stopped all along
-        places._append(events_path(config), {"t": now, "at": iso(now, zone(config)), "event": "stopped", "why": why})
+        places._append(events_path(config), places._beside(config, {"t": now, "event": "stopped", "why": why}))
     _write_state(config, dict(log, stopped=why))
 
 
@@ -151,7 +151,7 @@ def follow(config, st, now):
     def add(t, event, oid, **extra):
         h = held.get(oid) or {}
         o = rec.orders.get(oid) or {}
-        line = dict({"t": t, "at": iso(t, zone(config)), "event": event, "order": oid,
+        line = dict({"t": t, "event": event, "order": oid,
                      "agent": h.get("agent") or o.get("agent"),
                      "repo": h.get("repo") if h else places.repo_of(rec, o)}, **extra)
         if h.get("place"):
@@ -184,7 +184,7 @@ def follow(config, st, now):
     loop = theloop.read_state(config)
     tells = _tells(loop, log)
     if first:
-        events.append({"t": now, "at": iso(now, zone(config)), "event": "start"})
+        events.append({"t": now, "event": "start"})
         for oid in sorted(_held_of(config, rec), key=lambda i: (rec.orders[i].get("picked_at") or 0, i)):
             _entry(rec, oid, held, old=True)
         entries, tells = [], []
@@ -271,7 +271,7 @@ def follow(config, st, now):
     was, last = log.get("could") or {}, log.get("t")
     kept = (st.get("fillable") or {}).get("stood") if places.enabled(config) else None    # v21.5's own time of each
     for line in sorted(events, key=lambda e: e["t"]):
-        places._append(events_path(config), line)
+        places._append(events_path(config), places._beside(config, line))
     day = lambda t: datetime.datetime.fromtimestamp(t, zone(config)).date()                      # noqa: E731
     if last is not None and day(last) != day(now):
         log["day_before"] = last                  # the last turn of the last day it turned in, for the day's files

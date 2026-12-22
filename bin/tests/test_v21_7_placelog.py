@@ -478,6 +478,15 @@ class TheRecord(Log):
         self.assertEqual(self.view(NOW + 2 * MIN)["stopped"], "gate", "a halt that ended on a shut gate")
         self.assertEqual([e["event"] for e in self.events()], ["start", "stopped"])
 
+    def test_every_line_of_the_record_says_its_time_for_a_person_in_the_factory_s_zone(self):
+        import localtime
+        self.followed()
+        self.log.note_stop(self.config(), NOW + 9 * MIN, "halt")
+        zone = self.config().timezone
+        lines = self.lines() + self.events()
+        self.assertEqual({e["event"] for e in self.events()} & {"start", "picked", "stopped"}, {"start", "picked", "stopped"})
+        self.assertEqual([l["at"] for l in lines], [localtime.stamp(l["t"], zone) for l in lines])
+
     def test_the_last_turn_of_the_day_before_is_kept(self):
         self.pass_(NOW)
         self.assertIsNone(self.log.read_state(self.config()).get("day_before"))
