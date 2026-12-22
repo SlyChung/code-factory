@@ -2318,3 +2318,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-22: review 7 of v21.4 (on 0cea702..a19eea2): nine findings, all real, all in how the read hook tells a letter
   read from one listed, and the last forms of the watcher's folder. grep's, sed's and awk's words are now told apart as
   those programs do it: an option's value, the pattern or the script, and the files.
+- 2026-12-22: review 8 of v21.4 (on a19eea2..7bf82df): four findings, all real, on the read hook: files called
+  `lines-10` refused, a session in the watcher's folder refused reads elsewhere, a shortened `grep` option, and a letter
+  lost after an option worked out as it runs. Red first: 4 cases of theirs, 8 of the folder's. Two older tests met the
+  release's own changes (v21.6's thread found them): the floor's log line has its `at`, and a search of a whole factory
+  meets the status file before the crews.

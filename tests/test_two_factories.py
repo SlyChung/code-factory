@@ -333,12 +333,15 @@ class TwoFactories(unittest.TestCase):
         ok = self.fence(vault, "Read", {"file_path": os.path.join(vault, "Home.md")})
         self.assertEqual(ok.returncode, 0, ok.stderr)
         for tool, tool_input in (("Read", {"file_path": os.path.join(shop, "CLAUDE.md")}),
-                                 ("Grep", {"pattern": "x", "path": root}),
+                                 ("Grep", {"pattern": "x", "path": shop}),
                                  ("Bash", {"command": "cat ../shop/CLAUDE.md"})):
             r = self.fence(vault, tool, tool_input)
             self.assertEqual(r.returncode, 2, tool)
             self.assertIn("[CODE_BLIND]", r.stderr)
             self.assertIn("Agent: vault", r.stderr)
+        r = self.fence(vault, "Grep", {"pattern": "x", "path": root})      # v21.4: a crew, and the watcher's status file
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertRegex(r.stderr, r"\[(CODE_BLIND|OWNER_FILE)\]")
         r = self.fence(vault, "Bash", {"command": "python3 check.py"})
         self.assertEqual(r.returncode, 2, r.stderr)
         self.assertIn("[VAULT_BASH]", r.stderr)

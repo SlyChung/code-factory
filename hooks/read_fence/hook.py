@@ -78,7 +78,7 @@ OWNER_FILES = ("monitor/devices.json", "watch/reads.jsonl", "watch/pokes.jsonl",
                "monitor/front-door.key")                                         # v21.1 (K1), and wherever the setting puts it
 OWNER_LINES = re.compile(r"lines-\d{4}-\d\d-\d\d\.log")    # v21.4 (K5): the watcher's printed lines, one file a day, in watch/
 # ... named, or their folder, in a text whose rest is worked out as it runs
-NAMES_LINES = re.compile(r"(?<![\w-])lines-(?=\d{4}-|\d{0,4}[$*?`\"'{\[])")
+NAMES_LINES = re.compile(r"(?<![\w-])lines-(?=\d{4}-|(?:20\d{0,2})?[$*?`{\[]|[\"'][\d$*?`{\[])")
 NAMES_WATCH = re.compile(r"/watch(?![\w.-])|(?<![\w.-])watch/|\b(?:cd|pushd)\s+[\"']?watch(?![\w.-])")
 LETTER_READERS = {"cat", "head", "tail", "less", "more", "bat", "sed", "awk", "grep", "nl", "view"}   # print a file
 READS = os.path.join("watch", "reads.jsonl")      # v16.8 (K2): a letter's first read, by the agent whose mailbox holds it
@@ -205,17 +205,18 @@ def file_operands(seen):
         elif a == "-" or not a.startswith("-"):
             words.append(a)
         elif a.startswith("--"):
-            name, attached, _ = a[2:].partition("=")
+            name, attached, _ = a[2:].partition("=")          # shortened, as the programs take it
+            name = name if name in long else next((n for n in sorted(long | NAMES_ONLY) if n.startswith(name)), name)
             given = given or name in ("regexp", "expression", "file")
             prints = prints and not (seen.name == "grep" and name in NAMES_ONLY)
-            if name in long and not attached:
+            if name in long and not attached and not seen.expanded:
                 next(args, None)
         else:
             for i, letter in enumerate(a[1:], 2):
                 if letter in short:
                     given = given or letter in SCRIPT_GIVEN[seen.name]
-                    if i == len(a):
-                        next(args, None)
+                    if i == len(a) and not seen.expanded:      # a value worked out as it runs is not in the text: it
+                        next(args, None)                       # may be attached
                     break
                 prints = prints and not (seen.name == "grep" and letter in "lLcq")
     return words if given else words[1:], prints
@@ -622,7 +623,7 @@ class Reader:
         folder named, or run from in it. Another folder called watch is not it."""
         return bool(NAMES_LINES.search(command) or NAMES_WATCH.search(command) and (
             any(c and under(os.path.realpath(c), os.path.dirname(self.watch)) for c in (self.cwd, *cwds)) or
-            any(re.search(r"(?<![\w.-])%s(?![\w.-])" % re.escape(name), command) for name in self.tools_names)) or under(os.path.realpath(self.cwd), self.watch))
+            any(re.search(r"(?<![\w.-])%s(?![\w.-])" % re.escape(name), command) for name in self.tools_names)))
 
     def judge_worked_out(self, scan, command):
         """v21.4 (K5): the watcher's files are named by their day, so a reading command given a word worked out as it runs,
@@ -630,8 +631,8 @@ class Reader:
         closes the ordinary ways to such a file, not one built to pass: the CHANGELOG says what it does not see."""
         near = self.near_watch(command, [seen.cwd for seen in scan.commands])
         for seen in scan.commands:
-            if seen.name in TRADE_READERS and (near and (seen.expanded or seen.cwd is None) or seen.expanded and
-                                               under(os.path.realpath(seen.cwd or "/"), self.watch)):
+            here = near or under(os.path.realpath(seen.cwd or self.cwd), self.watch)
+            if seen.name in TRADE_READERS and here and (seen.expanded or seen.cwd is None and file_operands(seen)[0]):
                 raise Refusal("OWNER_FILE", "`%s`, in a command that names the folder of the watcher's own files, is given a "
                               "word or a folder the text does not fix, so what it opens cannot be checked; name the file"
                               % seen.name)
