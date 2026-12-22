@@ -149,7 +149,8 @@ def note(readings, name, document, windows, now, drawn_at):
     entry = {"api_ms": ms, "limits": dict(held, **figures), "read_at": drawn_at, "responded_at": came,
              "moved_at": moved}
     sessions[session] = entry
-    for old in sorted(sessions, key=lambda k: _time(sessions[k].get("read_at")) or 0)[:-SESSIONS_KEPT]:
+    others = sorted((k for k in sessions if k != session), key=lambda k: _clock(sessions[k].get("read_at"), now) or 0)
+    for old in others[:-(SESSIONS_KEPT - 1)]:         # never the one drawn; one ahead of the clock goes first
         sessions.pop(old)
     readings[name] = dict({k: v for k, v in entry.items() if k != "moved_at"}, session=session, sessions=sessions,
                           version=document.get("version") if isinstance(document.get("version"), str) else None)

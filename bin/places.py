@@ -188,8 +188,8 @@ def last_reset(window):
     """v21.3: the reading a mid-week reset shows at, or None: the first at the window's lowest figure, when that is near
     0 (under RESET_DROP), where a reset leaves the week, and the figure stood RESET_DROP over it before. No old figure
     of another session's moves it: one from before the reset is higher, and one since is no lower. Not seen, by choice:
-    a reset that first reads higher than that, and a second one within the window. The burn is then v21.2's, or
-    counts from the first; the figure, the gate and the pace are right all the same. Only the readings that say when their response
+    a reset that first reads higher than that, and a second one within the window. The burn is then v21.2's, or counts from
+    the first; the figure, the gate and the pace are right all the same. Only the readings that say when their response
     came, after the last that does not, can show one: any others may be two sessions' old figures, in turn."""
     n = max((i + 1 for i, s in enumerate(window) if len(s) < 4 or s[3] is None), default=0)
     at = min(range(n, len(window)), key=lambda i: window[i][1], default=0)         # the first of the lowest

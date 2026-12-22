@@ -146,6 +146,8 @@ class ANewWeek(Sessions):
         self.respond("a", 76, resets=self.resets + 5)
         self.respond("b", 0, resets=self.resets)
         self.assertEqual(self.used(), 0)
+        with open(self.meter) as h:                    # review 20: the shut letter is one for each reset time
+            self.assertEqual(json.load(h)["resets_at"], self.resets + 5, "one window keeps one reset time")
 
 
 class ACleanSession(Sessions):
@@ -345,9 +347,9 @@ class Review2(Sessions):
 class Review3(unittest.TestCase):
     """The third review of the v21.3 pull request."""
 
-    def draw(self, kept, name, ms, used, now, drawn=None):
+    def draw(self, kept, name, ms, used, now, drawn=None, session=None):
         import readings
-        doc = {"session_id": name, "cost": {"total_api_duration_ms": ms}}
+        doc = {"session_id": session or name, "cost": {"total_api_duration_ms": ms}}
         windows = {} if used is None else {"seven_day": {"used_percentage": used, "resets_at": 2e9}}
         got = readings.note(kept, name, doc, windows, now, now if drawn is None else drawn)
         return got and got["responded_at"]
@@ -384,6 +386,14 @@ class Review3(unittest.TestCase):
         self.draw(kept, "a", 3000, 0, t0 + 13, t0 + 12)
         self.assertIsNone(self.draw(kept, "a", 1000, 76, t0 + 14, t0 + 11))
         self.assertEqual(kept["a"]["limits"]["seven_day"]["used_percentage"], 0)
+
+    def test_a_clock_put_back_drops_no_session_in_use(self):
+        """Review 20: four sessions kept from before it, their times ahead of the clock now."""
+        kept, t0 = {}, 1.8e9
+        for n in range(4):
+            self.draw(kept, "a", 10, 70, t0 + n, session="old-%d" % n)
+        self.draw(kept, "a", 0, None, t0 - 3600, session="new")
+        self.assertIsNotNone(self.draw(kept, "a", 3000, 88, t0 - 3500, session="new"))
 
 
 class AtOnce(Sessions):

@@ -170,7 +170,10 @@ def _merge_one(existing, incoming, now, hold):
     same = incoming["resets_at"] == existing["resets_at"]
     later = _later(existing, incoming, now)
     if later is not None and same_window(incoming["resets_at"], existing["resets_at"]):
-        return incoming if later else existing
+        if not later:
+            return existing
+        return dict(incoming, resets_at=max(incoming["resets_at"], existing["resets_at"]))   # one window, one time:
+    #                                               the watcher's letter for a shut is one for each reset time
     if incoming["resets_at"] < existing["resets_at"]:
         return existing  # an older window
     if same and incoming["used_percentage"] < existing["used_percentage"] and now - existing["observed_at"] < hold:

@@ -2259,3 +2259,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   the limits decided in review 18, kept: a reset that first reads higher, and a second one within the window. Every
   rule tried that saw those let some old figure make or move a reset (reviews 8 to 18). Red first: places 1 test
   (4 cases) of 11; then OK.
+- 2026-12-22: review 20 of v21.3 (the whole range, e4c25a5..cf20d23): two findings, both real, none in the burn. A later
+  response whose reset time was seconds lower moved the window's stored one down, and the owner could get a second
+  letter for one five-hour shut; a clock put back dropped the session in use from its agent's kept ones. Red first: gate
+  2 of 68; then OK.
