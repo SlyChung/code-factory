@@ -95,25 +95,27 @@ class TheReset(V.Places):
             with self.subTest(readings=readings):
                 self.assertEqual(self.used_over(*readings), used)
 
-    def test_an_old_figure_dated_late_is_hardly_any_use(self):
-        """Reviews 8 to 10: calls side by side that began before the reset, dated after another session's first one
-        since: however long the figure stands and whatever follows, the rise to it counts for what a factory could have
-        used since the response before it."""
-        for figures, used in (((70, 71, 71, 0, 71, 72), 2), ((0, 0, 76, 76, 1, 2), 1), ((0, 76, 76, 76, 5, 6), 1),
+    def test_an_old_figure_dated_late_is_no_use(self):
+        """Reviews 8 to 11: calls side by side that began before the reset, dated after another session's first one
+        since: a rise no factory could have used since the response before it is passed over, however long the figure
+        stands and whatever follows."""
+        for figures, used in (((70, 71, 71, 0, 71, 72), 1), ((0, 0, 76, 76, 1, 2), 2), ((0, 76, 76, 76, 4, 5), 5),
                               ((76, 0, 76, 0), 0)):
             with self.subTest(figures=figures):
-                got = self.used_over(*[(n / 30.0, u) for n, u in enumerate(figures)])
-                self.assertTrue(used <= got <= used + 2, got)
+                self.assertEqual(self.used_over(*[(n / 30.0, u) for n, u in enumerate(figures)]), used)
         stood = [(n / 30.0, 76, 1 / 30.0) for n in range(1, 11)]
-        self.assertLessEqual(self.used_over((0, 0), *stood, (.4, 1), (.45, 2)), 3)
+        self.assertEqual(self.used_over((0, 0), *stood, (.4, 1), (.45, 2)), 2)
+        self.assertEqual(self.used_over((0, 70), (1, 71), (1.1, 0), (1.6, 76), (1.65, 1)), 1 + 1)
+        self.assertEqual(self.used_over((0, 1), (.03, 5), (.06, 1), (1, 3), (2, 5)), 4)
 
     def test_up_to_the_last_reading_that_does_not_say_the_window_counts_as_before(self):
         """The last less the first, as v21.2: figures of two sessions may be taken in turn, for as long as they last."""
-        for figures, untold, used in (((40, 76, 40, 76, 41), range(5), 1), ((50, 51, 52, 53, 54), (1, 3), 3),
+        for figures, untold, used in (((40, 76, 40, 76, 41), range(5), 1), ((50, 51, 52, 53, 54), (1, 3), 4),
                                       ((50, 54, 53, 57, 56), range(5), 6), ((70, 76, 0, 5), (0, 1), 6 + 5),
-                                      ((50, 60, 76, 0, 20), (0,), 16 + 20)):
+                                      ((50, 60, 76, 0, 20), (0,), 26 + 20)):
             with self.subTest(figures=figures):
                 self.assertEqual(self.used_over(*enumerate(figures), untold=untold), used)
+        self.assertEqual(self.used_over((0, 40), (3, 52), untold=(0,)), 12)     # review 11: over the install itself
 
     def test_a_line_drawn_while_the_watcher_worked_is_a_drawing(self):
         """Review 5: the turn's time is taken before its first passes."""

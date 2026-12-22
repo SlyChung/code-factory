@@ -167,7 +167,7 @@ def _week(config, now):
 
 
 RESET_DROP = 5.0              # v21.3: the week's figure falling this many points between two readings is a reset
-RISE_MOST = 30.0              # v21.3: points an hour a rise counts for at most: the whole week in 3.3 hours
+RISE_MOST = 30.0              # v21.3: points an hour no factory uses faster than: the whole week in 3.3 hours
 
 
 def _seen(config, week, now):
@@ -188,18 +188,25 @@ def _seen(config, week, now):
 def used_over(window):
     """v21.3: the points used across the readings [seen, used, resets_at, responded_at], in time order. Up to the last
     one that does not say when its response came (kept from before the install, or an older CLI's) the last less the
-    first, as before: such figures may be two sessions' old ones, in turn. After it, from one mid-week reset (a fall of
-    RESET_DROP) to the next, so what is used after a reset is not hidden behind the figure before it. A rise there
-    counts for no more than a factory could have used since the response before it (RISE_MOST, and a point for
-    rounding): calls side by side that began before the reset can be dated after it (readings.note)."""
+    first, as before: such figures may be two sessions' old ones, in turn. From there, from one mid-week reset (a fall
+    of RESET_DROP) to the next, so what is used after a reset is not hidden behind the figure before it. A reading
+    higher than a factory could have reached since the response before it (RISE_MOST, and a point for rounding) is
+    passed over: calls side by side that began before the reset can be dated after it (readings.note)."""
     at = sorted(window, key=lambda s: s[0])
-    n = max((i + 1 for i, s in enumerate(at) if len(s) < 4 or s[3] is None), default=0)
-    total, run = max(0.0, at[n - 1][1] - at[0][1]) if n else 0.0, 0.0
-    for was, s in zip(at[n:], at[n + 1:]):
-        if was[1] - s[1] >= RESET_DROP:
+    if not at:
+        return 0.0
+    n = max((i for i, s in enumerate(at) if len(s) < 4 or s[3] is None), default=0)
+    total, run, was = max(0.0, at[n][1] - at[0][1]), 0.0, at[n]
+    since = was[3] if len(was) > 3 and was[3] is not None else was[0]
+    for s in at[n + 1:]:
+        rise = s[1] - was[1]
+        if rise > 1.0 + RISE_MOST * max(0.0, s[3] - since) / 3600.0:
+            continue
+        if -rise >= RESET_DROP:
             total, run = total + max(0.0, run), 0.0
         else:
-            run += min(s[1] - was[1], 1.0 + RISE_MOST * max(0.0, s[3] - was[3]) / 3600.0)
+            run += rise
+        was, since = s, s[3]
     return total + max(0.0, run)
 
 

@@ -2218,3 +2218,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   old figure from use by the time between readings, and an idle reading is stamped every turn. Each reading now keeps
   its response's time, and a rise counts for at most 30 points an hour since the response before it. Only the readings
   up to the last that does not say count as v21.2's. Red first: places 3 tests (7 cases) of 10; then OK.
+- 2026-12-22: review 11 of v21.3 (on 9fcaeb6..4254cef): three findings, all real, in the burn: use across the install was
+  dropped, and a rise too fast to be real still counted for its cap, or left a hole its fall dug. Such a reading is now
+  passed over whole, and a figure that is real is taken as soon as the time since makes it possible. Red first: places
+  2 tests (8 cases) of 10; then OK.
