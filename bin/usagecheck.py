@@ -1,0 +1,455 @@
+#!/usr/bin/env python3
+"""usagecheck.py -- v21.6: one small session asked for a fresh usage reading before a hold lifts. Standard library only.
+
+A hold lifts on the clock: the pace's line rises past the stored reading, or the week's reset time passes. While the
+factory is held no agent runs, so that reading is as old as the hold, and the owner's own sessions may have spent since.
+Before v21.6 the lift told full agents to go on, and the first response showed the truth. Now the watcher asks one
+session with next to no context first.
+
+  the session   <session_prefix>usage-check, in <meter's folder>/check. `factory up` starts it, `factory down` ends it.
+                No tools, no connectors, no settings of the owner's or a project's (so no CLAUDE.md), a one-line system
+                prompt, gate.check_model. The machine's managed hooks (the write fence) apply to it as to every session.
+                Its name holds a hyphen, so it can never be an agent's stem: no mailbox, list, place or lane is its.
+  before_lift   the watcher's, at the top of each turn of its loop: is a hold due to lift on the clock with an old
+                reading? Then one check, waited for up to gate.check_wait_seconds
+  waits         fleetwatch.pace_now's: a lift that is due stays a hold until the check is done, for every reader (an
+                agent's pick too), but only while the watcher runs: with it down, the clock lifts the hold as before
+  usage_body    `factory usage check`, the owner's: one check now, held or not
+
+A check nobody answers never holds the factory: it is recorded, named on Health, and the clock decides.
+
+Files, in <meter's folder>/check: settings.json (the session's), started.json (`factory up` made it), last.json (its
+status line's, hooks/usage_gate/check_statusline.py), state.json (the last check and an unanswered one), checks.jsonl
+(one line a check: the record, and the monitor's source for the ledger), lock.
+
+    python3 bin/usagecheck.py start | stop | status      (factory-up's)
+"""
+import contextlib
+import fcntl
+import json
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+
+BIN = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.dirname(BIN)
+NAME = "usage-check"                 # never an agent's stem: a stem holds no hyphen (naming.stem_pattern)
+LINE = "usage check"
+SYSTEM = "Reply with the single word ok."
+CLEAR_SECONDS = 10                   # how long a /clear is given to show a new session
+RECORDS = 500                        # the lines checks.jsonl keeps
+WATCHER_SECONDS = 600                # a watcher with no turn in this long is down: nothing would send the check
+USAGE = "usage: factory usage check"
+
+
+def lib():
+    import fleetlib
+    return fleetlib
+
+
+def gate_module():
+    sys.path[:0] = [p for p in (os.path.join(KIT, "hooks", "usage_gate"),) if p not in sys.path]
+    import usage_gate
+    return usage_gate
+
+
+def folder(config, *name):
+    return os.path.join(os.path.dirname(config.at_root(config.gate["meter_file"])), "check", *name)
+
+
+def session(config):
+    return config.launcher["session_prefix"] + NAME
+
+
+def read_json(path):
+    try:
+        with open(path, encoding="utf-8") as h:
+            got = json.load(h)
+        return got if isinstance(got, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def write_json(path, data):
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as h:
+        json.dump(data, h)
+    os.replace(path + ".tmp", path)
+
+
+def state(config):
+    return read_json(folder(config, "state.json"))
+
+
+def number(value):
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def started(config):
+    return bool(config.gate["usage_check"]) and os.path.isfile(folder(config, "started.json"))
+
+
+# ---------------------------------------------------------------- the session
+
+def settings_doc(config):
+    """The session's own settings: the meter's status line, and nothing it could use a tool for."""
+    line = " ".join(shlex.quote(a) for a in (config.ops["system_python"],
+                                             os.path.join(KIT, "hooks", "usage_gate", "check_statusline.py"),
+                                             "--config", config.path))
+    return {"statusLine": {"type": "command", "command": line, "refreshInterval": 60}, "permissions": {"deny": ["*"]}}
+
+
+def command(config, claude):
+    """The CLI's flags for the smallest session that still signs in to the plan (code.claude.com/docs/en/cli-reference;
+    --bare is smaller and reads no plan sign-in)."""
+    return [claude, "-n", session(config), "--model", config.gate["check_model"], "--effort", "low",
+            "--permission-mode", "dontAsk", "--settings", folder(config, "settings.json"), "--setting-sources", "",
+            "--strict-mcp-config", "--tools", "", "--system-prompt", SYSTEM]
+
+
+def start(config, say=print):
+    """`factory up`'s. A check session that cannot start stops nothing: lifts go by the clock, as before v21.6."""
+    if not config.gate["usage_check"]:
+        stop(config, say)
+        return 0
+    import typist
+    if typist.running(session(config)):
+        if not os.path.isfile(folder(config, "started.json")):
+            write_json(folder(config, "started.json"), {"t": time.time()})
+        say("=  usage check already up")
+        return 0
+    claude = shutil.which("claude")
+    if claude is None:
+        say("!! usage check: claude is not on this PATH; not started, so a hold lifts by the clock")
+        return 0
+    write_json(folder(config, "settings.json"), settings_doc(config))
+    line = "export FACTORY_TOML=%s %s=%s PATH=%s && exec %s" % (
+        shlex.quote(config.path), config.launcher["agent_env_var"], NAME, shlex.quote(os.environ.get("PATH", "")),
+        " ".join(shlex.quote(a) for a in command(config, claude)))
+    try:
+        got = subprocess.run(["tmux", "new-session", "-d", "-s", session(config), "-c", folder(config), line],
+                             capture_output=True, timeout=20).returncode
+    except (OSError, subprocess.SubprocessError):
+        got = 1
+    if got:
+        say("!! usage check: tmux new-session failed; a hold lifts by the clock")
+        return 0
+    write_json(folder(config, "started.json"), {"t": time.time()})
+    keep = state(config)
+    keep.pop("dirty", None)                       # a new session: nothing to clear
+    write_json(folder(config, "state.json"), keep)
+    say("+  usage check started (%s)" % session(config))
+    return 0
+
+
+def stop(config, say=print):
+    import typist
+    with contextlib.suppress(OSError):
+        os.unlink(folder(config, "started.json"))
+    if typist.running(session(config)):
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            subprocess.run(["tmux", "kill-session", "-t", "=" + session(config)], capture_output=True, timeout=20)
+        say("x  usage check stopped (%s)" % session(config))
+    return 0
+
+
+def status(config, say=print):
+    """Its line in `factory status`, beside the agents and never one of them."""
+    if config.gate["usage_check"]:
+        import typist
+        say("%-14s %-10s %-22s %s" % (NAME, "up" if typist.running(session(config)) else "down", "-", session(config)))
+    return 0
+
+
+# ---------------------------------------------------------------- when
+
+def spacing(config):
+    return config.gate["check_minutes"] * 60.0
+
+
+def response_time(week):
+    """When the reading's session got it from Claude (v21.3's responded_at; without one, when it was written)."""
+    return week.get("responded_at") or week["observed_at"]
+
+
+def settled(config, now, st):
+    """A check was sent within gate.check_minutes and is over: the clock may lift the hold with no other."""
+    sent, done = number(st.get("sent")), number(st.get("done"))
+    if sent is None or not 0 <= now - sent < spacing(config):
+        return False
+    return (done is not None and done >= sent) or now - sent > config.gate["check_wait_seconds"] + 60
+
+
+def due(config, now, saved=None):
+    """-> "lift" (the line has passed the stored reading), "reset" (the week it held for has ended) or None: whether a
+    hold would lift now on the clock alone, its reading old and no check settled."""
+    if not started(config):
+        return None
+    import fleetwatch
+    ug = gate_module()
+    g = config.gate
+    info = ug.state(config.at_root(g["meter_file"]), g["threshold"], now)
+    week = info["limits"].get(ug.WEEK)
+    if info["state"] != "ok" or week is None:       # shut by another limit, or unreadable: nothing lifts now
+        return None
+    saved = fleetwatch._pace_record(config) if saved is None else saved
+    st = state(config)
+    holding = bool(saved.get("holding")) and ug.same_window(saved.get("resets_at"), week["resets_at"]) \
+        and g["pace"] and not saved.get("anchor_wanted")
+    if now >= week["resets_at"]:
+        shut = week["used_percentage"] >= ug.read_threshold(g["threshold"])
+        if not (holding or shut) or ug.same_window(st.get("reset"), week["resets_at"]) or settled(config, now, st):
+            return None
+        return "reset"
+    if not holding or settled(config, now, st) or now - response_time(week) < spacing(config):
+        return None
+    got = ug.pace(info, g, now, holding=True, anchor=saved.get("anchor"))
+    return "lift" if got["line"] is not None and not got["holding"] else None
+
+
+def waits(config, now, saved):
+    """pace_now's: whether a hold the clock would lift stays until the watcher's check. False with the watcher down."""
+    import fleetwatch
+    beat = number(read_json(fleetwatch.log_path(config, fleetwatch.LAST_PASS)).get("t"))
+    if beat is None or abs(now - beat) > WATCHER_SECONDS:
+        return False
+    return due(config, now, saved) is not None
+
+
+# ---------------------------------------------------------------- one check
+
+@contextlib.contextmanager
+def only_one(config):
+    """-> True when this is the one check running."""
+    os.makedirs(folder(config), mode=0o700, exist_ok=True)
+    with open(folder(config, "lock"), "a", encoding="utf-8") as h:
+        try:
+            fcntl.flock(h, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
+        yield True
+
+
+def fresh_answer(config, before):
+    """The check session's status line, once it holds a response later than `before`, with the week's figure in it."""
+    last = read_json(folder(config, "last.json"))
+    if not last.get("api_ms") or last.get("tokens") is None or number(last.get("used")) is None:
+        return None
+    same = last.get("session") == before.get("session")
+    return last if not same or last["api_ms"] > (before.get("api_ms") or 0) else None
+
+
+def another_response(config, sent):
+    """The week's reading when an agent's own response, later than the check was sent, brought one (v21.3's field)."""
+    ug = gate_module()
+    week = ug.state(config.at_root(config.gate["meter_file"]), config.gate["threshold"], sent)["limits"].get(ug.WEEK)
+    if not week or week.get("agent") == NAME:     # its own answer is read from last.json, with its tokens
+        return None
+    return week if (week.get("responded_at") or 0) > sent else None
+
+
+def type_line(config, text):
+    """-> (whether it went in, why not). Read back by the kit's one sender; a line of its own left there is finished."""
+    import typist
+    s = typist.settings(config)
+    name = session(config)
+    outcome, detail = typist.line("tmux", name + ":", name, text, s["pause"], s["tries"], pending=typist.digest(text))
+    # typed, its Enter sent, and no box drawn since (a turn beginning): it went in, and is never typed twice
+    went = outcome == typist.SUBMITTED or (outcome == typist.UNREAD and detail != typist.NO_BOX)
+    return went, detail or outcome
+
+
+def clear(config, pause):
+    """The session's context emptied. -> whether a new session was seen."""
+    before = read_json(folder(config, "last.json")).get("session")
+    went, _ = type_line(config, "/clear")
+    end = time.monotonic() + CLEAR_SECONDS
+    while went and time.monotonic() < end:
+        last = read_json(folder(config, "last.json"))
+        if last.get("session") != before and last.get("tokens") is None:
+            return True
+        time.sleep(pause)
+    return False
+
+
+def ask(config, now, st, pause):
+    """The line typed and its answer waited for. -> (outcome, why, answer). outcome: answered, unanswered, halted."""
+    import halt
+    import typist
+    end = time.monotonic() + config.gate["check_wait_seconds"]
+    why, asked, before = "its session is not up", False, None
+    while True:
+        if halt.read(config) is not None:
+            return "halted", halt.words(config), None
+        if not typist.running(session(config)):
+            return "unanswered", "its session is not up", None
+        if not asked:
+            if st.get("dirty") and clear(config, pause):
+                st.pop("dirty")
+            before = read_json(folder(config, "last.json"))
+            if st.get("dirty"):
+                why = "its context could not be cleared"
+            else:
+                asked, why = type_line(config, LINE)
+                if asked:
+                    st["dirty"] = True
+                    why = "no response came"
+        got = fresh_answer(config, before) if asked else None
+        if got:
+            return "answered", None, got
+        week = another_response(config, now)
+        if week:
+            return "answered", None, {"used": week["used_percentage"], "resets_at": week["resets_at"], "tokens": None}
+        if time.monotonic() >= end:
+            if why == typist.NO_BOX:
+                why += " (a question may be up: tmux attach -t %s)" % session(config)
+            return "unanswered", why, None
+        time.sleep(pause)
+
+
+def check(config, now, kind, pause=1.0):
+    """One check, its state and its record line. kind: lift, reset or owner. -> {outcome, why, used, resets_at, tokens,
+    ...}, or None when another check runs already."""
+    with only_one(config) as mine:
+        if not mine:
+            return None
+        path = folder(config, "state.json")
+        st = state(config)
+        held_for = (gate_module().state(config.at_root(config.gate["meter_file"]), config.gate["threshold"], now)
+                    .get("resets_at"))            # the week asked about, before the answer brings the next one
+        sent_before = {k: st.get(k) for k in ("sent", "done")}
+        st.update(sent=now, done=None)
+        write_json(path, st)
+        clock = time.monotonic()
+        outcome, why, got = ask(config, now, st, pause)
+        took = time.monotonic() - clock
+        got = got or {}
+        if st.get("dirty") and outcome == "answered" and got.get("tokens") is not None and clear(config, pause):
+            st.pop("dirty")
+        if outcome == "halted":                   # a halt cut it short: the next lift is checked
+            st.update(sent_before)
+        else:
+            st["done"] = now + took
+            if kind == "reset":
+                st["reset"] = held_for
+        if outcome == "answered":
+            st.pop("unanswered", None)
+        elif outcome == "unanswered":
+            st.setdefault("unanswered", {"since": now})["why"] = why
+        write_json(path, st)
+        return {"t": now, "at": lib().letter_date(config, now)[1], "kind": kind, "outcome": outcome, "why": why,
+                "took": round(took, 1), "used": got.get("used"), "resets_at": got.get("resets_at"),
+                "model": got.get("model"), "tokens": got.get("tokens")}
+
+
+def record(config, entry):
+    """One line a check, the last RECORDS kept, whole or as it was."""
+    path = folder(config, "checks.jsonl")
+    try:
+        with open(path, encoding="utf-8") as h:
+            lines = h.read().splitlines()[-(RECORDS - 1):]
+    except OSError:
+        lines = []
+    with open(path + ".tmp", "w", encoding="utf-8") as h:
+        h.write("\n".join(lines + [json.dumps(entry, sort_keys=True)]) + "\n")
+    os.replace(path + ".tmp", path)
+
+
+def before_lift(config, now, pause=1.0):
+    """The watcher's, before its passes. -> (lines, wait): wait True when this turn runs no pass (another check is
+    under way, or the factory was halted during this one)."""
+    kind = due(config, now)
+    if kind is None:
+        return [], False
+    entry = check(config, now, kind, pause)
+    if entry is None:
+        return [("*", "not: another usage check is under way")], True
+    import fleetwatch
+    after = now + entry["took"]
+    if entry["outcome"] == "halted":
+        record(config, dict(entry, held=True))
+        return [("*", "the usage check stopped: the factory was halted")], True
+    got = fleetwatch.pace_now(config, after)
+    held = got["holding"] or fleetwatch.gate_is_shut(config, after)
+    record(config, dict(entry, held=held, resumes_at=got["resumes_at"]))
+    if entry["outcome"] == "unanswered":
+        said = "the usage check got no answer (%s): %s" % (
+            entry["why"], "the hold stays" if held else "the hold lifts on the stored reading")
+    else:
+        said = "the usage check read %s%%: %s" % (fleetwatch._pct(entry["used"]),
+                                                  "the hold stays" if held else "the hold lifts")
+    if got["holding"]:
+        said += ", picking resumes at %s" % fleetwatch.pace_parts(config, got, after)[1]
+    return [("*", said)], False
+
+
+# ---------------------------------------------------------------- shown
+
+def ago(seconds):
+    seconds = max(0, int(seconds))
+    if seconds < 90:
+        return "%d s ago" % seconds
+    if seconds < 5400:
+        return "%d min ago" % round(seconds / 60)
+    return "%d h ago" % round(seconds / 3600)
+
+
+def brought_by(week):
+    """Who brought a stored reading, as the owner reads it; a meter from before v21.3 names nobody: an agent's turn."""
+    return "a check" if week.get("agent") == NAME else "an agent's turn"
+
+
+def week_line(config, now=None):
+    """The week's usage in one line for `factory status`, with when it was read and what brought it; None without one."""
+    now = time.time() if now is None else now
+    ug = gate_module()
+    week = ug.state(config.at_root(config.gate["meter_file"]), config.gate["threshold"], now)["limits"].get(ug.WEEK)
+    if week is None:
+        return None
+    import fleetwatch
+    at = response_time(week)
+    return "the week: %s%% used, read %s (%s) by %s" % (
+        fleetwatch._pct(week["used_percentage"]), fleetwatch.day_clock_text(config, at), ago(now - at), brought_by(week))
+
+
+def usage_body(argv, ctx):
+    """`factory usage check`: refused (2) in a halt, failed (1) when no reading came."""
+    import halt
+    config = lib().config()
+    if list(argv) != ["check"]:
+        lib().refuse(USAGE)
+    refused = halt.door(config)
+    if refused:
+        lib().refuse(refused)
+    if not started(config):
+        raise lib().Failed("the check session was never started here: `factory up` starts it (gate.usage_check)")
+    entry = check(config, time.time(), "owner")
+    if entry is None:
+        lib().refuse("another usage check is under way")
+    record(config, entry)
+    if entry["outcome"] == "halted":
+        lib().refuse("the factory was halted during the check")
+    if entry["outcome"] != "answered":
+        raise lib().Failed("no reading came: %s" % entry["why"])
+    print(week_line(config))
+    if entry["tokens"]:
+        print("the check: %d tokens read, %d written (%s)" % (
+            sum(entry["tokens"][k] for k in ("input", "cache_read", "cache_write")), entry["tokens"]["output"],
+            entry["model"]))
+
+
+def main(argv):
+    does = {"start": start, "stop": stop, "status": status}
+    if len(argv) != 1 or argv[0] not in does:
+        print("usage: usagecheck.py start|stop|status", file=sys.stderr)
+        return 2
+    return does[argv[0]](lib().config())
+
+
+if __name__ == "__main__":
+    sys.path.insert(0, BIN)
+    sys.exit(main(sys.argv[1:]))
