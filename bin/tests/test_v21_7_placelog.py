@@ -172,7 +172,9 @@ class TheScreen(Log):
         a, b = self.order("alpha"), self.order("beta")
         self.take(a, NOW)
         self.pass_(NOW + 60 * MIN, extra=0)
-        self.assertEqual(self.rows(NOW + 60 * MIN)[1]["word"], "No place free")
+        r = self.rows(NOW + 60 * MIN)[1]
+        self.assertEqual((r["word"], r["detail"]),
+                         ("No place free", "its trade's own place is held, and no extra place is open now"))
         self.pass_(NOW + 62 * MIN, extra=1)
         row = self.rows(NOW + 62 * MIN)[1]
         self.assertEqual((row["order"], row["state"], row["stripe"]), (b, "could", False))
@@ -435,6 +437,30 @@ class TheRecord(Log):
         self.pass_(NOW + 2 * MIN, landing=11.0)
         self.assertEqual(len(self.lines()), n)
 
+    def test_a_halt_or_a_shut_gate_ends_the_measure_there_and_the_turn_after_it_starts_it_again(self):
+        import fleetwatch
+        self.pass_(NOW)
+        for m in (4, 5):
+            fleetwatch.places_stop(self.config(), NOW + m * MIN, "halt")
+        self.pass_(NOW + 8 * MIN)
+        events = self.events()
+        self.assertEqual([(e["event"], e.get("why")) for e in events], [("start", None), ("stopped", "halt")])
+        got = self.log.spans(self.lines() + self.log.stops(events), NOW + 10 * MIN)
+        self.assertEqual([((a - NOW) / MIN, (b - NOW) / MIN) for _, a, b in got], [(0, 4), (8, 10)])
+        hist = self.log.history(self.config(), NOW + 10 * MIN, UTC)["24h"]
+        self.assertAlmostEqual(sum(c["measured"] or 0 for c in hist["columns"][:-1]) * 60
+                               + hist["columns"][-1]["measured"] * ((NOW + 10 * MIN) % HOUR or HOUR) / MIN, 6, places=0)
+
+    def test_the_halt_s_own_pass_says_it(self):
+        import fleetwatch
+        import halt
+        self.pass_(NOW)
+        old = halt.read, fleetwatch.halt_pass
+        self.addCleanup(lambda: (setattr(halt, "read", old[0]), setattr(fleetwatch, "halt_pass", old[1])))
+        halt.read, fleetwatch.halt_pass = lambda config: {"t": NOW}, lambda config, now: []
+        list(fleetwatch.turn(self.config(), NOW + 3 * MIN))
+        self.assertEqual([(e["event"], e["t"]) for e in self.events()][1:], [("stopped", NOW + 3 * MIN)])
+
     def test_a_step_of_the_pool_leaves_its_line(self):
         import test_v21_places as P
         config = self.config()
@@ -512,7 +538,7 @@ class WithTheLoop(F.Fill):
         import fleetwatch
         for m in (0, 2):
             self.turn_(m)
-        fleetwatch.offers_back(self.config())
+        fleetwatch.offers_back(self.config(), NOW + 4 * MIN)
         for m in (6, 8):
             self.turn_(m)
         self.assertEqual(self.tells(), [0, 6])
@@ -527,6 +553,48 @@ class WithTheLoop(F.Fill):
             self.turn_(m)
         self.assertEqual(self.tells(), [0, 8])
         self.assertEqual(self.picked_after(11), [3])
+
+    def test_an_order_that_stays_offered_while_another_joins_it_is_told_once(self):
+        import theloop
+        self.turn_(0)
+        second = self.order("beta")
+        self.turn_(2)
+        state, rec = theloop.read_state(self.config()), self.board.load(self.vault)
+        state["told"] = {"builders": [theloop.told_key(rec.orders[i]) for i in (self.oid, second)]}     # an idle trade's
+        theloop.write_state(self.config(), state)
+        self.follow(NOW + 4 * MIN)
+        self.assertEqual((self.tells(), self.tells(second)), ([0], [2]))
+
+    def test_a_new_session_and_an_order_that_moved_are_timed_from_their_own_tell(self):
+        import theloop
+        rec, state = self.board.load(self.vault), {}
+
+        def told(session, minutes):
+            theloop.told_places(state, rec, "builders", [self.oid], session, NOW + minutes * MIN)
+            return round((state["places_told"]["builders"]["since"][self.oid] - NOW) / MIN)
+        rec.orders[self.oid]["since"] = NOW - MIN
+        self.assertEqual([told("s1", 0), told("s1", 5), told("s2", 30), told("s2", 32)], [0, 0, 30, 30])
+        rec.orders[self.oid]["since"] = NOW + 40 * MIN
+        self.assertEqual(told("s2", 41), 41)
+
+    def test_a_pick_after_its_offer_was_taken_back_and_not_made_again_has_no_time(self):
+        for m in (0, 2):
+            self.turn_(m)
+        for m in (4, 6):
+            self.turn_(m, extra=0)
+        self.assertEqual([round((e["t"] - NOW) / MIN) for e in self.log.read_events(self.config())
+                          if e["event"] == "taken back"], [4])
+        self.assertEqual(self.picked_after(7), [])
+        got = [e for e in self.log.read_events(self.config()) if e.get("order") == self.oid]
+        self.assertIsNone(self.log.order_times(got)["told_to_pick"])
+
+    def test_a_pick_s_own_turn_takes_nothing_back(self):
+        self.turn_(0)
+        self.board.pick(self.vault, self.oid, "builders", NOW + 1 * MIN)
+        self.turn_(2)
+        self.turn_(4)
+        self.assertEqual([e["event"] for e in self.log.read_events(self.config()) if e.get("order") == self.oid],
+                         ["told", "picked"])
 
     def test_a_report_made_while_the_turn_runs_has_its_ruling_s_start(self):
         import theloop

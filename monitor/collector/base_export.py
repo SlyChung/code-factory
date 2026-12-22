@@ -164,9 +164,10 @@ def places_doc(config, query, tz):
     if not 0 <= (to - frm).days < RECORD_DAYS:
         return 400, {"error": "from comes before to, and at most %d days at once" % RECORD_DAYS}
     lines = places.read_lines(places.capacity_path(config), lo - placelog.LINE_HOLDS)
+    events = placelog.read_events(config, lo - placelog.LINE_HOLDS)
     return 200, {"events": {"columns": list(placelog.EVENT_COLS),
-                            "rows": placelog.event_rows(placelog.read_events(config, lo), lo, hi, tz)},
-                 "hours": {"columns": list(placelog.HOUR_COLS), "rows": placelog.hour_rows(lines, lo, hi, tz)}}
+                            "rows": placelog.event_rows(events, lo, hi, tz)},
+                 "hours": {"columns": list(placelog.HOUR_COLS), "rows": placelog.hour_rows(lines + placelog.stops(events), lo, hi, tz)}}
 
 
 def place_files(capacity, lo, hi, tz):
@@ -176,10 +177,11 @@ def place_files(capacity, lo, hi, tz):
         import places
     except ImportError:                          # no kit beside the collector: the files it had before
         return ()
-    events = placelog.clean(places.read_lines(os.path.join(os.path.dirname(capacity), "place-events.jsonl"), lo))
+    events = placelog.clean(places.read_lines(os.path.join(os.path.dirname(capacity), "place-events.jsonl"),
+                                              lo - placelog.LINE_HOLDS))
     lines = places.read_lines(capacity, lo - placelog.LINE_HOLDS)
     return (("place-events", placelog.EVENT_COLS, placelog.event_rows(events, lo, hi, tz)),
-            ("place-hours", placelog.HOUR_COLS, placelog.hour_rows(lines, lo, hi, tz)))
+            ("place-hours", placelog.HOUR_COLS, placelog.hour_rows(lines + placelog.stops(events), lo, hi, tz)))
 
 
 def capacity_rows(path, lo, hi, tz):

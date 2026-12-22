@@ -111,7 +111,7 @@ for it.
 
 - **`capacity.jsonl`**: each line also says the places open and by state, each trade's share, the reports being ruled,
   the ceiling, the target, and the week's figure and landing they came from.
-- **`place-events.jsonl`**, new: a line each time an order is told to a trade, picked, reported, begun by the inspector,
+- **`place-events.jsonl`**, new: a line each time an order is told to a trade, taken back from it unpicked, picked, reported, begun by the inspector,
   ruled, or gives its place back, with the order, the trade, the repository, and own or extra.
 - **`places.jsonl`**: a step's line also names the target.
 - **`place-log.json`**, new: what the watcher saw last, so it can tell what changed.
@@ -119,7 +119,8 @@ for it.
   file has twelve more columns, and `GET /api/places-record?from=&to=` serves both.
 
 While the factory is halted, or the usage gate is shut, the watcher moves no place and records none: the screen says
-which it is, and a halted hour is hatched as on every other screen. An hour nobody recorded reads "not measured", never zero. What the watcher sees, it sees at its own turn, so a time is
+which it is, and a halted hour is hatched as on every other screen. The record says when its turns stopped, and the
+places are measured up to then. An hour nobody recorded reads "not measured", never zero. What the watcher sees, it sees at its own turn, so a time is
 right to about two minutes. A tell given by a session's start, not by the watcher, is not in the record, and that pick
 has no time from its tell.
 

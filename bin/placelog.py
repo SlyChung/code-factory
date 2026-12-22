@@ -13,9 +13,10 @@ in exactly one state:
 
 Records, beside bin/places.py's in <tools_dir>/floor/, never trimmed:
   capacity.jsonl      each line also says the places open and by state (line_parts)
-  place-events.jsonl  one line for each thing that happens to an order's place: told, picked, reported, ruling started,
-                      verdict, released; {t, at, event, agent, order, repo, ...}. Its first line, `start`, says when the
-                      record began: nothing before it is made up
+  place-events.jsonl  one line for each thing that happens to an order's place: told, taken back (an offer that ended
+                      unpicked), picked, reported, ruling started, verdict, released; {t, at, event, agent, order, repo,
+                      ...}. Its first line, `start`, says when the record began: nothing before it is made up; `stopped`
+                      (why: halt or gate) says when the watcher's turns stopped, and the places' measure with them
   place-log.json      what the watcher keeps between turns to write it (follow)
 
 An order's own and extra: a pick takes the trade's own place when it is free, else an extra one, and the order keeps it to
@@ -90,7 +91,7 @@ def _tells(loop, log):
             now_seen.setdefault(stem, []).append(key)
             if key not in (seen.get(stem) or []):
                 out.append((stem, oid, when))
-    named = {(s, o) for s, o, _ in out}
+    named = {(s, o) for s, t in (loop.get("places_told") or {}).items() for o in t.get("orders") or []}
     for part in ("told", "several_told"):
         for stem, keys in sorted((loop.get(part) or {}).items()):
             keys = [k for k in keys or [] if isinstance(k, str)]
@@ -103,6 +104,15 @@ def _tells(loop, log):
             out.extend((stem, oid, at) for oid in new if (stem, oid) not in named)
     log["seen_tells"] = now_seen
     return [(s, o, t) for s, o, t in out if t is not None]
+
+
+def note_stop(config, now, why):
+    """A halt or a shut gate stops the watcher's turns: said once, so the last capacity line stands no longer (spans)."""
+    log = read_state(config)
+    if not isinstance(log.get("held"), dict) or log.get("stopped"):
+        return
+    places._append(events_path(config), {"t": now, "at": iso(now, zone(config)), "event": "stopped", "why": why})
+    _write_state(config, dict(log, stopped=now))
 
 
 def _entry(rec, oid, held, **extra):
@@ -170,7 +180,8 @@ def follow(config, st, now):
         add(t, "released", oid, how=how)
         held.pop(oid)
 
-    tells = _tells(theloop.read_state(config), log)
+    loop = theloop.read_state(config)
+    tells = _tells(loop, log)
     if first:
         events.append({"t": now, "at": iso(now, zone(config)), "event": "start"})
         for oid in sorted(_held_of(config, rec), key=lambda i: (rec.orders[i].get("picked_at") or 0, i)):
@@ -178,15 +189,21 @@ def follow(config, st, now):
         entries, tells = [], []
     inspectors = set(places.inspectors(config))
     begun = {oid: t for stem, oid, t in tells if stem in inspectors}
-    tells = sorted((t, stem, oid) for stem, oid, t in tells if stem in trades)
+    ends = [(t, "", oid) for oid, t in (loop.get("tells_ended") or {}).items()]      # each before a tell of its moment
+    tells = sorted([(t, stem, oid) for stem, oid, t in tells if stem in trades] + ends)
     early = []
 
     def tell(until):
         """The trades' tells up to `until`. The loop keeps its lines about an order in work (a denial, tests accepted)
         beside its tells: an order that holds a place then was not told to be picked, unless it was freed in that turn."""
         while tells and tells[0][0] <= until:
-            t, _, oid = tells.pop(0)
+            t, stem, oid = tells.pop(0)
             last = told.get(oid) or {}
+            if not stem:                          # its offer ended, unpicked
+                if last and "picked" not in last and "back" not in last and t > last["t"] and oid not in held:
+                    last["back"] = t
+                    add(t, "taken back", oid)
+                continue
             if oid not in rec.orders or not places.is_work(rec.orders[oid]):
                 continue
             if oid in held:
@@ -237,7 +254,7 @@ def follow(config, st, now):
     for oid in early:
         o = rec.orders[oid]
         if oid not in held and o["status"] == "open" and o.get("since"):
-            tells.append((o["since"], o.get("agent"), oid))
+            tells.append((o["since"], o.get("agent") or "?", oid))
     tell(now)
     slots = [o["id"] for o in places.to_rule_now(config, rec)[0] if o["id"] in held]
     waiting = [oid for oid in slots if held[oid].get("reported") and not held[oid].get("ruling")]
@@ -254,7 +271,7 @@ def follow(config, st, now):
     kept = (st.get("fillable") or {}).get("stood") if places.enabled(config) else None    # v21.5's own time of each
     for line in sorted(events, key=lambda e: e["t"]):
         places._append(events_path(config), line)
-    log.update(held=held, log_seen=seen, t=now, since=now if first else log.get("since"),
+    log.update(held=held, log_seen=seen, t=now, stopped=None, resumed=bool(log.get("stopped")), since=now if first else log.get("since"),
                told={i: v for i, v in told.items()
                      if (rec.orders.get(i) or {}).get("status") not in (None, "done", "withdrawn")},
                ready=ready, could={i: kept.get(i, 0) if kept is not None else
@@ -405,8 +422,9 @@ def _waits_for(config, rec, stem, o, mine, ready, allowed, holding, aside):
     if why is None:
         return "Waits", "behind the orders named before it" if ready else "the watcher has not matched it yet"
     if why.startswith("no extra place"):          # places.holds, with a ceiling set or none
-        return "No place free", ("every extra place is held" if places.enabled(config) else
-                                 "its trade's own place is held, and extra places are off")
+        return "No place free", ("its trade's own place is held, and extra places are off" if not places.enabled(config)
+                                 else "every extra place is held" if allowed else
+                                 "its trade's own place is held, and no extra place is open now")
     return "Higher order first", why
 
 
@@ -517,7 +535,7 @@ def _inspector(config, rec, held, log, marks, now):
 
 def spans(lines, until):
     """Each capacity line with the time it stands for: [(line, from, to)], up to the next line, LINE_HOLDS at most (a
-    watcher that stopped measured nothing). A line that does not say its places (before v21.7) is left out: not measured."""
+    watcher that stopped measured nothing), and no further than a halt or a shut gate (stops). A line that does not say its places (before v21.7) is left out: not measured."""
     lines = sorted((l for l in lines if isinstance(l.get("t"), (int, float))), key=lambda l: l["t"])
     out = []
     for n, l in enumerate(lines):
@@ -525,6 +543,11 @@ def spans(lines, until):
         if isinstance(l.get("places"), dict) and end > l["t"]:
             out.append((l, l["t"], end))
     return out
+
+
+def stops(events):
+    """The record's `stopped` lines, to go among the capacity lines: each ends the one before it, and says no places."""
+    return [e for e in events if e["event"] == "stopped"]
 
 
 def buckets(unit, count, now, tz):
@@ -597,6 +620,8 @@ def order_times(events):
         t, what = e["t"], e["event"]
         if what == "told":
             told = t                              # told again: the offer before it was taken back
+        elif what == "taken back":
+            told = None
         elif what == "picked":
             add("told_to_pick", told, t)
             told, work = None, t
@@ -623,6 +648,8 @@ def tell_to_pick(events, since):
     for e in events:
         if e["event"] == "told":
             told[e["order"]] = e["t"]
+        elif e["event"] == "taken back":          # a pick with no tell after it was prompted by none
+            told.pop(e["order"], None)
         elif e["event"] == "picked":
             t = told.pop(e["order"], None)
             if t is not None and e["t"] >= since:
@@ -675,7 +702,7 @@ def history(config, now, tz):
     installs = fleetkit.read_installs(config)
     out = {}
     for name, unit, _ in RANGES:
-        got = totals(lines, bounds[name], now)
+        got = totals(lines + stops(events), bounds[name], now)
         since = bounds[name][0][0]
         hours = {s: sum(c[s] for c in got) / 3600.0 for s in STATES}
         whole = sum(hours.values())

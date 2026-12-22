@@ -2635,3 +2635,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   watcher's turn ran lost its ruling's start; the page scrolled back to what had the focus at each read; a day's events
   written after a halt over midnight reached no file (a day's floor files are written again once the watcher has turned
   after it). Red first: bin 3 of 6, monitor 1 of 6, page 1 of 18; then all OK.
+- 2026-12-22: review 6 of v21.7: five findings, all real, all fixed. An order that stayed in an offer was told again when
+  another joined it; a new session, and an order that moved, kept the old tell's time; a pick after its offer ended was
+  timed from it (`taken back` is an event now, from the loop's `tells_ended`); a halt or a shut gate left the last
+  capacity line standing for up to 20 minutes (`stopped` in the record ends it there, and the next turn writes a line);
+  the waiting row said every extra place was held when none was open. Red first: 7 of 38; then all OK.

@@ -831,6 +831,7 @@ def measure(config, now, rec=None, places=None, changed=False, log=None):
     moving = {}
     if log is not None:                                              # v21.7: every open place, in its state
         import placelog
+        changed = changed or bool(log[0].get("resumed"))             # after a halt or a shut gate: from here again
         parts, moving = placelog.line_parts(config, st, log[0], log[1], now)
         line.update(parts)
     last = st.get("measured") or {}

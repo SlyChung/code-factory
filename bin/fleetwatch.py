@@ -1301,7 +1301,7 @@ def monitor_pass(config, now):
         return [("monitor", "the monitor's pass failed: %s" % type(problem).__name__)]
 
 
-def offers_back(config):
+def offers_back(config, now):
     """v21.5 (K1): the gate is shut, so a pick of the orders a trade was told of is refused: told again once it opens,
     and the time until then is not counted against anyone."""
     import places
@@ -1309,8 +1309,19 @@ def offers_back(config):
     places.pause(config)
     state = theloop.read_state(config)
     if state.get("places_told"):
-        state["places_told"] = {}
+        theloop.offers_end(state, now)
         theloop.write_state(config, state)
+    places_stop(config, now, "gate")
+
+
+def places_stop(config, now, why):
+    """v21.7: the record of the places says when a halt or a shut gate stopped the watcher's turns; a failure of it stops
+    nothing."""
+    try:
+        import placelog
+        placelog.note_stop(config, now, why)
+    except Exception as problem:
+        print("watch: the places' record: %s" % type(problem).__name__, file=sys.stderr, flush=True)
 
 
 def turn(config, now):
@@ -1319,11 +1330,12 @@ def turn(config, now):
     halt (H2): while the factory is halted, the halt's own pass alone; a timer that comes due in a halt runs once after
     the resume (the rulings of 2026-12-10 evening, 3)."""
     if halt.read(config) is not None:
+        places_stop(config, now, "halt")
         yield "halt", halt_pass(config, now)
         return
     if gate_is_shut(config, now):
         shut_letter(config, now)          # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
-        offers_back(config)
+        offers_back(config, now)
         return
     try:                                  # v19.6 (K1): the pace, kept once a turn; its line in the turn's record,
         got = pace_now(config, now, write=True)       # said when a hold starts or lifts ("not:" lines are not printed)
@@ -1517,7 +1529,7 @@ def main(argv):
                 pass
             elif not halted and gate_is_shut(config, now):
                 shut_letter(config, now)  # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
-                offers_back(config)
+                offers_back(config, now)
                 failed = None
             else:
                 if not halted:
