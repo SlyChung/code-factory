@@ -2541,3 +2541,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   3); a check made shortly before the week's reset let the reset lift with none of its own (it waits out the spacing, 10
   minutes at most, then checks); with the pace's anchor still wanted, a pick at the reset went through before the check.
   Red first: 3 of 3; then all OK.
+- 2026-12-22: review 6 of v21.6: three findings, all real, all fixed. An idle line drawn just after the week's reset dropped
+  the week from the meter, so the hold ended there with no check (the week's reading is kept until the next one's); the
+  check's redraws made its own reading look new once the agents' lines had stopped; restacked on v21.5's review 4. Red
+  first: bin 1, gate 2; then all OK.

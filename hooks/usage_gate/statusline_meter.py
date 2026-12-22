@@ -62,6 +62,8 @@ def store(path, document, name, windows, hold, drawn_at, timezone=None):
                 w["agent"] = named
                 if mine["responded_at"] is not None:
                     w["responded_at"] = mine["responded_at"]
+                    if name == readings.CHECK:       # v21.6: drawn whatever the agents' lines do: as old as its response
+                        w["observed_at"] = mine["responded_at"]
                 elif mine["api_ms"] is not None:
                     w["unproven"] = True
             stored = (existing or {}).get("limits") or {}

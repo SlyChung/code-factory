@@ -74,7 +74,6 @@ WALL = {
     # v21.4 (K3, K5): records and freshness, no wait
     ("bin/fleetwatch.py", "keep_line", "now - (LINES_DAYS - 1) * DAY"): "the days the watcher's own lines are kept",
     ("bin/statusfile.py", "_collectors", "now - float(meta.get('beat') or 0)"): "whether the monitor's collector runs now",
-
     # v21.6 (K1): the usage check, which never runs in a halt; no order waits on any of these
     ("bin/usagecheck.py", "due", "now - came"): "how old the stored reading is: a halt makes it older too",
     ("bin/usagecheck.py", "settled", "now - t"): "the spacing of two checks, a call to Claude each: real time",

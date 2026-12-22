@@ -474,6 +474,26 @@ class BeforeALift(Checks):
         self.assertEqual(self.checks(), 1)
         self.assertFalse(self.fleetwatch.pace_now(self.config(), t + 3600 + MIN)["holding"])
 
+    # ---- review 6 of #61
+
+    def test_an_idle_line_drawn_at_the_reset_without_the_week_hides_no_reset(self):
+        for used, share in ((40, 0.2), (95, 0.9)):
+            with self.subTest(used=used):
+                t = NOW + 2 * MIN
+                resets = t + (1 - share) * WEEK
+                Pa.write_meter(self.config(), used, t, resets=resets)
+                self.tick(t)
+                path, ug = self.config().at_root(self.config().gate["meter_file"]), self.uc.gate_module()
+                with open(path) as h:
+                    old = ug.parse_meter(h.read())
+                five = {"used_percentage": 3.0, "resets_at": resets + 3600, "observed_at": resets + 5}
+                ug.write_meter(path, ug.merge(old, {"limits": {"five_hour": five}}, resets + 5))
+                self.fleetwatch.beat(self.config(), resets + 10, 60)
+                self.assertTrue(self.fleetwatch.pace_now(self.config(), resets + 10)["holding"])
+                self.tick(resets + 10)
+                self.assertEqual(self.records()[-1]["kind"], "reset")
+                self.assertFalse(self.fleetwatch.pace_now(self.config(), resets + 60)["holding"])
+
     def test_the_check_s_own_status_line_does_not_say_the_agents_are_drawn(self):
         self.uc.gate_module()
         import readings

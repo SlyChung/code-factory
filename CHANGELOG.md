@@ -104,6 +104,8 @@ the lift is decided on the answer.
   stand-in API (CLI 2.1.356, 2026-12-22). `factory usage check` prints the tokens the plan really counted.
 - **How the figure comes back.** By the status line, as every agent's does: the kit reads no credential and calls no
   endpoint. The check counts as answered once the meter holds a response later than the check was sent.
+- **The meter keeps the week's last reading past its reset** until the next week's comes, so a hold that ended there is
+  known to have. It decides nothing by then. An idle session's redraw used to drop it.
 
 ### Shown (K2)
 

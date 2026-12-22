@@ -192,7 +192,8 @@ def _merge_one(existing, incoming, now, hold):
 
 def merge(existing, incoming, now, hold=HOLD_SECONDS):
     """The reading to store, window by window: of one window, the later response's (v21.3); where that cannot be told,
-    the incoming one unless it is a lower reading of the same window within `hold` of the last write. A window the incoming reading lacks is kept until its reset (the CLI drops a window once it resets)."""
+    the incoming one unless it is a lower reading of the same window within `hold` of the last write. A window the incoming reading lacks is kept until its reset (the CLI drops a window once it resets); the week's until the
+    next week's comes (v21.6): it decides nothing past its reset, and says a hold ended there (bin/usagecheck.py)."""
     if existing is None:
         return incoming
     if "limits" not in existing and "limits" not in incoming:
@@ -201,7 +202,7 @@ def merge(existing, incoming, now, hold=HOLD_SECONDS):
     for name in set(existing.get("limits") or {}) | set(incoming.get("limits") or {}):
         old, new = (existing.get("limits") or {}).get(name), (incoming.get("limits") or {}).get(name)
         got = _merge_one(old, new, now, hold) if new is not None else old
-        if got is not None and (new is not None or now < got["resets_at"]):
+        if got is not None and (new is not None or name == WEEK or now < got["resets_at"]):
             limits[name] = got
     out = {"limits": limits}
     if WEEK in limits:
