@@ -26,6 +26,7 @@ Writes are buffered in memory and flushed in one transaction by tick() (every TI
 an ingest never waits on the disk. One connection, guarded by a lock; ":memory:" works the same (tests, the dev server).
 """
 import datetime
+import json
 import math
 import os
 import sqlite3
@@ -195,6 +196,26 @@ def prepare_path(path, repo):
     finally:
         os.close(fd)
     return full
+
+
+NOT_COUNTED_WINDOW = 3600     # v17.8 (K1): an hour of tool calls with no token change is "not counted"
+NOT_COUNTED_GRACE = 600       # its first call there at least this old: a request's usage arrives within seconds
+_HAS_TOKENS = "(input + output + cache_read + cache_write > 0 OR (weighted_only = 1 AND w > 0))"
+
+
+def not_counted_in(db, now, tz):
+    """HistoryStore.not_counted's rows, from any connection to the database (v21.4: the watcher's, read-only)."""
+    lo = int((now - NOT_COUNTED_WINDOW) // 60)
+    got = db.execute("SELECT agent, sub, SUM(calls), SUM(CASE WHEN %s THEN 1 ELSE 0 END), "
+                     "MIN(CASE WHEN calls > 0 THEN minute END) FROM ledger WHERE marked = 0 AND minute >= ? "
+                     "GROUP BY agent, sub" % _HAS_TOKENS, (lo,)).fetchall()
+    blind = [(a, sb, n) for a, sb, n, counted, first in got
+             if n and not counted and first is not None and first * 60 <= now - NOT_COUNTED_GRACE]
+    last = {(a, sb): m for a, sb, m in db.execute(
+        "SELECT agent, sub, MAX(minute) FROM ledger WHERE marked = 0 AND %s GROUP BY agent, sub" % _HAS_TOKENS).fetchall()}
+    return [{"agent": a, "sub": sb, "calls": n, "last_usage": None if (a, sb) not in last else
+             datetime.datetime.fromtimestamp(last[(a, sb)] * 60.0, tz).strftime("%Y-%m-%dT%H:%M")}
+            for a, sb, n in sorted(blind)]
 
 
 class HistoryStore:
@@ -976,6 +997,20 @@ class HistoryStore:
             except sqlite3.Error:
                 pass
 
+    def keep_failing(self, failing):
+        """v21.4 (K3): meta `failing`, the collector's parts that keep failing as Health shows them, for the watcher's
+        status file, which reads this database and never asks the collector."""
+        value = json.dumps(failing, sort_keys=True)
+        if value == getattr(self, "_failing", None):
+            return
+        with self.lock:
+            try:
+                self.db.execute("INSERT INTO meta(k, v) VALUES ('failing', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
+                                (value,))
+                self._failing = value
+            except sqlite3.Error:
+                pass
+
     # ------------------------------------------------------------------ disk
     def flush(self):
         with self.lock:
@@ -1403,9 +1438,7 @@ class HistoryStore:
                                     "ORDER BY t LIMIT 1", (aid, t, t + self.CONTEXT_AFTER)).fetchone()
         return (before[0] if before else None, after[0] if after else None)
 
-    NOT_COUNTED_WINDOW = 3600     # v17.8 (K1): an hour of tool calls with no token change is "not counted"
-    NOT_COUNTED_GRACE = 600       # its first call there at least this old: a request's usage arrives within seconds
-    _HAS_TOKENS = "(input + output + cache_read + cache_write > 0 OR (weighted_only = 1 AND w > 0))"
+    _HAS_TOKENS = _HAS_TOKENS
 
     def not_counted(self, tz):
         """v17.8 (K1): the sessions whose usage stopped arriving: [{agent, sub, calls, last_usage}], where the last hour
@@ -1413,22 +1446,8 @@ class HistoryStore:
         NOT_COUNTED_GRACE old. last_usage: when its usage last arrived (YYYY-MM-DDTHH:MM, the project's time zone), None
         when the ledger holds none. It clears as soon as usage returns; nothing is backfilled."""
         self.flush()
-        now = self.clock()
-        lo = int((now - self.NOT_COUNTED_WINDOW) // 60)
         with self.lock:
-            got = self.db.execute("SELECT agent, sub, SUM(calls), SUM(CASE WHEN %s THEN 1 ELSE 0 END), "
-                                  "MIN(CASE WHEN calls > 0 THEN minute END) FROM ledger WHERE marked = 0 AND minute >= ? "
-                                  "GROUP BY agent, sub" % self._HAS_TOKENS, (lo,)).fetchall()
-            blind = [(a, sb, n) for a, sb, n, counted, first in got
-                     if n and not counted and first is not None and first * 60 <= now - self.NOT_COUNTED_GRACE]
-            last = {(a, sb): m for a, sb, m in self.db.execute(
-                "SELECT agent, sub, MAX(minute) FROM ledger WHERE marked = 0 AND %s GROUP BY agent, sub" % self._HAS_TOKENS).fetchall()}
-        out = []
-        for a, sb, n in sorted(blind):
-            m = last.get((a, sb))
-            out.append({"agent": a, "sub": sb, "calls": n, "last_usage": None if m is None else
-                        datetime.datetime.fromtimestamp(m * 60.0, tz).strftime("%Y-%m-%dT%H:%M")})
-        return out
+            return not_counted_in(self.db, self.clock(), tz)
 
     def meter_samples(self):
         """The weekly usage readings kept: [(t, used_pct, resets_at)], oldest first."""

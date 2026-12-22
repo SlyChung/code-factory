@@ -259,6 +259,7 @@ class App:
             while not self.stop.wait(interval):
                 try:
                     self.history.tick()
+                    self.history.keep_failing(self.failing_sources())    # v21.4 (K3)
                 except Exception as e:     # the type only
                     sys.stderr.write("history tick failed: %s\n" % type(e).__name__)
 

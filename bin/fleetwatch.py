@@ -1275,6 +1275,19 @@ def turn(config, now):
         yield "pokes", followed
 
 
+def status_written(config, now):
+    """v21.4 (K3): the status file and its line (statusfile.py), after every pass, halted, shut or failed. -> None, or
+    what went wrong."""
+    if config is None:
+        return None
+    try:
+        import statusfile
+        statusfile.write(config, now)
+    except Exception as problem:
+        return "the status file cannot be written: %s" % type(problem).__name__
+    return None
+
+
 def lines_name(config, now):
     return LINES % lib().letter_date(config, now)[0]
 
@@ -1315,6 +1328,7 @@ def main(argv):
         halted = not dry and halt.read(config) is not None    # V20, the halt (H2): no pass, the fresh pass included
         if not halted and not dry and gate_is_shut(config, now):     # as the loop: a shut gate runs no pass
             print("the usage gate is shut: no pass runs")
+            status_written(config, now)
             return 0
         beat(config, now, FRESH_EVERY)
         for stem, outcome in ([] if halted else fresh().pass_once(config, now, dry_run=dry,
@@ -1326,6 +1340,9 @@ def main(argv):
         for name, done in turn(config, now):
             for stem, outcome in done:
                 print("%-6s %-14s %s" % (name, stem, outcome))
+        problem = status_written(config, now)
+        if problem:
+            print("watch: " + problem, file=sys.stderr)
         return 0
     last_mail, config = 0.0, None
 
@@ -1362,4 +1379,7 @@ def main(argv):
                         said(name, done)
         except Exception as problem:          # a pass that fails is said, and the watcher carries on
             say("%s watch: a pass failed: %s" % (time.strftime("%H:%M"), type(problem).__name__), err=True)
+        problem = status_written(config, time.time())
+        if problem:
+            say("%s watch: %s" % (time.strftime("%H:%M"), problem), err=True)
         time.sleep(FRESH_EVERY)

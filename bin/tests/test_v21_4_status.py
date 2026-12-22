@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""v21.4 (K3): the factory's state in one file and one line, each pass: each agent's state, the pace, the places, the
+counts and every red item on Health.
+
+    python3 -m unittest discover -s bin/tests -p 'test_v21_4_status.py'
+"""
+import json
+import os
+import sqlite3
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import test_v21_places as V  # noqa: E402
+
+NOW, MIN, HOUR = V.NOW, V.MIN, V.HOUR
+
+
+class Status(V.Places):
+    ceiling = 3
+
+    def setUp(self):
+        super().setUp()
+        import statusfile
+        self.S = statusfile
+        self.addCleanup(setattr, statusfile, "installed_cli", statusfile.installed_cli)
+        statusfile.installed_cli = lambda: "2.1.360"
+        # the fixture's orders are stamped by the machine's clock, long before NOW: no limit of theirs is reached
+        self.write_config(V.Wd.CONFIG + "\n[floor]\nstall_hours = 99999\n\n[board]\nextra_places_max = 3\n"
+                          "held_limit_hours = 99999\n")
+        V.write_meter(self.config(), 40, NOW)
+
+    def lanes_now(self, **state):
+        return {s: dict({"state": "idle", "context_tokens": 90000, "last_call": NOW - 10 * MIN, "subs_running": 0},
+                        **({"state": state[s]} if s in state else {})) for s in self.up}
+
+    def build(self, now=NOW, lanes=None):
+        return self.S.build(self.config(), now, lanes=self.lanes_now() if lanes is None else lanes,
+                            running=lambda stem: stem in self.up)
+
+    def state_of(self, stem, **kw):
+        return self.build(**kw)["agents"][stem]
+
+    def readings(self, **agents):
+        path = os.path.join(os.path.dirname(self.config().at_root(self.config().gate["meter_file"])), "readings.json")
+        with open(path, "w") as h:
+            json.dump({"agents": agents}, h)
+
+    def red_finding(self, what="readers has stopped with job-7 picked"):
+        import floor
+        floor.find(self.config(), "readers", what, NOW - HOUR, cause={"kind": "stopped", "agent": "readers"})
+
+
+class EachState(Status):
+    def test_working_by_its_order_and_by_its_turn(self):
+        got = self.state_of("builders")
+        self.assertEqual((got["state"], got["orders"]), ("working", [{"id": self.wo, "status": "picked"}]))
+        self.assertEqual(self.state_of("keeper")["state"], "idle")
+        self.assertEqual(self.state_of("keeper", lanes=self.lanes_now(keeper="working"))["state"], "working")
+
+    def test_waiting_on_a_verdict(self):
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        got = self.build(NOW + HOUR)
+        self.assertEqual(got["agents"]["builders"]["state"], "verdict")
+        self.assertEqual(got["counts"]["waiting"], 1)
+
+    def test_cleared_with_its_reason_until_its_next_turn(self):
+        import theloop
+        theloop.record_clear(self.config(), "keeper", "cleared", "idle after housekeeping", NOW - MIN)
+        theloop.record_clear(self.config(), "keeper", "did not take", "another", NOW)
+        got = self.state_of("keeper")
+        self.assertEqual((got["state"], got["clear_why"]), ("cleared", "idle after housekeeping"))
+        self.assertLess(got["last_turn"], got["last_clear"])
+        lanes = self.lanes_now()
+        lanes["keeper"]["last_call"] = NOW
+        self.assertEqual(self.state_of("keeper", lanes=lanes)["state"], "idle")
+
+    def test_down(self):
+        self.up.discard("keeper")
+        self.assertEqual(self.state_of("keeper")["state"], "down")
+
+    def test_its_own_figure_and_whether_its_cli_is_the_older(self):
+        week = {"seven_day": {"used_percentage": 76, "resets_at": V.RESETS}}
+        self.readings(keeper={"limits": week, "read_at": NOW, "responded_at": NOW - HOUR, "version": "2.1.356"},
+                      readers={"limits": week, "read_at": NOW, "responded_at": NOW, "version": "2.1.360"},
+                      builders={"limits": {}, "read_at": NOW, "version": None})
+        got = self.build()["agents"]
+        self.assertEqual([got[s]["cli_old"] for s in ("keeper", "readers", "builders")], [True, False, None])
+        self.assertEqual((got["keeper"]["usage"]["used"], got["builders"]["usage"]), (76, None))
+        self.assertLess(got["keeper"]["usage"]["responded"], got["keeper"]["usage"]["at"])
+        self.assertEqual(got["keeper"]["context"], 90000)
+
+
+class TheLine(Status):
+    def test_all_is_well(self):
+        doc = self.build()
+        self.assertEqual((doc["word"], doc["red"], doc["unread"]), ("OK", [], []))
+        self.assertRegex(doc["line"], r"^OK \d\d:\d\d \| pace go 40/56 \| working 1 \| ready \d+ \| waiting 0 \| "
+                                      r"meter 40% \(0 stale\) \| flags 0$")
+        self.assertEqual(doc["line"].split()[1], doc["at"][11:16])
+
+    def test_not_ok_while_a_red_item_stands_and_it_is_listed_with_its_time(self):
+        self.red_finding()
+        doc = self.build()
+        self.assertEqual(doc["line"].split()[0], "RED")
+        self.assertIn("flags 1", doc["line"])
+        x, = doc["red"]
+        self.assertEqual((x["kind"], x["text"]), ("loop", "readers has stopped with job-7 picked"))
+        self.assertEqual(x["since"], self.S._iso(self.config(), NOW - HOUR))
+
+    def test_one_with_no_time_of_its_own_keeps_when_it_was_first_listed(self):
+        issues = os.path.join(self.root, "mail", "issues")
+        os.makedirs(issues, exist_ok=True)
+        import fleetwatch
+        with open(self.tmux_up, "w") as h:
+            h.write("\n")
+        fleetwatch.record(self.config(), {"kind": "down", "agent": "keeper", "t": NOW - HOUR})
+        red = self.S.write(self.config(), NOW, lanes={}, running=lambda s: True)["red"]
+        self.assertEqual([(x["text"], x["since"]) for x in red],
+                         [("keeper: session down", self.S._iso(self.config(), NOW - HOUR))])
+
+    def test_a_hold_says_until_when(self):
+        V.write_meter(self.config(), 80, NOW)
+        doc = self.build()
+        self.assertTrue(doc["pace"]["holding"])
+        self.assertIn("| pace hold 80/56 until %s |" % doc["pace"]["resumes"][11:16], doc["line"])
+
+    def test_a_part_that_cannot_be_read_is_named_and_never_ok(self):
+        with open(self.config().at_root(self.config().gate["meter_file"]), "w") as h:
+            h.write("{")
+        doc = self.build()
+        self.assertEqual((doc["word"], doc["meter"]), ("UNREAD", None))
+        self.assertTrue(any(x.startswith("meter: ") for x in doc["unread"]), doc["unread"])
+        self.assertEqual(doc["agents"]["builders"]["state"], "working", "the others stand")
+
+    def test_halted_and_shut(self):
+        self.gate = True
+        self.assertEqual(self.build()["word"], "SHUT")
+        import halt
+        os.makedirs(halt.folder(self.config()), exist_ok=True)
+        with open(halt.path(self.config()), "w") as h:
+            json.dump({"since": halt.iso(NOW - MIN), "why": None, "now": False}, h)
+        self.assertEqual(self.build()["word"], "HALTED")
+
+    def test_the_meters_stale_writers_are_counted_and_named(self):
+        path = self.config().at_root(self.config().gate["meter_file"])
+        with open(path) as h:
+            got = json.load(h)
+        with open(path, "w") as h:
+            json.dump(dict(got, stale=["keeper", "readers"]), h)
+        doc = self.build()
+        self.assertEqual(doc["meter"]["stale"], ["keeper", "readers"])
+        self.assertIn("(2 stale)", doc["line"])
+
+
+class TheCollectorsOwn(Status):
+    def database(self, beat):
+        import fleetfresh
+        path = fleetfresh.history_db(self.config())
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        os.chmod(os.path.dirname(path), 0o700)
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "monitor", "collector"))
+        import history_store
+        store = history_store.HistoryStore(path, str, clock=lambda: beat)
+        self.addCleanup(store.close)
+        store.keep_failing([{"source": "work", "since": "2027-01-15T07:00:00+00:00", "error": "KeyError"}])
+        store.tick()
+        store.db.commit() if store.db.in_transaction else None
+
+    def test_a_part_of_it_that_keeps_failing_is_red_while_it_runs(self):
+        self.database(NOW)
+        self.assertEqual([(x["kind"], x["text"]) for x in self.build()["red"]],
+                         [("failing", "work: failing since 2027-01-15 07:00, KeyError")])
+
+    def test_nothing_from_one_that_has_stopped(self):
+        self.database(NOW - HOUR)
+        self.assertEqual(self.build()["red"], [])
+
+    def test_a_database_of_another_shape_is_no_failure(self):
+        import fleetfresh
+        path = fleetfresh.history_db(self.config())
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        sqlite3.connect(path).close()
+        self.assertEqual(self.build()["unread"], [])
+
+
+class TheFiles(Status):
+    def read(self):
+        with open(self.S.paths(self.config())[0]) as h:
+            doc = json.load(h)
+        with open(self.S.paths(self.config())[1]) as h:
+            return doc, h.read()
+
+    def test_whole_or_as_it_was(self):
+        self.S.write(self.config(), NOW, lanes={}, running=lambda s: True)
+        doc, line = self.read()
+        self.assertEqual(line, doc["line"] + "\n")
+        real = os.replace
+        self.addCleanup(setattr, os, "replace", real)
+
+        def stops(a, b):
+            raise OSError("the disk is full")
+        os.replace = stops
+        with self.assertRaises(OSError):
+            self.S.write(self.config(), NOW + MIN, lanes={}, running=lambda s: True)
+        self.assertEqual(self.read(), (doc, line), "never half written")
+
+    def test_the_watcher_writes_it_whatever_the_pass_did(self):
+        self.assertIsNone(self.fleetwatch.status_written(self.config(), NOW))
+        self.assertEqual(self.read()[0]["t"], NOW)
+        os.replace, real = (lambda a, b: (_ for _ in ()).throw(OSError("x"))), os.replace
+        self.addCleanup(setattr, os, "replace", real)
+        self.assertIn("cannot be written: OSError", self.fleetwatch.status_written(self.config(), NOW))
+
+    def test_it_sends_nothing_and_types_nothing(self):
+        def tree():
+            return sorted(os.path.join(d, f) for d, _, files in os.walk(os.path.join(self.root, "mail")) for f in files)
+        before = tree()
+        self.red_finding()
+        self.fleetwatch.status_written(self.config(), NOW)
+        self.assertEqual((tree(), self.typed_keys()), (before, []))
+
+
+if __name__ == "__main__":
+    unittest.main()
