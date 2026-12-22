@@ -115,6 +115,9 @@ def start(config, say=print):
     """`factory up`'s. A check session that cannot start stops nothing: lifts go by the clock, as before v21.6."""
     if not config.gate["usage_check"]:
         stop(config, say)
+        keep = state(config)
+        if keep.pop("unanswered", None):          # the check is off: Health has nothing left to wait for
+            write_json(folder(config, "state.json"), keep)
         return 0
     import typist
     if typist.running(session(config)):

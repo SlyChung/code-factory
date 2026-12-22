@@ -1,7 +1,7 @@
 """v21.6 (K2): the usage check on the dashboard: who brought the week's reading, what each check cost in the ledger under
 its own name, and a check nobody answered on Health, once, until one is.
 
-    python3 -m unittest discover -s tests -p 'test_v21_6_usage_check.py'     (from monitor/)
+    python3 -m unittest discover -s tests -p 'test_v21_6_check_shown.py'     (from monitor/)
 """
 import copy
 import json

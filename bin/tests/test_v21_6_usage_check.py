@@ -286,6 +286,14 @@ class TheSession(Checks):
         self.answers(10, NOW, NOW + WEEK)
         self.assertEqual(sum(self.uc.check(self.config(), NOW + 1, "owner", 0.01)["tokens"].values()), 704)
 
+    def test_a_check_turned_off_leaves_nothing_unanswered(self):
+        config = self.config()
+        self.uc.write_json(self.uc.folder(config, "state.json"), {"sent": 1, "unanswered": {"since": 1, "why": "x"}})
+        with mock.patch.dict(config.gate, usage_check=False):
+            self.uc.start(config, lambda line: None)
+        self.assertEqual(self.uc.state(config), {"sent": 1})
+        self.assertFalse(self.uc.started(config))
+
     def loop_up(self):
         with open(self.tmux_up, "w") as h:
             h.write(self.config().session(CHECK) + "\n")
