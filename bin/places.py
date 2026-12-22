@@ -26,6 +26,7 @@ Records, beside the loop's in <tools_dir>/floor/:
   places.json     the state: places, since when the target has stood above them, the readings kept
   places.jsonl    one line at each change of places: t, places, was, used, line, ceiling, burn (points an hour),
                   landing, why; the owner tunes board.place_step and board.burn_hours from it
+  place-events.jsonl  v21.7: what happened to each place (bin/placelog.py, with place-log.json beside it)
   capacity.jsonl  K5: one line at each change and at least every MEASURE_EVERY seconds: places allowed and in use, the
                   agents with an order in work, idle with work on their list, idle with none, the reports waiting
 
@@ -117,10 +118,32 @@ def _append(path, line):
         pass                                      # a record is for reading back; nothing waits on it
 
 
+def _from(h, since):
+    """Moves an open record to a line's start at or before the first line of `since` (a day's slack for lines written out
+    of turn): the records are never trimmed, so a reader of the last days does not read the years before them."""
+    lo, hi = 0, h.seek(0, os.SEEK_END)
+    while hi - lo > 65536:
+        mid = (lo + hi) // 2
+        h.seek(mid)
+        h.readline()
+        try:
+            t = json.loads(h.readline()).get("t")
+        except (ValueError, AttributeError):
+            break
+        if not isinstance(t, (int, float)):
+            break
+        lo, hi = (mid, hi) if t < since - 86400 else (lo, mid)
+    h.seek(lo)
+    if lo:
+        h.readline()
+
+
 def read_lines(path, since=None):
     out = []
     try:
-        with open(path, encoding="utf-8") as h:
+        with open(path, "rb") as h:
+            if since is not None:
+                _from(h, since)
             for raw in h:
                 try:
                     line = json.loads(raw)
@@ -324,9 +347,14 @@ def step(config, now=None, rec=None):
     st["target"], st["max"] = want, mx                            # v21.5 (K4): the ceiling the watcher goes by now
     rec = _fillable(config, st, new, now, rec)                    # v21.5 (K3)
     _write_state(config, st)
+    try:                                          # v21.7: what happened to each place since the last turn, on its record
+        import placelog
+        log = placelog.follow(config, st, now)
+    except Exception:
+        log = None                                # a record: a turn never waits on it
     out = _name_unfilled(config, st, now)
     if new != was:
-        line = {"t": now, "places": new, "was": was, "why": why if land is None else (
+        line = {"t": now, "places": new, "was": was, "target": want, "why": why if land is None else (
             "the landing reaches the ceiling" if want == 0 and land else "the landing short by %s points" % round(
                 (land["ceiling"] or 0) - land["landing"], 1))}
         for k in ("used", "line", "ceiling", "burn", "landing", "hours_left"):
@@ -336,7 +364,7 @@ def step(config, now=None, rec=None):
     elif mx:
         out.append(("*", "not: extra places %d (target %d%s)" % (new, want, "" if land else "; " + why)))
     try:
-        measure(config, now, rec, new, changed=new != was)
+        measure(config, now, rec, new, changed=new != was, log=log)
     except Exception:
         pass                                      # the measure is a record; a turn never waits on it
     return out
@@ -773,8 +801,9 @@ def holds(config, rec, sh=None, now=None):
 
 # ---------------------------------------------------------------- the measure (K5)
 
-def measure(config, now, rec=None, places=None, changed=False):
-    """K5: one line in the capacity record at every change and at least every MEASURE_EVERY seconds."""
+def measure(config, now, rec=None, places=None, changed=False, log=None):
+    """K5: one line in the capacity record at every change and at least every MEASURE_EVERY seconds. log (v21.7):
+    placelog.follow's, for the places by state; none this turn, and the line does not say them (not measured)."""
     import board
     if not board.exists(config.vault_dir):
         return None
@@ -798,12 +827,17 @@ def measure(config, now, rec=None, places=None, changed=False):
     line.update(why_idle(config, rec, now))          # v21.2 (K3)
     st = read_state(config)
     line["fillable"], line["fillable_minutes"] = fillable(st, now)   # v21.5 (K3)
+    moving = {}
+    if log is not None:                                              # v21.7: every open place, in its state
+        import placelog
+        parts, moving = placelog.line_parts(config, st, log[0], log[1], now)
+        line.update(parts)
     last = st.get("measured") or {}
     same = {k: v for k, v in line.items()                            # v21.2 (K3): a wait growing is no change
             if k not in ("longest_wait", "fillable_minutes")}
     if not changed and last.get("line") == same and now - (last.get("t") or 0) < MEASURE_EVERY:
         return None
-    _append(capacity_path(config), _beside(config, dict(line, t=now)))
+    _append(capacity_path(config), _beside(config, dict(line, t=now, **moving)))
     st["measured"] = {"t": now, "line": same}
     _write_state(config, st)
     return line
@@ -859,6 +893,16 @@ def why_idle(config, rec, now):
             "ready_idle": sum(1 for s in scores.values() if s["idle"])}
 
 
+def as_watched(config, st, now=None):
+    """The settings with the ceiling the watcher goes by now (its state's), while it turns: for the monitor, whose own
+    are its start's."""
+    if type(st.get("max")) is not int or not turning(st, now):
+        return config
+    config = copy.copy(config)
+    config.board = dict(config.board, extra_places_max=st["max"])
+    return config
+
+
 def lanes_view(config, rec=None, now=None, follow=False):
     """K5: what Lanes and `factory status` show now: the places, their landing, each agent's orders in work. follow
     (v21.5, K4): for the monitor, whose settings are its start's: the ceiling is the one the watcher goes by, taken from
@@ -866,11 +910,8 @@ def lanes_view(config, rec=None, now=None, follow=False):
     import board
     rec = rec or (board.load(config.vault_dir) if board.exists(config.vault_dir) else None)
     st = read_state(config)
+    config = as_watched(config, st, now) if follow else config
     mx = settings(config)[0]
-    if follow and type(st.get("max")) is int and turning(st, now):
-        mx = st["max"]
-        config = copy.copy(config)
-        config.board = dict(config.board, extra_places_max=mx)
     n = allowed(config, now)                  # review 2 of #57: at the caller's time, not the wall clock
     free, minutes = fillable(st, now) if mx else (0, 0)
     sh = share(config, rec, n, now) if rec is not None else {"places": n, "used": 0, "waiting": 0, "inspector": 0,
