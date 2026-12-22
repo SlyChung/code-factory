@@ -1453,7 +1453,8 @@ def main(argv):
             offers_back(config)
             status_written(config, now)
             return 0
-        beat(config, now, FRESH_EVERY)
+        if not dry:                       # v21.6: a dry run sends no check, so it is no sign of a watcher that will
+            beat(config, now, FRESH_EVERY)
         lines, wait = ([], False) if halted or dry else check_pass(config, now)      # v21.6 (K1)
         for stem, outcome in lines:
             print("%-6s %-14s %s" % ("usage", stem, outcome))

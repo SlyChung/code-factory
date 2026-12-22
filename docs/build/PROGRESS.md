@@ -2573,3 +2573,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   not find its modules under the runner. The rest are v21.4's and v21.5's own (told).
 - 2026-12-22: review 13 of v21.6: one finding, real, fixed: an owner's check stopped halfway (Ctrl-Z) held the factory
   until it ended; past its wait and a minute the clock now decides, and Health says so. Red first: 1 of 1; then OK.
+- 2026-12-22: review 14 of v21.6: two findings, real, fixed: Ctrl-C while the session was being cleared lost the answer
+  that had come; `factory watch --once --dry-run` left the watcher's beat, so a hold waited for a check nobody would send.
+  Red first: 3 of 3 (and an interrupt that ended the run); then OK (bin 55).

@@ -358,6 +358,7 @@ def ask(config, now, st, pause, alive=None):
                 asked, why = type_line(config, LINE)
                 if asked:
                     st["dirty"] = True
+                    write_json(folder(config, "state.json"), st)      # there whatever becomes of this process
                     why = "no response came"
         got = fresh_answer(config, before) if asked else None
         week = later_response(config, now)
@@ -394,8 +395,6 @@ def check(config, now, kind, pause=1.0, alive=None):
             raise
         took = time.monotonic() - clock
         got = got or {}
-        if st.get("dirty") and outcome == "answered" and got.get("tokens") is not None and clear(config, pause):
-            st.pop("dirty")
         if outcome == "halted":                   # a halt cut it short: the next lift is checked
             st.update(sent_before)
         else:
@@ -411,8 +410,15 @@ def check(config, now, kind, pause=1.0, alive=None):
             st.pop("unanswered", None)
         elif outcome == "unanswered":
             st.setdefault("unanswered", {"since": now})["why"] = why
-        write_json(path, st)
-        return {"t": now, "at": lib().letter_date(config, now)[1], "kind": kind, "outcome": outcome, "why": why,
+        write_json(path, st)                      # before the clear: what came stands, whatever stops it
+        try:
+            if st.get("dirty") and outcome == "answered" and got.get("tokens") is not None and clear(config, pause):
+                st.pop("dirty")
+                write_json(path, st)
+        except KeyboardInterrupt:                 # the owner's own command still says what it read; the next one clears
+            if kind != "owner":
+                raise
+        return {"t": now, "kind": kind, "outcome": outcome, "why": why,
                 "took": took, "used": got.get("used"), "resets_at": got.get("resets_at"),
                 "model": got.get("model"), "tokens": got.get("tokens")}
 

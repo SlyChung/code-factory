@@ -586,6 +586,44 @@ class BeforeALift(Checks):
             self.assertFalse(self.fleetwatch.pace_now(self.config(), due + 1)["holding"])
         self.assertIn("unanswered", self.uc.state(self.config()))
 
+    def test_an_answer_stands_when_the_owner_stops_the_command_while_the_context_is_cleared(self):
+        due = self.a_hold()
+        self.uc.write_json(self.uc.folder(self.config(), "state.json"), {"unanswered": {"since": NOW, "why": "x"}})
+        self.answers(40, due, self.resets)
+        with mock.patch.object(self.uc, "clear", mock.Mock(side_effect=KeyboardInterrupt)):
+            got = self.uc.check(self.config(), due, "owner", pause=0.05)
+            self.assertEqual((got["outcome"], got["used"]), ("answered", 40))
+            st = self.uc.state(self.config())
+            self.assertEqual((st.get("unanswered"), st["dirty"], st["done"] >= due), (None, True, True))
+            self.uc.write_json(self.uc.folder(self.config(), "state.json"), {})
+            self.answers(41, due + 900, self.resets)
+            with self.assertRaises(KeyboardInterrupt):          # the watcher's own is stopped
+                self.uc.check(self.config(), due + 900, "lift", pause=0.05)
+            self.assertTrue(self.uc.state(self.config())["done"])
+
+    def test_a_line_typed_is_known_to_be_there_if_the_process_dies(self):
+        due, seen = self.a_hold(), []
+        real = self.uc.type_line
+
+        def typed(config, text):
+            got = real(config, text)
+            seen.append(got)
+            return got
+        with mock.patch.object(self.uc, "type_line", typed), \
+                mock.patch.object(self.uc, "fresh_answer", lambda c, b: seen.append(self.uc.state(c).get("dirty"))):
+            self.uc.check(self.config(), due, "lift", pause=0.05)
+        self.assertEqual((seen[0][0], seen[1]), (True, True))
+
+    def test_a_dry_run_leaves_no_sign_of_a_watcher(self):
+        fw = self.fleetwatch
+        path = fw.log_path(self.config(), fw.LAST_PASS)
+        with contextlib.suppress(OSError):
+            os.unlink(path)
+        with mock.patch.object(fw, "turn", lambda c, n: []), mock.patch.object(fw.lib(), "_CONFIG", self.config()), \
+                mock.patch.object(fw.fresh(), "pass_once", lambda *a, **k: []), contextlib.redirect_stdout(io.StringIO()):
+            fw.main(["--once", "--dry-run"])
+        self.assertFalse(os.path.exists(path))
+
     # ---- on v21.4's files: the status file, the watcher's lines, the times a person can read
 
     def test_the_status_file_says_an_unanswered_check_and_no_week_that_is_over(self):
