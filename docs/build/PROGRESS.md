@@ -2507,3 +2507,10 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   run, 9,195 passed, 0 failed, 5 skipped (the verdict template, the real CLI, two of `test_v20_6_hooks_python`, the
   render). `test_v21_5_fill.py`'s time recorded in `tests/durations.json`, so the runner splits it by class: as one
   piece it was the run's longest, 1,547 s of a limit of 2,400. PLAN's release box ticked.
+- 2026-12-22: v21.6, a quick check of the usage before a hold lifts. The session was tried first with the real CLI 2.1.356
+  against a local stand-in API: `--tools ''`, `--setting-sources ''` and a one-line system prompt load no charter and make
+  a request of about 2.4 KB; `/clear` gives a new session with no API time; the plan's figure comes with the response.
+  Decided: a session of its own that `factory up` starts, not an agent; answered only when the meter holds a response
+  later than the check's sending; the trust question is the owner's to answer, never the kit's; a line typed whose box is
+  not drawn again went in and is never typed twice. Red first, on v21.3 without the feature: bin 20 of 20, monitor 4 of
+  4, the pages 3 of 3; then all OK. The list of what types into a session names the check's two.

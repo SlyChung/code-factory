@@ -79,6 +79,7 @@ A factory lives in your project, never in the kit. `factory init` asks seven que
 | `check vault` | check the spec and the board; read-only |
 | `order`, `floor`, `standing`, `here`, `poke`, `trial`, `repo-new`, `env-promote`, `spec apply`, `housekeep`, `ledger repair`, `rehearsal`, `probe`, `halt`, `resume`, `monitor devices`, `monitor front-door`, `mailbox new`, `mcp settings`, `help` | the rest: `factory help` |
 | `mail sweep`, `mail sweep --old-names` | file finished letters; deliver those left under an old name |
+| `usage check` | ask for the week's usage now, by one small call |
 | `table make`, `table install`, `table check` | a marked spec table as a generated file |
 
 Each prints what it will do first, and refuses to run inside a Claude Code session.

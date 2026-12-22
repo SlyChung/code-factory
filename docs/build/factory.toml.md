@@ -219,6 +219,10 @@ update window is open, the millwright may write exactly the files it lists (docs
 | `pace_lead` | 12 | v19.6: points the line runs ahead of an even spread. A number, 0 or more; anything else is refused when the file is read. A line at 0 (no lead, at the week's start) holds nothing. With no lead, any reading over the even spread holds: one point used in the week's first hours holds until the spread passes it (about 5.7 hours at 1 point with the defaults, 9.5 at 3), which is what no lead means. |
 | `owner_reserve` | 0 | v19.6: points under the threshold kept for the owner's own sessions; the line's ceiling is `threshold` - `owner_reserve`. A number, 0 or more and under `threshold`; anything else is refused when the file is read. |
 | `pace_resume` | 2 | v19.6: a hold lifts this many points under the line. A number, 0 or more; anything else is refused when the file is read. |
+| `usage_check` | true | v21.6: before a hold lifts on the clock alone, one small call asks for the week's usage and the lift is decided on it. false: no check session is started and a hold lifts on the stored reading, as in v21.5. true or false; anything else is refused when the file is read. |
+| `check_wait_seconds` | 90 | v21.6: how long a check waits for its answer; without one the hold lifts on the stored reading and Health shows a red item. A whole number, 1 to 600. |
+| `check_minutes` | 10 | v21.6: the watcher checks at most once in this many minutes, and not at all when the stored response is younger. A whole number, 1 to 1440. |
+| `check_model` | `"haiku"` | v21.6: the model the check asks: the cheapest the CLI names. |
 
 Installed mid-week (v19.6), the line runs from the reading `factory apply kit` takes to the ceiling at the reset, so a
 week already ahead of an even spread is not held for it. The install says where the line runs from. With no weekly

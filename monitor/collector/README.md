@@ -458,6 +458,12 @@ parent's activity (throttled to one event per 10 s) so the page does not mark it
 ## Extensions to the snapshot contract
 
 - `usage.observed_at` (ISO): the meter reading's own time, so the page shows `read 3m 12s ago` and never an estimate.
+- `usage.read_by` (v21.6): `check` when the usage check brought that reading, `turn` when an agent's turn did; absent
+  with no reading. The page says `read 3m 12s ago by a check`.
+- Health's `usage_check` (v21.6): `{since, text}` while the last usage check got no answer, a red item; `null` once
+  one does. `pace.read` says when the week's reading was taken and what brought it.
+- Each usage check is a row of the token ledger under the agent name `usage-check`, so Efficiency and the day's
+  export count it.
 - `snapshot.data_stack` (and SSE `data_stack`, `GET /api/data-stack`): the status command's JSON document, for a future panel.
 - `snapshot.sources` (and SSE `sources`): per source `{ok, error?}`, so the page can say why `usage` is `null` or `agents` is empty.
 - `message.body_truncated` (boolean) with `body_md` cut to 8 KB in snapshots and `mail` events; the page fetches
