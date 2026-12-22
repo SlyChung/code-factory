@@ -50,6 +50,19 @@ class WhoBroughtTheReading(unittest.TestCase):
         at[0] = RESETS + 1
         self.assertEqual(source.poll(), (None, {"ok": False, "error": "the week reset, no reading since"}))
 
+    def test_a_check_s_reading_is_kept_at_its_own_time_where_no_agent_is_drawn(self):
+        d = tempfile.mkdtemp(prefix="kept-")
+        self.addCleanup(shutil.rmtree, d, True)
+        path = os.path.join(d, "meter.json")
+        with open(os.path.join(d, "readings.json"), "w") as h:
+            json.dump({"agents": {"builders": {"read_at": RESETS - 90000}}}, h)
+        with open(path, "w") as h:
+            json.dump({"used_percentage": 70, "resets_at": RESETS, "observed_at": RESETS - 8100,
+                       "responded_at": RESETS - 8100, "agent": NAME}, h)
+        source = usage_source.UsageSource(path, clock=lambda: RESETS - 8000, threshold=87)
+        source.poll()
+        self.assertEqual([p[0] for p in source.series], [RESETS - 8100])
+
     def test_the_check_s_own_status_line_does_not_say_the_agents_are_drawn(self):
         d = tempfile.mkdtemp(prefix="drawn-")
         self.addCleanup(shutil.rmtree, d, True)
@@ -106,6 +119,25 @@ class InTheLedger(Costs.Subagents):
         with self.assertRaises(sqlite3.Error):
             self.store.add_checks(NAME, [self.check(1200060.0)])
         self.assertFalse(self.store.db.in_transaction)
+
+
+class InTheExport(unittest.TestCase):
+    def test_the_day_s_checks_are_in_the_ledger_before_the_day_is_written(self):
+        import efficiency_source
+        done = []
+
+        class Store:
+            def add_checks(self, name, rows):
+                done.append((name, rows))
+
+            def ledger_rows(self, *a):
+                done.append("ledger")
+                raise KeyboardInterrupt            # far enough
+        src = efficiency_source.EfficiencySource.__new__(efficiency_source.EfficiencySource)
+        src.tz, src.store, src.upgrades, src.checks = None, Store(), lambda: [], lambda: [{"t": 1}]
+        with self.assertRaises(KeyboardInterrupt):
+            src.record_base({}, 1.7e9)
+        self.assertEqual(done, [(NAME, [{"t": 1}]), "ledger"])
 
 
 class OnHealth(Base):

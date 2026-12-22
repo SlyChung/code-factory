@@ -646,6 +646,20 @@ class TheSession(Checks):
         self.uc.stop(config, said.append)
         self.assertFalse(self.uc.started(config))
 
+    def test_up_starts_it_again_on_a_changed_model(self):
+        import shutil
+        config, said = self.config(), []
+        with mock.patch.object(shutil, "which", lambda n: "/opt/bin/claude"):
+            os.unlink(self.uc.folder(config, "started.json"))
+            self.uc.start(config, said.append)
+            config.gate["check_model"] = "sonnet"
+            self.uc.start(config, said.append)
+            self.uc.start(config, said.append)
+        self.assertEqual([s[:1] for s in said], ["+", "x", "+", "="])
+        with open(self.tmux_log) as h:
+            line = [a for a in map(json.loads, h) if a[0] == "new-session"][-1][-1]
+        self.assertIn("--model sonnet", line)
+
     def test_the_settings_are_refused_out_of_range(self):
         import factory_config
         for bad in ({"usage_check": "yes"}, {"check_wait_seconds": 0}, {"check_minutes": -1}, {"check_model": "a b; c"}):

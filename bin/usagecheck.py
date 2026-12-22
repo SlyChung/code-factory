@@ -122,10 +122,10 @@ def start(config, say=print):
         return 0
     import typist
     if typist.running(session(config)):
-        if not os.path.isfile(folder(config, "started.json")):
-            write_json(folder(config, "started.json"), {"t": time.time()})
-        say("=  usage check already up")
-        return 0
+        if read_json(folder(config, "started.json")).get("model") == config.gate["check_model"]:
+            say("=  usage check already up")
+            return 0
+        stop(config, say)                         # another model is asked now: a new session
     with contextlib.suppress(OSError):            # left by a run that no `factory down` ended: up only once it is
         os.unlink(folder(config, "started.json"))
     claude = shutil.which("claude")
@@ -144,7 +144,7 @@ def start(config, say=print):
     if got:
         say("!! usage check: tmux new-session failed; a hold lifts by the clock")
         return 0
-    write_json(folder(config, "started.json"), {"t": time.time()})
+    write_json(folder(config, "started.json"), {"t": time.time(), "model": config.gate["check_model"]})
     keep = state(config)
     keep.pop("dirty", None)                       # a new session: nothing to clear
     write_json(folder(config, "state.json"), keep)

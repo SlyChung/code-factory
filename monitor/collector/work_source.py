@@ -1084,11 +1084,6 @@ class WorkSource:
             store.add_probes(rows)
         except (AttributeError, KeyError, OSError):
             pass
-        try:                                 # v21.6 (K2): what each usage check cost, into the ledger under its own name
-            import usagecheck
-            store.add_checks(usagecheck.NAME, usagecheck.records(self.config))
-        except Exception:
-            pass
         try:
             import fleetprobe
             health = subagent_health(fleetprobe.definitions(), store.subagent_starts(),

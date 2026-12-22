@@ -3,6 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const H = require("../static/health-logic.js");
 const W = require("../static/work-logic.js");
+const HL = require("../static/halt-logic.js");
 
 test("an unanswered check is one red signal of its own kind, and none without one", () => {
   const got = H.signals({ usage_check: { since: "2026-12-22T12:00:00+00:00", text: "the usage check got no answer" } })
@@ -17,4 +18,8 @@ test("the pace's line says when its reading was taken and by what, where the col
   assert.equal(doc({ words: "running", holding: false, read: "read 14:02 (3 min ago) by a check" }).text,
     "Pace: running \u00b7 read 14:02 (3 min ago) by a check");
   assert.equal(doc({ words: "running", holding: false }).text, "Pace: running");
+  const held = (pace) => HL.reason(null, null, pace).main.text;
+  assert.equal(held({ words: "holding", holding: true, read: "read 14:02 (3 min ago) by a check" }),
+    "Pace: holding \u00b7 read 14:02 (3 min ago) by a check");
+  assert.equal(held({ words: "holding", holding: true }), "Pace: holding");
 });

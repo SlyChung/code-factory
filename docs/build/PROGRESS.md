@@ -2552,3 +2552,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   over as this one's (it says the week reset, no reading since); an answer that still named the old week let the reset's
   hold go for good (it is asked for once more, after the spacing, and never held on); restacked on v21.5's review 5. Red
   first: bin 2 of 2, monitor 1 of 9; then all OK.
+- 2026-12-22: review 9 of v21.6: four findings, all real, all fixed. Health's line during a hold did not say when the week
+  was read; a changed `gate.check_model` was not taken up by `factory up`; a check late in the day missed that day's
+  export; a check's reading was filed at the agents' last drawing. Red first: bin 1 of 7, monitor 2 of 11, pages 1 of
+  679; then all OK.

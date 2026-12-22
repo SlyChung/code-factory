@@ -238,7 +238,9 @@ class UsageSource:
             live = None                  # older than the meter's, or of an earlier week
         kept = None                      # the time the series keeps the figure at, where that is not the reading's own
         if standing or told and live is None:
-            kept = drawn                 # it stands while the status lines are drawn: an idle factory's burn falls to 0
+            # it stands while the status lines are drawn: an idle factory's burn falls to 0. v21.6: never from before its
+            # own response, which the usage check may have brought with no agent drawn
+            kept = m["responded_at"] if drawn is None else max(drawn, m["responded_at"])
             resets, seen, used, origin = m["resets_at"], m["responded_at"], m["used_percentage"], "meter"
         elif live is not None and (live.get("resets_at") or m is not None):
             resets = live.get("resets_at") or m["resets_at"]

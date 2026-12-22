@@ -222,7 +222,7 @@ update window is open, the millwright may write exactly the files it lists (docs
 | `usage_check` | true | v21.6: before a hold lifts on the clock alone, one small call asks for the week's usage and the lift is decided on it. false: no check session is started and a hold lifts on the stored reading, as in v21.5. true or false; anything else is refused when the file is read. |
 | `check_wait_seconds` | 90 | v21.6: how long a check waits for its answer; without one the hold lifts on the stored reading and Health shows a red item. A whole number, 1 to 600. |
 | `check_minutes` | 10 | v21.6: the watcher checks at most once in this many minutes, and not at all when the stored response is younger. A whole number, 1 to 1440. |
-| `check_model` | `"haiku"` | v21.6: the model the check asks: the cheapest the CLI names. |
+| `check_model` | `"haiku"` | v21.6: the model the check asks: the cheapest the CLI names. A changed one is asked from the next `factory up`. |
 
 Installed mid-week (v19.6), the line runs from the reading `factory apply kit` takes to the ceiling at the reset, so a
 week already ahead of an even spread is not held for it. The install says where the line runs from. With no weekly
