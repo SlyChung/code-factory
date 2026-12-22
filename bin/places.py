@@ -166,8 +166,7 @@ def _week(config, now):
     return week
 
 
-RESET_DROP = 5.0              # v21.3: the week's figure falling this many points between two readings is a reset
-RISE_MOST = 30.0              # v21.3: points an hour the count of use follows the figure at, at most: the week in 3.3 hours
+RESET_DROP = 5.0              # v21.3: the week's figure this many points under the window's first is a reset
 
 
 def _seen(config, week, now):
@@ -185,37 +184,15 @@ def _seen(config, week, now):
     return week.get("observed_at") or now
 
 
-def used_over(window):
-    """v21.3: the points used across the readings [seen, used, resets_at, responded_at], in time order.
-
-    Up to the last one that does not say when its response came (kept from before the install, or an older CLI's), the
-    last less the first, as before: such figures may be two sessions' old ones, in turn. Then what the first told one
-    adds to the highest of them.
-
-    From there, from one mid-week reset (a fall of RESET_DROP) to the next, so what is used after a reset is not hidden
-    behind the figure before it. The count follows the figure up at RISE_MOST at most, by the responses' times: a real
-    rise is counted in full as soon as the time makes it possible, a smaller fall takes nothing back, and a figure that
-    falls to a reset before the count reached it was an old one (calls side by side that began before the reset can be
-    dated after it: readings.note), and counts for nothing."""
-    at = sorted(window, key=lambda s: s[0])
-    n = max((i + 1 for i, s in enumerate(at) if len(s) < 4 or s[3] is None), default=0)
-    old, told = [s[1] for s in at[:n]], at[n:]
-    total = max(0.0, old[-1] - old[0]) if old else 0.0
-    if not told:
-        return total
-    if old:
-        total += max(0.0, told[0][1] - max(old))
-    level = told[0][1]                             # how far the count has followed the figure since the last reset
-    run = sure = 0.0                               # what that is, and what it was when it last stood at the figure
-    for was, s in zip(told, told[1:]):
-        if was[1] - s[1] >= RESET_DROP:
-            total, run, sure, level = total + sure, 0.0, 0.0, s[1]
-            continue
-        rise = max(0.0, min(s[1] - level, RISE_MOST * max(0.0, s[3] - was[3]) / 3600.0))
-        run, level = run + rise, level + rise
-        if level >= s[1] - 1.0:                    # a point's rounding is no figure out of reach
-            sure = run
-    return total + run
+def burn_from(window):
+    """v21.3: the reading the burn is counted from: the window's first, as v21.2, or, once the week's figure has fallen
+    RESET_DROP under that one (a mid-week reset), the last of its lowest since, so what is used after the reset is not
+    hidden behind the figure before it. Never less a burn than v21.2's, and an old figure that comes and goes leaves no
+    mark. Only the readings that say when their response came, after the last that does not, can show a reset: any
+    others may be two sessions' old figures, in turn. window: [[seen, used, resets_at, responded_at]] in time order."""
+    n = max((i + 1 for i, s in enumerate(window) if len(s) < 4 or s[3] is None), default=0)
+    low = min(window[n:], key=lambda s: (s[1], -s[0]), default=window[0])
+    return low if window[0][1] - low[1] >= RESET_DROP else window[0]
 
 
 def keep_reading(config, st, now):
@@ -253,9 +230,8 @@ def landing(config, now, samples=None):
               if ug.same_window(s[2], week["resets_at"]) and now - hours * 3600 <= s[0] <= seen]
     if not window or seen - min(s[0] for s in window) < BURN_MIN_SPAN:
         return None, "no burn to go by yet (the readings span under %d min)" % (BURN_MIN_SPAN // 60)
-    first = min(window, key=lambda s: s[0])
-    window.append([seen, used, week["resets_at"], week.get("responded_at")])
-    burn = used_over(window) / (seen - first[0])      # points a second
+    first = burn_from(sorted(window, key=lambda s: s[0]))
+    burn = max(0.0, used - first[1]) / max(seen - first[0], BURN_MIN_SPAN)            # points a second
     left = max(0.0, week["resets_at"] - now)
     return {"used": used, "line": pace.get("line"), "ceiling": pace.get("ceiling"), "holding": bool(pace.get("holding")),
             "burn": round(burn * 3600, 3), "landing": round(used + burn * left, 2),

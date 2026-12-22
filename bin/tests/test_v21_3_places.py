@@ -61,16 +61,6 @@ class TheReset(V.Places):
         self.assertEqual(st["short_since"], NOW)
         self.assertGreater(st["target"], 0)
 
-    def test_the_burn_after_a_reset_counts_what_was_used_since_it(self):
-        """20 points in the two hours after the reset are not hidden behind the 76 before it."""
-        self.a_morning()
-        for n in range(13):
-            t = NOW + n * 10 * MIN
-            write_told(self.config(), n * 20 / 12.0, t)
-            self.places.step(self.config(), t)
-        got = self.state()["landing"]
-        self.assertAlmostEqual(got["burn"], (5.5 + 20) / 4.0, places=1)
-
     def test_a_small_step_down_is_no_reset(self):
         self.a_morning()
         for n, used in enumerate((76, 75, 76, 75, 76)):
@@ -78,58 +68,40 @@ class TheReset(V.Places):
             self.places.step(self.config(), NOW + n * MIN)
         self.assertAlmostEqual(self.state()["landing"]["burn"], 6 / (2 + 4 / 60.0), places=1)
 
-    def used_over(self, *readings, untold=()):
-        """readings: (hours in, used), or (hours in, used, the hour its response came); untold: the places in them of
-        those that do not say when it came."""
-        return round(self.places.used_over([[NOW + r[0] * HOUR, r[1], RESETS] + (
-            [None] if n in untold else [NOW + r[-1 if len(r) > 2 else 0] * HOUR]) for n, r in enumerate(readings)]), 2)
+    def burn(self, *figures, untold=()):
+        """The burn on the last of the figures, one every half hour; untold: the places of those that do not say when
+        their response came."""
+        self.places._write_state(self.config(), {})
+        for n, used in enumerate(figures):
+            t = NOW + n * HOUR / 2
+            write_told(self.config(), used, t)
+            if n in untold:
+                path = self.config().at_root(self.config().gate["meter_file"])
+                with open(path) as h:
+                    week = json.load(h)["limits"]["seven_day"]
+                week.pop("responded_at")
+                with open(path, "w") as h:
+                    json.dump(dict(week, limits={"seven_day": week}), h)
+            self.places.step(self.config(), t)
+        return round(self.state()["landing"]["burn"], 2)
 
-    def test_each_stretch_between_resets_counts(self):
-        """Reviews 1 to 10: a fall of RESET_DROP is a reset, at any height, and the use on both sides of it counts."""
-        for readings, used in ((((0, 70), (1, 76), (2, 0), (3, 5), (4, 9)), 6 + 9),
-                               (((0, 3), (1, 20), (2, 38), (3, 40), (4, 0), (5, 10)), 37 + 10),
-                               (((0, 3), (1, 6), (1.1, 0), (1.3, 2), (1.6, 10)), 3 + 10),
-                               (((0, 2), (3, 10), (3.1, 0), (3.2, 1)), 8 + 1), ((), 0), (((0, 9),), 0),
-                               (((0, 40), (2.97, 40, 0), (3, 52)), 12), (((0, 3), (1, 3, 0), (1.03, 12), (1.06, 0), (1.1, 1)), 10),
-                               (((0, 76), (.5, 75), (1, 76), (1.5, 75)), 0),
-                               (((0, 41), (1, 53, .25), (4, 53, 3)), 12)):
-            with self.subTest(readings=readings):
-                self.assertEqual(self.used_over(*readings), used)
+    def test_the_burn_after_a_reset_counts_from_its_lowest_reading(self):
+        self.assertEqual(self.burn(70, 73, 76, 0, 5, 10, 15), 10)
+        self.assertEqual(self.burn(70, 73, 76, 0, 5), 5, "over an hour at least")
 
-    def test_an_old_figure_dated_late_is_hardly_any_use(self):
-        """Reviews 8 to 13: calls side by side that began before the reset, dated after another session's first one
-        since, however long after, however long the figure stands and whatever follows."""
-        stood = [(n / 30.0, 76, 1 / 30.0) for n in range(1, 11)]
-        for readings, used in (([(n / 30.0, u) for n, u in enumerate((0, 0, 76, 76, 1, 2))], 1),
-                               ([(n / 30.0, u) for n, u in enumerate((76, 0) * 8)], 0),
-                               ([(0, 0)] + stood + [(.4, 1), (.45, 2)], 1), ([(0, 70), (1, 71), (1.1, 0), (1.6, 76), (1.65, 1)], 1),
-                               ([(0, 0), (2, 76), (2.03, 1), (3, 2)], 1)):
-            with self.subTest(readings=readings):
-                self.assertAlmostEqual(self.used_over(*readings), used, places=1)
+    def test_an_old_figure_that_comes_and_goes_leaves_no_mark(self):
+        """Reviews 1 to 14: calls side by side that began before the reset, dated after another session's first since;
+        or a figure a few points old."""
+        self.assertEqual(self.burn(70, 0, 76, 1, 2, 3), 1.5)
+        self.assertEqual(self.burn(40, 42, 76, 44, 40, 46, 48), 2.67)
 
-    def test_a_dip_takes_nothing_back(self):
-        """Reviews 11 and 13: a figure a few points old for a turn, under a reset's fall."""
-        for readings, used in (([(0, 40), (2, 50)] + [(2 + n / 30.0, u) for n, u in enumerate((46, 50) * 4, 1)], 10),
-                               ([(0, 1), (.03, 5), (.06, 1), (1, 3), (2, 5)], 4)):
-            with self.subTest(readings=readings):
-                self.assertAlmostEqual(self.used_over(*readings), used, places=1)
+    def test_no_reset_and_the_burn_is_as_before(self):
+        self.assertEqual(self.burn(10, 14, 13, 40, 50), 20)
 
-    def test_a_week_going_faster_than_the_bound_still_counts_at_it(self):
-        """Review 12: never no burn at all: 40 points an hour for two hours, a response every ten minutes."""
-        self.assertGreater(self.used_over(*[(n / 6.0, 10 + n * 40 / 6.0) for n in range(13)]), 59)
-
-    def test_up_to_the_last_reading_that_does_not_say_the_window_counts_as_before(self):
-        """The last less the first, as v21.2: figures of two sessions may be taken in turn, for as long as they last."""
-        for figures, untold, used in (((40, 76, 40, 76, 41), range(5), 1), ((50, 51, 52, 53, 54), (1, 3), 4),
-                                      ((50, 54, 53, 57, 56), range(5), 6), ((70, 76, 0, 5), (0, 1), 6 + 5),
-                                      ((50, 60, 76, 0, 20), (0,), 26 + 20)):
-            with self.subTest(figures=figures):
-                self.assertEqual(self.used_over(*enumerate(figures), untold=untold), used)
-        self.assertEqual(self.used_over((0, 40), (3, 52), untold=(0,)), 12)     # review 11: over the install itself
-        alternating = [(n / 10.0, u) for n, u in enumerate((76, 40, 76, 40))] + [(.4 + n / 2.0, 77) for n in range(8)]
-        self.assertLessEqual(self.used_over(*alternating, untold=range(4)), 5)     # review 12
-        redrawn = ((0, 40), (1, 40), (2, 40), (2.97, 40), (3, 52), (3.5, 52), (4, 53))
-        self.assertEqual(self.used_over(*redrawn, untold=range(4)), 13)            # review 13
+    def test_readings_that_do_not_say_are_no_reset(self):
+        """v21.2's figures, two sessions' in turn, and an older CLI's: the last less the first."""
+        self.assertEqual(self.burn(76, 40, 76, 40, 77, untold=range(4)), .5)
+        self.assertEqual(self.burn(40, 76, 40, 76, 48, untold=range(5)), 4)
 
     def test_a_line_drawn_while_the_watcher_worked_is_a_drawing(self):
         """Review 5: the turn's time is taken before its first passes."""

@@ -2232,3 +2232,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   The count now follows the figure up at 30 points an hour at most and never down but at a reset, which drops what had
   not been reached: one rule for all three, and for reviews 8 to 12's. Decided: a week truly faster than that, reset
   within minutes, loses that rise. Red first: places 4 tests (8 cases) of 12; then OK.
+- 2026-12-22: review 14 of v21.3 (on 653944a..3f36093): seven findings, all in the burn's count, most of them the price of
+  the rule review 13 wrote. Taken out whole. The burn is v21.2's own (the reading now less the window's first) with one
+  change: once the figure has fallen 5 points under that first, it counts from the lowest reading since, over an hour at
+  least. So it is never less than v21.2's, and no old figure that has gone again can weigh on it. Known and left: use
+  before the reset is not in it. Red first: places 3 of 10; then OK. Full run on 9fcaeb6 (review 9's commit), as kit,
+  4 workers: 8,951 run, 8,946 passed, 0 failed, 5 skipped.
