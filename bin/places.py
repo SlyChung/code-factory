@@ -170,6 +170,7 @@ RESET_DROP = 5.0              # v21.3: the week's figure falling this many point
 STRAY_SECONDS = 900.0         # ... unless it is back where it was within this long: a stray figure
 STRAY_POINTS = 1.0            # ... to within this many points,
 STRAY_BURN = 12.0             # and this many more for each hour the work went on meanwhile
+STRAY_RISE = 30.0             # after a longer gap in the readings, a rise faster than this many points an hour is one
 
 
 def _seen(config, week, now):
@@ -191,7 +192,7 @@ def used_over(window):
     counted by itself, so what is used after a mid-week reset is not hidden behind the figure before it. A jump either
     way that jumps back within STRAY_SECONDS is a stray figure (two sessions' figures taken in turn, as v21.2's meter
     took them) and counts for nothing: no factory uses that much and gives it back. One that climbs back is use, and
-    so is a rise across a gap in the readings that ends near 0: that end is a reset."""
+    so is a rise across a gap in the readings that the gap's length explains (STRAY_RISE)."""
     at = sorted({s[0]: s[1] for s in window}.items())
     used, i, last = [], 0, None
 
@@ -200,7 +201,8 @@ def used_over(window):
         away = min(at_j - last, STRAY_SECONDS)
         return (at_j - t <= STRAY_SECONDS and abs(u - at[j - 1][1]) >= RESET_DROP
                 and abs(u - used[-1]) < STRAY_POINTS + STRAY_BURN * away / 3600.0
-                and (t - last <= STRAY_SECONDS or u >= RESET_DROP))
+                and (t - last <= STRAY_SECONDS or at[i][1] - used[-1] > STRAY_RISE * (t - last) / 3600.0
+                     or at[i][1] < used[-1]))
 
     while i < len(at):
         t, u = at[i]

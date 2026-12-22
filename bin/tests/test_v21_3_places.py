@@ -105,6 +105,14 @@ class TheReset(V.Places):
         self.assertEqual(self.places.used_over([[NOW, 40, RESETS], [NOW + 1000, 76, RESETS], [NOW + 1120, 40, RESETS],
                                                 [NOW + 1240, 40, RESETS]]), 0)
 
+    def test_what_was_used_across_a_gap_counts_whatever_comes_after(self):
+        """Review 6: a rise a gap's length explains is use, though an old figure or a reset follows it."""
+        for figures, used in (((70, 80, 71), 10), ((8, 45, 6), 37)):
+            with self.subTest(figures=figures):
+                window = [[NOW, figures[0], RESETS]] + [[NOW + 3 * HOUR + n * 14 * MIN, u, RESETS]
+                                                        for n, u in enumerate(figures[1:])]
+                self.assertEqual(self.places.used_over(window), used)
+
     def test_a_line_drawn_while_the_watcher_worked_is_a_drawing(self):
         """Review 5: the turn's time is taken before its first passes."""
         write_told(self.config(), 40, NOW - 2 * HOUR)

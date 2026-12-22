@@ -2195,3 +2195,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   during the watcher's first passes read as ahead of the clock; a stray figure counted when the work went on under it,
   or when it came first after a gap; the dashboard kept a dead meter for two minutes after a restart, counted time
   asleep, and could raise with two polls at once. Red first: places 5 (2 tests, 4 cases) of 12, monitor 2 of 64; then OK.
+- 2026-12-22: review 6 of v21.3 (on ddbb3dd..c7db978): three findings, all real: polls far apart kept a dead meter on
+  the page for good; a collector started after a sleep showed and kept a re-sent figure; use across a gap in the
+  readings was taken for a stray figure. Also `_seen`'s clock reading named in `test_v20_halt_clocks.py`, which the
+  places thread's run found. Decided: a collector that starts on old drawings holds the meter for 3 minutes of polls
+  rather than show a mod's figure. Red first: places 1 (2 cases) of 13, monitor 2 of 65, clocks 1 of 16; then OK.

@@ -82,9 +82,24 @@ class TheMetersResponse(unittest.TestCase):
             got = poll()
         self.assertEqual(got, 76)
 
-    def test_a_collector_started_on_a_dead_meter_shows_the_live_figure(self):
-        """Review 5."""
-        self.assertEqual(self.drawing(RESETS - 8900)[3](), 76)
+    def test_polls_far_apart_leave_a_dead_meter_too(self):
+        """Review 6: every gap longer than a sleep's."""
+        clock, _, _, poll = self.drawing(RESETS - 8010)
+        poll()
+        for _ in range(20):
+            clock.t += 100
+            got = poll()
+        self.assertEqual(got, 76)
+
+    def test_a_collector_started_with_old_drawings_waits_for_the_next_one(self):
+        """Reviews 5 and 6: started after a sleep, it holds the meter for the minutes a line takes to be drawn, and
+        keeps no figure of a mod's; a dead meter gives way after them. With no drawing on record at all, at once."""
+        clock, _, kept, poll = self.drawing(RESETS - 8900)
+        self.assertEqual([poll(), {used for _, used in kept}], [0, {0}])
+        for _ in range(8):
+            clock.t += 30
+            got = poll()
+        self.assertEqual(got, 76)
         self.assertEqual(self.drawing()[3](), 76)
 
     def test_a_machine_that_slept_keeps_the_meter_until_a_line_is_drawn(self):
