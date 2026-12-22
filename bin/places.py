@@ -166,7 +166,7 @@ def _week(config, now):
     return week
 
 
-RESET_DROP = 5.0              # v21.3: the week's figure this many points under the window's first is a reset
+RESET_DROP = 5.0              # v21.3: the week's figure this many points under its highest since the last is a reset
 
 
 def _seen(config, week, now):
@@ -184,15 +184,24 @@ def _seen(config, week, now):
     return week.get("observed_at") or now
 
 
-def burn_from(window):
-    """v21.3: the reading the burn is counted from: the window's first, as v21.2, or, once the week's figure has fallen
-    RESET_DROP under that one (a mid-week reset), the last of its lowest since, so what is used after the reset is not
-    hidden behind the figure before it. Never less a burn than v21.2's, and an old figure that comes and goes leaves no
-    mark. Only the readings that say when their response came, after the last that does not, can show a reset: any
-    others may be two sessions' old figures, in turn. window: [[seen, used, resets_at, responded_at]] in time order."""
+def points_a_second(window, seen, used):
+    """The burn: the figure now less the window's first, over the time between, as v21.2. v21.3: or, when it is more,
+    the same from the last mid-week reset (a fall of RESET_DROP from the highest since the one before), over
+    BURN_MIN_SPAN at least, so what is used after a reset is not hidden behind the figure before it, and an old figure
+    that comes and goes leaves no mark. Only the readings that say when their response came, after the last that does
+    not, can show a reset: any others may be two sessions' old figures, in turn. window: [[seen, used, resets_at,
+    responded_at]], in time order."""
+    first = window[0]
+    whole = max(0.0, used - first[1]) / (seen - first[0])
     n = max((i + 1 for i, s in enumerate(window) if len(s) < 4 or s[3] is None), default=0)
-    low = min(window[n:], key=lambda s: (s[1], -s[0]), default=window[0])
-    return low if window[0][1] - low[1] >= RESET_DROP else window[0]
+    top, reset = None, None
+    for s in window[n:]:
+        if top is not None and top - s[1] >= RESET_DROP:
+            top, reset = s[1], s
+        top = s[1] if top is None else max(top, s[1])
+    if reset is None:
+        return whole
+    return max(whole, (used - reset[1]) / max(seen - reset[0], BURN_MIN_SPAN))
 
 
 def keep_reading(config, st, now):
@@ -230,8 +239,7 @@ def landing(config, now, samples=None):
               if ug.same_window(s[2], week["resets_at"]) and now - hours * 3600 <= s[0] <= seen]
     if not window or seen - min(s[0] for s in window) < BURN_MIN_SPAN:
         return None, "no burn to go by yet (the readings span under %d min)" % (BURN_MIN_SPAN // 60)
-    first = burn_from(sorted(window, key=lambda s: s[0]))
-    burn = max(0.0, used - first[1]) / max(seen - first[0], BURN_MIN_SPAN)            # points a second
+    burn = points_a_second(sorted(window, key=lambda s: s[0]), seen, used)
     left = max(0.0, week["resets_at"] - now)
     return {"used": used, "line": pace.get("line"), "ceiling": pace.get("ceiling"), "holding": bool(pace.get("holding")),
             "burn": round(burn * 3600, 3), "landing": round(used + burn * left, 2),

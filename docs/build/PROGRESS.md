@@ -2238,3 +2238,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   least. So it is never less than v21.2's, and no old figure that has gone again can weigh on it. Known and left: use
   before the reset is not in it. Red first: places 3 of 10; then OK. Full run on 9fcaeb6 (review 9's commit), as kit,
   4 workers: 8,951 run, 8,946 passed, 0 failed, 5 skipped.
+- 2026-12-22: review 15 of v21.3 (the whole range, e4c25a5..694f0a8): two findings. One real: a reset was missed when the
+  burn's window began at a low figure (now a fall from the highest since the last one, and the greater of that burn and
+  v21.2's). One not: a failed call might move the API time. Checked on the real CLI, 2.1.356, against a stand-in API:
+  eight calls answered 400 and two answered 529, a retry among them, left it unmoved. Red first: places 2 of 10; then OK.

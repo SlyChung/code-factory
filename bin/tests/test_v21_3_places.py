@@ -85,14 +85,15 @@ class TheReset(V.Places):
             self.places.step(self.config(), t)
         return round(self.state()["landing"]["burn"], 2)
 
-    def test_the_burn_after_a_reset_counts_from_its_lowest_reading(self):
+    def test_the_burn_after_a_reset_counts_from_it(self):
         self.assertEqual(self.burn(70, 73, 76, 0, 5, 10, 15), 10)
         self.assertEqual(self.burn(70, 73, 76, 0, 5), 5, "over an hour at least")
+        self.assertEqual(self.burn(4, 14, 25, 40, 0, 6, 12), 12, "review 15: the window's first reading is a low one")
 
     def test_an_old_figure_that_comes_and_goes_leaves_no_mark(self):
         """Reviews 1 to 14: calls side by side that began before the reset, dated after another session's first since;
         or a figure a few points old."""
-        self.assertEqual(self.burn(70, 0, 76, 1, 2, 3), 1.5)
+        self.assertEqual(self.burn(70, 0, 76, 1, 2, 3), 2)
         self.assertEqual(self.burn(40, 42, 76, 44, 40, 46, 48), 2.67)
 
     def test_no_reset_and_the_burn_is_as_before(self):
