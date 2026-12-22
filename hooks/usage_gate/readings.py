@@ -52,6 +52,11 @@ def read(meter_path):
     return {k: v for k, v in got.items() if isinstance(v, dict)} if isinstance(got, dict) else {}
 
 
+def last_drawn(meter_path):
+    """When any agent's status line was last drawn, or None: whether the meter is being written at all."""
+    return max((t for t in (_time(r.get("read_at")) for r in read(meter_path).values()) if t is not None), default=None)
+
+
 @contextlib.contextmanager
 def hold(meter_path, seconds=LOCK_SECONDS):
     """The meter and the readings, one writer at a time -> True; False when another held them past `seconds`: nothing is

@@ -12,7 +12,7 @@ v19.6 (K1): the meter also holds "limits", {window: {used_percentage, resets_at,
 status line reports (five_hour, seven_day), and the gate shuts on whichever is at the threshold. The top-level fields
 stay the seven-day window's, for readers of the old shape. The pace line (pace()) is the weekly limit's alone.
 
-v21.3: a window also holds agent, whose reading it is, and responded_at, when the session that brought it got that response from Claude (readings.py),
+v21.3: a window also holds agent, whose reading it is, `unproven` (_later), and responded_at, when the session that brought it got that response from Claude (readings.py),
 where that can be told. Between two readings that say it, the later response wins, whichever is higher and whichever
 was written last; HOLD_SECONDS holds off only a reading that cannot say when its response came.
 
@@ -71,6 +71,8 @@ def _window(m):
         pass
     if isinstance(m.get("agent"), str):  # v21.3: whose reading it is
         out["agent"] = m["agent"]
+    if m.get("unproven") is True and "responded_at" not in out:       # ... and whether no response of its session
+        out["unproven"] = True                                        # has been seen yet
     return out
 
 
@@ -146,9 +148,9 @@ def stop_routing(info, now=None, margin=DEFAULT_STOP_MARGIN):
 
 def _later(existing, incoming, now):
     """v21.3: whether the incoming reading's response is the later one: True, False, or None when that cannot be told
-    and the rule from before decides. `unproven`, on an incoming reading alone: its session's status line does say when
-    a response comes, and none has been seen from it yet (readings.py), so it never replaces one that was seen. A
-    stored reading that does not say was written at observed_at, so its response is no later than that. A time ahead of
+    and the rule from before decides. `unproven`: its session's status line does say when a response comes, and none has
+    been seen from it yet (readings.py), so it never replaces one that was seen, and one that was seen replaces it at
+    once: its time is when it was last drawn, which says nothing of its response. Any other stored reading that does not say was written at observed_at, so its response is no later than that. A time ahead of
     the clock says nothing."""
     then, came = existing.get("responded_at"), incoming.get("responded_at")
     then = then if then is not None and then <= now else None
@@ -157,7 +159,9 @@ def _later(existing, incoming, now):
         return False if then is not None and incoming.get("unproven") else None
     if then is not None:
         return came >= then
-    return True if came >= existing["observed_at"] or existing.get("responded_at") is not None else None
+    if existing.get("unproven") or existing.get("responded_at") is not None:
+        return True
+    return True if came >= existing["observed_at"] else None
 
 
 def _merge_one(existing, incoming, now, hold):

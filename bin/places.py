@@ -166,30 +166,36 @@ def _week(config, now):
     return week
 
 
-RESET_DROP = 5.0              # v21.3: the week's figure this many points under where the readings began is a reset
+RESET_DROP = 5.0              # v21.3: the week's figure falling this many points between two readings is a reset
 
 
-def _seen(week, now):
+def _seen(config, week, now):
     """v21.3: when a reading stands from. One that says when its response came is every session's newest until a later
-    response replaces it, and a factory that gets no response uses nothing: it stands now. One that does not say
-    stands from when it was written, as before."""
+    response replaces it, and a factory that gets no response uses nothing: it stands now, while any agent's status
+    line is still drawn (within STATE_STALE). One that does not say, or one nothing writes any more, stands from when
+    it was written, as before: a meter that stopped is no slow week."""
     if week.get("responded_at") is not None:
-        return now
+        _gate()
+        import readings
+        drawn = readings.last_drawn(config.at_root(config.gate["meter_file"]))
+        if drawn is not None and now - drawn <= STATE_STALE:
+            return now
     return week.get("observed_at") or now
 
 
 def used_over(window):
     """v21.3: the points used across the readings, in time order: each stretch between two resets of the usage
-    counted by itself, so what is used after a mid-week reset is not hidden behind the figure before it. A fall to about
-    where its stretch began is a stray high figure gone again, not a reset, and counts for nothing."""
-    total, first, last = 0.0, None, None
-    for _, used, _ in sorted(window):
-        if first is None:
-            first = used
-        elif first - used >= RESET_DROP:
-            total, first = total + max(0.0, last - first), used
-        last = used
-    return total + max(0.0, (last or 0.0) - (first or 0.0))
+    counted by itself, so what is used after a mid-week reset is not hidden behind the figure before it. One reading
+    alone, RESET_DROP over the one before and the one after it, is a stray figure and counts for nothing: a reading is
+    kept every turn, and no turn uses that much and gives it back."""
+    used = [u for _, u in sorted({s[0]: s[1] for s in window}.items())]
+    used = [u for i, u in enumerate(used) if not (
+        0 < i < len(used) - 1 and u - used[i - 1] >= RESET_DROP and u - used[i + 1] >= RESET_DROP)]
+    total, first = 0.0, used[0] if used else 0.0
+    for before, u in zip(used, used[1:]):
+        if before - u >= RESET_DROP:
+            total, first = total + max(0.0, before - first), u
+    return total + max(0.0, (used[-1] if used else 0.0) - first)
 
 
 def keep_reading(config, st, now):
@@ -201,7 +207,7 @@ def keep_reading(config, st, now):
     if week is not None:
         ug = _gate()
         samples = [s for s in samples if ug.same_window(s[2], week["resets_at"])]
-        seen = _seen(week, now)
+        seen = _seen(config, week, now)
         if not samples or seen > samples[-1][0]:
             samples.append([seen, week["used_percentage"], week["resets_at"]])
     samples = [s for s in samples if s[0] >= now - hours * 3600 - 3600][-SAMPLES_MAX:]
@@ -222,7 +228,7 @@ def landing(config, now, samples=None):
                 "ceiling": config.gate["threshold"] - config.gate.get("owner_reserve", 0)}
     hours = settings(config)[2]
     ug = _gate()
-    seen, used = _seen(week, now), week["used_percentage"]
+    seen, used = _seen(config, week, now), week["used_percentage"]
     window = [s for s in (samples if samples is not None else read_state(config).get("samples") or [])
               if ug.same_window(s[2], week["resets_at"]) and now - hours * 3600 <= s[0] <= seen]
     if not window or seen - min(s[0] for s in window) < BURN_MIN_SPAN:

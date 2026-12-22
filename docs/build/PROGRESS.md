@@ -2176,3 +2176,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   that misses the lock and is dated late, is made rare, not impossible: the lock is waited for 10 s, and the next
   response of any agent puts it right. Red first: gate 5 of 61, places 1 of 5, monitor 1 of 14; then all OK. The fence
   suite's temp-file check read the lock's first name as one: it is `meter.lock`.
+- 2026-12-22: review 2 of v21.3 (on e4c25a5..437c31d): four findings, all real. The figures of sessions up at the install,
+  drawn every minute, held off a long response (a reading whose session has shown no response gives way to one that
+  has, at once); a drawing that waited for the lock read a newer write as ahead of the clock (timed under the lock now);
+  a reset early in the week was missed by the burn; a meter nothing writes any more read as a slow week (it stands only
+  while some status line is drawn). Red first: gate 2 of 63, places 2 of 7; then all OK.

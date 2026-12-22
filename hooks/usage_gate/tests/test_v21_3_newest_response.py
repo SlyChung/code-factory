@@ -308,6 +308,40 @@ class Review1(Sessions):
                 self.assertEqual((first, second), (True, False))
 
 
+class Review2(Sessions):
+    """The second review of the v21.3 pull request."""
+
+    def test_a_long_response_after_the_install_wins_over_figures_drawn_all_the_while(self):
+        """The sessions up at the install draw their old figure after the response was asked for and before it came."""
+        self.start("new")
+        self.redraw("new")
+        for name in ("old-1", "old-2"):
+            self.start(name, used=76, api=9000)
+            self.redraw(name)
+        self.respond("new", 0, seconds=20)
+        self.assertEqual(self.used(), 0)
+        self.redraw("old-1")
+        self.assertEqual(self.used(), 0)
+
+    def test_a_drawing_that_waited_for_the_lock_is_timed_when_it_writes(self):
+        import readings
+        self.start("a")
+        self.start("b")
+        self.redraw("a")
+        self.redraw("b")
+        self.respond("a", 76)
+        with readings.hold(self.meter):
+            late = threading.Thread(target=self.redraw, args=("a",))
+            late.start()                                    # drawn first, and made to wait
+            time.sleep(0.6)
+            later = usage_gate.parse_meter(open(self.meter).read())
+            for w in list(later["limits"].values()) + [later]:
+                w.update(used_percentage=0, responded_at=time.time(), observed_at=time.time(), agent="b")
+            usage_gate.write_meter(self.meter, later)
+        late.join()
+        self.assertEqual(self.used(), 0)
+
+
 class AtOnce(Sessions):
     def test_responses_at_the_same_moment_are_all_kept(self):
         names = ["crew-%d" % n for n in range(8)]

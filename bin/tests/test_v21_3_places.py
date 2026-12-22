@@ -24,6 +24,14 @@ def write_told(config, used, responded, seen=None, resets=RESETS):
             "responded_at": responded}
     with open(path, "w") as h:
         json.dump(dict(week, limits={"seven_day": week}), h)
+    drawn(config, seen or responded)
+
+
+def drawn(config, t):
+    """An agent's status line drawn at t (readings.json)."""
+    path = os.path.join(os.path.dirname(config.at_root(config.gate["meter_file"])), "readings.json")
+    with open(path, "w") as h:
+        json.dump({"agents": {"readers": {"read_at": t}}}, h)
 
 
 class TheReset(V.Places):
@@ -74,15 +82,28 @@ class TheReset(V.Places):
         """Review 1: one pass's 76 between readings of 0 and 1."""
         w = [[n, u, RESETS] for n, u in enumerate((0, 0, 76, 0, 1))]
         self.assertEqual(self.places.used_over(w), 1)
-        self.assertEqual(self.places.used_over([[n, u, RESETS] for n, u in enumerate((70, 76, 0, 5, 9))]), 6 + 9)
+        self.assertEqual(self.places.used_over([[n, u, RESETS] for n, u in enumerate((70, 74, 76, 76, 0, 5, 9))]), 6 + 9)
         self.assertEqual(self.places.used_over([]), 0)
+
+    def test_a_reset_early_in_the_week_is_one(self):
+        """Review 2: the readings began under RESET_DROP."""
+        w = [[n, u, RESETS] for n, u in enumerate((3, 20, 38, 40, 0, 10))]
+        self.assertEqual(self.places.used_over(w), 37 + 10)
 
     def test_an_idle_factory_s_burn_falls_with_the_clock(self):
         """No response for two hours: nothing was used, as the gate reads it, though the reading is two hours old."""
         self.a_morning()
         for n in range(13):
+            drawn(self.config(), NOW + n * 10 * MIN)
             self.places.step(self.config(), NOW + n * 10 * MIN)
         self.assertLess(self.state()["landing"]["burn"], 2.0)
+
+    def test_a_meter_nothing_writes_any_more_is_no_slow_week(self):
+        """Review 2: the status lines stopped (a full disk): the figure ages out and gives no place, as before."""
+        self.a_morning()
+        for n in range(48):
+            self.places.step(self.config(), NOW + n * 10 * MIN)
+        self.assertEqual((self.state()["places"], self.state()["landing"].get("landing")), (0, None))
 
 
 if __name__ == "__main__":

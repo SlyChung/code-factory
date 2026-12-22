@@ -29,13 +29,17 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
 
 
-def store(path, document, name, windows, now, hold):
-    """This drawing's reading into readings.json and, when it has figures, into the meter, under the lock."""
+def store(path, document, name, windows, hold):
+    """This drawing's reading into readings.json and, when it has figures, into the meter, under the lock. Its time is
+    taken once the lock is held: one that waited would else read what was written meanwhile as ahead of the clock."""
     import readings
     import usage_gate
     with readings.hold(path) as held:
         if not held:
             return                       # another session is writing: the next drawing brings the same reading
+        now = time.time()
+        for w in windows.values():
+            w["observed_at"] = now
         if isinstance(name, str) and name:
             kept = readings.read(path)
             mine = readings.note(kept, name[:readings.NAME_CHARS], document, windows, now)
@@ -46,19 +50,16 @@ def store(path, document, name, windows, now, hold):
                     w["responded_at"] = mine["responded_at"]
         if not windows:
             return
-        incoming = usage_gate.parse_meter(json.dumps({"limits": windows}))
         if isinstance(name, str) and name and mine["responded_at"] is None and mine["api_ms"] is not None:
-            for w in incoming["limits"].values():
+            for w in windows.values():
                 w["unproven"] = True
+        incoming = usage_gate.parse_meter(json.dumps({"limits": windows}))
         try:
             with open(path, encoding="utf-8") as h:
                 existing = usage_gate.parse_meter(h.read())
         except (OSError, ValueError):
             existing = None
-        got = usage_gate.merge(existing, incoming, now, hold)
-        for w in list(got["limits"].values()) + [got]:
-            w.pop("unproven", None)
-        usage_gate.write_meter(path, got)
+        usage_gate.write_meter(path, usage_gate.merge(existing, incoming, now, hold))
 
 
 def main():
@@ -91,7 +92,7 @@ def main():
             hold, agent_var = config.gate["hold_seconds"], config.launcher["agent_env_var"]
         name = os.environ.get(agent_var) or (document.get("session_id") if isinstance(document, dict) else None)
         if windows or (isinstance(name, str) and readings.api_ms(document) is not None):
-            store(path, document, name, windows, now, hold)
+            store(path, document, name, windows, hold)
         if not windows:
             print("week ??" if bad_week else "week --")
             return
