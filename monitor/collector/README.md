@@ -576,3 +576,19 @@ and checks that the scanner gives back every per-day field a letter tree determi
 files, the schedule, `GET /api/health`, and the privacy checks (only names, sizes and `<owner>/`'s header block are read;
 no slug, ask line, body, Decision Log text or path in `/api/health`, stdout, stderr or the history file).
 `tests/health.test.js` checks the page's figures against the reference pages' audit table.
+
+## Every place, now and before (v21.7)
+
+`GET /api/places` (`places_source.py`, from `bin/placelog.py`) is the Places screen's document, built off the request and
+kept 10 seconds (the history, 60). Times are epoch seconds; `now_iso` carries the factory's offset.
+
+- `counts`: `open`, `own`, `extra`, `working`, `lent`, `could`, `free` (the last four sum to `open`), `could_since`,
+  `could_stripe`; `ceiling` 0 when extra places are off; `why` and `next` in words; `turning` false once the watcher has
+  not turned for 10 minutes.
+- `pool` and `own`: one entry a place, `{state, order, agent, mark, stripe}`. `trades`: `{agent, holds, could, more, rows}`,
+  a row's `state` one of `working`, `lent`, `denied`, `could`, `waits`. `folded`: the trades with nothing.
+- `inspector`: `slots`, `queue`, `limit`, `ruling`, `longest_since`. A slot's `mark` is its lent place's.
+- `ranges`: `24h` and `14d`, each `{unit, columns, events, totals}`. A column whose `places` is `null` was not measured.
+
+`GET /api/places-record?from=&to=` (days, inclusive; the last 14 without them) serves `events` and `hours` as columns and
+rows, the same as the day's `place-events-<day>.csv` and `place-hours-<day>.csv`. An empty cell was not measured.

@@ -2598,3 +2598,14 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   it settled (1da6025f): the build notes alone met.
 - 2026-12-23: review 22 of v21.6, on the final stack: clear. The full run there (c9719191): 9279 tests, 9274 passed, no
   failure, 5 skipped.
+- 2026-12-22: V21.7 K2, the record (`bin/placelog.py`, called at the end of `places.step`). Decided: an order's events are
+  told, picked, reported, ruling started, verdict, released; the ruling starts when the inspector names the report or its
+  lane is at work with it in a slot, as the watcher sees it; own or extra sticks from the pick; the 10 minutes run from
+  when the place could first be filled for that order, not from the order's age; "could be filled" is v21.5's count, not
+  counted again; a line speaks for 20 minutes, after that the time is not measured. `places.read_lines` reads from the
+  record's end when asked for the last days. Red first: bin 25 of 25; then all OK.
+- 2026-12-22: V21.7 K2, served: `/api/places` (kept, v21's bound on 2,000 orders held), `/api/places-record`, twelve
+  capacity columns, `place-events` and `place-hours` files; the sample is the kit's own code over an invented factory
+  (`monitor/tools/places_sample.py`). V21.7 K1, the screen, looked at in Chromium at 1400 and 390 px, dark and light: the
+  mock-up's counts, words and totals (its history rounds differently). Red first: monitor's module and the page's file
+  fail to load, 2 of `static.test.js`, 1 of `test_serve_sample`; then 12 and 14 OK.
