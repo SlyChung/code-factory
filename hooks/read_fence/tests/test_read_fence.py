@@ -512,7 +512,13 @@ class TheWatchersOwnFiles(ReadFence):
                             "d=$(date +%%F); cat < %s/lines-$d.log" % watch,
                             "f=status.json; cd %s && cat watch/$f" % os.path.dirname(watch),
                             "cd %s && for f in watch/*.log; do cat $f; done" % os.path.dirname(watch),
-                            "cd \"$PWD/_tools/watch\" && cat status.json", "W=%s; cd $W && cat *.log" % watch):
+                            "cd \"$PWD/_tools/watch\" && cat status.json", "W=%s; cd $W && cat *.log" % watch,
+                            "T=%s; jq . $T/watch/status.json" % os.path.dirname(watch),
+                            "T=%s; python3 -m json.tool $T/watch/status.json" % os.path.dirname(watch),
+                            "T=%s; while read l; do echo $l; done < $T/watch/status.txt" % os.path.dirname(watch),
+                            "T=%s; find $T/watch -name '*.log' -exec cat {} +" % os.path.dirname(watch),
+                            "find %s -name '*.log' -exec cat {} +" % watch,
+                            "cd %s && ls -t | head -1 | xargs cat" % watch):
                 with self.subTest(agent=agent, command=command):
                     code, err = self.run_hook(agent, "Bash", {"command": command})
                     self.assertEqual(code, 2, err)
@@ -521,6 +527,11 @@ class TheWatchersOwnFiles(ReadFence):
         for agent in ("planner", "millwright"):
             self.allowed(agent, "Bash", {"command": "cat notes/$(date +%F).md"}, cwd=self.root)
             self.allowed(agent, "Bash", {"command": "cd notes && factory watch | head -n $n"}, cwd=self.root)
+            for command in ("cat src/watch/$f", "head -n $n src/watch.py", "cd $R && cat src/watch/index.js",
+                            "cd $R && ls src/watch/ | head", "grep -n \"$x\" /usr/bin/watch", "cat guide-lines-$n.md"):
+                with self.subTest(agent=agent, command=command):       # review 5: another folder of that name
+                    self.allowed(agent, "Bash", {"command": command}, cwd=self.root)
+        self.allowed("shop", "Bash", {"command": "cd $R && cat src/watch/index.js"}, cwd=self.root)
 
 
 class TheMcpServersFiles(ReadFence):
@@ -623,8 +634,12 @@ class TheFirstRead(ReadFence):
                 self.allowed("shop", "Bash", {"command": command % self.LETTER}, cwd=self.root)
                 self.assertEqual([r["letter"] for r in self.reads()], [self.LETTER])
                 os.remove(self.record)
-        self.allowed("shop", "Bash", {"command": "cd mail/shop && cat *.md"}, cwd=self.root)
-        self.assertEqual(len(self.reads()), 2)
+        for command in ("cd mail/shop && cat *.md", "cat mail/shop/{%s,2026-11-13-store-clock-t4-a-question.md}" % self.LETTER,
+                        "cat mail/s*p/*.md", "ls; cat mail/*/2026-11-13-*.md"):
+            with self.subTest(command=command):              # review 5: braces, and a wildcard in the folder
+                self.allowed("shop", "Bash", {"command": command}, cwd=self.root)
+                self.assertEqual(len(self.reads()), 2)
+                os.remove(self.record)
 
     def test_one_listed_counted_or_searched_for_beside_a_read_is_not_read(self):
         """Review 4 of v21.4: a letter taken as read is never poked about, and holds no clear."""
@@ -637,8 +652,11 @@ class TheFirstRead(ReadFence):
                 self.assertEqual(self.reads(), [])
 
     def test_one_searched_for_its_lines_is_read(self):
-        self.allowed("shop", "Bash", {"command": "cd mail/shop && grep -n From %s; ls" % self.LETTER}, cwd=self.root)
-        self.assertEqual([r["letter"] for r in self.reads()], [self.LETTER])
+        for command in ("grep -n From %s; ls", "grep -n -e '- closed' %s; ls", "grep -A 3 -- -l %s"):
+            with self.subTest(command=command):
+                self.allowed("shop", "Bash", {"command": "cd mail/shop && " + command % self.LETTER}, cwd=self.root)
+                self.assertEqual([r["letter"] for r in self.reads()], [self.LETTER])
+                os.remove(self.record)
 
     def test_a_listing_is_no_read(self):
         self.allowed("shop", "Bash", {"command": "ls -l mail/shop/%s" % self.LETTER}, cwd=self.root)

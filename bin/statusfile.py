@@ -309,7 +309,7 @@ def build(config, now, lanes=None, running=None, failed=None):
     try:
         with open(paths(config)[0], encoding="utf-8") as h:
             was = json.load(h)
-            was = (was.get("red") or []) + (was.get("last_red") or [])
+            was = (was.get("last_red") if was.get("red") is None else was["red"]) or ()
     except (OSError, ValueError, AttributeError):
         was = ()
     rec = part("board", lambda: _record(config))
@@ -327,9 +327,8 @@ def build(config, now, lanes=None, running=None, failed=None):
            "pace": part("pace", lambda: pace(config, now)), "places": part("places", lambda: places_part(config, now)),
            "meter": part("meter", lambda: meter(config)), "counts": part("counts", lambda: counts(config, rec, now)),
            "red": part("health", lambda: red(config, rec, now, was, collected))}
-    damaged = part("records", lambda: _unreadable(config)) or []
-    unread += damaged
-    if damaged or doc["red"] is None:             # when an item began is kept for the pass that reads it again
+    unread += part("records", lambda: _unreadable(config)) or []
+    if doc["red"] is None:                        # when an item began is kept for the pass that reads it again
         doc["last_red"] = list(was)
     stale = (doc["meter"] or {}).get("stale") or ()
     doc["agents"] = part("agents", lambda: agents(config, rec, now, lanes or {}, running, stale))

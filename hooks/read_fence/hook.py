@@ -78,7 +78,9 @@ OWNER_FILES = ("monitor/devices.json", "watch/reads.jsonl", "watch/pokes.jsonl",
                "monitor/front-door.key")                                         # v21.1 (K1), and wherever the setting puts it
 OWNER_LINES = re.compile(r"lines-\d{4}-\d\d-\d\d\.log")    # v21.4 (K5): the watcher's printed lines, one file a day, in watch/
 # ... named, or their folder, in a text whose rest is worked out as it runs
-NAMES_WATCH = re.compile(r"(?<![\w-])lines-|/watch(?![\w-])|(?<![\w-])watch/|\bcd\s+[\"']?watch(?![\w-])")
+NAMES_LINES = re.compile(r"(?<![\w-])lines-(?=[\d$*?`\"'{\[])")
+NAMES_WATCH = re.compile(r"/watch(?![\w.-])|(?<![\w.-])watch/|\bcd\s+[\"']?watch(?![\w.-])")
+OPENS_NOTHING = {"", "cd", "ls", "stat", "test", "[", "date", "factory", "read"}   # whatever words they are given
 GREP_NAMES = re.compile(r"-[^-efABCmdD]*[lLcq].*|--(files-with(out)?-match(es)?|count|quiet|silent)")   # prints no line of a file
 LETTER_READERS = {"cat", "head", "tail", "less", "more", "bat", "sed", "awk", "grep", "nl", "view"}   # print a file
 READS = os.path.join("watch", "reads.jsonl")      # v16.8 (K2): a letter's first read, by the agent whose mailbox holds it
@@ -185,12 +187,28 @@ GIT_SUBCOMMANDS = frozenset(GIT_OPTIONS)
 GIT_FILE_VALUES = {"commit": ("-F", "--file")}  # options whose value is a file git reads: judged as a read
 
 
+VALUED = {"grep": r"-[^-efABCmdD]*[efABCmdD]|--(regexp|file)", "sed": r"-[^-ef]*[ef]|--(expression|file)",
+          "awk": r"-[vfF]"}                                 # an option whose value is the next word
+
+
 def file_operands(seen):
-    """The words of a reading command that may name a file: not its options, nor the pattern or the script it runs."""
-    words = [a for a in seen.args if isinstance(a, str) and not a.startswith("-")]
-    script = seen.name in ("grep", "sed", "awk") and not any(
-        a.startswith(("-e", "-f", "--regexp", "--expression", "--file")) and not a.startswith("--files") for a in seen.args)
-    return words[1:] if script else words
+    """(the words of a reading command that may name a file, whether it prints lines of them): not its options, nor their
+    values, nor the pattern or the script it runs. `grep -l`, `-c` and `-q` print none."""
+    words, options, script, prints, args = [], True, seen.name in ("grep", "sed", "awk"), True, iter(seen.args)
+    for a in args:
+        if not options or not a.startswith("-") or a == "-":
+            words.append(a)
+            continue
+        if a == "--":
+            options = False
+            continue
+        if seen.name == "grep" and GREP_NAMES.fullmatch(a):
+            prints = False
+        if script and a.startswith(("-e", "-f", "--regexp", "--expression", "--file=")):
+            script = False
+        if seen.name in ("grep", "sed", "awk") and re.fullmatch(VALUED[seen.name], a):
+            next(args, None)
+    return words[1:] if script else words, prints
 
 
 # A trade's reading commands: given a word the hook cannot resolve (a variable, a substitution), they are refused, since
@@ -450,18 +468,20 @@ class Reader:
             return True
         return any(never_served.secret_name(os.path.basename(w.strip("'\"<>;|&()"))) for w in command.split())
 
-    def saw(self, scan):
+    def saw(self, scan, expand):
         """The files a Bash command's text names as read: recorded as opened once it is allowed. An operand counts only
         when a command that prints a file (cat, head, less ...) is given it, so `ls <letter>` and `grep -l` are no read."""
         shown, named = [], []                          # the operands of the commands that print, and of a grep that
         for seen in scan.commands:                     # names or counts its files
             if seen.name in LETTER_READERS:
-                (named if seen.name == "grep" and any(GREP_NAMES.fullmatch(a) for a in seen.args) else shown).extend(
-                    os.path.normpath(os.path.join(seen.cwd or self.cwd, os.path.expanduser(a))) for a in file_operands(seen))
+                words, prints = file_operands(seen)
+                (shown if prints else named).extend(
+                    os.path.normpath(os.path.join(seen.cwd or self.cwd, os.path.expanduser(w))).split(os.sep)
+                    for a in words for w in expand(a))
 
-        def among(path, operands):                     # one folder: a `*` crosses no `/`
-            folder, name = os.path.split(os.path.normpath(path))
-            return any(os.path.dirname(o) == folder and fnmatch.fnmatchcase(name, os.path.basename(o)) for o in operands)
+        def among(path, operands):                     # folder by folder: a `*` crosses no `/`
+            parts = os.path.normpath(path).split(os.sep)
+            return any(len(o) == len(parts) and all(map(fnmatch.fnmatchcase, parts, o)) for o in operands)
         for access in scan.accesses:
             if access.recursive:
                 continue
@@ -549,7 +569,7 @@ class Reader:
             if self.kind == "inspector" and self.own and any(c in command for c in self.crews):
                 raise Refusal("INSPECTOR_OWN", "the command text could not be read (%s) and names a repository in a "
                               "trade's crew: brief a subagent (test-runner, code-checker) instead" % problem)
-            if any(os.path.basename(f) in command for f in self.owner_files) or NAMES_WATCH.search(command):
+            if any(os.path.basename(f) in command for f in self.owner_files) or self.near_watch(command):
                 raise Refusal("OWNER_FILE", "the command names an owner's record (the monitor's devices or its front "
                               "door's secret) and its text could not be read (%s)" % problem)
             return
@@ -561,7 +581,7 @@ class Reader:
                 literal = os.path.normpath(access.path)
                 self.judge_path(literal, os.path.realpath(literal), access.recursive or access.operation == "search",
                                 access.operation in ("read", "search", "maybe_read"))
-            self.saw(scan)
+            self.saw(scan, bs.brace_expand)
             return
         if self.kind == "vault":
             for seen in scan.commands:
@@ -577,18 +597,29 @@ class Reader:
             recursive = access.recursive or access.operation == "search"
             literal = os.path.normpath(access.path)
             self.judge_path(literal, os.path.realpath(literal), recursive, content)
-        self.saw(scan)
+        self.saw(scan, bs.brace_expand)
+
+    def near_watch(self, command, cwds=()):
+        """Whether a command's text names the watcher's own files: a `lines-` file by its day, or watch/ with the tools
+        folder named, or run from in it. Another folder called watch is not it."""
+        tools = os.path.dirname(self.watch)
+        return bool(NAMES_LINES.search(command) or NAMES_WATCH.search(command) and (
+            re.search(r"(?<![\w.-])%s(?![\w.-])" % re.escape(os.path.basename(tools)), command) or
+            any(c and under(os.path.realpath(c), tools) for c in (self.cwd, *cwds))) or
+            any(c and under(os.path.realpath(c), self.watch) for c in (self.cwd, *cwds)))
 
     def judge_worked_out(self, scan, command):
-        """v21.4 (K5): where the text names watch/ or a `lines-` file, or runs there, no reading command given a word worked
-        out as it runs, or run in a folder that is: the watcher's files are named by their day. It reads the text only:
-        one that names neither is not seen."""
-        near = NAMES_WATCH.search(command)
+        """v21.4 (K5): where the text names the watcher's own files (near_watch), no command that may open one is given a
+        word worked out as it runs, runs in a folder that is, or takes its files from another command. It reads the text
+        only: one that names none of them is not seen."""
+        if not self.near_watch(command, [seen.cwd for seen in scan.commands]):
+            return
         for seen in scan.commands:
-            if seen.name in TRADE_READERS and ((seen.expanded or seen.cwd is None) and near or
-                                               seen.expanded and under(os.path.realpath(seen.cwd or "/"), self.watch)):
-                raise Refusal("OWNER_FILE", "`%s` is given a word the read hook cannot resolve (a variable or a "
-                              "substitution) where the watcher's own files are; name the file" % seen.name)
+            if seen.name not in OPENS_NOTHING and (seen.expanded or seen.cwd is None or seen.name == "xargs") or \
+                    seen.name == "find" and any(a.startswith(("-exec", "-ok")) for a in seen.args):
+                raise Refusal("OWNER_FILE", "`%s`, in a command that names the folder of the watcher's own files, opens "
+                              "what the text does not fix (a variable, a substitution, another command's output), so it "
+                              "cannot be checked; name the file" % seen.name)
 
     def judge_inspector_bash(self, scan):
         """v19.4 (K2): the inspector's own session runs nothing in a crew and names no path in one, but a listing, git

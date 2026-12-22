@@ -2304,3 +2304,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   no longer runs, halted or shut, kept the line `UNREAD`; `cd <tools_dir> && cat watch/$f` and `cd $W && cat *.log`
   passed the read hook. The hook reads the command's text: one that names neither `watch/` nor a `lines-` file is not
   seen, and the CHANGELOG says so. Red first: 5 of 13 in bin, 19 cases in the read hook.
+- 2026-12-22: review 5 of v21.4 (on ae1e478..5a774f7): six findings, all real, all in review 4's fixes. A damaged record
+  grew the status file each pass, and an item's old start could come back: the last red items are kept only while none
+  could be worked out. A letter read by a brace list, a wildcard in its folder or `grep -e '- x'` was not recorded. The
+  rule on the watcher's folder caught any folder called `watch`, and missed `jq`, `find -exec` and `xargs`: it now asks for
+  the tools folder, and refuses whatever may open a file there that the text does not fix. Red first: 1 of 14 in bin,
+  40 cases in the read hook.

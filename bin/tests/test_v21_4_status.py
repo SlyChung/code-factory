@@ -215,6 +215,15 @@ class TheLine(Status):
         self.S.write(self.config(), NOW + 3 * MIN, lanes={}, running=lambda s: True)
         self.assertEqual(got, undated)
 
+    def test_a_record_left_damaged_grows_nothing(self):
+        import floor
+        self.red_finding()
+        with open(floor.record_path(self.config()), "w") as h:
+            h.write("{")
+        for i in range(3):
+            doc = self.S.write(self.config(), NOW + i * MIN, lanes={}, running=lambda s: True)
+        self.assertEqual((len(doc["red"]), doc.get("last_red")), (1, None))
+
     def test_a_pass_that_no_longer_runs_is_not_failing(self):
         """Review 4: halted or shut, nothing says whether the pace's pass, the places' or the pokes' would run."""
         F = self.fleetwatch
