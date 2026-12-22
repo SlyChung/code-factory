@@ -167,14 +167,15 @@ def _week(config, now):
 
 
 RESET_DROP = 5.0              # v21.3: the week's figure falling this many points between two readings is a reset
-RISE_MOST = 30.0              # v21.3: ... and points an hour a rise counts for at most: the whole week in 3.3 hours
+ODD_SECONDS = 900.0           # v21.3: a figure that jumps up and is back within this long was an old one
 
 
 def _seen(config, week, now):
     """v21.3: when a reading stands from. One that says when its response came is every session's newest until a later
     response replaces it, and a factory that gets no response uses nothing: it stands now, while any agent's status
-    line is still drawn (within STATE_STALE, either way: the turn's time is taken before its first passes). One that does not say, or one nothing writes any more, stands from when
-    it was written, as before: a meter that stopped is no slow week."""
+    line is still drawn (within STATE_STALE, either way: the turn's time is taken before its first passes). One that
+    does not say, or one nothing writes any more, stands from when it was written, as before: a meter that stopped is
+    no slow week."""
     if week.get("responded_at") is not None:
         _gate()
         import readings
@@ -185,32 +186,39 @@ def _seen(config, week, now):
 
 
 def used_over(window):
-    """v21.3: the points used across the readings [seen, used, resets_at], in time order: from one mid-week reset (a
-    fall of RESET_DROP) to the next, so what is used after a reset is not hidden behind the figure before it. A figure
-    that jumps up faster than any factory uses the week (RISE_MOST) is another session's old one, and counts for no
-    more than could have been used since the reading before (and a point, which the figure is rounded to)."""
-    at = sorted(s[:2] for s in window)
-    total, run = 0.0, 0.0                          # run: the use since the last reset, which a small step down lowers
-    for (t0, before), (t, u) in zip(at, at[1:]):
-        if before - u >= RESET_DROP:
-            total, run = total + max(0.0, run), 0.0
-        else:
-            run += min(u - before, 1.0 + RISE_MOST * (t - t0) / 3600.0)
-    return total + max(0.0, run)
+    """v21.3: the points used across the readings [seen, used, resets_at, told], in time order. When every one says when
+    its response came (told: each was every session's newest), from one mid-week reset (a fall of RESET_DROP) to the
+    next, so what is used after a reset is not hidden behind the figure before it. With any that does not (those kept
+    from before the install, an older CLI's), the last less the first, as before: figures may be old ones, in turn."""
+    at = sorted(window, key=lambda s: s[0])
+    if not at or not all(len(s) > 3 and s[3] for s in at):
+        return max(0.0, at[-1][1] - at[0][1]) if at else 0.0
+    total, first, last, i = 0.0, at[0][1], at[0], 1
+    while i < len(at):
+        t, u = at[i][:2]
+        if u - last[1] >= RESET_DROP and t - last[0] <= ODD_SECONDS:
+            back = [j for j in range(i + 1, len(at)) if at[j][0] - t <= ODD_SECONDS and abs(at[j][1] - last[1]) < RESET_DROP]
+            if back:                          # calls side by side that began before the reset (readings.note)
+                i = back[0]
+                continue
+        if last[1] - u >= RESET_DROP:
+            total, first = total + max(0.0, last[1] - first), u
+        last, i = at[i], i + 1
+    return total + max(0.0, last[1] - first)
 
 
 def keep_reading(config, st, now):
-    """One reading a turn into the state's samples [[seen, used, resets_at]] (_seen), of this week only, the last
-    board.burn_hours (and an hour more) kept."""
+    """One reading a turn into the state's samples [[seen, used, resets_at, told]] (_seen; told: whether it
+    says when its response came), of this week only, the last board.burn_hours (and an hour more) kept."""
     hours = settings(config)[2]
     week = _week(config, now)
-    samples = [s for s in st.get("samples") or [] if isinstance(s, list) and len(s) == 3]
+    samples = [s for s in st.get("samples") or [] if isinstance(s, list) and len(s) in (3, 4)]
     if week is not None:
         ug = _gate()
         samples = [s for s in samples if ug.same_window(s[2], week["resets_at"])]
         seen = _seen(config, week, now)
         if not samples or seen > samples[-1][0]:
-            samples.append([seen, week["used_percentage"], week["resets_at"]])
+            samples.append([seen, week["used_percentage"], week["resets_at"], week.get("responded_at") is not None])
     samples = [s for s in samples if s[0] >= now - hours * 3600 - 3600][-SAMPLES_MAX:]
     st["samples"] = samples
     return samples
@@ -235,7 +243,8 @@ def landing(config, now, samples=None):
     if not window or seen - min(s[0] for s in window) < BURN_MIN_SPAN:
         return None, "no burn to go by yet (the readings span under %d min)" % (BURN_MIN_SPAN // 60)
     first = min(window, key=lambda s: s[0])
-    burn = used_over(window + [[seen, used, week["resets_at"]]]) / (seen - first[0])      # points a second
+    window.append([seen, used, week["resets_at"], week.get("responded_at") is not None])
+    burn = used_over(window) / (seen - first[0])      # points a second
     left = max(0.0, week["resets_at"] - now)
     return {"used": used, "line": pace.get("line"), "ceiling": pace.get("ceiling"), "holding": bool(pace.get("holding")),
             "burn": round(burn * 3600, 3), "landing": round(used + burn * left, 2),

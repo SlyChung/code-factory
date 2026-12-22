@@ -2210,3 +2210,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   most 30 points an hour, so a stray figure adds a point or two whatever its cause. The dashboard's fallback figure
   touches neither the series nor its week, and is never one older than the meter's response or of an earlier week. Red
   first: places 1 test (4 cases) of 9, monitor 1 of 63; then OK.
+- 2026-12-22: review 9 of v21.3 (on 76cfa56..2903299): four findings, all real, all in the burn's one rule. Now: while
+  every reading in the window says when its response came, resets split it and a jump up that is back within 15 minutes
+  is dropped; with any that does not, the burn is v21.2's own, the last less the first, so nothing changes for it. Red
+  first: places 3 tests (5 cases) of 10; then OK.
