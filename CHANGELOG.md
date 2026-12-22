@@ -92,7 +92,8 @@ the lift is decided on the answer.
   timer, never while the factory is halted, never twice within `gate.check_minutes`. `factory usage check` asks for one now.
 - **What it decides.** Still over the line: the hold stays, with its new resume time, and nobody is told. Under it:
   work resumes as it does today. No answer within `gate.check_wait_seconds`: work resumes on the stored reading, as in
-  v21.5, and Health shows it. A check that fails never keeps the factory held.
+  v21.5, and Health shows it. A check that fails never keeps the factory held. No agent's pick goes through while a
+  lift waits for its check.
 - **What asks.** A session of its own, `<launcher.session_prefix>usage-check`, that `factory up` starts, `factory down`
   stops and `factory status` lists. It is no agent: no charter, no mail, no board, no connectors, no tools, no place, and
   its response is no agent's work. It runs in a folder of its own beside the meter, on the cheapest model, reads none of
@@ -206,6 +207,7 @@ shut gate) is not counted, and a watcher that stopped, or whose step failed, lea
 | The least time between two checks, and how old the stored response must be | `gate.check_minutes` | 10 |
 | The model asked | `gate.check_model` | `haiku` |
 | How old the watcher's last pass may be for a hold to wait for its check | `bin/usagecheck.py` `WATCHER_SECONDS` | 600 s |
+| How long past a reset an agent's pick waits for the watcher's check, beyond the check's own wait | `bin/usagecheck.py` `RESET_SECONDS` | 300 s |
 | How many checks are kept on record | `bin/usagecheck.py` `RECORDS` | 500 |
 
 ### Upgrading

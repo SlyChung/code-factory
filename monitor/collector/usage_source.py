@@ -201,7 +201,7 @@ class UsageSource:
         try:
             with open(os.path.join(os.path.dirname(self.meter_path), "readings.json"), "rb") as h:
                 agents = json.loads(h.read(16 * MAX_FILE).decode("utf-8"))["agents"]
-            agents = list(agents.values())
+            agents = [r for name, r in agents.items() if name != CHECK]     # v21.6: drawn whatever happens to the agents'
         except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
             return []
         out = []

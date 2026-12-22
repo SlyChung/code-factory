@@ -38,6 +38,13 @@ class WhoBroughtTheReading(unittest.TestCase):
         self.assertEqual(self.read_by(agent=NAME, responded_at=RESETS - 8500,
                                       live={"pct": 3, "resets_at": RESETS + 7 * 86400, "at": RESETS - 8001}), "turn")
 
+    def test_the_check_s_own_status_line_does_not_say_the_agents_are_drawn(self):
+        d = tempfile.mkdtemp(prefix="drawn-")
+        self.addCleanup(shutil.rmtree, d, True)
+        with open(os.path.join(d, "readings.json"), "w") as h:
+            json.dump({"agents": {"builders": {"read_at": 5}, NAME: {"read_at": 900}}}, h)
+        self.assertEqual(usage_source.UsageSource(os.path.join(d, "meter.json"), threshold=87).drawings(), [5])
+
 
 class InTheLedger(Costs.Subagents):
     def check(self, t, n=700, model="claude-haiku-5-5"):

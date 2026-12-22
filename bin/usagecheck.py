@@ -43,6 +43,8 @@ CLEAR_SECONDS = 10                   # how long a /clear is given to show a new 
 SLACK = 2.0                          # seconds a response may be dated before the check that it answers
 RECORDS = 500                        # the lines checks.jsonl keeps
 WATCHER_SECONDS = 600                # a watcher with no turn in this long is down: nothing would send the check
+RESET_SECONDS = 300                  # how long past a reset a reader waits for the watcher to have checked, and the wait
+FAILED = {}                          # {folder: when a check failed in this process}
 USAGE = "usage: factory usage check"
 
 
@@ -180,11 +182,23 @@ def response_time(week):
 
 
 def settled(config, now, st):
-    """A check was sent within gate.check_minutes and is over: the clock may lift the hold with no other."""
+    """A check ended, or failed, within gate.check_minutes: the clock may lift the hold with no other. Counted from its
+    end, so one waited for as long as the spacing still lets the hold lift; one cut off (no end) from when it was due."""
     sent, done = number(st.get("sent")), number(st.get("done"))
-    if sent is None or not 0 <= now - sent < spacing(config):
-        return False
-    return (done is not None and done >= sent) or now - sent > config.gate["check_wait_seconds"] + 60
+    over = None
+    if sent is not None:
+        over = done if done is not None and done >= sent else sent + config.gate["check_wait_seconds"] + 60
+    return any(t is not None and 0 <= now - t < spacing(config) for t in (over, FAILED.get(folder(config))))
+
+
+def failed(config, now, problem):
+    """A check that raised: this process sends no other within the spacing, and Health says so where it can be written."""
+    FAILED[folder(config)] = now
+    with contextlib.suppress(Exception):
+        st = state(config)
+        st.update(sent=now, done=now)
+        st.setdefault("unanswered", {"since": now})["why"] = "it failed: %s" % type(problem).__name__
+        write_json(folder(config, "state.json"), st)
 
 
 def due(config, now, saved=None):
@@ -215,12 +229,16 @@ def due(config, now, saved=None):
 
 
 def waits(config, now, saved):
-    """pace_now's: whether a hold the clock would lift stays until the watcher's check. False with the watcher down."""
+    """pace_now's: whether a hold the clock would lift stays until the watcher's check. False with the watcher down, and
+    once a reset is older than its check could take: whatever failed, the new week is not held."""
     import fleetwatch
     beat = number(read_json(fleetwatch.log_path(config, fleetwatch.LAST_PASS)).get("t"))
     if beat is None or abs(now - beat) > WATCHER_SECONDS:
         return False
-    return due(config, now, saved) is not None
+    kind = due(config, now, saved)
+    if kind == "reset":
+        return now - stored_week(config, now)["resets_at"] <= config.gate["check_wait_seconds"] + RESET_SECONDS
+    return kind is not None
 
 
 # ---------------------------------------------------------------- one check

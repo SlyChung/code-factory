@@ -324,6 +324,9 @@ def pace_now(config, now=None, write=False):
             holds = (holds + [beside(config, {"t": now, "holding": got["holding"], "used": got["used"],
                                               "line": got["line"]})])[-PACE_HOLDS:]
         _write_pace(config, dict(saved, holding=got["holding"], resets_at=week.get("resets_at"), t=now, holds=holds))
+    if not was and not got["holding"] and _check_first(config, now, saved):
+        # v21.6 (K1): the threshold's own hold, which no record keeps, ended by the week's reset: for every reader
+        got = dict(got, holding=True, line=got["ceiling"] if got["line"] is None else got["line"], resumes_at=now)
     return dict(got, state=info["state"], changed=changed)
 
 
@@ -339,10 +342,11 @@ def _check_first(config, now, saved):
 def check_pass(config, now):
     """v21.6 (K1): the watcher's, before any other pass, when neither halted nor shut: a hold due to lift on the clock
     is checked first. -> (lines, wait): wait True when this turn runs no pass."""
+    import usagecheck
     try:
-        import usagecheck
         return usagecheck.before_lift(config, now)
     except Exception as problem:
+        usagecheck.failed(config, now, problem)
         return [("*", "the usage check failed: %s; the clock decides" % type(problem).__name__)], False
 
 

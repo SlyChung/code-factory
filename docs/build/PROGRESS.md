@@ -2518,3 +2518,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   document's keys in the monitor's HTTP test (`read_by` is one more; the test command's own check of that file failed
   with it) and the list of wall clocks (the check's four named with why; the fifth is v21.3's own, told to its thread).
   Then restacked on v21.5: `factory status` keeps both releases' lines.
+- 2026-12-22: review 1 of v21.6 (on 53cf29a..ee58c55): four findings, all real, all fixed. With `gate.check_minutes` no longer
+  than the wait, an unanswered check held the factory (its spacing now runs from its end); a check that raised was tried
+  each turn and the hold stayed (it fails once, the clock decides, Health says so); a pick at the week's reset went
+  through before the check where the threshold, not the pace, had held; the check's own status line, always drawn, hid a
+  meter the agents had stopped writing. Red first: bin 5 of 17, monitor 1 of 5; then all OK.

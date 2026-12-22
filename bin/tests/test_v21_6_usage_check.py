@@ -81,6 +81,7 @@ class Checks(Pa.Holds):
         self.uc.write_json(self.uc.folder(self.config(), "started.json"), {"t": NOW - 3600})
         old = self.uc.CLEAR_SECONDS
         self.uc.CLEAR_SECONDS = 0.2
+        self.addCleanup(self.uc.FAILED.clear)
         self.addCleanup(setattr, self.uc, "CLEAR_SECONDS", old)
 
     def settings(self, **gate):
@@ -256,6 +257,57 @@ class BeforeALift(Checks):
         self.assertFalse(self.fleetwatch.pace_now(config, due)["holding"])
         os.unlink(self.uc.folder(config, "started.json"))
         self.assertFalse(self.fleetwatch.pace_now(self.config(), due)["holding"])
+
+    # ---- review 1 of #61
+
+    def test_an_unanswered_check_lifts_with_the_wait_as_long_as_the_spacing(self):
+        due = self.a_hold()
+        with mock.patch.object(self.uc, "spacing", lambda c: 0.5):       # check_minutes at its least, the wait longer
+            self.fleetwatch.beat(self.config(), due, 60)
+            self.assertFalse(self.fleetwatch.check_pass(self.config(), due)[1])
+            self.assertFalse(self.fleetwatch.pace_now(self.config(), due + 1.2)["holding"], "the turn goes on 1 s later")
+
+    def test_a_check_that_fails_leaves_the_lift_to_the_clock(self):
+        due = self.a_hold()
+        for t in (due, due + MIN):
+            with mock.patch.object(self.uc, "write_json", side_effect=OSError("disk full")):
+                self.fleetwatch.beat(self.config(), t, 60)
+                with self.subTest(t=t - due):
+                    lines, wait = self.fleetwatch.check_pass(self.config(), t)
+                    self.assertFalse(wait)
+                    self.assertEqual(len(lines), 1 if t == due else 0, "not tried again within the spacing")
+                    self.assertFalse(self.fleetwatch.pace_now(self.config(), t + 1)["holding"])
+
+    def test_a_check_that_fails_is_on_health_where_it_can_be_written(self):
+        due = self.a_hold()
+        with mock.patch.object(self.uc, "ask", side_effect=ValueError("x")):
+            self.tick(due)
+        self.assertEqual(self.uc.state(self.config()).get("unanswered"), {"since": due, "why": "it failed: ValueError"})
+
+    def test_a_gate_the_threshold_shut_waits_for_the_check_at_the_reset_for_every_reader(self):
+        import theloop
+        self.settings(pace=False)
+        new = self.an_idle_reader_with_a_new_order()
+        config, t = self.config(), NOW + 2 * MIN
+        resets = t + 3600
+        Pa.write_meter(config, 95, t, resets=resets)
+        self.fleetwatch.beat(config, resets + 30, 60)
+        self.assertTrue(self.fleetwatch.pace_now(config, resets + 30)["holding"])
+        self.assertIsNotNone(theloop.pick_refused(config, "readers", new, now=resets + 30))
+        self.fleetwatch.beat(config, resets + 30 * MIN, 60)
+        self.assertFalse(self.fleetwatch.pace_now(config, resets + 30 * MIN)["holding"], "never for long, whatever failed")
+        self.answers(1, resets + MIN, resets + WEEK)
+        self.tick(resets + MIN)
+        self.assertEqual(self.records()[-1]["kind"], "reset")
+        self.assertFalse(self.fleetwatch.pace_now(config, resets + MIN + 5)["holding"])
+
+    def test_the_check_s_own_status_line_does_not_say_the_agents_are_drawn(self):
+        self.uc.gate_module()
+        import readings
+        self.assertEqual(readings.CHECK, self.uc.NAME)
+        meter = self.config().at_root(self.config().gate["meter_file"])
+        readings.write(meter, {"builders": {"read_at": NOW - 5000}, CHECK: {"read_at": NOW - 5}})
+        self.assertEqual(readings.last_drawn(meter, NOW), NOW - 5000)
 
     def test_the_watcher_asks_before_its_first_pass(self):
         ran = []
