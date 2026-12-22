@@ -79,30 +79,39 @@ class TheReset(V.Places):
         self.assertAlmostEqual(self.state()["landing"]["burn"], 6 / (2 + 4 / 60.0), places=1)
 
     def used_over(self, *readings, untold=()):
-        """readings: (hours in, used); untold: the places in them of those that do not say when their response came."""
-        return self.places.used_over([[NOW + h * HOUR, u, RESETS] + ([] if n in untold else [True])
-                                      for n, (h, u) in enumerate(readings)])
+        """readings: (hours in, used), or (hours in, used, the hour its response came); untold: the places in them of
+        those that do not say when it came."""
+        return round(self.places.used_over([[NOW + r[0] * HOUR, r[1], RESETS] + (
+            [None] if n in untold else [NOW + r[-1 if len(r) > 2 else 0] * HOUR]) for n, r in enumerate(readings)]), 2)
 
     def test_each_stretch_between_resets_counts(self):
-        """Reviews 1 to 9: a fall of RESET_DROP is a reset, at any height, and the use on both sides of it counts."""
+        """Reviews 1 to 10: a fall of RESET_DROP is a reset, at any height, and the use on both sides of it counts."""
         for readings, used in ((((0, 70), (1, 76), (2, 0), (3, 5), (4, 9)), 6 + 9),
                                (((0, 3), (1, 20), (2, 38), (3, 40), (4, 0), (5, 10)), 37 + 10),
                                (((0, 3), (1, 6), (1.1, 0), (1.3, 2), (1.6, 10)), 3 + 10),
                                (((0, 2), (3, 10), (3.1, 0), (3.2, 1)), 8 + 1), ((), 0), (((0, 9),), 0),
-                               (((0, 40), (2.97, 40), (3, 52)), 12), (((0, 76), (.5, 75), (1, 76), (1.5, 75)), 0)):
+                               (((0, 40), (2.97, 40, 0), (3, 52)), 12), (((0, 3), (1, 3, 0), (1.03, 12), (1.06, 0), (1.1, 1)), 10),
+                               (((0, 76), (.5, 75), (1, 76), (1.5, 75)), 0)):
             with self.subTest(readings=readings):
                 self.assertEqual(self.used_over(*readings), used)
 
-    def test_an_old_figure_for_a_turn_or_a_few_is_no_use(self):
-        """Review 8: calls side by side that began before the reset, dated after another session's first one since."""
-        for figures, used in (((70, 76, 0, 76, 0, 1), 6 + 1), ((0, 0, 76, 76, 1, 2), 2)):
+    def test_an_old_figure_dated_late_is_hardly_any_use(self):
+        """Reviews 8 to 10: calls side by side that began before the reset, dated after another session's first one
+        since: however long the figure stands and whatever follows, the rise to it counts for what a factory could have
+        used since the response before it."""
+        for figures, used in (((70, 71, 71, 0, 71, 72), 2), ((0, 0, 76, 76, 1, 2), 1), ((0, 76, 76, 76, 5, 6), 1),
+                              ((76, 0, 76, 0), 0)):
             with self.subTest(figures=figures):
-                self.assertEqual(self.used_over(*[(n / 30.0, u) for n, u in enumerate(figures)]), used)
+                got = self.used_over(*[(n / 30.0, u) for n, u in enumerate(figures)])
+                self.assertTrue(used <= got <= used + 2, got)
+        stood = [(n / 30.0, 76, 1 / 30.0) for n in range(1, 11)]
+        self.assertLessEqual(self.used_over((0, 0), *stood, (.4, 1), (.45, 2)), 3)
 
-    def test_with_a_reading_that_does_not_say_the_window_counts_as_before(self):
+    def test_up_to_the_last_reading_that_does_not_say_the_window_counts_as_before(self):
         """The last less the first, as v21.2: figures of two sessions may be taken in turn, for as long as they last."""
-        for figures, untold, used in (((40, 76, 40, 76, 41), range(5), 1), ((50, 51, 52, 53, 54), (1, 3), 4),
-                                      ((50, 54, 53, 57, 56), range(5), 6), ((70, 76, 0, 5), (0, 1), 0)):
+        for figures, untold, used in (((40, 76, 40, 76, 41), range(5), 1), ((50, 51, 52, 53, 54), (1, 3), 3),
+                                      ((50, 54, 53, 57, 56), range(5), 6), ((70, 76, 0, 5), (0, 1), 6 + 5),
+                                      ((50, 60, 76, 0, 20), (0,), 16 + 20)):
             with self.subTest(figures=figures):
                 self.assertEqual(self.used_over(*enumerate(figures), untold=untold), used)
 

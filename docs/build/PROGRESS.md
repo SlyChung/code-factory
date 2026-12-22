@@ -2214,3 +2214,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   every reading in the window says when its response came, resets split it and a jump up that is back within 15 minutes
   is dropped; with any that does not, the burn is v21.2's own, the last less the first, so nothing changes for it. Red
   first: places 3 tests (5 cases) of 10; then OK.
+- 2026-12-22: review 10 of v21.3 (on 2903299..9fcaeb6): five findings, all real, four of them one cause: the burn told an
+  old figure from use by the time between readings, and an idle reading is stamped every turn. Each reading now keeps
+  its response's time, and a rise counts for at most 30 points an hour since the response before it. Only the readings
+  up to the last that does not say count as v21.2's. Red first: places 3 tests (7 cases) of 10; then OK.
