@@ -343,10 +343,11 @@ def check_pass(config, now):
     """v21.6 (K1): the watcher's, before any other pass, when neither halted nor shut: a hold due to lift on the clock
     is checked first. -> (lines, wait): wait True when this turn runs no pass."""
     import usagecheck
+    start = time.monotonic()
     try:
         return usagecheck.before_lift(config, now)
-    except Exception as problem:
-        usagecheck.failed(config, now, problem)
+    except Exception as problem:                  # the time it failed, not the time it began: its spacing runs from here
+        usagecheck.failed(config, now + time.monotonic() - start, problem)
         return [("*", "the usage check failed: %s; the clock decides" % type(problem).__name__)], False
 
 

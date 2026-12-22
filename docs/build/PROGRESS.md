@@ -2523,3 +2523,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   each turn and the hold stayed (it fails once, the clock decides, Health says so); a pick at the week's reset went
   through before the check where the threshold, not the pace, had held; the check's own status line, always drawn, hid a
   meter the agents had stopped writing. Red first: bin 5 of 17, monitor 1 of 5; then all OK.
+- 2026-12-22: review 2 of v21.6 (on the same range): five findings, all real, all fixed. A rounded time made the watcher
+  log that a hold stays while it lifted it; a check that raised at its end was dated by its start and held; the watcher
+  read as down on Health through a long wait (it beats while it waits); a check line left in the box stopped every later
+  check; the CHANGELOG's defaults had landed in v21.5's entry at a restack. Red first: 7 of 23; then all OK.

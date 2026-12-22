@@ -13,6 +13,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import unittest
 from unittest import mock
 
@@ -264,8 +265,11 @@ class BeforeALift(Checks):
         due = self.a_hold()
         with mock.patch.object(self.uc, "spacing", lambda c: 0.5):       # check_minutes at its least, the wait longer
             self.fleetwatch.beat(self.config(), due, 60)
+            begun = time.monotonic()
             self.assertFalse(self.fleetwatch.check_pass(self.config(), due)[1])
-            self.assertFalse(self.fleetwatch.pace_now(self.config(), due + 1.2)["holding"], "the turn goes on 1 s later")
+            after = due + time.monotonic() - begun + 0.01
+            self.assertGreater(after - due, 0.5)
+            self.assertFalse(self.fleetwatch.pace_now(self.config(), after)["holding"], "as the turn goes on")
 
     def test_a_check_that_fails_leaves_the_lift_to_the_clock(self):
         due = self.a_hold()
@@ -282,7 +286,7 @@ class BeforeALift(Checks):
         due = self.a_hold()
         with mock.patch.object(self.uc, "ask", side_effect=ValueError("x")):
             self.tick(due)
-        self.assertEqual(self.uc.state(self.config()).get("unanswered"), {"since": due, "why": "it failed: ValueError"})
+        self.assertEqual(self.uc.state(self.config())["unanswered"]["why"], "it failed: ValueError")
 
     def test_a_gate_the_threshold_shut_waits_for_the_check_at_the_reset_for_every_reader(self):
         import theloop
@@ -300,6 +304,58 @@ class BeforeALift(Checks):
         self.tick(resets + MIN)
         self.assertEqual(self.records()[-1]["kind"], "reset")
         self.assertFalse(self.fleetwatch.pace_now(config, resets + MIN + 5)["holding"])
+
+    # ---- review 2 of #61
+
+    def test_what_is_logged_and_recorded_of_an_unanswered_check_is_what_happens(self):
+        due = self.a_hold()
+        clock = iter([100.0, 100.04] + [100.04] * 50)            # 40 ms: rounded, no time at all
+        with mock.patch.object(self.uc.time, "monotonic", lambda: next(clock)), \
+                mock.patch.object(self.uc, "ask", lambda *a, **k: ("unanswered", "its session is not up", None)):
+            self.tick(due)
+        self.assertEqual([(r["held"], r["took"]) for r in self.records()], [(False, 0.0)])
+        self.assertIn("the hold lifts on the stored reading", self.said[0])
+
+    def test_the_watcher_s_beat_goes_on_while_a_check_waits(self):
+        due, seen = self.a_hold(), []
+        self.addCleanup(setattr, self.uc, "BEAT_SECONDS", self.uc.BEAT_SECONDS)
+        self.uc.BEAT_SECONDS = 0.2
+        with mock.patch.object(self.fleetwatch, "beat", lambda c, now, every: seen.append(now)):
+            self.fleetwatch.check_pass(self.config(), due)
+            self.assertTrue(seen and due < seen[0] <= seen[-1] < due + 5, seen)
+            seen.clear()
+            self.uc.check(self.config(), due + 60 * MIN, "owner", 0.01)
+            self.assertEqual(seen, [], "the owner's command is not the watcher")
+
+    def test_a_check_that_fails_at_its_end_lets_go_with_the_wait_as_long_as_the_spacing(self):
+        due = self.a_hold()
+        with mock.patch.object(self.uc, "spacing", lambda c: 0.5), \
+                mock.patch.object(self.uc, "record", side_effect=UnicodeDecodeError("utf-8", b"", 0, 1, "x")):
+            self.fleetwatch.beat(self.config(), due, 60)
+            begun = time.monotonic()
+            self.fleetwatch.check_pass(self.config(), due)
+            after = due + time.monotonic() - begun + 0.01
+            self.assertGreater(after - due, 0.5)
+            self.assertFalse(self.fleetwatch.pace_now(self.config(), after)["holding"])
+
+    def test_a_failed_check_at_the_reset_is_not_sent_again(self):
+        t = NOW + 2 * MIN
+        Pa.write_meter(self.config(), 95, t, resets=t + 3600)
+        with mock.patch.object(self.uc, "ask", side_effect=ValueError("x")) as asked:
+            for k in (1, 15, 60):
+                self.tick(t + 3600 + k * MIN)
+        self.assertEqual(asked.call_count, 1)
+
+    def test_records_that_do_not_read_are_left_behind(self):
+        config = self.config()
+        with open(self.uc.folder(config, "checks.jsonl"), "wb") as h:
+            h.write(b'\xff\xfe\n{"t": 1}\n')
+        self.uc.record(config, {"t": 2, "took": 0.123})
+        self.assertEqual([r["t"] for r in self.uc.records(config)], [1, 2])
+
+    def test_a_check_line_left_in_the_box_is_the_kit_s_to_empty(self):
+        import typist
+        self.assertTrue(typist.own(self.uc.LINE))
 
     def test_the_check_s_own_status_line_does_not_say_the_agents_are_drawn(self):
         self.uc.gate_module()

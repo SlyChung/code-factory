@@ -41,6 +41,7 @@ LINE = "usage check"
 SYSTEM = "Reply with the single word ok."
 CLEAR_SECONDS = 10                   # how long a /clear is given to show a new session
 SLACK = 2.0                          # seconds a response may be dated before the check that it answers
+BEAT_SECONDS = 30.0                  # the watcher's sign of life is renewed this often while a check waits
 RECORDS = 500                        # the lines checks.jsonl keeps
 WATCHER_SECONDS = 600                # a watcher with no turn in this long is down: nothing would send the check
 RESET_SECONDS = 300                  # how long past a reset a reader waits for the watcher to have checked, and the wait
@@ -198,6 +199,9 @@ def failed(config, now, problem):
         st = state(config)
         st.update(sent=now, done=now)
         st.setdefault("unanswered", {"since": now})["why"] = "it failed: %s" % type(problem).__name__
+        week = stored_week(config, now)
+        if week and now >= week["resets_at"]:
+            st["reset"] = week["resets_at"]
         write_json(folder(config, "state.json"), st)
 
 
@@ -300,13 +304,18 @@ def clear(config, pause):
     return False
 
 
-def ask(config, now, st, pause):
-    """The line typed and its answer waited for. -> (outcome, why, answer). outcome: answered, unanswered, halted."""
+def ask(config, now, st, pause, alive=None):
+    """The line typed and its answer waited for. -> (outcome, why, answer). outcome: answered, unanswered, halted.
+    alive(now): called every BEAT_SECONDS of the wait."""
     import halt
     import typist
-    end = time.monotonic() + config.gate["check_wait_seconds"]
+    start = beaten = time.monotonic()
+    end = start + config.gate["check_wait_seconds"]
     why, asked, before = "its session is not up", False, None
     while True:
+        if alive is not None and time.monotonic() - beaten >= BEAT_SECONDS:
+            beaten = time.monotonic()
+            alive(now + beaten - start)
         if halt.read(config) is not None:
             return "halted", halt.words(config), None
         if not typist.running(session(config)):
@@ -335,7 +344,7 @@ def ask(config, now, st, pause):
         time.sleep(pause)
 
 
-def check(config, now, kind, pause=1.0):
+def check(config, now, kind, pause=1.0, alive=None):
     """One check, its state and its record line. kind: lift, reset or owner. -> {outcome, why, used, resets_at, tokens,
     ...}, or None when another check runs already."""
     with only_one(config) as mine:
@@ -349,7 +358,7 @@ def check(config, now, kind, pause=1.0):
         st.update(sent=now, done=None)
         write_json(path, st)
         clock = time.monotonic()
-        outcome, why, got = ask(config, now, st, pause)
+        outcome, why, got = ask(config, now, st, pause, alive)
         took = time.monotonic() - clock
         got = got or {}
         if st.get("dirty") and outcome == "answered" and got.get("tokens") is not None and clear(config, pause):
@@ -366,15 +375,16 @@ def check(config, now, kind, pause=1.0):
             st.setdefault("unanswered", {"since": now})["why"] = why
         write_json(path, st)
         return {"t": now, "at": lib().letter_date(config, now)[1], "kind": kind, "outcome": outcome, "why": why,
-                "took": round(took, 1), "used": got.get("used"), "resets_at": got.get("resets_at"),
+                "took": took, "used": got.get("used"), "resets_at": got.get("resets_at"),
                 "model": got.get("model"), "tokens": got.get("tokens")}
 
 
 def record(config, entry):
     """One line a check, the last RECORDS kept, whole or as it was."""
     path = folder(config, "checks.jsonl")
+    entry = dict(entry, took=round(entry["took"], 1))
     try:
-        with open(path, encoding="utf-8") as h:
+        with open(path, encoding="utf-8", errors="replace") as h:
             lines = h.read().splitlines()[-(RECORDS - 1):]
     except OSError:
         lines = []
@@ -387,7 +397,7 @@ def records(config):
     """The checks on record, oldest first."""
     out = []
     try:
-        with open(folder(config, "checks.jsonl"), encoding="utf-8") as h:
+        with open(folder(config, "checks.jsonl"), encoding="utf-8", errors="replace") as h:
             for line in h:
                 with contextlib.suppress(ValueError):
                     out.append(json.loads(line))
@@ -402,10 +412,10 @@ def before_lift(config, now, pause=1.0):
     kind = due(config, now)
     if kind is None:
         return [], False
-    entry = check(config, now, kind, pause)
+    import fleetwatch
+    entry = check(config, now, kind, pause, lambda t: fleetwatch.beat(config, t, fleetwatch.FRESH_EVERY))
     if entry is None:
         return [("*", "not: another usage check is under way")], True
-    import fleetwatch
     after = now + entry["took"]
     if entry["outcome"] == "halted":
         record(config, dict(entry, held=True))

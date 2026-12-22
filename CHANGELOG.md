@@ -89,7 +89,8 @@ the lift is decided on the answer.
 
 - **When.** The watcher checks once when a hold would lift on the clock alone and the stored response is older than
   `gate.check_minutes`: the pace's own lift, and the week's reset where the pace or the threshold held. Never on a
-  timer, never while the factory is halted, never twice within `gate.check_minutes`. `factory usage check` asks for one now.
+  timer, never while the factory is halted, never twice within `gate.check_minutes`. While it
+  waits for the answer, the watcher does nothing else. `factory usage check` asks for one now.
 - **What it decides.** Still over the line: the hold stays, with its new resume time, and nobody is told. Under it:
   work resumes as it does today. No answer within `gate.check_wait_seconds`: work resumes on the stored reading, as in
   v21.5, and Health shows it. A check that fails never keeps the factory held. No agent's pick goes through while a
@@ -110,6 +111,31 @@ the lift is decided on the answer.
 - **A check that got no answer** is a red item on Health with its time and why, cleared by the next one answered.
 - **The checks' tokens** are in the usage ledger under their own name, `usage-check`: Efficiency and the day's export.
 - **The last 500 checks** are kept in `<tools_dir>/usage/check/checks.jsonl`: when, why, what it read, held or not.
+
+### Defaults one edit can undo
+
+| Default | Where | Value |
+| --- | --- | --- |
+| Whether a lift is checked at all | `gate.usage_check` | true |
+| How long a check waits for its answer | `gate.check_wait_seconds` | 90 s |
+| The least time between two checks, and how old the stored response must be | `gate.check_minutes` | 10 |
+| The model asked | `gate.check_model` | `haiku` |
+| How old the watcher's last pass may be for a hold to wait for its check | `bin/usagecheck.py` `WATCHER_SECONDS` | 600 s |
+| How long past a reset an agent's pick waits for the watcher's check, beyond the check's own wait | `bin/usagecheck.py` `RESET_SECONDS` | 300 s |
+| How many checks are kept on record | `bin/usagecheck.py` `RECORDS` | 500 |
+
+### Upgrading
+
+`factory apply kit v21.6`; `factory verify`; then `factory down`, `factory up`, `factory monitor restart`, and `factory
+usage check` once: it should print the week's figure, read just now by a check. No agent's file changes, so there is no
+`upgrades/v21.6.toml`.
+
+**If it prints that no reading came,** the CLI may be asking whether to trust the check's folder, once, as it does for
+any new folder outside a trusted one. The kit never answers that for you: `tmux attach -t
+<launcher.session_prefix>usage-check`, answer, detach, and run `factory usage check` again.
+
+**A running factory.** A hold in force at the install is checked when it would lift. Until `factory up` has started the
+session once, holds lift as before. The owner's mailbox gets nothing new.
 
 ## v21.5
 
@@ -202,26 +228,6 @@ shut gate) is not counted, and a watcher that stopped, or whose step failed, lea
 
 | Default | Where | Value |
 | --- | --- | --- |
-| Whether a lift is checked at all | `gate.usage_check` | true |
-| How long a check waits for its answer | `gate.check_wait_seconds` | 90 s |
-| The least time between two checks, and how old the stored response must be | `gate.check_minutes` | 10 |
-| The model asked | `gate.check_model` | `haiku` |
-| How old the watcher's last pass may be for a hold to wait for its check | `bin/usagecheck.py` `WATCHER_SECONDS` | 600 s |
-| How long past a reset an agent's pick waits for the watcher's check, beyond the check's own wait | `bin/usagecheck.py` `RESET_SECONDS` | 300 s |
-| How many checks are kept on record | `bin/usagecheck.py` `RECORDS` | 500 |
-
-### Upgrading
-
-`factory apply kit v21.6`; `factory verify`; then `factory down`, `factory up`, `factory monitor restart`, and `factory
-usage check` once: it should print the week's figure, read just now by a check. No agent's file changes, so there is no
-`upgrades/v21.6.toml`.
-
-**If it prints that no reading came,** the CLI may be asking whether to trust the check's folder, once, as it does for
-any new folder outside a trusted one. The kit never answers that for you: `tmux attach -t
-<launcher.session_prefix>usage-check`, answer, detach, and run `factory usage check` again.
-
-**A running factory.** A hold in force at the install is checked when it would lift. Until `factory up` has started the
-session once, holds lift as before. The owner's mailbox gets nothing new.
 | Places a trade could fill, unfilled this long, are red on Health | `board.unfilled_minutes` | 30 |
 | A trade told of orders that picks none in this long is red on Health | `board.told_pick_minutes` | 15 |
 | Past its threshold a trade finishes its orders before it is cleared | `board.finish_before_clear` | true (false: v21's) |
