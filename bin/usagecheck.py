@@ -226,7 +226,8 @@ def due(config, now, saved=None):
         if not (holding or shut) or ug.same_window(st.get("reset"), week["resets_at"]) or settled(config, now, st):
             return None
         return "reset"
-    if not holding or settled(config, now, st) or now - response_time(week) < spacing(config):
+    came = week.get("responded_at")              # without one, only the time it was drawn is known: it may be hours old
+    if not holding or settled(config, now, st) or (came is not None and now - came < spacing(config)):
         return None
     got = ug.pace(info, g, now, holding=True, anchor=saved.get("anchor"))
     return "lift" if got["line"] is not None and not got["holding"] else None
@@ -451,14 +452,15 @@ def brought_by(week):
 
 
 def read_words(config, now):
-    """The stored week's reading as `read 14:02 (3 min ago) by a check`; None without one."""
+    """The stored week's reading as `read 14:02 (3 min ago) by a check`; `read before 14:02` for one drawn then by a
+    session whose response was never seen (v21.3's unproven). None without one."""
     week = stored_week(config, now)
     if week is None:
         return None
     at = response_time(week)
     day, stamp = lib().letter_date(config, at)
     today = lib().letter_date(config, now)[0]
-    return "read %s (%s) by %s" % (stamp[11:16] if day == today else stamp[:16], ago(now - at), brought_by(week))
+    return "read %s%s (%s) by %s" % ("before " if week.get("unproven") else "", stamp[11:16] if day == today else stamp[:16], ago(now - at), brought_by(week))
 
 
 def stored_week(config, now):

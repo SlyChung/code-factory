@@ -1273,6 +1273,7 @@ class HistoryStore:
         """v21.6 (K2): the usage checks (bin/usagecheck.py's checks.jsonl) in the ledger as an agent of their own name,
         on no order: a row a minute and model, written again as a whole, so a file read twice counts once."""
         got = {}
+        cut = None if self.ledger_retention is None else int((self.clock() - self.ledger_retention) // 60)
         for r in rows:
             try:
                 tokens = r["tokens"]
@@ -1281,6 +1282,8 @@ class HistoryStore:
                                                       if m.lower() in str(r.get("model")).lower()), ""))
             except (AttributeError, KeyError, TypeError, ValueError):
                 continue                             # a check that got no answer of its own cost nothing that is known
+            if cut is not None and key[0] < cut:     # what the ledger's retention let go stays gone
+                continue
             row = got.setdefault(key, [0] * (len(TOKEN_KINDS) + 1))
             for i, v in enumerate(values + [1]):
                 row[i] += v

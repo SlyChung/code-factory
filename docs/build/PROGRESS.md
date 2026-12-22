@@ -2527,3 +2527,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   log that a hold stays while it lifted it; a check that raised at its end was dated by its start and held; the watcher
   read as down on Health through a long wait (it beats while it waits); a check line left in the box stopped every later
   check; the CHANGELOG's defaults had landed in v21.5's entry at a restack. Red first: 7 of 23; then all OK.
+- 2026-12-22: review 3 of v21.6 (on d7a47a1..775c084): three findings, all real, all fixed. A reading whose response time is
+  not known, drawn again each minute, read as fresh and let a hold in force at the install lift with no check; rows the
+  ledger's retention had let go came back; a rehearsal's removal left the check's sessions under `~/.claude`. Red first:
+  bin 2, monitor 1; then all OK.

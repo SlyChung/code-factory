@@ -211,7 +211,7 @@ class BeforeALift(Checks):
 
     def test_a_reading_just_brought_by_an_agent_needs_no_check(self):
         due = self.a_hold()
-        Pa.write_meter(self.config(), 5, due - MIN, resets=self.resets)
+        self.a_reading(5, due - MIN, responded_at=due - MIN)
         self.tick(due)
         self.assertEqual(self.checks(), 0)
         self.assertFalse(self.fleetwatch.pace_now(self.config(), due)["holding"])
@@ -356,6 +356,29 @@ class BeforeALift(Checks):
     def test_a_check_line_left_in_the_box_is_the_kit_s_to_empty(self):
         import typist
         self.assertTrue(typist.own(self.uc.LINE))
+
+    # ---- review 3 of #61
+
+    def a_reading(self, used, now, **more):
+        """The meter as v21.3 writes it: written now, with what it knows of the response."""
+        Pa.write_meter(self.config(), used, now, resets=self.resets)
+        path = self.config().at_root(self.config().gate["meter_file"])
+        with open(path) as h:
+            m = json.load(h)
+        for w in [m] + list((m.get("limits") or {}).values()):
+            w.update(more)
+        with open(path, "w") as h:
+            json.dump(m, h)
+
+    def test_an_old_reading_drawn_again_each_minute_is_checked_and_not_said_to_be_just_read(self):
+        due = self.a_hold()
+        self.a_reading(40, due - 20, unproven=True)          # seen before the install, drawn by the new meter
+        line = self.uc.week_line(self.config(), due)
+        self.assertIn("40% used, read before ", line)
+        self.answers(60, due, self.resets)
+        self.tick(due)
+        self.assertEqual(self.checks(), 1)
+        self.assertTrue(self.fleetwatch.pace_now(self.config(), due + 3)["holding"])
 
     def test_the_check_s_own_status_line_does_not_say_the_agents_are_drawn(self):
         self.uc.gate_module()

@@ -76,7 +76,7 @@ WALL = {
     ("bin/statusfile.py", "_collectors", "now - float(meta.get('beat') or 0)"): "whether the monitor's collector runs now",
 
     # v21.6 (K1): the usage check, which never runs in a halt; no order waits on any of these
-    ("bin/usagecheck.py", "due", "now - response_time(week)"): "how old the stored reading is: a halt makes it older too",
+    ("bin/usagecheck.py", "due", "now - came"): "how old the stored reading is: a halt makes it older too",
     ("bin/usagecheck.py", "settled", "now - t"): "the spacing of two checks, a call to Claude each: real time",
     ("bin/usagecheck.py", "waits", "now - beat"): "whether the watcher that sends the check is running",
     ("bin/usagecheck.py", "waits", "now - stored_week(config, now)['resets_at']"):

@@ -239,6 +239,8 @@ class Removed(unittest.TestCase):
         self.its = [os.path.join(m.tmp, "state", slug + "-drain"), os.path.join(m.tmp, "state", slug + "-monitor"),
                     os.path.join(m.tmp, "run", slug + "-monitor"), os.path.join(m.tmp, "tmp", slug + "-env-logs"),
                     os.path.join(m.tmp, "home", ".claude", "projects", factory_config.slug_of(config.vault_dir)),
+                    os.path.join(m.tmp, "home", ".claude", "projects", factory_config.slug_of(     # v21.6
+                        os.path.join(os.path.dirname(config.at_root(config.gate["meter_file"])), "check"))),
                     os.path.join(m.tmp, "home", ".claude", "projects",
                                  factory_config.slug_of(config.at_root(config.agents[rehearsal.TRADE]["dir"]))),
                     os.path.join(m.dispatch, "githooks", slug)]

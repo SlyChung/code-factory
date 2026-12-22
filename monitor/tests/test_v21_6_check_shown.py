@@ -67,6 +67,13 @@ class InTheLedger(Costs.Subagents):
         self.assertEqual([(r["calls"], r["input"]) for r in self.rows_of()], [(2, 1400), (1, 700)])
 
 
+    def test_one_the_ledger_s_retention_let_go_does_not_come_back(self):
+        t = 1200060.0
+        self.store.ledger_retention, self.store.clock = 86400.0, lambda: t + 3 * 86400
+        self.store.add_checks(NAME, [self.check(t), self.check(t + 3 * 86400 - 600)])
+        self.assertEqual([r["minute"] for r in self.rows_of()], [int((t + 3 * 86400 - 600) // 60)])
+
+
 class OnHealth(Base):
     def setUp(self):
         super().setUp()

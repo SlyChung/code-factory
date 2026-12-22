@@ -433,6 +433,7 @@ def read_marker(root):
 def outside(config, marker, home):
     """Every path the rehearsal made outside its folder: [(path, what)], only those there."""
     import factory_config
+    import usagecheck
     slug = marker["slug"]
     out = []
     for path, what in ((config.drain["state_dir"], "the drain's state"),
@@ -444,6 +445,7 @@ def outside(config, marker, home):
             out.append((path, what))
     projects = os.path.join(home, ".claude", "projects")
     dirs = {config.root} | {config.at_root(d) for a in config.agents.values() for d in [a["dir"]] + a["also_dirs"]}
+    dirs.add(usagecheck.folder(config))           # v21.6: the usage check's session
     for d in sorted(dirs):
         p = os.path.join(projects, factory_config.slug_of(d))
         if os.path.isdir(p):
