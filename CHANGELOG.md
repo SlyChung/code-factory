@@ -134,7 +134,7 @@ landing of 82.9 against a ceiling of 87, no extra place, with most of the week f
 | How long a status line waits for another's write | `hooks/usage_gate/readings.py` `LOCK_SECONDS` | 10 s |
 | How many of an agent's sessions are kept apart | `hooks/usage_gate/readings.py` `SESSIONS_KEPT` | 4 |
 | How far the week's figure falls between two readings to be a reset to the burn | `bin/places.py` `RESET_DROP` | 5 points |
-| How fast the week's figure can rise and all of it count to the burn | `bin/places.py` `RISE_MOST` | 30 points an hour since the response before |
+| How fast the burn's count follows the week's figure up, at most | `bin/places.py` `RISE_MOST` | 30 points an hour |
 | How long after the last status line drawn the dashboard shows the live figure instead, unkept | `monitor/collector/usage_source.py` `DRAWN_STALE` | 10 minutes |
 | How long a lower reading that cannot be told is held off | `gate.hold_seconds` | 600, as before |
 

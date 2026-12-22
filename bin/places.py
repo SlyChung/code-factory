@@ -167,7 +167,7 @@ def _week(config, now):
 
 
 RESET_DROP = 5.0              # v21.3: the week's figure falling this many points between two readings is a reset
-RISE_MOST = 30.0              # v21.3: points an hour a rise counts for at most: the whole week in 3.3 hours
+RISE_MOST = 30.0              # v21.3: points an hour the count of use follows the figure at, at most: the week in 3.3 hours
 
 
 def _seen(config, week, now):
@@ -186,24 +186,35 @@ def _seen(config, week, now):
 
 
 def used_over(window):
-    """v21.3: the points used across the readings [seen, used, resets_at, responded_at], in time order. Up to the last
-    one that does not say when its response came (kept from before the install, or an older CLI's) the last less the
-    first, as before: such figures may be two sessions' old ones, in turn. From there, from one mid-week reset (a fall
-    of RESET_DROP) to the next, so what is used after a reset is not hidden behind the figure before it. Each rise
-    counts for no more than a factory could have used since the response before it (RISE_MOST, and a point for
-    rounding): calls side by side that began before the reset can be dated after it (readings.note), and their figure
-    then adds that much and no more. Where the two cannot be told apart the burn errs high, which gives fewer places."""
+    """v21.3: the points used across the readings [seen, used, resets_at, responded_at], in time order.
+
+    Up to the last one that does not say when its response came (kept from before the install, or an older CLI's), the
+    last less the first, as before: such figures may be two sessions' old ones, in turn. Then what the first told one
+    adds to the highest of them.
+
+    From there, from one mid-week reset (a fall of RESET_DROP) to the next, so what is used after a reset is not hidden
+    behind the figure before it. The count follows the figure up at RISE_MOST at most, by the responses' times: a real
+    rise is counted in full as soon as the time makes it possible, a smaller fall takes nothing back, and a figure that
+    falls to a reset before the count reached it was an old one (calls side by side that began before the reset can be
+    dated after it: readings.note), and counts for nothing."""
     at = sorted(window, key=lambda s: s[0])
-    if not at:
-        return 0.0
-    n = max((i for i, s in enumerate(at) if len(s) < 4 or s[3] is None), default=0)
-    total, run = max(0.0, at[n][1] - at[0][1]), 0.0
-    for was, s in zip(at[n:], at[n + 1:]):
-        since = was[3] if len(was) > 3 and was[3] is not None else was[0]
+    n = max((i + 1 for i, s in enumerate(at) if len(s) < 4 or s[3] is None), default=0)
+    old, told = [s[1] for s in at[:n]], at[n:]
+    total = max(0.0, old[-1] - old[0]) if old else 0.0
+    if not told:
+        return total
+    if old:
+        total += max(0.0, told[0][1] - max(old))
+    level = told[0][1]                             # how far the count has followed the figure since the last reset
+    run = sure = 0.0                               # what that is, and what it was when it last stood at the figure
+    for was, s in zip(told, told[1:]):
         if was[1] - s[1] >= RESET_DROP:
-            total, run = total + run, 0.0
-        else:
-            run = max(0.0, run + min(s[1] - was[1], 1.0 + RISE_MOST * max(0.0, s[3] - since) / 3600.0))
+            total, run, sure, level = total + sure, 0.0, 0.0, s[1]
+            continue
+        rise = max(0.0, min(s[1] - level, RISE_MOST * max(0.0, s[3] - was[3]) / 3600.0))
+        run, level = run + rise, level + rise
+        if level >= s[1] - 1.0:                    # a point's rounding is no figure out of reach
+            sure = run
     return total + run
 
 

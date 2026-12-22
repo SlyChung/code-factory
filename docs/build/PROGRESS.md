@@ -2227,3 +2227,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   before it, never less than nothing, and over the install too. Decided: where an old figure cannot be told from use
   the burn errs high, by a point or two at a turn's distance, which gives fewer places, never more. Red first: places
   3 tests (5 cases) of 11; then OK.
+- 2026-12-22: review 13 of v21.3 (on dcc9861..653944a): three findings, all real: a dip of a few points lost the use it
+  came back to, use over the install was lost behind redraws, and an old figure long after the last response counted.
+  The count now follows the figure up at 30 points an hour at most and never down but at a reset, which drops what had
+  not been reached: one rule for all three, and for reviews 8 to 12's. Decided: a week truly faster than that, reset
+  within minutes, loses that rise. Red first: places 4 tests (8 cases) of 12; then OK.

@@ -91,29 +91,32 @@ class TheReset(V.Places):
                                (((0, 3), (1, 6), (1.1, 0), (1.3, 2), (1.6, 10)), 3 + 10),
                                (((0, 2), (3, 10), (3.1, 0), (3.2, 1)), 8 + 1), ((), 0), (((0, 9),), 0),
                                (((0, 40), (2.97, 40, 0), (3, 52)), 12), (((0, 3), (1, 3, 0), (1.03, 12), (1.06, 0), (1.1, 1)), 10),
-                               (((0, 76), (.5, 75), (1, 76), (1.5, 75)), 0)):
+                               (((0, 76), (.5, 75), (1, 76), (1.5, 75)), 0),
+                               (((0, 41), (1, 53, .25), (4, 53, 3)), 12)):
             with self.subTest(readings=readings):
                 self.assertEqual(self.used_over(*readings), used)
 
     def test_an_old_figure_dated_late_is_hardly_any_use(self):
-        """Reviews 8 to 12: calls side by side that began before the reset, dated after another session's first one
-        since: the rise to it counts for what a factory could have used since the response before it, however long the
-        figure stands and whatever follows; and never for less than was used."""
+        """Reviews 8 to 13: calls side by side that began before the reset, dated after another session's first one
+        since, however long after, however long the figure stands and whatever follows."""
         stood = [(n / 30.0, 76, 1 / 30.0) for n in range(1, 11)]
-        slow = [(1 + n / 4.0, 70 + n / 8.0) for n in range(1, 21)]
-        for readings, used in (([(n / 30.0, u) for n, u in enumerate((70, 71, 71, 0, 71, 72))], 2),
-                               ([(n / 30.0, u) for n, u in enumerate((0, 0, 76, 76, 1, 2))], 1),
-                               ([(n / 30.0, u) for n, u in enumerate((76, 0, 76, 0))], 0),
-                               ([(0, 0)] + stood + [(.4, 1), (.45, 2)], 1), ([(0, 1), (.03, 5), (.06, 1), (1, 3), (2, 5)], 4),
-                               ([(0, 70), (1, 70), (1.03, 0), (1.06, 70)] + slow, 2.5),
-                               ([(0, 4), (.1, 10), (.2, 0), (1, 8)], 12)):
+        for readings, used in (([(n / 30.0, u) for n, u in enumerate((0, 0, 76, 76, 1, 2))], 1),
+                               ([(n / 30.0, u) for n, u in enumerate((76, 0) * 8)], 0),
+                               ([(0, 0)] + stood + [(.4, 1), (.45, 2)], 1), ([(0, 70), (1, 71), (1.1, 0), (1.6, 76), (1.65, 1)], 1),
+                               ([(0, 0), (2, 76), (2.03, 1), (3, 2)], 1)):
             with self.subTest(readings=readings):
-                got = self.used_over(*readings)
-                self.assertTrue(used <= got <= used + 2, got)
+                self.assertAlmostEqual(self.used_over(*readings), used, places=1)
+
+    def test_a_dip_takes_nothing_back(self):
+        """Reviews 11 and 13: a figure a few points old for a turn, under a reset's fall."""
+        for readings, used in (([(0, 40), (2, 50)] + [(2 + n / 30.0, u) for n, u in enumerate((46, 50) * 4, 1)], 10),
+                               ([(0, 1), (.03, 5), (.06, 1), (1, 3), (2, 5)], 4)):
+            with self.subTest(readings=readings):
+                self.assertAlmostEqual(self.used_over(*readings), used, places=1)
 
     def test_a_week_going_faster_than_the_bound_still_counts_at_it(self):
         """Review 12: never no burn at all: 40 points an hour for two hours, a response every ten minutes."""
-        self.assertGreater(self.used_over(*[(n / 6.0, 10 + n * 40 / 6.0) for n in range(13)]), 60)
+        self.assertGreater(self.used_over(*[(n / 6.0, 10 + n * 40 / 6.0) for n in range(13)]), 59)
 
     def test_up_to_the_last_reading_that_does_not_say_the_window_counts_as_before(self):
         """The last less the first, as v21.2: figures of two sessions may be taken in turn, for as long as they last."""
@@ -125,6 +128,8 @@ class TheReset(V.Places):
         self.assertEqual(self.used_over((0, 40), (3, 52), untold=(0,)), 12)     # review 11: over the install itself
         alternating = [(n / 10.0, u) for n, u in enumerate((76, 40, 76, 40))] + [(.4 + n / 2.0, 77) for n in range(8)]
         self.assertLessEqual(self.used_over(*alternating, untold=range(4)), 5)     # review 12
+        redrawn = ((0, 40), (1, 40), (2, 40), (2.97, 40), (3, 52), (3.5, 52), (4, 53))
+        self.assertEqual(self.used_over(*redrawn, untold=range(4)), 13)            # review 13
 
     def test_a_line_drawn_while_the_watcher_worked_is_a_drawing(self):
         """Review 5: the turn's time is taken before its first passes."""
