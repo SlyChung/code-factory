@@ -2556,3 +2556,4 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   was read; a changed `gate.check_model` was not taken up by `factory up`; a check late in the day missed that day's
   export; a check's reading was filed at the agents' last drawing. Red first: bin 1 of 7, monitor 2 of 11, pages 1 of
   679; then all OK.
+- 2026-12-22: review 10 of v21.6: nothing in the release's own code; restacked on v21.5's review 6.
