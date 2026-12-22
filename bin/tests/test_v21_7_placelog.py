@@ -11,6 +11,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import test_v21_5_fill as F  # noqa: E402
 import test_v21_several as V  # noqa: E402
 
 NOW, MIN, Wd = V.NOW, V.MIN, V.Wd
@@ -265,6 +266,18 @@ class TheScreen(Log):
         self.assertEqual(self.view(NOW)["stopped"], "halt")
 
 
+    def test_a_halt_keeps_the_ceiling_the_watcher_went_by(self):
+        import board
+        import halt
+        self.shipped.step(self.config(), NOW)
+        self.addCleanup(lambda old: setattr(halt, "read", old), halt.read)
+        halt.read = lambda c: {"since": None, "t": NOW}
+        old = self.config()
+        old.board = {k: v for k, v in old.board.items() if k != "extra_places_max"}   # the monitor's, at its start
+        v = self.log.view(old, board.load(self.vault), NOW + 60 * MIN)
+        self.assertEqual((v["ceiling"], v["inspector"]["limit"]), (8, 4))
+
+
 class NoCeiling(Log):
     board_set = "score = true\n"
 
@@ -346,47 +359,6 @@ class TheRecord(Log):
         theloop.write_state(self.config(), state)
         self.pass_(NOW + 22 * MIN)
         self.assertEqual([e["event"] for e in self.events(oid)].count("told"), 1)
-
-    def told_again(self, oid, at):
-        import theloop
-        state = theloop.read_state(self.config())
-        state["places_told"], state["places_pass"] = {"builders": {"key": "k", "orders": [oid], "at": at}}, at
-        theloop.write_state(self.config(), state)
-
-    def test_an_offer_taken_back_by_a_halt_or_a_hold_is_timed_from_the_tell_after_it(self):
-        for name, pause in (("a halt", ()), ("a hold", (4, 300, 598))):
-            with self.subTest(name):
-                start = NOW + (24 * HOUR if pause else 0)
-                self.pass_(start - MIN)
-                oid = self.order("beta" if pause else "alpha")
-                self.told_again(oid, start)
-                self.pass_(start + 2 * MIN)
-                import fleetwatch
-                old = fleetwatch.pace_holds
-                fleetwatch.pace_holds = lambda *a, **k: True
-                for m in pause:
-                    self.pass_(start + m * MIN)           # a hold: the watcher turns, and nothing is offered
-                fleetwatch.pace_holds = old
-                self.told_again(oid, start + 600 * MIN)
-                self.pass_(start + 601 * MIN)
-                self.take(oid, start + 602 * MIN)
-                self.pass_(start + 603 * MIN)
-                self.assertEqual([e["event"] for e in self.events(oid)], ["told", "told", "picked"])
-                self.assertEqual(self.log.order_times(self.events(oid))["told_to_pick"], 2 * MIN)
-                self.assertEqual(self.log.tell_to_pick(self.events(oid), 0), [2 * MIN])
-
-    def test_a_tell_repeated_with_no_pause_between_keeps_the_first_one_s_time(self):
-        import fleetwatch
-        old = fleetwatch.pace_holds
-        fleetwatch.pace_holds = lambda *a, **k: True
-        self.pass_(NOW - 5 * MIN)                 # a hold before it, long over, takes nothing back
-        fleetwatch.pace_holds = old
-        self.pass_(NOW - MIN)
-        oid = self.order("alpha")
-        for m in (0, 4, 8):
-            self.told_again(oid, NOW + m * MIN)
-            self.pass_(NOW + (m + 1) * MIN)
-        self.assertEqual([e["t"] for e in self.events(oid)], [NOW])
 
     def moved(self, oid, to, at, what, fields):
         """A move the board's log names by no order's status: the floor's, `unpick`'s, `done accepted`'s."""
@@ -484,6 +456,79 @@ class TheRecord(Log):
         self.log.follow = lambda *a: 1 / 0
         self.shipped.step(self.config(), NOW)
         self.assertNotIn("places", self.lines()[-1])
+
+
+class WithTheLoop(F.Fill):
+    """The loop's own tells, its own turns, and the record's reading of them after each."""
+    def setUp(self):
+        super().setUp()
+        import placelog
+        self.log = placelog
+        self.follow(NOW - MIN)
+        self.give(8)
+        self.oid = self.order("alpha")
+        self.at_its_prompt()
+
+    def follow(self, now):
+        self.log.follow(self.config(), self.places.read_state(self.config()), now)
+
+    def turn_(self, minutes):
+        """As the watcher's: the places' step, which reads the last turn's tells, then the loop."""
+        now = NOW + minutes * MIN
+        self.follow(now)
+        self.places._write_state(self.config(), dict(self.places.read_state(self.config()), places=8, t=now))
+        self.turn(now)
+
+    def tells(self, oid=None):
+        return [round((e["t"] - NOW) / MIN) for e in self.log.read_events(self.config())
+                if e["event"] == "told" and e["order"] == (oid or self.oid)]
+
+    def picked_after(self, minutes):
+        self.board.pick(self.vault, self.oid, "builders", NOW + minutes * MIN)
+        self.follow(NOW + (minutes + 1) * MIN)
+        return [t / MIN for t in self.log.tell_to_pick(self.log.read_events(self.config()), 0)]
+
+    def test_an_order_added_to_an_offer_is_told_when_it_was_added(self):
+        for m in (0, 2, 4):
+            self.turn_(m)
+        second = self.order("beta")
+        for m in (6, 8):
+            self.turn_(m)
+        self.assertEqual((self.tells(), self.tells(second)), ([0], [6]))
+
+    def test_an_offer_taken_back_by_a_short_halt_is_timed_from_the_tell_after_it(self):
+        import halt
+        old = halt.last_resumed
+        self.addCleanup(lambda: setattr(halt, "last_resumed", old))
+        for m in (0, 2, 180):
+            self.turn_(m)
+        halt.last_resumed = lambda config: NOW + 185 * MIN
+        for m in (186, 188):
+            self.turn_(m)
+        self.assertEqual(self.tells()[-1], 186)
+        self.assertEqual(self.picked_after(189), [3])
+
+    def test_an_offer_taken_back_by_a_gate_shut_for_one_turn_is_timed_from_the_tell_after_it(self):
+        import fleetwatch
+        for m in (0, 2):
+            self.turn_(m)
+        fleetwatch.offers_back(self.config(), NOW + 4 * MIN)
+        for m in (6, 8):
+            self.turn_(m)
+        self.assertEqual(self.tells(), [0, 6])
+        self.assertEqual(self.picked_after(9), [3])
+
+    def test_an_old_halt_makes_no_new_tell_of_an_offer_that_changes(self):
+        import theloop
+        state = theloop.read_state(self.config())
+        state["places_back"] = NOW - 60 * MIN
+        theloop.write_state(self.config(), state)
+        self.turn_(0)
+        self.turn_(2)
+        self.order("beta")
+        self.turn_(4)
+        self.turn_(6)
+        self.assertEqual(self.tells(), [0])
 
 
 def line(t, working=0, lent=0, could=0, free=0, **more):

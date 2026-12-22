@@ -87,7 +87,9 @@ def _tells(loop, log):
         key = "%s|%s" % (t.get("at"), t.get("key"))
         now_seen.setdefault(stem, []).append(key)
         if key not in (seen.get(stem) or []):
-            out.extend((stem, oid, t.get("at") or at) for oid in t.get("orders") or [])
+            # an offer that changed keeps its first tell's time (theloop.told_places): what is new in it was told now
+            grew = any(k.startswith("%s|" % t.get("at")) for k in seen.get(stem) or [])
+            out.extend((stem, oid, at if grew else t.get("at") or at) for oid in t.get("orders") or [])
     named = {(s, o) for s, o, _ in out}
     for part in ("told", "several_told"):
         for stem, keys in sorted((loop.get(part) or {}).items()):
@@ -161,7 +163,8 @@ def follow(config, st, now):
         add(t, "released", oid, how=how)
         held.pop(oid)
 
-    tells = _tells(theloop.read_state(config), log)
+    loop = theloop.read_state(config)
+    tells = _tells(loop, log)
     if first:
         events.append({"t": now, "at": iso(now, zone(config)), "event": "start"})
         for oid in sorted(_held_of(config, rec), key=lambda i: (rec.orders[i].get("picked_at") or 0, i)):
@@ -169,8 +172,6 @@ def follow(config, st, now):
         entries, tells = [], []
     inspectors = set(places.inspectors(config))
     begun = {oid: t for stem, oid, t in tells if stem in inspectors}
-    if places.stopped(log.get("t"), now):         # the loop takes its offers back in a halt, a shut gate or a hold, and
-        log["taken_back"] = log["t"] + places.GAP     # tells again after it
     tells = sorted((t, stem, oid) for stem, oid, t in tells if stem in trades)
 
     def tell(until):
@@ -181,8 +182,9 @@ def follow(config, st, now):
             last = told.get(oid)
             if oid in held or oid not in rec.orders or not places.is_work(rec.orders[oid]):
                 continue
+            # told again before its pick: only when the loop took the offer back since (a halt, a shut gate, a hold)
             if last is None or (t > last["picked"] if last.get("picked") is not None else
-                                last["t"] <= (log.get("taken_back") or 0) < t):      # taken back since it was made
+                                last["t"] < (loop.get("places_back") or 0) <= t):
                 told[oid] = {"t": t}
                 add(t, "told", oid)
     for e in entries:
@@ -235,8 +237,6 @@ def follow(config, st, now):
             if t is not None and t >= held[oid]["reported"]:
                 held[oid]["ruling"] = t
                 add(t, "ruling started", oid)
-    if fleetwatch.pace_holds(config, now):
-        log["taken_back"] = now
     ready = could_take(config, st, rec, now)
     was, last = log.get("could") or {}, log.get("t")
     kept = (st.get("fillable") or {}).get("stood") if places.enabled(config) else None    # v21.5's own time of each
@@ -412,8 +412,8 @@ def view(config, rec, now):
     """The Places screen's upper half: the five counts, the pool, each trade, the inspector."""
     import fleetwatch
     import score
-    st, log = places.read_state(config), read_state(config)
-    config = places.as_watched(config, st, now)
+    st, log, still = places.read_state(config), read_state(config), stopped(config, now)
+    config = places.as_watched(config, st, now, still=still)
     mx, held = places.settings(config)[0], log.get("held") or {}
     turning = places.turning(st, now)
     allowed, holding = places.allowed(config, now), fleetwatch.pace_holds(config, now)
@@ -465,7 +465,7 @@ def view(config, rec, now):
     could = [r for t in trades for r in t["rows"] if r["state"] == "could"]
     land = st.get("landing") or {}
     return {
-        "now": now, "turning": turning, "stopped": stopped(config, now), "ceiling": mx, "stripe_minutes": STRIPE_MINUTES,
+        "now": now, "turning": turning, "stopped": still, "ceiling": mx, "stripe_minutes": STRIPE_MINUTES,
         "measured_since": log.get("since"),
         "counts": dict(s["states"], open=s["own"] + s["extra"], own=s["own"], extra=s["extra"],
                        free_own=s["split"]["free"][0], free_extra=s["split"]["free"][1],

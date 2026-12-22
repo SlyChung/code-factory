@@ -2625,3 +2625,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   offer a new tell; the export's days were 24 hours on a clock change's day; the day before's second writing could
   replace a whole ledger file with what the store still held (the floor's three files alone are written again). Red
   first: bin 1 of 14, monitor 3 of 6; then all OK.
+- 2026-12-22: review 4 of v21.7: three findings, all real, all fixed. An order added to a standing offer was recorded as
+  told when the offer was first made; an offer a short halt or a gate shut for one turn took back was still timed from its
+  first tell (the loop now says when it takes one back, `places_back`, in place of the record's own guess); ten minutes
+  into a halt the screen went by the monitor's settings at its start. Red first: 4 of 18; then all OK.

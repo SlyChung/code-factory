@@ -1441,7 +1441,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     # refused, or never made): told again after it; first of all, so what this pass tells stands
     resumed, last = halt.last_resumed(config), state.get("places_pass")
     if holding() or gate_shut() or state.get("places_resumed", resumed) != resumed or places.stopped(last, now):
-        state["places_told"] = {}
+        state["places_told"], state["places_back"] = {}, now     # v21.7: when, for the record of the tells
     state["places_resumed"], state["places_pass"] = resumed, now
     waited = set(state.get("cleared_waiting") or [])
     wait = config.board.get("verdict_wait_minutes", 30) * 60

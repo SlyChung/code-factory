@@ -1301,7 +1301,7 @@ def monitor_pass(config, now):
         return [("monitor", "the monitor's pass failed: %s" % type(problem).__name__)]
 
 
-def offers_back(config):
+def offers_back(config, now):
     """v21.5 (K1): the gate is shut, so a pick of the orders a trade was told of is refused: told again once it opens,
     and the time until then is not counted against anyone."""
     import places
@@ -1309,7 +1309,7 @@ def offers_back(config):
     places.pause(config)
     state = theloop.read_state(config)
     if state.get("places_told"):
-        state["places_told"] = {}
+        state["places_told"], state["places_back"] = {}, now       # v21.7: when, for the record of the tells
         theloop.write_state(config, state)
 
 
@@ -1323,7 +1323,7 @@ def turn(config, now):
         return
     if gate_is_shut(config, now):
         shut_letter(config, now)          # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
-        offers_back(config)
+        offers_back(config, now)
         return
     try:                                  # v19.6 (K1): the pace, kept once a turn; its line in the turn's record,
         got = pace_now(config, now, write=True)       # said when a hold starts or lifts ("not:" lines are not printed)
@@ -1517,7 +1517,7 @@ def main(argv):
                 pass
             elif not halted and gate_is_shut(config, now):
                 shut_letter(config, now)  # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
-                offers_back(config)
+                offers_back(config, now)
                 failed = None
             else:
                 if not halted:

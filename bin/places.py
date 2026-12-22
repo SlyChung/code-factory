@@ -894,10 +894,11 @@ def why_idle(config, rec, now):
             "ready_idle": sum(1 for s in scores.values() if s["idle"])}
 
 
-def as_watched(config, st, now=None):
+def as_watched(config, st, now=None, still=None):
     """The settings with the ceiling and the inspector's limit the watcher goes by now (its state's), while it turns: for
-    the monitor, whose own are its start's."""
-    if type(st.get("max")) is not int or not turning(st, now):
+    the monitor, whose own are its start's. still: a halt or a shut gate, in which the watcher runs and works out no
+    places: the ones it went by before it."""
+    if type(st.get("max")) is not int or not (still or turning(st, now)):
         return config
     config = copy.copy(config)
     config.board = dict(config.board, extra_places_max=st["max"])
