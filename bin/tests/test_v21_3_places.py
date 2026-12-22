@@ -70,6 +70,13 @@ class TheReset(V.Places):
             self.places.step(self.config(), NOW + n * MIN)
         self.assertAlmostEqual(self.state()["landing"]["burn"], 6 / (2 + 4 / 60.0), places=1)
 
+    def test_a_stray_high_figure_gone_again_is_no_use(self):
+        """Review 1: one pass's 76 between readings of 0 and 1."""
+        w = [[n, u, RESETS] for n, u in enumerate((0, 0, 76, 0, 1))]
+        self.assertEqual(self.places.used_over(w), 1)
+        self.assertEqual(self.places.used_over([[n, u, RESETS] for n, u in enumerate((70, 76, 0, 5, 9))]), 6 + 9)
+        self.assertEqual(self.places.used_over([]), 0)
+
     def test_an_idle_factory_s_burn_falls_with_the_clock(self):
         """No response for two hours: nothing was used, as the gate reads it, though the reading is two hours old."""
         self.a_morning()

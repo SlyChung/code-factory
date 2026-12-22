@@ -97,13 +97,16 @@ landing of 82.9 against a ceiling of 87, no extra place, with most of the week f
   waiting for API responses" (code.claude.com/docs/en/statusline, read 2026-12-22), moves when a response comes back
   and never on a redraw, and starts at 0 again after `/clear`; seen on the real CLI, 2.1.356, against a stand-in API.
 - **Each agent's own reading is kept** in `<tools_dir>/usage/readings.json`, beside the meter: its session, its figures,
-  when it was read and when its response came (`responded_at`). An agent not drawn for 14 days leaves it.
+  when it was read and when its response came (`responded_at`), its last four sessions kept apart. An agent not drawn
+  for 14 days leaves it. The meter says whose reading it holds (`agent`).
+- **A response is dated by when its request was sent,** as near as the status line tells: the limits come with its first
+  bytes and the wait ends with its last, so a long response that began earlier is not the later one.
 - **The later response wins inside a week,** lower or higher, at once: `gate.hold_seconds` no longer holds it off. A
   redraw changes neither the figure nor its response time. A later week replaces the earlier one, as before, and a
   reset time that moved by seconds is the same week.
 - **A reading whose response time cannot be told is treated as before:** a higher one at once, a lower one after
-  `gate.hold_seconds`. One case is told apart: a session first seen with a figure already there (each session up at the
-  install) had its response no later than that, so it loses to any response seen after it.
+  `gate.hold_seconds`. That is a status line with no API time. One that has it, and from which no response has been seen
+  yet (each session up at the install, until its next response), never replaces a reading whose response was seen.
 - **The pace and the places work from the new reading on the same pass.** A factory that gets no response uses
   nothing, so such a reading stands until a later one: the burn falls with the clock, as it did when each redraw stamped
   it afresh. The burn counts what was used before a mid-week reset and after it, each by itself.
@@ -113,17 +116,20 @@ landing of 82.9 against a ceiling of 87, no extra place, with most of the week f
 ### Fixed on the way
 
 - **Two status lines writing at once** could each undo the other's reading. They now take turns (a lock beside the
-  meter, waited for 2 s at most; a drawing that does not get it writes nothing, and the next brings the same reading).
+  meter, waited for 10 s at most; a drawing that does not get it writes nothing, and the next brings the same reading). A
+  folder that takes no locks is written without one, as before.
 - **The dashboard** preferred the last figure a session's mod sent, and a mod sends its old one again when it connects
-  again. It now shows the meter's, with its response's time, once the meter says when its response came.
+  again. It now shows the meter's, with its response's time, once the meter says when its response came, while that week
+  runs and no live session reports a later one.
 
 ### Defaults one edit can undo
 
 | Default | Where | Value |
 | --- | --- | --- |
 | How long an agent not drawn stays in the readings | `hooks/usage_gate/readings.py` `KEEP_SECONDS` | 14 days |
-| How long a status line waits for another's write | `hooks/usage_gate/readings.py` `LOCK_SECONDS` | 2 s |
-| How far the week's figure falls to be read as a reset by the burn | `bin/places.py` `RESET_DROP` | 5 points |
+| How long a status line waits for another's write | `hooks/usage_gate/readings.py` `LOCK_SECONDS` | 10 s |
+| How many of an agent's sessions are kept apart | `hooks/usage_gate/readings.py` `SESSIONS_KEPT` | 4 |
+| How far under where the readings began the week's figure falls to be read as a reset by the burn | `bin/places.py` `RESET_DROP` | 5 points |
 | How long a lower reading that cannot be told is held off | `gate.hold_seconds` | 600, as before |
 
 ### Upgrading

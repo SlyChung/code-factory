@@ -2169,3 +2169,10 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   reset and dates a told reading by the clock. Decided: a session first seen with a figure loses to a later response
   (its own is no later than that); a new session's old figure is no response; the dashboard prefers a told meter. Red
   first: the gate 9 of 14, the places 2 of 4 (then a fourth case set to the day's figures), the monitor 1 of 2.
+- 2026-12-22: review 1 of v21.3 (on e4c25a5..23a5821): eight findings. Seven fixed: a session first drawn after the newest
+  response never replaces it; a response is dated by its request, so a long one that began first is not the later; a
+  time ahead of the clock is none; an agent's sessions are kept apart; the dashboard takes the told meter only while its
+  week runs; a stray high figure is not counted as burn; a folder with no locks is still written. The eighth, a drawing
+  that misses the lock and is dated late, is made rare, not impossible: the lock is waited for 10 s, and the next
+  response of any agent puts it right. Red first: gate 5 of 61, places 1 of 5, monitor 1 of 14; then all OK. The fence
+  suite's temp-file check read the lock's first name as one: it is `meter.lock`.

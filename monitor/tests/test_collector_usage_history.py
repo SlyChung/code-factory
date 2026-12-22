@@ -30,7 +30,7 @@ class TheMetersResponse(unittest.TestCase):
     """v21.3: the meter that says when its response came is the reading, over a mod's figure sent again on a new
     connection (received now, however old). One that does not say leaves the live figure preferred, as before."""
 
-    def poll(self, **week):
+    def poll(self, live=None, **week):
         d = tempfile.mkdtemp(prefix="told-")
         self.addCleanup(shutil.rmtree, d, True)
         path = os.path.join(d, "meter.json")
@@ -38,12 +38,19 @@ class TheMetersResponse(unittest.TestCase):
         with open(path, "w") as h:
             json.dump(meter, h)
         src = usage_source.UsageSource(path, clock=lambda: RESETS - 8000, threshold=87)
-        return src.poll(live={"pct": 76, "resets_at": RESETS, "at": RESETS - 8001})[0]
+        return src.poll(live=dict({"pct": 76, "resets_at": RESETS, "at": RESETS - 8001}, **(live or {})))[0]
 
     def test_a_told_meter_is_the_reading(self):
         got = self.poll(responded_at=RESETS - 8500)
         self.assertEqual((got["used_pct"], got["source"], got["observed_at"]),
                          (0, "meter", usage_source.UsageSource("x").iso(RESETS - 8500)))
+
+    def test_a_told_meter_of_a_week_gone_or_a_time_ahead_is_not(self):
+        """Review 1: a meter nothing writes any more never holds the page on last week's figure."""
+        late = RESETS + 7 * 86400
+        self.assertEqual(self.poll(live={"resets_at": late}, responded_at=RESETS - 8500)["used_pct"], 76)
+        self.assertEqual(self.poll(responded_at=RESETS - 8500, resets_at=RESETS - 8100)["used_pct"], 76)
+        self.assertEqual(self.poll(responded_at=RESETS - 7000)["used_pct"], 76)
 
     def test_an_untold_one_leaves_the_live_figure(self):
         got = self.poll()

@@ -192,6 +192,13 @@ class UsageSource:
             kind = "not valid JSON" if isinstance(e, json.JSONDecodeError) else "invalid: %s" % str(e)[:60]
             return None, "meter file malformed (%s)" % kind
 
+    @staticmethod
+    def _told(m, live, now):
+        """v21.3: whether the meter is the reading, live or not: it says when its response came, its week has not reset,
+        and no live session reports a later week."""
+        return (m is not None and m.get("responded_at") is not None and m["responded_at"] <= now < m["resets_at"]
+                and not (live is not None and (live.get("resets_at") or 0) - m["resets_at"] >= SAME_WEEK))
+
     def poll(self, live=None):
         """Read the usage now. -> (usage dict | None, source dict). Never raises; never invents a number.
         live: the freshest seven_day rate limit a live session reported ({"pct", "resets_at" epoch | None, "at"}) or
@@ -200,7 +207,7 @@ class UsageSource:
         not: a mod that connects again re-sends the figure its session last had, received now, however old it is."""
         m, err = self.read_meter()
         now = self.clock()
-        if m is not None and m.get("responded_at") is not None:
+        if self._told(m, live, now):
             resets, seen, used, origin = m["resets_at"], m["responded_at"], m["used_percentage"], "meter"
         elif live is not None and (live.get("resets_at") or m is not None):
             resets = live.get("resets_at") or m["resets_at"]

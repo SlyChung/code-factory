@@ -6,17 +6,21 @@ every time it is drawn: a session that has asked nothing for an hour shows an ho
 time of a drawing says nothing about the figure; the time of the response does.
 
 How a response is told: the status line's cost.total_api_duration_ms, "total time spent waiting for API responses"
-(code.claude.com/docs/en/statusline, read 2026-12-22; seen on Claude Code 2.1.356: it moves when a response comes back,
-never on a redraw, and starts at 0 again after /clear). A drawing of the same session with more of it, or one whose
-figures differ from that agent's last, follows a response. A new session starts its count again, so it is a response
-only once its figures differ or its own count moves.
+(code.claude.com/docs/en/statusline, read 2026-12-22; seen on Claude Code 2.1.356: it moves when a response ends,
+never on a redraw, and starts at 0 again after /clear). A drawing of a session with more of it than that session's last
+drawing, or with other figures, follows a response. The first drawing of a session says only that its last response,
+if it had one, came before. A response is dated by when its request was sent (now, less the time waited since the last
+drawing): the limits come with a response's first bytes and the wait ends with its last, so a long response that began
+before another session's does not read as the later one.
 
   readings file  <the meter's folder>/readings.json: {"agents": {name: {session, api_ms, limits: {window:
-                 {used_percentage, resets_at}}, read_at, first_seen, responded_at, version}}}
+                 {used_percentage, resets_at}}, read_at, responded_at, version, sessions: {id: {api_ms, limits,
+                 read_at, responded_at}}}}}
 
-responded_at is None until a response has been seen. first_seen is when this session's count was first read: with no
-response seen since, its last one is no later than that. Standard library only; statusline_meter.py is the one writer,
-under a lock (hold()).
+responded_at is None until a response of that session has been seen; a new session showing the same figures as the
+agent's last one keeps that one's. `sessions` keeps the agent's last few apart, so two sessions under one name (one
+replaced while it still draws) never read as each other's response. Standard library only; statusline_meter.py is the
+one writer, under a lock (hold()).
 """
 import contextlib
 import errno
@@ -28,7 +32,8 @@ import time
 import usage_gate
 
 KEEP_SECONDS = 14 * 86400.0       # an agent not drawn in this long leaves the file
-LOCK_SECONDS = 2.0                # a status line waits this long for another's write, then leaves the meter alone
+LOCK_SECONDS = 10.0               # a status line waits this long for another's write, then leaves the meter alone
+SESSIONS_KEPT = 4                 # an agent's last sessions kept apart
 NAME_CHARS = 120
 
 
@@ -50,10 +55,11 @@ def read(meter_path):
 @contextlib.contextmanager
 def hold(meter_path, seconds=LOCK_SECONDS):
     """The meter and the readings, one writer at a time -> True; False when another held them past `seconds`: nothing is
-    written then, and the next drawing, within the minute, brings the same reading."""
+    written then, and the next drawing, within the minute, brings the same reading. A folder that takes no locks (some
+    network mounts) is written without one, as before v21.3: a meter that stops moving would leave the gate open."""
     folder = os.path.dirname(meter_path)
     os.makedirs(folder, exist_ok=True)
-    fd = os.open(os.path.join(folder, ".meter.lock"), os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
+    fd = os.open(os.path.join(folder, "meter.lock"), os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
     try:
         end, got = time.monotonic() + seconds, False
         while True:
@@ -62,7 +68,10 @@ def hold(meter_path, seconds=LOCK_SECONDS):
                 got = True
                 break
             except OSError as problem:
-                if problem.errno not in (errno.EAGAIN, errno.EACCES) or time.monotonic() >= end:
+                if problem.errno not in (errno.EAGAIN, errno.EACCES):
+                    got = True
+                    break
+                if time.monotonic() >= end:
                     break
             time.sleep(0.02)
         yield got
@@ -88,30 +97,55 @@ def api_ms(document):
     return value if value >= 0 else None
 
 
+def _clock(value, now):
+    """A kept time, or None: one ahead of the clock (the machine's was set back) says nothing."""
+    value = _time(value)
+    return value if value is not None and value <= now else None
+
+
+def _kept(reading):
+    got = reading.get("sessions")
+    return {k: v for k, v in got.items() if isinstance(v, dict)} if isinstance(got, dict) else {}
+
+
 def note(readings, name, document, windows, now):
     """This drawing's reading for `name`, put into readings (in place). windows: {window: {used_percentage, resets_at,
     ...}}, those that read; {} before the session's first response. -> the reading, its responded_at the time its
     figures' response came, or None when that cannot be told."""
     was = readings.get(name) or {}
-    session, ms = document.get("session_id"), api_ms(document)
+    session, ms = str(document.get("session_id") or "")[:NAME_CHARS], api_ms(document)
     figures = {k: {"used_percentage": w["used_percentage"], "resets_at": w["resets_at"]} for k, w in windows.items()}
-    held = was.get("limits") if isinstance(was.get("limits"), dict) else {}
-    same = bool(was) and was.get("session") == session
-    now_seen = {"session": session, "api_ms": ms, "limits": dict(held, **figures), "read_at": now,
-                "first_seen": _time(was.get("first_seen")) or now, "responded_at": _time(was.get("responded_at")),
-                "version": document.get("version") if isinstance(document.get("version"), str) else None}
-    if ms is None:                                    # nothing to tell a response by: as before v21.3
-        now_seen["responded_at"] = None
-        now_seen["first_seen"] = now
-    elif not was or was.get("api_ms") is None:        # seen for the first time: its last response is before now
-        now_seen["responded_at"] = None
-        now_seen["first_seen"] = now
-    elif any(held.get(k) != w for k, w in figures.items()) or (same and ms > was["api_ms"]):
-        now_seen["responded_at"] = now
-    readings[name] = now_seen
+    sessions = _kept(was)
+    mine = sessions.get(session) or {}
+    before = mine if mine else was                    # a new session's figures against the agent's last ones
+    held = before.get("limits") if isinstance(before.get("limits"), dict) else {}
+    changed = any(held.get(k) != w for k, w in figures.items())
+    then, came = _clock(before.get("responded_at"), now), None
+    if ms is not None and mine and _number(mine.get("api_ms")) is not None:
+        waited = ms - mine["api_ms"]
+        if waited > 0:
+            came = now - waited / 1000.0
+        if changed:                                   # they came since this session's last drawing
+            came = max(came or 0.0, _clock(mine.get("read_at"), now) or 0.0) or now
+        came = max(came or 0.0, then or 0.0) or None
+    elif ms is not None and not changed:              # its first drawing, the figures the agent had: that response's
+        came = then
+    entry = {"api_ms": ms, "limits": dict(held, **figures), "read_at": now, "responded_at": came}
+    sessions[session] = entry
+    for old in sorted(sessions, key=lambda k: _time(sessions[k].get("read_at")) or 0)[:-SESSIONS_KEPT]:
+        sessions.pop(old)
+    readings[name] = dict(entry, session=session, sessions=sessions,
+                          version=document.get("version") if isinstance(document.get("version"), str) else None)
     for other in [k for k, r in readings.items() if now - (_time(r.get("read_at")) or 0) > KEEP_SECONDS]:
         readings.pop(other)
-    return now_seen
+    return readings[name]
+
+
+def _number(value):
+    try:
+        return usage_gate._number(value)
+    except ValueError:
+        return None
 
 
 def write(meter_path, readings):

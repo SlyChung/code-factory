@@ -30,7 +30,7 @@ class Sessions(GateCase):
     def start(self, agent, used=None, api=0, session=None):
         self.sessions[agent] = {"session": session or agent + "-1", "api": api, "used": used, "resets": self.resets}
 
-    def respond(self, agent, used, resets=None, seconds=1.0):
+    def respond(self, agent, used, resets=None, seconds=0.02):
         s = self.sessions[agent]
         s.update(used=used, api=s["api"] + int(seconds * 1000), resets=resets or s["resets"])
         return self.redraw(agent)
@@ -218,6 +218,94 @@ class CannotBeTold(Sessions):
             h.write("[")
         self.assertEqual(self.redraw("a"), "week 10%")
         self.assertEqual(self.used(), 10)
+
+
+class Review1(Sessions):
+    """The first review of the v21.3 pull request."""
+
+    def told(self):
+        with open(self.meter) as h:
+            return json.load(h)["limits"]["seven_day"]
+
+    def test_a_session_first_drawn_after_the_newest_response_does_not_replace_it(self):
+        self.start("new")
+        self.redraw("new")
+        self.respond("new", 0)
+        self.start("late", used=76, api=9000)
+        for _ in range(2):
+            self.redraw("late")
+            self.assertEqual(self.used(), 0)
+        self.respond("late", 2)
+        self.assertEqual((self.used(), self.told()["agent"]), (2, "late"), "its next response is told")
+
+    def test_a_long_response_that_began_first_is_not_the_later_one(self):
+        """The limits come with its first bytes, the wait ends with its last: another session asked and was answered
+        in between."""
+        self.start("long")
+        self.start("quick")
+        self.redraw("long")
+        self.redraw("quick")
+        self.respond("long", 76)
+        time.sleep(0.3)
+        self.respond("quick", 0, seconds=0.1)
+        self.respond("long", 76, seconds=60)                # sent a minute ago, ended now, its figure as it was
+        self.assertEqual(self.used(), 0)
+
+    def test_a_response_dated_ahead_of_the_clock_is_no_date(self):
+        self.start("a")
+        self.redraw("a")
+        self.respond("a", 76)
+        path = os.path.join(os.path.dirname(self.meter), "readings.json")
+        with open(path) as h:
+            kept = json.load(h)
+        for one in [kept["agents"]["a"]] + list(kept["agents"]["a"]["sessions"].values()):
+            one["responded_at"] += 3600                     # the machine's clock was an hour fast, and is put right
+        with open(path, "w") as h:
+            json.dump(kept, h)
+        self.start("b")
+        self.redraw("b")
+        self.respond("b", 0)
+        self.redraw("a")
+        self.redraw("a")
+        self.assertEqual(self.used(), 0)
+
+    def test_two_sessions_of_one_name_are_not_each_other_s_response(self):
+        self.start("a")
+        self.redraw("a")
+        self.respond("a", 76)
+        old = dict(self.sessions["a"])
+        self.start("a", session="a-2")
+        self.redraw("a")
+        self.respond("a", 0)
+        new = dict(self.sessions["a"])
+        for _ in range(2):
+            self.sessions["a"] = dict(old)
+            self.redraw("a")
+            self.assertEqual(self.used(), 0)
+            self.sessions["a"] = dict(new)
+            self.redraw("a")
+        self.assertEqual(self.respond("a", 3), "week 3%")
+        self.assertEqual(self.used(), 3)
+
+    def test_a_folder_that_takes_no_locks_is_written_all_the_same(self):
+        import errno
+        import readings
+        old = readings.fcntl.flock
+
+        def refuses(fd, how):
+            raise OSError(errno.ENOLCK, "no locks")
+        readings.fcntl.flock = refuses
+        try:
+            with readings.hold(self.meter, seconds=0.1) as held:
+                self.assertTrue(held)
+        finally:
+            readings.fcntl.flock = old
+
+    def test_a_lock_held_by_another_writes_nothing(self):
+        import readings
+        with readings.hold(self.meter) as first:
+            with readings.hold(self.meter, seconds=0.1) as second:
+                self.assertEqual((first, second), (True, False))
 
 
 class AtOnce(Sessions):

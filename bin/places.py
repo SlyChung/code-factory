@@ -166,7 +166,7 @@ def _week(config, now):
     return week
 
 
-RESET_DROP = 5.0              # v21.3: the week's figure falling this many points inside a week is a reset of the usage
+RESET_DROP = 5.0              # v21.3: the week's figure this many points under where the readings began is a reset
 
 
 def _seen(week, now):
@@ -180,12 +180,13 @@ def _seen(week, now):
 
 def used_over(window):
     """v21.3: the points used across the readings, in time order: each stretch between two resets of the usage
-    counted by itself, so what is used after a mid-week reset is not hidden behind the figure before it."""
+    counted by itself, so what is used after a mid-week reset is not hidden behind the figure before it. A fall to about
+    where its stretch began is a stray high figure gone again, not a reset, and counts for nothing."""
     total, first, last = 0.0, None, None
     for _, used, _ in sorted(window):
         if first is None:
             first = used
-        elif last - used >= RESET_DROP:
+        elif first - used >= RESET_DROP:
             total, first = total + max(0.0, last - first), used
         last = used
     return total + max(0.0, (last or 0.0) - (first or 0.0))

@@ -41,6 +41,7 @@ def store(path, document, name, windows, now, hold):
             mine = readings.note(kept, name[:readings.NAME_CHARS], document, windows, now)
             readings.write(path, kept)
             for w in windows.values():
+                w["agent"] = name[:readings.NAME_CHARS]
                 if mine["responded_at"] is not None:
                     w["responded_at"] = mine["responded_at"]
         if not windows:
@@ -48,7 +49,7 @@ def store(path, document, name, windows, now, hold):
         incoming = usage_gate.parse_meter(json.dumps({"limits": windows}))
         if isinstance(name, str) and name and mine["responded_at"] is None and mine["api_ms"] is not None:
             for w in incoming["limits"].values():
-                w["no_later_than"] = mine["first_seen"]
+                w["unproven"] = True
         try:
             with open(path, encoding="utf-8") as h:
                 existing = usage_gate.parse_meter(h.read())
@@ -56,7 +57,7 @@ def store(path, document, name, windows, now, hold):
             existing = None
         got = usage_gate.merge(existing, incoming, now, hold)
         for w in list(got["limits"].values()) + [got]:
-            w.pop("no_later_than", None)
+            w.pop("unproven", None)
         usage_gate.write_meter(path, got)
 
 
