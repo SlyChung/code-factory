@@ -2564,3 +2564,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   is no stale writer; a week past its reset is no figure in the status line. Red first: bin 3 of 3, monitor 1 of 2;
   then OK (bin 50, gate 83, monitor's v21 74). Four older tests fail on v21.5 without this release (three of v21.4's
   watcher lines, the list of typists): told to their branches, not changed here.
+- 2026-12-22: review 11 of v21.6, on the stacked code: one finding, real, fixed: the wait before a shut gate's reset read
+  the threshold as written, not as the gate reads it. Red first: 1 of 1 (both values); then OK.

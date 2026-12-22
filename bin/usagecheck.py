@@ -438,7 +438,8 @@ def records(config):
 
 def quiet(config, now, kind):
     """Whether this turn runs no pass: a shut gate ran none before its reset, and runs none until it is asked about."""
-    return kind == "soon" and stored_week(config, now)["used_percentage"] >= config.gate["threshold"]
+    return (kind == "soon" and stored_week(config, now)["used_percentage"]
+            >= gate_module().read_threshold(config.gate["threshold"]))
 
 
 def before_lift(config, now, pause=1.0):

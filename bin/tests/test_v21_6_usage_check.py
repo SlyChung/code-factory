@@ -564,6 +564,15 @@ class BeforeALift(Checks):
         readings.write(meter, {"builders": {"read_at": NOW - 5000}, CHECK: {"read_at": NOW - 5}})
         self.assertEqual(readings.last_drawn(meter, NOW), NOW - 5000)
 
+    def test_a_threshold_the_gate_falls_back_from_is_the_gate_s_here_too(self):
+        t = NOW + 2 * MIN
+        Pa.write_meter(self.config(), 95, t, resets=t + 60)
+        for written in ("87", 150):                    # the gate reads both as 87
+            with self.subTest(threshold=written):
+                config = self.config()
+                config.gate["threshold"] = written
+                self.assertTrue(self.uc.quiet(config, t + 61, "soon"))
+
     # ---- on v21.4's files: the status file, the watcher's lines, the times a person can read
 
     def test_the_status_file_says_an_unanswered_check_and_no_week_that_is_over(self):
