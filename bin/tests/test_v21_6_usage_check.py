@@ -494,6 +494,45 @@ class BeforeALift(Checks):
                 self.assertEqual(self.records()[-1]["kind"], "reset")
                 self.assertFalse(self.fleetwatch.pace_now(self.config(), resets + 60)["holding"])
 
+    # ---- review 7 of #61
+
+    def test_no_pass_runs_at_a_shut_gate_s_reset_while_its_check_waits_out_the_spacing(self):
+        t = NOW + 2 * MIN
+        for used, waits in ((95, True), (40, False)):         # a hold of the pace runs its passes, as every hold does
+            with self.subTest(used=used):
+                resets = t + (3600 if used > 90 else 0.8 * WEEK)
+                Pa.write_meter(self.config(), used, t, resets=resets)
+                self.tick(t)
+                self.uc.write_json(self.uc.folder(self.config(), "state.json"), {"sent": resets - 60, "done": resets - 60})
+                self.fleetwatch.beat(self.config(), resets + 5, 60)
+                self.assertEqual(self.uc.due(self.config(), resets + 5), "soon")
+                self.assertEqual(self.fleetwatch.check_pass(self.config(), resets + 5), ([], waits))
+
+    def test_a_check_cut_off_counts_as_none(self):
+        due = self.a_hold()
+        with mock.patch.object(self.uc, "ask", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.uc.check(self.config(), due - 4 * MIN, "owner", 0.01)
+        self.tick(due)
+        self.assertEqual((self.checks(), self.records()[-1]["kind"]), (1, "lift"))
+
+    def test_the_letter_of_another_limit_s_shut_names_no_week_that_is_over(self):
+        t, wrote = NOW + 2 * MIN, []
+        path, ug = self.config().at_root(self.config().gate["meter_file"]), self.uc.gate_module()
+        for resets, named in ((t - 60, False), (t + 9000, True)):
+            ug.write_meter(path, {"limits": {
+                "seven_day": {"used_percentage": 95.0, "resets_at": resets, "observed_at": t - 9000},
+                "five_hour": {"used_percentage": 99.0, "resets_at": t + 7200 + resets - t, "observed_at": t}}})
+            with mock.patch.object(self.fleetwatch, "write_report", lambda *a, **k: wrote.append(a[4]) or True):
+                self.assertTrue(self.fleetwatch.shut_letter(self.config(), t))
+            self.assertEqual("then the week, at" in wrote[-1], named)
+
+    def test_a_week_that_is_over_is_not_shown_as_this_one_s(self):
+        t = NOW + 2 * MIN
+        Pa.write_meter(self.config(), 95, t, resets=t + 3600)
+        self.assertIn("95% used", self.uc.week_line(self.config(), t + 60))
+        self.assertEqual(self.uc.week_line(self.config(), t + 3601), "the week: reset, no reading since")
+        self.assertIsNone(self.uc.read_words(self.config(), t + 3601))
+
     def test_the_check_s_own_status_line_does_not_say_the_agents_are_drawn(self):
         self.uc.gate_module()
         import readings

@@ -184,13 +184,10 @@ def response_time(week):
 
 def settled(config, now, st, within=None):
     """A check ended, or failed, within gate.check_minutes: the clock may lift the hold with no other. Counted from its
-    end, so one waited for as long as the spacing still lets the hold lift; one cut off (no end) from when it was due. within: another span in place of the spacing."""
+    end, so one waited for as long as the spacing still lets the hold lift; one cut off (no end) counts as none.
+    within: another span in place of the spacing."""
     within = spacing(config) if within is None else within
-    sent, done = number(st.get("sent")), number(st.get("done"))
-    over = None
-    if sent is not None:
-        over = done if done is not None and done >= sent else sent + config.gate["check_wait_seconds"] + 60
-    return any(t is not None and 0 <= now - t < within for t in (over, number(mark(config).get("t"))))
+    return any(t is not None and 0 <= now - t < within for t in (number(st.get("done")), number(mark(config).get("t"))))
 
 
 def mark(config):
@@ -378,7 +375,12 @@ def check(config, now, kind, pause=1.0, alive=None):
         st.update(sent=now, done=None)
         write_json(path, st)
         clock = time.monotonic()
-        outcome, why, got = ask(config, now, st, pause, alive)
+        try:
+            outcome, why, got = ask(config, now, st, pause, alive)
+        except BaseException:                     # the owner's Ctrl-C too: no check was made, and its line may be there
+            st.update(sent_before)
+            write_json(path, st)
+            raise
         took = time.monotonic() - clock
         got = got or {}
         if st.get("dirty") and outcome == "answered" and got.get("tokens") is not None and clear(config, pause):
@@ -435,7 +437,8 @@ def before_lift(config, now, pause=1.0):
     if kind in (None, "soon"):
         if not config.gate["usage_check"]:        # turned off in the file, taken up with no restart
             forget(config)
-        return [], False
+        # a shut gate ran no pass before its reset, and runs none until this one is asked about
+        return [], kind == "soon" and stored_week(config, now)["used_percentage"] >= config.gate["threshold"]
     import fleetwatch
     entry = check(config, now, kind, pause, lambda t: fleetwatch.beat(config, t, fleetwatch.FRESH_EVERY))
     if entry is None:
@@ -478,7 +481,7 @@ def read_words(config, now):
     """The stored week's reading as `read 14:02 (3 min ago) by a check`; `read before 14:02` for one drawn then by a
     session whose response was never seen (v21.3's unproven). None without one."""
     week = stored_week(config, now)
-    if week is None:
+    if week is None or now >= week["resets_at"]:
         return None
     at = response_time(week)
     day, stamp = lib().letter_date(config, at)
@@ -497,6 +500,8 @@ def week_line(config, now=None):
     week = stored_week(config, now)
     if week is None:
         return None
+    if now >= week["resets_at"]:
+        return "the week: reset, no reading since"
     import fleetwatch
     return "the week: %s%% used, %s" % (fleetwatch._pct(week["used_percentage"]), read_words(config, now))
 

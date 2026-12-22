@@ -931,7 +931,8 @@ def shut_letter(config, now, file_letter=None):
         picked = []
     week = (info.get("limits") or {}).get(usage_gate.WEEK) or {}       # the fourth review of #48 (4): the week too
     week_used, week_resets = week.get("used_percentage"), week.get("resets_at")
-    week_over = isinstance(week_used, (int, float)) and week_used >= g["threshold"]
+    week_over = (isinstance(week_used, (int, float)) and week_used >= g["threshold"]
+                 and not (isinstance(week_resets, (int, float)) and now >= week_resets))    # v21.6: kept past its reset
     then = ("then the week, at %d%% and over the threshold too, keeps it shut until it resets%s, and no other "
             "letter comes for that." % (int(week_used), " on %s" % day_clock_text(config, week_resets)
                                           if isinstance(week_resets, (int, float)) else "")

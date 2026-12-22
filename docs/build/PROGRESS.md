@@ -2545,3 +2545,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   the week from the meter, so the hold ended there with no check (the week's reading is kept until the next one's); the
   check's redraws made its own reading look new once the agents' lines had stopped; restacked on v21.5's review 4. Red
   first: bin 1, gate 2; then all OK.
+- 2026-12-22: review 7 of v21.6: three findings, all real, all fixed. At a shut gate's reset the passes ran while its check
+  waited out the spacing; the five-hour shut's letter could name a week already over; a check cut off with Ctrl-C counted
+  as one made. `factory status` says a week is over where no reading has come since. Red first: 4 of 4; then all OK.
