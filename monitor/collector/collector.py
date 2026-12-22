@@ -41,6 +41,7 @@ import datastack_source  # noqa: E402
 import board_source      # noqa: E402
 import lane_line         # noqa: E402
 import efficiency_source  # noqa: E402
+import places_source      # noqa: E402
 import work_source        # noqa: E402
 import kept               # noqa: E402  (v21, K8)
 import base_export       # noqa: E402
@@ -204,6 +205,7 @@ class App:
         self.efficiency = efficiency
         # v19.5 (K1): the board's record as one document of work (work_source.WorkSource), or None: GET /api/work 503
         self.work = None
+        self.places = None      # v21.7: every place now and its history (places_source.PlacesSource): GET /api/places
 
     def _fleet_event(self, event, data):
         if self.history is not None:
@@ -310,6 +312,7 @@ class App:
         """The board, then the Efficiency source (v15: the records the ledger's task and rework come from), each on its
         own: one's failure never stops the other, and is logged under its own name, by type only (v15.1)."""
         for name, part in (("board", self.board), ("work", getattr(self, "work", None)),     # v21 (K8): work too
+                           ("places", getattr(self, "places", None)),                    # v21.7
                            ("efficiency", self.efficiency)):
             if part is None:
                 continue
@@ -375,6 +378,12 @@ class App:
         if self.work is None:
             return 503, {"error": "the board is off"}
         return self.work.doc()
+
+    def places_doc(self):
+        """GET /api/places (v21.7). -> (status, body)."""
+        if self.places is None:
+            return 503, {"error": "the board is off"}
+        return self.places.doc()
 
     def design_doc(self):
         """GET /api/design (v17.2, K3). -> (status, body)."""
@@ -997,6 +1006,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(code, doc)
         if path == "/api/work":                       # v19.5 (K1)
             code, doc = app.work_doc()
+            return self._json(code, doc)
+        if path == "/api/places":                     # v21.7
+            code, doc = app.places_doc()
+            return self._json(code, doc)
+        if path == "/api/places-record":              # v21.7: the record, for a design session, as /api/ledger
+            if app.places is None:
+                return self._json(503, {"error": "the board is off"})
+            code, doc = base_export.places_doc(app.places.config, urlsplit(self.path).query, app.usage_src.tz)
             return self._json(code, doc)
         if path.startswith("/api/runs/"):
             code, doc = app.run_doc(path[len("/api/runs/"):])
@@ -1678,6 +1695,7 @@ def main(argv=None):
                   config=config, store=history, decisions=config.vault["decisions"], wait=kept.REQUEST_WAIT))
     if not args.no_board:                     # v19.5 (K1): the record's document of work
         app.work = work_of(config, history, app)
+        app.places = places_source.PlacesSource(config, tz=app.usage_src.tz, wait=kept.REQUEST_WAIT)       # v21.7
     if history is not None and not args.no_board:
         app.efficiency = efficiency_of(config, vault_dir, history, app)
         if app.health is not None:            # v17.4 (K4): Health's rules edits, from the same records

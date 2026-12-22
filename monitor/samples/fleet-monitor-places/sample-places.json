@@ -1,0 +1,662 @@
+{
+ "ceiling": 8,
+ "counts": {
+  "could": 4,
+  "could_since": 1797962012.0,
+  "could_stripe": true,
+  "extra": 8,
+  "free": 8,
+  "free_extra": 3,
+  "free_own": 5,
+  "lent": 1,
+  "open": 14,
+  "own": 6,
+  "working": 1,
+  "working_agents": [
+   "weavers"
+  ]
+ },
+ "folded": {
+  "agents": [
+   "carders",
+   "dyers",
+   "finishers",
+   "fullers",
+   "spinners"
+  ],
+  "free": 5
+ },
+ "inspector": {
+  "limit": 4,
+  "longest_since": 1797965912.0,
+  "names": [
+   "inspector"
+  ],
+  "queue": [],
+  "ruling": 1,
+  "slots": [
+   {
+    "agent": "weavers",
+    "mark": 1,
+    "order": "job-42",
+    "place": null,
+    "repo": "warp_lib",
+    "reported": 1797965912.0,
+    "ruling": 1797966272.0,
+    "task": "piece-t42"
+   }
+  ]
+ },
+ "measured_since": 1796929832.0,
+ "next": null,
+ "now": 1797966632.0,
+ "now_iso": "2026-12-22T14:10:32-05:00",
+ "own": [
+  {
+   "agent": "weavers",
+   "mark": null,
+   "order": "job-41",
+   "place": "own",
+   "state": "working",
+   "stripe": null
+  },
+  {
+   "order": null,
+   "state": "free"
+  },
+  {
+   "order": null,
+   "state": "free"
+  },
+  {
+   "order": null,
+   "state": "free"
+  },
+  {
+   "order": null,
+   "state": "free"
+  },
+  {
+   "order": null,
+   "state": "free"
+  }
+ ],
+ "pool": [
+  {
+   "agent": "weavers",
+   "mark": 1,
+   "order": "job-42",
+   "place": "extra",
+   "state": "lent",
+   "stripe": null
+  },
+  {
+   "agent": "weavers",
+   "mark": null,
+   "order": "job-43",
+   "place": "extra",
+   "state": "could",
+   "stripe": true
+  },
+  {
+   "agent": "weavers",
+   "mark": null,
+   "order": "job-44",
+   "place": "extra",
+   "state": "could",
+   "stripe": true
+  },
+  {
+   "agent": "weavers",
+   "mark": null,
+   "order": "job-45",
+   "place": "extra",
+   "state": "could",
+   "stripe": true
+  },
+  {
+   "agent": "weavers",
+   "mark": null,
+   "order": "job-46",
+   "place": "extra",
+   "state": "could",
+   "stripe": true
+  },
+  {
+   "order": null,
+   "state": "free"
+  },
+  {
+   "order": null,
+   "state": "free"
+  },
+  {
+   "order": null,
+   "state": "free"
+  }
+ ],
+ "ranges": {
+  "14d": {
+   "columns": [
+    {
+     "at": "2026-12-09T00:00:00-05:00",
+     "measured": 0.0,
+     "places": null
+    },
+    {
+     "at": "2026-12-10T00:00:00-05:00",
+     "measured": 0.375,
+     "places": {
+      "could": 0.0,
+      "free": 2.67,
+      "lent": 0.78,
+      "working": 2.56
+     }
+    },
+    {
+     "at": "2026-12-11T00:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 2.71,
+      "lent": 0.67,
+      "working": 2.62
+     }
+    },
+    {
+     "at": "2026-12-12T00:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 2.67,
+      "lent": 0.71,
+      "working": 2.62
+     }
+    },
+    {
+     "at": "2026-12-13T00:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 2.71,
+      "lent": 0.67,
+      "working": 2.62
+     }
+    },
+    {
+     "at": "2026-12-14T00:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 2.67,
+      "lent": 0.71,
+      "working": 2.62
+     }
+    },
+    {
+     "at": "2026-12-15T00:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 2.71,
+      "lent": 0.67,
+      "working": 2.62
+     }
+    },
+    {
+     "at": "2026-12-16T00:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 2.67,
+      "lent": 0.71,
+      "working": 2.62
+     }
+    },
+    {
+     "at": "2026-12-17T00:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 2.71,
+      "lent": 0.67,
+      "working": 2.62
+     }
+    },
+    {
+     "at": "2026-12-18T00:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 2.67,
+      "lent": 0.71,
+      "working": 2.62
+     }
+    },
+    {
+     "at": "2026-12-19T00:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 2.71,
+      "lent": 0.67,
+      "working": 2.62
+     }
+    },
+    {
+     "at": "2026-12-20T00:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 2.67,
+      "lent": 0.71,
+      "working": 2.62
+     }
+    },
+    {
+     "at": "2026-12-21T00:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 2.71,
+      "lent": 0.67,
+      "working": 2.62
+     }
+    },
+    {
+     "at": "2026-12-22T00:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.4,
+      "free": 4.19,
+      "lent": 0.58,
+      "working": 1.71
+     }
+    }
+   ],
+   "events": [
+    {
+     "at": "2026-12-22T06:40:00-05:00",
+     "text": "pace hold"
+    },
+    {
+     "at": "2026-12-22T11:30:00-05:00",
+     "text": "hold lifted"
+    },
+    {
+     "at": "2026-12-22T12:50:00-05:00",
+     "text": "ceiling raised to 8"
+    },
+    {
+     "at": "2026-12-22T13:36:32-05:00",
+     "text": "extra places 0 to 8"
+    }
+   ],
+   "totals": {
+    "could": 5.7,
+    "lent": 196.2,
+    "lent_share": 11,
+    "measured": true,
+    "open": 1735.5,
+    "picks": 6,
+    "tell_minutes": 14.0,
+    "working": 740.2,
+    "working_share": 43
+   },
+   "unit": "day"
+  },
+  "24h": {
+   "columns": [
+    {
+     "at": "2026-12-21T15:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 2.0,
+      "lent": 1.0,
+      "working": 3.0
+     }
+    },
+    {
+     "at": "2026-12-21T16:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 3.0,
+      "lent": 0.0,
+      "working": 3.0
+     }
+    },
+    {
+     "at": "2026-12-21T17:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 3.0,
+      "lent": 1.0,
+      "working": 2.0
+     }
+    },
+    {
+     "at": "2026-12-21T18:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 2.0,
+      "lent": 1.0,
+      "working": 3.0
+     }
+    },
+    {
+     "at": "2026-12-21T19:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 3.0,
+      "lent": 0.0,
+      "working": 3.0
+     }
+    },
+    {
+     "at": "2026-12-21T20:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 3.0,
+      "lent": 1.0,
+      "working": 2.0
+     }
+    },
+    {
+     "at": "2026-12-21T21:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 2.0,
+      "lent": 1.0,
+      "working": 3.0
+     }
+    },
+    {
+     "at": "2026-12-21T22:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 3.0,
+      "lent": 0.0,
+      "working": 3.0
+     }
+    },
+    {
+     "at": "2026-12-21T23:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 3.0,
+      "lent": 1.0,
+      "working": 2.0
+     }
+    },
+    {
+     "at": "2026-12-22T00:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 2.0,
+      "lent": 1.0,
+      "working": 3.0
+     }
+    },
+    {
+     "at": "2026-12-22T01:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 3.0,
+      "lent": 0.0,
+      "working": 3.0
+     }
+    },
+    {
+     "at": "2026-12-22T02:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 3.0,
+      "lent": 1.0,
+      "working": 2.0
+     }
+    },
+    {
+     "at": "2026-12-22T03:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 2.0,
+      "lent": 1.0,
+      "working": 3.0
+     }
+    },
+    {
+     "at": "2026-12-22T04:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 3.0,
+      "lent": 0.0,
+      "working": 3.0
+     }
+    },
+    {
+     "at": "2026-12-22T05:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 3.0,
+      "lent": 1.0,
+      "working": 2.0
+     }
+    },
+    {
+     "at": "2026-12-22T06:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 3.0,
+      "lent": 1.0,
+      "working": 2.0
+     }
+    },
+    {
+     "at": "2026-12-22T07:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 5.0,
+      "lent": 0.0,
+      "working": 1.0
+     }
+    },
+    {
+     "at": "2026-12-22T08:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 6.0,
+      "lent": 0.0,
+      "working": 0.0
+     }
+    },
+    {
+     "at": "2026-12-22T09:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 6.0,
+      "lent": 0.0,
+      "working": 0.0
+     }
+    },
+    {
+     "at": "2026-12-22T10:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 6.0,
+      "lent": 0.0,
+      "working": 0.0
+     }
+    },
+    {
+     "at": "2026-12-22T11:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 0.0,
+      "free": 3.0,
+      "lent": 1.0,
+      "working": 2.0
+     }
+    },
+    {
+     "at": "2026-12-22T12:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 1.0,
+      "free": 5.0,
+      "lent": 1.0,
+      "working": 2.0
+     }
+    },
+    {
+     "at": "2026-12-22T13:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 4.0,
+      "free": 8.0,
+      "lent": 1.0,
+      "working": 1.0
+     }
+    },
+    {
+     "at": "2026-12-22T14:00:00-05:00",
+     "measured": 1.0,
+     "places": {
+      "could": 4.0,
+      "free": 8.0,
+      "lent": 1.0,
+      "working": 1.0
+     }
+    }
+   ],
+   "events": [
+    {
+     "at": "2026-12-22T06:40:00-05:00",
+     "text": "pace hold"
+    },
+    {
+     "at": "2026-12-22T11:30:00-05:00",
+     "text": "hold lifted"
+    },
+    {
+     "at": "2026-12-22T12:50:00-05:00",
+     "text": "ceiling raised to 8"
+    },
+    {
+     "at": "2026-12-22T13:36:32-05:00",
+     "text": "extra places 0 to 8"
+    }
+   ],
+   "totals": {
+    "could": 5.7,
+    "lent": 14.2,
+    "lent_share": 9,
+    "measured": true,
+    "open": 151.5,
+    "picks": 6,
+    "tell_minutes": 14.0,
+    "working": 48.2,
+    "working_share": 32
+   },
+   "unit": "hour"
+  }
+ },
+ "stripe_minutes": 10,
+ "trades": [
+  {
+   "agent": "weavers",
+   "could": 4,
+   "holds": 2,
+   "more": 0,
+   "rows": [
+    {
+     "at": 1797966032.0,
+     "order": "job-41",
+     "place": "own",
+     "repo": "shuttle_lib",
+     "state": "working",
+     "task": "piece-t41"
+    },
+    {
+     "at": 1797965912.0,
+     "mark": 1,
+     "order": "job-42",
+     "place": "extra",
+     "repo": "warp_lib",
+     "state": "lent",
+     "task": "piece-t42"
+    },
+    {
+     "at": 1797962012.0,
+     "order": "job-43",
+     "place": "extra",
+     "repo": "reed_lib",
+     "score": "score 5: a single order 5",
+     "state": "could",
+     "stripe": true,
+     "task": "piece-t43"
+    },
+    {
+     "at": 1797962012.0,
+     "order": "job-44",
+     "place": "extra",
+     "repo": "heddle_lib",
+     "score": "score 5: a single order 5",
+     "state": "could",
+     "stripe": true,
+     "task": "piece-t44"
+    },
+    {
+     "at": 1797962072.0,
+     "order": "job-45",
+     "place": "extra",
+     "repo": "beam_lib",
+     "score": "score 5: a single order 5",
+     "state": "could",
+     "stripe": true,
+     "task": "piece-t45"
+    },
+    {
+     "at": 1797962192.0,
+     "order": "job-46",
+     "place": "extra",
+     "repo": "treadle_lib",
+     "score": "score 5: a single order 5",
+     "state": "could",
+     "stripe": true,
+     "task": "piece-t46"
+    },
+    {
+     "detail": "behind job-41",
+     "order": "job-47",
+     "place": null,
+     "repo": "shuttle_lib",
+     "state": "waits",
+     "task": "piece-t47",
+     "word": "Repository in use"
+    }
+   ]
+  }
+ ],
+ "turning": true,
+ "why": "The week is 86 points short of the ceiling, so the target is 8 extra places"
+}

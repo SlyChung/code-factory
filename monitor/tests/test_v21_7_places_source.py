@@ -1,0 +1,220 @@
+"""v21.7: the Places screen's document and the record behind it, as the collector serves and exports them.
+
+  Served   GET /api/places and GET /api/places-record, to a signed-in owner only; 503 where the board is off
+  Bound    the first answer on v21's board of 2,000 orders is inside v21's bound, and the kept document says its age
+  Export   the day's capacity file's new columns, empty on a line from before them; place-events and place-hours
+  Sample   the committed sample is what tools/places_sample.py writes
+
+    python3 -m unittest discover -s tests -p 'test_v21_7_places_source.py'     (from monitor/)
+"""
+import csv
+import datetime
+import json
+import os
+import shutil
+import sys
+import tempfile
+import threading
+import time
+import unittest
+
+from _collector_support import Clock, Http, Tree, collector, factory_site
+
+import base_export
+import kept
+import places_source
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+import places_sample as PS  # noqa: E402
+
+UTC = datetime.timezone.utc
+BOUND = 3.0          # v21's, for every screen's first answer
+NEW = ("places_own", "places_extra", "places_working", "places_lent", "places_could_be_filled", "places_free", "ruling",
+       "ceiling", "target", "week_used", "week_landing", "pace_hold")
+LO = datetime.datetime(2026, 12, 22, tzinfo=UTC).timestamp()
+
+
+def v21_2_line(t):
+    """A capacity line as v21.2 wrote it: none of v21.7's fields."""
+    return {"t": t, "allowed": 3, "in_use": 2, "working": ["dyers", "weavers"],
+            "idle_with_work": ["carders"], "idle_without": ["fullers"], "agents": {}, "open": 9,
+            "ready": {"finishes": 1, "continues": 0, "single": 2, "starts": 3}, "lent": 2, "queued": 0}
+
+
+def v21_7_line(t, working=2, lent=1, could=1, free=2):
+    return dict(v21_2_line(t), lent=lent, places={"working": working, "lent": lent, "could": could, "free": free, "own": 4,
+                                                  "extra": working + lent + could + free - 4},
+                held={"weavers": {"working": working, "lent": lent}}, ruling=lent, max=3, target=2, holding=False,
+                week_used=41.5, week_landing=66.0)
+
+
+def write(path, rows):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as h:
+        h.writelines(json.dumps(r) + "\n" for r in rows)
+
+
+class Served(unittest.TestCase):
+    def setUp(self):
+        self.t = Tree()
+        self.addCleanup(self.t.close)
+        self.t.write_meter()
+        self.app = self.t.app(clock=Clock())
+        self.http = Http(self.app, login=True)
+        self.addCleanup(self.http.close)
+        self.root = tempfile.mkdtemp(prefix="places-record-")
+        self.addCleanup(shutil.rmtree, self.root, True)
+
+    def get(self, path, **kw):
+        st, _, body = self.http.request("GET", path, **kw)
+        return st, json.loads(body or b"{}")
+
+    def test_the_document_and_the_record_are_behind_the_login(self):
+        for path in ("/api/places", "/api/places-record"):
+            self.assertEqual(self.get(path, auth=False)[0], 401, path)
+
+    def test_with_the_board_off_each_says_so(self):
+        for path in ("/api/places", "/api/places-record"):
+            self.assertEqual(self.get(path), (503, {"error": "the board is off"}), path)
+
+    def test_the_document_is_the_source_s(self):
+        self.app.places = type("Source", (), {"doc": lambda self: (200, {"counts": {"open": 14}})})()
+        self.assertEqual(self.get("/api/places"), (200, {"counts": {"open": 14}}))
+
+    def test_the_record_of_a_range(self):
+        import placelog
+        import places
+        config = PS.config(self.root)
+        write(places.capacity_path(config), [v21_7_line(LO + n * 600) for n in range(6)])
+        write(placelog.events_path(config), [{"t": LO + 60, "event": "picked", "order": "job-1", "agent": "weavers",
+                                              "repo": "warp_lib", "place": "own"},
+                                             {"t": LO + 3 * 86400, "event": "picked", "order": "job-2", "agent": "weavers"}])
+        self.app.places = places_source.PlacesSource(config)
+        self.app.usage_src.tz = UTC
+        st, doc = self.get("/api/places-record?from=2026-12-22&to=2026-12-22")
+        self.assertEqual(st, 200, doc)
+        self.assertEqual([dict(zip(doc["events"]["columns"], r))["order"] for r in doc["events"]["rows"]], ["job-1"])
+        first = dict(zip(doc["hours"]["columns"], doc["hours"]["rows"][0]))
+        self.assertEqual((first["agent"], first["open"], first["working"], first["lent"]), ("", 6, 2, 1))
+        self.assertEqual(self.get("/api/places-record?from=yesterday")[0], 400)
+
+    def test_the_collector_reads_it_on_its_board_thread(self):
+        polled = []
+        self.app.places = type("Source", (), {"poll": lambda self: polled.append(1)})()
+        self.app.poll_board()
+        self.assertEqual(polled, [1])
+        with open(collector.__file__) as h:
+            self.assertIn("places_source.PlacesSource(config, tz=app.usage_src.tz, wait=kept.REQUEST_WAIT)", h.read())
+
+
+class Bound(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import _big_board
+        cls.before = factory_site.SITE
+        cls.root, cls.config = _big_board.factory()
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.root, ignore_errors=True)
+        factory_site.use(cls.before)
+
+    def test_the_first_answer_is_inside_the_bound_and_an_old_one_says_its_age(self):
+        src = places_source.PlacesSource(self.config, wait=kept.REQUEST_WAIT)
+        t0 = time.monotonic()
+        code, doc = src.doc()
+        self.assertLess(time.monotonic() - t0, BOUND)
+        self.assertTrue(code == 200 or doc.get("pending"), (code, doc))
+        for _ in range(400):
+            code, doc = src.doc()
+            if code == 200:
+                break
+            time.sleep(0.05)
+        self.assertEqual(code, 200, doc)
+        c = doc["counts"]
+        self.assertEqual(c["open"], c["working"] + c["lent"] + c["could"] + c["free"])
+        real, gate = src.build, threading.Event()
+        self.addCleanup(gate.set)
+        src._kept.build = lambda: (gate.wait(10), real())[1]      # a read slower than a request waits
+        src._kept.clock = lambda: time.time() + 60
+        t0 = time.monotonic()
+        code, doc = src.doc()
+        self.assertLess(time.monotonic() - t0, BOUND)
+        self.assertEqual(code, 200, "the last document, not a wait")
+        self.assertGreater(doc["kept"]["age_seconds"], 50)
+
+    def test_the_document_itself_is_built_inside_the_bound(self):
+        src = places_source.PlacesSource(self.config)
+        src.doc()
+        took = []
+        for _ in range(2):
+            t0 = time.monotonic()
+            self.assertEqual(src.build()[0], 200)
+            took.append(time.monotonic() - t0)
+        self.assertLess(min(took), BOUND)
+
+
+class NoRecord(unittest.TestCase):
+    def test_a_vault_without_the_record_is_told_and_never_a_crash(self):
+        root = tempfile.mkdtemp(prefix="places-none-")
+        self.addCleanup(shutil.rmtree, root, True)
+        code, doc = places_source.PlacesSource(PS.config(root)).doc()
+        self.assertEqual(code, 503)
+        self.assertIn("no board record", doc["error"])
+
+
+class Export(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp(prefix="places-export-")
+        self.addCleanup(shutil.rmtree, self.d, True)
+        self.capacity = os.path.join(self.d, "floor", "capacity.jsonl")
+
+    def files(self):
+        class Store:
+            def ledger_rows(self, lo, hi, marked=False):
+                return []
+
+            def base_rows(self, a, b):
+                return []
+        out = os.path.join(self.d, "out")
+        base_export.write_csv(Store(), out, "2026-12-22", UTC, capacity=self.capacity)
+        got = {}
+        for name in os.listdir(out):
+            with open(os.path.join(out, name)) as h:
+                got[name] = list(csv.DictReader(h))
+        return got
+
+    def test_the_capacity_file_s_new_columns_and_an_old_line_s_are_empty_never_zero(self):
+        self.assertEqual(base_export.CAPACITY_COLS[-len(NEW):], NEW)
+        write(self.capacity, [v21_2_line(LO + 60), v21_7_line(LO + 700)])
+        old, new = self.files()["capacity-2026-12-22.csv"]
+        self.assertEqual({k: old[k] for k in NEW}, dict.fromkeys(NEW, ""))
+        self.assertEqual([new[k] for k in NEW], ["4", "2", "2", "1", "1", "2", "1", "3", "2", "41.5", "66.0", "0"])
+
+    def test_the_day_s_events_and_place_hours(self):
+        write(self.capacity, [v21_7_line(LO + n * 600) for n in range(13)])
+        write(os.path.join(self.d, "floor", "place-events.jsonl"),
+              [{"t": LO - 60, "event": "told", "order": "job-1", "agent": "weavers"},
+               {"t": LO + 60, "event": "picked", "order": "job-1", "agent": "weavers", "repo": "warp_lib", "place": "extra"}])
+        got = self.files()
+        self.assertEqual([(e["event"], e["order"], e["place"]) for e in got["place-events-2026-12-22.csv"]],
+                         [("picked", "job-1", "extra")])
+        hours = got["place-hours-2026-12-22.csv"]
+        self.assertEqual({h["agent"] for h in hours}, {"", "weavers", "inspector"})
+        first = next(h for h in hours if h["agent"] == "")
+        self.assertEqual((float(first["open"]), float(first["working"]), float(first["measured_minutes"])), (6, 2, 60))
+
+    def test_a_record_from_before_leaves_both_files_with_their_heads_alone(self):
+        write(self.capacity, [v21_2_line(LO + 60)])
+        got = self.files()
+        self.assertEqual((got["place-events-2026-12-22.csv"], got["place-hours-2026-12-22.csv"]), ([], []))
+
+
+class Sample(unittest.TestCase):
+    def test_the_committed_sample_is_the_generator_s(self):
+        with open(PS.PATH, encoding="utf-8") as h:
+            self.assertEqual(h.read(), PS.text(), "run tools/places_sample.py --write")
+
+
+if __name__ == "__main__":
+    unittest.main()
