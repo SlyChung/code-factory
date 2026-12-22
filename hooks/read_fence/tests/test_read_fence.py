@@ -512,15 +512,19 @@ class TheWatchersOwnFiles(ReadFence):
                             "d=$(date +%%F); cat < %s/lines-$d.log" % watch,
                             "f=status.json; cd %s && cat watch/$f" % os.path.dirname(watch),
                             "cd %s && for f in watch/*.log; do cat $f; done" % os.path.dirname(watch),
-                            "cd \"$PWD/_tools/watch\" && cat status.json", "W=%s; cd $W && cat *.log" % watch,
-                            "T=%s; jq . $T/watch/status.json" % os.path.dirname(watch),
-                            "T=%s; python3 -m json.tool $T/watch/status.json" % os.path.dirname(watch),
-                            "T=%s; while read l; do echo $l; done < $T/watch/status.txt" % os.path.dirname(watch),
-                            "T=%s; find $T/watch -name '*.log' -exec cat {} +" % os.path.dirname(watch),
-                            "find %s -name '*.log' -exec cat {} +" % watch,
-                            "cd %s && ls -t | head -1 | xargs cat" % watch):
+                            "cd \"$PWD/_tools/watch\" && cat status.json", "W=%s; cd $W && cat *.log" % watch):
                 with self.subTest(agent=agent, command=command):
                     code, err = self.run_hook(agent, "Bash", {"command": command})
+                    self.assertEqual(code, 2, err)
+
+    def test_the_tools_folder_by_a_link(self):
+        """Review 6: the settings name a link, and an agent types the link's name."""
+        os.rename(self.P("_tools"), self.P("real-t"))
+        os.symlink(self.P("real-t"), self.P("_tools"))
+        for agent in ("planner", "millwright"):
+            for command in ("cat _tools/watch/$f", "cat real-t/watch/$f"):
+                with self.subTest(agent=agent, command=command):
+                    code, err = self.run_hook(agent, "Bash", {"command": command}, cwd=self.root)
                     self.assertEqual(code, 2, err)
 
     def test_other_words_worked_out_are_read_as_before(self):
@@ -528,7 +532,8 @@ class TheWatchersOwnFiles(ReadFence):
             self.allowed(agent, "Bash", {"command": "cat notes/$(date +%F).md"}, cwd=self.root)
             self.allowed(agent, "Bash", {"command": "cd notes && factory watch | head -n $n"}, cwd=self.root)
             for command in ("cat src/watch/$f", "head -n $n src/watch.py", "cd $R && cat src/watch/index.js",
-                            "cd $R && ls src/watch/ | head", "grep -n \"$x\" /usr/bin/watch", "cat guide-lines-$n.md"):
+                            "cd $R && ls src/watch/ | head", "echo $x; cat docs/lines-2.md",
+                            "for f in a b; do echo $f; done; ls _tools/watch/", "cat chunk-{1..300}.txt", "grep -n \"$x\" /usr/bin/watch", "cat guide-lines-$n.md"):
                 with self.subTest(agent=agent, command=command):       # review 5: another folder of that name
                     self.allowed(agent, "Bash", {"command": command}, cwd=self.root)
         self.allowed("shop", "Bash", {"command": "cd $R && cat src/watch/index.js"}, cwd=self.root)
@@ -652,7 +657,7 @@ class TheFirstRead(ReadFence):
                 self.assertEqual(self.reads(), [])
 
     def test_one_searched_for_its_lines_is_read(self):
-        for command in ("grep -n From %s; ls", "grep -n -e '- closed' %s; ls", "grep -A 3 -- -l %s"):
+        for command in ("sed -ne 1,5p %s; ls", "sed -n 1,5p %s; ls", "awk -F: '{print}' %s; ls", "grep -n From %s; ls", "grep -n -e '- closed' %s; ls", "grep -A 3 -- -l %s"):
             with self.subTest(command=command):
                 self.allowed("shop", "Bash", {"command": "cd mail/shop && " + command % self.LETTER}, cwd=self.root)
                 self.assertEqual([r["letter"] for r in self.reads()], [self.LETTER])

@@ -2310,3 +2310,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   rule on the watcher's folder caught any folder called `watch`, and missed `jq`, `find -exec` and `xargs`: it now asks for
   the tools folder, and refuses whatever may open a file there that the text does not fix. Red first: 1 of 14 in bin,
   40 cases in the read hook.
+- 2026-12-22: review 6 of v21.4 (on 5a774f7..0cea702): nine findings, all on the read hook. Real and fixed: `sed -ne` and a
+  letter, a tools folder that is a link, a long brace range refused by the step that only records, and ordinary commands
+  refused beside the folder's name. Decided: the rule on the watcher's folder goes back to the reading commands, and the
+  CHANGELOG lists what it does not see. A text rule cannot hold against a command built to pass it, the files hold no
+  secret, and each round of widening it refused honest work. Red first: 9 cases.
