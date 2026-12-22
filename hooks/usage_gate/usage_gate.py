@@ -167,18 +167,15 @@ def _later(existing, incoming, now):
 def _merge_one(existing, incoming, now, hold):
     if existing is None:
         return incoming
-    same = incoming["resets_at"] == existing["resets_at"]
+    if not same_window(incoming["resets_at"], existing["resets_at"]):
+        return incoming if incoming["resets_at"] > existing["resets_at"] else existing       # a later week, or an older
     later = _later(existing, incoming, now)
-    if later is not None and same_window(incoming["resets_at"], existing["resets_at"]):
-        if not later:
-            return existing
-        return dict(incoming, resets_at=max(incoming["resets_at"], existing["resets_at"]))   # one window, one time:
-    #                                               the watcher's letter for a shut is one for each reset time
-    if incoming["resets_at"] < existing["resets_at"]:
-        return existing  # an older window
-    if same and incoming["used_percentage"] < existing["used_percentage"] and now - existing["observed_at"] < hold:
+    if later is None:                                       # the rule from before: a lower reading waits
+        later = not (incoming["used_percentage"] < existing["used_percentage"] and now - existing["observed_at"] < hold)
+    if not later:
         return existing
-    return incoming
+    return dict(incoming, resets_at=max(incoming["resets_at"], existing["resets_at"]))       # one window, one time: the
+    #                                                         watcher's letter for a shut is one for each reset time
 
 
 def merge(existing, incoming, now, hold=HOLD_SECONDS):

@@ -2263,3 +2263,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   response whose reset time was seconds lower moved the window's stored one down, and the owner could get a second
   letter for one five-hour shut; a clock put back dropped the session in use from its agent's kept ones. Red first: gate
   2 of 68; then OK.
+- 2026-12-22: review 21 of v21.3 (on cf20d23..4e699f5): one finding, real: with one reset time kept for a window, a
+  reading that cannot be told and says a time seconds lower was dropped as an older week's. The merge now tells weeks
+  apart by `same_window` everywhere. Red first: gate 1 of 68; then OK.

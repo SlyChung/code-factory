@@ -148,6 +148,10 @@ class ANewWeek(Sessions):
         self.assertEqual(self.used(), 0)
         with open(self.meter) as h:                    # review 20: the shut letter is one for each reset time
             self.assertEqual(json.load(h)["resets_at"], self.resets + 5, "one window keeps one reset time")
+        self.start("old-cli", api=None)                # review 21: ... whose lower one says no older window
+        self.sessions["old-cli"].update(used=90, resets=self.resets)
+        self.redraw("old-cli")
+        self.assertEqual(self.used(), 90)
 
 
 class ACleanSession(Sessions):
