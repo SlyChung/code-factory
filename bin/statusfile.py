@@ -136,10 +136,13 @@ def agents(config, rec, now, lanes, running, stale=()):
     for stem in config.agents:
         lane, mine, clear = lanes.get(stem) or {}, kept.get(stem) or {}, clears.get(stem) or {}
         work = places.busy(rec, stem) if rec is not None else []
+        up = running(stem)
         call = None if lane.get("pane") else lane.get("last_call")      # a pane's is its last print, not a turn
         turn = max((t for t in (call, theloop.turn_ended(config, stem), theloop.turn_worked(config, stem))
                     if t is not None), default=None)
-        if not running(stem):
+        if up is None:
+            state = "unknown"                     # tmux could not be asked: whether its session is up cannot be told
+        elif not up:
             state = "down"
         elif lane.get("state") not in (None, "idle") or lane.get("subs_running") or any(
                 o["status"] == "picked" for o in work):
@@ -192,6 +195,30 @@ def _collectors(config, now):
     return out
 
 
+def _sessions():
+    collector = os.path.join(KIT, "monitor", "collector")
+    if collector not in sys.path:
+        sys.path.insert(0, collector)
+    import health_source
+    return health_source.tmux_sessions()
+
+
+def _readable(config):
+    """Raises when a record behind Health's red items is there and cannot be read: Health's own readers take such a file
+    as an empty one, and an item in it would be gone from the line without a word."""
+    import fleetwatch
+    import floor
+    import permstops
+    refusals, prompts = permstops.paths(config)
+    for path, whole in ((floor.findings_path(config), True), (floor.record_path(config), True), (prompts, True),
+                        (refusals, False), (fleetwatch.log_path(config), False)):
+        try:
+            with open(path, encoding="utf-8", errors="strict" if whole else "replace") as h:
+                json.load(h) if whole else h.read(1)
+        except FileNotFoundError:
+            pass
+
+
 def red(config, rec, now, was=(), collected=None):
     """Every red item on Health now, [{kind, text, since}], worked out as the dashboard does it, from the same records
     (monitor/collector/health_source.py) and never by asking it. since: when it began; where nothing says, when this
@@ -204,6 +231,7 @@ def red(config, rec, now, was=(), collected=None):
     import health_source
     import permstops
     import red_lines
+    _readable(config)
     before, tz = factory_site.SITE, _tz(config)
     factory_site.use(factory_site.from_config(config))
     try:
@@ -254,8 +282,9 @@ def line_of(doc, clock):
 
 
 def build(config, now, lanes=None, running=None, failed=None):
-    """The status document. failed: what stopped the watcher's own passes, when something did. A part that cannot be read is null and named in `unread`; it stops no other."""
-    import fleetagent
+    """The status document. failed: what stopped the watcher's own passes, when something did. running(stem): whether its
+    session is up, None when that cannot be told. A part that cannot be read is null and named in `unread`; it stops no
+    other."""
     import fleetfresh
     import fleetwatch
     import halt
@@ -268,10 +297,12 @@ def build(config, now, lanes=None, running=None, failed=None):
             unread.append("%s: %s" % (name, type(problem).__name__))
             return None
     if running is None:
-        up = part("sessions", fleetagent.tmux_sessions) or ()
+        up = part("sessions", _sessions)          # as Health reads them: None when tmux cannot be asked
+        if up is None:
+            unread.append("sessions: not known")
 
         def running(stem):
-            return config.session(stem) in up
+            return None if up is None else config.session(stem) in up
     try:
         with open(paths(config)[0], encoding="utf-8") as h:
             was = json.load(h).get("red") or ()

@@ -215,6 +215,34 @@ class UnreadLetter(Wd.Watched):
         theloop.record_clear(self.config(), "builders", "cleared", "wo ended", now - 6, typed=now)
         self.assertEqual(self.fleetwatch._cleared_since(self.config(), "builders", now - 3)["why"], "wo ended")
 
+    def test_a_turn_after_the_clear_is_not_the_pokes(self):
+        """Review 3: the clear's own start line begins a turn."""
+        import theloop
+        self.letter()
+        self.poke()
+        theloop.record_clear(self.config(), "builders", "cleared", "its commits landed", NOW + 2 * MIN)
+        self.fleetwatch.pokes_followed(self.config(), NOW + 4 * MIN, {"builders": {"last_call": NOW + 3 * MIN}})
+        e, = self.followed()
+        self.assertEqual((e["turn"], e["cleared"]), (None, "its commits landed"), "it cannot be told")
+
+    def test_a_turn_that_ends_while_the_poke_is_being_sent_is_the_pokes(self):
+        """Review 3: the sender may wait for the turn it started to end; the poke is as old as its sending."""
+        import time
+        import typist
+        self.letter()
+        self.addCleanup(setattr, typist, "send", typist.send)
+
+        def send(*a, **k):
+            self.a_turn(time.time())
+            time.sleep(0.05)
+            return typist.SUBMITTED, ""
+        typist.send = send
+        at = time.time()
+        self.poke(now=None)
+        self.fleetwatch.pokes_followed(self.config(), at + 40 * MIN, {})
+        e, = self.followed()
+        self.assertIs(e["turn"], True)
+
     def test_a_poke_nothing_followed_says_no_turn(self):
         self.letter()
         self.poke()

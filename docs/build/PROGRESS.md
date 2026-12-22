@@ -2292,3 +2292,10 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   nothing was held in silence (kept, since the brief says any unread letter, and now on Health in amber after
   `board.clear_owed_minutes`). Not real: a clear owed never lands on a picked order, for the pick is refused while one is
   owed; a test now says so. Red first: 4 of 45; then OK.
+- 2026-12-22: review 3 of v21.4 (on ed9ad7f..8de7118): seven findings, all real. The planner, the inspector and the
+  millwright could read the watcher's lines through a day worked out as the command runs: refused now. A letter read by
+  `cd <mailbox> && cat <letter>` was not recorded as read, and held its reader's clear. The line said `OK` while tmux
+  could not be asked, while a pass that says its own failure was failing, and while a record behind Health's red items
+  was damaged. A turn after the clear was counted as the poke's, and one that ended during the sending was not. Also
+  `installed_cli` is named among what types nothing (v21.5's thread found that test red). Red first: 8 of 26 in bin, 25
+  cases in the read hook; then OK.

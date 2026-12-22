@@ -503,6 +503,21 @@ class TheWatchersOwnFiles(ReadFence):
                         self.assertEqual(code, 2, (command, err))
             os.remove(f)
 
+    def test_nor_by_a_word_worked_out_as_the_command_runs(self):
+        """Review 3 of v21.4: the day in the name is what a command would work out."""
+        watch = self.P("_tools/watch")
+        for agent in self.AGENTS:
+            for command in ("cat %s/lines-$(date +%%F).log" % watch, "cd %s && cat lines-$(date +%%F).log" % watch,
+                            "cd %s && cat $f" % watch, "tail -n 5 %s/$f" % watch, "cat %s/lines-*.log; echo 'half" % watch,
+                            "d=$(date +%%F); cat < %s/lines-$d.log" % watch):
+                with self.subTest(agent=agent, command=command):
+                    code, err = self.run_hook(agent, "Bash", {"command": command})
+                    self.assertEqual(code, 2, err)
+
+    def test_other_words_worked_out_are_read_as_before(self):
+        for agent in ("planner", "millwright"):
+            self.allowed(agent, "Bash", {"command": "cat notes/$(date +%F).md"}, cwd=self.root)
+
 
 class TheMcpServersFiles(ReadFence):
     """v18.7 (K1.5, K3): the factory's MCP server's record of calls and its secret file, and the figures file the
@@ -596,9 +611,23 @@ class TheFirstRead(ReadFence):
         self.allowed("shop", "Bash", {"command": "cat mail/shop/2026-11-13-store-clock-t4-a-question.md"}, cwd=self.root)
         self.assertEqual([r["letter"] for r in self.reads()], ["2026-11-13-store-clock-t4-a-question.md"])
 
+    def test_a_letter_read_among_other_commands_is_recorded(self):
+        """Review 3 of v21.4: a letter read and not recorded as read holds its reader's clear."""
+        for command in ("cd mail/shop && cat %s", "ls mail/shop; cat mail/shop/%s", "cat mail/shop/%s && echo read",
+                        "cd mail/shop && ls && head -n 40 ./%s"):
+            with self.subTest(command=command):
+                self.allowed("shop", "Bash", {"command": command % self.LETTER}, cwd=self.root)
+                self.assertEqual([r["letter"] for r in self.reads()], [self.LETTER])
+                os.remove(self.record)
+        self.allowed("shop", "Bash", {"command": "cd mail/shop && cat *.md"}, cwd=self.root)
+        self.assertEqual(len(self.reads()), 2)
+
     def test_a_listing_is_no_read(self):
         self.allowed("shop", "Bash", {"command": "ls -l mail/shop/%s" % self.LETTER}, cwd=self.root)
         self.assertEqual(self.reads(), [])
+        self.allowed("shop", "Bash", {"command": "ls -l mail/shop/%s; cat mail/shop/2026-11-13-store-clock-t4-a-question.md"
+                                      % self.LETTER}, cwd=self.root)
+        self.assertEqual([r["letter"] for r in self.reads()], ["2026-11-13-store-clock-t4-a-question.md"])
 
     def test_the_millwright_s_mailbox_is_issues(self):
         self.allowed("millwright", "Read", {"file_path": self.P("mail/issues/2026-11-12-shop-the-hook.md")})

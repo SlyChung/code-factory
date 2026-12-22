@@ -76,6 +76,7 @@ OWNER_FILES = ("monitor/devices.json", "watch/reads.jsonl", "watch/pokes.jsonl",
                "monitor/figures.json",
                "monitor/front-door.key")                                         # v21.1 (K1), and wherever the setting puts it
 OWNER_LINES = re.compile(r"lines-\d{4}-\d\d-\d\d\.log")    # v21.4 (K5): the watcher's printed lines, one file a day, in watch/
+NAMES_LINES = re.compile(r"(?<![\w-])lines-")               # ... named in a text whose day is worked out as it runs
 LETTER_READERS = {"cat", "head", "tail", "less", "more", "bat", "sed", "awk", "grep", "nl", "view"}   # print a file
 READS = os.path.join("watch", "reads.jsonl")      # v16.8 (K2): a letter's first read, by the agent whose mailbox holds it
 READ_TOOLS = ("Read", "Grep", "Glob", "LS", "Bash")
@@ -438,12 +439,17 @@ class Reader:
 
     def saw(self, scan):
         """The files a Bash command's text names as read: recorded as opened once it is allowed. An operand counts only
-        when every command in the text is one that prints a file (cat, head, less ...), so `ls <letter>` is no read."""
+        when a command that prints a file (cat, head, less ...) is given it, or every command in the text is one, so
+        `ls <letter>` is no read."""
+        import fnmatch
         readers = all(seen.name in LETTER_READERS for seen in scan.commands if seen.name)
+        given = [os.path.normpath(os.path.join(seen.cwd or self.cwd, os.path.expanduser(a))) for seen in scan.commands
+                 if seen.name in LETTER_READERS for a in seen.args if isinstance(a, str)]
         for access in scan.accesses:
             if access.recursive:
                 continue
-            if access.operation == "read" or (access.operation == "maybe_read" and readers):
+            if access.operation == "read" or (access.operation == "maybe_read" and (
+                    readers or any(fnmatch.fnmatchcase(os.path.normpath(access.path), g) for g in given))):
                 self.opened.append(os.path.realpath(os.path.normpath(access.path)))
 
     def record_reads(self, now=None):
@@ -526,13 +532,14 @@ class Reader:
             if self.kind == "inspector" and self.own and any(c in command for c in self.crews):
                 raise Refusal("INSPECTOR_OWN", "the command text could not be read (%s) and names a repository in a "
                               "trade's crew: brief a subagent (test-runner, code-checker) instead" % problem)
-            if any(os.path.basename(f) in command for f in self.owner_files) or OWNER_LINES.search(command):
+            if any(os.path.basename(f) in command for f in self.owner_files) or NAMES_LINES.search(command):
                 raise Refusal("OWNER_FILE", "the command names an owner's record (the monitor's devices or its front "
                               "door's secret) and its text could not be read (%s)" % problem)
             return
         if self.kind not in ("vault", "trade"):    # v16.4: the planner, the inspector, the millwright: only that file
             if self.kind == "inspector" and self.own:
                 self.judge_inspector_bash(scan)
+            self.judge_worked_out(scan, command)
             for access in scan.accesses:
                 literal = os.path.normpath(access.path)
                 self.judge_path(literal, os.path.realpath(literal), access.recursive or access.operation == "search",
@@ -553,6 +560,17 @@ class Reader:
             literal = os.path.normpath(access.path)
             self.judge_path(literal, os.path.realpath(literal), recursive, content)
         self.saw(scan)
+
+    def judge_worked_out(self, scan, command):
+        """v21.4 (K5): no reading command given a word worked out as it runs, in watch/ or beside a `lines-` name: the
+        watcher's files are named by their day. A trade's and the vault's are refused such a word anywhere."""
+        watch = (self.watch, os.path.join(os.path.basename(os.path.dirname(self.watch)), "watch") + "/")
+        near = NAMES_LINES.search(command) or any(w in command for w in watch)
+        for seen in scan.commands:
+            if seen.name in TRADE_READERS and seen.expanded and (
+                    near or seen.cwd and under(os.path.realpath(seen.cwd), self.watch)):
+                raise Refusal("OWNER_FILE", "`%s` is given a word the read hook cannot resolve (a variable or a "
+                              "substitution) where the watcher's own files are; name the file" % seen.name)
 
     def judge_inspector_bash(self, scan):
         """v19.4 (K2): the inspector's own session runs nothing in a crew and names no path in one, but a listing, git

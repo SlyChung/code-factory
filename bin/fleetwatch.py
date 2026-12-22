@@ -175,12 +175,19 @@ def mailbox_count(config, stem):
     return sum(1 for n in fresh().inbox(config, stem) if not n.lower().startswith("readme"))
 
 
-def poked(config, stem, now=None):
-    """v21.4 (K6): a poke that went in, whoever sent it: {kind: poked, agent, t, letters}, the letters at the top of its
-    mailbox then. Never raises: a poke does not wait on its record."""
+def waiting_now(config, stem):
+    """mailbox_count, or None when it cannot be read: a poke does not wait on its record."""
     try:
-        record(config, {"kind": "poked", "agent": stem, "t": time.time() if now is None else now,
-                        "letters": mailbox_count(config, stem)})
+        return mailbox_count(config, stem)
+    except Exception:
+        return None
+
+
+def poked(config, stem, at, letters):
+    """v21.4 (K6): a poke that went in, whoever sent it: {kind: poked, agent, t, letters}: when its sending began, and the
+    letters at the top of its mailbox then. Never raises: a poke does not wait on its record."""
+    try:
+        record(config, {"kind": "poked", "agent": stem, "t": at, "letters": letters})
     except Exception:
         pass
 
@@ -197,8 +204,9 @@ def _cleared_since(config, stem, t):
 
 def pokes_followed(config, now, lanes=None):
     """v21.4 (K6): what followed each poke, written once: at the agent's next clear, else FOLLOW_SECONDS after the poke.
-    {kind: followed, agent, poked: the poke's t, t, turn: whether it took a turn since, letters_before, letters_after,
-    cleared: the clear's reason or null, cleared_at}. -> [(stem, outcome)]."""
+    {kind: followed, agent, poked: the poke's t, t, turn: whether it took a turn since, before that clear (null when only
+    a sign from after the clear is left, whose start line begins a turn too), letters_before, letters_after, cleared: the
+    clear's reason or null, cleared_at}. -> [(stem, outcome)]."""
     import theloop
     log = read_log(config, now)
     done = {(e.get("agent"), e.get("poked")) for e in log if e.get("kind") == "followed"}
@@ -212,14 +220,15 @@ def pokes_followed(config, now, lanes=None):
             continue
         lanes = fresh().read_lanes(config, now) if lanes is None else lanes
         last = (lanes.get(stem) or {}).get("last_call")
-        turn_ = any(x is not None and x > t for x in (last, theloop.turn_ended(config, stem),
-                                                      theloop.turn_worked(config, stem)))
+        signs = [x for x in (last, theloop.turn_ended(config, stem), theloop.turn_worked(config, stem))
+                 if x is not None and x > t]
+        turn_ = True if any(clear is None or x <= clear["t"] for x in signs) else None if signs else False
         left = mailbox_count(config, stem)
         record(config, {"kind": "followed", "agent": stem, "poked": t, "t": now, "turn": turn_,
                         "letters_before": e.get("letters"), "letters_after": left,
                         "cleared": clear and clear.get("why"), "cleared_at": clear and clear.get("t")})
         out.append((stem, "the poke of %s: %s; letters %s, now %s; %s" % (
-            clock_text(config, t)[:5], "a turn" if turn_ else "no turn", e.get("letters"), left,
+            clock_text(config, t)[:5], {True: "a turn", False: "no turn"}.get(turn_, "a turn before its clear: not known"), e.get("letters"), left,
             "cleared: %s" % clear.get("why") if clear else "not cleared since")))
     return out
 
@@ -1210,6 +1219,17 @@ def halt_pass(config, now, found=None):
     return out
 
 
+FAILING = {}             # v21.4 (K3): {part: the error's type} of the passes that say their own failure, until each runs
+
+
+def own_failure(part, problem=None):
+    """A pass that catches its own error, for the status file: failing with `problem`, or None: it ran."""
+    if problem is None:
+        FAILING.pop(part, None)
+    else:
+        FAILING[part] = type(problem).__name__
+
+
 def repair_pass(config, now):
     """v20.5: a repair window past its time limit closes (a diff half applied put back), and Health names every repair
     on the installed release and every file of it changed with no repair on record. Halted or not: it types nothing.
@@ -1218,8 +1238,10 @@ def repair_pass(config, now):
         import repair
         out = [("repair", line) for line in repair.sweep(config, now)]
         repair.health(config, now)
+        own_failure("repair")
         return out
     except Exception as problem:
+        own_failure("repair", problem)
         return [("repair", "the repair pass failed: %s" % type(problem).__name__)]
 
 
@@ -1228,8 +1250,11 @@ def monitor_pass(config, now):
     are read: restarting it uses no tokens. -> [(stem, outcome)]; a failure is one line, and the turn goes on."""
     try:
         import monitorwatch
-        return monitorwatch.monitor_pass(config, now)
+        out = monitorwatch.monitor_pass(config, now)
+        own_failure("monitor")
+        return out
     except Exception as problem:
+        own_failure("monitor", problem)
         return [("monitor", "the monitor's pass failed: %s" % type(problem).__name__)]
 
 
@@ -1250,14 +1275,18 @@ def turn(config, now):
         if words is None and got.get("changed") and not got["holding"]:     # the first review of #49 (gate 8): a
             words = "the hold lifted: the weekly limit reset"                # hold that ends at the reset is said
         words = words if got.get("changed") or not words else "not: " + words
+        own_failure("pace")
     except Exception as problem:
+        own_failure("pace", problem)
         words = "the pace cannot be read (%s): nothing holds" % type(problem).__name__
     if words:
         yield "pace", [("*", words)]
     try:                                  # v21 (K1, K5): the extra places, moved once a turn from the landing; the
         import places                     # capacity record's line
         moved = places.step(config, now)
+        own_failure("places")
     except Exception as problem:
+        own_failure("places", problem)
         moved = [("*", "the extra places cannot be worked out (%s): none" % type(problem).__name__)]
         try:
             places.close(config, now)             # review 1 of #57: none means none (fails closed)
@@ -1269,7 +1298,9 @@ def turn(config, now):
         yield name, globals()[name + "_pass"](config, now)
     try:                                  # v21.4 (K6): what followed each poke
         followed = pokes_followed(config, now)
+        own_failure("pokes")
     except Exception as problem:
+        own_failure("pokes", problem)
         followed = [("*", "what followed the pokes cannot be written: %s" % type(problem).__name__)]
     if followed:
         yield "pokes", followed
@@ -1277,12 +1308,14 @@ def turn(config, now):
 
 def status_written(config, now, failed=None):
     """v21.4 (K3): the status file and its line (statusfile.py), after every pass, halted, shut or failed (failed: the
-    type of what stopped the last ones, until they run through). -> None, or what went wrong."""
+    type of what stopped the last ones, until they run through), and with those that say their own failure (FAILING).
+    -> None, or what went wrong."""
     if config is None:
         return None
     try:
         import statusfile
-        statusfile.write(config, now, failed=failed)
+        parts = ([failed] if failed else []) + ["%s %s" % x for x in sorted(FAILING.items())]
+        statusfile.write(config, now, failed=", ".join(parts) or None)
     except Exception as problem:
         return "the status file cannot be written: %s" % type(problem).__name__
     return None

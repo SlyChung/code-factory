@@ -159,6 +159,56 @@ class TheLine(Status):
         doc = self.S.build(self.config(), NOW, lanes=self.lanes_now(), running=lambda s: True, failed="KeyError")
         self.assertEqual((doc["word"], doc["unread"]), ("UNREAD", ["a pass of the watcher: KeyError"]))
 
+    def test_a_pass_that_says_its_own_failure_counts_too(self):
+        """Review 3: the repairs' pass, the monitor's, the pace, the places and the pokes catch their own."""
+        import places
+        import repair
+        F = self.fleetwatch
+        self.addCleanup(F.FAILING.clear)
+        for module, name, run, said in (
+                (repair, "sweep", lambda: F.repair_pass(self.config(), NOW), "repair KeyError"),
+                (places, "step", lambda: list(F.turn(self.config(), NOW)), "places KeyError")):
+            with self.subTest(part=said):
+                real = getattr(module, name)
+                setattr(module, name, lambda *a, **k: {}["x"])
+                try:
+                    run()
+                finally:
+                    setattr(module, name, real)
+                F.status_written(self.config(), NOW)
+                with open(self.S.paths(self.config())[0]) as h:
+                    self.assertIn("a pass of the watcher: " + said, json.load(h)["unread"])
+                run()
+                F.status_written(self.config(), NOW)
+                with open(self.S.paths(self.config())[0]) as h:
+                    self.assertFalse([x for x in json.load(h)["unread"] if x.startswith("a pass")])
+
+    def test_a_record_behind_healths_red_items_that_cannot_be_read(self):
+        """Review 3: its readers take a damaged file as an empty one, and a red item was gone from the line."""
+        import floor
+        import permstops
+        self.red_finding()
+        self.assertEqual(self.build()["word"], "RED")
+        prompts = permstops.paths(self.config())[1]
+        for path in (floor.findings_path(self.config()), os.path.join(floor.folder(self.config()), "orders.json"), prompts):
+            with self.subTest(file=os.path.basename(path)):
+                was = open(path).read() if os.path.exists(path) else None
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w") as h:
+                    h.write("{")
+                doc = self.build()
+                self.assertEqual((doc["word"], doc["red"]), ("UNREAD", None))
+                self.assertIn("health: JSONDecodeError", doc["unread"])
+                os.remove(path) if was is None else open(path, "w").write(was)
+
+    def test_tmux_that_cannot_be_asked_is_no_agent_down(self):
+        import health_source
+        self.addCleanup(setattr, health_source, "tmux_sessions", health_source.tmux_sessions)
+        health_source.tmux_sessions = lambda: None
+        doc = self.S.build(self.config(), NOW, lanes=self.lanes_now())
+        self.assertEqual({a["state"] for a in doc["agents"].values()}, {"unknown"})
+        self.assertEqual((doc["word"], doc["unread"]), ("UNREAD", ["sessions: not known"]))
+
     def test_halted_and_shut(self):
         self.gate = True
         self.assertEqual(self.build()["word"], "SHUT")

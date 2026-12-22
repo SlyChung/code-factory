@@ -31,6 +31,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 
 BIN = os.path.dirname(os.path.abspath(__file__))
 HOOKS_DIR = os.path.join(os.path.dirname(BIN), "hooks")
@@ -447,10 +448,11 @@ def poke(config, to, subject, path, line=None, plain=False, now=None):
         return "%s: not sent: its session is not up" % to if plain else "poke owed to %s (not running)" % to
     line = line or "New mail: %s" % path
     import typist                             # v20.3 (K1): through the one sender; poked only when it went in
-    outcome, detail = typist.send(config, to, line, "poke", follow=True)   # one shot: no next pass to wait for
+    import fleetwatch
+    at, held = time.time() if now is None else now, fleetwatch.waiting_now(config, to)     # before: the sender may wait
+    outcome, detail = typist.send(config, to, line, "poke", follow=True)   # for the turn. One shot: no next pass
     if outcome == typist.SUBMITTED:
-        import fleetwatch
-        fleetwatch.poked(config, to, now)
+        fleetwatch.poked(config, to, at, held)
     if plain:
         return "%s: %s" % (to, typist.plain(outcome, detail))
     if outcome != typist.SUBMITTED:
