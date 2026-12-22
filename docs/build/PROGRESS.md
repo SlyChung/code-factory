@@ -2315,3 +2315,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   refused beside the folder's name. Decided: the rule on the watcher's folder goes back to the reading commands, and the
   CHANGELOG lists what it does not see. A text rule cannot hold against a command built to pass it, the files hold no
   secret, and each round of widening it refused honest work. Red first: 9 cases.
+- 2026-12-22: review 7 of v21.4 (on 0cea702..a19eea2): nine findings, all real, all in how the read hook tells a letter
+  read from one listed, and the last forms of the watcher's folder. grep's, sed's and awk's words are now told apart as
+  those programs do it: an option's value, the pattern or the script, and the files.

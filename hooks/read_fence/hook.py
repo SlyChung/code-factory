@@ -78,9 +78,8 @@ OWNER_FILES = ("monitor/devices.json", "watch/reads.jsonl", "watch/pokes.jsonl",
                "monitor/front-door.key")                                         # v21.1 (K1), and wherever the setting puts it
 OWNER_LINES = re.compile(r"lines-\d{4}-\d\d-\d\d\.log")    # v21.4 (K5): the watcher's printed lines, one file a day, in watch/
 # ... named, or their folder, in a text whose rest is worked out as it runs
-NAMES_LINES = re.compile(r"(?<![\w-])lines-(?=\d{4}-|[$*?`\"'{\[])")
-NAMES_WATCH = re.compile(r"/watch(?![\w.-])|(?<![\w.-])watch/|\bcd\s+[\"']?watch(?![\w.-])")
-GREP_NAMES = re.compile(r"-[a-zA-Z0-9]*[lLcq][a-zA-Z0-9]*|--(files-with(out)?-match(es)?|count|quiet|silent)")     # prints no line
+NAMES_LINES = re.compile(r"(?<![\w-])lines-(?=\d{4}-|\d{0,4}[$*?`\"'{\[])")
+NAMES_WATCH = re.compile(r"/watch(?![\w.-])|(?<![\w.-])watch/|\b(?:cd|pushd)\s+[\"']?watch(?![\w.-])")
 LETTER_READERS = {"cat", "head", "tail", "less", "more", "bat", "sed", "awk", "grep", "nl", "view"}   # print a file
 READS = os.path.join("watch", "reads.jsonl")      # v16.8 (K2): a letter's first read, by the agent whose mailbox holds it
 READ_TOOLS = ("Read", "Grep", "Glob", "LS", "Bash")
@@ -184,6 +183,44 @@ GIT_OPTIONS = {
 }
 GIT_SUBCOMMANDS = frozenset(GIT_OPTIONS)
 GIT_FILE_VALUES = {"commit": ("-F", "--file")}  # options whose value is a file git reads: judged as a read
+# grep, sed and awk: the options that take a value (the next word, unless it is attached), and those of them that give the
+# pattern or the script; and grep's that print no line of a file
+VALUED = {"grep": ("efABCmdD", {"regexp", "file", "after-context", "before-context", "context", "max-count", "directories",
+                                "devices"}),
+          "sed": ("efl", {"expression", "file", "line-length"}),
+          "awk": ("vfF", {"assign", "field-separator", "file"})}
+SCRIPT_GIVEN = {"grep": "ef", "sed": "ef", "awk": "f"}
+NAMES_ONLY = {"files-with-matches", "files-without-match", "count", "quiet", "silent"}
+
+
+def file_operands(seen):
+    """(the words of a reading command that may name a file, whether it prints lines of them): of grep, sed and awk, not
+    an option's value, the pattern or the script; `grep -l`, `-c` and `-q` print none."""
+    if seen.name not in VALUED:
+        return [a for a in seen.args if a == "-" or not a.startswith("-")], True
+    (short, long), words, given, prints, args = VALUED[seen.name], [], False, True, iter(seen.args)
+    for a in args:
+        if a == "--":
+            words += args
+        elif a == "-" or not a.startswith("-"):
+            words.append(a)
+        elif a.startswith("--"):
+            name, attached, _ = a[2:].partition("=")
+            given = given or name in ("regexp", "expression", "file")
+            prints = prints and not (seen.name == "grep" and name in NAMES_ONLY)
+            if name in long and not attached:
+                next(args, None)
+        else:
+            for i, letter in enumerate(a[1:], 2):
+                if letter in short:
+                    given = given or letter in SCRIPT_GIVEN[seen.name]
+                    if i == len(a):
+                        next(args, None)
+                    break
+                prints = prints and not (seen.name == "grep" and letter in "lLcq")
+    return words if given else words[1:], prints
+
+
 # A trade's reading commands: given a word the hook cannot resolve (a variable, a substitution), they are refused, since
 # what they would open cannot be seen (the v10 review). Other commands with such words pass, as the write fence lets them.
 TRADE_READERS = frozenset(("cat", "head", "tail", "less", "more", "grep", "egrep", "fgrep", "rg", "sed", "awk", "gawk",
@@ -450,9 +487,8 @@ class Reader:
         for seen in scan.commands:                     # names or counts its files
             if seen.name not in LETTER_READERS:
                 continue
-            words = [a for a in seen.args if seen.name not in ("grep", "sed", "awk") or ".md" in a]    # no pattern, no script
-            options = seen.args[:seen.args.index("--")] if "--" in seen.args else seen.args
-            into = named if seen.name == "grep" and any(GREP_NAMES.fullmatch(a) for a in options) else shown
+            words, prints = file_operands(seen)
+            into = shown if prints else named
             for a in words:
                 try:
                     patterns = expand(a)
@@ -581,18 +617,18 @@ class Reader:
             self.judge_path(literal, os.path.realpath(literal), recursive, content)
         self.saw(scan, bs.brace_expand)
 
-    def near_watch(self, command):
+    def near_watch(self, command, cwds=()):
         """Whether a command's text names the watcher's own files: a `lines-` file by its day, or watch/ with the tools
         folder named, or run from in it. Another folder called watch is not it."""
         return bool(NAMES_LINES.search(command) or NAMES_WATCH.search(command) and (
-            under(os.path.realpath(self.cwd), os.path.dirname(self.watch)) or
-            any(re.search(r"(?<![\w.-])%s(?![\w.-])" % re.escape(name), command) for name in self.tools_names)))
+            any(c and under(os.path.realpath(c), os.path.dirname(self.watch)) for c in (self.cwd, *cwds)) or
+            any(re.search(r"(?<![\w.-])%s(?![\w.-])" % re.escape(name), command) for name in self.tools_names)) or under(os.path.realpath(self.cwd), self.watch))
 
     def judge_worked_out(self, scan, command):
         """v21.4 (K5): the watcher's files are named by their day, so a reading command given a word worked out as it runs,
         or run in a folder that is, is refused where the text names them (near_watch) or it runs in their folder. It
         closes the ordinary ways to such a file, not one built to pass: the CHANGELOG says what it does not see."""
-        near = self.near_watch(command)
+        near = self.near_watch(command, [seen.cwd for seen in scan.commands])
         for seen in scan.commands:
             if seen.name in TRADE_READERS and (near and (seen.expanded or seen.cwd is None) or seen.expanded and
                                                under(os.path.realpath(seen.cwd or "/"), self.watch)):

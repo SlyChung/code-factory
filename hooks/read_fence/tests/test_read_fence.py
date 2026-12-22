@@ -512,17 +512,24 @@ class TheWatchersOwnFiles(ReadFence):
                             "d=$(date +%%F); cat < %s/lines-$d.log" % watch,
                             "f=status.json; cd %s && cat watch/$f" % os.path.dirname(watch),
                             "cd %s && for f in watch/*.log; do cat $f; done" % os.path.dirname(watch),
-                            "cd \"$PWD/_tools/watch\" && cat status.json", "W=%s; cd $W && cat *.log" % watch):
+                            "cd \"$PWD/_tools/watch\" && cat status.json", "W=%s; cd $W && cat *.log" % watch,
+                            "cd %s && pushd watch && cat status.json" % os.path.dirname(watch),
+                            "cat $W/lines-20*.log", "cat $W/lines-202$y", "cat $W/lines-2026$r"):
                 with self.subTest(agent=agent, command=command):
                     code, err = self.run_hook(agent, "Bash", {"command": command})
                     self.assertEqual(code, 2, err)
+
+    def test_from_their_own_folder(self):
+        code, err = self.run_hook("planner", "Bash", {"command": 'cd "$PWD" && cat status.json'}, cwd=self.P("_tools/watch"))
+        self.assertEqual(code, 2, err)
 
     def test_the_tools_folder_by_a_link(self):
         """Review 6: the settings name a link, and an agent types the link's name."""
         os.rename(self.P("_tools"), self.P("real-t"))
         os.symlink(self.P("real-t"), self.P("_tools"))
+        os.symlink(self.P("real-t"), self.P("tl"))
         for agent in ("planner", "millwright"):
-            for command in ("cat _tools/watch/$f", "cat real-t/watch/$f"):
+            for command in ("cat _tools/watch/$f", "cat real-t/watch/$f", "cd tl && cat watch/$f"):
                 with self.subTest(agent=agent, command=command):
                     code, err = self.run_hook(agent, "Bash", {"command": command}, cwd=self.root)
                     self.assertEqual(code, 2, err)
@@ -651,15 +658,21 @@ class TheFirstRead(ReadFence):
         for command in ("ls mail/shop/*.md; head -3 *.md", "wc -l mail/shop/%s; cat *.md" % self.LETTER,
                         "cd mail/shop && ls -l %s | grep '*'" % self.LETTER, "cd mail/shop && grep -L zzz *.md; ls",
                         "cd mail/shop && grep -il from *.md; ls", "cd mail/shop && grep --count From *.md; ls",
-                        "cd mail/shop && ls *.md | sed -n '*'"):
+                        "cd mail/shop && ls *.md | sed -n '*'",
+                        "grep -l From mail/shop/*", "grep -c From mail/shop/2026-11-13-*", "cd mail/shop && grep -il from *",
+                        "cd mail/shop && ls | grep %s" % self.LETTER, "cd mail/shop && ls *.md | grep '2026-*.md'",
+                        "cd mail/shop && grep -n %s ../../vault/Home.md; ls" % self.LETTER):
             with self.subTest(command=command):
                 self.allowed("shop", "Bash", {"command": command}, cwd=self.root)
                 self.assertEqual(self.reads(), [])
 
     def test_one_searched_for_its_lines_is_read(self):
-        for command in ("sed -ne 1,5p %s; ls", "sed -n 1,5p %s; ls", "awk -F: '{print}' %s; ls", "grep -n From %s; ls", "grep -n -e '- closed' %s; ls", "grep -A 3 -- -l %s"):
+        for command in ("grep -n From %s; ls", "grep -n -e '- closed' %s; ls", "grep -A 3 -- -l %s", "sed -ne 1,5p %s; ls",
+                        "sed -n 1,5p %s; ls", "awk -F: '{print}' %s; ls", "awk -v n=1 1 %s", "grep -eclosed %s",
+                        "grep -n -eclock %s; ls", "grep -n -e -closed %s", "grep -n -e --count %s", "grep -m 2 --regexp x %s",
+                        "sed --expression=1p %s", "sed -n 1,5p *planner*", "awk 1 *planner*", "grep -h . *planner*; ls"):
             with self.subTest(command=command):
-                self.allowed("shop", "Bash", {"command": "cd mail/shop && " + command % self.LETTER}, cwd=self.root)
+                self.allowed("shop", "Bash", {"command": "cd mail/shop && " + command.replace("%s", self.LETTER)}, cwd=self.root)
                 self.assertEqual([r["letter"] for r in self.reads()], [self.LETTER])
                 os.remove(self.record)
 
