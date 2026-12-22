@@ -428,13 +428,14 @@ def issues_status(config, sessions=False):
     return line
 
 
-def poke(config, to, subject, path, line=None, plain=False):
+def poke(config, to, subject, path, line=None, plain=False, now=None):
     """The one-line notice in the agent's session (launcher.session_prefix + stem): the letter's path only, never its
     subject, which stays in the letter. Reports when it is owed instead (the session is not running). line: the
     watcher's own line instead (v16.8, K1: "N letters waiting: <slug>"). The review of #45 (planner 8): the planner is
     never typed to; the kit starts it fresh for one job, and nothing it is sent is a job. V20, the halt (H2): nothing
     while the factory is halted; the letter stays filed and waits. v20.4 (K3): plain: the owner's poke, answered in plain
-    words, sent or not sent and why (typist.plain)."""
+    words, sent or not sent and why (typist.plain). v21.4 (K6): one that went in is recorded, with the letters its
+    mailbox held, and the watcher writes what followed it (fleetwatch.pokes_followed)."""
     import halt
     refused = halt.door(config)
     if refused:
@@ -447,6 +448,9 @@ def poke(config, to, subject, path, line=None, plain=False):
     line = line or "New mail: %s" % path
     import typist                             # v20.3 (K1): through the one sender; poked only when it went in
     outcome, detail = typist.send(config, to, line, "poke", follow=True)   # one shot: no next pass to wait for
+    if outcome == typist.SUBMITTED:
+        import fleetwatch
+        fleetwatch.poked(config, to, now)
     if plain:
         return "%s: %s" % (to, typist.plain(outcome, detail))
     if outcome != typist.SUBMITTED:

@@ -70,6 +70,25 @@ def record_clear(config, stem, what, why, now):
         pass                                      # the record is for reading back; a clear never waits on it
 
 
+IDLE_CLEAR = "idle after housekeeping"
+
+
+def unread(config, stem):
+    """v21.4 (K6): the letters at the top of the agent's mailbox it has not read (no first read by it in the read hook's
+    record), oldest first. Its own letters and a README are none to it."""
+    import fleetfresh
+    import fleetwatch
+    import mailnames
+    reads = fleetwatch.first_reads(config)
+    out = []
+    for name in fleetfresh.inbox(config, stem):
+        named = mailnames.parse(name)
+        if (stem, name) in reads or name.lower().startswith("readme") or (named is not None and named["sender"] == stem):
+            continue
+        out.append(name)
+    return out
+
+
 def read_state(config):
     try:
         with open(state_path(config), encoding="utf-8") as h:
@@ -1254,6 +1273,12 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             owed.pop(stem, None)
             out.append((stem, "starts clear at its next start: " + why))
             return
+        letters = unread(config, stem) if why == IDLE_CLEAR else []
+        if letters:                               # v21.4 (K6): what woke it is not lost: it reads them, and says
+            owed.pop(stem, None)                  # again when it is idle
+            out.append((stem, "not cleared, %d unread letter%s in its mailbox (%s): %s" % (
+                len(letters), "" if len(letters) == 1 else "s", letters[0], why)))
+            return
         if not fleetwatch.turn_over(lanes.get(stem)):     # the review of #44 (3a): never mid-turn
             owed[stem] = {"why": why, "line": line, "since": (owed.get(stem) or {}).get("since", now)}   # F8
             if force:                             # review 1 of #57 (1): a forced clear stays forced when owed
@@ -1549,7 +1574,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         if busy:                                  # F10: never while it has an order picked or waiting for its verdict
             out.append((stem, "idle, not cleared: %s %s" % (busy[0], rec.orders[busy[0]]["status"])))
         else:
-            clear(stem, "idle after housekeeping", line=False)
+            clear(stem, IDLE_CLEAR, line=False)
         idle[stem] = e.get("t")
     rec = board.load(vault)                       # with the orders this pass made
     listening = set(idle)

@@ -647,15 +647,24 @@ def letters_in(box, since=None):
 
 def retired_pass(config, now):
     """The first-day faults brief (K8): a retired agent's mailbox, which nothing reads, with letters at its top: Health
-    counts them and names the command that files them to the vault, until the mailbox is empty. -> [(what, outcome)]."""
+    counts them and names the command that files them to the vault, until the mailbox is empty. v21.4 (K7): the
+    watcher's line about them is printed once a day (the factory's), Health's stands. -> [(what, outcome)]."""
+    import fleetlib
     import fleetmail
+    import fleetwatch
+    day = fleetlib.letter_date(config, now)[0]
     out = []
     for stem, kind, box, n in fleetmail.retired_waiting(config):
         if n:
             find(config, "retired " + stem, "%s, the retired %s: %s wait in %s/ and nothing reads them: `%s` files them "
                  "to the vault" % (stem, kind, fleetmail.letters_words(n), box, fleetmail.RETIRED_SWEEP), now,
                  cause={"kind": "retired letters", "agent": stem})
-            out.append((stem, "%s waiting in a retired mailbox" % fleetmail.letters_words(n)))
+            said = any(e.get("kind") == "retired" and e.get("agent") == stem and e.get("day") == day
+                       for e in fleetwatch.read_log(config, now))
+            if not said:
+                fleetwatch.record(config, {"kind": "retired", "agent": stem, "day": day, "t": now})
+            out.append((stem, "%s%s waiting in a retired mailbox" % ("not: said today: " if said else "",
+                                                                    fleetmail.letters_words(n))))
     return out
 
 
