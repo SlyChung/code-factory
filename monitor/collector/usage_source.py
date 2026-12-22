@@ -17,9 +17,7 @@ DEFAULT_THRESHOLD = 87.0   # same default as _tools/write_fence/usage_gate.py
 MAX_FILE = 65536           # bytes read from the meter / threshold file
 HOUR = 3600
 BURN_WINDOW = 3 * HOUR
-DRAWN_STALE = 600          # v21.3: seconds without any status line drawn: the meter is no longer written
-STOPPED_AFTER = 180.0     # ... for this long of polls: a line is drawn once a minute
-POLL_GAP = 30.0           # ... each gap between two polls counting this much at most (the collector's poll interval)
+DRAWN_STALE = 600          # v21.3: seconds without any status line drawn: the live figure is shown, and not kept
 FALLBACK_OFFSET = datetime.timezone.utc
 SAME_WEEK = HOUR             # reset times this close are the same week (the meter's and the engine's may differ a little)
 
@@ -128,8 +126,6 @@ class UsageSource:
         # source)] (the history store): every reading is kept there, and the hourly series survives a restart.
         self.history = history
         self._last_seen = None
-        self._polled = 0.0    # the last poll's time, and how long the meter still stands with no status line drawn
-        self._grace = STOPPED_AFTER + POLL_GAP
 
     def iso(self, ts):
         return iso(ts, self.tz)
@@ -213,26 +209,11 @@ class UsageSource:
                 pass
         return out
 
-    def _standing(self, drawn, now):
-        """v21.3: whether the status lines are still drawn: a meter nothing writes any more is no session's newest. Once
-        they are not, for DRAWN_STALE, the meter still stands for STOPPED_AFTER of polls, each gap between two counted
-        as one poll's at most: a machine that slept, or a collector just started, finds old drawings, and the lines are
-        drawn again within the minute. With no drawing on record there is nothing to wait for."""
-        with self.lock:
-            gap, self._polled = now - self._polled, now
-            if drawn is None:
-                return False
-            if now - drawn <= DRAWN_STALE:
-                self._grace = STOPPED_AFTER
-            else:
-                self._grace -= min(max(0.0, gap), POLL_GAP)
-            return self._grace > 0
-
     @staticmethod
-    def _told(m, live, now, standing):
-        """v21.3: whether the meter is the reading, live or not: it says when its response came, the status lines are
-        still drawn, its week has not reset, and no live session reports a later week."""
-        return (standing and m is not None and m.get("responded_at") is not None and m["responded_at"] <= now < m["resets_at"]
+    def _told(m, live, now):
+        """v21.3: whether the meter says when its response came, for a week that has not reset and is no earlier than a
+        live session's."""
+        return (m is not None and m.get("responded_at") is not None and m["responded_at"] <= now < m["resets_at"]
                 and not (live is not None and (live.get("resets_at") or 0) - m["resets_at"] >= SAME_WEEK))
 
     def poll(self, live=None):
@@ -240,18 +221,22 @@ class UsageSource:
         live: the freshest seven_day rate limit a live session reported ({"pct", "resets_at" epoch | None, "at"}) or
         None. When given, it is the reading (source "rate_limits"); its reset time, else the meter's, sets the week.
         Otherwise the meter is (source "meter"). v21.3: a meter that says when its response came is the reading, live or
-        not: a mod that connects again re-sends the figure its session last had, received now, however old it is."""
+        not: a mod that connects again re-sends the figure its session last had, received now, however old it is. Once
+        no status line is drawn (DRAWN_STALE) the live figure is shown again, and not kept: it may be such a one, as
+        when a machine that slept wakes, and nothing says otherwise."""
         m, err = self.read_meter()
         drawings = self.drawings()
         now = self.clock()               # read after the files: a drawing written meanwhile is not ahead of it
         drawn = max((t for t in drawings if t <= now), default=None)
+        told, keep = self._told(m, live, now), True
         kept = None                      # the time the series keeps the figure at, where that is not the reading's own
-        if self._told(m, live, now, self._standing(drawn, now)):
+        if told and drawn is not None and now - drawn <= DRAWN_STALE:
             kept = drawn                 # it stands while the status lines are drawn: an idle factory's burn falls to 0
             resets, seen, used, origin = m["resets_at"], m["responded_at"], m["used_percentage"], "meter"
         elif live is not None and (live.get("resets_at") or m is not None):
             resets = live.get("resets_at") or m["resets_at"]
             seen, used, origin = live["at"], float(live["pct"]), "rate_limits"
+            keep = not told
         elif m is not None:
             resets, seen, used, origin = m["resets_at"], m["observed_at"], m["used_percentage"], "meter"
         else:
@@ -264,7 +249,7 @@ class UsageSource:
                 self.series = []
             self.resets_at = resets
             changed = False
-            if not self.series or kept - self.series[-1][0] >= HOUR:
+            if keep and (not self.series or kept - self.series[-1][0] >= HOUR):
                 self.series.append((kept, used, origin))     # the reading's own time, not the poll time
                 changed = True
             self.series = self.series[-1000:]
@@ -273,8 +258,8 @@ class UsageSource:
             window = [s[:2] for s in self.series if s[0] >= now - BURN_WINDOW]
             burn = slope_per_hour(window)
             series_out = [{"t": self.iso(t), "used_pct": v, "source": src} for t, v, src in self.series]
-            fresh = kept != self._last_seen
-            self._last_seen = kept
+            fresh = keep and kept != self._last_seen
+            self._last_seen = kept if keep else self._last_seen
         if fresh and self.history is not None:
             try:
                 self.history.record_usage(kept, used, origin, resets)

@@ -78,52 +78,36 @@ class TheReset(V.Places):
             self.places.step(self.config(), NOW + n * MIN)
         self.assertAlmostEqual(self.state()["landing"]["burn"], 6 / (2 + 4 / 60.0), places=1)
 
-    def used_over(self, figures, minutes):
-        return self.places.used_over([[NOW + n * minutes * MIN, u, RESETS] for n, u in enumerate(figures)])
+    def used_over(self, figures, told=True, minutes=5):
+        return self.places.used_over([[NOW + n * minutes * MIN, u, RESETS] + ([True] if told else [])
+                                      for n, u in enumerate(figures)])
 
-    def test_a_stray_figure_gone_again_is_no_use(self):
-        """Reviews 1 and 3: a turn or a few at another session's figure, either way."""
-        for figures, used in (((0, 0, 76, 0, 1), 1), ((70, 74, 76, 76, 0, 5, 9), 6 + 9), ((), 0),
-                              ((70, 76, 0, 76, 77), 7), ((0, 76, 76, 1), 1), ((76, 76, 0, 0, 76, 76, 0, 1), 1)):
+    def test_told_readings_count_each_stretch_between_resets(self):
+        """Reviews 1 to 7: every fall of RESET_DROP is a reset, at any height, and the use on both sides of it counts."""
+        for figures, used in (((70, 76, 0, 5, 9), 6 + 9), ((3, 20, 38, 40, 0, 10), 37 + 10), ((3, 6, 0, 2, 10), 3 + 10),
+                              ((3, 6, 0, 2, 4, 6), 3 + 6), ((2, 10, 0, 1), 8 + 1), ((8, 45, 6), 37), ((), 0), ((9,), 0)):
             with self.subTest(figures=figures):
-                self.assertEqual(self.used_over(figures, 2), used)
+                self.assertEqual(self.used_over(figures), used)
 
-    def test_a_reset_early_in_the_week_is_one(self):
-        """Review 2: the readings began under RESET_DROP."""
-        self.assertEqual(self.used_over((3, 20, 38, 40, 0, 10), 60), 37 + 10)
-
-    def test_a_reset_that_climbs_back_is_one(self):
-        """Review 4: a reset at a low figure, back near it within minutes by ordinary use."""
-        self.assertEqual(self.used_over((3, 6, 0, 2, 10), 5), 3 + 10)
-        self.assertEqual(self.used_over((3, 6, 0, 2, 4, 6), 2), 3 + 6)
-
-    def test_a_stray_figure_while_the_work_goes_on_is_no_use(self):
-        """Review 5: the true figure moved on while the stray one stood; one after a gap in the readings."""
-        for figures, used in (((40, 76, 41.5, 42), 2), ((40, 76, 76, 76, 42), 2), ((70, 71, 0, 0, 73, 74), 4)):
+    def test_untold_readings_count_the_last_less_the_first(self):
+        """The same reviews: figures of two sessions taken in turn, as v21.2's meter took them, are no use."""
+        for figures, used in (((0, 0, 76, 0, 1), 1), ((70, 76, 0, 76, 77), 7), ((40, 76, 41.5, 42), 2),
+                              ((70, 71, 0, 0, 73, 74), 4), ((40, 76, 40, 40), 0), ((76, 0), 0)):
             with self.subTest(figures=figures):
-                self.assertEqual(self.used_over(figures, 2), used)
-        self.assertEqual(self.places.used_over([[NOW, 40, RESETS], [NOW + 1000, 76, RESETS], [NOW + 1120, 40, RESETS],
-                                                [NOW + 1240, 40, RESETS]]), 0)
+                self.assertEqual(self.used_over(figures, told=False), used)
 
-    def test_what_was_used_across_a_gap_counts_whatever_comes_after(self):
-        """Review 6: a rise a gap's length explains is use, though an old figure or a reset follows it."""
-        for figures, used in (((70, 80, 71), 10), ((8, 45, 6), 37)):
-            with self.subTest(figures=figures):
-                window = [[NOW, figures[0], RESETS]] + [[NOW + 3 * HOUR + n * 14 * MIN, u, RESETS]
-                                                        for n, u in enumerate(figures[1:])]
-                self.assertEqual(self.places.used_over(window), used)
+    def test_the_first_told_reading_starts_a_stretch_of_its_own(self):
+        """The turn after the install: the readings kept before it, then the first that says when its response came."""
+        kept = [[NOW, 70, RESETS], [NOW + HOUR, 76, RESETS]]
+        self.assertEqual(self.places.used_over(kept + [[NOW + 2 * HOUR, 0, RESETS, True], [NOW + 3 * HOUR, 5, RESETS, True]]),
+                         6 + 5)
+        self.assertEqual(self.places.used_over([[NOW, 0, RESETS], [NOW + HOUR, 76, RESETS, True]]), 0)
 
     def test_a_line_drawn_while_the_watcher_worked_is_a_drawing(self):
         """Review 5: the turn's time is taken before its first passes."""
         write_told(self.config(), 40, NOW - 2 * HOUR)
         drawn(self.config(), NOW + 20)
         self.assertEqual(self.places.keep_reading(self.config(), {}, NOW)[-1][0], NOW)
-
-    def test_a_rise_across_a_gap_before_a_reset_counts(self):
-        """Review 4: the watcher was stopped for hours, and the usage reset just after it started again."""
-        window = [[NOW, 2, RESETS], [NOW + 3 * HOUR, 10, RESETS], [NOW + 3 * HOUR + 5 * MIN, 0, RESETS],
-                  [NOW + 3 * HOUR + 10 * MIN, 1, RESETS]]
-        self.assertEqual(self.places.used_over(window), 8 + 1)
 
     def test_a_drawing_time_ahead_of_the_clock_is_no_drawing(self):
         """Review 4: the machine's clock was put back."""

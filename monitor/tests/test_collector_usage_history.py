@@ -71,62 +71,27 @@ class TheMetersResponse(unittest.TestCase):
         history = type("Kept", (), {"record_usage": lambda self, t, used, origin, resets: kept.append((t, used)),
                                     "hourly_series": lambda self, resets: []})()
         src = usage_source.UsageSource(path, clock=clock, threshold=87, history=history)
-        return clock, draw, kept, lambda: src.poll(live={"pct": 76, "resets_at": RESETS, "at": clock()})[0]["used_pct"]
+        return clock, draw, kept, lambda: src.poll(live={"pct": 76, "resets_at": RESETS, "at": clock()})[0]
 
-    def test_a_meter_nothing_writes_any_more_leaves_the_live_figure(self):
-        """Review 3: the status lines stopped (a full disk) while the sessions go on."""
-        clock, _, _, poll = self.drawing(RESETS - 8010)
-        self.assertEqual(poll(), 0)
-        for _ in range(26):
-            clock.t += 30
-            got = poll()
-        self.assertEqual(got, 76)
-
-    def test_polls_far_apart_leave_a_dead_meter_too(self):
-        """Review 6: every gap longer than a sleep's."""
-        clock, _, _, poll = self.drawing(RESETS - 8010)
-        poll()
-        for _ in range(20):
-            clock.t += 100
-            got = poll()
-        self.assertEqual(got, 76)
-
-    def test_a_collector_started_with_old_drawings_waits_for_the_next_one(self):
-        """Reviews 5 and 6: started after a sleep, it holds the meter for the minutes a line takes to be drawn, and
-        keeps no figure of a mod's; a dead meter gives way after them. With no drawing on record at all, at once."""
-        clock, _, kept, poll = self.drawing(RESETS - 8900)
-        self.assertEqual([poll(), {used for _, used in kept}], [0, {0}])
-        for _ in range(8):
-            clock.t += 30
-            got = poll()
-        self.assertEqual(got, 76)
-        self.assertEqual(self.drawing()[3](), 76)
-
-    def test_a_machine_that_slept_keeps_the_meter_until_a_line_is_drawn(self):
-        """Review 4: the first polls after a wake come before any status line's next drawing."""
+    def test_a_meter_nothing_writes_any_more_gives_way_to_the_live_figure_unkept(self):
+        """Reviews 3 to 7: the status lines stopped (a full disk, or a machine that slept): the live figure is shown, and
+        never kept in the history or the series, as it may be an old one sent again."""
         clock, draw, kept, poll = self.drawing(RESETS - 8010)
-        self.assertEqual(poll(), 0)
-        clock.t += 28 * 60
-        self.assertEqual(poll(), 0)
-        clock.t += 30
-        self.assertEqual(poll(), 0)
-        clock.t += 30 * 60               # review 5: asleep again before a line was drawn
-        self.assertEqual(poll(), 0)
-        clock.t += 50
-        self.assertEqual(poll(), 0)
-        draw(clock())
-        self.assertEqual(poll(), 0)
+        self.assertEqual(poll()["used_pct"], 0)
+        for _ in range(3):
+            clock.t += 28 * 60
+            got = poll()
+            self.assertEqual((got["used_pct"], [p["used_pct"] for p in got["series_hourly"]]), (76, [0]))
+        draw(clock() - 5)
+        self.assertEqual(poll()["used_pct"], 0)
         self.assertEqual({used for _, used in kept}, {0})
+        draw()                                   # no drawing on record, or none that reads
+        self.assertEqual((poll()["used_pct"], {used for _, used in kept}), (76, {0}))
 
     def test_one_agent_s_bad_time_hides_no_other_s(self):
         """Review 4: a clock put back leaves a stopped agent's time ahead; another's does not read."""
-        clock, draw, _, poll = self.drawing(RESETS - 4400, "then", RESETS - 8010)
-        poll()
-        clock.t += 180
-        draw(RESETS - 4400, "then", clock() - 10)
-        self.assertEqual(poll(), 0)
-        clock.t += 180
-        self.assertEqual(poll(), 0)
+        _, _, _, poll = self.drawing(RESETS - 4400, "then", RESETS - 8010)
+        self.assertEqual(poll()["used_pct"], 0)
 
     def test_an_idle_factory_s_burn_falls(self):
         """Review 3: no response for hours, the status lines still drawn: flat samples join the series."""

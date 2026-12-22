@@ -2200,3 +2200,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   readings was taken for a stray figure. Also `_seen`'s clock reading named in `test_v20_halt_clocks.py`, which the
   places thread's run found. Decided: a collector that starts on old drawings holds the meter for 3 minutes of polls
   rather than show a mod's figure. Red first: places 1 (2 cases) of 13, monitor 2 of 65, clocks 1 of 16; then OK.
+- 2026-12-22: review 7 of v21.3 (on c7db978..2b52e14): four findings, all real, all edges of two rules of thumb reviews
+  1 to 6 had grown. Both replaced: the burn counts resets only between readings that say when their response came
+  (those are every session's newest, so none is stray) and counts any others as v21.2 did, last less first; the
+  dashboard shows the live figure once no line is drawn, and keeps it nowhere, so a re-sent old one leaves no mark. Red
+  first: places 2 tests (4 cases) of 10, monitor 1 of 62; then OK.
