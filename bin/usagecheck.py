@@ -40,6 +40,7 @@ NAME = "usage-check"                 # never an agent's stem: a stem holds no hy
 LINE = "usage check"
 SYSTEM = "Reply with the single word ok."
 CLEAR_SECONDS = 10                   # how long a /clear is given to show a new session
+SLACK = 2.0                          # seconds a response may be dated before the check that it answers
 RECORDS = 500                        # the lines checks.jsonl keeps
 WATCHER_SECONDS = 600                # a watcher with no turn in this long is down: nothing would send the check
 USAGE = "usage: factory usage check"
@@ -243,18 +244,20 @@ def fresh_answer(config, before):
     return last if not same or last["api_ms"] > (before.get("api_ms") or 0) else None
 
 
-def another_response(config, sent):
-    """The week's reading when an agent's own response, later than the check was sent, brought one (v21.3's field)."""
-    ug = gate_module()
-    week = ug.state(config.at_root(config.gate["meter_file"]), config.gate["threshold"], sent)["limits"].get(ug.WEEK)
-    if not week or week.get("agent") == NAME:     # its own answer is read from last.json, with its tokens
-        return None
-    return week if (week.get("responded_at") or 0) > sent else None
+def later_response(config, sent):
+    """The stored week's reading when its response is later than the check was sent, whoever brought it: a response is
+    dated by its request, as near as the status line tells (hooks/usage_gate/readings.py), hence SLACK."""
+    week = stored_week(config, sent)
+    return week if week and (week.get("responded_at") or 0) > sent - SLACK else None
 
 
 def type_line(config, text):
     """-> (whether it went in, why not). Read back by the kit's one sender; a line of its own left there is finished."""
+    import halt
     import typist
+    refused = halt.door(config)
+    if refused:
+        return False, refused
     s = typist.settings(config)
     name = session(config)
     outcome, detail = typist.line("tmux", name + ":", name, text, s["pause"], s["tries"], pending=typist.digest(text))
@@ -299,10 +302,10 @@ def ask(config, now, st, pause):
                     st["dirty"] = True
                     why = "no response came"
         got = fresh_answer(config, before) if asked else None
-        if got:
+        week = later_response(config, now)
+        if got and week:                          # the meter holds it too: what is decided is decided on the meter
             return "answered", None, got
-        week = another_response(config, now)
-        if week:
+        if week and week.get("agent") != NAME:    # an agent's own response came first
             return "answered", None, {"used": week["used_percentage"], "resets_at": week["resets_at"], "tokens": None}
         if time.monotonic() >= end:
             if why == typist.NO_BOX:
@@ -359,6 +362,19 @@ def record(config, entry):
     os.replace(path + ".tmp", path)
 
 
+def records(config):
+    """The checks on record, oldest first."""
+    out = []
+    try:
+        with open(folder(config, "checks.jsonl"), encoding="utf-8") as h:
+            for line in h:
+                with contextlib.suppress(ValueError):
+                    out.append(json.loads(line))
+    except OSError:
+        pass
+    return [e for e in out if isinstance(e, dict)]
+
+
 def before_lift(config, now, pause=1.0):
     """The watcher's, before its passes. -> (lines, wait): wait True when this turn runs no pass (another check is
     under way, or the factory was halted during this one)."""
@@ -403,17 +419,30 @@ def brought_by(week):
     return "a check" if week.get("agent") == NAME else "an agent's turn"
 
 
+def read_words(config, now):
+    """The stored week's reading as `read 14:02 (3 min ago) by a check`; None without one."""
+    week = stored_week(config, now)
+    if week is None:
+        return None
+    at = response_time(week)
+    day, stamp = lib().letter_date(config, at)
+    today = lib().letter_date(config, now)[0]
+    return "read %s (%s) by %s" % (stamp[11:16] if day == today else stamp[:16], ago(now - at), brought_by(week))
+
+
+def stored_week(config, now):
+    ug = gate_module()
+    return ug.state(config.at_root(config.gate["meter_file"]), config.gate["threshold"], now)["limits"].get(ug.WEEK)
+
+
 def week_line(config, now=None):
     """The week's usage in one line for `factory status`, with when it was read and what brought it; None without one."""
     now = time.time() if now is None else now
-    ug = gate_module()
-    week = ug.state(config.at_root(config.gate["meter_file"]), config.gate["threshold"], now)["limits"].get(ug.WEEK)
+    week = stored_week(config, now)
     if week is None:
         return None
     import fleetwatch
-    at = response_time(week)
-    return "the week: %s%% used, read %s (%s) by %s" % (
-        fleetwatch._pct(week["used_percentage"]), fleetwatch.day_clock_text(config, at), ago(now - at), brought_by(week))
+    return "the week: %s%% used, %s" % (fleetwatch._pct(week["used_percentage"]), read_words(config, now))
 
 
 def usage_body(argv, ctx):

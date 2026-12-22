@@ -284,7 +284,7 @@ class TheSession(Checks):
         got = self.uc.check(self.config(), NOW + 1, "owner", 0.01)
         self.assertEqual((got["outcome"], got["why"]), ("unanswered", "its context could not be cleared"))
         self.answers(10, NOW, NOW + WEEK)
-        self.assertEqual(sum(self.uc.check(self.config(), NOW + 2, "owner", 0.01)["tokens"].values()), 704)
+        self.assertEqual(sum(self.uc.check(self.config(), NOW + 1, "owner", 0.01)["tokens"].values()), 704)
 
     def loop_up(self):
         with open(self.tmux_up, "w") as h:

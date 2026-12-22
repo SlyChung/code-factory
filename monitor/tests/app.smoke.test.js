@@ -833,6 +833,13 @@ test("collector: usage null with no sources.usage still says unavailable", async
   assert.match(text(ids["body-strips"]), /usage unavailable: no reading/);
 });
 
+test("collector: the header says whether a check or an agent's turn brought the reading (v21.6)", async () => {
+  for (const [by, want] of [["check", /read 3m 12s ago by a check/], ["turn", /read 3m 12s ago by an agent's turn/]]) {
+    const { ids } = await boot((s) => { s.usage.observed_at = "2026-10-09T08:58:30-04:00"; s.usage.read_by = by; });
+    assert.match(text(ids["body-strips"]), want);
+  }
+});
+
 test("collector: usage.observed_at gives 'read 3m 12s ago' from the synced clock and the tick advances it", async () => {
   const { ids, advance } = await boot((s) => { s.usage.observed_at = "2026-10-09T08:58:30-04:00"; });
   for (const k of ["body-strips", "body-wall", "body-lanes"]) assert.match(text(ids[k]), /read 3m 12s ago/, k);

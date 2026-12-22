@@ -733,7 +733,7 @@
       over: (sb.over || []).map(function (o) {
         return o.definition + " started at " + tok(o.start) + ", over the warning of " + tok(sb.warn) + (o.probe ? " (by a probe)" : ""); })
     } : null;
-    var pace = h.pace && h.pace.words ? { text: "Pace: " + h.pace.words, tone: h.pace.holding ? "other" : "muted" } : null;
+    var pace = h.pace && h.pace.words ? { text: "Pace: " + h.pace.words + (h.pace.read ? " \u00b7 " + h.pace.read : ""), tone: h.pace.holding ? "other" : "muted" } : null;
     // v19.6 (K3): an agent whose session reported another model than the one before it on the same configured model;
     // it stands a day from that session (#49 first, figures 2)
     var models = (h.models || []).map(function (m) {

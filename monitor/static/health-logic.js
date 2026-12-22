@@ -263,6 +263,7 @@
     watchLines(doc.watch).forEach(function (w) { out.push({ kind: "watch", tone: w.tone, text: w.text }); });
     loopLines(doc.floor).forEach(function (l) { out.push({ kind: "loop", tone: l.tone, text: l.text }); });
     meterLines(doc).forEach(function (m) { out.push({ kind: "meter", tone: m.tone, text: m.text }); });
+    if (doc.usage_check) out.push({ kind: "check", tone: "red", text: doc.usage_check.text });     // v21.6 (K2)
     // v18.5 (K4): a session waiting at a permission prompt is stopped (red, urgent); refusals alone are amber
     (doc.permissions || []).forEach(function (p) { out.push({ kind: "permission", tone: p.tone, text: p.text }); });
     add("stuck", "red", stuckLines(free(doc.stuck), doc.now));
@@ -299,7 +300,7 @@
     issues: "issues", mailbox: "mailboxes", noTokens: "calls without tokens", verdict: "verdict lines", vault: "the vault",
     meter: "the meter", failing: "failing", floor: "the floor", standing: "standing approvals",
     permission: "permission stops", provisional: "provisional decisions", mcp: "the MCP server",
-    owner: "your chores", loop: "agents not working", held: "held while halted" };
+    owner: "your chores", loop: "agents not working", held: "held while halted", check: "the usage check" };
   function urgent(s) {
     return s.kind === "failing" || s.kind === "loop" || (s.kind === "watch" && /^alarm/.test(s.text)) ||
       (s.kind === "meter" && / not counted: /.test(s.text)) || (s.kind === "permission" && s.tone === "red");

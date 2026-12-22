@@ -1,0 +1,90 @@
+"""v21.6 (K2): the usage check on the dashboard: who brought the week's reading, what each check cost in the ledger under
+its own name, and a check nobody answered on Health, once, until one is.
+
+    python3 -m unittest discover -s tests -p 'test_v21_6_usage_check.py'     (from monitor/)
+"""
+import copy
+import json
+import os
+import shutil
+import tempfile
+import unittest
+
+from _collector_support import factory_site
+
+import usage_source
+import test_v19_4_subagent_costs as Costs
+from test_health_source import Base
+
+NAME = "usage-check"
+RESETS = 1.7e9
+
+
+class WhoBroughtTheReading(unittest.TestCase):
+    def read_by(self, live=None, **week):
+        d = tempfile.mkdtemp(prefix="read-by-")
+        self.addCleanup(shutil.rmtree, d, True)
+        path = os.path.join(d, "meter.json")
+        with open(path, "w") as h:
+            json.dump(dict({"used_percentage": 40, "resets_at": RESETS, "observed_at": RESETS - 9000}, **week), h)
+        return usage_source.UsageSource(path, clock=lambda: RESETS - 8000, threshold=87).poll(live=live)[0]["read_by"]
+
+    def test_a_check_an_agent_and_a_meter_of_before(self):
+        self.assertEqual(self.read_by(agent=NAME, responded_at=RESETS - 8500), "check")
+        self.assertEqual(self.read_by(agent="builders", responded_at=RESETS - 8500), "turn")
+        self.assertEqual(self.read_by(), "turn", "a v21.2 meter names nobody")
+
+    def test_a_live_session_s_later_week_is_a_turn(self):
+        self.assertEqual(self.read_by(agent=NAME, responded_at=RESETS - 8500,
+                                      live={"pct": 3, "resets_at": RESETS + 7 * 86400, "at": RESETS - 8001}), "turn")
+
+
+class InTheLedger(Costs.Subagents):
+    def check(self, t, n=700, model="claude-haiku-5-5"):
+        return {"t": t, "outcome": "answered", "model": model,
+                "tokens": {"input": n, "output": 4, "cache_read": 0, "cache_write": 10}}
+
+    def rows_of(self):
+        return [r for r in self.store.ledger_rows() if r["agent"] == NAME]
+
+    def test_each_check_is_there_under_its_own_name_once(self):
+        t = 1200060.0
+        first = [self.check(t), {"t": t + 5, "outcome": "unanswered", "tokens": None}]
+        self.store.add_checks(NAME, first)
+        self.store.add_checks(NAME, first)
+        r, = self.rows_of()
+        self.assertEqual((r["model"], r["task"], r["input"], r["output"], r["cache_write"], r["calls"]),
+                         ("Haiku", "", 700, 4, 10, 1))
+        self.assertGreater(r["w"], 0)
+        self.store.add_checks(NAME, first + [self.check(t + 20), self.check(t + 600)])
+        self.assertEqual([(r["calls"], r["input"]) for r in self.rows_of()], [(2, 1400), (1, 700)])
+
+
+class OnHealth(Base):
+    def setUp(self):
+        super().setUp()
+        before = factory_site.SITE
+        self.addCleanup(factory_site.use, before)
+        site = copy.copy(before)
+        site.checks = self.state = os.path.join(self.tmp, "state.json")
+        factory_site.use(site)
+
+    def shown(self, state):
+        with open(self.state, "w") as h:
+            json.dump(state, h)
+        src = self.source()
+        src.compute()
+        return src.document()[1]["usage_check"]
+
+    def test_one_that_got_no_answer_is_named_until_one_does(self):
+        got = self.shown({"sent": 1.7e9, "unanswered": {"since": 1.7e9, "why": "no response came"}})
+        self.assertIn("the usage check got no answer at 2023-11-14", got["text"])
+        self.assertIn("(no response came)", got["text"])
+        self.assertIsNone(self.shown({"sent": 1.7e9}))
+        os.unlink(self.state)
+        src = self.source()
+        self.assertIsNone(src.usage_check_now())
+
+
+if __name__ == "__main__":
+    unittest.main()

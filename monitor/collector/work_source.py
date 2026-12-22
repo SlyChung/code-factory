@@ -1035,7 +1035,12 @@ class WorkSource:
             return None
         if not words:
             return None
-        return dict({k: got[k] for k in ("used", "line", "ceiling", "holding", "resumes_at")}, words=words)
+        try:                                 # v21.6 (K2): when the reading was taken, and by what
+            import usagecheck
+            read = usagecheck.read_words(self.config, self.clock())
+        except Exception:
+            read = None
+        return dict({k: got[k] for k in ("used", "line", "ceiling", "holding", "resumes_at")}, words=words, read=read)
 
     def gate(self):
         """V20 (H5, ruling 9): the usage gate as the fence reads it (hooks/usage_gate's state, read only): shut unless
@@ -1078,6 +1083,11 @@ class WorkSource:
                         rows.append(got)
             store.add_probes(rows)
         except (AttributeError, KeyError, OSError):
+            pass
+        try:                                 # v21.6 (K2): what each usage check cost, into the ledger under its own name
+            import usagecheck
+            store.add_checks(usagecheck.NAME, usagecheck.records(self.config))
+        except Exception:
             pass
         try:
             import fleetprobe
