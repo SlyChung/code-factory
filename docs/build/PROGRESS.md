@@ -2621,3 +2621,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   record served any range of days at once (at most 366 now); a partly halted column's hatch lay under its bars; a free
   slot said "no report waiting" over a queue. Red first: bin 2 of 35, monitor 1 of 13, page 2 of 18; then all OK. The
   deny-list check found two time zone names in new files; replaced.
+- 2026-12-22: review 3 of v21.7: three findings, all real, all fixed. The first hold ever made each later repeat of an
+  offer a new tell; the export's days were 24 hours on a clock change's day; the day before's second writing could
+  replace a whole ledger file with what the store still held (the floor's three files alone are written again). Red
+  first: bin 1 of 14, monitor 3 of 6; then all OK.

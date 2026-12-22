@@ -107,8 +107,8 @@ class EfficiencySource:
             self.export(now)
 
     def export(self, now):
-        """The day's files, and once a day the day before's again (v21.7), CLOSE_AFTER past midnight: the watcher writes
-        the day's last minutes at a turn after it."""
+        """The day's files, and once a day the day before's from the floor's records again (v21.7), CLOSE_AFTER past
+        midnight: the watcher writes the day's last minutes at a turn after it."""
         at = datetime.datetime.fromtimestamp(now, self.tz)
         days = [at.date()]
         before = at.date() - datetime.timedelta(days=1)
@@ -116,7 +116,8 @@ class EfficiencySource:
             days.insert(0, before)
         for day in days:
             try:
-                base_export.write_csv(self.store, self.export_dir, day.isoformat(), self.tz, capacity=self.capacity)
+                base_export.write_csv(self.store, self.export_dir, day.isoformat(), self.tz, capacity=self.capacity,
+                                      floor=day == before)
             except OSError:
                 continue
             if day == before:

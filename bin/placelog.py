@@ -181,7 +181,8 @@ def follow(config, st, now):
             last = told.get(oid)
             if oid in held or oid not in rec.orders or not places.is_work(rec.orders[oid]):
                 continue
-            if last is None or t > (last.get("picked") or max(last["t"], log.get("taken_back") or now)):
+            if last is None or (t > last["picked"] if last.get("picked") is not None else
+                                last["t"] <= (log.get("taken_back") or 0) < t):      # taken back since it was made
                 told[oid] = {"t": t}
                 add(t, "told", oid)
     for e in entries:

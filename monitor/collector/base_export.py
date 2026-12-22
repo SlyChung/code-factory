@@ -45,8 +45,13 @@ def base_doc(store, query):
 
 def _bounds(frm, to, tz):
     lo = None if frm is None else datetime.datetime(frm.year, frm.month, frm.day, tzinfo=tz).timestamp()
-    hi = None if to is None else datetime.datetime(to.year, to.month, to.day, tzinfo=tz).timestamp() + 86400
-    return lo, hi
+    if to is None:
+        return lo, None
+    try:                                          # v21.7: to the next midnight; a clock change's day is 23 or 25 hours
+        end = to + datetime.timedelta(days=1)
+        return lo, datetime.datetime(end.year, end.month, end.day, tzinfo=tz).timestamp()
+    except OverflowError:                         # the calendar's last day
+        return lo, datetime.datetime(to.year, to.month, to.day, tzinfo=tz).timestamp() + 86400
 
 
 def ledger_doc(store, query, tz):
@@ -201,27 +206,32 @@ def capacity_rows(path, lo, hi, tz):
     return out
 
 
-def write_csv(store, out_dir, day, tz, capacity=None):
+def write_csv(store, out_dir, day, tz, capacity=None, floor=False):
     """The day's CSV files (rewritten whole: a later pass that day replaces them); v17.9 (K3): wakeups; v19.2 (A5):
     orders; v21 (K5): capacity, from the capacity record at `capacity` when given; v21.7: with it, place-events and
-    place-hours."""
+    place-hours; floor: those three alone, from the floor's records, which are never trimmed (the store's rows are)."""
     os.makedirs(out_dir, exist_ok=True)
     d = datetime.date.fromisoformat(day)
     lo, hi = _bounds(d, d, tz)
-    cols = history_store.HistoryStore.LEDGER_COLS
-    every = store.ledger_rows(lo, hi, marked=True)
-    ledger = [r for r in every if not r.get("marked")]
-    gap = int(any(r.get("marked") for r in every))
-    for name, header, rows in (("ledger", cols, [[r.get(c, 0) for c in cols] for r in every]),
-                               ("base", BASE_COLS, [[a, b, _num(c), int(bool(e)), gap]
-                                                    for a, b, c, e in store.base_rows(day, day)]),
-                               ("wakeups", WAKE_COLS, wake_rows(store, ledger, day, lo, hi, tz)),
-                               ("orders", ORDER_COLS, order_rows(store, lo, hi, tz))) + (
-            (("capacity", CAPACITY_COLS, capacity_rows(capacity, lo, hi, tz)),) + place_files(capacity, lo, hi, tz)
-            if capacity else ()):
+    files = () if floor else store_files(store, day, lo, hi, tz)
+    if capacity:
+        files += (("capacity", CAPACITY_COLS, capacity_rows(capacity, lo, hi, tz)),) + place_files(capacity, lo, hi, tz)
+    for name, header, rows in files:
         path = os.path.join(out_dir, "%s-%s.csv" % (name, day))
         with open(path + ".tmp", "w", newline="", encoding="utf-8") as h:
             w = csv.writer(h)
             w.writerow(header)
             w.writerows(rows)
         os.replace(path + ".tmp", path)
+
+
+def store_files(store, day, lo, hi, tz):
+    """The day's files from the history store: ((name, header, rows), ...)."""
+    cols = history_store.HistoryStore.LEDGER_COLS
+    every = store.ledger_rows(lo, hi, marked=True)
+    ledger = [r for r in every if not r.get("marked")]
+    gap = int(any(r.get("marked") for r in every))
+    return (("ledger", cols, [[r.get(c, 0) for c in cols] for r in every]),
+            ("base", BASE_COLS, [[a, b, _num(c), int(bool(e)), gap] for a, b, c, e in store.base_rows(day, day)]),
+            ("wakeups", WAKE_COLS, wake_rows(store, ledger, day, lo, hi, tz)),
+            ("orders", ORDER_COLS, order_rows(store, lo, hi, tz)))

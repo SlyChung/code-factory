@@ -211,13 +211,34 @@ class Export(unittest.TestCase):
         got = []
         old = base_export.write_csv
         self.addCleanup(lambda: setattr(base_export, "write_csv", old))
-        base_export.write_csv = lambda store, out, day, tz, capacity=None: got.append(day)
+        base_export.write_csv = lambda store, out, day, tz, capacity=None, floor=False: got.append((day, floor))
         src = efficiency_source.EfficiencySource.__new__(efficiency_source.EfficiencySource)
         src.store, src.export_dir, src.tz, src.capacity, src.closed_day = None, self.d, UTC, self.capacity, None
         for t in (LO - 60, LO + 60, LO + 11 * 60, LO + 12 * 60):
             src.export(t)
-        self.assertEqual(got, ["2026-12-20", "2026-12-21", "2026-12-22", "2026-12-21", "2026-12-22", "2026-12-22"],
-                         "at its start, and once past each midnight")
+        before = [("2026-12-20", True), ("2026-12-21", False)]
+        self.assertEqual(got, before + [("2026-12-22", False), ("2026-12-21", True), ("2026-12-22", False),
+                                        ("2026-12-22", False)], "at its start, and once past each midnight")
+
+    def test_the_day_before_s_second_writing_leaves_the_store_s_files_alone(self):
+        """The store drops its ledger rows after its retention: a day's ledger is never written again from what is left."""
+        write(self.capacity, [v21_7_line(LO + 60)])
+        self.files()
+        out = os.path.join(self.d, "out")
+        for name in os.listdir(out):
+            os.unlink(os.path.join(out, name))
+        base_export.write_csv(None, out, "2026-12-22", UTC, capacity=self.capacity, floor=True)
+        self.assertEqual(sorted(os.listdir(out)), [n + "-2026-12-22.csv" for n in ("capacity", "place-events", "place-hours")])
+
+    def test_a_day_of_23_or_25_hours_is_whole_and_none_is_twice(self):
+        from zoneinfo import ZoneInfo
+        tz = ZoneInfo("EST5EDT")
+        for month, day, hours in ((3, 8, 23), (11, 1, 25), (12, 22, 24)):
+            d = datetime.date(2026, month, day)
+            lo, hi = base_export._bounds(d, d, tz)
+            self.assertEqual((hi - lo) / 3600, hours, d)
+            self.assertEqual(hi, base_export._bounds(d + datetime.timedelta(days=1), None, tz)[0])
+        self.assertGreater(base_export._bounds(None, datetime.date(9999, 12, 31), UTC)[1], LO)
 
     def test_a_record_from_before_leaves_both_files_with_their_heads_alone(self):
         write(self.capacity, [v21_2_line(LO + 60)])

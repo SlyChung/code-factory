@@ -126,8 +126,10 @@ has no time from its tell.
 ### Fixed on the way
 
 - A reader of the last days' capacity lines read the whole record, which is never trimmed. It reads from the record's end.
-- A day's export files were last written before its midnight, so the watcher's last turn of the day was in none of them.
-  They are written once more, ten minutes into the next day.
+- A day's capacity file was last written before its midnight, so the watcher's last turn of the day was not in it. It and
+  the two new files are written once more, ten minutes into the next day.
+- The export's days were 24 hours long on a clock change's day too, so an hour was lost in autumn and counted twice in
+  spring. A day ends at its next midnight.
 
 ### Defaults one edit can undo
 
@@ -136,7 +138,7 @@ has no time from its tell.
 | How long a place stands fillable before it is striped red | `bin/placelog.py` `STRIPE_MINUTES` | 10 min |
 | The history's two ranges | `bin/placelog.py` `RANGES` | 24 hours, 14 days |
 | How long one capacity line speaks for the time after it | `bin/placelog.py` `LINE_HOLDS` | 20 min |
-| How long past midnight a day's files are written once more | `monitor/collector/efficiency_source.py` `CLOSE_AFTER` | 10 min |
+| How long past midnight a day's floor files are written once more | `monitor/collector/efficiency_source.py` `CLOSE_AFTER` | 10 min |
 | How many waiting orders a trade shows | `bin/placelog.py` `WAITS_SHOWN` | 6 |
 | The tab's place in the bar | `monitor/static/logic.js` `BAR` | second, after Lanes |
 | How often the open screen reads again | `monitor/static/places.js` `RELOAD_MS` | 15 s |

@@ -376,6 +376,11 @@ class TheRecord(Log):
                 self.assertEqual(self.log.tell_to_pick(self.events(oid), 0), [2 * MIN])
 
     def test_a_tell_repeated_with_no_pause_between_keeps_the_first_one_s_time(self):
+        import fleetwatch
+        old = fleetwatch.pace_holds
+        fleetwatch.pace_holds = lambda *a, **k: True
+        self.pass_(NOW - 5 * MIN)                 # a hold before it, long over, takes nothing back
+        fleetwatch.pace_holds = old
         self.pass_(NOW - MIN)
         oid = self.order("alpha")
         for m in (0, 4, 8):
