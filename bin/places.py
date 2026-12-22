@@ -184,24 +184,34 @@ def _seen(config, week, now):
     return week.get("observed_at") or now
 
 
+def last_reset(window):
+    """v21.3: the reading the last mid-week reset shows at, or None: a fall of RESET_DROP from the highest before it,
+    moved to any later reading as low. An old figure is no reset and hides none: a low one that the next figure undoes,
+    nor a high one that comes after the reset and is gone again. Only the readings that say when their response came,
+    after the last that does not, can show one: any others may be two sessions' old figures, in turn."""
+    n = max((i + 1 for i, s in enumerate(window) if len(s) < 4 or s[3] is None), default=0)
+    top = window[max(0, n - 1)][1]                 # the highest since the last fall
+    reset, before, alone = None, None, False       # before: the highest it fell from; alone: no other figure seen since
+    for s in window[n:]:
+        if reset is not None and s[1] <= reset[1]:
+            reset, top = s, s[1]
+        elif top - s[1] >= RESET_DROP:
+            if reset is None:
+                reset, before, alone = s, top, True
+            top = s[1]
+        elif alone and s[1] >= before:
+            reset, top, alone = None, s[1], False
+        else:
+            top, alone = max(top, s[1]), False
+    return reset
+
+
 def points_a_second(window, seen, used):
     """The burn: the figure now less the window's first, over the time between, as v21.2. v21.3: or, when it is more,
-    the same from the last mid-week reset (a fall of RESET_DROP from the highest since the one before), over
-    BURN_MIN_SPAN at least, so what is used after a reset is not hidden behind the figure before it, and an old figure
-    that comes and goes leaves no mark. Only the readings that say when their response came, after the last that does
-    not, can show a reset: any others may be two sessions' old figures, in turn. window: [[seen, used, resets_at,
-    responded_at]], in time order."""
-    first = window[0]
-    whole = max(0.0, used - first[1]) / (seen - first[0])
-    n = max((i + 1 for i, s in enumerate(window) if len(s) < 4 or s[3] is None), default=0)
-    top, reset = None, None
-    for s in window[n:]:
-        if top is not None and top - s[1] >= RESET_DROP:
-            top, reset = s[1], s
-        top = s[1] if top is None else max(top, s[1])
-    if reset is None:
-        return whole
-    return max(whole, (used - reset[1]) / max(seen - reset[0], BURN_MIN_SPAN))
+    the same from the last mid-week reset, over BURN_MIN_SPAN at least, so what is used after a reset is not hidden
+    behind the figure before it. window: [[seen, used, resets_at, responded_at]], in time order."""
+    burn, reset = max(0.0, used - window[0][1]) / (seen - window[0][0]), last_reset(window)
+    return burn if reset is None else max(burn, (used - reset[1]) / max(seen - reset[0], BURN_MIN_SPAN))
 
 
 def keep_reading(config, st, now):

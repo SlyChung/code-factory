@@ -2242,3 +2242,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   burn's window began at a low figure (now a fall from the highest since the last one, and the greater of that burn and
   v21.2's). One not: a failed call might move the API time. Checked on the real CLI, 2.1.356, against a stand-in API:
   eight calls answered 400 and two answered 529, a retry among them, left it unmoved. Red first: places 2 of 10; then OK.
+- 2026-12-22: review 16 of v21.3 (on 694f0a8..1dde7e5): four findings, all real, all in finding the reset: an old high
+  figure moved it, one before told readings or in two steps was missed, and a low figure undone by the next was taken
+  for one. Each is a line of `last_reset` now. A test case went: an old high figure with no reset before it in the window,
+  which nothing makes. Red first: places 2 of 10; then OK.

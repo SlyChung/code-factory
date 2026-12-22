@@ -89,12 +89,15 @@ class TheReset(V.Places):
         self.assertEqual(self.burn(70, 73, 76, 0, 5, 10, 15), 10)
         self.assertEqual(self.burn(70, 73, 76, 0, 5), 5, "over an hour at least")
         self.assertEqual(self.burn(4, 14, 25, 40, 0, 6, 12), 12, "review 15: the window's first reading is a low one")
+        self.assertEqual(self.burn(76, 76, 0, 5, 10, untold=range(2)), 10, "review 16: none before it says when")
+        self.assertEqual(self.burn(76, 76, 4, 0, 6), 6, "review 16: down in two steps")
 
     def test_an_old_figure_that_comes_and_goes_leaves_no_mark(self):
         """Reviews 1 to 14: calls side by side that began before the reset, dated after another session's first since;
         or a figure a few points old."""
         self.assertEqual(self.burn(70, 0, 76, 1, 2, 3), 2)
-        self.assertEqual(self.burn(40, 42, 76, 44, 40, 46, 48), 2.67)
+        self.assertEqual(self.burn(70, 0, 10, 20, 76, 21, 22), 8.8)        # review 16
+        self.assertEqual(self.burn(60, 62, 64, 66, 70, 64, 70), 3.33)
 
     def test_no_reset_and_the_burn_is_as_before(self):
         self.assertEqual(self.burn(10, 14, 13, 40, 50), 20)

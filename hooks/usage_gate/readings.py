@@ -7,9 +7,10 @@ time of a drawing says nothing about the figure; the time of the response does.
 
 How a response is told: the status line's cost.total_api_duration_ms, "total time spent waiting for API responses"
 (code.claude.com/docs/en/statusline, read 2026-12-22; seen on Claude Code 2.1.356: it moves when a response ends,
-never on a redraw nor for a call that failed (400, 529), and starts at 0 again after /clear). A drawing of a session with more of it than that session's last
-drawing, or with other figures, follows a response. The first drawing of a session says only that its last response,
-if it had one, came before. A response is dated by when its request was sent (now, less the time waited since the last
+never on a redraw nor for a call that failed (400, 529), and starts at 0 again after /clear). A drawing of a session
+with more of it than that session's last drawing, or with other figures, follows a response. The first drawing of a
+session says only that its last response, if it had one, came before.
+A response is dated by when its request was sent (now, less the time waited since the last
 drawing): the limits come with a response's first bytes and the wait ends with its last, so a long response that began
 before another session's does not read as the later one. Calls made side by side (a session's subagents) each add
 their own wait, so a rise that reaches back past the last time the count moved is several calls: the last drawing then.
