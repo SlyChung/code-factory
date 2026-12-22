@@ -166,7 +166,7 @@ def _week(config, now):
     return week
 
 
-RESET_DROP = 5.0              # v21.3: the week's figure this many points under its highest since the last is a reset
+RESET_DROP = 5.0              # v21.3: the week's figure this many points under one before it is a reset
 
 
 def _seen(config, week, now):
@@ -185,32 +185,20 @@ def _seen(config, week, now):
 
 
 def last_reset(window):
-    """v21.3: the reading the last mid-week reset shows at, or None: a fall of RESET_DROP from the highest since the one
-    before, moved to any lower reading after it. Two old figures are no reset. A high one that comes after a reset and
-    is gone again: the figure is back at or above the one before it. A low one that the next figure undoes: it stood
-    well above 0, where a reset does not leave the week. Only the readings that say when their response came, after the
-    last that does not, can show one: any others may be two sessions' old figures, in turn."""
+    """v21.3: the reading a mid-week reset shows at, or None: the window's lowest, when the figure stood RESET_DROP over
+    it before. The lowest is the one mark of a reset that no other session's old figure can move: one from before the
+    reset is higher, and one since is no lower. Where a reset first reads above the window's first figure, or a second
+    one in the same few hours reads above the first, it is not seen, and the burn is what it was without it. Only the
+    readings that say when their response came, after the last that does not, can show one: any others may be two
+    sessions' old figures, in turn."""
     n = max((i + 1 for i, s in enumerate(window) if len(s) < 4 or s[3] is None), default=0)
-    last = top = under = window[max(0, n - 1)][1]  # the figure before this one; the highest; the one before the highest
-    reset = undone_at = None                       # undone_at: the highest a low figure fell from, until another is seen
-    for s in window[n:]:
-        used = s[1]
-        if used == last:
-            continue
-        if reset is not None and used < reset[1]:
-            reset, top, under = s, used, used
-        elif top - used >= RESET_DROP:
-            if reset is None or used < under:
-                reset, undone_at = s, top if used >= RESET_DROP else None
-            top = under = used
-        else:
-            if undone_at is not None and used >= undone_at:
-                reset = None
-            undone_at = None
-            if used > top:
-                top, under = used, last
-        last = used
-    return reset
+    low = min((s[1] for s in window[n:]), default=None)
+    if low is None or low > window[0][1]:
+        return None
+    at = max(i for i in range(n, len(window)) if window[i][1] == low)
+    while at > n and window[at - 1][1] == low:     # the first of its turns at that figure: idle time counts
+        at -= 1
+    return window[at] if at and max(s[1] for s in window[:at]) - low >= RESET_DROP else None
 
 
 def points_a_second(window, seen, used):

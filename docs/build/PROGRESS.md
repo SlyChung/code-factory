@@ -2249,3 +2249,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-22: review 17 of v21.3 (on 1dde7e5..018c494): three findings, all real, all in review 16's `last_reset`: idle
   turns at the reset's figure dragged it along, a second reset in the window was passed over, and a reset from a low
   figure read as undone. Red first: places 2 (5 cases) of 11; then OK.
+- 2026-12-22: review 18 of v21.3 (on 018c494..21257cf): five findings, all real, all from `last_reset` following the figure
+  turn by turn. It now takes the window's lowest reading, which no session's old figure can move, so every case found so
+  far holds. Decided, for the owner to check: two rare resets are left unseen by the burn (one that first reads above the
+  window's first figure, and a second within `board.burn_hours` that reads above the first); the burn is then as if the
+  reset had not been, and the gate, the pace and the figure itself are right all the same. Red first: places 1 test (8 cases) of 11; then OK.
