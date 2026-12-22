@@ -2323,3 +2323,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   lost after an option worked out as it runs. Red first: 4 cases of theirs, 8 of the folder's. Two older tests met the
   release's own changes (v21.6's thread found them): the floor's log line has its `at`, and a search of a whole factory
   meets the status file before the crews.
+- 2026-12-22: review 9 of v21.4 (on 7bf82df..c1a699f): five findings. Three real in this release and fixed: a recursive grep
+  with no folder after a `cd` worked out as it runs, quoted forms of a `lines-` name, and a letter's read or listing told
+  wrong when another word of the command was worked out as it runs (the scanner now says which words are; its pin
+  moved). Two older than it, in the scanner: OPEN Q37. Red first: 8 cases.

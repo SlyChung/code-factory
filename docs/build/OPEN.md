@@ -234,6 +234,15 @@ default and the examples.
 
 Until decided: `X-Forwarded-User`, a common proxy's name, and an email-shaped example in the README; one edit undoes it.
 
+### Q37 · Two recursive reads the scanner does not see as such (raised by the ninth review of v21.4, 2026-12-22)
+
+Older than v21.4, and so left out of it: `scan_searcher` knows grep's `-r`, `--recursive` and `--directories=recurse`, not
+the shortened forms (`--recurs`) nor a pattern attached to `-e` (`grep -r -eo <folder>`), and `diff -r <folder>` is not taken
+as a read of what the folder holds. So a trade that writes one of these can read another agent's overlay, which
+`grep -r o <folder>` refuses it. Until it is decided: the charter carries the rule, as for other text the hook cannot read.
+Proposed: grep's options parsed there as grep parses them, `diff -r` recorded as a search, the scanner's pin moved, in a
+release of its own.
+
 ## Closed
 
 - **Q33 · The watcher re-reads every order for each task it looks at** (raised by package 22, K3, 2026-12-13 → ruled

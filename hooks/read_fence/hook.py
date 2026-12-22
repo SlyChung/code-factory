@@ -78,7 +78,7 @@ OWNER_FILES = ("monitor/devices.json", "watch/reads.jsonl", "watch/pokes.jsonl",
                "monitor/front-door.key")                                         # v21.1 (K1), and wherever the setting puts it
 OWNER_LINES = re.compile(r"lines-\d{4}-\d\d-\d\d\.log")    # v21.4 (K5): the watcher's printed lines, one file a day, in watch/
 # ... named, or their folder, in a text whose rest is worked out as it runs
-NAMES_LINES = re.compile(r"(?<![\w-])lines-(?=\d{4}-|(?:20\d{0,2})?[$*?`{\[]|[\"'][\d$*?`{\[])")
+NAMES_LINES = re.compile(r"(?<![\w-])lines-(?=\d{4}-|(?:20\d{0,2})?[$*?`{\[]|20\d{0,2}[\"'][$*?`{\[\d-]|[\"']{1,2}[\d$*?`{\[])")
 NAMES_WATCH = re.compile(r"/watch(?![\w.-])|(?<![\w.-])watch/|\b(?:cd|pushd)\s+[\"']?watch(?![\w.-])")
 LETTER_READERS = {"cat", "head", "tail", "less", "more", "bat", "sed", "awk", "grep", "nl", "view"}   # print a file
 READS = os.path.join("watch", "reads.jsonl")      # v16.8 (K2): a letter's first read, by the agent whose mailbox holds it
@@ -189,6 +189,7 @@ VALUED = {"grep": ("efABCmdD", {"regexp", "file", "after-context", "before-conte
                                 "devices"}),
           "sed": ("efl", {"expression", "file", "line-length"}),
           "awk": ("vfF", {"assign", "field-separator", "file"})}
+RECURSES = re.compile(r"-[^-]*[rR]|--(dereference-)?rec|--directories|-d")      # a grep that needs no file named
 SCRIPT_GIVEN = {"grep": "ef", "sed": "ef", "awk": "f"}
 NAMES_ONLY = {"files-with-matches", "files-without-match", "count", "quiet", "silent"}
 
@@ -198,10 +199,11 @@ def file_operands(seen):
     an option's value, the pattern or the script; `grep -l`, `-c` and `-q` print none."""
     if seen.name not in VALUED:
         return [a for a in seen.args if a == "-" or not a.startswith("-")], True
-    (short, long), words, given, prints, args = VALUED[seen.name], [], False, True, iter(seen.args)
-    for a in args:
+    (short, long), words, given, prints, args = VALUED[seen.name], [], False, True, iter(
+        zip(seen.args, seen.worked_out))
+    for a, worked_out in args:                     # a value worked out as it runs is not in the text: it may be attached
         if a == "--":
-            words += args
+            words += [w for w, _ in args]
         elif a == "-" or not a.startswith("-"):
             words.append(a)
         elif a.startswith("--"):
@@ -209,14 +211,14 @@ def file_operands(seen):
             name = name if name in long else next((n for n in sorted(long | NAMES_ONLY) if n.startswith(name)), name)
             given = given or name in ("regexp", "expression", "file")
             prints = prints and not (seen.name == "grep" and name in NAMES_ONLY)
-            if name in long and not attached and not seen.expanded:
+            if name in long and not attached and not worked_out:
                 next(args, None)
         else:
             for i, letter in enumerate(a[1:], 2):
                 if letter in short:
                     given = given or letter in SCRIPT_GIVEN[seen.name]
-                    if i == len(a) and not seen.expanded:      # a value worked out as it runs is not in the text: it
-                        next(args, None)                       # may be attached
+                    if i == len(a) and not worked_out:
+                        next(args, None)
                     break
                 prints = prints and not (seen.name == "grep" and letter in "lLcq")
     return words if given else words[1:], prints
@@ -632,7 +634,8 @@ class Reader:
         near = self.near_watch(command, [seen.cwd for seen in scan.commands])
         for seen in scan.commands:
             here = near or under(os.path.realpath(seen.cwd or self.cwd), self.watch)
-            if seen.name in TRADE_READERS and here and (seen.expanded or seen.cwd is None and file_operands(seen)[0]):
+            if seen.name in TRADE_READERS and here and (seen.expanded or seen.cwd is None and (
+                    file_operands(seen)[0] or seen.name == "grep" and any(RECURSES.match(a) for a in seen.args))):
                 raise Refusal("OWNER_FILE", "`%s`, in a command that names the folder of the watcher's own files, is given a "
                               "word or a folder the text does not fix, so what it opens cannot be checked; name the file"
                               % seen.name)
