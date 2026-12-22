@@ -1166,3 +1166,13 @@ its own commits:
 - [x] K1, the newest response wins: each agent's reading kept with its response's time (`hooks/usage_gate/readings.py`),
   the later response taken at once inside a week, the landing worked out from it on the same pass.
 - [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
+
+## v21.4 (K2 to K7 of the same brief; built on v21.3)
+
+- [x] K2, the meter's write record and its stale writers (`hooks/usage_gate/writes.py`).
+- [x] K3, `status.json` and `status.txt` each pass (`bin/statusfile.py`); Health's red lines read without the page
+  (`monitor/collector/red_lines.py`, held to the page's words by a test).
+- [x] K4, `at` beside each record's epoch time (`hooks/localtime.py`).
+- [x] K5, the watcher's lines in a file a day. K6, what followed each poke, and no idle clear over an unread letter.
+  K7, the retired mailbox's warning once a day.
+- [ ] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.

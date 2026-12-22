@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v21.4 | at the tag | A factory that can be read from its files: one status file and one line each pass, who wrote what to the meter, times a person can read, what followed each poke, and no idle clear over an unread letter | kit | proposed |
 | v21.3 | at the tag | The newest response wins: the usage meter takes the figure of the session that last got a response, so a mid-week reset is seen at once and an old figure drawn again changes nothing | kit | proposed |
 | v21.2 | at the tag | Which order goes next: a score for every ready order, the highest picked first; a report keeps the place its order was picked on, lent to the inspector, who rules up to four at once; the measure says why an agent is idle | kit | proposed |
 | v21.1 | at the tag | The monitor takes its sign-in from the owner's front door, by a secret only it and the monitor know and a listed user, and remembered devices survive a restart | monitor | proposed |
@@ -74,6 +75,60 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v21.4
+
+**v21.4: a factory that can be read from its files.** The rest of the owner's brief of 2026-12-22 (K2 to K7), on v21.3.
+On that day a session outside the factory could not tell which agent was writing the meter or why a low reading lost,
+built the picture from five files, converting times by hand, and saw two pokes each wake an agent that was cleared
+minutes later with its letter unread.
+
+### What changed
+
+- **One status file each pass (K3),** `<tools_dir>/watch/status.json`: the pace, the places, each agent (working, idle,
+  waiting on a verdict, cleared, or down; its orders, its own usage figure, its context, its last turn, its last clear
+  and why, whether its Claude Code is older than the one installed), the counts, and every red item on Health with when
+  it began. Written whole, about once a minute, halted, shut or not.
+- **One line of the same,** `<tools_dir>/watch/status.txt`: `OK 11:49 | pace go 76/78 | working 2 | ready 5 | waiting 0 |
+  meter 76% (4 stale) | flags 0`. Its first word is `RED` when anything on Health is red, `UNREAD` when a part could not
+  be read, `HALTED`, `SHUT` (the usage gate), else `OK`. Its time stands still when the watcher has stopped.
+- **The meter says who wrote what (K2),** `<tools_dir>/usage/meter-writes.jsonl`: a line when a status line brings a
+  figure new to its session, or changes the stored one, and when one is refused: the agent, the figure and reset time it
+  brought, what was stored and whose, whether it was taken and why not. The same refusal is written once, so a redraw
+  adds nothing. Kept 14 days. `meter.json` names its stale writers (`stale`): the agents whose last response is older
+  than the reading it holds.
+- **Times a person can read (K4).** Each record's line carries `at`, the same moment as its epoch `t` in the factory's
+  time zone: the capacity record, the clears, the board's log, the pace and its holds, the places, the watcher's log, the
+  fresh starts, the floor's log; in the meter it stands beside `observed_at`, in `readings.json` beside `read_at`
+  (with `responded` beside `responded_at`). Old lines stay as they are, and nothing decides by it.
+- **The watcher's lines in a file (K5),** `<tools_dir>/watch/lines-<day>.log`, one a day, kept 14 days: exactly what it
+  prints, its failures included.
+- **What followed each poke (K6),** in `<tools_dir>/watch/pokes.jsonl`: `poked` for every poke that went in, whoever sent
+  it, and `followed` once its agent is cleared, else half an hour later: whether it took a turn, the letters in its
+  mailbox before and after, whether it was cleared and why.
+- **No idle clear over an unread letter (K6).** An agent that says it is idle is not cleared while a letter at the top of
+  its mailbox has no first read by it in the read hook's record. The watcher says so; the agent is cleared at its next
+  idle, once it has read them. Its own letters and a README count for nothing. Every other clear is as before.
+- **The retired mailbox's warning is printed once a day (K7).** Health's line stands as before.
+
+No letter is sent, no agent is woken, and nothing goes to the owner's mailbox for any of it. No text from a session or a
+letter goes in a file.
+
+### Defaults one edit can undo
+
+| Default | Where | Value |
+| --- | --- | --- |
+| How long the meter's write record is kept | `hooks/usage_gate/writes.py` `KEEP_SECONDS` | 14 days |
+| How long the watcher's lines are kept | `bin/fleetwatch.py` `LINES_DAYS` | 14 days |
+| When what followed a poke is written, with no clear before | `bin/fleetwatch.py` `FOLLOW_SECONDS` | 30 minutes |
+| The retired mailbox's warning | `bin/floor.py` `retired_pass` | once a day, the factory's |
+| An idle agent with an unread letter is not cleared | `bin/theloop.py` `clear`, `unread` | on |
+
+### Upgrading
+
+`factory apply kit v21.4`; `factory verify`; then `factory down`, `factory up`, and `factory monitor restart` (the
+collector tells the status file which of its parts keep failing). No agent's file changes, so there is no
+`upgrades/v21.4.toml`.
 
 ## v21.3
 

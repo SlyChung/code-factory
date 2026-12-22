@@ -444,6 +444,10 @@ it pokes no one and restarts no one.
 | `morning` | `"08:00"` | v17.4: the morning pass. From this time each day, in the project's time zone (HH:MM), when `issues` holds anything, the watcher pokes the millwright once: the count at the top, the count waiting on the kit (`issues/waiting/`), the oldest's age. Under the usage gate; a `morning` line in the watcher's log. |
 
 Each poke is a line in `<tools_dir>/watch/pokes.jsonl`; the read hook's first reads are in `reads.jsonl` beside it.
+v21.4: `poked` there is any poke that went in, with the letters its mailbox held, and `followed` what came of it (a turn,
+the letters then, a clear and why). Beside them, the lines the watcher prints (`lines-<day>.log`, 14 days), and the
+factory's state each pass: `status.json`, and `status.txt`, its one line, whose first word is `OK` only when nothing on
+Health is red and every part could be read (`bin/statusfile.py` says each field).
 Both are the owner's: no agent reads or writes them.
 
 ## `[floor]` (the floor pass, v18.2)

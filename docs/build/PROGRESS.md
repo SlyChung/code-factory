@@ -2270,3 +2270,14 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   (tmux refuses a new session while its server, whose last session was just killed, is on its way out): the stand-in now
   tries again. CI found another, in a v21.3 test: a response is dated by its request, 20 ms before the drawing, so on a
   fast machine before the test's own clock. Tests only; both files run alone, OK.
+- 2026-12-22: v21.4 (K2): the meter's write record and its stale writers. Decided: a refusal is written once for the same
+  figure and reason; a stale writer is any agent whose last response is older than the stored reading's, one with no
+  response seen only when its figure is another. Red first: 9 of 12 failed; then 80 of the gate's OK.
+- 2026-12-22: v21.4 (K4): `at` beside each record's epoch time, one helper. Red first: 5 of 5 failed; then OK.
+- 2026-12-22: v21.4 (K5, K6, K7): the watcher's lines in a file, `poked` and `followed`, no idle clear over an unread
+  letter, the retired mailbox said once a day. Decided: an idle clear refused is not owed (the agent reads, and says
+  again that it is idle). Red first: 11 of 15 failed; then OK.
+- 2026-12-22: v21.4 (K3): the status file and its line. Decided: the watcher works out Health's red items from the
+  records, never by asking the monitor, so the file stands while the monitor is down; the two lists are held together by
+  a test that runs the page's own code. A part that cannot be read makes the line `UNREAD`, never `OK`. 18 tests, and 2 in
+  `monitor/`.

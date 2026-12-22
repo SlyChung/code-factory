@@ -208,7 +208,7 @@ def pokes_followed(config, now, lanes=None):
         if e.get("kind") != "poked" or (stem, t) in done or stem not in config.agents:
             continue
         clear = _cleared_since(config, stem, t)
-        if clear is None and now - t < FOLLOW_SECONDS:
+        if clear is None and halt.elapsed(config, t, now) < FOLLOW_SECONDS:
             continue
         lanes = fresh().read_lanes(config, now) if lanes is None else lanes
         last = (lanes.get(stem) or {}).get("last_call")

@@ -71,6 +71,9 @@ CLOCKS = {
 TIMER = ("a timer that starts work: what comes due in a halt is told once after the resume (ruling 3), never once "
          "for each time it was missed")
 WALL = {
+    # v21.4 (K3, K5): records and freshness, no wait
+    ("bin/fleetwatch.py", "keep_line", "now - (LINES_DAYS - 1) * DAY"): "the days the watcher's own lines are kept",
+    ("bin/statusfile.py", "_collectors", "now - float(meta.get('beat') or 0)"): "whether the monitor's collector runs now",
     # v21 (K1, K5): the places' readings are the week's burn over real time; the shortfall's clock reads halt.elapsed
     ("bin/places.py", "keep_reading", "now - hours * 3600"): "the window of meter readings the burn is read over",
     ("bin/places.py", "landing", "now - hours * 3600"): "the window of meter readings the burn is read over",
