@@ -87,7 +87,7 @@ class TheDay(Sessions):
         self.respond("a", 40)
         with open(self.meter) as h:
             week = json.load(h)["limits"]["seven_day"]
-        self.assertTrue(before <= week["responded_at"] <= time.time())
+        self.assertTrue(before - 0.02 <= week["responded_at"] <= time.time(), "dated by its request, 20 ms before it")
         first = week["responded_at"]
         self.redraw("a")
         with open(self.meter) as h:

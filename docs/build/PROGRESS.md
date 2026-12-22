@@ -2266,3 +2266,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-22: review 21 of v21.3 (on cf20d23..4e699f5): one finding, real: with one reset time kept for a window, a
   reading that cannot be told and says a time seconds lower was dropped as an older week's. The merge now tells weeks
   apart by `same_window` everywhere. Red first: gate 1 of 68; then OK.
+- 2026-12-22: v21.3's full run at 87ba2bc: 8,953 run, 8,947 passed, 1 failed, 5 skipped. The failure is a test's own race
+  (tmux refuses a new session while its server, whose last session was just killed, is on its way out): the stand-in now
+  tries again. CI found another, in a v21.3 test: a response is dated by its request, 20 ms before the drawing, so on a
+  fast machine before the test's own clock. Tests only; both files run alone, OK.
