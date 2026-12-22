@@ -12,6 +12,7 @@ The document is efficiency.figures over the ledger, the records and the meter's 
 uses (monitor.token_weights and monitor.model_weights). It holds counts, names, IDs and times only.
 """
 import datetime
+import json
 import os
 import threading
 import time
@@ -24,7 +25,7 @@ import efficiency_records
 import history_store
 import kept
 
-CLOSE_AFTER = 600.0          # v21.7: a day's files are written a last time this long past its midnight
+LATE_DAYS = 31               # v21.7: the most days the watcher's first turn after a stop has written again
 CACHE_SECONDS = 60.0
 KEPT_SECONDS = 30.0      # v21 (K8): a range's document is served this long before it is built again
 KEPT_RANGES = 16         # ranges kept at once; the oldest asked goes first
@@ -53,7 +54,7 @@ class EfficiencySource:
         self.export_dir = export_dir     # K8: <tools_dir>/monitor/export, or None: no CSV
         self.capacity = capacity         # v21 (K5): the watcher's capacity record, exported beside the ledger
         self.checks = checks or (lambda: [])   # v21.6 (K2): the usage checks on record (bin/usagecheck.py)
-        self.closed_day = None           # v21.7: the day whose files were last written after its midnight
+        self.turned_day = None           # v21.7: the day of the watcher's newest turn seen here
         self.lock = threading.Lock()
         self.wait, self._kept = wait, {}    # v21 (K8): {(from, to): kept.Kept} when wait is set
         self._changes, self._changes_lock = None, threading.Lock()   # v21 (repair p4): (read_at, changes)
@@ -107,21 +108,28 @@ class EfficiencySource:
             self.export(now)
 
     def export(self, now):
-        """The day's files, and once a day the day before's from the floor's records again (v21.7), CLOSE_AFTER past
-        midnight: the watcher writes the day's last minutes at a turn after it."""
-        at = datetime.datetime.fromtimestamp(now, self.tz)
-        days = [at.date()]
-        before = at.date() - datetime.timedelta(days=1)
-        if self.closed_day != before and datetime.datetime.fromtimestamp(now - CLOSE_AFTER, self.tz).date() == at.date():
-            days.insert(0, before)
-        for day in days:
-            try:
-                base_export.write_csv(self.store, self.export_dir, day.isoformat(), self.tz, capacity=self.capacity,
-                                      floor=day == before)
-            except OSError:
-                continue
-            if day == before:
-                self.closed_day = before
+        """The day's files. v21.7: and, once the watcher has turned in a new day, the floor's files again for each day
+        since its turn before: it writes a day's last events at its first turn after them, a night's halt later or more."""
+        for day in self.days_ended():
+            self.write(day, floor=True)
+        self.write(datetime.datetime.fromtimestamp(now, self.tz).date())
+
+    def write(self, day, floor=False):
+        try:
+            base_export.write_csv(self.store, self.export_dir, day.isoformat(), self.tz, capacity=self.capacity, floor=floor)
+        except OSError:
+            pass
+
+    def days_ended(self):
+        """The days from the watcher's turn last seen here to its newest one, that one's left out; at the monitor's start
+        the day before it alone."""
+        try:
+            with open(os.path.join(os.path.dirname(self.capacity), "place-log.json"), encoding="utf-8") as h:
+                day = datetime.datetime.fromtimestamp(json.load(h)["t"], self.tz).date()
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError):
+            return []                             # no watcher's record of the places: nothing comes late
+        was, self.turned_day = self.turned_day or day - datetime.timedelta(days=1), day
+        return [was + datetime.timedelta(days=n) for n in range(min((day - was).days, LATE_DAYS))]
 
     def task_of(self, agent, sub, t):
         return efficiency_records.task_at(self.records.get("active", {}), agent, t)

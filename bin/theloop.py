@@ -745,7 +745,10 @@ def told_places(state, rec, stem, names, session, now, old=None):
     runs_on = was and not was.get("answered") and not begun and was.get("session") in (None, session) and all(
         places.unpicked(rec.orders.get(i)) for i in was.get("orders") or [])
     state.setdefault("places_told", {})[stem] = {"key": places_key(rec, names), "orders": list(names), "at": now,
-                                                 "last": now, "waited": 0, "session": session, "old": old}
+                                                 "last": now, "waited": 0, "session": session, "old": old,
+                                                 # v21.7: since when each has been offered to this session, unbroken
+                                                 "since": {i: now if begun else (was.get("since") or {}).get(i, now)
+                                                           for i in names}}
     if runs_on:
         state["places_told"][stem].update({k: was[k] for k in ("at", "last", "waited", "named") if k in was})
 
@@ -1441,7 +1444,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     # refused, or never made): told again after it; first of all, so what this pass tells stands
     resumed, last = halt.last_resumed(config), state.get("places_pass")
     if holding() or gate_shut() or state.get("places_resumed", resumed) != resumed or places.stopped(last, now):
-        state["places_told"], state["places_back"] = {}, now     # v21.7: when, for the record of the tells
+        state["places_told"] = {}
     state["places_resumed"], state["places_pass"] = resumed, now
     waited = set(state.get("cleared_waiting") or [])
     wait = config.board.get("verdict_wait_minutes", 30) * 60

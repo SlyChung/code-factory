@@ -141,7 +141,7 @@ class El {
   setAttribute(k, v) { this.attrs[k] = String(v); }
   getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
   addEventListener(t, f) { this.on[t] = f; }
-  focus() { this.focused = (this.focused || 0) + 1; }
+  focus(o) { this.focused = (this.focused || 0) + 1; this.kept = !!(o && o.preventScroll); }
   querySelectorAll(q) { const [a, b] = q.split(" ").map((s) => s.replace(".", ""));
     if (!b) return this.all(a);
     return this.all(a).flatMap((n) => (b === "button" ? n.children : n.all(b))); }
@@ -218,6 +218,7 @@ test("the range switch keeps the keyboard's focus when the page is read again", 
   p.tick(16000);
   await p.settle();
   assert.equal(p.body.all("seg-ctl")[0].children[0].focused, 1);
+  assert.equal(p.body.all("seg-ctl")[0].children[0].kept, true, "and the page does not scroll to it");
 });
 
 test("nothing on the screen is amber, and it never reads the browser's clock or writes markup", () => {

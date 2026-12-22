@@ -2629,3 +2629,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   told when the offer was first made; an offer a short halt or a gate shut for one turn took back was still timed from its
   first tell (the loop now says when it takes one back, `places_back`, in place of the record's own guess); ten minutes
   into a halt the screen went by the monitor's settings at its start. Red first: 4 of 18; then all OK.
+- 2026-12-22: review 5 of v21.7: five findings, all real, all fixed. The branch was a restack behind; an offer that ended
+  because its place closed, its session went down or was cleared was still timed from its first tell (the loop's offer now
+  carries since when each order has stood in it unbroken, `since`, in place of `places_back`); a report made while the
+  watcher's turn ran lost its ruling's start; the page scrolled back to what had the focus at each read; a day's events
+  written after a halt over midnight reached no file (a day's floor files are written again once the watcher has turned
+  after it). Red first: bin 3 of 6, monitor 1 of 6, page 1 of 18; then all OK.

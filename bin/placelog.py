@@ -84,12 +84,12 @@ def _tells(loop, log):
     seen, out, now_seen = log.get("seen_tells") or {}, [], {}
     at = loop.get("places_pass")
     for stem, t in sorted((loop.get("places_told") or {}).items()):
-        key = "%s|%s" % (t.get("at"), t.get("key"))
-        now_seen.setdefault(stem, []).append(key)
-        if key not in (seen.get(stem) or []):
-            # an offer that changed keeps its first tell's time (theloop.told_places): what is new in it was told now
-            grew = any(k.startswith("%s|" % t.get("at")) for k in seen.get(stem) or [])
-            out.extend((stem, oid, at if grew else t.get("at") or at) for oid in t.get("orders") or [])
+        for oid in t.get("orders") or []:         # each with the time it was first offered, unbroken since; an offer
+            when = (t.get("since") or {}).get(oid) or t.get("at") or at          # taken back and made again starts anew
+            key = "%s|%s" % (oid, when)
+            now_seen.setdefault(stem, []).append(key)
+            if key not in (seen.get(stem) or []):
+                out.append((stem, oid, when))
     named = {(s, o) for s, o, _ in out}
     for part in ("told", "several_told"):
         for stem, keys in sorted((loop.get(part) or {}).items()):
@@ -147,6 +147,12 @@ def follow(config, st, now):
             line["place"] = h["place"]
         events.append(line)
 
+    def start_of(oid):
+        """When the inspector was named the report in hand, or None. The loop's tells carry the time its turn began, and
+        a report made during that turn is told of in it: never before the report."""
+        h = held[oid]
+        return max(begun.pop(oid), h["reported"]) if h.get("reported") and oid in begun else None
+
     def report(t, oid):
         h = held.get(oid) or _entry(rec, oid, held, old=True)
         h.update(status="reported", reported=t, ruling=None)
@@ -154,8 +160,9 @@ def follow(config, st, now):
 
     def ruled(t, oid, verdict):
         h = held.get(oid) or _entry(rec, oid, held, old=True)
-        if h.get("reported") and not h.get("ruling") and h["reported"] <= begun.get(oid, 0) <= t:
-            add(begun[oid], "ruling started", oid)           # named and ruled on between two turns
+        start = None if h.get("ruling") else start_of(oid)
+        if start is not None and start <= t:
+            add(start, "ruling started", oid)                # named and ruled on between two turns
         add(t, "verdict", oid, verdict=verdict)
         h.update(status="picked", reported=None, ruling=None, denied=t if verdict == "denied" else None)
 
@@ -163,8 +170,7 @@ def follow(config, st, now):
         add(t, "released", oid, how=how)
         held.pop(oid)
 
-    loop = theloop.read_state(config)
-    tells = _tells(loop, log)
+    tells = _tells(theloop.read_state(config), log)
     if first:
         events.append({"t": now, "at": iso(now, zone(config)), "event": "start"})
         for oid in sorted(_held_of(config, rec), key=lambda i: (rec.orders[i].get("picked_at") or 0, i)):
@@ -173,18 +179,19 @@ def follow(config, st, now):
     inspectors = set(places.inspectors(config))
     begun = {oid: t for stem, oid, t in tells if stem in inspectors}
     tells = sorted((t, stem, oid) for stem, oid, t in tells if stem in trades)
+    early = []
 
     def tell(until):
         """The trades' tells up to `until`. The loop keeps its lines about an order in work (a denial, tests accepted)
-        beside its tells: an order that holds a place then was not told to be picked."""
+        beside its tells: an order that holds a place then was not told to be picked, unless it was freed in that turn."""
         while tells and tells[0][0] <= until:
             t, _, oid = tells.pop(0)
-            last = told.get(oid)
-            if oid in held or oid not in rec.orders or not places.is_work(rec.orders[oid]):
+            last = told.get(oid) or {}
+            if oid not in rec.orders or not places.is_work(rec.orders[oid]):
                 continue
-            # told again before its pick: only when the loop took the offer back since (a halt, a shut gate, a hold)
-            if last is None or (t > last["picked"] if last.get("picked") is not None else
-                                last["t"] < (loop.get("places_back") or 0) <= t):
+            if oid in held:
+                early.append(oid)
+            elif t > max(last.get("t") or 0, last.get("picked") or 0):
                 told[oid] = {"t": t}
                 add(t, "told", oid)
     for e in entries:
@@ -227,14 +234,19 @@ def follow(config, st, now):
             if last.get("verdict") == "deny" and (last.get("at") or 0) >= (held[oid].get("reported") or now):
                 ruled(last["at"], oid, "denied")
             held[oid].update(status=o["status"], reported=None, ruling=None)
+    for oid in early:
+        o = rec.orders[oid]
+        if oid not in held and o["status"] == "open" and o.get("since"):
+            tells.append((o["since"], o.get("agent"), oid))
+    tell(now)
     slots = [o["id"] for o in places.to_rule_now(config, rec)[0] if o["id"] in held]
     waiting = [oid for oid in slots if held[oid].get("reported") and not held[oid].get("ruling")]
     if waiting:                                   # begun: named to it, or it is at work with the report in a slot
         lanes = theloop.read_lanes(config, now)
         busy = any(lanes.get(s) and not fleetwatch.turn_over(lanes[s]) for s in inspectors)
         for oid in waiting:
-            t = begun.get(oid) or (now if busy else None)
-            if t is not None and t >= held[oid]["reported"]:
+            t = start_of(oid) or (now if busy else None)
+            if t is not None:
                 held[oid]["ruling"] = t
                 add(t, "ruling started", oid)
     ready = could_take(config, st, rec, now)

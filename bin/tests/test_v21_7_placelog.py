@@ -472,11 +472,11 @@ class WithTheLoop(F.Fill):
     def follow(self, now):
         self.log.follow(self.config(), self.places.read_state(self.config()), now)
 
-    def turn_(self, minutes):
+    def turn_(self, minutes, extra=8):
         """As the watcher's: the places' step, which reads the last turn's tells, then the loop."""
         now = NOW + minutes * MIN
         self.follow(now)
-        self.places._write_state(self.config(), dict(self.places.read_state(self.config()), places=8, t=now))
+        self.places._write_state(self.config(), dict(self.places.read_state(self.config()), places=extra, t=now))
         self.turn(now)
 
     def tells(self, oid=None):
@@ -512,17 +512,38 @@ class WithTheLoop(F.Fill):
         import fleetwatch
         for m in (0, 2):
             self.turn_(m)
-        fleetwatch.offers_back(self.config(), NOW + 4 * MIN)
+        fleetwatch.offers_back(self.config())
         for m in (6, 8):
             self.turn_(m)
         self.assertEqual(self.tells(), [0, 6])
         self.assertEqual(self.picked_after(9), [3])
 
-    def test_an_old_halt_makes_no_new_tell_of_an_offer_that_changes(self):
+    def test_an_offer_gone_with_its_place_and_made_again_is_timed_from_the_second(self):
+        for m in (0, 2):
+            self.turn_(m)
+        for m in (4, 6):
+            self.turn_(m, extra=0)
+        for m in (8, 10):
+            self.turn_(m)
+        self.assertEqual(self.tells(), [0, 8])
+        self.assertEqual(self.picked_after(11), [3])
+
+    def test_a_report_made_while_the_turn_runs_has_its_ruling_s_start(self):
         import theloop
-        state = theloop.read_state(self.config())
-        state["places_back"] = NOW - 60 * MIN
+        self.turn_(0)
+        self.board.pick(self.vault, self.oid, "builders", NOW + MIN)
+        self.follow(NOW + 2 * MIN)
+        self.board.report_done(self.vault, self.oid, "abc1234", {}, "builders", NOW + 2.1 * MIN)
+        state = theloop.read_state(self.config())             # the same turn's loop tells of it, dated the turn's start
+        state.setdefault("told", {})["inspector"] = [theloop.told_key(self.board.load(self.vault).orders[self.oid])]
+        state["places_pass"] = NOW + 2 * MIN
         theloop.write_state(self.config(), state)
+        self.follow(NOW + 4 * MIN)
+        got = [(e["event"], round((e["t"] - NOW) / MIN, 1)) for e in self.log.read_events(self.config())
+               if e.get("order") == self.oid]
+        self.assertEqual(got[-2:], [("reported", 2.1), ("ruling started", 2.1)])
+
+    def test_an_offer_that_changes_makes_no_new_tell_of_what_stays_in_it(self):
         self.turn_(0)
         self.turn_(2)
         self.order("beta")

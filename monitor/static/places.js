@@ -67,7 +67,7 @@
   }
 
   function focusRange(b) {
-    if (b && b.querySelectorAll) Array.prototype.forEach.call(b.querySelectorAll(".seg-ctl .on"), function (n) { n.focus(); });
+    if (b && b.querySelectorAll) Array.prototype.forEach.call(b.querySelectorAll(".seg-ctl .on"), function (n) { n.focus({ preventScroll: true }); });
   }
   function rangeNode() {
     var g = el("div", "seg-ctl");
@@ -139,7 +139,7 @@
         el("p", "pl-mut", "As read at " + (d.now_iso || "").slice(11, 19) + "." + (kept ? " " + kept : ""))]),
       historyNode(d)]);
     if (was && b.querySelectorAll) Array.prototype.forEach.call(b.querySelectorAll(".pl-order"), function (n) {
-      if (n.textContent === was) n.focus(); });
+      if (n.textContent === was) n.focus({ preventScroll: true }); });
     if (onRange) focusRange(b);
   }
 

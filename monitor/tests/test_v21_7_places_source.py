@@ -206,19 +206,27 @@ class Export(unittest.TestCase):
         first = next(h for h in hours if h["agent"] == "")
         self.assertEqual((float(first["open"]), float(first["working"]), float(first["measured_minutes"])), (6, 2, 60))
 
-    def test_the_day_before_is_written_once_more_after_midnight(self):
+    def test_a_day_s_floor_files_are_written_again_once_the_watcher_has_turned_after_it(self):
         import efficiency_source
         got = []
         old = base_export.write_csv
         self.addCleanup(lambda: setattr(base_export, "write_csv", old))
-        base_export.write_csv = lambda store, out, day, tz, capacity=None, floor=False: got.append((day, floor))
+        base_export.write_csv = lambda store, out, day, tz, capacity=None, floor=False: got.append((day[5:], floor))
         src = efficiency_source.EfficiencySource.__new__(efficiency_source.EfficiencySource)
-        src.store, src.export_dir, src.tz, src.capacity, src.closed_day = None, self.d, UTC, self.capacity, None
-        for t in (LO - 60, LO + 60, LO + 11 * 60, LO + 12 * 60):
-            src.export(t)
-        before = [("2026-12-20", True), ("2026-12-21", False)]
-        self.assertEqual(got, before + [("2026-12-22", False), ("2026-12-21", True), ("2026-12-22", False),
-                                        ("2026-12-22", False)], "at its start, and once past each midnight")
+        src.store, src.export_dir, src.tz, src.capacity, src.turned_day = None, self.d, UTC, self.capacity, None
+
+        def passed(now, turned):
+            del got[:]
+            if turned is not None:
+                write(os.path.join(self.d, "floor", "place-log.json"), [{"t": turned}])
+            src.export(now)
+            return list(got)
+        self.assertEqual(passed(LO - 120, None), [("12-21", False)], "no record of the places: as before")
+        self.assertEqual(passed(LO - 60, LO - 100), [("12-20", True), ("12-21", False)], "at the monitor's start")
+        self.assertEqual(passed(LO + 3600, None), [("12-22", False)], "a halt over midnight: nothing is late yet")
+        self.assertEqual(passed(LO + 7200, LO + 7100), [("12-21", True), ("12-22", False)])
+        self.assertEqual(passed(LO + 7300, LO + 7220), [("12-22", False)])
+        self.assertEqual(passed(LO + 2 * 86400 + 60, LO + 2 * 86400), [("12-22", True), ("12-23", True), ("12-24", False)])
 
     def test_the_day_before_s_second_writing_leaves_the_store_s_files_alone(self):
         """The store drops its ledger rows after its retention: a day's ledger is never written again from what is left."""
