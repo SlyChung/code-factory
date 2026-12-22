@@ -146,6 +146,8 @@
     if (window.FleetRoadmap) { if (r.view === "roadmap") window.FleetRoadmap.show(boardCtx); else window.FleetRoadmap.hide(); }
     // v17.2 (K3): the Design screen reads /api/design, built with the roadmap; #/design?goal=<id> selects a phase
     if (window.FleetDesign) { if (r.view === "design") window.FleetDesign.show(boardCtx, (r.query || {}).goal); else window.FleetDesign.hide(); }
+    // v21.7: the Places screen reads /api/places
+    if (window.FleetPlaces) { if (r.view === "places") window.FleetPlaces.show(effCtx); else window.FleetPlaces.hide(); }
     // v15: the Efficiency screen reads its own document, /api/efficiency
     if (window.FleetEfficiency) { if (r.view === "efficiency") window.FleetEfficiency.show(effCtx); else window.FleetEfficiency.hide(); }
   }
@@ -701,7 +703,8 @@
     l.halt = el("p", "lanes-halt");      // V20 (H5): "Halted by the owner since <time>", with the reason
     l.halt.hidden = true;
     attr(l.halt, "role", "status");
-    l.places = el("p", "lanes-places");  // v21 (K5): the extra places, in use, and the landing that set them
+    l.places = el("a", "lanes-places");  // v21 (K5): the extra places, in use, and the landing that set them
+    attr(l.places, "href", "#/places");  // v21.7: opens the Places screen
     l.places.hidden = true;
     append(body, [l.halt, hd, l.places, l.attn, l.host]);
     return l;
@@ -2432,6 +2435,7 @@
     if (viewIs("roadmap") && window.FleetRoadmap) window.FleetRoadmap.tick(boardCtx);
     if (viewIs("design") && window.FleetDesign) window.FleetDesign.tick(boardCtx);
     if (viewIs("efficiency") && window.FleetEfficiency) window.FleetEfficiency.tick(effCtx);
+    if (viewIs("places") && window.FleetPlaces) window.FleetPlaces.tick(effCtx);
     Object.keys(removing).forEach(function (id) {
       if (L.removalPhase(mono() - removing[id].t0) === "gone") finishRemoval(id); // a throttled timer must not strand a row
     });

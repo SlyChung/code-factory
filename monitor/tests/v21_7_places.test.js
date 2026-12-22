@@ -1,0 +1,184 @@
+// v21.7: the Places screen. The words and figures (places-logic.js) on the sample the kit's own code builds
+// (tools/places_sample.py), and the page's nodes (places.js) on a small stand-in for the DOM.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const S = require("./_samples.js");
+const P = require("../static/places-logic.js");
+const L = require("../static/logic.js");
+
+const doc = () => S.load("fleet-monitor-places", "sample-places.json");
+const rd = (f) => fs.readFileSync(path.join(__dirname, "..", "static", f), "utf8");
+
+test("the five counts, and the last four add up to the first", () => {
+  const c = P.counts(doc());
+  assert.deepEqual(c.map((t) => [t.label, t.n, t.note]), [
+    ["Places open", 14, "6 own · 8 extra, ceiling 8"], ["Working", 1, "weavers"],
+    ["Lent to the inspector", 1, "ruling 1 of 4"], ["Could be filled now", 4, "oldest ready 77 min"],
+    ["Free, no work", 8, "5 own · 3 extra"]]);
+  assert.equal(c.slice(1).reduce((a, t) => a + t.n, 0), c[0].n);
+  assert.equal(c[3].stripe, true);
+});
+
+test("each row says its place, its state and since when, and opens its order on the Board", () => {
+  const d = doc(), rows = d.trades[0].rows.map((r) => P.row(d, r));
+  assert.deepEqual(rows.map((r) => [r.place, r.order, r.repo, r.detail, r.state]), [
+    ["Own", "job-41", "shuttle_lib", "picked 14:00 · 10 min", "Working"],
+    ["Extra", "job-42", "warp_lib", "reported 13:58 · 12 min", "Lent to inspector"],
+    ["Extra", "job-43", "reed_lib", "score 5: a single order 5 · ready 77 min", "Could be filled"],
+    ["Extra", "job-44", "heddle_lib", "score 5: a single order 5 · ready 77 min", "Could be filled"],
+    ["Extra", "job-45", "beam_lib", "score 5: a single order 5 · ready 76 min", "Could be filled"],
+    ["Extra", "job-46", "treadle_lib", "score 5: a single order 5 · ready 74 min", "Could be filled"],
+    ["Waits", "job-47", "shuttle_lib", "behind job-41", "Repository in use"]]);
+  assert.equal(rows[0].href, "#/board/piece-t41");
+  assert.deepEqual(L.parseRoute(rows[0].href).view, "board");
+  assert.equal(P.tradeHead(d.trades[0]), "holds 2 places · could fill 4 more");
+  assert.equal(P.foldNote(d), "5 own places free · no work");
+});
+
+test("a place that could be filled is plain with its words, and striped only when the document says 10 minutes", () => {
+  const d = doc(), r = Object.assign({}, d.trades[0].rows[2]);
+  assert.match(P.row(d, r).cls, /stripe-stale-soft/);
+  r.stripe = false;
+  assert.equal(P.row(d, r).cls, "could");
+  assert.equal(P.row(d, r).state, "Could be filled");
+});
+
+test("an order open since before the record reads not measured, in every state", () => {
+  const d = doc(), of = (state) => P.row(d, { state, order: "job-1", repo: null, place: "own", at: null });
+  assert.equal(of("working").detail, "picked: not measured");
+  assert.equal(of("lent").detail, "reported: not measured");
+  assert.equal(of("denied").detail, "verdict: not measured");
+  assert.equal(of("denied").state, "Denied, back in work");
+  assert.equal(of("working").repo, "repository not named");
+  assert.match(P.slots(Object.assign(d, { inspector: { names: ["inspector"], limit: 1, ruling: 1, queue: [], longest_since: null,
+    slots: [{ order: "job-1", repo: "a_lib", agent: "weavers", reported: null, ruling: null, mark: 1 }] } }))[0].detail, /ruling: not measured/);
+});
+
+test("the inspector: a slot for each report it may rule, then the queue with its longest wait", () => {
+  const d = doc();
+  assert.deepEqual(P.slots(d).map((s) => [s.title, s.detail]), [["job-42 · warp_lib", "from weavers · ruling 6 min"],
+    ["Free", "no report waiting"], ["Free", "no report waiting"], ["Free", "no report waiting"]]);
+  assert.equal(P.queueNote(d), "Queued 0 · longest wait 12 min");
+  d.inspector.queue = [{ order: "job-9", repo: "loom_lib", agent: "dyers", reported: d.now - 1200, mark: 5 }];
+  assert.deepEqual(P.queue(d)[0], { mark: 5, title: "job-9 · loom_lib", detail: "from dyers · waiting 20 min" });
+});
+
+test("no ceiling: the own places alone, and extra places are off", () => {
+  const d = doc();
+  Object.assign(d, { ceiling: 0, pool: [], why: null });
+  Object.assign(d.counts, { open: 6, extra: 0, could: 0, could_since: null, could_stripe: false, free_extra: 0 });
+  assert.equal(P.counts(d)[0].note, "6 own · extra places are off");
+  assert.equal(P.counts(d)[4].note, "5 own");
+});
+
+test("24 hours: a column an hour, the events in order, and the totals with their shares", () => {
+  const h = P.history(doc(), "24h");
+  assert.equal(h.columns.length, 24);
+  assert.equal(h.columns[0].label, "15:00");
+  assert.equal(h.missing, 0);
+  assert.equal(h.events, "06:40 pace hold · 11:30 hold lifted · 12:50 ceiling raised to 8 · 13:36 extra places 0 to 8");
+  assert.deepEqual(h.totals.map((t) => t.n), ["152", "48 · 32%", "14 · 9%", "6", "14 min"]);
+  assert.equal(h.columns[23].bars.reduce((a, b) => a + b.pct, 0).toFixed(3), "100.000");
+});
+
+test("14 days: a day before the record is not measured, never zero", () => {
+  const h = P.history(doc(), "14d");
+  assert.equal(h.columns.length, 14);
+  assert.deepEqual([h.columns[0].none, h.columns[0].bars.length], [true, 0]);
+  assert.match(h.columns[0].title, /: not measured$/);
+  assert.match(h.note, /^Places in each day · 1 day not measured · the record starts 2026-12-10/);
+  const d = doc();
+  d.ranges["24h"].columns.forEach((c) => { c.places = null; });
+  Object.assign(d.ranges["24h"].totals, { open: 0, working: 0, lent: 0, could: 0, measured: 0, picks: 0, tell_minutes: null });
+  d.measured_since = null;
+  const none = P.history(d, "24h");
+  assert.deepEqual(none.totals.map((t) => t.n), ["–", "–", "–", "–", "–"]);
+  assert.match(none.note, /24 hours not measured · the record starts at the watcher's next turn/);
+});
+
+test("a release installed marks its column and is named among the events", () => {
+  const d = doc();
+  d.ranges["24h"].events.push({ at: "2026-12-22T09:20:00-05:00", text: "v21.7 installed", release: "v21.7" });
+  const cols = P.history(d, "24h").columns.filter((c) => c.release);
+  assert.equal(cols.length, 1);
+  assert.match(cols[0].title, /^09:00: .*; v21.7 installed$/);
+});
+
+// ---------------------------------------------------------------- the page
+class El {
+  constructor(tag) { this.tag = tag; this.className = ""; this.children = []; this.attrs = {}; this.style = {}; this._t = ""; this.on = {}; }
+  appendChild(n) { this.children.push(n); return n; }
+  removeChild(n) { this.children.splice(this.children.indexOf(n), 1); return n; }
+  get firstChild() { return this.children[0] || null; }
+  get textContent() { return this._t + this.children.map((c) => c.textContent).join(""); }
+  set textContent(v) { this._t = String(v); this.children = []; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  addEventListener(t, f) { this.on[t] = f; }
+  all(cls, out = []) { this.children.forEach((c) => { if (c.className.split(" ").includes(cls)) out.push(c); c.all(cls, out); }); return out; }
+}
+async function page(answer) {
+  const body = new El("div"), kept = {}, urls = [];
+  const box = { document: { createElement: (t) => new El(t), getElementById: (i) => (i === "body-places" ? body : null) },
+    localStorage: { getItem: (k) => kept[k] || null, setItem: (k, v) => { kept[k] = v; } },
+    fetch: (u) => { urls.push(u); return Promise.resolve(answer()); }, console };
+  box.window = box;
+  vm.createContext(box);
+  for (const f of ["logic.js", "places-logic.js", "places.js"]) vm.runInContext(rd(f), box);
+  let t = 0;
+  const ctx = { mono: () => t, now: () => null, offsetMin: () => 0 };
+  const settle = () => new Promise((r) => setTimeout(r, 5));
+  box.FleetPlaces.show(ctx);
+  await settle();
+  return { body, urls, kept, settle, tick: (ms) => { t += ms; box.FleetPlaces.tick(ctx); } };
+}
+const ok = (d) => () => ({ ok: true, status: 200, json: () => Promise.resolve(d) });
+
+test("the lent place's row and the inspector's slot carry the same mark", async () => {
+  const { body } = await page(ok(doc()));
+  const marks = body.all("pl-mark");
+  assert.deepEqual(marks.map((m) => [m.textContent, m.attrs["aria-label"]]), [["1", "lent place 1"], ["1", "lent place 1"]]);
+  assert.equal(body.all("pl-row")[1].all("pl-mark").length, 1);
+  assert.equal(body.all("pl-slot")[0].all("pl-mark").length, 1);
+});
+
+test("the page draws every part, and every square and column says its state in words", async () => {
+  const { body } = await page(ok(doc()));
+  assert.equal(body.all("pl-tile").length, 10);
+  const squares = body.all("pl-sq");
+  assert.equal(squares.length, 14);
+  assert.deepEqual(squares.slice(0, 2).map((s) => s.attrs["aria-label"]), ["Lent to inspector: job-42, weavers", "Could be filled: job-43, weavers"]);
+  assert.equal(body.all("pl-row").length, 7);
+  assert.equal(body.all("pl-slot").length, 4);
+  assert.match(body.all("pl-fold")[0].textContent, /carders · dyers · finishers · fullers · spinners/);
+  assert.ok(body.all("pl-stack").every((s) => /working|not measured/.test(s.attrs["aria-label"])));
+});
+
+test("the switch to 14 days redraws and is kept; the page reads again after 15 seconds, and says why when it cannot", async () => {
+  let answer = ok(doc());
+  const p = await page(() => answer());
+  p.body.all("seg-ctl")[0].children[1].on.click();
+  assert.match(p.body.textContent, /Last 14 days/);
+  assert.equal(p.kept["fleet.places.range"], "14d");
+  p.tick(14000);
+  assert.equal(p.urls.length, 1);
+  answer = () => ({ ok: false, status: 503, json: () => Promise.resolve({ error: "the board is off" }) });
+  p.tick(2000);
+  await p.settle();
+  assert.equal(p.urls.length, 2);
+  assert.match(p.body.textContent, /Not read again since 14:10: the board is off/);
+  assert.equal(p.body.all("pl-row").length, 7, "the last places stay");
+});
+
+test("nothing on the screen is amber, and it never reads the browser's clock or writes markup", () => {
+  const css = rd("app.css").split("Places (v21.7)")[1];
+  assert.doesNotMatch(css, /--(warn|you|amber|wait)/);
+  for (const f of ["places.js", "places-logic.js"]) assert.doesNotMatch(rd(f), /innerHTML|Date\.now|new Date\(\)/);
+});
+
+test("Lanes' places line opens the screen", () => {
+  assert.match(rd("app.js"), /l\.places = el\("a", "lanes-places"\);[^\n]*\n\s+attr\(l\.places, "href", "#\/places"\);/);
+});

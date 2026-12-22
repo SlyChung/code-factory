@@ -1,0 +1,142 @@
+// v21.7: the Places screen's words and figures, from GET /api/places (bin/placelog.py). Nothing here touches the page.
+// Times are epoch seconds in the document; they are shown at the factory's own offset (now_iso's), never the browser's.
+(function () {
+  "use strict";
+  var STATES = ["working", "lent", "could", "free"];
+  var STATE_WORD = { working: "Working", lent: "Lent to inspector", could: "Could be filled",
+    denied: "Denied, back in work", free: "Free" };
+  var PAST_WORD = { working: "working", lent: "lent to the inspector", could: "could have been filled", free: "free, no work" };
+  var RANGES = [["24h", "24 h", "Last 24 hours"], ["14d", "14 d", "Last 14 days"]];
+
+  function offsetOf(d) {                       // seconds east of UTC, from now_iso
+    var m = /([+-])(\d\d):(\d\d)$/.exec((d && d.now_iso) || "");
+    return m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 3600 + Number(m[3]) * 60) : 0;
+  }
+  function local(d, t) { return new Date((t + offsetOf(d)) * 1000).toISOString(); }
+  function clock(d, t) {                       // 14:00; with its day when that is not today
+    var at = local(d, t), today = local(d, d.now);
+    return (at.slice(0, 10) === today.slice(0, 10) ? "" : at.slice(5, 10) + " ") + at.slice(11, 16);
+  }
+  function span(secs) {
+    var m = Math.max(0, Math.floor(secs / 60));
+    if (m < 120) return m + " min";
+    if (m < 2880) return Math.floor(m / 60) + " h " + (m % 60) + " min";
+    return Math.floor(m / 1440) + " days";
+  }
+  function n(k, one, many) { return k + " " + (k === 1 ? one : many || one + "s"); }
+
+  // the five counts, in order
+  function counts(d) {
+    var c = d.counts, i = d.inspector, who = c.working_agents || [];
+    return [
+      { key: "open", label: "Places open", n: c.open,
+        note: d.ceiling ? c.own + " own · " + c.extra + " extra, ceiling " + d.ceiling
+          : c.own + " own" + (c.extra ? " · " + c.extra + " extra still held" : "") + " · extra places are off" },
+      { key: "working", label: "Working", n: c.working,
+        note: who.length ? who.slice(0, 3).join(", ") + (who.length > 3 ? " and " + (who.length - 3) + " more" : "") : "no order in work" },
+      { key: "lent", label: "Lent to the inspector", n: c.lent, note: "ruling " + i.ruling + " of " + i.limit },
+      { key: "could", label: "Could be filled now", n: c.could, stripe: !!c.could_stripe,
+        note: !c.could ? "no order waits for one" : c.could_since ? "oldest ready " + span(d.now - c.could_since) : "with work ready" },
+      { key: "free", label: "Free, no work", n: c.free,
+        note: d.ceiling ? c.free_own + " own · " + c.free_extra + " extra" : c.free_own + " own" }];
+  }
+
+  // one place as the pool draws it, in words
+  function squareWord(s) {
+    return (STATE_WORD[s.state] || s.state) + (s.order ? ": " + s.order + ", " + s.agent : "");
+  }
+  function tally(list) {
+    var by = {};
+    list.forEach(function (s) { var k = s.state === "denied" ? "working" : s.state; by[k] = (by[k] || 0) + 1; });
+    var words = { working: "working", lent: "lent", could: "could be filled", free: "free" };
+    return STATES.filter(function (k) { return by[k]; }).map(function (k) { return by[k] + " " + words[k]; }).join(" · ") || "none open";
+  }
+
+  // one order's row
+  function row(d, r) {
+    var since = r.at == null ? null : clock(d, r.at) + " · " + span(d.now - r.at), detail;
+    if (r.state === "waits") detail = r.detail;
+    else if (r.state === "could") detail = (r.score ? r.score + " · " : "") + (r.at == null ? "" : "ready " + span(d.now - r.at));
+    else if (r.state === "lent") detail = since ? "reported " + since : "reported: not measured";
+    else if (r.state === "denied") detail = since ? "verdict " + since : "verdict: not measured";
+    else detail = since ? "picked " + since : "picked: not measured";
+    return { place: r.state === "waits" ? "Waits" : r.place === "own" ? "Own" : "Extra", order: r.order,
+      href: r.task ? "#/board/" + encodeURIComponent(r.task) : "#/board", repo: r.repo || "repository not named", detail: detail,
+      state: r.state === "waits" ? r.word : STATE_WORD[r.state], mark: r.mark || null,
+      cls: r.state + (r.state === "could" && r.stripe ? " stripe-stale-soft" : "") };
+  }
+  function tradeHead(t) {
+    return "holds " + n(t.holds, "place") + (t.could ? " · could fill " + t.could + " more" : "");
+  }
+  function foldNote(d) { return n(d.folded.free, "own place") + " free · no work"; }
+
+  // the inspector's slots, the free ones too, then its queue
+  function slots(d) {
+    var i = d.inspector, out = i.slots.map(function (s) { return slot(d, s); });
+    while (out.length < i.limit) out.push({ free: true, title: "Free", detail: "no report waiting" });
+    return out;
+  }
+  function slot(d, s) {
+    var from = s.agent ? "from " + s.agent + " · " : "";
+    return { free: false, mark: s.mark || null, title: s.order + " · " + (s.repo || "repository not named"),
+      detail: from + (s.ruling != null ? "ruling " + span(d.now - s.ruling)
+        : s.reported != null ? "reported " + span(d.now - s.reported) + " ago, not begun" : "ruling: not measured") };
+  }
+  function queue(d) {
+    return d.inspector.queue.map(function (s) {
+      return { mark: s.mark || null, title: s.order + " · " + (s.repo || "repository not named"),
+        detail: (s.agent ? "from " + s.agent + " · " : "") + (s.reported != null ? "waiting " + span(d.now - s.reported) : "waiting: not measured") };
+    });
+  }
+  function queueNote(d) {
+    var i = d.inspector;
+    return "Queued " + i.queue.length + (i.longest_since ? " · longest wait " + span(d.now - i.longest_since) : "");
+  }
+
+  // the history: a column an hour (or a day); one that was not measured has no figures, and is never drawn as zero
+  function history(d, key) {
+    var r = d.ranges[key], t = r.totals, top = 1, missing = 0;
+    r.columns.forEach(function (c) {
+      if (!c.places) { missing += 1; return; }
+      top = Math.max(top, STATES.reduce(function (a, s) { return a + c.places[s]; }, 0));
+    });
+    top = Math.ceil(top);
+    var every = r.unit === "hour" ? 3 : 2;
+    var cols = r.columns.map(function (c, k) {
+      var when = r.unit === "hour" ? c.at.slice(11, 16) : c.at.slice(5, 10);
+      var next = r.columns[k + 1];
+      var rel = r.events.filter(function (e) {
+        return e.release && Date.parse(e.at) >= Date.parse(c.at) && (!next || Date.parse(e.at) < Date.parse(next.at));
+      }).map(function (e) { return e.release; });
+      return { label: k % every === 0 ? when : "", none: !c.places, release: rel.join(", ") || null,
+        title: when + ": " + (c.places ? STATES.map(function (s) { return c.places[s] + " " + PAST_WORD[s]; }).join(", ") +
+          (c.measured < 0.95 ? " (measured for " + Math.round(c.measured * 100) + "% of it)" : "") : "not measured") +
+          (rel.length ? "; " + rel.join(", ") + " installed" : ""),
+        bars: c.places ? STATES.filter(function (s) { return c.places[s] > 0; }).map(function (s) {
+          return { state: s, pct: 100 * c.places[s] / top }; }) : [] };
+    });
+    var part = function (v, share) { return t.measured ? Math.round(v) + (share == null ? "" : " · " + share + "%") : "–"; };
+    var unit = r.unit === "hour" ? "hour" : "day";
+    return { top: top, columns: cols, unit: unit, missing: missing,
+      note: "Places in each " + unit + (!missing ? "" : " · " + n(missing, unit) + " not measured" +
+        (d.measured_since ? " · the record starts " + local(d, d.measured_since).slice(0, 10) + " " + local(d, d.measured_since).slice(11, 16)
+          : " · the record starts at the watcher's next turn")),
+      events: r.events.map(function (e) { return (unit === "day" || e.at.slice(0, 10) !== local(d, d.now).slice(0, 10) ? e.at.slice(5, 10) + " " : "") +
+        e.at.slice(11, 16) + " " + e.text; }).join(" · ") || "No hold, no change of the places and no release in this time.",
+      totals: [
+        { label: "Place-hours open", n: part(t.open), note: "own and extra, " + (unit === "hour" ? "24 hours" : "14 days") },
+        { label: "Working", n: part(t.working, t.working_share), note: "place-hours with an order in work" },
+        { label: "Lent", n: part(t.lent, t.lent_share), note: "place-hours with the inspector" },
+        { label: "Could have been filled", n: part(t.could), note: "place-hours lost with work ready" },
+        { label: "Told to picked", n: t.tell_minutes == null ? "–" : Math.round(t.tell_minutes) + " min",
+          note: t.picks ? "middle value, " + n(t.picks, "pick") : "no pick after a tell" }] };
+  }
+
+  function status(d) { return d.turning ? null : "The watcher has not turned in the last 10 minutes, so no extra place is open and nothing is matched to one."; }
+
+  var api = { STATES: STATES, PAST_WORD: PAST_WORD, RANGES: RANGES, counts: counts, squareWord: squareWord, tally: tally, row: row,
+    tradeHead: tradeHead, foldNote: foldNote, slots: slots, queue: queue, queueNote: queueNote, history: history,
+    status: status, clock: clock, span: span };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else window.PlacesLogic = api;
+})();
