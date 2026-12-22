@@ -48,7 +48,10 @@ class WhoBroughtTheReading(unittest.TestCase):
         source = usage_source.UsageSource(path, clock=lambda: at[0], threshold=87)
         self.assertEqual(source.poll()[0]["used_pct"], 80)
         at[0] = RESETS + 1
-        self.assertEqual(source.poll(), (None, {"ok": False, "error": "the week reset, no reading since"}))
+        over = (None, {"ok": False, "error": "the week reset, no reading since"})
+        self.assertEqual(source.poll(), over)
+        # review 12 of #61: a live figure that names no reset is not put on the week that ended
+        self.assertEqual(source.poll(live={"pct": 1, "resets_at": None, "at": RESETS}), over)
 
     def test_a_check_s_reading_is_kept_at_its_own_time_where_no_agent_is_drawn(self):
         d = tempfile.mkdtemp(prefix="kept-")

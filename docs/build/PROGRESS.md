@@ -2566,3 +2566,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   watcher lines, the list of typists): told to their branches, not changed here.
 - 2026-12-22: review 11 of v21.6, on the stacked code: one finding, real, fixed: the wait before a shut gate's reset read
   the threshold as written, not as the gate reads it. Red first: 1 of 1 (both values); then OK.
+- 2026-12-22: review 12 of v21.6: one finding, real, fixed: a live figure that names no reset was put on the week that
+  ended, now that the meter keeps it. Red first: 1 of 11; then OK (monitor's v21 74, usage 18).

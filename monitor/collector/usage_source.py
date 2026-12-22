@@ -242,7 +242,7 @@ class UsageSource:
             # own response, which the usage check may have brought with no agent drawn
             kept = m["responded_at"] if drawn is None else max(drawn, m["responded_at"])
             resets, seen, used, origin = m["resets_at"], m["responded_at"], m["used_percentage"], "meter"
-        elif live is not None and (live.get("resets_at") or m is not None):
+        elif live is not None and (live.get("resets_at") or m is not None and now < m["resets_at"]):
             resets = live.get("resets_at") or m["resets_at"]
             seen, used, origin = live["at"], float(live["pct"]), "rate_limits"
         elif m is not None and now >= m["resets_at"]:     # v21.6: kept past its reset (usage_gate.merge), and over
