@@ -2514,3 +2514,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   later than the check's sending; the trust question is the owner's to answer, never the kit's; a line typed whose box is
   not drawn again went in and is never typed twice. Red first, on v21.3 without the feature: bin 20 of 20, monitor 4 of
   4, the pages 3 of 3; then all OK. The list of what types into a session names the check's two.
+- 2026-12-22: v21.6, the first full run as an ordinary user, on v21.3: 455 of 458 pieces passed. Three did not: the usage
+  document's keys in the monitor's HTTP test (`read_by` is one more; the test command's own check of that file failed
+  with it) and the list of wall clocks (the check's four named with why; the fifth is v21.3's own, told to its thread).
+  Then restacked on v21.5: `factory status` keeps both releases' lines.

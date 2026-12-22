@@ -74,6 +74,12 @@ WALL = {
     # v21.4 (K3, K5): records and freshness, no wait
     ("bin/fleetwatch.py", "keep_line", "now - (LINES_DAYS - 1) * DAY"): "the days the watcher's own lines are kept",
     ("bin/statusfile.py", "_collectors", "now - float(meta.get('beat') or 0)"): "whether the monitor's collector runs now",
+
+    # v21.6 (K1): the usage check, which never runs in a halt; no order waits on any of these
+    ("bin/usagecheck.py", "due", "now - response_time(week)"): "how old the stored reading is: a halt makes it older too",
+    ("bin/usagecheck.py", "settled", "now - sent"): "the spacing of two checks, a call to Claude each: real time",
+    ("bin/usagecheck.py", "waits", "now - beat"): "whether the watcher that sends the check is running",
+    ("bin/usagecheck.py", "read_words", "now - at"): "the reading's age, shown",
     # v21 (K1, K5): the places' readings are the week's burn over real time; the shortfall's clock reads halt.elapsed
     ("bin/places.py", "keep_reading", "now - hours * 3600"): "the window of meter readings the burn is read over",
     ("bin/places.py", "landing", "now - hours * 3600"): "the window of meter readings the burn is read over",
@@ -139,7 +145,6 @@ WALL = {
     ("bin/provisional.py", "health_at", "now - min(made)"): "a decision's age, shown; nothing waits on it",
 }
 
-
 def wall_subtractions():
     """{(file, function, expression)} of every `now - x` and `time.time() - x` in bin/'s own modules."""
     found = set()
@@ -165,7 +170,6 @@ def wall_subtractions():
         Visit().visit(tree)
     return found
 
-
 def calls_elapsed(rel, function):
     with open(os.path.join(KIT, rel), encoding="utf-8") as h:
         tree = ast.parse(h.read())
@@ -174,7 +178,6 @@ def calls_elapsed(rel, function):
             return any(isinstance(n, ast.Call) and ast.unparse(n.func) == "halt.elapsed" for n in ast.walk(f))
     return None
 
-
 class Housekept(unittest.TestCase):
     def test_done_and_the_loop_s_pass_read_the_limit_through_past_time(self):
         with open(os.path.join(BIN, "housekeep.py"), encoding="utf-8") as h:
@@ -182,7 +185,6 @@ class Housekept(unittest.TestCase):
         for name in ("done", "overdue"):
             f = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
             self.assertTrue(any(isinstance(n, ast.Call) and ast.unparse(n.func) == "past_time" for n in ast.walk(f)), name)
-
 
 class Elapsed(D.Halted):
     def span(self, a, b):
@@ -215,7 +217,6 @@ class Elapsed(D.Halted):
             h.write("not json\n")
         self.assertEqual(halt.elapsed(self.config(), NOW - 6 * HOUR, NOW), 3 * HOUR)
 
-
 class TheClocks(unittest.TestCase):
     def test_every_named_clock_reads_elapsed_time(self):
         for name, (rel, function) in sorted(CLOCKS.items()):
@@ -228,7 +229,6 @@ class TheClocks(unittest.TestCase):
         self.assertEqual(new, [], "a clock that waits reads halt.elapsed; one that does not wait is listed in WALL "
                                   "with why")
         self.assertEqual(sorted(set(WALL) - found), [], "WALL names only what is there")
-
 
 class Resumed(D.Halted):
     """Through the watcher's own turn: a halt of three days, longer than every clock, and the resume."""
@@ -340,7 +340,6 @@ class Resumed(D.Halted):
         self.assertIn(theirs, self.typed_to("readers")[0])
         self.assertEqual(self.typed_to("inspector") + self.typed_to("keeper"), [], "nothing picked: nothing typed")
 
-
 class Held(D.Halted):
     def test_a_held_order_s_limit_leaves_the_halt_out(self):
         import board
@@ -358,7 +357,6 @@ class Held(D.Halted):
         self.assertEqual(board.for_owner(Rec, NOW, config=config), [], "a day held, the halt left out")
         self.assertEqual(len(board.for_owner(Rec, NOW)), 1, "without the factory's record, the wall clock")
 
-
 class Silence(D.Halted):
     def test_a_poke_left_unanswered_through_the_halt_is_no_silence(self):
         import fleetwatch
@@ -373,7 +371,6 @@ class Silence(D.Halted):
         fleetwatch.update_silence(config, "builders", st, {"last_call": NOW - HOUR}, None,
                                   NOW + DAY + config.watch["answer_minutes"] * MIN, lambda stem: True)
         self.assertIn("builders", st["silent"], "its own answer_minutes, the halt left out")
-
 
 class Housekeeping(D.Halted):
     def test_a_run_open_through_the_halt_is_not_past_its_time_and_its_marker_moves(self):
@@ -397,7 +394,6 @@ class Housekeeping(D.Halted):
             self.assertEqual(int(h.read().split()[0]), int(NOW + 30 * MIN + DAY - 10 * MIN),
                              "the commit-msg hook and the fence read the deadline moved by the halt")
         self.assertEqual(len(housekeep.overdue(config, NOW + DAY + 21 * MIN)), 1, "then past its time")
-
 
 if __name__ == "__main__":
     unittest.main()
