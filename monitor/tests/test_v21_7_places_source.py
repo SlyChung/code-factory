@@ -221,6 +221,11 @@ class Export(unittest.TestCase):
                 write(os.path.join(self.d, "floor", "place-log.json"), [{"t": turned}])
             src.export(now)
             return list(got)
+        write(os.path.join(self.d, "floor", "place-log.json"), [{"t": LO - 100, "day_before": LO - 3 * 86400}])
+        src.export(LO - 60)
+        self.assertEqual(got, [("12-19", True), ("12-20", True), ("12-21", False)], "it stopped for days before that")
+        os.remove(os.path.join(self.d, "floor", "place-log.json"))
+        src.turned_day = None
         self.assertEqual(passed(LO - 120, None), [("12-21", False)], "no record of the places: as before")
         self.assertEqual(passed(LO - 60, LO - 100), [("12-20", True), ("12-21", False)], "at the monitor's start")
         self.assertEqual(passed(LO + 3600, None), [("12-22", False)], "a halt over midnight: nothing is late yet")

@@ -122,13 +122,15 @@ class EfficiencySource:
 
     def days_ended(self):
         """The days from the watcher's turn last seen here to its newest one, that one's left out; at the monitor's start
-        the day before it alone."""
+        from the last day the watcher turned in before it."""
         try:
             with open(os.path.join(os.path.dirname(self.capacity), "place-log.json"), encoding="utf-8") as h:
-                day = datetime.datetime.fromtimestamp(json.load(h)["t"], self.tz).date()
+                log = json.load(h)
+            day, before = (datetime.datetime.fromtimestamp(t, self.tz).date() for t in
+                           (log["t"], log.get("day_before") or log["t"] - 86400))
         except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError):
             return []                             # no watcher's record of the places: nothing comes late
-        was, self.turned_day = self.turned_day or day - datetime.timedelta(days=1), day
+        was, self.turned_day = self.turned_day or before, day
         return [was + datetime.timedelta(days=n) for n in range(min((day - was).days, LATE_DAYS))]
 
     def task_of(self, agent, sub, t):

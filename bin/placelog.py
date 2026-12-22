@@ -109,10 +109,11 @@ def _tells(loop, log):
 def note_stop(config, now, why):
     """A halt or a shut gate stops the watcher's turns: said once, so the last capacity line stands no longer (spans)."""
     log = read_state(config)
-    if not isinstance(log.get("held"), dict) or log.get("stopped"):
+    if not isinstance(log.get("held"), dict) or log.get("stopped") == why:
         return
-    places._append(events_path(config), {"t": now, "at": iso(now, zone(config)), "event": "stopped", "why": why})
-    _write_state(config, dict(log, stopped=now))
+    if not log.get("stopped"):                    # a gate found shut when a halt ends: stopped all along
+        places._append(events_path(config), {"t": now, "at": iso(now, zone(config)), "event": "stopped", "why": why})
+    _write_state(config, dict(log, stopped=why))
 
 
 def _entry(rec, oid, held, **extra):
@@ -271,6 +272,9 @@ def follow(config, st, now):
     kept = (st.get("fillable") or {}).get("stood") if places.enabled(config) else None    # v21.5's own time of each
     for line in sorted(events, key=lambda e: e["t"]):
         places._append(events_path(config), line)
+    day = lambda t: datetime.datetime.fromtimestamp(t, zone(config)).date()                      # noqa: E731
+    if last is not None and day(last) != day(now):
+        log["day_before"] = last                  # the last turn of the last day it turned in, for the day's files
     log.update(held=held, log_seen=seen, t=now, stopped=None, resumed=bool(log.get("stopped")), since=now if first else log.get("since"),
                told={i: v for i, v in told.items()
                      if (rec.orders.get(i) or {}).get("status") not in (None, "done", "withdrawn")},
@@ -428,21 +432,21 @@ def _waits_for(config, rec, stem, o, mine, ready, allowed, holding, aside):
     return "Higher order first", why
 
 
-def stopped(config, now):
+def stopped(config, log):
     """Why the watcher's turns move no place now, though it runs: "halt" (the owner's), "gate" (the usage gate is shut)
-    or None."""
-    import fleetwatch
+    or None. The gate by the watcher's own word (note_stop): the monitor's settings are those of its own start."""
     import halt
     if halt.read(config) is not None:
         return "halt"
-    return "gate" if fleetwatch.gate_is_shut(config, now) else None
+    return "gate" if log.get("stopped") == "gate" else None
 
 
 def view(config, rec, now):
     """The Places screen's upper half: the five counts, the pool, each trade, the inspector."""
     import fleetwatch
     import score
-    st, log, still = places.read_state(config), read_state(config), stopped(config, now)
+    st, log = places.read_state(config), read_state(config)
+    still = stopped(config, log)
     config = places.as_watched(config, st, now, still=still)
     mx, held = places.settings(config)[0], log.get("held") or {}
     turning = places.turning(st, now)

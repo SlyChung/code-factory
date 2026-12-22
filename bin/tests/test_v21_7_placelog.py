@@ -260,9 +260,9 @@ class TheScreen(Log):
         import halt
         self.pass_(NOW - 60 * MIN)
         self.assertIsNone(self.view(NOW - 60 * MIN)["stopped"])
-        old = halt.read, fleetwatch.gate_is_shut
-        self.addCleanup(lambda: (setattr(halt, "read", old[0]), setattr(fleetwatch, "gate_is_shut", old[1])))
-        fleetwatch.gate_is_shut = lambda *a, **k: True
+        old = halt.read
+        self.addCleanup(lambda: setattr(halt, "read", old))
+        fleetwatch.places_stop(self.config(), NOW, "gate")
         self.assertEqual((self.view(NOW)["turning"], self.view(NOW)["stopped"]), (False, "gate"))
         halt.read = lambda c: {"since": None, "t": NOW}
         self.assertEqual(self.view(NOW)["stopped"], "halt")
@@ -461,6 +461,26 @@ class TheRecord(Log):
         list(fleetwatch.turn(self.config(), NOW + 3 * MIN))
         self.assertEqual([(e["event"], e["t"]) for e in self.events()][1:], [("stopped", NOW + 3 * MIN)])
 
+    def test_the_gate_is_as_the_watcher_goes_by_it_not_as_the_monitor_s_own_threshold_has_it(self):
+        import fleetwatch
+        old = fleetwatch.gate_is_shut
+        self.addCleanup(lambda: setattr(fleetwatch, "gate_is_shut", old))
+        fleetwatch.gate_is_shut = lambda *a, **k: True       # by a threshold the owner has raised since
+        self.pass_(NOW)
+        self.assertIsNone(self.view(NOW)["stopped"])
+        fleetwatch.gate_is_shut = lambda *a, **k: False
+        fleetwatch.places_stop(self.config(), NOW + MIN, "halt")
+        fleetwatch.places_stop(self.config(), NOW + 2 * MIN, "gate")
+        self.assertEqual(self.view(NOW + 2 * MIN)["stopped"], "gate", "a halt that ended on a shut gate")
+        self.assertEqual([e["event"] for e in self.events()], ["start", "stopped"])
+
+    def test_the_last_turn_of_the_day_before_is_kept(self):
+        self.pass_(NOW)
+        self.assertIsNone(self.log.read_state(self.config()).get("day_before"))
+        for h in (72, 73):
+            self.pass_(NOW + h * HOUR)
+        self.assertEqual(self.log.read_state(self.config())["day_before"], NOW)
+
     def test_a_step_of_the_pool_leaves_its_line(self):
         import test_v21_places as P
         config = self.config()
@@ -587,6 +607,35 @@ class WithTheLoop(F.Fill):
         self.assertEqual(self.picked_after(7), [])
         got = [e for e in self.log.read_events(self.config()) if e.get("order") == self.oid]
         self.assertIsNone(self.log.order_times(got)["told_to_pick"])
+
+    def test_what_a_session_that_is_gone_was_told_is_taken_back(self):
+        import theloop
+        rec = self.board.load(self.vault)
+
+        def gone(t, session, up=True):
+            state = {"told_session": {"builders": dict(t, orders=[self.oid])}}
+            theloop.tells_of_gone(state, rec, {"builders": {"session": session}}, lambda stem: up, NOW)
+            return state.get("tells_ended") or {}
+        at = {"session": "s1", "old": "s1"}
+        self.assertEqual(gone(at, "s1"), {})
+        self.assertEqual(gone(at, None), {}, "its lane cannot be read")
+        self.assertEqual(gone(at, "s2"), {self.oid: NOW})
+        self.assertEqual(gone(at, "s1", up=False), {self.oid: NOW})
+        begun = {"session": None, "old": "s1"}
+        self.assertEqual((gone(begun, "s1"), gone(begun, "s2")), ({}, {}), "started: the next session is the one told")
+
+    def test_with_no_ceiling_a_pick_in_a_session_begun_since_has_no_time_from_the_old_one_s_tell(self):
+        import theloop
+        state = theloop.read_state(self.config())
+        rec = self.board.load(self.vault)
+        state.update(places_pass=NOW, told={"builders": [theloop.told_key(rec.orders[self.oid])]},
+                     told_session={"builders": {"session": "s0", "old": "s0", "orders": [self.oid]}})
+        theloop.write_state(self.config(), state)
+        self.follow(NOW + MIN)
+        self.sessions = True
+        self.lane("builders", state="working", ctx=20000, own="idle", subs=2, session="s1")
+        self.turn_(120, extra=0)
+        self.assertEqual(self.picked_after(122), [])
 
     def test_a_pick_s_own_turn_takes_nothing_back(self):
         self.turn_(0)

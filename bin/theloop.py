@@ -759,6 +759,17 @@ def offers_end(state, now, rec=None, stem=None):
         tells_end(state, offers.pop(s).get("orders") or [], now, rec)
 
 
+def tells_of_gone(state, rec, lanes, running, now):
+    """v21.7: tells_end for what a trade's session was told, when that session is gone: down, or another in its place."""
+    by = state.setdefault("told_session", {})
+    for stem, t in list(by.items()):
+        session = (lanes.get(stem) or {}).get("session")
+        if t["session"] is None and session != t["old"]:
+            t["session"] = session                # typed into a session just begun: the first one seen
+        if not running(stem) or (session is not None and t["session"] not in (None, session)):
+            tells_end(state, by.pop(stem)["orders"], now, rec)
+
+
 def told_places(state, rec, stem, names, session, now, old=None):
     """The set told, once the line went in. session None (a line typed into a session just begun): the lane's next
     session that is not `old` is taken as the one told. Told of a changed set with none of the last one picked, its clock
@@ -1627,7 +1638,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         cleared_at[stem] = t0                     # the review of #53: what is typed after it waits for the new session
         stopped.pop(stem, None)                   # a new session starts: its stop is counted afresh
         told_in.pop(stem, None)                   # the fourth review (3): ... and is told afresh
-        tells_end(state, [k.rsplit("@", 1)[0] for k in state.setdefault("told", {}).pop(stem, None) or []], now)
+        state.setdefault("told", {}).pop(stem, None)
+        tells_end(state, (state.setdefault("told_session", {}).pop(stem, None) or {}).get("orders") or [], now)
         offers_end(state, now, stem=stem)         # v21.5 (K1): what the old session was told
         starts.pop(stem, None)
         if line:                                  # the review of #44 (1): after an idle, the clear alone
@@ -2000,6 +2012,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                               now, listening, holding, typed_now))
     listening -= ending                           # ... nor as one stopped at its prompt
     freed_now = {t["order"] for t in tells}
+    tells_of_gone(state, rec, lanes, running, now)
     told, tried = state.setdefault("told", {}), set()     # tried: typed to here, gone in or not (v21.5)
     for stem in sorted(listening):                # F3: an idle agent with work on its list; the third review (2b): or
         work = [o for o in work_on_list(config, rec, stem)    # one whose lane has read idle board.stopped_minutes
@@ -2090,6 +2103,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             told_now.add(stem)
             what = "started"
         told[stem] = had + [told_key(o) for o in new]
+        state["told_session"][stem] = {"session": session if what == "told" else None, "old": session,
+                                       "orders": [k.rsplit("@", 1)[0] for k in told[stem]]}
         if names:
             told_places(state, rec, stem, names, session if what == "told" and stem not in cleared_at else None, now, session)
         if rule_key:                              # v21.2 (K2): not told the same again between its turns

@@ -2640,3 +2640,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   timed from it (`taken back` is an event now, from the loop's `tells_ended`); a halt or a shut gate left the last
   capacity line standing for up to 20 minutes (`stopped` in the record ends it there, and the next turn writes a line);
   the waiting row said every extra place was held when none was open. Red first: 7 of 38; then all OK.
+- 2026-12-22: review 7 of v21.7: four findings, all real, all fixed. The branch was a commit behind v21.6 (restacked);
+  the screen judged the usage gate by the monitor's own threshold (it goes by the watcher's word now); with no ceiling, a
+  pick in a new session was timed from the old session's tell (`told_session`); a stop of days lost the last day's late
+  events when the monitor started after the watcher (`day_before` in place-log.json). Red first: bin 5 of 42, monitor 1
+  of 6; then all OK.
