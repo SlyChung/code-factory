@@ -408,8 +408,9 @@ def check(config, now, kind, pause=1.0, alive=None):
 
 def record(config, entry):
     """One line a check, the last RECORDS kept, whole or as it was."""
+    import localtime
     path = folder(config, "checks.jsonl")
-    entry = dict(entry, took=round(entry["took"], 1))
+    entry = localtime.beside(dict(entry, took=round(entry["took"], 1)), timezone=config.timezone)
     with open(folder(config, "records.lock"), "a", encoding="utf-8") as turn:     # the watcher's and the owner's at once
         fcntl.flock(turn, fcntl.LOCK_EX)
         try:

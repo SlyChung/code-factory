@@ -14,6 +14,7 @@ import os
 
 import localtime
 import usage_gate
+from readings import CHECK
 
 KEEP_SECONDS = 14 * 86400.0
 
@@ -97,6 +98,8 @@ def stale(readings, stored):
     came = week.get("responded_at") or week.get("observed_at") or 0
     out = []
     for name, r in readings.items():
+        if name == CHECK:
+            continue                              # v21.6: the usage check's session is no agent
         mine = (r.get("limits") or {}).get(usage_gate.WEEK) if isinstance(r.get("limits"), dict) else None
         if not isinstance(mine, dict):
             continue                              # it has brought no figure: it writes nothing

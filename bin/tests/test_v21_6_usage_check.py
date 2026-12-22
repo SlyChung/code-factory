@@ -564,6 +564,54 @@ class BeforeALift(Checks):
         readings.write(meter, {"builders": {"read_at": NOW - 5000}, CHECK: {"read_at": NOW - 5}})
         self.assertEqual(readings.last_drawn(meter, NOW), NOW - 5000)
 
+    # ---- on v21.4's files: the status file, the watcher's lines, the times a person can read
+
+    def test_the_status_file_says_an_unanswered_check_and_no_week_that_is_over(self):
+        import statusfile
+        t = self.a_hold()
+        self.tick(t)
+        self.assertIn("unanswered", self.uc.state(self.config()))
+        with mock.patch.object(statusfile, "installed_cli", lambda: None):
+            doc = statusfile.build(self.config(), t + 5, lanes={}, running=lambda stem: True)
+            self.assertEqual([x["text"][:32] for x in doc["red"] if x["kind"] == "check"],
+                             ["the usage check got no answer at"])
+            self.assertEqual(doc["line"].split()[0], "RED")
+            self.assertEqual(doc["meter"]["used"], 40)
+            over = statusfile.build(self.config(), self.resets + 5, lanes={}, running=lambda stem: True)
+        self.assertIsNone(over["meter"]["used"])
+        self.assertIn("| meter ?% (", over["line"])
+
+    def test_the_watcher_s_line_of_a_check_is_in_its_day_s_file_and_a_check_s_record_says_its_local_time(self):
+        class Enough(BaseException):
+            pass
+        kept = []
+
+        def stop(_):
+            raise Enough
+        fw = self.fleetwatch
+        with mock.patch.object(fw, "check_pass", lambda c, n: ([("*", "the week 40%, read by a check")], True)), \
+                mock.patch.object(fw, "monitor_pass", lambda *a: []), mock.patch.object(fw, "repair_pass", lambda *a: []), \
+                mock.patch.object(fw, "status_written", lambda *a: None), \
+                mock.patch.object(fw, "keep_line", lambda c, n, line: kept.append(line)), \
+                mock.patch.object(fw.lib(), "_CONFIG", self.config()), mock.patch.object(fw.time, "sleep", stop), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(Enough):
+                fw.main([])
+        self.assertTrue([x for x in kept if x.endswith("usage *              the week 40%, read by a check")], kept)
+        self.uc.record(self.config(), {"t": NOW, "took": 1.0})
+        self.assertEqual(self.records()[-1]["at"], __import__("localtime").stamp(NOW, self.config().timezone))
+
+    def test_a_pass_once_writes_the_status_file_however_the_check_ends_it(self):
+        wrote, fw = [], self.fleetwatch
+        for ends in (([], True), ([("*", "over")], False)):
+            shut = iter([False, True])
+            with mock.patch.object(fw, "check_pass", lambda c, n: ends), \
+                    mock.patch.object(fw, "gate_is_shut", lambda c, n: next(shut)), \
+                    mock.patch.object(fw, "status_written", lambda c, n: wrote.append(ends)), \
+                    mock.patch.object(fw.lib(), "_CONFIG", self.config()), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(fw.main(["--once"]), 0)
+        self.assertEqual(len(wrote), 2)
+
     def test_the_watcher_asks_before_its_first_pass(self):
         ran = []
         with mock.patch.object(self.fleetwatch, "check_pass", lambda c, n: (ran.append("check"), ([], False))[1]), \

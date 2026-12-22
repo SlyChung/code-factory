@@ -113,6 +113,8 @@ the lift is decided on the answer.
   14:02 (3 min ago) by a check`, or `by an agent's turn`. A reading that names no source is an agent's turn.
 - **A check that got no answer** is a red item on Health with its time and why, cleared by the next one answered.
 - **The checks' tokens** are in the usage ledger under their own name, `usage-check`: Efficiency and the day's export.
+- **v21.4's files know of it:** an unanswered check makes the one-line status say `RED`; a week past its reset reads
+  `meter ?%` there; the check's session is not named among the meter's stale writers.
 - **The last 500 checks** are kept in `<tools_dir>/usage/check/checks.jsonl`: when, why, what it read, held or not.
 
 ### Defaults one edit can undo

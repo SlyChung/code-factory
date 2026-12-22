@@ -110,6 +110,8 @@ def items(doc):
     floor = doc.get("floor") or {}
     add("loop", ((f.get("what"), f.get("since")) for f in _free(floor.get("findings")) if f.get("tone") == "red"))
     add("meter", _meter(doc))
+    if doc.get("usage_check"):                    # v21.6 (K2)
+        add("check", [(doc["usage_check"]["text"], doc["usage_check"].get("since"))])
     add("permission", ((p["text"], p.get("since")) for p in doc.get("permissions") or [] if p.get("tone") == "red"))
     add("stuck", _stuck(doc))
     add("floor", _floor(floor, doc.get("now")))

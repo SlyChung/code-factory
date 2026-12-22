@@ -41,5 +41,16 @@ class TheCheckSRedraws(_Sessions):
                 self.assertEqual((m["agent"], m["observed_at"] == m["responded_at"]), (name, same))
 
 
+class NoStaleWriter(_Sessions):
+    def test_the_check_s_session_is_not_one_of_the_agents_that_write_old_figures(self):
+        self.start("usage-check")
+        self.redraw("usage-check")
+        self.respond("usage-check", 40)
+        self.start("builders")
+        self.redraw("builders")
+        self.respond("builders", 41)
+        self.assertEqual(json.load(open(self.meter))["stale"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

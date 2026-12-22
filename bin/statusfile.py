@@ -81,7 +81,7 @@ def pace(config, now):
             "ceiling": got["ceiling"], "resumes": _iso(config, got["resumes_at"]) if got["resumes_at"] else None}
 
 
-def meter(config):
+def meter(config, now):
     """The weekly reading stored, whose it is, and the agents whose last response is older (readings of its writer)."""
     fleetwatch_gate()
     import usage_gate
@@ -91,7 +91,8 @@ def meter(config):
     except FileNotFoundError:
         return None                               # no reading yet: the gate itself decides on that
     week = usage_gate.parse_meter(text)["limits"].get(usage_gate.WEEK) or {}
-    return {"used": week.get("used_percentage"), "agent": week.get("agent"), "at": _iso(config, week.get("observed_at")),
+    over = now >= week.get("resets_at", now + 1)    # v21.6: kept past its reset until the next week's comes: no figure now
+    return {"used": None if over else week.get("used_percentage"), "agent": week.get("agent"), "at": _iso(config, week.get("observed_at")),
             "responded": _iso(config, week.get("responded_at")), "resets": _iso(config, week.get("resets_at")),
             "stale": [s for s in json.loads(text).get("stale") or [] if isinstance(s, str)]}
 
@@ -246,7 +247,7 @@ def red(config, rec, now, was=(), collected=None):
                    here.floor, here.stall_hours, tz, now, vault=here.vault_dir, held_limit=here.held_limit_hours),
                    hs.holder()),
                "permissions": permstops.health_at(here.permissions["refusals"], here.permissions["prompts"], now),
-               "mcp": hs.mcp_now(), "issues": hs.issues_now()}
+               "usage_check": hs.usage_check_now(), "mcp": hs.mcp_now(), "issues": hs.issues_now()}
         doc.update(collected or {})
         records = hs.watch_records()
     finally:
@@ -325,7 +326,7 @@ def build(config, now, lanes=None, running=None, failed=None):
     doc = {"t": now, "at": _iso(config, now), "halted": halt.read(config) is not None,
            "gate": "shut" if fleetwatch.gate_is_shut(config, now) else "open",
            "pace": part("pace", lambda: pace(config, now)), "places": part("places", lambda: places_part(config, now)),
-           "meter": part("meter", lambda: meter(config)), "counts": part("counts", lambda: counts(config, rec, now)),
+           "meter": part("meter", lambda: meter(config, now)), "counts": part("counts", lambda: counts(config, rec, now)),
            "red": part("health", lambda: red(config, rec, now, was, collected))}
     unread += part("records", lambda: _unreadable(config)) or []
     if doc["red"] is None:                        # when an item began is kept for the pass that reads it again

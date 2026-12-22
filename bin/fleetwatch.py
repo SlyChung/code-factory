@@ -1457,11 +1457,13 @@ def main(argv):
         lines, wait = ([], False) if halted or dry else check_pass(config, now)      # v21.6 (K1)
         for stem, outcome in lines:
             print("%-6s %-14s %s" % ("usage", stem, outcome))
-        if wait:
-            return 0
         now = time.time() if lines else now
+        if wait:
+            status_written(config, now)
+            return 0
         if lines and gate_is_shut(config, now):      # what the check read may shut it
             print("the usage gate is shut: no pass runs")
+            status_written(config, now)
             return 0
         for stem, outcome in ([] if halted else fresh().pass_once(config, now, dry_run=dry,
                                                                   silent=silent_agents(config, now))):
@@ -1503,9 +1505,7 @@ def main(argv):
             wait = False
             if not halted and not gate_is_shut(config, now):         # v21.6 (K1): a hold due to lift is checked first
                 lines, wait = check_pass(config, now)
-                for stem, outcome in lines:
-                    if not outcome.startswith("not:"):
-                        print("%s usage %-14s %s" % (time.strftime("%H:%M"), stem, outcome), flush=True)
+                said("usage", lines)
                 if lines:                    # a check takes up to gate.check_wait_seconds: the turn goes on from now
                     now, halted = time.time(), halt.read(config) is not None
             if wait:

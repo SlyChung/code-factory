@@ -37,6 +37,7 @@ EVERY = {
     "not_counted": [{"agent": "readers", "sub": None, "calls": 12, "last_usage": "2027-01-15T08:01"},
                     {"agent": "readers", "sub": "tester", "calls": 3, "last_usage": "2027-01-14T08:01"},
                     {"agent": "keeper", "sub": None, "calls": 3, "last_usage": None}],
+    "usage_check": {"since": AT, "text": "the usage check got no answer at 2027-01-15 09:10 (no reading came)"},
     "meter_dropped": [{"agent": "readers", "n": 2}],
     "permissions": [{"agent": "readers", "tone": "red", "text": "readers: waiting at a permission prompt since 09:10"},
                     {"agent": "keeper", "tone": "amber", "text": "keeper: 1 permission refusal today"}],

@@ -2559,3 +2559,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-22: review 10 of v21.6: nothing in the release's own code; restacked on v21.5's review 6.
 - 2026-12-22: v21.6, what a full run named: the roster `factory up` starts has the check's session; the catch-up's stand-in
   tmux took the check's `--strict-mcp-config` for the MCP session.
+- 2026-12-22: v21.6 on v21.4's files: a failed check is red in `red_lines.py` and the status file as on the page; a pass
+  the check ends writes the status file; what it says is in the watcher's day file; its records carry `at`; its session
+  is no stale writer; a week past its reset is no figure in the status line. Red first: bin 3 of 3, monitor 1 of 2;
+  then OK (bin 50, gate 83, monitor's v21 74). Four older tests fail on v21.5 without this release (three of v21.4's
+  watcher lines, the list of typists): told to their branches, not changed here.
