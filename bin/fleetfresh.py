@@ -248,10 +248,11 @@ def restart(config, stem):
 
 
 def record(config, entry):
+    import localtime
     path = log_path(config)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "a", encoding="utf-8") as handle:
-        handle.write(json.dumps(entry, sort_keys=True) + "\n")
+        handle.write(json.dumps(localtime.beside(entry, timezone=config.timezone), sort_keys=True) + "\n")   # v21.4 (K4)
 
 
 def is_running(config, stem):

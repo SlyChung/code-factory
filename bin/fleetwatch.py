@@ -77,6 +77,12 @@ def log_path(config, rel=POKES):
     return config.at_root(os.path.join(config.layout["tools_dir"], rel))
 
 
+def beside(config, entry):
+    """v21.4 (K4): a record's line with `at`, its time for a person to read."""
+    import localtime
+    return localtime.beside(entry, timezone=config.timezone)
+
+
 def read_log(config, now=None):
     """The log's records. v17.3 (A4): given now, only those younger than watch.log_days, and every `stuck` line (a stuck
     letter stays stuck: archive_log keeps its line while the letter waits)."""
@@ -158,7 +164,7 @@ def record(config, entry):
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "a", encoding="utf-8") as handle:
-        handle.write(json.dumps(entry, sort_keys=True) + "\n")
+        handle.write(json.dumps(beside(config, entry), sort_keys=True) + "\n")
 
 
 def first_reads(config):
@@ -211,7 +217,7 @@ def _write_pace(config, data):
     path = pace_path(config)
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
     with open(path + ".tmp", "w", encoding="utf-8") as h:
-        json.dump(data, h)
+        json.dump(beside(config, data), h)
     os.replace(path + ".tmp", path)
 
 
@@ -247,7 +253,8 @@ def pace_now(config, now=None, write=False):
         holds = [h for h in saved.get("holds") or [] if isinstance(h, dict)]
         reset = not same and bool(saved.get("holding")) and not got["holding"]     # a hold the week's reset ended
         if changed or reset:            # V20 addendum (A4): each start and lift, which the rehearsal's pace row reads
-            holds = (holds + [{"t": now, "holding": got["holding"], "used": got["used"], "line": got["line"]}])[-PACE_HOLDS:]
+            holds = (holds + [beside(config, {"t": now, "holding": got["holding"], "used": got["used"],
+                                              "line": got["line"]})])[-PACE_HOLDS:]
         _write_pace(config, dict(saved, holding=got["holding"], resets_at=week.get("resets_at"), t=now, holds=holds))
     return dict(got, state=info["state"], changed=changed)
 

@@ -149,9 +149,11 @@ def orders(config):
 
 
 def log(config, entry):
+    import localtime
     os.makedirs(folder(config), exist_ok=True)
     with open(log_path(config), "a", encoding="utf-8") as h:
-        h.write(json.dumps(dict(entry, t=entry.get("t", time.time())), sort_keys=True) + "\n")
+        h.write(json.dumps(localtime.beside(dict(entry, t=entry.get("t", time.time())),              # v21.4 (K4)
+                                            timezone=config.timezone), sort_keys=True) + "\n")
 
 
 def highest_in_mail(config):

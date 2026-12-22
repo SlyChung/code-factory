@@ -59,11 +59,13 @@ def clears_path(config):
 
 
 def record_clear(config, stem, what, why, now):
+    import localtime
     try:
         path = clears_path(config)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "a", encoding="utf-8") as h:
-            h.write(json.dumps({"t": now, "agent": stem, "what": what, "why": why}, sort_keys=True) + "\n")
+            h.write(json.dumps(localtime.beside({"t": now, "agent": stem, "what": what, "why": why},     # v21.4 (K4)
+                                                timezone=config.timezone), sort_keys=True) + "\n")
     except OSError:
         pass                                      # the record is for reading back; a clear never waits on it
 
