@@ -2299,3 +2299,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   was damaged. A turn after the clear was counted as the poke's, and one that ended during the sending was not. Also
   `installed_cli` is named among what types nothing (v21.5's thread found that test red). Red first: 8 of 26 in bin, 25
   cases in the read hook; then OK.
+- 2026-12-22: review 4 of v21.4 (on 8de7118..ae1e478): six findings, all real, five of them in review 3's fixes. A letter
+  listed or counted beside a read was taken as read; one damaged record hid the red items of the others; a pass that
+  no longer runs, halted or shut, kept the line `UNREAD`; `cd <tools_dir> && cat watch/$f` and `cd $W && cat *.log`
+  passed the read hook. The hook reads the command's text: one that names neither `watch/` nor a `lines-` file is not
+  seen, and the CHANGELOG says so. Red first: 5 of 13 in bin, 19 cases in the read hook.

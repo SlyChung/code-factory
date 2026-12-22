@@ -203,13 +203,14 @@ def _sessions():
     return health_source.tmux_sessions()
 
 
-def _readable(config):
-    """Raises when a record behind Health's red items is there and cannot be read: Health's own readers take such a file
-    as an empty one, and an item in it would be gone from the line without a word."""
+def _unreadable(config):
+    """The records behind Health's red items that are there and cannot be read, [what each says]: Health's own readers take
+    such a file as an empty one, and an item in it would be gone from the line without a word."""
     import fleetwatch
     import floor
     import permstops
     refusals, prompts = permstops.paths(config)
+    out = []
     for path, whole in ((floor.findings_path(config), True), (floor.record_path(config), True), (prompts, True),
                         (refusals, False), (fleetwatch.log_path(config), False)):
         try:
@@ -217,6 +218,9 @@ def _readable(config):
                 json.load(h) if whole else h.read(1)
         except FileNotFoundError:
             pass
+        except (OSError, ValueError) as problem:
+            out.append("%s: %s" % (os.path.basename(path), type(problem).__name__))
+    return out
 
 
 def red(config, rec, now, was=(), collected=None):
@@ -231,7 +235,6 @@ def red(config, rec, now, was=(), collected=None):
     import health_source
     import permstops
     import red_lines
-    _readable(config)
     before, tz = factory_site.SITE, _tz(config)
     factory_site.use(factory_site.from_config(config))
     try:
@@ -305,7 +308,8 @@ def build(config, now, lanes=None, running=None, failed=None):
             return None if up is None else config.session(stem) in up
     try:
         with open(paths(config)[0], encoding="utf-8") as h:
-            was = json.load(h).get("red") or ()
+            was = json.load(h)
+            was = (was.get("red") or []) + (was.get("last_red") or [])
     except (OSError, ValueError, AttributeError):
         was = ()
     rec = part("board", lambda: _record(config))
@@ -323,6 +327,10 @@ def build(config, now, lanes=None, running=None, failed=None):
            "pace": part("pace", lambda: pace(config, now)), "places": part("places", lambda: places_part(config, now)),
            "meter": part("meter", lambda: meter(config)), "counts": part("counts", lambda: counts(config, rec, now)),
            "red": part("health", lambda: red(config, rec, now, was, collected))}
+    damaged = part("records", lambda: _unreadable(config)) or []
+    unread += damaged
+    if damaged or doc["red"] is None:             # when an item began is kept for the pass that reads it again
+        doc["last_red"] = list(was)
     stale = (doc["meter"] or {}).get("stale") or ()
     doc["agents"] = part("agents", lambda: agents(config, rec, now, lanes or {}, running, stale))
     doc["unread"] = unread

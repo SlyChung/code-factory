@@ -197,9 +197,34 @@ class TheLine(Status):
                 with open(path, "w") as h:
                     h.write("{")
                 doc = self.build()
-                self.assertEqual((doc["word"], doc["red"]), ("UNREAD", None))
-                self.assertIn("health: JSONDecodeError", doc["unread"])
+                self.assertIn("%s: JSONDecodeError" % os.path.basename(path), doc["unread"])
+                self.assertEqual(doc["word"], "UNREAD" if "findings" in path else "RED", "what can be read is listed")
                 os.remove(path) if was is None else open(path, "w").write(was)
+
+    def test_when_an_item_began_outlives_a_pass_that_could_not_read(self):
+        real = self.S.red
+        self.addCleanup(setattr, self.S, "red", real)
+        undated = [{"kind": "mcp", "text": "the server is down", "since": "2027-01-15T07:00:00+00:00"}]
+        self.S.red = lambda *a, **k: undated
+        self.S.write(self.config(), NOW, lanes={}, running=lambda s: True)
+        self.S.red = lambda *a, **k: {}["x"]
+        for i in (1, 2):
+            self.assertIsNone(self.S.write(self.config(), NOW + i * MIN, lanes={}, running=lambda s: True)["red"])
+        got = []
+        self.S.red = lambda config, rec, now, was=(), collected=None: got.extend(was) or []
+        self.S.write(self.config(), NOW + 3 * MIN, lanes={}, running=lambda s: True)
+        self.assertEqual(got, undated)
+
+    def test_a_pass_that_no_longer_runs_is_not_failing(self):
+        """Review 4: halted or shut, nothing says whether the pace's pass, the places' or the pokes' would run."""
+        F = self.fleetwatch
+        self.addCleanup(F.FAILING.clear)
+        for part in ("pace", "places", "pokes", "repair"):
+            F.own_failure(part, KeyError("x"))
+        self.addCleanup(setattr, F, "gate_is_shut", F.gate_is_shut)
+        F.gate_is_shut = lambda c, now=None: True
+        F.status_written(self.config(), NOW)
+        self.assertEqual(F.FAILING, {"repair": "KeyError"}, "it runs, shut or not")
 
     def test_tmux_that_cannot_be_asked_is_no_agent_down(self):
         import health_source

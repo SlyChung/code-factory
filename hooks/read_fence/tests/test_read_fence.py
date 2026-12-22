@@ -509,7 +509,10 @@ class TheWatchersOwnFiles(ReadFence):
         for agent in self.AGENTS:
             for command in ("cat %s/lines-$(date +%%F).log" % watch, "cd %s && cat lines-$(date +%%F).log" % watch,
                             "cd %s && cat $f" % watch, "tail -n 5 %s/$f" % watch, "cat %s/lines-*.log; echo 'half" % watch,
-                            "d=$(date +%%F); cat < %s/lines-$d.log" % watch):
+                            "d=$(date +%%F); cat < %s/lines-$d.log" % watch,
+                            "f=status.json; cd %s && cat watch/$f" % os.path.dirname(watch),
+                            "cd %s && for f in watch/*.log; do cat $f; done" % os.path.dirname(watch),
+                            "cd \"$PWD/_tools/watch\" && cat status.json", "W=%s; cd $W && cat *.log" % watch):
                 with self.subTest(agent=agent, command=command):
                     code, err = self.run_hook(agent, "Bash", {"command": command})
                     self.assertEqual(code, 2, err)
@@ -517,6 +520,7 @@ class TheWatchersOwnFiles(ReadFence):
     def test_other_words_worked_out_are_read_as_before(self):
         for agent in ("planner", "millwright"):
             self.allowed(agent, "Bash", {"command": "cat notes/$(date +%F).md"}, cwd=self.root)
+            self.allowed(agent, "Bash", {"command": "cd notes && factory watch | head -n $n"}, cwd=self.root)
 
 
 class TheMcpServersFiles(ReadFence):
@@ -621,6 +625,20 @@ class TheFirstRead(ReadFence):
                 os.remove(self.record)
         self.allowed("shop", "Bash", {"command": "cd mail/shop && cat *.md"}, cwd=self.root)
         self.assertEqual(len(self.reads()), 2)
+
+    def test_one_listed_counted_or_searched_for_beside_a_read_is_not_read(self):
+        """Review 4 of v21.4: a letter taken as read is never poked about, and holds no clear."""
+        for command in ("ls mail/shop/*.md; head -3 *.md", "wc -l mail/shop/%s; cat *.md" % self.LETTER,
+                        "cd mail/shop && ls -l %s | grep '*'" % self.LETTER, "cd mail/shop && grep -L zzz *.md; ls",
+                        "cd mail/shop && grep -il from *.md; ls", "cd mail/shop && grep --count From *.md; ls",
+                        "cd mail/shop && ls *.md | sed -n '*'"):
+            with self.subTest(command=command):
+                self.allowed("shop", "Bash", {"command": command}, cwd=self.root)
+                self.assertEqual(self.reads(), [])
+
+    def test_one_searched_for_its_lines_is_read(self):
+        self.allowed("shop", "Bash", {"command": "cd mail/shop && grep -n From %s; ls" % self.LETTER}, cwd=self.root)
+        self.assertEqual([r["letter"] for r in self.reads()], [self.LETTER])
 
     def test_a_listing_is_no_read(self):
         self.allowed("shop", "Bash", {"command": "ls -l mail/shop/%s" % self.LETTER}, cwd=self.root)

@@ -46,6 +46,7 @@ The dispatcher runs it after the write fence has allowed a Read, Grep, Glob, LS 
 Usage: hook.py (--agent NAME | --managed [--strict]) [--config FACTORY_TOML] [--tmp-dir DIR]
 """
 import argparse
+import fnmatch
 import importlib.util
 import json
 import re
@@ -76,7 +77,9 @@ OWNER_FILES = ("monitor/devices.json", "watch/reads.jsonl", "watch/pokes.jsonl",
                "monitor/figures.json",
                "monitor/front-door.key")                                         # v21.1 (K1), and wherever the setting puts it
 OWNER_LINES = re.compile(r"lines-\d{4}-\d\d-\d\d\.log")    # v21.4 (K5): the watcher's printed lines, one file a day, in watch/
-NAMES_LINES = re.compile(r"(?<![\w-])lines-")               # ... named in a text whose day is worked out as it runs
+# ... named, or their folder, in a text whose rest is worked out as it runs
+NAMES_WATCH = re.compile(r"(?<![\w-])lines-|/watch(?![\w-])|(?<![\w-])watch/|\bcd\s+[\"']?watch(?![\w-])")
+GREP_NAMES = re.compile(r"-[^-efABCmdD]*[lLcq].*|--(files-with(out)?-match(es)?|count|quiet|silent)")   # prints no line of a file
 LETTER_READERS = {"cat", "head", "tail", "less", "more", "bat", "sed", "awk", "grep", "nl", "view"}   # print a file
 READS = os.path.join("watch", "reads.jsonl")      # v16.8 (K2): a letter's first read, by the agent whose mailbox holds it
 READ_TOOLS = ("Read", "Grep", "Glob", "LS", "Bash")
@@ -180,6 +183,16 @@ GIT_OPTIONS = {
 }
 GIT_SUBCOMMANDS = frozenset(GIT_OPTIONS)
 GIT_FILE_VALUES = {"commit": ("-F", "--file")}  # options whose value is a file git reads: judged as a read
+
+
+def file_operands(seen):
+    """The words of a reading command that may name a file: not its options, nor the pattern or the script it runs."""
+    words = [a for a in seen.args if isinstance(a, str) and not a.startswith("-")]
+    script = seen.name in ("grep", "sed", "awk") and not any(
+        a.startswith(("-e", "-f", "--regexp", "--expression", "--file")) and not a.startswith("--files") for a in seen.args)
+    return words[1:] if script else words
+
+
 # A trade's reading commands: given a word the hook cannot resolve (a variable, a substitution), they are refused, since
 # what they would open cannot be seen (the v10 review). Other commands with such words pass, as the write fence lets them.
 TRADE_READERS = frozenset(("cat", "head", "tail", "less", "more", "grep", "egrep", "fgrep", "rg", "sed", "awk", "gawk",
@@ -439,17 +452,21 @@ class Reader:
 
     def saw(self, scan):
         """The files a Bash command's text names as read: recorded as opened once it is allowed. An operand counts only
-        when a command that prints a file (cat, head, less ...) is given it, or every command in the text is one, so
-        `ls <letter>` is no read."""
-        import fnmatch
-        readers = all(seen.name in LETTER_READERS for seen in scan.commands if seen.name)
-        given = [os.path.normpath(os.path.join(seen.cwd or self.cwd, os.path.expanduser(a))) for seen in scan.commands
-                 if seen.name in LETTER_READERS for a in seen.args if isinstance(a, str)]
+        when a command that prints a file (cat, head, less ...) is given it, so `ls <letter>` and `grep -l` are no read."""
+        shown, named = [], []                          # the operands of the commands that print, and of a grep that
+        for seen in scan.commands:                     # names or counts its files
+            if seen.name in LETTER_READERS:
+                (named if seen.name == "grep" and any(GREP_NAMES.fullmatch(a) for a in seen.args) else shown).extend(
+                    os.path.normpath(os.path.join(seen.cwd or self.cwd, os.path.expanduser(a))) for a in file_operands(seen))
+
+        def among(path, operands):                     # one folder: a `*` crosses no `/`
+            folder, name = os.path.split(os.path.normpath(path))
+            return any(os.path.dirname(o) == folder and fnmatch.fnmatchcase(name, os.path.basename(o)) for o in operands)
         for access in scan.accesses:
             if access.recursive:
                 continue
-            if access.operation == "read" or (access.operation == "maybe_read" and (
-                    readers or any(fnmatch.fnmatchcase(os.path.normpath(access.path), g) for g in given))):
+            if among(access.path, shown) if access.operation == "maybe_read" else access.operation == "read" and (
+                    among(access.path, shown) or not among(access.path, named)):
                 self.opened.append(os.path.realpath(os.path.normpath(access.path)))
 
     def record_reads(self, now=None):
@@ -532,7 +549,7 @@ class Reader:
             if self.kind == "inspector" and self.own and any(c in command for c in self.crews):
                 raise Refusal("INSPECTOR_OWN", "the command text could not be read (%s) and names a repository in a "
                               "trade's crew: brief a subagent (test-runner, code-checker) instead" % problem)
-            if any(os.path.basename(f) in command for f in self.owner_files) or NAMES_LINES.search(command):
+            if any(os.path.basename(f) in command for f in self.owner_files) or NAMES_WATCH.search(command):
                 raise Refusal("OWNER_FILE", "the command names an owner's record (the monitor's devices or its front "
                               "door's secret) and its text could not be read (%s)" % problem)
             return
@@ -554,6 +571,7 @@ class Reader:
         else:
             for seen in scan.commands:
                 self.judge_trade_command(seen)
+            self.judge_worked_out(scan, command)
         for access in scan.accesses:
             content = access.operation in ("read", "search", "maybe_read")
             recursive = access.recursive or access.operation == "search"
@@ -562,13 +580,13 @@ class Reader:
         self.saw(scan)
 
     def judge_worked_out(self, scan, command):
-        """v21.4 (K5): no reading command given a word worked out as it runs, in watch/ or beside a `lines-` name: the
-        watcher's files are named by their day. A trade's and the vault's are refused such a word anywhere."""
-        watch = (self.watch, os.path.join(os.path.basename(os.path.dirname(self.watch)), "watch") + "/")
-        near = NAMES_LINES.search(command) or any(w in command for w in watch)
+        """v21.4 (K5): where the text names watch/ or a `lines-` file, or runs there, no reading command given a word worked
+        out as it runs, or run in a folder that is: the watcher's files are named by their day. It reads the text only:
+        one that names neither is not seen."""
+        near = NAMES_WATCH.search(command)
         for seen in scan.commands:
-            if seen.name in TRADE_READERS and seen.expanded and (
-                    near or seen.cwd and under(os.path.realpath(seen.cwd), self.watch)):
+            if seen.name in TRADE_READERS and ((seen.expanded or seen.cwd is None) and near or
+                                               seen.expanded and under(os.path.realpath(seen.cwd or "/"), self.watch)):
                 raise Refusal("OWNER_FILE", "`%s` is given a word the read hook cannot resolve (a variable or a "
                               "substitution) where the watcher's own files are; name the file" % seen.name)
 

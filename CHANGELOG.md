@@ -115,8 +115,9 @@ minutes later with its letter unread.
 - **The retired mailbox's warning is printed once a day (K7).** Health's line stands as before.
 
 No letter is sent, no agent is woken, and nothing goes to the owner's mailbox for any of it. The status file, its line and
-the watcher's lines are the owner's, as the watcher's records are: the read hook lets no agent read them. No text from a session or a
-letter goes in a file.
+the watcher's lines are the owner's, as the watcher's records are: the read hook refuses every agent a read that names
+them. It reads a command's text, so one whose path is worked out as it runs, and that names neither `watch/` nor a
+`lines-` file, it cannot see. No text from a session or a letter goes in a file.
 
 ### Defaults one edit can undo
 
