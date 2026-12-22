@@ -51,11 +51,16 @@ class InTheLedger(Costs.Subagents):
         return {"t": t, "outcome": "answered", "model": model,
                 "tokens": {"input": n, "output": 4, "cache_read": 0, "cache_write": 10}}
 
+    def an_agent_s_row(self, minute):
+        self.store.db.execute("INSERT INTO ledger(minute, agent, sub, model, activity, task, input, output, cache_read, "
+                              "cache_write, calls, w) VALUES (?, 'builders', '', 'Opus', 'other', '', 1, 1, 0, 0, 1, 1)", (minute,))
+
     def rows_of(self):
         return [r for r in self.store.ledger_rows() if r["agent"] == NAME]
 
     def test_each_check_is_there_under_its_own_name_once(self):
         t = 1200060.0
+        self.an_agent_s_row(1)
         first = [self.check(t), {"t": t + 5, "outcome": "unanswered", "tokens": None}]
         self.store.add_checks(NAME, first)
         self.store.add_checks(NAME, first)
@@ -69,9 +74,26 @@ class InTheLedger(Costs.Subagents):
 
     def test_one_the_ledger_s_retention_let_go_does_not_come_back(self):
         t = 1200060.0
+        self.an_agent_s_row(1)
         self.store.ledger_retention, self.store.clock = 86400.0, lambda: t + 3 * 86400
         self.store.add_checks(NAME, [self.check(t), self.check(t + 3 * 86400 - 600)])
         self.assertEqual([r["minute"] for r in self.rows_of()], [int((t + 3 * 86400 - 600) // 60)])
+
+    def test_none_older_than_the_ledger_s_own_first_row(self):
+        t = 1200060.0
+        self.store.add_checks(NAME, [self.check(t)])
+        self.assertEqual(self.rows_of(), [], "a ledger with no agent in it has not begun")
+        self.an_agent_s_row(int(t // 60) + 10)
+        self.store.add_checks(NAME, [self.check(t), self.check(t + 1200)])
+        self.assertEqual([r["minute"] for r in self.rows_of()], [int(t // 60) + 20])
+
+    def test_a_write_that_fails_leaves_no_transaction_open(self):
+        import sqlite3
+        self.an_agent_s_row(1)
+        self.store.db.execute("CREATE TRIGGER no BEFORE INSERT ON ledger BEGIN SELECT RAISE(FAIL, 'no'); END")
+        with self.assertRaises(sqlite3.Error):
+            self.store.add_checks(NAME, [self.check(1200060.0)])
+        self.assertFalse(self.store.db.in_transaction)
 
 
 class OnHealth(Base):

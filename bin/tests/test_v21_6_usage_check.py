@@ -82,7 +82,6 @@ class Checks(Pa.Holds):
         self.uc.write_json(self.uc.folder(self.config(), "started.json"), {"t": NOW - 3600})
         old = self.uc.CLEAR_SECONDS
         self.uc.CLEAR_SECONDS = 0.2
-        self.addCleanup(self.uc.FAILED.clear)
         self.addCleanup(setattr, self.uc, "CLEAR_SECONDS", old)
 
     def settings(self, **gate):
@@ -298,8 +297,8 @@ class BeforeALift(Checks):
         self.fleetwatch.beat(config, resets + 30, 60)
         self.assertTrue(self.fleetwatch.pace_now(config, resets + 30)["holding"])
         self.assertIsNotNone(theloop.pick_refused(config, "readers", new, now=resets + 30))
-        self.fleetwatch.beat(config, resets + 30 * MIN, 60)
-        self.assertFalse(self.fleetwatch.pace_now(config, resets + 30 * MIN)["holding"], "never for long, whatever failed")
+        self.fleetwatch.beat(config, resets + 360 * MIN, 60)       # the reset passed in a halt: review 4
+        self.assertTrue(self.fleetwatch.pace_now(config, resets + 360 * MIN)["holding"], "until the watcher has checked")
         self.answers(1, resets + MIN, resets + WEEK)
         self.tick(resets + MIN)
         self.assertEqual(self.records()[-1]["kind"], "reset")
@@ -353,9 +352,18 @@ class BeforeALift(Checks):
         self.uc.record(config, {"t": 2, "took": 0.123})
         self.assertEqual([r["t"] for r in self.uc.records(config)], [1, 2])
 
-    def test_a_check_line_left_in_the_box_is_the_kit_s_to_empty(self):
+    def test_a_check_line_left_in_the_box_is_emptied_for_the_clear_and_is_no_kit_line_elsewhere(self):
         import typist
-        self.assertTrue(typist.own(self.uc.LINE))
+        self.assertFalse(typist.own(self.uc.LINE), "an agent's box: the owner's own words")
+        box, keys = [self.uc.LINE], []
+
+        def key(tmux, target, args):
+            keys.append(args[-1])
+            box[0] = "" if args[-1] in ("C-u", "Enter") else args[-1]
+        with mock.patch.object(typist, "capture", lambda *a: ""), mock.patch.object(typist, "box", lambda text: box[0]), \
+                mock.patch.object(typist, "typing", lambda *a: False), mock.patch.object(typist, "_keys", key):
+            self.assertTrue(self.uc.type_line(self.config(), "/clear")[0])
+        self.assertEqual(keys, ["C-u", "/clear", "Enter"])
 
     # ---- review 3 of #61
 
@@ -379,6 +387,50 @@ class BeforeALift(Checks):
         self.tick(due)
         self.assertEqual(self.checks(), 1)
         self.assertTrue(self.fleetwatch.pace_now(self.config(), due + 3)["holding"])
+
+    # ---- review 4 of #61
+
+    def test_a_reset_whose_check_fails_lets_every_reader_go(self):
+        t = NOW + 2 * MIN
+        Pa.write_meter(self.config(), 95, t, resets=t + 3600)
+        t += 3600
+        self.fleetwatch.beat(self.config(), t, 60)
+        with mock.patch.object(self.uc, "write_json", side_effect=OSError("denied")):
+            self.fleetwatch.check_pass(self.config(), t)
+            for later in (1, 3600):
+                self.fleetwatch.beat(self.config(), t + later, 60)
+                self.assertFalse(self.fleetwatch.pace_now(self.config(), t + later)["holding"], later)
+        got = subprocess.run([sys.executable, "-c", "import sys; sys.path[:0] = sys.argv[2:]\nimport factory_config, fleetwatch\n"
+                              "print(fleetwatch.pace_now(factory_config.load(sys.argv[1]), %r)['holding'])" % (t + 3600.0),
+                              self.config().path, self.uc.BIN, os.path.join(self.uc.KIT, "hooks")],
+                             capture_output=True, text=True)
+        self.assertEqual(got.stdout, "False\n", got.stderr)
+
+    def test_a_check_turned_off_in_the_file_leaves_nothing_on_health(self):
+        config = self.config()
+        self.uc.write_json(self.uc.folder(config, "state.json"), {"sent": 1, "unanswered": {"since": 1, "why": "x"}})
+        config.gate["usage_check"] = False
+        self.assertEqual(self.fleetwatch.check_pass(config, NOW), ([], False))
+        self.assertEqual(self.uc.state(config), {"sent": 1})
+
+    def test_records_written_at_once_are_all_kept(self):
+        import threading
+        config = self.config()
+        many = [threading.Thread(target=self.uc.record, args=(config, {"t": i, "took": 0.0})) for i in range(24)]
+        with mock.patch.object(threading, "excepthook", lambda a: None):
+            for m in many:
+                m.start()
+            for m in many:
+                m.join()
+        self.assertEqual(sorted(r["t"] for r in self.uc.records(config)), list(range(24)))
+
+    def test_a_session_that_could_not_be_started_waits_for_no_check(self):
+        import shutil
+        config = self.config()
+        with mock.patch.object(shutil, "which", lambda n: None):
+            self.assertTrue(self.uc.started(config))
+            self.uc.start(config, lambda line: None)
+        self.assertFalse(self.uc.started(config))
 
     def test_the_check_s_own_status_line_does_not_say_the_agents_are_drawn(self):
         self.uc.gate_module()

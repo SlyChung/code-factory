@@ -241,11 +241,6 @@ def kit_lines():
         out.append(fleetfresh.LINE)
     except Exception:
         pass
-    try:
-        import usagecheck
-        out.append(usagecheck.LINE)              # v21.6: in the usage check's own session
-    except Exception:
-        pass
     out += ["New mail: %s", "%d letters waiting: %s", "%s letters waiting: %s"]
     return out
 

@@ -121,7 +121,6 @@ the lift is decided on the answer.
 | The least time between two checks, and how old the stored response must be | `gate.check_minutes` | 10 |
 | The model asked | `gate.check_model` | `haiku` |
 | How old the watcher's last pass may be for a hold to wait for its check | `bin/usagecheck.py` `WATCHER_SECONDS` | 600 s |
-| How long past a reset an agent's pick waits for the watcher's check, beyond the check's own wait | `bin/usagecheck.py` `RESET_SECONDS` | 300 s |
 | How many checks are kept on record | `bin/usagecheck.py` `RECORDS` | 500 |
 
 ### Upgrading

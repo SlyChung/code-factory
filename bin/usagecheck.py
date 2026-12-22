@@ -44,8 +44,7 @@ SLACK = 2.0                          # seconds a response may be dated before th
 BEAT_SECONDS = 30.0                  # the watcher's sign of life is renewed this often while a check waits
 RECORDS = 500                        # the lines checks.jsonl keeps
 WATCHER_SECONDS = 600                # a watcher with no turn in this long is down: nothing would send the check
-RESET_SECONDS = 300                  # how long past a reset a reader waits for the watcher to have checked, and the wait
-FAILED = {}                          # {folder: when a check failed in this process}
+MARK = "watch/usage-check.json"       # beside the watcher's beat: the last check that failed {t, reset}
 USAGE = "usage: factory usage check"
 
 
@@ -118,9 +117,7 @@ def start(config, say=print):
     """`factory up`'s. A check session that cannot start stops nothing: lifts go by the clock, as before v21.6."""
     if not config.gate["usage_check"]:
         stop(config, say)
-        keep = state(config)
-        if keep.pop("unanswered", None):          # the check is off: Health has nothing left to wait for
-            write_json(folder(config, "state.json"), keep)
+        forget(config)
         return 0
     import typist
     if typist.running(session(config)):
@@ -128,6 +125,8 @@ def start(config, say=print):
             write_json(folder(config, "started.json"), {"t": time.time()})
         say("=  usage check already up")
         return 0
+    with contextlib.suppress(OSError):            # left by a run that no `factory down` ended: up only once it is
+        os.unlink(folder(config, "started.json"))
     claude = shutil.which("claude")
     if claude is None:
         say("!! usage check: claude is not on this PATH; not started, so a hold lifts by the clock")
@@ -189,20 +188,37 @@ def settled(config, now, st):
     over = None
     if sent is not None:
         over = done if done is not None and done >= sent else sent + config.gate["check_wait_seconds"] + 60
-    return any(t is not None and 0 <= now - t < spacing(config) for t in (over, FAILED.get(folder(config))))
+    return any(t is not None and 0 <= now - t < spacing(config) for t in (over, number(mark(config).get("t"))))
+
+
+def mark(config):
+    return read_json(config.at_root(os.path.join(config.layout["tools_dir"], MARK)))
 
 
 def failed(config, now, problem):
-    """A check that raised: this process sends no other within the spacing, and Health says so where it can be written."""
-    FAILED[folder(config)] = now
+    """A check that raised: every reader lets the lift go, none is sent within the spacing, and Health says so. Kept
+    beside the watcher's beat too: where the check's own folder cannot be written, no hold may wait on it."""
+    week = stored_week(config, now)
+    reset = week["resets_at"] if week and now >= week["resets_at"] else None
+    path = config.at_root(os.path.join(config.layout["tools_dir"], MARK))
+    with contextlib.suppress(OSError):
+        with open(path + ".tmp", "w", encoding="utf-8") as h:
+            json.dump({"t": now, "reset": reset}, h)
+        os.replace(path + ".tmp", path)
     with contextlib.suppress(Exception):
         st = state(config)
         st.update(sent=now, done=now)
         st.setdefault("unanswered", {"since": now})["why"] = "it failed: %s" % type(problem).__name__
-        week = stored_week(config, now)
-        if week and now >= week["resets_at"]:
-            st["reset"] = week["resets_at"]
+        if reset is not None:
+            st["reset"] = reset
         write_json(folder(config, "state.json"), st)
+
+
+def forget(config):
+    """The check is off: Health has nothing left to wait for."""
+    keep = state(config)
+    if keep.pop("unanswered", None):
+        write_json(folder(config, "state.json"), keep)
 
 
 def due(config, now, saved=None):
@@ -222,8 +238,10 @@ def due(config, now, saved=None):
     holding = bool(saved.get("holding")) and ug.same_window(saved.get("resets_at"), week["resets_at"]) \
         and g["pace"] and not saved.get("anchor_wanted")
     if now >= week["resets_at"]:
+        if any(ug.same_window(r, week["resets_at"]) for r in (st.get("reset"), mark(config).get("reset"))):
+            return None                              # this one was asked about, whatever came of it
         shut = week["used_percentage"] >= ug.read_threshold(g["threshold"])
-        if not (holding or shut) or ug.same_window(st.get("reset"), week["resets_at"]) or settled(config, now, st):
+        if not (holding or shut) or settled(config, now, st):
             return None
         return "reset"
     came = week.get("responded_at")              # without one, only the time it was drawn is known: it may be hours old
@@ -234,16 +252,12 @@ def due(config, now, saved=None):
 
 
 def waits(config, now, saved):
-    """pace_now's: whether a hold the clock would lift stays until the watcher's check. False with the watcher down, and
-    once a reset is older than its check could take: whatever failed, the new week is not held."""
+    """pace_now's: whether a hold the clock would lift stays until the watcher's check. False with the watcher down."""
     import fleetwatch
     beat = number(read_json(fleetwatch.log_path(config, fleetwatch.LAST_PASS)).get("t"))
     if beat is None or abs(now - beat) > WATCHER_SECONDS:
         return False
-    kind = due(config, now, saved)
-    if kind == "reset":
-        return now - stored_week(config, now)["resets_at"] <= config.gate["check_wait_seconds"] + RESET_SECONDS
-    return kind is not None
+    return due(config, now, saved) is not None
 
 
 # ---------------------------------------------------------------- one check
@@ -286,7 +300,9 @@ def type_line(config, text):
         return False, refused
     s = typist.settings(config)
     name = session(config)
-    outcome, detail = typist.line("tmux", name + ":", name, text, s["pause"], s["tries"], pending=typist.digest(text))
+    # a check's line left in this box is emptied before a /clear; left before a check, it gets its Enter
+    outcome, detail = typist.line("tmux", name + ":", name, text, s["pause"], s["tries"], pending=typist.digest(LINE),
+                                  enter_left=text == LINE)
     # typed, its Enter sent, and no box drawn since (a turn beginning): it went in, and is never typed twice
     went = outcome == typist.SUBMITTED or (outcome == typist.UNREAD and detail != typist.NO_BOX)
     return went, detail or outcome
@@ -384,14 +400,16 @@ def record(config, entry):
     """One line a check, the last RECORDS kept, whole or as it was."""
     path = folder(config, "checks.jsonl")
     entry = dict(entry, took=round(entry["took"], 1))
-    try:
-        with open(path, encoding="utf-8", errors="replace") as h:
-            lines = h.read().splitlines()[-(RECORDS - 1):]
-    except OSError:
-        lines = []
-    with open(path + ".tmp", "w", encoding="utf-8") as h:
-        h.write("\n".join(lines + [json.dumps(entry, sort_keys=True)]) + "\n")
-    os.replace(path + ".tmp", path)
+    with open(folder(config, "records.lock"), "a", encoding="utf-8") as turn:     # the watcher's and the owner's at once
+        fcntl.flock(turn, fcntl.LOCK_EX)
+        try:
+            with open(path, encoding="utf-8", errors="replace") as h:
+                lines = h.read().splitlines()[-(RECORDS - 1):]
+        except OSError:
+            lines = []
+        with open(path + ".tmp", "w", encoding="utf-8") as h:
+            h.write("\n".join(lines + [json.dumps(entry, sort_keys=True)]) + "\n")
+        os.replace(path + ".tmp", path)
 
 
 def records(config):
@@ -412,6 +430,8 @@ def before_lift(config, now, pause=1.0):
     under way, or the factory was halted during this one)."""
     kind = due(config, now)
     if kind is None:
+        if not config.gate["usage_check"]:        # turned off in the file, taken up with no restart
+            forget(config)
         return [], False
     import fleetwatch
     entry = check(config, now, kind, pause, lambda t: fleetwatch.beat(config, t, fleetwatch.FRESH_EVERY))

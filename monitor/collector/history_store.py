@@ -1287,20 +1287,27 @@ class HistoryStore:
             row = got.setdefault(key, [0] * (len(TOKEN_KINDS) + 1))
             for i, v in enumerate(values + [1]):
                 row[i] += v
-        if not got:
-            return
         self.flush()
         with self.lock:
-            self.db.execute("BEGIN")
-            self.db.executemany(
-                "INSERT INTO ledger(minute, agent, sub, model, activity, task, %s, calls, w) "
-                "VALUES (?, ?, '', ?, 'other', '', ?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT(minute, agent, sub, model, activity, task) DO UPDATE SET calls = excluded.calls, w = excluded.w, "
-                "%s WHERE excluded.calls > calls" % (", ".join(TOKEN_KINDS),
-                                                     ", ".join("%s = excluded.%s" % (k, k) for k in TOKEN_KINDS)),
-                [(minute, name, model) + tuple(row) + (row_weight(model, row[:4]),)
-                 for (minute, model), row in got.items()])
-            self.db.execute("COMMIT")
+            first = self.db.execute("SELECT MIN(minute) FROM ledger WHERE agent != ?", (name,)).fetchone()[0]
+            got = {} if first is None else {k: row for k, row in got.items() if k[0] >= first}
+            if not got:                              # the ledger begins with an agent's first row, never with a check
+                return
+            try:
+                self.db.execute("BEGIN")
+                self.db.executemany(
+                    "INSERT INTO ledger(minute, agent, sub, model, activity, task, %s, calls, w) "
+                    "VALUES (?, ?, '', ?, 'other', '', ?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT(minute, agent, sub, model, activity, task) DO UPDATE SET calls = excluded.calls, w = excluded.w, "
+                    "%s WHERE excluded.calls > calls" % (", ".join(TOKEN_KINDS),
+                                                         ", ".join("%s = excluded.%s" % (k, k) for k in TOKEN_KINDS)),
+                    [(minute, name, model) + tuple(row) + (row_weight(model, row[:4]),)
+                     for (minute, model), row in got.items()])
+                self.db.execute("COMMIT")
+            except sqlite3.Error:
+                if self.db.in_transaction:
+                    self.db.execute("ROLLBACK")
+                raise
 
     def subagent_starts(self):
         """v19.6 (K2): every subagent run's and probe's start, oldest first: [{name, agent, t, start_size, probe}]."""

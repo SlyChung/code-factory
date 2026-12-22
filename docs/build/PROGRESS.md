@@ -2531,3 +2531,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   not known, drawn again each minute, read as fresh and let a hold in force at the install lift with no check; rows the
   ledger's retention had let go came back; a rehearsal's removal left the check's sessions under `~/.claude`. Red first:
   bin 2, monitor 1; then all OK.
+- 2026-12-22: review 4 of v21.6 (on the whole range): seven findings, all real, all fixed. A pick at a reset that passed in a
+  halt went through before the check (a reader now waits as long as the check is due; a failed one is marked beside the
+  watcher's beat, for every reader); a check turned off in the file kept its red item; two checks ending together lost a
+  record; the owner's own words "usage check" in an agent's box would have been wiped; a failed write left the ledger's
+  transaction open; old checks moved the ledger's start; a start that failed left lifts waiting. Red first: bin 5 of 6,
+  monitor 2 of 8; then all OK.
