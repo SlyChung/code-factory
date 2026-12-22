@@ -92,10 +92,19 @@ class TheReset(V.Places):
         self.assertEqual(self.burn(76, 76, 0, 5, 10, untold=range(2)), 10, "review 16: none before it says when")
         self.assertEqual(self.burn(76, 76, 4, 0, 6), 6, "review 16: down in two steps")
 
+    def test_which_reading_a_reset_shows_at(self):
+        """Review 17: (figures an hour apart, the place of the reset's reading)."""
+        for figures, place in (((76, 0, 0, 0, 0, 0, 5), 1), ((76, 0, 10, 20, 30, 2, 10, 18), 5), ((8, 0, 9, 10, 11), 1),
+                               ((76, 0, 0, 76, 76, 1, 2), 1), ((60, 70, 64, 64, 70, 71), None), ((60, 70, 64, 65, 70), 2),
+                               ((10, 20, 30), None), ((5,), None)):
+            with self.subTest(figures=figures):
+                window = [[NOW + n * HOUR, u, RESETS, NOW + n * HOUR] for n, u in enumerate(figures)]
+                self.assertEqual(self.places.last_reset(window), None if place is None else window[place])
+
     def test_an_old_figure_that_comes_and_goes_leaves_no_mark(self):
         """Reviews 1 to 14: calls side by side that began before the reset, dated after another session's first since;
         or a figure a few points old."""
-        self.assertEqual(self.burn(70, 0, 76, 1, 2, 3), 2)
+        self.assertEqual(self.burn(70, 0, 76, 1, 2, 3), 1.5)
         self.assertEqual(self.burn(70, 0, 10, 20, 76, 21, 22), 8.8)        # review 16
         self.assertEqual(self.burn(60, 62, 64, 66, 70, 64, 70), 3.33)
 

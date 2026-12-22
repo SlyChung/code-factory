@@ -2246,3 +2246,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   figure moved it, one before told readings or in two steps was missed, and a low figure undone by the next was taken
   for one. Each is a line of `last_reset` now. A test case went: an old high figure with no reset before it in the window,
   which nothing makes. Red first: places 2 of 10; then OK.
+- 2026-12-22: review 17 of v21.3 (on 1dde7e5..018c494): three findings, all real, all in review 16's `last_reset`: idle
+  turns at the reset's figure dragged it along, a second reset in the window was passed over, and a reset from a low
+  figure read as undone. Red first: places 2 (5 cases) of 11; then OK.
