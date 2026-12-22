@@ -89,7 +89,8 @@ the lift is decided on the answer.
 
 - **When.** The watcher checks once when a hold would lift on the clock alone and the stored response is older than
   `gate.check_minutes`: the pace's own lift, and the week's reset where the pace or the threshold held. Never on a
-  timer, never while the factory is halted, never twice within `gate.check_minutes`. While it
+  timer, never while the factory is halted, never twice within `gate.check_minutes` (a reset
+  that comes sooner after a check waits for its own, 10 minutes at most). While it
   waits for the answer, the watcher does nothing else. `factory usage check` asks for one now.
 - **What it decides.** Still over the line: the hold stays, with its new resume time, and nobody is told. Under it:
   work resumes as it does today. No answer within `gate.check_wait_seconds`: work resumes on the stored reading, as in
@@ -121,6 +122,7 @@ the lift is decided on the answer.
 | The least time between two checks, and how old the stored response must be | `gate.check_minutes` | 10 |
 | The model asked | `gate.check_model` | `haiku` |
 | How old the watcher's last pass may be for a hold to wait for its check | `bin/usagecheck.py` `WATCHER_SECONDS` | 600 s |
+| How long a reset waits after an earlier check for its own | `bin/usagecheck.py` `RESET_WAIT` | 600 s |
 | How many checks are kept on record | `bin/usagecheck.py` `RECORDS` | 500 |
 
 ### Upgrading

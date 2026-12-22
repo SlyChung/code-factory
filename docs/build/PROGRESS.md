@@ -2537,3 +2537,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   record; the owner's own words "usage check" in an agent's box would have been wiped; a failed write left the ledger's
   transaction open; old checks moved the ledger's start; a start that failed left lifts waiting. Red first: bin 5 of 6,
   monitor 2 of 8; then all OK.
+- 2026-12-22: review 5 of v21.6: three findings, all real, all fixed. It sat on an older v21.5 (restacked on its reviews 1 to
+  3); a check made shortly before the week's reset let the reset lift with none of its own (it waits out the spacing, 10
+  minutes at most, then checks); with the pace's anchor still wanted, a pick at the reset went through before the check.
+  Red first: 3 of 3; then all OK.

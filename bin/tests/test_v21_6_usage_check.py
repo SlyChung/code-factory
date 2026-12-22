@@ -432,6 +432,48 @@ class BeforeALift(Checks):
             self.uc.start(config, lambda line: None)
         self.assertFalse(self.uc.started(config))
 
+    # ---- review 5 of #61
+
+    def test_a_reset_soon_after_a_check_waits_out_the_spacing_and_is_checked(self):
+        for used, share in ((40, 0.2), (95, 0.9)):         # the pace's hold, and the threshold's
+            for minutes in (10, 1440):
+                with self.subTest(used=used, minutes=minutes), \
+                        mock.patch.object(self.uc, "spacing", lambda c, m=minutes: m * 60.0):
+                    t = NOW + 2 * MIN
+                    resets = t + (1 - share) * WEEK
+                    Pa.write_meter(self.config(), used, t, resets=resets)
+                    self.tick(t)
+                    self.uc.check(self.config(), resets - 5 * MIN, "owner", 0.01)      # nobody answers it
+                    before = self.checks()
+                    self.tick(resets + 5)
+                    self.assertEqual(self.checks(), before, "two checks in ten minutes send one")
+                    self.assertTrue(self.fleetwatch.pace_now(self.config(), resets + 5)["holding"])
+                    self.answers(1, resets + 6 * MIN, resets + WEEK)
+                    self.tick(resets + 6 * MIN)
+                    self.assertEqual(self.checks(), before + 1)
+                    self.assertFalse(self.fleetwatch.pace_now(self.config(), resets + 6 * MIN + 5)["holding"])
+                    os.unlink(self.play_file)
+                    os.unlink(self.uc.folder(self.config(), "state.json"))
+
+    def test_the_owner_s_check_after_a_reset_is_the_reset_s(self):
+        t = NOW + 2 * MIN
+        Pa.write_meter(self.config(), 95, t, resets=t + 3600)
+        self.tick(t)
+        self.uc.check(self.config(), t + 3601, "owner", 0.01)
+        self.tick(t + 3600 + MIN)
+        self.assertEqual(self.checks(), 1)
+        self.assertFalse(self.fleetwatch.pace_now(self.config(), t + 3600 + 30 * MIN)["holding"])
+
+    def test_the_reset_waits_for_its_check_while_the_pace_has_no_anchor_yet(self):
+        t = NOW + 2 * MIN
+        Pa.write_meter(self.config(), 95, t, resets=t + 3600)
+        self.fleetwatch._write_pace(self.config(), {"anchor_wanted": {"resets_at": t + 3600}})
+        self.fleetwatch.beat(self.config(), t + 3601, 60)
+        self.assertTrue(self.fleetwatch.pace_now(self.config(), t + 3601)["holding"])
+        self.tick(t + 3601)
+        self.assertEqual(self.checks(), 1)
+        self.assertFalse(self.fleetwatch.pace_now(self.config(), t + 3600 + MIN)["holding"])
+
     def test_the_check_s_own_status_line_does_not_say_the_agents_are_drawn(self):
         self.uc.gate_module()
         import readings

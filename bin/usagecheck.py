@@ -44,6 +44,7 @@ SLACK = 2.0                          # seconds a response may be dated before th
 BEAT_SECONDS = 30.0                  # the watcher's sign of life is renewed this often while a check waits
 RECORDS = 500                        # the lines checks.jsonl keeps
 WATCHER_SECONDS = 600                # a watcher with no turn in this long is down: nothing would send the check
+RESET_WAIT = 600                     # a week's reset waits no longer than this after an earlier check for its own
 MARK = "watch/usage-check.json"       # beside the watcher's beat: the last check that failed {t, reset}
 USAGE = "usage: factory usage check"
 
@@ -181,14 +182,15 @@ def response_time(week):
     return week.get("responded_at") or week["observed_at"]
 
 
-def settled(config, now, st):
+def settled(config, now, st, within=None):
     """A check ended, or failed, within gate.check_minutes: the clock may lift the hold with no other. Counted from its
-    end, so one waited for as long as the spacing still lets the hold lift; one cut off (no end) from when it was due."""
+    end, so one waited for as long as the spacing still lets the hold lift; one cut off (no end) from when it was due. within: another span in place of the spacing."""
+    within = spacing(config) if within is None else within
     sent, done = number(st.get("sent")), number(st.get("done"))
     over = None
     if sent is not None:
         over = done if done is not None and done >= sent else sent + config.gate["check_wait_seconds"] + 60
-    return any(t is not None and 0 <= now - t < spacing(config) for t in (over, number(mark(config).get("t"))))
+    return any(t is not None and 0 <= now - t < within for t in (over, number(mark(config).get("t"))))
 
 
 def mark(config):
@@ -222,8 +224,9 @@ def forget(config):
 
 
 def due(config, now, saved=None):
-    """-> "lift" (the line has passed the stored reading), "reset" (the week it held for has ended) or None: whether a
-    hold would lift now on the clock alone, its reading old and no check settled."""
+    """-> "lift" (the line has passed the stored reading), "reset" (the week it held for has ended), "soon" (that, and a
+    check made before it is under RESET_WAIT old: the hold stays until the next may be sent) or None: whether a hold
+    would lift now on the clock alone, its reading old and no check settled."""
     if not started(config):
         return None
     import fleetwatch
@@ -241,9 +244,9 @@ def due(config, now, saved=None):
         if any(ug.same_window(r, week["resets_at"]) for r in (st.get("reset"), mark(config).get("reset"))):
             return None                              # this one was asked about, whatever came of it
         shut = week["used_percentage"] >= ug.read_threshold(g["threshold"])
-        if not (holding or shut) or settled(config, now, st):
+        if not (holding or shut):
             return None
-        return "reset"
+        return "soon" if settled(config, now, st, min(spacing(config), RESET_WAIT)) else "reset"
     came = week.get("responded_at")              # without one, only the time it was drawn is known: it may be hours old
     if not holding or settled(config, now, st) or (came is not None and now - came < spacing(config)):
         return None
@@ -384,7 +387,7 @@ def check(config, now, kind, pause=1.0, alive=None):
             st.update(sent_before)
         else:
             st["done"] = now + took
-            if kind == "reset":
+            if held_for is not None and now >= held_for:      # whoever asked: the new week has been asked about
                 st["reset"] = held_for
         if outcome == "answered":
             st.pop("unanswered", None)
@@ -429,7 +432,7 @@ def before_lift(config, now, pause=1.0):
     """The watcher's, before its passes. -> (lines, wait): wait True when this turn runs no pass (another check is
     under way, or the factory was halted during this one)."""
     kind = due(config, now)
-    if kind is None:
+    if kind in (None, "soon"):
         if not config.gate["usage_check"]:        # turned off in the file, taken up with no restart
             forget(config)
         return [], False

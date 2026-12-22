@@ -309,13 +309,14 @@ def pace_now(config, now=None, write=False):
             if write:
                 _write_pace(config, saved)
         else:                                       # until the watcher's first fresh reading, the pace holds nothing
-            return {"line": None, "ceiling": g["threshold"] - g.get("owner_reserve", 0), "holding": False,
-                    "resumes_at": None, "used": week.get("used_percentage"), "state": info["state"], "changed": False}
+            return _until_checked(config, now, saved, {
+                "line": None, "ceiling": g["threshold"] - g.get("owner_reserve", 0), "holding": False,
+                "resumes_at": None, "used": week.get("used_percentage"), "state": info["state"], "changed": False})
     same = usage_gate.same_window(saved.get("resets_at"), week.get("resets_at"))
     was = bool(saved.get("holding")) and same
     got = usage_gate.pace(info, g, now, holding=was, anchor=saved.get("anchor"))
-    if was and not got["holding"] and _check_first(config, now, saved):      # v21.6 (K1): the clock alone would lift it
-        got = dict(got, holding=True, line=got["ceiling"] if got["line"] is None else got["line"], resumes_at=now)
+    if was:
+        got = _until_checked(config, now, saved, got)
     changed = got["holding"] != was
     if write and (changed or not same):
         holds = [h for h in saved.get("holds") or [] if isinstance(h, dict)]
@@ -324,19 +325,21 @@ def pace_now(config, now=None, write=False):
             holds = (holds + [beside(config, {"t": now, "holding": got["holding"], "used": got["used"],
                                               "line": got["line"]})])[-PACE_HOLDS:]
         _write_pace(config, dict(saved, holding=got["holding"], resets_at=week.get("resets_at"), t=now, holds=holds))
-    if not was and not got["holding"] and _check_first(config, now, saved):
-        # v21.6 (K1): the threshold's own hold, which no record keeps, ended by the week's reset: for every reader
-        got = dict(got, holding=True, line=got["ceiling"] if got["line"] is None else got["line"], resumes_at=now)
+    if not was:                          # v21.6 (K1): the threshold's own hold, which no record keeps, ended by the reset
+        got = _until_checked(config, now, saved, got)
     return dict(got, state=info["state"], changed=changed)
 
 
-def _check_first(config, now, saved):
-    """v21.6 (K1): whether a lift waits for the usage check (bin/usagecheck.py); one that cannot be told holds nothing."""
+def _until_checked(config, now, saved, got):
+    """v21.6 (K1): the pace, still holding where the clock alone would lift the hold and the usage check
+    (bin/usagecheck.py) comes first; one that cannot be told holds nothing."""
     try:
         import usagecheck
-        return usagecheck.waits(config, now, saved)
+        if got["holding"] or not usagecheck.waits(config, now, saved):
+            return got
     except Exception:
-        return False
+        return got
+    return dict(got, holding=True, line=got["ceiling"] if got["line"] is None else got["line"], resumes_at=now)
 
 
 def check_pass(config, now):
