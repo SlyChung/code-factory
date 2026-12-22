@@ -2222,3 +2222,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   dropped, and a rise too fast to be real still counted for its cap, or left a hole its fall dug. Such a reading is now
   passed over whole, and a figure that is real is taken as soon as the time since makes it possible. Red first: places
   2 tests (8 cases) of 10; then OK.
+- 2026-12-22: review 12 of v21.3 (on 4254cef..dcc9861): four findings, all real, all from passing a reading over whole:
+  a week truly going that fast read as no burn. Back to counting each rise up to 30 points an hour since the response
+  before it, never less than nothing, and over the install too. Decided: where an old figure cannot be told from use
+  the burn errs high, by a point or two at a turn's distance, which gives fewer places, never more. Red first: places
+  3 tests (5 cases) of 11; then OK.
