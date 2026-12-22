@@ -141,6 +141,9 @@ def measured(r):
     return out
 
 
+RECORD_DAYS = 366             # v21.7: the most days one request of the places' record serves: a row an hour of each
+
+
 def places_doc(config, query, tz):
     """v21.7: GET /api/places-record?from=YYYY-MM-DD&to=YYYY-MM-DD: what happened to each place, and the place-hours by
     the hour, the factory's, each trade's and the inspector's; the last fortnight with no `from`."""
@@ -148,11 +151,13 @@ def places_doc(config, query, tz):
     import places
     try:
         frm, to = _range(query, tz)
-    except ValueError:
+        to = to or datetime.datetime.now(tz).date()
+        frm = frm or to - datetime.timedelta(days=13)
+        lo, hi = _bounds(frm, to, tz)
+    except (ValueError, OverflowError, OSError):
         return 400, {"error": "from and to are YYYY-MM-DD"}
-    to = to or datetime.datetime.now(tz).date()
-    frm = frm or to - datetime.timedelta(days=13)
-    lo, hi = _bounds(frm, to, tz)
+    if not 0 <= (to - frm).days < RECORD_DAYS:
+        return 400, {"error": "from comes before to, and at most %d days at once" % RECORD_DAYS}
     lines = places.read_lines(places.capacity_path(config), lo - placelog.LINE_HOLDS)
     return 200, {"events": {"columns": list(placelog.EVENT_COLS),
                             "rows": placelog.event_rows(placelog.read_events(config, lo), lo, hi, tz)},

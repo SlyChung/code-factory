@@ -96,7 +96,9 @@ class Served(unittest.TestCase):
         self.assertEqual([dict(zip(doc["events"]["columns"], r))["order"] for r in doc["events"]["rows"]], ["job-1"])
         first = dict(zip(doc["hours"]["columns"], doc["hours"]["rows"][0]))
         self.assertEqual((first["agent"], first["open"], first["working"], first["lent"]), ("", 6, 2, 1))
-        self.assertEqual(self.get("/api/places-record?from=yesterday")[0], 400)
+        for wrong in ("from=yesterday", "from=0001-01-01", "from=2026-01-01&to=9999-12-31", "to=0001-01-02", "from=2026-12-22&to=2026-12-01"):
+            self.assertEqual(self.get("/api/places-record?" + wrong)[0], 400, wrong)
+        self.assertEqual(self.get("/api/places-record?from=2026-01-01&to=2026-12-31")[0], 200)
 
     def test_the_collector_reads_it_on_its_board_thread(self):
         polled = []

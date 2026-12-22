@@ -347,6 +347,72 @@ class TheRecord(Log):
         self.pass_(NOW + 22 * MIN)
         self.assertEqual([e["event"] for e in self.events(oid)].count("told"), 1)
 
+    def told_again(self, oid, at):
+        import theloop
+        state = theloop.read_state(self.config())
+        state["places_told"], state["places_pass"] = {"builders": {"key": "k", "orders": [oid], "at": at}}, at
+        theloop.write_state(self.config(), state)
+
+    def test_an_offer_taken_back_by_a_halt_or_a_hold_is_timed_from_the_tell_after_it(self):
+        for name, pause in (("a halt", ()), ("a hold", (4, 300, 598))):
+            with self.subTest(name):
+                start = NOW + (24 * HOUR if pause else 0)
+                self.pass_(start - MIN)
+                oid = self.order("beta" if pause else "alpha")
+                self.told_again(oid, start)
+                self.pass_(start + 2 * MIN)
+                import fleetwatch
+                old = fleetwatch.pace_holds
+                fleetwatch.pace_holds = lambda *a, **k: True
+                for m in pause:
+                    self.pass_(start + m * MIN)           # a hold: the watcher turns, and nothing is offered
+                fleetwatch.pace_holds = old
+                self.told_again(oid, start + 600 * MIN)
+                self.pass_(start + 601 * MIN)
+                self.take(oid, start + 602 * MIN)
+                self.pass_(start + 603 * MIN)
+                self.assertEqual([e["event"] for e in self.events(oid)], ["told", "told", "picked"])
+                self.assertEqual(self.log.order_times(self.events(oid))["told_to_pick"], 2 * MIN)
+                self.assertEqual(self.log.tell_to_pick(self.events(oid), 0), [2 * MIN])
+
+    def test_a_tell_repeated_with_no_pause_between_keeps_the_first_one_s_time(self):
+        self.pass_(NOW - MIN)
+        oid = self.order("alpha")
+        for m in (0, 4, 8):
+            self.told_again(oid, NOW + m * MIN)
+            self.pass_(NOW + (m + 1) * MIN)
+        self.assertEqual([e["t"] for e in self.events(oid)], [NOW])
+
+    def moved(self, oid, to, at, what, fields):
+        """A move the board's log names by no order's status: the floor's, `unpick`'s, `done accepted`'s."""
+        with self.board.locked(self.vault):
+            rec = self.board.load(self.vault)
+            o = json.loads(json.dumps(rec.orders[oid]))
+            o.setdefault("moves", []).append({"from": o["status"], "to": to, "at": at, "by": "kit", "how": what})
+            o["status"], o["since"] = to, at
+            self.board._save_many(self.vault, rec, [("orders", o)], "kit", at, what, fields)
+
+    def test_a_report_and_a_confirmation_the_log_gives_no_status_of_are_in_the_record(self):
+        oid = self.followed()
+        self.moved(oid, "reported", NOW + 20 * MIN, "floor", {"orders": [oid]})
+        self.lane("inspector", state="working", ctx=20000)
+        self.pass_(NOW + 21 * MIN)
+        self.assertEqual(self.view(NOW + 21 * MIN)["inspector"]["slots"][0]["reported"], NOW + 20 * MIN)
+        self.moved(oid, "done", NOW + 30 * MIN, "done accepted", {"task": "alpha-t1"})
+        self.pass_(NOW + 31 * MIN)
+        got = self.events(oid)
+        self.assertEqual([e["event"] for e in got], list(self.log.TELL_KINDS))
+        self.assertEqual((got[2]["t"], got[4]["t"], got[4]["verdict"]), (NOW + 20 * MIN, NOW + 30 * MIN, "confirmed"))
+
+    def test_an_old_report_s_later_note_is_no_new_report(self):
+        oid = self.order("alpha")
+        self.take(oid, NOW - 60 * MIN)
+        self.done(oid, NOW - 50 * MIN)
+        self.pass_(NOW)
+        self.moved(oid, "reported", NOW + MIN, "note", {"status": "reported"})
+        self.pass_(NOW + 2 * MIN)
+        self.assertEqual(self.events(oid), [])
+
     def test_a_ruling_told_and_given_between_two_turns_has_its_start(self):
         import theloop
         oid = self.followed()

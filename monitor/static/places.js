@@ -87,8 +87,10 @@
     });
     return g;
   }
-  function hatch(n, share) {                   // the hatch over a column's halted share, as the other time axes draw it
-    if (share) { n.className += " halt"; n.style.backgroundSize = (Math.round(Math.min(1, share) * 10000) / 100) + "% 100%"; }
+  function hatch(share) {                      // the hatch over a column's bars, for its halted share
+    if (!share) return null;
+    var n = el("div", "pl-halt");
+    n.style.width = (Math.round(Math.min(1, share) * 10000) / 100) + "%";
     return n;
   }
   function historyNode(d) {
@@ -99,8 +101,8 @@
     y.setAttribute("aria-hidden", "true");
     var cols = append(el("div", "pl-cols" + (h.unit === "day" ? " days" : "")), h.columns.map(function (c) {
       return append(el("div", "pl-c" + (c.none ? " none" : "") + (c.release ? " release" : "")), [
-        append(hatch(label(el("div", "pl-stack"), c.title), c.halted), c.bars.map(function (b) {
-          var n = el("div", "pl-b is-" + b.state); n.style.height = b.pct.toFixed(2) + "%"; return n; })),
+        append(label(el("div", "pl-stack"), c.title), c.bars.map(function (b) {
+          var n = el("div", "pl-b is-" + b.state); n.style.height = b.pct.toFixed(2) + "%"; return n; }).concat([hatch(c.halted)])),
         el("span", "pl-x", c.label)]);
     }));
     cols.setAttribute("role", "group");

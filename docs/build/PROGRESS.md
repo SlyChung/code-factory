@@ -2615,3 +2615,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   and given between two turns had no start; a day's files lost its last minutes; the inspector's slots were the monitor's
   settings at its start; the range switch lost the keyboard's focus every 15 seconds. Red first: bin 6 of 31, page 3 of
   17, monitor 1 of 13; then all OK.
+- 2026-12-22: review 2 of v21.7: five findings, all real, all fixed. An offer the loop took back in a halt, a shut gate or a
+  hold was still timed from its first tell (told again, it is recorded again, and timed from there); a report or a
+  confirmation the board's log names no status of (the floor's move, `unpick`, `done accepted`) was missing; the places'
+  record served any range of days at once (at most 366 now); a partly halted column's hatch lay under its bars; a free
+  slot said "no report waiting" over a queue. Red first: bin 2 of 35, monitor 1 of 13, page 2 of 18; then all OK. The
+  deny-list check found two time zone names in new files; replaced.

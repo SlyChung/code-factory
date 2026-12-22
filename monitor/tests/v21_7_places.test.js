@@ -62,6 +62,8 @@ test("the inspector: a slot for each report it may rule, then the queue with its
   assert.deepEqual(P.slots(d).map((s) => [s.title, s.detail]), [["job-42 · warp_lib", "from weavers · ruling 6 min"],
     ["Free", "no report waiting"], ["Free", "no report waiting"], ["Free", "no report waiting"]]);
   assert.equal(P.queueNote(d), "Queued 0 · longest wait 12 min");
+  assert.equal(P.slots(Object.assign(doc(), { inspector: Object.assign(doc().inspector, { queue: [{ order: "job-9" }] }) }))[1].detail,
+    "the queued reports wait for their repository");
   d.inspector.queue = [{ order: "job-9", repo: "loom_lib", agent: "dyers", reported: d.now - 1200, mark: 5 }];
   assert.deepEqual(P.queue(d)[0], { mark: 5, title: "job-9 · loom_lib", detail: "from dyers · waiting 20 min" });
 });
@@ -145,16 +147,16 @@ class El {
     return this.all(a).flatMap((n) => (b === "button" ? n.children : n.all(b))); }
   all(cls, out = []) { this.children.forEach((c) => { if (c.className.split(" ").includes(cls)) out.push(c); c.all(cls, out); }); return out; }
 }
-async function page(answer) {
+async function page(answer, halt) {
   const body = new El("div"), kept = {}, urls = [];
   const box = { document: { createElement: (t) => new El(t), getElementById: (i) => (i === "body-places" ? body : null) },
     localStorage: { getItem: (k) => kept[k] || null, setItem: (k, v) => { kept[k] = v; } },
     fetch: (u) => { urls.push(u); return Promise.resolve(answer()); }, console };
   box.window = box;
   vm.createContext(box);
-  for (const f of ["logic.js", "places-logic.js", "places.js"]) vm.runInContext(rd(f), box);
+  for (const f of ["logic.js", "halt-logic.js", "places-logic.js", "places.js"]) vm.runInContext(rd(f), box);
   let t = 0;
-  const ctx = { mono: () => t, now: () => null, offsetMin: () => 0 };
+  const ctx = { mono: () => t, now: () => null, offsetMin: () => 0, halt: () => halt || null };
   const settle = () => new Promise((r) => setTimeout(r, 5));
   box.FleetPlaces.show(ctx);
   await settle();
@@ -196,6 +198,16 @@ test("the switch to 14 days redraws and is kept; the page reads again after 15 s
   assert.equal(p.urls.length, 2);
   assert.match(p.body.textContent, /Not read again since 14:10: the board is off/);
   assert.equal(p.body.all("pl-row").length, 7, "the last places stay");
+});
+
+test("a halted column's hatch lies over its bars, for its share", async () => {
+  const halt = { halted: false, spans: [{ from: "2026-12-22T09:15:00-05:00", to: "2026-12-22T10:00:00-05:00" }] };
+  const { body } = await page(ok(doc()), halt);
+  const col = body.all("pl-stack")[18];
+  const over = col.children[col.children.length - 1];
+  assert.deepEqual([over.className, over.style.width], ["pl-halt", "75%"]);
+  assert.equal(body.all("pl-halt").length, 1);
+  assert.equal(body.all("lg-halt").length, 1);
 });
 
 test("the range switch keeps the keyboard's focus when the page is read again", async () => {

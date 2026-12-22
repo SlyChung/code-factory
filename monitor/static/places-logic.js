@@ -73,7 +73,8 @@
   // the inspector's slots, the free ones too, then its queue
   function slots(d) {
     var i = d.inspector, out = i.slots.map(function (s) { return slot(d, s); });
-    while (out.length < i.limit) out.push({ free: true, title: "Free", detail: "no report waiting" });
+    while (out.length < i.limit) out.push({ free: true, title: "Free",
+      detail: i.queue.length ? "the queued reports wait for their repository" : "no report waiting" });
     return out;
   }
   function slot(d, s) {
