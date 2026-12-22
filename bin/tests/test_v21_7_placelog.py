@@ -263,6 +263,9 @@ class TheScreen(Log):
         old = halt.read
         self.addCleanup(lambda: setattr(halt, "read", old))
         fleetwatch.places_stop(self.config(), NOW, "gate")
+        fleetwatch.beat(self.config(), NOW - 60 * MIN, 5)
+        self.assertEqual((self.view(NOW)["turning"], self.view(NOW)["stopped"]), (False, None), "died in the shut gate")
+        fleetwatch.beat(self.config(), NOW, 5)
         self.assertEqual((self.view(NOW)["turning"], self.view(NOW)["stopped"]), (False, "gate"))
         halt.read = lambda c: {"since": None, "t": NOW}
         self.assertEqual(self.view(NOW)["stopped"], "halt")
@@ -471,6 +474,7 @@ class TheRecord(Log):
         fleetwatch.gate_is_shut = lambda *a, **k: False
         fleetwatch.places_stop(self.config(), NOW + MIN, "halt")
         fleetwatch.places_stop(self.config(), NOW + 2 * MIN, "gate")
+        fleetwatch.beat(self.config(), NOW + 2 * MIN, 5)
         self.assertEqual(self.view(NOW + 2 * MIN)["stopped"], "gate", "a halt that ended on a shut gate")
         self.assertEqual([e["event"] for e in self.events()], ["start", "stopped"])
 
@@ -613,7 +617,7 @@ class WithTheLoop(F.Fill):
         rec = self.board.load(self.vault)
 
         def gone(t, session, up=True):
-            state = {"told_session": {"builders": dict(t, orders=[self.oid])}}
+            state = {"told_orders": {"builders": dict(t, orders=[self.oid])}}
             theloop.tells_of_gone(state, rec, {"builders": {"session": session}}, lambda stem: up, NOW)
             return state.get("tells_ended") or {}
         at = {"session": "s1", "old": "s1"}
@@ -624,12 +628,38 @@ class WithTheLoop(F.Fill):
         begun = {"session": None, "old": "s1"}
         self.assertEqual((gone(begun, "s1"), gone(begun, "s2")), ({}, {}), "started: the next session is the one told")
 
+    def test_a_clear_takes_back_what_its_session_was_told(self):
+        import theloop
+        self.turn(NOW - 2 * MIN)
+        first = self.order("alpha", "smiths")
+        self.picked(first, "smiths")
+        r = self.run_board("stuck", first, "--where", "the build", "--why", "it cannot be done", where="smiths")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        second = self.order("beta", "smiths")
+        state = theloop.read_state(self.config())
+        state.update(places_told={}, told_orders={"smiths": {"session": None, "old": None, "orders": [second]}})
+        theloop.write_state(self.config(), state)
+        self.lane("smiths", ctx=95000)
+        self.turn(NOW)
+        self.assertEqual(self.typed_to("smiths")[0], "/clear")
+        self.assertEqual((theloop.read_state(self.config()).get("tells_ended") or {}).get(second), NOW)
+
+    def test_a_stopped_agent_s_session_is_kept_as_the_session_it_is(self):
+        """`told_session` is the loop's own (the fourth review of #44): a session's id, which this record leaves alone."""
+        import theloop
+        state = theloop.read_state(self.config())
+        state["told_session"] = {"builders": "s1"}
+        theloop.write_state(self.config(), state)
+        self.turn_(2)
+        self.assertTrue(all(v is None or isinstance(v, str)
+                            for v in theloop.read_state(self.config())["told_session"].values()))
+
     def test_with_no_ceiling_a_pick_in_a_session_begun_since_has_no_time_from_the_old_one_s_tell(self):
         import theloop
         state = theloop.read_state(self.config())
         rec = self.board.load(self.vault)
         state.update(places_pass=NOW, told={"builders": [theloop.told_key(rec.orders[self.oid])]},
-                     told_session={"builders": {"session": "s0", "old": "s0", "orders": [self.oid]}})
+                     told_orders={"builders": {"session": "s0", "old": "s0", "orders": [self.oid]}})
         theloop.write_state(self.config(), state)
         self.follow(NOW + MIN)
         self.sessions = True

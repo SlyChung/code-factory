@@ -761,7 +761,7 @@ def offers_end(state, now, rec=None, stem=None):
 
 def tells_of_gone(state, rec, lanes, running, now):
     """v21.7: tells_end for what a trade's session was told, when that session is gone: down, or another in its place."""
-    by = state.setdefault("told_session", {})
+    by = state.setdefault("told_orders", {})
     for stem, t in list(by.items()):
         session = (lanes.get(stem) or {}).get("session")
         if t["session"] is None and session != t["old"]:
@@ -1639,7 +1639,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         stopped.pop(stem, None)                   # a new session starts: its stop is counted afresh
         told_in.pop(stem, None)                   # the fourth review (3): ... and is told afresh
         state.setdefault("told", {}).pop(stem, None)
-        tells_end(state, (state.setdefault("told_session", {}).pop(stem, None) or {}).get("orders") or [], now)
+        tells_end(state, (state.setdefault("told_orders", {}).pop(stem, None) or {}).get("orders") or [], now)
         offers_end(state, now, stem=stem)         # v21.5 (K1): what the old session was told
         starts.pop(stem, None)
         if line:                                  # the review of #44 (1): after an idle, the clear alone
@@ -2103,8 +2103,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             told_now.add(stem)
             what = "started"
         told[stem] = had + [told_key(o) for o in new]
-        state["told_session"][stem] = {"session": session if what == "told" else None, "old": session,
-                                       "orders": [k.rsplit("@", 1)[0] for k in told[stem]]}
+        state["told_orders"][stem] = {"session": session if what == "told" else None, "old": session,
+                                      "orders": [k.rsplit("@", 1)[0] for k in told[stem]]}
         if names:
             told_places(state, rec, stem, names, session if what == "told" and stem not in cleared_at else None, now, session)
         if rule_key:                              # v21.2 (K2): not told the same again between its turns

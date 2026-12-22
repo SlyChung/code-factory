@@ -2645,3 +2645,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   pick in a new session was timed from the old session's tell (`told_session`); a stop of days lost the last day's late
   events when the monitor started after the watcher (`day_before` in place-log.json). Red first: bin 5 of 42, monitor 1
   of 6; then all OK.
+- 2026-12-22: review 8 of v21.7: four findings, all real, all fixed. Three were one mistake of review 7's fix: its record
+  took the name of the loop's own `told_session`, so a stopped agent was told again and again and an older state broke the
+  pass (`told_orders` now); a shut gate is believed only while the watcher beats. Red first: 3 of the new tests and 4 of
+  v19.2's; then every test file that turns the loop: 860 run, 858 passed, 0 failed, 2 skipped (no Python 3.10 here).
