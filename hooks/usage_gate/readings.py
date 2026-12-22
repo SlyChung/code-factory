@@ -54,9 +54,10 @@ def read(meter_path):
     return {k: v for k, v in got.items() if isinstance(v, dict)} if isinstance(got, dict) else {}
 
 
-def last_drawn(meter_path):
+def last_drawn(meter_path, now):
     """When any agent's status line was last drawn, or None: whether the meter is being written at all."""
-    return max((t for t in (_time(r.get("read_at")) for r in read(meter_path).values()) if t is not None), default=None)
+    return max((t for t in (_clock(r.get("read_at"), now) for r in read(meter_path).values()) if t is not None),
+               default=None)
 
 
 @contextlib.contextmanager
@@ -115,15 +116,18 @@ def _kept(reading):
     return {k: v for k, v in got.items() if isinstance(v, dict)} if isinstance(got, dict) else {}
 
 
-def note(readings, name, document, windows, now):
+def note(readings, name, document, windows, now, drawn_at):
     """This drawing's reading for `name`, put into readings (in place). windows: {window: {used_percentage, resets_at,
-    ...}}, those that read; {} before the session's first response. -> the reading, its responded_at the time its
-    figures' response came, or None when that cannot be told."""
+    ...}}, those that read; {} before the session's first response. drawn_at: when Claude Code drew it, at or before
+    now, the time it is written (it may have waited for the lock). -> the reading, its responded_at the time its figures'
+    response came, or None when that cannot be told; None when a later drawing of the session is already written."""
     was = readings.get(name) or {}
     session, ms = str(document.get("session_id") or "")[:NAME_CHARS], api_ms(document)
     figures = {k: {"used_percentage": w["used_percentage"], "resets_at": w["resets_at"]} for k, w in windows.items()}
     sessions = _kept(was)
     mine = sessions.get(session) or {}
+    if (_clock(mine.get("read_at"), now) or 0.0) > drawn_at:
+        return None
     before = mine if mine else was                    # a new session's figures against the agent's last ones
     held = before.get("limits") if isinstance(before.get("limits"), dict) else {}
     changed = any(held.get(k) != w for k, w in figures.items())
@@ -132,16 +136,16 @@ def note(readings, name, document, windows, now):
     if ms is not None and mine and _number(mine.get("api_ms")) is not None:
         waited = ms - mine["api_ms"]
         if waited > 0:
-            came = now - waited / 1000.0
+            came = drawn_at - waited / 1000.0
             if moved is not None and moved - DRAWN_WITHIN > came:      # the count moved while this call would have
                 came = max(came, drawn)                               # been waited for: several at once
-            moved = now
+            moved = drawn_at
         if changed:                                   # they came since this session's last drawing
-            came = max(came or 0.0, drawn) or now
+            came = max(came or 0.0, drawn) or drawn_at
         came = max(came or 0.0, then or 0.0) or None
     elif ms is not None and not changed:              # its first drawing, the figures the agent had: that response's
         came = then
-    entry = {"api_ms": ms, "limits": dict(held, **figures), "read_at": now, "responded_at": came,
+    entry = {"api_ms": ms, "limits": dict(held, **figures), "read_at": drawn_at, "responded_at": came,
              "moved_at": moved}
     sessions[session] = entry
     for old in sorted(sessions, key=lambda k: _time(sessions[k].get("read_at")) or 0)[:-SESSIONS_KEPT]:

@@ -345,11 +345,12 @@ class Review2(Sessions):
 class Review3(unittest.TestCase):
     """The third review of the v21.3 pull request."""
 
-    def draw(self, kept, name, ms, used, now):
+    def draw(self, kept, name, ms, used, now, drawn=None):
         import readings
         doc = {"session_id": name, "cost": {"total_api_duration_ms": ms}}
         windows = {} if used is None else {"seven_day": {"used_percentage": used, "resets_at": 2e9}}
-        return readings.note(kept, name, doc, windows, now)["responded_at"]
+        got = readings.note(kept, name, doc, windows, now, now if drawn is None else drawn)
+        return got and got["responded_at"]
 
     def test_calls_side_by_side_are_not_dated_back_past_the_last_drawing(self):
         """Eight subagents: 480 s of waiting in each minute."""
@@ -367,6 +368,22 @@ class Review3(unittest.TestCase):
             self.draw(kept, "a", 3000, 76, t0 + 10 + 60 * n)
         got = self.draw(kept, "a", 3000 + 200000, 76, t0 + 211)      # sent at +11, a second after the last one ended
         self.assertAlmostEqual(got, t0 + 11, places=3)
+
+    def test_a_drawing_that_waited_for_the_lock_dates_by_when_it_was_drawn(self):
+        """Review 4: a call that ended at +10 and was written at +15; the next, sent at +11, is still one long call."""
+        kept, t0 = {}, 1.8e9
+        self.draw(kept, "a", 0, None, t0)
+        self.assertAlmostEqual(self.draw(kept, "a", 3000, 76, t0 + 15, t0 + 10), t0 + 7, places=3)
+        self.draw(kept, "a", 3000, 76, t0 + 195)
+        self.assertAlmostEqual(self.draw(kept, "a", 203000, 76, t0 + 211), t0 + 11, places=3)
+
+    def test_a_drawing_written_after_a_later_one_of_its_session_says_nothing(self):
+        """Review 4: two drawings of one session waiting for the lock, written the wrong way round."""
+        kept, t0 = {}, 1.8e9
+        self.draw(kept, "a", 0, None, t0)
+        self.draw(kept, "a", 3000, 0, t0 + 13, t0 + 12)
+        self.assertIsNone(self.draw(kept, "a", 1000, 76, t0 + 14, t0 + 11))
+        self.assertEqual(kept["a"]["limits"]["seven_day"]["used_percentage"], 0)
 
 
 class AtOnce(Sessions):

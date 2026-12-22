@@ -92,6 +92,23 @@ class TheReset(V.Places):
         """Review 2: the readings began under RESET_DROP."""
         self.assertEqual(self.used_over((3, 20, 38, 40, 0, 10), 60), 37 + 10)
 
+    def test_a_reset_that_climbs_back_is_one(self):
+        """Review 4: a reset at a low figure, back near it within minutes by ordinary use."""
+        self.assertEqual(self.used_over((3, 6, 0, 2, 10), 5), 3 + 10)
+        self.assertEqual(self.used_over((3, 6, 0, 2, 4, 6), 2), 3 + 6)
+
+    def test_a_rise_across_a_gap_before_a_reset_counts(self):
+        """Review 4: the watcher was stopped for hours, and the usage reset just after it started again."""
+        window = [[NOW, 2, RESETS], [NOW + 3 * HOUR, 10, RESETS], [NOW + 3 * HOUR + 5 * MIN, 0, RESETS],
+                  [NOW + 3 * HOUR + 10 * MIN, 1, RESETS]]
+        self.assertEqual(self.places.used_over(window), 8 + 1)
+
+    def test_a_drawing_time_ahead_of_the_clock_is_no_drawing(self):
+        """Review 4: the machine's clock was put back."""
+        write_told(self.config(), 40, NOW - 6 * HOUR)
+        drawn(self.config(), NOW + HOUR)
+        self.assertNotIn(NOW, [s[0] for s in self.places.keep_reading(self.config(), {}, NOW)])
+
     def test_an_idle_factory_s_burn_falls_with_the_clock(self):
         """No response for two hours: nothing was used, as the gate reads it, though the reading is two hours old."""
         self.a_morning()

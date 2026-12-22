@@ -168,6 +168,7 @@ def _week(config, now):
 
 RESET_DROP = 5.0              # v21.3: the week's figure falling this many points between two readings is a reset
 STRAY_SECONDS = 900.0         # ... unless it is back where it was within this long: a stray figure
+STRAY_POINTS = 1.0            # ... to within this many points
 
 
 def _seen(config, week, now):
@@ -178,7 +179,7 @@ def _seen(config, week, now):
     if week.get("responded_at") is not None:
         _gate()
         import readings
-        drawn = readings.last_drawn(config.at_root(config.gate["meter_file"]))
+        drawn = readings.last_drawn(config.at_root(config.gate["meter_file"]), now)
         if drawn is not None and now - drawn <= STATE_STALE:
             return now
     return week.get("observed_at") or now
@@ -187,15 +188,16 @@ def _seen(config, week, now):
 def used_over(window):
     """v21.3: the points used across the readings, in time order: each stretch between two resets of the usage
     counted by itself, so what is used after a mid-week reset is not hidden behind the figure before it. A jump either
-    way that is back within STRAY_SECONDS is a stray figure (two sessions' figures taken in turn, as v21.2's meter
-    took them) and counts for nothing: no factory uses that much and gives it back."""
+    way that jumps back within STRAY_SECONDS is a stray figure (two sessions' figures taken in turn, as v21.2's meter
+    took them) and counts for nothing: no factory uses that much and gives it back. One that climbs back is use, and
+    one across a gap in the readings may be."""
     at = sorted({s[0]: s[1] for s in window}.items())
     used, i = [], 0
     while i < len(at):
         t, u = at[i]
-        if used and abs(u - used[-1]) >= RESET_DROP:
+        if used and abs(u - used[-1]) >= RESET_DROP and t - at[i - 1][0] <= STRAY_SECONDS:
             back = [j for j in range(i + 1, len(at)) if at[j][0] - t <= STRAY_SECONDS
-                    and abs(at[j][1] - used[-1]) < RESET_DROP]
+                    and abs(at[j][1] - used[-1]) <= STRAY_POINTS and abs(at[j][1] - at[j - 1][1]) >= RESET_DROP]
             if back:
                 i = back[0]
                 continue

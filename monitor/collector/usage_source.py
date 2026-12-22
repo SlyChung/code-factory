@@ -18,6 +18,7 @@ MAX_FILE = 65536           # bytes read from the meter / threshold file
 HOUR = 3600
 BURN_WINDOW = 3 * HOUR
 DRAWN_STALE = 600          # v21.3: seconds without any status line drawn: the meter is no longer written
+STOPPED_AFTER = 120.0     # ... for this long of polls: a line is drawn once a minute
 FALLBACK_OFFSET = datetime.timezone.utc
 SAME_WEEK = HOUR             # reset times this close are the same week (the meter's and the engine's may differ a little)
 
@@ -126,6 +127,7 @@ class UsageSource:
         # source)] (the history store): every reading is kept there, and the hourly series survives a restart.
         self.history = history
         self._last_seen = None
+        self._stopped = None  # when the polls first found the status lines not drawn
 
     def iso(self, ts):
         return iso(ts, self.tz)
@@ -193,22 +195,37 @@ class UsageSource:
             kind = "not valid JSON" if isinstance(e, json.JSONDecodeError) else "invalid: %s" % str(e)[:60]
             return None, "meter file malformed (%s)" % kind
 
-    def drawn(self, now):
-        """v21.3: when any agent's status line was last drawn (readings.json, beside the meter), within DRAWN_STALE of
-        now, or None: a meter nothing writes any more is no session's newest."""
+    def drawings(self):
+        """v21.3: when each agent's status line was last drawn (readings.json, beside the meter), those that read."""
         try:
             with open(os.path.join(os.path.dirname(self.meter_path), "readings.json"), "rb") as h:
                 agents = json.loads(h.read(16 * MAX_FILE).decode("utf-8"))["agents"]
-            t = max(_number(r.get("read_at")) for r in agents.values())
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            return None
-        return t if 0 <= now - t <= DRAWN_STALE else None
+            agents = list(agents.values())
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            return []
+        out = []
+        for r in agents:
+            try:
+                out.append(_number(r.get("read_at")))
+            except (ValueError, TypeError, AttributeError):
+                pass
+        return out
+
+    def _standing(self, drawn, now):
+        """v21.3: whether the status lines are still drawn: a meter nothing writes any more is no session's newest. Not
+        drawn within DRAWN_STALE, for STOPPED_AFTER of polls: a machine that slept wakes to old drawings, and the lines
+        are drawn again within the minute."""
+        if drawn is not None and now - drawn <= DRAWN_STALE:
+            self._stopped = None
+        elif self._stopped is None or self._stopped > now:
+            self._stopped = now
+        return self._stopped is None or now - self._stopped < STOPPED_AFTER
 
     @staticmethod
-    def _told(m, live, now, drawn):
+    def _told(m, live, now, standing):
         """v21.3: whether the meter is the reading, live or not: it says when its response came, the status lines are
         still drawn, its week has not reset, and no live session reports a later week."""
-        return (drawn is not None and m is not None and m.get("responded_at") is not None and m["responded_at"] <= now < m["resets_at"]
+        return (standing and m is not None and m.get("responded_at") is not None and m["responded_at"] <= now < m["resets_at"]
                 and not (live is not None and (live.get("resets_at") or 0) - m["resets_at"] >= SAME_WEEK))
 
     def poll(self, live=None):
@@ -218,10 +235,11 @@ class UsageSource:
         Otherwise the meter is (source "meter"). v21.3: a meter that says when its response came is the reading, live or
         not: a mod that connects again re-sends the figure its session last had, received now, however old it is."""
         m, err = self.read_meter()
-        now = self.clock()
-        drawn = self.drawn(now)
+        drawings = self.drawings()
+        now = self.clock()               # read after the files: a drawing written meanwhile is not ahead of it
+        drawn = max((t for t in drawings if t <= now), default=None)
         kept = None                      # the time the series keeps the figure at, where that is not the reading's own
-        if self._told(m, live, now, drawn):
+        if self._told(m, live, now, self._standing(drawn, now)):
             kept = drawn                 # it stands while the status lines are drawn: an idle factory's burn falls to 0
             resets, seen, used, origin = m["resets_at"], m["responded_at"], m["used_percentage"], "meter"
         elif live is not None and (live.get("resets_at") or m is not None):

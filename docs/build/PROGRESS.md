@@ -2186,3 +2186,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   last drawn); a figure that flapped counted as burn (one back within 15 minutes is stray); a session's subagents, each
   adding its own wait, dated its responses minutes back (several calls at once are dated by the last drawing). Red
   first: gate 1 of 65, places 1 of 7 (3 cases), monitor 2 of 61; then all OK.
+- 2026-12-22: review 4 of v21.3 (on 6d5dc0c..998fb4b): five findings, all real. A drawing that waited for the lock was
+  dated by its writing (now by when it was drawn, and one written after a later one of its session says nothing); a
+  reset climbing back, and a rise across a gap, were taken for stray figures (a stray one jumps both ways, and is back
+  to within a point); one agent's drawing time ahead of the clock hid every other's; a machine that slept showed and
+  kept a re-sent old figure until the next drawing. Red first: gate 2 of 67, places 3 of 10, monitor 2 of 63; then OK.

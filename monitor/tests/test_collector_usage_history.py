@@ -54,9 +54,53 @@ class TheMetersResponse(unittest.TestCase):
         self.assertEqual(self.poll(responded_at=RESETS - 8500, resets_at=RESETS - 8100)["used_pct"], 76)
         self.assertEqual(self.poll(responded_at=RESETS - 7000)["used_pct"], 76)
 
+    def drawing(self, *read_at):
+        """A told meter at 0%, a mod that re-sends 76% whenever asked, and the status lines last drawn at read_at."""
+        d = tempfile.mkdtemp(prefix="drawn-")
+        self.addCleanup(shutil.rmtree, d, True)
+        path, clock = os.path.join(d, "meter.json"), Clock(RESETS - 8000)
+        with open(path, "w") as h:
+            json.dump({"used_percentage": 0, "resets_at": RESETS, "observed_at": RESETS - 9000,
+                       "responded_at": RESETS - 9000}, h)
+
+        def draw(*times):
+            with open(os.path.join(d, "readings.json"), "w") as h:
+                json.dump({"agents": {"crew-%d" % n: {"read_at": t} for n, t in enumerate(times)}}, h)
+        draw(*read_at)
+        kept = []
+        history = type("Kept", (), {"record_usage": lambda self, t, used, origin, resets: kept.append((t, used)),
+                                    "hourly_series": lambda self, resets: []})()
+        src = usage_source.UsageSource(path, clock=clock, threshold=87, history=history)
+        return clock, draw, kept, lambda: src.poll(live={"pct": 76, "resets_at": RESETS, "at": clock()})[0]["used_pct"]
+
     def test_a_meter_nothing_writes_any_more_leaves_the_live_figure(self):
         """Review 3: the status lines stopped (a full disk) while the sessions go on."""
-        self.assertEqual(self.poll(drawn=900, responded_at=RESETS - 8900)["used_pct"], 76)
+        clock, _, _, poll = self.drawing(RESETS - 8900)
+        poll()
+        clock.t += 180
+        self.assertEqual(poll(), 76)
+
+    def test_a_machine_that_slept_keeps_the_meter_until_a_line_is_drawn(self):
+        """Review 4: the first polls after a wake come before any status line's next drawing."""
+        clock, draw, kept, poll = self.drawing(RESETS - 8010)
+        self.assertEqual(poll(), 0)
+        clock.t += 28 * 60
+        self.assertEqual(poll(), 0)
+        clock.t += 50
+        self.assertEqual(poll(), 0)
+        draw(clock())
+        self.assertEqual(poll(), 0)
+        self.assertEqual({used for _, used in kept}, {0})
+
+    def test_one_agent_s_bad_time_hides_no_other_s(self):
+        """Review 4: a clock put back leaves a stopped agent's time ahead; another's does not read."""
+        clock, draw, _, poll = self.drawing(RESETS - 4400, "then", RESETS - 8010)
+        poll()
+        clock.t += 180
+        draw(RESETS - 4400, "then", clock() - 10)
+        self.assertEqual(poll(), 0)
+        clock.t += 180
+        self.assertEqual(poll(), 0)
 
     def test_an_idle_factory_s_burn_falls(self):
         """Review 3: no response for hours, the status lines still drawn: flat samples join the series."""
