@@ -218,12 +218,14 @@ def follow(config, st, now):
                 add(t, "ruling started", oid)
     ready = could_take(config, st, rec, now)
     was, last = log.get("could") or {}, log.get("t")
+    kept = (st.get("fillable") or {}).get("stood") if places.enabled(config) else None    # v21.5's own time of each
     for line in sorted(events, key=lambda e: e["t"]):
         places._append(events_path(config), line)
     log.update(held=held, log_seen=seen, t=now, since=now if first else log.get("since"),
                told={i: v for i, v in told.items()
                      if (rec.orders.get(i) or {}).get("status") not in (None, "done", "withdrawn")},
-               ready=ready, could={i: places.counted(was[i], last, now) if i in was else 0
+               ready=ready, could={i: kept.get(i, 0) if kept is not None else
+                                   places.counted(was[i], last, now) if i in was else 0
                                    for ids in ready.values() for i in ids})
     _write_state(config, log)
     return log, rec
@@ -399,7 +401,6 @@ def view(config, rec, now):
     aside = places.set_aside(config)
     scores = score.table(config, rec) if score.on(config) else {}
     stood = log.get("could") or {}
-    since = now - (log.get("t") or now)
     lent = sorted((o for v in s["by_trade"].values() for o in v if o["status"] == "reported"),
                   key=lambda o: (o.get("since") or 0, o["id"]))
     marks = {o["id"]: n + 1 for n, o in enumerate(lent)}
@@ -419,7 +420,7 @@ def view(config, rec, now):
         fits = s["ready"].get(stem) or []
         for oid in fits:
             o = rec.orders[oid]
-            secs = (stood.get(oid) or 0) + max(0, since)
+            secs = places.counted(stood.get(oid), log.get("t"), now)
             rows.append(_row(rec, o, {"state": "could", "at": o.get("since"), "stripe": secs >= STRIPE_MINUTES * 60,
                                       "score": score.words(scores[oid]) if oid in scores
                                       else places.CLASSES[places.order_class(rec, o)]}, s["place"][oid], marks))
