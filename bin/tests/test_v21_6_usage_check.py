@@ -533,6 +533,29 @@ class BeforeALift(Checks):
         self.assertEqual(self.uc.week_line(self.config(), t + 3601), "the week: reset, no reading since")
         self.assertIsNone(self.uc.read_words(self.config(), t + 3601))
 
+    # ---- review 8 of #61
+
+    def test_an_answer_that_still_names_the_old_week_is_asked_for_once_more(self):
+        for then, asked in (((1, WEEK), 2), ((95, 0), 2)):         # the new week comes, and one that never does
+            with self.subTest(then=then):
+                t = NOW + 2 * MIN
+                resets = t + 3600
+                Pa.write_meter(self.config(), 95, t, resets=resets)
+                self.tick(t)
+                before = self.checks()
+                self.answers(95, resets + 5, resets)               # the service's week rolls a little late
+                self.tick(resets + 5)
+                self.assertTrue(self.fleetwatch.pace_now(self.config(), resets + 10)["holding"])
+                self.assertTrue(self.said[0].endswith("the hold stays"), self.said)
+                self.assertTrue(self.fleetwatch.check_pass(self.config(), resets + 70)[1], "no pass runs meanwhile")
+                self.answers(then[0], resets + 12 * MIN, resets + then[1])
+                self.tick(resets + 12 * MIN)
+                self.fleetwatch.beat(self.config(), resets + 40 * MIN, 60)
+                self.assertFalse(self.fleetwatch.pace_now(self.config(), resets + 40 * MIN)["holding"])
+                self.tick(resets + 40 * MIN)
+                self.assertEqual(self.checks() - before, asked)
+                os.unlink(self.uc.folder(self.config(), "state.json"))
+
     def test_the_check_s_own_status_line_does_not_say_the_agents_are_drawn(self):
         self.uc.gate_module()
         import readings

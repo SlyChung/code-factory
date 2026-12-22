@@ -243,6 +243,8 @@ class UsageSource:
         elif live is not None and (live.get("resets_at") or m is not None):
             resets = live.get("resets_at") or m["resets_at"]
             seen, used, origin = live["at"], float(live["pct"]), "rate_limits"
+        elif m is not None and now >= m["resets_at"]:     # v21.6: kept past its reset (usage_gate.merge), and over
+            return None, {"ok": False, "error": "the week reset, no reading since"}
         elif m is not None:
             resets, seen, used, origin = m["resets_at"], m["observed_at"], m["used_percentage"], "meter"
         else:

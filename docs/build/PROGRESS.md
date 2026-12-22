@@ -2548,3 +2548,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-22: review 7 of v21.6: three findings, all real, all fixed. At a shut gate's reset the passes ran while its check
   waited out the spacing; the five-hour shut's letter could name a week already over; a check cut off with Ctrl-C counted
   as one made. `factory status` says a week is over where no reading has come since. Red first: 4 of 4; then all OK.
+- 2026-12-22: review 8 of v21.6: three findings, all real, all fixed. The dashboard's header would have shown a week that was
+  over as this one's (it says the week reset, no reading since); an answer that still named the old week let the reset's
+  hold go for good (it is asked for once more, after the spacing, and never held on); restacked on v21.5's review 5. Red
+  first: bin 2 of 2, monitor 1 of 9; then all OK.

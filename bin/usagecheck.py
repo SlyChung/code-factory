@@ -390,7 +390,12 @@ def check(config, now, kind, pause=1.0, alive=None):
         else:
             st["done"] = now + took
             if held_for is not None and now >= held_for:      # whoever asked: the new week has been asked about
-                st["reset"] = held_for
+                same = gate_module().same_window
+                late = outcome == "answered" and same(got.get("resets_at"), held_for)
+                if late and not same(st.get("again"), held_for):
+                    st["again"] = held_for        # the service's week had not turned yet: asked once more, never held on
+                else:
+                    st["reset"] = held_for
         if outcome == "answered":
             st.pop("unanswered", None)
         elif outcome == "unanswered":
@@ -430,6 +435,11 @@ def records(config):
     return [e for e in out if isinstance(e, dict)]
 
 
+def quiet(config, now, kind):
+    """Whether this turn runs no pass: a shut gate ran none before its reset, and runs none until it is asked about."""
+    return kind == "soon" and stored_week(config, now)["used_percentage"] >= config.gate["threshold"]
+
+
 def before_lift(config, now, pause=1.0):
     """The watcher's, before its passes. -> (lines, wait): wait True when this turn runs no pass (another check is
     under way, or the factory was halted during this one)."""
@@ -437,8 +447,7 @@ def before_lift(config, now, pause=1.0):
     if kind in (None, "soon"):
         if not config.gate["usage_check"]:        # turned off in the file, taken up with no restart
             forget(config)
-        # a shut gate ran no pass before its reset, and runs none until this one is asked about
-        return [], kind == "soon" and stored_week(config, now)["used_percentage"] >= config.gate["threshold"]
+        return [], quiet(config, now, kind)
     import fleetwatch
     entry = check(config, now, kind, pause, lambda t: fleetwatch.beat(config, t, fleetwatch.FRESH_EVERY))
     if entry is None:
@@ -456,9 +465,9 @@ def before_lift(config, now, pause=1.0):
     else:
         said = "the usage check read %s%%: %s" % (fleetwatch._pct(entry["used"]),
                                                   "the hold stays" if held else "the hold lifts")
-    if got["holding"]:
+    if got["holding"] and (got["resumes_at"] or 0) > after:
         said += ", picking resumes at %s" % fleetwatch.pace_parts(config, got, after)[1]
-    return [("*", said)], False
+    return [("*", said)], quiet(config, after, due(config, after))
 
 
 # ---------------------------------------------------------------- shown

@@ -38,6 +38,18 @@ class WhoBroughtTheReading(unittest.TestCase):
         self.assertEqual(self.read_by(agent=NAME, responded_at=RESETS - 8500,
                                       live={"pct": 3, "resets_at": RESETS + 7 * 86400, "at": RESETS - 8001}), "turn")
 
+    def test_a_week_that_is_over_is_not_the_usage_now(self):
+        d = tempfile.mkdtemp(prefix="over-")
+        self.addCleanup(shutil.rmtree, d, True)
+        path = os.path.join(d, "meter.json")
+        with open(path, "w") as h:
+            json.dump({"used_percentage": 80, "resets_at": RESETS, "observed_at": RESETS - 900}, h)
+        at = [RESETS - 1]
+        source = usage_source.UsageSource(path, clock=lambda: at[0], threshold=87)
+        self.assertEqual(source.poll()[0]["used_pct"], 80)
+        at[0] = RESETS + 1
+        self.assertEqual(source.poll(), (None, {"ok": False, "error": "the week reset, no reading since"}))
+
     def test_the_check_s_own_status_line_does_not_say_the_agents_are_drawn(self):
         d = tempfile.mkdtemp(prefix="drawn-")
         self.addCleanup(shutil.rmtree, d, True)
