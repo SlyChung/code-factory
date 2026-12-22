@@ -16,8 +16,10 @@ before another session's does not read as the later one. Calls made side by side
 their own wait, so a rise that reaches back past the last time the count moved is several calls: the last drawing then.
 
   readings file  <the meter's folder>/readings.json: {"agents": {name: {session, api_ms, limits: {window:
-                 {used_percentage, resets_at}}, read_at, responded_at, version, sessions: {id: {api_ms, limits,
-                 read_at, responded_at, moved_at}}}}}
+                 {used_percentage, resets_at}}, read_at, at, responded_at, responded, version, refused, sessions:
+                 {id: {api_ms, limits, read_at, responded_at, moved_at, refused}}}}}. v21.4 (K2, K4): `at` and
+                 `responded` are the same times for a person to read (localtime.py); `refused` is what the write record
+                 already says of this reading (writes.py)
 
 responded_at is None until a response of that session has been seen; a new session showing the same figures as the
 agent's last one keeps that one's. `sessions` keeps the agent's last few apart, so two sessions under one name (one
@@ -117,13 +119,32 @@ def _kept(reading):
     return {k: v for k, v in got.items() if isinstance(v, dict)} if isinstance(got, dict) else {}
 
 
+def _session(document):
+    return str(document.get("session_id") or "")[:NAME_CHARS]
+
+
+def last_of(readings, name, document):
+    """What this session last drew ({limits, refused, ...}); a new session's, what the agent's last one did."""
+    was = readings.get(name) or {}
+    return _kept(was).get(_session(document)) or was
+
+
+def stamp(readings, name, refused, timezone=None):
+    """v21.4: the refusals the write record has of this drawing, kept with the session's reading so that none is written
+    twice; and the times a person can read, `at` beside read_at and `responded` beside responded_at."""
+    import localtime
+    r = readings[name]
+    r["sessions"][r["session"]]["refused"] = r["refused"] = refused
+    r["at"], r["responded"] = localtime.stamp(r["read_at"], timezone), localtime.stamp(r["responded_at"], timezone)
+
+
 def note(readings, name, document, windows, now, drawn_at):
     """This drawing's reading for `name`, put into readings (in place). windows: {window: {used_percentage, resets_at,
     ...}}, those that read; {} before the session's first response. drawn_at: when Claude Code drew it, at or before
     now, the time it is written (it may have waited for the lock). -> the reading, its responded_at the time its figures'
     response came, or None when that cannot be told; None when a later drawing of the session is already written."""
     was = readings.get(name) or {}
-    session, ms = str(document.get("session_id") or "")[:NAME_CHARS], api_ms(document)
+    session, ms = _session(document), api_ms(document)
     figures = {k: {"used_percentage": w["used_percentage"], "resets_at": w["resets_at"]} for k, w in windows.items()}
     sessions = _kept(was)
     mine = sessions.get(session) or {}

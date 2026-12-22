@@ -164,16 +164,28 @@ def _later(existing, incoming, now):
     return True if came >= existing["observed_at"] else None
 
 
-def _merge_one(existing, incoming, now, hold):
+def judge(existing, incoming, now, hold):
+    """Whether the incoming reading of a window replaces the stored one -> (taken, why not)."""
     if existing is None:
-        return incoming
-    if not same_window(incoming["resets_at"], existing["resets_at"]):
-        return incoming if incoming["resets_at"] > existing["resets_at"] else existing       # a later week, or an older
+        return True, None
+    if not same_window(incoming["resets_at"], existing["resets_at"]):       # a later week, or an older
+        return (True, None) if incoming["resets_at"] > existing["resets_at"] else (False, "it is of an earlier window")
     later = _later(existing, incoming, now)
     if later is None:                                       # the rule from before: a lower reading waits
-        later = not (incoming["used_percentage"] < existing["used_percentage"] and now - existing["observed_at"] < hold)
-    if not later:
+        if incoming["used_percentage"] < existing["used_percentage"] and now - existing["observed_at"] < hold:
+            return False, "it is lower than one stored less than %d s ago, and does not say when its response came" % hold
+        return True, None
+    if later:
+        return True, None
+    return False, ("no response of its session has been seen, and the stored reading is from one that was"
+                   if incoming.get("unproven") else "the stored reading is from a later response")
+
+
+def _merge_one(existing, incoming, now, hold):
+    if not judge(existing, incoming, now, hold)[0]:
         return existing
+    if existing is None or not same_window(incoming["resets_at"], existing["resets_at"]):
+        return incoming
     return dict(incoming, resets_at=max(incoming["resets_at"], existing["resets_at"]))       # one window, one time: the
     #                                                         watcher's letter for a shut is one for each reset time
 
