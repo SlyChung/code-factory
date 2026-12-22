@@ -2181,3 +2181,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   has, at once); a drawing that waited for the lock read a newer write as ahead of the clock (timed under the lock now);
   a reset early in the week was missed by the burn; a meter nothing writes any more read as a slow week (it stands only
   while some status line is drawn). Red first: gate 2 of 63, places 2 of 7; then all OK.
+- 2026-12-22: review 3 of v21.3 (on e4c25a5..6d5dc0c): four findings, all real. The dashboard held a told meter nothing
+  wrote any more over the live figure, and an idle factory's burn on it never fell (both now by when a status line was
+  last drawn); a figure that flapped counted as burn (one back within 15 minutes is stray); a session's subagents, each
+  adding its own wait, dated its responses minutes back (several calls at once are dated by the last drawing). Red
+  first: gate 1 of 65, places 1 of 7 (3 cases), monitor 2 of 61; then all OK.

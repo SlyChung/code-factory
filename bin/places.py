@@ -167,6 +167,7 @@ def _week(config, now):
 
 
 RESET_DROP = 5.0              # v21.3: the week's figure falling this many points between two readings is a reset
+STRAY_SECONDS = 900.0         # ... unless it is back where it was within this long: a stray figure
 
 
 def _seen(config, week, now):
@@ -185,12 +186,21 @@ def _seen(config, week, now):
 
 def used_over(window):
     """v21.3: the points used across the readings, in time order: each stretch between two resets of the usage
-    counted by itself, so what is used after a mid-week reset is not hidden behind the figure before it. One reading
-    alone, RESET_DROP over the one before and the one after it, is a stray figure and counts for nothing: a reading is
-    kept every turn, and no turn uses that much and gives it back."""
-    used = [u for _, u in sorted({s[0]: s[1] for s in window}.items())]
-    used = [u for i, u in enumerate(used) if not (
-        0 < i < len(used) - 1 and u - used[i - 1] >= RESET_DROP and u - used[i + 1] >= RESET_DROP)]
+    counted by itself, so what is used after a mid-week reset is not hidden behind the figure before it. A jump either
+    way that is back within STRAY_SECONDS is a stray figure (two sessions' figures taken in turn, as v21.2's meter
+    took them) and counts for nothing: no factory uses that much and gives it back."""
+    at = sorted({s[0]: s[1] for s in window}.items())
+    used, i = [], 0
+    while i < len(at):
+        t, u = at[i]
+        if used and abs(u - used[-1]) >= RESET_DROP:
+            back = [j for j in range(i + 1, len(at)) if at[j][0] - t <= STRAY_SECONDS
+                    and abs(at[j][1] - used[-1]) < RESET_DROP]
+            if back:
+                i = back[0]
+                continue
+        used.append(u)
+        i += 1
     total, first = 0.0, used[0] if used else 0.0
     for before, u in zip(used, used[1:]):
         if before - u >= RESET_DROP:

@@ -11,11 +11,12 @@ never on a redraw, and starts at 0 again after /clear). A drawing of a session w
 drawing, or with other figures, follows a response. The first drawing of a session says only that its last response,
 if it had one, came before. A response is dated by when its request was sent (now, less the time waited since the last
 drawing): the limits come with a response's first bytes and the wait ends with its last, so a long response that began
-before another session's does not read as the later one.
+before another session's does not read as the later one. Calls made side by side (a session's subagents) each add
+their own wait, so a rise that reaches back past the last time the count moved is several calls: the last drawing then.
 
   readings file  <the meter's folder>/readings.json: {"agents": {name: {session, api_ms, limits: {window:
                  {used_percentage, resets_at}}, read_at, responded_at, version, sessions: {id: {api_ms, limits,
-                 read_at, responded_at}}}}}
+                 read_at, responded_at, moved_at}}}}}
 
 responded_at is None until a response of that session has been seen; a new session showing the same figures as the
 agent's last one keeps that one's. `sessions` keeps the agent's last few apart, so two sessions under one name (one
@@ -33,6 +34,7 @@ import usage_gate
 
 KEEP_SECONDS = 14 * 86400.0       # an agent not drawn in this long leaves the file
 LOCK_SECONDS = 10.0               # a status line waits this long for another's write, then leaves the meter alone
+DRAWN_WITHIN = 2.0                # a response is drawn this soon after it ends (0.3 s, and the script's start)
 SESSIONS_KEPT = 4                 # an agent's last sessions kept apart
 NAME_CHARS = 120
 
@@ -126,20 +128,25 @@ def note(readings, name, document, windows, now):
     held = before.get("limits") if isinstance(before.get("limits"), dict) else {}
     changed = any(held.get(k) != w for k, w in figures.items())
     then, came = _clock(before.get("responded_at"), now), None
+    drawn, moved = _clock(mine.get("read_at"), now) or 0.0, _clock(mine.get("moved_at"), now)
     if ms is not None and mine and _number(mine.get("api_ms")) is not None:
         waited = ms - mine["api_ms"]
         if waited > 0:
             came = now - waited / 1000.0
+            if moved is not None and moved - DRAWN_WITHIN > came:      # the count moved while this call would have
+                came = max(came, drawn)                               # been waited for: several at once
+            moved = now
         if changed:                                   # they came since this session's last drawing
-            came = max(came or 0.0, _clock(mine.get("read_at"), now) or 0.0) or now
+            came = max(came or 0.0, drawn) or now
         came = max(came or 0.0, then or 0.0) or None
     elif ms is not None and not changed:              # its first drawing, the figures the agent had: that response's
         came = then
-    entry = {"api_ms": ms, "limits": dict(held, **figures), "read_at": now, "responded_at": came}
+    entry = {"api_ms": ms, "limits": dict(held, **figures), "read_at": now, "responded_at": came,
+             "moved_at": moved}
     sessions[session] = entry
     for old in sorted(sessions, key=lambda k: _time(sessions[k].get("read_at")) or 0)[:-SESSIONS_KEPT]:
         sessions.pop(old)
-    readings[name] = dict(entry, session=session, sessions=sessions,
+    readings[name] = dict({k: v for k, v in entry.items() if k != "moved_at"}, session=session, sessions=sessions,
                           version=document.get("version") if isinstance(document.get("version"), str) else None)
     for other in [k for k, r in readings.items() if now - (_time(r.get("read_at")) or 0) > KEEP_SECONDS]:
         readings.pop(other)

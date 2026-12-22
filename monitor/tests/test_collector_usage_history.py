@@ -30,13 +30,15 @@ class TheMetersResponse(unittest.TestCase):
     """v21.3: the meter that says when its response came is the reading, over a mod's figure sent again on a new
     connection (received now, however old). One that does not say leaves the live figure preferred, as before."""
 
-    def poll(self, live=None, **week):
+    def poll(self, live=None, drawn=30, **week):
         d = tempfile.mkdtemp(prefix="told-")
         self.addCleanup(shutil.rmtree, d, True)
         path = os.path.join(d, "meter.json")
         meter = dict({"used_percentage": 0, "resets_at": RESETS, "observed_at": RESETS - 9000}, **week)
         with open(path, "w") as h:
             json.dump(meter, h)
+        with open(os.path.join(d, "readings.json"), "w") as h:
+            json.dump({"agents": {"vault": {"read_at": RESETS - 8000 - drawn}}}, h)
         src = usage_source.UsageSource(path, clock=lambda: RESETS - 8000, threshold=87)
         return src.poll(live=dict({"pct": 76, "resets_at": RESETS, "at": RESETS - 8001}, **(live or {})))[0]
 
@@ -51,6 +53,29 @@ class TheMetersResponse(unittest.TestCase):
         self.assertEqual(self.poll(live={"resets_at": late}, responded_at=RESETS - 8500)["used_pct"], 76)
         self.assertEqual(self.poll(responded_at=RESETS - 8500, resets_at=RESETS - 8100)["used_pct"], 76)
         self.assertEqual(self.poll(responded_at=RESETS - 7000)["used_pct"], 76)
+
+    def test_a_meter_nothing_writes_any_more_leaves_the_live_figure(self):
+        """Review 3: the status lines stopped (a full disk) while the sessions go on."""
+        self.assertEqual(self.poll(drawn=900, responded_at=RESETS - 8900)["used_pct"], 76)
+
+    def test_an_idle_factory_s_burn_falls(self):
+        """Review 3: no response for hours, the status lines still drawn: flat samples join the series."""
+        d = tempfile.mkdtemp(prefix="idle-")
+        self.addCleanup(shutil.rmtree, d, True)
+        path, clock = os.path.join(d, "meter.json"), Clock(RESETS - 40 * 3600)
+        src = usage_source.UsageSource(path, clock=clock, threshold=87)
+        start = clock()
+        for hour in range(7):
+            now = start + hour * 3600
+            clock.t = now
+            came = min(now, start + 2 * 3600)
+            with open(path, "w") as h:
+                json.dump({"used_percentage": min(30, 10 + 10 * hour), "resets_at": RESETS, "observed_at": came,
+                           "responded_at": came}, h)
+            with open(os.path.join(d, "readings.json"), "w") as h:
+                json.dump({"agents": {"vault": {"read_at": now}}}, h)
+            got = src.poll()[0]
+        self.assertEqual((got["burn_pct_per_h_3h"], got["observed_at"]), (0, src.iso(start + 2 * 3600)))
 
     def test_an_untold_one_leaves_the_live_figure(self):
         got = self.poll()

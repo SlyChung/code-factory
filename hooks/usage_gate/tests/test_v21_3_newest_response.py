@@ -342,6 +342,33 @@ class Review2(Sessions):
         self.assertEqual(self.used(), 0)
 
 
+class Review3(unittest.TestCase):
+    """The third review of the v21.3 pull request."""
+
+    def draw(self, kept, name, ms, used, now):
+        import readings
+        doc = {"session_id": name, "cost": {"total_api_duration_ms": ms}}
+        windows = {} if used is None else {"seven_day": {"used_percentage": used, "resets_at": 2e9}}
+        return readings.note(kept, name, doc, windows, now)["responded_at"]
+
+    def test_calls_side_by_side_are_not_dated_back_past_the_last_drawing(self):
+        """Eight subagents: 480 s of waiting in each minute."""
+        kept, t0 = {}, 1.8e9
+        self.draw(kept, "a", 0, None, t0)
+        for n in range(1, 5):
+            got = self.draw(kept, "a", n * 480000, 0, t0 + 60 * n)
+        self.assertGreaterEqual(got, t0 + 60 * 3)
+
+    def test_one_long_call_is_dated_by_its_start(self):
+        kept, t0 = {}, 1.8e9
+        self.draw(kept, "a", 0, None, t0)
+        self.draw(kept, "a", 3000, 76, t0 + 10)
+        for n in range(1, 4):
+            self.draw(kept, "a", 3000, 76, t0 + 10 + 60 * n)
+        got = self.draw(kept, "a", 3000 + 200000, 76, t0 + 211)      # sent at +11, a second after the last one ended
+        self.assertAlmostEqual(got, t0 + 11, places=3)
+
+
 class AtOnce(Sessions):
     def test_responses_at_the_same_moment_are_all_kept(self):
         names = ["crew-%d" % n for n in range(8)]

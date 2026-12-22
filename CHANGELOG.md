@@ -108,9 +108,11 @@ landing of 82.9 against a ceiling of 87, no extra place, with most of the week f
   `gate.hold_seconds`. That is a status line with no API time. One that has it, and from which no response has been seen
   yet (each session up at the install, until its next response), never replaces a reading whose response was seen, and
   is replaced by one at once.
-- **The pace and the places work from the new reading on the same pass.** A factory that gets no response uses
-  nothing, so such a reading stands until a later one while any status line is still drawn: the burn falls with the clock, as it
-  did when each redraw stamped it afresh. A meter nothing writes any more ages out and gives no place, as before. The burn counts what was used before a mid-week reset and after it, each by itself.
+- **The pace and the places work from the new reading on the same pass.** A factory that gets no response uses nothing,
+  so such a reading stands until a later one while any status line is still drawn: the burn falls with the clock, as it
+  did when each redraw stamped it afresh. A meter nothing writes any more ages out and gives no place, as before. The
+  burn counts what was used before a mid-week reset and after it, each by itself; a figure that jumps either way and is
+  back within 15 minutes is a stray one and counts for nothing.
 - **The gate still fails closed.** A missing or malformed meter decides as it did; a response time that does not read is
   no time.
 
@@ -121,7 +123,7 @@ landing of 82.9 against a ceiling of 87, no extra place, with most of the week f
   folder that takes no locks is written without one, as before.
 - **The dashboard** preferred the last figure a session's mod sent, and a mod sends its old one again when it connects
   again. It now shows the meter's, with its response's time, once the meter says when its response came, while that week
-  runs and no live session reports a later one.
+  runs, the status lines are still drawn (10 minutes) and no live session reports a later week.
 
 ### Defaults one edit can undo
 
@@ -131,6 +133,7 @@ landing of 82.9 against a ceiling of 87, no extra place, with most of the week f
 | How long a status line waits for another's write | `hooks/usage_gate/readings.py` `LOCK_SECONDS` | 10 s |
 | How many of an agent's sessions are kept apart | `hooks/usage_gate/readings.py` `SESSIONS_KEPT` | 4 |
 | How far the week's figure falls between two readings to be a reset to the burn | `bin/places.py` `RESET_DROP` | 5 points |
+| How soon a figure that jumped is back to be a stray one | `bin/places.py` `STRAY_SECONDS` | 15 min |
 | How long a lower reading that cannot be told is held off | `gate.hold_seconds` | 600, as before |
 
 ### Upgrading

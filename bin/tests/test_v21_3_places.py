@@ -78,17 +78,19 @@ class TheReset(V.Places):
             self.places.step(self.config(), NOW + n * MIN)
         self.assertAlmostEqual(self.state()["landing"]["burn"], 6 / (2 + 4 / 60.0), places=1)
 
-    def test_a_stray_high_figure_gone_again_is_no_use(self):
-        """Review 1: one pass's 76 between readings of 0 and 1."""
-        w = [[n, u, RESETS] for n, u in enumerate((0, 0, 76, 0, 1))]
-        self.assertEqual(self.places.used_over(w), 1)
-        self.assertEqual(self.places.used_over([[n, u, RESETS] for n, u in enumerate((70, 74, 76, 76, 0, 5, 9))]), 6 + 9)
-        self.assertEqual(self.places.used_over([]), 0)
+    def used_over(self, figures, minutes):
+        return self.places.used_over([[NOW + n * minutes * MIN, u, RESETS] for n, u in enumerate(figures)])
+
+    def test_a_stray_figure_gone_again_is_no_use(self):
+        """Reviews 1 and 3: a turn or a few at another session's figure, either way."""
+        for figures, used in (((0, 0, 76, 0, 1), 1), ((70, 74, 76, 76, 0, 5, 9), 6 + 9), ((), 0),
+                              ((70, 76, 0, 76, 77), 7), ((0, 76, 76, 1), 1), ((76, 76, 0, 0, 76, 76, 0, 1), 1)):
+            with self.subTest(figures=figures):
+                self.assertEqual(self.used_over(figures, 2), used)
 
     def test_a_reset_early_in_the_week_is_one(self):
         """Review 2: the readings began under RESET_DROP."""
-        w = [[n, u, RESETS] for n, u in enumerate((3, 20, 38, 40, 0, 10))]
-        self.assertEqual(self.places.used_over(w), 37 + 10)
+        self.assertEqual(self.used_over((3, 20, 38, 40, 0, 10), 60), 37 + 10)
 
     def test_an_idle_factory_s_burn_falls_with_the_clock(self):
         """No response for two hours: nothing was used, as the gate reads it, though the reading is two hours old."""
