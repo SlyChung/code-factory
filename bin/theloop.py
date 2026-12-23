@@ -2017,7 +2017,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                          (config.agents.get(stem) or {}).get("type") == "inspector")
         rule_key = None
         names = offer.get(stem) or []             # v21.5 (K1): a trade is told every order it has a place for
-        if not places.is_work(new[0]):
+        if new[0]["status"] != "open" or not places.is_work(new[0]):     # its tests accepted, or a letter: that first
             names = []
         elif len(names) > 1 or names and names[0] != new[0]["id"]:     # the pick's first, not the list's
             line = places_line(config, rec, stem, names)

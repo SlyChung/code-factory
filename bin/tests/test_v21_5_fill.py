@@ -1856,6 +1856,25 @@ class ReviewThirtyEight(ReviewTen):
         self.assertNotIn("inspector", theloop.read_state(self.config())["several"])
 
 
+class ReviewThirtyNine(Fill):
+    """Review 39 of v21.5: a session started for an order whose tests were accepted is told that, not another order."""
+    def test_a_start_says_the_tests_were_accepted_before_it_names_a_new_order(self):
+        self.give(3)
+        a = self.reported("alpha", "smiths")
+        self.turn(NOW - 4 * MIN)
+        self.idle("smiths")
+        self.turn(NOW - 2 * MIN)
+        self.up.remove("smiths")
+        with mock.patch.object(self.board, "phase_of", lambda o: "tests"):
+            self.board.rule(self.vault, a, "confirm", None, "inspector", NOW)
+        self.assertEqual(self.status(a), "picked")
+        self.order("beta", "smiths")
+        import theloop
+        with mock.patch.object(theloop, "places_line", side_effect=AssertionError("named a new order")):
+            got = self.turn(NOW)["loop"]
+        self.assertTrue([w for s, w in got if s == "smiths" and w.startswith("started: ")], got)
+
+
 class ASettingChanged(Fill):
     def setUp(self):
         super().setUp()

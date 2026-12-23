@@ -2490,3 +2490,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   waited-out reports left refuses its new picks, and is dropped once it has one in work; the start line names the very
   orders counted as told, and goes in plain when they cannot be worked out; an agent made an inspector loses its trade's
   record; a session made in the second of a setting's change is new. Red first: 4 of 141.
+- 2026-12-23: review 39 of v21.5 (on 4b6b702..a384d6b): one finding, real, fixed: an idle trade told or started for an
+  order whose tests were accepted is told that first, not a new order's place. Red first: 1 of 142. A full run on
+  a384d6b was stopped for it at 45 of 463 pieces, one failed: `test_run_tests` counted 5 of 6 pieces started under
+  load; alone it is 43 OK.
