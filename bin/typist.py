@@ -309,11 +309,11 @@ def line(tmux, target, session, text, pause=ENTER_PAUSE, tries=ENTER_TRIES, pend
         return UNREAD, "its input box went out of sight before a word was typed (a prompt, perhaps)"    # would answer it
     _keys(tmux, target, ["-l", text])
     wait(pause)
-    got = enter(tmux, target, text, pause, tries, blind)
+    if not blind and look(tmux, target, pause) is None:    # v21.5: a subagent running behind the prompt may have asked a
+        return UNREAD, OUT_OF_SIGHT               # permission since, and an Enter would answer it: none is pressed
+    got = enter(tmux, target, text, pause, tries)
     if got == UNREAD and blind:
         return SUBMITTED, "typed with no box to read back"
-    if got == UNREAD:
-        return got, OUT_OF_SIGHT
     return got, ""
 
 
@@ -327,11 +327,7 @@ def look(tmux, target, pause, reads=4):
     return None
 
 
-def enter(tmux, target, text, pause, tries, blind=False):
-    """Enter, and the box read after it. v21.5: none while no box shows: a subagent running behind the prompt may have
-    asked a permission since the line was typed, and an Enter would answer it. blind: the owner's own stop, all the same."""
-    if not blind and look(tmux, target, pause) is None:
-        return UNREAD
+def enter(tmux, target, text, pause, tries):
     for _ in range(tries):
         _keys(tmux, target, ["Enter"])
         wait(pause)
@@ -463,8 +459,8 @@ def send(config, stem, text, kind="line", now=None, enter_left=None, follow=Fals
             entry["blind"], entry["hash"] = True, digest(text)
         if outcome == DISPUTED:
             entry["disputed"] = detail
-        if detail == OUT_OF_SIGHT:                # v21.5: the kit's line waits in that box, its words or collapsed
-            entry["hash"], entry["pasted"] = digest(text), True
+        if detail == OUT_OF_SIGHT:                # v21.5: the kit's line waits in that box; a paste seen there later may
+            entry["hash"], entry["pasted"] = digest(text), False     # be the owner's, so it is never taken for the kit's
         if outcome == HELD:                       # the review of #53: the ledger names what the box holds now
             found = box(capture("tmux", session + ":"))
             if found and pasted(found):           # the kit's own line, collapsed: kept as the kit's

@@ -1210,6 +1210,18 @@ class APromptAtTheEnter(unittest.TestCase):
         self.assertEqual(got[0], typist.UNREAD)
         self.assertIn("out of sight", got[1])
 
+    def test_a_box_gone_after_its_enter_is_not_said_to_have_had_none(self):
+        import typist
+        keys, box = [], self.BOX
+        for name, stand in (("capture", lambda *a: self.PROMPT if ["Enter"] in keys else box % (keys[-1][-1] if keys else "")),
+                            ("_keys", lambda t, g, args: keys.append(args)), ("wait", lambda s: None),
+                            ("typing", lambda *a: False)):
+            self.addCleanup(setattr, typist, name, getattr(typist, name))
+            setattr(typist, name, stand)
+        got = typist.line("tmux", "x:", "x", "pick it now")
+        self.assertEqual((got[0], ["Enter"] in keys), (typist.UNREAD, True))
+        self.assertNotEqual(got[1], typist.OUT_OF_SIGHT)
+
     def test_no_word_is_typed_when_the_prompt_came_first(self):
         """Review 17: a digit of the line would choose an answer too, so the box is read again just before it."""
         import typist
@@ -1242,7 +1254,7 @@ class ReviewSeventeen(Fill):
         text = "an order is held; another is free: take it up"
         typist.send(self.config(), "builders", text, now=NOW)
         led = typist.unsent(self.config(), "builders")
-        self.assertEqual((led["hash"], led["pasted"]), (typist.digest(text), True))
+        self.assertEqual((led["hash"], led["pasted"]), (typist.digest(text), False), "a paste there may be the owner's")
 
     def test_one_turn_under_a_shut_gate_takes_the_offer_back(self):
         import theloop
@@ -1263,6 +1275,37 @@ class ReviewSeventeen(Fill):
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             F.main(["--once"])
         self.assertEqual(theloop.read_state(self.config()).get("places_told") or {}, {})
+
+
+class ReviewEighteen(Fill):
+    """Review 18 of v21.5: with the score off the list's top and the pick's first may differ: the pick's is told."""
+    board_set = "extra_places_max = 3\nscore = false\n"
+
+    def first_named(self):
+        """The order each such line names first: with the score off it has no score in words after it."""
+        return [l.split(" ")[0] for l in self.typed_to("smiths") if "in the background, and end your turn" in l]
+
+    def two(self):
+        """A new tests order at the top of the list by its number, and a confirmed one's code order, which v21 picks first."""
+        self.give(0)
+        a, b = self.order("alpha", "smiths", kind="tests"), self.order("beta", "smiths", kind="code")
+        import theloop
+        self.assertEqual(theloop.work_on_list(self.config(), self.board.load(self.vault), "smiths")[0]["id"], a)
+        return a, b
+
+    def test_at_its_prompt_a_trade_is_told_the_one_its_pick_allows(self):
+        _, b = self.two()
+        self.at_its_prompt("smiths")
+        self.turn(NOW)
+        self.assertEqual(self.first_named(), [b])
+
+    def test_idle_it_is_told_the_same(self):
+        self.turn(NOW - 2 * MIN)
+        self.idle("smiths")
+        self.turn(NOW - MIN)
+        _, b = self.two()
+        self.turn(NOW)
+        self.assertEqual(self.first_named(), [b])
 
 
 class ASettingChanged(Fill):

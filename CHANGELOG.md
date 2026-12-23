@@ -143,7 +143,8 @@ shut gate) is not counted, and a watcher that stopped, or whose step failed, lea
   of an agent whose session is up, or that agent gone, `launcher.session_prefix`, `monitor.history_db`,
   `monitor.tmux_session`) is not taken up either: the item says to put it back, `factory down` (and, for the monitor's,
   to end its session, which `factory down` leaves), change it, `factory up`. An agent added,
-  or retired with its session down, is taken up. A watcher started anew reads the file as it stands, as it always has:
+  or retired with its session down, is taken up; the monitor's lanes, which every tell and clear go by, know an added one
+  once `factory monitor restart` has run, as before. A watcher started anew reads the file as it stands, as it always has:
   put a file at fault right before restarting it.
 - **`factory status` lists the agents whose settings are behind `factory.toml`**, with the commands that bring them up to
   date (a raised ceiling sizes a trade's subagent limit). The raised ceiling itself is in force one pass later with no

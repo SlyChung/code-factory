@@ -2425,3 +2425,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   before the keys now; the milliseconds left are said in the CHANGELOG); `factory watch --once` under a shut gate did
   not take the offer back. The fourth, a watcher started anew taking up a file the last one refused, is how a start has
   always read it: no code, said in the CHANGELOG. Red first: 3 of 101; then OK.
+- 2026-12-23: review 18 of v21.5 (on 4b6b702..48f2cfe): three findings. Two real, fixed: a paste seen after a line that
+  got no Enter could be taken for the kit's (never now: it may be the owner's); with `board.score` false a trade was not
+  told of the order its pick allows when another topped its list. The third, an added agent having no lane until the
+  monitor is restarted, is as before: said in the CHANGELOG. Red first: 4 of 104; then OK.

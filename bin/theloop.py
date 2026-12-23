@@ -779,7 +779,7 @@ def start_offer(config, stem, now=None):
     skip = set(places.set_aside(config)) - done - {stem}
     names = places.fill(config, rec, now, skip=skip).get(stem) or []
     top = work_on_list(config, rec, stem)
-    return names if len(names) > 1 and top and top[0]["id"] in names else []
+    return names if len(names) > 1 and top and places.is_work(top[0]) else []
 
 
 def start_line(config, stem, now=None):
@@ -1000,8 +1000,8 @@ def trade_tell(config, rec, state, lane, stem, names, send, now, box=True):
     if same_places(state, rec, stem, names, lane.get("session")):
         return []
     if not places.busy(rec, stem):                # nothing in work: what tops its list comes first, and a
-        top = work_on_list(config, rec, stem)     # housekeeping run is never typed into (can_be_told)
-        if not top or top[0]["id"] not in names:
+        top = work_on_list(config, rec, stem)     # housekeeping run is never typed into (can_be_told); a work order
+        if not top or not places.is_work(top[0]):    # there is no bar: with the score off the pick's first may differ
             return []
     if not box and not fleetwatch.turn_over(lane):    # nothing to judge the line by while its subagents run
         unsent.append(stem)
@@ -1903,11 +1903,11 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                          (config.agents.get(stem) or {}).get("type") == "inspector")
         rule_key = None
         names = offer.get(stem) or []             # v21.5 (K1): a trade is told every order it has a place for
-        if new[0]["id"] not in names:
+        if not places.is_work(new[0]):
             names = []
-        elif same_places(state, rec, stem, names, session):
+        elif names and same_places(state, rec, stem, names, session):
             continue
-        elif len(names) > 1:
+        elif len(names) > 1 or names and names[0] != new[0]["id"]:     # the pick's first, not the list's
             line = places_line(config, rec, stem, names)
         if new[0]["status"] == "reported" and multi(stem):     # v21.2 (K2): an idle inspector is told every report
             ruling, _, _ = places.to_rule_now(config, rec, stem)   # it is to rule at once, not the top one alone
