@@ -314,9 +314,16 @@ def type_line(config, text):
     # a check's line left in this box is emptied before a /clear; left before a check, it gets its Enter
     outcome, detail = typist.line("tmux", name + ":", name, text, s["pause"], s["tries"], pending=typist.digest(LINE),
                                   enter_left=text == LINE)
-    # typed, its Enter sent, and no box drawn since (a turn beginning): it went in, and is never typed twice
+    # typed, and no box drawn since: a turn beginning, or its Enter not sent yet (finish); never typed twice
     went = outcome == typist.SUBMITTED or (outcome == typist.UNREAD and detail != typist.NO_BOX)
     return went, detail or outcome
+
+
+def finish(config, text):
+    """A line typed whose box went out of sight before its Enter: once the box shows it still there, the Enter."""
+    import typist
+    if typist.holds(typist.box(typist.capture("tmux", session(config) + ":")), text):
+        type_line(config, text)
 
 
 def clear(config, pause):
@@ -328,6 +335,7 @@ def clear(config, pause):
         last = read_json(folder(config, "last.json"))
         if last.get("session") != before and last.get("tokens") is None:
             return True
+        finish(config, "/clear")
         time.sleep(pause)
     return False
 
@@ -372,6 +380,8 @@ def ask(config, now, st, kind, pause, alive=None):
             if why == typist.NO_BOX:
                 why += " (a question may be up: tmux attach -t %s)" % session(config)
             return "unanswered", why, None
+        if asked:
+            finish(config, LINE)
         time.sleep(pause)
 
 

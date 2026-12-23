@@ -654,6 +654,29 @@ class BeforeALift(Checks):
         self.assertEqual((got["used"], got["tokens"]["output"]), (42, 4))
         self.assertNotIn("unanswered", self.uc.state(self.config()))
 
+    def test_a_line_typed_whose_enter_was_never_sent_gets_it_and_is_typed_once(self):
+        import typist
+        real, first = typist.enter, []
+
+        def enter(tmux, target, text, *a, **k):        # the box out of sight just after each line is typed
+            if text not in first:
+                first.append(text)
+                return typist.UNREAD
+            return real(tmux, target, text, *a, **k)
+        due = self.a_hold()
+        self.answers(40, due, self.resets)
+        def box(pane, drawn=typist.box):               # the stand-in's box is empty: what is typed there is shown here
+            try:
+                with open(self.play_file + ".typed") as h:
+                    return h.read()
+            except OSError:
+                return drawn(pane)
+        with mock.patch.object(typist, "enter", enter), mock.patch.object(typist, "box", box), \
+                mock.patch.object(self.uc, "CLEAR_SECONDS", 10):
+            self.tick(due)
+        self.assertEqual((self.records()[-1]["outcome"], self.sent()), ("answered", [self.uc.LINE, "/clear"]))
+        self.assertNotIn("dirty", self.uc.state(self.config()))
+
     # ---- on v21.4's files: the status file, the watcher's lines, the times a person can read
 
     def test_the_status_file_says_an_unanswered_check_and_no_week_that_is_over(self):

@@ -2582,3 +2582,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23: review 16 of v21.6: clear. Restacked on v21.4 as it settled and v21.5 on it: a check that fails is one of the
   passes the status file names (`own_failure`). Red first: 1 of 1; then OK (98 of the older bin tests it meets, the
   gate's 83, the monitor's 76).
+- 2026-12-23: review 17 of v21.6: one finding, real, fixed: a check typed whose box went out of sight before its Enter
+  (v21.5 sends none then) was counted as asked; its Enter goes once the box shows it again. Red first: 1 of 1; then OK.
