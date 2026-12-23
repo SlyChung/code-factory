@@ -12,6 +12,10 @@ v19.6 (K1): the meter also holds "limits", {window: {used_percentage, resets_at,
 status line reports (five_hour, seven_day), and the gate shuts on whichever is at the threshold. The top-level fields
 stay the seven-day window's, for readers of the old shape. The pace line (pace()) is the weekly limit's alone.
 
+v21.3: a window also holds agent, whose reading it is, `unproven` (_later), and responded_at, when the session that brought it got that response from Claude (readings.py),
+where that can be told. Between two readings that say it, the later response wins, whichever is higher and whichever
+was written last; HOLD_SECONDS holds off only a reading that cannot say when its response came.
+
 The decision is a pure function of the meter, the threshold and the clock. Staleness is deliberately not an input:
 a stale reading below the threshold allows (an idle fleet uses nothing), and a reading at or above the
 threshold holds until a fresher reading is below it or resets_at has passed.
@@ -26,7 +30,8 @@ import time
 DEFAULT_THRESHOLD = 87.0
 DEFAULT_STOP_MARGIN = 5.0
 # A higher reading is kept for this long against a lower one for the same window, so an idle session that
-# is still showing its last cached rate_limits cannot lift the gate that a busy session has just set.
+# is still showing its last cached rate_limits cannot lift the gate that a busy session has just set. v21.3: only where
+# the lower reading, or the one stored, cannot say when its response came.
 HOLD_SECONDS = 600  # gate.hold_seconds
 
 
@@ -58,7 +63,17 @@ def _window(m):
         raise ValueError("used_percentage outside 0..100")
     if resets <= 0 or seen <= 0:
         raise ValueError("a timestamp is not positive")
-    return {"used_percentage": used, "resets_at": resets, "observed_at": seen}
+    out = {"used_percentage": used, "resets_at": resets, "observed_at": seen}
+    try:                                 # v21.3: a response time that does not read is none, never a malformed meter
+        if _number(m.get("responded_at")) > 0:
+            out["responded_at"] = float(m["responded_at"])
+    except ValueError:
+        pass
+    if isinstance(m.get("agent"), str):  # v21.3: whose reading it is
+        out["agent"] = m["agent"]
+    if m.get("unproven") is True and "responded_at" not in out:       # ... and whether no response of its session
+        out["unproven"] = True                                        # has been seen yet
+    return out
 
 
 def parse_meter(text):
@@ -131,20 +146,41 @@ def stop_routing(info, now=None, margin=DEFAULT_STOP_MARGIN):
                for w in limits.values())
 
 
+def _later(existing, incoming, now):
+    """v21.3: whether the incoming reading's response is the later one: True, False, or None when that cannot be told
+    and the rule from before decides. `unproven`: its session's status line does say when a response comes, and none has
+    been seen from it yet (readings.py), so it never replaces one that was seen, and one that was seen replaces it at
+    once: its time is when it was last drawn, which says nothing of its response. Any other stored reading that does not say was written at observed_at, so its response is no later than that. A time ahead of
+    the clock says nothing."""
+    then, came = existing.get("responded_at"), incoming.get("responded_at")
+    then = then if then is not None and then <= now else None
+    came = came if came is not None and came <= now else None
+    if came is None:
+        return False if then is not None and incoming.get("unproven") else None
+    if then is not None:
+        return came >= then
+    if existing.get("unproven") or existing.get("responded_at") is not None:
+        return True
+    return True if came >= existing["observed_at"] else None
+
+
 def _merge_one(existing, incoming, now, hold):
     if existing is None:
         return incoming
-    if incoming["resets_at"] < existing["resets_at"]:
-        return existing  # an older window
-    same_window = incoming["resets_at"] == existing["resets_at"]
-    if same_window and incoming["used_percentage"] < existing["used_percentage"] and now - existing["observed_at"] < hold:
+    if not same_window(incoming["resets_at"], existing["resets_at"]):
+        return incoming if incoming["resets_at"] > existing["resets_at"] else existing       # a later week, or an older
+    later = _later(existing, incoming, now)
+    if later is None:                                       # the rule from before: a lower reading waits
+        later = not (incoming["used_percentage"] < existing["used_percentage"] and now - existing["observed_at"] < hold)
+    if not later:
         return existing
-    return incoming
+    return dict(incoming, resets_at=max(incoming["resets_at"], existing["resets_at"]))       # one window, one time: the
+    #                                                         watcher's letter for a shut is one for each reset time
 
 
 def merge(existing, incoming, now, hold=HOLD_SECONDS):
-    """The reading to store, window by window: the incoming one, unless it is a stale lower reading of the same
-    window. A window the incoming reading lacks is kept until its reset (the CLI drops a window once it resets)."""
+    """The reading to store, window by window: of one window, the later response's (v21.3); where that cannot be told,
+    the incoming one unless it is a lower reading of the same window within `hold` of the last write. A window the incoming reading lacks is kept until its reset (the CLI drops a window once it resets)."""
     if existing is None:
         return incoming
     if "limits" not in existing and "limits" not in incoming:

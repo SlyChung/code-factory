@@ -17,6 +17,7 @@ DEFAULT_THRESHOLD = 87.0   # same default as _tools/write_fence/usage_gate.py
 MAX_FILE = 65536           # bytes read from the meter / threshold file
 HOUR = 3600
 BURN_WINDOW = 3 * HOUR
+DRAWN_STALE = 600          # v21.3: seconds without any status line drawn: the live figure is shown, and not kept
 FALLBACK_OFFSET = datetime.timezone.utc
 SAME_WEEK = HOUR             # reset times this close are the same week (the meter's and the engine's may differ a little)
 
@@ -54,7 +55,13 @@ def parse_meter(text):
         raise ValueError("used_percentage outside 0..100")
     if resets <= 0 or seen <= 0:
         raise ValueError("a timestamp is not positive")
-    return {"used_percentage": used, "resets_at": resets, "observed_at": seen}
+    out = {"used_percentage": used, "resets_at": resets, "observed_at": seen}
+    try:                                 # v21.3: when its response came, where the meter can say
+        if _number(m.get("responded_at")) > 0:
+            out["responded_at"] = float(m["responded_at"])
+    except ValueError:
+        pass
+    return out
 
 
 def valid_threshold(value):
@@ -186,29 +193,69 @@ class UsageSource:
             kind = "not valid JSON" if isinstance(e, json.JSONDecodeError) else "invalid: %s" % str(e)[:60]
             return None, "meter file malformed (%s)" % kind
 
+    def drawings(self):
+        """v21.3: when each agent's status line was last drawn (readings.json, beside the meter), those that read."""
+        try:
+            with open(os.path.join(os.path.dirname(self.meter_path), "readings.json"), "rb") as h:
+                agents = json.loads(h.read(16 * MAX_FILE).decode("utf-8"))["agents"]
+            agents = list(agents.values())
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            return []
+        out = []
+        for r in agents:
+            try:
+                out.append(_number(r.get("read_at")))
+            except (ValueError, TypeError, AttributeError):
+                pass
+        return out
+
+    @staticmethod
+    def _told(m, live, now):
+        """v21.3: whether the meter says when its response came, for a week that has not reset and is no earlier than a
+        live session's."""
+        return (m is not None and m.get("responded_at") is not None and m["responded_at"] <= now < m["resets_at"]
+                and not (live is not None and (live.get("resets_at") or 0) - m["resets_at"] >= SAME_WEEK))
+
     def poll(self, live=None):
         """Read the usage now. -> (usage dict | None, source dict). Never raises; never invents a number.
         live: the freshest seven_day rate limit a live session reported ({"pct", "resets_at" epoch | None, "at"}) or
         None. When given, it is the reading (source "rate_limits"); its reset time, else the meter's, sets the week.
-        Otherwise the meter is (source "meter")."""
+        Otherwise the meter is (source "meter"). v21.3: a meter that says when its response came is the reading, live or
+        not: a mod that connects again re-sends the figure its session last had, received now, however old it is. Once
+        no status line is drawn (DRAWN_STALE) the live figure is shown again, and not kept: it may be such a one, as
+        when a machine that slept wakes, and nothing says otherwise."""
         m, err = self.read_meter()
-        now = self.clock()
-        if live is not None and (live.get("resets_at") or m is not None):
+        drawings = self.drawings()
+        now = self.clock()               # read after the files: a drawing written meanwhile is not ahead of it
+        drawn = max((t for t in drawings if t <= now), default=None)
+        told = self._told(m, live, now)
+        standing = told and drawn is not None and now - drawn <= DRAWN_STALE
+        if told and live is not None and (live["at"] <= m["responded_at"]
+                                          or m["resets_at"] - (live.get("resets_at") or m["resets_at"]) >= SAME_WEEK):
+            live = None                  # older than the meter's, or of an earlier week
+        kept = None                      # the time the series keeps the figure at, where that is not the reading's own
+        if standing or told and live is None:
+            kept = drawn                 # it stands while the status lines are drawn: an idle factory's burn falls to 0
+            resets, seen, used, origin = m["resets_at"], m["responded_at"], m["used_percentage"], "meter"
+        elif live is not None and (live.get("resets_at") or m is not None):
             resets = live.get("resets_at") or m["resets_at"]
             seen, used, origin = live["at"], float(live["pct"]), "rate_limits"
         elif m is not None:
             resets, seen, used, origin = m["resets_at"], m["observed_at"], m["used_percentage"], "meter"
         else:
             return None, {"ok": False, "error": err}
+        kept = seen if kept is None else kept
+        keep = origin == "meter" or not told
+        week = resets if keep else m["resets_at"]
         with self.lock:
             if self.resets_at is None:
-                self._restore(resets)        # keeps a saved series only when it is for this very reset
-            elif abs(resets - self.resets_at) >= SAME_WEEK:   # a new week: the old series is not this week's
+                self._restore(week)          # keeps a saved series only when it is for this very reset
+            elif abs(week - self.resets_at) >= SAME_WEEK:   # a new week: the old series is not this week's
                 self.series = []
-            self.resets_at = resets
+            self.resets_at = week
             changed = False
-            if not self.series or seen - self.series[-1][0] >= HOUR:
-                self.series.append((seen, used, origin))     # the reading's own time, not the poll time
+            if keep and (not self.series or kept - self.series[-1][0] >= HOUR):
+                self.series.append((kept, used, origin))     # the reading's own time, not the poll time
                 changed = True
             self.series = self.series[-1000:]
             if changed:
@@ -216,11 +263,11 @@ class UsageSource:
             window = [s[:2] for s in self.series if s[0] >= now - BURN_WINDOW]
             burn = slope_per_hour(window)
             series_out = [{"t": self.iso(t), "used_pct": v, "source": src} for t, v, src in self.series]
-            fresh = seen != self._last_seen
-            self._last_seen = seen
+            fresh = keep and kept != self._last_seen
+            self._last_seen = kept if keep else self._last_seen
         if fresh and self.history is not None:
             try:
-                self.history.record_usage(seen, used, origin, resets)
+                self.history.record_usage(kept, used, origin, resets)
             except Exception:
                 pass
         target = self.threshold if self.threshold is not None else read_threshold(self.threshold_path)

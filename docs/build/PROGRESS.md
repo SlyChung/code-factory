@@ -2162,3 +2162,111 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `factory monitor front-door`'s dispatch and usage lines (bin/monitordevices.py, bin/factorycli.py) and v21.1's
   CHANGELOG entry and row, PLAN section and PROGRESS lines. Restored beside v21.2's. Red first on main:
   test_v21_1_front_door_cmd 4 of 8; then with test_v21_2_release 22 OK.
+- 2026-12-22: v21.3, K1 of the owner's brief of 2026-12-22 (the meter after a mid-week reset), alone: the fault costs the
+  first factory work now. The response's sign is `cost.total_api_duration_ms`: the CLI's documentation, then the real
+  CLI 2.1.356 against a local stand-in API (0, 516 after a response, unmoved over five redraws, 0 after /clear, 509).
+  `usage_gate.merge` takes the later response; `readings.py` keeps each agent's; `places` counts the burn across a
+  reset and dates a told reading by the clock. Decided: a session first seen with a figure loses to a later response
+  (its own is no later than that); a new session's old figure is no response; the dashboard prefers a told meter. Red
+  first: the gate 9 of 14, the places 2 of 4 (then a fourth case set to the day's figures), the monitor 1 of 2.
+- 2026-12-22: review 1 of v21.3 (on e4c25a5..23a5821): eight findings. Seven fixed: a session first drawn after the newest
+  response never replaces it; a response is dated by its request, so a long one that began first is not the later; a
+  time ahead of the clock is none; an agent's sessions are kept apart; the dashboard takes the told meter only while its
+  week runs; a stray high figure is not counted as burn; a folder with no locks is still written. The eighth, a drawing
+  that misses the lock and is dated late, is made rare, not impossible: the lock is waited for 10 s, and the next
+  response of any agent puts it right. Red first: gate 5 of 61, places 1 of 5, monitor 1 of 14; then all OK. The fence
+  suite's temp-file check read the lock's first name as one: it is `meter.lock`.
+- 2026-12-22: review 2 of v21.3 (on e4c25a5..437c31d): four findings, all real. The figures of sessions up at the install,
+  drawn every minute, held off a long response (a reading whose session has shown no response gives way to one that
+  has, at once); a drawing that waited for the lock read a newer write as ahead of the clock (timed under the lock now);
+  a reset early in the week was missed by the burn; a meter nothing writes any more read as a slow week (it stands only
+  while some status line is drawn). Red first: gate 2 of 63, places 2 of 7; then all OK.
+- 2026-12-22: review 3 of v21.3 (on e4c25a5..6d5dc0c): four findings, all real. The dashboard held a told meter nothing
+  wrote any more over the live figure, and an idle factory's burn on it never fell (both now by when a status line was
+  last drawn); a figure that flapped counted as burn (one back within 15 minutes is stray); a session's subagents, each
+  adding its own wait, dated its responses minutes back (several calls at once are dated by the last drawing). Red
+  first: gate 1 of 65, places 1 of 7 (3 cases), monitor 2 of 61; then all OK.
+- 2026-12-22: review 4 of v21.3 (on 6d5dc0c..998fb4b): five findings, all real. A drawing that waited for the lock was
+  dated by its writing (now by when it was drawn, and one written after a later one of its session says nothing); a
+  reset climbing back, and a rise across a gap, were taken for stray figures (a stray one jumps both ways, and is back
+  to within a point); one agent's drawing time ahead of the clock hid every other's; a machine that slept showed and
+  kept a re-sent old figure until the next drawing. Red first: gate 2 of 67, places 3 of 10, monitor 2 of 63; then OK.
+- 2026-12-22: review 5 of v21.3 (on 998fb4b..ddbb3dd): six findings, all real, all in review 4's own fixes. A line drawn
+  during the watcher's first passes read as ahead of the clock; a stray figure counted when the work went on under it,
+  or when it came first after a gap; the dashboard kept a dead meter for two minutes after a restart, counted time
+  asleep, and could raise with two polls at once. Red first: places 5 (2 tests, 4 cases) of 12, monitor 2 of 64; then OK.
+- 2026-12-22: review 6 of v21.3 (on ddbb3dd..c7db978): three findings, all real: polls far apart kept a dead meter on
+  the page for good; a collector started after a sleep showed and kept a re-sent figure; use across a gap in the
+  readings was taken for a stray figure. Also `_seen`'s clock reading named in `test_v20_halt_clocks.py`, which the
+  places thread's run found. Decided: a collector that starts on old drawings holds the meter for 3 minutes of polls
+  rather than show a mod's figure. Red first: places 1 (2 cases) of 13, monitor 2 of 65, clocks 1 of 16; then OK.
+- 2026-12-22: review 7 of v21.3 (on c7db978..2b52e14): four findings, all real, all edges of two rules of thumb reviews
+  1 to 6 had grown. Both replaced: the burn counts resets only between readings that say when their response came
+  (those are every session's newest, so none is stray) and counts any others as v21.2 did, last less first; the
+  dashboard shows the live figure once no line is drawn, and keeps it nowhere, so a re-sent old one leaves no mark. Red
+  first: places 2 tests (4 cases) of 10, monitor 1 of 62; then OK.
+- 2026-12-22: review 8 of v21.3 (on 2b52e14..76cfa56): five findings, all real. The burn no longer asks which readings
+  are told: every reading counts alike, each stretch between two falls of 5 points by itself, and a rise counts for at
+  most 30 points an hour, so a stray figure adds a point or two whatever its cause. The dashboard's fallback figure
+  touches neither the series nor its week, and is never one older than the meter's response or of an earlier week. Red
+  first: places 1 test (4 cases) of 9, monitor 1 of 63; then OK.
+- 2026-12-22: review 9 of v21.3 (on 76cfa56..2903299): four findings, all real, all in the burn's one rule. Now: while
+  every reading in the window says when its response came, resets split it and a jump up that is back within 15 minutes
+  is dropped; with any that does not, the burn is v21.2's own, the last less the first, so nothing changes for it. Red
+  first: places 3 tests (5 cases) of 10; then OK.
+- 2026-12-22: review 10 of v21.3 (on 2903299..9fcaeb6): five findings, all real, four of them one cause: the burn told an
+  old figure from use by the time between readings, and an idle reading is stamped every turn. Each reading now keeps
+  its response's time, and a rise counts for at most 30 points an hour since the response before it. Only the readings
+  up to the last that does not say count as v21.2's. Red first: places 3 tests (7 cases) of 10; then OK.
+- 2026-12-22: review 11 of v21.3 (on 9fcaeb6..4254cef): three findings, all real, in the burn: use across the install was
+  dropped, and a rise too fast to be real still counted for its cap, or left a hole its fall dug. Such a reading is now
+  passed over whole, and a figure that is real is taken as soon as the time since makes it possible. Red first: places
+  2 tests (8 cases) of 10; then OK.
+- 2026-12-22: review 12 of v21.3 (on 4254cef..dcc9861): four findings, all real, all from passing a reading over whole:
+  a week truly going that fast read as no burn. Back to counting each rise up to 30 points an hour since the response
+  before it, never less than nothing, and over the install too. Decided: where an old figure cannot be told from use
+  the burn errs high, by a point or two at a turn's distance, which gives fewer places, never more. Red first: places
+  3 tests (5 cases) of 11; then OK.
+- 2026-12-22: review 13 of v21.3 (on dcc9861..653944a): three findings, all real: a dip of a few points lost the use it
+  came back to, use over the install was lost behind redraws, and an old figure long after the last response counted.
+  The count now follows the figure up at 30 points an hour at most and never down but at a reset, which drops what had
+  not been reached: one rule for all three, and for reviews 8 to 12's. Decided: a week truly faster than that, reset
+  within minutes, loses that rise. Red first: places 4 tests (8 cases) of 12; then OK.
+- 2026-12-22: review 14 of v21.3 (on 653944a..3f36093): seven findings, all in the burn's count, most of them the price of
+  the rule review 13 wrote. Taken out whole. The burn is v21.2's own (the reading now less the window's first) with one
+  change: once the figure has fallen 5 points under that first, it counts from the lowest reading since, over an hour at
+  least. So it is never less than v21.2's, and no old figure that has gone again can weigh on it. Known and left: use
+  before the reset is not in it. Red first: places 3 of 10; then OK. Full run on 9fcaeb6 (review 9's commit), as kit,
+  4 workers: 8,951 run, 8,946 passed, 0 failed, 5 skipped.
+- 2026-12-22: review 15 of v21.3 (the whole range, e4c25a5..694f0a8): two findings. One real: a reset was missed when the
+  burn's window began at a low figure (now a fall from the highest since the last one, and the greater of that burn and
+  v21.2's). One not: a failed call might move the API time. Checked on the real CLI, 2.1.356, against a stand-in API:
+  eight calls answered 400 and two answered 529, a retry among them, left it unmoved. Red first: places 2 of 10; then OK.
+- 2026-12-22: review 16 of v21.3 (on 694f0a8..1dde7e5): four findings, all real, all in finding the reset: an old high
+  figure moved it, one before told readings or in two steps was missed, and a low figure undone by the next was taken
+  for one. Each is a line of `last_reset` now. A test case went: an old high figure with no reset before it in the window,
+  which nothing makes. Red first: places 2 of 10; then OK.
+- 2026-12-22: review 17 of v21.3 (on 1dde7e5..018c494): three findings, all real, all in review 16's `last_reset`: idle
+  turns at the reset's figure dragged it along, a second reset in the window was passed over, and a reset from a low
+  figure read as undone. Red first: places 2 (5 cases) of 11; then OK.
+- 2026-12-22: review 18 of v21.3 (on 018c494..21257cf): five findings, all real, all from `last_reset` following the figure
+  turn by turn. It now takes the window's lowest reading, which no session's old figure can move, so every case found so
+  far holds. Decided, for the owner to check: two rare resets are left unseen by the burn (one that first reads above the
+  window's first figure, and a second within `board.burn_hours` that reads above the first); the burn is then as if the
+  reset had not been, and the gate, the pace and the figure itself are right all the same. Red first: places 1 test (8 cases) of 11; then OK.
+- 2026-12-22: review 19 of v21.3 (on 21257cf..0fecf03): four findings. Two real, fixed: an old low figure high in the week
+  taken for a reset (a reset now reads near 0), and the reset moved to a later reading as low (now the first). Two are
+  the limits decided in review 18, kept: a reset that first reads higher, and a second one within the window. Every
+  rule tried that saw those let some old figure make or move a reset (reviews 8 to 18). Red first: places 1 test
+  (4 cases) of 11; then OK.
+- 2026-12-22: review 20 of v21.3 (the whole range, e4c25a5..cf20d23): two findings, both real, none in the burn. A later
+  response whose reset time was seconds lower moved the window's stored one down, and the owner could get a second
+  letter for one five-hour shut; a clock put back dropped the session in use from its agent's kept ones. Red first: gate
+  2 of 68; then OK.
+- 2026-12-22: review 21 of v21.3 (on cf20d23..4e699f5): one finding, real: with one reset time kept for a window, a
+  reading that cannot be told and says a time seconds lower was dropped as an older week's. The merge now tells weeks
+  apart by `same_window` everywhere. Red first: gate 1 of 68; then OK.
+- 2026-12-22: v21.3's full run at 87ba2bc: 8,953 run, 8,947 passed, 1 failed, 5 skipped. The failure is a test's own race
+  (tmux refuses a new session while its server, whose last session was just killed, is on its way out): the stand-in now
+  tries again. CI found another, in a v21.3 test: a response is dated by its request, 20 ms before the drawing, so on a
+  fast machine before the test's own clock. Tests only; both files run alone, OK.

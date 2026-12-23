@@ -1160,3 +1160,9 @@ its own commits:
 - [x] K3, why idle: six classes in the capacity record; Lanes, Efficiency, Health, the Board, `factory status`, the export.
 - [x] K4, the pages inside their caps, the signed rows kept; `upgrades/v21.2.toml`.
 - [x] Release: the CHANGELOG's entry with its defaults; `factory monitor restart` made to exist, with a test.
+
+## v21.3 (K1 of the owner's brief of 2026-12-22, `BRIEF-THE-METER-AFTER-A-RESET-AND-A-FACTORY-READ-FROM-ITS-FILES.md`; built on v21.2, merged)
+
+- [x] K1, the newest response wins: each agent's reading kept with its response's time (`hooks/usage_gate/readings.py`),
+  the later response taken at once inside a week, the landing worked out from it on the same pass.
+- [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.

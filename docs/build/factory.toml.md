@@ -212,7 +212,7 @@ update window is open, the millwright may write exactly the files it lists (docs
 | --- | --- | --- |
 | `threshold` | 87 | 87 (was the file `usage/threshold`; a missing or out-of-range value takes 87) |
 | `stop_margin` | 5 | 5 (orchestrator holds at threshold - 5) |
-| `hold_seconds` | 600 | 600 |
+| `hold_seconds` | 600 | 600. v21.3: holds off a lower reading only where it, or the one stored, cannot say when its response came; between two that can, the later response wins at once. |
 | `meter_file` | `"<tools_dir>/usage/meter.json"` | `_tools/write_fence/usage/meter.json` |
 | `escalate_to` | none: the owner's mailbox (v19.3; it was the orchestrator) | the owner |
 | `pace` | true | v19.6: the weekly limit is paced to its reset. At any moment the factory may have used the share of the week elapsed × (`threshold` - `owner_reserve`) + `pace_lead` points; at or over that line, and under the threshold, it holds: what was picked goes on, nothing new starts. false: the pace off; every limit is still read, so a five-hour window at `threshold` still shuts the gate (v19.5 read the weekly limit alone). true or false; anything else is refused when the file is read. |

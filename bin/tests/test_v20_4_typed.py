@@ -51,8 +51,12 @@ class BlindBase(T.Pane):
             cmd.append("--never")
         if turn:
             cmd += ["--turn-hook", "%s %s --config %s %s" % (sys.executable, T.RECORD, self.toml, stem)]
-        r = subprocess.run(["tmux", "new-session", "-d", "-s", session, "-x", "150", "-y", "40"] + cmd,
-                           capture_output=True, text=True)
+        for _ in range(20):           # the last session just killed: tmux's server may still be on its way out, and a new
+            r = subprocess.run(["tmux", "new-session", "-d", "-s", session, "-x", "150", "-y", "40"] + cmd,   # one is
+                               capture_output=True, text=True)                                        # refused by it
+            if r.returncode == 0 or "server exited" not in r.stderr:
+                break
+            time.sleep(0.1)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.wait_for(lambda: "❯" in self.pane(stem))
         return session
