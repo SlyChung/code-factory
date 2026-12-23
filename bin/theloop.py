@@ -801,7 +801,8 @@ def told_places(state, rec, stem, names, session, now, old=None):
     (not_taken) runs on."""
     import places
     was = (state.get("places_told") or {}).get(stem) or {}
-    begun = session is None and old is not None    # typed into a session just begun: its clock is its own
+    begun = (session is None and old is not None    # typed into a session just begun: its clock is its own, and runs on
+             and not (was.get("session") is None and was.get("old") == old))      # at a second tell of the same one
     runs_on = was and not was.get("answered") and not begun and was.get("session") in (None, session) and all(
         places.unpicked(rec.orders.get(i)) for i in was.get("orders") or [])
     tells_end(state, [i for i in was.get("orders") or [] if i not in names], now, rec)

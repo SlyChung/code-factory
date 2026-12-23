@@ -2738,3 +2738,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   first: 2 of 2; then the loop's class OK (33).
 - 2026-12-23: review 33 of v21.7: one finding, real, fixed. The count tiles never say that no order waits while one does.
   Red first: page 1 of 22; then the pages' suite all passed.
+- 2026-12-23: review 34 of v21.7: two findings, both real, both fixed. The clock of a trade that picks none runs on
+  through a changed set told behind one clear; a report is not taken as begun while the inspector is at one that holds no
+  place. Red first: 2 of 2; then `test_v21_7_placelog` 107.

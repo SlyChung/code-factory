@@ -668,6 +668,20 @@ class TheRecord(Log):
         self.pass_(NOW + 8 * MIN)
         self.assertEqual(began()[1:], [(b, NOW + 8 * MIN)])
 
+    def test_a_report_is_not_begun_while_the_inspector_is_at_one_that_holds_no_place(self):
+        check, oid = self.order("alpha"), self.order("beta")
+        self.pass_(NOW - MIN)
+        self.take(oid, NOW)
+        self.pass_(NOW + MIN)
+        self.done(oid, NOW + 2 * MIN)
+        old = self.places.to_rule_now
+        self.addCleanup(lambda: setattr(self.places, "to_rule_now", old))
+        self.places.to_rule_now = lambda config, rec, stem=None: (
+            [rec.orders[check]] + old(config, rec, stem)[0],) + old(config, rec, stem)[1:]       # a check order, told of
+        self.lane("inspector", state="working")
+        self.pass_(NOW + 4 * MIN)
+        self.assertNotIn("ruling started", [e["event"] for e in self.events(oid)])
+
     def test_a_step_of_the_pool_leaves_its_line(self):
         import test_v21_places as P
         config = self.config()
@@ -1149,6 +1163,18 @@ class WithTheLoop(F.Fill):
         self.lane("smiths", ctx=20000, session="s2")
         self.turn(NOW + 4 * MIN)
         self.assertIn(oid, theloop.read_state(self.config()).get("tells_ended") or {})
+
+    def test_the_clock_of_a_trade_that_picks_none_runs_on_behind_a_clear(self):
+        import theloop
+        a, b = self.order("beta"), self.order("gamma")
+        rec, state = self.board.load(self.vault), {}
+        theloop.told_places(state, rec, "smiths", [a], "s1", NOW - 60 * MIN)
+        theloop.told_places(state, rec, "smiths", [a], None, NOW, "s1")          # cleared since: the next one's
+        self.assertEqual(state["places_told"]["smiths"]["at"], NOW)
+        state["places_told"]["smiths"]["waited"] = 5 * MIN
+        theloop.told_places(state, rec, "smiths", [a, b], None, NOW + 5 * MIN, "s1")
+        t = state["places_told"]["smiths"]
+        self.assertEqual((t["at"], t["waited"], t["orders"]), (NOW, 5 * MIN, [a, b]))
 
     def told_long_after_a_clear(self, extra):
         """Cleared with nothing on its list, and told an hour later: its lane shows the old session until it works."""
