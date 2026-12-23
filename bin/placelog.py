@@ -340,6 +340,13 @@ def follow(config, st, now):
     return log, rec
 
 
+def _aside(config):
+    """The trades that take no order now: the loop's (places.set_aside), and with extra places off, where it sets aside
+    none that is down, those too."""
+    import theloop
+    return set(places.set_aside(config)) | set(theloop.read_state(config).get("absent") or ())
+
+
 def could_take(config, st, rec, now):
     """{trade: [order ids]}: the orders that could take a free place now. The watcher's own count (places.json's
     `fillable`), and with no ceiling set, where it keeps none, the order each idle trade could pick."""
@@ -348,7 +355,7 @@ def could_take(config, st, rec, now):
         return dict((st.get("fillable") or {}).get("orders") or {})
     if fleetwatch.pace_holds(config, now):
         return {}
-    return places.fill(config, rec, now, 0, places.set_aside(config))
+    return places.fill(config, rec, now, 0, _aside(config))
 
 
 # ---------------------------------------------------------------- the places by state
@@ -535,7 +542,7 @@ def view(config, rec, now):
     unmatched = (UNMATCHED[still] if still else "the watcher has not turned" if not turning
                  else "the watcher's record of the places has failed" if behind else None)
     s = standing(config, rec, held, ready, allowed)
-    aside = places.set_aside(config)
+    aside = _aside(config)
     scores = score.table(config, rec) if score.on(config) else {}
     stood, ran = log.get("could") or {}, None if log.get("stopped") else log.get("t")
     lent = sorted((o for v in s["by_trade"].values() for o in v if o["status"] == "reported"),

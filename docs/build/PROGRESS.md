@@ -2726,3 +2726,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23: review 29 of v21.7: two findings, both real, both fixed. A report filed while a turn runs keeps the ruling
   that turn recorded; every time on the screen is shown at the offset the factory's clock had then (`offsets` in the
   document). Red first: bin 2 of 2, page 1 of 21; then OK.
+- 2026-12-23: review 30 of v21.7: one finding, real, fixed. With extra places off too, a trade whose session is down is
+  no place that could be filled, in the record or on the screen (`absent` in loop.json, read by nothing else). Red first:
+  1 of 1; then the loop's class OK (30).

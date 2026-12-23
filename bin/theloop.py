@@ -1997,11 +1997,13 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     # v21.5: ... and the trades whose session is down, but for one this pass will start (registered idle, work on its
     # list it was not told of): neither is named an order, and no place is kept for either, here or at a pick
     # (places.set_aside)
-    aside = finishing | over
-    for t in places.trades(config) if places.enabled(config) else ():
+    absent = set()
+    for t in places.trades(config):
         had_told = (state.get("told") or {}).get(t) or []
         if not running(t) and not (t in idle and any(told_key(o) not in had_told for o in work_on_list(config, rec, t))):
-            aside.add(t)
+            absent.add(t)
+    state["absent"] = sorted(absent)              # v21.7: with extra places off too, for the record of the places alone
+    aside = finishing | over | (absent if places.enabled(config) else set())
     state["aside"] = sorted(aside)
     disk = read_state(config)                     # said at once: an agent told below picks while this pass still types,
     if (disk.get("aside") or [], disk.get("finishing") or {}) != (state["aside"], state["finishing"]):    # and its

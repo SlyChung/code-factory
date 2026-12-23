@@ -936,6 +936,20 @@ class WithTheLoop(F.Fill):
         self.follow(NOW + (minutes + 1) * MIN)
         return [t / MIN for t in self.log.tell_to_pick(self.log.read_events(self.config()), 0)]
 
+    def test_with_extra_places_off_a_trade_that_is_down_could_fill_no_place(self):
+        import board
+        self.set_board("score = true\n")
+        self.up.remove("smiths")
+        off, on = self.order("beta", "smiths"), self.order("gamma", "masons")
+        for m in (0, 2, 4):
+            self.turn_(m, extra=0)
+        self.follow(NOW + 6 * MIN)
+        self.assertNotIn(off, self.log.read_state(self.config())["could"])
+        self.assertEqual(self.log.read_state(self.config())["ready"], {"masons": [on]})
+        v = self.log.view(self.config(), board.load(self.vault), NOW + 6 * MIN)
+        row = next(r for t in v["trades"] if t["agent"] == "smiths" for r in t["rows"])
+        self.assertEqual((row["state"], row["word"]), ("waits", "Trade not taking orders"))
+
     def test_an_order_added_to_an_offer_is_told_when_it_was_added(self):
         for m in (0, 2, 4):
             self.turn_(m)
