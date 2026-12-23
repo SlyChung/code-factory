@@ -464,6 +464,8 @@ def send(config, stem, text, kind="line", now=None, enter_left=None, follow=Fals
             entry["disputed"] = detail
         if detail == OUT_OF_SIGHT:                # v21.5: the kit's line waits in that box; a paste seen there later may
             entry["hash"], entry["pasted"] = digest(text), False     # be the owner's, so it is never taken for the kit's
+        if detail == OUT_OF_SIGHT or (outcome == UNREAD and (left or {}).get("blind")):
+            entry["blind"] = True                 # v21.5: emptied before a line is typed with no box to read, whenever
         if outcome == HELD:                       # the review of #53: the ledger names what the box holds now
             found = box(capture("tmux", session + ":"))
             if found and pasted(found):           # the kit's own line, collapsed: kept as the kit's

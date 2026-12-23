@@ -2444,3 +2444,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   line that goes in while a later one is being sent counts as told too; a line that was never typed does not take the
   kept one's place; a clear's second try is not spent on a line that waits. Red first: 3 of 114, two of them by the
   missing `typist.WENT_IN`; then OK.
+- 2026-12-23: review 24 of v21.5 (on 4b6b702..6a93d58): one finding, real, fixed: a line left with no Enter is emptied
+  before another is typed with no box to read, also when a pass that typed nothing came between. Red first: 1 of 115.

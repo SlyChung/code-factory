@@ -1526,6 +1526,26 @@ class ReviewTwentyThree(Fill):
         self.assertFalse(theloop.read_state(self.config())["clear_checks"]["builders"].get("retried"))
 
 
+class ReviewTwentyFour(Fill):
+    """Review 24 of v21.5: a line left with no Enter is emptied before one is typed with no box to read."""
+    def test_a_line_left_out_of_sight_is_emptied_before_the_next_is_typed_unread(self):
+        import typist
+        self.turn(NOW)
+        keys = []
+        said = [(typist.UNREAD, typist.OUT_OF_SIGHT), (typist.UNREAD, typist.NO_BOX), (typist.UNREAD, typist.NO_BOX)]
+        for name, stand in (("line", lambda *a, **k: said.pop(0)), ("running", lambda s: True), ("capture", lambda *a: ""),
+                            ("_keys", lambda t, g, args: keys.append(args)), ("wait", lambda s: None),
+                            ("typing", lambda *a: False), ("turn_started", lambda *a: "its hook"),
+                            ("turn_state", lambda *a: state[0])):
+            self.addCleanup(setattr, typist, name, getattr(typist, name))
+            setattr(typist, name, stand)
+        for k, state in enumerate((["over"], ["working"], ["over"])):    # the box unread, first with its turn running
+            typist.new_pass()
+            typist.send(self.config(), "builders", "pick %d now" % k, now=NOW + k * MIN)
+        self.assertEqual(keys[-2:], [["-l", "pick 2 now"], ["Enter"]])
+        self.assertIn(["C-u"], keys[:-2], keys)
+
+
 class ASettingChanged(Fill):
     def setUp(self):
         super().setUp()
