@@ -1191,4 +1191,4 @@ its own commits:
   `hooks/usage_gate/check_statusline.py`); `factory usage check`; the settings under `[gate]`.
 - [x] K2, when the week was read and by what, on the dashboard and in `factory status`; each check in the ledger under its
   own name; Health's red item for one that got no answer.
-- [ ] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
+- [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
