@@ -36,6 +36,7 @@ const usageOf = (u) => ({
   cacheRead: u ? num(u.cache_read_input_tokens) : 0,
   cacheWrite: u ? num(u.cache_creation_input_tokens) : 0,
 });
+export const fromTurnStart = (e) => ({ agentId: str(e && e.agentId) });   // v21.5: whose turn
 export const fromTurnComplete = (e) => ({ agentId: str(e && e.agentId), ...usageOf(e && e.usage) });
 const pos = (x) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : undefined);
 export const fromMeasure = (e) => ({
@@ -76,4 +77,5 @@ export const fromUsage = (u) => {
 export const fromStep = (e, r) => ({ agentId: str(e && e.agentId), hasUsage: !!(r && r.usage), ...usageOf(r && r.usage) });
 export const fromNotification = (e) => ({ type: str(e && e.notification_type) });
 export const fromSubagent = (e) => ({ id: str(e && e.agent_id), type: str(e && e.agent_type) });
+export const fromPermission = (e) => ({ agentId: str(e && e.agent_id) });   // v21.5: whose prompt; no word of what for
 export const fromSessionEnd = (e) => ({ reason: str(e && e.reason) });

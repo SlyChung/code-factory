@@ -168,6 +168,12 @@ class Floor(Halts):
         self.assertTrue(f["board"]["for_owner"][0]["held"])
         self.assertEqual([x.get("held", False) for x in f["findings"]], [True, False], "only the red ones")
 
+    def test_a_factory_toml_not_taken_up_is_never_held(self):
+        # review 12 of v21.5: edited while halted, it is still wrong after it, and a halt never made it so
+        self.halted(NOON - 7200)
+        self.shape["findings"][0]["kind"] = "config"
+        self.assertEqual([x.get("held", False) for x in self.floor()["findings"]], [False, False])
+
     def test_a_stuck_order_is_never_held(self):
         # H-9 of the halt review: the board's "stuck" has no start, and a halt never made an order stuck
         self.halted(NOON - 7200)

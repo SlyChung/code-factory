@@ -518,6 +518,16 @@ def turn_over(lane):
     return lane.get("state") == "idle" and not lane.get("subs_running")
 
 
+def own_turn_over(lane):
+    """v21.5 (K1): whether the session itself is at its prompt, its background subagents running or not (a result comes
+    back as a turn of its own: code.claude.com/docs/en/sub-agents). The monitor reads a session with live subagents as
+    working, so this goes by the session's own state (lanes_now.own_state); a monitor that does not write it says
+    nothing of this, and the turn is over only as turn_over has it. For the tell of places alone."""
+    lane = lane or {}
+    own = lane.get("own_state")
+    return own == "idle" if own else turn_over(lane)
+
+
 def idle(lane, now):
     """Whether a line may be typed into an agent's session: its turn is over (turn_over). v17.3 (A3): an agent with no
     lane (no last call in the monitor's history) is idle: its session's running decides, and the answer to the poke
@@ -1258,6 +1268,18 @@ def monitor_pass(config, now):
         return [("monitor", "the monitor's pass failed: %s" % type(problem).__name__)]
 
 
+def offers_back(config):
+    """v21.5 (K1): the gate is shut, so a pick of the orders a trade was told of is refused: told again once it opens,
+    and the time until then is not counted against anyone."""
+    import places
+    import theloop
+    places.pause(config)
+    state = theloop.read_state(config)
+    if state.get("places_told"):
+        state["places_told"] = {}
+        theloop.write_state(config, state)
+
+
 def turn(config, now):
     """The passes after the fresh pass, in order, each run when the one before it has finished; none while the usage
     gate is shut. -> [(name, [(stem, outcome)])], a generator, so a pass that raises stops the ones after it. V20, the
@@ -1268,6 +1290,7 @@ def turn(config, now):
         return
     if gate_is_shut(config, now):
         shut_letter(config, now)          # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
+        offers_back(config)
         return
     try:                                  # v19.6 (K1): the pace, kept once a turn; its line in the turn's record,
         got = pace_now(config, now, write=True)       # said when a hold starts or lifts ("not:" lines are not printed)
@@ -1304,6 +1327,9 @@ def turn(config, now):
         followed = [("*", "what followed the pokes cannot be written: %s" % type(problem).__name__)]
     if followed:
         yield "pokes", followed
+    if not config.floor["enabled"]:       # v21.5: the floor pass, which clears each finding once its cause is gone, is off
+        import floor
+        floor.clear_findings(config, now)
 
 
 def status_written(config, now, failed=None):
@@ -1347,12 +1373,42 @@ def keep_line(config, now, line):
         pass
 
 
+def take_config(now):
+    """v21.5 (K4): the settings for this pass: a changed factory.toml taken up; one that cannot be read, or holds a value
+    of the wrong kind, leaves the settings the watcher had and is a red item on Health until it is put right."""
+    config, fault = lib().fresh_config()
+    try:
+        import floor
+        path = floor.config_fault_path(config)
+        if fault:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as h:
+                h.write(fault + "\n")
+            floor.find(config, "factory.toml", "the watcher keeps the settings it had: %s" % fault, now,
+                       cause={"kind": "config"})
+        elif os.path.exists(path):
+            os.remove(path)
+            floor.clear_findings(config, now)
+        own_failure("settings")
+    except Exception as problem:                  # what Health says never stops a pass; the status file says it failed
+        own_failure("settings", problem)
+    return config
+
+
+def turns_every(every):
+    """v21.5: a watcher told to turn seldom has not stopped between two turns: the clocks that count only while it turns
+    (places.GAP) allow for two of them."""
+    import places
+    places.GAP = max(places.GAP, 2 * every)
+
+
 def main(argv):
     args = list(argv)
     dry = "--dry-run" in args
     every = MAIL_EVERY
     if "--every" in args:
         every = float(args[args.index("--every") + 1])
+        turns_every(every)
     if "--once" in args:                  # v17 (K2), v18: one turn of the loop, in the loop's order
         config = lib().config()
         now = time.time()
@@ -1364,6 +1420,7 @@ def main(argv):
         halted = not dry and halt.read(config) is not None    # V20, the halt (H2): no pass, the fresh pass included
         if not halted and not dry and gate_is_shut(config, now):     # as the loop: a shut gate runs no pass
             print("the usage gate is shut: no pass runs")
+            offers_back(config)
             status_written(config, now)
             return 0
         beat(config, now, FRESH_EVERY)
@@ -1398,14 +1455,15 @@ def main(argv):
         say("watch: cannot record the loop's start: %s" % type(problem).__name__, err=True)
     while True:
         try:
-            config = lib().config()
             now = time.time()
+            config = take_config(now)
             beat(config, now, FRESH_EVERY)
             said("monitor", monitor_pass(config, now))           # K1 (first-day faults): halted or not
             said("repair", repair_pass(config, now), every_line=True)     # v20.5: a repair window's limit, halted or not
             halted = halt.read(config) is not None    # V20, the halt (H2): no pass runs, the fresh pass included
             if not halted and gate_is_shut(config, now):
                 shut_letter(config, now)  # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
+                offers_back(config)
                 failed = None
             else:
                 if not halted:

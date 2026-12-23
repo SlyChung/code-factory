@@ -59,7 +59,7 @@ export const register = (on) => {
   });
   on('session.start', ($, e, next) => { note($, 'session.start', () => ({})); return next(e); });
   on('session.end', ($, e, next) => { note($, 'session.end', () => X.fromSessionEnd(e)); return next(e); });
-  on('turn.start', ($, e, next) => { note($, 'turn.start', () => ({})); return next(e); });
+  on('turn.start', ($, e, next) => { note($, 'turn.start', () => X.fromTurnStart(e)); return next(e); });
   on('turn.complete', ($, e, next) => { note($, 'turn.complete', () => X.fromTurnComplete(e)); return next(e); });
   // The one streaming hook: it forwards every chunk and the result untouched and reads only the step's usage counts
   // (v1.4: the main loop's steps too, so its tokens arrive per request).
@@ -69,8 +69,8 @@ export const register = (on) => {
     return r;
   });
   on('session.measure', ($, e, next) => { note($, 'session.measure', () => X.fromMeasure(e)); return next(e); });
-  on('classic.PermissionRequest', ($, e, next) => { note($, 'permission', () => ({})); return next(e); });
-  on('classic.PermissionDenied', ($, e, next) => { note($, 'permission.done', () => ({})); return next(e); });
+  on('classic.PermissionRequest', ($, e, next) => { note($, 'permission', () => X.fromPermission(e)); return next(e); });
+  on('classic.PermissionDenied', ($, e, next) => { note($, 'permission.done', () => X.fromPermission(e)); return next(e); });
   on('classic.Notification', ($, e, next) => { note($, 'notification', () => X.fromNotification(e)); return next(e); });
   on('classic.SubagentStart', ($, e, next) => { note($, 'subagent.start', () => X.fromSubagent(e)); return next(e); });
   on('classic.SubagentStop', ($, e, next) => { note($, 'subagent.stop', () => X.fromSubagent(e)); return next(e); });

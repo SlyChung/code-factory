@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v21.5 | at the tag | A trade fills the places it is given: told at its own prompt, its subagents running or not, of every order it has a place for; named no new order past its context's threshold; the places a trade could fill counted and red on Health; a changed factory.toml taken up without a restart | kit | proposed |
 | v21.4 | at the tag | A factory that can be read from its files: one status file and one line each pass, who wrote what to the meter, times a person can read, what followed each poke, and no idle clear over an unread letter | kit | proposed |
 | v21.3 | at the tag | The newest response wins: the usage meter takes the figure of the session that last got a response, so a mid-week reset is seen at once and an old figure drawn again changes nothing | kit | proposed |
 | v21.2 | at the tag | Which order goes next: a score for every ready order, the highest picked first; a report keeps the place its order was picked on, lent to the inspector, who rules up to four at once; the measure says why an agent is idle | kit | proposed |
@@ -75,6 +76,111 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v21.5
+
+**v21.5: a trade fills the places it is given.** From the owner's brief of 2026-12-22 ("a trade fills the places it is
+given"), built on v21's places and v21.2's score. When a trade is told, and of what, changes; the rules of a pick do
+not, but for a trade past its context's threshold, which takes no new order and has no place kept for it (K2, below). **No charter changes**, so there is no `upgrades/` file; `method/the-loop.md` changes with the kit.
+
+The day's case: eight extra places given and one used for over half an hour, with four orders a trade could have picked
+in four free repositories. It was told late, because its background subagents were running, and of one order.
+
+### What a trade is told, and when (K1)
+
+- **As soon as its own turn is over.** A trade works each order through background subagents, and the monitor draws a
+  session with live subagents as working, so the tell waited for the last of them. The monitor now also keeps the
+  session's own state (`own_state` on the agent and in `lanes_now`), and this one tell goes by it. Every other line, and
+  every clear, still waits for the subagents. (A background subagent's result "reach[es] Claude as a completion
+  notification in a later turn": code.claude.com/docs/en/sub-agents, read 2026-12-22; also seen on the real CLI.)
+- **Every order it has a place for, in the order to pick them,** each with its score in words: one to a repository, a
+  denial back on its list first and alone, no more than the free places (`places.fill`: the pick's own rules, walked
+  forward). A place offered to one trade is not offered to the next in the same pass.
+- **A trade with nothing in work is told the same way**: when idle, at the start of a cleared session, and at its prompt
+  after a turn that ended with nothing picked.
+- **Only what its pick would allow at that moment,** whichever trade picks first of those told in one pass. An offer is no
+  reservation: orders of a higher score that open for another trade before it has picked are offered the places, as v21.2's
+  order has it. Whichever trade is slower then has a pick refused, saying why, and is told of the next place it has.
+  The same can happen beside a trade whose last line did not go in, or that was told and picked none: it is served after
+  the others, but the first order of one with nothing in work needs no extra place and is always named to it. Waiting
+  could leave it idle for a quarter of an hour; a refused pick costs a short turn.
+- **Once for a set.** A new line goes only when the orders it names change; a new session, a hold that lifted, a halt or
+  a shut gate that ended, or a set that was gone and is back is told afresh. A line that did not go in is owed. So is one
+  the loop did not see go in, and there the same set may be said twice: its Enter pressed and the box out of sight just
+  after, or left in the box and sent by another command's line (`factory poke`, a letter's notice). Said twice costs a
+  trade one short turn; taken for told, it could cost it the orders.
+- A trade told of orders that picks none in 15 minutes is a red item on Health while that holds. A changed set does not
+  start that clock again.
+- **The hook at a turn's end agrees.** It asks once a session for an ending of the first picked order; a trade in a
+  factory with extra places is now told to file nothing while its subagents run it in the background.
+- **A subagent's permission prompt does not hold the tell back.** Lanes draw the session as waiting, as before; the
+  monitor's mod now also says what the session's own loop is. Nothing is typed while a prompt is on the screen, and
+  a line's Enter waits until the box is seen again: one asked between the two is not answered by it. What is left
+  is the moment between that last look and the key, a few milliseconds, which no reading of a screen closes.
+- **An order picked and ended between two passes ends its session,** as one the kit saw in work does.
+
+### A fresh session for rolling work (K2)
+
+A trade past its context's threshold with orders in work is named no new order. Those it holds reach their verdicts, it
+is cleared, and its new session is told. v21 cleared it there with orders in work, and a trade always holding an order
+with subagents running was never cleared; `board.finish_before_clear = false` gives that rule back. A pick of its own is
+refused meanwhile, saying why, or a trade that picks after each report would never get there; a new session (a clear, a
+restart) picks at once. The inspector's rule is unchanged.
+
+**No free place is kept for a trade that is named no order.** v21 keeps the last free places for the highest orders
+across the factory. One kept for a trade past its threshold, or one whose session is down, would stand empty until that
+trade is cleared or started, so the next trade may take it. The same for one reworking a denial, which picks nothing
+new until it reports again; one whose denial is back on its list keeps one place, for that. Two orders of one trade in one repository now keep one place
+between them, not two: they can never be in work together.
+
+### The places a trade could fill (K3)
+
+Each capacity line counts them (`fillable`: free places matched to pickable orders, one to a repository, a trade's own
+first place included) and how long that has stood (`fillable_minutes`: the longest any one order in it has been
+waiting for its trade, or a trade has been offered some and picked none, so places that open and fill each pass read
+none). `factory status` and Lanes say it
+("3 places a trade could fill, 40 minutes"), the day's export has both columns, and at 30 minutes it is a red item on
+Health until it is none. A hold has none; a trade past its threshold is not counted; time with no watcher turn (a halt, a
+shut gate) is not counted, and a watcher that stopped, or whose step failed, leaves no count and no red item.
+
+### A changed setting takes effect (K4)
+
+- **The watcher takes up a changed `factory.toml` on its next pass.** One it cannot read, or with a value of the wrong
+  kind, leaves the settings it had and is a red item on Health naming the fault. Lanes go by the ceiling the watcher goes
+  by. The monitor's own settings are still read at its start. A file that changes what the running sessions and
+  the monitor were started with (`project.root`, a folder in `[layout]`, the `dir` or `type`
+  of an agent whose session is up, or that agent gone, `launcher.session_prefix`, `monitor.history_db`,
+  `monitor.tmux_session`) is not taken up either, until what it changes was started after the change was seen: for an
+  agent's own the item says `factory restart <agent>`; for the rest, to put it back, `factory down` (and, for the
+  monitor's, to end its session, which `factory down` leaves), change it, `factory up`. An agent restarted on a changed
+  value that is then put back runs on the changed one, unsaid, until it is restarted again. An agent added,
+  or retired with its session down, is taken up; the monitor's lanes, which every tell and clear go by, know an added one
+  once `factory monitor restart` has run, as before. A watcher started anew reads the file as it stands, as it always has:
+  put a file at fault right before restarting it.
+- **`factory status` lists the agents whose settings are behind `factory.toml`**, with the commands that bring them up to
+  date (a raised ceiling sizes a trade's subagent limit). The raised ceiling itself is in force one pass later with no
+  restart, as the brief asks, so until a trade is restarted it may be told of more orders than its session runs
+  subagents for at once: the rest wait their turn in that session. `factory apply settings`, then `factory restart
+  <trade>`, sizes it to the new ceiling.
+- **The places line says what the next place waits for**: "2 more to come, the first in 12 min", or "one a pass".
+
+### Defaults one edit can undo
+
+| Default | Where | Value |
+| --- | --- | --- |
+| Places a trade could fill, unfilled this long, are red on Health | `board.unfilled_minutes` | 30 |
+| A trade told of orders that picks none in this long is red on Health | `board.told_pick_minutes` | 15 |
+| Past its threshold a trade finishes its orders before it is cleared | `board.finish_before_clear` | true (false: v21's) |
+| The longest stretch between two watcher turns that still counts | `bin/places.py`, `GAP` | 600 s |
+
+### Upgrading
+
+`factory apply kit v21.5`; `factory verify`; `factory down`, `factory up`; then `factory monitor restart`, which the new
+tell rests on: until the monitor says a session's own state, a trade is told as in v21.2, once its subagents are done.
+Nothing must happen before the agents start.
+
+**A running factory.** Work already open is finished as it was started. The first new tell comes on the first pass after
+the install. The owner's mailbox gets nothing new.
 
 ## v21.4
 

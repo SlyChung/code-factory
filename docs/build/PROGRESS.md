@@ -2330,3 +2330,180 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23: review 10 of v21.4 (on c1a699f..4288ced): five small findings, all on the read hook's rule for the watcher's
   folder: an `ls | grep` refused for an `r` in its pattern, a script beside the text `lines-` refused, and three spellings
   that passed. The command's quotes are taken out before it is matched, and grep's options are read in one place. Red first: 22 cases.
+- 2026-12-22: v21.5, a trade fills the places it is given (K1 to K5). Found on the way: `turn_over` was not the only thing
+  holding the tell back; the collector itself draws an idle session with live subagents as working, so the kit could not
+  see the prompt at all. The session's own state is now kept beside the drawn one. Decided: the brief's K2 replaces v21's
+  clear past the cap with orders in work (`board.finish_before_clear`, false gives it back; v21's test runs with it
+  false); a trade's own first place counts as one it could fill; time with no watcher turn is not counted. Red first on
+  main's code: bin 30 of 32, monitor 4 of 4, node 2 of 2; then all OK.
+- 2026-12-22: review 1 of v21.5 (on 998fb4b..a822045): eight findings, all real, all fixed. A free place was still kept for a
+  trade named no order (past its threshold, or its session down), at the tell and at the pick; a trade registered idle
+  past its threshold was named a new order by the old line; Lanes showed the old ceiling while no place was given; the
+  count, the next step and the red item outlived a stopped watcher; an unreadable box with subagents running was kept as
+  a line unsent each pass; a changed session prefix, root or tools folder was taken up under running sessions; a fault
+  put right outside the file was not seen. Decided: the pick's one changed rule (no place kept for a trade set aside) is
+  in the CHANGELOG; Lanes follow the ceiling the watcher goes by, `factory status` reads the file. Red first: 9 of 42 (7 failures, 2 errors), the idle case with its fixture put right after; then all
+  42 OK.
+- 2026-12-22: review 2 of v21.5 (on c7db978..53cf29a): five findings, all real, all fixed. A trade was told of an order the
+  pick still kept a place from (another trade's higher ones not picked yet), and never told again; one told just before a
+  halt or a shut gate was not told again after it; a trade past its threshold that picked after each report was never
+  cleared; Health went on showing the two new items once the watcher stopped; `finish_before_clear = false` still named
+  orders to a trade due its clear. Decided: past its threshold a trade's pick is refused, which is the brief's decision 3
+  ("stops taking new orders until it is cleared") over K1's "the pick's rules do not change". Red first: 6 of 48; then OK.
+  The loop page's hash and words are recorded in v19.7's record, as a later release's change is.
+- 2026-12-22: review 3 of v21.5 (on 2903299..d7a47a1): eight findings, all real, all fixed. A clear still owed let its trade
+  pick and never be cleared; a trade whose clears do not take was held for one; a gate shut for minutes was not told
+  after; an idle trade that died once told held the places; two orders of one trade in one repository kept two places
+  from the next; a new `monitor.history_db` was read before the monitor wrote it; two trades cleared in one pass were each
+  offered every place; with the floor pass off no finding was cleared. The first full run found an order's number in a
+  test. Red first: 9 of 56 (three with their fixtures put right after); then OK.
+- 2026-12-22: review 4 of v21.5 (on dcc9861..c0bc965): five findings, all real, all fixed. A context reading missing for a pass
+  (the monitor restarted) let a trade past its threshold pick again; an idle trade whose line did not go in was typed to
+  twice in a pass; a denial back on the list was named without what failed; a changed `monitor.tmux_session` was taken
+  up under the running monitor; places that opened and filled each pass read as one that stood. Decided: the count's
+  time is the longest one order in it has stood, where the brief says how long the count was above zero. Red first: 5 of
+  59; then OK.
+- 2026-12-22: review 5 of v21.5 (on 018c494..702d0c6): five findings, all real, all fixed. The Stop hook told a trade that
+  handed its orders to background subagents and ended its turn, as the kit's line says, to file an ending first; a
+  subagent's permission prompt left the session reading "waiting" after it was answered; a moved folder was taken up
+  under running sessions; a higher order arriving started the unfilled places' clock again, and a changed set the clock
+  of a trade that picks none. Red first: bin 3 of 62, the drain 4 of 72 (one test, run in its four cases), the mod 4 of
+  98; then OK.
+- 2026-12-22: review 6 of v21.5 (on 87ba2bc..5b0b3c3): five findings, all real, all fixed. Review 5's way with a subagent's
+  permission prompt guessed when it was answered, which no event says: the mod now sends the main loop's own state beside
+  the drawn one (`loop`, with `waiting`), and the drawn state is as v21.3's. Places offered to a trade that cannot be
+  told yet were kept from one that can; an order picked and ended between two passes did not end its session; past its
+  threshold an idle trade was not told of an answer asked of it. Red first: bin 3 of 65, the collector 1 of 5, the mod 5
+  of 99; then OK.
+- 2026-12-22: review 7 of v21.5 (on 87ba2bc..ee840a3): four findings, all real, all fixed, all of timing between passes. The
+  first pass after a stop forgot what it had itself just told; a trade part way through its picks lost the rest of its
+  places to another; an idle trade cleared and told in one pass was told twice; a trade told by the new line was still
+  lettered as not told. Red first: 4 of 69; then OK.
+- 2026-12-22: review 8 of v21.5 (on 87ba2bc..abfb5bb): three findings. Two real, fixed: a stopped trade told its endings
+  could be told its places in the same pass; an order the planner withdrew counted as the trade's pick, so both clocks
+  started again. The third (a ceiling raised with no restart offers more orders than a session's subagent limit) is what
+  the brief's K4 asks for ("in force one pass later with no restart"), so no code changes; the CHANGELOG says what it
+  means until the restart. Red first: 3 of 72; then OK.
+- 2026-12-22: the first full run to finish on v21.5 (at abfb5bb): one failure in 458 pieces, the collector's list of the
+  fields it accepts, which now names `loop`. Review 9 (on 87ba2bc..307b59f): four findings, all real, all fixed. A trade
+  named as picking none, one whose line does not go in, and one idle that cannot be told each held its places back from
+  a trade that could take them; a ceiling taken away stopped the loop following the orders already in work; an agent gone
+  from factory.toml, or of another type, was taken up under its running session. Red first: 5 of 77; then OK.
+- 2026-12-22: v21.5 moved onto v21.4 (3324b70). Review 10 (on 3324b70..0be104e): two findings, both real, both fixed. Review
+  9's fix for a ceiling taken away also caught a factory that never had one, where an older report still waiting is
+  ordinary: only orders given under a ceiling are now followed so (`winding_down`), and no new one is picked until they
+  end. The watcher's new record of a factory.toml not taken up is the owner's file. Red first: 3 of 80 in the kit's
+  file, 1 of the read hook's; then OK.
+- 2026-12-22: review 11 of v21.5 (on 3324b70..72b608e): four findings, all real, all fixed. A trade past its threshold
+  with only a report left that its session was already cleared for was neither cleared nor let pick; a time zone that is
+  none was taken up and stopped every pass; an agent retired with its session down was refused as a change under a running
+  one; an idle trade whose line never goes in held its places from the others. Red first: 4 of 84; then OK. The v21.6
+  thread found three v21.4 tests whose stand-in library had no `fresh_config`: it has one now.
+- 2026-12-22: review 12 of v21.5 (on 3324b70..76c9583): three findings, all real, all fixed. One free place could be told
+  to two trades in a pass, one of them told late: those are now offered what is left once the others are served. The
+  Stop hook asked for an ending of an order given under a ceiling since taken away. A fault in factory.toml found while
+  halted stayed muted on Health after the halt. Red first: 1 of 85 in the kit's file, 1 of the drain's, 1 of the
+  collector's; then OK.
+- 2026-12-22: review 13 of v21.5 (on 3324b70..ef85290): four findings, all real, all fixed. A time zone changed while the
+  watcher runs did not reach the records written with no settings at hand; a trade named on Health as picking none lost
+  the item, and was told again, while its place was offered to another; a trade past its threshold whose last order was
+  withdrawn was neither cleared nor held; and an order could be named whose pick was refused if another trade picked
+  first (`places.fill` now checks each against every other pick it names). Red first: 4 of 89; then OK.
+- 2026-12-22: review 14 of v21.5 (on 3324b70..0a4de01): three findings, all real, all fixed. A trade named as picking none
+  stayed so after its place was gone, and was not told again when it came back; a watcher told to turn less often than
+  every ten minutes repeated its lines and counted nothing; with `board.finish_before_clear` false one case still refused
+  a pick. Red first: 3 of 92; then OK.
+- 2026-12-23: review 15 of v21.5 (on 3324b70..fb57c8f): one finding, real, fixed: what review 14 did for a watcher that
+  turns seldom reached its own process only; the stretch is now in places.json, for the pick, Health and Lanes. Red
+  first: 1 of 93; then OK.
+- 2026-12-23: review 16 of v21.5 (on 3324b70..f5ab63e4): two findings, both real, both fixed. A line typed while subagents
+  run could have its Enter land on a permission prompt one of them had just asked: no Enter is pressed now while no box
+  shows. The item for a changed monitor setting left out that `factory down` leaves the monitor running. Red first: 2 of
+  97; then OK. Then moved onto v21.4 at 4b6b702.
+- 2026-12-23: review 17 of v21.5 (on 4b6b702..d55e338): four findings. Three real, fixed: a line left with no Enter was
+  not known for the kit's afterwards; its words could reach a prompt that came just before them (the box is read again
+  before the keys now; the milliseconds left are said in the CHANGELOG); `factory watch --once` under a shut gate did
+  not take the offer back. The fourth, a watcher started anew taking up a file the last one refused, is how a start has
+  always read it: no code, said in the CHANGELOG. Red first: 3 of 101; then OK.
+- 2026-12-23: review 18 of v21.5 (on 4b6b702..48f2cfe): three findings. Two real, fixed: a paste seen after a line that
+  got no Enter could be taken for the kit's (never now: it may be the owner's); with `board.score` false a trade was not
+  told of the order its pick allows when another topped its list. The third, an added agent having no lane until the
+  monitor is restarted, is as before: said in the CHANGELOG. Red first: 4 of 104; then OK.
+- 2026-12-23: review 19 of v21.5 (on 4b6b702..874049c): one finding, real, fixed: a trade told of a place could have its
+  pick refused while the pass that told it was still typing, for the trades set aside were written only at its end. Red
+  first: 1 of 105; then OK.
+- 2026-12-23: review 20 of v21.5 (on 4b6b702 to review 19's commit): one finding, real, fixed: a halt or a shut gate of
+  under ten minutes was counted as time a place stood unfilled; the clocks read `halt.elapsed` now, and stop while the
+  gate is shut. Red first: 2 of 107; then OK. CI's full run on review 17's code passed on Python 3.11.
+- 2026-12-23: review 21 of v21.5 (on 4b6b702..cd803bf): one finding, real, fixed: a trade named as picking none stayed on
+  Health after the ceiling was taken away or the trade retired. Red first: 2 of 109; then OK.
+- 2026-12-23: review 22 of v21.5 (on 4b6b702..3509980): one finding, real, fixed: a line left in the box and sent by the
+  next pass's start could be typed again, since the scores it says may have moved; it is known by its hash now
+  (`lines_unsent`), and nothing else is typed to that agent in that pass. Red first: 2 of 111; then OK.
+- 2026-12-23: review 23 of v21.5 (on 4b6b702..1895a3e): three findings, all in review 22's fix, all real, fixed: a kept
+  line that goes in while a later one is being sent counts as told too; a line that was never typed does not take the
+  kept one's place; a clear's second try is not spent on a line that waits. Red first: 3 of 114, two of them by the
+  missing `typist.WENT_IN`; then OK.
+- 2026-12-23: review 24 of v21.5 (on 4b6b702..6a93d58): one finding, real, fixed: a line left with no Enter is emptied
+  before another is typed with no box to read, also when a pass that typed nothing came between. Red first: 1 of 115.
+- 2026-12-23: review 25 of v21.5 (on 4b6b702..3c62565): two findings, both real, fixed: a trade past its threshold again
+  in a session begun since is refused again (its `finishing` runs from then); what was started after factory.toml last
+  changed is not taken for running on the old value, and the item for an agent's own setting says to restart that agent.
+  Red first: 3 of 118.
+- 2026-12-23: review 26 of v21.5 (on 4b6b702..9404001): two findings, both real and rare, neither coded: a set may be said
+  twice when the loop did not see its line go in (the box out of sight after the Enter; another command's line sent it).
+  Decided: owed again rather than taken for told, since the first costs a short turn and the second the orders; the
+  CHANGELOG says so under K1.
+- 2026-12-23: review 27 of v21.5 (on 4b6b702..9782210): two findings, both real, fixed: an idle trade with a report
+  waiting is told of a new order only once its pick would go through; places switched on under a running loop take over
+  the one order a trade was followed for, so a verdict or an ending ruled just before is told. Red first: 3 of 121.
+- 2026-12-23: review 28 of v21.5 (on 4b6b702..f6ff80b): two findings, both real, fixed: a letter or a question behind an
+  order its trade cannot pick yet, or was told of, is told all the same; a factory.toml moved or copied into place counts
+  as new as the move, not as its older saved time. Red first: 2 of 123.
+- 2026-12-23: review 29 of v21.5 (on 4b6b702..966c5d9): three findings, all real, fixed: after a line left in an agent's
+  box nothing more is typed to it in that pass (a second would send the first unknown to the loop); a restarted agent is
+  held against when its own setting changed, not the file's last edit; an idle trade down with its housekeeping open, or
+  a letter first on its list, keeps no place from another. Red first: 3 of 126.
+- 2026-12-23: review 30 of v21.5 (on 4b6b702..9c089cc): two findings, both real, fixed: a place is kept only for what
+  the other trade's pick would allow (none while it reworks a denial, one for a denial back on its list); a trade with
+  work in hand is not told of orders while its housekeeping run is open. Red first: 3 of 129.
+- 2026-12-23: review 31 of v21.5 (on 4b6b702..dcfcf2b): one finding, true and not coded: a place told to one trade is
+  offered to another whose higher-scored orders open before the first has picked. Decided: an offer is no reservation,
+  since v21.2's order puts the higher score first and the refusal says why; the CHANGELOG says so under K1.
+- 2026-12-23: review 32 of v21.5 (on 4b6b702..90d17ae): one finding, real, fixed: the ceiling taken away, an order's end
+  clears its trade's session while only a report it was cleared for already still waits. Red first: 1 of 130.
+- 2026-12-23: review 33 of v21.5 (on 4b6b702..f76b75e): one finding, real, from review 27's fix, fixed: an order picked
+  while a pass reads the board is not taken for one ended. Red first: 1 of 131.
+- 2026-12-23: review 34 of v21.5 (on 4b6b702..ae2996e): two findings, fixed: factory.toml is looked at by the path given,
+  so a link pointed at another file is taken up; a `turn.start` the engine says is a subagent's leaves the session's own
+  loop as it was (whether the engine fires one is not known: the mod reads `agentId` there as it does on every other
+  turn event). Red first: 1 of 132 and 1 of the mod's 100.
+- 2026-12-23: review 35 of v21.5 (on 4b6b702..e7b484c): one finding, real, fixed: a trade whose last order ended while
+  the pass ran is told nothing in that pass; the next clears its session and tells the new one. Red first: 1 of 133.
+- 2026-12-23: review 36 of v21.5 (on 4b6b702..dfbaaec): two findings, both real, fixed: an order picked, held and freed
+  again between two passes ends its session as one still held does; with the monitor off and down, a change to its own
+  settings holds no other setting back. Red first: 2 of 136.
+- 2026-12-23: review 37 of v21.5 (on 4b6b702..5e27b14): two findings, both real. Fixed: the trade review 35 holds back
+  is not told as a stopped one either (red first: 1 of 137). In the CHANGELOG, not coded: an agent restarted on a
+  changed value that is then put back needs one more restart, and nothing says so.
+- 2026-12-23: review 38 of v21.5 (on 4b6b702..2d47333): four findings, all real, fixed: a clear owed to a trade with only
+  waited-out reports left refuses its new picks, and is dropped once it has one in work; the start line names the very
+  orders counted as told, and goes in plain when they cannot be worked out; an agent made an inspector loses its trade's
+  record; a session made in the second of a setting's change is new. Red first: 4 of 141.
+- 2026-12-23: review 39 of v21.5 (on 4b6b702..a384d6b): one finding, real, fixed: an idle trade told or started for an
+  order whose tests were accepted is told that first, not a new order's place. Red first: 1 of 142. A full run on
+  a384d6b was stopped for it at 45 of 463 pieces, one failed: `test_run_tests` counted 5 of 6 pieces started under
+  load; alone it is 43 OK.
+- 2026-12-23: review 40 of v21.5 (on 4b6b702..e220511): one finding, real, fixed: the trades served last are part of one
+  `places.fill` now, not of a second joined to the first, and are named nothing whose pick would take from those before
+  them. Red first: 1 of 143.
+- 2026-12-23: review 41 of v21.5 (on 4b6b702..a13236d): two findings, both on review 40's fix: an idle trade served last
+  could be offered nothing and wait. Decided: the first order of a trade with nothing in work is always named to it, and
+  what that may cost another trade (one refused pick) is in the CHANGELOG. Red first: 1 of 143, the test of review 40
+  changed to the rule.
+- 2026-12-23: review 42 of v21.5 (on 4b6b702..e932224): one finding, real, fixed: a trade past its threshold with a
+  clear owed already, or held by an unread letter, is not given a second one for the threshold. Red first: 1 of 144.
+- 2026-12-23: review 43 of v21.5 (on 4b6b702..c1913c2) came back clear. Full run as an ordinary user on c1913c2: 9,200
+  run, 9,195 passed, 0 failed, 5 skipped (the verdict template, the real CLI, two of `test_v20_6_hooks_python`, the
+  render). `test_v21_5_fill.py`'s time recorded in `tests/durations.json`, so the runner splits it by class: as one
+  piece it was the run's longest, 1,547 s of a limit of 2,400. PLAN's release box ticked.

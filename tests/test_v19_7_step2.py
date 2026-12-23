@@ -262,6 +262,8 @@ LATER_WORDS["method/the-loop.md"].append(("v21.2", 245))
 LATER_WORDS["method/board.md"].append(("v21.2", 9))
 LATER_WORDS["agents/trade/charter.md"].append(("v21.2", 1))
 LATER_WORDS.setdefault("method/inspection.md", []).append(("v21.2", 110))
+# v21.5 (K5): pick every order the kit names, a result is a new turn, and past its threshold a trade takes no new one
+LATER_WORDS["method/the-loop.md"].append(("v21.5", 65))
 # Files a later release changes outside the signed table's rows, with the release: v20.6 renders every hook command under
 # the factory's own interpreter ({{python}}), so every type's settings template changes.
 LATER_FILES = {"agents/%s/settings.template.json" % t: "v20.6"

@@ -75,6 +75,22 @@ def diff(old, new, a, b):
     return list(difflib.unified_diff(text_of(old).splitlines(), text_of(new).splitlines(), a, b, lineterm=""))
 
 
+def behind_lines(config):
+    """v21.5 (K4): for `factory status`: the agents whose settings are behind factory.toml (a ceiling raised since they
+    were written sizes a trade's subagent limit), and the commands that bring them up to date. -> [line], or []."""
+    late = []
+    for stem in sorted(config.agents):
+        try:
+            if status(config, stem)["state"] in ("toml", "no record"):
+                late.append(stem)
+        except Exception:
+            continue                              # one agent's fault hides no other's; `factory verify` names it
+    if not late:
+        return []
+    return ["settings behind factory.toml: %s; factory apply settings brings them up to date, then factory restart "
+            "<agent> for each (a session reads them at its start)" % ", ".join(late)]
+
+
 def status(config, stem):
     """One agent: {stem, path, state, diff (current -> what factory.toml gives), hand (the record -> current)}."""
     path = settings_path(config, stem)

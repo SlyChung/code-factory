@@ -49,6 +49,8 @@ WAITS = "waits"                # the review of #53: the kit's earlier line went 
 UNSEEN = "unseen"              # v20.4 (K2): typed with no box to read, and no turn started within the bound: not told
 DISPUTED = "disputed"          # v20.4 (K2): the box and the session's own sign disagree: not told, named on Health
 NO_BOX = "no input box on the pane"
+OUT_OF_SIGHT = "its input box went out of sight as it was typed (a prompt, perhaps)"      # v21.5: no Enter pressed into that
+WENT_IN = {}                    # v21.5: {session: the hash of the kit's earlier line that went in as the answer was WAITS}
 LEFT_HELD = "the kit's own line, left in the box, still there after its Enters"
 
 ENTER_PAUSE = 1.0              # launcher.enter_pause_seconds: between the text and its Enter, and an Enter and its look
@@ -298,14 +300,19 @@ def line(tmux, target, session, text, pause=ENTER_PAUSE, tries=ENTER_TRIES, pend
             if got != SUBMITTED:
                 return got, LEFT_HELD
             if not follow:
+                WENT_IN[session] = pending if pasted(found) else digest(found)
                 return WAITS, "the kit's earlier line went in now: this one waits for the next pass, never typed into " \
                           "the turn that line began"
         else:                                     # the third round on #53: a /clear left there, or anything left under
             # a shut gate or a hold, is emptied, never sent: the loop owes its clear, and owes its tells
             if not empty(tmux, target, pause):
                 return BUSY, "the kit's own unsent text, which would not empty"
+    if not blind and box(capture(tmux, target)) is None:    # v21.5: read again just before the keys: a digit in them
+        return UNREAD, "its input box went out of sight before a word was typed (a prompt, perhaps)"    # would answer it
     _keys(tmux, target, ["-l", text])
     wait(pause)
+    if not blind and look(tmux, target, pause) is None:    # v21.5: a subagent running behind the prompt may have asked a
+        return UNREAD, OUT_OF_SIGHT               # permission since, and an Enter would answer it: none is pressed
     got = enter(tmux, target, text, pause, tries)
     if got == UNREAD and blind:
         return SUBMITTED, "typed with no box to read back"
@@ -432,6 +439,7 @@ def send(config, stem, text, kind="line", now=None, enter_left=None, follow=Fals
             led.pop("unsent", None)
             write_ledger(config, stem, led)
             if not follow:                        # the review of #53: never typed into the turn that line began
+                WENT_IN[session] = left.get("hash") if pasted(found) else digest(found)
                 return WAITS, "its last line went in now: this one waits for the next pass"
             left = None
         elif found:
@@ -454,6 +462,10 @@ def send(config, stem, text, kind="line", now=None, enter_left=None, follow=Fals
             entry["blind"], entry["hash"] = True, digest(text)
         if outcome == DISPUTED:
             entry["disputed"] = detail
+        if detail == OUT_OF_SIGHT:                # v21.5: the kit's line waits in that box; a paste seen there later may
+            entry["hash"], entry["pasted"] = digest(text), False     # be the owner's, so it is never taken for the kit's
+        if detail == OUT_OF_SIGHT or (outcome == UNREAD and (left or {}).get("blind")):
+            entry["blind"] = True                 # v21.5: emptied before a line is typed with no box to read, whenever
         if outcome == HELD:                       # the review of #53: the ledger names what the box holds now
             found = box(capture("tmux", session + ":"))
             if found and pasted(found):           # the kit's own line, collapsed: kept as the kit's
@@ -685,7 +697,7 @@ def settle(config, stem, now=None, enter_ok=True):
         if enter("tmux", session + ":", found, pause, settings(config)["tries"]) == SUBMITTED:
             led.pop("unsent", None)
             write_ledger(config, stem, led)
-            return "sent", digest(found)
+            return "sent", u.get("hash") if pasted(found) else digest(found)     # v21.5: a paste by the line it hides
         return "left", "the kit's own line would not go in"
     if empty("tmux", session + ":", pause):
         led.pop("unsent", None)
@@ -711,11 +723,17 @@ def session_stamp(config, stem):
     return os.path.join(drain_settings.state_dir(config.drain["state_dir"]), stem + ".session-started")
 
 
-def started_since(config, stem, since):
+def stamped(config, stem):
+    """When the session's SessionStart hook last ran, or None."""
     try:
-        return os.path.getmtime(session_stamp(config, stem)) >= since - 1
+        return os.path.getmtime(session_stamp(config, stem))
     except (OSError, Exception):
-        return False
+        return None
+
+
+def started_since(config, stem, since):
+    at = stamped(config, stem)
+    return at is not None and at >= since - 1
 
 
 def new_session(config, stem, since, bound=None):

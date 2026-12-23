@@ -7,6 +7,7 @@ Each line is NAME=<shell-quoted value>, so the values can carry spaces and quote
 as factory_config finds it ($FACTORY_TOML, else beside the kit). On any problem it prints the reason on stderr
 and exits 1; the drain then lets the turn end and says why.
 """
+import json
 import os
 import shlex
 import sys
@@ -28,6 +29,21 @@ def today(config):
     import datetime
     from zoneinfo import ZoneInfo
     return datetime.datetime.now(ZoneInfo(config.timezone)).strftime("%Y-%m-%d")
+
+
+def several(config, agent):
+    """v21.5: whether a trade holds its orders as several: under a ceiling of extra places, or given under one since
+    taken away and followed by the loop until they end (bin/theloop.py, winding_down)."""
+    if config.agents.get(agent, {}).get("type") != "trade":
+        return False
+    if config.board.get("extra_places_max"):
+        return True
+    try:
+        with open(config.at_root(os.path.join(config.layout["tools_dir"], "floor", "loop.json")), encoding="utf-8") as h:
+            state = json.load(h)
+        return bool(set((state.get("several") or {}).get(agent) or ()) - set(state.get("cleared_waiting") or ()))
+    except (OSError, ValueError, AttributeError, TypeError):
+        return False                              # no record of any: as with no ceiling
 
 
 def settings(config, agent):
@@ -61,6 +77,8 @@ def settings(config, agent):
         # v17.1 (K4): the letters at the top of the inbox it may file at once: about a closed task (the board), or a
         # notice older than drain.notice_days
         "VAULT": config.vault_dir,
+        # v21.5: a trade with extra places hands its orders to background subagents and ends its turn
+        "SEVERAL": 1 if several(config, agent) else 0,
         "WO_PREFIX": config.mail.get("wo_prefix", "WO"),
         "NOTICE_DAYS": float(drain["notice_days"]),
     }

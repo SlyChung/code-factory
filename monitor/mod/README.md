@@ -14,7 +14,7 @@ independent. Only these events and fields:
 | :- | :- |
 | `hello` | `agent`, `model` (`Opus`/`Sonnet`/`Haiku`/`Fable`, omitted if unrecognised), `start: true` (v1.4: on the hello owed for the session's real start, after `session.start`, until the collector accepts one; never on a hello re-sent after a 409 or a refused send, so a collector restart is no session start) |
 | `ping` | none; about every 60 s while the session lives |
-| `state` | `working` / `idle` / `waiting` |
+| `state` | `working` / `idle` / `waiting`; `loop` (v21.5, only with `waiting`, when the prompt is a subagent's): `idle` or `working`, what the main loop itself is |
 | `tool` | tool NAME only (<= 64 chars); optional `subagent` (v1.2) = the id of the subagent whose loop made the call; `call` (v1.3) = this module's own sequence number for the call (1, 2, 3 ...; never the engine's `tool_use_id`); `resume: true` (v1.3) only on a call still in flight that is re-sent after a refused send (see Transport); `activity` (v1.4) = what the call was spent on, one of `mail`, `spec`, `code`, `tests`, `review`, `setup`, `orientation`, `startup`, `other` (see "Activities"); `did: true` (v17.9) when the call wrote a file outside a `handled/` folder, sent a letter or a message, or ran `git commit`, `merge` or `push` (`lib/activity.js` `didSomething`: the path and the command are compared and dropped, only the flag is sent) |
 | `tool_done` | (v1.3) `call` of a call whose `tool.call` hook has settled (answered or failed); optional `subagent`. Nothing about the result |
 | `task` | `title` (<= 80 chars, control chars stripped), `done`, `total`; optional `subagent` (v1.2): that subagent's own task list |
@@ -136,7 +136,7 @@ Read from the declaration file, `/tmp/claude-1000/bundled-skills/2.1.296/<hash>/
 | :- | :- | :- |
 | `session.start` | none | init; hello + state are sent at once |
 | `session.end` | `reason` | `bye`; on `clear` (v19.2) a `bye` and a new session id: totals from nothing, a start hello owed |
-| `turn.start` | none | state `working` |
+| `turn.start` | v21.5: `agentId` | state `working` (main loop) |
 | `turn.step` | `agentId` of the step; the RESULT's `usage` counts only (a streaming hook that forwards every chunk and the result untouched) | subagent tokens and context; v1.4: the main loop's tokens per request |
 | `turn.complete` | `agentId`, `usage.{input_tokens,output_tokens,cache_read_input_tokens,cache_creation_input_tokens}` | state `idle` (main loop); the turn's tokens only when none of its requests was counted from `turn.step` |
 | `session.measure` | `context.percent`, `context.window`, `context.tokens` | `context_pct`, `context_tokens`; a new window re-reads the limit |

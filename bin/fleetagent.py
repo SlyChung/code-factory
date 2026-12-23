@@ -294,6 +294,13 @@ def block_findings(config):
 
 # ---------------------------------------------------------------- checks
 
+def tmux_created():
+    """v21.5 (K4): -> {session: when tmux made it, or None where it does not say}."""
+    r = subprocess.run(["tmux", "list-sessions", "-F", "#{session_name} #{session_created}"], capture_output=True, text=True)
+    rows = [line.split() for line in r.stdout.splitlines() if line.strip()] if r.returncode == 0 else []
+    return {row[0]: float(row[1]) if len(row) > 1 and row[1].isdigit() else None for row in rows}
+
+
 def tmux_sessions():
     r = subprocess.run(["tmux", "list-sessions", "-F", "#{session_name}"], capture_output=True, text=True)
     return set(r.stdout.split()) if r.returncode == 0 else set()

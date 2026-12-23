@@ -28,8 +28,12 @@ Records, beside the loop's in <tools_dir>/floor/:
                   landing, why; the owner tunes board.place_step and board.burn_hours from it
   capacity.jsonl  K5: one line at each change and at least every MEASURE_EVERY seconds: places allowed and in use, the
                   agents with an order in work, idle with work on their list, idle with none, the reports waiting
+
+v21.5: every order a trade has a place for is worked out here, in the order to pick them (fill), so the kit can name them
+all at once; how many places a trade could fill now and does not, and for how long, is kept each turn (unfilled).
 Standard library only.
 """
+import copy
 import json
 import os
 import sys
@@ -41,6 +45,7 @@ NOT_WORK = ("mail", "issue", "question", "gap", "merge", "met", "built")   # ord
 BURN_MIN_SPAN = 3600          # the readings must span this long before a burn is read from them
 STATE_STALE = 600             # review 1 of #57: places older than this (five watcher turns) are none
 MEASURE_EVERY = 600           # K5: the capacity record's line at least this often
+GAP = 600                     # v21.5 (K3): a stretch longer than this with no turn (a halt, a shut gate, a stop) is not counted
 SAMPLES_MAX = 400             # readings kept at most (one a turn: two minutes; six hours is 180)
 CLASSES = ("a denied order back on its list", "a code order whose tests are confirmed", "a new tests order")
 
@@ -138,18 +143,31 @@ def allowed(config, now=None):
     now = time.time() if now is None else now
     st = read_state(config)
     try:
-        if now - float(st["t"]) > STATE_STALE:
-            return 0
-        return max(0, min(int(st.get("places") or 0), mx))
-    except (KeyError, TypeError, ValueError):
+        return max(0, min(int(st.get("places") or 0), mx)) if turning(st, now) else 0
+    except (TypeError, ValueError):
         return 0
+
+
+def stopped(last, now):
+    """v21.5: whether the watcher took no turn for longer than GAP between `last` and now (a halt, a shut gate, a stop)."""
+    return last is not None and now - last > GAP
+
+
+def turning(st, now=None):
+    """Whether this state is of a watcher that still turns: worked out within STATE_STALE seconds, or the longer stretch
+    one told to turn seldom wrote with it (fleetwatch.turns_every)."""
+    now = time.time() if now is None else now
+    try:
+        return now - float(st["t"]) <= max(STATE_STALE, float(st.get("gap") or 0))
+    except (KeyError, TypeError, ValueError):
+        return False
 
 
 def close(config, now=None):
     """The watcher's step raised: no extra place until a step works again (fails closed). Never raises."""
     try:
         st = read_state(config)
-        st.update(places=0, t=time.time() if now is None else now)
+        st.update(places=0, target=0, fillable={}, t=time.time() if now is None else now, gap=GAP)
         _write_state(config, st)
     except Exception:
         pass
@@ -301,11 +319,12 @@ def step(config, now=None, rec=None):
             new = was + 1                                         # up by one a turn, once the shortfall has held
     else:
         st["short_since"] = None
-    st["places"], st["t"] = new, now
+    st["places"], st["t"], st["gap"] = new, now, GAP
     st["landing"] = land if land is not None else {"why": why}
-    st["target"] = want
+    st["target"], st["max"] = want, mx                            # v21.5 (K4): the ceiling the watcher goes by now
+    rec = _fillable(config, st, new, now, rec)                    # v21.5 (K3)
     _write_state(config, st)
-    out = []
+    out = _name_unfilled(config, st, now)
     if new != was:
         line = {"t": now, "places": new, "was": was, "why": why if land is None else (
             "the landing reaches the ceiling" if want == 0 and land else "the landing short by %s points" % round(
@@ -436,10 +455,10 @@ def to_rule_now(config, rec, stem=None):
     return now, queued, rest
 
 
-def refusal(config, rec, stem, oid, places=None, now=None):
+def refusal(config, rec, stem, oid, places=None, now=None, aside=None):
     """K2, K3: why a trade's pick of a work order needs what it may not have, or None. One order to a repository; a
     denial back on its list worked first; a second or later order only on a free extra place, the reports waiting
-    served first and the trades' orders in K2's order."""
+    served first and the trades' orders in K2's order. aside: the trades no place is kept for (set_aside)."""
     o = rec.orders.get(oid)
     if o is None or not is_work(o):
         return None
@@ -474,7 +493,7 @@ def refusal(config, rec, stem, oid, places=None, now=None):
     free = sh["trades"] - sh["trades_used"]
     if free <= 0:
         return holds(config, rec, sh, now)
-    ahead = kept_for(config, rec, stem, o)
+    ahead = kept_for(config, rec, stem, o, set_aside(config) if aside is None else aside)
     if len(ahead) >= free:
         return ("the %s free extra place%s %s kept for %s (%s, on %s's list)" % (
             free, "" if free == 1 else "s", "is" if free == 1 else "are", ahead[0]["id"],
@@ -482,20 +501,46 @@ def refusal(config, rec, stem, oid, places=None, now=None):
     return None
 
 
-def kept_for(config, rec, stem, o):
+def set_aside(config):
+    """v21.5: the trades the loop's last pass named no order to, so no place is kept for one: past its context's
+    threshold with orders in work, or its session down."""
+    import theloop
+    return theloop.read_state(config).get("aside") or ()
+
+
+def kept_for(config, rec, stem, o, aside=()):
     """The orders on other trades' lists, each beside an order in work (so needing an extra place), that a free extra
     place is kept for ahead of `o`: v21, a lower order class; v21.2 (K1) with the score on, a denial back on its list,
-    or a higher score across the factory, the highest first."""
+    or a higher score across the factory, the highest first. v21.5: a place is kept only for what its pick would allow: none for a trade in `aside`, which can take
+    none now, or with a denial back in work, worked first; one alone for a denial back on its list; one between two
+    orders of one trade in one repository."""
     import score
     cls = order_class(rec, o)
-    others = [x for t in trades(config) if t != stem and in_work(rec, t) for x in pickable(rec, t)]
+    scores = score.table(config, rec) if score.on(config) else {}
+
+    def may(t):
+        working, found = in_work(rec, t), pickable(rec, t)
+        if not working or [x for x in working if x["status"] == "picked" and order_class(rec, x) == 0]:
+            return []
+        denied = [x for x in found if order_class(rec, x) == 0]
+        return [min(denied, key=lambda x: pick_key(config, rec, scores, x))] if denied else found
+
+    others = [x for t in trades(config) if t != stem and t not in aside for x in may(t)]
+
+    def one_each(orders):
+        kept = []
+        for x in orders:
+            if clash(rec, x, [k for k in kept if k.get("agent") == x.get("agent")]) is None:
+                kept.append(x)
+        return kept
+
     if not score.on(config):
-        return [x for x in others if order_class(rec, x) < cls]
-    scores = score.table(config, rec)
+        return one_each([x for x in others if order_class(rec, x) < cls])
     mine = (scores.get(o["id"]) or {}).get("total")
     denied = [x for x in others if order_class(rec, x) == 0 < cls]
     higher = [x for x in others if x["id"] in scores and mine is not None and scores[x["id"]]["total"] > mine]
-    return denied + sorted(higher, key=lambda x: score.sort_key(rec, x["id"], scores))
+    return one_each(denied + sorted((x for x in higher if x not in denied),
+                                    key=lambda x: score.sort_key(rec, x["id"], scores)))
 
 
 def ahead_words(config, rec, x):
@@ -503,6 +548,212 @@ def ahead_words(config, rec, x):
     if score.on(config) and order_class(rec, x) != 0:
         return score.words(score.table(config, rec)[x["id"]])
     return CLASSES[order_class(rec, x)]
+
+
+# ---------------------------------------------------------------- every order a trade may take now (v21.5, K1)
+
+def _with_picked(rec, oid):
+    """The record as it would read with oid picked: a copy, the caller's left as it is."""
+    new = copy.copy(rec)
+    new.orders = dict(rec.orders)
+    new.orders[oid] = dict(rec.orders[oid], status="picked")
+    new._score_table = None                       # worked out again: an order picked is scored no more
+    return new
+
+
+def pick_key(config, rec, scores, o):
+    """The order in which a trade's pickable orders are picked: a denial back on its list first; then the higher score,
+    or with the score off v21's class; ties by the planner's rank, then the lower number."""
+    import board
+    import score
+    if score.on(config):
+        return (0 if order_class(rec, o) == 0 else 1,) + score.sort_key(rec, o["id"], scores)
+    m = board.ORDER_RE.match(o["id"])
+    return (order_class(rec, o), board._rank(rec, o.get("task")), int(m.group(1)) if m else 0)
+
+
+def fill(config, rec, now=None, places=None, skip=(), later=()):
+    """v21.5 (K1): {trade: [order ids]}: every order each trade may pick now, in the order to pick them. Each is allowed
+    by the pick's own rules (refusal) once those named to it before are picked, whether or not the other trades have
+    picked theirs: one to a repository, a denial first, the higher score first, no more than the free places, a place
+    kept for a higher order elsewhere (so an order those rules hold back is named once they do not). The trade with the highest
+    order goes first, and a place given to one is not offered to the next. Trades in `skip` are offered nothing, and no place
+    is kept for them; those in `later` are served once the others are, of what is left and takes nothing from them, but
+    for the first order of one with nothing in work: it is always its to pick. Among the others, whoever picks
+    first, each may be picked: one that would be refused once the others' are is not named (review 13). Nothing is
+    written."""
+    places = allowed(config, now) if places is None else places
+    barred = set()
+
+    def refused(out):
+        """The first order of each trade that is refused once the others in `out` have picked theirs."""
+        found = []
+        for stem, ids in out.items() if len(out) > 1 else ():
+            read = with_picked(rec, [i for t in out if t != stem for i in out[t]])
+            for oid in ids:
+                if refusal(config, read, stem, oid, places, now, skip) is not None:
+                    found.append(oid)
+                    break
+                read = _with_picked(read, oid)
+        return found
+
+    while True:
+        out = _fill(config, rec, now, places, skip, later, barred)
+        kept = {t: ids for t, ids in out.items() if t not in later}
+        no = refused(kept)
+        if not no:
+            break
+        barred.add(no[-1])
+    for t in [t for t in out if t in later]:      # what its picks would take from those before it is not named to it
+        ids, before = list(out[t]), set(refused(kept))     # but its first with nothing in work, which needs no extra place
+        while len(ids) > (0 if in_work(rec, t) else 1) and set(refused(dict(kept, **{t: ids}))) - before:
+            ids.pop()
+        if ids:
+            kept[t] = ids
+    return kept
+
+
+def _fill(config, rec, now, places, skip, later, barred):
+    """One reading of fill, with the orders in `barred` named to nobody."""
+    import score
+    out, read = {}, rec
+
+    def open_to(rec, stem):
+        scores = score.table(config, rec) if score.on(config) else {}
+        return sorted(((pick_key(config, rec, scores, o), o["id"]) for o in pickable(rec, stem)))
+
+    first = {t: open_to(rec, t) for t in trades(config) if t not in skip}
+    for stem in sorted((t for t in first if first[t]), key=lambda t: (t in later, first[t][0], t)):
+        got, alone = [], rec                      # alone: the record with this trade's own picks and no other's
+        while True:
+            oid = next((i for _, i in open_to(read, stem) if i not in barred and refusal(config, read, stem, i, places, now, skip) is None
+                        and (alone is read or refusal(config, alone, stem, i, places, now, skip) is None)), None)
+            if oid is None:
+                break
+            got.append(oid)
+            alone, read = _with_picked(alone, oid), _with_picked(read, oid)
+        if got:
+            out[stem] = got
+    return out
+
+
+def order_words(config, rec, oid):
+    """An order as the tell names it: its number, and its score in words (a denial back: that it is one)."""
+    import score
+    o = rec.orders[oid]
+    if order_class(rec, o) == 0:
+        return "%s (%s)" % (oid, CLASSES[0])
+    if not score.on(config):
+        return oid
+    s = score.table(config, rec).get(oid)
+    return "%s (%s)" % (oid, score.words(s)) if s else oid
+
+
+# ---------------------------------------------------------------- places a trade could fill and does not (v21.5, K3)
+
+def unpicked(o):
+    """Whether an order named to a trade is one it has not picked: still open, or held or withdrawn from its list since,
+    which is no answer of the trade's."""
+    o = o or {}
+    return o.get("status") in ("open", "new", "withdrawn") or (o.get("status") == "held" and not o.get("picked_at"))
+
+
+def with_picked(rec, ids):
+    """The record as it would read with each of these picked."""
+    for oid in ids:
+        rec = _with_picked(rec, oid)
+    return rec
+
+
+def pause(config):
+    """The gate is shut: no time from the last turn to the next one that runs is time a place stood unfilled."""
+    st = read_state(config)
+    if (st.get("fillable") or {}).get("last") is not None:
+        st["fillable"]["last"] = None
+        _write_state(config, st)
+
+
+def counted(config, seconds, last, now):
+    """A clock that counts only while the watcher turns: `seconds` so far, and the time since the last turn when that is
+    no longer than GAP. A halt, a shut gate or a stopped watcher adds nothing."""
+    try:
+        gone = now - float(last)
+    except (TypeError, ValueError):
+        return seconds or 0
+    return (seconds or 0) + (max(0, waited(config, float(last), now)) if 0 < gone <= GAP else 0)
+
+
+def _fillable(config, st, places, now, rec=None):
+    """The state's `fillable`: {n, seconds, last, orders, stood, trades}: the places a trade could fill now (fill),
+    and how long that has stood: the longest any order in it has been one of them, or a trade offered some has picked
+    none. None in a hold, with no ceiling, or while the board cannot be read; a trade the
+    kit names no order to (set_aside) is not counted. -> the record read, for the measure."""
+    was, got = st.get("fillable") or {}, {}
+    try:
+        import board
+        import fleetwatch
+        if enabled(config) and board.exists(config.vault_dir) and not fleetwatch.pace_holds(config, now):
+            rec = rec or board.load(config.vault_dir)
+            got = fill(config, rec, now, places, set_aside(config))
+    except Exception:
+        got = {}                                  # a measure: the turn never waits on it
+    n = sum(len(ids) for ids in got.values())
+    had = was.get("stood") or {}                  # each order's own time: places filled each pass, new ones opening,
+    stood = {i: counted(config, had[i], was.get("last"), now) if i in had else 0 for ids in got.values() for i in ids}
+    offered, before = {}, was.get("orders") or {}  # are not places that stood; and each trade's, while it is offered
+    for t in got:                                 # some and has picked none: a higher order arriving does not start it again
+        none = before.get(t) and all(unpicked(rec.orders.get(i)) for i in before[t])
+        offered[t] = counted(config, (was.get("trades") or {}).get(t), was.get("last"), now) if none else 0
+    st["fillable"] = {"n": n, "orders": got, "last": now, "stood": stood, "trades": offered,
+                      "seconds": max([*stood.values(), *offered.values()], default=0)}
+    return rec
+
+
+def fillable(st, now=None):
+    """-> (the places a trade could fill now, the whole minutes that has stood); none once the watcher stopped turning."""
+    f = (st.get("fillable") or {}) if turning(st, now) else {}
+    return f.get("n") or 0, int((f.get("seconds") or 0) // 60)
+
+
+def fillable_words(n, minutes):
+    return "%d place%s a trade could fill, %d minute%s" % (n, "" if n == 1 else "s", minutes, "" if minutes == 1 else "s")
+
+
+def unfilled(config, st=None, now=None):
+    """Whether places a trade could fill have stood unfilled board.unfilled_minutes: Health's red item, while it holds."""
+    n, minutes = fillable(read_state(config) if st is None else st, now)
+    return bool(enabled(config) and n and minutes >= config.board.get("unfilled_minutes", 30))
+
+
+def _name_unfilled(config, st, now):
+    if not unfilled(config, st, now):
+        return []
+    try:
+        import floor
+        words = fillable_words(*fillable(st, now))
+        floor.find(config, "places", "%s: %s; look at the sessions named, or factory board jobs <trade>" % (
+            words, "; ".join("%s %s" % (s, ", ".join(ids)) for s, ids in sorted(st["fillable"]["orders"].items()))),
+            now, cause={"kind": "unfilled"})
+        return [("*", "not: %s: on Health" % words)]
+    except Exception:
+        return []
+
+
+def next_step(config, st, now):
+    """v21.5 (K4): what the next extra place waits for, in words, or None when none is to come: the minutes left of the
+    first wait (board.shortfall_minutes), or one a pass once that has run. None once the watcher stopped turning."""
+    if not turning(st, now):
+        return None
+    try:
+        want, have = int(st.get("target") or 0), int(st.get("places") or 0)
+        if want <= have:
+            return None
+        left = settings(config)[3] * 60 - (waited(config, st["short_since"], now) if st.get("short_since") else 0)
+    except (TypeError, ValueError):
+        return None
+    if left > 0:
+        return "%d more to come, the first in %d min" % (want - have, -(-left // 60))
+    return "%d more to come, one a pass" % (want - have)
 
 
 def holds(config, rec, sh=None, now=None):
@@ -546,8 +797,10 @@ def measure(config, now, rec=None, places=None, changed=False):
             "orders": {s: [o["id"] for o in busy(rec, s)] for s in working}}
     line.update(why_idle(config, rec, now))          # v21.2 (K3)
     st = read_state(config)
+    line["fillable"], line["fillable_minutes"] = fillable(st, now)   # v21.5 (K3)
     last = st.get("measured") or {}
-    same = {k: v for k, v in line.items() if k != "longest_wait"}    # v21.2 (K3): a wait growing is no change
+    same = {k: v for k, v in line.items()                            # v21.2 (K3): a wait growing is no change
+            if k not in ("longest_wait", "fillable_minutes")}
     if not changed and last.get("line") == same and now - (last.get("t") or 0) < MEASURE_EVERY:
         return None
     _append(capacity_path(config), _beside(config, dict(line, t=now)))
@@ -606,13 +859,21 @@ def why_idle(config, rec, now):
             "ready_idle": sum(1 for s in scores.values() if s["idle"])}
 
 
-def lanes_view(config, rec=None, now=None):
-    """K5: what Lanes and `factory status` show now: the places, their landing, each agent's orders in work."""
+def lanes_view(config, rec=None, now=None, follow=False):
+    """K5: what Lanes and `factory status` show now: the places, their landing, each agent's orders in work. follow
+    (v21.5, K4): for the monitor, whose settings are its start's: the ceiling is the one the watcher goes by, taken from
+    the file as it changes, while it turns. `factory status` reads the file itself."""
     import board
     rec = rec or (board.load(config.vault_dir) if board.exists(config.vault_dir) else None)
     st = read_state(config)
+    mx = settings(config)[0]
+    if follow and type(st.get("max")) is int and turning(st, now):
+        mx = st["max"]
+        config = copy.copy(config)
+        config.board = dict(config.board, extra_places_max=mx)
     n = allowed(config, now)                  # review 2 of #57: at the caller's time, not the wall clock
-    sh = share(config, rec, now=now) if rec is not None else {"places": n, "used": 0, "waiting": 0, "inspector": 0,
+    free, minutes = fillable(st, now) if mx else (0, 0)
+    sh = share(config, rec, n, now) if rec is not None else {"places": n, "used": 0, "waiting": 0, "inspector": 0,
                                                                "trades": n, "trades_used": 0}
     agents = {}
     idle = {}
@@ -625,7 +886,8 @@ def lanes_view(config, rec=None, now=None):
         why = why_idle(config, rec, time.time() if now is None else now)    # v21.2 (K3)
         idle = {s: CLASS_WORDS[c] for s, c in why["trades"].items() if c not in ("working", "verdict")}
         extra = {k: why[k] for k in extra}
-    return dict({"max": settings(config)[0], "places": sh["places"], "used": min(sh["places"], sh["used"]),
+    return dict({"max": mx, "next": next_step(config, st, time.time() if now is None else now) if mx else None,
+                 "fillable": free, "fillable_minutes": minutes, "places": sh["places"], "used": min(sh["places"], sh["used"]),
                  "inspector": sh["inspector"], "waiting": sh["waiting"], "landing": st.get("landing"),
                  "target": st.get("target"), "agents": agents, "idle": idle}, **extra)
 
@@ -638,6 +900,10 @@ def status_line(config, rec=None, now=None):
     land = v["landing"] or {}
     said = ("the week lands at %s of %s" % (land["landing"], land["ceiling"]) if "landing" in land
             else land.get("why") or "no landing yet")
+    if v["next"]:
+        said += "; " + v["next"]
+    if v["fillable"]:
+        said += "; " + fillable_words(v["fillable"], v["fillable_minutes"])
     return ("places: %d extra of %d allowed, %d in use, %s; %d agent%s with an order in work; %d lent to the inspector, "
             "%d report%s queued, the longest waiting %s min" % (
                 v["places"], v["max"], v["used"], said, len(v["agents"]), "" if len(v["agents"]) == 1 else "s",

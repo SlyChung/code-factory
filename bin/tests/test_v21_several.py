@@ -206,6 +206,7 @@ class OneToARepository(Several):
 
 class TheClear(Several):
     def test_a_session_cleared_with_two_orders_in_work_takes_both_up(self):
+        self.write_config(Wd.CONFIG + EXTRA + "\n[board]\nextra_places_max = 3\nfinish_before_clear = false\n")  # v21.5 (K2)
         self.give(1)
         self.turn(NOW)
         alpha = self.order("alpha")

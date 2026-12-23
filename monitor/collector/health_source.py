@@ -745,7 +745,8 @@ def hold_doc(doc, held):
 def hold_floor(doc, held):
     """V20 (H5): the floor's red items (an order stalled, a trade idle with a free order, an order for the owner, an
     agent not working) marked `held` when raised inside a halt; the rest as the kit gave them. The board's stuck order
-    is never held: it has no start, and a halt never made an order stuck (H-9 of the halt review)."""
+    is never held: it has no start, and a halt never made an order stuck (H-9 of the halt review). Nor is a factory.toml
+    not taken up (v21.5): edited while halted, it is as wrong after."""
     if not isinstance(doc, dict):
         return doc
     for key in ("stuck", "idle_free"):
@@ -756,7 +757,7 @@ def hold_floor(doc, held):
         if isinstance(item, dict) and item.get("why") != "stuck":
             _mark(item, held(item.get("since")))
     for item in doc.get("findings") or ():
-        if isinstance(item, dict) and item.get("tone") == "red":
+        if isinstance(item, dict) and item.get("tone") == "red" and item.get("kind") != "config":
             _mark(item, held(item.get("since")))
     return doc
 

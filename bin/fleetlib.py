@@ -70,6 +70,73 @@ def config():
     return _CONFIG
 
 
+_DIFFERS = {}                     # v21.5 (K4): {setting: (its value in the changed file, when that was first in it)}
+_LOOKED = None                    # v21.5 (K4): (the file as last looked at, what was wrong with it or None)
+
+
+def started_with(config, agents):
+    """v21.5 (K4): what each running session, the watcher and the monitor among them, was started with, by the setting's
+    name: never changed under them. agents: those to go by."""
+    out = {"project.root": config.root, "launcher.session_prefix": config.launcher["session_prefix"]}
+    out.update({"layout." + k: v for k, v in config.layout.items()})
+    out.update({"monitor." + k: config.monitor[k] for k in ("history_db", "tmux_session")})
+    out.update({"agents.%s.%s" % (a, k): (config.agents.get(a) or {}).get(k) for a in agents for k in ("dir", "type")})
+    return out
+
+
+def fresh_config():
+    """v21.5 (K4): the settings for a process that runs on (the watcher): factory.toml read again when it has changed.
+    -> (config, fault): fault None, or one line saying why the changed file was not taken up; the settings held before
+    stand then. The first read raises as config() does: there is nothing to go on with."""
+    global _CONFIG, _DIFFERS, _LOOKED
+    held = config()
+    try:
+        s, link = os.stat(held.given), os.lstat(held.given)      # a link may have been pointed at another file
+        look = (s.st_mtime_ns, s.st_size, s.st_ino, link.st_ino)
+    except OSError as problem:
+        return held, "%s cannot be read: %s" % (held.path, problem.strerror or problem)
+    if _LOOKED == (look, None):                   # a file at fault is read again: the fault may lie outside it
+        return held, None
+    try:
+        new, fault = factory_config.load(held.given), None
+        letter_date(new)                          # a time zone that is none: every pass would fail on it
+        import fleetagent
+        changed = max(s.st_mtime, s.st_ctime, link.st_ctime)     # moved or copied into place, a file keeps the older mtime
+        made = fleetagent.tmux_created()
+        was, now = started_with(held, held.agents), started_with(new, held.agents)
+        _DIFFERS = {name: _DIFFERS[name] if name in _DIFFERS and _DIFFERS[name][0] == now.get(name) else
+                    (now.get(name), changed) for name in was if was[name] != now.get(name)}
+
+        def behind(name, since):
+            """Whether what goes by the setting runs, and was started before the setting changed."""
+            kind, _, rest = name.partition(".")
+            if kind not in ("agents", "monitor"):
+                return True                       # the watcher's own, and every session's
+            session = held.session(rest.rpartition(".")[0]) if kind == "agents" else new.monitor["tmux_session"]
+            if session not in made:               # an agent whose session is down may change, or be retired
+                return kind == "monitor" and bool(held.monitor.get("enabled") or new.monitor.get("enabled"))
+            return made[session] is None or made[session] + 1 <= since     # tmux says it in whole seconds
+        moved = sorted(name for name, (_, since) in _DIFFERS.items() if behind(name, since))
+        of = sorted({name.split(".")[1] for name in moved if name.startswith("agents.")})
+        if moved and all(name.startswith("agents.") for name in moved) and all(a in new.agents for a in of):
+            fault = ("%s: %s changed, and what is running was started with the old value; factory restart %s starts it "
+                     "with the new one" % (held.path, ", ".join(moved), " ".join(of)))
+        elif moved:
+            fault = ("%s: %s changed, and what is running was started with the old value; put it back, run "
+                     "factory down%s, change it again, then factory up" % (held.path, ", ".join(moved),
+                     " and tmux kill-session -t %s (the monitor, which factory down leaves running)"
+                     % held.monitor["tmux_session"] if any(name.startswith("monitor.") for name in moved) else ""))
+        else:
+            _CONFIG = new
+            localtime.use(new.timezone)           # as config() does: for a record written where no config is at hand
+    except Exception as problem:                  # a ConfigError names the setting; anything else, its kind
+        fault = str(problem) if isinstance(problem, factory_config.ConfigError) else (
+            "%s: %s" % (held.path, problem)) if isinstance(problem, Failed) else (
+            "%s cannot be taken up (%s)" % (held.path, type(problem).__name__))
+    _LOOKED = (look, fault)
+    return _CONFIG, fault
+
+
 def letter_date(config, now=None):
     """v16.8 (K7): -> (day, stamp) for a letter written now, in the factory's time zone (project.timezone): the day for
     its name's date-only prefix, the stamp for its `**Date:**` line, `2026-11-12 22:25 -05:00`."""

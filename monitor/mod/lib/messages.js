@@ -11,7 +11,7 @@ const int = (n) => (Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0);
 export const SCHEMA = Object.freeze({
   hello: ['agent', 'model', 'start'],
   ping: [],
-  state: ['state'],
+  state: ['state', 'loop'],
   tool: ['tool', 'subagent', 'call', 'resume', 'activity', 'did'],
   tool_done: ['call', 'subagent'],
   task: ['title', 'done', 'total', 'subagent'],
@@ -26,7 +26,8 @@ export const SCHEMA = Object.freeze({
 // one); a hello re-sent after a 409 or a refused send has none, so a collector restart is never a session start.
 export const hello = (agent, model, start) => ({ v: 1, event: 'hello', agent, ...(model ? { model } : {}), ...(start === true ? { start: true } : {}) });
 export const ping = () => ({ v: 1, event: 'ping' });
-export const state = (s) => ({ v: 1, event: 'state', state: s });
+// v21.5: `loop`, only with `waiting`, when the prompt is a subagent's: what the main loop itself is, idle or working
+export const state = (s, loop) => ({ v: 1, event: 'state', state: s, ...(s === 'waiting' && ['idle', 'working'].includes(loop) ? { loop } : {}) });
 // `subagent` (protocol v1.2) is optional on tool, task and context: it routes the event to that subagent's row.
 const tag = (id) => (id === undefined ? {} : { subagent: cleanLabel(String(id)) });
 // v1.3: `call` is this process's own sequence number for one tool call (never the engine's id), so the collector can
@@ -107,7 +108,10 @@ export function validate(m) {
       if (out.model !== undefined && !s(out.model, 32)) delete out.model;
       if (out.start !== undefined && out.start !== true) delete out.start;
       break;
-    case 'state': if (!STATES.includes(out.state)) return null; break;
+    case 'state':
+      if (!STATES.includes(out.state)) return null;
+      if (out.loop !== undefined && !(out.state === 'waiting' && ['idle', 'working'].includes(out.loop))) delete out.loop;
+      break;
     case 'tool':
       if (!s(out.tool, 64)) return null;
       if (out.call !== undefined && !isCall(out.call)) return null;

@@ -403,7 +403,8 @@ class HistoryStore:
                 if "effort" not in {r[1] for r in self.db.execute("PRAGMA table_info(%s)" % table).fetchall()}:
                     self.db.execute("ALTER TABLE %s ADD COLUMN effort TEXT NOT NULL DEFAULT ''" % table)
             lanes = {r[1] for r in self.db.execute("PRAGMA table_info(lanes_now)").fetchall()}
-            for col, kind in (("session", "TEXT"), ("session_t0", "REAL")):       # v19.2 (A6): the lane's session
+            for col, kind in (("session", "TEXT"), ("session_t0", "REAL"),        # v19.2 (A6): the lane's session
+                              ("own_state", "TEXT")):                             # v21.5: its own loop's state
                 if col not in lanes:
                     self.db.execute("ALTER TABLE lanes_now ADD COLUMN %s %s" % (col, kind))
             if self.db.execute("SELECT 1 FROM meta WHERE k = 'ledger_w_filled'").fetchone() is None:
@@ -580,12 +581,13 @@ class HistoryStore:
         # v16.7 (K3): each lane as it stands now, for `factory fresh` (an owner-side watcher, reading this file)
         ctx = a.get("context_tokens") if isinstance(a.get("context_tokens"), int) else None
         sid = a.get("session") if isinstance(a.get("session"), str) else None
-        self.ops.append(("INSERT INTO lanes_now(id, kind, parent, state, context_tokens, t, session, session_t0) "
-                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+        own = a.get("own_state") if a.get("own_state") in ("working", "waiting", "idle") else None     # v21.5
+        self.ops.append(("INSERT INTO lanes_now(id, kind, parent, state, context_tokens, t, session, session_t0, own_state) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
                          "ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, parent = excluded.parent, state = excluded.state, "
                          "context_tokens = excluded.context_tokens, t = excluded.t, session = excluded.session, "
-                         "session_t0 = excluded.session_t0",
-                         (aid, a.get("kind"), a.get("parent"), display_state(a, now), ctx, now, sid, _ts(a.get("session_t0")))))
+                         "session_t0 = excluded.session_t0, own_state = excluded.own_state",
+                         (aid, a.get("kind"), a.get("parent"), display_state(a, now), ctx, now, sid, _ts(a.get("session_t0")), own)))
         if a.get("kind") != "subagent" and ctx is not None and sid in self.started:
             self.started.discard(sid)    # v19.2 (A5): a new session's first reading, after its first call: its start size
             self.sess_ops.append(("UPDATE sessions SET start_size = ? WHERE session = ?", (ctx, sid)))

@@ -54,7 +54,7 @@ PREC = {"working": 3, "waiting": 2, "idle": 1}
 # `start` on hello (true: the hello the plugin owes for a session's real start; absent on a hello re-sent after a 409).
 EVENT_FIELDS = {
     "hello": {"session": "sid", "agent": "name", "model": "model?", "start": "flag?"},
-    "state": {"session": "sid", "state": "state"},
+    "state": {"session": "sid", "state": "state", "loop": "state?"},     # v21.5: the main loop's, a subagent's prompt up
     "tool": {"session": "sid", "tool": "tool", "subagent": "id?", "call": "call?", "resume": "flag?", "activity": "activity?",
              "did": "flag?"},     # v17.9 (K3): true when the call wrote outside handled/, sent a letter or committed
     "tool_done": {"session": "sid", "call": "call", "subagent": "id?"},
@@ -223,6 +223,7 @@ class _Session:
     def __init__(self, sid, agent, now):
         self.sid, self.agent = sid, agent
         self.state, self.tool, self.task, self.ctx, self.tokens = "idle", None, None, None, None
+        self.loop = None       # v21.5: the main loop's own state while a subagent's permission prompt has it drawn waiting
         self.ctx_tokens, self.ctx_limit = None, None    # v1.3: tokens, and (limit, kind)
         self.last = now        # last accepted event that is not a ping (drives the agent's last_update)
         self.last_seen = now   # last accepted line of any kind, ping included (drives the session timeout)
@@ -360,6 +361,7 @@ class Fleet:
         self._ctx_fields(obj, n.ctx_tokens if n else None, (n.ctx_limit if n else None) or rec.ctx_limit)
         if n is not None:
             obj["session"], obj["session_t0"] = n.sid, self.iso(n.opened)     # v19.2 (A6): the lane's session
+            obj["own_state"] = n.loop or n.state     # v21.5: that session's own loop: idle at its prompt, its subagents running or not
         if src is not None and src.tokens:
             obj["tokens"] = dict(src.tokens)
             obj["tokens_session"] = src.sid
@@ -540,7 +542,7 @@ class Fleet:
                 return self._apply_tagged(s, rec, event, f, now)
             s.last = rec.last = now
             if event == "state":
-                s.state = f["state"]
+                s.state, s.loop = f["state"], f.get("loop") if f["state"] == "waiting" else None
                 if s.state == "idle":
                     s.running.clear()      # the loop's turn ended: none of its calls is still running
                 self._recompute(rec, now)
