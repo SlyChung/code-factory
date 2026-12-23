@@ -2685,3 +2685,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   gate shut before the record's first turn is named; a record that fails is said by the turn, the status file and the
   screen; a monitor that was down for days writes those days' floor files. Red first: bin 4 of 4, monitor 1, page 1; then
   all OK. A time zone the deny-list refuses taken out of the branch's own early commits.
+- 2026-12-23: review 18 of v21.7: four findings, all real, all fixed. A stop's word on the screen holds only until a turn
+  has run since; a stop is said whether or not the rest of the record can be written; a halt is on the record where it
+  started, one between two turns too; past the 31 days a stop has written again, the newest are kept. Red first: bin 2 of
+  2, monitor 1 of 6; then all OK (80 in `test_v21_7_placelog`).

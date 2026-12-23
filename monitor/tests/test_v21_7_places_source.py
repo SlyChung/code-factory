@@ -239,6 +239,11 @@ class Export(unittest.TestCase):
         self.assertEqual(passed(LO + 3600, None), [("12-22", False)], "a halt over midnight: nothing is late yet")
         self.assertEqual(passed(LO + 7200, LO + 7100), [("12-21", True), ("12-22", False)])
         self.assertEqual(passed(LO + 7300, LO + 7220), [("12-22", False)])
+        src.turned_day = None                                # down for longer than it goes back: the newest days
+        write(os.path.join(self.d, "capacity-2026-11-01.csv"), [])
+        self.assertEqual([len(passed(LO + 60, LO + 30)), got[-2], got[0]],
+                         [efficiency_source.LATE_DAYS + 1, ("12-21", True), ("11-21", True)])
+        os.remove(os.path.join(self.d, "capacity-2026-11-01.csv"))
         self.assertEqual(passed(LO + 2 * 86400 + 60, LO + 2 * 86400), [("12-22", True), ("12-23", True), ("12-24", False)])
 
     def test_the_day_before_s_second_writing_leaves_the_store_s_files_alone(self):

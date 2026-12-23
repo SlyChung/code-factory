@@ -132,7 +132,7 @@ class EfficiencySource:
         except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError):
             return []                             # no watcher's record of the places: nothing comes late
         was, self.turned_day = self.turned_day or min([before] + self.last_written()), day
-        return [was + datetime.timedelta(days=n) for n in range(min((day - was).days, LATE_DAYS))]
+        return [day - datetime.timedelta(days=n) for n in range(min((day - was).days, LATE_DAYS), 0, -1)]
 
     def last_written(self):
         """[the newest day with a capacity file, before today's own are written], or []."""

@@ -495,14 +495,50 @@ class TheRecord(Log):
         self.assertAlmostEqual(sum(c["measured"] or 0 for c in hist["columns"][:-1]) * 60
                                + hist["columns"][-1]["measured"] * ((NOW + 10 * MIN) % HOUR or HOUR) / MIN, 6, places=0)
 
+    def halted(self, *spans):
+        """The owner's halts, each (from, to) in minutes; to None: under way."""
+        import halt
+        for name in ("spans", "read"):
+            self.addCleanup(setattr, halt, name, getattr(halt, name))
+        at = [(NOW + a * MIN, None if b is None else NOW + b * MIN) for a, b in spans]
+        halt.spans = lambda config, now=None: at
+        halt.read = lambda config: {"t": at[-1][0]} if at and at[-1][1] is None else None
+
+    def test_a_halt_is_on_the_record_where_it_started_whenever_the_watcher_sees_it(self):
+        import fleetwatch
+        self.pass_(NOW)
+        self.halted((1, 59))                                 # begun and ended between two turns of a seldom watcher
+        self.pass_(NOW + 60 * MIN)
+        self.halted((1, 59), (70, None))
+        fleetwatch.places_stop(self.config(), NOW + 120 * MIN, "halt")
+        self.halted((1, 59), (70, 125))
+        self.pass_(NOW + 130 * MIN)
+        self.assertEqual([(e["event"], (e["t"] - NOW) / MIN) for e in self.events()][1:], [("stopped", 1), ("stopped", 70)])
+        self.assertEqual([(l["t"] - NOW) / MIN for l in self.lines()], [0, 60, 130])
+
+    def test_a_stop_is_said_when_the_rest_of_the_record_cannot_be_written(self):
+        import fleetwatch
+        self.pass_(NOW)
+        self.addCleanup(setattr, self.log, "follow", self.log.follow)
+        self.log.follow = lambda *a: 1 / 0
+        for m in (1, 2):
+            fleetwatch.places_stop(self.config(), NOW + m * MIN, "gate")
+            fleetwatch.beat(self.config(), NOW + m * MIN, 60)
+        self.assertEqual([(e["event"], e["t"]) for e in self.events()][1:], [("stopped", NOW + MIN)])
+        self.assertEqual(self.view(NOW + 2 * MIN)["stopped"], "gate")
+        self.shipped.step(self.config(), NOW + 9 * MIN)      # the gate opened, and the record fails on
+        fleetwatch.beat(self.config(), NOW + 9 * MIN, 60)
+        v = self.view(NOW + 9 * MIN)
+        self.assertEqual((v["stopped"], v["behind"]), (None, NOW))
+
     def test_the_halt_s_own_pass_says_it(self):
         import fleetwatch
         import halt
         self.pass_(NOW)
         old = halt.read, fleetwatch.halt_pass
         self.addCleanup(lambda: (setattr(halt, "read", old[0]), setattr(fleetwatch, "halt_pass", old[1])))
-        halt.read, fleetwatch.halt_pass = lambda config: {"t": NOW}, lambda config, now: []
-        list(fleetwatch.turn(self.config(), NOW + 3 * MIN))
+        halt.read, fleetwatch.halt_pass = lambda config: {"t": NOW + 3 * MIN}, lambda config, now: []
+        list(fleetwatch.turn(self.config(), NOW + 3.5 * MIN))
         self.assertEqual([(e["event"], e["t"]) for e in self.events()][1:], [("stopped", NOW + 3 * MIN)])
 
     def test_the_gate_is_as_the_watcher_goes_by_it_not_as_the_monitor_s_own_threshold_has_it(self):
@@ -928,8 +964,8 @@ class WithTheLoop(F.Fill):
             self.turn_(m)
         old = halt.read, fleetwatch.halt_pass
         self.addCleanup(lambda: (setattr(halt, "read", old[0]), setattr(fleetwatch, "halt_pass", old[1])))
-        halt.read, fleetwatch.halt_pass = lambda config: {"t": NOW}, lambda config, now: []
-        list(fleetwatch.turn(self.config(), NOW + 5 * MIN))
+        halt.read, fleetwatch.halt_pass = lambda config: {"t": NOW + 5 * MIN}, lambda config, now: []
+        list(fleetwatch.turn(self.config(), NOW + 6 * MIN))
         halt.read = old[0]
         self.assertEqual(self.picked_after(240), [], "picked before the watcher's first turn after the halt")
         self.assertEqual([round((e["t"] - NOW) / MIN) for e in self.log.read_events(self.config())

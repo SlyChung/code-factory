@@ -91,18 +91,24 @@ def _tells(loop, log):
 
 
 def note_stop(config, now, why):
-    """A halt or a shut gate stops the watcher's turns: said once, so the last capacity line stands no longer (spans), after
-    what happened since the last turn (follow)."""
-    log = read_state(config)
+    """A halt or a shut gate stops the watcher's turns: said once, so the last capacity line stands no longer (spans),
+    after what happened since the last turn (follow, which says a halt itself, where it started). Said whether or not
+    the rest of the record can be written; what stopped that is raised."""
+    log, failed = read_state(config), None
     if log.get("stopped") == why:
         return
-    if not isinstance(log.get("held"), dict):     # no turn yet since the install: no record to end, and the screen told why
-        _write_state(config, dict(log, stopped=why))
-        return
-    if not log.get("stopped"):                    # else a gate found shut when a halt ends: stopped all along
-        log = (follow(config, places.read_state(config), now) or (log,))[0]
+    said = bool(log.get("stopped"))               # a gate found shut when a halt ends: stopped all along
+    if isinstance(log.get("held"), dict) and not said:     # else no turn yet since the install: no record to end
+        try:
+            log = (follow(config, places.read_state(config), now) or (log,))[0]
+            said = log.get("halted") is not None
+        except Exception as problem:
+            failed = problem
+    _write_state(config, dict(log, stopped=why, stopped_at=now))
+    if isinstance(log.get("held"), dict) and not said:
         places._append(events_path(config), places._beside(config, {"t": now, "event": "stopped", "why": why}))
-    _write_state(config, dict(log, stopped=why))
+    if failed is not None:
+        raise failed
 
 
 def _entry(rec, oid, held, **extra):
@@ -124,6 +130,7 @@ def follow(config, st, now):
     and how long each order that could take a place has stood so. st: places.json's state this turn. -> the new log state.
     The first turn replays nothing: the orders in work then are taken in with no times of their own."""
     import board
+    import halt
     import theloop
     vault = config.vault_dir
     if not board.exists(vault):
@@ -179,7 +186,12 @@ def follow(config, st, now):
     inspectors = set(places.inspectors(config))
     begun = {oid: t for stem, oid, t in tells if stem in inspectors}
     ends = [(t, "", oid) for oid, t in (loop.get("tells_ended") or {}).items()]      # each before a tell of its moment
-    tells = sorted([(t, stem, oid) for stem, oid, t in tells if stem in trades] + ends)
+    halts = [] if first or log.get("t") is None else [a for a, _ in halt.spans(config, now) if log["t"] < a <= now]
+    for t in halts:                               # each since the last turn, one that has ended too: where it started
+        ends.append((t, "", None))                # ... every offer ends, and the last capacity line
+        if not log.get("stopped"):
+            events.append({"t": t, "event": "stopped", "why": "halt"})
+    tells = sorted([(t, stem, oid) for stem, oid, t in tells if stem in trades] + ends, key=lambda x: x[:2])
     early = []
 
     def tell(until):
@@ -188,12 +200,14 @@ def follow(config, st, now):
         order that holds a place then was not told to be picked, unless it was freed in that turn."""
         while tells and tells[0][0] <= until:
             t, stem, oid = tells.pop(0)
-            last = told.get(oid) or {}
-            if not stem:                          # its offer ended, unpicked
-                if last and "picked" not in last and "back" not in last and t > last["t"] and oid not in held:
-                    last["back"] = t
-                    add(t, "taken back", oid)
+            if not stem:                          # an offer ended, unpicked (None: every one)
+                for i in [oid] if oid is not None else sorted(told):
+                    last = told.get(i)
+                    if last and "picked" not in last and "back" not in last and t > last["t"] and i not in held:
+                        last["back"] = t
+                        add(t, "taken back", i)
                 continue
+            last = told.get(oid) or {}
             if oid not in rec.orders or not places.is_work(rec.orders[oid]):
                 continue
             if oid in held:
@@ -266,7 +280,7 @@ def follow(config, st, now):
     day = lambda t: datetime.datetime.fromtimestamp(t, zone(config)).date()                      # noqa: E731
     if last is not None and day(last) != day(now):
         log["day_before"] = last                  # the last turn of the last day it turned in, for the day's files
-    log.update(held=held, log_seen=seen, t=now, stopped=None, resumed=bool(log.get("stopped")), since=now if first else log.get("since"),
+    log.update(resumed=bool(log.get("stopped") or halts), halted=halts[-1] if halts else None, held=held, log_seen=seen, t=now, stopped=None, stopped_at=None, since=now if first else log.get("since"),
                told={i: v for i, v in told.items()
                      if (rec.orders.get(i) or {}).get("status") not in (None, "done", "withdrawn")},
                ready=ready, could={i: kept.get(i, 0) if kept is not None else
@@ -428,7 +442,7 @@ def _waits_for(config, rec, stem, o, mine, ready, allowed, holding, aside):
     return "Higher order first", why
 
 
-def stopped(config, log, now):
+def stopped(config, st, log, now):
     """Why the watcher's turns move no place now, though it runs: "halt" (the owner's), "gate" (the usage gate is shut)
     "resumed" (a halt has ended, and its first turn after it is to come) or None. All but the halt by the watcher's own
     word (note_stop): the monitor's settings are those of its own start. Only while it beats: one that died is a fault."""
@@ -436,7 +450,7 @@ def stopped(config, log, now):
     import halt
     if halt.read(config) is not None:
         return "halt"
-    if not log.get("stopped"):
+    if not log.get("stopped") or (st.get("t") or 0) > (log.get("stopped_at") or 0):     # none, or a turn has run since
         return None
     try:
         with open(fleetwatch.log_path(config, fleetwatch.LAST_PASS), encoding="utf-8") as h:
@@ -451,7 +465,7 @@ def view(config, rec, now):
     import fleetwatch
     import score
     st, log = places.read_state(config), read_state(config)
-    still = stopped(config, log, now)
+    still = stopped(config, st, log, now)
     config = places.as_watched(config, st, now, still=still)
     mx, held = places.settings(config)[0], log.get("held") or {}
     turning = places.turning(st, now)
