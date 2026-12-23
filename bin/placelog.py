@@ -216,7 +216,7 @@ def follow(config, st, now):
     halts = [] if first or log.get("t") is None else [a for a, _ in halt.spans(config, now) if log["t"] < a <= now]
     for t in halts:                               # each since the last turn, one that has ended too: where it started
         ends.append((t, "", None))                # ... every offer ends, and the last capacity line
-        if not log.get("stopped"):
+        if not log.get("stopped") or t > (log.get("stopped_at") or 0):       # else said by note_stop, this one
             events.append({"t": t, "event": "stopped", "why": "halt"})
     tells = sorted([(t, stem, oid) for stem, oid, t in tells if stem in trades] + ends, key=lambda x: x[:2])
     early = []

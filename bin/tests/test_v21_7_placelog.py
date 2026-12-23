@@ -813,6 +813,23 @@ class TheRecord(Log):
         self.assertEqual(self.view(NOW + 80 * MIN)["stopped"], "gate")
         self.assertEqual([e["t"] for e in self.events() if e["event"] == "stopped"], [NOW + MIN, NOW + 62 * MIN])
 
+    def test_a_second_halt_after_turns_with_no_record_is_said_again(self):
+        import fleetwatch
+        self.pass_(NOW)
+        fleetwatch.places_stop(self.config(), NOW + 2 * MIN, "gate")
+        old = self.log.follow
+        self.addCleanup(setattr, self.log, "follow", old)
+        self.log.follow = lambda *a: 1 / 0
+        self.shipped.step(self.config(), NOW + 60 * MIN)
+        self.log.follow = old
+        self.halted((61, None))
+        for m in (62, 63):
+            fleetwatch.places_stop(self.config(), NOW + m * MIN, "halt")
+        self.halted((61, 70))
+        self.pass_(NOW + 71 * MIN)
+        self.assertEqual([(e["why"], e["t"]) for e in self.events() if e["event"] == "stopped"],
+                         [("gate", NOW + 2 * MIN), ("halt", NOW + 61 * MIN)])
+
     def retire(self, now):
         """The trade `smiths` leaves factory.toml, and the watcher takes it up."""
         text = Wd.CONFIG + V.EXTRA + "\n[board]\n" + self.board_set

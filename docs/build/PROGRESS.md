@@ -2721,3 +2721,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   failed is said again; a retired trade's order gives its place back when the trade was retired, not at its pick; the
   screen counts the trades the watcher goes by (`agents` in places.json), one added or retired since the monitor's start
   too. Red first: 3 of 3; then `test_v21_7_placelog` 96.
+- 2026-12-23: review 28 of v21.7: one finding, real, fixed. A halt after an earlier stop's own time is on the record,
+  whatever became of the turns between. Red first: 1 of 1; then `test_v21_7_placelog` 97.
