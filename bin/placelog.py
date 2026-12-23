@@ -36,7 +36,6 @@ LINE_HOLDS = 2 * places.MEASURE_EVERY   # a capacity line stands until the next 
 #                               `gap` it says: a watcher told to turn seldom (fleetwatch.turns_every)
 LINES_BACK = 86400            # how long before a stretch the lines are read from, for one that still stands in it
 TELL_KINDS = ("told", "picked", "reported", "ruling started", "verdict", "released")
-BEHIND = 300                  # the record is said to fail once the watcher has turned so long without writing it
 WAITS_SHOWN = 6               # the waiting orders listed for one trade; the rest are counted
 RANGES = (("24h", "hour", 24), ("14d", "day", 14))
 
@@ -64,6 +63,25 @@ def _write_state(config, data):
     with open(path + ".tmp", "w", encoding="utf-8") as h:
         json.dump(data, h, sort_keys=True)
     os.replace(path + ".tmp", path)
+
+
+def _append_events(config, lines):
+    """All of these lines on the record, or none and the error raised: the state that marks them as recorded is written
+    only after them, so what could not be written now is tried again on the next turn."""
+    if not lines:
+        return
+    path = events_path(config)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    was = os.path.getsize(path) if os.path.exists(path) else 0
+    try:
+        with open(path, "a", encoding="utf-8") as h:
+            h.write("".join(json.dumps(places._beside(config, line), sort_keys=True) + "\n" for line in lines))
+    except OSError:
+        try:
+            os.truncate(path, was)                # a full disk took a part of them: none, so that none is said twice
+        except OSError:
+            pass
+        raise
 
 
 def zone(config):
@@ -104,9 +122,15 @@ def note_stop(config, now, why):
             said = log.get("halted") is not None
         except Exception as problem:
             failed = problem
-    _write_state(config, dict(log, stopped=why, stopped_at=now))
+    log = dict(log, stopped=why, stopped_at=now)
     if isinstance(log.get("held"), dict) and not said:
-        places._append(events_path(config), places._beside(config, {"t": now, "event": "stopped", "why": why}))
+        line = {"t": now, "event": "stopped", "why": why}
+        try:
+            _append_events(config, [line])
+        except OSError as problem:                # kept, for the next turn that can write it
+            failed = failed or problem
+            log["unsaid"] = (log.get("unsaid") or []) + [line]
+    _write_state(config, log)
     if failed is not None:
         raise failed
 
@@ -275,8 +299,7 @@ def follow(config, st, now):
     was, last = log.get("could") or {}, log.get("t")
     ran = None if log.get("stopped") else last    # no time of a halt or a shut gate is time a place stood
     kept = (st.get("fillable") or {}).get("stood") if places.enabled(config) else None    # v21.5's own time of each
-    for line in sorted(events, key=lambda e: e["t"]):
-        places._append(events_path(config), places._beside(config, line))
+    _append_events(config, (log.pop("unsaid", None) or []) + sorted(events, key=lambda e: e["t"]))
     day = lambda t: datetime.datetime.fromtimestamp(t, zone(config)).date()                      # noqa: E731
     if last is not None and day(last) != day(now):
         log["day_before"] = last                  # the last turn of the last day it turned in, for the day's files
@@ -471,14 +494,15 @@ def view(config, rec, now):
     turning = places.turning(st, now)
     allowed = places.allowed(config, now)
     holding = st["holding"] if "holding" in st else fleetwatch.pace_holds(config, now)     # the watcher's word, as `max`
-    behind = log.get("t") is not None and (st.get("t") or 0) - log["t"] > BEHIND
+    failed = st.get("record_failed")              # the watcher's word: its turns run, and this record is not written
+    behind = (log.get("t") or failed) if failed else None
     if still:                                     # none moves: those the watcher left open, however long it has stopped
         allowed = min(st.get("places") or 0, mx)
     ready = (log.get("ready") or {}) if turning and not still and not behind else {}     # stopped: none can be filled
     s = standing(config, rec, held, ready, allowed)
     aside = places.set_aside(config)
     scores = score.table(config, rec) if score.on(config) else {}
-    stood = log.get("could") or {}
+    stood, ran = log.get("could") or {}, None if log.get("stopped") else log.get("t")
     lent = sorted((o for v in s["by_trade"].values() for o in v if o["status"] == "reported"),
                   key=lambda o: (o.get("since") or 0, o["id"]))
     marks = {o["id"]: n + 1 for n, o in enumerate(lent)}
@@ -498,7 +522,7 @@ def view(config, rec, now):
         fits = s["ready"].get(stem) or []
         for oid in fits:
             o = rec.orders[oid]
-            secs = places.counted(config, stood.get(oid), log.get("t"), now)
+            secs = places.counted(config, stood.get(oid), ran, now, gap=st.get("gap"))
             rows.append(_row(rec, o, {"state": "could", "at": o.get("since"), "stripe": secs >= STRIPE_MINUTES * 60,
                                       "score": score.words(scores[oid]) if oid in scores
                                       else places.CLASSES[places.order_class(rec, o)]}, s["place"][oid], marks))
@@ -522,8 +546,7 @@ def view(config, rec, now):
     could = [r for t in trades for r in t["rows"] if r["state"] == "could"]
     land = st.get("landing") or {}
     return {
-        "now": now, "turning": turning, "stopped": still, "behind": log["t"] if behind else None,
-        "holding": bool(holding), "ceiling": mx, "stripe_minutes": STRIPE_MINUTES,
+        "now": now, "turning": turning, "stopped": still, "behind": behind, "holding": bool(holding), "ceiling": mx, "stripe_minutes": STRIPE_MINUTES,
         "measured_since": log.get("since"),
         "counts": dict(s["states"], open=s["own"] + s["extra"], own=s["own"], extra=s["extra"],
                        free_own=s["split"]["free"][0], free_extra=s["split"]["free"][1],

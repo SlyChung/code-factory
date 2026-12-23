@@ -240,7 +240,7 @@ class TheScreen(Log):
 
     def test_the_inspector_s_limit_is_the_one_the_watcher_goes_by(self):
         self.shipped.step(self.config(), NOW)
-        self.assertEqual(self.places.read_state(self.config())["rulings"], 4)
+        self.assertEqual(self.places.read_state(self.config())["board"]["inspector_rulings"], 4)
         self.write_config(Wd.CONFIG + V.EXTRA + "\n[board]\n" + self.board_set + "inspector_rulings = 6\n")
         self.shipped.step(self.config(), NOW + 2 * MIN)
         old = self.config()
@@ -645,6 +645,85 @@ class TheRecord(Log):
         self.log.follow = old
         self.shipped.step(self.config(), NOW + 8 * MIN)
         self.assertEqual((self.shipped.RECORD_FAILED, self.view(NOW + 8 * MIN)["behind"]), ([None], None))
+
+    def test_a_turn_half_written_after_a_long_stop_is_no_failure(self):
+        self.order("alpha")
+        self.pass_(NOW)
+        self.log.note_stop(self.config(), NOW + MIN, "gate")
+        seen, old = [], self.log.follow
+        self.addCleanup(lambda: setattr(self.log, "follow", old))
+
+        def follow(config, st, now):              # the screen read after places.json is written and before the record is
+            seen.append(self.view(now))
+            return old(config, st, now)
+        self.log.follow = follow
+        self.shipped.step(self.config(), NOW + 60 * MIN)
+        self.assertEqual([(v["behind"], v["stopped"], v["counts"]["could_stripe"]) for v in seen], [(None, None, False)])
+
+    def test_events_that_cannot_be_written_are_a_failure_and_are_written_later(self):
+        oid = self.order("alpha")
+        self.shipped.step(self.config(), NOW)
+        path, kept = self.log.events_path(self.config()), self.events()
+        os.rename(path, path + ".aside")
+        os.mkdir(path)                            # nothing can be appended to it, for root too
+        self.take(oid, NOW + MIN)
+        self.shipped.step(self.config(), NOW + 2 * MIN)
+        self.assertIsInstance(self.shipped.RECORD_FAILED[0], OSError)
+        self.assertEqual(self.view(NOW + 2 * MIN)["behind"], NOW)
+        with self.assertRaises(OSError):
+            self.log.note_stop(self.config(), NOW + 3 * MIN, "gate")
+        os.rmdir(path)
+        os.rename(path + ".aside", path)
+        self.shipped.step(self.config(), NOW + 4 * MIN)
+        self.assertEqual([(e["event"], e["t"]) for e in self.events()[len(kept):]],
+                         [("picked", NOW + MIN), ("stopped", NOW + 3 * MIN)])
+        self.assertEqual((self.shipped.RECORD_FAILED, self.view(NOW + 4 * MIN)["behind"]), ([None], None))
+
+    def test_a_disk_that_fills_in_mid_line_leaves_no_part_of_one(self):
+        self.pass_(NOW)
+        with open(self.log.events_path(self.config()), encoding="utf-8") as h:
+            before = h.read()
+
+        class Full:
+            def __init__(self, h):
+                self.h = h
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                self.h.close()
+
+            def write(self, text):
+                self.h.write(text[:20])
+                self.h.flush()
+                raise OSError(28, "No space left on device")
+        self.log.open = lambda *a, **k: Full(open(*a, **k))
+        self.addCleanup(lambda: self.log.__dict__.pop("open", None))
+        with self.assertRaises(OSError):
+            self.log._append_events(self.config(), [{"t": NOW, "event": "picked", "order": "x"}])
+        with open(self.log.events_path(self.config()), encoding="utf-8") as h:
+            self.assertEqual(h.read(), before)
+
+    def test_a_watcher_that_turns_seldom_keeps_its_stripe_between_two_turns(self):
+        self.order("alpha")
+        self.pass_(NOW)
+        st = self.places.read_state(self.config())
+        self.places._write_state(self.config(), dict(st, gap=3600))
+        for m, striped in ((9, False), (10, True), (29, True)):
+            self.assertEqual(self.view(NOW + m * MIN)["counts"]["could_stripe"], striped, m)
+
+    def test_the_board_s_settings_are_those_the_watcher_goes_by(self):
+        import board
+        self.order("alpha")
+        self.write_config(Wd.CONFIG + V.EXTRA + "\n[board]\n" + self.board_set)
+        old = self.config()                       # the monitor's settings are its start's
+        self.write_config(Wd.CONFIG + V.EXTRA + "\n[board]\n" + self.board_set + "score = false\n")
+        self.shipped.step(self.config(), NOW)
+        rec = board.load(self.vault)
+        new, was = self.log.view(self.config(), rec, NOW), self.log.view(old, rec, NOW)
+        self.assertEqual(was["trades"], new["trades"])
+        self.assertNotIn("score", json.dumps([r.get("score") for t in was["trades"] for r in t["rows"]]))
 
     def test_a_gate_shut_before_the_record_s_first_turn_is_named(self):
         import fleetwatch

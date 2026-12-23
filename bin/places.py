@@ -346,7 +346,7 @@ def step(config, now=None, rec=None):
     st["places"], st["t"], st["gap"] = new, now, GAP
     st["landing"] = land if land is not None else {"why": why}
     st["target"], st["max"] = want, mx                            # v21.5 (K4): the ceiling the watcher goes by now
-    st["rulings"] = config.board.get("inspector_rulings") or 4    # v21.7: and the reports the inspector rules at once
+    st["board"] = dict(config.board)                              # v21.7: and every other setting of the board's
     import fleetwatch
     st["holding"] = bool(fleetwatch.pace_holds(config, now))      # ... and the pace it goes by
     rec = _fillable(config, st, new, now, rec)                    # v21.5 (K3)
@@ -357,6 +357,9 @@ def step(config, now=None, rec=None):
         log = placelog.follow(config, st, now)
     except Exception as problem:
         log, record_failed = None, problem        # a record: a turn never waits on it, and the turn says so
+    if (record_failed is None) != (st.get("record_failed") is None):      # since when, for the Places screen
+        st["record_failed"] = None if record_failed is None else now
+        _write_state(config, st)
     out = _name_unfilled(config, st, now)
     if record_failed is not None:
         out.append(("*", "the places' record failed: %s" % type(record_failed).__name__))
@@ -709,14 +712,14 @@ def pause(config):
         _write_state(config, st)
 
 
-def counted(config, seconds, last, now):
+def counted(config, seconds, last, now, gap=None):
     """A clock that counts only while the watcher turns: `seconds` so far, and the time since the last turn when that is
-    no longer than GAP. A halt, a shut gate or a stopped watcher adds nothing."""
+    no longer than GAP (gap: the watcher's own, for a reader in another process). A halt, a shut gate or a stopped watcher adds nothing."""
     try:
         gone = now - float(last)
     except (TypeError, ValueError):
         return seconds or 0
-    return (seconds or 0) + (max(0, waited(config, float(last), now)) if 0 < gone <= GAP else 0)
+    return (seconds or 0) + (max(0, waited(config, float(last), now)) if 0 < gone <= (gap or GAP) else 0)
 
 
 def _fillable(config, st, places, now, rec=None):
@@ -903,15 +906,14 @@ def why_idle(config, rec, now):
 
 
 def as_watched(config, st, now=None, still=None):
-    """The settings with the ceiling and the inspector's limit the watcher goes by now (its state's), while it turns: for
-    the monitor, whose own are its start's. still: a halt or a shut gate, in which the watcher runs and works out no
+    """The settings with the ceiling and the board's other settings the watcher goes by now (its state's), while it turns:
+    for the monitor, whose own are its start's. still: a halt or a shut gate, in which the watcher runs and works out no
     places: the ones it went by before it."""
     if type(st.get("max")) is not int or not (still or turning(st, now)):
         return config
     config = copy.copy(config)
-    config.board = dict(config.board, extra_places_max=st["max"])
-    if type(st.get("rulings")) is int:            # v21.7
-        config.board["inspector_rulings"] = st["rulings"]
+    board = st.get("board")                       # v21.7; none from a watcher of an earlier kit
+    config.board = dict(board if isinstance(board, dict) else config.board, extra_places_max=st["max"])
     return config
 
 

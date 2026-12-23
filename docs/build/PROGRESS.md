@@ -2693,3 +2693,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   to a place (a pace hold, a halt, a shut gate, a watcher that has not turned) the two count tiles say that, not that there
   is no work; a report that holds no place is said to be not measured, never "not begun". Red first: bin 2 of 2, page 2 of
   20; then `test_v21_7_placelog`'s screen class 18, page 20 of 20.
+- 2026-12-23: review 20 of v21.7: four findings, all real, all fixed. The record "has failed" by the watcher's own word
+  (`record_failed` in places.json), not by comparing two files read between their writes; the stripe is timed with the gap
+  the watcher turns at; place events are written all or none, and one that could not be written is tried again and said;
+  places.json carries every `[board]` setting the watcher goes by (`board`, in place of `rulings`), so the screen explains
+  a place by those. Red first: 5 of 5 (4 failures, 1 error); then `test_v21_7_placelog` 86.
