@@ -2717,3 +2717,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   to have begun only the report that has waited longest, and none while it rules another or has an order of its own in
   work; a pace hold ends an offer on an extra place, since a hold leaves none. Red first: 2 of 2; then
   `test_v21_7_placelog` 93.
+- 2026-12-23: review 27 of v21.7: three findings, all real, all fixed. A second halt or shut gate after turns whose record
+  failed is said again; a retired trade's order gives its place back when the trade was retired, not at its pick; the
+  screen counts the trades the watcher goes by (`agents` in places.json), one added or retired since the monitor's start
+  too. Red first: 3 of 3; then `test_v21_7_placelog` 96.

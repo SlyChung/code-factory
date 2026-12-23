@@ -350,6 +350,7 @@ def step(config, now=None, rec=None):
     st["target"], st["max"] = want, mx                            # v21.5 (K4): the ceiling the watcher goes by now
     st["board"] = {k: v for k, v in config.board.items()          # v21.7: and the board's other settings, but board.may
                    if v is None or isinstance(v, (bool, int, float, str))}      # (a table) and any JSON cannot write
+    st["agents"] = {s: a["type"] for s, a in config.agents.items() if a.get("type") in ("trade", "inspector")}
     import fleetwatch
     st["holding"] = bool(fleetwatch.pace_holds(config, now))      # ... and the pace it goes by
     rec = _fillable(config, st, new, now, rec)                    # v21.5 (K3)
@@ -909,15 +910,18 @@ def why_idle(config, rec, now):
 
 
 def as_watched(config, st, now=None, still=None):
-    """The settings with the ceiling and the board's other settings the watcher goes by now (its state's), while it turns:
-    for the monitor, whose own are its start's. still: a halt or a shut gate, in which the watcher runs and works out no
-    places: the ones it went by before it."""
+    """The settings with the ceiling, the board's other settings and the trades the watcher goes by now (its state's),
+    while it turns: for the monitor, whose own are its start's. still: a halt or a shut gate, in which the watcher runs
+    and works out no places: the ones it went by before it."""
     if type(st.get("max")) is not int or not (still or turning(st, now)):
         return config
     config = copy.copy(config)
     board = st.get("board")                       # v21.7; none from a watcher of an earlier kit
     config.board = dict(config.board, **(board if isinstance(board, dict) else {}))
     config.board["extra_places_max"] = st["max"]
+    if isinstance(st.get("agents"), dict):        # v21.7: a trade added or retired since the monitor's start
+        config.agents = dict({s: a for s, a in config.agents.items() if a.get("type") not in ("trade", "inspector")},
+                             **{s: dict(config.agents.get(s) or {}, type=t) for s, t in st["agents"].items()})
     return config
 
 

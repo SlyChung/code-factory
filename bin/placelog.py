@@ -114,9 +114,10 @@ def note_stop(config, now, why):
     after what happened since the last turn (follow, which says a halt itself, where it started). Said whether or not
     the rest of the record can be written; what stopped that is raised."""
     log, failed = read_state(config), None
-    if log.get("stopped") == why:
+    turned = (places.read_state(config).get("t") or 0) > (log.get("stopped_at") or 0)      # a turn since: a new stop
+    if log.get("stopped") == why and not turned:
         return
-    said = bool(log.get("stopped"))               # a gate found shut when a halt ends: stopped all along
+    said = bool(log.get("stopped")) and not turned           # a gate found shut when a halt ends: stopped all along
     if isinstance(log.get("held"), dict) and not said:     # else no turn yet since the install: no record to end
         try:
             log = (follow(config, places.read_state(config), now) or (log,))[0]
@@ -269,7 +270,10 @@ def follow(config, st, now):
         o = rec.orders.get(oid) or {}
         if o.get("status") == "done" and held[oid].get("status") == "reported":      # `done accepted`
             ruled(o.get("since") or now, oid, "confirmed")
-        release(o.get("since") or now, oid, o.get("status"))
+        if o.get("status") in ("picked", "reported"):        # not moved: its trade is one of the factory's no longer
+            release(now, oid, "trade retired")
+        else:
+            release(o.get("since") or now, oid, o.get("status"))
     for oid, o in sorted(work.items()):
         if oid not in held:
             _entry(rec, oid, held, picked=o.get("since") or now)

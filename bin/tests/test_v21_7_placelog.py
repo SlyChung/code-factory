@@ -799,6 +799,47 @@ class TheRecord(Log):
         config = self.config()
         self.assertEqual(self.places.as_watched(config, st, NOW).board["may"], config.board["may"])
 
+    def test_a_second_shut_gate_after_turns_with_no_record_is_said_again(self):
+        import fleetwatch
+        self.pass_(NOW)
+        fleetwatch.places_stop(self.config(), NOW + MIN, "gate")
+        old = self.log.follow
+        self.addCleanup(setattr, self.log, "follow", old)
+        self.log.follow = lambda *a: 1 / 0
+        self.shipped.step(self.config(), NOW + 60 * MIN)     # the gate opened; the record fails
+        for m in (62, 63, 80):
+            fleetwatch.places_stop(self.config(), NOW + m * MIN, "gate")
+        fleetwatch.beat(self.config(), NOW + 80 * MIN, 60)
+        self.assertEqual(self.view(NOW + 80 * MIN)["stopped"], "gate")
+        self.assertEqual([e["t"] for e in self.events() if e["event"] == "stopped"], [NOW + MIN, NOW + 62 * MIN])
+
+    def retire(self, now):
+        """The trade `smiths` leaves factory.toml, and the watcher takes it up."""
+        text = Wd.CONFIG + V.EXTRA + "\n[board]\n" + self.board_set
+        self.write_config(text.replace('[agents.smiths]\ntype = "trade"\ndir = "smiths"\n', ""))
+        self.shipped.step(self.config(), now)
+
+    def test_a_retired_trade_s_order_gives_its_place_back_when_it_was_retired(self):
+        oid = self.order("alpha", "smiths")
+        self.pass_(NOW)
+        self.take(oid, NOW + MIN, "smiths")
+        self.pass_(NOW + 2 * MIN)
+        self.retire(NOW + 120 * MIN)
+        e = self.events(oid)[-1]
+        self.assertEqual((e["event"], e["how"], e["t"]), ("released", "trade retired", NOW + 120 * MIN))
+
+    def test_the_trades_are_those_the_watcher_goes_by(self):
+        import board
+        old = self.config()                       # the monitor's settings are its start's
+        self.shipped.step(self.config(), NOW)
+        own = self.view(NOW)["counts"]["own"]
+        self.retire(NOW + 2 * MIN)
+        self.assertEqual(self.log.view(old, board.load(self.vault), NOW + 2 * MIN)["counts"]["own"], own - 1)
+        now = self.config()
+        self.write_config(Wd.CONFIG + V.EXTRA + "\n[board]\n" + self.board_set)
+        self.shipped.step(self.config(), NOW + 4 * MIN)
+        self.assertEqual(self.log.view(now, board.load(self.vault), NOW + 4 * MIN)["counts"]["own"], own)
+
     def test_the_board_s_settings_are_those_the_watcher_goes_by(self):
         import board
         self.order("alpha")
