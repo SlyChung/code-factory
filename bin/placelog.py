@@ -96,7 +96,8 @@ def _tells(loop, log):
         for stem, keys in sorted((loop.get(part) or {}).items()):
             keys = [k for k in keys or [] if isinstance(k, str)]
             now_seen.setdefault(stem, []).extend(keys)
-            new = [k for k in keys if k not in (seen.get(stem) or [])]
+            before = seen.get(stem) or []         # a rule: key says no time: said once more than before, it is a new tell
+            new = [k for n, k in enumerate(keys) if keys[:n + 1].count(k) > before.count(k)]
             if part == "told":                    # the line names the first of them; the rest are on its list
                 new = [k.rsplit("@", 1)[0] for k in new[:1]]
             else:
@@ -263,7 +264,7 @@ def follow(config, st, now):
         lanes = theloop.read_lanes(config, now)
         busy = any(lanes.get(s) and not fleetwatch.turn_over(lanes[s]) for s in inspectors)
         for oid in waiting:
-            t = start_of(oid) or (now if busy else None)
+            t = start_of(oid) or (max(now, held[oid]["reported"]) if busy else None)
             if t is not None:
                 held[oid]["ruling"] = t
                 add(t, "ruling started", oid)

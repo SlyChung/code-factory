@@ -1301,9 +1301,10 @@ def monitor_pass(config, now):
         return [("monitor", "the monitor's pass failed: %s" % type(problem).__name__)]
 
 
-def offers_back(config, now):
+def offers_back(config, now, why="gate"):
     """v21.5 (K1): the gate is shut, so a pick of the orders a trade was told of is refused: told again once it opens,
-    and the time until then is not counted against anyone."""
+    and the time until then is not counted against anyone.
+    v21.7: and at a halt's start, as the loop's first pass after it does."""
     import places
     import theloop
     places.pause(config)
@@ -1311,7 +1312,7 @@ def offers_back(config, now):
     if state.get("places_told") or state.get("told_orders"):
         theloop.offers_end(state, now)
         theloop.write_state(config, state)
-    places_stop(config, now, "gate")
+    places_stop(config, now, why)
 
 
 def places_stop(config, now, why):
@@ -1330,7 +1331,7 @@ def turn(config, now):
     halt (H2): while the factory is halted, the halt's own pass alone; a timer that comes due in a halt runs once after
     the resume (the rulings of 2026-12-10 evening, 3)."""
     if halt.read(config) is not None:
-        places_stop(config, now, "halt")
+        offers_back(config, now, "halt")
         yield "halt", halt_pass(config, now)
         return
     if gate_is_shut(config, now):

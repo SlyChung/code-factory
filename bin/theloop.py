@@ -752,13 +752,18 @@ def tells_end(state, ids, now, rec=None):
         ended.pop(i)
 
 
-def offers_end(state, now, rec=None, stem=None):
+def offers_end(state, now, rec=None, stem=None, held=False):
     """v21.7: tells_end for what one trade was told it has places for, taken off its record. stem None: every trade, and
-    what each was told at its idle too."""
+    what each was told at its idle too. held: only a pace hold ends them, and what it lets go on is still to be picked."""
+    stays = lambda i: held and i in rec.orders and goes_on(rec.orders[i])                       # noqa: E731
     for part in ("places_told",) + (("told_orders",) if stem is None else ()):
         offers = state.get(part) or {}
         for s in [s for s in offers if stem in (None, s)]:
-            tells_end(state, offers.pop(s).get("orders") or [], now, rec)
+            t = offers.pop(s)
+            kept = [i for i in t.get("orders") or [] if stays(i)]
+            tells_end(state, [i for i in t.get("orders") or [] if i not in kept], now, rec)
+            if kept and part == "told_orders":
+                offers[s] = dict(t, orders=kept)
 
 
 def tells_of_gone(state, rec, lanes, running, now):
@@ -1489,8 +1494,9 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     # v21.5 (K1): a hold, a shut gate, a halt or a watcher that stood still takes the offer back (a pick in it was
     # refused, or never made): told again after it; first of all, so what this pass tells stands
     resumed, last = halt.last_resumed(config), state.get("places_pass")
-    if holding() or gate_shut() or state.get("places_resumed", resumed) != resumed or places.stopped(last, now):
-        offers_end(state, now, board.load(vault))
+    stood = gate_shut() or state.get("places_resumed", resumed) != resumed or places.stopped(last, now)
+    if stood or holding():
+        offers_end(state, now, board.load(vault), held=not stood)
     state["places_resumed"], state["places_pass"] = resumed, now
     waited = set(state.get("cleared_waiting") or [])
     wait = config.board.get("verdict_wait_minutes", 30) * 60

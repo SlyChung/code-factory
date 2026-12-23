@@ -695,6 +695,54 @@ class WithTheLoop(F.Fill):
         self.turn(NOW + 2 * MIN)
         self.assertEqual(theloop.read_state(self.config())["tells_ended"], {self.oid: NOW + 2 * MIN})
 
+    def test_a_hold_leaves_what_it_lets_go_on_told(self):
+        import theloop
+        rec = self.board.load(self.vault)
+        on, off = self.oid, self.order("beta")
+        rec = self.board.load(self.vault)
+        rec.orders[on]["picked_at"] = NOW - 60 * MIN         # denied or freed since: a hold lets it go on
+        made = lambda: {"told_orders": {"builders": {"session": None, "old": None, "orders": [on, off]}}}    # noqa: E731
+        state = made()
+        theloop.offers_end(state, NOW, rec, held=True)
+        self.assertEqual((state["tells_ended"], state["told_orders"]["builders"]["orders"]), ({off: NOW}, [on]))
+        state = made()
+        theloop.offers_end(state, NOW, rec)
+        self.assertEqual((sorted(state["tells_ended"]), state["told_orders"]), (sorted([on, off]), {}))
+
+    def test_a_halt_ends_an_offer_where_it_starts(self):
+        import fleetwatch
+        import halt
+        for m in (0, 2):
+            self.turn_(m)
+        old = halt.read, fleetwatch.halt_pass
+        self.addCleanup(lambda: (setattr(halt, "read", old[0]), setattr(fleetwatch, "halt_pass", old[1])))
+        halt.read, fleetwatch.halt_pass = lambda config: {"t": NOW}, lambda config, now: []
+        list(fleetwatch.turn(self.config(), NOW + 5 * MIN))
+        halt.read = old[0]
+        self.assertEqual(self.picked_after(240), [], "picked before the watcher's first turn after the halt")
+        self.assertEqual([round((e["t"] - NOW) / MIN) for e in self.log.read_events(self.config())
+                          if e["event"] == "taken back"], [5])
+
+    def test_the_same_reports_told_a_second_time_are_begun_a_second_time(self):
+        loop = {"places_pass": NOW, "told": {"inspector": ["job-1@5", "job-2@5"]},
+                "several_told": {"inspector": ["rule:job-1,job-2"]}}
+        log = {}
+        self.assertEqual({o for _, o, _ in self.log._tells(loop, log)}, {"job-1", "job-2"})
+        self.assertEqual(self.log._tells(loop, log), [])
+        loop.update(told={"inspector": ["job-1@9", "job-2@9"]},
+                    several_told={"inspector": ["rule:job-1,job-2", "rule:job-1,job-2"]})
+        self.assertEqual({o for _, o, _ in self.log._tells(loop, log)}, {"job-1", "job-2"})
+
+    def test_a_report_made_after_the_turn_began_is_not_begun_before_it(self):
+        self.board.pick(self.vault, self.oid, "builders", NOW)
+        self.follow(NOW + MIN)
+        self.board.report_done(self.vault, self.oid, "abc1234", {}, "builders", NOW + 2.5 * MIN)
+        self.lane("inspector", state="working", last_call=NOW + 2 * MIN)
+        self.write_lanes(NOW + 2 * MIN)
+        self.follow(NOW + 2 * MIN)
+        got = [(e["event"], (e["t"] - NOW) / MIN) for e in self.log.read_events(self.config()) if e.get("order") == self.oid]
+        self.assertEqual(got[-2:], [("reported", 2.5), ("ruling started", 2.5)])
+
     def test_a_stopped_agent_s_session_is_kept_as_the_session_it_is(self):
         """`told_session` is the loop's own (the fourth review of #44): a session's id, which this record leaves alone."""
         import theloop
