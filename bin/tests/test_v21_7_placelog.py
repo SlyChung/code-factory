@@ -505,6 +505,17 @@ class TheRecord(Log):
             self.pass_(NOW + h * HOUR)
         self.assertEqual(self.log.read_state(self.config())["day_before"], NOW)
 
+    def test_the_halt_s_own_pass_runs_whatever_the_record_does(self):
+        import fleetwatch
+        import halt
+        import theloop
+        old = halt.read, fleetwatch.halt_pass, theloop.read_state
+        self.addCleanup(lambda: (setattr(halt, "read", old[0]), setattr(fleetwatch, "halt_pass", old[1]),
+                                 setattr(theloop, "read_state", old[2])))
+        halt.read, fleetwatch.halt_pass = lambda config: {"t": NOW}, lambda config, now: ["ran"]
+        theloop.read_state = lambda config: 1 / 0
+        self.assertEqual(dict(fleetwatch.turn(self.config(), NOW)), {"halt": ["ran"]})
+
     def test_a_step_of_the_pool_leaves_its_line(self):
         import test_v21_places as P
         config = self.config()

@@ -1331,7 +1331,10 @@ def turn(config, now):
     halt (H2): while the factory is halted, the halt's own pass alone; a timer that comes due in a halt runs once after
     the resume (the rulings of 2026-12-10 evening, 3)."""
     if halt.read(config) is not None:
-        offers_back(config, now, "halt")
+        try:
+            offers_back(config, now, "halt")
+        except Exception as problem:              # the halt's own pass waits on no record
+            print("watch: the offers at a halt: %s" % type(problem).__name__, file=sys.stderr, flush=True)
         yield "halt", halt_pass(config, now)
         return
     if gate_is_shut(config, now):

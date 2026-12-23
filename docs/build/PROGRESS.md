@@ -2661,3 +2661,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23: review 11 of v21.7: three findings, all real, all fixed. An inspector's reports are no offers of its own (its
   clear took back a trade's); what the last pass before a halt or a shut gate told is put on the record as it stops; no
   place reads as one that could be filled in a halt's first minutes. Red first: 3 of 3; then 134 of 134.
+- 2026-12-23: v21.7 restacked on v21.6 at 8f1bd1c8; the halt's own pass runs whatever its record does. The files it
+  touches: 437 run, 436 passed, 1 skipped; the page's 18 passed.
