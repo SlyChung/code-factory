@@ -332,7 +332,7 @@ def clear(config, pause):
     return False
 
 
-def ask(config, now, st, pause, alive=None):
+def ask(config, now, st, kind, pause, alive=None):
     """The line typed and its answer waited for. -> (outcome, why, answer). outcome: answered, unanswered, halted.
     alive(now): called every BEAT_SECONDS of the wait."""
     import halt
@@ -364,9 +364,11 @@ def ask(config, now, st, pause, alive=None):
         week = later_response(config, now)
         if got and week:                          # the meter holds it too: what is decided is decided on the meter
             return "answered", None, got
-        if week and week.get("agent") != NAME:    # an agent's own response came first
+        over = time.monotonic() >= end
+        if week and week.get("agent") != NAME and kind != "owner" and (over or not asked):
+            # an agent's own response: it decides a lift; a check already typed is still waited for, its tokens spent
             return "answered", None, {"used": week["used_percentage"], "resets_at": week["resets_at"], "tokens": None}
-        if time.monotonic() >= end:
+        if over:
             if why == typist.NO_BOX:
                 why += " (a question may be up: tmux attach -t %s)" % session(config)
             return "unanswered", why, None
@@ -388,7 +390,7 @@ def check(config, now, kind, pause=1.0, alive=None):
         write_json(path, st)
         clock = time.monotonic()
         try:
-            outcome, why, got = ask(config, now, st, pause, alive)
+            outcome, why, got = ask(config, now, st, kind, pause, alive)
         except BaseException:                     # the owner's Ctrl-C too: no check was made, and its line may be there
             st.update(sent_before)
             write_json(path, st)
@@ -406,7 +408,7 @@ def check(config, now, kind, pause=1.0, alive=None):
                     st["again"] = held_for        # the service's week had not turned yet: asked once more, never held on
                 else:
                     st["reset"] = held_for
-        if outcome == "answered":
+        if outcome == "answered" and got.get("tokens") is not None:      # its own answer, not an agent's response
             st.pop("unanswered", None)
         elif outcome == "unanswered":
             st.setdefault("unanswered", {"since": now})["why"] = why

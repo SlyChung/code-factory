@@ -624,6 +624,36 @@ class BeforeALift(Checks):
             fw.main(["--once", "--dry-run"])
         self.assertFalse(os.path.exists(path))
 
+    def an_agent_answers(self, used, at):
+        """Every read of the meter, once the check is sent, finds an agent's own response there."""
+        real = self.uc.later_response
+
+        def brought(config, sent):
+            meter = config.at_root(config.gate["meter_file"])
+            with open(meter) as h:
+                if json.load(h).get("agent") != CHECK:
+                    week = {"used_percentage": used, "resets_at": self.resets, "observed_at": at, "responded_at": at,
+                            "agent": "builders"}
+                    with open(meter, "w") as out:
+                        json.dump(dict(week, limits={"seven_day": week}), out)
+            return real(config, sent)
+        return mock.patch.object(self.uc, "later_response", brought)
+
+    def test_an_agent_s_response_decides_a_lift_and_is_no_answer_of_the_check(self):
+        due = self.a_hold()
+        state = self.uc.folder(self.config(), "state.json")
+        self.uc.write_json(state, {"unanswered": {"since": NOW, "why": "x"}})
+        with self.an_agent_answers(41, due + 1):
+            got = self.uc.check(self.config(), due, "lift", pause=0.05)
+            self.assertEqual((got["outcome"], got["used"], got["tokens"]), ("answered", 41, None))
+            self.assertIn("unanswered", self.uc.state(self.config()), "the check itself is not answered yet")
+            self.assertEqual(self.uc.check(self.config(), due, "owner", pause=0.05)["outcome"], "unanswered")
+            self.uc.write_json(state, {"unanswered": {"since": NOW, "why": "x"}})
+            self.answers(42, due + 2, self.resets)              # and its own is waited for: its tokens were spent
+            got = self.uc.check(self.config(), due, "lift", pause=0.05)
+        self.assertEqual((got["used"], got["tokens"]["output"]), (42, 4))
+        self.assertNotIn("unanswered", self.uc.state(self.config()))
+
     # ---- on v21.4's files: the status file, the watcher's lines, the times a person can read
 
     def test_the_status_file_says_an_unanswered_check_and_no_week_that_is_over(self):
