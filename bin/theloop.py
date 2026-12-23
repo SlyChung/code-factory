@@ -809,6 +809,18 @@ def not_cleared(state, lanes):
                     t["session"] = was
 
 
+def gone_since(state, lanes):
+    """v21.7: [(when, order)]: what a trade's session was told and another has taken the place of since, from that one's
+    start: for the record of the tells, which reads the new session's picks before the loop's pass ends the offer."""
+    out = []
+    for part in ("told_orders", "places_told"):
+        for stem, t in (state.get(part) or {}).items():
+            lane = lanes.get(stem) or {}
+            if t.get("session") and lane.get("session") not in (None, t["session"]) and lane.get("session_t0"):
+                out += [(lane["session_t0"], i) for i in t.get("orders") or []]
+    return out
+
+
 def told_places(state, rec, stem, names, session, now, old=None):
     """The set told, once the line went in. session None (a line typed into a session just begun): the lane's next
     session that is not `old` is taken as the one told. Told of a changed set with none of the last one picked, its clock
@@ -1680,7 +1692,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             return
         owed.pop(stem, None)
         cleared_now.add(stem)
-        state["cleared_from"][stem] = [(lanes.get(stem) or {}).get("session"), now]
+        state["cleared_from"][stem] = [(lanes.get(stem) or {}).get("session"), max(now, t0)]        # typed then: a call before it is no sign
         cleared_at[stem] = t0                     # the review of #53: what is typed after it waits for the new session
         stopped.pop(stem, None)                   # a new session starts: its stop is counted afresh
         told_in.pop(stem, None)                   # the fourth review (3): ... and is told afresh
@@ -1749,7 +1761,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                     out.append((stem, "clear did not take; tried again, did not go in (%s)" % not_in(got)))
                     continue
                 cleared_now.add(stem)
-                state["cleared_from"][stem] = [lane.get("session"), now]
+                state["cleared_from"][stem] = [lane.get("session"), max(now, t0)]        # typed then: a call before it is no sign
                 cleared_at[stem] = t0
                 start_after(stem, t0, c.get("why"), old=lane.get("session"), cleared=now)
                 record_clear(config, stem, "tried again", c.get("why"), now)

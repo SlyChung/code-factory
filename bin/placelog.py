@@ -237,7 +237,9 @@ def follow(config, st, now):
     for stem, oid, t in sorted(tells, key=lambda x: x[2]):
         if stem in inspectors:
             begun.setdefault(oid, []).append(t)
+    lanes = theloop.read_lanes(config, now)
     ends = [(t, "", oid) for oid, t in (loop.get("tells_ended") or {}).items()]      # each before a tell of its moment
+    ends += [(t, "", oid) for t, oid in theloop.gone_since(loop, lanes)]
     halts = [] if first or log.get("t") is None else [a for a, _ in halt.spans(config, now) if log["t"] < a <= now]
     for t in halts:                               # each since the last turn, one that has ended too: where it started
         ends.append((t, "", None))                # ... every offer ends, and the last capacity line
@@ -323,7 +325,6 @@ def follow(config, st, now):
     slots = [oid for oid in ruling if oid in held]
     waiting = [oid for oid in slots if held[oid].get("reported") and not held[oid].get("ruling")]
     if waiting:                                   # begun: named to it, or it is at work with the report in a slot
-        lanes = theloop.read_lanes(config, now)
         busy = any((lanes.get(s) or {}).get("state") == "working" or (lanes.get(s) or {}).get("subs_running")
                    for s in inspectors)           # not one that is down, silent or asking: `offline`, `stale`, `waiting`
         # what its work is on when no tell says: nothing else it has begun, so the report that has waited longest

@@ -2751,3 +2751,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23: a correction to the line above: the commit of review 36 was pushed with 2 of `test_v21_7_placelog`'s 112
   failing (110 passed), not all OK. Both were tests of review 32 whose stand-in lane went on making calls in the session
   it was cleared in, which review 36's fix rightly reads as a clear that did not take; they now say its last call.
+- 2026-12-23: review 37 of v21.7: clear. Review 38, after the correction above: two findings, both real, both fixed. A
+  clear is dated when it was typed, not when its pass began, so a call made between is no sign that it did not take; a
+  pick by a session begun since a tell has no time from it. Red first: 2 of 2; then `test_v21_7_placelog` 114 of 114.

@@ -1239,6 +1239,35 @@ class WithTheLoop(F.Fill):
         self.assertIn(oid, theloop.read_state(self.config()).get("tells_ended") or {})
         self.assertEqual(len([l for l in self.typed_to("smiths") if oid in l]), 2, self.typed_to("smiths"))
 
+    def test_a_pick_by_a_session_begun_since_has_no_time_from_the_tell_before_it(self):
+        self.sessions = True
+        self.lane("builders", ctx=20000, session="s0", session_t0=NOW - 60 * MIN)
+        for m in (0, 2):
+            self.turn_(m)
+        self.assertEqual(self.tells(), [0])
+        self.lane("builders", ctx=20000, session="s1", session_t0=NOW + 60 * MIN)      # restarted, and it picks at once
+        self.write_lanes(NOW + 62 * MIN)
+        self.assertEqual(self.picked_after(61), [])
+        self.assertEqual([(e["event"], e["t"]) for e in self.log.read_events(self.config()) if e.get("order") == self.oid],
+                         [("told", NOW), ("taken back", NOW + 60 * MIN), ("picked", NOW + 61 * MIN)])
+
+    def test_a_call_made_before_the_clear_was_typed_is_no_sign_that_it_did_not_take(self):
+        import theloop
+        import time
+        old = time.time
+        self.addCleanup(lambda: setattr(time, "time", old))
+        self.sessions = True
+        self.lane("smiths", ctx=20000, session="s0", last_call=NOW - 10 * MIN)
+        self.turn_(-2)
+        self.idle("smiths")
+        time.time = lambda: NOW + 12              # the pass began at NOW, and typed the clear after its other passes
+        self.turn_(0)
+        time.time = old
+        self.assertEqual(self.typed_to("smiths"), ["/clear"])
+        self.lane("smiths", ctx=20000, session="s0", last_call=NOW + 4)
+        self.turn_(2)
+        self.assertIn("smiths", theloop.read_state(self.config())["cleared_from"])
+
     def told_long_after_a_clear(self, extra):
         """Cleared with nothing on its list, and told an hour later: its lane shows the old session until it works."""
         import theloop
