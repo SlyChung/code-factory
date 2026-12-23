@@ -315,7 +315,8 @@ def type_line(config, text):
     outcome, detail = typist.line("tmux", name + ":", name, text, s["pause"], s["tries"], pending=typist.digest(LINE),
                                   enter_left=text == LINE)
     # typed, and no box drawn since: a turn beginning, or its Enter not sent yet (finish); never typed twice
-    went = outcome == typist.SUBMITTED or (outcome == typist.UNREAD and detail != typist.NO_BOX)
+    went = outcome == typist.SUBMITTED or (
+        outcome == typist.UNREAD and detail in (typist.OUT_OF_SIGHT, typist.LEFT_HELD))
     return went, detail or outcome
 
 

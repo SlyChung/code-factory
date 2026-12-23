@@ -654,6 +654,14 @@ class BeforeALift(Checks):
         self.assertEqual((got["used"], got["tokens"]["output"]), (42, 4))
         self.assertNotIn("unanswered", self.uc.state(self.config()))
 
+    def test_a_box_gone_before_a_word_was_typed_is_no_line_typed(self):
+        import typist
+        shown = iter(["", None])
+        with mock.patch.object(typist, "box", lambda pane: next(shown, None)), \
+                mock.patch.object(typist, "typing", lambda *a: False):
+            self.assertFalse(self.uc.type_line(self.config(), self.uc.LINE)[0])
+        self.assertEqual(self.sent(), [])
+
     def test_a_line_typed_whose_enter_was_never_sent_gets_it_and_is_typed_once(self):
         import typist
         real, first = typist.enter, []
@@ -724,15 +732,16 @@ class BeforeALift(Checks):
         self.assertEqual(fw.FAILING, {})
 
     def test_a_pass_once_writes_the_status_file_however_the_check_ends_it(self):
-        wrote, fw = [], self.fleetwatch
+        wrote, back, fw = [], [], self.fleetwatch
         for ends in (([], True), ([("*", "over")], False)):
             shut = iter([False, True])
             with mock.patch.object(fw, "check_pass", lambda c, n: ends), \
                     mock.patch.object(fw, "gate_is_shut", lambda c, n: next(shut)), \
                     mock.patch.object(fw, "status_written", lambda c, n: wrote.append(ends)), \
+                    mock.patch.object(fw, "offers_back", lambda c: back.append(NOW)), \
                     mock.patch.object(fw.lib(), "_CONFIG", self.config()), contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(fw.main(["--once"]), 0)
-        self.assertEqual(len(wrote), 2)
+        self.assertEqual((len(wrote), back), (2, [NOW]), "a gate the check shut takes the offers back, as any")
 
     def test_the_watcher_asks_before_its_first_pass(self):
         ran = []

@@ -2584,3 +2584,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   gate's 83, the monitor's 76).
 - 2026-12-23: review 17 of v21.6: one finding, real, fixed: a check typed whose box went out of sight before its Enter
   (v21.5 sends none then) was counted as asked; its Enter goes once the box shows it again. Red first: 1 of 1; then OK.
+- 2026-12-23: restacked on v21.5's review 17: a box gone before a word was typed is no check sent; a gate the check shut
+  takes the offers back under `--once` too. Red first: 2 of 2; then OK.
