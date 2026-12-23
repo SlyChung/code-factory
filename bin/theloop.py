@@ -1841,6 +1841,9 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         if not running(t) and not (t in idle and any(told_key(o) not in had_told for o in work_on_list(config, rec, t))):
             aside.add(t)
     state["aside"] = sorted(aside)
+    disk = read_state(config)                     # said at once: an agent told below picks while this pass still types,
+    if (disk.get("aside") or [], disk.get("finishing") or {}) != (state["aside"], state["finishing"]):    # and its
+        write_state(config, dict(disk, aside=state["aside"], finishing=state["finishing"]))    # pick reads both there
     offer = {}                                    # v21.5 (K1): every order each trade has a place for now
     if places.enabled(config) and not holding():
         offer = places.fill(config, rec, now, skip=aside)

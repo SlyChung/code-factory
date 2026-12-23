@@ -2429,3 +2429,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   got no Enter could be taken for the kit's (never now: it may be the owner's); with `board.score` false a trade was not
   told of the order its pick allows when another topped its list. The third, an added agent having no lane until the
   monitor is restarted, is as before: said in the CHANGELOG. Red first: 4 of 104; then OK.
+- 2026-12-23: review 19 of v21.5 (on 4b6b702..874049c): one finding, real, fixed: a trade told of a place could have its
+  pick refused while the pass that told it was still typing, for the trades set aside were written only at its end. Red
+  first: 1 of 105; then OK.

@@ -1308,6 +1308,33 @@ class ReviewEighteen(Fill):
         self.assertEqual(self.first_named(), [b])
 
 
+class ReviewNineteen(Fill):
+    """Review 19 of v21.5: a pick made while the pass that told of it still runs goes by what that pass went by."""
+    def test_a_pick_right_after_the_line_goes_by_the_trades_set_aside_this_pass(self):
+        import typist
+        self.give(1)
+        self.picked(self.order("alpha", "smiths"), "smiths")
+        higher, mine = self.order("beta", "smiths"), self.order("gamma")
+        self.after("delta", "masons", [higher])
+        self.at_its_prompt("smiths")
+        self.lane("builders", state="working", ctx=20000, own="working")
+        self.turn(NOW)
+        self.lane("smiths", state="working", ctx=95000, own="working", subs=2)       # past its threshold from this pass on
+        self.at_its_prompt()
+        old, got = typist.send, []
+        self.addCleanup(setattr, typist, "send", old)
+
+        def send(config, stem, text, *a, **k):
+            said = old(config, stem, text, *a, **k)
+            if stem == "builders" and mine in text:
+                self.places._write_state(self.config(), {"places": 1, "t": max(NOW, time.time())})
+                got.append(self.pick(mine, "builders"))
+            return said
+        typist.send = send
+        self.turn(NOW + 2 * MIN)
+        self.assertEqual([r.returncode for r in got], [0], [r.stderr for r in got])
+
+
 class ASettingChanged(Fill):
     def setUp(self):
         super().setUp()
