@@ -1757,10 +1757,12 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             track.setdefault(o["id"], {"status": o["status"], "rulings": len(o.get("rulings") or []), "since": now})
         agents.pop(stem, None)
         work = in_hand(stem)
-        for e in log if not work else ():         # v21.5: picked and ended between two passes: it ends the session too
+        mine = [e for e in log if e.get("who") == stem] if not work else []
+        picks = [n for n, e in enumerate(mine) if e.get("what") == "pick"]
+        for e in mine[picks[-1]:] if picks else mine:     # v21.5: picked and ended between two passes: it ends the
             o = rec.orders.get(e.get("id") or "") or {}
-            if (e.get("who") == stem and e.get("what") in ENDINGS and o.get("agent") == stem and places.is_work(o)
-                    and o["status"] in ("held", "stuck", "done")
+            if (e.get("what") in ENDINGS and o.get("agent") == stem and places.is_work(o)
+                    and o["status"] in ("held", "stuck", "done", "open")     # session too, freed again by now or not
                     and not [x for x in ended if x.split()[0] == o["id"]]):
                 ended.append("%s %s" % (o["id"], o["status"]))
         if not work:

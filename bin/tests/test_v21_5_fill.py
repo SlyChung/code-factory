@@ -1774,6 +1774,33 @@ class ReviewThirtyFive(Fill):
         self.assertIn("/clear", self.typed_to("smiths"))
 
 
+class ReviewThirtySix(Fill):
+    """Review 36 of v21.5: an order picked, held and freed between two passes ended its session too."""
+    def held_and_freed(self):
+        self.give(3)
+        self.turn(NOW - 2 * MIN)
+        done, oid = self.reported("beta"), self.order("alpha", "smiths")
+        self.confirmed(done) if self.status(done) != "done" else None
+        self.picked(oid, "smiths")
+        r = self.run_board("wait", oid, "--on", done, "--where", "the shared part it makes", where="smiths")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.lane("smiths", ctx=95000)
+        return oid
+
+    def test_its_session_is_cleared(self):
+        oid = self.held_and_freed()
+        self.turn(NOW)
+        self.assertEqual(self.status(oid), "open")
+        self.assertEqual(self.typed_to("smiths")[:1], ["/clear"])
+
+    def test_not_one_that_picked_since(self):
+        oid = self.held_and_freed()
+        self.board.settle(self.vault, NOW)
+        self.picked(oid, "smiths")
+        self.turn(NOW)
+        self.assertNotIn("/clear", self.typed_to("smiths"))
+
+
 class ASettingChanged(Fill):
     def setUp(self):
         super().setUp()
@@ -1883,6 +1910,25 @@ class ASettingChanged(Fill):
             new.write(h.read().replace("extra_places_max = 3", "extra_places_max = 8"))
         os.remove(self.toml)
         os.symlink(self.toml + ".b", self.toml)
+        self.assertEqual(self.fleetwatch.take_config(NOW + MIN).board["extra_places_max"], 8)
+
+    def test_with_the_monitor_off_and_down_its_settings_hold_nothing_back(self):
+        """Review 36: nothing runs on the old value."""
+        self.write("extra_places_max = 3\n", time.time() - 90)
+        with open(self.toml) as h:
+            text = re.sub(r"(?m)^(tmux_session|enabled) = .*\n", "", h.read())
+        parts = text.split("[monitor]\n") if "[monitor]\n" in text else [text + "\n", ""]
+
+        def put(name, places):
+            with open(self.toml, "w") as h:
+                h.write((parts[0] + '[monitor]\nenabled = false\ntmux_session = "%s"\n' % name + parts[1]).replace(
+                    "extra_places_max = 3", "extra_places_max = %d" % places))
+        import fleetlib
+        put("toy-a", 3)
+        fleetlib._CONFIG, fleetlib._LOOKED = self.config(), None
+        self.fleetwatch.take_config(NOW)
+        put("toy-bb", 8)
+        self.assertEqual(self.config().monitor["enabled"], False)
         self.assertEqual(self.fleetwatch.take_config(NOW + MIN).board["extra_places_max"], 8)
 
     def test_a_file_moved_into_place_is_as_new_as_its_move(self):

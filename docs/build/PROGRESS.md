@@ -2480,3 +2480,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   turn event). Red first: 1 of 132 and 1 of the mod's 100.
 - 2026-12-23: review 35 of v21.5 (on 4b6b702..e7b484c): one finding, real, fixed: a trade whose last order ended while
   the pass ran is told nothing in that pass; the next clears its session and tells the new one. Red first: 1 of 133.
+- 2026-12-23: review 36 of v21.5 (on 4b6b702..dfbaaec): two findings, both real, fixed: an order picked, held and freed
+  again between two passes ends its session as one still held does; with the monitor off and down, a change to its own
+  settings holds no other setting back. Red first: 2 of 136.
