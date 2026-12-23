@@ -116,6 +116,8 @@ test("a halted factory or a shut gate says so, never a watcher that stopped", ()
   assert.deepEqual(P.status(Object.assign(d, { stopped: "halt" })), { bad: false,
     text: "The factory is halted by the owner: no place moves, and nothing is measured until it resumes." });
   assert.match(P.status(Object.assign(d, { stopped: "gate" })).text, /^The usage gate is shut: /);
+  assert.deepEqual(P.status(Object.assign(d, { stopped: "resumed" })), { bad: false,
+    text: "The halt has ended: places move again from the watcher's next turn." });
   assert.equal(P.status(doc()), null);
 });
 

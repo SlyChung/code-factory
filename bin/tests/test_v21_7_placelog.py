@@ -282,6 +282,18 @@ class TheScreen(Log):
         c = self.view(NOW + 11 * MIN)["counts"]
         self.assertEqual((c["could"], c["could_stripe"]), (0, False))
 
+    def test_a_halt_that_has_ended_is_no_fault_until_the_watcher_s_next_turn(self):
+        import fleetwatch
+        self.pass_(NOW)
+        n = self.view(NOW)["counts"]["open"]
+        fleetwatch.places_stop(self.config(), NOW + MIN, "halt")
+        fleetwatch.beat(self.config(), NOW + 61 * MIN, 60)
+        v = self.view(NOW + 61 * MIN)
+        self.assertEqual((v["stopped"], v["counts"]["open"]), ("resumed", n))
+        self.assertIsNone(self.view(NOW + 90 * MIN)["stopped"], "a watcher that beats no longer")
+        self.pass_(NOW + 62 * MIN)
+        self.assertIsNone(self.view(NOW + 62 * MIN)["stopped"])
+
     def test_a_long_halt_keeps_the_open_places_as_they_stood(self):
         import halt
         self.pass_(NOW)
@@ -755,6 +767,18 @@ class WithTheLoop(F.Fill):
         self.assertEqual((state["places_told"], state.get("tells_ended")), ({}, {}))
         theloop.tells_of_gone(state, rec, {"builders": {"session": "s2"}}, lambda stem: True, NOW + MIN)
         self.assertEqual(state["tells_ended"], {self.oid: NOW + MIN})
+
+    def test_an_order_a_hold_lets_go_on_is_told_once_across_it(self):
+        import theloop
+        rec = self.board.load(self.vault)
+        rec.orders[self.oid].update(picked_at=NOW - 60 * MIN, since=NOW - 50 * MIN)
+        for then, want in (("s1", NOW), ("s2", NOW + 180 * MIN)):
+            state = {}
+            theloop.told_places(state, rec, "builders", [self.oid], "s1", NOW)
+            for m in (5, 7):                                 # each pass of the hold
+                theloop.offers_end(state, NOW + m * MIN, rec, held=True)
+            theloop.told_places(state, rec, "builders", [self.oid], then, NOW + 180 * MIN)
+            self.assertEqual(state["places_told"]["builders"]["since"], {self.oid: want}, then)
 
     def test_what_leaves_an_inspector_s_list_takes_no_trade_s_offer_back(self):
         import theloop

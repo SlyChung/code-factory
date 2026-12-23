@@ -146,10 +146,11 @@ has no time from its tell.
 
 ### Upgrading
 
-`factory apply kit v21.7`; `factory verify`; then `factory monitor restart`. No agent's file changes, so there is no
-`upgrades/v21.7.toml`.
+`factory apply kit v21.7`; `factory verify`; then `factory down`, `factory up`, and `factory monitor restart`: the
+watcher writes the record, and one left running goes on with the code it started with. No agent's file changes, so there
+is no `upgrades/v21.7.toml`.
 
-**A running factory.** The record starts at the watcher's first turn after the install, and the screen says since when.
+**A running factory.** The record starts at the new watcher's first turn, and the screen says since when.
 An order already in work reads "not measured" until its next event. The owner's mailbox gets nothing new.
 
 ## v21.6

@@ -437,17 +437,18 @@ def _waits_for(config, rec, stem, o, mine, ready, allowed, holding, aside):
 
 def stopped(config, log, now):
     """Why the watcher's turns move no place now, though it runs: "halt" (the owner's), "gate" (the usage gate is shut)
-    or None. The gate by the watcher's own word (note_stop): the monitor's settings are those of its own start. Only while
-    it beats: one that died in a shut gate is a fault."""
+    "resumed" (a halt has ended, and its first turn after it is to come) or None. All but the halt by the watcher's own
+    word (note_stop): the monitor's settings are those of its own start. Only while it beats: one that died is a fault."""
     import fleetwatch
     import halt
     if halt.read(config) is not None:
         return "halt"
-    if log.get("stopped") != "gate":
+    if not log.get("stopped"):
         return None
     try:
         with open(fleetwatch.log_path(config, fleetwatch.LAST_PASS), encoding="utf-8") as h:
-            return "gate" if places.turning(json.load(h), now) else None
+            beats = places.turning(json.load(h), now)
+        return {"gate": "gate", "halt": "resumed"}.get(log["stopped"]) if beats else None
     except (OSError, ValueError):
         return None
 

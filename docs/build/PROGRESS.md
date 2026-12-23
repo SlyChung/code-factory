@@ -2668,3 +2668,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   lets go on ends with its session. Red first: 3 of 3; then all OK.
 - 2026-12-23: v21.7 restacked on v21.6's review 18; `--once` under a shut gate ends the offers on the record too. The files
   it touches: 409 run, 407 passed, 1 skipped, 1 a stand-in of v21.6's for the changed call, put right and passing.
+- 2026-12-23: review 13 of v21.7: three findings, all real, all fixed. The upgrade restarts the watcher, which writes the
+  record; an order a hold lets go on keeps its first tell's time across it; a halt that has ended reads as one, no fault,
+  until the watcher's next turn. Red first: bin 2 of 2, page 1 of 18; then all OK.
