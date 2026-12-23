@@ -671,6 +671,11 @@ class BeforeALift(Checks):
             self.assertFalse(self.uc.type_line(self.config(), self.uc.LINE)[0])
         self.assertEqual(self.sent(), [])
 
+    def test_a_line_sent_whose_box_is_not_drawn_since_went_in(self):
+        import typist
+        with mock.patch.object(typist, "enter", lambda *a, **k: typist.UNREAD):       # its turn begins
+            self.assertTrue(self.uc.type_line(self.config(), self.uc.LINE)[0])
+
     def test_a_line_typed_whose_enter_was_never_sent_gets_it_and_is_typed_once(self):
         import typist
         real, first = typist.enter, []

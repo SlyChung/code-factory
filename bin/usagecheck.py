@@ -334,7 +334,7 @@ def type_line(config, text):
                                   enter_left=text == LINE)
     # typed, and no box drawn since: a turn beginning, or its Enter not sent yet (finish); never typed twice
     went = outcome == typist.SUBMITTED or (
-        outcome == typist.UNREAD and detail in (typist.OUT_OF_SIGHT, typist.LEFT_HELD))
+        outcome == typist.UNREAD and detail in ("", typist.OUT_OF_SIGHT, typist.LEFT_HELD))
     return went, detail or outcome
 
 
