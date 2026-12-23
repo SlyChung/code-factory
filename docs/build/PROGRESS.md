@@ -2713,3 +2713,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   why (a halt, a shut gate, a watcher that has not turned, a failed record); a stopped pool promises no place to come;
   the events and the state that marks them are written together or not at all, so none is on the record twice. Red
   first: 3 of 3; then `test_v21_7_placelog` 91.
+- 2026-12-23: review 26 of v21.7: two findings, both real, both fixed. With no tell to go by, a busy inspector is taken
+  to have begun only the report that has waited longest, and none while it rules another or has an order of its own in
+  work; a pace hold ends an offer on an extra place, since a hold leaves none. Red first: 2 of 2; then
+  `test_v21_7_placelog` 93.

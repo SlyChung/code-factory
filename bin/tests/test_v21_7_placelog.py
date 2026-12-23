@@ -642,6 +642,22 @@ class TheRecord(Log):
         self.pass_(NOW + 8 * MIN)
         self.assertEqual([e["event"] for e in self.events(oid)][-1], "ruling started")
 
+    def test_a_second_report_is_not_begun_while_the_inspector_rules_the_first(self):
+        a, b = self.order("alpha"), self.order("beta")
+        self.pass_(NOW - MIN)
+        for oid in (a, b):
+            self.take(oid, NOW)
+        self.board.report_done(self.vault, a, "abc1234", {}, "builders", NOW + 2 * MIN)
+        self.board.report_done(self.vault, b, "abc1234", {}, "builders", NOW + 3 * MIN)
+        self.lane("inspector", state="working")
+        began = lambda: [(e["order"], e["t"]) for e in self.events() if e["event"] == "ruling started"]      # noqa: E731
+        for m in (4, 6):
+            self.pass_(NOW + m * MIN)
+            self.assertEqual(began(), [(a, NOW + 4 * MIN)], "one busy session, and no tell of either: the longest waiting")
+        self.board.rule(self.vault, a, "confirm", "", "inspector", NOW + 7 * MIN)
+        self.pass_(NOW + 8 * MIN)
+        self.assertEqual(began()[1:], [(b, NOW + 8 * MIN)])
+
     def test_a_step_of_the_pool_leaves_its_line(self):
         import test_v21_places as P
         config = self.config()
@@ -1069,10 +1085,15 @@ class WithTheLoop(F.Fill):
         self.assertTrue([l for l in self.typed_to("inspector") if self.oid in l], self.typed_to("inspector"))
         self.assertNotIn("inspector", told)
 
+    def own_place_free(self, rec):
+        for o in self.places.in_work(rec, "builders"):
+            o["status"] = "done"
+
     def test_a_hold_keeps_what_it_lets_go_on_of_a_prompt_s_offer_with_its_session(self):
         import theloop
         rec = self.board.load(self.vault)
         rec.orders[self.oid]["picked_at"] = NOW - 60 * MIN
+        self.own_place_free(rec)
         state = {"places_told": {"builders": {"session": "s1", "old": None, "orders": [self.oid]}}}
         theloop.offers_end(state, NOW, rec, held=True)
         self.assertEqual((state["places_told"], state.get("tells_ended")), ({}, {}))
@@ -1083,6 +1104,7 @@ class WithTheLoop(F.Fill):
         import theloop
         rec = self.board.load(self.vault)
         rec.orders[self.oid]["picked_at"] = NOW - 60 * MIN
+        self.own_place_free(rec)
         state = {}
         theloop.told_places(state, rec, "builders", [self.oid], "s1", NOW)
         for m in (5, 7):                                     # each pass of the hold
@@ -1102,12 +1124,24 @@ class WithTheLoop(F.Fill):
         self.turn(NOW + 32 * MIN)
         self.assertNotIn(self.oid, theloop.read_state(self.config()).get("tells_ended") or {})
 
+    def test_a_hold_ends_an_offer_on_an_extra_place(self):
+        import theloop
+        other = self.order("beta")
+        self.board.pick(self.vault, other, "builders", NOW)
+        rec = self.board.load(self.vault)
+        rec.orders[self.oid]["picked_at"] = NOW - 60 * MIN   # a hold lets it go on, but its trade's own place is held
+        state = {}
+        theloop.told_places(state, rec, "builders", [self.oid], "s1", NOW)
+        theloop.offers_end(state, NOW + MIN, rec, held=True)
+        self.assertEqual((state["tells_ended"], state.get("told_orders") or {}), ({self.oid: NOW + MIN}, {}))
+
     def test_a_hold_leaves_what_it_lets_go_on_told(self):
         import theloop
         rec = self.board.load(self.vault)
         on, off = self.oid, self.order("beta")
         rec = self.board.load(self.vault)
         rec.orders[on]["picked_at"] = NOW - 60 * MIN         # denied or freed since: a hold lets it go on
+        self.own_place_free(rec)
         made = lambda: {"told_orders": {"builders": {"session": None, "old": None, "orders": [on, off]}}}    # noqa: E731
         state = made()
         theloop.offers_end(state, NOW, rec, held=True)

@@ -292,8 +292,12 @@ def follow(config, st, now):
         lanes = theloop.read_lanes(config, now)
         busy = any((lanes.get(s) or {}).get("state") == "working" or (lanes.get(s) or {}).get("subs_running")
                    for s in inspectors)           # not one that is down, silent or asking: `offline`, `stale`, `waiting`
+        # what its work is on when no tell says: nothing else it has begun, so the report that has waited longest
+        free = busy and not any(held[i].get("ruling") for i in slots) and not any(places.busy(rec, s) for s in inspectors)
+        named = {oid: start_of(oid) for oid in waiting}
+        guess = waiting[0] if free and not any(named.values()) else None
         for oid in waiting:
-            t = start_of(oid) or (max(now, held[oid]["reported"]) if busy else None)
+            t = named[oid] or (max(now, held[oid]["reported"]) if oid == guess else None)
             if t is not None:
                 held[oid]["ruling"] = t
                 add(t, "ruling started", oid)

@@ -759,13 +759,15 @@ def tells_end(state, ids, now, rec=None):
 
 def offers_end(state, now, rec=None, stem=None, held=False):
     """v21.7: tells_end for what one trade was told it has places for, taken off its record. stem None: every trade, and
-    what each was told at its idle too. held: only a pace hold ends them, and what it lets go on is still to be picked."""
-    stays = lambda i: held and i in rec.orders and goes_on(rec.orders[i])                       # noqa: E731
+    what each was told at its idle too. held: only a pace hold ends them, and what it lets go on is still to be picked
+    by a trade whose own place is free: a hold leaves no extra one."""
+    import places
+    stays = lambda s, i: held and i in rec.orders and goes_on(rec.orders[i]) and not places.in_work(rec, s)  # noqa: E731
     for part in ("places_told",) + (("told_orders",) if stem is None else ()):
         offers = state.get(part) or {}
         for s in [s for s in offers if stem in (None, s)]:
             t = offers.pop(s)
-            kept = [i for i in t.get("orders") or [] if stays(i)]
+            kept = [i for i in t.get("orders") or [] if stays(s, i)]
             tells_end(state, [i for i in t.get("orders") or [] if i not in kept], now, rec)
             if kept:                              # of either kind: ended with its session, as what an idle was told
                 by = state.setdefault("told_orders", {})
