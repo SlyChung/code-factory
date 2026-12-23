@@ -109,6 +109,24 @@ test("a release installed marks its column and is named among the events", () =>
   assert.match(cols[0].title, /^09:00: .*; v21.7 installed$/);
 });
 
+test("no place to fill is no lack of work while nothing is matched to one", () => {
+  const d = (o) => { const x = Object.assign(doc(), { turning: true, stopped: null }, o); x.counts = Object.assign({}, x.counts, { could: 0 }); return x; };
+  const words = (o) => { const c = P.counts(d(o)); return [c[3].note, c[4].label]; };
+  assert.deepEqual(words({}), ["no order waits for one", "Free, no work"]);
+  assert.deepEqual(words({ holding: true }), ["picks wait for the hold to lift", "Free"]);
+  assert.deepEqual(words({ stopped: "halt", turning: false }), ["none while the factory is halted", "Free"]);
+  assert.deepEqual(words({ stopped: "gate" }), ["none while the usage gate is shut", "Free"]);
+  assert.deepEqual(words({ stopped: "resumed" }), ["from the watcher's next turn", "Free"]);
+  assert.deepEqual(words({ turning: false }), ["not known: the watcher has not turned", "Free"]);
+  assert.deepEqual(words({ behind: 1 }), ["not known: the record has failed", "Free"]);
+});
+
+test("a report the record does not follow is never said to be unbegun", () => {
+  const d = doc(), slot = { order: "job-9", agent: "vault", repo: null, reported: d.now - 2400, ruling: null, untracked: true };
+  const i = Object.assign({}, d.inspector, { slots: [slot], limit: 1 });
+  assert.equal(P.slots(Object.assign(d, { inspector: i }))[0].detail, "from vault · reported 40 min ago · ruling: not measured");
+});
+
 test("a halted factory or a shut gate says so, never a watcher that stopped", () => {
   const d = Object.assign(doc(), { turning: false });
   assert.match(P.status(d).text, /^The watcher has not turned/);

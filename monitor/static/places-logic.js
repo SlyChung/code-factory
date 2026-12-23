@@ -25,9 +25,16 @@
   }
   function n(k, one, many) { return k + " " + (k === 1 ? one : many || one + "s"); }
 
+  // why no place is matched to an order now, in a few words, or null: then none that could be filled is no lack of work
+  function unmatched(d) {
+    return d.stopped === "halt" ? "none while the factory is halted" : d.stopped === "gate" ? "none while the usage gate is shut"
+      : d.stopped === "resumed" ? "from the watcher's next turn" : !d.turning ? "not known: the watcher has not turned"
+      : d.behind ? "not known: the record has failed" : d.holding ? "picks wait for the hold to lift" : null;
+  }
+
   // the five counts, in order
   function counts(d) {
-    var c = d.counts, i = d.inspector, who = c.working_agents || [];
+    var c = d.counts, i = d.inspector, who = c.working_agents || [], why = c.could ? null : unmatched(d);
     return [
       { key: "open", label: "Places open", n: c.open,
         note: d.ceiling ? c.own + " own · " + c.extra + " extra, ceiling " + d.ceiling
@@ -36,8 +43,8 @@
         note: who.length ? who.slice(0, 3).join(", ") + (who.length > 3 ? " and " + (who.length - 3) + " more" : "") : "no order in work" },
       { key: "lent", label: "Lent to the inspector", n: c.lent, note: "ruling " + i.ruling + " of " + i.limit },
       { key: "could", label: "Could be filled now", n: c.could, stripe: !!c.could_stripe,
-        note: !c.could ? "no order waits for one" : c.could_since ? "oldest ready " + span(d.now - c.could_since) : "with work ready" },
-      { key: "free", label: "Free, no work", n: c.free,
+        note: why ? why : !c.could ? "no order waits for one" : c.could_since ? "oldest ready " + span(d.now - c.could_since) : "with work ready" },
+      { key: "free", label: why ? "Free" : "Free, no work", n: c.free,
         note: d.ceiling ? c.free_own + " own · " + c.free_extra + " extra" : c.free_own + " own" }];
   }
 
@@ -81,6 +88,7 @@
     var from = s.agent ? "from " + s.agent + " · " : "";
     return { free: false, mark: s.mark || null, title: s.order + " · " + (s.repo || "repository not named"),
       detail: from + (s.ruling != null ? "ruling " + span(d.now - s.ruling)
+        : s.untracked ? (s.reported != null ? "reported " + span(d.now - s.reported) + " ago · " : "") + "ruling: not measured"
         : s.reported != null ? "reported " + span(d.now - s.reported) + " ago, not begun" : "ruling: not measured") };
   }
   function queue(d) {

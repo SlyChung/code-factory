@@ -235,6 +235,7 @@ class TheScreen(Log):
         self.assertEqual([(r["word"], r["detail"]) for r in got],
                          [("Waits", "its trade can pick it now: the pace hold lets it go on")])
         self.assertIn("holds to its pace", self.view(NOW)["why"])
+        self.assertTrue(self.view(NOW)["holding"])
 
 
     def test_the_inspector_s_limit_is_the_one_the_watcher_goes_by(self):
@@ -298,6 +299,15 @@ class TheScreen(Log):
         self.assertIsNone(self.view(NOW + 90 * MIN)["stopped"], "a watcher that beats no longer")
         self.pass_(NOW + 62 * MIN)
         self.assertIsNone(self.view(NOW + 62 * MIN)["stopped"])
+
+    def test_a_report_that_holds_no_place_is_not_said_to_be_unbegun(self):
+        made = self.order("alpha")
+        self.pass_(NOW)
+        rec = self.board.load(self.vault)
+        rec.orders[made].update(status="reported", since=NOW - 40 * MIN, report={"at": NOW - 40 * MIN}, kind="merge")
+        slot = self.log.view(self.config(), rec, NOW)["inspector"]["slots"][0]
+        self.assertEqual((slot["order"], slot["untracked"], slot["reported"], slot["ruling"]),
+                         (made, True, NOW - 40 * MIN, None))
 
     def test_a_long_halt_keeps_the_open_places_as_they_stood(self):
         import halt

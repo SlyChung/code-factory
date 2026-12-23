@@ -522,7 +522,8 @@ def view(config, rec, now):
     could = [r for t in trades for r in t["rows"] if r["state"] == "could"]
     land = st.get("landing") or {}
     return {
-        "now": now, "turning": turning, "stopped": still, "behind": log["t"] if behind else None, "ceiling": mx, "stripe_minutes": STRIPE_MINUTES,
+        "now": now, "turning": turning, "stopped": still, "behind": log["t"] if behind else None,
+        "holding": bool(holding), "ceiling": mx, "stripe_minutes": STRIPE_MINUTES,
         "measured_since": log.get("since"),
         "counts": dict(s["states"], open=s["own"] + s["extra"], own=s["own"], extra=s["extra"],
                        free_own=s["split"]["free"][0], free_extra=s["split"]["free"][1],
@@ -548,11 +549,14 @@ def _row(rec, o, row, place, marks):
 def _inspector(config, rec, held, log, marks, now):
     """One slot for each report it may rule at once, the rest queued, and the longest a report has waited."""
     ruling, _, rest = places.to_rule_now(config, rec)
-    limit = places.rulings_limit(config)
+    limit, trades = places.rulings_limit(config), set(places.trades(config))
 
     def part(o):
         _, reported, began, _ = _times(o, held.get(o["id"]), log)
-        return _row(rec, o, {"agent": o.get("agent"), "reported": reported, "ruling": began}, None, marks)
+        row = {"agent": o.get("agent"), "reported": reported, "ruling": began}
+        if o.get("agent") not in trades or not places.is_work(o):      # one that holds no place: the record follows the places alone
+            row.update(untracked=True, reported=(o.get("report") or {}).get("at") or o.get("since"))
+        return _row(rec, o, row, None, marks)
     waits = [o["since"] for o in ruling + rest if o.get("since")]
     return {"names": places.inspectors(config), "limit": limit, "ruling": len(ruling), "slots": [part(o) for o in ruling],
             "queue": [part(o) for o in rest], "longest_since": min(waits, default=None)}

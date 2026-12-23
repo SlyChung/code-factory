@@ -27,6 +27,7 @@
   ],
   "free": 5
  },
+ "holding": false,
  "inspector": {
   "limit": 4,
   "longest_since": 1797965912.0,

@@ -2689,3 +2689,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   has run since; a stop is said whether or not the rest of the record can be written; a halt is on the record where it
   started, one between two turns too; past the 31 days a stop has written again, the newest are kept. Red first: bin 2 of
   2, monitor 1 of 6; then all OK (80 in `test_v21_7_placelog`).
+- 2026-12-23: review 19 of v21.7: two findings, both real, both words on the screen, both fixed. While nothing is matched
+  to a place (a pace hold, a halt, a shut gate, a watcher that has not turned) the two count tiles say that, not that there
+  is no work; a report that holds no place is said to be not measured, never "not begun". Red first: bin 2 of 2, page 2 of
+  20; then `test_v21_7_placelog`'s screen class 18, page 20 of 20.
