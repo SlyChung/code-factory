@@ -2733,3 +2733,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   own times and no event of today; extra places turned off end the offers made on one; a places step that raises ends
   the last capacity line (`stopped`, why `fault`); a record moved aside leaves the finished days' files as they were. Red
   first: bin 3 of 3, monitor 1 of 8; then `test_v21_7_placelog` 103, monitor's 17.
+- 2026-12-23: review 32 of v21.7: one finding, real, fixed. A trade told of an order long after its clear, while its lane
+  still shows the old session, is told in its next one (`cleared_from` in loop.json), so its pick keeps its time. Red
+  first: 2 of 2; then the loop's class OK (33).

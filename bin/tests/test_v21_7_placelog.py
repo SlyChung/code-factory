@@ -1150,6 +1150,33 @@ class WithTheLoop(F.Fill):
         self.turn(NOW + 4 * MIN)
         self.assertIn(oid, theloop.read_state(self.config()).get("tells_ended") or {})
 
+    def told_long_after_a_clear(self, extra):
+        """Cleared with nothing on its list, and told an hour later: its lane shows the old session until it works."""
+        import theloop
+        self.sessions = True
+        self.lane("smiths", ctx=20000, session="s0")
+        self.turn_(-2, extra)
+        self.idle("smiths")
+        self.turn_(0, extra)
+        self.assertEqual(self.typed_to("smiths"), ["/clear"])
+        oid = self.order("beta", "smiths")
+        ended = lambda: oid in (theloop.read_state(self.config()).get("tells_ended") or {})      # noqa: E731
+        self.turn_(60, extra)
+        self.assertEqual(len(self.typed_to("smiths")), 2, self.typed_to("smiths"))
+        self.lane("smiths", ctx=20000, session="s1")
+        self.turn_(62, extra)
+        self.assertFalse(ended(), "s1 is the one told")
+        self.lane("smiths", ctx=20000, session="s2")
+        self.turn_(64, extra)
+        self.assertTrue(ended())
+
+    def test_a_tell_long_after_a_clear_is_the_next_session_s(self):
+        self.told_long_after_a_clear(8)
+
+    def test_with_no_ceiling_a_tell_long_after_a_clear_is_the_next_session_s(self):
+        self.set_board("score = true\n")
+        self.told_long_after_a_clear(0)
+
     def test_with_no_ceiling_a_halt_and_a_shut_gate_take_back_what_was_told_at_an_idle(self):
         import fleetwatch
         import halt
