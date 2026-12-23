@@ -2472,3 +2472,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   since v21.2's order puts the higher score first and the refusal says why; the CHANGELOG says so under K1.
 - 2026-12-23: review 32 of v21.5 (on 4b6b702..90d17ae): one finding, real, fixed: the ceiling taken away, an order's end
   clears its trade's session while only a report it was cleared for already still waits. Red first: 1 of 130.
+- 2026-12-23: review 33 of v21.5 (on 4b6b702..f76b75e): one finding, real, from review 27's fix, fixed: an order picked
+  while a pass reads the board is not taken for one ended. Red first: 1 of 131.

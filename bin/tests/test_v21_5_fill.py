@@ -1730,6 +1730,25 @@ class ReviewThirty(Fill):
         self.assertEqual(self.told(), [[mine]])
 
 
+class ReviewThirtyThree(Fill):
+    """Review 33 of v21.5: an order picked while the pass reads the board is no ending."""
+    def test_a_pick_between_the_two_readings_clears_nothing(self):
+        self.give(3)
+        self.turn(NOW - 2 * MIN)
+        oid = self.order("alpha", "smiths")
+        self.lane("smiths", ctx=20000)
+        old, todo = self.board.log_since, [oid]
+
+        def log_since(vault, seen, *a, **k):
+            if todo and sys._getframe(1).f_code.co_name == "loop_pass":     # its record read, its log not yet
+                self.board.pick(self.vault, todo.pop(), "smiths", NOW)
+            return old(vault, seen, *a, **k)
+        with mock.patch.object(self.board, "log_since", log_since):
+            self.turn(NOW)
+        self.assertEqual((todo, self.status(oid)), ([], "picked"))
+        self.assertNotIn("/clear", self.typed_to("smiths"))
+
+
 class ASettingChanged(Fill):
     def setUp(self):
         super().setUp()

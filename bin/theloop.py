@@ -1699,6 +1699,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                 force = False                     # review 2 of #57 (2): its reason, only reports left, is gone
             clear(stem, o.get("why") or "owed", line=o.get("line", True), force=force)
 
+    followed = dict(agents)                       # v21.5: before this pass's log: `rec` may not know a pick in it yet
     for e in log:                                 # F4: a pick or a form by an agent names the order its session works,
         who, oid = e.get("who"), e.get("id")      # seen between two passes
         o = rec.orders.get(oid or "")
@@ -1715,7 +1716,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         past its context's threshold it is named no new order, so that end comes; with board.finish_before_clear false,
         v21's: cleared there with orders in work, its new session then told each."""
         track = state.setdefault("several", {}).setdefault(stem, {})
-        one = agents.get(stem) or {}              # v21.5 (K4): followed as one order until the places were switched on:
+        one = followed.get(stem) or {}            # v21.5 (K4): followed as one order until the places were switched on:
         o = rec.orders.get(one.get("order") or "")     # taken over as it stood, so a verdict or an end since is seen
         if o is not None and o["id"] not in track:
             n, was = len(o.get("rulings") or []), "reported" if one.get("phase") == "verdict" else "picked"
