@@ -1184,4 +1184,4 @@ its own commits:
 - [x] K3, the places a trade could fill, in the capacity record, status, Lanes, the export; red on Health at 30 minutes.
 - [x] K4, a changed `factory.toml` taken up by the watcher, or named; settings behind it listed; the next step's wait said.
 - [x] K5, `method/the-loop.md` inside its cap; the charter unchanged.
-- [ ] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
+- [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.

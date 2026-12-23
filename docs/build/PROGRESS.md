@@ -2503,3 +2503,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   changed to the rule.
 - 2026-12-23: review 42 of v21.5 (on 4b6b702..e932224): one finding, real, fixed: a trade past its threshold with a
   clear owed already, or held by an unread letter, is not given a second one for the threshold. Red first: 1 of 144.
+- 2026-12-23: review 43 of v21.5 (on 4b6b702..c1913c2) came back clear. Full run as an ordinary user on c1913c2: 9,200
+  run, 9,195 passed, 0 failed, 5 skipped (the verdict template, the real CLI, two of `test_v20_6_hooks_python`, the
+  render). `test_v21_5_fill.py`'s time recorded in `tests/durations.json`, so the runner splits it by class: as one
+  piece it was the run's longest, 1,547 s of a limit of 2,400. PLAN's release box ticked.
