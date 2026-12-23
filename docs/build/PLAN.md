@@ -1199,4 +1199,4 @@ its own commits:
 - [x] K1, the Places screen (`monitor/static/places.js`, `places-logic.js`), its tab, and the Lanes line that opens it.
 - [x] K2, the record (`bin/placelog.py`): the capacity line's places by state, `place-events.jsonl`, the step's target;
   `GET /api/places`, `GET /api/places-record`, the day's two files.
-- [ ] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
+- [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.

@@ -111,8 +111,10 @@ for it.
 
 - **`capacity.jsonl`**: each line also says the places open and by state, each trade's share, the reports being ruled,
   the ceiling, the target, and the week's figure and landing they came from.
-- **`place-events.jsonl`**, new: a line each time an order is told to a trade, taken back from it unpicked, picked, reported, begun by the inspector,
-  ruled, or gives its place back, with the order, the trade, the repository, and own or extra.
+- **`place-events.jsonl`**, new: a line each time an order is told to a trade, taken back from it unpicked, picked,
+  reported, begun by the inspector, ruled, or gives its place back, with the order, the trade, the repository, and own or
+  extra. With no tell to go by, a busy inspector with nothing else in hand is taken to have begun the report that has
+  waited longest.
 - **`places.jsonl`**: a step's line also names the target.
 - **`place-log.json`**, new: what the watcher saw last, so it can tell what changed.
 - **For a design session**: the day's export writes `place-events-<day>.csv` and `place-hours-<day>.csv`, the capacity
@@ -131,6 +133,12 @@ has no time from its tell.
   the two new files are written once more when the watcher has turned in the next day.
 - The export's days were 24 hours long on a clock change's day too, so an hour was lost in autumn and counted twice in
   spring. A day ends at its next midnight.
+- Efficiency's idle hours counted capacity lines, and a line now comes at every change. They weigh each line by the time
+  it stood, and stop at a halt or a shut gate, so past figures there shift a little.
+- The monitor went by the settings and the trades of its own start. For the places it goes by the watcher's (`board` and
+  `agents` in `places.json`), so a changed `factory.toml` shows without a restart of the monitor.
+- An order told to a trade after its clear was put down to the old session while the dashboard still showed that one. It
+  is the next session's now, unless the old one makes a call after the clear.
 
 ### Defaults one edit can undo
 

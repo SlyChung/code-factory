@@ -2754,3 +2754,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23: review 37 of v21.7: clear. Review 38, after the correction above: two findings, both real, both fixed. A
   clear is dated when it was typed, not when its pass began, so a call made between is no sign that it did not take; a
   pick by a session begun since a tell has no time from it. Red first: 2 of 2; then `test_v21_7_placelog` 114 of 114.
+- 2026-12-23: v21.7, review 39: clear. The full run at 1549c764 as an ordinary user: 9,404 run, 9,399 passed, 0 failed, 5
+  skipped (kit 1, bin 3, monitor 1; fence, pages and mod none). The CHANGELOG says the three things fixed on the way
+  that reach a factory.
