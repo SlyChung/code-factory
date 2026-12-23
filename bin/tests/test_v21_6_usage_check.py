@@ -691,6 +691,15 @@ class BeforeALift(Checks):
         self.uc.record(self.config(), {"t": NOW, "took": 1.0})
         self.assertEqual(self.records()[-1]["at"], __import__("localtime").stamp(NOW, self.config().timezone))
 
+    def test_a_check_that_fails_is_one_of_the_passes_that_say_so(self):
+        fw = self.fleetwatch
+        self.addCleanup(fw.FAILING.clear)
+        with mock.patch.object(self.uc, "before_lift", side_effect=OSError):
+            fw.check_pass(self.config(), NOW)
+        self.assertEqual(fw.FAILING, {"check": "OSError"})
+        fw.check_pass(self.config(), NOW)
+        self.assertEqual(fw.FAILING, {})
+
     def test_a_pass_once_writes_the_status_file_however_the_check_ends_it(self):
         wrote, fw = [], self.fleetwatch
         for ends in (([], True), ([("*", "over")], False)):

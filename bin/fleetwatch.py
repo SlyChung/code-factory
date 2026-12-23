@@ -348,8 +348,11 @@ def check_pass(config, now):
     import usagecheck
     start = time.monotonic()
     try:
-        return usagecheck.before_lift(config, now)
+        out = usagecheck.before_lift(config, now)
+        own_failure("check")
+        return out
     except Exception as problem:                  # the time it failed, not the time it began: its spacing runs from here
+        own_failure("check", problem)
         usagecheck.failed(config, now + time.monotonic() - start, problem)
         return [("*", "the usage check failed: %s; the clock decides" % type(problem).__name__)], False
 
@@ -1371,7 +1374,7 @@ def status_written(config, now, failed=None):
     try:
         import statusfile
         if halt.read(config) is not None or gate_is_shut(config, now):
-            for part in ("pace", "places", "pokes"):          # they do not run now: whether they would is not known
+            for part in ("pace", "places", "pokes", "check"):          # they do not run now: whether they would is not known
                 own_failure(part)
         parts = ([failed] if failed else []) + ["%s %s" % x for x in sorted(FAILING.items())]
         statusfile.write(config, now, failed=", ".join(parts) or None)
