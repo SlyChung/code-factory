@@ -100,8 +100,9 @@ def fresh_config():
         new, fault = factory_config.load(held.path), None
         letter_date(new)                          # a time zone that is none: every pass would fail on it
         import fleetagent
+        changed = max(s.st_mtime, s.st_ctime)     # moved or copied into place, a file keeps the older mtime
         made = fleetagent.tmux_created()          # an agent whose session is down may change, or be retired; a session
-        old = {name for name, at in made.items() if at is None or at < s.st_mtime}     # made since was started with it
+        old = {name for name, at in made.items() if at is None or at < changed}     # made since was started with it
         by = [a for a in held.agents if held.session(a) in old]
         monitor = new.monitor["tmux_session"] in old or new.monitor["tmux_session"] not in made
         was, now = started_with(held, by, monitor), started_with(new, by, monitor)

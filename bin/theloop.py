@@ -1959,6 +1959,12 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         had = [k for k in told.get(stem) or [] if k in keys]
         new = [o for o in work if told_key(o) not in had]
         told[stem] = had
+        if new and new[0]["status"] == "open" and places.is_work(new[0]) and (
+                same_places(state, rec, stem, offer[stem], session) if offer.get(stem) else
+                multi(stem) and places.busy(rec, stem) and pick_refused(config, stem, new[0]["id"], now)):
+            # v21.5: this offer told already; or work it holds waits for a verdict and a pick would be refused, so it is
+            # told once there is a place. An answer or a letter asked of it is told meanwhile
+            new = [o for o in new if o["status"] != "open" or not places.is_work(o)]
         if not new:
             continue
         import housekeep
@@ -1972,11 +1978,6 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         names = offer.get(stem) or []             # v21.5 (K1): a trade is told every order it has a place for
         if not places.is_work(new[0]):
             names = []
-        elif not names and new[0]["status"] == "open" and multi(stem) and places.busy(rec, stem) \
-                and pick_refused(config, stem, new[0]["id"], now):
-            continue                              # work it holds waits for a verdict, and a pick would be refused: told
-        elif names and same_places(state, rec, stem, names, session):    # once there is a place for it
-            continue
         elif len(names) > 1 or names and names[0] != new[0]["id"]:     # the pick's first, not the list's
             line = places_line(config, rec, stem, names)
         if new[0]["status"] == "reported" and multi(stem):     # v21.2 (K2): an idle inspector is told every report

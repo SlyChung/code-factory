@@ -1580,6 +1580,30 @@ class ReviewTwentySeven(Fill):
         self.turn(NOW + 4 * MIN)
         self.assertEqual(len([l for l in self.typed_to("smiths") if new in l]), 1, self.typed_to("smiths"))
 
+    def test_a_letter_behind_an_order_it_cannot_pick_is_told(self):
+        """Review 28: a denial back on its list heads it, no place for it, and a letter comes."""
+        import floor
+        self.give(0)
+        self.reported("alpha", "smiths")
+        denied = self.reported("beta", "smiths")
+        self.turn(NOW - 4 * MIN)
+        self.idle("smiths")
+        self.turn(NOW - 2 * MIN)
+        self.board.rule(self.vault, denied, "deny", "no", "inspector", NOW, reopen=True)
+        self.assertEqual(self.status(denied), "open")
+        self.turn(NOW)
+        box = os.path.join(self.config().at_root(self.config().correspondence), "smiths")
+        os.makedirs(box, exist_ok=True)
+        with open(os.path.join(box, "2026-12-22-readers-a-question.md"), "w") as h:
+            h.write("# A question\n")
+        letter = self.board.add_mail_order(self.vault, "smiths", "smiths/2026-12-22-readers-a-question.md",
+                                           floor.reserve_number(self.config()), NOW)
+        for k in (1, 2):
+            self.turn(NOW + 2 * k * MIN)
+        said = self.typed_to("smiths")
+        self.assertEqual([l for l in said if l.startswith(denied + " is open")], [])
+        self.assertEqual(len([l for l in said if letter in l]), 1, said)
+
     def ruled_as_places_come(self, verdict):
         self.set_board("")
         self.lane("builders", ctx=20000)
@@ -1691,10 +1715,26 @@ class ASettingChanged(Fill):
         fleetagent.tmux_created = lambda: dict({s: good for s in up}, **created)
         monitor = held.monitor["tmux_session"]
         for restarted, taken in (((), False), ((name,), False), ((name, monitor), True)):
-            created.update({s: good + 40 for s in restarted})
+            created.update({s: time.time() + 40 for s in restarted})
             config = self.fleetwatch.take_config(NOW + MIN)
             self.assertEqual(config.agents["smiths"]["dir"], "elsewhere" if taken else "smiths", restarted)
             self.assertEqual("elsewhere" in config.monitor["history_db"], taken, restarted)
+
+    def test_a_file_moved_into_place_is_as_new_as_its_move(self):
+        """Review 28: a draft saved before the session's start keeps its older time as it is moved into place."""
+        import fleetagent
+        now, name = time.time(), self.config().session("smiths")
+        self.write("extra_places_max = 3\n", now - 900)
+        self.fleetwatch.take_config(NOW)
+        with open(self.toml) as h:
+            draft = re.sub(r'(?m)^dir = "smiths"$', 'dir = "elsewhere"', h.read())
+        with open(self.toml + ".draft", "w") as h:
+            h.write(draft)
+        os.utime(self.toml + ".draft", (now - 600, now - 600))
+        self.addCleanup(setattr, fleetagent, "tmux_created", fleetagent.tmux_created)
+        fleetagent.tmux_created = lambda: {name: now - 300}
+        os.replace(self.toml + ".draft", self.toml)
+        self.assertEqual(self.fleetwatch.take_config(NOW + MIN).agents["smiths"]["dir"], "smiths")
 
     def test_an_agent_s_own_setting_says_to_restart_that_agent(self):
         import floor
