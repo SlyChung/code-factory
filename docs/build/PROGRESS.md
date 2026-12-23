@@ -2671,3 +2671,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23: review 13 of v21.7: three findings, all real, all fixed. The upgrade restarts the watcher, which writes the
   record; an order a hold lets go on keeps its first tell's time across it; a halt that has ended reads as one, no fault,
   until the watcher's next turn. Red first: bin 2 of 2, page 1 of 18; then all OK.
+- 2026-12-23: review 14 of v21.7: four findings, all real, all fixed. An order a pace hold lets go on is not said to wait
+  for it; an idle told again after a hold keeps the first tell's time; a watcher told to turn seldom has its whole hour
+  measured (a line says its `gap`); an inspector that is down or asking has begun nothing. Red first: 5 of 5; then all OK.

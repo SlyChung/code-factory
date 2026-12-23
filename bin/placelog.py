@@ -32,7 +32,9 @@ import places
 
 STATES = ("working", "lent", "could", "free")
 STRIPE_MINUTES = 10           # a place that could be filled takes the red stripe once it has stood so long
-LINE_HOLDS = 2 * places.MEASURE_EVERY   # a capacity line stands until the next one, and no longer than this
+LINE_HOLDS = 2 * places.MEASURE_EVERY   # a capacity line stands until the next one, and no longer than this, or than the
+#                               `gap` it says: a watcher told to turn seldom (fleetwatch.turns_every)
+LINES_BACK = 86400            # how long before a stretch the lines are read from, for one that still stands in it
 TELL_KINDS = ("told", "picked", "reported", "ruling started", "verdict", "released")
 WAITS_SHOWN = 6               # the waiting orders listed for one trade; the rest are counted
 RANGES = (("24h", "hour", 24), ("14d", "day", 14))
@@ -138,7 +140,6 @@ def follow(config, st, now):
     and how long each order that could take a place has stood so. st: places.json's state this turn. -> the new log state.
     The first turn replays nothing: the orders in work then are taken in with no times of their own."""
     import board
-    import fleetwatch
     import theloop
     vault = config.vault_dir
     if not board.exists(vault):
@@ -264,7 +265,8 @@ def follow(config, st, now):
     waiting = [oid for oid in slots if held[oid].get("reported") and not held[oid].get("ruling")]
     if waiting:                                   # begun: named to it, or it is at work with the report in a slot
         lanes = theloop.read_lanes(config, now)
-        busy = any(lanes.get(s) and not fleetwatch.turn_over(lanes[s]) for s in inspectors)
+        busy = any((lanes.get(s) or {}).get("state") == "working" or (lanes.get(s) or {}).get("subs_running")
+                   for s in inspectors)           # not one that is down, silent or asking: `offline`, `stale`, `waiting`
         for oid in waiting:
             t = start_of(oid) or (max(now, held[oid]["reported"]) if busy else None)
             if t is not None:
@@ -371,10 +373,11 @@ def line_parts(config, st, log, rec, now):
     land = st.get("landing") or {}
     s = standing(config, rec, log["held"], log["ready"], places.allowed(config, now))
     ruling, _, _ = places.to_rule_now(config, rec)
+    seldom = {"gap": places.GAP} if places.GAP > LINE_HOLDS else {}
     return ({"places": dict(s["states"], own=s["own"], extra=s["extra"]), "held": s["trades"],
              "max": places.settings(config)[0], "target": st.get("target") or 0, "ruling": len(ruling),
              "holding": bool(fleetwatch.pace_holds(config, now))},
-            {"week_used": land.get("used"), "week_landing": land.get("landing")})
+            dict(seldom, week_used=land.get("used"), week_landing=land.get("landing")))
 
 
 # ---------------------------------------------------------------- the screen, now
@@ -415,17 +418,21 @@ def _times(o, h, log):
 
 def _waits_for(config, rec, stem, o, mine, ready, allowed, holding, aside):
     """(state in words, detail) of an open order that has no place now."""
+    import theloop
     other = places.clash(rec, o, mine)
     if other is not None:
         return "Repository in use", "behind %s" % other["id"]
     first = places.clash(rec, o, [rec.orders[i] for i in ready])
     if first is not None:
         return "Higher order first", "behind %s, in the same repository" % first["id"]
-    if holding:
+    through = holding and theloop.goes_on(o)      # an order freed again, or the owner's own: the hold is none for it
+    if holding and not through:
         return "Pace hold", "picks wait for the hold to lift"
     if stem in aside:
         return "Trade not taking orders", "its session is down, or past its context's threshold"
     why = places.refusal(config, rec, stem, o["id"], allowed, aside=aside)
+    if why is None and through:
+        return "Waits", "its trade can pick it now: the pace hold lets it go on"
     if why is None:
         return "Waits", "behind the orders named before it" if ready else "the watcher has not matched it yet"
     if why.startswith("no extra place"):          # places.holds, with a ceiling set or none
@@ -557,7 +564,7 @@ def spans(lines, until):
     lines = sorted((l for l in lines if isinstance(l.get("t"), (int, float))), key=lambda l: l["t"])
     out = []
     for n, l in enumerate(lines):
-        end = min(lines[n + 1]["t"] if n + 1 < len(lines) else until, l["t"] + LINE_HOLDS, until)
+        end = min(lines[n + 1]["t"] if n + 1 < len(lines) else until, l["t"] + max(LINE_HOLDS, l.get("gap") or 0), until)
         if isinstance(l.get("places"), dict) and end > l["t"]:
             out.append((l, l["t"], end))
     return out
@@ -714,7 +721,7 @@ def history(config, now, tz):
     import fleetkit
     bounds = {name: buckets(unit, count, now, tz) for name, unit, count in RANGES}
     first = min(b[0][0] for b in bounds.values())
-    lines = places.read_lines(places.capacity_path(config), first - LINE_HOLDS)
+    lines = places.read_lines(places.capacity_path(config), first - LINES_BACK)
     steps = places.read_lines(places.record_path(config), first)
     events = read_events(config, first - 86400)
     installs = fleetkit.read_installs(config)

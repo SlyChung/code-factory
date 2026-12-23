@@ -226,9 +226,14 @@ class TheScreen(Log):
         old = fleetwatch.pace_holds
         self.addCleanup(lambda: setattr(fleetwatch, "pace_holds", old))
         fleetwatch.pace_holds = lambda config, now=None: True
-        self.order("alpha", "smiths")
+        oid = self.order("alpha", "smiths")
         self.pass_(NOW, extra=0, holding=True)
         self.assertEqual([(r["state"], r["word"]) for r in self.rows(NOW, "smiths")], [("waits", "Pace hold")])
+        rec = self.board.load(self.vault)
+        rec.orders[oid]["picked_at"] = NOW - 60 * MIN        # freed again: the hold lets it go on
+        got = [r for t in self.log.view(self.config(), rec, NOW)["trades"] if t["agent"] == "smiths" for r in t["rows"]]
+        self.assertEqual([(r["word"], r["detail"]) for r in got],
+                         [("Waits", "its trade can pick it now: the pace hold lets it go on")])
         self.assertIn("holds to its pace", self.view(NOW)["why"])
 
 
@@ -536,6 +541,28 @@ class TheRecord(Log):
         theloop.read_state = lambda config: 1 / 0
         self.assertEqual(dict(fleetwatch.turn(self.config(), NOW)), {"halt": ["ran"]})
 
+    def test_a_line_says_the_gap_of_a_watcher_told_to_turn_seldom(self):
+        self.pass_(NOW)
+        self.assertNotIn("gap", self.lines()[-1])
+        old = self.places.GAP
+        self.addCleanup(lambda: setattr(self.places, "GAP", old))
+        self.places.GAP = 3600
+        self.pass_(NOW + 30 * MIN)
+        self.assertEqual(self.lines()[-1]["gap"], 3600)
+
+    def test_an_inspector_that_is_down_or_asking_has_begun_nothing(self):
+        oid = self.order("alpha")
+        self.take(oid, NOW)
+        self.pass_(NOW + MIN)
+        self.board.report_done(self.vault, oid, "abc1234", {}, "builders", NOW + 2 * MIN)
+        for n, state in enumerate(("offline", "stale", "waiting", "idle")):
+            self.lane("inspector", state=state)
+            self.pass_(NOW + (3 + n) * MIN)
+            self.assertNotIn("ruling started", [e["event"] for e in self.events(oid)], state)
+        self.lane("inspector", state="working")
+        self.pass_(NOW + 8 * MIN)
+        self.assertEqual([e["event"] for e in self.events(oid)][-1], "ruling started")
+
     def test_a_step_of_the_pool_leaves_its_line(self):
         import test_v21_places as P
         config = self.config()
@@ -780,6 +807,23 @@ class WithTheLoop(F.Fill):
             theloop.told_places(state, rec, "builders", [self.oid], then, NOW + 180 * MIN)
             self.assertEqual(state["places_told"]["builders"]["since"], {self.oid: want}, then)
 
+    def test_an_idle_told_again_after_a_hold_keeps_the_first_tell_of_what_went_on(self):
+        import theloop
+        self.sessions = True
+        self.lane("smiths", ctx=20000, session="s1")
+        self.turn(NOW - 2 * MIN)
+        self.idle("smiths")
+        self.turn(NOW)
+        first = self.order("beta", "smiths")
+        state = theloop.read_state(self.config())
+        state["told_orders"] = {"smiths": {"session": "s1", "old": None, "orders": [first],
+                                           "since": {first: NOW + 1.5 * MIN}}}
+        theloop.write_state(self.config(), state)
+        self.turn(NOW + 2 * MIN)
+        got = theloop.read_state(self.config())
+        self.assertIn(first, got["places_told"]["smiths"]["orders"])
+        self.assertEqual(got["places_told"]["smiths"]["since"][first], NOW + 1.5 * MIN)
+
     def test_what_leaves_an_inspector_s_list_takes_no_trade_s_offer_back(self):
         import theloop
         self.lane("inspector", last_call=NOW - 60 * MIN)
@@ -934,6 +978,11 @@ class AnyPastHour(unittest.TestCase):
     def test_a_watcher_that_stopped_measures_nothing_past_two_waits(self):
         got = self.log.totals([line(self.DAY, 1, free=1)], [(self.DAY, self.DAY + 3600)], self.DAY + 3600)
         self.assertEqual(got[0]["measured"], self.log.LINE_HOLDS)
+
+    def test_a_watcher_told_to_turn_seldom_measures_every_minute_of_the_hour(self):
+        lines = [line(self.DAY + n * 1800, 1, free=1, gap=3600) for n in range(3)]
+        got = self.log.totals(lines, [(self.DAY, self.DAY + 3600)], self.DAY + 3600)
+        self.assertEqual(got[0]["measured"], 3600)
 
     def test_the_period_s_events_in_order(self):
         lines = [line(self.DAY, free=6, holding=False, max=3), line(self.DAY + 600, free=6, holding=True, max=3),
