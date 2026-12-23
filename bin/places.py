@@ -93,8 +93,14 @@ def _write_state(config, data):
     path = state_path(config)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path + ".tmp", "w", encoding="utf-8") as h:
-        json.dump(data, h, sort_keys=True)
+        json.dump(_beside(config, data), h, sort_keys=True)
     os.replace(path + ".tmp", path)
+
+
+def _beside(config, line):
+    """v21.4 (K4): the line with `at`, its time for a person to read."""
+    import localtime
+    return localtime.beside(line, timezone=config.timezone)
 
 
 def _append(path, line):
@@ -306,7 +312,7 @@ def step(config, now=None, rec=None):
                 (land["ceiling"] or 0) - land["landing"], 1))}
         for k in ("used", "line", "ceiling", "burn", "landing", "hours_left"):
             line[k] = (land or {}).get(k)
-        _append(record_path(config), line)
+        _append(record_path(config), _beside(config, line))
         out.append(("*", "extra places %d -> %d (%s)" % (was, new, line["why"])))
     elif mx:
         out.append(("*", "not: extra places %d (target %d%s)" % (new, want, "" if land else "; " + why)))
@@ -544,7 +550,7 @@ def measure(config, now, rec=None, places=None, changed=False):
     same = {k: v for k, v in line.items() if k != "longest_wait"}    # v21.2 (K3): a wait growing is no change
     if not changed and last.get("line") == same and now - (last.get("t") or 0) < MEASURE_EVERY:
         return None
-    _append(capacity_path(config), dict(line, t=now))
+    _append(capacity_path(config), _beside(config, dict(line, t=now)))
     st["measured"] = {"t": now, "line": same}
     _write_state(config, st)
     return line

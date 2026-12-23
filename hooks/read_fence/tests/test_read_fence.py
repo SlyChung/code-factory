@@ -478,6 +478,87 @@ class ThePermissionRecords(ReadFence):
                     self.assertEqual(code, 2, err)
 
 
+class TheWatchersOwnFiles(ReadFence):
+    """v21.4 (K3, K5): the factory's state in one file and one line, and the watcher's printed lines, are written for a
+    session outside the factory: no agent reads them, whatever the day in the name."""
+
+    AGENTS = ("vault", "shop", "planner", "inspector", "millwright")
+
+    def setUp(self):
+        super().setUp()
+        self.files = [self.P("_tools/watch/status.json"), self.P("_tools/watch/status.txt"),
+                      self.P("_tools/watch/lines-2027-01-15.log")]
+        os.makedirs(self.P("_tools/watch"))
+
+    def test_no_agent_reads_them(self):
+        for f in self.files:
+            with open(f, "w") as h:
+                h.write("{}\n")
+            for agent in self.AGENTS:
+                with self.subTest(agent=agent, file=f):
+                    self.refused(agent, "Read", {"file_path": f}, "OWNER_FILE")
+                    self.refused(agent, "Grep", {"pattern": "t", "path": self.P("_tools/watch")}, "OWNER_FILE")
+                    for command in ("cat %s" % f, "cat %s*" % f[:-5], "cat %s; echo 'half" % f):
+                        code, err = self.run_hook(agent, "Bash", {"command": command})
+                        self.assertEqual(code, 2, (command, err))
+            os.remove(f)
+
+    def test_nor_by_a_word_worked_out_as_the_command_runs(self):
+        """Review 3 of v21.4: the day in the name is what a command would work out."""
+        watch = self.P("_tools/watch")
+        for agent in self.AGENTS:
+            for command in ("cat %s/lines-$(date +%%F).log" % watch, "cd %s && cat lines-$(date +%%F).log" % watch,
+                            "cd %s && cat $f" % watch, "tail -n 5 %s/$f" % watch, "cat %s/lines-*.log; echo 'half" % watch,
+                            "d=$(date +%%F); cat < %s/lines-$d.log" % watch,
+                            "f=status.json; cd %s && cat watch/$f" % os.path.dirname(watch),
+                            "cd %s && for f in watch/*.log; do cat $f; done" % os.path.dirname(watch),
+                            "cd \"$PWD/_tools/watch\" && cat status.json", "W=%s; cd $W && cat *.log" % watch,
+                            "cd %s && pushd watch && cat status.json" % os.path.dirname(watch),
+                            "cd \"$R/_tools/watch\" && grep -rn lane",
+                            "cd \"$R/_tools/watch\" && egrep -r -elane", "cd \"$R/_tools/watch\" && grep --dir=recurse lane",
+                            "cd \"$R/_tools/watch\" && grep -d recurse lane", "cat $W/\"lines\"-$d.log", "cat $W/lines-2\"02\"6$y",
+                            "cat \"$W/lines-2026\"*",
+                            "cat \"$W\"/lines-20\"$y\".log", "cat \"$W/\"'lines-'\"$d\".log",
+                            "cat $W/lines-20*.log", "cat $W/lines-202$y", "cat $W/lines-2026$r"):
+                with self.subTest(agent=agent, command=command):
+                    code, err = self.run_hook(agent, "Bash", {"command": command})
+                    self.assertEqual(code, 2, err)
+
+    def test_from_their_own_folder(self):
+        code, err = self.run_hook("planner", "Bash", {"command": 'cd "$PWD" && cat status.json'}, cwd=self.P("_tools/watch"))
+        self.assertEqual(code, 2, err)
+
+        for command in ("cd /tmp && head -n $n README.md", 'cd "$R" && git log | head -5'):      # review 8: out of it
+            with self.subTest(command=command):
+                self.allowed("millwright", "Bash", {"command": command}, cwd=self.P("_tools/watch"))
+
+    def test_the_tools_folder_by_a_link(self):
+        """Review 6: the settings name a link, and an agent types the link's name."""
+        os.rename(self.P("_tools"), self.P("real-t"))
+        os.symlink(self.P("real-t"), self.P("_tools"))
+        os.symlink(self.P("real-t"), self.P("tl"))
+        for agent in ("planner", "millwright"):
+            for command in ("cat _tools/watch/$f", "cat real-t/watch/$f", "cd tl && cat watch/$f"):
+                with self.subTest(agent=agent, command=command):
+                    code, err = self.run_hook(agent, "Bash", {"command": command}, cwd=self.root)
+                    self.assertEqual(code, 2, err)
+
+    def test_other_words_worked_out_are_read_as_before(self):
+        for agent in ("planner", "millwright"):
+            self.allowed(agent, "Bash", {"command": "cat notes/$(date +%F).md"}, cwd=self.root)
+            self.allowed(agent, "Bash", {"command": "cd notes && factory watch | head -n $n"}, cwd=self.root)
+            for command in ("cat src/watch/$f", "head -n $n src/watch.py", "cd $R && cat src/watch/index.js",
+                            "cd $R && ls src/watch/ | head", "echo $x; cat docs/lines-2.md",
+                            "for f in a b; do echo $f; done; ls _tools/watch/", "cat chunk-{1..300}.txt", "awk -F\"lines-\"'{print $2}' \"$f\"",
+                            "cd \"$R/_tools/watch\" && ls | grep -eerror", "cd \"$R/_tools/watch\" && ls | grep -e -error",
+                            "cd \"$R/_tools/watch\" && ls | grep -v -- -r", "cd \"$R/_tools/watch\" && ls | grep -d skip lines",
+                            "grep -n \"lines-10\" $f",
+                            "head -n $n docs/lines-2*.md", "cd $R && cat docs/lines-10*.md", "grep -n \"$x\" /usr/bin/watch", "cat guide-lines-$n.md"):
+                with self.subTest(agent=agent, command=command):       # review 5: another folder of that name
+                    self.allowed(agent, "Bash", {"command": command}, cwd=self.root)
+        self.allowed("shop", "Bash", {"command": "cd $R && cat src/watch/index.js"}, cwd=self.root)
+
+
 class TheMcpServersFiles(ReadFence):
     """v18.7 (K1.5, K3): the factory's MCP server's record of calls and its secret file, and the figures file the
     collector writes for its tools, are the owner's: no agent reads them."""
@@ -570,9 +651,61 @@ class TheFirstRead(ReadFence):
         self.allowed("shop", "Bash", {"command": "cat mail/shop/2026-11-13-store-clock-t4-a-question.md"}, cwd=self.root)
         self.assertEqual([r["letter"] for r in self.reads()], ["2026-11-13-store-clock-t4-a-question.md"])
 
+    def test_a_letter_read_among_other_commands_is_recorded(self):
+        """Review 3 of v21.4: a letter read and not recorded as read holds its reader's clear."""
+        for command in ("cd mail/shop && cat %s", "ls mail/shop; cat mail/shop/%s", "cat mail/shop/%s && echo read",
+                        "cd mail/shop && ls && head -n 40 ./%s"):
+            with self.subTest(command=command):
+                self.allowed("shop", "Bash", {"command": command % self.LETTER}, cwd=self.root)
+                self.assertEqual([r["letter"] for r in self.reads()], [self.LETTER])
+                os.remove(self.record)
+        for command in ("cd mail/shop && cat *.md", "cat mail/shop/{%s,2026-11-13-store-clock-t4-a-question.md}" % self.LETTER,
+                        "cat mail/s*p/*.md", "ls; cat mail/*/2026-11-13-*.md"):
+            with self.subTest(command=command):              # review 5: braces, and a wildcard in the folder
+                self.allowed("shop", "Bash", {"command": command}, cwd=self.root)
+                self.assertEqual(len(self.reads()), 2)
+                os.remove(self.record)
+
+    def test_one_listed_counted_or_searched_for_beside_a_read_is_not_read(self):
+        """Review 4 of v21.4: a letter taken as read is never poked about, and holds no clear."""
+        for command in ("ls mail/shop/*.md; head -3 *.md", "wc -l mail/shop/%s; cat *.md" % self.LETTER,
+                        "cd mail/shop && ls -l %s | grep '*'" % self.LETTER, "cd mail/shop && grep -L zzz *.md; ls",
+                        "cd mail/shop && grep -il from *.md; ls", "cd mail/shop && grep --files-with-match From *.md", "cd mail/shop && grep --count From *.md; ls",
+                        "cd mail/shop && ls *.md | sed -n '*'",
+                        "grep -l From mail/shop/*", "grep -c From mail/shop/2026-11-13-*", "cd mail/shop && grep -il from *",
+                        "cd mail/shop && ls | grep %s" % self.LETTER, "cd mail/shop && ls *.md | grep '2026-*.md'",
+                        "cd mail/shop && grep -n %s ../../vault/Home.md; ls" % self.LETTER):
+            with self.subTest(command=command):
+                self.allowed("shop", "Bash", {"command": command}, cwd=self.root)
+                self.assertEqual(self.reads(), [])
+
+    def test_one_searched_for_its_lines_is_read(self):
+        # as the millwright, whom a word worked out as it runs is not refused
+        self.LETTER, agent = "2026-11-12-shop-the-hook-planner.md", "millwright"
+        with open(self.P("mail/issues/" + self.LETTER), "w") as h:
+            h.write("x\n")
+        for command in ("grep -n From %s; ls", "grep -n -e '- closed' %s; ls", "grep -A 3 -- -l %s", "sed -ne 1,5p %s; ls",
+                        "sed -n 1,5p %s; ls", "awk -F: '{print}' %s; ls", "awk -v n=1 1 %s", "grep -eclosed %s",
+                        "grep -n -eclock %s; ls", "grep -n -e -closed %s", "grep -n -e --count %s", "grep -m 2 --regexp x %s",
+                        "grep -n -e '- closed' %s > \"$out\"", "grep -n -e -closed \"$f\" %s",
+                        "awk -F$'\\t' '{print $2}' %s", "grep -n -e\"$x\" %s", "sed -n -e \"$p\" %s", "awk -F \"$s\" 1 %s",
+                        "grep --regex x %s", "sed --expression=1p %s", "sed -n 1,5p *planner*", "awk 1 *planner*", "grep -h . *planner*; ls"):
+            with self.subTest(command=command):
+                self.allowed(agent, "Bash", {"command": "cd mail/issues && " + command.replace("%s", self.LETTER)}, cwd=self.root)
+                self.assertEqual([r["letter"] for r in self.reads()], [self.LETTER])
+                os.remove(self.record)
+
     def test_a_listing_is_no_read(self):
         self.allowed("shop", "Bash", {"command": "ls -l mail/shop/%s" % self.LETTER}, cwd=self.root)
         self.assertEqual(self.reads(), [])
+        for command in ("cd mail/issues && ls *.md | grep -e '2026-*.md' $x", "cd mail/issues && ls | grep -m 1 %s > $out"):
+            with self.subTest(command=command):              # review 9: worked out elsewhere in the command
+                self.allowed("millwright", "Bash", {"command": command.replace("%s", "2026-11-12-shop-the-hook.md")},
+                             cwd=self.root)
+                self.assertEqual(self.reads(), [])
+        self.allowed("shop", "Bash", {"command": "ls -l mail/shop/%s; cat mail/shop/2026-11-13-store-clock-t4-a-question.md"
+                                      % self.LETTER}, cwd=self.root)
+        self.assertEqual([r["letter"] for r in self.reads()], ["2026-11-13-store-clock-t4-a-question.md"])
 
     def test_the_millwright_s_mailbox_is_issues(self):
         self.allowed("millwright", "Read", {"file_path": self.P("mail/issues/2026-11-12-shop-the-hook.md")})

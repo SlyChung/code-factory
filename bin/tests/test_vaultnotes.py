@@ -47,7 +47,7 @@ class OneParser(unittest.TestCase):
         self.assertEqual(sorted(n for n in theirs if n not in sys.stdlib_module_names and n not in (
             "vaultnotes", "fleetlib", "fleetcheck", "floor",
             "theloop", "fleetruns", "mailnames", "unplanned", "halt",
-            "places", "score")), [])     # v19.2: inside the commands' functions
+            "places", "score", "localtime")), [])     # v19.2: inside the commands' functions
         # v21.2 (K1): the job list's score is read through bin/score.py and bin/places.py, inside board's functions;
         # the collector reaches both, so their tops are standard library
         for name in ("score", "places"):

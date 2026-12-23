@@ -2270,3 +2270,63 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   (tmux refuses a new session while its server, whose last session was just killed, is on its way out): the stand-in now
   tries again. CI found another, in a v21.3 test: a response is dated by its request, 20 ms before the drawing, so on a
   fast machine before the test's own clock. Tests only; both files run alone, OK.
+- 2026-12-22: v21.4 (K2): the meter's write record and its stale writers. Decided: a refusal is written once for the same
+  figure and reason; a stale writer is any agent whose last response is older than the stored reading's, one with no
+  response seen only when its figure is another. Red first: 9 of 12 failed; then 80 of the gate's OK.
+- 2026-12-22: v21.4 (K4): `at` beside each record's epoch time, one helper. Red first: 5 of 5 failed; then OK.
+- 2026-12-22: v21.4 (K5, K6, K7): the watcher's lines in a file, `poked` and `followed`, no idle clear over an unread
+  letter, the retired mailbox said once a day. Decided: an idle clear refused is not owed (the agent reads, and says
+  again that it is idle). Red first: 11 of 15 failed; then OK.
+- 2026-12-22: v21.4 (K3): the status file and its line. Decided: the watcher works out Health's red items from the
+  records, never by asking the monitor, so the file stands while the monitor is down; the two lists are held together by
+  a test that runs the page's own code. A part that cannot be read makes the line `UNREAD`, never `OK`. 18 tests, and 2 in
+  `monitor/`.
+- 2026-12-22: review 1 of v21.4 (on 87ba2bc..b73e837): five findings, all real. A monitor that has stopped made the line
+  `OK`: now `UNREAD`, and an agent with no lane is `unknown`. An idle clear owed in other words passed the guard. An idle
+  clear refused was never made: now held until the letters are read or filed, while the agent is idle; a letter about
+  closed work holds nothing. A clear is stamped when it is typed, so one after a poke in the same pass is seen to follow
+  it. The read hook let agents read the three new files in `watch/`. Red first: 6 of 40 in bin, 15 cases in the read
+  fence; then OK. Also: the board's log could not find `localtime` for a caller without the hooks on its path.
+- 2026-12-22: review 2 of v21.4 (on ed9ad7f..3324b70): four findings, three real. A pane's print read as the
+  millwright's turn; the line said `OK` while the watcher's own passes failed; an idle clear held by a letter that asks
+  nothing was held in silence (kept, since the brief says any unread letter, and now on Health in amber after
+  `board.clear_owed_minutes`). Not real: a clear owed never lands on a picked order, for the pick is refused while one is
+  owed; a test now says so. Red first: 4 of 45; then OK.
+- 2026-12-22: review 3 of v21.4 (on ed9ad7f..8de7118): seven findings, all real. The planner, the inspector and the
+  millwright could read the watcher's lines through a day worked out as the command runs: refused now. A letter read by
+  `cd <mailbox> && cat <letter>` was not recorded as read, and held its reader's clear. The line said `OK` while tmux
+  could not be asked, while a pass that says its own failure was failing, and while a record behind Health's red items
+  was damaged. A turn after the clear was counted as the poke's, and one that ended during the sending was not. Also
+  `installed_cli` is named among what types nothing (v21.5's thread found that test red). Red first: 8 of 26 in bin, 25
+  cases in the read hook; then OK.
+- 2026-12-22: review 4 of v21.4 (on 8de7118..ae1e478): six findings, all real, five of them in review 3's fixes. A letter
+  listed or counted beside a read was taken as read; one damaged record hid the red items of the others; a pass that
+  no longer runs, halted or shut, kept the line `UNREAD`; `cd <tools_dir> && cat watch/$f` and `cd $W && cat *.log`
+  passed the read hook. The hook reads the command's text: one that names neither `watch/` nor a `lines-` file is not
+  seen, and the CHANGELOG says so. Red first: 5 of 13 in bin, 19 cases in the read hook.
+- 2026-12-22: review 5 of v21.4 (on ae1e478..5a774f7): six findings, all real, all in review 4's fixes. A damaged record
+  grew the status file each pass, and an item's old start could come back: the last red items are kept only while none
+  could be worked out. A letter read by a brace list, a wildcard in its folder or `grep -e '- x'` was not recorded. The
+  rule on the watcher's folder caught any folder called `watch`, and missed `jq`, `find -exec` and `xargs`: it now asks for
+  the tools folder, and refuses whatever may open a file there that the text does not fix. Red first: 1 of 14 in bin,
+  40 cases in the read hook.
+- 2026-12-22: review 6 of v21.4 (on 5a774f7..0cea702): nine findings, all on the read hook. Real and fixed: `sed -ne` and a
+  letter, a tools folder that is a link, a long brace range refused by the step that only records, and ordinary commands
+  refused beside the folder's name. Decided: the rule on the watcher's folder goes back to the reading commands, and the
+  CHANGELOG lists what it does not see. A text rule cannot hold against a command built to pass it, the files hold no
+  secret, and each round of widening it refused honest work. Red first: 9 cases.
+- 2026-12-22: review 7 of v21.4 (on 0cea702..a19eea2): nine findings, all real, all in how the read hook tells a letter
+  read from one listed, and the last forms of the watcher's folder. grep's, sed's and awk's words are now told apart as
+  those programs do it: an option's value, the pattern or the script, and the files.
+- 2026-12-22: review 8 of v21.4 (on a19eea2..7bf82df): four findings, all real, on the read hook: files called
+  `lines-10` refused, a session in the watcher's folder refused reads elsewhere, a shortened `grep` option, and a letter
+  lost after an option worked out as it runs. Red first: 4 cases of theirs, 8 of the folder's. Two older tests met the
+  release's own changes (v21.6's thread found them): the floor's log line has its `at`, and a search of a whole factory
+  meets the status file before the crews.
+- 2026-12-22: review 9 of v21.4 (on 7bf82df..c1a699f): five findings. Three real in this release and fixed: a recursive grep
+  with no folder after a `cd` worked out as it runs, quoted forms of a `lines-` name, and a letter's read or listing told
+  wrong when another word of the command was worked out as it runs (the scanner now says which words are; its pin
+  moved). Two older than it, in the scanner: OPEN Q37. Red first: 8 cases.
+- 2026-12-23: review 10 of v21.4 (on c1a699f..4288ced): five small findings, all on the read hook's rule for the watcher's
+  folder: an `ls | grep` refused for an `r` in its pattern, a script beside the text `lines-` refused, and three spellings
+  that passed. The command's quotes are taken out before it is matched, and grep's options are read in one place. Red first: 22 cases.

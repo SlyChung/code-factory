@@ -149,9 +149,11 @@ def orders(config):
 
 
 def log(config, entry):
+    import localtime
     os.makedirs(folder(config), exist_ok=True)
     with open(log_path(config), "a", encoding="utf-8") as h:
-        h.write(json.dumps(dict(entry, t=entry.get("t", time.time())), sort_keys=True) + "\n")
+        h.write(json.dumps(localtime.beside(dict(entry, t=entry.get("t", time.time())),              # v21.4 (K4)
+                                            timezone=config.timezone), sort_keys=True) + "\n")
 
 
 def highest_in_mail(config):
@@ -429,6 +431,7 @@ FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent"
                 "grounding", "planner repeat", "planner up", "derive", "write", "note", "holds", "resolutions", "openings held",
                 "planner wait", "planner gap", "escalated", "task", "order", "budget", "met wait", "met failing",
                 "merge wait", "housekeeping", "retired letters", "elsewhere",
+                "clear held",      # v21.4 (K6): an idle clear a letter not read holds; not red
                 "repair")          # v20.5: a repair on the kit, or a kit file changed with no record; not red
 RED_FINDINGS = FINDING_RANK[:11]      # v20.6: hooks; the fourth review of #48 (2): a start refused, red; first-day faults (K3): untold;
 #                                       v20.3 (K1): a line the kit typed that has not gone in
@@ -528,6 +531,9 @@ def cause_stands(config, f, now=None):
         import theloop
         o = (theloop.read_state(config).get("clears_owed") or {}).get(c.get("agent")) or {}
         return o.get("since") == c.get("since")
+    if kind == "clear held":                                   # v21.4 (K6): that clear still held by a letter
+        import theloop
+        return (theloop.read_state(config).get("unread_held") or {}).get(c.get("agent")) == c.get("since")
     if kind == "stopped":                                      # the third review of #44 (2a): still picked, still stopped
         import theloop
         return (theloop.read_state(config).get("stopped_found") or {}).get(c.get("agent")) == c.get("order")
@@ -645,15 +651,24 @@ def letters_in(box, since=None):
 
 def retired_pass(config, now):
     """The first-day faults brief (K8): a retired agent's mailbox, which nothing reads, with letters at its top: Health
-    counts them and names the command that files them to the vault, until the mailbox is empty. -> [(what, outcome)]."""
+    counts them and names the command that files them to the vault, until the mailbox is empty. v21.4 (K7): the
+    watcher's line about them is printed once a day (the factory's), Health's stands. -> [(what, outcome)]."""
+    import fleetlib
     import fleetmail
+    import fleetwatch
+    day = fleetlib.letter_date(config, now)[0]
     out = []
     for stem, kind, box, n in fleetmail.retired_waiting(config):
         if n:
             find(config, "retired " + stem, "%s, the retired %s: %s wait in %s/ and nothing reads them: `%s` files them "
                  "to the vault" % (stem, kind, fleetmail.letters_words(n), box, fleetmail.RETIRED_SWEEP), now,
                  cause={"kind": "retired letters", "agent": stem})
-            out.append((stem, "%s waiting in a retired mailbox" % fleetmail.letters_words(n)))
+            said = any(e.get("kind") == "retired" and e.get("agent") == stem and e.get("day") == day
+                       for e in fleetwatch.read_log(config, now))
+            if not said:
+                fleetwatch.record(config, {"kind": "retired", "agent": stem, "day": day, "t": now})
+            out.append((stem, "%s%s waiting in a retired mailbox" % ("not: said today: " if said else "",
+                                                                    fleetmail.letters_words(n))))
     return out
 
 

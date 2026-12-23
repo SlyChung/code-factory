@@ -37,6 +37,7 @@ monitor's collector. While the usage gate is shut it pokes no one and restarts n
 import halt
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -56,6 +57,9 @@ SENDER = "factory"                                  # v17.3 (K1): the watcher's 
 ARCHIVED = os.path.join("watch", "archived.json")   # v17.3 (A4): the day the log was last archived
 LAST_PASS = os.path.join("watch", "last-pass.json")  # v17.3 (A2): each turn of the loop, for Health's watcher-down line
 ALARM_TIMEOUT = 20                                  # v17.3 (A2): seconds watch.alarm_cmd may take
+FOLLOW_SECONDS = 1800.0    # v21.4 (K6): how long after a poke its outcome is written, where no clear came before
+LINES = "lines-%s.log"     # v21.4 (K5): the watcher's printed lines, <tools_dir>/watch/lines-<day>.log
+LINES_DAYS = 14            # the days they are kept
 POKED = ("poke", "probe", "open")                    # the lines that ask an agent to act
 SILENT_SKIP = "not: silent, waiting for it to answer a probe"
 # The review of #24 (item 2): a probe asks for what leaves a sign of life (a tool call or a first read), mail or none
@@ -75,6 +79,12 @@ def fresh():
 
 def log_path(config, rel=POKES):
     return config.at_root(os.path.join(config.layout["tools_dir"], rel))
+
+
+def beside(config, entry):
+    """v21.4 (K4): a record's line with `at`, its time for a person to read."""
+    import localtime
+    return localtime.beside(entry, timezone=config.timezone)
 
 
 def read_log(config, now=None):
@@ -158,7 +168,69 @@ def record(config, entry):
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "a", encoding="utf-8") as handle:
-        handle.write(json.dumps(entry, sort_keys=True) + "\n")
+        handle.write(json.dumps(beside(config, entry), sort_keys=True) + "\n")
+
+
+def mailbox_count(config, stem):
+    return sum(1 for n in fresh().inbox(config, stem) if not n.lower().startswith("readme"))
+
+
+def waiting_now(config, stem):
+    """mailbox_count, or None when it cannot be read: a poke does not wait on its record."""
+    try:
+        return mailbox_count(config, stem)
+    except Exception:
+        return None
+
+
+def poked(config, stem, at, letters):
+    """v21.4 (K6): a poke that went in, whoever sent it: {kind: poked, agent, t, letters}: when its sending began, and the
+    letters at the top of its mailbox then. Never raises: a poke does not wait on its record."""
+    try:
+        record(config, {"kind": "poked", "agent": stem, "t": at, "letters": letters})
+    except Exception:
+        pass
+
+
+def _cleared_since(config, stem, t):
+    """The first clear of the agent after t, from the loop's record: its line, or None."""
+    import places
+    import theloop
+    for e in places.read_lines(theloop.clears_path(config), t):
+        if e.get("agent") == stem and e.get("what") == "cleared" and (e.get("t") or 0) > t:
+            return e
+    return None
+
+
+def pokes_followed(config, now, lanes=None):
+    """v21.4 (K6): what followed each poke, written once: at the agent's next clear, else FOLLOW_SECONDS after the poke.
+    {kind: followed, agent, poked: the poke's t, t, turn: whether it took a turn since, before that clear (null when only
+    a sign from after the clear is left, whose start line begins a turn too), letters_before, letters_after, cleared: the
+    clear's reason or null, cleared_at}. -> [(stem, outcome)]."""
+    import theloop
+    log = read_log(config, now)
+    done = {(e.get("agent"), e.get("poked")) for e in log if e.get("kind") == "followed"}
+    out = []
+    for e in log:
+        stem, t = e.get("agent"), e.get("t")
+        if e.get("kind") != "poked" or (stem, t) in done or stem not in config.agents:
+            continue
+        clear = _cleared_since(config, stem, t)
+        if clear is None and halt.elapsed(config, t, now) < FOLLOW_SECONDS:
+            continue
+        lanes = fresh().read_lanes(config, now) if lanes is None else lanes
+        last = (lanes.get(stem) or {}).get("last_call")
+        signs = [x for x in (last, theloop.turn_ended(config, stem), theloop.turn_worked(config, stem))
+                 if x is not None and x > t]
+        turn_ = True if any(clear is None or x <= clear["t"] for x in signs) else None if signs else False
+        left = mailbox_count(config, stem)
+        record(config, {"kind": "followed", "agent": stem, "poked": t, "t": now, "turn": turn_,
+                        "letters_before": e.get("letters"), "letters_after": left,
+                        "cleared": clear and clear.get("why"), "cleared_at": clear and clear.get("t")})
+        out.append((stem, "the poke of %s: %s; letters %s, now %s; %s" % (
+            clock_text(config, t)[:5], {True: "a turn", False: "no turn"}.get(turn_, "a turn before its clear: not known"), e.get("letters"), left,
+            "cleared: %s" % clear.get("why") if clear else "not cleared since")))
+    return out
 
 
 def first_reads(config):
@@ -211,7 +283,7 @@ def _write_pace(config, data):
     path = pace_path(config)
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
     with open(path + ".tmp", "w", encoding="utf-8") as h:
-        json.dump(data, h)
+        json.dump(beside(config, data), h)
     os.replace(path + ".tmp", path)
 
 
@@ -247,7 +319,8 @@ def pace_now(config, now=None, write=False):
         holds = [h for h in saved.get("holds") or [] if isinstance(h, dict)]
         reset = not same and bool(saved.get("holding")) and not got["holding"]     # a hold the week's reset ended
         if changed or reset:            # V20 addendum (A4): each start and lift, which the rehearsal's pace row reads
-            holds = (holds + [{"t": now, "holding": got["holding"], "used": got["used"], "line": got["line"]}])[-PACE_HOLDS:]
+            holds = (holds + [beside(config, {"t": now, "holding": got["holding"], "used": got["used"],
+                                              "line": got["line"]})])[-PACE_HOLDS:]
         _write_pace(config, dict(saved, holding=got["holding"], resets_at=week.get("resets_at"), t=now, holds=holds))
     return dict(got, state=info["state"], changed=changed)
 
@@ -1146,6 +1219,17 @@ def halt_pass(config, now, found=None):
     return out
 
 
+FAILING = {}             # v21.4 (K3): {part: the error's type} of the passes that say their own failure, until each runs
+
+
+def own_failure(part, problem=None):
+    """A pass that catches its own error, for the status file: failing with `problem`, or None: it ran."""
+    if problem is None:
+        FAILING.pop(part, None)
+    else:
+        FAILING[part] = type(problem).__name__
+
+
 def repair_pass(config, now):
     """v20.5: a repair window past its time limit closes (a diff half applied put back), and Health names every repair
     on the installed release and every file of it changed with no repair on record. Halted or not: it types nothing.
@@ -1154,8 +1238,10 @@ def repair_pass(config, now):
         import repair
         out = [("repair", line) for line in repair.sweep(config, now)]
         repair.health(config, now)
+        own_failure("repair")
         return out
     except Exception as problem:
+        own_failure("repair", problem)
         return [("repair", "the repair pass failed: %s" % type(problem).__name__)]
 
 
@@ -1164,8 +1250,11 @@ def monitor_pass(config, now):
     are read: restarting it uses no tokens. -> [(stem, outcome)]; a failure is one line, and the turn goes on."""
     try:
         import monitorwatch
-        return monitorwatch.monitor_pass(config, now)
+        out = monitorwatch.monitor_pass(config, now)
+        own_failure("monitor")
+        return out
     except Exception as problem:
+        own_failure("monitor", problem)
         return [("monitor", "the monitor's pass failed: %s" % type(problem).__name__)]
 
 
@@ -1186,14 +1275,18 @@ def turn(config, now):
         if words is None and got.get("changed") and not got["holding"]:     # the first review of #49 (gate 8): a
             words = "the hold lifted: the weekly limit reset"                # hold that ends at the reset is said
         words = words if got.get("changed") or not words else "not: " + words
+        own_failure("pace")
     except Exception as problem:
+        own_failure("pace", problem)
         words = "the pace cannot be read (%s): nothing holds" % type(problem).__name__
     if words:
         yield "pace", [("*", words)]
     try:                                  # v21 (K1, K5): the extra places, moved once a turn from the landing; the
         import places                     # capacity record's line
         moved = places.step(config, now)
+        own_failure("places")
     except Exception as problem:
+        own_failure("places", problem)
         moved = [("*", "the extra places cannot be worked out (%s): none" % type(problem).__name__)]
         try:
             places.close(config, now)             # review 1 of #57: none means none (fails closed)
@@ -1203,6 +1296,55 @@ def turn(config, now):
         yield "places", moved
     for name in PASSES:
         yield name, globals()[name + "_pass"](config, now)
+    try:                                  # v21.4 (K6): what followed each poke
+        followed = pokes_followed(config, now)
+        own_failure("pokes")
+    except Exception as problem:
+        own_failure("pokes", problem)
+        followed = [("*", "what followed the pokes cannot be written: %s" % type(problem).__name__)]
+    if followed:
+        yield "pokes", followed
+
+
+def status_written(config, now, failed=None):
+    """v21.4 (K3): the status file and its line (statusfile.py), after every pass, halted, shut or failed (failed: the
+    type of what stopped the last ones, until they run through), and with those that say their own failure (FAILING).
+    -> None, or what went wrong."""
+    if config is None:
+        return None
+    try:
+        import statusfile
+        if halt.read(config) is not None or gate_is_shut(config, now):
+            for part in ("pace", "places", "pokes"):          # they do not run now: whether they would is not known
+                own_failure(part)
+        parts = ([failed] if failed else []) + ["%s %s" % x for x in sorted(FAILING.items())]
+        statusfile.write(config, now, failed=", ".join(parts) or None)
+    except Exception as problem:
+        return "the status file cannot be written: %s" % type(problem).__name__
+    return None
+
+
+def lines_name(config, now):
+    return LINES % lib().letter_date(config, now)[0]
+
+
+def keep_line(config, now, line):
+    """v21.4 (K5): a line the watcher prints, into the day's file too (the factory's day); a day's first line takes the
+    files past LINES_DAYS away. Never raises: the watcher does not wait on its own record."""
+    try:
+        path = log_path(config, os.path.join("watch", lines_name(config, now)))
+        folder = os.path.dirname(path)
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        if not os.path.lexists(path):
+            oldest = lines_name(config, now - (LINES_DAYS - 1) * DAY)
+            for name in os.listdir(folder):
+                if re.fullmatch(LINES.replace(".", r"\.") % r"\d{4}-\d\d-\d\d", name) and name < oldest:
+                    os.unlink(os.path.join(folder, name))
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as handle:
+            handle.write(line + "\n")
+    except Exception:
+        pass
 
 
 def main(argv):
@@ -1222,6 +1364,7 @@ def main(argv):
         halted = not dry and halt.read(config) is not None    # V20, the halt (H2): no pass, the fresh pass included
         if not halted and not dry and gate_is_shut(config, now):     # as the loop: a shut gate runs no pass
             print("the usage gate is shut: no pass runs")
+            status_written(config, now)
             return 0
         beat(config, now, FRESH_EVERY)
         for stem, outcome in ([] if halted else fresh().pass_once(config, now, dry_run=dry,
@@ -1233,35 +1376,49 @@ def main(argv):
         for name, done in turn(config, now):
             for stem, outcome in done:
                 print("%-6s %-14s %s" % (name, stem, outcome))
+        problem = status_written(config, now)
+        if problem:
+            print("watch: " + problem, file=sys.stderr)
         return 0
-    last_mail = 0.0
+    last_mail, config, failed = 0.0, None, None
+
+    def say(line, err=False):             # v21.4 (K5): printed, and in the day's file
+        print(line, file=sys.stderr if err else sys.stdout, flush=True)
+        if config is not None:
+            keep_line(config, time.time(), line)
+
+    def said(name, done, every_line=False):
+        for stem, outcome in done:
+            if every_line or not outcome.startswith("not:"):
+                say("%s %s %-14s %s" % (time.strftime("%H:%M"), name, stem, outcome))
     try:                                  # the review of #41: the idle count starts from this loop's start
-        mark_loop_started(lib().config(), time.time())
+        config = lib().config()
+        mark_loop_started(config, time.time())
     except Exception as problem:
-        print("watch: cannot record the loop's start: %s" % type(problem).__name__, file=sys.stderr, flush=True)
+        say("watch: cannot record the loop's start: %s" % type(problem).__name__, err=True)
     while True:
         try:
             config = lib().config()
             now = time.time()
             beat(config, now, FRESH_EVERY)
-            for stem, outcome in monitor_pass(config, now):      # K1 (first-day faults): halted or not
-                if not outcome.startswith("not:"):
-                    print("%s monitor %-14s %s" % (time.strftime("%H:%M"), stem, outcome), flush=True)
-            for stem, outcome in repair_pass(config, now):       # v20.5: a repair window's limit, halted or not
-                print("%s repair %-14s %s" % (time.strftime("%H:%M"), stem, outcome), flush=True)
+            said("monitor", monitor_pass(config, now))           # K1 (first-day faults): halted or not
+            said("repair", repair_pass(config, now), every_line=True)     # v20.5: a repair window's limit, halted or not
             halted = halt.read(config) is not None    # V20, the halt (H2): no pass runs, the fresh pass included
             if not halted and gate_is_shut(config, now):
                 shut_letter(config, now)  # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
+                failed = None
             else:
-                for stem, outcome in ([] if halted else fresh().pass_once(config, now, silent=silent_agents(config, now))):
-                    if not outcome.startswith("not:"):
-                        print("%s fresh %-14s %s" % (time.strftime("%H:%M"), stem, outcome), flush=True)
+                if not halted:
+                    said("fresh", fresh().pass_once(config, now, silent=silent_agents(config, now)))
                 if now - last_mail >= every:      # halted, turn() runs the halt's own pass alone
                     last_mail = now
                     for name, done in turn(config, now):
-                        for stem, outcome in done:
-                            if not outcome.startswith("not:"):
-                                print("%s %s %-14s %s" % (time.strftime("%H:%M"), name, stem, outcome), flush=True)
+                        said(name, done)
+                    failed = None         # every pass ran: a failure stands until then
         except Exception as problem:          # a pass that fails is said, and the watcher carries on
-            print("watch: a pass failed: %s" % type(problem).__name__, file=sys.stderr, flush=True)
+            failed = type(problem).__name__
+            say("%s watch: a pass failed: %s" % (time.strftime("%H:%M"), type(problem).__name__), err=True)
+        problem = status_written(config, time.time(), failed)
+        if problem:
+            say("%s watch: %s" % (time.strftime("%H:%M"), problem), err=True)
         time.sleep(FRESH_EVERY)

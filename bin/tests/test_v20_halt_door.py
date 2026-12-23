@@ -65,6 +65,7 @@ EXEMPT = {
     ("hooks/write_fence/hook.py", "tmux_refusal"): "the write fence reading an agent's own tmux command: it types nothing",
     ("bin/fleetwatch.py", "auth_status"): ("`claude auth status`, no model call: the alarm's reading of the login, run "
                                          "only inside the watcher's mail pass, which a halted turn does not run"),
+    ("bin/statusfile.py", "installed_cli"): "v21.4: `claude --version`, no model call: whether an agent's CLI is the older",
     ("monitor/tools/factory-monitor.sh", "<script>"): ("the monitor's collector started in a tmux session of its own: no "
                                                        "model, no agent's session"),
     ("bin/monitorwatch.py", "start"): ("the monitor's collector started in a tmux session of its own, as "

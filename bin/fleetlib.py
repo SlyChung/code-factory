@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 KIT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.join(KIT, "hooks"))
 import factory_config  # noqa: E402
+import localtime  # noqa: E402
 
 EXIT_OK, EXIT_ERROR, EXIT_REFUSED = 0, 1, 2
 _CONFIG = None
@@ -65,6 +66,7 @@ def config():
     global _CONFIG
     if _CONFIG is None:
         _CONFIG = factory_config.load()
+        localtime.use(_CONFIG.timezone)        # v21.4 (K4): for a record written where no config is at hand
     return _CONFIG
 
 

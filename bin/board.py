@@ -24,6 +24,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import threading
 
 import vaultnotes
@@ -461,10 +462,14 @@ def write_files(vault, files, message):
 
 
 def _log_line(vault, now, entry):
+    hooks = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks")
+    if hooks not in sys.path:
+        sys.path.append(hooks)
+    import localtime                              # v21.4 (K4): `at`, the entry's time for a person to read
     month = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).strftime("%Y-%m")
     rel = os.path.join(RECORD, "log", month + ".jsonl")
     old = _read_text(os.path.join(vault, rel)) or ""
-    return rel, old + json.dumps(dict(entry, t=now), sort_keys=True, ensure_ascii=False) + "\n"
+    return rel, old + json.dumps(localtime.beside(dict(entry, t=now)), sort_keys=True, ensure_ascii=False) + "\n"
 
 
 # ---------------------------------------------------------------- checks
