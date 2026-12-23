@@ -1,5 +1,6 @@
 // v21.7: the Places screen's words and figures, from GET /api/places (bin/placelog.py). Nothing here touches the page.
-// Times are epoch seconds in the document; they are shown at the factory's own offset (now_iso's), never the browser's.
+// Times are epoch seconds in the document; they are shown at the offset the factory's clock had then
+// (offsets, or now_iso's from a collector without them), never the browser's.
 (function () {
   "use strict";
   var STATES = ["working", "lent", "could", "free"];
@@ -8,11 +9,13 @@
   var PAST_WORD = { working: "working", lent: "lent to the inspector", could: "could have been filled", free: "free, no work" };
   var RANGES = [["24h", "24 h", "Last 24 hours"], ["14d", "14 d", "Last 14 days"]];
 
-  function offsetOf(d) {                       // seconds east of UTC, from now_iso
+  function offsetOf(d, t) {                    // seconds east of UTC at that time
+    var by = (d && d.offsets) || [], at = by.filter(function (o) { return o[0] <= t; }).pop() || by[0];
+    if (at) return at[1];
     var m = /([+-])(\d\d):(\d\d)$/.exec((d && d.now_iso) || "");
     return m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 3600 + Number(m[3]) * 60) : 0;
   }
-  function local(d, t) { return new Date((t + offsetOf(d)) * 1000).toISOString(); }
+  function local(d, t) { return new Date((t + offsetOf(d, t)) * 1000).toISOString(); }
   function clock(d, t) {                       // 14:00; with its day when that is not today
     var at = local(d, t), today = local(d, d.now);
     return (at.slice(0, 10) === today.slice(0, 10) ? "" : at.slice(5, 10) + " ") + at.slice(11, 16);

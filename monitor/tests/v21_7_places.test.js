@@ -121,6 +121,14 @@ test("no place to fill is no lack of work while nothing is matched to one", () =
   assert.deepEqual(words({ behind: 1 }), ["not known: the record has failed", "Free"]);
 });
 
+test("a time from before the clocks changed is shown as the clock stood then", () => {
+  const change = 1793512800;                               // 2026-11-01 06:00 UTC: -04:00 to -05:00
+  const d = { now: change + 12 * 3600, now_iso: "2026-11-01T13:00:00-05:00", offsets: [[change - 86400 * 200, -14400], [change, -18000]] };
+  assert.equal(P.clock(d, change - 10 * 3600), "10-31 16:00");
+  assert.equal(P.clock(d, change + 3600), "02:00");
+  assert.equal(P.clock(Object.assign({}, d, { offsets: undefined }), change + 3600), "02:00", "a collector without them");
+});
+
 test("a report the record does not follow is never said to be unbegun", () => {
   const d = doc(), slot = { order: "job-9", agent: "vault", repo: null, reported: d.now - 2400, ruling: null, untracked: true };
   const i = Object.assign({}, d.inspector, { slots: [slot], limit: 1 });

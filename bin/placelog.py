@@ -93,6 +93,23 @@ def zone(config):
         return None                               # the machine's own
 
 
+def offsets(since, now, tz=None):
+    """[[from (epoch), seconds east of UTC]] over the time from `since` to now, the oldest first: where the clocks went
+    back or forward, to the minute. The page shows each epoch time at the offset it had."""
+    at = lambda t: int(datetime.datetime.fromtimestamp(t, datetime.timezone.utc).astimezone(tz)      # noqa: E731
+                       .utcoffset().total_seconds())
+    out, t = [[int(since), at(since)]], since
+    while t < now:
+        lo, t = t, min(t + 86400, now)
+        if at(t) != out[-1][1]:
+            hi = t
+            while hi - lo > 1:
+                mid = (lo + hi) / 2
+                lo, hi = (lo, mid) if at(mid) != out[-1][1] else (mid, hi)
+            out.append([round(hi / 60) * 60, at(t)])
+    return out
+
+
 def iso(t, tz=None):
     """The moment as local ISO time with its offset, to the second."""
     at = datetime.datetime.fromtimestamp(t, tz)
@@ -444,7 +461,7 @@ def _times(o, h, log):
     reported = h.get("reported")
     if o["status"] == "reported":
         at = (o.get("report") or {}).get("at")
-        if at is not None and (at > last or not h):
+        if at is not None and (at > max(last, reported or 0) or not h):       # `last` is when that turn began
             return picked, at, None, denied
     return picked, reported, h.get("ruling"), denied
 

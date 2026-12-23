@@ -113,7 +113,8 @@ def document():
             with open(path, "w") as h:
                 h.writelines(json.dumps(r) + "\n" for r in rows)
         doc = placelog.view(conf, rec, NOW)
-        doc.update(now_iso=placelog.iso(NOW, TZ), ranges=placelog.history(conf, NOW, TZ))
+        doc.update(now_iso=placelog.iso(NOW, TZ), ranges=placelog.history(conf, NOW, TZ),
+                   offsets=placelog.offsets(NOW - 400 * 86400, NOW, TZ))
         return doc
     finally:
         shutil.rmtree(root)

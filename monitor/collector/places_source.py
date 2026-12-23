@@ -3,7 +3,7 @@
 Read only, and kept between requests as v21's screens are (kept.Kept): a request never waits on a full read of the
 board. The history is read again only when a minute has passed: its columns are hours and days. Standard library only.
 
-  {now, tz, ceiling, counts, why, next, pool, own, trades, folded, inspector, ranges: {24h, 14d}}
+  {now, tz, ceiling, counts, why, next, pool, own, trades, folded, inspector, ranges: {24h, 14d}, offsets}
 """
 import datetime
 import time
@@ -12,6 +12,7 @@ import kept
 
 CACHE_SECONDS = 10.0
 HISTORY_SECONDS = 60.0
+OFFSET_DAYS = 400              # the clock's changes are said so far back, and to the start of the record
 
 
 class PlacesSource:
@@ -36,10 +37,12 @@ class PlacesSource:
         try:
             doc = placelog.view(self.config, rec, now)
             if self._history is None or not 0 <= now - self._history[0] < HISTORY_SECONDS:
-                self._history = (now, placelog.history(self.config, now, tz))
+                self._history = (now, placelog.history(self.config, now, tz), placelog.offsets(
+                    min(doc.get("measured_since") or now, now - OFFSET_DAYS * 86400), now, tz))
         except Exception as e:                    # one item this reading does not expect is a 503, never a crash
             return 503, {"error": "the places could not be worked out: %s: %s" % (type(e).__name__, e)}
-        return 200, dict(doc, now_iso=placelog.iso(now, tz), ranges=self._history[1])
+        return 200, dict(doc, now_iso=placelog.iso(now, tz), ranges=self._history[1],
+                         offsets=self._history[2])
 
     def doc(self):
         got, info = self._kept.get()

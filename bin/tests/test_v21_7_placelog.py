@@ -248,6 +248,16 @@ class TheScreen(Log):
         import board
         self.assertEqual(self.log.view(old, board.load(self.vault), NOW + 2 * MIN)["inspector"]["limit"], 6)
 
+    def test_a_report_and_its_ruling_read_late_in_one_turn_are_both_shown(self):
+        oid = self.order("alpha")
+        self.take(oid, NOW - 10 * MIN)
+        self.pass_(NOW - 5 * MIN)
+        self.done(oid, NOW + 20)                  # the turn began at NOW, and read the board after this
+        self.lane("inspector", state="working")
+        self.pass_(NOW)
+        slot = self.view(NOW + MIN)["inspector"]["slots"][0]
+        self.assertEqual((slot["reported"], slot["ruling"]), (NOW + 20, NOW + 20))
+
     def test_a_second_denial_is_shown_at_its_own_time_before_the_watcher_turns(self):
         oid = self.order("alpha")
         self.take(oid, NOW - 50 * MIN)
@@ -1298,6 +1308,16 @@ class WithTheLoop(F.Fill):
 def line(t, working=0, lent=0, could=0, free=0, **more):
     return dict({"t": t, "places": {"working": working, "lent": lent, "could": could, "free": free},
                  "held": {"weavers": {"working": working, "lent": lent}} if working or lent else {}, "ruling": lent}, **more)
+
+
+class TheClock(unittest.TestCase):
+    def test_the_offsets_name_each_change_of_the_clocks_to_the_minute(self):
+        from zoneinfo import ZoneInfo
+        import placelog
+        at = lambda *a: datetime.datetime(*a, tzinfo=UTC).timestamp()                            # noqa: E731
+        got = placelog.offsets(at(2026, 1, 1), at(2026, 12, 22, 5, 17), ZoneInfo("EST5EDT"))
+        self.assertEqual(got, [[at(2026, 1, 1), -18000], [at(2026, 3, 8, 7), -14400], [at(2026, 11, 1, 6), -18000]])
+        self.assertEqual(placelog.offsets(at(2026, 1, 1), at(2026, 2, 1), UTC), [[at(2026, 1, 1), 0]])
 
 
 class AnyPastHour(unittest.TestCase):

@@ -2723,3 +2723,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   too. Red first: 3 of 3; then `test_v21_7_placelog` 96.
 - 2026-12-23: review 28 of v21.7: one finding, real, fixed. A halt after an earlier stop's own time is on the record,
   whatever became of the turns between. Red first: 1 of 1; then `test_v21_7_placelog` 97.
+- 2026-12-23: review 29 of v21.7: two findings, both real, both fixed. A report filed while a turn runs keeps the ruling
+  that turn recorded; every time on the screen is shown at the offset the factory's clock had then (`offsets` in the
+  document). Red first: bin 2 of 2, page 1 of 21; then OK.
