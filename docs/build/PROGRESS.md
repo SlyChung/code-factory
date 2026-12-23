@@ -2766,3 +2766,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   is down) no longer forgets that an agent was cleared: a line typed then, or while the cleared session still shows, is
   the next session's; and a clear typed while no session is named is of the one that turns out to have begun before it.
   Red first: 5 of 5; then the loop's record tests, 47 of 47.
+- 2026-12-23 V21.7 review 41: clear, at c9c0c210. The full run there as an ordinary user: 9,450 run, 9,445 passed, 0
+  failed, 5 skipped (kit 1,088 with 1 skipped, bin 3,166 with 3, fence 3,072, monitor 1,323 with 1, pages 701, mod 100).
+  GitHub's two test checks passed on the same commit. The five branches, merged in turn onto main, do not conflict.
