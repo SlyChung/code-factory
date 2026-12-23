@@ -2497,3 +2497,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23: review 40 of v21.5 (on 4b6b702..e220511): one finding, real, fixed: the trades served last are part of one
   `places.fill` now, not of a second joined to the first, and are named nothing whose pick would take from those before
   them. Red first: 1 of 143.
+- 2026-12-23: review 41 of v21.5 (on 4b6b702..a13236d): two findings, both on review 40's fix: an idle trade served last
+  could be offered nothing and wait. Decided: the first order of a trade with nothing in work is always named to it, and
+  what that may cost another trade (one refused pick) is in the CHANGELOG. Red first: 1 of 143, the test of review 40
+  changed to the rule.

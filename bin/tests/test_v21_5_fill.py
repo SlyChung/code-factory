@@ -1876,7 +1876,8 @@ class ReviewThirtyNine(Fill):
 
 
 class ReviewForty(Fill):
-    """Review 40 of v21.5: two trades told in one pass may each pick what they were told, one of them served last."""
+    """Reviews 40 and 41 of v21.5: a trade served last is named its first order, which needs no extra place, and no more
+    that would take from the others."""
     def test_a_trade_served_last_is_told_only_what_the_others_picks_leave_it(self):
         import typist
         self.give(2)
@@ -1905,14 +1906,11 @@ class ReviewForty(Fill):
         self.turn(NOW)
         import theloop
         told = theloop.read_state(self.config())["places_told"]
-        self.assertIn("builders", told)
-        for s in ("smiths", "builders"):
-            for oid in (told.get(s) or {}).get("orders") or ():
+        self.assertEqual(told["builders"]["orders"], [high, low])
+        self.assertEqual(len(told["smiths"]["orders"]), 1)        # review 41: its first, with nothing in work: no more
+        for s in ("builders", "smiths"):
+            for oid in told[s]["orders"]:
                 self.picked(oid, s)
-        self.at_its_prompt()
-        self.lane("smiths", ctx=20000)
-        self.turn(NOW + 2 * MIN)
-        self.assertIn("smiths", theloop.read_state(self.config())["places_told"])      # once builders has picked
 
 
 class ASettingChanged(Fill):

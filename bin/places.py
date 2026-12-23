@@ -578,7 +578,8 @@ def fill(config, rec, now=None, places=None, skip=(), later=()):
     picked theirs: one to a repository, a denial first, the higher score first, no more than the free places, a place
     kept for a higher order elsewhere (so an order those rules hold back is named once they do not). The trade with the highest
     order goes first, and a place given to one is not offered to the next. Trades in `skip` are offered nothing, and no place
-    is kept for them; those in `later` are served once the others are, of what is left and takes nothing from them. Whoever picks
+    is kept for them; those in `later` are served once the others are, of what is left and takes nothing from them, but
+    for the first order of one with nothing in work: it is always its to pick. Among the others, whoever picks
     first, each may be picked: one that would be refused once the others' are is not named (review 13). Nothing is
     written."""
     places = allowed(config, now) if places is None else places
@@ -604,8 +605,8 @@ def fill(config, rec, now=None, places=None, skip=(), later=()):
             break
         barred.add(no[-1])
     for t in [t for t in out if t in later]:      # what its picks would take from those before it is not named to it
-        ids = list(out[t])
-        while ids and refused(dict(kept, **{t: ids})):
+        ids, before = list(out[t]), set(refused(kept))     # but its first with nothing in work, which needs no extra place
+        while len(ids) > (0 if in_work(rec, t) else 1) and set(refused(dict(kept, **{t: ids}))) - before:
             ids.pop()
         if ids:
             kept[t] = ids

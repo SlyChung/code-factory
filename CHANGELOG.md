@@ -101,6 +101,9 @@ in four free repositories. It was told late, because its background subagents we
 - **Only what its pick would allow at that moment,** whichever trade picks first of those told in one pass. An offer is no
   reservation: orders of a higher score that open for another trade before it has picked are offered the places, as v21.2's
   order has it. Whichever trade is slower then has a pick refused, saying why, and is told of the next place it has.
+  The same can happen beside a trade whose last line did not go in, or that was told and picked none: it is served after
+  the others, but the first order of one with nothing in work needs no extra place and is always named to it. Waiting
+  could leave it idle for a quarter of an hour; a refused pick costs a short turn.
 - **Once for a set.** A new line goes only when the orders it names change; a new session, a hold that lifted, a halt or
   a shut gate that ended, or a set that was gone and is back is told afresh. A line that did not go in is owed. So is one
   the loop did not see go in, and there the same set may be said twice: its Enter pressed and the box out of sight just
