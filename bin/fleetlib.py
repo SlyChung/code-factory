@@ -73,12 +73,12 @@ def config():
 _LOOKED = None                    # v21.5 (K4): (the file as last looked at, what was wrong with it or None)
 
 
-def started_with(config, agents):
+def started_with(config, agents, monitor=True):
     """v21.5 (K4): what each running session, the watcher and the monitor among them, was started with, by the setting's
-    name: never changed under them. agents: those to go by, their sessions up."""
+    name: never changed under them. agents: those to go by, their sessions up; monitor: whether to go by its own."""
     out = {"project.root": config.root, "launcher.session_prefix": config.launcher["session_prefix"]}
     out.update({"layout." + k: v for k, v in config.layout.items()})
-    out.update({"monitor." + k: config.monitor[k] for k in ("history_db", "tmux_session")})
+    out.update({"monitor." + k: config.monitor[k] for k in ("history_db", "tmux_session") if monitor})
     out.update({"agents.%s.%s" % (a, k): (config.agents.get(a) or {}).get(k) for a in agents for k in ("dir", "type")})
     return out
 
@@ -100,11 +100,17 @@ def fresh_config():
         new, fault = factory_config.load(held.path), None
         letter_date(new)                          # a time zone that is none: every pass would fail on it
         import fleetagent
-        up = fleetagent.tmux_sessions()           # an agent whose session is down may change, or be retired
-        by = [a for a in held.agents if held.session(a) in up]
-        was, now = started_with(held, by), started_with(new, by)
+        made = fleetagent.tmux_created()          # an agent whose session is down may change, or be retired; a session
+        old = {name for name, at in made.items() if at is None or at < s.st_mtime}     # made since was started with it
+        by = [a for a in held.agents if held.session(a) in old]
+        monitor = new.monitor["tmux_session"] in old or new.monitor["tmux_session"] not in made
+        was, now = started_with(held, by, monitor), started_with(new, by, monitor)
         moved = sorted(name for name in set(was) | set(now) if was.get(name) != now.get(name))
-        if moved:
+        of = sorted({name.split(".")[1] for name in moved if name.startswith("agents.")})
+        if moved and all(name.startswith("agents.") for name in moved) and all(a in new.agents for a in of):
+            fault = ("%s: %s changed, and what is running was started with the old value; factory restart %s starts it "
+                     "with the new one" % (held.path, ", ".join(moved), " ".join(of)))
+        elif moved:
             fault = ("%s: %s changed, and what is running was started with the old value; put it back, run "
                      "factory down%s, change it again, then factory up" % (held.path, ", ".join(moved),
                      " and tmux kill-session -t %s (the monitor, which factory down leaves running)"

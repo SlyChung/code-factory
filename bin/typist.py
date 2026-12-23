@@ -723,11 +723,17 @@ def session_stamp(config, stem):
     return os.path.join(drain_settings.state_dir(config.drain["state_dir"]), stem + ".session-started")
 
 
-def started_since(config, stem, since):
+def stamped(config, stem):
+    """When the session's SessionStart hook last ran, or None."""
     try:
-        return os.path.getmtime(session_stamp(config, stem)) >= since - 1
+        return os.path.getmtime(session_stamp(config, stem))
     except (OSError, Exception):
-        return False
+        return None
+
+
+def started_since(config, stem, since):
+    at = stamped(config, stem)
+    return at is not None and at >= since - 1
 
 
 def new_session(config, stem, since, bound=None):

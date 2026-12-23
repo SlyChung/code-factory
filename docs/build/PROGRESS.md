@@ -2446,3 +2446,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   missing `typist.WENT_IN`; then OK.
 - 2026-12-23: review 24 of v21.5 (on 4b6b702..6a93d58): one finding, real, fixed: a line left with no Enter is emptied
   before another is typed with no box to read, also when a pass that typed nothing came between. Red first: 1 of 115.
+- 2026-12-23: review 25 of v21.5 (on 4b6b702..3c62565): two findings, both real, fixed: a trade past its threshold again
+  in a session begun since is refused again (its `finishing` runs from then); what was started after factory.toml last
+  changed is not taken for running on the old value, and the item for an agent's own setting says to restart that agent.
+  Red first: 3 of 118.

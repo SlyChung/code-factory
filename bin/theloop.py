@@ -1885,6 +1885,11 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     rec = board.load(vault)                       # with the orders this pass made
     finishing |= {stem for stem in had if stem in owed and stem not in failed and running(stem)}    # its clear still owed
     state["finishing"] = {stem: had.get(stem, now) for stem in sorted(finishing)}
+    import typist
+    for stem in finishing & set(had):             # v21.5: a session begun since, read past the threshold by a call of
+        last = (lanes.get(stem) or {}).get("last_call") or 0     # its own: it runs from now, or its picks would go by
+        if typist.new_session(config, stem, had[stem], 0) and typist.stamped(config, stem) <= last:
+            state["finishing"][stem] = now
     # v21.5: ... and the trades whose session is down, but for one this pass will start (registered idle, work on its
     # list it was not told of): neither is named an order, and no place is kept for either, here or at a pick
     # (places.set_aside)

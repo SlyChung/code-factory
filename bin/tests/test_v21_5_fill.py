@@ -550,6 +550,24 @@ class ReviewTwo(Fill):
         self.assertTrue(typist.new_session(self.config(), "builders", NOW, 0))
         self.picked(oid)
 
+    def test_a_new_session_past_the_threshold_again_is_refused_again(self):
+        """Review 25: the refusal ran from the first time, so a session begun since lifted it for good."""
+        import board
+        import theloop
+        import watched
+        oid = self.past()
+        stamps = watched.box_env(self.config())["FAKE_TMUX_STAMPS"]
+        os.makedirs(stamps, exist_ok=True)
+        path = os.path.join(stamps, "builders.session-started")
+        with open(path, "w"):
+            pass
+        os.utime(path, (NOW + MIN, NOW + MIN))
+        for last, refused in ((NOW - MIN, False), (NOW + 90, True)):     # the lane as the old session left it; the new one's
+            self.lane("builders", state="working", ctx=95000, own="idle", subs=2, last_call=last)
+            self.turn(NOW + 2 * MIN)
+            why = theloop.several_refused(self.config(), board.load(self.config().vault_dir), "builders", oid)
+            self.assertEqual("past its threshold" in (why or ""), refused, why)
+
     def test_with_the_setting_off_it_is_v21_s_named_nothing_not_refused_and_cleared_at_its_turn_s_end(self):
         self.set_board("extra_places_max = 8\nfinish_before_clear = false\n")
         oid = self.past()
@@ -1618,6 +1636,41 @@ class ASettingChanged(Fill):
             os.utime(self.toml, (good + 10 * (n + 1),) * 2)
             self.assertIn("elsewhere", self.config().monitor[key])
             self.assertEqual(self.fleetwatch.take_config(NOW + MIN).monitor[key], was[key])
+
+    def test_what_was_started_after_the_change_goes_by_the_new_value(self):
+        """Review 25: an agent restarted on its new folder, and the monitor on its new database, are not behind."""
+        import fleetagent
+        good, name = time.time() - 90, self.config().session("smiths")
+        self.write("extra_places_max = 3\n", good)
+        held = self.fleetwatch.take_config(NOW)
+        with open(self.toml) as h:
+            whole = re.sub(r'(?m)^dir = "smiths"$', 'dir = "elsewhere"', h.read())
+        text = re.sub(r"(?m)^history_db = .*\n", "", whole)
+        line = '[monitor]\nhistory_db = "elsewhere/history.db"\n'
+        with open(self.toml, "w") as h:
+            h.write(text.replace("[monitor]\n", line) if "[monitor]\n" in text else text + "\n" + line)
+        os.utime(self.toml, (good + 30, good + 30))
+        up, created = fleetagent.tmux_sessions(), {}
+        self.addCleanup(setattr, fleetagent, "tmux_created", getattr(fleetagent, "tmux_created", None))
+        fleetagent.tmux_created = lambda: dict({s: good for s in up}, **created)
+        monitor = held.monitor["tmux_session"]
+        for restarted, taken in (((), False), ((name,), False), ((name, monitor), True)):
+            created.update({s: good + 40 for s in restarted})
+            config = self.fleetwatch.take_config(NOW + MIN)
+            self.assertEqual(config.agents["smiths"]["dir"], "elsewhere" if taken else "smiths", restarted)
+            self.assertEqual("elsewhere" in config.monitor["history_db"], taken, restarted)
+
+    def test_an_agent_s_own_setting_says_to_restart_that_agent(self):
+        import floor
+        self.write("extra_places_max = 3\n", time.time() - 90)
+        self.fleetwatch.take_config(NOW)
+        with open(self.toml) as h:
+            whole = re.sub(r'(?m)^dir = "smiths"$', 'dir = "elsewhere"', h.read())
+        with open(self.toml, "w") as h:
+            h.write(whole)
+        config = self.fleetwatch.take_config(NOW + MIN)
+        said, = [f["what"] for f in floor.findings(config) if floor.finding_kind(f) == "config"]
+        self.assertIn("factory restart smiths", said)
 
     def test_a_monitor_setting_s_fault_says_to_end_the_monitor_too(self):
         """Review 16: factory down leaves the monitor running, and factory up starts it only when its session is gone."""
