@@ -2586,3 +2586,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   (v21.5 sends none then) was counted as asked; its Enter goes once the box shows it again. Red first: 1 of 1; then OK.
 - 2026-12-23: restacked on v21.5's review 17: a box gone before a word was typed is no check sent; a gate the check shut
   takes the offers back under `--once` too. Red first: 2 of 2; then OK.
+- 2026-12-23: review 18 of v21.6: one finding, real, fixed: the check's session took the tmux server's environment, where
+  an agent's shell reads the owner's files, so a proxy or a sign-in set there was missing; it starts in the same login
+  shell now. Red first: 1 of 1; then OK, and tried on a real tmux.

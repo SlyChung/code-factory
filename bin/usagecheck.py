@@ -137,6 +137,8 @@ def start(config, say=print):
     line = "export FACTORY_TOML=%s %s=%s PATH=%s && exec %s" % (
         shlex.quote(config.path), config.launcher["agent_env_var"], NAME, shlex.quote(os.environ.get("PATH", "")),
         " ".join(shlex.quote(a) for a in command(config, claude)))
+    # in the shell an agent's session opens (tmux's own, a login one), so with the sign-in and proxy the owner's files set
+    line = 'exec "${SHELL:-/bin/sh}" -l -i -c %s' % shlex.quote(line)
     try:
         got = subprocess.run(["tmux", "new-session", "-d", "-s", session(config), "-c", folder(config), line],
                              capture_output=True, timeout=20).returncode

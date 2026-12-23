@@ -11,6 +11,7 @@ import contextlib
 import io
 import json
 import os
+import shlex
 import subprocess
 import sys
 import time
@@ -819,11 +820,33 @@ class TheSession(Checks):
         self.assertTrue(self.uc.started(config))
         with open(self.tmux_log) as h:
             line = [a for a in map(json.loads, h) if a[0] == "new-session"][-1][-1]
+        line = shlex.split(line)[-1]                             # what the shell is given to run
         for part in ("FACTORY_AGENT=usage-check", "--model haiku", "--tools ''", "--setting-sources ''",
                      "--strict-mcp-config"):
             self.assertIn(part, line)
         self.uc.stop(config, said.append)
         self.assertFalse(self.uc.started(config))
+
+    def test_it_starts_in_the_owner_s_own_shell_as_an_agent_does(self):
+        self.up.discard(CHECK)
+        with open(self.tmux_up, "w") as h:
+            h.write("")
+        home, fake = os.path.join(self.root, "home"), os.path.join(self.root, "cli")
+        for d in (home, fake):
+            os.makedirs(d)
+        with open(os.path.join(home, ".bash_profile"), "w") as h:       # what a session's shell reads
+            h.write("export HTTPS_PROXY=http://proxy.example:1 PATH=/usr/bin:/bin\n")
+        with open(os.path.join(fake, "claude"), "w") as h:
+            h.write('#!/bin/sh\necho "$HTTPS_PROXY|$FACTORY_AGENT|$1 $2|$PATH"\n')
+        os.chmod(os.path.join(fake, "claude"), 0o755)
+        path = fake + os.pathsep + os.environ["PATH"]
+        with mock.patch.dict(os.environ, PATH=path):
+            self.uc.start(self.config(), lambda _: None)
+        with open(self.tmux_log) as h:
+            line = [a for a in map(json.loads, h) if a[0] == "new-session"][-1][-1]
+        out = subprocess.run(["/bin/sh", "-c", line], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL,
+                             env={"HOME": home, "SHELL": "/bin/bash", "PATH": "/usr/bin:/bin"}).stdout
+        self.assertEqual(out.strip(), "http://proxy.example:1|usage-check|-n %s|%s" % (self.config().session(CHECK), path))
 
     def test_up_starts_it_again_on_a_changed_model(self):
         import shutil
