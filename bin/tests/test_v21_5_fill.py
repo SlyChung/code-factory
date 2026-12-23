@@ -1752,11 +1752,19 @@ class ReviewThirtyThree(Fill):
 class ReviewThirtyFive(Fill):
     """Review 35 of v21.5: a verdict that ends a trade's last order while the pass runs: cleared first, then told."""
     def test_an_order_confirmed_during_the_pass_clears_its_session_before_the_next_is_told(self):
+        self.confirmed_during_the_pass(1)
+
+    def test_nor_is_one_that_sat_at_its_prompt_past_the_stop_time(self):
+        """Review 37: the stopped agents' tell took it up again."""
+        self.confirmed_during_the_pass(8)
+
+    def confirmed_during_the_pass(self, passes):
         self.give(3)
         done, new = self.reported("alpha", "smiths"), self.order("beta", "smiths")
         self.lane("smiths", ctx=20000)
         with mock.patch.object(self.places, "fill", lambda *a, **k: {}):       # told nothing yet
-            self.turn(NOW - 2 * MIN)
+            for k in range(passes, 0, -1):
+                self.turn(NOW - 2 * k * MIN)
         todo, real, reads = [done], self.board.load, []
 
         def load(*a, **k):

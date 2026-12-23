@@ -1963,6 +1963,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     out.extend(resume_tells(config, rec, state, lanes, running, gate_shut, send, cleared_now | typed_now, typed_now, now))
     out.extend(stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_now | typed_now, bound,
                               now, listening, holding, typed_now))
+    listening -= ending                           # ... nor as one stopped at its prompt
     freed_now = {t["order"] for t in tells}
     told, tried = state.setdefault("told", {}), set()     # tried: typed to here, gone in or not (v21.5)
     for stem in sorted(listening):                # F3: an idle agent with work on its list; the third review (2b): or

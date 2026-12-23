@@ -2483,3 +2483,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23: review 36 of v21.5 (on 4b6b702..dfbaaec): two findings, both real, fixed: an order picked, held and freed
   again between two passes ends its session as one still held does; with the monitor off and down, a change to its own
   settings holds no other setting back. Red first: 2 of 136.
+- 2026-12-23: review 37 of v21.5 (on 4b6b702..5e27b14): two findings, both real. Fixed: the trade review 35 holds back
+  is not told as a stopped one either (red first: 1 of 137). In the CHANGELOG, not coded: an agent restarted on a
+  changed value that is then put back needs one more restart, and nothing says so.
