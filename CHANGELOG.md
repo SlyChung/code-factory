@@ -100,7 +100,10 @@ in four free repositories. It was told late, because its background subagents we
   after a turn that ended with nothing picked.
 - **Only what its pick would allow at that moment,** whichever trade picks first.
 - **Once for a set.** A new line goes only when the orders it names change; a new session, a hold that lifted, a halt or
-  a shut gate that ended, or a set that was gone and is back is told afresh. A line that did not go in is owed.
+  a shut gate that ended, or a set that was gone and is back is told afresh. A line that did not go in is owed. So is one
+  the loop did not see go in, and there the same set may be said twice: its Enter pressed and the box out of sight just
+  after, or left in the box and sent by another command's line (`factory poke`, a letter's notice). Said twice costs a
+  trade one short turn; taken for told, it could cost it the orders.
 - A trade told of orders that picks none in 15 minutes is a red item on Health while that holds. A changed set does not
   start that clock again.
 - **The hook at a turn's end agrees.** It asks once a session for an ending of the first picked order; a trade in a

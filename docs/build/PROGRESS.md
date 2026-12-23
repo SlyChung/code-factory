@@ -2450,3 +2450,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   in a session begun since is refused again (its `finishing` runs from then); what was started after factory.toml last
   changed is not taken for running on the old value, and the item for an agent's own setting says to restart that agent.
   Red first: 3 of 118.
+- 2026-12-23: review 26 of v21.5 (on 4b6b702..9404001): two findings, both real and rare, neither coded: a set may be said
+  twice when the loop did not see its line go in (the box out of sight after the Enter; another command's line sent it).
+  Decided: owed again rather than taken for told, since the first costs a short turn and the second the orders; the
+  CHANGELOG says so under K1.
