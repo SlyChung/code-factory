@@ -1669,6 +1669,52 @@ class ReviewTwentyNine(Fill):
         self.assertEqual(self.told(), [[mine]])
 
 
+class ReviewThirty(Fill):
+    """Review 30 of v21.5: no place kept for a trade reworking a denial; nothing told beside a housekeeper at work."""
+    def denied(self, reopen):
+        self.give(3)
+        oid = self.order("alpha", "smiths")
+        self.board.pick(self.vault, oid, "smiths", NOW)
+        self.board.report_done(self.vault, oid, "abc1234", {}, "smiths", NOW)
+        self.board.rule(self.vault, oid, "deny", "no", "inspector", NOW, reopen=reopen)
+        return oid
+
+    def told_beside(self, places):
+        self.repo("epsilon")
+        for r in ("beta", "gamma"):                               # two higher ones that smiths may not pick now
+            self.after("epsilon", "masons", [self.order(r, "smiths")])
+        mine = self.order("delta")
+        self.give(places)
+        self.at_its_prompt()
+        self.turn(NOW)
+        self.assertEqual(self.told(), [[mine]])
+        self.picked(mine)
+
+    def test_no_place_is_kept_for_a_trade_with_a_denial_back_in_work(self):
+        self.assertEqual(self.status(self.denied(False)), "picked")
+        self.told_beside(1)
+
+    def test_one_place_is_kept_for_a_trade_with_a_denial_back_on_its_list(self):
+        self.repo("zeta")
+        self.board.pick(self.vault, self.order("zeta", "smiths"), "smiths", NOW)
+        self.assertEqual(self.status(self.denied(True)), "open")
+        self.told_beside(2)
+
+    def test_a_trade_with_work_in_hand_is_not_told_while_its_housekeeping_is_open(self):
+        import housekeep
+        self.addCleanup(setattr, housekeep, "open_run", housekeep.open_run)
+        housekeep.open_run = lambda config, stem: ("alpha", {}) if stem == "builders" else None
+        self.give(3)
+        mine = self.order("alpha")
+        self.at_its_prompt()
+        self.turn(NOW)
+        self.assertEqual(self.told(), [])
+        housekeep.open_run = lambda config, stem: None
+        self.at_its_prompt()
+        self.turn(NOW + 2 * MIN)
+        self.assertEqual(self.told(), [[mine]])
+
+
 class ASettingChanged(Fill):
     def setUp(self):
         super().setUp()

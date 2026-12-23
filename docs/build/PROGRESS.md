@@ -2464,3 +2464,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   box nothing more is typed to it in that pass (a second would send the first unknown to the loop); a restarted agent is
   held against when its own setting changed, not the file's last edit; an idle trade down with its housekeeping open, or
   a letter first on its list, keeps no place from another. Red first: 3 of 126.
+- 2026-12-23: review 30 of v21.5 (on 4b6b702..9c089cc): two findings, both real, fixed: a place is kept only for what
+  the other trade's pick would allow (none while it reworks a denial, one for a denial back on its list); a trade with
+  work in hand is not told of orders while its housekeeping run is open. Red first: 3 of 129.

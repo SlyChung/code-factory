@@ -124,7 +124,8 @@ restart) picks at once. The inspector's rule is unchanged.
 
 **No free place is kept for a trade that is named no order.** v21 keeps the last free places for the highest orders
 across the factory. One kept for a trade past its threshold, or one whose session is down, would stand empty until that
-trade is cleared or started, so the next trade may take it. Two orders of one trade in one repository now keep one place
+trade is cleared or started, so the next trade may take it. The same for one reworking a denial, which picks nothing
+new until it reports again; one whose denial is back on its list keeps one place, for that. Two orders of one trade in one repository now keep one place
 between them, not two: they can never be in work together.
 
 ### The places a trade could fill (K3)

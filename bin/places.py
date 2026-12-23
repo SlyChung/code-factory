@@ -511,11 +511,21 @@ def set_aside(config):
 def kept_for(config, rec, stem, o, aside=()):
     """The orders on other trades' lists, each beside an order in work (so needing an extra place), that a free extra
     place is kept for ahead of `o`: v21, a lower order class; v21.2 (K1) with the score on, a denial back on its list,
-    or a higher score across the factory, the highest first. A trade in `aside` can take none now, and holds back no one; two orders of one trade in one repository
-    need one place between them (v21.5)."""
+    or a higher score across the factory, the highest first. v21.5: a place is kept only for what its pick would allow: none for a trade in `aside`, which can take
+    none now, or with a denial back in work, worked first; one alone for a denial back on its list; one between two
+    orders of one trade in one repository."""
     import score
     cls = order_class(rec, o)
-    others = [x for t in trades(config) if t != stem and t not in aside and in_work(rec, t) for x in pickable(rec, t)]
+    scores = score.table(config, rec) if score.on(config) else {}
+
+    def may(t):
+        working, found = in_work(rec, t), pickable(rec, t)
+        if not working or [x for x in working if x["status"] == "picked" and order_class(rec, x) == 0]:
+            return []
+        denied = [x for x in found if order_class(rec, x) == 0]
+        return [min(denied, key=lambda x: pick_key(config, rec, scores, x))] if denied else found
+
+    others = [x for t in trades(config) if t != stem and t not in aside for x in may(t)]
 
     def one_each(orders):
         kept = []
@@ -526,7 +536,6 @@ def kept_for(config, rec, stem, o, aside=()):
 
     if not score.on(config):
         return one_each([x for x in others if order_class(rec, x) < cls])
-    scores = score.table(config, rec)
     mine = (scores.get(o["id"]) or {}).get("total")
     denied = [x for x in others if order_class(rec, x) == 0 < cls]
     higher = [x for x in others if x["id"] in scores and mine is not None and scores[x["id"]]["total"] > mine]

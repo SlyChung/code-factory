@@ -987,15 +987,18 @@ def resume_tells(config, rec, state, lanes, running, gate_shut, send, skip, type
 
 def can_be_told(config, rec, state, lane, stem):
     """v21.5 (K1): whether a trade's session can be told of orders now: at its own prompt (its subagents' turns do not hold
-    the tell back), no clear or start line owed first, and with nothing in work, a work order at the top of its list and
-    no housekeeping run open, which is never typed into (the idle tell's rules)."""
+    the tell back), no clear or start line owed first, no housekeeping run open, which is never typed into, and with
+    nothing in work, a work order at the top of its list (the idle tell's rules)."""
     import fleetwatch
+    import housekeep
     import places
     if not fleetwatch.own_turn_over(lane):
         return False
     if stem in (state.get("starts_owed") or {}) or stem in (state.get("clears_owed") or {}):
         return False
-    return bool(places.busy(rec, stem)) or work_first(config, rec, stem)
+    if places.busy(rec, stem):
+        return not housekeep.open_run(config, stem)
+    return work_first(config, rec, stem)
 
 
 def work_first(config, rec, stem):
