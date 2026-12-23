@@ -50,6 +50,7 @@ UNSEEN = "unseen"              # v20.4 (K2): typed with no box to read, and no t
 DISPUTED = "disputed"          # v20.4 (K2): the box and the session's own sign disagree: not told, named on Health
 NO_BOX = "no input box on the pane"
 OUT_OF_SIGHT = "its input box went out of sight as it was typed (a prompt, perhaps)"      # v21.5: no Enter pressed into that
+WENT_IN = {}                    # v21.5: {session: the hash of the kit's earlier line that went in as the answer was WAITS}
 LEFT_HELD = "the kit's own line, left in the box, still there after its Enters"
 
 ENTER_PAUSE = 1.0              # launcher.enter_pause_seconds: between the text and its Enter, and an Enter and its look
@@ -299,6 +300,7 @@ def line(tmux, target, session, text, pause=ENTER_PAUSE, tries=ENTER_TRIES, pend
             if got != SUBMITTED:
                 return got, LEFT_HELD
             if not follow:
+                WENT_IN[session] = pending if pasted(found) else digest(found)
                 return WAITS, "the kit's earlier line went in now: this one waits for the next pass, never typed into " \
                           "the turn that line began"
         else:                                     # the third round on #53: a /clear left there, or anything left under
@@ -437,6 +439,7 @@ def send(config, stem, text, kind="line", now=None, enter_left=None, follow=Fals
             led.pop("unsent", None)
             write_ledger(config, stem, led)
             if not follow:                        # the review of #53: never typed into the turn that line began
+                WENT_IN[session] = left.get("hash") if pasted(found) else digest(found)
                 return WAITS, "its last line went in now: this one waits for the next pass"
             left = None
         elif found:

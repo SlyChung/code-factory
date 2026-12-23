@@ -1461,6 +1461,71 @@ class ReviewTwentyTwo(Fill):
         self.assertTrue({a, b} <= set(state["places_told"]["builders"]["orders"]))
 
 
+class ReviewTwentyThree(Fill):
+    """Review 23 of v21.5: a kept line counts as told whenever its Enter comes, and only a line really typed is kept."""
+    def boxed(self, *said):
+        """What the typist says of each next line to builders, in turn; None: as it is."""
+        import typist
+        said, self.lines, old = list(said), [], typist.send
+        self.addCleanup(setattr, typist, "send", old)
+
+        def send(config, s, text, *a, **k):
+            if s != "builders":
+                return old(config, s, text, *a, **k)
+            self.lines.append(text)
+            got = said.pop(0) if said else None
+            if got is None:
+                return old(config, s, text, *a, **k)
+            if got[0] == typist.WAITS:
+                typist.WENT_IN[config.session(s)] = typist.digest(self.lines[got[2]])
+            return got[:2]
+        typist.send = send
+        return typist
+
+    def passes(self, *at):
+        for k in at:
+            self.at_its_prompt()
+            self.turn(NOW + k * MIN)
+
+    def test_a_kept_line_sent_by_a_later_one_counts_as_told(self):
+        import theloop
+        import typist
+        self.give(8)
+        a, b = self.order("alpha"), self.order("beta")
+        self.boxed((typist.UNREAD, typist.OUT_OF_SIGHT), (typist.WAITS, "it went in now", 0))
+        self.passes(0)
+        self.after("delta", "masons", [b])
+        self.passes(2, 4)
+        self.assertEqual(len(self.lines), 2, self.lines)
+        self.assertEqual(set(theloop.read_state(self.config())["places_told"]["builders"]["orders"]), {a, b})
+
+    def test_a_line_not_typed_does_not_take_the_kept_one_s_place(self):
+        import theloop
+        import typist
+        self.give(8)
+        a, b = self.order("alpha"), self.order("beta")
+        self.boxed((typist.HELD, ""), (typist.HELD, typist.LEFT_HELD), (typist.UNREAD, typist.NO_BOX))
+        self.passes(0)
+        self.after("delta", "masons", [b])
+        self.passes(2, 4)
+        self.assertEqual(len(self.lines), 3)
+        self.assertEqual(theloop.read_state(self.config())["lines_unsent"]["builders"]["hash"], typist.digest(self.lines[0]))
+
+    def test_a_clear_s_second_try_is_not_spent_on_a_line_that_waits(self):
+        import theloop
+        import typist
+        self.give(8)
+        self.turn(NOW)
+        state = theloop.read_state(self.config())
+        state["clear_checks"] = {"builders": {"at": NOW - 30 * MIN, "ctx": 90000, "session": None, "why": "an ending"}}
+        theloop.write_state(self.config(), state)
+        self.boxed((typist.WAITS, "it went in now", 0))
+        self.lane("builders", ctx=90000)
+        self.turn(NOW + 2 * MIN)
+        self.assertEqual(self.lines[:1], ["/clear"])
+        self.assertFalse(theloop.read_state(self.config())["clear_checks"]["builders"].get("retried"))
+
+
 class ASettingChanged(Fill):
     def setUp(self):
         super().setUp()

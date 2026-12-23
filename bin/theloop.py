@@ -755,9 +755,10 @@ def line_unsent(state, stem, got, line, names, start=False, old=None):
     once the next pass's start gives it its Enter it counts as told, whatever the same line would say by then."""
     kept = state.setdefault("lines_unsent", {})
     import typist
-    if went_in(got) or got[0] == typist.WAITS:    # ... or the one kept did, just now
+    if went_in(got):
         kept.pop(stem, None)
-    elif got[0] != typist.BUSY:                   # not typed at all: the one kept may be what fills the box
+    elif got[0] in (typist.UNSEEN, typist.DISPUTED) or (    # else not typed: the one kept may be what fills the box
+            got[0] in (typist.HELD, typist.UNREAD) and got[1:] in (("",), (typist.OUT_OF_SIGHT,))):
         kept[stem] = {"hash": typist.digest(line), "names": list(names), "start": start, "old": old}
 
 
@@ -1378,9 +1379,33 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                 settled.append((stem, "its box held the kit's own text unsent: %s" % what))
             boxes[stem] = detail != "no box"
         settled += unreadable(config, state, boxes, lanes, now)
+    typed, late = send, {}                        # late: {agent: a kept line that went in this pass}
+
+    def counted_late(stem, sent):
+        """v21.5: a line that names orders says their scores, so built again it may read otherwise: one that goes in
+        after the pass that typed it is known by its hash, and counts as told."""
+        t = (state.get("lines_unsent") or {}).get(stem) or {}
+        if not sent or sent != t.get("hash"):
+            return
+        late[stem] = state["lines_unsent"].pop(stem)
+        names = [i for i in t["names"] if i in rec.orders]
+        if t["start"]:
+            o = state.setdefault("starts_owed", {}).pop(stem, None) or {}
+            out.append((stem, "told its start line: " + (o.get("why") or "owed")))
+        if names:
+            told_places(state, rec, stem, names, None if t["start"] else (lanes.get(stem) or {}).get("session"), now,
+                        t.get("old"))
+        told_now.add(stem)
+
+    def send(stem, keys):
+        got = typed(stem, keys)
+        if isinstance(got, tuple) and got[0] == "waits":
+            import typist
+            counted_late(stem, typist.WENT_IN.pop(config.session(stem), None))
+        return got
     if sent_at_start:                             # v20.3 (K1): a line settle sent counts as this pass's own
         import typist
-        typed = send
+        typed_here = send
 
         def send(stem, keys):
             if sent_at_start.get(stem) == typist.digest(keys):
@@ -1388,7 +1413,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                 return typist.SUBMITTED, "its Enter, at the pass's start"
             if stem in sent_at_start:             # v21.5: never into the turn that line began
                 return typist.WAITS, "its earlier line went in at the pass's start: this one waits for the next pass"
-            return typed(stem, keys)
+            return typed_here(stem, keys)
     import places
     # v21.5 (K1): a hold, a shut gate, a halt or a watcher that stood still takes the offer back (a pick in it was
     # refused, or never made): told again after it; first of all, so what this pass tells stands
@@ -1423,19 +1448,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     if state.get("places_told"):                  # v21.5: an offer to one that is offered none any more: no ceiling, or
         state["places_told"] = {s: t for s, t in state["places_told"].items()      # no such trade
                                 if places.multi(config, s) and config.agents[s]["type"] == "trade"}
-    for stem, sent in sorted(sent_at_start.items()):    # v21.5: a line that names orders says their scores, so built
-        t = (state.get("lines_unsent") or {}).get(stem) or {}     # again it may read otherwise: known by its hash
-        if not sent or sent != t.get("hash"):
-            continue
-        names = [i for i in t["names"] if i in rec.orders]
-        if t["start"]:
-            o = starts.pop(stem, None) or {}
-            out.append((stem, "told its start line: " + (o.get("why") or "owed")))
-        if names:
-            told_places(state, rec, stem, names, None if t["start"] else (lanes.get(stem) or {}).get("session"), now,
-                        t.get("old"))
-        state["lines_unsent"].pop(stem)
-        told_now.add(stem)
+    for stem, sent in sorted(sent_at_start.items()):
+        counted_late(stem, sent)
     winding = winding_down(config, state)
     if not places.enabled(config):
         state["several"] = {s: t for s, t in (state.get("several") or {}).items() if s in winding}
@@ -1481,6 +1495,9 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         line = start_line(config, stem, now)
         got = send(stem, line)
         line_unsent(state, stem, got, line, names, start=True, old=old)
+        if (late.get(stem) or {}).get("start"):   # an earlier pass's start line went in instead: that is the one told
+            starts.pop(stem, None)
+            return True
         if not went_in(got):
             starts[stem] = {"at": since, "why": why, "since": o.get("since", now), "old": old, "cleared": cleared}
             out.append((stem, "its start line did not go in (%s), owed: %s" % (not_in(got), why)))
@@ -1602,6 +1619,9 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                 # K3 (first-day faults): tried once more, when it can be typed; a session still at work then is named
                 t0 = time.time()
                 got = send(stem, CLEAR)
+                if isinstance(got, tuple) and got[0] == "waits":     # v21.5: not typed, an earlier line went in instead:
+                    out.append((stem, "clear did not take; tried again at the next pass (%s)" % not_in(got)))
+                    continue                      # its second try is not spent
                 checks[stem] = {"at": now, "ctx": lane.get("context_tokens"), "session": lane.get("session"),
                                 "why": c.get("why"), "retried": True, "t0": t0}
                 if c.get("force"):

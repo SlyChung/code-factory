@@ -2440,3 +2440,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23: review 22 of v21.5 (on 4b6b702..3509980): one finding, real, fixed: a line left in the box and sent by the
   next pass's start could be typed again, since the scores it says may have moved; it is known by its hash now
   (`lines_unsent`), and nothing else is typed to that agent in that pass. Red first: 2 of 111; then OK.
+- 2026-12-23: review 23 of v21.5 (on 4b6b702..1895a3e): three findings, all in review 22's fix, all real, fixed: a kept
+  line that goes in while a later one is being sent counts as told too; a line that was never typed does not take the
+  kept one's place; a clear's second try is not spent on a line that waits. Red first: 3 of 114, two of them by the
+  missing `typist.WENT_IN`; then OK.
