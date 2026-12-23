@@ -78,7 +78,7 @@ OWNER_FILES = ("monitor/devices.json", "watch/reads.jsonl", "watch/pokes.jsonl",
                "monitor/front-door.key")                                         # v21.1 (K1), and wherever the setting puts it
 OWNER_LINES = re.compile(r"lines-\d{4}-\d\d-\d\d\.log")    # v21.4 (K5): the watcher's printed lines, one file a day, in watch/
 # ... named, or their folder, in a text whose rest is worked out as it runs
-NAMES_LINES = re.compile(r"(?<![\w-])lines-(?=\d{4}-|(?:20\d{0,2})?[$*?`{\[]|20\d{0,2}[\"'][$*?`{\[\d-]|[\"']{1,2}[\d$*?`{\[])")
+NAMES_LINES = re.compile(r"(?<![\w-])lines-(?=\d{4}-|(?:20\d{0,2})?(?:[$*?`\[]|\{\d))")      # in the text with its quotes out
 NAMES_WATCH = re.compile(r"/watch(?![\w.-])|(?<![\w.-])watch/|\b(?:cd|pushd)\s+[\"']?watch(?![\w.-])")
 LETTER_READERS = {"cat", "head", "tail", "less", "more", "bat", "sed", "awk", "grep", "nl", "view"}   # print a file
 READS = os.path.join("watch", "reads.jsonl")      # v16.8 (K2): a letter's first read, by the agent whose mailbox holds it
@@ -189,39 +189,47 @@ VALUED = {"grep": ("efABCmdD", {"regexp", "file", "after-context", "before-conte
                                 "devices"}),
           "sed": ("efl", {"expression", "file", "line-length"}),
           "awk": ("vfF", {"assign", "field-separator", "file"})}
-RECURSES = re.compile(r"-[^-]*[rR]|--(dereference-)?rec|--directories|-d")      # a grep that needs no file named
 SCRIPT_GIVEN = {"grep": "ef", "sed": "ef", "awk": "f"}
 NAMES_ONLY = {"files-with-matches", "files-without-match", "count", "quiet", "silent"}
 
 
+RECURSES = {"recursive", "dereference-recursive"}
+
+
 def file_operands(seen):
-    """(the words of a reading command that may name a file, whether it prints lines of them): of grep, sed and awk, not
-    an option's value, the pattern or the script; `grep -l`, `-c` and `-q` print none."""
-    if seen.name not in VALUED:
-        return [a for a in seen.args if a == "-" or not a.startswith("-")], True
-    (short, long), words, given, prints, args = VALUED[seen.name], [], False, True, iter(
-        zip(seen.args, seen.worked_out))
+    """(the words of a reading command that may name a file, whether it prints lines of them, whether it is a grep that
+    reads a whole folder, named or not): of grep, sed and awk, not an option's value, the pattern or the script;
+    `grep -l`, `-c` and `-q` print none."""
+    program = "grep" if seen.name in ("egrep", "fgrep") else seen.name
+    if program not in VALUED:
+        return [a for a in seen.args if a == "-" or not a.startswith("-")], True, False
+    grep, (short, long), known = program == "grep", VALUED[program], VALUED[program][1] | NAMES_ONLY | RECURSES
+    words, given, prints, recurses, args = [], False, True, False, iter(zip(seen.args, seen.worked_out))
     for a, worked_out in args:                     # a value worked out as it runs is not in the text: it may be attached
         if a == "--":
             words += [w for w, _ in args]
         elif a == "-" or not a.startswith("-"):
             words.append(a)
         elif a.startswith("--"):
-            name, attached, _ = a[2:].partition("=")          # shortened, as the programs take it
-            name = name if name in long else next((n for n in sorted(long | NAMES_ONLY) if n.startswith(name)), name)
+            name, attached, value = a[2:].partition("=")               # shortened, as the programs take it
+            name = name if name in known else next((n for n in sorted(known) if n.startswith(name)), name)
             given = given or name in ("regexp", "expression", "file")
-            prints = prints and not (seen.name == "grep" and name in NAMES_ONLY)
+            prints = prints and not (grep and name in NAMES_ONLY)
             if name in long and not attached and not worked_out:
-                next(args, None)
+                value = next(args, ("", False))[0]
+            recurses = recurses or grep and (name in RECURSES or name == "directories" and value == "recurse")
         else:
             for i, letter in enumerate(a[1:], 2):
                 if letter in short:
-                    given = given or letter in SCRIPT_GIVEN[seen.name]
-                    if i == len(a) and not worked_out:
-                        next(args, None)
+                    given = given or letter in SCRIPT_GIVEN[program]
+                    value = a[i:]
+                    if not value and not worked_out:
+                        value = next(args, ("", False))[0]
+                    recurses = recurses or grep and letter == "d" and value == "recurse"
                     break
-                prints = prints and not (seen.name == "grep" and letter in "lLcq")
-    return words if given else words[1:], prints
+                prints = prints and not (grep and letter in "lLcq")
+                recurses = recurses or grep and letter in "rR"
+    return words if given else words[1:], prints, recurses
 
 
 # A trade's reading commands: given a word the hook cannot resolve (a variable, a substitution), they are refused, since
@@ -490,7 +498,7 @@ class Reader:
         for seen in scan.commands:                     # names or counts its files
             if seen.name not in LETTER_READERS:
                 continue
-            words, prints = file_operands(seen)
+            words, prints, _ = file_operands(seen)
             into = shown if prints else named
             for a in words:
                 try:
@@ -623,6 +631,7 @@ class Reader:
     def near_watch(self, command, cwds=()):
         """Whether a command's text names the watcher's own files: a `lines-` file by its day, or watch/ with the tools
         folder named, or run from in it. Another folder called watch is not it."""
+        command = command.replace('"', "").replace("'", "")
         return bool(NAMES_LINES.search(command) or NAMES_WATCH.search(command) and (
             any(c and under(os.path.realpath(c), os.path.dirname(self.watch)) for c in (self.cwd, *cwds)) or
             any(re.search(r"(?<![\w.-])%s(?![\w.-])" % re.escape(name), command) for name in self.tools_names)))
@@ -634,8 +643,10 @@ class Reader:
         near = self.near_watch(command, [seen.cwd for seen in scan.commands])
         for seen in scan.commands:
             here = near or under(os.path.realpath(seen.cwd or self.cwd), self.watch)
-            if seen.name in TRADE_READERS and here and (seen.expanded or seen.cwd is None and (
-                    file_operands(seen)[0] or seen.name == "grep" and any(RECURSES.match(a) for a in seen.args))):
+            if seen.name not in TRADE_READERS or not here:
+                continue
+            words, _, recurses = file_operands(seen)
+            if seen.expanded or seen.cwd is None and (words or recurses):
                 raise Refusal("OWNER_FILE", "`%s`, in a command that names the folder of the watcher's own files, is given a "
                               "word or a folder the text does not fix, so what it opens cannot be checked; name the file"
                               % seen.name)

@@ -2327,3 +2327,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   with no folder after a `cd` worked out as it runs, quoted forms of a `lines-` name, and a letter's read or listing told
   wrong when another word of the command was worked out as it runs (the scanner now says which words are; its pin
   moved). Two older than it, in the scanner: OPEN Q37. Red first: 8 cases.
+- 2026-12-23: review 10 of v21.4 (on c1a699f..4288ced): five small findings, all on the read hook's rule for the watcher's
+  folder: an `ls | grep` refused for an `r` in its pattern, a script beside the text `lines-` refused, and three spellings
+  that passed. The command's quotes are taken out before it is matched, and grep's options are read in one place. Red first: 22 cases.

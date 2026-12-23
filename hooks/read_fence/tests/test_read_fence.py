@@ -514,7 +514,10 @@ class TheWatchersOwnFiles(ReadFence):
                             "cd %s && for f in watch/*.log; do cat $f; done" % os.path.dirname(watch),
                             "cd \"$PWD/_tools/watch\" && cat status.json", "W=%s; cd $W && cat *.log" % watch,
                             "cd %s && pushd watch && cat status.json" % os.path.dirname(watch),
-                            "cd \"$R/_tools/watch\" && grep -rn lane", "cat \"$W/lines-2026\"*",
+                            "cd \"$R/_tools/watch\" && grep -rn lane",
+                            "cd \"$R/_tools/watch\" && egrep -r -elane", "cd \"$R/_tools/watch\" && grep --dir=recurse lane",
+                            "cd \"$R/_tools/watch\" && grep -d recurse lane", "cat $W/\"lines\"-$d.log", "cat $W/lines-2\"02\"6$y",
+                            "cat \"$W/lines-2026\"*",
                             "cat \"$W\"/lines-20\"$y\".log", "cat \"$W/\"'lines-'\"$d\".log",
                             "cat $W/lines-20*.log", "cat $W/lines-202$y", "cat $W/lines-2026$r"):
                 with self.subTest(agent=agent, command=command):
@@ -546,7 +549,10 @@ class TheWatchersOwnFiles(ReadFence):
             self.allowed(agent, "Bash", {"command": "cd notes && factory watch | head -n $n"}, cwd=self.root)
             for command in ("cat src/watch/$f", "head -n $n src/watch.py", "cd $R && cat src/watch/index.js",
                             "cd $R && ls src/watch/ | head", "echo $x; cat docs/lines-2.md",
-                            "for f in a b; do echo $f; done; ls _tools/watch/", "cat chunk-{1..300}.txt", "grep -n \"lines-10\" $f",
+                            "for f in a b; do echo $f; done; ls _tools/watch/", "cat chunk-{1..300}.txt", "awk -F\"lines-\"'{print $2}' \"$f\"",
+                            "cd \"$R/_tools/watch\" && ls | grep -eerror", "cd \"$R/_tools/watch\" && ls | grep -e -error",
+                            "cd \"$R/_tools/watch\" && ls | grep -v -- -r", "cd \"$R/_tools/watch\" && ls | grep -d skip lines",
+                            "grep -n \"lines-10\" $f",
                             "head -n $n docs/lines-2*.md", "cd $R && cat docs/lines-10*.md", "grep -n \"$x\" /usr/bin/watch", "cat guide-lines-$n.md"):
                 with self.subTest(agent=agent, command=command):       # review 5: another folder of that name
                     self.allowed(agent, "Bash", {"command": command}, cwd=self.root)
