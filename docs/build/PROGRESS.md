@@ -2762,3 +2762,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   3 failed) and passing now: a line that goes in a pass late, behind a clear, is the next session's, not the cleared
   one's; an order picked before the late line that names it went in is not told then; and an offer dropped because its
   agent is a trade no longer is said to have ended.
+- 2026-12-23 V21.7 review 40: 1 finding, real, and its two neighbours. A pass in which the monitor names no session (it
+  is down) no longer forgets that an agent was cleared: a line typed then, or while the cleared session still shows, is
+  the next session's; and a clear typed while no session is named is of the one that turns out to have begun before it.
+  Red first: 5 of 5; then the loop's record tests, 47 of 47.

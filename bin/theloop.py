@@ -795,18 +795,30 @@ def tells_of_gone(state, rec, lanes, running, now):
 
 
 def not_cleared(state, lanes):
-    """v21.7: state["cleared_from"], {agent: [the session it was cleared in, when]}: while its lane still shows that one, a
-    line typed is the next session's. It ends when the lane shows another, or when the clear did not take: named so, or
-    the old session has made a call since. What was told meanwhile was then told to the old one."""
-    by = state["cleared_from"] = {s: at for s, at in (state.get("cleared_from") or {}).items()
-                                  if at[0] is not None and (lanes.get(s) or {}).get("session") == at[0]}
-    for s, (was, at) in list(by.items()):
-        if s in (state.get("clear_failed") or ()) or (lanes[s].get("last_call") or 0) > at:
-            by.pop(s)
-            for part in ("places_told", "told_orders"):
-                t = (state.get(part) or {}).get(s) or {}
-                if t.get("session") is None and t.get("old") == was:
+    """v21.7: state["cleared_from"], {agent: [the session it was cleared in, when]}: while its lane still shows that one, or
+    none (the monitor down), a line typed is the next session's. It ends when the lane shows another, or when the clear did
+    not take: named so, or the old session has made a call since. What was told meanwhile was then told to the old one."""
+    by, parts = {}, [state.get(part) or {} for part in ("places_told", "told_orders")]
+    for s, (was, at) in (state.get("cleared_from") or {}).items():
+        lane = lanes.get(s) or {}
+        shown, told = lane.get("session"), [p[s] for p in parts if s in p and p[s].get("session") is None]
+        if was is None and shown is not None and (lane.get("session_t0") or at) < at:
+            was = shown                           # its lane named none when it was cleared: begun before that, so this one
+            for t in told:
+                t["old"] = was
+        if shown is not None and (s in (state.get("clear_failed") or ()) or (lane.get("last_call") or 0) > at):
+            for t in told:
+                if t.get("old") == was == shown:
                     t["session"] = was
+        elif shown in (None, was):
+            by[s] = [was, at]
+    state["cleared_from"] = by
+
+
+def told_session(state, stem, session):
+    """v21.7: (the session a line typed now is told in, the one it is not): None and the one cleared, behind a clear."""
+    at = (state.get("cleared_from") or {}).get(stem)
+    return (session, None) if at is None else (None, at[0])
 
 
 def gone_since(state, lanes):
@@ -1130,11 +1142,8 @@ def trade_tell(config, rec, state, lane, stem, names, send, now, box=True):
     if not went_in(got):
         unsent.append(stem)
         return [(stem, "not told, its line did not go in (%s): %s" % (not_in(got), ", ".join(names)))]
-    session = lane.get("session")
-    if session is not None and stem in (state.get("cleared_from") or {}):     # v21.7: the next one's
-        told_places(state, rec, stem, names, None, now, session)
-    else:
-        told_places(state, rec, stem, names, session, now)
+    session, old = told_session(state, stem, lane.get("session"))
+    told_places(state, rec, stem, names, session, now, old)
     return [(stem, "told of %d it has places for: %s" % (len(names), ", ".join(names)))]
 
 
@@ -1503,13 +1512,9 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             o = state.setdefault("starts_owed", {}).pop(stem, None) or {}
             out.append((stem, "told its start line: " + (o.get("why") or "owed")))
         if names:
-            session = (lanes.get(stem) or {}).get("session")
-            if t["start"]:
-                told_places(state, rec, stem, names, None, now, t.get("old"))
-            elif session is not None and stem in (state.get("cleared_from") or {}):     # v21.7: the next one's
-                told_places(state, rec, stem, names, None, now, session)
-            else:
-                told_places(state, rec, stem, names, session, now)
+            session, old = (None, t.get("old")) if t["start"] else told_session(
+                state, stem, (lanes.get(stem) or {}).get("session"))
+            told_places(state, rec, stem, names, session, now, old)
         told_now.add(stem)
 
     half = set()                                  # v21.5: agents with a line of this pass left in the box
@@ -2170,13 +2175,14 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             told_now.add(stem)
             what = "started"
         told[stem] = had + [told_key(o) for o in new]
-        told_to = (session if what == "told" and stem not in cleared_at
-                   and stem not in state["cleared_from"] else None)                  # else the next session seen
+        told_to, old = told_session(state, stem, session)     # started, or behind a clear: the next session seen
+        if what == "started":
+            told_to, old = None, session
         if (config.agents.get(stem) or {}).get("type") == "trade":      # an inspector's are the trades' orders
-            state["told_orders"][stem] = {"session": told_to, "old": session,
+            state["told_orders"][stem] = {"session": told_to, "old": old,
                                           "orders": [k.rsplit("@", 1)[0] for k in told[stem]]}
         if names:
-            told_places(state, rec, stem, names, told_to, now, session)
+            told_places(state, rec, stem, names, told_to, now, old)
         else:                                     # the line names every report to rule on now, or the first order alone
             tell_said(state, stem, rule_key[5:].split(",") if rule_key else [new[0]["id"]], now)
         if rule_key:                              # v21.2 (K2): not told the same again between its turns

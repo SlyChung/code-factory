@@ -1268,18 +1268,28 @@ class WithTheLoop(F.Fill):
         self.turn_(2)
         self.assertIn("smiths", theloop.read_state(self.config())["cleared_from"])
 
-    def told_long_after_a_clear(self, extra):
-        """Cleared with nothing on its list, and told an hour later: its lane shows the old session until it works."""
+    def told_long_after_a_clear(self, extra, blank=()):
+        """Cleared with nothing on its list, and told an hour later: its lane shows the old session until it works.
+        blank: the minutes at which the monitor names no session."""
         import theloop
         self.sessions = True
-        self.lane("smiths", ctx=20000, session="s0", last_call=NOW - 10 * MIN)     # and makes no call after
+        self.lane("smiths", ctx=20000, session="s0", session_t0=NOW - 60 * MIN, last_call=NOW - 10 * MIN)
+        old = dict(self.lanes["smiths"])          # and makes no call after
         self.turn_(-2, extra)
         self.idle("smiths")
+        if 0 in blank:
+            self.lanes["smiths"] = dict(old, session=None, session_t0=None)
         self.turn_(0, extra)
         self.assertEqual(self.typed_to("smiths"), ["/clear"])
+        if 30 in blank:
+            self.lane("smiths", ctx=20000, session=None)
+            self.turn_(30, extra)
         oid = self.order("beta", "smiths")
         ended = lambda: oid in (theloop.read_state(self.config()).get("tells_ended") or {})      # noqa: E731
+        self.lanes["smiths"] = dict(old, session=None) if 60 in blank else old
         self.turn_(60, extra)
+        self.lanes["smiths"] = old
+        self.turn_(61, extra)
         self.assertEqual(len(self.typed_to("smiths")), 2, self.typed_to("smiths"))
         self.lane("smiths", ctx=20000, session="s1")
         self.turn_(62, extra)
@@ -1290,6 +1300,22 @@ class WithTheLoop(F.Fill):
 
     def test_a_tell_long_after_a_clear_is_the_next_session_s(self):
         self.told_long_after_a_clear(8)
+
+    def test_a_lane_that_names_no_session_for_a_turn_ends_no_clear(self):
+        self.told_long_after_a_clear(8, blank=(30,))
+
+    def test_a_clear_typed_while_the_lane_names_no_session_is_of_the_one_begun_before_it(self):
+        self.told_long_after_a_clear(8, blank=(0,))
+
+    def test_a_clear_and_a_tell_while_the_lane_names_no_session_are_no_tell_to_the_old_one(self):
+        self.told_long_after_a_clear(8, blank=(0, 30, 60))
+
+    def test_a_tell_while_the_lane_names_no_session_is_the_next_session_s(self):
+        self.told_long_after_a_clear(8, blank=(30, 60))
+
+    def test_with_no_ceiling_a_tell_while_the_lane_names_no_session_is_the_next_session_s(self):
+        self.set_board("score = true\n")
+        self.told_long_after_a_clear(0, blank=(30, 60))
 
     def test_with_no_ceiling_a_tell_long_after_a_clear_is_the_next_session_s(self):
         self.set_board("score = true\n")
