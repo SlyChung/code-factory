@@ -1934,8 +1934,12 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     disk = read_state(config)                     # said at once: an agent told below picks while this pass still types,
     if (disk.get("aside") or [], disk.get("finishing") or {}) != (state["aside"], state["finishing"]):    # and its
         write_state(config, dict(disk, aside=state["aside"], finishing=state["finishing"]))    # pick reads both there
+    # v21.5: a trade whose last order ended since the pass began (`several` followed it by the first reading) is told
+    # nothing now: the next pass clears its session for that end, and tells the new one
+    ending = {t for t, track in (state.get("several") or {}).items() if track and multi(t) and not in_hand(t)}
     offer = {}                                    # v21.5 (K1): every order each trade has a place for now
     if places.enabled(config) and not holding():
+        aside |= ending
         offer = places.fill(config, rec, now, skip=aside)
         # what is offered to a trade that cannot be told now (its own turn runs, housekeeping) keeps nothing from one
         # that can: the pick would allow it. One told of any of it keeps it while it picks, until it is named as picking
@@ -1953,7 +1957,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             rest = places.fill(config, places.with_picked(rec, [i for ids in first.values() for i in ids]), now,
                                skip=aside, later=set(places.trades(config)) - later)
             offer = dict(rest, **first)
-    listening = set(idle)
+    listening = set(idle) - ending
     out.extend(resume_tells(config, rec, state, lanes, running, gate_shut, send, cleared_now | typed_now, typed_now, now))
     out.extend(stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_now | typed_now, bound,
                               now, listening, holding, typed_now))

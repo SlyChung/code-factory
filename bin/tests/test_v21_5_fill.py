@@ -1749,6 +1749,31 @@ class ReviewThirtyThree(Fill):
         self.assertNotIn("/clear", self.typed_to("smiths"))
 
 
+class ReviewThirtyFive(Fill):
+    """Review 35 of v21.5: a verdict that ends a trade's last order while the pass runs: cleared first, then told."""
+    def test_an_order_confirmed_during_the_pass_clears_its_session_before_the_next_is_told(self):
+        self.give(3)
+        done, new = self.reported("alpha", "smiths"), self.order("beta", "smiths")
+        self.lane("smiths", ctx=20000)
+        with mock.patch.object(self.places, "fill", lambda *a, **k: {}):       # told nothing yet
+            self.turn(NOW - 2 * MIN)
+        todo, real, reads = [done], self.board.load, []
+
+        def load(*a, **k):
+            if sys._getframe(1).f_code.co_name == "loop_pass":
+                reads.append(1)
+                if len(reads) == 2:
+                    self.board.rule(self.vault, todo.pop(), "confirm", None, "inspector", NOW)
+            return real(*a, **k)
+        with mock.patch.object(self.board, "load", load):
+            self.turn(NOW)
+        self.assertEqual((todo, self.status(done)), ([], "done"))
+        self.assertEqual([l for l in self.typed_to("smiths") if new in l], [])
+        self.lane("smiths", ctx=20000)
+        self.turn(NOW + 2 * MIN)
+        self.assertIn("/clear", self.typed_to("smiths"))
+
+
 class ASettingChanged(Fill):
     def setUp(self):
         super().setUp()

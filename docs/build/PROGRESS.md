@@ -2478,3 +2478,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   so a link pointed at another file is taken up; a `turn.start` the engine says is a subagent's leaves the session's own
   loop as it was (whether the engine fires one is not known: the mod reads `agentId` there as it does on every other
   turn event). Red first: 1 of 132 and 1 of the mod's 100.
+- 2026-12-23: review 35 of v21.5 (on 4b6b702..e7b484c): one finding, real, fixed: a trade whose last order ended while
+  the pass ran is told nothing in that pass; the next clears its session and tells the new one. Red first: 1 of 133.
