@@ -2744,3 +2744,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23: review 35 of v21.7: two findings, both real, both fixed. An order withdrawn before its pick is `taken back`
   on the record when it was withdrawn; of the ends of tells kept in loop.json the oldest go first, not the first by
   name. Red first: 2 of 2; then the record's and the loop's classes OK (77).
+- 2026-12-23: review 36 of v21.7: three findings, all real, all fixed. A report is taken as begun without a tell only when
+  none is ahead of it; two rulings of one order read in one turn each keep their own start; a clear that did not take
+  gives what was told after it back to the session it was told in, so the next session is told afresh. Red first: 3 of 3;
+  then `test_v21_7_placelog` 112.

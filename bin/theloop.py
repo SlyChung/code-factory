@@ -794,6 +794,21 @@ def tells_of_gone(state, rec, lanes, running, now):
                 part.pop(stem)
 
 
+def not_cleared(state, lanes):
+    """v21.7: state["cleared_from"], {agent: [the session it was cleared in, when]}: while its lane still shows that one, a
+    line typed is the next session's. It ends when the lane shows another, or when the clear did not take: named so, or
+    the old session has made a call since. What was told meanwhile was then told to the old one."""
+    by = state["cleared_from"] = {s: at for s, at in (state.get("cleared_from") or {}).items()
+                                  if at[0] is not None and (lanes.get(s) or {}).get("session") == at[0]}
+    for s, (was, at) in list(by.items()):
+        if s in (state.get("clear_failed") or ()) or (lanes[s].get("last_call") or 0) > at:
+            by.pop(s)
+            for part in ("places_told", "told_orders"):
+                t = (state.get(part) or {}).get(s) or {}
+                if t.get("session") is None and t.get("old") == was:
+                    t["session"] = was
+
+
 def told_places(state, rec, stem, names, session, now, old=None):
     """The set told, once the line went in. session None (a line typed into a session just begun): the lane's next
     session that is not `old` is taken as the one told. Told of a changed set with none of the last one picked, its clock
@@ -1104,7 +1119,7 @@ def trade_tell(config, rec, state, lane, stem, names, send, now, box=True):
         unsent.append(stem)
         return [(stem, "not told, its line did not go in (%s): %s" % (not_in(got), ", ".join(names)))]
     session = lane.get("session")
-    if session is not None and (state.get("cleared_from") or {}).get(stem) == session:     # v21.7: the next one's
+    if session is not None and stem in (state.get("cleared_from") or {}):     # v21.7: the next one's
         told_places(state, rec, stem, names, None, now, session)
     else:
         told_places(state, rec, stem, names, session, now)
@@ -1520,11 +1535,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     idles = [e for e in log if e.get("what") == "idle"]
     out = list(settled)
     cleared_now = set()                               # F11: one clear an agent a pass
-    # v21.7: {agent: the session it was cleared in}, until its lane shows another or its clears fail: a line typed
-    # meanwhile is the next session's
-    state["cleared_from"] = {
-        s: was for s, was in (state.get("cleared_from") or {}).items()
-        if was is not None and (lanes.get(s) or {}).get("session") == was and s not in (state.get("clear_failed") or ())}
+    not_cleared(state, lanes)
     cleared_at = {}                                   # the review of #53: when each was typed its /clear
     told_now = set()                                  # K3 (first-day faults): a start line or a tell typed this pass
     ends = state.setdefault("ended", {})              # ... an order's end, until its agent is cleared and told
@@ -1669,7 +1680,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             return
         owed.pop(stem, None)
         cleared_now.add(stem)
-        state["cleared_from"][stem] = (lanes.get(stem) or {}).get("session")
+        state["cleared_from"][stem] = [(lanes.get(stem) or {}).get("session"), now]
         cleared_at[stem] = t0                     # the review of #53: what is typed after it waits for the new session
         stopped.pop(stem, None)                   # a new session starts: its stop is counted afresh
         told_in.pop(stem, None)                   # the fourth review (3): ... and is told afresh
@@ -1738,7 +1749,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                     out.append((stem, "clear did not take; tried again, did not go in (%s)" % not_in(got)))
                     continue
                 cleared_now.add(stem)
-                state["cleared_from"][stem] = lane.get("session")
+                state["cleared_from"][stem] = [lane.get("session"), now]
                 cleared_at[stem] = t0
                 start_after(stem, t0, c.get("why"), old=lane.get("session"), cleared=now)
                 record_clear(config, stem, "tried again", c.get("why"), now)
@@ -2143,7 +2154,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             what = "started"
         told[stem] = had + [told_key(o) for o in new]
         told_to = (session if what == "told" and stem not in cleared_at
-                   and state["cleared_from"].get(stem) is None else None)            # else the next session seen
+                   and stem not in state["cleared_from"] else None)                  # else the next session seen
         if (config.agents.get(stem) or {}).get("type") == "trade":      # an inspector's are the trades' orders
             state["told_orders"][stem] = {"session": told_to, "old": session,
                                           "orders": [k.rsplit("@", 1)[0] for k in told[stem]]}

@@ -197,11 +197,14 @@ def follow(config, st, now):
             line["place"] = h["place"]
         events.append(line)
 
-    def start_of(oid):
+    def start_of(oid, until=None):
         """When the inspector was named the report in hand, or None. The loop's tells carry the time its turn began, and
-        a report made during that turn is told of in it: never before the report."""
-        h = held[oid]
-        return max(begun.pop(oid), h["reported"]) if h.get("reported") and oid in begun else None
+        a report made during that turn is told of in it: never before the report. until: its verdict, and what was named
+        up to it is done with: a tell after it is of the next report."""
+        h, named = held[oid], begun.get(oid) or []
+        mine = [t for t in named if until is None or t <= until]
+        begun[oid] = named[len(mine):]
+        return max(mine[0], h["reported"]) if h.get("reported") and mine else None
 
     def report(t, oid):
         h = held.get(oid) or _entry(rec, oid, held, old=True)
@@ -210,7 +213,9 @@ def follow(config, st, now):
 
     def ruled(t, oid, verdict):
         h = held.get(oid) or _entry(rec, oid, held, old=True)
-        start = None if h.get("ruling") else start_of(oid)
+        start = start_of(oid, t)
+        if h.get("ruling"):
+            start = None                                     # on the record already
         if start is not None and start <= t:
             add(start, "ruling started", oid)                # named and ruled on between two turns
         add(t, "verdict", oid, verdict=verdict)
@@ -228,7 +233,10 @@ def follow(config, st, now):
             _entry(rec, oid, held, old=True)
         entries, tells = [], []
     inspectors = set(places.inspectors(config))
-    begun = {oid: t for stem, oid, t in tells if stem in inspectors}
+    begun = {}                                    # {order: when the inspector was named it, each time}
+    for stem, oid, t in sorted(tells, key=lambda x: x[2]):
+        if stem in inspectors:
+            begun.setdefault(oid, []).append(t)
     ends = [(t, "", oid) for oid, t in (loop.get("tells_ended") or {}).items()]      # each before a tell of its moment
     halts = [] if first or log.get("t") is None else [a for a, _ in halt.spans(config, now) if log["t"] < a <= now]
     for t in halts:                               # each since the last turn, one that has ended too: where it started
@@ -319,7 +327,8 @@ def follow(config, st, now):
         busy = any((lanes.get(s) or {}).get("state") == "working" or (lanes.get(s) or {}).get("subs_running")
                    for s in inspectors)           # not one that is down, silent or asking: `offline`, `stale`, `waiting`
         # what its work is on when no tell says: nothing else it has begun, so the report that has waited longest
-        free = busy and ruling[0] in held and not any(held[i].get("ruling") for i in slots) and not any(places.busy(rec, s) for s in inspectors)
+        free = (busy and ruling[0] == waiting[0] and not any(held[i].get("ruling") for i in slots)
+                and not any(places.busy(rec, s) for s in inspectors))
         named = {oid: start_of(oid) for oid in waiting}
         guess = waiting[0] if free and not any(named.values()) else None
         for oid in waiting:

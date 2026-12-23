@@ -682,6 +682,32 @@ class TheRecord(Log):
         self.pass_(NOW + 4 * MIN)
         self.assertNotIn("ruling started", [e["event"] for e in self.events(oid)])
 
+    def test_a_report_behind_one_lent_before_the_record_is_not_begun(self):
+        a, b = self.order("alpha"), self.order("beta")
+        for oid in (a, b):
+            self.take(oid, NOW - 20 * MIN)
+        self.done(a, NOW - 10 * MIN)
+        self.lane("inspector", state="working")
+        self.pass_(NOW)                           # the record's first turn: `a` is lent, its times not known
+        self.done(b, NOW + MIN)
+        self.pass_(NOW + 2 * MIN)
+        self.assertNotIn("ruling started", [e["event"] for e in self.events()])
+
+    def test_each_of_two_rulings_read_in_one_turn_has_its_own_start(self):
+        import theloop
+        oid = self.order("alpha")
+        self.take(oid, NOW)
+        self.pass_(NOW + MIN)
+        state = theloop.read_state(self.config())
+        for m in (3, 7):
+            theloop.tell_said(state, "inspector", [oid], NOW + m * MIN)
+        theloop.write_state(self.config(), state)
+        self.done(oid, NOW + 2 * MIN)
+        self.board.rule(self.vault, oid, "deny", "it proves nothing", "inspector", NOW + 5 * MIN)
+        self.done(oid, NOW + 6 * MIN)
+        self.pass_(NOW + 60 * MIN)
+        self.assertEqual([e["t"] for e in self.events(oid) if e["event"] == "ruling started"], [NOW + 3 * MIN, NOW + 7 * MIN])
+
     def test_a_step_of_the_pool_leaves_its_line(self):
         import test_v21_places as P
         config = self.config()
@@ -1194,6 +1220,24 @@ class WithTheLoop(F.Fill):
         theloop.tells_end(state, ["job-2"], NOW + 5001)
         self.assertEqual((len(state["tells_ended"]), "job-1" in state["tells_ended"], "job-900" in state["tells_ended"]),
                          (n, True, False))
+
+    def test_a_tell_after_a_clear_that_did_not_take_is_the_old_session_s(self):
+        import theloop
+        self.sessions = True
+        self.lane("smiths", ctx=20000, session="s0", last_call=NOW - 10 * MIN)
+        self.turn_(-2)
+        self.idle("smiths")
+        self.turn_(0)
+        self.assertEqual(self.typed_to("smiths"), ["/clear"])
+        oid = self.order("beta", "smiths")
+        self.turn_(2)
+        self.lane("smiths", ctx=20000, session="s0", last_call=NOW + 3 * MIN)      # it took nothing: s0 works on
+        self.turn_(4)
+        self.assertEqual(theloop.read_state(self.config())["places_told"]["smiths"]["session"], "s0")
+        self.lane("smiths", ctx=20000, session="s1", last_call=NOW + 5 * MIN)
+        self.turn_(6)
+        self.assertIn(oid, theloop.read_state(self.config()).get("tells_ended") or {})
+        self.assertEqual(len([l for l in self.typed_to("smiths") if oid in l]), 2, self.typed_to("smiths"))
 
     def told_long_after_a_clear(self, extra):
         """Cleared with nothing on its list, and told an hour later: its lane shows the old session until it works."""
