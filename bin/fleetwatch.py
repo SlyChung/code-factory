@@ -1303,16 +1303,16 @@ def monitor_pass(config, now):
 
 def offers_back(config, now, why="gate"):
     """v21.5 (K1): the gate is shut, so a pick of the orders a trade was told of is refused: told again once it opens,
-    and the time until then is not counted against anyone.
-    v21.7: and at a halt's start, as the loop's first pass after it does."""
+    and the time until then is not counted against anyone. v21.7: and at a halt's start, as the loop's first pass after
+    it does; what was told since the last turn is put on the record first."""
     import places
     import theloop
+    places_stop(config, now, why)
     places.pause(config)
     state = theloop.read_state(config)
     if state.get("places_told") or state.get("told_orders"):
         theloop.offers_end(state, now)
         theloop.write_state(config, state)
-    places_stop(config, now, why)
 
 
 def places_stop(config, now, why):

@@ -108,11 +108,13 @@ def _tells(loop, log):
 
 
 def note_stop(config, now, why):
-    """A halt or a shut gate stops the watcher's turns: said once, so the last capacity line stands no longer (spans)."""
+    """A halt or a shut gate stops the watcher's turns: said once, so the last capacity line stands no longer (spans), after
+    what happened since the last turn (follow)."""
     log = read_state(config)
     if not isinstance(log.get("held"), dict) or log.get("stopped") == why:
         return
-    if not log.get("stopped"):                    # a gate found shut when a halt ends: stopped all along
+    if not log.get("stopped"):                    # else a gate found shut when a halt ends: stopped all along
+        log = (follow(config, places.read_state(config), now) or (log,))[0]
         places._append(events_path(config), places._beside(config, {"t": now, "event": "stopped", "why": why}))
     _write_state(config, dict(log, stopped=why))
 
@@ -460,7 +462,7 @@ def view(config, rec, now):
     mx, held = places.settings(config)[0], log.get("held") or {}
     turning = places.turning(st, now)
     allowed, holding = places.allowed(config, now), fleetwatch.pace_holds(config, now)
-    ready = (log.get("ready") or {}) if turning else {}
+    ready = (log.get("ready") or {}) if turning and not still else {}        # stopped: no place can be filled now
     s = standing(config, rec, held, ready, allowed)
     aside = places.set_aside(config)
     scores = score.table(config, rec) if score.on(config) else {}

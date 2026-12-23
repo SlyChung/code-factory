@@ -2118,8 +2118,9 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             what = "started"
         told[stem] = had + [told_key(o) for o in new]
         told_to = session if what == "told" and stem not in cleared_at else None     # else the next session seen
-        state["told_orders"][stem] = {"session": told_to, "old": session,
-                                      "orders": [k.rsplit("@", 1)[0] for k in told[stem]]}
+        if (config.agents.get(stem) or {}).get("type") == "trade":      # an inspector's are the trades' orders
+            state["told_orders"][stem] = {"session": told_to, "old": session,
+                                          "orders": [k.rsplit("@", 1)[0] for k in told[stem]]}
         if names:
             told_places(state, rec, stem, names, told_to, now, session)
         if rule_key:                              # v21.2 (K2): not told the same again between its turns

@@ -2658,3 +2658,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23: review 10 of v21.7: four findings, all real, all fixed. A pace hold no longer takes back what it lets go on;
   a halt ends the offers where it starts; the same reports told of a second time are begun a second time; a report made
   while the turn ran is not begun before it. Red first: 4 of 4; then 170 of 170 in the files it touches.
+- 2026-12-23: review 11 of v21.7: three findings, all real, all fixed. An inspector's reports are no offers of its own (its
+  clear took back a trade's); what the last pass before a halt or a shut gate told is put on the record as it stops; no
+  place reads as one that could be filled in a halt's first minutes. Red first: 3 of 3; then 134 of 134.

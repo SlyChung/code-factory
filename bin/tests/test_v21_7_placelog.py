@@ -271,6 +271,17 @@ class TheScreen(Log):
         self.assertEqual(self.view(NOW)["stopped"], "halt")
 
 
+    def test_no_place_could_be_filled_while_the_factory_is_halted(self):
+        import halt
+        self.order("alpha")
+        for m in (0, 3):
+            self.pass_(NOW + m * MIN)
+        self.assertEqual(self.view(NOW + 4 * MIN)["counts"]["could"], 1)
+        self.addCleanup(lambda old: setattr(halt, "read", old), halt.read)
+        halt.read = lambda c: {"since": None, "t": NOW + 4 * MIN}
+        c = self.view(NOW + 11 * MIN)["counts"]
+        self.assertEqual((c["could"], c["could_stripe"]), (0, False))
+
     def test_a_halt_keeps_the_ceiling_the_watcher_went_by(self):
         import board
         import halt
@@ -694,6 +705,27 @@ class WithTheLoop(F.Fill):
         halt.last_resumed = lambda config: NOW + 1.5 * MIN
         self.turn(NOW + 2 * MIN)
         self.assertEqual(theloop.read_state(self.config())["tells_ended"], {self.oid: NOW + 2 * MIN})
+
+    def test_what_was_told_in_the_last_pass_before_a_stop_is_on_the_record(self):
+        import fleetwatch
+        self.turn_(0)                                        # told in this turn's loop, after its record was written
+        self.board.pick(self.vault, self.oid, "builders", NOW + MIN)
+        fleetwatch.offers_back(self.config(), NOW + 2 * MIN)
+        self.assertEqual([(e["event"], round((e["t"] - NOW) / MIN)) for e in self.log.read_events(self.config())
+                          if e["event"] != "start"], [("told", 0), ("picked", 1), ("stopped", 2)])
+
+    def test_an_inspector_s_reports_are_no_offers_of_its_own(self):
+        import theloop
+        self.sessions = False
+        self.board.pick(self.vault, self.oid, "builders", NOW)
+        self.board.report_done(self.vault, self.oid, "abc1234", {}, "builders", NOW)
+        self.lane("inspector", last_call=NOW - 60 * MIN)     # stopped, with a report on its list: told of it
+        told = set()
+        for m in (2, 30, 60):
+            self.turn(NOW + m * MIN)
+            told |= set(theloop.read_state(self.config()).get("told_orders") or {})
+        self.assertTrue([l for l in self.typed_to("inspector") if self.oid in l], self.typed_to("inspector"))
+        self.assertNotIn("inspector", told)
 
     def test_a_hold_leaves_what_it_lets_go_on_told(self):
         import theloop
