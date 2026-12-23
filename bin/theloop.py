@@ -1405,6 +1405,9 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     import fleetwatch                             # V20 (K3): the one notion of a turn being over, fleetwatch's
 
     starts = state.setdefault("starts_owed", {})     # v20.3 (K1): cleared, its start line waits for the new session
+    if state.get("places_told"):                  # v21.5: an offer to one that is offered none any more: no ceiling, or
+        state["places_told"] = {s: t for s, t in state["places_told"].items()      # no such trade
+                                if places.multi(config, s) and config.agents[s]["type"] == "trade"}
     winding = winding_down(config, state)
     if not places.enabled(config):
         state["several"] = {s: t for s, t in (state.get("several") or {}).items() if s in winding}

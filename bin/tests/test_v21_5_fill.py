@@ -1365,6 +1365,38 @@ class ReviewTwenty(Fill):
         self.assertEqual(self.stood(NOW + 12 * MIN), 4 * MIN)
 
 
+class ReviewTwentyOne(Fill):
+    """Review 21 of v21.5: no trade is named for an offer that is no more: the ceiling gone, or the trade."""
+    def named(self):
+        self.give(3)
+        self.order("alpha", "smiths")
+        self.order("beta", "smiths")
+        for k in range(9):
+            self.at_its_prompt("smiths")
+            self.turn(NOW + 2 * k * MIN)
+        self.assertEqual(len(self.findings("not taken")), 1)
+
+    def gone(self):
+        self.turn(NOW + 18 * MIN)
+        self.turn(NOW + 20 * MIN)
+        self.assertEqual(self.findings("not taken"), [])
+
+    def test_the_ceiling_taken_away_ends_it(self):
+        self.named()
+        self.set_board("")
+        self.gone()
+
+    def test_the_trade_retired_ends_it(self):
+        self.named()
+        with open(self.toml) as h:
+            whole = h.read()
+        self.up = [s for s in self.up if s != "smiths"]
+        with open(self.toml, "w") as h:
+            h.write(re.sub(r"\[agents\.smiths\]\n(?:.+\n)*", "", whole))
+        self.assertNotIn("smiths", self.config().agents)
+        self.gone()
+
+
 class ASettingChanged(Fill):
     def setUp(self):
         super().setUp()

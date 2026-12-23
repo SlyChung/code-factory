@@ -2435,3 +2435,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23: review 20 of v21.5 (on 4b6b702 to review 19's commit): one finding, real, fixed: a halt or a shut gate of
   under ten minutes was counted as time a place stood unfilled; the clocks read `halt.elapsed` now, and stop while the
   gate is shut. Red first: 2 of 107; then OK. CI's full run on review 17's code passed on Python 3.11.
+- 2026-12-23: review 21 of v21.5 (on 4b6b702..cd803bf): one finding, real, fixed: a trade named as picking none stayed on
+  Health after the ceiling was taken away or the trade retired. Red first: 2 of 109; then OK.
