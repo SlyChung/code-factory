@@ -1243,7 +1243,7 @@ class WithTheLoop(F.Fill):
         """Cleared with nothing on its list, and told an hour later: its lane shows the old session until it works."""
         import theloop
         self.sessions = True
-        self.lane("smiths", ctx=20000, session="s0")
+        self.lane("smiths", ctx=20000, session="s0", last_call=NOW - 10 * MIN)     # and makes no call after
         self.turn_(-2, extra)
         self.idle("smiths")
         self.turn_(0, extra)

@@ -2748,3 +2748,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   none is ahead of it; two rulings of one order read in one turn each keep their own start; a clear that did not take
   gives what was told after it back to the session it was told in, so the next session is told afresh. Red first: 3 of 3;
   then `test_v21_7_placelog` 112.
+- 2026-12-23: a correction to the line above: the commit of review 36 was pushed with 2 of `test_v21_7_placelog`'s 112
+  failing (110 passed), not all OK. Both were tests of review 32 whose stand-in lane went on making calls in the session
+  it was cleared in, which review 36's fix rightly reads as a clear that did not take; they now say its last call.
