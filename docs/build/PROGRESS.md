@@ -2460,3 +2460,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23: review 28 of v21.5 (on 4b6b702..f6ff80b): two findings, both real, fixed: a letter or a question behind an
   order its trade cannot pick yet, or was told of, is told all the same; a factory.toml moved or copied into place counts
   as new as the move, not as its older saved time. Red first: 2 of 123.
+- 2026-12-23: review 29 of v21.5 (on 4b6b702..966c5d9): three findings, all real, fixed: after a line left in an agent's
+  box nothing more is typed to it in that pass (a second would send the first unknown to the loop); a restarted agent is
+  held against when its own setting changed, not the file's last edit; an idle trade down with its housekeeping open, or
+  a letter first on its list, keeps no place from another. Red first: 3 of 126.

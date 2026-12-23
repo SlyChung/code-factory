@@ -144,7 +144,7 @@ shut gate) is not counted, and a watcher that stopped, or whose step failed, lea
   by. The monitor's own settings are still read at its start. A file that changes what the running sessions and
   the monitor were started with (`project.root`, a folder in `[layout]`, the `dir` or `type`
   of an agent whose session is up, or that agent gone, `launcher.session_prefix`, `monitor.history_db`,
-  `monitor.tmux_session`) is not taken up either, until what it changes was started after the file last changed: for an
+  `monitor.tmux_session`) is not taken up either, until what it changes was started after the change was seen: for an
   agent's own the item says `factory restart <agent>`; for the rest, to put it back, `factory down` (and, for the
   monitor's, to end its session, which `factory down` leaves), change it, `factory up`. An agent added,
   or retired with its session down, is taken up; the monitor's lanes, which every tell and clear go by, know an added one

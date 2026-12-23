@@ -70,15 +70,16 @@ def config():
     return _CONFIG
 
 
+_DIFFERS = {}                     # v21.5 (K4): {setting: (its value in the changed file, when that was first in it)}
 _LOOKED = None                    # v21.5 (K4): (the file as last looked at, what was wrong with it or None)
 
 
-def started_with(config, agents, monitor=True):
+def started_with(config, agents):
     """v21.5 (K4): what each running session, the watcher and the monitor among them, was started with, by the setting's
-    name: never changed under them. agents: those to go by, their sessions up; monitor: whether to go by its own."""
+    name: never changed under them. agents: those to go by."""
     out = {"project.root": config.root, "launcher.session_prefix": config.launcher["session_prefix"]}
     out.update({"layout." + k: v for k, v in config.layout.items()})
-    out.update({"monitor." + k: config.monitor[k] for k in ("history_db", "tmux_session") if monitor})
+    out.update({"monitor." + k: config.monitor[k] for k in ("history_db", "tmux_session")})
     out.update({"agents.%s.%s" % (a, k): (config.agents.get(a) or {}).get(k) for a in agents for k in ("dir", "type")})
     return out
 
@@ -87,7 +88,7 @@ def fresh_config():
     """v21.5 (K4): the settings for a process that runs on (the watcher): factory.toml read again when it has changed.
     -> (config, fault): fault None, or one line saying why the changed file was not taken up; the settings held before
     stand then. The first read raises as config() does: there is nothing to go on with."""
-    global _CONFIG, _LOOKED
+    global _CONFIG, _DIFFERS, _LOOKED
     held = config()
     try:
         s = os.stat(held.path)
@@ -101,12 +102,21 @@ def fresh_config():
         letter_date(new)                          # a time zone that is none: every pass would fail on it
         import fleetagent
         changed = max(s.st_mtime, s.st_ctime)     # moved or copied into place, a file keeps the older mtime
-        made = fleetagent.tmux_created()          # an agent whose session is down may change, or be retired; a session
-        old = {name for name, at in made.items() if at is None or at < changed}     # made since was started with it
-        by = [a for a in held.agents if held.session(a) in old]
-        monitor = new.monitor["tmux_session"] in old or new.monitor["tmux_session"] not in made
-        was, now = started_with(held, by, monitor), started_with(new, by, monitor)
-        moved = sorted(name for name in set(was) | set(now) if was.get(name) != now.get(name))
+        made = fleetagent.tmux_created()
+        was, now = started_with(held, held.agents), started_with(new, held.agents)
+        _DIFFERS = {name: _DIFFERS[name] if name in _DIFFERS and _DIFFERS[name][0] == now.get(name) else
+                    (now.get(name), changed) for name in was if was[name] != now.get(name)}
+
+        def behind(name, since):
+            """Whether what goes by the setting runs, and was started before the setting changed."""
+            kind, _, rest = name.partition(".")
+            if kind not in ("agents", "monitor"):
+                return True                       # the watcher's own, and every session's
+            session = held.session(rest.rpartition(".")[0]) if kind == "agents" else new.monitor["tmux_session"]
+            if session not in made:               # an agent whose session is down may change, or be retired
+                return kind == "monitor"
+            return made[session] is None or made[session] < since
+        moved = sorted(name for name, (_, since) in _DIFFERS.items() if behind(name, since))
         of = sorted({name.split(".")[1] for name in moved if name.startswith("agents.")})
         if moved and all(name.startswith("agents.") for name in moved) and all(a in new.agents for a in of):
             fault = ("%s: %s changed, and what is running was started with the old value; factory restart %s starts it "

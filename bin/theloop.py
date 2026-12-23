@@ -750,6 +750,13 @@ def told_places(state, rec, stem, names, session, now, old=None):
         state["places_told"][stem].update({k: was[k] for k in ("at", "last", "waited", "named") if k in was})
 
 
+def left_there(got):
+    """Whether a line was typed and not seen to go in: it may be what fills the box. Else it was not typed at all."""
+    import typist
+    return not went_in(got) and (got[0] in (typist.UNSEEN, typist.DISPUTED) or (
+        got[0] in (typist.HELD, typist.UNREAD) and got[1:] in (("",), (typist.OUT_OF_SIGHT,))))
+
+
 def line_unsent(state, stem, got, line, names, start=False, old=None):
     """Kept of a line that names orders, or a start line, while it has not gone in: its hash and what it named, so that
     once the next pass's start gives it its Enter it counts as told, whatever the same line would say by then."""
@@ -757,8 +764,7 @@ def line_unsent(state, stem, got, line, names, start=False, old=None):
     import typist
     if went_in(got):
         kept.pop(stem, None)
-    elif got[0] in (typist.UNSEEN, typist.DISPUTED) or (    # else not typed: the one kept may be what fills the box
-            got[0] in (typist.HELD, typist.UNREAD) and got[1:] in (("",), (typist.OUT_OF_SIGHT,))):
+    elif left_there(got):                         # else not typed: the one kept may be what fills the box
         kept[stem] = {"hash": typist.digest(line), "names": list(names), "start": start, "old": old}
 
 
@@ -984,14 +990,19 @@ def can_be_told(config, rec, state, lane, stem):
     the tell back), no clear or start line owed first, and with nothing in work, a work order at the top of its list and
     no housekeeping run open, which is never typed into (the idle tell's rules)."""
     import fleetwatch
-    import housekeep
     import places
     if not fleetwatch.own_turn_over(lane):
         return False
     if stem in (state.get("starts_owed") or {}) or stem in (state.get("clears_owed") or {}):
         return False
-    if places.busy(rec, stem):
-        return True
+    return bool(places.busy(rec, stem)) or work_first(config, rec, stem)
+
+
+def work_first(config, rec, stem):
+    """v21.5 (K1): a work order at the top of its list and no housekeeping run open: what the idle tell names, or starts a
+    session with."""
+    import housekeep
+    import places
     top = work_on_list(config, rec, stem)
     return bool(top) and places.is_work(top[0]) and not housekeep.open_run(config, stem)
 
@@ -1397,11 +1408,17 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                         t.get("old"))
         told_now.add(stem)
 
+    half = set()                                  # v21.5: agents with a line of this pass left in the box
+
     def send(stem, keys):
-        got = typed(stem, keys)
+        if stem in half:                          # a second would give the first its Enter, and that one, not known
+            return "waits", "an earlier line of this pass did not go in: this one waits for the next pass"    # to have
+        got = typed(stem, keys)                   # gone in, would be typed again
         if isinstance(got, tuple) and got[0] == "waits":
             import typist
             counted_late(stem, typist.WENT_IN.pop(config.session(stem), None))
+        elif isinstance(got, tuple) and left_there(got):
+            half.add(stem)
         return got
     if sent_at_start:                             # v20.3 (K1): a line settle sent counts as this pass's own
         import typist
@@ -1920,7 +1937,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                    and set(offer[t]) & set(told_of[t].get("orders") or ())}
         later = {t for t in offer if t not in picking and (
             t in unsent or (told_of.get(t) or {}).get("named")
-            or (t not in idle or running(t)) and not can_be_told(config, rec, state, lanes.get(t) or {}, t))}
+            or not (can_be_told(config, rec, state, lanes.get(t) or {}, t) if t not in idle or running(t)
+                    else work_first(config, rec, t)))}
         if later:
             first = places.fill(config, rec, now, skip=aside, later=later)
             rest = places.fill(config, places.with_picked(rec, [i for ids in first.values() for i in ids]), now,

@@ -15,6 +15,7 @@ import re
 import sys
 import time
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -1624,6 +1625,50 @@ class ReviewTwentySeven(Fill):
         self.assertEqual(self.status(self.wo), "done")
 
 
+class ReviewTwentyNine(Fill):
+    """Review 29 of v21.5: nothing typed after a line left in the box; no place held by one that is not started."""
+    def test_no_line_follows_one_left_in_the_box_in_the_same_pass(self):
+        import typist
+        self.give(8)
+        a = self.order("alpha")
+        self.board.pick(self.vault, a, "builders", NOW)
+        self.board.report_done(self.vault, a, "abc1234", {}, "builders", NOW)
+        self.lane("builders", ctx=20000)
+        self.turn(NOW)
+        with mock.patch.object(self.board, "phase_of", lambda o: "tests"):     # its tests confirmed, its code next
+            self.board.rule(self.vault, a, "confirm", None, "inspector", NOW)
+        self.assertEqual(self.status(a), "picked")
+        self.order("beta")
+        lines, old = [], typist.send
+        self.addCleanup(setattr, typist, "send", old)
+
+        def send(config, s, text, *x, **k):
+            if s != "builders":
+                return old(config, s, text, *x, **k)
+            lines.append(text)
+            return (typist.UNREAD, typist.OUT_OF_SIGHT) if len(lines) == 1 else (typist.SUBMITTED, "")
+        typist.send = send
+        self.turn(NOW + 2 * MIN)
+        self.assertEqual(len(lines), 1, lines)
+        self.assertIn("tests accepted", lines[0])
+
+    def test_an_idle_trade_down_with_its_housekeeping_open_holds_no_place(self):
+        import housekeep
+        self.addCleanup(setattr, housekeep, "open_run", housekeep.open_run)
+        housekeep.open_run = lambda config, stem: ("alpha", {}) if stem == "smiths" else None
+        self.give(1)
+        self.turn(NOW - 4 * MIN)
+        self.idle("smiths")
+        self.turn(NOW - 2 * MIN)
+        self.up.remove("smiths")
+        for r in ("alpha", "beta"):
+            self.after("delta", "masons", [self.order(r, "smiths")])
+        mine = self.order("gamma")
+        self.at_its_prompt()
+        self.turn(NOW)
+        self.assertEqual(self.told(), [[mine]])
+
+
 class ASettingChanged(Fill):
     def setUp(self):
         super().setUp()
@@ -1735,6 +1780,27 @@ class ASettingChanged(Fill):
         fleetagent.tmux_created = lambda: {name: now - 300}
         os.replace(self.toml + ".draft", self.toml)
         self.assertEqual(self.fleetwatch.take_config(NOW + MIN).agents["smiths"]["dir"], "smiths")
+
+    def test_a_later_edit_does_not_make_a_restarted_agent_old_again(self):
+        """Review 29: its start is held against when its own setting changed, not against the file's last change."""
+        import fleetagent
+        import floor
+        self.write("extra_places_max = 3\n", time.time() - 90)
+        self.fleetwatch.take_config(NOW)
+        name, up, made = self.config().session("smiths"), fleetagent.tmux_sessions(), {}
+        self.addCleanup(setattr, fleetagent, "tmux_created", fleetagent.tmux_created)
+        fleetagent.tmux_created = lambda: dict({s: 1.0 for s in up}, **made)
+        with open(self.toml) as h:
+            whole = h.read()
+        moved = re.sub(r'(?m)^dir = "smiths"$', 'dir = "elsewhere"', whole)
+        for text in (re.sub(r"(?m)^correspondence = .*$", 'correspondence = "post"', moved), moved):    # both, then one back
+            time.sleep(0.05)
+            with open(self.toml, "w") as h:
+                h.write(text)
+            config = self.fleetwatch.take_config(NOW + MIN)
+            made[name] = made.get(name) or time.time()            # restarted after the first look
+        self.assertEqual(config.agents["smiths"]["dir"], "elsewhere")
+        self.assertEqual([f for f in floor.findings(config) if floor.finding_kind(f) == "config"], [])
 
     def test_an_agent_s_own_setting_says_to_restart_that_agent(self):
         import floor
