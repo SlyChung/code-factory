@@ -273,6 +273,12 @@ def standing():
         print(places.status_line(fleetlib.config()))
     except Exception:
         pass
+    try:                                       # v21.5 (K4): the agents whose settings are behind factory.toml
+        import fleetsettings
+        for line in fleetsettings.behind_lines(fleetlib.config()):
+            print(line)
+    except Exception:
+        pass
     try:                                       # v20.5 (K4): every repair on the release, and every hand change
         import repair
         for line in repair.status_lines(fleetlib.config()):

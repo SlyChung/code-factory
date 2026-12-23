@@ -298,6 +298,7 @@ class TheLines(W.Watch):
                     raise KeyboardInterrupt
         F.time = Clock()
         F.lib = lambda: type("L", (), {"config": staticmethod(lambda: config),
+                                       "fresh_config": staticmethod(lambda: (config, None)),     # v21.5
                                        "letter_date": staticmethod(__import__("fleetlib").letter_date)})
         F.gate_is_shut = lambda c, now=None: False
         F.monitor_pass = lambda c, now: [("monitor", "restarted"), ("monitor", "not: up")]

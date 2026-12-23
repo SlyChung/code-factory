@@ -27,13 +27,16 @@ trade or the inspector may hold more than one order in work:
 - **One order to a repository, from its pick to its verdict.** A second pick there is refused, by name.
 - **A report no longer waits.** Pick the next order at once; a pick that needs a place there is none of is refused,
   naming what holds the places, and the kit tells you when one frees. A denial comes back first.
+- **Pick every order the kit names, in the order named,** hand each to its own background subagents, then end your
+  turn. A result coming back is a new turn: file that order's form in it.
 - **You dispatch, your subagents work.** Each order runs through its own subagents, in the background, each
   subagent's description starting with its order (`wo-<n>: ...`). **While more than one order is in work you read no
   code and write none:** you start subagents, read what they return, and file each order's form by itself.
 - **Tests do not share.** Each order's tests run in their own scratch folder and touch no store, port or file outside
   their repository.
-- The kit clears your session only once nothing is in work, or past its context's cap; the new session is told each
-  order in work and takes each up from `factory board show <wo>`.
+- The kit clears your session only once nothing is in work. A trade past its context's threshold is named no new order
+  until then, and a pick is refused. An inspector past its cap, or a trade whose reports wait too long, is cleared before; the new session is
+  told each order in work and takes each up from `factory board show <wo>`.
 
 ## Which order goes next
 

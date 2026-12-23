@@ -117,7 +117,8 @@ CAPACITY_COLS = ("t", "allowed", "in_use", "working", "idle_with_work", "idle_wi
                  # kind and those carrying idle-agent points; empty on a line written before v21.2 (not measured)
                  "trades_working", "trades_verdict", "trades_can_pick", "trades_behind", "trades_question",
                  "trades_no_work", "lent", "queued", "longest_wait_minutes", "ready_finishes", "ready_continues",
-                 "ready_single", "ready_starts", "ready_idle")
+                 "ready_single", "ready_starts", "ready_idle",
+                 "fillable", "fillable_minutes")     # v21.5 (K3): places a trade could fill, and how long; empty before
 TRADE_CLASSES = ("working", "verdict", "can pick", "behind", "question", "no work")     # bin/places.py's, in order
 READY_KINDS = ("finishes", "continues", "single", "starts")
 
@@ -129,7 +130,7 @@ def measured(r):
     out = [("" if trades is None else sum(1 for c in trades.values() if c == k)) for k in TRADE_CLASSES]
     out += [r.get(k, "") if r.get(k) is not None else "" for k in ("lent", "queued", "longest_wait")]
     out += [("" if ready is None else ready.get(k, 0)) for k in READY_KINDS]
-    out.append(r.get("ready_idle", "") if r.get("ready_idle") is not None else "")
+    out += [r.get(k, "") if r.get(k) is not None else "" for k in ("ready_idle", "fillable", "fillable_minutes")]
     return out
 
 

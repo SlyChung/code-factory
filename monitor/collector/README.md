@@ -387,7 +387,7 @@ control characters removed and is truncated to the cap.
 | event | other fields |
 |---|---|
 | `hello` | `agent` (roster name), optional `model` (32) |
-| `state` | `state`: working, idle, waiting |
+| `state` | `state`: working, idle, waiting; optional `loop` (v21.5, with waiting for a subagent's prompt): the main loop's own state |
 | `tool` | `tool` (name only, 64); optional `subagent` (id, 64) routes it to that subagent's row; optional `call` (v1.3, int 1..2^31-1: the mod's own number for this call) and `resume` (v1.3, only `true`, needs `call`) |
 | `tool_done` | (v1.3) `call`; optional `subagent`. Ends that call; an unknown call is ignored (not counted as dropped) |
 | `task` | `title` (80), `done`, `total` (ints, done <= total); optional `subagent` |

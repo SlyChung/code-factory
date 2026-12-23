@@ -120,9 +120,10 @@ class Watched(L.Loop):
         self.lanes = {}
         self.results = []
 
-    def lane(self, stem, state="idle", ctx=90000, last_call=None, session=None, session_t0=None):
+    def lane(self, stem, state="idle", ctx=90000, last_call=None, session=None, session_t0=None, own=None, subs=0):
         self.lanes[stem] = {"state": state, "context_tokens": ctx, "last_call": last_call, "session": session,
-                            "session_t0": session_t0}
+                            "session_t0": session_t0, "own_state": own, "subs": subs}   # v21.5: its own loop, and
+        # its live subagents, each a row of its own
 
     def write_lanes(self, now):
         path = self.config().monitor["history_db"]
@@ -131,13 +132,20 @@ class Watched(L.Loop):
             os.remove(path)
         con = sqlite3.connect(path)
         cols = "id TEXT PRIMARY KEY, kind TEXT, parent TEXT, state TEXT, context_tokens INTEGER, last_call REAL, t REAL"
-        con.execute("CREATE TABLE lanes_now(%s%s)" % (cols, ", session TEXT, session_t0 REAL" if self.sessions else ""))
+        owns = any(l.get("own_state") for l in self.lanes.values())
+        con.execute("CREATE TABLE lanes_now(%s%s%s)" % (cols, ", session TEXT, session_t0 REAL" if self.sessions else "",
+                                                       ", own_state TEXT" if owns else ""))
         for stem in self.up:
             lane = self.lanes.get(stem) or {"state": "idle", "context_tokens": 90000, "last_call": now - 600}
             row = [stem, "agent", None, lane["state"], lane.get("context_tokens"),
                    now - 600 if lane.get("last_call") is None else lane["last_call"], now]
             if self.sessions:
                 row += [lane.get("session"), lane.get("session_t0")]
+            if owns:
+                row.append(lane.get("own_state"))
+            for n in range(lane.get("subs") or 0):
+                sub = ["%s/implementation~%d" % (stem, n), "subagent", stem, "working", 9000, now, now]
+                con.execute("INSERT INTO lanes_now VALUES (%s)" % ", ".join("?" * len(row)), sub + [None] * (len(row) - 7))
             con.execute("INSERT INTO lanes_now VALUES (%s)" % ", ".join("?" * len(row)), row)
         con.commit()
         con.close()

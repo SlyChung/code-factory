@@ -11,6 +11,8 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(1, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+import factory_config  # noqa: E402
 import test_drain_inbox as D  # noqa: E402
 
 ORDER = "wo-%d" % 7
@@ -34,6 +36,30 @@ class Endings(D.DrainCase):
             self.assertIn(word, err)
         code, err = f.run("s1")
         self.assertEqual(code, 0, "the line never answers itself: " + err)
+
+    def test_a_trade_with_extra_places_is_told_that_running_subagents_need_no_ending(self):
+        """v21.5: the kit tells it to hand each order to background subagents and end its turn."""
+        f = self.factory(mail=False, extra_toml="\n[board]\nextra_places_max = 3\n")
+        self.board(f, "picked", kind="code")
+        code, err = f.run("s1")
+        self.assertEqual(code, 2, err)
+        self.assertIn("subagents are running it in the background, file nothing: end your turn", err)
+        self.assertLess(err.index("file nothing"), err.index("factory board done"))
+        self.assertEqual(f.run("s1")[0], 0)
+        f = self.factory(mail=False)
+        self.board(f, "picked", kind="code")
+        self.assertNotIn("in the background", f.run("s1")[1], "no ceiling: as v19.2")
+
+    def test_orders_given_under_a_ceiling_since_taken_away_are_several_still(self):
+        """Review 12 of v21.5: the loop follows them as several until they end, so the hook asks for no ending either."""
+        for waited, several in (([], True), ([ORDER], False)):
+            f = self.factory(mail=False)
+            self.board(f, "picked", kind="code")
+            tools = factory_config.load(f.toml).layout["tools_dir"]
+            os.makedirs(os.path.join(f.root, tools, "floor"), exist_ok=True)
+            with open(os.path.join(f.root, tools, "floor", "loop.json"), "w") as h:
+                json.dump({"several": {D.AGENT: {ORDER: {"status": "picked"}}}, "cleared_waiting": waited}, h)
+            self.assertEqual("file nothing: end your turn" in f.run("s1")[1], several, waited)
 
     def test_an_order_with_its_ending_filed_lets_the_session_stop(self):
         for status in ("reported", "held", "stuck", "done", "open"):

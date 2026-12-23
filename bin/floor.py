@@ -421,20 +421,26 @@ def findings(config):
         return []
 
 
-# V20 (K3): the findings, most urgent first, by their cause's kind. The first ten are red: an agent that is not working
+# V20 (K3): the findings, most urgent first, by their cause's kind. Those in RED_FINDINGS are red: an agent that is not working
 # (the loop reads no lanes, a session stopped with work, an ending untold, a line typed that has not gone in, a start
 # refused, the planner down, a clear that did not take or is owed, the planner silent) or a board nothing can move;
 # Health shows them with the watcher's lines. The rest are amber: what waits on someone. A kind not listed comes after
 # them, and a letter's own finding last.
 FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent", "start refused", "planner down", "clear", "clear owed",
                 "hooks",           # v20.6: an agent's hooks write no stamp (its mail unchecked at a turn's end); red
+                "config", "unfilled", "not taken",     # v21.5: a factory.toml not taken up; places no trade fills; red
                 "grounding", "planner repeat", "planner up", "derive", "write", "note", "holds", "resolutions", "openings held",
                 "planner wait", "planner gap", "escalated", "task", "order", "budget", "met wait", "met failing",
                 "merge wait", "housekeeping", "retired letters", "elsewhere",
                 "clear held",      # v21.4 (K6): an idle clear a letter not read holds; not red
                 "repair")          # v20.5: a repair on the kit, or a kit file changed with no record; not red
-RED_FINDINGS = FINDING_RANK[:11]      # v20.6: hooks; the fourth review of #48 (2): a start refused, red; first-day faults (K3): untold;
+RED_FINDINGS = FINDING_RANK[:14]      # v21.5: config, unfilled, not taken; v20.6: hooks; the fourth review of #48 (2): a start refused, red; first-day faults (K3): untold;
 #                                       v20.3 (K1): a line the kit typed that has not gone in
+
+
+def config_fault_path(config):
+    """v21.5 (K4): what is wrong with a changed factory.toml the watcher did not take up; no file: nothing."""
+    return config.at_root(os.path.join(config.layout["tools_dir"], "watch", "config-fault"))
 
 
 def finding_kind(f):
@@ -543,6 +549,15 @@ def cause_stands(config, f, now=None):
     if kind == "hooks":                                        # v20.6: that agent's SessionStart hook still silent
         import theloop
         return (theloop.read_state(config).get("hooks_silent") or {}).get(c.get("agent")) == c.get("since")
+    if kind == "config":                                       # v21.5 (K4): factory.toml still not taken up
+        return os.path.exists(config_fault_path(config))
+    if kind == "unfilled":                                     # v21.5 (K3): places a trade could fill still stand
+        import places
+        return places.unfilled(config, now=now)
+    if kind == "not taken":                                    # v21.5: told of orders, none picked, still so
+        import theloop
+        t = (theloop.read_state(config).get("places_told") or {}).get(c.get("agent")) or {}
+        return bool(t.get("named")) and t.get("at") == c.get("since")
     if kind == "unsent":                                       # v20.3 (K1): that line still not seen to go in
         import typist
         return (typist.read_ledger(config, c.get("agent")).get("unsent") or {}).get("since") == c.get("since")
@@ -2185,6 +2200,10 @@ def health_at(where, stall_hours, tz, now, vault=None, held_limit=24):
     except OSError:
         pass
     found = load("findings.json", [])
+    import places
+    if not places.turning(load("places.json", {}), now):       # v21.5 (K3): a watcher that stopped clears no finding, and
+        found = [f for f in (found if isinstance(found, list) else [])      # these two are of its own last turn
+                 if not (isinstance(f, dict) and finding_kind(f) in ("unfilled", "not taken"))]
     idle_free = []                                    # v18.5 (K12): a trade idle past stall_hours with a free order
     for trade, st in sorted((load("orders.json", {}).get("idle_free") or {}).items()):
         idle_for = halt.elapsed(halt.beside(where), st["since"], now) if isinstance(st, dict) and isinstance(

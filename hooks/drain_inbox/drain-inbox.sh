@@ -151,7 +151,12 @@ if [ -n "${VAULT:-}" ]; then
         exit 2 ;;
     esac
     {
-      echo "You have $PICKED picked and nothing filed for it. Before you stop, file one ending (method/the-loop.md):"
+      if [ "${SEVERAL:-0}" = 1 ]; then      # v21.5: told by the kit to hand it over and end the turn
+        echo "You have $PICKED picked. If its subagents are running it in the background, file nothing: end your turn, and file its ending when they return. The same goes for each other order you have in work."
+        echo "If none of its subagents is running, dispatch it again or file one ending before you stop (method/the-loop.md):"
+      else
+        echo "You have $PICKED picked and nothing filed for it. Before you stop, file one ending (method/the-loop.md):"
+      fi
       echo "  done:  factory board done $PICKED --commit <sha> --test <requirement>=<test> ..."
       echo "  held:  a link that holds it: ask (a question), run (a run request) or wait (on another order)"
       echo "  stuck: factory board stuck $PICKED --where \"<where it stopped>\" --why \"<why nothing can be named>\""

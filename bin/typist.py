@@ -306,9 +306,11 @@ def line(tmux, target, session, text, pause=ENTER_PAUSE, tries=ENTER_TRIES, pend
                 return BUSY, "the kit's own unsent text, which would not empty"
     _keys(tmux, target, ["-l", text])
     wait(pause)
-    got = enter(tmux, target, text, pause, tries)
+    got = enter(tmux, target, text, pause, tries, blind)
     if got == UNREAD and blind:
         return SUBMITTED, "typed with no box to read back"
+    if got == UNREAD:
+        return got, "its input box went out of sight as it was typed (a prompt, perhaps)"
     return got, ""
 
 
@@ -322,7 +324,11 @@ def look(tmux, target, pause, reads=4):
     return None
 
 
-def enter(tmux, target, text, pause, tries):
+def enter(tmux, target, text, pause, tries, blind=False):
+    """Enter, and the box read after it. v21.5: none while no box shows: a subagent running behind the prompt may have
+    asked a permission since the line was typed, and an Enter would answer it. blind: the owner's own stop, all the same."""
+    if not blind and look(tmux, target, pause) is None:
+        return UNREAD
     for _ in range(tries):
         _keys(tmux, target, ["Enter"])
         wait(pause)

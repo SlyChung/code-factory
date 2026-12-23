@@ -76,4 +76,5 @@ export const fromUsage = (u) => {
 export const fromStep = (e, r) => ({ agentId: str(e && e.agentId), hasUsage: !!(r && r.usage), ...usageOf(r && r.usage) });
 export const fromNotification = (e) => ({ type: str(e && e.notification_type) });
 export const fromSubagent = (e) => ({ id: str(e && e.agent_id), type: str(e && e.agent_type) });
+export const fromPermission = (e) => ({ agentId: str(e && e.agent_id) });   // v21.5: whose prompt; no word of what for
 export const fromSessionEnd = (e) => ({ reason: str(e && e.reason) });

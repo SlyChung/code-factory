@@ -250,6 +250,14 @@ DEFAULTS = {
         # v21.2 (K2): the reports the inspector rules at once, one to a repository, the longest waiting first, on the
         # place each report's order already holds (a factory with extra places; unset ceiling: one at a time, as v20.6)
         "inspector_rulings": 4,
+        # v21.5 (K3): places a trade could fill, standing unfilled this long, are a red item on Health; so is a trade told
+        # of orders it has places for that picks none of them in told_pick_minutes
+        "unfilled_minutes": 30,
+        "told_pick_minutes": 15,
+        # v21.5 (K2): a trade past its context's threshold (fresh.<type>.threshold) with orders in work is named no new
+        # order; those it holds reach their verdicts, and it is cleared then. false: v21's, cleared with orders in work
+        # and its new session told each
+        "finish_before_clear": True,
         "may": {                             # v19.2 (K1, K2): the forms are the agents': each its own skills' commands
             "vault": ["set", "edit", "priority", "gap", "answer",
                       "pick", "done", "stuck", "ask", "wait", "idle"],
@@ -829,7 +837,8 @@ class Config:
             raise ConfigError("%s: repair.window_minutes is a whole number above 0" % self.path)
         self.board = self.section(data, "board")             # v19.1 (K3)
         for key in ("held_limit_hours", "denial_note_words", "where_stopped_words", "verdict_wait_minutes",
-                    "clear_owed_minutes", "stopped_minutes", "told_minutes", "text_words"):
+                    "clear_owed_minutes", "stopped_minutes", "told_minutes", "text_words",
+                    "unfilled_minutes", "told_pick_minutes"):
             v = self.board.get(key)
             if type(v) is not int or v <= 0:
                 raise ConfigError("%s: board.%s is a whole number above 0" % (self.path, key))
@@ -851,6 +860,9 @@ class Config:
         if type(self.board.get("score")) is not bool:         # v21.2 (K1)
             raise ConfigError("%s: board.score is true or false (false: v21's job list and refusals), not %r" % (
                 self.path, self.board.get("score")))
+        if type(self.board.get("finish_before_clear")) is not bool:      # v21.5 (K2)
+            raise ConfigError("%s: board.finish_before_clear is true or false, not %r" % (
+                self.path, self.board.get("finish_before_clear")))
         for key in SCORE_POINTS:
             v = self.board.get(key)
             if type(v) is not int or v < 0:

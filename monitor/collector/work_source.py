@@ -1149,7 +1149,7 @@ class WorkSource:
         and the most used in each hour, and how often agents sat idle with work on their list), for Efficiency."""
         try:
             import places
-            view = places.lanes_view(self.config, rec, now)
+            view = places.lanes_view(self.config, rec, now, follow=True)
             lines = places.read_lines(places.capacity_path(self.config), since=now - CAPACITY_DAYS * 86400)
         except Exception:
             return None, None

@@ -73,6 +73,7 @@ HANDOFF_NOTE = os.path.join(".factory", "handoff.md")     # v16.7 (K3), as bin/f
 OWNER_FILES = ("monitor/devices.json", "watch/reads.jsonl", "watch/pokes.jsonl",      # below tools_dir (v16.4, v16.8)
                "watch/permission-refusals.jsonl", "watch/at-prompt.json",         # v18.5 (K4)
                "watch/status.json", "watch/status.txt",                           # v21.4 (K3)
+               "watch/config-fault",                                              # v21.5 (K4)
                "mcp/calls.jsonl", "mcp/secret.env", "mcp/server.log",             # v18.7 (K1.5, K3)
                "monitor/figures.json",
                "monitor/front-door.key")                                         # v21.1 (K1), and wherever the setting puts it

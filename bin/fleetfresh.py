@@ -78,7 +78,7 @@ def history_db(config):
 
 def read_lanes(config, now=None):
     """{stem: {context_tokens, last_call, state, subs_running, session, session_t0}} from the monitor's history
-    database, read-only; {} when it is missing or unreadable (then nothing is restarted). session and session_t0 (the
+    database, read-only (v21.5: own_state too, the session's own loop whatever its subagents do); {} when it is missing or unreadable (then nothing is restarted). session and session_t0 (the
     lane's session id and when it began, A7) are None where the monitor writes no such column. The fourth review of
     #44 (5): {} too when the collector's heartbeat (meta `beat`, written every tick) is older than
     LANES_STALE_SECONDS: a monitor that has stopped leaves its last rows, which no longer say what a session does. A
@@ -101,7 +101,7 @@ def read_lanes(config, now=None):
             if beat is not None and now - beat > LANES_STALE_SECONDS:
                 return {}                     # the collector has stopped: its last rows say nothing now
             have = {r[1] for r in con.execute("PRAGMA table_info(lanes_now)")}
-            extra = ", ".join(c if c in have else "NULL" for c in ("session", "session_t0"))
+            extra = ", ".join(c if c in have else "NULL" for c in ("session", "session_t0", "own_state"))
             rows = con.execute("SELECT id, kind, parent, state, context_tokens, last_call, t, %s FROM lanes_now"
                                % extra).fetchall()
         finally:
@@ -109,12 +109,12 @@ def read_lanes(config, now=None):
     except sqlite3.Error:
         return {}
     out = {}
-    for aid, kind, parent, state, ctx, last_call, t, session, session_t0 in rows:
+    for aid, kind, parent, state, ctx, last_call, t, session, session_t0, own in rows:
         if kind != "subagent":
             out.setdefault(aid, {"subs_running": 0})
             out[aid].update(context_tokens=ctx, last_call=last_call, state=state, session=session,
-                            session_t0=session_t0)
-    for aid, kind, parent, state, ctx, last_call, t, _s, _t0 in rows:
+                            session_t0=session_t0, own_state=own)     # v21.5 (K1): the session's own loop
+    for aid, kind, parent, state, ctx, last_call, t, _s, _t0, _own in rows:
         if kind == "subagent" and parent in out and state == "working" and t is not None and now - t < SUB_LIVE:
             out[parent]["subs_running"] += 1
     return out

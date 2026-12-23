@@ -69,8 +69,8 @@ export const register = (on) => {
     return r;
   });
   on('session.measure', ($, e, next) => { note($, 'session.measure', () => X.fromMeasure(e)); return next(e); });
-  on('classic.PermissionRequest', ($, e, next) => { note($, 'permission', () => ({})); return next(e); });
-  on('classic.PermissionDenied', ($, e, next) => { note($, 'permission.done', () => ({})); return next(e); });
+  on('classic.PermissionRequest', ($, e, next) => { note($, 'permission', () => X.fromPermission(e)); return next(e); });
+  on('classic.PermissionDenied', ($, e, next) => { note($, 'permission.done', () => X.fromPermission(e)); return next(e); });
   on('classic.Notification', ($, e, next) => { note($, 'notification', () => X.fromNotification(e)); return next(e); });
   on('classic.SubagentStart', ($, e, next) => { note($, 'subagent.start', () => X.fromSubagent(e)); return next(e); });
   on('classic.SubagentStop', ($, e, next) => { note($, 'subagent.stop', () => X.fromSubagent(e)); return next(e); });

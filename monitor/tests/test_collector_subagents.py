@@ -287,7 +287,7 @@ class DataRule(Base):
                           "no_usage"})      # v16.7 (K2): a count of requests with no usage, never content
         # every event and field the collector accepts (wire protocol v1.4); a new one must be added here on purpose
         self.assertEqual({e: set(f) for e, f in agent_ingest.EVENT_FIELDS.items()}, {
-            "hello": {"session", "agent", "model", "start"}, "state": {"session", "state"},
+            "hello": {"session", "agent", "model", "start"}, "state": {"session", "state", "loop"},   # loop: v21.5
             "tool": {"session", "tool", "subagent", "call", "resume", "activity", "did"}, "tool_done": {"session", "call", "subagent"},
             "task": {"session", "title", "done", "total", "subagent"},
             "context": {"session", "context_pct", "tokens", "subagent", "context_tokens", "context_limit", "context_limit_kind",

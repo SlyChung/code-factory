@@ -111,7 +111,7 @@ export class Controller {
   snapshotLines() {
     const e = (m) => this._line(m);
     this.sentStart = this.startOwed;
-    const out = [e(M.hello(this.agent, this.model, this.startOwed)), e(M.state(this.sm.state))];
+    const out = [e(M.hello(this.agent, this.model, this.startOwed)), e(this._stateMsg())];
     const t = this.tasks.snapshot();
     if (t) out.push(e(M.task(t.title, t.done, t.total)));
     if (this.pct !== undefined || this.limit) out.push(e(this._contextMsg()));
@@ -182,7 +182,19 @@ export class Controller {
       try { if (!this.over) { await this._ping(); this._armPing(); } } catch { /* silent */ }
     });
   }
-  _setState(s) { if (this.sm.set(s)) this._emit(M.state(s)); }
+  _setState(s) { this.loop = undefined; if (this.sm.set(s)) this._emit(this._stateMsg()); }
+  // v21.5: a subagent's permission prompt draws the session as waiting, as before; `loop` says what the main loop itself
+  // is meanwhile (idle at its prompt, or working), which the kit tells a trade of its places by. No event says that a
+  // prompt was approved, so the drawn state stays until the main loop's next. With the main loop idle a prompt is a
+  // subagent's, named or not.
+  _stateMsg() { return M.state(this.sm.state, this.loop); }
+  _waits(agentId) {
+    const own = this.sm.state === 'waiting' ? this.loop : this.sm.state;
+    const loop = own && (agentId || own === 'idle') ? own : undefined;
+    const changed = this.sm.set('waiting') || loop !== this.loop;
+    this.loop = loop;
+    if (changed) this._emit(this._stateMsg());
+  }
   _emitTask() {
     const t = this.tasks.snapshot();
     const key = t && `${t.title}|${t.done}|${t.total}`;
@@ -415,10 +427,10 @@ export class Controller {
         } else { this.tasks.create(d.id, d.subject); this._emitTask(); }
         break;
       case 'tool.done': this._finished(d.call); break;
-      case 'permission': this._setState('waiting'); break;
-      case 'permission.done': if (this.sm.state === 'waiting') this._setState('working'); break;
+      case 'permission': this._waits(d.agentId); break;
+      case 'permission.done': if (this.sm.state === 'waiting') this._setState(this.loop || 'working'); break;
       case 'notification':
-        if (WAITING_NOTES.includes(d.type)) this._setState('waiting');
+        if (WAITING_NOTES.includes(d.type)) this._waits(this.loop && 'a subagent');
         else if (d.type === 'idle_prompt') this._setState('idle');
         break;
       case 'subagent.start': {

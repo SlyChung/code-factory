@@ -50,7 +50,7 @@ class TheExport(unittest.TestCase):
         with open(path, "w") as h:
             h.write(json.dumps(v21_line(lo + 60)) + "\n")
             h.write(json.dumps(v21_2_line(lo + 700)) + "\n")
-        self.assertEqual(base_export.CAPACITY_COLS[-len(NEW):], NEW)
+        self.assertEqual(base_export.CAPACITY_COLS[-len(NEW) - 2:-2], NEW)     # v21.5 adds two after
         rows = base_export.capacity_rows(path, lo, lo + 86400, UTC)
         cols = base_export.CAPACITY_COLS
         old, new = (dict(zip(cols, r)) for r in rows)

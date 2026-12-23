@@ -1175,4 +1175,13 @@ its own commits:
 - [x] K4, `at` beside each record's epoch time (`hooks/localtime.py`).
 - [x] K5, the watcher's lines in a file a day. K6, what followed each poke, and no idle clear over an unread letter.
   K7, the retired mailbox's warning once a day.
+
+## v21.5 (the owner's brief of 2026-12-22, `BRIEF-A-TRADE-FILLS-THE-PLACES-IT-IS-GIVEN.md`; built on v21.4)
+
+- [x] K1, a trade told of every order it has a place for once its own turn is over (`places.fill`, the monitor's
+  `own_state`), once for a set.
+- [x] K2, past its context's threshold no new order is named; its orders end, it is cleared, and it is told again.
+- [x] K3, the places a trade could fill, in the capacity record, status, Lanes, the export; red on Health at 30 minutes.
+- [x] K4, a changed `factory.toml` taken up by the watcher, or named; settings behind it listed; the next step's wait said.
+- [x] K5, `method/the-loop.md` inside its cap; the charter unchanged.
 - [ ] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
