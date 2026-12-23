@@ -74,6 +74,12 @@ WALL = {
     # v21.4 (K3, K5): records and freshness, no wait
     ("bin/fleetwatch.py", "keep_line", "now - (LINES_DAYS - 1) * DAY"): "the days the watcher's own lines are kept",
     ("bin/statusfile.py", "_collectors", "now - float(meta.get('beat') or 0)"): "whether the monitor's collector runs now",
+    # v21.6 (K1): the usage check, which never runs in a halt; no order waits on any of these
+    ("bin/usagecheck.py", "due", "now - came"): "how old the stored reading is: a halt makes it older too",
+    ("bin/usagecheck.py", "settled", "now - t"): "the spacing of two checks, a call to Claude each: real time",
+    ("bin/usagecheck.py", "waits", "now - beat"): "whether the watcher that sends the check is running",
+    ("bin/usagecheck.py", "left_hanging", "time.time() - began"): "a check that never ended: its process's own time",
+    ("bin/usagecheck.py", "read_words", "now - at"): "the reading's age, shown",
     # v21 (K1, K5): the places' readings are the week's burn over real time; the shortfall's clock reads halt.elapsed
     ("bin/places.py", "keep_reading", "now - hours * 3600"): "the window of meter readings the burn is read over",
     ("bin/places.py", "landing", "now - hours * 3600"): "the window of meter readings the burn is read over",

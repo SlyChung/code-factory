@@ -1185,3 +1185,11 @@ its own commits:
 - [x] K4, a changed `factory.toml` taken up by the watcher, or named; settings behind it listed; the next step's wait said.
 - [x] K5, `method/the-loop.md` inside its cap; the charter unchanged.
 - [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
+
+## v21.6 (the owner's brief of 2026-12-22, `BRIEF-A-QUICK-CHECK-OF-USAGE-BEFORE-A-HOLD-LIFTS.md`; built on v21.5)
+
+- [x] K1, the check session and one check before a hold lifts on the clock (`bin/usagecheck.py`,
+  `hooks/usage_gate/check_statusline.py`); `factory usage check`; the settings under `[gate]`.
+- [x] K2, when the week was read and by what, on the dashboard and in `factory status`; each check in the ledger under its
+  own name; Health's red item for one that got no answer.
+- [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.

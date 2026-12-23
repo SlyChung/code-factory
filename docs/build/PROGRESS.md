@@ -2507,3 +2507,94 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   run, 9,195 passed, 0 failed, 5 skipped (the verdict template, the real CLI, two of `test_v20_6_hooks_python`, the
   render). `test_v21_5_fill.py`'s time recorded in `tests/durations.json`, so the runner splits it by class: as one
   piece it was the run's longest, 1,547 s of a limit of 2,400. PLAN's release box ticked.
+- 2026-12-22: v21.6, a quick check of the usage before a hold lifts. The session was tried first with the real CLI 2.1.356
+  against a local stand-in API: `--tools ''`, `--setting-sources ''` and a one-line system prompt load no charter and make
+  a request of about 2.4 KB; `/clear` gives a new session with no API time; the plan's figure comes with the response.
+  Decided: a session of its own that `factory up` starts, not an agent; answered only when the meter holds a response
+  later than the check's sending; the trust question is the owner's to answer, never the kit's; a line typed whose box is
+  not drawn again went in and is never typed twice. Red first, on v21.3 without the feature: bin 20 of 20, monitor 4 of
+  4, the pages 3 of 3; then all OK. The list of what types into a session names the check's two.
+- 2026-12-22: v21.6, the first full run as an ordinary user, on v21.3: 455 of 458 pieces passed. Three did not: the usage
+  document's keys in the monitor's HTTP test (`read_by` is one more; the test command's own check of that file failed
+  with it) and the list of wall clocks (the check's four named with why; the fifth is v21.3's own, told to its thread).
+  Then restacked on v21.5: `factory status` keeps both releases' lines.
+- 2026-12-22: review 1 of v21.6 (on 53cf29a..ee58c55): four findings, all real, all fixed. With `gate.check_minutes` no longer
+  than the wait, an unanswered check held the factory (its spacing now runs from its end); a check that raised was tried
+  each turn and the hold stayed (it fails once, the clock decides, Health says so); a pick at the week's reset went
+  through before the check where the threshold, not the pace, had held; the check's own status line, always drawn, hid a
+  meter the agents had stopped writing. Red first: bin 5 of 17, monitor 1 of 5; then all OK.
+- 2026-12-22: review 2 of v21.6 (on the same range): five findings, all real, all fixed. A rounded time made the watcher
+  log that a hold stays while it lifted it; a check that raised at its end was dated by its start and held; the watcher
+  read as down on Health through a long wait (it beats while it waits); a check line left in the box stopped every later
+  check; the CHANGELOG's defaults had landed in v21.5's entry at a restack. Red first: 7 of 23; then all OK.
+- 2026-12-22: review 3 of v21.6 (on d7a47a1..775c084): three findings, all real, all fixed. A reading whose response time is
+  not known, drawn again each minute, read as fresh and let a hold in force at the install lift with no check; rows the
+  ledger's retention had let go came back; a rehearsal's removal left the check's sessions under `~/.claude`. Red first:
+  bin 2, monitor 1; then all OK.
+- 2026-12-22: review 4 of v21.6 (on the whole range): seven findings, all real, all fixed. A pick at a reset that passed in a
+  halt went through before the check (a reader now waits as long as the check is due; a failed one is marked beside the
+  watcher's beat, for every reader); a check turned off in the file kept its red item; two checks ending together lost a
+  record; the owner's own words "usage check" in an agent's box would have been wiped; a failed write left the ledger's
+  transaction open; old checks moved the ledger's start; a start that failed left lifts waiting. Red first: bin 5 of 6,
+  monitor 2 of 8; then all OK.
+- 2026-12-22: review 5 of v21.6: three findings, all real, all fixed. It sat on an older v21.5 (restacked on its reviews 1 to
+  3); a check made shortly before the week's reset let the reset lift with none of its own (it waits out the spacing, 10
+  minutes at most, then checks); with the pace's anchor still wanted, a pick at the reset went through before the check.
+  Red first: 3 of 3; then all OK.
+- 2026-12-22: review 6 of v21.6: three findings, all real, all fixed. An idle line drawn just after the week's reset dropped
+  the week from the meter, so the hold ended there with no check (the week's reading is kept until the next one's); the
+  check's redraws made its own reading look new once the agents' lines had stopped; restacked on v21.5's review 4. Red
+  first: bin 1, gate 2; then all OK.
+- 2026-12-22: review 7 of v21.6: three findings, all real, all fixed. At a shut gate's reset the passes ran while its check
+  waited out the spacing; the five-hour shut's letter could name a week already over; a check cut off with Ctrl-C counted
+  as one made. `factory status` says a week is over where no reading has come since. Red first: 4 of 4; then all OK.
+- 2026-12-22: review 8 of v21.6: three findings, all real, all fixed. The dashboard's header would have shown a week that was
+  over as this one's (it says the week reset, no reading since); an answer that still named the old week let the reset's
+  hold go for good (it is asked for once more, after the spacing, and never held on); restacked on v21.5's review 5. Red
+  first: bin 2 of 2, monitor 1 of 9; then all OK.
+- 2026-12-22: review 9 of v21.6: four findings, all real, all fixed. Health's line during a hold did not say when the week
+  was read; a changed `gate.check_model` was not taken up by `factory up`; a check late in the day missed that day's
+  export; a check's reading was filed at the agents' last drawing. Red first: bin 1 of 7, monitor 2 of 11, pages 1 of
+  679; then all OK.
+- 2026-12-22: review 10 of v21.6: nothing in the release's own code; restacked on v21.5's review 6.
+- 2026-12-22: v21.6, what a full run named: the roster `factory up` starts has the check's session; the catch-up's stand-in
+  tmux took the check's `--strict-mcp-config` for the MCP session.
+- 2026-12-22: v21.6 on v21.4's files: a failed check is red in `red_lines.py` and the status file as on the page; a pass
+  the check ends writes the status file; what it says is in the watcher's day file; its records carry `at`; its session
+  is no stale writer; a week past its reset is no figure in the status line. Red first: bin 3 of 3, monitor 1 of 2;
+  then OK (bin 50, gate 83, monitor's v21 74). Four older tests fail on v21.5 without this release (three of v21.4's
+  watcher lines, the list of typists): told to their branches, not changed here.
+- 2026-12-22: review 11 of v21.6, on the stacked code: one finding, real, fixed: the wait before a shut gate's reset read
+  the threshold as written, not as the gate reads it. Red first: 1 of 1 (both values); then OK.
+- 2026-12-22: review 12 of v21.6: one finding, real, fixed: a live figure that names no reset was put on the week that
+  ended, now that the meter keeps it. Red first: 1 of 11; then OK (monitor's v21 74, usage 18).
+- 2026-12-22: the first full run of v21.6 on the whole stack (at 1cdf284, 466 pieces): 9175 tests, 9162 passed, 5
+  skipped, 11 named as failed. Two causes were this release's, fixed: the README past its 1,200 words, and a test file that did
+  not find its modules under the runner. The rest are v21.4's and v21.5's own (told).
+- 2026-12-22: review 13 of v21.6: one finding, real, fixed: an owner's check stopped halfway (Ctrl-Z) held the factory
+  until it ended; past its wait and a minute the clock now decides, and Health says so. Red first: 1 of 1; then OK.
+- 2026-12-22: review 14 of v21.6: two findings, real, fixed: Ctrl-C while the session was being cleared lost the answer
+  that had come; `factory watch --once --dry-run` left the watcher's beat, so a hold waited for a check nobody would send.
+  Red first: 3 of 3 (and an interrupt that ended the run); then OK (bin 55).
+- 2026-12-23: review 15 of v21.6: one finding, real, fixed: an agent's response stood for the owner's own check and cleared
+  the red item, and the tokens of a check already typed were lost. It still decides a lift. Red first: 1 of 1; then OK
+  (bin 56). The second full run on the stack (at review 13): three older tests fail, all v21.4's, fixed on its branch.
+- 2026-12-23: review 16 of v21.6: clear. Restacked on v21.4 as it settled and v21.5 on it: a check that fails is one of the
+  passes the status file names (`own_failure`). Red first: 1 of 1; then OK (98 of the older bin tests it meets, the
+  gate's 83, the monitor's 76).
+- 2026-12-23: review 17 of v21.6: one finding, real, fixed: a check typed whose box went out of sight before its Enter
+  (v21.5 sends none then) was counted as asked; its Enter goes once the box shows it again. Red first: 1 of 1; then OK.
+- 2026-12-23: restacked on v21.5's review 17: a box gone before a word was typed is no check sent; a gate the check shut
+  takes the offers back under `--once` too. Red first: 2 of 2; then OK.
+- 2026-12-23: review 18 of v21.6: one finding, real, fixed: the check's session took the tmux server's environment, where
+  an agent's shell reads the owner's files, so a proxy or a sign-in set there was missing; it starts in the same login
+  shell now. Red first: 1 of 1; then OK, and tried on a real tmux.
+- 2026-12-23: review 19 of v21.6: two findings, real, fixed: the check's session could not start under a shell that does
+  not read `${...:-...}` (fish), and a folder that takes no file locks failed every check. Red first: 2 of 2; then OK.
+- 2026-12-23: review 20 of v21.6: clear, on v21.5's review 17. The full run at review 17's restack: 9232 tests, 9227 passed, 0 failed, 0 errors, 5 skipped.
+- 2026-12-23: restacked on v21.5's review 20: a check sent whose box is not drawn since is told apart from one whose Enter
+  was never pressed by the typist's new words. Red first: 1 of 1; then OK.
+- 2026-12-23: review 21 of v21.6: clear; the full run beside it: 9241 tests, 9236 passed, 5 skipped. Restacked on v21.5 as
+  it settled (1da6025f): the build notes alone met.
+- 2026-12-23: review 22 of v21.6, on the final stack: clear. The full run there (c9719191): 9279 tests, 9274 passed, no
+  failure, 5 skipped.

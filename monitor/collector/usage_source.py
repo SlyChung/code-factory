@@ -19,6 +19,7 @@ HOUR = 3600
 BURN_WINDOW = 3 * HOUR
 DRAWN_STALE = 600          # v21.3: seconds without any status line drawn: the live figure is shown, and not kept
 FALLBACK_OFFSET = datetime.timezone.utc
+CHECK = "usage-check"        # v21.6: bin/usagecheck.py's NAME, the session asked for a reading before a hold lifts
 SAME_WEEK = HOUR             # reset times this close are the same week (the meter's and the engine's may differ a little)
 
 
@@ -61,6 +62,8 @@ def parse_meter(text):
             out["responded_at"] = float(m["responded_at"])
     except ValueError:
         pass
+    if m.get("agent") == CHECK:          # v21.6 (K2): the usage check's session brought it, not an agent's turn
+        out["check"] = True
     return out
 
 
@@ -198,7 +201,7 @@ class UsageSource:
         try:
             with open(os.path.join(os.path.dirname(self.meter_path), "readings.json"), "rb") as h:
                 agents = json.loads(h.read(16 * MAX_FILE).decode("utf-8"))["agents"]
-            agents = list(agents.values())
+            agents = [r for name, r in agents.items() if name != CHECK]     # v21.6: drawn whatever happens to the agents'
         except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
             return []
         out = []
@@ -235,11 +238,15 @@ class UsageSource:
             live = None                  # older than the meter's, or of an earlier week
         kept = None                      # the time the series keeps the figure at, where that is not the reading's own
         if standing or told and live is None:
-            kept = drawn                 # it stands while the status lines are drawn: an idle factory's burn falls to 0
+            # it stands while the status lines are drawn: an idle factory's burn falls to 0. v21.6: never from before its
+            # own response, which the usage check may have brought with no agent drawn
+            kept = m["responded_at"] if drawn is None else max(drawn, m["responded_at"])
             resets, seen, used, origin = m["resets_at"], m["responded_at"], m["used_percentage"], "meter"
-        elif live is not None and (live.get("resets_at") or m is not None):
+        elif live is not None and (live.get("resets_at") or m is not None and now < m["resets_at"]):
             resets = live.get("resets_at") or m["resets_at"]
             seen, used, origin = live["at"], float(live["pct"]), "rate_limits"
+        elif m is not None and now >= m["resets_at"]:     # v21.6: kept past its reset (usage_gate.merge), and over
+            return None, {"ok": False, "error": "the week reset, no reading since"}
         elif m is not None:
             resets, seen, used, origin = m["resets_at"], m["observed_at"], m["used_percentage"], "meter"
         else:
@@ -280,6 +287,7 @@ class UsageSource:
             "series_hourly": series_out,
             "observed_at": self.iso(seen),
             "source": origin,
+            "read_by": "check" if origin == "meter" and m.get("check") else "turn",     # v21.6 (K2)
         }
         src = {"ok": True, "source": origin}
         if origin == "rate_limits" and m is None:

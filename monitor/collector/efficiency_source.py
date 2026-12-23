@@ -39,7 +39,7 @@ def goals_from_roadmap(doc):
 
 class EfficiencySource:
     def __init__(self, vault, mail, runs, roster, owner, crew, kit, tz, store, clock=time.time, week_start=None,
-                 goals=None, upgrades=None, trials=None, export_dir=None, capacity=None, wait=None):
+                 goals=None, upgrades=None, trials=None, export_dir=None, capacity=None, wait=None, checks=None):
         """roster: {stem: type}; crew: {repository: trade}; week_start(): this week's start (the meter's), or None;
         goals() and upgrades(): the Roadmap's goals and Health's upgrades, for the timeline; trials(): K6's."""
         self.args = dict(vault=vault, mail=mail, runs=runs, roster=roster, owner=owner, crew=crew, kit=kit, tz=tz)
@@ -51,6 +51,7 @@ class EfficiencySource:
         self.read_at = None
         self.export_dir = export_dir     # K8: <tools_dir>/monitor/export, or None: no CSV
         self.capacity = capacity         # v21 (K5): the watcher's capacity record, exported beside the ledger
+        self.checks = checks or (lambda: [])   # v21.6 (K2): the usage checks on record (bin/usagecheck.py)
         self.lock = threading.Lock()
         self.wait, self._kept = wait, {}    # v21 (K8): {(from, to): kept.Kept} when wait is set
         self._changes, self._changes_lock = None, threading.Lock()   # v21 (repair p4): (read_at, changes)
@@ -83,6 +84,10 @@ class EfficiencySource:
             ups = self.upgrades() or []
         except Exception:
             ups = []
+        try:                                 # v21.6 (K2): what each usage check cost, before the day is written
+            self.store.add_checks("usage-check", self.checks())
+        except Exception:
+            pass
         days = base_measures.days(rec, self.tz, ledger_rows=self.store.ledger_rows(now - 2 * 86400.0, None),
                                   samples=self.store.meter_samples(), upgrades=ups, today=today, halts=self.halts(now))
         size = self.store.size()

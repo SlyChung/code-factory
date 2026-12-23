@@ -1269,6 +1269,46 @@ class HistoryStore:
                                 "VALUES (?, ?, ?, ?, ?, ?, ?, 1)", got)
             self.db.execute("COMMIT")
 
+    def add_checks(self, name, rows):
+        """v21.6 (K2): the usage checks (bin/usagecheck.py's checks.jsonl) in the ledger as an agent of their own name,
+        on no order: a row a minute and model, written again as a whole, so a file read twice counts once."""
+        got = {}
+        cut = None if self.ledger_retention is None else int((self.clock() - self.ledger_retention) // 60)
+        for r in rows:
+            try:
+                tokens = r["tokens"]
+                values = [int(tokens.get(k) or 0) for k in TOKEN_KINDS]
+                key = (int(float(r["t"]) // 60), next((m for m in ("Opus", "Sonnet", "Haiku", "Fable")
+                                                      if m.lower() in str(r.get("model")).lower()), ""))
+            except (AttributeError, KeyError, TypeError, ValueError):
+                continue                             # a check that got no answer of its own cost nothing that is known
+            if cut is not None and key[0] < cut:     # what the ledger's retention let go stays gone
+                continue
+            row = got.setdefault(key, [0] * (len(TOKEN_KINDS) + 1))
+            for i, v in enumerate(values + [1]):
+                row[i] += v
+        self.flush()
+        with self.lock:
+            first = self.db.execute("SELECT MIN(minute) FROM ledger WHERE agent != ?", (name,)).fetchone()[0]
+            got = {} if first is None else {k: row for k, row in got.items() if k[0] >= first}
+            if not got:                              # the ledger begins with an agent's first row, never with a check
+                return
+            try:
+                self.db.execute("BEGIN")
+                self.db.executemany(
+                    "INSERT INTO ledger(minute, agent, sub, model, activity, task, %s, calls, w) "
+                    "VALUES (?, ?, '', ?, 'other', '', ?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT(minute, agent, sub, model, activity, task) DO UPDATE SET calls = excluded.calls, w = excluded.w, "
+                    "%s WHERE excluded.calls > calls" % (", ".join(TOKEN_KINDS),
+                                                         ", ".join("%s = excluded.%s" % (k, k) for k in TOKEN_KINDS)),
+                    [(minute, name, model) + tuple(row) + (row_weight(model, row[:4]),)
+                     for (minute, model), row in got.items()])
+                self.db.execute("COMMIT")
+            except sqlite3.Error:
+                if self.db.in_transaction:
+                    self.db.execute("ROLLBACK")
+                raise
+
     def subagent_starts(self):
         """v19.6 (K2): every subagent run's and probe's start, oldest first: [{name, agent, t, start_size, probe}]."""
         self.flush()

@@ -29,7 +29,7 @@ SCRIPTS = {
 COMMANDS = ("init", "help") + tuple(SCRIPTS) + ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor",
                                                "fresh", "watch", "mail", "table", "window", "order", "floor", "here",
                                                "poke", "standing", "mailbox", "mcp", "board", "ledger", "spec",
-                                               "housekeep", "rehearsal", "probe", "halt", "resume", "repair")
+                                               "housekeep", "rehearsal", "probe", "halt", "resume", "repair", "usage")
 
 USAGE = """usage: factory <command> [arguments]
 
@@ -124,6 +124,8 @@ USAGE = """usage: factory <command> [arguments]
                                     record its start size, marked as a probe; says first how many sessions it will
                                     start, starts none without --yes or while the gate is shut or the pace holds
                                     (v19.6)
+  usage check                       one fresh reading of the week's usage now, from the check session (v21.6), with its
+                                    age and what it cost; held or not, never in a halt; exit 1 when none came
   halt [--now] [--why "..."]        the owner halts the factory and keeps it up (V20): nothing is typed into a
                                     session, none is started for a job, the CLI is not run; a turn under way
                                     finishes; letters are still filed. Says how many sessions are idle, let finish
@@ -210,6 +212,9 @@ def run(command, argv, prog=None):
     if command == "probe":               # v19.6 (K2): each subagent's start size, measured once; the owner's
         import fleetprobe
         return fleetagent.main(prog or "factory probe", fleetprobe.probe_body, argv)
+    if command == "usage":               # v21.6 (K1): one usage check now; the owner's
+        import usagecheck
+        return fleetagent.main(prog or "factory usage", usagecheck.usage_body, argv)
     if command == "mcp":                 # the review of #40: the [mcp] table from the old mailroom.json, writes nothing
         import mcpsettings
         return fleetagent.main(prog or "factory mcp", mcpsettings.mcp_body, argv)
@@ -276,6 +281,13 @@ def standing():
     try:                                       # v21.5 (K4): the agents whose settings are behind factory.toml
         import fleetsettings
         for line in fleetsettings.behind_lines(fleetlib.config()):
+            print(line)
+    except Exception:
+        pass
+    try:                                       # v21.6 (K2): the week's usage, when it was read and what brought it
+        import usagecheck
+        line = usagecheck.week_line(fleetlib.config())
+        if line:
             print(line)
     except Exception:
         pass

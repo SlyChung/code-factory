@@ -1405,6 +1405,9 @@ def efficiency_of(config, vault_dir, history, app):
 
     def upgrades():
         return health_source.read_upgrades(vault_dir, config.vault["decisions"])[0] if vault_dir else []
+    def checks():
+        import usagecheck
+        return usagecheck.records(config)
     return efficiency_source.EfficiencySource(
         vault=vault_dir, mail=config.correspondence, runs=os.path.join(config.correspondence, config.layout["runs"]),
         roster={s: a["type"] for s, a in config.agents.items()}, owner=config.owner_mailbox,
@@ -1412,6 +1415,7 @@ def efficiency_of(config, vault_dir, history, app):
         clock=app.clock, week_start=app.week_start, goals=goals, upgrades=upgrades, trials=trials,
         export_dir=config.at_root(os.path.join(config.layout["tools_dir"], "monitor", "export")),
         capacity=config.at_root(os.path.join(config.layout["tools_dir"], "floor", "capacity.jsonl")),
+        checks=checks,
         wait=kept.REQUEST_WAIT)                                                          # v21 (K8)
 
 

@@ -132,7 +132,7 @@ def registered_settings(registry):
             raise Refused("factory %s's settings (%s) cannot be read (%s): its sessions and ports cannot be told"
                           % (slug, path, e))
         prefix = c.launcher["session_prefix"]
-        sessions = sorted({prefix + stem for stem in c.agents} | {prefix + "watch", prefix + "fresh",
+        sessions = sorted({prefix + stem for stem in c.agents} | {prefix + "watch", prefix + "fresh", prefix + "usage-check",
                                                                    c.mcp["tmux_session"], c.monitor["tmux_session"]})
         out.append((slug, c.root, prefix, sessions, c.monitor["port"], c.mcp["port"]))
     return out
@@ -433,6 +433,7 @@ def read_marker(root):
 def outside(config, marker, home):
     """Every path the rehearsal made outside its folder: [(path, what)], only those there."""
     import factory_config
+    import usagecheck
     slug = marker["slug"]
     out = []
     for path, what in ((config.drain["state_dir"], "the drain's state"),
@@ -444,6 +445,7 @@ def outside(config, marker, home):
             out.append((path, what))
     projects = os.path.join(home, ".claude", "projects")
     dirs = {config.root} | {config.at_root(d) for a in config.agents.values() for d in [a["dir"]] + a["also_dirs"]}
+    dirs.add(usagecheck.folder(config))           # v21.6: the usage check's session
     for d in sorted(dirs):
         p = os.path.join(projects, factory_config.slug_of(d))
         if os.path.isdir(p):
@@ -491,7 +493,8 @@ def own_sessions(config):
     monitor (the second review of #48, N6: never every session that merely begins with its prefix)."""
     prefix = config.launcher["session_prefix"]
     return sorted({config.session(s) for s in config.agents} |
-                  {prefix + "watch", prefix + "fresh", config.mcp["tmux_session"], config.monitor["tmux_session"]})
+                  {prefix + "watch", prefix + "fresh", prefix + "usage-check",
+                   config.mcp["tmux_session"], config.monitor["tmux_session"]})
 
 
 def remove(root, apply, tmux="tmux", home=None, sudo=run_sudo, out=print):

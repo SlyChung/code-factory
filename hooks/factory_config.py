@@ -71,6 +71,11 @@ DEFAULTS = {
         "pace_lead": 12,
         "owner_reserve": 0,
         "pace_resume": 2,
+        # v21.6 (K1): one small session asked for a fresh reading before a hold lifts on the clock (bin/usagecheck.py)
+        "usage_check": True,
+        "check_wait_seconds": 90,
+        "check_minutes": 10,
+        "check_model": "haiku",
     },
     "drain": {
         "max_listed": 8,
@@ -1051,6 +1056,13 @@ class Config:
         g = self.gate
         if not isinstance(g.get("pace"), bool):
             raise ConfigError("%s: gate.pace is true or false (false: the pace off; every limit is still read)" % self.path)
+        if not isinstance(g.get("usage_check"), bool):
+            raise ConfigError("%s: gate.usage_check is true or false (false: a hold lifts by the clock)" % self.path)
+        for key, low, high in (("check_wait_seconds", 1, 600), ("check_minutes", 1, 1440)):
+            if not _gate_number(g.get(key)) or not low <= g[key] <= high:
+                raise ConfigError("%s: gate.%s is a number from %d to %d, not %r" % (self.path, key, low, high, g.get(key)))
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._\[\]-]*", g["check_model"]):
+            raise ConfigError("%s: gate.check_model is a model's alias or name, not %r" % (self.path, g["check_model"]))
         for key in ("pace_lead", "owner_reserve", "pace_resume"):
             if not _gate_number(g.get(key)):
                 raise ConfigError("%s: gate.%s is a number, 0 or more, not %r" % (self.path, key, g.get(key)))

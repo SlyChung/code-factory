@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v21.6 | at the tag | A quick check of the usage before a hold lifts: one small call asks for the week's figure just before the clock would lift a hold, and the dashboard says when the week was read and by what | kit | proposed |
 | v21.5 | at the tag | A trade fills the places it is given: told at its own prompt, its subagents running or not, of every order it has a place for; named no new order past its context's threshold; the places a trade could fill counted and red on Health; a changed factory.toml taken up without a restart | kit | proposed |
 | v21.4 | at the tag | A factory that can be read from its files: one status file and one line each pass, who wrote what to the meter, times a person can read, what followed each poke, and no idle clear over an unread letter | kit | proposed |
 | v21.3 | at the tag | The newest response wins: the usage meter takes the figure of the session that last got a response, so a mid-week reset is seen at once and an old figure drawn again changes nothing | kit | proposed |
@@ -76,6 +77,71 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v21.6
+
+**v21.6: a quick check of the usage before a hold lifts.** From the owner's brief of 2026-12-22 ("a quick check of the
+usage before a hold lifts"). While a hold is on, no agent asks Claude for anything, so the week's stored figure grows
+old, and the clock alone lifted the hold on it. Now one small call asks for the figure just before such a lift, and
+the lift is decided on the answer.
+
+### The check (K1)
+
+- **When.** The watcher checks once when a hold would lift on the clock alone and the stored response is older than
+  `gate.check_minutes`: the pace's own lift, and the week's reset where the pace or the threshold held. Never on a
+  timer, never while the factory is halted, never twice within `gate.check_minutes` (a reset
+  that comes sooner after a check waits for its own, 10 minutes at most). While it
+  waits for the answer, the watcher does nothing else. `factory usage check` asks for one now.
+- **What it decides.** Still over the line: the hold stays, with its new resume time, and nobody is told. Under it:
+  work resumes as it does today. No answer within `gate.check_wait_seconds`: work resumes on the stored reading, as in
+  v21.5, and Health shows it. A check that fails never keeps the factory held. No agent's pick goes through while a
+  lift waits for its check.
+- **What asks.** A session of its own, `<launcher.session_prefix>usage-check`, that `factory up` starts, `factory down`
+  stops and `factory status` lists. It is no agent: no charter, no mail, no board, no connectors, no tools, no place, and
+  its response is no agent's work. It runs in a folder of its own beside the meter, on the cheapest model, reads none of
+  the user's or project's settings, and is cleared after each check, so each one costs the same.
+- **What it costs.** One line of a prompt, one word back. The whole request the CLI made was about 2.4 KB against a
+  stand-in API (CLI 2.1.356, 2026-12-22). `factory usage check` prints the tokens the plan really counted.
+- **How the figure comes back.** By the status line, as every agent's does: the kit reads no credential and calls no
+  endpoint. The check counts as answered once the meter holds a response later than the check was sent.
+- **The meter keeps the week's last reading past its reset** until the next week's comes, so a hold that ended there is
+  known to have. It decides nothing by then. An idle session's redraw used to drop it.
+
+### Shown (K2)
+
+- **When the week was read, and by what:** the dashboard's header, Health's pace line and `factory status` say `read
+  14:02 (3 min ago) by a check`, or `by an agent's turn`. A reading that names no source is an agent's turn.
+- **A check that got no answer** is a red item on Health with its time and why, cleared by the next one answered.
+- **The checks' tokens** are in the usage ledger under their own name, `usage-check`: Efficiency and the day's export.
+- **v21.4's files know of it:** an unanswered check makes the one-line status say `RED`; a week past its reset reads
+  `meter ?%` there; the check's session is not named among the meter's stale writers.
+- **The last 500 checks** are kept in `<tools_dir>/usage/check/checks.jsonl`: when, why, what it read, held or not.
+
+### Defaults one edit can undo
+
+| Default | Where | Value |
+| --- | --- | --- |
+| Whether a lift is checked at all | `gate.usage_check` | true |
+| How long a check waits for its answer | `gate.check_wait_seconds` | 90 s |
+| The least time between two checks, and how old the stored response must be | `gate.check_minutes` | 10 |
+| The model asked | `gate.check_model` | `haiku` |
+| How old the watcher's last pass may be for a hold to wait for its check | `bin/usagecheck.py` `WATCHER_SECONDS` | 600 s |
+| How long a reset waits after an earlier check for its own | `bin/usagecheck.py` `RESET_WAIT` | 600 s |
+| How long past its wait a check that never ends still holds a lift | `bin/usagecheck.py` `HANGING` | 60 s |
+| How many checks are kept on record | `bin/usagecheck.py` `RECORDS` | 500 |
+
+### Upgrading
+
+`factory apply kit v21.6`; `factory verify`; then `factory down`, `factory up`, `factory monitor restart`, and `factory
+usage check` once: it should print the week's figure, read just now by a check. No agent's file changes, so there is no
+`upgrades/v21.6.toml`.
+
+**If it prints that no reading came,** the CLI may be asking whether to trust the check's folder, once, as it does for
+any new folder outside a trusted one. The kit never answers that for you: `tmux attach -t
+<launcher.session_prefix>usage-check`, answer, detach, and run `factory usage check` again.
+
+**A running factory.** A hold in force at the install is checked when it would lift. Until `factory up` has started the
+session once, holds lift as before. The owner's mailbox gets nothing new.
 
 ## v21.5
 

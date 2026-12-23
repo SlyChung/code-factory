@@ -309,11 +309,14 @@ def pace_now(config, now=None, write=False):
             if write:
                 _write_pace(config, saved)
         else:                                       # until the watcher's first fresh reading, the pace holds nothing
-            return {"line": None, "ceiling": g["threshold"] - g.get("owner_reserve", 0), "holding": False,
-                    "resumes_at": None, "used": week.get("used_percentage"), "state": info["state"], "changed": False}
+            return _until_checked(config, now, saved, {
+                "line": None, "ceiling": g["threshold"] - g.get("owner_reserve", 0), "holding": False,
+                "resumes_at": None, "used": week.get("used_percentage"), "state": info["state"], "changed": False})
     same = usage_gate.same_window(saved.get("resets_at"), week.get("resets_at"))
     was = bool(saved.get("holding")) and same
     got = usage_gate.pace(info, g, now, holding=was, anchor=saved.get("anchor"))
+    if was:
+        got = _until_checked(config, now, saved, got)
     changed = got["holding"] != was
     if write and (changed or not same):
         holds = [h for h in saved.get("holds") or [] if isinstance(h, dict)]
@@ -322,7 +325,36 @@ def pace_now(config, now=None, write=False):
             holds = (holds + [beside(config, {"t": now, "holding": got["holding"], "used": got["used"],
                                               "line": got["line"]})])[-PACE_HOLDS:]
         _write_pace(config, dict(saved, holding=got["holding"], resets_at=week.get("resets_at"), t=now, holds=holds))
+    if not was:                          # v21.6 (K1): the threshold's own hold, which no record keeps, ended by the reset
+        got = _until_checked(config, now, saved, got)
     return dict(got, state=info["state"], changed=changed)
+
+
+def _until_checked(config, now, saved, got):
+    """v21.6 (K1): the pace, still holding where the clock alone would lift the hold and the usage check
+    (bin/usagecheck.py) comes first; one that cannot be told holds nothing."""
+    try:
+        import usagecheck
+        if got["holding"] or not usagecheck.waits(config, now, saved):
+            return got
+    except Exception:
+        return got
+    return dict(got, holding=True, line=got["ceiling"] if got["line"] is None else got["line"], resumes_at=now)
+
+
+def check_pass(config, now):
+    """v21.6 (K1): the watcher's, before any other pass, when neither halted nor shut: a hold due to lift on the clock
+    is checked first. -> (lines, wait): wait True when this turn runs no pass."""
+    import usagecheck
+    start = time.monotonic()
+    try:
+        out = usagecheck.before_lift(config, now)
+        own_failure("check")
+        return out
+    except Exception as problem:                  # the time it failed, not the time it began: its spacing runs from here
+        own_failure("check", problem)
+        usagecheck.failed(config, now + time.monotonic() - start, problem)
+        return [("*", "the usage check failed: %s; the clock decides" % type(problem).__name__)], False
 
 
 def _fresh(week, g, now):
@@ -902,7 +934,8 @@ def shut_letter(config, now, file_letter=None):
         picked = []
     week = (info.get("limits") or {}).get(usage_gate.WEEK) or {}       # the fourth review of #48 (4): the week too
     week_used, week_resets = week.get("used_percentage"), week.get("resets_at")
-    week_over = isinstance(week_used, (int, float)) and week_used >= g["threshold"]
+    week_over = (isinstance(week_used, (int, float)) and week_used >= g["threshold"]
+                 and not (isinstance(week_resets, (int, float)) and now >= week_resets))    # v21.6: kept past its reset
     then = ("then the week, at %d%% and over the threshold too, keeps it shut until it resets%s, and no other "
             "letter comes for that." % (int(week_used), " on %s" % day_clock_text(config, week_resets)
                                           if isinstance(week_resets, (int, float)) else "")
@@ -1341,7 +1374,7 @@ def status_written(config, now, failed=None):
     try:
         import statusfile
         if halt.read(config) is not None or gate_is_shut(config, now):
-            for part in ("pace", "places", "pokes"):          # they do not run now: whether they would is not known
+            for part in ("pace", "places", "pokes", "check"):          # they do not run now: whether they would is not known
                 own_failure(part)
         parts = ([failed] if failed else []) + ["%s %s" % x for x in sorted(FAILING.items())]
         statusfile.write(config, now, failed=", ".join(parts) or None)
@@ -1423,7 +1456,20 @@ def main(argv):
             offers_back(config)
             status_written(config, now)
             return 0
-        beat(config, now, FRESH_EVERY)
+        if not dry:                       # v21.6: a dry run sends no check, so it is no sign of a watcher that will
+            beat(config, now, FRESH_EVERY)
+        lines, wait = ([], False) if halted or dry else check_pass(config, now)      # v21.6 (K1)
+        for stem, outcome in lines:
+            print("%-6s %-14s %s" % ("usage", stem, outcome))
+        now = time.time() if lines else now
+        if wait:
+            status_written(config, now)
+            return 0
+        if lines and gate_is_shut(config, now):      # what the check read may shut it
+            print("the usage gate is shut: no pass runs")
+            offers_back(config)
+            status_written(config, now)
+            return 0
         for stem, outcome in ([] if halted else fresh().pass_once(config, now, dry_run=dry,
                                                                   silent=silent_agents(config, now))):
             print("%-6s %-14s %s" % ("fresh", stem, outcome))
@@ -1461,7 +1507,15 @@ def main(argv):
             said("monitor", monitor_pass(config, now))           # K1 (first-day faults): halted or not
             said("repair", repair_pass(config, now), every_line=True)     # v20.5: a repair window's limit, halted or not
             halted = halt.read(config) is not None    # V20, the halt (H2): no pass runs, the fresh pass included
-            if not halted and gate_is_shut(config, now):
+            wait = False
+            if not halted and not gate_is_shut(config, now):         # v21.6 (K1): a hold due to lift is checked first
+                lines, wait = check_pass(config, now)
+                said("usage", lines)
+                if lines:                    # a check takes up to gate.check_wait_seconds: the turn goes on from now
+                    now, halted = time.time(), halt.read(config) is not None
+            if wait:
+                pass
+            elif not halted and gate_is_shut(config, now):
                 shut_letter(config, now)  # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
                 offers_back(config)
                 failed = None

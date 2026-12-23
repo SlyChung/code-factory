@@ -40,6 +40,7 @@ LOCK_SECONDS = 10.0               # a status line waits this long for another's 
 DRAWN_WITHIN = 2.0                # a response is drawn this soon after it ends (0.3 s, and the script's start)
 SESSIONS_KEPT = 4                 # an agent's last sessions kept apart
 NAME_CHARS = 120
+CHECK = "usage-check"             # v21.6: the usage check's session (bin/usagecheck.py): drawn, and no agent
 
 
 def path_of(meter_path):
@@ -58,8 +59,10 @@ def read(meter_path):
 
 
 def last_drawn(meter_path, now):
-    """When any agent's status line was last drawn, or None: whether the meter is being written at all."""
-    return max((t for t in (_clock(r.get("read_at"), now) for r in read(meter_path).values()) if t is not None),
+    """When any agent's status line was last drawn, or None: whether the meter is being written at all. The usage check's
+    own line (v21.6) is drawn whatever happens to the agents', and says nothing of them."""
+    return max((t for t in (_clock(r.get("read_at"), now) for name, r in read(meter_path).items()
+                if name != CHECK) if t is not None),
                default=None)
 
 

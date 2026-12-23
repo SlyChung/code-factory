@@ -1077,6 +1077,19 @@ class HealthSource:
         except Exception:
             return None
 
+    def usage_check_now(self):
+        """v21.6 (K2): a usage check that got no answer and no later one that did (bin/usagecheck.py's state): {since,
+        text}, or None."""
+        try:
+            with open(getattr(site.SITE, "checks", None) or os.devnull, encoding="utf-8") as h:
+                got = json.load(h).get("unanswered")
+            since = datetime.datetime.fromtimestamp(float(got["since"]), self.tz)
+        except (AttributeError, KeyError, OSError, OverflowError, TypeError, ValueError):
+            return None
+        return {"since": since.replace(microsecond=0).isoformat(), "text":
+                "the usage check got no answer at %s (%s): holds lift on the stored reading until one does"
+                % (since.strftime("%Y-%m-%d %H:%M"), got.get("why") or "no reason kept")}
+
     def halt_now(self):
         """V20 (H5): the owner's halt (halt_source.block), read from its record at each request."""
         import halt_source
@@ -1405,6 +1418,7 @@ class HealthSource:
         out["permissions"] = self.permissions_now()   # v18.5 (K4)
         out["owner_chores"] = self.owner_chores_now()  # v19
         out["mcp"] = self.mcp_now()                   # v18.7 (K1.5)
+        out["usage_check"] = self.usage_check_now()   # v21.6 (K2)
         out["provisional"] = self.provisional_now()   # v18.5 (K1)
         out["halt"] = self.halt_now()                 # V20 (H5)
         try:                           # v15.1: the collector's parts that keep failing, read now, not at the nightly compute

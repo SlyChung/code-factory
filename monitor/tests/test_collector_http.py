@@ -11,7 +11,8 @@ AGENT_KEYS = {"id", "name", "kind", "parent", "model", "state", "task", "tool", 
               "state_since", "waiting_message_id", "history",
               "session", "session_t0",     # v19.2 (A6): the agent's newest session (a subagent's row has none)
               "own_state"}                 # v21.5: that session's own loop
-USAGE_KEYS = {"used_pct", "target_pct", "week_start", "reset_at", "burn_pct_per_h_3h", "series_hourly", "observed_at", "source"}
+USAGE_KEYS = {"used_pct", "target_pct", "week_start", "reset_at", "burn_pct_per_h_3h", "series_hourly", "observed_at", "source",
+              "read_by"}                       # v21.6 (K2)
 
 
 def listing(*roots):

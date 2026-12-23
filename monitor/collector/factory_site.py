@@ -23,8 +23,9 @@ class Site:
                  pace_tolerance=1.0, decisions="Decisions", installs=None, changelog=None, runs="runs", outside=(),
                  waiting_stale_days=7, reads=None, pokes=None, outside_sessions=None, mail_old_hours=24, settings=None,
                  floor=None, stall_hours=24, on_demand=(), standing=None, permissions=None, mcp=None, vault_dir=None,
-                 held_limit_hours=24, halt=None):
+                 held_limit_hours=24, halt=None, checks=None):
         """roster: [(stem, kind, type)] in table order; aliases: {old name: stem}."""
+        self.checks = checks                  # v21.6 (K2): the usage check's state.json (bin/usagecheck.py)
         self.halt = halt                      # V20 (H5): <tools_dir>/halt, the owner's halt record (halt_source.py)
         self.vault_dir = vault_dir            # v19.1 (K7): the vault, whose board record holds the work orders once converted
         self.held_limit_hours = held_limit_hours  # v19.1 (K2): board.held_limit_hours
@@ -122,7 +123,15 @@ def from_config(config):
                 stall_hours=float((getattr(config, "floor", None) or {}).get("stall_hours", 24)),
                 on_demand=config.on_demand() if hasattr(config, "on_demand") else (),
                 standing=standing_paths(config), permissions=permission_paths(config), mcp=mcp_paths(config),
-                halt=halt_path(config))
+                halt=halt_path(config), checks=checks_path(config))
+
+
+def checks_path(config):
+    """v21.6 (K2): the usage check's own state, beside the meter; None for a stand-in config."""
+    try:
+        return os.path.join(os.path.dirname(config.at_root(config.gate["meter_file"])), "check", "state.json")
+    except (AttributeError, KeyError, TypeError):
+        return None
 
 
 def halt_path(config):

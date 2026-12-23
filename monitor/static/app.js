@@ -257,7 +257,8 @@
   }
   function readAge(usage, now) {
     var t = usage && typeof usage.observed_at === "string" ? Date.parse(usage.observed_at) : NaN;
-    return isNaN(t) ? "" : " · read " + L.formatAge(Math.max(0, (now - t) / 1000)) + " ago";
+    return isNaN(t) ? "" : " · read " + L.formatAge(Math.max(0, (now - t) / 1000)) + " ago" +
+      (usage.read_by === "check" ? " by a check" : usage.read_by === "turn" ? " by an agent's turn" : "");   // v21.6 (K2)
   }
   function usageBlock(usage, now) {
     var p = L.pace(usage, now, PACE_TOLERANCE_PTS);

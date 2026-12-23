@@ -51,7 +51,8 @@
     if (hl) all.push({ kind: "halt", text: hl });
     var gt = gateText(gate);
     if (gt) all.push({ kind: "gate", text: gt });
-    if (pace && pace.holding && pace.words) all.push({ kind: "pace", text: "Pace: " + pace.words });
+    if (pace && pace.holding && pace.words) all.push({ kind: "pace", text: "Pace: " + pace.words +
+      (pace.read ? " \u00b7 " + pace.read : "") });              // v21.6 (K2): when the week was read, and by what
     if (!all.length) return null;
     var also = all.slice(1);
     return { main: all[0], also: also,

@@ -33,7 +33,7 @@ class UsageMapping(unittest.TestCase):
         self.assertEqual(u["observed_at"], usage_source.iso(RESETS - 3 * 86400 - 192, self.src.tz))
         self.assertTrue(u["observed_at"].endswith("-04:00"))
         self.assertEqual(set(u), {"used_pct", "target_pct", "week_start", "reset_at", "burn_pct_per_h_3h",
-                                  "series_hourly", "observed_at", "source"})
+                                  "series_hourly", "observed_at", "source", "read_by"})
         self.assertEqual(u["series_hourly"][0]["source"], "meter")
         self.assertEqual(len(u["series_hourly"]), 1)           # one on the first successful read
         self.assertEqual(u["series_hourly"][0]["used_pct"], 15.8)
