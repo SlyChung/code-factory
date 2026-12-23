@@ -2420,3 +2420,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   run could have its Enter land on a permission prompt one of them had just asked: no Enter is pressed now while no box
   shows. The item for a changed monitor setting left out that `factory down` leaves the monitor running. Red first: 2 of
   97; then OK. Then moved onto v21.4 at 4b6b702.
+- 2026-12-23: review 17 of v21.5 (on 4b6b702..d55e338): four findings. Three real, fixed: a line left with no Enter was
+  not known for the kit's afterwards; its words could reach a prompt that came just before them (the box is read again
+  before the keys now; the milliseconds left are said in the CHANGELOG); `factory watch --once` under a shut gate did
+  not take the offer back. The fourth, a watcher started anew taking up a file the last one refused, is how a start has
+  always read it: no code, said in the CHANGELOG. Red first: 3 of 101; then OK.

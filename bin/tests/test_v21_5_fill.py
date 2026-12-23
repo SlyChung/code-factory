@@ -1210,6 +1210,18 @@ class APromptAtTheEnter(unittest.TestCase):
         self.assertEqual(got[0], typist.UNREAD)
         self.assertIn("out of sight", got[1])
 
+    def test_no_word_is_typed_when_the_prompt_came_first(self):
+        """Review 17: a digit of the line would choose an answer too, so the box is read again just before it."""
+        import typist
+        keys, seen, box = [], [], self.BOX % ""
+        for name, stand in (("capture", lambda *a: seen.append(1) or (box if len(seen) == 1 else self.PROMPT)),
+                            ("_keys", lambda t, g, args: keys.append(args)), ("wait", lambda s: None),
+                            ("typing", lambda *a: False)):
+            self.addCleanup(setattr, typist, name, getattr(typist, name))
+            setattr(typist, name, stand)
+        self.assertEqual(typist.line("tmux", "x:", "x", "pick 1 now")[0], typist.UNREAD)
+        self.assertEqual(keys, [])
+
     def test_with_the_box_there_it_goes_in(self):
         typist, got, keys = self.typed(False)
         self.assertEqual((got[0], keys), (typist.SUBMITTED, [["-l", "pick it now"], ["Enter"]]))
@@ -1217,6 +1229,40 @@ class APromptAtTheEnter(unittest.TestCase):
     def test_the_owner_s_own_stop_is_typed_whatever_is_drawn(self):
         _, _, keys = self.typed(True, blind=True)
         self.assertIn(["Enter"], keys)
+
+
+class ReviewSeventeen(Fill):
+    """Review 17 of v21.5: a line left with no Enter is known for the kit's; the gate shut in a watch of one turn."""
+    def test_a_line_typed_and_given_no_enter_is_in_the_ledger_as_the_kit_s(self):
+        import typist
+        self.turn(NOW)
+        self.addCleanup(setattr, typist, "line", typist.line)
+        self.addCleanup(setattr, typist, "running", typist.running)
+        typist.line, typist.running = lambda *a, **k: (typist.UNREAD, typist.OUT_OF_SIGHT), lambda s: True
+        text = "an order is held; another is free: take it up"
+        typist.send(self.config(), "builders", text, now=NOW)
+        led = typist.unsent(self.config(), "builders")
+        self.assertEqual((led["hash"], led["pasted"]), (typist.digest(text), True))
+
+    def test_one_turn_under_a_shut_gate_takes_the_offer_back(self):
+        import theloop
+        self.give(3)
+        self.order("alpha")
+        self.at_its_prompt()
+        self.turn(NOW)
+        self.assertIn("builders", theloop.read_state(self.config())["places_told"])
+        F, config = self.fleetwatch, self.config()
+        import fleetlib
+        lib = type("L", (), {"config": staticmethod(lambda: config), "letter_date": staticmethod(fleetlib.letter_date)})
+        for name, stand in (("lib", lambda: lib), ("gate_is_shut", lambda *a: True), ("shut_letter", lambda *a: None),
+                            ("monitor_pass", lambda *a: []), ("repair_pass", lambda *a: [])):
+            self.addCleanup(setattr, F, name, getattr(F, name))
+            setattr(F, name, stand)
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            F.main(["--once"])
+        self.assertEqual(theloop.read_state(self.config()).get("places_told") or {}, {})
 
 
 class ASettingChanged(Fill):

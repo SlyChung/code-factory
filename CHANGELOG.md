@@ -107,7 +107,8 @@ in four free repositories. It was told late, because its background subagents we
   factory with extra places is now told to file nothing while its subagents run it in the background.
 - **A subagent's permission prompt does not hold the tell back.** Lanes draw the session as waiting, as before; the
   monitor's mod now also says what the session's own loop is. Nothing is typed while a prompt is on the screen, and
-  a line's Enter waits until the box is seen again: one asked between the two is never answered by it.
+  a line's Enter waits until the box is seen again: one asked between the two is not answered by it. What is left
+  is the moment between that last look and the key, a few milliseconds, which no reading of a screen closes.
 - **An order picked and ended between two passes ends its session,** as one the kit saw in work does.
 
 ### A fresh session for rolling work (K2)
@@ -141,7 +142,9 @@ shut gate) is not counted, and a watcher that stopped, or whose step failed, lea
   the monitor were started with (`project.root`, a folder in `[layout]`, the `dir` or `type`
   of an agent whose session is up, or that agent gone, `launcher.session_prefix`, `monitor.history_db`,
   `monitor.tmux_session`) is not taken up either: the item says to put it back, `factory down` (and, for the monitor's,
-  to end its session, which `factory down` leaves), change it, `factory up`. An agent added, or retired with its session down, is taken up.
+  to end its session, which `factory down` leaves), change it, `factory up`. An agent added,
+  or retired with its session down, is taken up. A watcher started anew reads the file as it stands, as it always has:
+  put a file at fault right before restarting it.
 - **`factory status` lists the agents whose settings are behind `factory.toml`**, with the commands that bring them up to
   date (a raised ceiling sizes a trade's subagent limit). The raised ceiling itself is in force one pass later with no
   restart, as the brief asks, so until a trade is restarted it may be told of more orders than its session runs
