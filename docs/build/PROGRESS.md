@@ -2501,3 +2501,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   could be offered nothing and wait. Decided: the first order of a trade with nothing in work is always named to it, and
   what that may cost another trade (one refused pick) is in the CHANGELOG. Red first: 1 of 143, the test of review 40
   changed to the rule.
+- 2026-12-23: review 42 of v21.5 (on 4b6b702..e932224): one finding, real, fixed: a trade past its threshold with a
+  clear owed already, or held by an unread letter, is not given a second one for the threshold. Red first: 1 of 144.

@@ -1913,6 +1913,34 @@ class ReviewForty(Fill):
                 self.picked(oid, s)
 
 
+class ReviewFortyTwo(Fill):
+    """Review 42 of v21.5: a clear owed already keeps its own reason, and waits for a letter as it did."""
+    def test_a_trade_past_its_threshold_that_went_idle_is_not_cleared_over_a_letter(self):
+        import theloop
+        self.give(3)
+        self.turn(NOW - 8 * MIN)
+        oid = self.order("alpha", "smiths")
+        self.picked(oid, "smiths")
+        self.lane("smiths", state="working", ctx=95000, own="working")
+        self.turn(NOW - 6 * MIN)
+        self.assertIn("smiths", theloop.read_state(self.config())["finishing"])
+        r = self.run_board("stuck", oid, "--where", "the build", "--why", "it cannot be done as written", where="smiths")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.idle("smiths")
+        self.lane("smiths", state="working", ctx=95000, own="working")
+        self.turn(NOW - 4 * MIN)
+        why = theloop.read_state(self.config())["clears_owed"]["smiths"]["why"]
+        self.lane("smiths", state="working", ctx=95000, own="working")
+        with mock.patch.object(theloop, "unread", lambda config, stem: ["a letter"] if stem == "smiths" else []):
+            self.turn(NOW - 2 * MIN)
+            owed = theloop.read_state(self.config())["clears_owed"].get("smiths")
+            self.assertIn((owed or {}).get("why"), (None, why))
+            self.lane("smiths", ctx=95000)
+            self.turn(NOW)
+            self.assertTrue(why.startswith(theloop.IDLE_CLEAR), why)
+            self.assertNotIn("/clear", self.typed_to("smiths"))
+
+
 class ASettingChanged(Fill):
     def setUp(self):
         super().setUp()

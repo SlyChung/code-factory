@@ -1772,7 +1772,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                     and not [x for x in ended if x.split()[0] == o["id"]]):
                 ended.append("%s %s" % (o["id"], o["status"]))
         if not work:
-            if not ended and stem in had and not seen(stem, had[stem], 0):    # its last order withdrawn, or another's
+            if (not ended and stem in had and stem not in owed and stem not in unread_held     # (nor one owed already)
+                    and not seen(stem, had[stem], 0)):      # its last order withdrawn, or another's
                 clear(stem, "past its context's threshold, nothing left in work")     # now: no ending, and as full
             if ended:
                 ends.setdefault(stem, {"order": ended[-1].split()[0], "since": now})   # K3: told within told_minutes
