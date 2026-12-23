@@ -1269,8 +1269,11 @@ def monitor_pass(config, now):
 
 
 def offers_back(config):
-    """v21.5 (K1): the gate is shut, so a pick of the orders a trade was told of is refused: told again once it opens."""
+    """v21.5 (K1): the gate is shut, so a pick of the orders a trade was told of is refused: told again once it opens,
+    and the time until then is not counted against anyone."""
+    import places
     import theloop
+    places.pause(config)
     state = theloop.read_state(config)
     if state.get("places_told"):
         state["places_told"] = {}

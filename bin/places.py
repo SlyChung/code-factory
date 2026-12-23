@@ -641,14 +641,22 @@ def with_picked(rec, ids):
     return rec
 
 
-def counted(seconds, last, now):
+def pause(config):
+    """The gate is shut: no time from the last turn to the next one that runs is time a place stood unfilled."""
+    st = read_state(config)
+    if (st.get("fillable") or {}).get("last") is not None:
+        st["fillable"]["last"] = None
+        _write_state(config, st)
+
+
+def counted(config, seconds, last, now):
     """A clock that counts only while the watcher turns: `seconds` so far, and the time since the last turn when that is
     no longer than GAP. A halt, a shut gate or a stopped watcher adds nothing."""
     try:
         gone = now - float(last)
     except (TypeError, ValueError):
         return seconds or 0
-    return (seconds or 0) + (gone if 0 < gone <= GAP else 0)
+    return (seconds or 0) + (max(0, waited(config, float(last), now)) if 0 < gone <= GAP else 0)
 
 
 def _fillable(config, st, places, now, rec=None):
@@ -667,11 +675,11 @@ def _fillable(config, st, places, now, rec=None):
         got = {}                                  # a measure: the turn never waits on it
     n = sum(len(ids) for ids in got.values())
     had = was.get("stood") or {}                  # each order's own time: places filled each pass, new ones opening,
-    stood = {i: counted(had[i], was.get("last"), now) if i in had else 0 for ids in got.values() for i in ids}
+    stood = {i: counted(config, had[i], was.get("last"), now) if i in had else 0 for ids in got.values() for i in ids}
     offered, before = {}, was.get("orders") or {}  # are not places that stood; and each trade's, while it is offered
     for t in got:                                 # some and has picked none: a higher order arriving does not start it again
         none = before.get(t) and all(unpicked(rec.orders.get(i)) for i in before[t])
-        offered[t] = counted((was.get("trades") or {}).get(t), was.get("last"), now) if none else 0
+        offered[t] = counted(config, (was.get("trades") or {}).get(t), was.get("last"), now) if none else 0
     st["fillable"] = {"n": n, "orders": got, "last": now, "stood": stood, "trades": offered,
                       "seconds": max([*stood.values(), *offered.values()], default=0)}
     return rec

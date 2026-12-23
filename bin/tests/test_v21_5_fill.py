@@ -1335,6 +1335,36 @@ class ReviewNineteen(Fill):
         self.assertEqual([r.returncode for r in got], [0], [r.stderr for r in got])
 
 
+class ReviewTwenty(Fill):
+    """Review 20 of v21.5: a halt or a shut gate shorter than GAP is no time a place stood."""
+    def stood(self, now):
+        config = self.config()
+        st = self.places.read_state(config)
+        st.update(places=8, t=now)
+        self.places._fillable(config, st, 8, now, self.board.load(self.vault))
+        self.places._write_state(config, st)
+        return st["fillable"]["seconds"]
+
+    def test_a_short_halt_is_not_counted(self):
+        import halt
+        self.give(8)
+        self.order("alpha")
+        self.stood(NOW)
+        self.assertEqual(self.stood(NOW + 2 * MIN), 2 * MIN)
+        self.addCleanup(setattr, halt, "elapsed", halt.elapsed)
+        halt.elapsed = lambda config, since, now: max(0, now - since - 7 * MIN)      # seven of the next nine minutes
+        self.assertEqual(self.stood(NOW + 11 * MIN), 4 * MIN)
+
+    def test_a_short_shut_gate_is_not_counted(self):
+        self.give(8)
+        self.order("alpha")
+        self.stood(NOW)
+        self.assertEqual(self.stood(NOW + 2 * MIN), 2 * MIN)
+        self.fleetwatch.offers_back(self.config())                 # the gate shut at the next turn
+        self.assertEqual(self.stood(NOW + 10 * MIN), 2 * MIN)
+        self.assertEqual(self.stood(NOW + 12 * MIN), 4 * MIN)
+
+
 class ASettingChanged(Fill):
     def setUp(self):
         super().setUp()

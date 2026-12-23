@@ -2432,3 +2432,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23: review 19 of v21.5 (on 4b6b702..874049c): one finding, real, fixed: a trade told of a place could have its
   pick refused while the pass that told it was still typing, for the trades set aside were written only at its end. Red
   first: 1 of 105; then OK.
+- 2026-12-23: review 20 of v21.5 (on 4b6b702 to review 19's commit): one finding, real, fixed: a halt or a shut gate of
+  under ten minutes was counted as time a place stood unfilled; the clocks read `halt.elapsed` now, and stop while the
+  gate is shut. Red first: 2 of 107; then OK. CI's full run on review 17's code passed on Python 3.11.

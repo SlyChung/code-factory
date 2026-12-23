@@ -1041,7 +1041,7 @@ def not_taken(config, rec, state, offer, holding, now):
         if t.get("answered") or not left or holding():
             t.update(waited=0, last=now, named=False)
             continue
-        t.update(waited=places.counted(t.get("waited"), t.get("last"), now), last=now)
+        t.update(waited=places.counted(config, t.get("waited"), t.get("last"), now), last=now)
         bound = config.board.get("told_pick_minutes", 15)
         if t["waited"] >= bound * 60 and not t.get("named"):
             t["named"] = True
