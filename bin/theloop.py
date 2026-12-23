@@ -753,21 +753,29 @@ def tells_end(state, ids, now, rec=None):
 
 
 def offers_end(state, now, rec=None, stem=None):
-    """v21.7: tells_end for what one trade (stem None: every trade) was told it has places for, taken off its record."""
-    offers = state.get("places_told") or {}
-    for s in [s for s in offers if stem in (None, s)]:
-        tells_end(state, offers.pop(s).get("orders") or [], now, rec)
+    """v21.7: tells_end for what one trade was told it has places for, taken off its record. stem None: every trade, and
+    what each was told at its idle too."""
+    for part in ("places_told",) + (("told_orders",) if stem is None else ()):
+        offers = state.get(part) or {}
+        for s in [s for s in offers if stem in (None, s)]:
+            tells_end(state, offers.pop(s).get("orders") or [], now, rec)
 
 
 def tells_of_gone(state, rec, lanes, running, now):
-    """v21.7: tells_end for what a trade's session was told, when that session is gone: down, or another in its place."""
+    """v21.7: tells_end for what a trade's session was told, when that session is gone: down, or another in its place. An
+    offer stays on its own record (places_told), where trade_tell and not_taken find it."""
     by = state.setdefault("told_orders", {})
-    for stem, t in list(by.items()):
-        session = (lanes.get(stem) or {}).get("session")
-        if t["session"] is None and session != t["old"]:
-            t["session"] = session                # typed into a session just begun: the first one seen
-        if not running(stem) or (session is not None and t["session"] not in (None, session)):
-            tells_end(state, by.pop(stem)["orders"], now, rec)
+    for part in (by, state.get("places_told") or {}):
+        for stem, t in list(part.items()):
+            session = (lanes.get(stem) or {}).get("session")
+            if t.get("session") is None and session != t.get("old"):
+                t["session"] = session            # typed into a session just begun: the first one seen
+            if t.get("ended") or running(stem) and (session is None or t.get("session") in (None, session)):
+                continue
+            tells_end(state, t.get("orders") or [], now, rec)
+            t["ended"] = True
+            if part is by:
+                part.pop(stem)
 
 
 def told_places(state, rec, stem, names, session, now, old=None):
@@ -2103,10 +2111,11 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             told_now.add(stem)
             what = "started"
         told[stem] = had + [told_key(o) for o in new]
-        state["told_orders"][stem] = {"session": session if what == "told" else None, "old": session,
+        told_to = session if what == "told" and stem not in cleared_at else None     # else the next session seen
+        state["told_orders"][stem] = {"session": told_to, "old": session,
                                       "orders": [k.rsplit("@", 1)[0] for k in told[stem]]}
         if names:
-            told_places(state, rec, stem, names, session if what == "told" and stem not in cleared_at else None, now, session)
+            told_places(state, rec, stem, names, told_to, now, session)
         if rule_key:                              # v21.2 (K2): not told the same again between its turns
             several = state.setdefault("several_told", {})
             several[stem] = ((several.get(stem) or []) + [rule_key])[-20:]

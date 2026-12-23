@@ -626,9 +626,14 @@ class WithTheLoop(F.Fill):
         rec = self.board.load(self.vault)
 
         def gone(t, session, up=True):
-            state = {"told_orders": {"builders": dict(t, orders=[self.oid])}}
-            theloop.tells_of_gone(state, rec, {"builders": {"session": session}}, lambda stem: up, NOW)
-            return state.get("tells_ended") or {}
+            got = []
+            for part in ("told_orders", "places_told"):      # told at its idle, and at its prompt beside its work
+                state = {part: {"builders": dict(t, orders=[self.oid])}}
+                for n in (0, 1):                             # once, not at each pass after it
+                    theloop.tells_of_gone(state, rec, {"builders": {"session": session}}, lambda stem: up, NOW + n)
+                got.append(state.get("tells_ended") or {})
+            self.assertEqual(got[0], got[1])
+            return got[0]
         at = {"session": "s1", "old": "s1"}
         self.assertEqual(gone(at, "s1"), {})
         self.assertEqual(gone(at, None), {}, "its lane cannot be read")
@@ -652,6 +657,43 @@ class WithTheLoop(F.Fill):
         self.turn(NOW)
         self.assertEqual(self.typed_to("smiths")[0], "/clear")
         self.assertEqual((theloop.read_state(self.config()).get("tells_ended") or {}).get(second), NOW)
+
+    def test_a_tell_typed_behind_a_clear_of_its_own_pass_is_the_next_session_s(self):
+        import theloop
+        self.sessions = True
+        self.lane("smiths", ctx=20000, session="s0")
+        self.turn(NOW - 2 * MIN)
+        self.idle("smiths")
+        oid = self.order("beta", "smiths")
+        self.turn(NOW)
+        self.assertEqual([l.split()[0] for l in self.typed_to("smiths")], ["/clear", oid])
+        self.lane("smiths", ctx=20000, session="s1")
+        self.turn(NOW + 2 * MIN)
+        self.assertNotIn(oid, theloop.read_state(self.config()).get("tells_ended") or {}, "s1 is the one told")
+        self.lane("smiths", ctx=20000, session="s2")
+        self.turn(NOW + 4 * MIN)
+        self.assertIn(oid, theloop.read_state(self.config()).get("tells_ended") or {})
+
+    def test_with_no_ceiling_a_halt_and_a_shut_gate_take_back_what_was_told_at_an_idle(self):
+        import fleetwatch
+        import halt
+        import theloop
+        old = halt.last_resumed
+        self.addCleanup(lambda: setattr(halt, "last_resumed", old))
+
+        def told():
+            state = theloop.read_state(self.config())
+            state.update(places_told={}, tells_ended={},
+                         told_orders={"builders": {"session": None, "old": None, "orders": [self.oid]}})
+            theloop.write_state(self.config(), state)
+        self.turn(NOW)
+        told()
+        fleetwatch.offers_back(self.config(), NOW + MIN)
+        self.assertEqual(theloop.read_state(self.config())["tells_ended"], {self.oid: NOW + MIN})
+        told()
+        halt.last_resumed = lambda config: NOW + 1.5 * MIN
+        self.turn(NOW + 2 * MIN)
+        self.assertEqual(theloop.read_state(self.config())["tells_ended"], {self.oid: NOW + 2 * MIN})
 
     def test_a_stopped_agent_s_session_is_kept_as_the_session_it_is(self):
         """`told_session` is the loop's own (the fourth review of #44): a session's id, which this record leaves alone."""

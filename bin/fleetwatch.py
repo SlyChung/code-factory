@@ -1308,7 +1308,7 @@ def offers_back(config, now):
     import theloop
     places.pause(config)
     state = theloop.read_state(config)
-    if state.get("places_told"):
+    if state.get("places_told") or state.get("told_orders"):
         theloop.offers_end(state, now)
         theloop.write_state(config, state)
     places_stop(config, now, "gate")
