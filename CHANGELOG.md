@@ -117,8 +117,8 @@ minutes later with its letter unread.
 No letter is sent, no agent is woken, and nothing goes to the owner's mailbox for any of it. The status file, its line and
 the watcher's lines are the owner's, as the watcher's records are: the read hook refuses an agent a read that names them,
 and a reading command (`cat`, `grep` ...) given a worked-out word beside their folder's name. It reads the command's
-text: a variable for the program, a file put in through a shell group, a script that lists the folder, or another
-program given a worked-out path is not seen. Nothing in them is a secret. No text from a session or a letter goes in a file.
+text: a variable for the program, a file put in through a shell group, a script that lists the folder, another
+program given a worked-out path, or a name spelled to pass is not seen. Nothing in them is a secret. No text from a session or a letter goes in a file.
 
 A letter's first read is recorded when the command that reads it stands beside others (`cd <mailbox> && cat <letter>`), and
 no longer when it is only listed or counted beside one. The scanner now says which words are worked out as a command runs;
