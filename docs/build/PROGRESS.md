@@ -2596,3 +2596,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   was never pressed by the typist's new words. Red first: 1 of 1; then OK.
 - 2026-12-23: review 21 of v21.6: clear; the full run beside it: 9241 tests, 9236 passed, 5 skipped. Restacked on v21.5 as
   it settled (1da6025f): the build notes alone met.
+- 2026-12-23: review 22 of v21.6, on the final stack: clear. The full run there (c9719191): 9279 tests, 9274 passed, no
+  failure, 5 skipped.
