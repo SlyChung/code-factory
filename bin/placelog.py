@@ -65,17 +65,18 @@ def _write_state(config, data):
     os.replace(path + ".tmp", path)
 
 
-def _append_events(config, lines):
-    """All of these lines on the record, or none and the error raised: the state that marks them as recorded is written
-    only after them, so what could not be written now is tried again on the next turn."""
+def _append_events(config, lines, state):
+    """All of these lines on the record and the state that marks them as recorded, or none of it and the error raised:
+    what could not be written now is tried again on the next turn, and nothing is on the record twice."""
     if not lines:
-        return
+        return _write_state(config, state)
     path = events_path(config)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     was = os.path.getsize(path) if os.path.exists(path) else 0
     try:
         with open(path, "a", encoding="utf-8") as h:
             h.write("".join(json.dumps(places._beside(config, line), sort_keys=True) + "\n" for line in lines))
+        _write_state(config, state)
     except OSError:
         try:
             os.truncate(path, was)                # a full disk took a part of them: none, so that none is said twice
@@ -126,11 +127,12 @@ def note_stop(config, now, why):
     if isinstance(log.get("held"), dict) and not said:
         line = {"t": now, "event": "stopped", "why": why}
         try:
-            _append_events(config, [line])
+            _append_events(config, [line], log)
         except OSError as problem:                # kept, for the next turn that can write it
             failed = failed or problem
-            log["unsaid"] = (log.get("unsaid") or []) + [line]
-    _write_state(config, log)
+            _write_state(config, dict(log, unsaid=(log.get("unsaid") or []) + [line]))
+    else:
+        _write_state(config, log)
     if failed is not None:
         raise failed
 
@@ -299,7 +301,7 @@ def follow(config, st, now):
     was, last = log.get("could") or {}, log.get("t")
     ran = None if log.get("stopped") else last    # no time of a halt or a shut gate is time a place stood
     kept = (st.get("fillable") or {}).get("stood") if places.enabled(config) else None    # v21.5's own time of each
-    _append_events(config, (log.pop("unsaid", None) or []) + sorted(events, key=lambda e: e["t"]))
+    said = (log.pop("unsaid", None) or []) + sorted(events, key=lambda e: e["t"])
     day = lambda t: datetime.datetime.fromtimestamp(t, zone(config)).date()                      # noqa: E731
     if last is not None and day(last) != day(now):
         log["day_before"] = last                  # the last turn of the last day it turned in, for the day's files
@@ -309,7 +311,7 @@ def follow(config, st, now):
                ready=ready, could={i: kept.get(i, 0) if kept is not None else
                                    places.counted(config, was[i], ran, now) if i in was else 0
                                    for ids in ready.values() for i in ids})
-    _write_state(config, log)
+    _append_events(config, said, log)
     return log, rec
 
 
@@ -439,12 +441,18 @@ def _times(o, h, log):
     return picked, reported, h.get("ruling"), denied
 
 
-def _waits_for(config, rec, stem, o, mine, ready, allowed, holding, aside):
-    """(state in words, detail) of an open order that has no place now."""
+UNMATCHED = {"halt": "the factory is halted", "gate": "the usage gate is shut",
+             "resumed": "the watcher matches it at its next turn"}
+
+
+def _waits_for(config, rec, stem, o, mine, ready, allowed, holding, aside, unmatched=None):
+    """(state in words, detail) of an open order that has no place now. unmatched: why the watcher matches none now."""
     import theloop
     other = places.clash(rec, o, mine)
     if other is not None:
         return "Repository in use", "behind %s" % other["id"]
+    if unmatched:
+        return "Waits", unmatched
     first = places.clash(rec, o, [rec.orders[i] for i in ready])
     if first is not None:
         return "Higher order first", "behind %s, in the same repository" % first["id"]
@@ -499,6 +507,8 @@ def view(config, rec, now):
     if still:                                     # none moves: those the watcher left open, however long it has stopped
         allowed = min(st.get("places") or 0, mx)
     ready = (log.get("ready") or {}) if turning and not still and not behind else {}     # stopped: none can be filled
+    unmatched = (UNMATCHED[still] if still else "the watcher has not turned" if not turning
+                 else "the watcher's record of the places has failed" if behind else None)
     s = standing(config, rec, held, ready, allowed)
     aside = places.set_aside(config)
     scores = score.table(config, rec) if score.on(config) else {}
@@ -534,7 +544,7 @@ def view(config, rec, now):
             continue
         left.sort(key=lambda o: places.pick_key(config, rec, scores, o))
         for o in left[:WAITS_SHOWN]:
-            word, detail = _waits_for(config, rec, stem, o, mine, fits, allowed, holding, aside)
+            word, detail = _waits_for(config, rec, stem, o, mine, fits, allowed, holding, aside, unmatched)
             rows.append(_row(rec, o, {"state": "waits", "word": word, "detail": detail}, None, marks))
         trades.append({"agent": stem, "holds": len(mine), "could": len(fits), "rows": rows,
                        "more": max(0, len(left) - WAITS_SHOWN)})
@@ -554,7 +564,7 @@ def view(config, rec, now):
                        could_since=min((r["at"] for r in could if r["at"]), default=None),
                        could_stripe=any(r["stripe"] for r in could)),
         "why": _short(land, st.get("target") or 0, holding) if mx else None,
-        "next": places.next_step(config, st, now) if mx else None,
+        "next": places.next_step(config, st, now) if mx and not still else None,
         "pool": side("extra") + [dict(blank)] * s["split"]["free"][1],
         "own": side("own") + [dict(blank)] * s["split"]["free"][0],
         "trades": trades,

@@ -2709,3 +2709,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23: review 24 of v21.7: one finding, real, fixed. A value in `[board]` that JSON cannot write (a bare date)
   costs a factory no place: places.json takes the plain settings only, laid over the monitor's own. Red first: 1 error of
   1; then the record's class OK (32).
+- 2026-12-23: review 25 of v21.7: three findings, all real, all fixed. While nothing is matched to a place each row says
+  why (a halt, a shut gate, a watcher that has not turned, a failed record); a stopped pool promises no place to come;
+  the events and the state that marks them are written together or not at all, so none is on the record twice. Red
+  first: 3 of 3; then `test_v21_7_placelog` 91.

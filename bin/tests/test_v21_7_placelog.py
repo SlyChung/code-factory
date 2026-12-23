@@ -299,6 +299,21 @@ class TheScreen(Log):
         halt.read = lambda c: {"since": None, "t": NOW + 4 * MIN}
         c = self.view(NOW + 11 * MIN)["counts"]
         self.assertEqual((c["could"], c["could_stripe"]), (0, False))
+        v = self.view(NOW + 5 * MIN)              # and the halt is the reason, not the watcher; no place is to come
+        self.assertEqual([r["detail"] for t in v["trades"] for r in t["rows"]], ["the factory is halted"])
+        self.assertIsNone(v["next"])
+
+    def test_while_nothing_is_matched_a_row_says_why(self):
+        import fleetwatch
+        self.order("alpha")
+        self.pass_(NOW)
+        said = lambda m: [r["detail"] for t in self.view(NOW + m * MIN)["trades"] for r in t["rows"]]      # noqa: E731
+        self.assertEqual(said(30), ["the watcher has not turned"])
+        fleetwatch.places_stop(self.config(), NOW + MIN, "gate")
+        fleetwatch.beat(self.config(), NOW + 2 * MIN, 60)
+        self.assertEqual(said(2), ["the usage gate is shut"])
+        self.places.close(self.config(), NOW + 4 * MIN)
+        self.assertEqual(said(4), ["the watcher's record of the places has failed"])
 
     def test_a_halt_that_has_ended_is_no_fault_until_the_watcher_s_next_turn(self):
         import fleetwatch
@@ -703,6 +718,29 @@ class TheRecord(Log):
                          [("picked", NOW + MIN), ("stopped", NOW + 3 * MIN)])
         self.assertEqual((self.shipped.RECORD_FAILED, self.view(NOW + 4 * MIN)["behind"]), ([None], None))
 
+    def test_a_state_that_cannot_be_written_leaves_no_event_twice(self):
+        oid = self.order("alpha")
+        self.take(oid, NOW)
+        self.pass_(NOW + MIN)
+        self.board.report_done(self.vault, oid, "abc1234", {}, "builders", NOW + 2 * MIN)
+        self.lane("inspector", state="working")
+        old = self.log._write_state
+        self.addCleanup(lambda: setattr(self.log, "_write_state", old))
+
+        def full(config, data):
+            raise OSError(28, "No space left on device")
+        self.log._write_state = full
+        for m in (3, 5, 7):
+            with self.assertRaises(OSError):
+                self.pass_(NOW + m * MIN)
+        with self.assertRaises(OSError):
+            self.log.note_stop(self.config(), NOW + 8 * MIN, "gate")
+        self.log._write_state = old
+        self.pass_(NOW + 9 * MIN)
+        self.assertEqual([e["event"] for e in self.events()].count("stopped"), 0)
+        self.assertEqual([(e["event"], e["t"]) for e in self.events(oid)][-2:],
+                         [("reported", NOW + 2 * MIN), ("ruling started", NOW + 9 * MIN)])
+
     def test_a_disk_that_fills_in_mid_line_leaves_no_part_of_one(self):
         self.pass_(NOW)
         with open(self.log.events_path(self.config()), encoding="utf-8") as h:
@@ -725,7 +763,7 @@ class TheRecord(Log):
         self.log.open = lambda *a, **k: Full(open(*a, **k))
         self.addCleanup(lambda: self.log.__dict__.pop("open", None))
         with self.assertRaises(OSError):
-            self.log._append_events(self.config(), [{"t": NOW, "event": "picked", "order": "x"}])
+            self.log._append_events(self.config(), [{"t": NOW, "event": "picked", "order": "x"}], {})
         with open(self.log.events_path(self.config()), encoding="utf-8") as h:
             self.assertEqual(h.read(), before)
 
