@@ -218,6 +218,9 @@ def write_csv(store, out_dir, day, tz, capacity=None, floor=False):
     files = () if floor else store_files(store, day, lo, hi, tz)
     if capacity:
         files += (("capacity", CAPACITY_COLS, capacity_rows(capacity, lo, hi, tz)),) + place_files(capacity, lo, hi, tz)
+    if floor and any(name != "place-hours" and rows_of(os.path.join(out_dir, "%s-%s.csv" % (name, day))) > len(rows)
+                     for name, _, rows in files):
+        return                                    # a finished day only gains lines: its record was moved aside since
     for name, header, rows in files:
         path = os.path.join(out_dir, "%s-%s.csv" % (name, day))
         with open(path + ".tmp", "w", newline="", encoding="utf-8") as h:
@@ -225,6 +228,15 @@ def write_csv(store, out_dir, day, tz, capacity=None, floor=False):
             w.writerow(header)
             w.writerows(rows)
         os.replace(path + ".tmp", path)
+
+
+def rows_of(path):
+    """The rows of a file written before, its header left out; -1 with none."""
+    try:
+        with open(path, newline="", encoding="utf-8") as h:
+            return sum(1 for _ in csv.reader(h)) - 1
+    except (OSError, ValueError, csv.Error):
+        return -1
 
 
 def store_files(store, day, lo, hi, tz):

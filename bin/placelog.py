@@ -292,7 +292,11 @@ def follow(config, st, now):
         else:
             release(o.get("since") or now, oid, o.get("status"))
     for oid, o in sorted(work.items()):
-        if oid not in held:
+        if oid not in held and (o["status"] == "reported" or (o.get("since") or now) < (log.get("t") or 0)):
+            _entry(rec, oid, held, picked=o.get("picked_at") if o["status"] == "reported" else o.get("since"),
+                   reported=(o.get("report") or {}).get("at") or o.get("since") if o["status"] == "reported" else None)
+            # its trade is one of the factory's again, or for the first time: what came before that is no event of today
+        elif oid not in held:
             _entry(rec, oid, held, picked=o.get("since") or now)
             add(o.get("since") or now, "picked", oid)
         elif o["status"] == "reported" and held[oid].get("status") != "reported":    # the floor's own move, `unpick`'s

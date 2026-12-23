@@ -757,12 +757,15 @@ def tells_end(state, ids, now, rec=None):
         ended.pop(i)
 
 
-def offers_end(state, now, rec=None, stem=None, held=False):
+def offers_end(state, now, rec=None, stem=None, held=False, off=False):
     """v21.7: tells_end for what one trade was told it has places for, taken off its record. stem None: every trade, and
     what each was told at its idle too. held: only a pace hold ends them, and what it lets go on is still to be picked
-    by a trade whose own place is free: a hold leaves no extra one."""
+    by a trade whose own place is free: a hold leaves no extra one. off: extra places are off, so only those end."""
     import places
-    stays = lambda s, i: held and i in rec.orders and goes_on(rec.orders[i]) and not places.in_work(rec, s)  # noqa: E731
+
+    def stays(s, i):
+        return ((held or off) and i in rec.orders and (off or goes_on(rec.orders[i]))
+                and not places.in_work(rec, s))
     for part in ("places_told",) + (("told_orders",) if stem is None else ()):
         offers = state.get(part) or {}
         for s in [s for s in offers if stem in (None, s)]:
@@ -1503,6 +1506,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     stood = gate_shut() or state.get("places_resumed", resumed) != resumed or places.stopped(last, now)
     if stood or holding():
         offers_end(state, now, board.load(vault), held=not stood)
+    elif not places.enabled(config) and (state.get("places_told") or state.get("told_orders")):      # v21.7
+        offers_end(state, now, board.load(vault), off=True)
     state["places_resumed"], state["places_pass"] = resumed, now
     waited = set(state.get("cleared_waiting") or [])
     wait = config.board.get("verdict_wait_minutes", 30) * 60

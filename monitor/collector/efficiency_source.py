@@ -131,6 +131,8 @@ class EfficiencySource:
         try:
             with open(os.path.join(os.path.dirname(self.capacity), "place-log.json"), encoding="utf-8") as h:
                 log = json.load(h)
+            for name in (self.capacity, os.path.join(os.path.dirname(self.capacity), "place-events.jsonl")):
+                open(name, "rb").close()          # moved aside, or not to be read: no day is written again from nothing
             day, before = (datetime.datetime.fromtimestamp(t, self.tz).date() for t in
                            (log["t"], log.get("day_before") or log["t"] - 86400))
         except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError):

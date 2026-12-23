@@ -192,6 +192,10 @@ def close(config, now=None):
     try:
         st = read_state(config)
         now = time.time() if now is None else now
+        if not st.get("record_failed"):           # v21.7: the last capacity line stands no longer (placelog.stops)
+            import placelog
+            _append(placelog.events_path(config), _beside(config, {"t": now, "event": "stopped", "why": "fault"}))
+            st.pop("measured", None)              # ... and the next turn that works writes one
         st.update(places=0, target=0, fillable={}, t=now, gap=GAP, landing={"why": "the places cannot be worked out"},
                   record_failed=st.get("record_failed") or now)      # v21.7: no turn, so no record of one either
         _write_state(config, st)

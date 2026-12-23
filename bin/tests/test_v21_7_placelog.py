@@ -855,6 +855,31 @@ class TheRecord(Log):
         e = self.events(oid)[-1]
         self.assertEqual((e["event"], e["how"], e["t"]), ("released", "trade retired", NOW + 120 * MIN))
 
+    def test_a_trade_put_back_has_its_orders_own_times_and_no_event_of_today(self):
+        oid = self.order("alpha", "smiths")
+        self.pass_(NOW)
+        self.take(oid, NOW + MIN, "smiths")
+        self.pass_(NOW + 2 * MIN)
+        self.retire(NOW + 4 * MIN)
+        self.done(oid, NOW + 30 * MIN, "smiths")
+        self.shipped.step(self.config(), NOW + 60 * MIN)
+        self.write_config(Wd.CONFIG + V.EXTRA + "\n[board]\n" + self.board_set)
+        self.lane("inspector", state="working")
+        self.pass_(NOW + 90 * MIN)
+        slot = self.view(NOW + 90 * MIN)["inspector"]["slots"][0]
+        self.assertEqual((slot["order"], slot["reported"], slot["ruling"]), (oid, NOW + 30 * MIN, NOW + 90 * MIN))
+        self.assertEqual([(e["event"], e["t"]) for e in self.events(oid)],
+                         [("picked", NOW + MIN), ("released", NOW + 4 * MIN), ("ruling started", NOW + 90 * MIN)])
+
+    def test_a_step_that_raised_ends_the_measure_there(self):
+        self.pass_(NOW)
+        for m in (4, 6):
+            self.places.close(self.config(), NOW + m * MIN)
+        self.pass_(NOW + 8 * MIN)
+        got = self.log.spans(self.lines() + self.log.stops(self.events()), NOW + 10 * MIN)
+        self.assertEqual([((a - NOW) / MIN, (b - NOW) / MIN) for _, a, b in got], [(0, 4), (8, 10)])
+        self.assertEqual([e["why"] for e in self.events() if e["event"] == "stopped"], ["fault"])
+
     def test_the_trades_are_those_the_watcher_goes_by(self):
         import board
         old = self.config()                       # the monitor's settings are its start's
@@ -1216,6 +1241,19 @@ class WithTheLoop(F.Fill):
         theloop.told_places(state, rec, "builders", [self.oid], "s1", NOW)
         theloop.offers_end(state, NOW + MIN, rec, held=True)
         self.assertEqual((state["tells_ended"], state.get("told_orders") or {}), ({self.oid: NOW + MIN}, {}))
+
+    def test_extra_places_turned_off_end_an_offer_on_one(self):
+        self.board.pick(self.vault, self.order("beta"), "builders", NOW - 2 * MIN)
+        for m in (0, 2):
+            self.turn_(m)
+        self.assertEqual(self.tells(), [0])
+        self.set_board("score = true\n")
+        for m in (4, 6):
+            self.turn_(m, extra=0)
+        self.follow(NOW + 7 * MIN)
+        self.assertEqual([(e["event"], e["t"]) for e in self.log.read_events(self.config())
+                          if e.get("order") == self.oid][1:],
+                         [("taken back", NOW + 4 * MIN)])
 
     def test_a_hold_leaves_what_it_lets_go_on_told(self):
         import theloop

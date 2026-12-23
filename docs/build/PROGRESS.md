@@ -2729,3 +2729,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23: review 30 of v21.7: one finding, real, fixed. With extra places off too, a trade whose session is down is
   no place that could be filled, in the record or on the screen (`absent` in loop.json, read by nothing else). Red first:
   1 of 1; then the loop's class OK (30).
+- 2026-12-23: review 31 of v21.7: four findings, all real, all fixed. A trade put back in factory.toml brings its orders'
+  own times and no event of today; extra places turned off end the offers made on one; a places step that raises ends
+  the last capacity line (`stopped`, why `fault`); a record moved aside leaves the finished days' files as they were. Red
+  first: bin 3 of 3, monitor 1 of 8; then `test_v21_7_placelog` 103, monitor's 17.

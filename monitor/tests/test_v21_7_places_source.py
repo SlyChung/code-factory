@@ -208,6 +208,8 @@ class Export(unittest.TestCase):
 
     def test_a_day_s_floor_files_are_written_again_once_the_watcher_has_turned_after_it(self):
         import efficiency_source
+        for path in (self.capacity, os.path.join(self.d, "floor", "place-events.jsonl")):
+            write(path, [])
         got = []
         old = base_export.write_csv
         self.addCleanup(lambda: setattr(base_export, "write_csv", old))
@@ -248,6 +250,8 @@ class Export(unittest.TestCase):
 
     def test_a_late_day_that_could_not_be_written_is_written_at_the_next_export(self):
         import efficiency_source
+        for path in (self.capacity, os.path.join(self.d, "floor", "place-events.jsonl")):
+            write(path, [])
         got, full = [], [True]
         old = base_export.write_csv
         self.addCleanup(lambda: setattr(base_export, "write_csv", old))
@@ -265,6 +269,24 @@ class Export(unittest.TestCase):
         src.export(LO + 120)
         src.export(LO + 180)
         self.assertEqual(got, [("12-21", True), ("12-22", False), ("12-22", False)])
+
+    def test_a_record_moved_aside_leaves_a_finished_day_s_files_alone(self):
+        import efficiency_source
+        events = os.path.join(self.d, "floor", "place-events.jsonl")
+        write(self.capacity, [v21_7_line(LO + n * 600) for n in range(3)])
+        write(events, [{"t": LO + 60, "event": "picked", "order": "job-1", "agent": "weavers"}])
+        before = self.files()
+        out = os.path.join(self.d, "out")
+        write(self.capacity, [v21_7_line(LO + 86400 + 60)])  # begun again: nothing of the day before in it
+        base_export.write_csv(None, out, "2026-12-22", UTC, capacity=self.capacity, floor=True)
+        for name in ("capacity", "place-events", "place-hours"):
+            with open(os.path.join(out, name + "-2026-12-22.csv")) as h:
+                self.assertEqual(list(csv.DictReader(h)), before[name + "-2026-12-22.csv"])
+        src = efficiency_source.EfficiencySource.__new__(efficiency_source.EfficiencySource)
+        src.store, src.export_dir, src.tz, src.capacity, src.turned_day = None, out, UTC, self.capacity, None
+        write(os.path.join(self.d, "floor", "place-log.json"), [{"t": LO + 86400 + 60}])
+        os.remove(self.capacity)
+        self.assertEqual(src.days_ended(), ([], None), "none to read: tried again at the next export")
 
     def test_the_day_before_s_second_writing_leaves_the_store_s_files_alone(self):
         """The store drops its ledger rows after its retention: a day's ledger is never written again from what is left."""
