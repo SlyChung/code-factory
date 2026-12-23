@@ -348,7 +348,8 @@ def step(config, now=None, rec=None):
     st["places"], st["t"], st["gap"] = new, now, GAP
     st["landing"] = land if land is not None else {"why": why}
     st["target"], st["max"] = want, mx                            # v21.5 (K4): the ceiling the watcher goes by now
-    st["board"] = dict(config.board)                              # v21.7: and every other setting of the board's
+    st["board"] = {k: v for k, v in config.board.items()          # v21.7: and the board's other settings, but board.may
+                   if v is None or isinstance(v, (bool, int, float, str))}      # (a table) and any JSON cannot write
     import fleetwatch
     st["holding"] = bool(fleetwatch.pace_holds(config, now))      # ... and the pace it goes by
     rec = _fillable(config, st, new, now, rec)                    # v21.5 (K3)
@@ -915,7 +916,8 @@ def as_watched(config, st, now=None, still=None):
         return config
     config = copy.copy(config)
     board = st.get("board")                       # v21.7; none from a watcher of an earlier kit
-    config.board = dict(board if isinstance(board, dict) else config.board, extra_places_max=st["max"])
+    config.board = dict(config.board, **(board if isinstance(board, dict) else {}))
+    config.board["extra_places_max"] = st["max"]
     return config
 
 

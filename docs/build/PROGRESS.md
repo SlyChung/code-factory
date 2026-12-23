@@ -2706,3 +2706,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   shut gate, by the same reading as the Places screen (`placelog.spans`). Red first: 1 of 6; then 26 OK.
 - 2026-12-23: review 23 of v21.7: one finding, real, fixed. A second denial is shown at its own time before the watcher's
   next turn, not at the first one's. Red first: 1 of 1; then the screen's class OK (19).
+- 2026-12-23: review 24 of v21.7: one finding, real, fixed. A value in `[board]` that JSON cannot write (a bare date)
+  costs a factory no place: places.json takes the plain settings only, laid over the monitor's own. Red first: 1 error of
+  1; then the record's class OK (32).

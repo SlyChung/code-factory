@@ -737,6 +737,14 @@ class TheRecord(Log):
         for m, striped in ((9, False), (10, True), (29, True)):
             self.assertEqual(self.view(NOW + m * MIN)["counts"]["could_stripe"], striped, m)
 
+    def test_a_date_among_the_board_s_settings_costs_no_place(self):
+        self.write_config(Wd.CONFIG + V.EXTRA + "\n[board]\n" + self.board_set + "reviewed = 2026-12-01\n")
+        self.shipped.step(self.config(), NOW)
+        st = self.places.read_state(self.config())
+        self.assertEqual((st["t"], "reviewed" in st["board"], st["board"]["inspector_rulings"]), (NOW, False, 4))
+        config = self.config()
+        self.assertEqual(self.places.as_watched(config, st, NOW).board["may"], config.board["may"])
+
     def test_the_board_s_settings_are_those_the_watcher_goes_by(self):
         import board
         self.order("alpha")
