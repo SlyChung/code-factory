@@ -110,7 +110,7 @@ test("a release installed marks its column and is named among the events", () =>
 });
 
 test("no place to fill is no lack of work while nothing is matched to one", () => {
-  const d = (o) => { const x = Object.assign(doc(), { turning: true, stopped: null }, o); x.counts = Object.assign({}, x.counts, { could: 0 }); return x; };
+  const d = (o) => { const x = Object.assign(doc(), { turning: true, stopped: null, trades: [] }, o); x.counts = Object.assign({}, x.counts, { could: 0 }); return x; };
   const words = (o) => { const c = P.counts(d(o)); return [c[3].note, c[4].label]; };
   assert.deepEqual(words({}), ["no order waits for one", "Free, no work"]);
   assert.deepEqual(words({ holding: true }), ["picks wait for the hold to lift", "Free"]);
@@ -119,6 +119,15 @@ test("no place to fill is no lack of work while nothing is matched to one", () =
   assert.deepEqual(words({ stopped: "resumed" }), ["from the watcher's next turn", "Free"]);
   assert.deepEqual(words({ turning: false }), ["not known: the watcher has not turned", "Free"]);
   assert.deepEqual(words({ behind: 1 }), ["not known: the record has failed", "Free"]);
+});
+
+test("orders that wait are never said to be none", () => {
+  const words = (trades) => { const d = doc(); const c = P.counts(Object.assign(d, { trades, counts: Object.assign({}, d.counts, { could: 0 }) }));
+    return [c[3].note, c[4].label]; };
+  const t = (holds, state) => ({ agent: "weavers", holds, could: 0, rows: [{ state }] });
+  assert.deepEqual(words([t(1, "working")]), ["no order waits for one", "Free, no work"]);
+  assert.deepEqual(words([t(0, "waits")]), ["no order that waits can take one", "Free"], "its trade is down");
+  assert.deepEqual(words([t(1, "waits")]), ["no order that waits can take one", "Free, no work"], "its own place is held");
 });
 
 test("a time from before the clocks changed is shown as the clock stood then", () => {

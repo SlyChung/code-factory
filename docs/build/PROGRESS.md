@@ -2736,3 +2736,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23: review 32 of v21.7: one finding, real, fixed. A trade told of an order long after its clear, while its lane
   still shows the old session, is told in its next one (`cleared_from` in loop.json), so its pick keeps its time. Red
   first: 2 of 2; then the loop's class OK (33).
+- 2026-12-23: review 33 of v21.7: one finding, real, fixed. The count tiles never say that no order waits while one does.
+  Red first: page 1 of 22; then the pages' suite all passed.

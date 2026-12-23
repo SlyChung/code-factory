@@ -38,6 +38,8 @@
   // the five counts, in order
   function counts(d) {
     var c = d.counts, i = d.inspector, who = c.working_agents || [], why = c.could ? null : unmatched(d);
+    var waits = d.trades.filter(function (t) { return t.rows.some(function (r) { return r.state === "waits"; }); });
+    var idle = waits.some(function (t) { return !t.holds && !t.could; });     // its own place is free, and its orders wait
     return [
       { key: "open", label: "Places open", n: c.open,
         note: d.ceiling ? c.own + " own · " + c.extra + " extra, ceiling " + d.ceiling
@@ -46,8 +48,8 @@
         note: who.length ? who.slice(0, 3).join(", ") + (who.length > 3 ? " and " + (who.length - 3) + " more" : "") : "no order in work" },
       { key: "lent", label: "Lent to the inspector", n: c.lent, note: "ruling " + i.ruling + " of " + i.limit },
       { key: "could", label: "Could be filled now", n: c.could, stripe: !!c.could_stripe,
-        note: why ? why : !c.could ? "no order waits for one" : c.could_since ? "oldest ready " + span(d.now - c.could_since) : "with work ready" },
-      { key: "free", label: why ? "Free" : "Free, no work", n: c.free,
+        note: why ? why : !c.could ? (waits.length ? "no order that waits can take one" : "no order waits for one") : c.could_since ? "oldest ready " + span(d.now - c.could_since) : "with work ready" },
+      { key: "free", label: why || idle ? "Free" : "Free, no work", n: c.free,
         note: d.ceiling ? c.free_own + " own · " + c.free_extra + " extra" : c.free_own + " own" }];
   }
 
