@@ -332,6 +332,14 @@ class NoCeiling(Log):
         self.assertEqual((v["pool"], v["why"], v["next"], v["inspector"]["limit"]), ([], None, None, 1))
 
 
+    def test_a_shut_gate_is_no_time_a_place_stood(self):
+        import fleetwatch
+        oid = self.order("alpha")
+        self.pass_(NOW, extra=0)
+        fleetwatch.places_stop(self.config(), NOW + MIN, "gate")
+        self.pass_(NOW + 9 * MIN, extra=0)
+        self.assertEqual(self.log.read_state(self.config())["could"], {oid: MIN})
+
     def test_a_second_order_with_the_own_place_held_waits_for_a_place(self):
         self.take(self.order("alpha"), NOW - 5 * MIN)
         second = self.order("beta")
@@ -348,8 +356,7 @@ class TheRecord(Log):
         self.pass_(NOW - MIN)
         oid = self.order("alpha")
         state = theloop.read_state(self.config())
-        state["places_told"] = {"builders": {"key": "k", "orders": [oid], "at": NOW}}
-        state["places_pass"] = NOW
+        theloop.tell_said(state, "builders", [oid], NOW)
         theloop.write_state(self.config(), state)
         self.pass_(NOW + 2 * MIN)
         self.take(oid, NOW + 5 * MIN)
@@ -395,8 +402,7 @@ class TheRecord(Log):
         self.done(oid, NOW + 10 * MIN)
         self.board.rule(self.vault, oid, "deny", "it proves nothing", "inspector", NOW + 20 * MIN)
         state = theloop.read_state(self.config())             # the denial's own line, typed to the trade
-        state.setdefault("told", {})["builders"] = [theloop.told_key(self.board.load(self.vault).orders[oid])]
-        state["places_pass"] = NOW + 21 * MIN
+        theloop.tell_said(state, "builders", [oid], NOW + 21 * MIN)
         theloop.write_state(self.config(), state)
         self.pass_(NOW + 22 * MIN)
         self.assertEqual([e["event"] for e in self.events(oid)].count("told"), 1)
@@ -438,8 +444,7 @@ class TheRecord(Log):
         self.lane("inspector", state="idle", ctx=20000)
         self.pass_(NOW + 26 * MIN)
         state = theloop.read_state(self.config())
-        state.setdefault("told", {})["inspector"] = [theloop.told_key(self.board.load(self.vault).orders[oid])]
-        state["places_pass"] = NOW + 26 * MIN
+        theloop.tell_said(state, "inspector", [oid], NOW + 26 * MIN)
         theloop.write_state(self.config(), state)
         self.board.rule(self.vault, oid, "confirm", None, "inspector", NOW + 27.5 * MIN)
         self.pass_(NOW + 28 * MIN)
@@ -526,6 +531,7 @@ class TheRecord(Log):
     def test_the_last_turn_of_the_day_before_is_kept(self):
         self.pass_(NOW)
         self.assertIsNone(self.log.read_state(self.config()).get("day_before"))
+        self.log.note_stop(self.config(), NOW, "halt")
         for h in (72, 73):
             self.pass_(NOW + h * HOUR)
         self.assertEqual(self.log.read_state(self.config())["day_before"], NOW)
@@ -661,23 +667,48 @@ class WithTheLoop(F.Fill):
         self.turn_(0)
         second = self.order("beta")
         self.turn_(2)
-        state, rec = theloop.read_state(self.config()), self.board.load(self.vault)
-        state["told"] = {"builders": [theloop.told_key(rec.orders[i]) for i in (self.oid, second)]}     # an idle trade's
+        state = theloop.read_state(self.config())
+        theloop.tell_said(state, "builders", [self.oid, second], NOW + 3 * MIN)      # an idle trade's line names both
         theloop.write_state(self.config(), state)
         self.follow(NOW + 4 * MIN)
         self.assertEqual((self.tells(), self.tells(second)), ([0], [2]))
 
-    def test_a_new_session_and_an_order_that_moved_are_timed_from_their_own_tell(self):
+    def said(self, told=(), ended=()):
+        """The loop's own record, as its passes write it: tells and ends, each (minute, order)."""
         import theloop
-        rec, state = self.board.load(self.vault), {}
+        state = theloop.read_state(self.config())
+        state.update(tells_said=[], tells_ended={})
+        for m, oid in told:
+            theloop.tell_said(state, "builders", [oid], NOW + m * MIN)
+        for m, oid in ended:
+            theloop.tells_end(state, [oid], NOW + m * MIN)
+        theloop.write_state(self.config(), state)
 
-        def told(session, minutes):
-            theloop.told_places(state, rec, "builders", [self.oid], session, NOW + minutes * MIN)
-            return round((state["places_told"]["builders"]["since"][self.oid] - NOW) / MIN)
-        rec.orders[self.oid]["since"] = NOW - MIN
-        self.assertEqual([told("s1", 0), told("s1", 5), told("s2", 30), told("s2", 32)], [0, 0, 30, 30])
-        rec.orders[self.oid]["since"] = NOW + 40 * MIN
-        self.assertEqual(told("s2", 41), 41)
+    def happened(self):
+        return [(e["event"], round((e["t"] - NOW) / MIN)) for e in self.log.read_events(self.config())
+                if e.get("order") == self.oid]
+
+    def test_a_tell_stands_until_its_order_is_picked_or_its_offer_ends(self):
+        self.said(told=[(0, self.oid)])
+        self.follow(NOW + MIN)
+        self.said(told=[(0, self.oid), (30, self.oid)])      # beside another order, or after a hold it went on through
+        self.follow(NOW + 31 * MIN)
+        self.assertEqual(self.happened(), [("told", 0)])
+        self.said(told=[(30, self.oid), (60, self.oid)], ended=[(60, self.oid)])     # a clear, and the line again
+        self.follow(NOW + 61 * MIN)
+        self.follow(NOW + 63 * MIN)
+        self.assertEqual(self.happened(), [("told", 0), ("taken back", 60), ("told", 60)])
+        self.assertEqual(self.picked_after(65), [5])
+
+    def test_an_order_picked_and_freed_again_is_told_anew(self):
+        self.said(told=[(0, self.oid)])
+        self.follow(NOW + MIN)
+        self.board.pick(self.vault, self.oid, "builders", NOW + 2 * MIN)
+        self.follow(NOW + 3 * MIN)
+        TheRecord.moved(self, self.oid, "open", NOW + 4 * MIN, "note", {"status": "open"})
+        self.said(told=[(0, self.oid), (6, self.oid)])
+        self.follow(NOW + 7 * MIN)
+        self.assertEqual([e for e in self.happened() if e[0] == "told"], [("told", 0), ("told", 6)])
 
     def test_a_pick_after_its_offer_was_taken_back_and_not_made_again_has_no_time(self):
         for m in (0, 2):
@@ -798,31 +829,13 @@ class WithTheLoop(F.Fill):
     def test_an_order_a_hold_lets_go_on_is_told_once_across_it(self):
         import theloop
         rec = self.board.load(self.vault)
-        rec.orders[self.oid].update(picked_at=NOW - 60 * MIN, since=NOW - 50 * MIN)
-        for then, want in (("s1", NOW), ("s2", NOW + 180 * MIN)):
-            state = {}
-            theloop.told_places(state, rec, "builders", [self.oid], "s1", NOW)
-            for m in (5, 7):                                 # each pass of the hold
-                theloop.offers_end(state, NOW + m * MIN, rec, held=True)
-            theloop.told_places(state, rec, "builders", [self.oid], then, NOW + 180 * MIN)
-            self.assertEqual(state["places_told"]["builders"]["since"], {self.oid: want}, then)
-
-    def test_an_idle_told_again_after_a_hold_keeps_the_first_tell_of_what_went_on(self):
-        import theloop
-        self.sessions = True
-        self.lane("smiths", ctx=20000, session="s1")
-        self.turn(NOW - 2 * MIN)
-        self.idle("smiths")
-        self.turn(NOW)
-        first = self.order("beta", "smiths")
-        state = theloop.read_state(self.config())
-        state["told_orders"] = {"smiths": {"session": "s1", "old": None, "orders": [first],
-                                           "since": {first: NOW + 1.5 * MIN}}}
-        theloop.write_state(self.config(), state)
-        self.turn(NOW + 2 * MIN)
-        got = theloop.read_state(self.config())
-        self.assertIn(first, got["places_told"]["smiths"]["orders"])
-        self.assertEqual(got["places_told"]["smiths"]["since"][first], NOW + 1.5 * MIN)
+        rec.orders[self.oid]["picked_at"] = NOW - 60 * MIN
+        state = {}
+        theloop.told_places(state, rec, "builders", [self.oid], "s1", NOW)
+        for m in (5, 7):                                     # each pass of the hold
+            theloop.offers_end(state, NOW + m * MIN, rec, held=True)
+        theloop.told_places(state, rec, "builders", [self.oid], "s1", NOW + 180 * MIN)
+        self.assertEqual(state.get("tells_ended") or {}, {})
 
     def test_what_leaves_an_inspector_s_list_takes_no_trade_s_offer_back(self):
         import theloop
@@ -865,13 +878,13 @@ class WithTheLoop(F.Fill):
                           if e["event"] == "taken back"], [5])
 
     def test_the_same_reports_told_a_second_time_are_begun_a_second_time(self):
-        loop = {"places_pass": NOW, "told": {"inspector": ["job-1@5", "job-2@5"]},
-                "several_told": {"inspector": ["rule:job-1,job-2"]}}
+        import theloop
+        loop = {}
+        theloop.tell_said(loop, "inspector", ["job-1", "job-2"], NOW)
         log = {}
         self.assertEqual({o for _, o, _ in self.log._tells(loop, log)}, {"job-1", "job-2"})
         self.assertEqual(self.log._tells(loop, log), [])
-        loop.update(told={"inspector": ["job-1@9", "job-2@9"]},
-                    several_told={"inspector": ["rule:job-1,job-2", "rule:job-1,job-2"]})
+        theloop.tell_said(loop, "inspector", ["job-1", "job-2"], NOW + MIN)
         self.assertEqual({o for _, o, _ in self.log._tells(loop, log)}, {"job-1", "job-2"})
 
     def test_a_report_made_after_the_turn_began_is_not_begun_before_it(self):
@@ -897,9 +910,8 @@ class WithTheLoop(F.Fill):
     def test_with_no_ceiling_a_pick_in_a_session_begun_since_has_no_time_from_the_old_one_s_tell(self):
         import theloop
         state = theloop.read_state(self.config())
-        rec = self.board.load(self.vault)
-        state.update(places_pass=NOW, told={"builders": [theloop.told_key(rec.orders[self.oid])]},
-                     told_orders={"builders": {"session": "s0", "old": "s0", "orders": [self.oid]}})
+        theloop.tell_said(state, "builders", [self.oid], NOW)
+        state.update(told_orders={"builders": {"session": "s0", "old": "s0", "orders": [self.oid]}})
         theloop.write_state(self.config(), state)
         self.follow(NOW + MIN)
         self.sessions = True
@@ -922,8 +934,7 @@ class WithTheLoop(F.Fill):
         self.follow(NOW + 2 * MIN)
         self.board.report_done(self.vault, self.oid, "abc1234", {}, "builders", NOW + 2.1 * MIN)
         state = theloop.read_state(self.config())             # the same turn's loop tells of it, dated the turn's start
-        state.setdefault("told", {})["inspector"] = [theloop.told_key(self.board.load(self.vault).orders[self.oid])]
-        state["places_pass"] = NOW + 2 * MIN
+        theloop.tell_said(state, "inspector", [self.oid], NOW + 2 * MIN)
         theloop.write_state(self.config(), state)
         self.follow(NOW + 4 * MIN)
         got = [(e["event"], round((e["t"] - NOW) / MIN, 1)) for e in self.log.read_events(self.config())

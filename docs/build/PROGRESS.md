@@ -2674,3 +2674,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23: review 14 of v21.7: four findings, all real, all fixed. An order a pace hold lets go on is not said to wait
   for it; an idle told again after a hold keeps the first tell's time; a watcher told to turn seldom has its whole hour
   measured (a line says its `gap`); an inspector that is down or asking has begun nothing. Red first: 5 of 5; then all OK.
+- 2026-12-23: review 15 of v21.7, and v21.7 restacked on v21.5's review 20: one finding, real (with no ceiling an order
+  told again behind a clear had no second tell; on the old code the second reading gives none). It was the sixth about
+  when a tell counts, so the part is made simple: the loop keeps one list of what its lines named (`tells_said`) beside
+  `tells_ended`, and a tell stands until its order is picked or its offer ends. The offers' `since` is gone. A shut gate's
+  time is no time a place stood with no ceiling either. All of `test_v21_7_placelog` OK (73).

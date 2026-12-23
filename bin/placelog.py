@@ -82,31 +82,11 @@ def iso(t, tz=None):
 # ---------------------------------------------------------------- the watcher's turn
 
 def _tells(loop, log):
-    """The orders the loop named to each agent since the last turn: [(agent, order, when)], from what the loop keeps of
-    its tells. log["seen_tells"] is what this has read already."""
-    seen, out, now_seen = log.get("seen_tells") or {}, [], {}
-    at = loop.get("places_pass")
-    for stem, t in sorted((loop.get("places_told") or {}).items()):
-        for oid in t.get("orders") or []:         # each with the time it was first offered, unbroken since; an offer
-            when = (t.get("since") or {}).get(oid) or t.get("at") or at          # taken back and made again starts anew
-            key = "%s|%s" % (oid, when)
-            now_seen.setdefault(stem, []).append(key)
-            if key not in (seen.get(stem) or []):
-                out.append((stem, oid, when))
-    named = {(s, o) for s, t in (loop.get("places_told") or {}).items() for o in t.get("orders") or []}
-    for part in ("told", "several_told"):
-        for stem, keys in sorted((loop.get(part) or {}).items()):
-            keys = [k for k in keys or [] if isinstance(k, str)]
-            now_seen.setdefault(stem, []).extend(keys)
-            before = seen.get(stem) or []         # a rule: key says no time: said once more than before, it is a new tell
-            new = [k for n, k in enumerate(keys) if keys[:n + 1].count(k) > before.count(k)]
-            if part == "told":                    # the line names the first of them; the rest are on its list
-                new = [k.rsplit("@", 1)[0] for k in new[:1]]
-            else:
-                new = [oid for k in new if k.startswith("rule:") for oid in k[5:].split(",")]
-            out.extend((stem, oid, at) for oid in new if (stem, oid) not in named)
-    log["seen_tells"] = now_seen
-    return [(s, o, t) for s, o, t in out if t is not None]
+    """The orders the loop named to each agent since the last turn: [(agent, order, when)]. log["seen_tells"]: the time
+    of the newest one read already (a pass writes all of its own at once, of one time)."""
+    said, seen = loop.get("tells_said") or [], log.get("seen_tells") or 0
+    log["seen_tells"] = max([seen] + [t for t, _, _ in said])
+    return [(stem, oid, t) for t, stem, oid in said if t > seen]
 
 
 def note_stop(config, now, why):
@@ -199,8 +179,9 @@ def follow(config, st, now):
     early = []
 
     def tell(until):
-        """The trades' tells up to `until`. The loop keeps its lines about an order in work (a denial, tests accepted)
-        beside its tells: an order that holds a place then was not told to be picked, unless it was freed in that turn."""
+        """The trades' tells up to `until`, and the ends of their offers. A tell stands until its order is picked or its
+        offer ends: told again meanwhile (beside another order, after a hold it goes on through), it is one tell. An
+        order that holds a place then was not told to be picked, unless it was freed in that turn."""
         while tells and tells[0][0] <= until:
             t, stem, oid = tells.pop(0)
             last = told.get(oid) or {}
@@ -213,7 +194,7 @@ def follow(config, st, now):
                 continue
             if oid in held:
                 early.append(oid)
-            elif t > max(last.get("t") or 0, last.get("picked") or 0):
+            elif not last or t > last.get("picked", t) or t >= last.get("back", t + 1):
                 told[oid] = {"t": t}
                 add(t, "told", oid)
     for e in entries:
@@ -274,6 +255,7 @@ def follow(config, st, now):
                 add(t, "ruling started", oid)
     ready = could_take(config, st, rec, now)
     was, last = log.get("could") or {}, log.get("t")
+    ran = None if log.get("stopped") else last    # no time of a halt or a shut gate is time a place stood
     kept = (st.get("fillable") or {}).get("stood") if places.enabled(config) else None    # v21.5's own time of each
     for line in sorted(events, key=lambda e: e["t"]):
         places._append(events_path(config), places._beside(config, line))
@@ -284,7 +266,7 @@ def follow(config, st, now):
                told={i: v for i, v in told.items()
                      if (rec.orders.get(i) or {}).get("status") not in (None, "done", "withdrawn")},
                ready=ready, could={i: kept.get(i, 0) if kept is not None else
-                                   places.counted(was[i], last, now) if i in was else 0
+                                   places.counted(config, was[i], ran, now) if i in was else 0
                                    for ids in ready.values() for i in ids})
     _write_state(config, log)
     return log, rec
@@ -496,7 +478,7 @@ def view(config, rec, now):
         fits = s["ready"].get(stem) or []
         for oid in fits:
             o = rec.orders[oid]
-            secs = places.counted(stood.get(oid), log.get("t"), now)
+            secs = places.counted(config, stood.get(oid), log.get("t"), now)
             rows.append(_row(rec, o, {"state": "could", "at": o.get("since"), "stripe": secs >= STRIPE_MINUTES * 60,
                                       "score": score.words(scores[oid]) if oid in scores
                                       else places.CLASSES[places.order_class(rec, o)]}, s["place"][oid], marks))

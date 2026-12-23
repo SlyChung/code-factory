@@ -735,7 +735,12 @@ def places_key(rec, names):
     return ",".join(sorted(told_key(rec.orders[i]) for i in names))
 
 
-TELLS_ENDED_KEPT = 200
+TELLS_KEPT = 200                  # v21.7: of the tells and of their ends: far more than one turn's, which is all that is read
+
+
+def tell_said(state, stem, ids, now):
+    """v21.7: a line that names these orders to be picked, or ruled on, went in: for the record of the tells."""
+    state["tells_said"] = ((state.get("tells_said") or []) + [[now, stem, i] for i in ids])[-TELLS_KEPT:]
 
 
 def tells_end(state, ids, now, rec=None):
@@ -748,7 +753,7 @@ def tells_end(state, ids, now, rec=None):
         if rec is None or places.unpicked(rec.orders.get(i)):
             ended.pop(i, None)                    # the newest last
             ended[i] = now
-    for i in list(ended)[:-TELLS_ENDED_KEPT]:
+    for i in list(ended)[:-TELLS_KEPT]:
         ended.pop(i)
 
 
@@ -764,11 +769,8 @@ def offers_end(state, now, rec=None, stem=None, held=False):
             tells_end(state, [i for i in t.get("orders") or [] if i not in kept], now, rec)
             if kept:                              # of either kind: ended with its session, as what an idle was told
                 by = state.setdefault("told_orders", {})
-                other = by.get(s) or {}
-                since = dict(other.get("since") or {}, **(t.get("since") or {}))     # still the tell it was first
-                more = [i for i in other.get("orders") or [] if i not in kept]
-                by[s] = {"session": t.get("session"), "old": t.get("old"), "orders": kept + more,
-                         "since": {i: since[i] for i in kept + more if i in since}}
+                more = [i for i in (by.get(s) or {}).get("orders") or [] if i not in kept]
+                by[s] = {"session": t.get("session"), "old": t.get("old"), "orders": kept + more}
 
 
 def tells_of_gone(state, rec, lanes, running, now):
@@ -797,17 +799,9 @@ def told_places(state, rec, stem, names, session, now, old=None):
     begun = session is None and old is not None    # typed into a session just begun: its clock is its own
     runs_on = was and not was.get("answered") and not begun and was.get("session") in (None, session) and all(
         places.unpicked(rec.orders.get(i)) for i in was.get("orders") or [])
-    # v21.7: since when each has been offered to this session, unbroken and the order not moved
-    first = {}
-    for t in ((state.get("told_orders") or {}).get(stem) or {}, was):        # the one: what a hold let go on
-        if not begun and (t.get("session") == session or (t.get("session") is None and session != t.get("old"))):
-            first.update({i: at for i, at in (t.get("since") or {}).items() if i in (t.get("orders") or [])})
-    since = {i: first.get(i) for i in names}
-    since = {i: now if t is None or t < ((rec.orders.get(i) or {}).get("since") or 0) else t for i, t in since.items()}
     tells_end(state, [i for i in was.get("orders") or [] if i not in names], now, rec)
     state.setdefault("places_told", {})[stem] = {"key": places_key(rec, names), "orders": list(names), "at": now,
-                                                 "last": now, "waited": 0, "session": session, "old": old,
-                                                 "since": since}
+                                                 "last": now, "waited": 0, "session": session, "old": old}
     if runs_on:
         state["places_told"][stem].update({k: was[k] for k in ("at", "last", "waited", "named") if k in was})
 
@@ -1104,6 +1098,7 @@ def trade_tell(config, rec, state, lane, stem, names, send, now, box=True):
         unsent.append(stem)
         return [(stem, "not told, its line did not go in (%s): %s" % (not_in(got), ", ".join(names)))]
     told_places(state, rec, stem, names, lane.get("session"), now)
+    tell_said(state, stem, names, now)
     return [(stem, "told of %d it has places for: %s" % (len(names), ", ".join(names)))]
 
 
@@ -1187,6 +1182,7 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
             out.append((stem, "not told, its line did not go in (%s): %s" % (not_in(got), key)))
             continue
         told[stem] = ((told.get(stem) or []) + [key])[-20:]
+        tell_said(state, stem, [o["id"] for o in ruling], now)
         out.append((stem, "told: " + key))
     return out
 
@@ -2128,11 +2124,10 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         told[stem] = had + [told_key(o) for o in new]
         told_to = session if what == "told" and stem not in cleared_at else None     # else the next session seen
         if (config.agents.get(stem) or {}).get("type") == "trade":      # an inspector's are the trades' orders
-            by, ids = state["told_orders"], [k.rsplit("@", 1)[0] for k in told[stem]]
-            was = by.get(stem) or {}              # what a hold let go on keeps its first tell's time in the same session
-            since = (was.get("since") or {}) if told_to is not None and was.get("session") in (None, told_to) else {}
-            by[stem] = {"session": told_to, "old": session, "orders": ids,
-                        "since": {i: since[i] for i in ids if i in since}}
+            state["told_orders"][stem] = {"session": told_to, "old": session,
+                                          "orders": [k.rsplit("@", 1)[0] for k in told[stem]]}
+        # the orders the line names: every one there is a place for, every report to rule on now, or the first alone
+        tell_said(state, stem, names or (rule_key[5:].split(",") if rule_key else [new[0]["id"]]), now)
         if names:
             told_places(state, rec, stem, names, told_to, now, session)
         if rule_key:                              # v21.2 (K2): not told the same again between its turns
