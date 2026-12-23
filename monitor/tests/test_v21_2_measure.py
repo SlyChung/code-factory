@@ -124,6 +124,17 @@ class TheWorkDocument(unittest.TestCase):
         self.assertAlmostEqual(got["no work"], 50 / 60, places=2)
         self.assertAlmostEqual(got["can pick"], 10 / 60, places=2)
 
+    def test_no_time_of_a_halt_is_time_in_a_class(self):
+        d = tempfile.mkdtemp(prefix="fm-v21-7h-")
+        lo = 1800000000.0
+        at = lambda m, cls: dict(v21_2_line(lo + 60 * m), trades={"builders": cls})      # noqa: E731
+        with open(os.path.join(d, "place-events.jsonl"), "w") as h:
+            h.write(json.dumps({"t": lo + 6 * 60, "event": "stopped", "why": "halt"}) + "\n")
+        import board
+        _, cap = self.source(d, lo + 7200, [at(5, "no work"), at(56, "can pick")]).places(board.Record(), lo + 7200)
+        got = cap["hours"][0]["classes"]
+        self.assertEqual((got["no work"], got["can pick"]), (0.2, 0.8), "1 minute before it, 4 after it")
+
     def test_lanes_say_each_idle_trade_s_reason(self):
         d = tempfile.mkdtemp(prefix="fm-v21-2l-")
         now = 1800000000.0

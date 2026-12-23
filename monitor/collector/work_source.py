@@ -1153,14 +1153,15 @@ class WorkSource:
         orders in work), for Lanes; and the capacity record over the last CAPACITY_DAYS, by the hour (the most allowed
         and the most used in each hour, and how often agents sat idle with work on their list), for Efficiency."""
         try:
+            import placelog
             import places
             view = places.lanes_view(self.config, rec, now, follow=True)
             lines = places.read_lines(places.capacity_path(self.config), since=now - CAPACITY_DAYS * 86400)
+            events = placelog.read_events(self.config, now - CAPACITY_DAYS * 86400)
         except Exception:
             return None, None
         hours = {}
-        lines.sort(key=lambda l: l.get("t") or 0)
-        for n, l in enumerate(lines):
+        for l in lines:
             h = int(l.get("t") or 0) // 3600 * 3600
             b = hours.setdefault(h, {"t": h, "allowed": 0, "in_use": 0, "idle_with_work": 0, "working": 0, "n": 0,
                                      "classes": None, "measured": 0})
@@ -1169,10 +1170,13 @@ class WorkSource:
             b["working"] = max(b["working"], len(l.get("working") or []))
             b["idle_with_work"] = max(b["idle_with_work"], len(l.get("idle_with_work") or []))
             b["n"] += 1
-            if isinstance(l.get("trades"), dict):        # v21.2 (K3): trade-hours in each class; a v21 line has none
-                t = l.get("t") or 0                      # v21.7: each line for as long as it stands, in its own hour
-                ends = lines[n + 1].get("t") or 0 if n + 1 < len(lines) else now
-                stood = max(1.0, min(ends, t + max(2 * places.MEASURE_EVERY, l.get("gap") or 0), h + 3600) - t)
+        # v21.2 (K3): trade-hours in each class, each line for as long as it stands (v21.7: placelog.spans, which ends one
+        # at a halt or a shut gate); a v21 line has none
+        for l, start, end in placelog.spans(lines + placelog.stops(events), now, part="trades"):
+            for h in range(int(start) // 3600 * 3600, int(end) + 1, 3600):
+                stood, b = min(end, h + 3600) - max(start, h), hours.get(h)
+                if b is None or stood <= 0:
+                    continue
                 b["measured"] += stood
                 c = b["classes"] = b["classes"] or dict.fromkeys(IDLE_CLASSES, 0.0)
                 for cls in l["trades"].values():

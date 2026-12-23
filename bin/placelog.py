@@ -587,14 +587,15 @@ def _inspector(config, rec, held, log, marks, now):
 
 # ---------------------------------------------------------------- any past hour, from the lines
 
-def spans(lines, until):
+def spans(lines, until, part="places"):
     """Each capacity line with the time it stands for: [(line, from, to)], up to the next line, LINE_HOLDS at most (a
-    watcher that stopped measured nothing), and no further than a halt or a shut gate (stops). A line that does not say its places (before v21.7) is left out: not measured."""
+    watcher that stopped measured nothing), and no further than a halt or a shut gate (stops). A line that does
+    not say its places (before v21.7), or the part of it asked for, is left out: not measured."""
     lines = sorted((l for l in lines if isinstance(l.get("t"), (int, float))), key=lambda l: l["t"])
     out = []
     for n, l in enumerate(lines):
         end = min(lines[n + 1]["t"] if n + 1 < len(lines) else until, l["t"] + max(LINE_HOLDS, l.get("gap") or 0), until)
-        if isinstance(l.get("places"), dict) and end > l["t"]:
+        if isinstance(l.get(part), dict) and end > l["t"]:
             out.append((l, l["t"], end))
     return out
 
