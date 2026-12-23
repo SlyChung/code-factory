@@ -1397,6 +1397,70 @@ class ReviewTwentyOne(Fill):
         self.gone()
 
 
+class ReviewTwentyTwo(Fill):
+    """Review 22 of v21.5: a line that names orders says their scores, so built again it may read otherwise: one the
+    next pass's start sent is known by what was typed, and nothing is typed into the turn it began."""
+    def held_then_sent(self, stem):
+        """The loop's next line to `stem` stays in the box; at the pass after, settle gives it its Enter."""
+        import typist
+        self.boxed = []
+        for name in ("send", "settle"):
+            self.addCleanup(setattr, typist, name, getattr(typist, name))
+        send = typist.send
+
+        def held(config, s, text, *a, **k):
+            if s != stem:
+                return send(config, s, text, *a, **k)
+            self.boxed.append(text)
+            return (typist.HELD, "") if text != "/clear" else send(config, s, text, *a, **k)
+        typist.send = held
+
+        def settle(config, s, *a, **k):
+            lines = [t for t in self.boxed if t != "/clear"]
+            if s == stem and lines and not self.sent:
+                self.sent = True
+                return "sent", typist.digest(lines[-1])
+            return "", "empty"
+        self.sent = True                                           # until the test says the line is in the box
+        typist.settle = settle
+
+    def test_a_tell_sent_late_is_not_typed_again_with_other_words(self):
+        import theloop
+        self.give(8)
+        a, b = self.order("alpha"), self.order("beta")
+        self.held_then_sent("builders")
+        self.at_its_prompt()
+        self.turn(NOW)
+        self.assertEqual(len(self.boxed), 1)
+        self.sent = False
+        self.after("delta", "masons", [b])                         # b's score moves, and its words
+        self.at_its_prompt()
+        self.turn(NOW + 2 * MIN)
+        self.assertEqual(len(self.boxed), 1, self.boxed)
+        self.assertEqual(set(theloop.read_state(self.config())["places_told"]["builders"]["orders"]), {a, b})
+
+    def test_a_start_line_sent_late_is_not_typed_again_with_other_words(self):
+        import theloop
+        self.give(8)
+        self.turn(NOW)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.turn(NOW + MIN)
+        self.confirmed(self.wo)
+        a, b = self.order("alpha"), self.order("beta")
+        self.held_then_sent("builders")
+        self.lane("builders", ctx=20000)
+        self.turn(NOW + 2 * MIN)
+        self.assertEqual(self.boxed[0], "/clear")
+        self.assertEqual(len(self.boxed), 2, self.boxed)
+        self.sent = False
+        self.after("delta", "masons", [b])
+        self.turn(NOW + 4 * MIN)
+        self.assertEqual(len(self.boxed), 2, self.boxed)
+        state = theloop.read_state(self.config())
+        self.assertNotIn("builders", state.get("starts_owed") or {})
+        self.assertTrue({a, b} <= set(state["places_told"]["builders"]["orders"]))
+
+
 class ASettingChanged(Fill):
     def setUp(self):
         super().setUp()

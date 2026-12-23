@@ -2437,3 +2437,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   gate is shut. Red first: 2 of 107; then OK. CI's full run on review 17's code passed on Python 3.11.
 - 2026-12-23: review 21 of v21.5 (on 4b6b702..cd803bf): one finding, real, fixed: a trade named as picking none stayed on
   Health after the ceiling was taken away or the trade retired. Red first: 2 of 109; then OK.
+- 2026-12-23: review 22 of v21.5 (on 4b6b702..3509980): one finding, real, fixed: a line left in the box and sent by the
+  next pass's start could be typed again, since the scores it says may have moved; it is known by its hash now
+  (`lines_unsent`), and nothing else is typed to that agent in that pass. Red first: 2 of 111; then OK.

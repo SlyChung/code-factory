@@ -692,7 +692,7 @@ def settle(config, stem, now=None, enter_ok=True):
         if enter("tmux", session + ":", found, pause, settings(config)["tries"]) == SUBMITTED:
             led.pop("unsent", None)
             write_ledger(config, stem, led)
-            return "sent", digest(found)
+            return "sent", u.get("hash") if pasted(found) else digest(found)     # v21.5: a paste by the line it hides
         return "left", "the kit's own line would not go in"
     if empty("tmux", session + ":", pause):
         led.pop("unsent", None)

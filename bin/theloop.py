@@ -750,6 +750,17 @@ def told_places(state, rec, stem, names, session, now, old=None):
         state["places_told"][stem].update({k: was[k] for k in ("at", "last", "waited", "named") if k in was})
 
 
+def line_unsent(state, stem, got, line, names, start=False, old=None):
+    """Kept of a line that names orders, or a start line, while it has not gone in: its hash and what it named, so that
+    once the next pass's start gives it its Enter it counts as told, whatever the same line would say by then."""
+    kept = state.setdefault("lines_unsent", {})
+    import typist
+    if went_in(got) or got[0] == typist.WAITS:    # ... or the one kept did, just now
+        kept.pop(stem, None)
+    elif got[0] != typist.BUSY:                   # not typed at all: the one kept may be what fills the box
+        kept[stem] = {"hash": typist.digest(line), "names": list(names), "start": start, "old": old}
+
+
 def same_places(state, rec, stem, names, session):
     """Whether this set is the one this session was last told, or what is left of it once it is named as picking none."""
     t = (state.get("places_told") or {}).get(stem)
@@ -1007,7 +1018,9 @@ def trade_tell(config, rec, state, lane, stem, names, send, now, box=True):
         unsent.append(stem)
         return [(stem, "not told, its input box cannot be read and its subagents run: %s" % ", ".join(names))]
     o = rec.orders[names[0]]                      # a denial back on its list is named alone, with what failed
-    got = send(stem, places_line(config, rec, stem, names) if places.order_class(rec, o) else tell_line(rec, o, stem))
+    line = places_line(config, rec, stem, names) if places.order_class(rec, o) else tell_line(rec, o, stem)
+    got = send(stem, line)
+    line_unsent(state, stem, got, line, names)
     if not went_in(got):
         unsent.append(stem)
         return [(stem, "not told, its line did not go in (%s): %s" % (not_in(got), ", ".join(names)))]
@@ -1371,8 +1384,10 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
 
         def send(stem, keys):
             if sent_at_start.get(stem) == typist.digest(keys):
-                sent_at_start.pop(stem)
+                sent_at_start[stem] = None
                 return typist.SUBMITTED, "its Enter, at the pass's start"
+            if stem in sent_at_start:             # v21.5: never into the turn that line began
+                return typist.WAITS, "its earlier line went in at the pass's start: this one waits for the next pass"
             return typed(stem, keys)
     import places
     # v21.5 (K1): a hold, a shut gate, a halt or a watcher that stood still takes the offer back (a pick in it was
@@ -1408,6 +1423,19 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     if state.get("places_told"):                  # v21.5: an offer to one that is offered none any more: no ceiling, or
         state["places_told"] = {s: t for s, t in state["places_told"].items()      # no such trade
                                 if places.multi(config, s) and config.agents[s]["type"] == "trade"}
+    for stem, sent in sorted(sent_at_start.items()):    # v21.5: a line that names orders says their scores, so built
+        t = (state.get("lines_unsent") or {}).get(stem) or {}     # again it may read otherwise: known by its hash
+        if not sent or sent != t.get("hash"):
+            continue
+        names = [i for i in t["names"] if i in rec.orders]
+        if t["start"]:
+            o = starts.pop(stem, None) or {}
+            out.append((stem, "told its start line: " + (o.get("why") or "owed")))
+        if names:
+            told_places(state, rec, stem, names, None if t["start"] else (lanes.get(stem) or {}).get("session"), now,
+                        t.get("old"))
+        state["lines_unsent"].pop(stem)
+        told_now.add(stem)
     winding = winding_down(config, state)
     if not places.enabled(config):
         state["several"] = {s: t for s, t in (state.get("several") or {}).items() if s in winding}
@@ -1450,7 +1478,9 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             out.append((stem, "cleared; its new session not yet seen, its start line waits: " + why))
             return False
         names = start_offer(config, stem, now)
-        got = send(stem, start_line(config, stem, now))
+        line = start_line(config, stem, now)
+        got = send(stem, line)
+        line_unsent(state, stem, got, line, names, start=True, old=old)
         if not went_in(got):
             starts[stem] = {"at": since, "why": why, "since": o.get("since", now), "old": old, "cleared": cleared}
             out.append((stem, "its start line did not go in (%s), owed: %s" % (not_in(got), why)))
@@ -1934,6 +1964,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             tried.add(stem)
             got = send(stem, line)                # its emptied session, cleared at its idle
             unsent = state["places_unsent"] = [s for s in state.get("places_unsent") or () if s != stem]
+            if names:
+                line_unsent(state, stem, got, line, names)
             if not went_in(got):                  # v20.3 (K1): told only when it went in; again at the next pass
                 unsent.append(stem)               # v21.5: and holds no place from another meanwhile
                 out.append((stem, "not told, its line did not go in (%s): %s" % (not_in(got), new[0]["id"])))
