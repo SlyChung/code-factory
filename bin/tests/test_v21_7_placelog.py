@@ -282,6 +282,14 @@ class TheScreen(Log):
         c = self.view(NOW + 11 * MIN)["counts"]
         self.assertEqual((c["could"], c["could_stripe"]), (0, False))
 
+    def test_a_long_halt_keeps_the_open_places_as_they_stood(self):
+        import halt
+        self.pass_(NOW)
+        n = self.view(NOW)["counts"]["open"]
+        self.addCleanup(lambda old: setattr(halt, "read", old), halt.read)
+        halt.read = lambda c: {"since": None, "t": NOW + MIN}
+        self.assertEqual([self.view(NOW + m * MIN)["counts"]["open"] for m in (2, 60)], [n, n])
+
     def test_a_halt_keeps_the_ceiling_the_watcher_went_by(self):
         import board
         import halt
@@ -737,6 +745,28 @@ class WithTheLoop(F.Fill):
             told |= set(theloop.read_state(self.config()).get("told_orders") or {})
         self.assertTrue([l for l in self.typed_to("inspector") if self.oid in l], self.typed_to("inspector"))
         self.assertNotIn("inspector", told)
+
+    def test_a_hold_keeps_what_it_lets_go_on_of_a_prompt_s_offer_with_its_session(self):
+        import theloop
+        rec = self.board.load(self.vault)
+        rec.orders[self.oid]["picked_at"] = NOW - 60 * MIN
+        state = {"places_told": {"builders": {"session": "s1", "old": None, "orders": [self.oid]}}}
+        theloop.offers_end(state, NOW, rec, held=True)
+        self.assertEqual((state["places_told"], state.get("tells_ended")), ({}, {}))
+        theloop.tells_of_gone(state, rec, {"builders": {"session": "s2"}}, lambda stem: True, NOW + MIN)
+        self.assertEqual(state["tells_ended"], {self.oid: NOW + MIN})
+
+    def test_what_leaves_an_inspector_s_list_takes_no_trade_s_offer_back(self):
+        import theloop
+        self.lane("inspector", last_call=NOW - 60 * MIN)
+        for m in (0, 28, 30):                                # stopped long enough to be told of what is on its list
+            self.turn(NOW + m * MIN)
+        state = theloop.read_state(self.config())
+        key = theloop.told_key(self.board.load(self.vault).orders[self.oid])
+        state.update(tells_ended={}, told={"inspector": [key]})      # it denied the report; the order is offered again
+        theloop.write_state(self.config(), state)
+        self.turn(NOW + 32 * MIN)
+        self.assertNotIn(self.oid, theloop.read_state(self.config()).get("tells_ended") or {})
 
     def test_a_hold_leaves_what_it_lets_go_on_told(self):
         import theloop

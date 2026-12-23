@@ -762,8 +762,10 @@ def offers_end(state, now, rec=None, stem=None, held=False):
             t = offers.pop(s)
             kept = [i for i in t.get("orders") or [] if stays(i)]
             tells_end(state, [i for i in t.get("orders") or [] if i not in kept], now, rec)
-            if kept and part == "told_orders":
-                offers[s] = dict(t, orders=kept)
+            if kept:                              # of either kind: ended with its session, as what an idle was told
+                by = state.setdefault("told_orders", {})
+                more = [i for i in (by.get(s) or {}).get("orders") or [] if i not in kept]
+                by[s] = {"session": t.get("session"), "old": t.get("old"), "orders": kept + more}
 
 
 def tells_of_gone(state, rec, lanes, running, now):
@@ -2054,7 +2056,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         keys = {told_key(o) for o in work}
         had = [k for k in told.get(stem) or [] if k in keys]
         new = [o for o in work if told_key(o) not in had]
-        tells_end(state, [k.rsplit("@", 1)[0] for k in told.get(stem) or [] if k not in keys], now, rec)
+        if (config.agents.get(stem) or {}).get("type") == "trade":      # an inspector's are the trades' orders
+            tells_end(state, [k.rsplit("@", 1)[0] for k in told.get(stem) or [] if k not in keys], now, rec)
         told[stem] = had
         if new and new[0]["status"] == "open" and places.is_work(new[0]) and (
                 same_places(state, rec, stem, offer[stem], session) if offer.get(stem) else

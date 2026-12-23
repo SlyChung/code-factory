@@ -462,6 +462,8 @@ def view(config, rec, now):
     mx, held = places.settings(config)[0], log.get("held") or {}
     turning = places.turning(st, now)
     allowed, holding = places.allowed(config, now), fleetwatch.pace_holds(config, now)
+    if still:                                     # none moves: those the watcher left open, however long it has stopped
+        allowed = min(st.get("places") or 0, mx)
     ready = (log.get("ready") or {}) if turning and not still else {}        # stopped: no place can be filled now
     s = standing(config, rec, held, ready, allowed)
     aside = places.set_aside(config)

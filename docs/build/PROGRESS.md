@@ -2663,3 +2663,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   place reads as one that could be filled in a halt's first minutes. Red first: 3 of 3; then 134 of 134.
 - 2026-12-23: v21.7 restacked on v21.6 at 8f1bd1c8; the halt's own pass runs whatever its record does. The files it
   touches: 437 run, 436 passed, 1 skipped; the page's 18 passed.
+- 2026-12-23: review 12 of v21.7: six findings; three were v21.6 having moved (restacked), three its own, all fixed. A long
+  halt keeps the open places as they stood; what leaves an inspector's list takes no trade's offer back; an offer a hold
+  lets go on ends with its session. Red first: 3 of 3; then all OK.
