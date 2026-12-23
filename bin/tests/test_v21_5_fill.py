@@ -1564,6 +1564,42 @@ class ReviewTwentyFour(Fill):
         self.assertIn(["C-u"], keys[:-2], keys)
 
 
+class ReviewTwentySeven(Fill):
+    """Review 27 of v21.5: an idle trade is told only what it may pick; a verdict ruled as places are switched on."""
+    def test_an_idle_trade_with_a_report_waiting_is_not_told_of_an_order_it_cannot_pick(self):
+        self.give(0)
+        self.reported("alpha", "smiths")
+        self.turn(NOW - 4 * MIN)
+        self.idle("smiths")
+        self.turn(NOW - 2 * MIN)
+        new = self.order("beta", "smiths")
+        for k in range(2):
+            self.turn(NOW + 2 * k * MIN)
+        self.assertEqual([l for l in self.typed_to("smiths") if new in l], [])
+        self.give(3)
+        self.turn(NOW + 4 * MIN)
+        self.assertEqual(len([l for l in self.typed_to("smiths") if new in l]), 1, self.typed_to("smiths"))
+
+    def ruled_as_places_come(self, verdict):
+        self.set_board("")
+        self.lane("builders", ctx=20000)
+        self.turn(NOW - 4 * MIN)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.turn(NOW - 2 * MIN)
+        self.board.rule(self.vault, self.wo, verdict, "it does not tick" if verdict == "deny" else None,
+                        "inspector", NOW, failed=["clock-t2-r1"] if verdict == "deny" else None)
+        self.set_board("extra_places_max = 3\n")
+        self.turn(NOW)
+        return self.typed_to("builders")
+
+    def test_a_denial_ruled_just_before_places_are_switched_on_is_told(self):
+        self.assertIn("%s was denied" % self.wo, " ".join(self.ruled_as_places_come("deny")))
+
+    def test_an_order_ended_just_before_places_are_switched_on_clears_its_session(self):
+        self.assertIn("/clear", self.ruled_as_places_come("confirm"))
+        self.assertEqual(self.status(self.wo), "done")
+
+
 class ASettingChanged(Fill):
     def setUp(self):
         super().setUp()

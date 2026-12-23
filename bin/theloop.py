@@ -1690,6 +1690,12 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         past its context's threshold it is named no new order, so that end comes; with board.finish_before_clear false,
         v21's: cleared there with orders in work, its new session then told each."""
         track = state.setdefault("several", {}).setdefault(stem, {})
+        one = agents.get(stem) or {}              # v21.5 (K4): followed as one order until the places were switched on:
+        o = rec.orders.get(one.get("order") or "")     # taken over as it stood, so a verdict or an end since is seen
+        if o is not None and o["id"] not in track:
+            n, was = len(o.get("rulings") or []), "reported" if one.get("phase") == "verdict" else "picked"
+            track[o["id"]] = {"status": was, "since": one.get("since", now),
+                              "rulings": n - 1 if n and was == "reported" and o["status"] == "picked" else n}
         ended = []
         for oid in sorted(track):
             t, o = track[oid], rec.orders.get(oid)
@@ -1966,7 +1972,10 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         names = offer.get(stem) or []             # v21.5 (K1): a trade is told every order it has a place for
         if not places.is_work(new[0]):
             names = []
-        elif names and same_places(state, rec, stem, names, session):
+        elif not names and new[0]["status"] == "open" and multi(stem) and places.busy(rec, stem) \
+                and pick_refused(config, stem, new[0]["id"], now):
+            continue                              # work it holds waits for a verdict, and a pick would be refused: told
+        elif names and same_places(state, rec, stem, names, session):    # once there is a place for it
             continue
         elif len(names) > 1 or names and names[0] != new[0]["id"]:     # the pick's first, not the list's
             line = places_line(config, rec, stem, names)

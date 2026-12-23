@@ -2454,3 +2454,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   twice when the loop did not see its line go in (the box out of sight after the Enter; another command's line sent it).
   Decided: owed again rather than taken for told, since the first costs a short turn and the second the orders; the
   CHANGELOG says so under K1.
+- 2026-12-23: review 27 of v21.5 (on 4b6b702..9782210): two findings, both real, fixed: an idle trade with a report
+  waiting is told of a new order only once its pick would go through; places switched on under a running loop take over
+  the one order a trade was followed for, so a verdict or an ending ruled just before is told. Red first: 3 of 121.
