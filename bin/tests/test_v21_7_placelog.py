@@ -1295,6 +1295,63 @@ class WithTheLoop(F.Fill):
         self.set_board("score = true\n")
         self.told_long_after_a_clear(0)
 
+    def late(self, stem, *said):
+        """Its next lines, by the typist: "left" in the box with no Enter, or "waits": the first one goes in instead."""
+        import typist
+        said, lines, old = list(said), [], typist.send
+        self.addCleanup(setattr, typist, "send", old)
+
+        def send(config, s, text, *a, **k):
+            if s != stem or not said:
+                return old(config, s, text, *a, **k)
+            lines.append(text)
+            if said.pop(0) == "left":
+                return typist.UNREAD, typist.OUT_OF_SIGHT
+            typist.WENT_IN[config.session(s)] = typist.digest(lines[0])
+            return typist.WAITS, "it went in now"
+        typist.send = send
+        return lines
+
+    def test_a_tell_gone_in_late_behind_a_clear_is_the_next_session_s(self):
+        import theloop
+        self.sessions = True
+        self.lane("smiths", ctx=20000, session="s0", last_call=NOW - 10 * MIN)     # and makes no call after
+        self.turn_(-2)
+        self.idle("smiths")
+        self.turn_(0)
+        self.assertEqual(self.typed_to("smiths"), ["/clear"])
+        oid = self.order("beta", "smiths")
+        lines = self.late("smiths", "left", "waits")
+        self.turn_(60)
+        self.assertEqual((len(lines), self.tells(oid)), (1, []))
+        self.turn_(62)
+        self.assertEqual(theloop.read_state(self.config())["places_told"]["smiths"]["orders"], [oid])
+        self.lane("smiths", ctx=20000, session="s1")
+        self.turn_(64)
+        self.assertNotIn(oid, theloop.read_state(self.config()).get("tells_ended") or {}, "s1 is the one told")
+        self.assertEqual(self.tells(oid), [62])
+
+    def test_an_order_picked_before_the_line_that_names_it_goes_in_is_not_told_then(self):
+        import theloop
+        other = self.order("beta")
+        self.picked(self.oid, "builders")
+        rec, state = self.board.load(self.vault), {}
+        theloop.told_places(state, rec, "builders", [self.oid, other], "s0", NOW)
+        self.assertEqual(state["tells_said"], [[NOW, "builders", other]])
+
+    def test_what_a_trade_was_told_ends_when_it_is_a_trade_no_longer(self):
+        import theloop
+        self.turn_(0)
+        self.assertIn("builders", theloop.read_state(self.config())["places_told"])
+        state = theloop.read_state(self.config())
+        state["places_told"]["masonry"] = dict(state["places_told"].pop("builders"))
+        state["told_orders"] = {}
+        theloop.write_state(self.config(), state)
+        self.turn(NOW + 2 * MIN)
+        state = theloop.read_state(self.config())
+        self.assertNotIn("masonry", state["places_told"])
+        self.assertEqual((state.get("tells_ended") or {}).get(self.oid), NOW + 2 * MIN)
+
     def test_with_no_ceiling_a_halt_and_a_shut_gate_take_back_what_was_told_at_an_idle(self):
         import fleetwatch
         import halt

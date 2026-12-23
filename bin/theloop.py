@@ -832,7 +832,7 @@ def told_places(state, rec, stem, names, session, now, old=None):
     runs_on = was and not was.get("answered") and not begun and was.get("session") in (None, session) and all(
         places.unpicked(rec.orders.get(i)) for i in was.get("orders") or [])
     tells_end(state, [i for i in was.get("orders") or [] if i not in names], now, rec)
-    tell_said(state, stem, names, now)
+    tell_said(state, stem, [i for i in names if places.unpicked(rec.orders.get(i))], now)    # a late line's may be picked
     state.setdefault("places_told", {})[stem] = {"key": places_key(rec, names), "orders": list(names), "at": now,
                                                  "last": now, "waited": 0, "session": session, "old": old}
     if runs_on:
@@ -1503,8 +1503,13 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             o = state.setdefault("starts_owed", {}).pop(stem, None) or {}
             out.append((stem, "told its start line: " + (o.get("why") or "owed")))
         if names:
-            told_places(state, rec, stem, names, None if t["start"] else (lanes.get(stem) or {}).get("session"), now,
-                        t.get("old"))
+            session = (lanes.get(stem) or {}).get("session")
+            if t["start"]:
+                told_places(state, rec, stem, names, None, now, t.get("old"))
+            elif session is not None and stem in (state.get("cleared_from") or {}):     # v21.7: the next one's
+                told_places(state, rec, stem, names, None, now, session)
+            else:
+                told_places(state, rec, stem, names, session, now)
         told_now.add(stem)
 
     half = set()                                  # v21.5: agents with a line of this pass left in the box
@@ -1565,9 +1570,9 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     import fleetwatch                             # V20 (K3): the one notion of a turn being over, fleetwatch's
 
     starts = state.setdefault("starts_owed", {})     # v20.3 (K1): cleared, its start line waits for the new session
-    if state.get("places_told"):                  # v21.5: an offer to one that is offered none any more: no ceiling, or
-        state["places_told"] = {s: t for s, t in state["places_told"].items()      # no such trade
-                                if places.multi(config, s) and config.agents[s]["type"] == "trade"}
+    for stem in list(state.get("places_told") or {}):     # v21.5: an offer to one that is offered none any more: no
+        if not places.multi(config, stem) or config.agents[stem]["type"] != "trade":     # ceiling, or no such trade
+            offers_end(state, now, rec, stem)
     for stem, sent in sorted(sent_at_start.items()):
         counted_late(stem, sent)
     winding = winding_down(config, state)

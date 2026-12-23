@@ -2757,3 +2757,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23: v21.7, review 39: clear. The full run at 1549c764 as an ordinary user: 9,404 run, 9,399 passed, 0 failed, 5
   skipped (kit 1, bin 3, monitor 1; fence, pages and mod none). The CHANGELOG says the three things fixed on the way
   that reach a factory.
+- 2026-12-23 V21.7: moved onto v21.6 as it settled (bae9b0fe, on v21.5's 1da6025f); only PLAN and this log conflicted.
+  Where v21.5's last reviews meet the record of the tells, three faults, each shown failing on the merged code (3 tests,
+  3 failed) and passing now: a line that goes in a pass late, behind a clear, is the next session's, not the cleared
+  one's; an order picked before the late line that names it went in is not told then; and an offer dropped because its
+  agent is a trade no longer is said to have ended.
