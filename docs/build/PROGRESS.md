@@ -2470,3 +2470,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23: review 31 of v21.5 (on 4b6b702..dcfcf2b): one finding, true and not coded: a place told to one trade is
   offered to another whose higher-scored orders open before the first has picked. Decided: an offer is no reservation,
   since v21.2's order puts the higher score first and the refusal says why; the CHANGELOG says so under K1.
+- 2026-12-23: review 32 of v21.5 (on 4b6b702..90d17ae): one finding, real, fixed: the ceiling taken away, an order's end
+  clears its trade's session while only a report it was cleared for already still waits. Red first: 1 of 130.

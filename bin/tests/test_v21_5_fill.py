@@ -1007,6 +1007,21 @@ class ReviewTen(Fill):
         self.assertEqual(self.typed_to("builders").count("/clear"), 2)
         self.assertEqual(theloop.read_state(self.config()).get("finishing") or {}, {})
 
+    def test_a_ceiling_taken_away_an_ending_clears_while_an_older_report_waits(self):
+        """Review 32: as with no ceiling all along: the report its session was cleared for holds nothing back."""
+        self.give(3)
+        self.turn(NOW - 2 * MIN)
+        t = self.reported_past_its_wait()
+        second = self.order("alpha")
+        self.picked(second)
+        self.turn(t)
+        self.set_board("")
+        self.b("stuck", second, "--where", "the build", "--why", "it cannot be done as written")
+        for k in (1, 2):
+            self.lane("builders", ctx=20000)
+            self.turn(t + 2 * k * MIN)
+        self.assertEqual(self.typed_to("builders").count("/clear"), 2)
+
     def test_with_no_ceiling_two_reports_waiting_change_no_start_line(self):
         import theloop
         self.set_board("")

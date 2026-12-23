@@ -1528,10 +1528,15 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         told_now.add(stem)                        # K3 (first-day faults): cleared and told
         return True
 
+    def in_hand(stem):
+        """A trade's orders in work. v21.5: the ceiling taken away, a report its session was cleared for is none of them,
+        as with no ceiling all along."""
+        return [o for o in places.busy(rec, stem) if stem not in winding or o["id"] not in waited]
+
     def clear(stem, why, line=True, force=False):
-        if multi(stem) and not force and places.busy(rec, stem):   # v21 (K3): never with an order in work, but
-            owed.pop(stem, None)                  # past its context's cap (force)
-            out.append((stem, "not cleared, %s in work: %s" % (", ".join(o["id"] for o in places.busy(rec, stem)), why)))
+        if multi(stem) and not force and in_hand(stem):   # v21 (K3): never with an order in work, but past its
+            owed.pop(stem, None)                  # context's cap (force)
+            out.append((stem, "not cleared, %s in work: %s" % (", ".join(o["id"] for o in in_hand(stem)), why)))
             return
         if stem in failed:                        # the third review of #44 (1): its clears did not take; it works on
             owed.pop(stem, None)
@@ -1750,7 +1755,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         for o in places.busy(rec, stem):
             track.setdefault(o["id"], {"status": o["status"], "rulings": len(o.get("rulings") or []), "since": now})
         agents.pop(stem, None)
-        work = places.busy(rec, stem)
+        work = in_hand(stem)
         for e in log if not work else ():         # v21.5: picked and ended between two passes: it ends the session too
             o = rec.orders.get(e.get("id") or "") or {}
             if (e.get("who") == stem and e.get("what") in ENDINGS and o.get("agent") == stem and places.is_work(o)
