@@ -428,7 +428,7 @@ def _times(o, h, log):
     h, last = h or {}, log["t"]
     ruled = ((o.get("rulings") or [{}])[-1])
     denied = h.get("denied")
-    if denied is None and ruled.get("verdict") == "deny" and (ruled.get("at") or 0) >= (log.get("since") or last):
+    if ruled.get("verdict") == "deny" and (ruled.get("at") or 0) >= max(log.get("since") or last, denied or 0):
         denied = ruled["at"]                      # since the last turn, or before the order was freed and picked again
     picked = h.get("picked") if h else o.get("since") if o["status"] == "picked" else o.get("picked_at")
     reported = h.get("reported")

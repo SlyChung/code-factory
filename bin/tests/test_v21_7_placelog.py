@@ -248,6 +248,18 @@ class TheScreen(Log):
         import board
         self.assertEqual(self.log.view(old, board.load(self.vault), NOW + 2 * MIN)["inspector"]["limit"], 6)
 
+    def test_a_second_denial_is_shown_at_its_own_time_before_the_watcher_turns(self):
+        oid = self.order("alpha")
+        self.take(oid, NOW - 50 * MIN)
+        self.pass_(NOW - 45 * MIN)
+        self.done(oid, NOW - 40 * MIN)
+        self.board.rule(self.vault, oid, "deny", "it proves nothing", "inspector", NOW - 30 * MIN)
+        self.pass_(NOW - 25 * MIN)
+        self.done(oid, NOW - 20 * MIN)
+        self.board.rule(self.vault, oid, "deny", "it proves nothing", "inspector", NOW - 5 * MIN,
+                        denials_before_stuck=2)
+        self.assertEqual([(r["state"], r["at"]) for r in self.rows(NOW)], [("denied", NOW - 5 * MIN)])
+
     def test_a_denied_order_picked_again_says_when_its_verdict_came(self):
         self.pass_(NOW - 60 * MIN)
         oid = self.order("alpha")

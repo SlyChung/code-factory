@@ -2704,3 +2704,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   that a line comes at every change. Red first: bin 1 of 1, monitor 2 of 12; then OK.
 - 2026-12-23: review 22 of v21.7: one finding, real, fixed. Efficiency's idle hours end a capacity line at a halt or a
   shut gate, by the same reading as the Places screen (`placelog.spans`). Red first: 1 of 6; then 26 OK.
+- 2026-12-23: review 23 of v21.7: one finding, real, fixed. A second denial is shown at its own time before the watcher's
+  next turn, not at the first one's. Red first: 1 of 1; then the screen's class OK (19).
