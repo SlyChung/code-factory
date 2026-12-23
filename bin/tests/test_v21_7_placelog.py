@@ -1176,6 +1176,25 @@ class WithTheLoop(F.Fill):
         t = state["places_told"]["smiths"]
         self.assertEqual((t["at"], t["waited"], t["orders"]), (NOW, 5 * MIN, [a, b]))
 
+    def test_an_order_withdrawn_before_its_pick_is_taken_back_then(self):
+        for m in (0, 2):
+            self.turn_(m)
+        self.board.withdraw(self.vault, self.oid, self.order("alpha"), "planner", NOW + 3 * MIN)
+        for m in (4, 6, 8):
+            self.turn_(m)
+        self.assertEqual([(e["event"], e["t"]) for e in self.log.read_events(self.config()) if e.get("order") == self.oid],
+                         [("told", NOW), ("taken back", NOW + 3 * MIN)])
+
+    def test_the_ends_kept_are_the_newest_whatever_the_file_s_order(self):
+        import theloop
+        n = theloop.TELLS_KEPT
+        state = {"tells_ended": {"job-%d" % i: NOW + i for i in range(900, 900 + n - 1)}}
+        theloop.tells_end(state, ["job-1"], NOW + 5000)
+        state = json.loads(json.dumps(state, sort_keys=True))
+        theloop.tells_end(state, ["job-2"], NOW + 5001)
+        self.assertEqual((len(state["tells_ended"]), "job-1" in state["tells_ended"], "job-900" in state["tells_ended"]),
+                         (n, True, False))
+
     def told_long_after_a_clear(self, extra):
         """Cleared with nothing on its list, and told an hour later: its lane shows the old session until it works."""
         import theloop

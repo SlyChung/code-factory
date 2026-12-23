@@ -751,9 +751,8 @@ def tells_end(state, ids, now, rec=None):
     ended = state.setdefault("tells_ended", {})
     for i in ids:
         if rec is None or places.unpicked(rec.orders.get(i)):
-            ended.pop(i, None)                    # the newest last
             ended[i] = now
-    for i in list(ended)[:-TELLS_KEPT]:
+    for i in sorted(ended, key=lambda i: (ended[i], i))[:-TELLS_KEPT]:       # the oldest: the file keeps no order
         ended.pop(i)
 
 

@@ -327,6 +327,10 @@ def follow(config, st, now):
             if t is not None:
                 held[oid]["ruling"] = t
                 add(t, "ruling started", oid)
+    for i, t in told.items():                     # withdrawn before its pick: it is told no longer, and followed no longer
+        o = rec.orders.get(i) or {}
+        if o.get("status") in (None, "done", "withdrawn") and "picked" not in t and "back" not in t:
+            add(max(o.get("since") or now, t["t"]), "taken back", i)
     ready = could_take(config, st, rec, now)
     was, last = log.get("could") or {}, log.get("t")
     ran = None if log.get("stopped") else last    # no time of a halt or a shut gate is time a place stood

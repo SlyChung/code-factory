@@ -2741,3 +2741,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23: review 34 of v21.7: two findings, both real, both fixed. The clock of a trade that picks none runs on
   through a changed set told behind one clear; a report is not taken as begun while the inspector is at one that holds no
   place. Red first: 2 of 2; then `test_v21_7_placelog` 107.
+- 2026-12-23: review 35 of v21.7: two findings, both real, both fixed. An order withdrawn before its pick is `taken back`
+  on the record when it was withdrawn; of the ends of tells kept in loop.json the oldest go first, not the first by
+  name. Red first: 2 of 2; then the record's and the loop's classes OK (77).
