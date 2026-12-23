@@ -25,6 +25,7 @@ status line's, hooks/usage_gate/check_statusline.py), state.json (the last check
     python3 bin/usagecheck.py start | stop | status      (factory-up's)
 """
 import contextlib
+import errno
 import fcntl
 import json
 import os
@@ -115,6 +116,15 @@ def command(config, claude):
             "--strict-mcp-config", "--tools", "", "--system-prompt", SYSTEM]
 
 
+def shell():
+    """The shell tmux opens for an agent, a login one: the sign-in and the proxy the owner's own files set are there."""
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        got = subprocess.run(["tmux", "show-options", "-gv", "default-shell"], capture_output=True, text=True, timeout=10)
+        if got.returncode == 0 and os.path.isabs(got.stdout.strip()):
+            return got.stdout.strip()
+    return os.environ.get("SHELL") or "/bin/sh"
+
+
 def start(config, say=print):
     """`factory up`'s. A check session that cannot start stops nothing: lifts go by the clock, as before v21.6."""
     if not config.gate["usage_check"]:
@@ -137,11 +147,9 @@ def start(config, say=print):
     line = "export FACTORY_TOML=%s %s=%s PATH=%s && exec %s" % (
         shlex.quote(config.path), config.launcher["agent_env_var"], NAME, shlex.quote(os.environ.get("PATH", "")),
         " ".join(shlex.quote(a) for a in command(config, claude)))
-    # in the shell an agent's session opens (tmux's own, a login one), so with the sign-in and proxy the owner's files set
-    line = 'exec "${SHELL:-/bin/sh}" -l -i -c %s' % shlex.quote(line)
-    try:
-        got = subprocess.run(["tmux", "new-session", "-d", "-s", session(config), "-c", folder(config), line],
-                             capture_output=True, timeout=20).returncode
+    try:                                          # several words: tmux runs them as they are, whatever the shell reads
+        got = subprocess.run(["tmux", "new-session", "-d", "-s", session(config), "-c", folder(config),
+                              shell(), "-l", "-i", "-c", line], capture_output=True, timeout=20).returncode
     except (OSError, subprocess.SubprocessError):
         got = 1
     if got:
@@ -265,14 +273,22 @@ def waits(config, now, saved):
 
 # ---------------------------------------------------------------- one check
 
+def lock(handle, how):
+    """-> whether it is held now. A folder that takes no locks (some network mounts) is used without one, as the meter
+    beside it is (hooks/usage_gate/readings.py, hold)."""
+    try:
+        fcntl.flock(handle, how)
+    except OSError as problem:
+        return problem.errno not in (errno.EAGAIN, errno.EACCES)
+    return True
+
+
 @contextlib.contextmanager
 def only_one(config):
     """-> True when this is the one check running."""
     os.makedirs(folder(config), mode=0o700, exist_ok=True)
     with open(folder(config, "lock"), "a", encoding="utf-8") as h:
-        try:
-            fcntl.flock(h, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+        if not lock(h, fcntl.LOCK_EX | fcntl.LOCK_NB):
             yield False
             return
         os.utime(h.fileno())                      # when this check began
@@ -444,7 +460,7 @@ def record(config, entry):
     path = folder(config, "checks.jsonl")
     entry = localtime.beside(dict(entry, took=round(entry["took"], 1)), timezone=config.timezone)
     with open(folder(config, "records.lock"), "a", encoding="utf-8") as turn:     # the watcher's and the owner's at once
-        fcntl.flock(turn, fcntl.LOCK_EX)
+        lock(turn, fcntl.LOCK_EX)
         try:
             with open(path, encoding="utf-8", errors="replace") as h:
                 lines = h.read().splitlines()[-(RECORDS - 1):]

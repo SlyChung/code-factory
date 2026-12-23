@@ -11,7 +11,6 @@ import contextlib
 import io
 import json
 import os
-import shlex
 import subprocess
 import sys
 import time
@@ -425,6 +424,15 @@ class BeforeALift(Checks):
                 m.join()
         self.assertEqual(sorted(r["t"] for r in self.uc.records(config)), list(range(24)))
 
+    def test_a_folder_that_takes_no_locks_is_checked_all_the_same(self):
+        import errno
+        due = self.a_hold()
+        self.answers(40, due, self.resets)
+        with mock.patch.object(self.uc.fcntl, "flock", side_effect=OSError(errno.ENOLCK, "no locks")):
+            got = self.uc.check(self.config(), due, "lift", pause=0.05)
+            self.uc.record(self.config(), got)
+        self.assertEqual((got["outcome"], self.records()[-1]["outcome"]), ("answered", "answered"))
+
     def test_a_session_that_could_not_be_started_waits_for_no_check(self):
         import shutil
         config = self.config()
@@ -820,7 +828,6 @@ class TheSession(Checks):
         self.assertTrue(self.uc.started(config))
         with open(self.tmux_log) as h:
             line = [a for a in map(json.loads, h) if a[0] == "new-session"][-1][-1]
-        line = shlex.split(line)[-1]                             # what the shell is given to run
         for part in ("FACTORY_AGENT=usage-check", "--model haiku", "--tools ''", "--setting-sources ''",
                      "--strict-mcp-config"):
             self.assertIn(part, line)
@@ -840,12 +847,14 @@ class TheSession(Checks):
             h.write('#!/bin/sh\necho "$HTTPS_PROXY|$FACTORY_AGENT|$1 $2|$PATH"\n')
         os.chmod(os.path.join(fake, "claude"), 0o755)
         path = fake + os.pathsep + os.environ["PATH"]
-        with mock.patch.dict(os.environ, PATH=path):
+        with mock.patch.dict(os.environ, PATH=path, SHELL="/bin/bash"):
             self.uc.start(self.config(), lambda _: None)
         with open(self.tmux_log) as h:
-            line = [a for a in map(json.loads, h) if a[0] == "new-session"][-1][-1]
-        out = subprocess.run(["/bin/sh", "-c", line], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL,
-                             env={"HOME": home, "SHELL": "/bin/bash", "PATH": "/usr/bin:/bin"}).stdout
+            made = [a for a in map(json.loads, h) if a[0] == "new-session"][-1]
+        run = made[made.index("-c") + 2:]              # tmux runs several words as they are; one, by the owner's shell
+        self.assertEqual(run[:4], ["/bin/bash", "-l", "-i", "-c"])
+        out = subprocess.run(run, capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL,
+                             env={"HOME": home, "PATH": "/usr/bin:/bin"}).stdout
         self.assertEqual(out.strip(), "http://proxy.example:1|usage-check|-n %s|%s" % (self.config().session(CHECK), path))
 
     def test_up_starts_it_again_on_a_changed_model(self):

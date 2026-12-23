@@ -2589,3 +2589,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23: review 18 of v21.6: one finding, real, fixed: the check's session took the tmux server's environment, where
   an agent's shell reads the owner's files, so a proxy or a sign-in set there was missing; it starts in the same login
   shell now. Red first: 1 of 1; then OK, and tried on a real tmux.
+- 2026-12-23: review 19 of v21.6: two findings, real, fixed: the check's session could not start under a shell that does
+  not read `${...:-...}` (fish), and a folder that takes no file locks failed every check. Red first: 2 of 2; then OK.
