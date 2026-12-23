@@ -2591,3 +2591,4 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   shell now. Red first: 1 of 1; then OK, and tried on a real tmux.
 - 2026-12-23: review 19 of v21.6: two findings, real, fixed: the check's session could not start under a shell that does
   not read `${...:-...}` (fish), and a folder that takes no file locks failed every check. Red first: 2 of 2; then OK.
+- 2026-12-23: review 20 of v21.6: clear, on v21.5's review 17. The full run at review 17's restack: 9232 tests, 9227 passed, 0 failed, 0 errors, 5 skipped.
