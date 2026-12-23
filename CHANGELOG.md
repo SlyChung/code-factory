@@ -98,7 +98,9 @@ in four free repositories. It was told late, because its background subagents we
   forward). A place offered to one trade is not offered to the next in the same pass.
 - **A trade with nothing in work is told the same way**: when idle, at the start of a cleared session, and at its prompt
   after a turn that ended with nothing picked.
-- **Only what its pick would allow at that moment,** whichever trade picks first.
+- **Only what its pick would allow at that moment,** whichever trade picks first of those told in one pass. An offer is no
+  reservation: orders of a higher score that open for another trade before it has picked are offered the places, as v21.2's
+  order has it. Whichever trade is slower then has a pick refused, saying why, and is told of the next place it has.
 - **Once for a set.** A new line goes only when the orders it names change; a new session, a hold that lifted, a halt or
   a shut gate that ended, or a set that was gone and is back is told afresh. A line that did not go in is owed. So is one
   the loop did not see go in, and there the same set may be said twice: its Enter pressed and the box out of sight just

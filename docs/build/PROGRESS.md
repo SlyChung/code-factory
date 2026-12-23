@@ -2467,3 +2467,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23: review 30 of v21.5 (on 4b6b702..9c089cc): two findings, both real, fixed: a place is kept only for what
   the other trade's pick would allow (none while it reworks a denial, one for a denial back on its list); a trade with
   work in hand is not told of orders while its housekeeping run is open. Red first: 3 of 129.
+- 2026-12-23: review 31 of v21.5 (on 4b6b702..dcfcf2b): one finding, true and not coded: a place told to one trade is
+  offered to another whose higher-scored orders open before the first has picked. Decided: an offer is no reservation,
+  since v21.2's order puts the higher score first and the refusal says why; the CHANGELOG says so under K1.
