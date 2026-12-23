@@ -112,6 +112,18 @@ class TheWorkDocument(unittest.TestCase):
         for k in ("lent", "queued", "longest_wait", "idle"):
             self.assertIn(k, view)
 
+    def test_an_hour_s_classes_are_by_time_and_not_by_the_number_of_lines(self):
+        """v21.7: a line is written at every change, the target's too: ten in ten minutes weigh no more than those."""
+        d = tempfile.mkdtemp(prefix="fm-v21-7w-")
+        lo = 1800000000.0
+        at = lambda m, cls: dict(v21_2_line(lo + 60 * m), trades={"builders": cls})      # noqa: E731
+        lines = [at(m, "no work") for m in range(0, 50, 5)] + [at(50 + m, "can pick") for m in range(10)]
+        import board
+        _, cap = self.source(d, lo + 7200, lines).places(board.Record(), lo + 7200)
+        got = cap["hours"][0]["classes"]
+        self.assertAlmostEqual(got["no work"], 50 / 60, places=2)
+        self.assertAlmostEqual(got["can pick"], 10 / 60, places=2)
+
     def test_lanes_say_each_idle_trade_s_reason(self):
         d = tempfile.mkdtemp(prefix="fm-v21-2l-")
         now = 1800000000.0

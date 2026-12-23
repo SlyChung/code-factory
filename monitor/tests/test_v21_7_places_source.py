@@ -246,6 +246,26 @@ class Export(unittest.TestCase):
         os.remove(os.path.join(self.d, "capacity-2026-11-01.csv"))
         self.assertEqual(passed(LO + 2 * 86400 + 60, LO + 2 * 86400), [("12-22", True), ("12-23", True), ("12-24", False)])
 
+    def test_a_late_day_that_could_not_be_written_is_written_at_the_next_export(self):
+        import efficiency_source
+        got, full = [], [True]
+        old = base_export.write_csv
+        self.addCleanup(lambda: setattr(base_export, "write_csv", old))
+
+        def write_csv(store, out, day, tz, capacity=None, floor=False):
+            if full[0]:
+                raise OSError(28, "No space left on device")
+            got.append((day[5:], floor))
+        base_export.write_csv = write_csv
+        src = efficiency_source.EfficiencySource.__new__(efficiency_source.EfficiencySource)
+        src.store, src.export_dir, src.tz, src.capacity, src.turned_day = None, self.d, UTC, self.capacity, None
+        write(os.path.join(self.d, "floor", "place-log.json"), [{"t": LO + 30}])
+        src.export(LO + 60)
+        full[0] = False
+        src.export(LO + 120)
+        src.export(LO + 180)
+        self.assertEqual(got, [("12-21", True), ("12-22", False), ("12-22", False)])
+
     def test_the_day_before_s_second_writing_leaves_the_store_s_files_alone(self):
         """The store drops its ledger rows after its retention: a day's ledger is never written again from what is left."""
         write(self.capacity, [v21_7_line(LO + 60)])

@@ -2698,3 +2698,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   the watcher turns at; place events are written all or none, and one that could not be written is tried again and said;
   places.json carries every `[board]` setting the watcher goes by (`board`, in place of `rulings`), so the screen explains
   a place by those. Red first: 5 of 5 (4 failures, 1 error); then `test_v21_7_placelog` 86.
+- 2026-12-23: review 21 of v21.7: three findings, all real, all fixed. A turn whose places step raised says so on the
+  Places screen and leaves no place to fill; a finished day's floor files that could not be written are written at the
+  next export; Efficiency's idle hours weigh each capacity line by the time it stood, not by the number of lines, now
+  that a line comes at every change. Red first: bin 1 of 1, monitor 2 of 12; then OK.

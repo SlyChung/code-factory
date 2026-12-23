@@ -1159,7 +1159,8 @@ class WorkSource:
         except Exception:
             return None, None
         hours = {}
-        for l in lines:
+        lines.sort(key=lambda l: l.get("t") or 0)
+        for n, l in enumerate(lines):
             h = int(l.get("t") or 0) // 3600 * 3600
             b = hours.setdefault(h, {"t": h, "allowed": 0, "in_use": 0, "idle_with_work": 0, "working": 0, "n": 0,
                                      "classes": None, "measured": 0})
@@ -1169,12 +1170,15 @@ class WorkSource:
             b["idle_with_work"] = max(b["idle_with_work"], len(l.get("idle_with_work") or []))
             b["n"] += 1
             if isinstance(l.get("trades"), dict):        # v21.2 (K3): trade-hours in each class; a v21 line has none
-                b["measured"] += 1
+                t = l.get("t") or 0                      # v21.7: each line for as long as it stands, in its own hour
+                ends = lines[n + 1].get("t") or 0 if n + 1 < len(lines) else now
+                stood = max(1.0, min(ends, t + max(2 * places.MEASURE_EVERY, l.get("gap") or 0), h + 3600) - t)
+                b["measured"] += stood
                 c = b["classes"] = b["classes"] or dict.fromkeys(IDLE_CLASSES, 0.0)
                 for cls in l["trades"].values():
                     if cls in c:
-                        c[cls] += 1
-        for b in hours.values():                         # the mean count over the hour's measured lines: trade-hours
+                        c[cls] += stood
+        for b in hours.values():                         # the mean count over the hour's measured time: trade-hours
             if b["classes"] is not None:
                 b["classes"] = {k: round(v / b["measured"], 2) for k, v in b["classes"].items()}
             del b["measured"]

@@ -111,18 +111,22 @@ class EfficiencySource:
     def export(self, now):
         """The day's files. v21.7: and, once the watcher has turned in a new day, the floor's files again for each day
         since its turn before: it writes a day's last events at its first turn after them, a night's halt later or more."""
-        for day in self.days_ended():
-            self.write(day, floor=True)
+        late, turned = self.days_ended()
+        if all([self.write(day, floor=True) for day in late]):       # else all of them again, at the next export
+            self.turned_day = turned
         self.write(datetime.datetime.fromtimestamp(now, self.tz).date())
 
     def write(self, day, floor=False):
+        """The day's files; whether they could be written."""
         try:
             base_export.write_csv(self.store, self.export_dir, day.isoformat(), self.tz, capacity=self.capacity, floor=floor)
+            return True
         except OSError:
-            pass
+            return False
 
     def days_ended(self):
-        """The days from the watcher's turn last seen here to its newest one, that one's left out; at the monitor's start
+        """(the days whose files are to be written again, the day of the watcher's newest turn): from its turn last seen
+        here to its newest one, that one's day left out; at the monitor's start
         from the last day the watcher turned in before it, or the last one this monitor wrote when that is earlier."""
         try:
             with open(os.path.join(os.path.dirname(self.capacity), "place-log.json"), encoding="utf-8") as h:
@@ -130,9 +134,9 @@ class EfficiencySource:
             day, before = (datetime.datetime.fromtimestamp(t, self.tz).date() for t in
                            (log["t"], log.get("day_before") or log["t"] - 86400))
         except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError):
-            return []                             # no watcher's record of the places: nothing comes late
-        was, self.turned_day = self.turned_day or min([before] + self.last_written()), day
-        return [day - datetime.timedelta(days=n) for n in range(min((day - was).days, LATE_DAYS), 0, -1)]
+            return [], self.turned_day            # no watcher's record of the places: nothing comes late
+        was = self.turned_day or min([before] + self.last_written())
+        return [day - datetime.timedelta(days=n) for n in range(min((day - was).days, LATE_DAYS), 0, -1)], day
 
     def last_written(self):
         """[the newest day with a capacity file, before today's own are written], or []."""

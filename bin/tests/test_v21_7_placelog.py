@@ -646,6 +646,18 @@ class TheRecord(Log):
         self.shipped.step(self.config(), NOW + 8 * MIN)
         self.assertEqual((self.shipped.RECORD_FAILED, self.view(NOW + 8 * MIN)["behind"]), ([None], None))
 
+    def test_a_step_that_raises_leaves_no_place_to_fill_and_says_so(self):
+        self.order("alpha")
+        self.shipped.step(self.config(), NOW)
+        self.assertEqual(self.view(NOW)["counts"]["could"], 1)
+        for m in (2, 4):
+            self.places.close(self.config(), NOW + m * MIN)      # the watcher's answer to a step that raised
+        v = self.view(NOW + 4 * MIN)
+        self.assertEqual((v["behind"], v["counts"]["could"], v["why"]),
+                         (NOW, 0, "No extra place: the places cannot be worked out"))
+        self.shipped.step(self.config(), NOW + 6 * MIN)
+        self.assertEqual((self.view(NOW + 6 * MIN)["behind"], self.view(NOW + 6 * MIN)["counts"]["could"]), (None, 1))
+
     def test_a_turn_half_written_after_a_long_stop_is_no_failure(self):
         self.order("alpha")
         self.pass_(NOW)

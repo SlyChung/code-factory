@@ -191,7 +191,9 @@ def close(config, now=None):
     """The watcher's step raised: no extra place until a step works again (fails closed). Never raises."""
     try:
         st = read_state(config)
-        st.update(places=0, target=0, fillable={}, t=time.time() if now is None else now, gap=GAP)
+        now = time.time() if now is None else now
+        st.update(places=0, target=0, fillable={}, t=now, gap=GAP, landing={"why": "the places cannot be worked out"},
+                  record_failed=st.get("record_failed") or now)      # v21.7: no turn, so no record of one either
         _write_state(config, st)
     except Exception:
         pass
