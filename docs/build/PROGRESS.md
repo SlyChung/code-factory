@@ -2494,3 +2494,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   order whose tests were accepted is told that first, not a new order's place. Red first: 1 of 142. A full run on
   a384d6b was stopped for it at 45 of 463 pieces, one failed: `test_run_tests` counted 5 of 6 pieces started under
   load; alone it is 43 OK.
+- 2026-12-23: review 40 of v21.5 (on 4b6b702..e220511): one finding, real, fixed: the trades served last are part of one
+  `places.fill` now, not of a second joined to the first, and are named nothing whose pick would take from those before
+  them. Red first: 1 of 143.

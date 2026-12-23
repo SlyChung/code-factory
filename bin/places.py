@@ -578,24 +578,38 @@ def fill(config, rec, now=None, places=None, skip=(), later=()):
     picked theirs: one to a repository, a denial first, the higher score first, no more than the free places, a place
     kept for a higher order elsewhere (so an order those rules hold back is named once they do not). The trade with the highest
     order goes first, and a place given to one is not offered to the next. Trades in `skip` are offered nothing, and no place
-    is kept for them; those in `later` are left out too, but the pick's own rules still keep places for them. Whoever picks
+    is kept for them; those in `later` are served once the others are, of what is left and takes nothing from them. Whoever picks
     first, each may be picked: one that would be refused once the others' are is not named (review 13). Nothing is
     written."""
     places = allowed(config, now) if places is None else places
     barred = set()
-    while True:
-        out = _fill(config, rec, now, places, skip, later, barred)
-        refused = []
+
+    def refused(out):
+        """The first order of each trade that is refused once the others in `out` have picked theirs."""
+        found = []
         for stem, ids in out.items() if len(out) > 1 else ():
             read = with_picked(rec, [i for t in out if t != stem for i in out[t]])
             for oid in ids:
                 if refusal(config, read, stem, oid, places, now, skip) is not None:
-                    refused.append(oid)
+                    found.append(oid)
                     break
                 read = _with_picked(read, oid)
-        if not refused:
-            return out
-        barred.add(refused[-1])
+        return found
+
+    while True:
+        out = _fill(config, rec, now, places, skip, later, barred)
+        kept = {t: ids for t, ids in out.items() if t not in later}
+        no = refused(kept)
+        if not no:
+            break
+        barred.add(no[-1])
+    for t in [t for t in out if t in later]:      # what its picks would take from those before it is not named to it
+        ids = list(out[t])
+        while ids and refused(dict(kept, **{t: ids})):
+            ids.pop()
+        if ids:
+            kept[t] = ids
+    return kept
 
 
 def _fill(config, rec, now, places, skip, later, barred):
@@ -607,8 +621,8 @@ def _fill(config, rec, now, places, skip, later, barred):
         scores = score.table(config, rec) if score.on(config) else {}
         return sorted(((pick_key(config, rec, scores, o), o["id"]) for o in pickable(rec, stem)))
 
-    first = {t: open_to(rec, t) for t in trades(config) if t not in skip and t not in later}
-    for stem in sorted((t for t in first if first[t]), key=lambda t: (first[t][0], t)):
+    first = {t: open_to(rec, t) for t in trades(config) if t not in skip}
+    for stem in sorted((t for t in first if first[t]), key=lambda t: (t in later, first[t][0], t)):
         got, alone = [], rec                      # alone: the record with this trade's own picks and no other's
         while True:
             oid = next((i for _, i in open_to(read, stem) if i not in barred and refusal(config, read, stem, i, places, now, skip) is None

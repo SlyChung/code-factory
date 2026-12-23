@@ -1962,10 +1962,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             or not (can_be_told(config, rec, state, lanes.get(t) or {}, t) if t not in idle or running(t)
                     else work_first(config, rec, t)))}
         if later:
-            first = places.fill(config, rec, now, skip=aside, later=later)
-            rest = places.fill(config, places.with_picked(rec, [i for ids in first.values() for i in ids]), now,
-                               skip=aside, later=set(places.trades(config)) - later)
-            offer = dict(rest, **first)
+            offer = places.fill(config, rec, now, skip=aside, later=later)
     listening = set(idle) - ending
     out.extend(resume_tells(config, rec, state, lanes, running, gate_shut, send, cleared_now | typed_now, typed_now, now))
     out.extend(stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_now | typed_now, bound,

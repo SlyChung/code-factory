@@ -1875,6 +1875,46 @@ class ReviewThirtyNine(Fill):
         self.assertTrue([w for s, w in got if s == "smiths" and w.startswith("started: ")], got)
 
 
+class ReviewForty(Fill):
+    """Review 40 of v21.5: two trades told in one pass may each pick what they were told, one of them served last."""
+    def test_a_trade_served_last_is_told_only_what_the_others_picks_leave_it(self):
+        import typist
+        self.give(2)
+        self.turn(NOW - 6 * MIN)
+        self.idle("smiths")
+        self.turn(NOW - 4 * MIN)
+        old, failing = typist.send, [True]
+        self.addCleanup(setattr, typist, "send", old)
+        typist.send = lambda config, s, text, *a, **k: (typist.UNREAD, "not typed") if s == "smiths" and failing else old(
+            config, s, text, *a, **k)
+        high, low = self.order("alpha"), self.order("beta")
+        self.after("delta", "masons", [high])
+        for r in ("gamma", "delta"):
+            oid = self.order(r, "smiths")
+            for n in range(2 if r == "gamma" else 1):
+                self.after("alpha", "masons", [oid])
+        self.at_its_prompt()
+        self.lane("smiths", ctx=20000)
+        fill = self.places.fill
+        with mock.patch.object(self.places, "fill", lambda *a, **k: {
+                s: ids for s, ids in fill(*a, **k).items() if s == "smiths"}):     # builders told nothing yet
+            self.turn(NOW - 2 * MIN)
+        failing.clear()
+        self.at_its_prompt()
+        self.lane("smiths", ctx=20000)
+        self.turn(NOW)
+        import theloop
+        told = theloop.read_state(self.config())["places_told"]
+        self.assertIn("builders", told)
+        for s in ("smiths", "builders"):
+            for oid in (told.get(s) or {}).get("orders") or ():
+                self.picked(oid, s)
+        self.at_its_prompt()
+        self.lane("smiths", ctx=20000)
+        self.turn(NOW + 2 * MIN)
+        self.assertIn("smiths", theloop.read_state(self.config())["places_told"])      # once builders has picked
+
+
 class ASettingChanged(Fill):
     def setUp(self):
         super().setUp()
