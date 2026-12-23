@@ -800,7 +800,8 @@ def start_offer(config, stem, now=None):
     return names if len(names) > 1 and top and places.is_work(top[0]) else []
 
 
-def start_line(config, stem, now=None):
+def start_line(config, stem, now=None, names=None):
+    """The line a new session begins with. names: start_offer's, where the caller has them."""
     line = (START_INSPECTOR_LINE if (config.agents.get(stem) or {}).get("type") == "inspector" else START_LINE) % (stem, stem)
     try:
         import board
@@ -810,7 +811,8 @@ def start_line(config, stem, now=None):
             if work and (places.multi(config, stem) or stem in winding_down(config, read_state(config))):                              # v21 (K3): a session cleared with orders in work takes each up
                 count = "%d order%s" % (len(work), "" if len(work) == 1 else "s")
                 line = RESUME_LINE % (count, ", ".join("%s (%s)" % (o["id"], o["status"]) for o in work), stem)
-        names = start_offer(config, stem, now)    # v21.5 (K1): every order it has a place for, at once
+        if names is None:
+            names = start_offer(config, stem, now)    # v21.5 (K1): every order it has a place for, at once
         if names:
             line = places_line(config, board.load(config.vault_dir), stem, names, start=True)
     except Exception:
@@ -1471,8 +1473,9 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     for stem, sent in sorted(sent_at_start.items()):
         counted_late(stem, sent)
     winding = winding_down(config, state)
-    if not places.enabled(config):
-        state["several"] = {s: t for s, t in (state.get("several") or {}).items() if s in winding}
+    state["several"] = {s: t for s, t in (state.get("several") or {}).items()     # v21.5: none of an agent that is no
+                        if (config.agents.get(s) or {}).get("type") == "trade"    # trade any more
+                        and (places.enabled(config) or s in winding)}
     multi = lambda stem: places.multi(config, stem) or stem in winding       # noqa: E731  v21 (K3)
 
     silent = state.setdefault("hooks_silent", {})   # v20.6: agents whose new session the lane showed, the hook did not
@@ -1511,8 +1514,11 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             starts[stem] = {"at": since, "why": why, "since": o.get("since", now), "old": old, "cleared": cleared}
             out.append((stem, "cleared; its new session not yet seen, its start line waits: " + why))
             return False
-        names = start_offer(config, stem, now)
-        line = start_line(config, stem, now)
+        try:
+            names = start_offer(config, stem, now)
+        except Exception:                         # its /clear is typed: the plain line, never none
+            names = []
+        line = start_line(config, stem, now, names)
         got = send(stem, line)
         line_unsent(state, stem, got, line, names, start=True, old=old)
         if (late.get(stem) or {}).get("start"):   # an earlier pass's start line went in instead: that is the one told
@@ -1790,11 +1796,12 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         if full and stem in failed and config.board.get("finish_before_clear", True):
             pass                                  # the kit clears this session no more: nothing to hold it back for
         elif full and all(o["id"] in waited for o in work):    # v21.5: only reports a session was cleared for already
-            if not fleetwatch.turn_over(lane):    # are left: nothing here to finish, so it is cleared at its turn's end
-                (finishing if config.board.get("finish_before_clear", True) else over).add(stem)
-            if stem not in checks:                # unless a clear just typed waits for its new session to be seen
+            if stem not in checks:                # are left: nothing here to finish, so it is cleared at its turn's end,
+                # unless a clear just typed waits for its new session to be seen, or ("wait") it takes an order up
                 clear(stem, "its context %s tokens, past %s, only %s left, waiting for a verdict" % (
-                    lane.get("context_tokens"), cap, ", ".join(o["id"] for o in work)), force=True)
+                    lane.get("context_tokens"), cap, ", ".join(o["id"] for o in work)), force="wait")
+            if stem in owed or not fleetwatch.turn_over(lane):
+                (finishing if config.board.get("finish_before_clear", True) else over).add(stem)
         elif full and config.board.get("finish_before_clear", True):
             finishing.add(stem)                   # v21.5 (K2): named no new order; cleared once those it holds end
             if stem not in (state.get("finishing") or ()):
@@ -1938,7 +1945,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         write_state(config, dict(disk, aside=state["aside"], finishing=state["finishing"]))    # pick reads both there
     # v21.5: a trade whose last order ended since the pass began (`several` followed it by the first reading) is told
     # nothing now: the next pass clears its session for that end, and tells the new one
-    ending = {t for t, track in (state.get("several") or {}).items() if track and multi(t) and not in_hand(t)}
+    ending = {t for t, track in state["several"].items() if track and multi(t) and not in_hand(t)}
     offer = {}                                    # v21.5 (K1): every order each trade has a place for now
     if places.enabled(config) and not holding():
         aside |= ending

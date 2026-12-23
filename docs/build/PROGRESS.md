@@ -2486,3 +2486,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23: review 37 of v21.5 (on 4b6b702..5e27b14): two findings, both real. Fixed: the trade review 35 holds back
   is not told as a stopped one either (red first: 1 of 137). In the CHANGELOG, not coded: an agent restarted on a
   changed value that is then put back needs one more restart, and nothing says so.
+- 2026-12-23: review 38 of v21.5 (on 4b6b702..2d47333): four findings, all real, fixed: a clear owed to a trade with only
+  waited-out reports left refuses its new picks, and is dropped once it has one in work; the start line names the very
+  orders counted as told, and goes in plain when they cannot be worked out; an agent made an inspector loses its trade's
+  record; a session made in the second of a setting's change is new. Red first: 4 of 141.

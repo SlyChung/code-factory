@@ -115,7 +115,7 @@ def fresh_config():
             session = held.session(rest.rpartition(".")[0]) if kind == "agents" else new.monitor["tmux_session"]
             if session not in made:               # an agent whose session is down may change, or be retired
                 return kind == "monitor" and bool(held.monitor.get("enabled") or new.monitor.get("enabled"))
-            return made[session] is None or made[session] < since
+            return made[session] is None or made[session] + 1 <= since     # tmux says it in whole seconds
         moved = sorted(name for name, (_, since) in _DIFFERS.items() if behind(name, since))
         of = sorted({name.split(".")[1] for name in moved if name.startswith("agents.")})
         if moved and all(name.startswith("agents.") for name in moved) and all(a in new.agents for a in of):

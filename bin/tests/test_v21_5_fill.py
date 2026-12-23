@@ -1809,6 +1809,53 @@ class ReviewThirtySix(Fill):
         self.assertNotIn("/clear", self.typed_to("smiths"))
 
 
+class ReviewThirtyEight(ReviewTen):
+    """Review 38 of v21.5: an owed clear refuses new picks; the start line's own orders; a trade made an inspector."""
+    test_with_no_ceiling_an_ending_clears_while_an_older_report_waits = None
+    test_a_ceiling_taken_away_an_ending_clears_while_an_older_report_waits = None
+    test_with_no_ceiling_two_reports_waiting_change_no_start_line = None
+    test_a_ceiling_taken_away_gives_no_new_order_until_those_in_work_end = None
+
+    def test_a_clear_that_did_not_go_in_refuses_new_picks_and_is_dropped_for_one_in_work(self):
+        import theloop
+        import typist
+        self.give(3)
+        self.turn(NOW - 2 * MIN)
+        t = self.reported_past_its_wait()
+        new, old = self.order("alpha"), typist.send
+        self.addCleanup(setattr, typist, "send", old)
+        typist.send = lambda config, s, text, *a, **k: (typist.BUSY, "someone types") if s == "builders" else old(
+            config, s, text, *a, **k)
+        self.lane("builders", ctx=95000)
+        self.turn(t)
+        state = theloop.read_state(self.config())
+        self.assertIn("builders", state["clears_owed"])
+        self.refused(new, "past its threshold")
+        self.board.pick(self.vault, new, "builders", NOW)         # one that slipped in: never cleared away
+        typist.send = old
+        self.lane("builders", ctx=95000)
+        self.turn(t + 2 * MIN)
+        self.assertEqual(self.typed_to("builders").count("/clear"), 1)
+
+    def test_the_orders_told_at_a_start_are_those_its_line_names(self):
+        import theloop
+        self.give(8)
+        a, b = self.order("alpha", "smiths"), self.order("beta", "smiths")
+        with mock.patch.object(theloop, "start_offer", side_effect=[[a, b], []]):
+            names = theloop.start_offer(self.config(), "smiths", NOW)
+            self.assertIn(b, theloop.start_line(self.config(), "smiths", NOW, names))
+
+    def test_a_trade_made_an_inspector_is_told_of_its_one_report(self):
+        import theloop
+        self.give(3)
+        self.turn(NOW - 2 * MIN)
+        state = theloop.read_state(self.config())
+        state["several"]["inspector"] = {"wo-gone": {"status": "picked", "rulings": 0, "since": NOW}}
+        theloop.write_state(self.config(), state)
+        self.turn(NOW)
+        self.assertNotIn("inspector", theloop.read_state(self.config())["several"])
+
+
 class ASettingChanged(Fill):
     def setUp(self):
         super().setUp()
@@ -1938,6 +1985,20 @@ class ASettingChanged(Fill):
         put("toy-bb", 8)
         self.assertEqual(self.config().monitor["enabled"], False)
         self.assertEqual(self.fleetwatch.take_config(NOW + MIN).board["extra_places_max"], 8)
+
+    def test_a_session_made_in_the_second_of_the_change_is_new(self):
+        """Review 38: tmux says when in whole seconds, the file in parts of one."""
+        import fleetagent
+        self.write("extra_places_max = 3\n", time.time() - 90)
+        self.fleetwatch.take_config(NOW)
+        with open(self.toml) as h:
+            whole = re.sub(r'(?m)^dir = "smiths"$', 'dir = "elsewhere"', h.read())
+        with open(self.toml, "w") as h:
+            h.write(whole)
+        at = float(int(os.stat(self.toml).st_ctime))
+        self.addCleanup(setattr, fleetagent, "tmux_created", fleetagent.tmux_created)
+        fleetagent.tmux_created = lambda: {self.config().session("smiths"): at}
+        self.assertEqual(self.fleetwatch.take_config(NOW + MIN).agents["smiths"]["dir"], "elsewhere")
 
     def test_a_file_moved_into_place_is_as_new_as_its_move(self):
         """Review 28: a draft saved before the session's start keeps its older time as it is moved into place."""
