@@ -2666,3 +2666,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23: review 12 of v21.7: six findings; three were v21.6 having moved (restacked), three its own, all fixed. A long
   halt keeps the open places as they stood; what leaves an inspector's list takes no trade's offer back; an offer a hold
   lets go on ends with its session. Red first: 3 of 3; then all OK.
+- 2026-12-23: v21.7 restacked on v21.6's review 18; `--once` under a shut gate ends the offers on the record too. The files
+  it touches: 409 run, 407 passed, 1 skipped, 1 a stand-in of v21.6's for the changed call, put right and passing.

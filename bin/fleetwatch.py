@@ -1469,7 +1469,7 @@ def main(argv):
         halted = not dry and halt.read(config) is not None    # V20, the halt (H2): no pass, the fresh pass included
         if not halted and not dry and gate_is_shut(config, now):     # as the loop: a shut gate runs no pass
             print("the usage gate is shut: no pass runs")
-            offers_back(config)
+            offers_back(config, now)
             status_written(config, now)
             return 0
         if not dry:                       # v21.6: a dry run sends no check, so it is no sign of a watcher that will
@@ -1483,7 +1483,7 @@ def main(argv):
             return 0
         if lines and gate_is_shut(config, now):      # what the check read may shut it
             print("the usage gate is shut: no pass runs")
-            offers_back(config)
+            offers_back(config, now)
             status_written(config, now)
             return 0
         for stem, outcome in ([] if halted else fresh().pass_once(config, now, dry_run=dry,
