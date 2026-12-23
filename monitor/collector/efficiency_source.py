@@ -12,6 +12,7 @@ The document is efficiency.figures over the ledger, the records and the meter's 
 uses (monitor.token_weights and monitor.model_weights). It holds counts, names, IDs and times only.
 """
 import datetime
+import glob
 import json
 import os
 import threading
@@ -122,7 +123,7 @@ class EfficiencySource:
 
     def days_ended(self):
         """The days from the watcher's turn last seen here to its newest one, that one's left out; at the monitor's start
-        from the last day the watcher turned in before it."""
+        from the last day the watcher turned in before it, or the last one this monitor wrote when that is earlier."""
         try:
             with open(os.path.join(os.path.dirname(self.capacity), "place-log.json"), encoding="utf-8") as h:
                 log = json.load(h)
@@ -130,8 +131,18 @@ class EfficiencySource:
                            (log["t"], log.get("day_before") or log["t"] - 86400))
         except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError):
             return []                             # no watcher's record of the places: nothing comes late
-        was, self.turned_day = self.turned_day or before, day
+        was, self.turned_day = self.turned_day or min([before] + self.last_written()), day
         return [was + datetime.timedelta(days=n) for n in range(min((day - was).days, LATE_DAYS))]
+
+    def last_written(self):
+        """[the newest day with a capacity file, before today's own are written], or []."""
+        days = []
+        for path in glob.glob(os.path.join(glob.escape(self.export_dir), "capacity-*.csv")):
+            try:
+                days.append(datetime.date.fromisoformat(os.path.basename(path)[9:-4]))
+            except ValueError:
+                pass
+        return [max(days)] if days else []
 
     def task_of(self, agent, sub, t):
         return efficiency_records.task_at(self.records.get("active", {}), agent, t)

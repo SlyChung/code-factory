@@ -140,6 +140,7 @@
     if (d.stopped === "halt") return { bad: false, text: "The factory is halted by the owner: no place moves, and nothing is measured until it resumes." };
     if (d.stopped === "gate") return { bad: false, text: "The usage gate is shut: no place moves, and nothing is measured until it opens." };
     if (d.stopped === "resumed") return { bad: false, text: "The halt has ended: places move again from the watcher's next turn." };
+    if (d.turning && d.behind) return { bad: true, text: "The watcher turns, but its record of the places has failed since " + clock(d, d.behind) + ": what stands here is from then." };
     return d.turning ? null : { bad: true, text: "The watcher has not turned in the last 10 minutes, so no extra place is open and nothing is matched to one." };
   }
 

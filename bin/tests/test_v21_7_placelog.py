@@ -584,6 +584,41 @@ class TheRecord(Log):
         self.assertIn("places", self.lines()[-1], "the watcher's own turn writes the new parts")
         self.assertEqual(self.events()[0]["event"], "start")
 
+    def test_a_record_that_fails_is_said_by_the_turn_and_the_screen(self):
+        self.order("alpha")
+        self.shipped.step(self.config(), NOW)
+        old = self.log.follow
+        self.addCleanup(lambda: setattr(self.log, "follow", old))
+        self.log.follow = lambda *a: 1 / 0
+        for m in (2, 4, 6):
+            out = self.shipped.step(self.config(), NOW + m * MIN)
+        self.assertIn(("*", "the places' record failed: ZeroDivisionError"), out)
+        self.assertIsInstance(self.shipped.RECORD_FAILED[0], ZeroDivisionError)
+        v = self.view(NOW + 6 * MIN)
+        self.assertEqual((v["behind"], v["counts"]["could"]), (NOW, 0))
+        self.log.follow = old
+        self.shipped.step(self.config(), NOW + 8 * MIN)
+        self.assertEqual((self.shipped.RECORD_FAILED, self.view(NOW + 8 * MIN)["behind"]), ([None], None))
+
+    def test_a_gate_shut_before_the_record_s_first_turn_is_named(self):
+        import fleetwatch
+        fleetwatch.places_stop(self.config(), NOW, "gate")
+        fleetwatch.beat(self.config(), NOW + 60 * MIN, 60)
+        self.assertEqual(self.view(NOW + 60 * MIN)["stopped"], "gate")
+        self.assertEqual(self.events(), [])
+        self.pass_(NOW + 61 * MIN)
+        self.assertEqual([e["event"] for e in self.events()], ["start"])
+        self.assertIsNone(self.view(NOW + 61 * MIN)["stopped"])
+
+    def test_the_hold_is_the_one_the_watcher_goes_by(self):
+        import fleetwatch
+        self.order("alpha")
+        self.shipped.step(self.config(), NOW)
+        old = fleetwatch.pace_holds
+        self.addCleanup(lambda: setattr(fleetwatch, "pace_holds", old))
+        fleetwatch.pace_holds = lambda config, now=None: True       # by the settings the monitor started with
+        self.assertNotIn("holds to its pace", self.view(NOW)["why"])
+
     def test_an_error_in_the_record_leaves_the_turn_and_the_line_whole(self):
         old = self.log.follow
         self.addCleanup(lambda: setattr(self.log, "follow", old))
@@ -713,6 +748,15 @@ class WithTheLoop(F.Fill):
         self.assertEqual(self.typed_to("smiths")[0], "/clear")
         self.assertIn("2 orders", self.typed_to("smiths")[1])
         self.assertEqual([self.tells(i) for i in two], [[0], [0]])
+
+    def test_a_record_that_failed_is_a_failing_part_of_the_status_file(self):
+        self.addCleanup(self.places.RECORD_FAILED.__setitem__, 0, None)
+        self.places.RECORD_FAILED[0] = ValueError("no")
+        self.turn(NOW)
+        self.assertEqual(self.fleetwatch.FAILING.get("places-record"), "ValueError")
+        self.places.RECORD_FAILED[0] = None
+        self.turn(NOW + 2 * MIN)
+        self.assertNotIn("places-record", self.fleetwatch.FAILING)
 
     def test_an_order_picked_and_freed_again_is_told_anew(self):
         self.said(told=[(0, self.oid)])

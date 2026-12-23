@@ -46,6 +46,7 @@ NOT_WORK = ("mail", "issue", "question", "gap", "merge", "met", "built")   # ord
 BURN_MIN_SPAN = 3600          # the readings must span this long before a burn is read from them
 STATE_STALE = 600             # review 1 of #57: places older than this (five watcher turns) are none
 MEASURE_EVERY = 600           # K5: the capacity record's line at least this often
+RECORD_FAILED = [None]        # v21.7: why the last turn's record of the places failed, for the status file
 GAP = 600                     # v21.5 (K3): a stretch longer than this with no turn (a halt, a shut gate, a stop) is not counted
 SAMPLES_MAX = 400             # readings kept at most (one a turn: two minutes; six hours is 180)
 CLASSES = ("a denied order back on its list", "a code order whose tests are confirmed", "a new tests order")
@@ -346,14 +347,20 @@ def step(config, now=None, rec=None):
     st["landing"] = land if land is not None else {"why": why}
     st["target"], st["max"] = want, mx                            # v21.5 (K4): the ceiling the watcher goes by now
     st["rulings"] = config.board.get("inspector_rulings") or 4    # v21.7: and the reports the inspector rules at once
+    import fleetwatch
+    st["holding"] = bool(fleetwatch.pace_holds(config, now))      # ... and the pace it goes by
     rec = _fillable(config, st, new, now, rec)                    # v21.5 (K3)
     _write_state(config, st)
+    record_failed = None
     try:                                          # v21.7: what happened to each place since the last turn, on its record
         import placelog
         log = placelog.follow(config, st, now)
-    except Exception:
-        log = None                                # a record: a turn never waits on it
+    except Exception as problem:
+        log, record_failed = None, problem        # a record: a turn never waits on it, and the turn says so
     out = _name_unfilled(config, st, now)
+    if record_failed is not None:
+        out.append(("*", "the places' record failed: %s" % type(record_failed).__name__))
+    RECORD_FAILED[0] = record_failed
     if new != was:
         line = {"t": now, "places": new, "was": was, "target": want, "why": why if land is None else (
             "the landing reaches the ceiling" if want == 0 and land else "the landing short by %s points" % round(

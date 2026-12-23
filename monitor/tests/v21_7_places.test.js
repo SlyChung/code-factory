@@ -119,6 +119,9 @@ test("a halted factory or a shut gate says so, never a watcher that stopped", ()
   assert.deepEqual(P.status(Object.assign(d, { stopped: "resumed" })), { bad: false,
     text: "The halt has ended: places move again from the watcher's next turn." });
   assert.equal(P.status(doc()), null);
+  const behind = P.status(Object.assign(doc(), { behind: doc().now - 3600 }));
+  assert.equal(behind.bad, true);
+  assert.match(behind.text, /^The watcher turns, but its record of the places has failed since \d\d:\d\d: /);
 });
 
 test("a halted hour is hatched for its share and says its minutes", () => {

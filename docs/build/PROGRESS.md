@@ -2681,3 +2681,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   time is no time a place stood with no ceiling either. All of `test_v21_7_placelog` OK (73).
 - 2026-12-23: review 16 of v21.7: one finding, real, fixed: the line typed after a clear, naming the orders there are places
   for, was not on the list of tells. Red first: 1 of 27; then all OK.
+- 2026-12-23: review 17 of v21.7: four findings, all real, all fixed. The pace hold on the screen is the watcher's own; a
+  gate shut before the record's first turn is named; a record that fails is said by the turn, the status file and the
+  screen; a monitor that was down for days writes those days' floor files. Red first: bin 4 of 4, monitor 1, page 1; then
+  all OK. A time zone the deny-list refuses taken out of the branch's own early commits.

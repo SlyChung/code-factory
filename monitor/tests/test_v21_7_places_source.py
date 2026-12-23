@@ -224,6 +224,14 @@ class Export(unittest.TestCase):
         write(os.path.join(self.d, "floor", "place-log.json"), [{"t": LO - 100, "day_before": LO - 3 * 86400}])
         src.export(LO - 60)
         self.assertEqual(got, [("12-19", True), ("12-20", True), ("12-21", False)], "it stopped for days before that")
+        for day in ("2026-12-17", "2026-12-18"):             # a monitor that was down for days: its own last day on
+            write(os.path.join(self.d, "capacity-%s.csv" % day), [])
+        src.turned_day = None
+        del got[:]
+        src.export(LO - 60)
+        self.assertEqual([d for d, _ in got], ["12-18", "12-19", "12-20", "12-21"])
+        for day in ("2026-12-17", "2026-12-18"):
+            os.remove(os.path.join(self.d, "capacity-%s.csv" % day))
         os.remove(os.path.join(self.d, "floor", "place-log.json"))
         src.turned_day = None
         self.assertEqual(passed(LO - 120, None), [("12-21", False)], "no record of the places: as before")

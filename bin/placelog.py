@@ -36,6 +36,7 @@ LINE_HOLDS = 2 * places.MEASURE_EVERY   # a capacity line stands until the next 
 #                               `gap` it says: a watcher told to turn seldom (fleetwatch.turns_every)
 LINES_BACK = 86400            # how long before a stretch the lines are read from, for one that still stands in it
 TELL_KINDS = ("told", "picked", "reported", "ruling started", "verdict", "released")
+BEHIND = 300                  # the record is said to fail once the watcher has turned so long without writing it
 WAITS_SHOWN = 6               # the waiting orders listed for one trade; the rest are counted
 RANGES = (("24h", "hour", 24), ("14d", "day", 14))
 
@@ -93,7 +94,10 @@ def note_stop(config, now, why):
     """A halt or a shut gate stops the watcher's turns: said once, so the last capacity line stands no longer (spans), after
     what happened since the last turn (follow)."""
     log = read_state(config)
-    if not isinstance(log.get("held"), dict) or log.get("stopped") == why:
+    if log.get("stopped") == why:
+        return
+    if not isinstance(log.get("held"), dict):     # no turn yet since the install: no record to end, and the screen told why
+        _write_state(config, dict(log, stopped=why))
         return
     if not log.get("stopped"):                    # else a gate found shut when a halt ends: stopped all along
         log = (follow(config, places.read_state(config), now) or (log,))[0]
@@ -451,10 +455,12 @@ def view(config, rec, now):
     config = places.as_watched(config, st, now, still=still)
     mx, held = places.settings(config)[0], log.get("held") or {}
     turning = places.turning(st, now)
-    allowed, holding = places.allowed(config, now), fleetwatch.pace_holds(config, now)
+    allowed = places.allowed(config, now)
+    holding = st["holding"] if "holding" in st else fleetwatch.pace_holds(config, now)     # the watcher's word, as `max`
+    behind = log.get("t") is not None and (st.get("t") or 0) - log["t"] > BEHIND
     if still:                                     # none moves: those the watcher left open, however long it has stopped
         allowed = min(st.get("places") or 0, mx)
-    ready = (log.get("ready") or {}) if turning and not still else {}        # stopped: no place can be filled now
+    ready = (log.get("ready") or {}) if turning and not still and not behind else {}     # stopped: none can be filled
     s = standing(config, rec, held, ready, allowed)
     aside = places.set_aside(config)
     scores = score.table(config, rec) if score.on(config) else {}
@@ -502,7 +508,7 @@ def view(config, rec, now):
     could = [r for t in trades for r in t["rows"] if r["state"] == "could"]
     land = st.get("landing") or {}
     return {
-        "now": now, "turning": turning, "stopped": still, "ceiling": mx, "stripe_minutes": STRIPE_MINUTES,
+        "now": now, "turning": turning, "stopped": still, "behind": log["t"] if behind else None, "ceiling": mx, "stripe_minutes": STRIPE_MINUTES,
         "measured_since": log.get("since"),
         "counts": dict(s["states"], open=s["own"] + s["extra"], own=s["own"], extra=s["extra"],
                        free_own=s["split"]["free"][0], free_extra=s["split"]["free"][1],
