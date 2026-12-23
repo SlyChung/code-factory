@@ -488,6 +488,7 @@ class Config:
 
     def __init__(self, data, path):
         self.path = os.path.realpath(path)
+        self.given = os.path.abspath(path)        # v21.5 (K4): as named, a link not followed: read again by this one
         self.raw = data
         check_kinds(data, self.path)
         project = self.table(data, "project")

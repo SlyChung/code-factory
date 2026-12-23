@@ -1845,6 +1845,21 @@ class ASettingChanged(Fill):
             self.assertEqual(config.agents["smiths"]["dir"], "elsewhere" if taken else "smiths", restarted)
             self.assertEqual("elsewhere" in config.monitor["history_db"], taken, restarted)
 
+    def test_a_link_pointed_at_another_file_is_a_changed_file(self):
+        """Review 34: the file is looked at by the path given, not by where a link of that name led at the start."""
+        import factory_config
+        import fleetlib
+        self.write("extra_places_max = 3\n", time.time() - 90)
+        os.rename(self.toml, self.toml + ".a")
+        os.symlink(self.toml + ".a", self.toml)
+        fleetlib._CONFIG, fleetlib._LOOKED = factory_config.load(self.toml), None
+        self.assertEqual(self.fleetwatch.take_config(NOW).board["extra_places_max"], 3)
+        with open(self.toml + ".a") as h, open(self.toml + ".b", "w") as new:
+            new.write(h.read().replace("extra_places_max = 3", "extra_places_max = 8"))
+        os.remove(self.toml)
+        os.symlink(self.toml + ".b", self.toml)
+        self.assertEqual(self.fleetwatch.take_config(NOW + MIN).board["extra_places_max"], 8)
+
     def test_a_file_moved_into_place_is_as_new_as_its_move(self):
         """Review 28: a draft saved before the session's start keeps its older time as it is moved into place."""
         import fleetagent

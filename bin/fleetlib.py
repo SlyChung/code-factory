@@ -91,17 +91,17 @@ def fresh_config():
     global _CONFIG, _DIFFERS, _LOOKED
     held = config()
     try:
-        s = os.stat(held.path)
-        look = (s.st_mtime_ns, s.st_size, s.st_ino)
+        s, link = os.stat(held.given), os.lstat(held.given)      # a link may have been pointed at another file
+        look = (s.st_mtime_ns, s.st_size, s.st_ino, link.st_ino)
     except OSError as problem:
         return held, "%s cannot be read: %s" % (held.path, problem.strerror or problem)
     if _LOOKED == (look, None):                   # a file at fault is read again: the fault may lie outside it
         return held, None
     try:
-        new, fault = factory_config.load(held.path), None
+        new, fault = factory_config.load(held.given), None
         letter_date(new)                          # a time zone that is none: every pass would fail on it
         import fleetagent
-        changed = max(s.st_mtime, s.st_ctime)     # moved or copied into place, a file keeps the older mtime
+        changed = max(s.st_mtime, s.st_ctime, link.st_ctime)     # moved or copied into place, a file keeps the older mtime
         made = fleetagent.tmux_created()
         was, now = started_with(held, held.agents), started_with(new, held.agents)
         _DIFFERS = {name: _DIFFERS[name] if name in _DIFFERS and _DIFFERS[name][0] == now.get(name) else

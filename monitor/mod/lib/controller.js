@@ -373,7 +373,9 @@ export class Controller {
       case 'session.end':
         if (d.reason === 'clear') { this._newSession(); break; }
         this._emit(M.bye()); this.over = true; break;
-      case 'turn.start': this.stepSeen = false; this._setState('working'); break;
+      case 'turn.start':
+        if (d.agentId) break;   // v21.5: a subagent's, if the engine says one: the session's own loop is as it was
+        this.stepSeen = false; this._setState('working'); break;
       case 'turn.complete':
         if (d.agentId) {
           await this._subUsage(d.agentId, d, false);

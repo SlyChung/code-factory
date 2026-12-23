@@ -55,3 +55,11 @@ test('a loop that is no state, or with no wait, never goes on the wire', () => {
   assert.deepEqual(M.state('idle', 'working'), { v: 1, event: 'state', state: 'idle' });
   assert.deepEqual(M.state('waiting', 'secret'), { v: 1, event: 'state', state: 'waiting' });
 });
+
+test("a subagent's turn that starts, its own loop idle, does not make that loop work", async () => {
+  const h = await atItsPrompt();
+  await step(h, 'turn.start', { ...EVENTS['turn.start'], agentId: 'a1' });
+  assert.equal(states(h).at(-1), 'idle');
+  await step(h, 'turn.start', EVENTS['turn.start']);
+  assert.equal(states(h).at(-1), 'working');
+});

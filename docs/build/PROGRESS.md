@@ -2474,3 +2474,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   clears its trade's session while only a report it was cleared for already still waits. Red first: 1 of 130.
 - 2026-12-23: review 33 of v21.5 (on 4b6b702..f76b75e): one finding, real, from review 27's fix, fixed: an order picked
   while a pass reads the board is not taken for one ended. Red first: 1 of 131.
+- 2026-12-23: review 34 of v21.5 (on 4b6b702..ae2996e): two findings, fixed: factory.toml is looked at by the path given,
+  so a link pointed at another file is taken up; a `turn.start` the engine says is a subagent's leaves the session's own
+  loop as it was (whether the engine fires one is not known: the mod reads `agentId` there as it does on every other
+  turn event). Red first: 1 of 132 and 1 of the mod's 100.
