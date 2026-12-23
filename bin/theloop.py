@@ -800,6 +800,7 @@ def told_places(state, rec, stem, names, session, now, old=None):
     runs_on = was and not was.get("answered") and not begun and was.get("session") in (None, session) and all(
         places.unpicked(rec.orders.get(i)) for i in was.get("orders") or [])
     tells_end(state, [i for i in was.get("orders") or [] if i not in names], now, rec)
+    tell_said(state, stem, names, now)
     state.setdefault("places_told", {})[stem] = {"key": places_key(rec, names), "orders": list(names), "at": now,
                                                  "last": now, "waited": 0, "session": session, "old": old}
     if runs_on:
@@ -1098,7 +1099,6 @@ def trade_tell(config, rec, state, lane, stem, names, send, now, box=True):
         unsent.append(stem)
         return [(stem, "not told, its line did not go in (%s): %s" % (not_in(got), ", ".join(names)))]
     told_places(state, rec, stem, names, lane.get("session"), now)
-    tell_said(state, stem, names, now)
     return [(stem, "told of %d it has places for: %s" % (len(names), ", ".join(names)))]
 
 
@@ -2126,10 +2126,10 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         if (config.agents.get(stem) or {}).get("type") == "trade":      # an inspector's are the trades' orders
             state["told_orders"][stem] = {"session": told_to, "old": session,
                                           "orders": [k.rsplit("@", 1)[0] for k in told[stem]]}
-        # the orders the line names: every one there is a place for, every report to rule on now, or the first alone
-        tell_said(state, stem, names or (rule_key[5:].split(",") if rule_key else [new[0]["id"]]), now)
         if names:
             told_places(state, rec, stem, names, told_to, now, session)
+        else:                                     # the line names every report to rule on now, or the first order alone
+            tell_said(state, stem, rule_key[5:].split(",") if rule_key else [new[0]["id"]], now)
         if rule_key:                              # v21.2 (K2): not told the same again between its turns
             several = state.setdefault("several_told", {})
             several[stem] = ((several.get(stem) or []) + [rule_key])[-20:]

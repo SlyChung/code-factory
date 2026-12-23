@@ -1394,7 +1394,7 @@ class ReviewTwenty(Fill):
         self.order("alpha")
         self.stood(NOW)
         self.assertEqual(self.stood(NOW + 2 * MIN), 2 * MIN)
-        self.fleetwatch.offers_back(self.config())                 # the gate shut at the next turn
+        self.fleetwatch.offers_back(self.config(), NOW + 4 * MIN)               # the gate shut at the next turn
         self.assertEqual(self.stood(NOW + 10 * MIN), 2 * MIN)
         self.assertEqual(self.stood(NOW + 12 * MIN), 4 * MIN)
 

@@ -2679,3 +2679,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   when a tell counts, so the part is made simple: the loop keeps one list of what its lines named (`tells_said`) beside
   `tells_ended`, and a tell stands until its order is picked or its offer ends. The offers' `since` is gone. A shut gate's
   time is no time a place stood with no ceiling either. All of `test_v21_7_placelog` OK (73).
+- 2026-12-23: review 16 of v21.7: one finding, real, fixed: the line typed after a clear, naming the orders there are places
+  for, was not on the list of tells. Red first: 1 of 27; then all OK.

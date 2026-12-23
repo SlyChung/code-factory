@@ -700,6 +700,20 @@ class WithTheLoop(F.Fill):
         self.assertEqual(self.happened(), [("told", 0), ("taken back", 60), ("told", 60)])
         self.assertEqual(self.picked_after(65), [5])
 
+    def test_what_the_line_after_a_clear_names_is_told(self):
+        self.turn_(-2)
+        first = self.order("gamma", "smiths")
+        self.picked(first, "smiths")
+        r = self.run_board("stuck", first, "--where", "the build", "--why", "it cannot be done", where="smiths")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        two = [self.order(repo, "smiths") for repo in ("beta", "delta")]
+        self.lane("smiths", ctx=95000)
+        for m in (0, 2, 4):
+            self.turn_(m)
+        self.assertEqual(self.typed_to("smiths")[0], "/clear")
+        self.assertIn("2 orders", self.typed_to("smiths")[1])
+        self.assertEqual([self.tells(i) for i in two], [[0], [0]])
+
     def test_an_order_picked_and_freed_again_is_told_anew(self):
         self.said(told=[(0, self.oid)])
         self.follow(NOW + MIN)
