@@ -1193,3 +1193,10 @@ its own commits:
 - [x] K2, when the week was read and by what, on the dashboard and in `factory status`; each check in the ledger under its
   own name; Health's red item for one that got no answer.
 - [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
+
+## v21.7 (the owner's brief of 2026-12-22, `BRIEF-A-PLACES-SCREEN-AND-THE-RECORD-BEHIND-IT.md`; built on v21.6)
+
+- [x] K1, the Places screen (`monitor/static/places.js`, `places-logic.js`), its tab, and the Lanes line that opens it.
+- [x] K2, the record (`bin/placelog.py`): the capacity line's places by state, `place-events.jsonl`, the step's target;
+  `GET /api/places`, `GET /api/places-record`, the day's two files.
+- [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.

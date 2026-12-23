@@ -45,8 +45,13 @@ def base_doc(store, query):
 
 def _bounds(frm, to, tz):
     lo = None if frm is None else datetime.datetime(frm.year, frm.month, frm.day, tzinfo=tz).timestamp()
-    hi = None if to is None else datetime.datetime(to.year, to.month, to.day, tzinfo=tz).timestamp() + 86400
-    return lo, hi
+    if to is None:
+        return lo, None
+    try:                                          # v21.7: to the next midnight; a clock change's day is 23 or 25 hours
+        end = to + datetime.timedelta(days=1)
+        return lo, datetime.datetime(end.year, end.month, end.day, tzinfo=tz).timestamp()
+    except OverflowError:                         # the calendar's last day
+        return lo, datetime.datetime(to.year, to.month, to.day, tzinfo=tz).timestamp() + 86400
 
 
 def ledger_doc(store, query, tz):
@@ -118,7 +123,10 @@ CAPACITY_COLS = ("t", "allowed", "in_use", "working", "idle_with_work", "idle_wi
                  "trades_working", "trades_verdict", "trades_can_pick", "trades_behind", "trades_question",
                  "trades_no_work", "lent", "queued", "longest_wait_minutes", "ready_finishes", "ready_continues",
                  "ready_single", "ready_starts", "ready_idle",
-                 "fillable", "fillable_minutes")     # v21.5 (K3): places a trade could fill, and how long; empty before
+                 "fillable", "fillable_minutes",     # v21.5 (K3): places a trade could fill, and how long; empty before
+                 # v21.7: the places open and by state, the ceiling, the target and the reading they came from; empty before
+                 "places_own", "places_extra", "places_working", "places_lent", "places_could_be_filled",
+                 "places_free", "ruling", "ceiling", "target", "week_used", "week_landing", "pace_hold")
 TRADE_CLASSES = ("working", "verdict", "can pick", "behind", "question", "no work")     # bin/places.py's, in order
 READY_KINDS = ("finishes", "continues", "single", "starts")
 
@@ -131,7 +139,49 @@ def measured(r):
     out += [r.get(k, "") if r.get(k) is not None else "" for k in ("lent", "queued", "longest_wait")]
     out += [("" if ready is None else ready.get(k, 0)) for k in READY_KINDS]
     out += [r.get(k, "") if r.get(k) is not None else "" for k in ("ready_idle", "fillable", "fillable_minutes")]
+    places = r.get("places") if isinstance(r.get("places"), dict) else {}      # v21.7
+    out += ["" if places.get(k) is None else places[k] for k in ("own", "extra", "working", "lent", "could", "free")]
+    out += ["" if r.get(k) is None else r[k] for k in ("ruling", "max", "target", "week_used", "week_landing")]
+    out += ["" if r.get("holding") is None else int(r["holding"])]
     return out
+
+
+RECORD_DAYS = 366             # v21.7: the most days one request of the places' record serves: a row an hour of each
+
+
+def places_doc(config, query, tz):
+    """v21.7: GET /api/places-record?from=YYYY-MM-DD&to=YYYY-MM-DD: what happened to each place, and the place-hours by
+    the hour, the factory's, each trade's and the inspector's; the last fortnight with no `from`."""
+    import placelog
+    import places
+    try:
+        frm, to = _range(query, tz)
+        to = to or datetime.datetime.now(tz).date()
+        frm = frm or to - datetime.timedelta(days=13)
+        lo, hi = _bounds(frm, to, tz)
+    except (ValueError, OverflowError, OSError):
+        return 400, {"error": "from and to are YYYY-MM-DD"}
+    if not 0 <= (to - frm).days < RECORD_DAYS:
+        return 400, {"error": "from comes before to, and at most %d days at once" % RECORD_DAYS}
+    lines = places.read_lines(places.capacity_path(config), lo - placelog.LINES_BACK)
+    events = placelog.read_events(config, lo - placelog.LINES_BACK)
+    return 200, {"events": {"columns": list(placelog.EVENT_COLS),
+                            "rows": placelog.event_rows(events, lo, hi, tz)},
+                 "hours": {"columns": list(placelog.HOUR_COLS), "rows": placelog.hour_rows(lines + placelog.stops(events), lo, hi, tz)}}
+
+
+def place_files(capacity, lo, hi, tz):
+    """v21.7: the day's two files of the places' record, from the capacity record and the events beside it."""
+    try:
+        import placelog
+        import places
+    except ImportError:                          # no kit beside the collector: the files it had before
+        return ()
+    events = placelog.clean(places.read_lines(os.path.join(os.path.dirname(capacity), "place-events.jsonl"),
+                                              lo - placelog.LINES_BACK))
+    lines = places.read_lines(capacity, lo - placelog.LINES_BACK)
+    return (("place-events", placelog.EVENT_COLS, placelog.event_rows(events, lo, hi, tz)),
+            ("place-hours", placelog.HOUR_COLS, placelog.hour_rows(lines + placelog.stops(events), lo, hi, tz)))
 
 
 def capacity_rows(path, lo, hi, tz):
@@ -158,25 +208,44 @@ def capacity_rows(path, lo, hi, tz):
     return out
 
 
-def write_csv(store, out_dir, day, tz, capacity=None):
+def write_csv(store, out_dir, day, tz, capacity=None, floor=False):
     """The day's CSV files (rewritten whole: a later pass that day replaces them); v17.9 (K3): wakeups; v19.2 (A5):
-    orders; v21 (K5): capacity, from the capacity record at `capacity` when given."""
+    orders; v21 (K5): capacity, from the capacity record at `capacity` when given; v21.7: with it, place-events and
+    place-hours; floor: those three alone, from the floor's records, which are never trimmed (the store's rows are)."""
     os.makedirs(out_dir, exist_ok=True)
     d = datetime.date.fromisoformat(day)
     lo, hi = _bounds(d, d, tz)
-    cols = history_store.HistoryStore.LEDGER_COLS
-    every = store.ledger_rows(lo, hi, marked=True)
-    ledger = [r for r in every if not r.get("marked")]
-    gap = int(any(r.get("marked") for r in every))
-    for name, header, rows in (("ledger", cols, [[r.get(c, 0) for c in cols] for r in every]),
-                               ("base", BASE_COLS, [[a, b, _num(c), int(bool(e)), gap]
-                                                    for a, b, c, e in store.base_rows(day, day)]),
-                               ("wakeups", WAKE_COLS, wake_rows(store, ledger, day, lo, hi, tz)),
-                               ("orders", ORDER_COLS, order_rows(store, lo, hi, tz))) + (
-            (("capacity", CAPACITY_COLS, capacity_rows(capacity, lo, hi, tz)),) if capacity else ()):
+    files = () if floor else store_files(store, day, lo, hi, tz)
+    if capacity:
+        files += (("capacity", CAPACITY_COLS, capacity_rows(capacity, lo, hi, tz)),) + place_files(capacity, lo, hi, tz)
+    if floor and any(name != "place-hours" and rows_of(os.path.join(out_dir, "%s-%s.csv" % (name, day))) > len(rows)
+                     for name, _, rows in files):
+        return                                    # a finished day only gains lines: its record was moved aside since
+    for name, header, rows in files:
         path = os.path.join(out_dir, "%s-%s.csv" % (name, day))
         with open(path + ".tmp", "w", newline="", encoding="utf-8") as h:
             w = csv.writer(h)
             w.writerow(header)
             w.writerows(rows)
         os.replace(path + ".tmp", path)
+
+
+def rows_of(path):
+    """The rows of a file written before, its header left out; -1 with none."""
+    try:
+        with open(path, newline="", encoding="utf-8") as h:
+            return sum(1 for _ in csv.reader(h)) - 1
+    except (OSError, ValueError, csv.Error):
+        return -1
+
+
+def store_files(store, day, lo, hi, tz):
+    """The day's files from the history store: ((name, header, rows), ...)."""
+    cols = history_store.HistoryStore.LEDGER_COLS
+    every = store.ledger_rows(lo, hi, marked=True)
+    ledger = [r for r in every if not r.get("marked")]
+    gap = int(any(r.get("marked") for r in every))
+    return (("ledger", cols, [[r.get(c, 0) for c in cols] for r in every]),
+            ("base", BASE_COLS, [[a, b, _num(c), int(bool(e)), gap] for a, b, c, e in store.base_rows(day, day)]),
+            ("wakeups", WAKE_COLS, wake_rows(store, ledger, day, lo, hi, tz)),
+            ("orders", ORDER_COLS, order_rows(store, lo, hi, tz)))

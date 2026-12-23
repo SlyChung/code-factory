@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v21.7 | at the tag | Where every place is, on one screen: which are open, who holds each and on which order, which are lent to the inspector and which could be filled now, with a day's or a fortnight's history from a record that is never trimmed | monitor | proposed |
 | v21.6 | at the tag | A quick check of the usage before a hold lifts: one small call asks for the week's figure just before the clock would lift a hold, and the dashboard says when the week was read and by what | kit | proposed |
 | v21.5 | at the tag | A trade fills the places it is given: told at its own prompt, its subagents running or not, of every order it has a place for; named no new order past its context's threshold; the places a trade could fill counted and red on Health; a changed factory.toml taken up without a restart | kit | proposed |
 | v21.4 | at the tag | A factory that can be read from its files: one status file and one line each pass, who wrote what to the meter, times a person can read, what followed each poke, and no idle clear over an unread letter | kit | proposed |
@@ -77,6 +78,88 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v21.7
+
+**v21.7: where every place is, on one screen.** From the owner's brief of 2026-12-22 ("a Places screen, and the record
+behind it"). The places were one line above the lanes and a count on Health; which order sat on which place, what the
+inspector held, and what stood empty with work ready had to be worked out from four files.
+
+### The screen (K1)
+
+A tab, **Places**, after Lanes. It only reads.
+
+- **Five counts.** Places open; working; lent to the inspector; could be filled now; free with no work. The last four add
+  up to the first.
+- **Where every place is.** The extra places as one pool, with the reason for their number in words and what the next
+  step waits for; each trade's own place; each trade that holds a place or has an order to pick, an order a row, with its
+  repository, its state and since when; and the inspector, a slot for each report it may rule, then the queue. A lent
+  place's row and its slot carry the same number. An order's name opens it on the Board. Trades with nothing fold into
+  one row.
+- **The last 24 hours, or 14 days.** A column an hour (or a day), the holds, ceiling changes, steps and installs of the
+  time in order, and five totals: place-hours open, working, lent, lost with work ready, and the middle time from an
+  order's tell to its pick.
+- **Red only after 10 minutes.** A place that could be filled says so in words at once, and takes the red stripe once it
+  has stood that long for the same order.
+- **Lanes keeps its places line.** It opens this screen now.
+- With no ceiling set, the screen shows the own places and says extra places are off.
+
+### The record (K2)
+
+Written by the watcher, under `<tools_dir>/floor/`. Nothing in it is trimmed, no agent reads it, and nobody is woken
+for it.
+
+- **`capacity.jsonl`**: each line also says the places open and by state, each trade's share, the reports being ruled,
+  the ceiling, the target, and the week's figure and landing they came from.
+- **`place-events.jsonl`**, new: a line each time an order is told to a trade, taken back from it unpicked, picked,
+  reported, begun by the inspector, ruled, or gives its place back, with the order, the trade, the repository, and own or
+  extra. With no tell to go by, a busy inspector with nothing else in hand is taken to have begun the report that has
+  waited longest.
+- **`places.jsonl`**: a step's line also names the target.
+- **`place-log.json`**, new: what the watcher saw last, so it can tell what changed.
+- **For a design session**: the day's export writes `place-events-<day>.csv` and `place-hours-<day>.csv`, the capacity
+  file has twelve more columns, and `GET /api/places-record?from=&to=` serves both.
+
+While the factory is halted, or the usage gate is shut, the watcher moves no place and records none: the screen says
+which it is, and a halted hour is hatched as on every other screen. The record says when its turns stopped, and the
+places are measured up to then. An hour nobody recorded reads "not measured", never zero. What the watcher sees, it sees at its own turn, so a time is
+right to about two minutes. A tell given by a session's start, not by the watcher, is not in the record, and that pick
+has no time from its tell.
+
+### Fixed on the way
+
+- A reader of the last days' capacity lines read the whole record, which is never trimmed. It reads from the record's end.
+- A day's capacity file was last written before its midnight, so the watcher's last turn of the day was not in it. It and
+  the two new files are written once more when the watcher has turned in the next day.
+- The export's days were 24 hours long on a clock change's day too, so an hour was lost in autumn and counted twice in
+  spring. A day ends at its next midnight.
+- Efficiency's idle hours counted capacity lines, and a line now comes at every change. They weigh each line by the time
+  it stood, and stop at a halt or a shut gate, so past figures there shift a little.
+- The monitor went by the settings and the trades of its own start. For the places it goes by the watcher's (`board` and
+  `agents` in `places.json`), so a changed `factory.toml` shows without a restart of the monitor.
+- An order told to a trade after its clear was put down to the old session while the dashboard still showed that one. It
+  is the next session's now, unless the old one makes a call after the clear.
+
+### Defaults one edit can undo
+
+| Default | Where | Value |
+| --- | --- | --- |
+| How long a place stands fillable before it is striped red | `bin/placelog.py` `STRIPE_MINUTES` | 10 min |
+| The history's two ranges | `bin/placelog.py` `RANGES` | 24 hours, 14 days |
+| How long one capacity line speaks for the time after it | `bin/placelog.py` `LINE_HOLDS` | 20 min |
+| The most days whose floor files are written again at the watcher's first turn after a stop | `monitor/collector/efficiency_source.py` `LATE_DAYS` | 31 |
+| How many waiting orders a trade shows | `bin/placelog.py` `WAITS_SHOWN` | 6 |
+| The tab's place in the bar | `monitor/static/logic.js` `BAR` | second, after Lanes |
+| How often the open screen reads again | `monitor/static/places.js` `RELOAD_MS` | 15 s |
+
+### Upgrading
+
+`factory apply kit v21.7`; `factory verify`; then `factory down`, `factory up`, and `factory monitor restart`: the
+watcher writes the record, and one left running goes on with the code it started with. No agent's file changes, so there
+is no `upgrades/v21.7.toml`.
+
+**A running factory.** The record starts at the new watcher's first turn, and the screen says since when.
+An order already in work reads "not measured" until its next event. The owner's mailbox gets nothing new.
 
 ## v21.6
 

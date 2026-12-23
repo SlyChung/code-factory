@@ -752,7 +752,7 @@ class BeforeALift(Checks):
             with mock.patch.object(fw, "check_pass", lambda c, n: ends), \
                     mock.patch.object(fw, "gate_is_shut", lambda c, n: next(shut)), \
                     mock.patch.object(fw, "status_written", lambda c, n: wrote.append(ends)), \
-                    mock.patch.object(fw, "offers_back", lambda c: back.append(NOW)), \
+                    mock.patch.object(fw, "offers_back", lambda c, now: back.append(NOW)), \
                     mock.patch.object(fw.lib(), "_CONFIG", self.config()), contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(fw.main(["--once"]), 0)
         self.assertEqual((len(wrote), back), (2, [NOW]), "a gate the check shut takes the offers back, as any")

@@ -1129,6 +1129,16 @@ class V19_5Sample(ServeSampleTest):
             self.assertEqual(json.loads(body), json.loads(f.read().decode("utf-8")))
 
 
+class V21_7Sample(ServeSampleTest):
+    """v21.7: the dev server serves the Places document at GET /api/places, byte for byte the committed sample."""
+
+    def test_places_is_the_sample(self):
+        st, body = self.get("/api/places")
+        self.assertEqual(st, 200, body[:200])
+        with open(os.path.join(ROOT, "samples", "fleet-monitor-places", "sample-places.json"), "rb") as f:
+            self.assertEqual(json.loads(body), json.loads(f.read().decode("utf-8")))
+
+
 class HaltedTest(unittest.TestCase):
     """V20 (H5): --halted serves a halted factory, built in memory through the collector's own reader
     (halt_source.block) and Health's own hold (health_source.hold_doc): halted three hours before the served now, a

@@ -87,6 +87,7 @@ WALL = {
     ("bin/places.py", "waited", "now - since"): "the wall clock where the halt record cannot be read",
     ("bin/places.py", "_seen", "now - drawn"): "whether any status line is drawn now: a meter nothing writes says nothing",
     ("bin/places.py", "turning", "now - float(st['t'])"): "the places' freshness: a watcher that stopped gives none",
+    ("bin/placelog.py", "history", "now - c['from']"): "v21.7: the part of the hour under way that has passed",
     ("bin/places.py", "stopped", "now - last"): "v21.5: whether the watcher itself stood still, a halt among the causes",
     ("bin/places.py", "why_idle", "now - (o.get('since') or now)"):
         "v21.2 (K3): the longest a report has waited, shown in the capacity record; nothing waits on it",

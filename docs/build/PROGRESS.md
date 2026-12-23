@@ -2598,3 +2598,174 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   it settled (1da6025f): the build notes alone met.
 - 2026-12-23: review 22 of v21.6, on the final stack: clear. The full run there (c9719191): 9279 tests, 9274 passed, no
   failure, 5 skipped.
+- 2026-12-22: V21.7 K2, the record (`bin/placelog.py`, called at the end of `places.step`). Decided: an order's events are
+  told, picked, reported, ruling started, verdict, released; the ruling starts when the inspector names the report or its
+  lane is at work with it in a slot, as the watcher sees it; own or extra sticks from the pick; the 10 minutes run from
+  when the place could first be filled for that order, not from the order's age; "could be filled" is v21.5's count, not
+  counted again; a line speaks for 20 minutes, after that the time is not measured. `places.read_lines` reads from the
+  record's end when asked for the last days. Red first: bin 25 of 25; then all OK.
+- 2026-12-22: V21.7 K2, served: `/api/places` (kept, v21's bound on 2,000 orders held), `/api/places-record`, twelve
+  capacity columns, `place-events` and `place-hours` files; the sample is the kit's own code over an invented factory
+  (`monitor/tools/places_sample.py`). V21.7 K1, the screen, looked at in Chromium at 1400 and 390 px, dark and light: the
+  mock-up's counts, words and totals (its history rounds differently). Red first: monitor's module and the page's file
+  fail to load, 2 of `static.test.js`, 1 of `test_serve_sample`; then 12 and 14 OK.
+- 2026-12-22: review 1 of v21.7: eight findings, all real, all fixed. With no ceiling, an order waiting for its trade's own
+  place read "higher order first"; a halt or a shut gate read as a watcher that had stopped (now named, a halted hour
+  hatched); a denied order picked again lost its verdict's time; a denial's own line was recorded as a tell; a ruling told
+  and given between two turns had no start; a day's files lost its last minutes; the inspector's slots were the monitor's
+  settings at its start; the range switch lost the keyboard's focus every 15 seconds. Red first: bin 6 of 31, page 3 of
+  17, monitor 1 of 13; then all OK.
+- 2026-12-22: review 2 of v21.7: five findings, all real, all fixed. An offer the loop took back in a halt, a shut gate or a
+  hold was still timed from its first tell (told again, it is recorded again, and timed from there); a report or a
+  confirmation the board's log names no status of (the floor's move, `unpick`, `done accepted`) was missing; the places'
+  record served any range of days at once (at most 366 now); a partly halted column's hatch lay under its bars; a free
+  slot said "no report waiting" over a queue. Red first: bin 2 of 35, monitor 1 of 13, page 2 of 18; then all OK. The
+  deny-list check found two time zone names in new files; replaced.
+- 2026-12-22: review 3 of v21.7: three findings, all real, all fixed. The first hold ever made each later repeat of an
+  offer a new tell; the export's days were 24 hours on a clock change's day; the day before's second writing could
+  replace a whole ledger file with what the store still held (the floor's three files alone are written again). Red
+  first: bin 1 of 14, monitor 3 of 6; then all OK.
+- 2026-12-22: review 4 of v21.7: three findings, all real, all fixed. An order added to a standing offer was recorded as
+  told when the offer was first made; an offer a short halt or a gate shut for one turn took back was still timed from its
+  first tell (the loop now says when it takes one back, `places_back`, in place of the record's own guess); ten minutes
+  into a halt the screen went by the monitor's settings at its start. Red first: 4 of 18; then all OK.
+- 2026-12-22: review 5 of v21.7: five findings, all real, all fixed. The branch was a restack behind; an offer that ended
+  because its place closed, its session went down or was cleared was still timed from its first tell (the loop's offer now
+  carries since when each order has stood in it unbroken, `since`, in place of `places_back`); a report made while the
+  watcher's turn ran lost its ruling's start; the page scrolled back to what had the focus at each read; a day's events
+  written after a halt over midnight reached no file (a day's floor files are written again once the watcher has turned
+  after it). Red first: bin 3 of 6, monitor 1 of 6, page 1 of 18; then all OK.
+- 2026-12-22: review 6 of v21.7: five findings, all real, all fixed. An order that stayed in an offer was told again when
+  another joined it; a new session, and an order that moved, kept the old tell's time; a pick after its offer ended was
+  timed from it (`taken back` is an event now, from the loop's `tells_ended`); a halt or a shut gate left the last
+  capacity line standing for up to 20 minutes (`stopped` in the record ends it there, and the next turn writes a line);
+  the waiting row said every extra place was held when none was open. Red first: 7 of 38; then all OK.
+- 2026-12-22: review 7 of v21.7: four findings, all real, all fixed. The branch was a commit behind v21.6 (restacked);
+  the screen judged the usage gate by the monitor's own threshold (it goes by the watcher's word now); with no ceiling, a
+  pick in a new session was timed from the old session's tell (`told_session`); a stop of days lost the last day's late
+  events when the monitor started after the watcher (`day_before` in place-log.json). Red first: bin 5 of 42, monitor 1
+  of 6; then all OK.
+- 2026-12-22: review 8 of v21.7: four findings, all real, all fixed. Three were one mistake of review 7's fix: its record
+  took the name of the loop's own `told_session`, so a stopped agent was told again and again and an older state broke the
+  pass (`told_orders` now); a shut gate is believed only while the watcher beats. Red first: 3 of the new tests and 4 of
+  v19.2's; then every test file that turns the loop: 860 run, 858 passed, 0 failed, 2 skipped (no Python 3.10 here).
+- 2026-12-22: v21.7 restacked on v21.6's review 13 (v21.4 under it): the record's lines take `at` from v21.4's helper; an
+  offer v21.5 keeps for a trade named on Health is not taken back. The files it touches: 224 run, 223 passed, 1 skipped.
+- 2026-12-23: review 9 of v21.7: three findings, all real, all fixed, each about when a tell stops counting: one typed
+  behind a clear of its own pass is the next session's; an offer made at a trade's prompt ends with its session too; with
+  no ceiling a halt or a shut gate ends what was told at an idle. Red first: 3 of 16; then 131 of 131 in the files it
+  touches.
+- 2026-12-23: review 10 of v21.7: four findings, all real, all fixed. A pace hold no longer takes back what it lets go on;
+  a halt ends the offers where it starts; the same reports told of a second time are begun a second time; a report made
+  while the turn ran is not begun before it. Red first: 4 of 4; then 170 of 170 in the files it touches.
+- 2026-12-23: review 11 of v21.7: three findings, all real, all fixed. An inspector's reports are no offers of its own (its
+  clear took back a trade's); what the last pass before a halt or a shut gate told is put on the record as it stops; no
+  place reads as one that could be filled in a halt's first minutes. Red first: 3 of 3; then 134 of 134.
+- 2026-12-23: v21.7 restacked on v21.6 at 8f1bd1c8; the halt's own pass runs whatever its record does. The files it
+  touches: 437 run, 436 passed, 1 skipped; the page's 18 passed.
+- 2026-12-23: review 12 of v21.7: six findings; three were v21.6 having moved (restacked), three its own, all fixed. A long
+  halt keeps the open places as they stood; what leaves an inspector's list takes no trade's offer back; an offer a hold
+  lets go on ends with its session. Red first: 3 of 3; then all OK.
+- 2026-12-23: v21.7 restacked on v21.6's review 18; `--once` under a shut gate ends the offers on the record too. The files
+  it touches: 409 run, 407 passed, 1 skipped, 1 a stand-in of v21.6's for the changed call, put right and passing.
+- 2026-12-23: review 13 of v21.7: three findings, all real, all fixed. The upgrade restarts the watcher, which writes the
+  record; an order a hold lets go on keeps its first tell's time across it; a halt that has ended reads as one, no fault,
+  until the watcher's next turn. Red first: bin 2 of 2, page 1 of 18; then all OK.
+- 2026-12-23: review 14 of v21.7: four findings, all real, all fixed. An order a pace hold lets go on is not said to wait
+  for it; an idle told again after a hold keeps the first tell's time; a watcher told to turn seldom has its whole hour
+  measured (a line says its `gap`); an inspector that is down or asking has begun nothing. Red first: 5 of 5; then all OK.
+- 2026-12-23: review 15 of v21.7, and v21.7 restacked on v21.5's review 20: one finding, real (with no ceiling an order
+  told again behind a clear had no second tell; on the old code the second reading gives none). It was the sixth about
+  when a tell counts, so the part is made simple: the loop keeps one list of what its lines named (`tells_said`) beside
+  `tells_ended`, and a tell stands until its order is picked or its offer ends. The offers' `since` is gone. A shut gate's
+  time is no time a place stood with no ceiling either. All of `test_v21_7_placelog` OK (73).
+- 2026-12-23: review 16 of v21.7: one finding, real, fixed: the line typed after a clear, naming the orders there are places
+  for, was not on the list of tells. Red first: 1 of 27; then all OK.
+- 2026-12-23: review 17 of v21.7: four findings, all real, all fixed. The pace hold on the screen is the watcher's own; a
+  gate shut before the record's first turn is named; a record that fails is said by the turn, the status file and the
+  screen; a monitor that was down for days writes those days' floor files. Red first: bin 4 of 4, monitor 1, page 1; then
+  all OK. A time zone the deny-list refuses taken out of the branch's own early commits.
+- 2026-12-23: review 18 of v21.7: four findings, all real, all fixed. A stop's word on the screen holds only until a turn
+  has run since; a stop is said whether or not the rest of the record can be written; a halt is on the record where it
+  started, one between two turns too; past the 31 days a stop has written again, the newest are kept. Red first: bin 2 of
+  2, monitor 1 of 6; then all OK (80 in `test_v21_7_placelog`).
+- 2026-12-23: review 19 of v21.7: two findings, both real, both words on the screen, both fixed. While nothing is matched
+  to a place (a pace hold, a halt, a shut gate, a watcher that has not turned) the two count tiles say that, not that there
+  is no work; a report that holds no place is said to be not measured, never "not begun". Red first: bin 2 of 2, page 2 of
+  20; then `test_v21_7_placelog`'s screen class 18, page 20 of 20.
+- 2026-12-23: review 20 of v21.7: four findings, all real, all fixed. The record "has failed" by the watcher's own word
+  (`record_failed` in places.json), not by comparing two files read between their writes; the stripe is timed with the gap
+  the watcher turns at; place events are written all or none, and one that could not be written is tried again and said;
+  places.json carries every `[board]` setting the watcher goes by (`board`, in place of `rulings`), so the screen explains
+  a place by those. Red first: 5 of 5 (4 failures, 1 error); then `test_v21_7_placelog` 86.
+- 2026-12-23: review 21 of v21.7: three findings, all real, all fixed. A turn whose places step raised says so on the
+  Places screen and leaves no place to fill; a finished day's floor files that could not be written are written at the
+  next export; Efficiency's idle hours weigh each capacity line by the time it stood, not by the number of lines, now
+  that a line comes at every change. Red first: bin 1 of 1, monitor 2 of 12; then OK.
+- 2026-12-23: review 22 of v21.7: one finding, real, fixed. Efficiency's idle hours end a capacity line at a halt or a
+  shut gate, by the same reading as the Places screen (`placelog.spans`). Red first: 1 of 6; then 26 OK.
+- 2026-12-23: review 23 of v21.7: one finding, real, fixed. A second denial is shown at its own time before the watcher's
+  next turn, not at the first one's. Red first: 1 of 1; then the screen's class OK (19).
+- 2026-12-23: review 24 of v21.7: one finding, real, fixed. A value in `[board]` that JSON cannot write (a bare date)
+  costs a factory no place: places.json takes the plain settings only, laid over the monitor's own. Red first: 1 error of
+  1; then the record's class OK (32).
+- 2026-12-23: review 25 of v21.7: three findings, all real, all fixed. While nothing is matched to a place each row says
+  why (a halt, a shut gate, a watcher that has not turned, a failed record); a stopped pool promises no place to come;
+  the events and the state that marks them are written together or not at all, so none is on the record twice. Red
+  first: 3 of 3; then `test_v21_7_placelog` 91.
+- 2026-12-23: review 26 of v21.7: two findings, both real, both fixed. With no tell to go by, a busy inspector is taken
+  to have begun only the report that has waited longest, and none while it rules another or has an order of its own in
+  work; a pace hold ends an offer on an extra place, since a hold leaves none. Red first: 2 of 2; then
+  `test_v21_7_placelog` 93.
+- 2026-12-23: review 27 of v21.7: three findings, all real, all fixed. A second halt or shut gate after turns whose record
+  failed is said again; a retired trade's order gives its place back when the trade was retired, not at its pick; the
+  screen counts the trades the watcher goes by (`agents` in places.json), one added or retired since the monitor's start
+  too. Red first: 3 of 3; then `test_v21_7_placelog` 96.
+- 2026-12-23: review 28 of v21.7: one finding, real, fixed. A halt after an earlier stop's own time is on the record,
+  whatever became of the turns between. Red first: 1 of 1; then `test_v21_7_placelog` 97.
+- 2026-12-23: review 29 of v21.7: two findings, both real, both fixed. A report filed while a turn runs keeps the ruling
+  that turn recorded; every time on the screen is shown at the offset the factory's clock had then (`offsets` in the
+  document). Red first: bin 2 of 2, page 1 of 21; then OK.
+- 2026-12-23: review 30 of v21.7: one finding, real, fixed. With extra places off too, a trade whose session is down is
+  no place that could be filled, in the record or on the screen (`absent` in loop.json, read by nothing else). Red first:
+  1 of 1; then the loop's class OK (30).
+- 2026-12-23: review 31 of v21.7: four findings, all real, all fixed. A trade put back in factory.toml brings its orders'
+  own times and no event of today; extra places turned off end the offers made on one; a places step that raises ends
+  the last capacity line (`stopped`, why `fault`); a record moved aside leaves the finished days' files as they were. Red
+  first: bin 3 of 3, monitor 1 of 8; then `test_v21_7_placelog` 103, monitor's 17.
+- 2026-12-23: review 32 of v21.7: one finding, real, fixed. A trade told of an order long after its clear, while its lane
+  still shows the old session, is told in its next one (`cleared_from` in loop.json), so its pick keeps its time. Red
+  first: 2 of 2; then the loop's class OK (33).
+- 2026-12-23: review 33 of v21.7: one finding, real, fixed. The count tiles never say that no order waits while one does.
+  Red first: page 1 of 22; then the pages' suite all passed.
+- 2026-12-23: review 34 of v21.7: two findings, both real, both fixed. The clock of a trade that picks none runs on
+  through a changed set told behind one clear; a report is not taken as begun while the inspector is at one that holds no
+  place. Red first: 2 of 2; then `test_v21_7_placelog` 107.
+- 2026-12-23: review 35 of v21.7: two findings, both real, both fixed. An order withdrawn before its pick is `taken back`
+  on the record when it was withdrawn; of the ends of tells kept in loop.json the oldest go first, not the first by
+  name. Red first: 2 of 2; then the record's and the loop's classes OK (77).
+- 2026-12-23: review 36 of v21.7: three findings, all real, all fixed. A report is taken as begun without a tell only when
+  none is ahead of it; two rulings of one order read in one turn each keep their own start; a clear that did not take
+  gives what was told after it back to the session it was told in, so the next session is told afresh. Red first: 3 of 3;
+  then `test_v21_7_placelog` 112.
+- 2026-12-23: a correction to the line above: the commit of review 36 was pushed with 2 of `test_v21_7_placelog`'s 112
+  failing (110 passed), not all OK. Both were tests of review 32 whose stand-in lane went on making calls in the session
+  it was cleared in, which review 36's fix rightly reads as a clear that did not take; they now say its last call.
+- 2026-12-23: review 37 of v21.7: clear. Review 38, after the correction above: two findings, both real, both fixed. A
+  clear is dated when it was typed, not when its pass began, so a call made between is no sign that it did not take; a
+  pick by a session begun since a tell has no time from it. Red first: 2 of 2; then `test_v21_7_placelog` 114 of 114.
+- 2026-12-23: v21.7, review 39: clear. The full run at 1549c764 as an ordinary user: 9,404 run, 9,399 passed, 0 failed, 5
+  skipped (kit 1, bin 3, monitor 1; fence, pages and mod none). The CHANGELOG says the three things fixed on the way
+  that reach a factory.
+- 2026-12-23 V21.7: moved onto v21.6 as it settled (bae9b0fe, on v21.5's 1da6025f); only PLAN and this log conflicted.
+  Where v21.5's last reviews meet the record of the tells, three faults, each shown failing on the merged code (3 tests,
+  3 failed) and passing now: a line that goes in a pass late, behind a clear, is the next session's, not the cleared
+  one's; an order picked before the late line that names it went in is not told then; and an offer dropped because its
+  agent is a trade no longer is said to have ended.
+- 2026-12-23 V21.7 review 40: 1 finding, real, and its two neighbours. A pass in which the monitor names no session (it
+  is down) no longer forgets that an agent was cleared: a line typed then, or while the cleared session still shows, is
+  the next session's; and a clear typed while no session is named is of the one that turns out to have begun before it.
+  Red first: 5 of 5; then the loop's record tests, 47 of 47.
+- 2026-12-23 V21.7 review 41: clear, at c9c0c210. The full run there as an ordinary user: 9,450 run, 9,445 passed, 0
+  failed, 5 skipped (kit 1,088 with 1 skipped, bin 3,166 with 3, fence 3,072, monitor 1,323 with 1, pages 701, mod 100).
+  GitHub's two test checks passed on the same commit. The five branches, merged in turn onto main, do not conflict.

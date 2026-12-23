@@ -1301,16 +1301,28 @@ def monitor_pass(config, now):
         return [("monitor", "the monitor's pass failed: %s" % type(problem).__name__)]
 
 
-def offers_back(config):
+def offers_back(config, now, why="gate"):
     """v21.5 (K1): the gate is shut, so a pick of the orders a trade was told of is refused: told again once it opens,
-    and the time until then is not counted against anyone."""
+    and the time until then is not counted against anyone. v21.7: and at a halt's start, as the loop's first pass after
+    it does; what was told since the last turn is put on the record first."""
     import places
     import theloop
+    places_stop(config, now, why)
     places.pause(config)
     state = theloop.read_state(config)
-    if state.get("places_told"):
-        state["places_told"] = {}
+    if state.get("places_told") or state.get("told_orders"):
+        theloop.offers_end(state, now)
         theloop.write_state(config, state)
+
+
+def places_stop(config, now, why):
+    """v21.7: the record of the places says when a halt or a shut gate stopped the watcher's turns; a failure of it stops
+    nothing."""
+    try:
+        import placelog
+        placelog.note_stop(config, now, why)
+    except Exception as problem:
+        print("watch: the places' record: %s" % type(problem).__name__, file=sys.stderr, flush=True)
 
 
 def turn(config, now):
@@ -1319,11 +1331,15 @@ def turn(config, now):
     halt (H2): while the factory is halted, the halt's own pass alone; a timer that comes due in a halt runs once after
     the resume (the rulings of 2026-12-10 evening, 3)."""
     if halt.read(config) is not None:
+        try:
+            offers_back(config, now, "halt")
+        except Exception as problem:              # the halt's own pass waits on no record
+            print("watch: the offers at a halt: %s" % type(problem).__name__, file=sys.stderr, flush=True)
         yield "halt", halt_pass(config, now)
         return
     if gate_is_shut(config, now):
         shut_letter(config, now)          # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
-        offers_back(config)
+        offers_back(config, now)
         return
     try:                                  # v19.6 (K1): the pace, kept once a turn; its line in the turn's record,
         got = pace_now(config, now, write=True)       # said when a hold starts or lifts ("not:" lines are not printed)
@@ -1341,6 +1357,7 @@ def turn(config, now):
         import places                     # capacity record's line
         moved = places.step(config, now)
         own_failure("places")
+        own_failure("places-record", places.RECORD_FAILED[0])      # v21.7: a turn goes on without it, and says so
     except Exception as problem:
         own_failure("places", problem)
         moved = [("*", "the extra places cannot be worked out (%s): none" % type(problem).__name__)]
@@ -1374,7 +1391,7 @@ def status_written(config, now, failed=None):
     try:
         import statusfile
         if halt.read(config) is not None or gate_is_shut(config, now):
-            for part in ("pace", "places", "pokes", "check"):          # they do not run now: whether they would is not known
+            for part in ("pace", "places", "places-record", "pokes", "check"):          # they do not run now: whether they would is not known
                 own_failure(part)
         parts = ([failed] if failed else []) + ["%s %s" % x for x in sorted(FAILING.items())]
         statusfile.write(config, now, failed=", ".join(parts) or None)
@@ -1453,7 +1470,7 @@ def main(argv):
         halted = not dry and halt.read(config) is not None    # V20, the halt (H2): no pass, the fresh pass included
         if not halted and not dry and gate_is_shut(config, now):     # as the loop: a shut gate runs no pass
             print("the usage gate is shut: no pass runs")
-            offers_back(config)
+            offers_back(config, now)
             status_written(config, now)
             return 0
         if not dry:                       # v21.6: a dry run sends no check, so it is no sign of a watcher that will
@@ -1467,7 +1484,7 @@ def main(argv):
             return 0
         if lines and gate_is_shut(config, now):      # what the check read may shut it
             print("the usage gate is shut: no pass runs")
-            offers_back(config)
+            offers_back(config, now)
             status_written(config, now)
             return 0
         for stem, outcome in ([] if halted else fresh().pass_once(config, now, dry_run=dry,
@@ -1517,7 +1534,7 @@ def main(argv):
                 pass
             elif not halted and gate_is_shut(config, now):
                 shut_letter(config, now)  # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
-                offers_back(config)
+                offers_back(config, now)
                 failed = None
             else:
                 if not halted:

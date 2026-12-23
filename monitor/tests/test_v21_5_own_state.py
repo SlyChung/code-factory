@@ -78,9 +78,9 @@ class AtItsPrompt(Sessions):
 class TheExport(unittest.TestCase):
     def test_the_two_columns_and_an_old_line_not_measured(self):
         cols = base_export.CAPACITY_COLS
-        self.assertEqual(cols[-2:], ("fillable", "fillable_minutes"))
-        self.assertEqual(base_export.measured({"fillable": 4, "fillable_minutes": 40})[-2:], [4, 40])
-        self.assertEqual(base_export.measured({"ready_idle": 1})[-3:], [1, "", ""])
+        self.assertEqual(cols[23:25], ("fillable", "fillable_minutes"))     # later releases add after them
+        self.assertEqual(base_export.measured({"fillable": 4, "fillable_minutes": 40})[14:16], [4, 40])
+        self.assertEqual(base_export.measured({"ready_idle": 1})[13:16], [1, "", ""])
         self.assertEqual(len(base_export.measured({})) + 9, len(cols))
 
 

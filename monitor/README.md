@@ -377,6 +377,12 @@ or writes it), so a restart keeps them. A device past its expiry is dropped. **T
 request is refused. A wrong token or code counts; over 20 a minute, every login answers 429 for a minute, and 5 wrong
 codes void the code outstanding.
 
+## Places (v21.7, `GET /api/places`)
+
+The tab after Lanes: how many places are open, who holds each and on which order, which are lent to the inspector, which
+could be filled now, and the last 24 hours or 14 days. Purple is working, a purple outline is lent, and red stripes are a
+place that has stood empty 10 minutes with an order ready for it. `tools/places_sample.py --write` writes its sample.
+
 ## Behind your sign-in proxy (v21.1)
 
 If your other services already sit behind a sign-in proxy (a front door that signs you in with a security key, say),

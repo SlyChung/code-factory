@@ -1153,9 +1153,11 @@ class WorkSource:
         orders in work), for Lanes; and the capacity record over the last CAPACITY_DAYS, by the hour (the most allowed
         and the most used in each hour, and how often agents sat idle with work on their list), for Efficiency."""
         try:
+            import placelog
             import places
             view = places.lanes_view(self.config, rec, now, follow=True)
             lines = places.read_lines(places.capacity_path(self.config), since=now - CAPACITY_DAYS * 86400)
+            events = placelog.read_events(self.config, now - CAPACITY_DAYS * 86400)
         except Exception:
             return None, None
         hours = {}
@@ -1168,13 +1170,19 @@ class WorkSource:
             b["working"] = max(b["working"], len(l.get("working") or []))
             b["idle_with_work"] = max(b["idle_with_work"], len(l.get("idle_with_work") or []))
             b["n"] += 1
-            if isinstance(l.get("trades"), dict):        # v21.2 (K3): trade-hours in each class; a v21 line has none
-                b["measured"] += 1
+        # v21.2 (K3): trade-hours in each class, each line for as long as it stands (v21.7: placelog.spans, which ends one
+        # at a halt or a shut gate); a v21 line has none
+        for l, start, end in placelog.spans(lines + placelog.stops(events), now, part="trades"):
+            for h in range(int(start) // 3600 * 3600, int(end) + 1, 3600):
+                stood, b = min(end, h + 3600) - max(start, h), hours.get(h)
+                if b is None or stood <= 0:
+                    continue
+                b["measured"] += stood
                 c = b["classes"] = b["classes"] or dict.fromkeys(IDLE_CLASSES, 0.0)
                 for cls in l["trades"].values():
                     if cls in c:
-                        c[cls] += 1
-        for b in hours.values():                         # the mean count over the hour's measured lines: trade-hours
+                        c[cls] += stood
+        for b in hours.values():                         # the mean count over the hour's measured time: trade-hours
             if b["classes"] is not None:
                 b["classes"] = {k: round(v / b["measured"], 2) for k, v in b["classes"].items()}
             del b["measured"]

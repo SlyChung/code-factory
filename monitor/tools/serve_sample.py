@@ -52,6 +52,9 @@ for byte: the board sample as the collector builds it (tools/board_sample.py), a
 GET /api/work (v19.5) serves samples/fleet-monitor-work/sample-work.json byte for byte: the work document as
 collector/work_source.py builds it (tools/work_sample.py), at Fri 20 Nov 12:00. SYNTHETIC.
 
+GET /api/places (v21.7) serves samples/fleet-monitor-places/sample-places.json byte for byte: the Places document as
+bin/placelog.py builds it (tools/places_sample.py), at Tue 22 Dec 14:10. SYNTHETIC.
+
 GET /api/efficiency (v15) serves the collector's own Efficiency document over a SYNTHETIC ledger (sample_efficiency: 35
 days of rows for the sample's agents before its now, invented records and meter readings), with ?from=&to= as the
 collector; its timeline (the roadmap sample's goals as bands, SAMPLE_RELEASES as ticks, a trial and a model change) is
@@ -116,6 +119,7 @@ STATIC = os.path.join(ROOT, "static")
 SNAPSHOT = os.path.join(ROOT, "samples", "fleet-monitor-handoff", "sample-snapshot.json")
 SAMPLE_HISTORY = os.path.join(ROOT, "samples", "fleet-monitor-handoff-v2", "sample-history.json")
 SAMPLE_BOARD = os.path.join(ROOT, "samples", "fleet-monitor-board")   # v11: sample-board.json, sample-roadmap.json
+SAMPLE_PLACES = os.path.join(ROOT, "samples", "fleet-monitor-places", "sample-places.json")   # v21.7: tools/places_sample.py --write
 SAMPLE_WORK = os.path.join(ROOT, "samples", "fleet-monitor-work", "sample-work.json")   # v19.5: tools/work_sample.py --write
 AWAITING_SNAPSHOT = os.path.join(ROOT, "samples", "fleet-monitor-item7-awaiting", "sample-snapshot-merged.json")
 OWED_HISTORY = os.path.join(ROOT, "samples", "fleet-monitor-item7-awaiting", "sample-history-owed.json")
@@ -1205,6 +1209,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, f.read(), "application/json; charset=utf-8", head)
         if path == "/api/work":              # v19.5 (K2): the one work document every screen reads
             with open(SAMPLE_WORK, "rb") as f:
+                return self._send(200, f.read(), "application/json; charset=utf-8", head)
+        if path == "/api/places":            # v21.7: every place, on the board of the layout the owner agreed
+            with open(SAMPLE_PLACES, "rb") as f:
                 return self._send(200, f.read(), "application/json; charset=utf-8", head)
         if path == "/events":
             return self._events(head)

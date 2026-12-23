@@ -50,7 +50,7 @@ class TheExport(unittest.TestCase):
         with open(path, "w") as h:
             h.write(json.dumps(v21_line(lo + 60)) + "\n")
             h.write(json.dumps(v21_2_line(lo + 700)) + "\n")
-        self.assertEqual(base_export.CAPACITY_COLS[-len(NEW) - 2:-2], NEW)     # v21.5 adds two after
+        self.assertEqual(base_export.CAPACITY_COLS[9:9 + len(NEW)], NEW)   # after v21's own; later releases add after these
         rows = base_export.capacity_rows(path, lo, lo + 86400, UTC)
         cols = base_export.CAPACITY_COLS
         old, new = (dict(zip(cols, r)) for r in rows)
@@ -111,6 +111,29 @@ class TheWorkDocument(unittest.TestCase):
         self.assertEqual(cap["classes"], ["can pick", "behind", "question", "no work"])
         for k in ("lent", "queued", "longest_wait", "idle"):
             self.assertIn(k, view)
+
+    def test_an_hour_s_classes_are_by_time_and_not_by_the_number_of_lines(self):
+        """v21.7: a line is written at every change, the target's too: ten in ten minutes weigh no more than those."""
+        d = tempfile.mkdtemp(prefix="fm-v21-7w-")
+        lo = 1800000000.0
+        at = lambda m, cls: dict(v21_2_line(lo + 60 * m), trades={"builders": cls})      # noqa: E731
+        lines = [at(m, "no work") for m in range(0, 50, 5)] + [at(50 + m, "can pick") for m in range(10)]
+        import board
+        _, cap = self.source(d, lo + 7200, lines).places(board.Record(), lo + 7200)
+        got = cap["hours"][0]["classes"]
+        self.assertAlmostEqual(got["no work"], 50 / 60, places=2)
+        self.assertAlmostEqual(got["can pick"], 10 / 60, places=2)
+
+    def test_no_time_of_a_halt_is_time_in_a_class(self):
+        d = tempfile.mkdtemp(prefix="fm-v21-7h-")
+        lo = 1800000000.0
+        at = lambda m, cls: dict(v21_2_line(lo + 60 * m), trades={"builders": cls})      # noqa: E731
+        with open(os.path.join(d, "place-events.jsonl"), "w") as h:
+            h.write(json.dumps({"t": lo + 6 * 60, "event": "stopped", "why": "halt"}) + "\n")
+        import board
+        _, cap = self.source(d, lo + 7200, [at(5, "no work"), at(56, "can pick")]).places(board.Record(), lo + 7200)
+        got = cap["hours"][0]["classes"]
+        self.assertEqual((got["no work"], got["can pick"]), (0.2, 0.8), "1 minute before it, 4 after it")
 
     def test_lanes_say_each_idle_trade_s_reason(self):
         d = tempfile.mkdtemp(prefix="fm-v21-2l-")

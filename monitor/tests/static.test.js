@@ -30,18 +30,18 @@ function checkAbsolute(name, refs) {
   }
 }
 
-test("index.html asset URLs are the nineteen absolute /static/ URLs, each an existing file, and no <base>", () => {
+test("index.html asset URLs are the absolute /static/ URLs, each an existing file, and no <base>", () => {
   const refs = assetRefs("index.html");
   // v15: the Efficiency screen's two; v15.4: the Routes panel's two; v16.4: Health's devices; v17.2: the Design screen's two;
-  // v17.5: the mail graph's logic; v17.11 (K2): the charts' one scale rule; V20 addendum (package 20, K3): the manifest
-  assert.deepEqual(refs.slice().sort(), ["app.css", "app.js", "board-logic.js", "board.js", "design-logic.js", "design.js", "devices-logic.js", "efficiency-logic.js", "efficiency.js", "fonts/plex.css", "halt-logic.js", "health-logic.js", "health.js", "logic.js", "mailgraph-logic.js", "manifest.json", "presence-logic.js", "roadmap.js", "routes-logic.js", "routes.js", "scale-logic.js", "tokens.css", "work-logic.js"].map((f) => SP + f));
+  // v17.5: the mail graph's logic; v17.11 (K2): the charts' one scale rule; V20 addendum (package 20, K3): the manifest; v21.7: the Places screen's two
+  assert.deepEqual(refs.slice().sort(), ["app.css", "app.js", "board-logic.js", "board.js", "design-logic.js", "design.js", "devices-logic.js", "efficiency-logic.js", "efficiency.js", "fonts/plex.css", "halt-logic.js", "health-logic.js", "health.js", "logic.js", "mailgraph-logic.js", "manifest.json", "places-logic.js", "places.js", "presence-logic.js", "roadmap.js", "routes-logic.js", "routes.js", "scale-logic.js", "tokens.css", "work-logic.js"].map((f) => SP + f));
   checkAbsolute("index.html", refs);
 });
 
-test("the tab bar is Lanes · Board · Roadmap · Design · Mail · History · Efficiency · Health; Strips and Wall keep their views, out of the bar (the owner, 18:45; v15: Efficiency after History; v17.2: Design after Roadmap)", () => {
+test("the tab bar is Lanes · Places · Board · Roadmap · Design · Mail · History · Efficiency · Health; Strips and Wall keep their views, out of the bar (the owner, 18:45; v15: Efficiency after History; v17.2: Design after Roadmap; v21.7: Places after Lanes)", () => {
   const html = read(path.join(sdir, "index.html"));
   const nav = html.split('<nav class="tabs"')[1].split("</nav>")[0];
-  assert.deepEqual([...nav.matchAll(/data-view="([a-z]+)"/g)].map((m) => m[1]), ["lanes", "board", "roadmap", "design", "mail", "history", "efficiency", "health"]);
+  assert.deepEqual([...nav.matchAll(/data-view="([a-z]+)"/g)].map((m) => m[1]), ["lanes", "places", "board", "roadmap", "design", "mail", "history", "efficiency", "health"]);
   for (const v of ["strips", "wall"]) assert.match(html, new RegExp('<section class="view" id="view-' + v + '"'), v + "'s view stays");
 });
 
