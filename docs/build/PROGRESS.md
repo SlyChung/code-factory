@@ -2983,3 +2983,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.3 review 14: 4 findings, all real, fixed. A question on a carried task goes to the later phase with it, and
   keeps none of that phase's goals shut; what is picked between the two phases is recorded as punch-list work; with no extra
   places the inspector picks a merge or an answer order beside its check. 3 tests, failing before.
+- 2026-12-24 V22.3 review 15: 3 findings, all real, fixed. A question on a carried task keeps no goal shut in a next phase
+  with no lists either; the inspector is told once of each merge or question that comes in beside its check, and may pick it
+  straight after a ruling. 1 test and more of two, failing before.

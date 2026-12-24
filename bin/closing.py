@@ -185,13 +185,14 @@ class Standing:
         return not self.left_over(task) and (self.kind(task) != PUNCH or self.phase(task) in self.held)
 
     def brought(self, task):
-        """Whether a closed phase's punch list left this task to a later one, and nothing has made it must-finish since."""
+        """Whether a closed phase's punch list left this task to a later one, whose lists have not made it must-finish."""
         t = self.rec.tasks.get(task) or {}
-        return bool(t.get("carried")) and (t.get("list") or {}).get("on", PUNCH) == PUNCH and task not in self.must
+        return bool(t.get("carried")) and (t.get("list") or {}).get("on", PUNCH) == PUNCH and (
+            self.phase(task) not in self.on or task not in self.must)
 
     def left_over(self, task):
         """Whether it is one brought to a phase that is not open yet."""
-        return self.brought(task) and not is_live(self.phases.get(self.phase(task)) or {})
+        return self.brought(task) and task not in self.must and not is_live(self.phases.get(self.phase(task)) or {})
 
     def working(self, task):
         """Whether its goal takes work on: it is working; or its goal is met (ready for review or signed off) and its phase,

@@ -40,6 +40,24 @@ class TheCheck(C.Checking):
         self.under_way()
         self.board.add_merge_order(self.vault, "inspector", "alpha", "abc1234", None, "wo-90", NOW)
         self.assertIsNone(theloop.pick_refused(self.config(), "inspector", "wo-90", NOW))
+        self.lane("inspector", ctx=20000)
+        self.turn(NOW)                                # the loop's own state: a ruling since its last pass
+        self.rule(self.reported(self.work(self.task("shop-t70", "delta", needed=R1), "masons")))
+        self.assertIsNone(theloop.pick_refused(self.config(), "inspector", "wo-90", NOW), "nor after a ruling: no clear is coming")
+
+    def test_a_merge_order_that_comes_in_beside_it_is_told_once(self):
+        for places in ("extra_places_max", "#extra_places_max"):
+            with self.subTest(places):
+                self.write_config(P.CONFIG.replace("extra_places_max", places))
+                if places[0] != "#":
+                    self.under_way()
+                    self.lane("inspector", ctx=20000)
+                    self.turn(NOW)
+                n, at = ("wo-91", NOW + 20 * MIN) if places[0] == "#" else ("wo-90", NOW + 5 * MIN)
+                self.board.add_merge_order(self.vault, "inspector", "alpha", "abc1234", None, n, at)
+                for i in range(4):
+                    self.turn(at + i * MIN)
+                self.assertEqual(len([l for l in self.typed_to("inspector") if n in l]), 1)
 
 
 class Closing(C.Checking):
@@ -69,6 +87,9 @@ class Closing(C.Checking):
         self.assertEqual(self.rec().gaps["gap-1"]["phase"], "6")
         self.assertEqual(unplanned.holding(self.rec(), "shop-g2"), [])
         self.assertIn("gap-1", self.cmd("owner", "unplanned", "--phase", "6"))
+        rec = self.rec()                              # and none once the next phase is open with no lists
+        rec.phases["phase-6"].update(opened=NOW, lists=None)
+        self.assertEqual(unplanned.holding(rec, "shop-g2"), [])
 
     def test_what_is_picked_before_the_next_phase_opens_is_punch_list_work(self):
         oid = self.closed_with_a_gap()

@@ -557,7 +557,8 @@ def pick_refused(config, stem, oid, now=None):
         if o["status"] != "picked":
             return ONE_A_SESSION % ("this session ended %s (%s)" % (o["id"], o["status"]))
     log, _ = board.log_since(config.vault_dir, state.get("log_seen"))
-    ended = [e for e in log if e.get("who") == stem and (e.get("what") in ENDINGS or str(e.get("what")).startswith("rule "))]
+    checking = any(x.get("kind") == "phase" for x in places.busy(rec, stem))       # v22.3 (K6): not cleared after a ruling
+    ended = [e for e in log if e.get("who") == stem and (e.get("what") in ENDINGS or not checking and str(e.get("what")).startswith("rule "))]
     if ended:
         return ONE_A_SESSION % ("this session ended %s (%s)" % (ended[-1].get("id"), ended[-1].get("what")))
     return score_refused(config, rec, stem, oid, now)
@@ -965,6 +966,7 @@ RULE_SEVERAL_LINE = ("%d reports wait for your verdict: rule these %d at once, t
                      "other waits its turn (method/inspection.md). factory board jobs %s")
 RULE_ONE_LINE = ("%s waits for your verdict: rule it now, through an order-inspector of its own, beside your check; the check goes on "
                  "as it is (method/closing-a-phase.md). factory board jobs %s")
+CHECK_BESIDE_LINE = "%s came in while your check runs: pick and end each beside it; the check goes on as it is. factory board jobs %s"
 RULE_BESIDE_LINE = ("Those your order-inspectors are on go on as they are: start one for each of the others, and end your "
                     "turn")
 NOBODY_LINE = ("%s: %s picked and none of your subagents is running, and your turn has ended with nothing filed for "
@@ -1255,6 +1257,16 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
         if at_work and (not fleetwatch.own_turn_over(lane) or not (boxes or {}).get(stem, True)
                         or stem in (state.get("starts_owed") or {}) or stem in (state.get("clears_owed") or {})
                         or housekeep.open_run(config, stem)):
+            continue
+        fresh = [o["id"] for o in sorted(rec.orders.values(), key=lambda o: o["id"]) if checking and o.get("agent") == stem
+                 and o.get("status") == "open" and o.get("kind") != "phase" and "beside:" + o["id"] not in (told.get(stem) or [])]
+        if fresh:                                 # v22.3 (K6): a merge or a question does not wait out a phase's check
+            got = send(stem, CHECK_BESIDE_LINE % (", ".join(fresh), stem))
+            if went_in(got):
+                told[stem] = ((told.get(stem) or []) + ["beside:" + i for i in fresh])[-20:]
+                out.append((stem, "told: beside its check, " + ", ".join(fresh)))
+            else:
+                out.append((stem, "not told, its line did not go in (%s): %s" % (not_in(got), ", ".join(fresh))))
             continue
         waiting = [o for o in places.to_rule(rec) if o.get("agent") != stem or o.get("kind") == "met"]
         ruling, queued, _ = places.to_rule_now(config, rec, stem, now)   # v21.2 (K2): up to board.inspector_rulings,
