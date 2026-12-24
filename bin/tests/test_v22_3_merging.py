@@ -195,6 +195,33 @@ class WhatLeaves(C.Checking):
         self.assertIn(": " + self.b, said, "the vault marks its section")
         self.assertNotIn(": " + self.a, said)
 
+    def part_built(self):
+        """self.a with two requirements of the spec, the first built and confirmed, the second with an order still open."""
+        self.board.add_requirement(self.vault, self.a, "And one more", "planner", P.NOW)
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            for n, r in enumerate(self.board.requirements(rec.tasks[self.a])):
+                r.setdefault("lines", []).append("  spec:: ^cart-r%d" % n)
+            self.board._save(self.vault, rec, "tasks", rec.tasks[self.a], "test", P.NOW, "set", {})
+        first = self.board.add_order(self.vault, self.a, "smiths", P.NOW, who="planner", covers=[self.a + "-r1"], extra={"kind": "code"})
+        self.board.add_order(self.vault, self.a, "smiths", P.NOW, who="planner", covers=[self.a + "-r2"], extra={"kind": "code"})
+        self.board.settle(self.vault, P.NOW)
+        self.rule(self.reported(first))
+
+    def built_orders(self):
+        import theloop
+        return " ".join(w for _, w in theloop.vault_orders(self.config(), self.rec(), P.NOW, P.NOW) if "built order" in w)
+
+    def test_the_vault_is_asked_of_what_nobody_built_only(self):
+        self.part_built()
+        self.cmd("planner", "drop", self.a, "--why", "nobody will use it")
+        self.assertEqual(self.t(self.a)["drop"]["holds"], [self.a + "-r2"])
+
+    def test_what_was_built_of_one_moved_is_marked(self):
+        self.part_built()
+        self.cmd("planner", "move", self.a, "--to", "shop-t9", "--why", "it covers the rest")
+        self.assertIn(": " + self.a, self.built_orders())
+
     def test_a_merge_keeps_what_the_closed_phase_counted(self):
         with self.board.locked(self.vault):
             rec = self.rec()

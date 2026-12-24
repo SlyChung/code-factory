@@ -457,8 +457,8 @@ def vault_orders(config, rec, now, first):
             continue
         mine = board.task_orders(rec, tid)
         if t.get("left") and not (                # v22.3 (K3): merged, dropped or moved: nothing of it was built, but what an
-                t["left"].get("how") == "dropped" and any(lists._built(rec, tid, r["id"]) for r in board.requirements(t))):
-            continue                              # order had ended before the rest was dropped
+                t["left"].get("how") != "merged" and any(lists._built(rec, tid, r["id"]) for r in board.requirements(t))):
+            continue                              # order had ended before; one merged gave its sections to the other
         if tid in built or not mine or board.task_state(rec, tid) != "done":
             continue
         if max(o.get("since") or 0 for o in mine) < first:

@@ -3076,3 +3076,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   withdrawn was not found; what was built of a task before the rest was dropped counts as built, and its section is marked; and
   the daily measures count neither a merge as a refusal nor a task that left as done. More of two tests, failing before; the
   tests on merging are their own file now, `test_v22_3_merging.py`.
+- 2026-12-24 V22.3 review 46: 2 findings, both real, on a task part built: a drop asked the vault about requirements already
+  built, and one moved had no order to mark what was built of it. 2 tests, both failing before.

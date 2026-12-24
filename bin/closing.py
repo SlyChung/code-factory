@@ -761,8 +761,9 @@ def merge(vault, tid, into, why, who, now, ticked=()):
 
 
 def _spec_requirements(rec, tid):
-    """The spec's requirements a task answers for: its own, and those of each task moved to it, or to one merged into it."""
-    own = [r["id"] for r in board.requirements(rec.tasks[tid]) if any(re.match(r"^\s*spec::", l) for l in r.get("lines") or [])]
+    """The spec's requirements a task still answers for, those built or met aside: its own, and those of each task moved to it, or to one merged into it."""
+    own = [r["id"] for r in board.requirements(rec.tasks[tid]) if any(re.match(r"^\s*spec::", l) for l in r.get("lines") or [])
+           and not any(re.match(r"^\s*met::", l) for l in r.get("lines") or []) and not _built(rec, tid, r["id"])]
     came = {t: x["left"]["how"] for t, x in sorted(rec.tasks.items()) if (x.get("left") or {}).get("to") == tid}
     out = own + [r for t in came for r in _spec_requirements(rec, t) if came[t] == "moved" or r not in {
         q["id"] for q in board.requirements(rec.tasks[t])}]          # a merged one's own are copied to the task already
