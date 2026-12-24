@@ -3085,3 +3085,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.3 review 48: 4 findings, all real, on review 47's fixes: a denied `met::` goes whether the order ends or is
   stuck, and only what was denied; what was met already counts as built in the order to mark a section; and a spec change to
   what a task built before it left asks for a new task. 4 tests and more of one, failing before.
+- 2026-12-24 V22.3 review 49: 1 finding, real: the same for a task a close had carried to a phase not open yet. 1 test, failing
+  before.

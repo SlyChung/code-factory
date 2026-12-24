@@ -255,6 +255,15 @@ class WhatLeaves(C.Checking):
     def test_only_what_the_inspector_denied_is_met_no_more(self):
         self.assertEqual(self.denied_met(), ("withdrawn", [False, True]))
 
+    def test_nor_once_a_close_has_carried_the_task_on(self):
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.tasks[self.a]["carried"] = [{"from": "shop-g1", "to": "shop-g2", "phase": "5", "at": P.NOW}]
+            rec.tasks[self.a]["front"]["goal"] = "[[shop-g2]]"
+            self.board._save(self.vault, rec, "tasks", rec.tasks[self.a], "test", P.NOW, "set", {})
+        self.assertIsNone(self.closing.of(self.rec()).kind(self.a))
+        self.assertEqual(self.denied_met(), ("withdrawn", [False, True]))
+
     def test_nor_is_it_met_where_the_list_holds_the_phase(self):
         self.assertEqual(self.denied_met(held=True), ("stuck", [False, True]))
 
