@@ -3082,3 +3082,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   real: a `met::` the inspector denied stayed on the task, so a drop asked nobody and a merge lost it; the order to mark a part
   built task's sections did not say what was not built; and a spec change to a built part named another task. 1 test and more of
   one, failing before.
+- 2026-12-24 V22.3 review 48: 4 findings, all real, on review 47's fixes: a denied `met::` goes whether the order ends or is
+  stuck, and only what was denied; what was met already counts as built in the order to mark a section; and a spec change to
+  what a task built before it left asks for a new task. 4 tests and more of one, failing before.

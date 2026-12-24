@@ -675,10 +675,30 @@ def _built(rec, tid, requirement):
     return done[-1] if done and all(o["status"] == "done" for o in covering) else None
 
 
+def finished(rec, tid, r):
+    """Whether a requirement of a task is in the code: an order that ended built it, or it was met already."""
+    return bool(_built(rec, tid, r["id"])) or any(re.match(r"^\s*met::", l) for l in r.get("lines") or [])
+
+
+def not_met(rec, o, failed, extra):
+    """The parts a denial writes, extra, with each requirement that a check order said was met and the inspector says is not
+    no longer `met::` on its task, in a phase with lists: a drop asks the vault about it, and a merge asks for it."""
+    if o.get("kind") != "met" or of(rec).kind(o["task"]) is None:
+        return extra
+    item = next((x for k, x in extra if k == "tasks" and x["id"] == o["task"]), None)
+    if item is None:
+        item = _copy(rec.tasks[o["task"]])
+        extra = extra + [("tasks", item)]
+    for r in board.requirements(item):
+        if r["id"] in (failed or o.get("covers") or []):
+            r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("met::")]
+    return extra
+
+
 def part_built(rec, tid):
     """What the order to mark a task's sections built says of one that left before all of it was built, or None."""
     left, reqs = rec.tasks[tid].get("left"), [r["id"] for r in board.requirements(rec.tasks[tid])]
-    rest = [r for r in reqs if not _built(rec, tid, r)]
+    rest = [r["id"] for r in board.requirements(rec.tasks[tid]) if not finished(rec, tid, r)]
     if not left or not rest:
         return None
     return "only %s of it is built; %s was %s%s: a section that still waits on that stays `planned`" % (
@@ -773,7 +793,7 @@ def merge(vault, tid, into, why, who, now, ticked=()):
 def _spec_requirements(rec, tid):
     """The spec's requirements a task still answers for, those built or met aside: its own, and those of each task moved to it, or to one merged into it."""
     own = [r["id"] for r in board.requirements(rec.tasks[tid]) if any(re.match(r"^\s*spec::", l) for l in r.get("lines") or [])
-           and not any(re.match(r"^\s*met::", l) for l in r.get("lines") or []) and not _built(rec, tid, r["id"])]
+           and not finished(rec, tid, r)]
     came = {t: x["left"]["how"] for t, x in sorted(rec.tasks.items()) if (x.get("left") or {}).get("to") == tid}
     out = own + [r for t in came for r in _spec_requirements(rec, t) if came[t] == "moved" or r not in {
         q["id"] for q in board.requirements(rec.tasks[t])}]          # a merged one's own are copied to the task already
@@ -866,10 +886,6 @@ def end_denied(rec, o, now, words):
     for t, i in sorted(tasks.items()):
         item = _copy(rec.tasks[t])
         item["aside"] = {"order": i, "past": past, "at": now}
-        if o.get("kind") == "met" and i == o["id"]:           # the inspector says the code does not meet it: nobody reads that again
-            for r in board.requirements(item):
-                if r["id"] in (o.get("covers") or []):
-                    r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("met::")]
         if item["front"].get("state") not in (None, "planned"):    # with no order left to work it out from
             item["front"]["state"] = "open"
         _said(item, now, "set aside: %s ended (%s)" % (i, "denied" if i == o["id"] else "after %s" % o["id"]))

@@ -1421,6 +1421,7 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
                                                   " (failed %s)" % ", ".join(failed) if failed else "", notes.strip())
             else:
                 _move(o, "open" if reopen or freed else "picked", "rule", now)   # reopen: its session was cleared (K5)
+            more = dict(more, extra=closing.not_met(rec, o, failed, list(more.get("extra", []))))
             o.setdefault("notes", []).append(notes.strip())
         elif phase_of(o) == "tests":            # v19.2 (K4): tests accepted, code next; F5: an order in flight too
             _move(o, "open" if freed else "picked", "rule", now)
@@ -1677,7 +1678,7 @@ def unbuilt_requirements(vault):
     except Exception:
         return set()
     return set() if rec is None else {r["id"] for t, item in rec.tasks.items() if item.get("left") for r in requirements(item)
-                                      if not closing._built(rec, t, r["id"])}
+                                      if not closing.finished(rec, t, r)}
 
 
 def aside(rec, task):

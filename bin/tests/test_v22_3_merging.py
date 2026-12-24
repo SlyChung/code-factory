@@ -224,7 +224,39 @@ class WhatLeaves(C.Checking):
         order = next(o for o in self.rec().orders.values() if o.get("kind") == "built" and o["task"] == self.a)
         self.assertIn("only shop-t20-r1 of it is built; shop-t20-r2 was moved to shop-t9", order["text"])
         self.assertIn(order["text"], self.cmd("owner", "show", order["id"]))
-        self.assertEqual(self.floor.carriers(self.rec(), ["cart-r0", "cart-r1"]), {"cart-r0": [self.a], "cart-r1": ["shop-t9"]})
+        self.assertEqual(self.floor.carriers(self.rec(), ["cart-r0", "cart-r1"]), {
+            "cart-r0": ["shop-t20, which built it and is done: a new task replaces shop-t20-r1"], "cart-r1": ["shop-t9"]})
+
+    def test_a_part_built_task_merged_is_named_once_where_the_spec_changes(self):
+        self.part_built()
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        self.assertEqual(self.floor.carriers(self.rec(), ["cart-r0"]), {"cart-r0": [self.b]})
+
+    def test_what_was_met_already_is_no_part_left_to_build(self):
+        self.part_built()
+        third = self.board.add_requirement(self.vault, self.a, "And a third", "planner", P.NOW)
+        self.cmd("planner", "met", third, "--where", "gamma/x.py:9")
+        self.cmd("planner", "move", self.a, "--to", "shop-t9", "--why", "it covers the rest")
+        self.assertIn("only shop-t20-r1, shop-t20-r3 of it is built; shop-t20-r2 was moved", self.closing.part_built(self.rec(), self.a))
+        self.assertEqual(self.board.unbuilt_requirements(self.vault), {self.a + "-r2"})
+
+    def denied_met(self, held=False):
+        """self.a's two requirements both met, says the planner; the inspector denies the first."""
+        self.board.add_requirement(self.vault, self.a, "And one more", "planner", P.NOW)
+        both = [self.a + "-r1", self.a + "-r2"]
+        for r in both:
+            self.cmd("planner", "met", r, "--where", "gamma/x.py:3")
+        oid = self.board.add_order(self.vault, self.a, "inspector", P.NOW, who="kit", covers=both, extra={
+            "kind": "met", "status": "reported", "list": "punch", "report": {"met": {r: "gamma/x.py:3" for r in both}}})
+        with mock.patch.object(self.closing.Standing, "goal_work", return_value=held):
+            self.rule(oid, "deny")
+        return self.o(oid)["status"], [any("met::" in l for l in r["lines"]) for r in self.board.requirements(self.t(self.a))]
+
+    def test_only_what_the_inspector_denied_is_met_no_more(self):
+        self.assertEqual(self.denied_met(), ("withdrawn", [False, True]))
+
+    def test_nor_is_it_met_where_the_list_holds_the_phase(self):
+        self.assertEqual(self.denied_met(held=True), ("stuck", [False, True]))
 
     def test_what_the_inspector_says_is_not_met_is_met_no_more(self):
         self.cmd("planner", "met", self.a + "-r1", "--where", "gamma/x.py:3")
