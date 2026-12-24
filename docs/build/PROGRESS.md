@@ -3087,3 +3087,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   what a task built before it left asks for a new task. 4 tests and more of one, failing before.
 - 2026-12-24 V22.3 review 49: 1 finding, real: the same for a task a close had carried to a phase not open yet. 1 test, failing
   before.
+- 2026-12-24 V22.3 review 50: 1 finding, real: a denied `met::` now goes in every phase, with lists or without, so nothing
+  later counts it as built. One denied before this release stays until its replacement order. 1 test, failing before.

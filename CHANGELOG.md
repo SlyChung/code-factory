@@ -174,6 +174,8 @@ rework has been rehearsed.**
 - **A task built and then sent on by a line** (its owner's run) stays, with its list, where it was built.
 - **A task taken to another phase by hand** (a `carried forward::` line, the owner's `set goal=`) leaves the list it was on, and
   what it was to prove is uncovered again. The planner lists it where it goes.
+- **A `met::` the inspector denies goes from its requirement,** in a phase with lists or without. One denied before this
+  release stays until its replacement order.
 - Weeks on Efficiency begin on Monday, and an order's tokens count in the week it ended.
 
 ### Upgrading

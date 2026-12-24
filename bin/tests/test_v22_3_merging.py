@@ -264,6 +264,10 @@ class WhatLeaves(C.Checking):
         self.assertIsNone(self.closing.of(self.rec()).kind(self.a))
         self.assertEqual(self.denied_met(), ("withdrawn", [False, True]))
 
+    def test_nor_in_a_phase_with_no_lists(self):
+        with mock.patch.object(self.closing.Standing, "kind", return_value=None):
+            self.assertEqual(self.denied_met(held=True), ("stuck", [False, True]))
+
     def test_nor_is_it_met_where_the_list_holds_the_phase(self):
         self.assertEqual(self.denied_met(held=True), ("stuck", [False, True]))
 

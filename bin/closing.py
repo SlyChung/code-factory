@@ -682,9 +682,9 @@ def finished(rec, tid, r):
 
 def not_met(rec, o, failed, extra):
     """The parts a denial writes, extra, with each requirement that a check order said was met and the inspector says is not
-    no longer `met::` on its task, in a phase with lists or left by one: a drop asks the vault about it, and a merge asks
-    for it."""
-    if o.get("kind") != "met" or of(rec).kind(o["task"]) is None and of(rec).goal_work(o["task"]):
+    no longer `met::` on its task, with lists or without: it needs an order, a drop asks the vault about it, and a merge
+    asks for it."""
+    if o.get("kind") != "met":
         return extra
     item = next((x for k, x in extra if k == "tasks" and x["id"] == o["task"]), None)
     if item is None:
