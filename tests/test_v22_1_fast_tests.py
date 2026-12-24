@@ -304,6 +304,22 @@ class TheLine(InProcess):
             got = json.load(h)
         self.assertEqual(sorted(got), ["bin:bin/tests/test_b.py", "kit:tests/test_gone.py", "kit:tests/test_ok.py"])
 
+    def test_record_of_one_file_keeps_the_others_when_no_suite_is_named(self):
+        """Found by the first release to use it: with no --suite, --file read as a run of everything."""
+        self.write("tests/test_ok.py", OK)
+        self.write("bin/tests/test_b.py", OK)
+        seed = self.write("tests/durations.json", json.dumps({"bin:bin/tests/test_b.py": 8.0, "bin:bin/tests/test_c.py": 7.0}))
+        both = {s: ALL_SUITES[s] for s in ("kit", "bin")}
+
+        def times(*args):
+            with mock.patch.dict(run_tests.SUITES, both, clear=True), mock.patch("sys.stdout", io.StringIO()):
+                self.assertEqual(run_tests.main(["--root", self.root, "--json", self.json, "--record"] + list(args)), 0)
+            with open(seed) as h:
+                return sorted(json.load(h))
+        one = times("--file", os.path.join(self.root, "tests", "test_ok.py"))
+        self.assertEqual(one, ["bin:bin/tests/test_b.py", "bin:bin/tests/test_c.py", "kit:tests/test_ok.py"])
+        self.assertEqual(times(), ["bin:bin/tests/test_b.py", "kit:tests/test_ok.py"])
+
 
 class TheRecordedTimes(unittest.TestCase):
     def has_a_test(self, path):

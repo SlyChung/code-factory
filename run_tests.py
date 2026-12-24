@@ -1133,6 +1133,7 @@ def run_body(args, out, root, result_path, suites, head, refuse):
     if problems:
         return refuse("\nrun_tests.py: ".join(problems), 1)
     found_nothing = [s for s in suites if not any(p.suite == s for p in pieces)]   # judged before any narrowing
+    planned = len(pieces)
     if args.file:
         wanted = [os.path.abspath(f) for f in args.file]
 
@@ -1148,7 +1149,7 @@ def run_body(args, out, root, result_path, suites, head, refuse):
             return refuse("nothing selected: --file %s matches no test file of %s"
                           % (", ".join(unmatched), ", ".join(suites)))
         pieces = [p for p in pieces if any(holds(p, w) for w in wanted)]
-    planned, quick = len(pieces), None
+    quick = None
     if args.changed:
         changed, unknown = changed_since(root, args.changed)
         run_these = {}
