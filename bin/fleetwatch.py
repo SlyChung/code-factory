@@ -716,15 +716,19 @@ def beat(config, now, every):
     os.replace(tmp, path)
 
 
+BEATING_SECONDS = 900.0      # how long a start is covered for (`beating`): one that never ends shows as a late watcher
+
+
 @contextlib.contextmanager
-def beating(config, seconds=30.0):
+def beating(config, seconds=30.0, most=BEATING_SECONDS):
     """v21.8: the watcher's sign of life renewed while it waits on a start (an environment slow to come up), so Health
-    does not call it late. Nothing where no watcher's turn is on record."""
+    does not call it late, for `most` seconds. Nothing where no watcher's turn is on record."""
     import threading
+    end = time.monotonic() + most
     over = threading.Event()
 
     def renew():
-        while not over.wait(seconds):
+        while not over.wait(seconds) and time.monotonic() < end:
             try:
                 with open(log_path(config, LAST_PASS), encoding="utf-8") as handle:
                     every = json.load(handle)["every"]
@@ -790,14 +794,20 @@ def roll_call(config, st, now, up, lanes, poke, letters_of):
 def bare_sessions(config, st, now, bare):
     """v21.8 (its second review): the agents whose session stands with no claude in it, recorded as each begins and ends.
     Nothing is typed there, so none of them turns silent; left out, the alarm would say nothing when claude ends in
-    every session. -> {agent: since} of those that have stood watch.answer_minutes, as an unanswered line would have."""
+    every session. Each of those that have stood watch.answer_minutes, as an unanswered line would have, is named on Health
+    (one alone raises no alarm). -> {agent: since} of them."""
+    import floor
     for stem in sorted(set(bare) - set(st["bare"])):
         record(config, {"kind": "bare", "agent": stem, "t": now})
         st["bare"][stem] = now
     for stem in sorted(set(st["bare"]) - set(bare)):
         record(config, {"kind": "bare_over", "agent": stem, "t": now})
         st["bare"].pop(stem)
-    return {s: t for s, t in st["bare"].items() if halt.elapsed(config, t, now) >= config.watch["answer_minutes"] * 60}
+    stood = {s: t for s, t in st["bare"].items() if halt.elapsed(config, t, now) >= config.watch["answer_minutes"] * 60}
+    for stem in sorted(stood):
+        floor.find(config, stem, "no claude runs in %s's session, so nothing reaches it: factory attach %s shows what is "
+                   "there, factory up %s starts it" % (stem, stem, stem), now, cause={"kind": "no claude", "agent": stem})
+    return stood
 
 
 def fleet_alarm(config, st, now, running, file_letter, alarm_run, auth_check, lanes=None, poke=None, letters_of=None,
@@ -1027,7 +1037,14 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
 
         def bare():
             on_demand = config.on_demand()
-            return {s for s in config.agents if s not in on_demand and not running(s) and config.session(s) in there}
+            running("")
+            if not there:                # tmux did not answer (the watcher runs in it): this pass knows of none
+                return None
+            import agentup
+            seen = agentup.states()      # one not read now stays as it was: no answer is no sight of claude
+            empty = {s for s in config.agents if seen.get(config.session(s)) in (agentup.IDLE, agentup.OTHER)
+                     or s in st["bare"] and config.session(s) not in seen}
+            return {s for s in empty if s not in on_demand and config.session(s) in there}
     lanes, poke, running, gate_shut = defaults(config, lanes, poke, running, gate_shut, now)
     if gate_shut():
         return [("*", "not: the usage gate is shut")]
@@ -1113,9 +1130,11 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
     out += notice_batches(config, now, lanes, poke, running, reads, board, since, moved, log, st)
     if newly:
         report_stuck(config, newly, now, file_letter)
-    fleet_alarm(config, st, now, running, file_letter, alarm_run, auth_check, lanes=lanes, poke=poke,
-                letters_of=lambda stem: waiting(config, stem, reads, board, since, moved),
-                bare=bare_sessions(config, st, now, bare()))
+    empty = bare()
+    if empty is not None:
+        fleet_alarm(config, st, now, running, file_letter, alarm_run, auth_check, lanes=lanes, poke=poke,
+                    letters_of=lambda stem: waiting(config, stem, reads, board, since, moved),
+                    bare=bare_sessions(config, st, now, empty))
     return out
 
 

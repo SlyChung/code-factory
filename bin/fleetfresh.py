@@ -249,9 +249,11 @@ def restart(config, stem):
     env = dict(os.environ, FACTORY_START_WAIT="0")     # v21.8: the watcher's turn waits for no other start, and beats
     with fleetwatch.beating(config):
         r = subprocess.run([os.path.join(BIN, "factory-up"), "restart", stem], capture_output=True, text=True, env=env)
-    if is_running(config, stem):          # `restart` exits 2 for a session it had to kill, and started again
-        return None
+    import agentup
     import floor
+    if r.returncode == 0 or agentup.sighted(config.session(stem)):        # its exit is that of the start
+        floor.starts_seen(config, lambda s: s == stem)
+        return None
     floor.start_result(config, stem, r.returncode or 1, "", r.stderr)
     return "its session did not start again (on Health)"
 

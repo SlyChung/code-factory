@@ -645,10 +645,14 @@ def row_denial(config, rec, log, db):
 
 
 def row_planner(config, rec, log, db):
+    import floor
     starts = {}
     for j in log:
         if j.get("kind") == "job" and j.get("what") == "start" and str(j.get("id", "")).startswith("spec@"):
             starts.setdefault(j["id"], []).append(j.get("t") or 0)
+        elif j.get("kind") == "job" and j.get("what") == "stop" and (j.get("fields") or {}).get("how") == floor.NOT_STARTED and starts.get(j.get("id")):
+            starts[j["id"]].pop()                # v21.8: no session of it: no start
+    starts = {k: v for k, v in starts.items() if v}
     twice = sorted(k for k, v in starts.items() if len(v) > 1)
     if twice:
         return "seen to fail %s: %s started the planner %d times" % (

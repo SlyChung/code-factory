@@ -33,6 +33,7 @@ import test_v19_3_planner as P  # noqa: E402
 import watched as Wd  # noqa: E402
 
 NOW, MIN = Wd.NOW, Wd.MIN
+FACTORY_UP = U.FACTORY_UP
 
 CLAUDE = r'''#!/usr/bin/env python3
 import json, os, sys, time
@@ -291,8 +292,8 @@ class Again(Real):
         self.shell_session("toy-vault", "sleep", "300")
         self.assertEqual(agentup.states()["toy-vault"], "other")
         import floor
-        self.assertTrue(floor.others_program(self.config(), "store"))
-        self.assertFalse(floor.others_program(self.config(), "millwright"), "no session")
+        self.assertEqual(floor.session_holds(self.config(), "store"), "other")
+        self.assertIsNone(floor.session_holds(self.config(), "millwright"), "no session")
 
     def slow_shell(self, seconds):
         with open(os.path.join(self.sb, ".tmux.conf"), "w") as h:
@@ -369,6 +370,223 @@ class Failed(Real):
         self.assertTrue(floor.start_failed(self.config(), "store", time.time()))
         floor.starts_seen(self.config(), lambda stem: stem == "store")
         self.assertFalse(floor.start_failed(self.config(), "store", time.time()))
+
+    def test_a_launch_the_shell_cannot_read_ends_at_once_and_is_left_to_be_read(self):
+        # the seventh review: the mark of a launch's end was its own last line, which a broken quote kept from running
+        self.write_toml("start_seen_seconds = 60\n")
+        began = time.monotonic()
+        code, out, err = self.run_up("up", "store", CLAUDE_ARGS="'the job")
+        self.assertEqual(code, 1)
+        self.assertIn("claude did not start in its session toy-store", err)
+        self.assertLess(time.monotonic() - began, 15)
+        text = subprocess.run(["tmux", "capture-pane", "-p", "-t", "toy-store:"], capture_output=True, text=True).stdout
+        self.assertIn("matching", text, "the shell's own words are there")
+
+    def test_a_restart_that_works_takes_the_failed_one_off_health(self):
+        # the seventh review: on a factory with no board nothing else did
+        import fleetfresh
+        import floor
+        floor.start_result(self.config(), "store", 1, "", "store: claude did not start")
+        self.assertIsNone(fleetfresh.restart(self.config(), "store"))
+        self.assertFalse(floor.start_failed(self.config(), "store", time.time()))
+
+    def test_a_start_by_hand_takes_it_off_with_no_board_too(self):
+        import floor
+        import theloop
+        floor.start_result(self.config(), "store", 1, "", "store: claude did not start")
+        self.assertEqual(theloop.loop_pass(self.config(), running=lambda stem: stem == "store"), [])
+        self.assertFalse(floor.start_failed(self.config(), "store", time.time()))
+
+    def test_a_session_somebody_works_in_is_no_failed_start(self):
+        # the seventh review: an editor open for an hour in the planner's old shell held its job for a day
+        import agentup
+        import floor
+        self.shell_session()
+        subprocess.run(["tmux", "send-keys", "-t", "toy-store:", "sleep 300", "Enter"])
+        self.assertTrue(self.wait_for(lambda: agentup.states().get("toy-store") == "other"))
+        why = floor.session_start(self.config(), "store", "the job")
+        self.assertIn("something else is open in its session", why)
+        self.assertNotEqual(why, floor.START_FAILED)
+        self.assertTrue(floor.start_failed(self.config(), "store", time.time()), "named on Health, and tried again later")
+
+    def test_a_helper_the_shell_started_for_itself_is_not_somebodys(self):
+        # the seventh review: a prompt's helper, left by the shell's rc file, kept its agent from ever starting again
+        rc = os.path.join(self.sb, "rc")
+        with open(rc, "w") as h:
+            h.write("sleep 300 &\n")
+        with open(os.path.join(self.sb, ".tmux.conf"), "w") as h:
+            h.write('set -g default-command "bash --noprofile --rcfile %s"\n' % rc)
+        self.assertEqual(self.run_up("up", "store")[0], 0)
+        subprocess.run(["tmux", "send-keys", "-t", "toy-store:", "C-c"])
+        self.assertTrue(self.wait_for(lambda: self.state() == "shell(!)"))
+        code, out, err = self.run_up("up", "store")
+        self.assertEqual(code, 0, err)
+        self.assertIn("its session held only a shell", out)
+        subprocess.run(["tmux", "send-keys", "-t", "toy-store:", "C-c"])
+        self.assertTrue(self.wait_for(lambda: self.state() == "shell(!)"))
+        subprocess.run(["tmux", "send-keys", "-t", "toy-store:", "sleep 301 &", "Enter"])     # the owner's own
+        import agentup
+        self.assertTrue(self.wait_for(lambda: agentup.states().get("toy-store") == "other"))
+
+    def test_a_helper_is_known_after_a_start_that_failed_too(self):
+        # the eighth review: known only once claude was seen, so an agent whose first start failed never started again
+        rc = os.path.join(self.sb, "rc")
+        with open(rc, "w") as h:
+            h.write("sleep 300 &\n")
+        with open(os.path.join(self.sb, ".tmux.conf"), "w") as h:
+            h.write('set -g default-command "bash --noprofile --rcfile %s"\n' % rc)
+        path = os.path.join(self.sb, "fakebin", "claude")
+        with open(path, "w") as h:
+            h.write("#!/nowhere/no-such-program\n")
+        self.assertEqual(self.run_up("up", "store")[0], 1)
+        with open(path, "w") as h:
+            h.write(CLAUDE)
+        code, out, err = self.run_up("up", "store")
+        self.assertEqual(code, 0, err)
+
+    def test_a_shell_in_the_shell_does_not_hide_what_runs_in_it(self):
+        # the eighth review: an rc file that ends in `bash`: the inner shell was noted, and the owner's editor under it lost
+        import agentup
+        rc = os.path.join(self.sb, "rc")
+        with open(rc, "w") as h:
+            h.write("bash --noprofile --norc\n")
+        with open(os.path.join(self.sb, ".tmux.conf"), "w") as h:
+            h.write('set -g default-command "bash --noprofile --rcfile %s"\n' % rc)
+        self.assertEqual(self.run_up("up", "store")[0], 0)
+        subprocess.run(["tmux", "send-keys", "-t", "toy-store:", "C-c"])
+        self.assertTrue(self.wait_for(lambda: agentup.states().get("toy-store") == "idle"))
+        subprocess.run(["tmux", "send-keys", "-t", "toy-store:", "sleep 300", "Enter"])
+        self.assertTrue(self.wait_for(lambda: agentup.states().get("toy-store") == "other"))
+
+    def test_a_session_that_is_gone_leaves_its_neighbours_note_alone(self):
+        # the tenth review: tmux takes a name that is not there for a longer one that begins with it
+        import agentup
+        self.shell_session("toy-storefront")
+        subprocess.run(["tmux", "set-option", "-t", "toy-storefront", agentup.HELPERS, "42"], check=True)
+        agentup.helpers("toy-store")
+        self.assertEqual(agentup.panes().helpers, {42})
+
+    def test_a_down_during_the_start_is_no_failed_start(self):
+        # the eleventh review: the owner's `factory down` left a red line, and counted toward the planner's hold
+        import threading
+        import floor
+        with open(os.path.join(self.sb, ".tmux.conf"), "w") as h:
+            h.write('set -g default-command "sleep 6; exec bash --noprofile --norc"\n')
+        said = []
+        start = threading.Thread(target=lambda: said.append(floor.session_start(self.config(), "store", "the job")))
+        start.start()
+        self.wait_for(lambda: "toy-store" in subprocess.run(["tmux", "ls"], capture_output=True, text=True).stdout)
+        time.sleep(0.5)
+        self.run_up("down", "store")
+        start.join(30)
+        self.assertIn("closed", said[0])
+        self.assertFalse((floor.own(self.config()).get("start_refused") or {}).get("store"))
+
+    def test_an_up_typed_in_its_own_bare_shell_says_where_to_type_it(self):
+        # the eleventh review: the command itself read as somebody's program there, and `factory down` was the advice
+        self.shell_session()
+        out = os.path.join(self.sb, "said")
+        line = "FACTORY_TOML=%s bash %s up store > %s 2>&1; echo over >> %s" % (self.toml, FACTORY_UP, out, out)
+        subprocess.run(["tmux", "send-keys", "-t", "toy-store:", line, "Enter"])
+
+        def text():
+            return open(out).read() if os.path.exists(out) else ""
+        self.wait_for(lambda: "over" in text(), 20)
+        self.assertIn("this is its session", text())
+        self.assertNotIn("something else is there", text())
+
+    def test_a_shell_somebody_is_attached_to_is_not_closed_for_a_job(self):
+        # the thirteenth review: the owner reading why a start failed, as Health says to, lost it to the next try
+        import pty
+        import floor
+        self.shell_session()
+        pid, fd = pty.fork()
+        if pid == 0:
+            os.environ["TERM"] = "xterm"
+            os.execvp("tmux", ["tmux", "attach", "-t", "toy-store"])
+        try:
+            self.assertTrue(self.wait_for(lambda: subprocess.run(["tmux", "list-clients", "-t", "toy-store"],
+                                                                 capture_output=True, text=True).stdout.strip()))
+            shell = self.pane_pid()
+            self.assertEqual(floor.session_start(self.config(), "store", "the job"), floor.OCCUPIED)
+            self.assertEqual(self.pane_pid(), shell)
+            self.assertIn("attached", floor.own(self.config())["start_refused"]["store"]["why"])
+        finally:
+            subprocess.run(["tmux", "detach-client", "-s", "toy-store"], capture_output=True)
+            os.close(fd)
+            os.waitpid(pid, 0)
+
+    def test_health_gives_the_agents_own_reason(self):
+        # the thirteenth review: the first line of all, which may be about the stop before it, or about conda
+        import floor
+        floor.start_result(self.config(), "store", 1, "", "!! one or more agents were killed rather than exiting cleanly\n"
+                           "!! store: claude did not start in its session toy-store\n")
+        self.assertIn("did not start in its session", floor.own(self.config())["start_refused"]["store"]["why"])
+        # the fourteenth: an environment's fault is said under its own name, and the agent's line adds nothing
+        floor.start_result(self.config(), "store", 1, "", "!! one or more agents were killed rather than exiting cleanly\n"
+                           "!! toy_store: exists but is INCOMPLETE\n!! store: not started\n")
+        self.assertIn("INCOMPLETE", floor.own(self.config())["start_refused"]["store"]["why"])
+
+    def test_processes_not_read_once_are_read_again(self):
+        # the fourteenth review: tmux answered, `ps` did not: no state read as a session that can never be read
+        import contextlib
+        import io
+        from unittest import mock
+        import agentup
+        with mock.patch.object(agentup, "panes", lambda *a: {"toy-store": [1]}), \
+                mock.patch.object(agentup, "_from_proc", lambda proc: {}), \
+                mock.patch.object(agentup, "_from_ps", lambda ps: {}), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(agentup.main([]), 1)
+        with mock.patch.object(agentup, "panes", lambda *a: {}):
+            self.assertEqual(agentup.main([]), 0)
+
+    def test_a_prompt_too_long_for_any_argument_is_a_failed_start(self):
+        # the twelfth review: Linux's own bound on one argument: the error ended the watcher's pass, at every turn
+        import floor
+        self.assertEqual(floor.session_start(self.config(), "store", "it's " * 40000), floor.START_FAILED)
+        self.assertIn("too long", floor.own(self.config())["start_refused"]["store"]["why"])
+
+    def test_a_filesystem_with_no_locks_does_not_stop_a_start(self):
+        # the eighth review: any other error of the lock read as another start going on
+        import errno
+        import fcntl
+        from unittest import mock
+        import agentup
+        with mock.patch.object(fcntl, "flock", side_effect=OSError(errno.ENOLCK, "No locks available")):
+            self.assertTrue(agentup.lock(0, 0))
+        with mock.patch.object(fcntl, "flock", side_effect=BlockingIOError()):
+            self.assertFalse(agentup.lock(0, 0))
+
+    def test_a_failed_start_stands_through_a_look_that_fails(self):
+        # the ninth review: what cannot be read counts as up, which is no sight of claude
+        import agentup
+        import fleetfresh
+        import floor
+        import theloop
+        config = self.config()
+        self.shell_session()
+        floor.start_result(config, "store", 1, "", "store: claude did not start")
+        for name in ("states", "KEPT"):
+            self.addCleanup(setattr, agentup, name, getattr(agentup, name))
+        agentup.KEPT, agentup.states = 0, lambda **how: {}
+        theloop.loop_pass(config)
+        self.assertTrue(floor.start_failed(config, "store", time.time()))
+        with open(os.path.join(self.sb, "fakebin", "claude"), "w") as h:
+            h.write("#!/nowhere/no-such-program\n")
+        self.assertIsNotNone(fleetfresh.restart(config, "store"))
+
+    def test_a_halt_that_comes_during_the_start_is_no_failed_start(self):
+        # the ninth review: factory-up's own look at the halt exits 1, as a start that failed does
+        import floor
+        import halt
+        said = [None, "the factory is halted"]
+        self.addCleanup(setattr, halt, "door", halt.door)
+        halt.door = lambda config: said.pop(0) if len(said) > 1 else said[0]
+        with open(os.path.join(self.sb, "fakebin", "claude"), "w") as h:
+            h.write("#!/nowhere/no-such-program\n")
+        why = floor.session_start(self.config(), "store", "the job")
+        self.assertIn("halted", why)
+        self.assertFalse((floor.own(self.config()).get("start_refused") or {}).get("store"))
 
     def test_a_look_that_fails_is_no_sight_of_claude(self):
         # the sixth review: tmux too slow to answer once, and a launch that then failed counted as up, its job given
@@ -529,8 +747,14 @@ class ToldOnlyWhenStarted(Wd.Watched):
             got = J.load(h)
         self.assertGreater(got["t"], 5.0)
         self.assertEqual(got["every"], 60)
+        # the seventh review: a start that never ends is not covered for
+        fw.beat(config, 5.0, 60)
+        with fw.beating(config, 0.05, most=0.0):
+            time.sleep(0.3)
+        with open(path) as h:
+            self.assertEqual(J.load(h)["t"], 5.0)
 
-    def test_one_failed_start_a_pass(self):
+    def two_down_with_orders(self):
         for _ in range(3):                        # one freed as another is stuck is made stuck in its turn
             for o in list(self.board.load(self.vault).orders.values()):
                 if o.get("agent") in ("readers", "builders") and o.get("status") in ("open", "picked"):
@@ -547,6 +771,45 @@ class ToldOnlyWhenStarted(Wd.Watched):
             self.assertEqual(self.run_board("add", "order", "clock-t2", stem, where="planner").returncode, 0)
         self.board.settle(self.vault, NOW)
         self.launched.clear()
+
+    def test_what_a_pass_did_is_kept_before_each_start(self):
+        # the twelfth review: a watcher ended while it waited for claude forgot its pass: a /clear and a tell made twice
+        import floor
+        import theloop
+        seen = []
+
+        def start(config, stem, prompt, model=None):
+            state = theloop.read_state(config)
+            seen.append((state.get("log_seen") == self.board.log_since(self.vault, None)[1],
+                         [s for s in ("builders", "readers") if (state.get("told") or {}).get(s)]))
+        self.two_down_with_orders()
+        floor.session_start = start
+        self.turn(NOW)
+        self.assertEqual(seen, [(True, []), (True, ["builders"])])
+
+    def test_nothing_is_typed_on_what_was_read_before_a_long_start(self):
+        # the thirteenth review: a minute's wait for one, then a line into the turn another had begun meanwhile
+        import floor
+        import theloop
+        self.two_down_with_orders()
+        self.up.add("readers")
+
+        def start(config, stem, prompt, model=None):
+            self.launched.append(stem)
+            theloop.time.monotonic = lambda real=real: real() + 60
+        real = time.monotonic
+        self.addCleanup(setattr, theloop.time, "monotonic", real)
+        floor.session_start = start
+        sent = []
+        self.addCleanup(setattr, theloop, "tmux_send", theloop.tmux_send)
+        theloop.tmux_send = lambda config, stem, keys, **how: sent.append((stem, bool(self.launched))) or ("submitted", "")
+        self.turn(NOW)
+        self.assertEqual(self.launched, ["builders"])
+        self.assertTrue(sent, "readers told")
+        self.assertEqual([s for s in sent if s[1]], [], "each told before the start")
+
+    def test_one_failed_start_a_pass(self):
+        self.two_down_with_orders()
         self.turn(NOW)
         self.assertEqual(len(self.launched), 1)
         self.says = None
@@ -555,13 +818,20 @@ class ToldOnlyWhenStarted(Wd.Watched):
 
 
 class TheAlarm(Wd.Watched):
+    def reads(self, bare):
+        """What agentup reads: claude in each session tmux lists, but those in bare."""
+        import agentup
+        import fleetagent
+        for name in ("states", "KEPT"):
+            self.addCleanup(setattr, agentup, name, getattr(agentup, name))
+        agentup.KEPT = 0
+        agentup.states = lambda **how: {s: "idle" if s in bare else "claude" for s in fleetagent.tmux_sessions()}
+
     def test_sessions_left_with_no_claude_raise_it_once_they_have_stood(self):
         # the review: claude ended in every session, each read as down, and nobody was told
         import fleetagent
         bare = {self.config().session(s) for s in ("builders", "readers")}
-        old = fleetagent.agents_up
-        self.addCleanup(setattr, fleetagent, "agents_up", old)
-        fleetagent.agents_up = lambda sessions=None: set(fleetagent.tmux_sessions() if sessions is None else sessions) - bare
+        self.reads(bare)
         self.write_config(Wd.CONFIG + "\n[watch]\nalarm_share = 0.1\n")
 
         def alarms(kind="alarm"):
@@ -573,10 +843,45 @@ class TheAlarm(Wd.Watched):
         self.turn(NOW + 11 * MIN)
         self.turn(NOW + 22 * MIN)                 # the roll call's own wait for the others' answers
         self.assertEqual([e["agents"] for e in alarms()], [["builders", "readers"]])
+        # the eighth review: one tmux call that fails is no end of it
+        listed = fleetagent.tmux_sessions
+        self.addCleanup(setattr, fleetagent, "tmux_sessions", listed)
+        fleetagent.tmux_sessions = lambda: set()
+        self.turn(NOW + 22.5 * MIN)
+        fleetagent.tmux_sessions = listed
+        self.assertEqual(alarms("alarm_clear") + alarms("bare_over"), [])
+        import agentup                            # the ninth review: nor one whose panes could not be read
+        read, agentup.states = agentup.states, lambda **how: {}
+        self.turn(NOW + 22.7 * MIN)
+        agentup.states = read
+        self.assertEqual(alarms("alarm_clear") + alarms("bare_over"), [])
         bare.clear()
         self.turn(NOW + 23 * MIN)
         self.assertEqual(len(alarms("alarm_clear")), 1)
 
+
+    def test_one_alone_is_named_on_health(self):
+        # the eighth review: one trade whose claude ended between orders: too few for the alarm, and nothing said so
+        import fleetagent
+        import floor
+        bare = {self.config().session("readers")}
+        self.reads(bare)
+
+        def named():
+            floor.clear_findings(self.config())
+            return [f["what"] for f in floor.findings(self.config()) if "no claude runs" in f["what"]]
+        self.turn(NOW)
+        self.assertEqual(named(), [], "a start may be going on")
+        self.turn(NOW + 11 * MIN)
+        self.assertEqual(len(named()), 1)
+        self.assertIn("factory up readers", named()[0])
+        self.assertIn("no claude", floor.RED_FINDINGS)
+        import agentup
+        read, agentup.states = agentup.states, lambda **how: {}
+        self.assertEqual(len(named()), 1, "a look that fails is no sight of claude")
+        agentup.states = read
+        bare.clear()
+        self.assertEqual(named(), [])
 
     def test_it_is_raised_with_the_monitor_silent_too(self):
         # the sixth review: the monitor's lanes say nothing then, but tmux and the processes do
@@ -609,6 +914,46 @@ class TheAlarm(Wd.Watched):
 
 
 class PlannerEnds(P.Planner):
+    def holds(self, state):
+        """What the planner's session is read to hold, once it is not up."""
+        import floor
+        self.addCleanup(setattr, floor, "session_holds", getattr(floor, "session_holds", None))
+        floor.session_holds = lambda config, stem: state
+
+    def test_a_look_that_fails_stops_no_planner_at_work(self):
+        # the eleventh review: `/exit` typed into a planner whose session one tmux call had not found
+        import floor
+        stopped = []
+        self.spec_commit("page", NOW)
+        self.turn(NOW + 6 * MIN)
+        floor.session_stop = lambda config, stem: stopped.append(stem)
+        self.up.discard("planner")
+        self.holds("claude")
+        self.turn(NOW + 10 * MIN)
+        self.assertEqual(stopped, [])
+        self.assertIsNotNone(floor.own(self.config())["planner"].get("job"), "still at it")
+        self.holds(None)
+        self.turn(NOW + 11 * MIN)
+        self.assertEqual(stopped, [], "one that cannot be read is left alone")
+
+    def test_a_start_cut_short_with_its_session_up_keeps_its_job(self):
+        # the eleventh review: Ctrl-C in the watcher's pane during the wait: claude came up with a job nobody knew
+        import fleetagent
+        import floor
+        self.spec_commit("page", NOW)
+        real = fleetagent.tmux_sessions
+        self.addCleanup(setattr, fleetagent, "tmux_sessions", real)
+
+        def start(config, stem, prompt, model=None):
+            if there:
+                fleetagent.tmux_sessions = lambda: real() | {config.session(stem)}
+            raise KeyboardInterrupt
+        floor.session_start = start
+        for there, kept in ((False, False), (True, True)):
+            with self.assertRaises(KeyboardInterrupt):
+                floor.planner_pass(self.config(), NOW + 6 * MIN)
+            self.assertEqual("job" in floor.own(self.config())["planner"], kept)
+
     def test_a_planner_that_never_starts_is_held_with_one_letter(self):
         import floor
         import theloop
@@ -630,6 +975,17 @@ class PlannerEnds(P.Planner):
         self.assertEqual(len(found), 1, found)
         self.assertIn("did not start", found[0])
 
+    def test_a_session_somebody_works_in_holds_no_job(self):
+        import floor
+        floor.session_start = lambda config, stem, prompt, model=None: self.launched.append((stem, prompt, model)) or \
+            getattr(floor, "OCCUPIED", floor.START_FAILED)
+        self.spec_commit("page", NOW)
+        for k in range(6):
+            self.turn(NOW + (6 + 15 * k) * MIN)
+        st = floor.own(self.config())["planner"]
+        self.assertEqual(len(self.planner_starts()), 6)
+        self.assertFalse(st.get("held") or st.get("downs"))
+
     def test_a_program_of_the_owners_in_its_session_is_left_alone(self):
         # the sixth review: claude gone, the owner's editor open in the shell left: /exit was typed into it, and it killed
         import floor
@@ -637,36 +993,81 @@ class PlannerEnds(P.Planner):
         self.spec_commit("page", NOW)
         self.turn(NOW + 6 * MIN)
         floor.session_stop = lambda config, stem: stopped.append(stem)
-        self.addCleanup(setattr, floor, "others_program", getattr(floor, "others_program", None))
-        floor.others_program = lambda config, stem: True
+        self.holds("other")
         self.up.discard("planner")
         self.turn(NOW + 10 * MIN)
         self.assertEqual(stopped, [])
         self.assertIsNone(floor.own(self.config())["planner"].get("job"))
 
+    def test_a_record_that_takes_no_line_is_no_session_gone_down(self):
+        # the tenth review: git held elsewhere as the `start` line was written: the job stayed on record, never started
+        import floor
+        self.spec_commit("page", NOW)
+        old = self.board.job_log
+        self.addCleanup(setattr, self.board, "job_log", old)
+
+        def refuses(*a, **k):
+            raise OSError("index.lock")
+        self.board.job_log = refuses
+        for k in (6, 10):
+            try:
+                self.turn(NOW + k * MIN)
+            except OSError:
+                pass
+            self.assertIsNone(floor.own(self.config())["planner"].get("job"))
+        self.board.job_log = old
+        self.turn(NOW + 11 * MIN)
+        self.assertEqual(len(self.planner_starts()), 1)
+        self.assertFalse(floor.own(self.config())["planner"].get("downs"))
+
+    def test_a_rehearsal_counts_no_start_that_did_not_come_off(self):
+        import rehearsal
+        import floor
+        self.addCleanup(setattr, floor, "session_start", floor.session_start)
+        says = [floor.OCCUPIED]
+        floor.session_start = lambda config, stem, prompt, model=None: says[0]
+        self.spec_commit("page", NOW)
+        self.turn(NOW + 6 * MIN)
+
+        def row():
+            return rehearsal.row_planner(self.config(), None, self.board.log_since(self.vault, {})[0], None)
+        self.assertEqual(row(), "not seen")
+        says[0] = None
+        self.turn(NOW + 22 * MIN)
+        self.assertIn("seen", row())
+        self.assertNotIn("fail", row())
+        self.assertNotIn("not", row())
+
     def test_the_job_is_on_record_while_its_session_starts(self):
         # the sixth review: a watcher ended during the wait for claude left a planner at work with no job of the kit's
         import floor
-        at_start = []
+        at_start, job_lines = [], []
 
         def start(config, stem, prompt, model=None):
             st = floor.own(config).get("planner") or {}
             at_start.append(((st.get("job") or {}).get("kind"), st.get("started_at"), isinstance(st.get("log_at_start"), dict)))
+            # the ninth review: and in the board's log, by which its first tokens are booked to it
+            new = self.board.log_since(self.vault, st.get("log_at_start") or {})[0]
+            job_lines.append([e["what"] for e in new if e.get("kind") == "job"])
         floor.session_start = start
         self.spec_commit("page", NOW)
         self.turn(NOW + 6 * MIN)
         self.assertEqual(at_start, [("spec", NOW + 6 * MIN, True)])
+        self.assertEqual(job_lines, [["start"]])
 
-    def test_a_job_that_went_down_has_its_session_closed(self):
-        # the review: claude stopped or a job left in its shell: every later start was refused
+    def test_a_job_that_went_down_leaves_its_shell_to_the_next_start(self):
+        # the review: claude stopped or a job left in its shell: every later start was refused. The thirteenth: a bare
+        # shell is the next start's to close, which looks whether somebody is attached
         import floor
         stopped = []
         self.spec_commit("page", NOW)
         self.turn(NOW + 6 * MIN)
         floor.session_stop = lambda config, stem: stopped.append(stem)
         self.up.discard("planner")
+        self.holds("idle")
         self.turn(NOW + 10 * MIN)
-        self.assertEqual(stopped, ["planner"])
+        self.assertEqual(stopped, [])
+        self.assertIsNone(floor.own(self.config())["planner"].get("job"))
 
     def test_a_job_whose_start_failed_is_not_recorded_as_started(self):
         import floor
@@ -675,6 +1076,8 @@ class PlannerEnds(P.Planner):
         self.spec_commit("page", NOW)
         self.turn(NOW + 6 * MIN)
         self.assertIsNone((floor.own(self.config()).get("planner") or {}).get("job"))
+        lines = [e["what"] for e in self.board.log_since(self.vault, {})[0] if e.get("kind") == "job"]
+        self.assertEqual(lines, ["start", "stop"], "its start is closed, so nothing later is booked to the job")
         floor.start_result(self.config(), "planner", 1, "", "planner: claude did not start", NOW + 6 * MIN)
         self.turn(NOW + 8 * MIN)
         self.assertEqual(len(self.planner_starts()), 1, "not at every pass")

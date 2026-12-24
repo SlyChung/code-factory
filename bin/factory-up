@@ -191,7 +191,7 @@ session_state() { python3 "$HERE/agentup.py" 2>/dev/null | state_in "$1"; }
 STAYS=3          # seconds claude is given to end by itself before its start counts
 
 # Wait for claude in a session, SECONDS at most. 0 once it runs there (or what runs there can never be read, as before
-# v21.8: one look that tmux did not answer is no sight of claude, and is made again); 1 when its launch ended without it (the launch file's last act is to make the file ENDED), or the session is
+# v21.8: one look that tmux or the processes did not answer is no sight of claude, and is made again); 1 when its launch ended without it (the file ENDED is made then), or the session is
 # gone; 2 when the time is up.
 claude_seen() {
   local s="$1" end=$(( SECONDS + $2 )) ended="$3" state look over stays=0 read=0
@@ -237,7 +237,8 @@ halt_door() {
 # One start of an agent at a time (v21.8, the review of its first commit): the watcher's and the owner's share the agent's
 # launch file and its session. The lock is on a file kept open here (fd 9) and goes with this process; nothing started
 # below inherits it, the tmux server least of all. The wait for it is bounded: the watcher's turn waits here too.
-# Exit: 0 up, 1 not started, 3 up already, or being started by another, and its job not given.
+# Exit: 0 up, 1 not started, 3 up already, or being started by another, and its job not given; 4 its job not given, its
+# session holding something of somebody's; 5 its job not given, `factory down` having closed it meanwhile.
 start_alone() {
   local rc lock="$LAUNCH_DIR/$1.lock"
   { mkdir -p "$LAUNCH_DIR" && : >> "$lock"; } 2>/dev/null \
@@ -264,9 +265,17 @@ taken() {
   session_up "$s" || return 1
   state="$(session_state "$s")"
   case "$state" in
-    idle) return 1 ;;
+    idle)
+      if [ -n "${CLAUDE_ARGS:-}" ] && [ -n "$(tmux list-clients -t "$s" 2>/dev/null)" ]; then
+        UP=4                               # the owner may be reading there why its last start failed
+        warn "$name: not started: claude does not run in its session $s, and somebody is attached to it: detach, and it is started again"
+        return 0
+      fi
+      [ -n "${TMUX:-}" ] && [ "$(tmux display-message -p -t "${TMUX_PANE:-}" '#{session_name}' 2>/dev/null)" = "$s" ] || return 1
+      UP=1                                 # started again by closing it, and this command with it
+      warn "$name: not started: this is its session, which is closed to start it: detach first (Ctrl-b d), and type it again" ;;
     other)
-      UP=1
+      UP=1; [ -z "${CLAUDE_ARGS:-}" ] || UP=4
       warn "$name: not started: its session $s has no claude in it, and something else is there ($(pane_cmd "$s"), or a job its shell holds); factory down $name closes it" ;;
     *)
       UP=0
@@ -330,10 +339,10 @@ start_one() {
 
   # v21.8 (K1): the line goes into a file, and only the file's name is typed. A terminal hands its program at most 4,095
   # characters of a typed line, so a long first prompt (a spec job's) lost its end, its closing quote with it, and the
-  # shell waited for the rest: claude never started. The owner's alone (0600): it holds the job's prompt.
+  # shell waited for the rest: claude never started. No other user's to read (0600): it holds the job's prompt.
   local launch="$LAUNCH_DIR/$name.sh"
-  local ended="$LAUNCH_DIR/$name.ended"
-  { rm -f "$ended" && ( umask 077 && printf '%s\n: > %q\n' "$cmd" "$ended" > "$launch.new" ) && mv -f "$launch.new" "$launch"; } \
+  local ended="$LAUNCH_DIR/$name.ended" downed="$LAUNCH_DIR/$name.down"
+  { rm -f "$ended" "$downed" && ( umask 077 && printf '%s\n' "$cmd" > "$launch.new" ) && mv -f "$launch.new" "$launch"; } \
     || { rm -f "$launch.new"; warn "$name: not started: its launch file $launch could not be written"; return 1; }
 
   # read again: the environment may have taken minutes, and somebody may have started claude there by hand
@@ -346,13 +355,21 @@ start_one() {
   # send-keys rather than passing the command to new-session, deliberately: the
   # shell outlives claude, so an exit shows as shell(!) in status instead of the
   # session vanishing and looking like it was never started.
-  python3 "$HERE/typist.py" shell "$s:" ". $(printf '%q' "$launch")"   # v20.3 (K1): the kit types through its one sender
+  # v20.3 (K1): the kit types through its one sender. The mark of its end is typed, not in the file: a file the shell
+  # cannot read to its end (a quote left open) has ended too.
+  python3 "$HERE/typist.py" shell "$s:" ". $(printf '%q' "$launch"); : > $(printf '%q' "$ended")"
   # v21.8 (K2): up once claude itself runs there. A launch that ended without it leaves its session for the owner to
   # read; one still going on is closed, or claude would come up later with a job the kit has taken as not given.
-  claude_seen "$s" "$START_SEEN" "$ended"
-  case "$?" in
-    0) ;;
-    1) warn "$name: claude did not start in its session $s: factory attach $name shows why"; return 1 ;;
+  claude_seen "$s" "$START_SEEN" "$ended"; local seen=$?
+  if [ "$seen" -ne 0 ] && [ -e "$downed" ]; then
+    warn "$name: not started: factory down closed it meanwhile"
+    [ -z "${CLAUDE_ARGS:-}" ] || return 5
+    return 1
+  fi
+  case "$seen" in
+    0) python3 "$HERE/agentup.py" helpers "$s" ;;
+    1) python3 "$HERE/agentup.py" helpers "$s"
+       warn "$name: claude did not start in its session $s: factory attach $name shows why"; return 1 ;;
     *) tmux kill-session -t "$s" 2>/dev/null
        warn "$name: claude was not up ${START_SEEN}s after its start, and the start was closed (launcher.start_seen_seconds)"
        return 1 ;;
@@ -366,6 +383,7 @@ stop_one() {
   local name="$1" s
   s="$(session_of "$name")"
   session_up "$s" || { printf '=  %s already down\n' "$name"; return 0; }
+  [ ! -d "$LAUNCH_DIR" ] || : > "$LAUNCH_DIR/$name.down"        # v21.8: for a start of it that is going on (start_one)
 
   python3 "$HERE/typist.py" key "$s:" Escape 2>/dev/null
   sleep 0.3

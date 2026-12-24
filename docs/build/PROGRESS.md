@@ -2799,3 +2799,32 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   waits for no other start and keeps the watcher's beat; the alarm counts sessions with no claude while the monitor is
   silent too. The first full run on it failed 4 files by the stand-in tmux of `test_factory_up`, which answered
   `list-panes -a` with an error (corrected). The full run again, on this code: 9,494 run, 9,488 passed, 0 failed, 6 skipped.
+- 2026-12-24 V21.8, the seventh review: 5 findings, all real, each fixed with a test that failed on the code before (7 of 7
+  red). A start that never ends shows as a late watcher after 15 minutes; a session somebody works in is no failed start
+  (exit 4) and holds no planner job; the end of a launch the shell cannot read is seen; a failed start is off Health on a
+  factory with no board too; what the shell's startup file leaves running is not somebody's.
+- 2026-12-24 V21.8, the eighth review: 5 findings, all real, each fixed with a test that failed on the code before (5 of 5
+  red). What runs under a shell in the shell is seen; a helper is known after a failed start too; a filesystem with no
+  locks stops no start; a tmux call that fails clears no alarm; one session alone with no claude is on Health.
+- 2026-12-24 V21.8, the ninth review: 4 findings, all real. Three fixed with tests that failed on the code before: a look
+  that fails ends no alarm and no failed start's line; a halt that comes during a start is no failed start; the planner's
+  `start` line is written before its start (and a `stop` when it fails), so its first tokens are its job's. The fourth, the
+  launch file's reach: agents run as the owner's user, so the CHANGELOG says 0600 closes it to other users only.
+- 2026-12-24 V21.8, the tenth review: 4 findings, all real. Three fixed with tests that failed on the code before: a record that
+  takes no line starts no planner and counts nothing; a rehearsal counts no start that did not come off; a session that is
+  gone leaves its neighbour's note alone. The fourth: `test_two_factories` failed since the seventh review's change
+  to the typed line (1 error of 19, shown); it cuts the launch file's name out of the line now.
+- 2026-12-24 V21.8, the eleventh review: 4 findings, all real, each fixed with a test that failed on the code before (4 of 4
+  red). A look that fails stops no planner at work; a start cut short with its session up keeps its job; `factory down`
+  during a start is no failed start (exit 5); `factory up` typed in the agent's own bare shell says to detach first.
+- 2026-12-24 V21.8, the twelfth review: 2 findings, both real, fixed with tests that failed on the code before. A prompt
+  past Linux's bound on one argument is a failed start, named on Health, and no longer ends the watcher's pass; the job
+  loop keeps its state before and after each start, so a watcher ended during one clears and tells nobody twice.
+- 2026-12-24 V21.8, the thirteenth review: 3 findings, all real, each fixed with a test that failed on the code before. The
+  job loop starts its agents last, and types nothing on lanes read before a start it waited for; Health gives the agent's own
+  reason; a bare shell somebody is attached to is not closed for a job, nor the planner's as its job ends.
+- 2026-12-24 V21.8, the fourteenth review: 2 findings, both real, each fixed with a test that failed on the code before. An
+  environment's fault is the reason on Health again, not the bare `not started` after it; processes that could not be read
+  on one look are read again.
+- 2026-12-24 V21.8, the full run on that code, as an ordinary user on the full clone: 9,519 run, 9,514 passed, 0 failed, 5
+  skipped (one retired by design; the real CLI, a Python 3.10, playwright and a machine with no usable python are not here).
