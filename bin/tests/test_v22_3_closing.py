@@ -224,9 +224,24 @@ class GapsForEachRequirement(C.Checking):
             rec = self.rec()
             p = rec.phases["phase-5"]
             items = self.closing.closing_items(rec, dict(p, receiver="shop-g2"), "owner", P.NOW, "2027-01-15")
-            self.board._save_many(self.vault, rec, items + [("phases", dict(p, closed="2027-01-15"))], "test", P.NOW, "sign", {})
+            self.board._save_many(self.vault, rec, items + [("phases", dict(p, closed="2027-01-15")), (
+                "phases", dict(rec.phases["phase-6"], opened="2027-01-15", lists={"approved": P.NOW, "by": "owner"}))], "test", P.NOW, "sign", {})
         self.assertEqual(self.closing.of(self.rec()).phase(self.b), "6")
         self.assertEqual(per(), before)
+        self.board.add_requirement(self.vault, self.a, "One more", "planner", P.NOW)
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        self.assertEqual(per(), before, "nor what the next phase makes of them")
+
+    def test_a_merge_brings_along_what_of_the_spec_the_task_builds(self):
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.tasks[self.a]["front"].update(builds=["[[Shop#^a]]", "[[Shop#^c]]"], tables=["carts"], replaces=["shop-t1-r1"])
+            rec.tasks[self.b]["front"].update(builds=["[[Shop#^b]]", "[[Shop#^c]]"])
+            self.board._save_many(self.vault, rec, [("tasks", rec.tasks[t]) for t in (self.a, self.b)], "test", P.NOW, "set", {})
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        front = self.t(self.b)["front"]
+        self.assertEqual((front["builds"], front["tables"], front["replaces"]),
+                         (["[[Shop#^b]]", "[[Shop#^c]]", "[[Shop#^a]]"], ["carts"], ["shop-t1-r1"]))
 
 
 if __name__ == "__main__":

@@ -3048,3 +3048,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   a changed spec requirement named a task that had been moved, merged or dropped. 4 tests, all failing before.
 - 2026-12-24 V22.3 review 36: 1 finding, real: a phase's gaps for each requirement jumped on the day it closed, as the
   requirements of what it carried left it. 1 test, failing before.
+- 2026-12-24 V22.3 review 37: 2 findings, both real: that figure still moved with what the next phase made of the carried
+  tasks, so the close keeps their number; and a merge lost the spec sections, tables and replaced tests of the merged task, so
+  the vault was never told to mark them built. 1 test and more of one, failing before.

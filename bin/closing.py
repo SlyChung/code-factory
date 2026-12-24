@@ -718,8 +718,12 @@ def merge(vault, tid, into, why, who, now, ticked=()):
             block["requirements"].insert(at, r)
             target.setdefault("gained", []).append("%s-r%d" % (into, n))
         if len(rec.tasks[tid].get("carried") or []) > len(target.get("carried") or []):
-            target["carried"] = _copy(rec.tasks[tid]["carried"])         # merging starts no count again
+            target["carried"] = [dict(c, requirements=0) for c in rec.tasks[tid]["carried"]]         # merging starts no count again
         front = target["front"]
+        for key in ("builds", "tables", "replaces"):          # what of the spec it was to build, and the tests it may replace
+            more = [x for x in (rec.tasks[tid].get("front") or {}).get(key) or [] if x not in (front.get(key) or [])]
+            if more:
+                front[key] = list(front.get(key) or []) + more
         front["waits_for"] = list(front.get("waits_for") or []) + ["[[%s]]" % w for w in later] + steps
         if steps and front.get("state") == "open":
             front["state"] = "planned"                 # until the step is ticked, as any task that waits on one
@@ -1511,7 +1515,8 @@ def closing_items(rec, p, who, now, day):
         g = goals.setdefault(giver, _copy(rec.goals[giver]))
         _unsaid(g, t)                             # an older line of its own for this task would be read in place of this one
         g["body"].append({"text": ["carried forward:: [[%s]] - left on the punch list when phase %s closed · to [[%s]]" % (t, n, to)]})
-        item.setdefault("carried", []).append({"from": giver, "to": to, "phase": n, "at": now})
+        item.setdefault("carried", []).append({"from": giver, "to": to, "phase": n, "at": now,
+                                                   "requirements": len(board.requirements(item))})
         item.pop("receiver", None)
         item.pop("stays", None)
         if not item.get("list"):                  # one an inspection filed, on the list by default: the next phase reads it
