@@ -564,7 +564,7 @@ def score_refused(config, rec, stem, oid, now=None):
     if (config.agents.get(stem) or {}).get("type") != "trade":       # ... and (K6) the vault's chores wait for the check too
         why = lists.waits(config, rec, o, now) if o is not None else None
         return (SEVERAL_REFUSED % why) if why else None
-    why = (lists.refusal(config, rec, stem, o, now) if o is not None else None) or score.refusal(config, rec, stem, oid)
+    why = (lists.refusal(config, rec, stem, o, now) if o is not None else None) or score.refusal(config, rec, stem, oid, now)
     return (SEVERAL_REFUSED % why) if why else None
 
 

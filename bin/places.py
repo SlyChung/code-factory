@@ -567,15 +567,16 @@ def refusal(config, rec, stem, oid, places=None, now=None, aside=None):
     if why:
         return why
     cls = order_class(rec, o)
+    others = [x for x in pickable(rec, stem) if x["id"] != oid and closing.tier(rec, x) == tier and not closing.waits(config, rec, x, now)]
     if score.on(config):                          # v21.2 (K1): a denial first, as v21; then the higher score
-        first = [x for x in pickable(rec, stem) if x["id"] != oid and order_class(rec, x) == 0 < cls and closing.tier(rec, x) == tier]
+        first = [x for x in others if order_class(rec, x) == 0 < cls]
         if first:
             return "%s comes first: %s" % (first[0]["id"], CLASSES[0])
-        why = score.refusal(config, rec, stem, oid)
+        why = score.refusal(config, rec, stem, oid, now)
         if why:
             return why
     else:
-        first = [x for x in pickable(rec, stem) if x["id"] != oid and order_class(rec, x) < cls and closing.tier(rec, x) == tier]
+        first = [x for x in others if order_class(rec, x) < cls]
         if first:
             return "%s comes first: %s" % (first[0]["id"], CLASSES[order_class(rec, first[0])])
     if not mine:

@@ -1522,7 +1522,8 @@ def met_pass(config, now):
                            if str(l).strip().startswith("met::")][-1] for r in reqs}
         oid = board.add_order(config.vault_dir, tid, config.inspector, now, who="kit",
                               covers=[r["id"] for r in reqs],
-                              extra={"kind": "met", "status": "reported", "report": {"met": where}})
+                              extra=dict({"kind": "met", "status": "reported", "report": {"met": where}}, **(
+                                  {"list": closing.of(rec).kind(tid)} if closing.of(rec).kind(tid) else {})))   # v22.3 (K8)
         log(config, {"kind": "met", "task": tid, "order": oid, "t": now})
         out.append((oid, "check order for %s: every requirement already met" % tid))
     return out

@@ -76,7 +76,7 @@ missing and where you looked; stop at the first "no" for that part of the phase.
   over it is a line on Health; nothing is refused or stopped.
 - **A task headed "Found by the inspector" is a fault a second look found in a part that had not changed.** Give it its
   requirements and its orders, as any task's; or where it is no fault, close it: `factory board set <task> state=done
-  why="<why>"`.
+  why="<why>"`; in a phase with lists, `factory board drop <task> --why "<why>"`.
 - **`order-writer` drafts; you check each draft against the table before you file it.**
 
 ## Filing a gap

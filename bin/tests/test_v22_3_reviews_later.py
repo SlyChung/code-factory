@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""v22.3: what its fourth review and those after it found, a test each. Each failed on the code before its fix.
+
+    python3 -m unittest discover -s bin/tests -p 'test_v22_3_reviews_later.py'
+"""
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import phases as P  # noqa: E402
+import test_v22_3_closing as K  # noqa: E402
+import test_v22_3_phase_check as C  # noqa: E402
+
+NOW, MIN, R1, R2 = P.NOW, P.MIN, P.R1, P.R2
+
+
+class Leaving(P.Phases):
+    def setUp(self):
+        super().setUp()
+        self.a, self.b, self.c = self.punch(3)
+
+    def spec(self, tid):
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            self.board.requirements(rec.tasks[tid])[0]["lines"] = ["  spec:: ^bills-%s" % tid]
+            self.board._save(self.vault, rec, "tasks", rec.tasks[tid], "test", NOW, "set", {})
+
+    def later(self, times=0):
+        """shop-t9 on phase 6's punch list, the phase open; self.a carried this many times."""
+        self.cmd("planner", "list", "shop-t9", "punch")
+        self.cmd("planner", "met", "shop-g2-r1", "--where", "a.py:1")
+        if times:
+            with self.board.locked(self.vault):
+                rec = self.rec()
+                rec.tasks[self.a]["carried"] = [{"from": "x", "to": "y"}] * times
+                self.board._save(self.vault, rec, "tasks", rec.tasks[self.a], "test", NOW, "set", {})
+
+    def test_an_order_waiting_through_a_replacement_ends_with_it(self):
+        first = self.work(self.a, "smiths")
+        after = self.work(self.b, "smiths", after=[first])
+        new = self.work(self.a, "smiths")
+        self.cmd("planner", "withdraw", first, "--replaced-by", new)
+        self.denied_out(new)
+        self.assertEqual(self.o(after)["status"], "withdrawn")
+
+    def test_a_requirement_moved_then_merged_is_dropped_only_with_the_vault(self):
+        self.spec(self.a)
+        self.later()
+        self.sign("open", "6")
+        self.cmd("planner", "move", self.a, "--to", "shop-t9", "--why", "it covers it")
+        self.task("shop-t99", "alpha", goal="shop-g2")
+        self.cmd("planner", "merge", "shop-t9", "--into", "shop-t99", "--why", "one cause")
+        self.assertIn("the vault is asked", self.cmd("planner", "drop", "shop-t99", "--why", "nobody needs it"))
+
+    def test_the_vault_agrees_to_what_it_was_asked(self):
+        self.spec(self.a)
+        self.spec(self.b)
+        self.cmd("planner", "drop", self.a, "--why", "nobody needs it")
+        self.no("not until it has answered", "planner", "merge", self.b, "--into", self.a, "--why", "one cause")
+        self.cmd("planner", "add", "requirement", self.a, "And a third thing.")
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            self.board.requirements(rec.tasks[self.a])[-1]["lines"] = ["  spec:: ^bills-9"]
+            self.board._save(self.vault, rec, "tasks", rec.tasks[self.a], "test", NOW, "set", {})
+        self.no("too since it was asked", "keeper", "agree", self.a)
+
+    def test_what_was_carried_twice_is_not_put_off_by_a_move(self):
+        self.later(times=2)
+        self.no("carried 2 times already", "planner", "move", self.a, "--to", "shop-t9", "--why", "it covers it")
+
+    def test_a_fault_that_is_none_is_dropped_where_the_owner_reads_it(self):
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.tasks[self.a]["from_order"] = "x"
+            self.board._save(self.vault, rec, "tasks", rec.tasks[self.a], "test", NOW, "set", {})
+        self.no("factory board drop " + self.a, "planner", "set", self.a, "state=done", "why=no fault")
+
+
+class Lists(P.Phases):
+    def test_an_order_that_is_done_pulls_nothing_in(self):
+        a, = self.punch(1)
+        self.board.add_requirement(self.vault, a, "And another piece", "planner", NOW)
+        done = self.board.add_order(self.vault, a, "smiths", NOW, who="planner", covers=[a + "-r1"], extra={"kind": "code"})
+        self.board.settle(self.vault, NOW)
+        self.rule(self.reported(done))
+        self.work("shop-t1", "masons", after=[done])
+        self.assertEqual(self.st().kind(a), "punch")
+
+    def test_what_was_begun_goes_on_past_the_line(self):
+        a, b = self.punch(2)
+        begun = self.work(a, "smiths")
+        self.board.pick(self.vault, begun, "smiths", NOW)
+        self.board.change(self.vault, begun, {"status": "open"}, "test", NOW)
+        new = self.work(b, "smiths")
+        self.work(self.task("shop-t30", "beta"), "masons", after=[new])        # so the new one scores higher
+        import score
+        self.assertEqual(score.higher(self.config(), self.rec(), "smiths", begun, NOW), new)
+        line = self.closing.over_line
+        self.addCleanup(setattr, self.closing, "over_line", line)
+        self.closing.over_line = lambda config, rec, now=None: True
+        self.assertIsNone(score.higher(self.config(), self.rec(), "smiths", begun, NOW))
+        self.assertIsNone(self.places.refusal(self.config(), self.rec(), "smiths", begun, 3, NOW))
+
+    def test_a_check_order_the_kit_writes_keeps_its_list(self):
+        a, = self.punch(1)
+        self.cmd("planner", "met", a + "-r1", "--where", "store/till.py:4")
+        self.cmd("owner", "set", a, "state=open")
+        (oid, _), = self.floor.met_pass(self.config(), NOW)
+        self.assertEqual(self.o(oid)["list"], "punch")
+
+
+class BeforeTheLists(P.Phases):
+    opened = False
+
+    def test_an_order_picked_before_them_is_never_given_one(self):
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            for t in ("shop-t1", "shop-t2"):
+                rec.tasks[t].pop("list")
+                self.board._save(self.vault, rec, "tasks", rec.tasks[t], "test", NOW, "set", {})
+        self.sign("open")
+        oid = self.work("shop-t1", "masons")
+        self.board.pick(self.vault, oid, "masons", NOW)
+        for t, r in (("shop-t1", R1), ("shop-t2", R2)):
+            self.cmd("planner", "list", t, "must", "--for", r)
+        self.cmd("owner", "lists", "5", "approve")
+        self.board.change(self.vault, oid, {"status": "open"}, "test", NOW)
+        self.board.pick(self.vault, oid, "masons", NOW)
+        self.assertNotIn("list", self.o(oid))
+
+
+class TheCheck(C.Checking):
+    def test_a_fault_in_an_earlier_phase_s_part_is_filed_there(self):
+        self.task("shop-t70", "delta", goal="shop-g2")
+        oid = self.under_way()
+        self.item(oid, "security:keys", findings=[self.fault(repository="delta")])
+        self.assertEqual(self.t("shop-t71")["front"]["component"], "delta")
+        self.cmd("inspector", "brief", oid, "--item", "security:reach")
+        self.wrong("names the repository it is in", oid, "security:reach", findings=[self.fault(repository="nowhere")])
+
+    def test_a_key_in_an_address_is_a_secret_and_a_path_is_none(self):
+        key = "Ab1" + "cD2eF3gH4" * 4
+        for text in ("it posts to https://host/hook/%s/run" % key, "https://host/%s.json" % key, "the key %s." % key, "x/%s/y" % key):
+            self.assertTrue(self.closing.reads_as_secret(text), text)
+        for text in ("web/%s/index.ts:9" % key, "see web/%s.ts, line 4" % key, "tests/%s.py::Till:4" % key):
+            self.assertFalse(self.closing.reads_as_secret(text), text)
+
+
+class TheClose(K.Closing):
+    def test_a_goal_whose_work_was_all_carried_on_is_ready_for_review(self):
+        self.board.add_goal(self.vault, "shop-g8", "The shop, tidied", "planner", NOW, phase="5")
+        self.task("shop-t80", "gamma", goal="shop-g8")
+        oid = self.under_way()
+        self.item(oid, "goal:shop-g8", rows=[])
+        self.ended(oid)
+        self.follow()
+        self.cmd("planner", "carry", "5", "--to", "shop-g2")
+        self.closes()
+        self.board.derive(self.vault, NOW)
+        self.assertEqual(self.rec().goals["shop-g8"]["front"]["state"], "ready for review")
+
+
+if __name__ == "__main__":
+    unittest.main()

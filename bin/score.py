@@ -208,7 +208,7 @@ def sort_key(rec, oid, scores):
     return (-(scores.get(oid) or {}).get("total", 0), board._rank(rec, o.get("task")), int(m.group(1)) if m else 0)
 
 
-def higher(config, rec, stem, oid):
+def higher(config, rec, stem, oid, now=None):
     """The ready order on stem's own list that scores higher than oid, the highest first, or None. None too when the
     score is off or oid is not scored (a denied order back, an order outside the count)."""
     if not on(config):
@@ -221,7 +221,7 @@ def higher(config, rec, stem, oid):
     best, tier = None, closing.tier(rec, rec.orders[oid])         # v22.3 (K2): the score compares orders of one list
     for o in ready(rec).get(stem) or []:
         s = scores.get(o["id"])
-        if closing.tier(rec, o) != tier:
+        if closing.tier(rec, o) != tier or closing.waits(config, rec, o, now):        # ... that may be picked now
             continue
         if o["id"] != oid and s is not None and s["total"] > mine["total"]:
             if best is None or sort_key(rec, o["id"], scores) < sort_key(rec, best, scores):
@@ -229,9 +229,9 @@ def higher(config, rec, stem, oid):
     return best
 
 
-def refusal(config, rec, stem, oid):
+def refusal(config, rec, stem, oid, now=None):
     """One line: why stem's pick of oid waits for a higher order of its own, naming both totals; or None."""
-    top = higher(config, rec, stem, oid)
+    top = higher(config, rec, stem, oid, now)
     if top is None:
         return None
     scores = table(config, rec)

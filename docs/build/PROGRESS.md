@@ -2931,3 +2931,11 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   used; a phase nobody listed gets no rows for what was carried in; a task that answers for a moved one is dropped only with
   the vault; a gap that holds a goal keeps its requirement off the planner's list; no order is written after one that ended
   for good; a file's long name is no secret. 14 tests, failing before.
+- 2026-12-24 V22.3 the second full run, at 6edb785b (review 2's fixes): 9,822 tests, 9,817 passed, 0 not, 5 skipped, 884 s at
+  4 workers.
+- 2026-12-24 V22.3 review 4: 12 findings, all real, fixed. An order that waited through a replacement ends with it; the vault
+  is asked for all a dropped task answers for, and agrees to what it was asked; a task carried twice is not moved on; a fault
+  that is none is dropped where the owner reads it, in a phase with lists; an order that is done pulls no task in; work begun
+  goes on past the line; a key inside an address is a secret; a finding may name an earlier phase's repository; a goal whose
+  work was all carried on is ready for review; an order picked before the lists is never given one, and a check order the kit
+  writes is. 12 tests in `test_v22_3_reviews_later.py`, all failing before.

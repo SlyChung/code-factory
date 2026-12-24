@@ -47,14 +47,18 @@ SECRET_RE = re.compile(r"-----BEGIN|\bAKIA[0-9A-Z]{12,}|\bgh[pousr]_[A-Za-z0-9]{
                        r"|(?i:(?:password|passwd|passphrase|secret|token|(?:api|access|private)[_-]?key)(?:[_-][\w-]*)?[\"'`]?\s*[=:]\s*[^\s,.;)]{6,})"
                        r"|://[^\s/:@]+:[^\s/@]+@"
                        r"|\b[\w.+-]+@[\w-]+\.[a-z]{2,}\b|\beyJ[A-Za-z0-9_-]{16,}")
-# ... and a long word of mixed letters and digits, but for a file's name (a dot and its ending, or a slash, after it)
-LONG_RE = re.compile(r"\b(?=[A-Za-z0-9+/_-]*[0-9])(?=[A-Za-z0-9+/_-]*[A-Z])(?=[A-Za-z0-9+/_-]*[a-z])[A-Za-z0-9+_-]{32,}\b"
-                     r"(?!\.[a-z]{1,5}\b|/)")
+# ... and a long word of mixed letters and digits, unless it is part of a file's path
+LONG_RE = re.compile(r"\b(?=[A-Za-z0-9+/_-]*[0-9])(?=[A-Za-z0-9+/_-]*[A-Z])(?=[A-Za-z0-9+/_-]*[a-z])[A-Za-z0-9+_-]{32,}\b")
+PATH_RE = re.compile(r"^(?!.*://)\S*\.[a-z]{1,5}(?::[\w:,-]*)?\W*$")
 FINDING_FORM = """{"item": "<the item>", "how": %(hows)s, "said": "<what you did and saw, in a sentence or two>",
  "rows": [{"requirement": "<goal requirement>", "holds": true or false}]; a goal's item only, one for each,
  "findings": [{"weight": "blocks", "punch" or "dropped", "repository": "<name>", "where": "<path:line>", "what": "<the fault>",
                "breaks": "<goal requirement>" or "because": one of %(because)s; for "blocks", one of the two,
                "why": "<why it is dropped>"; for "dropped"}]}"""
+
+
+def reads_as_secret(text):
+    return bool(SECRET_RE.search(text) or any(LONG_RE.search(w) and not PATH_RE.match(w) for w in text.split()))
 
 
 def exceptions():
@@ -127,7 +131,7 @@ class Standing:
         for o in self.rec.orders.values():
             if o.get("task") not in self.rec.tasks or o.get("status") == "withdrawn":
                 continue
-            for kind, nid in board._waits(o):
+            for kind, nid in board.unresolved(self.rec, o):         # an order that is done holds nothing up
                 on = self.rec.orders.get(board._stands_for(self.rec, nid)) or {} if kind == "order" else {}
                 if on.get("task") and on["task"] != o["task"] and on.get("status") != "withdrawn":
                     out[o["task"]].add(on["task"])
@@ -218,7 +222,8 @@ class Standing:
             self.homes[t] == goal or reqs & set((self.rec.tasks[t].get("list") or {}).get("for") or []))]
         if n in self.on and (must or reqs):
             return all(self.done(t) for t in must) and goal not in {g for g, _ in self.uncovered(n)}
-        return bool(mine) and all(self.done(t) for t in mine)
+        gave = n in self.on and goal in {board._goal_of(t) for t in self.rec.tasks.values()}       # all of it carried on
+        return bool(mine or gave) and all(self.done(t) for t in mine)
 
     def limit(self, number):
         return self.phases[number].get("limit", 10)
@@ -557,6 +562,12 @@ def _built(rec, tid, requirement):
     return done[-1] if done and all(o["status"] == "done" for o in covering) else None
 
 
+def _asked_to_drop(rec, tid, verb):
+    asked = (rec.tasks[tid].get("drop") or {}).get("question")
+    if asked and not (rec.questions.get(asked) or {}).get("answer"):
+        raise board.Refused("%s: the vault is being asked whether %s may be dropped (%s): not until it has answered" % (verb, tid, asked))
+
+
 def merge(vault, tid, into, why, who, now):
     """Two tasks with one cause become one: `into` carries both tasks' requirements, and its orders cover them."""
     with board.locked(vault):
@@ -564,6 +575,7 @@ def merge(vault, tid, into, why, who, now):
         st, target = of(rec), _task(rec, into, "merge")
         if tid == into or st.phase(tid) != st.phase(into) or st.done(into):
             raise board.Refused("merge: --into names another task of phase %s that is not done, not %s" % (st.phase(tid), into))
+        _asked_to_drop(rec, into, "merge")
         a, b = ((rec.tasks[t].get("front") or {}).get("component") for t in (tid, into))
         if a != b:
             raise board.Refused("merge: %s is %s's and %s is %s's: one task works in one repository" % (tid, a, into, b))
@@ -596,10 +608,12 @@ def merge(vault, tid, into, why, who, now):
 
 
 def _spec_requirements(rec, tid):
-    """The spec's requirements a task answers for: its own, and those of each task moved to it."""
+    """The spec's requirements a task answers for: its own, and those of each task moved to it, or to one merged into it."""
     own = [r["id"] for r in board.requirements(rec.tasks[tid]) if any(re.match(r"^\s*spec::", l) for l in r.get("lines") or [])]
-    moved = sorted(t for t, x in rec.tasks.items() if (x.get("left") or {}).get("how") == "moved" and x["left"].get("to") == tid)
-    return own + [r for t in moved for r in _spec_requirements(rec, t)]
+    came = {t: x["left"]["how"] for t, x in sorted(rec.tasks.items()) if (x.get("left") or {}).get("to") == tid}
+    out = own + [r for t in came for r in _spec_requirements(rec, t) if came[t] == "moved" or r not in {
+        q["id"] for q in board.requirements(rec.tasks[t])}]          # a merged one's own are copied to the task already
+    return list(dict.fromkeys(out))
 
 
 def drop(vault, tid, why, who, now, keeper=None):
@@ -619,7 +633,7 @@ def drop(vault, tid, why, who, now, keeper=None):
             raise board.Refused("drop: %s holds %s of the spec, and the factory has no vault to agree" % (tid, ", ".join(held)))
         qid = board._next(rec.questions, board.QUESTION_RE, "q-")
         item = _copy(rec.tasks[tid])
-        item["drop"] = {"question": qid, "why": " ".join(why.split()), "by": who, "at": now}
+        item["drop"] = {"question": qid, "holds": held, "why": " ".join(why.split()), "by": who, "at": now}
         q = {"id": qid, "asked": "May %s be dropped? It holds %s of the spec, which would then say something nobody builds. "
              "Why: %s. `factory board agree %s` drops it; an answer saying no keeps it." % (
                  tid, ", ".join(held), " ".join(why.split()), tid), "by": who, "to": keeper, "answer": None, "orders": [],
@@ -636,6 +650,10 @@ def agree(vault, tid, who, now):
         q = rec.questions.get(asked.get("question") or "") or {}
         if not q or q.get("answer"):
             raise board.Refused("agree: nobody waits for the vault's word on dropping %s" % tid)
+        more = sorted(set(_spec_requirements(rec, tid)) - set(asked["holds"]))
+        if more:
+            raise board.Refused("agree: %s holds %s too since it was asked: answer %s, and the planner asks again" % (
+                tid, ", ".join(more), asked["question"]))
         out = _leaves(rec, tid, "dropped", asked["why"], asked["by"], now)
         out[0][1]["left"]["agreed"] = who
         q = dict(q, answer="agreed: it is dropped", answered_by=who, answered_at=now)
@@ -654,6 +672,9 @@ def move(vault, tid, to, why, who, now):
             raise board.Refused("move: %s is in phase %s, not a later one that is still to close" % (to, st.phase(to) or "none"))
         if st.done(to):
             raise board.Refused("move: %s is done" % to)
+        if len((rec.tasks.get(tid) or {}).get("carried") or []) >= CARRIES:
+            raise board.Refused("move: %s was carried %d times already: it is done or dropped, not put off again" % (tid, CARRIES))
+        _asked_to_drop(rec, to, "move")
         board._save_many(vault, rec, _leaves(rec, tid, "moved", why, who, now, to=to), who, now, "move", {"to": to})
 
 
@@ -667,9 +688,9 @@ def end_denied(rec, o, now, words):
     o["ended"] = words
     while todo:
         n = todo.pop()
-        for i in board.followers(rec, n):
+        for i in sorted(rec.orders):
             x = rec.orders[i]
-            if i in ended or not x.get("task") or x.get("status") not in ("new", "held", "open", "stuck"):
+            if n not in {board._stands_for(rec, w) for k, w in board._waits(x) if k == "order"} or i in ended or not x.get("task") or x.get("status") not in ("new", "held", "open", "stuck"):
                 continue
             ended.add(i)
             todo.append(i)
@@ -1046,9 +1067,8 @@ def read_answer(config, rec, p, item, path):
     want = [r["id"] for r in board.requirements(rec.goals[x["goal"]])] if x["part"] == "goals" else []
     if sorted(str(r.get("requirement")).lstrip("^") for r in rows) != sorted(want) or [r for r in rows if type(r.get("holds")) is not bool]:
         wrong("`rows` has one row for each requirement (%s), `holds` true or false" % (", ".join(want) or "none: leave it out"))
-    st = of(rec)
     may = {r["id"] for g in rec.goals.values() if str((g.get("front") or {}).get("phase") or "") == n for r in board.requirements(g)}
-    repos = {(rec.tasks[t]["front"].get("component") or "") for t in st.tasks(n)} - {"", "owner"}
+    repos = {(t["front"].get("component") or "") for t in rec.tasks.values()} - {"", "owner"}       # an earlier phase's too
     for i, f in enumerate(found, 1):
         if set(f) - {"weight", "repository", "where", "what", "breaks", "because", "why"}:
             wrong("finding %d holds a field the form does not take" % i)
@@ -1074,7 +1094,7 @@ def read_answer(config, rec, p, item, path):
         if r["holds"] and str(r["requirement"]).lstrip("^") in broken:
             wrong("a finding breaks %s, and its row says it holds" % r["requirement"])
     for text in [doc["said"]] + [v for f in rows + found for v in f.values() if isinstance(v, str)]:
-        if SECRET_RE.search(text) or LONG_RE.search(text):
+        if reads_as_secret(text):
             wrong("it quotes what reads as a secret or a personal value: say where it is and what kind it is, never the value")
     return doc
 

@@ -1122,8 +1122,9 @@ def add_order(vault, task, agent, now, who="orchestrator", after=(), covers=(), 
 def pick(vault, oid, who, now):
     def apply(rec, o):
         _move(o, "picked", "pick", now)
+        before = o.get("picked_at")
         o.setdefault("picked_at", now)          # v19.3 (K1): picked once, so the task after it nears opening
-        if o.get("task") and "list" not in o:   # v22.3 (K8): the list its task is on, kept from its first pick
+        if o.get("task") and not before and "list" not in o:   # v22.3 (K8): the list its task is on, kept from its first pick
             import closing
             on = closing.of(rec).kind(o["task"])
             if on:
@@ -2618,7 +2619,11 @@ def check_set(rec, nid, fields, who):
             continue
         if key == "state" and fields[key] == "done" and item.get("from_order") and not task_orders(rec, nid) and (
                 front.get("state") in (None, "planned", "open")):         # open: a floor pass opens it by itself
-            # v22.2 (K4): a second look's fault that is none, said on the task: nothing else could end it
+            # v22.2 (K4): a second look's fault that is none, said on the task: nothing else could end it; v22.3 (K3): in a
+            import closing                      # phase with lists it is dropped, where the owner reads it and why
+            if closing.of(rec).kind(nid) is not None:
+                raise Refused("set: %s is on a list of phase %s: `factory board drop %s --why \"<why it is no fault>\"`" % (
+                    nid, closing.of(rec).phase(nid), nid))
             if str(fields.get("why") or "").strip():
                 continue
             raise Refused("set: %s came from %s's inspection: closed with no order, it says why it is no fault: `factory "
