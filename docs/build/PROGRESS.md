@@ -2949,3 +2949,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   chores too; a finding may always be the vault's; the Stop hook and the loop's line tell the inspector the check's own
   ending; four more shapes of a secret; Health asks nobody to open a finished phase's goal; the owner's letter counts from
   when the list held the phase; what was picked as goal work stays in the percentage. 7 tests and more of one, failing before.
+- 2026-12-24 V22.3 review 7: 2 findings, both real, fixed. A task that left the punch list never turns must-finish, and its
+  requirements leave the count; a task of the vault's that is no chore gets no order, so it stays the vault's to close. 2
+  tests and more of one, failing before.

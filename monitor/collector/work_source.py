@@ -351,8 +351,9 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         state = board.goal_state(rec, gid) or (g.get("front") or {}).get("state")
         greqs = _requirements(g)
         # a punch list that grows moves no percentage; what was picked as goal work stays in it, whatever its task is now
-        in_count = [(t, r) for t in tids for r in _requirements(rec.tasks[t]) if work_lists.counted(standing, t) or any(
-            o.get("list") == "must" and r["id"] in (o.get("covers") or []) for o in by_task.get(t, []))]
+        in_count = [(t, r) for t in tids for r in _requirements(rec.tasks[t]) if not rec.tasks[t].get("left") and (
+            work_lists.counted(standing, t) or any(
+            o.get("list") == "must" and r["id"] in (o.get("covers") or []) for o in by_task.get(t, [])))]
         gproven = sum(1 for _ in greqs) if state == "accomplished" else 0
         goals_out.append({"id": gid, "title": board._title(g), "phase": phase_of_goal[gid], "state": state,
                           "tasks": tids, "counts": dict(counts_of(orders), tasks=len(tids)), "bar": bar,

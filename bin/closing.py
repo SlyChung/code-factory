@@ -163,7 +163,7 @@ class Standing:
         while todo:                       # one that is done waits on nothing more: it adds only what is done too
             t = todo.pop()
             for w in waits.get(t, ()):
-                if w in self.rec.tasks and w not in out and (phase[w] == phase[t] or phase[t] in live) and (
+                if w in self.rec.tasks and w not in out and not self.rec.tasks[w].get("left") and (phase[w] == phase[t] or phase[t] in live) and (
                         self.done(w) or not self.done(t)):
                     out.add(w)
                     todo.append(w)

@@ -77,6 +77,9 @@ class TheFigures(unittest.TestCase):
         self.rec.__dict__.pop("_standing", None)
         after = self.phase()
         self.assertEqual((after["requirements"], after["proven"]), (before["requirements"] + 1, before["proven"] + 1))
+        t["left"], t["front"]["state"] = {"how": "dropped", "to": None, "why": "x", "by": "planner", "at": NOW}, "done"
+        self.rec.__dict__.pop("_standing", None)
+        self.assertEqual(self.phase()["requirements"], before["requirements"], "what left counts for nothing")
 
     def test_a_task_that_changes_lists_keeps_its_order_s_kind(self):
         self.rec.tasks["gauge-t6"]["list"] = {"on": "must", "for": [], "because": "loses data", "by": "owner"}

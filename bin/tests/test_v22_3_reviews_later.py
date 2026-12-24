@@ -91,6 +91,21 @@ class Leaving(P.Phases):
         self.cmd("planner", "gap", "add", "5", "task", "it is no fault", "--holds", self.a)
         self.assertNotIn("orders@" + self.a, self.jobs())
 
+    def test_one_that_leaves_never_turns_must_finish(self):
+        self.board.add_requirement(self.vault, self.a, "And another piece", "planner", NOW)
+        first, _ = [self.board.add_order(self.vault, self.a, "smiths", NOW, who="planner", covers=[self.a + r],
+                                         extra={"kind": "code"}) for r in ("-r1", "-r2")]
+        self.board.settle(self.vault, NOW)
+        self.rule(self.reported(first))
+        self.work("shop-t1", "masons", after=[first])
+        self.cmd("planner", "drop", self.a, "--why", "nobody needs the rest")
+        self.assertEqual(self.st().kind(self.a), "punch")
+
+    def test_a_task_of_the_vault_s_that_gets_no_order_is_its_own_to_close(self):
+        self.cmd("planner", "add", "task", "shop-t50", "shop-g1", "the page on bills", "--component", "vault", "--for", R1)
+        self.cmd("keeper", "set", "shop-t50", "state=done")
+        self.assertTrue(self.st().done("shop-t50"))
+
     def test_a_fault_that_is_none_is_dropped_where_the_owner_reads_it(self):
         with self.board.locked(self.vault):
             rec = self.rec()

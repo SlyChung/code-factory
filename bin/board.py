@@ -2612,7 +2612,8 @@ def check_set(rec, nid, fields, who):
         raise Refused("set: %s's `component` is not the %s's to set to or from vault: it has orders or holds, which "
                       "are the kit's (the owner may)" % (nid, who))
     chore = front.get("component") == "vault" and fields.get("component", "vault") == "vault"
-    if fields.get("state") == "done":           # v22.3 (K3): on a phase's lists a task ends one of the ways the owner reads
+    if fields.get("state") == "done" and not (chore and front.get("type") != "chore"):    # one no order can be written for
+        # v22.3 (K3): on a phase's lists a task ends one of the ways the owner reads
         import closing
         st = closing.of(rec)
         if st.kind(nid) == closing.MUST and not st.done(nid):
