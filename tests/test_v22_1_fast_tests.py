@@ -151,6 +151,8 @@ class WhatCovers(unittest.TestCase):
                 "bin/changeorder.py": ["bin/tests/test_v20_halt_clocks.py", "bin/tests/test_v20_halt_door.py",
                                        "bin/tests/test_v20_health.py", "bin/tests/test_v20_one_turn.py",
                                        "bin/tests/test_v19_2_orchestrator.py"],
+                "examples/toy-factory/workshop/widgets/widgets.py": ["tests/test_toy_factory.py"],
+                "tests/durations.json": ["tests/test_v22_1_fast_tests.py"],
                 "upgrades/v20.5.toml": ["tests/test_upgrades.py"],
                 "mail/templates/ruling.md": ["tests/test_v19_2_templates.py", "tests/test_v20_names.py"],
                 "agents/millwright/charter.md": ["tests/test_v20_names.py", "tests/test_v19_7_step2.py"],

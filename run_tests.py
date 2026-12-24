@@ -152,7 +152,7 @@ COVERS = {
     "agents": KIT_PAGES + ("tests/test_upgrades.py", "bin/tests/test_v19_6_probe.py"),
     "method": KIT_PAGES,
     "mail": KIT_PAGES,
-    "examples": ("tests/test_v20_names.py",),
+    "examples": ("tests/test_v20_names.py", "tests/test_toy_factory.py"),
     "docs": ("tests/test_agents.py", "tests/test_public_docs.py"),
     "upgrades": ("tests/test_upgrades.py", "bin/tests/test_v20_install.py"),
     "run_tests.py": ("tests/test_run_tests.py", "tests/test_v20_2_test_command.py", "tests/test_v22_1_fast_tests.py"),
@@ -614,10 +614,11 @@ def covering(root, changed, tests, texts=None, tracked=None):
             got |= importers(texts, path) & tests
             if not got and path in texts and path not in tests:
                 return run, "no test file is known to use %s" % path
-            got |= set(TEST_FILES) & tests
             if path not in texts:                      # a test file taken away covers nothing any more
                 got |= set(CORE) & tests
-        if not in_tests:
+        if in_tests:
+            got |= set(TEST_FILES) & tests if got else set()          # beside what covers it: they read every name and time
+        else:
             got |= {t for f, them in COVERS.items() if path == f or path.startswith(f + "/") for t in them} & tests
         if not got:
             return run, "nothing is known to cover %s" % path

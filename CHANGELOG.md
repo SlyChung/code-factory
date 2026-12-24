@@ -253,6 +253,7 @@ Nothing else here reaches a factory: the rest is the kit's own tests.
 | A file recorded at this or more runs a class a piece | `run_tests.py` `SPLIT_AT` | 15 s |
 | The number of workers | `run_tests.py --workers` | the machine's cores |
 | How long after its writing a file of the board is read again regardless | `bin/board.py` `SETTLED_NS` | 2 s |
+| How often the monitor's cost figures read the picked orders again when the board's log has not moved | `monitor/collector/order_costs.py` `AGAIN` | 2 s |
 | What GitHub runs | `.github/workflows/ci.yml` | quick on Python 3.12 for a pull request, with the MCP server's tests on the real server; full on both Pythons on a push to `main` or by hand; history and secrets always |
 
 ### Upgrading

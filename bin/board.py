@@ -2886,6 +2886,21 @@ def notes_in_paths(vault, top):
     return out
 
 
+def log_key(vault):
+    """What moves whenever the kit writes to the record: its last log file's name, size and time, and board.json's time.
+    None when that cannot be told, or a write is under way. A few stats, for a reader asked many times a second; a file
+    changed by hand moves nothing here, so such a reader also reads again after a moment."""
+    top = os.path.join(record_dir(vault), "log")
+    try:
+        names = sorted(os.listdir(top))
+        st = os.stat(os.path.join(top, names[-1])) if names else None
+        key = (names[-1] if names else None, st.st_size if st else 0, st.st_mtime_ns if st else 0,
+               os.stat(os.path.join(record_dir(vault), "board.json")).st_mtime_ns)
+    except OSError:
+        return None
+    return None if os.path.exists(_private(vault, "board-journal.json")) else key
+
+
 def load_cached(vault):
     """The record for readers. v22.1 (K3): `load` itself opens no file that has not changed, so this is `load`. It was
     keyed on the log's own size and time, and missed a file changed without a line in it."""
