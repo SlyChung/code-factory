@@ -27,8 +27,8 @@ at the week's pace line. An order under way is never stopped to make room.
 ## Keeping the lists: the planner
 
 **As you plan a phase, put every task on a list:** `factory board list <task> must --for <goal requirement>,...`, or
-`factory board list <task> punch`. The owner cannot sign the phase open with a task on neither, or with a goal's
-requirement that no must-finish task names. A task you add later: `factory board add task ... --for <goal
+`factory board list <task> punch`. The owner cannot sign the phase open with a task on neither. A goal's
+requirement that no must-finish task names is a row on the unplanned board, and the phase does not close with one. A task you add later: `factory board add task ... --for <goal
 requirement>,...` or `--because "<one of the four>"`, else it is on the punch list.
 
 **A list job names what it asks:**

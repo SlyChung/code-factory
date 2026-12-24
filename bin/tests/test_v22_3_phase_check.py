@@ -220,7 +220,7 @@ class Findings(Checking):
         oid = self.under_way()
         self.item(oid, "goal:shop-g1")
         self.wrong("any other is for the punch list", oid, "security:keys", findings=[self.fault("blocks")])
-        self.wrong("any other is for the punch list", oid, "security:keys", findings=[self.fault("blocks", breaks="shop-g2-r1")])
+        self.wrong("shop-g2-r1, which is no requirement of a goal of phase 5", oid, "security:keys", findings=[self.fault("blocks", breaks="shop-g2-r1")])
         self.wrong("dropped with a reason", oid, "security:keys", findings=[self.fault("dropped")])
         self.wrong("names the repository it is in", oid, "security:keys", findings=[self.fault(repository="nowhere")])
         self.item(oid, "security:keys", findings=[self.fault("blocks", because="security hole")])

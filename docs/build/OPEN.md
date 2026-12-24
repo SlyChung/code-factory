@@ -312,6 +312,10 @@ Made on the way, each undone by one edit until a phase works by it:
 - **The limit is on the phase's line,** not on each goal's, as it is the phase's.
 - **An order picked before the lists is a part of its own in the bar,** and counts as neither kind.
 - **Weeks on Efficiency begin on Monday.**
+- **A phase may be signed open with a goal's requirement that no must-finish task names:** it is a row and a job, as the brief
+  has it, and the phase does not close with one.
+- **What is carried into a phase nobody listed sets no lists there.** `lists <phase> propose` asks the planner for them.
+- **`set` moves nothing out of a phase with lists,** a task's goal or a goal's phase: only the owner may.
 
 Until decided: as built.
 

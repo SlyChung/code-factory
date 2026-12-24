@@ -1628,7 +1628,7 @@ def owed(rec, task):
     """v22.3 (K3): the requirements a merge gave this task that no order of it covers and the code does not meet yet. While
     there are any it is not done, whatever its orders of before the merge say."""
     item = rec.tasks.get(task) or {}
-    if not item.get("gained"):
+    if not item.get("gained") or item.get("left"):
         return []
     import unplanned
     covered = {c for o in task_orders(rec, task) for c in o.get("covers") or []}
@@ -1701,10 +1701,7 @@ def goal_state(rec, goal):
         return None
     import closing                                  # v22.3 (K1, K7): a carried task is its receiving goal's; and with
     st = closing.of(rec)                            # lists on, a goal is met by its must-finish tasks
-    tasks = [t for t in rec.tasks if st.homes[t] == goal]
-    must = [t for t in tasks if st.kind(t) == closing.MUST]
-    done = tasks and all(st.done(t) for t in must or tasks)
-    return "ready for review" if done else "working"
+    return "ready for review" if st.goal_met(goal) else "working"
 
 
 def derive(vault, now, dry=False, who="kit", hold=None):
@@ -1955,10 +1952,11 @@ def add_phase(vault, number, who, now, order=None):
                                  else float(number), "opened": None, "closed": None}, who, now)["id"]
 
 
-def sign(vault, number, what, who, now, limit=10, confirm=False):
+def sign(vault, number, what, who, now, limit=10, confirm=False, today=None):
     """The owner opens or closes a phase. The one way a phase moves. v22.3: opening approves the lists the planner set
     (K1); closing one with lists is refused while anything is left, and waits for the owner's --confirm once he has read what
-    is carried, dropped and not covered (K7). -> [what is said to him], None when it was signed."""
+    is carried, dropped and not covered (K7). today: the day in the factory's zone, for the lists' own figures.
+    -> [what is said to him], None when it was signed."""
     import closing
     if what not in ("open", "close"):
         raise Refused("sign: open or close, not %r" % what)
@@ -1984,7 +1982,8 @@ def sign(vault, number, what, who, now, limit=10, confirm=False):
                     raise Refused("sign: phase %s does not close yet: %s" % (p["number"], "; ".join(left)))
                 if not confirm:
                     return closing.shown(rec, p) + ["nothing is signed yet: factory board sign %s close --confirm" % p["number"]]
-                more = closing.closing_items(rec, p, who, now)
+                p = json.loads(json.dumps(p))
+                more = closing.closing_items(rec, p, who, now, today or day)
             p["closed"] = day
         p["signed_by"] = who
         _save_many(vault, rec, [("phases", p)] + more, who, now, "sign " + what, {what: day})
@@ -2481,10 +2480,12 @@ def run(argv, config, who, now, out=print):
         result(vault, a[1], " ".join(a[2:]), who, now)
         out("%s: result recorded" % a[1])
     elif name == "sign" and len(a) in (3, 4):
+        import closing
         a, confirm = _option(a, "--confirm", flag=True)
         if len(a) != 3:
             raise Refused(USAGE)
-        told = sign(vault, a[1], a[2], who, now, limit=config.board["punch_limit"], confirm=confirm)
+        told = sign(vault, a[1], a[2], who, now, limit=config.board["punch_limit"], confirm=confirm,
+                    today=closing.today(config, now))
         for line in told or []:
             out(line)
         if told:

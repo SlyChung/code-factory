@@ -147,7 +147,7 @@
     var out = [], c = l.check;
     if (l.held_since) out.push({ text: "Held by its punch list alone · " + dur(l.held_seconds), tone: "other" });
     else if (l.held_seconds) out.push({ text: "Was held by its punch list alone for " + dur(l.held_seconds), tone: "muted" });
-    if (c) out.push({ text: c.state === "settling" ? "Phase check: waits for the orders under way"
+    if (c) out.push({ text: c.state === "waits" ? "Phase check waits: " + c.why : c.state === "settling" ? "Phase check: waits for the orders under way"
       : "Phase check " + c.order + ": " + (c.state === "open" ? "under way" : "ended" + (c.left_out ? ", " + plural(c.left_out, "part") +
         " not covered" : "")) + (c.blocks ? ", " + plural(c.blocks, "finding") + " blocked the phase" : ""), tone: "muted" });
     return out;

@@ -41,6 +41,8 @@ test("held by its list alone, and the check, in words", () => {
     "Phase check job-20: ended, 2 parts not covered"]);
   l.check = { state: "settling", order: null, blocks: 0, left_out: 0 };
   assert.equal(phase2(d).listsNow[1].text, "Phase check: waits for the orders under way");
+  l.check = { state: "waits", why: "it starts after the reset" };
+  assert.equal(phase2(d).listsNow[1].text, "Phase check waits: it starts after the reset");
 });
 
 test("a task on the punch list says so on its row", () => {

@@ -2914,3 +2914,13 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   phase check's answer is scanned whole; a carried task is read where it is worked by the inspection and the install, and is no
   plan for the goal that receives it; a done task may be named for what it proves; `factory check` takes a signed-off goal
   with its punch list open. 14 tests in `test_v22_3_reviews.py`, 13 failing before (one guards what must still fail).
+- 2026-12-24 V22.3 the first full run, at dfc78fb8: 9,783 tests, 9,772 passed, 6 not, 5 skipped, 883 s at 4 workers. Four were
+  counts or lists that this release makes longer, two were stubs without what a report's wait reads. All six put right.
+- 2026-12-24 V22.3 review 2: 12 findings, all real, fixed. The fence lets every agent read `board lists <phase>` (it refused
+  the planner the read its job names; 15 fence checks, 3,148 now); a task that left the list owes nothing; a must-finish task
+  that is done waits on nothing more; the secret shapes take a name's prefix, a quote and a URL's password; an order its agent
+  calls stuck is no question to the vault; a finding's `breaks` is always a requirement of the phase; the last figures of a
+  phase are kept at its close; a goal is met by what proves its requirements; a finding in the vault is its chore; what is
+  carried in sets no lists; the screens say why the check waits. The page no longer promises a refusal the brief does not ask
+  for. 24 tests in `test_v22_3_reviews.py`, the 10 new ones failing before. `test_v20_install.py` run whole in one process
+  fails one test on V22.2's code too (its classes share a tag); in its pieces, as `run_tests.py` runs it, it passes.

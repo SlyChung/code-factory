@@ -1672,8 +1672,7 @@ def stuck_jobs(rec):
     return [{"id": "stuck@" + o["id"], "kind": "stuck", "order": o["id"], "task": o.get("task"),
              "failed": list(((o.get("rulings") or [{}])[-1]).get("failed") or [])}       # v19.4 (K3)
             for o in sorted(rec.orders.values(), key=lambda o: _by_number(o["id"]))
-            if o.get("status") == "stuck" and (o.get("stuck_by") == "denials" or (
-                "stuck_by" not in o and str(o.get("stuck") or "").startswith("denied "))) and not closing.in_question(rec, o)]
+            if closing.denied_out(o) and not closing.in_question(rec, o)]
 
 
 def planner_jobs(config, now=None, state=None):

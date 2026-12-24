@@ -65,7 +65,11 @@ class OneParser(unittest.TestCase):
         tree = ast.parse(open(os.path.join(BIN, "unplanned.py")).read())
         its = {a.name.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.Import) for a in node.names}
         its |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.level == 0}
-        self.assertEqual(sorted(n for n in its if n not in sys.stdlib_module_names), ["board", "vaultnotes"])
+        self.assertEqual(sorted(n for n in its if n not in sys.stdlib_module_names), ["board", "closing", "vaultnotes"])
+        # v22.3: and the two lists, whose top is board and the note parser too
+        tree = ast.parse(open(os.path.join(BIN, "closing.py")).read())
+        top = {a.name.split(".")[0] for node in tree.body if isinstance(node, ast.Import) for a in node.names}
+        self.assertEqual(sorted(n for n in top if n not in sys.stdlib_module_names), ["board", "vaultnotes"])
 
     def test_the_board_source_parses_with_it_and_defines_no_parser_of_its_own(self):
         import vaultnotes

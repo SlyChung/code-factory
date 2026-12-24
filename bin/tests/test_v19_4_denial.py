@@ -136,7 +136,8 @@ class StuckOrder(unittest.TestCase):
         rec = types.SimpleNamespace(orders={oid: stuck(oid) for oid in ("wo-%d" % n for n in (10, 9, 2))},
                                     tasks={}, goals={}, phases={})      # v22.3: the lists are read too
         self.assertEqual([j["order"] for j in floor.stuck_jobs(rec)], ["wo-%d" % n for n in (2, 9, 10)])
-        rec = types.SimpleNamespace(orders={oid: stuck(oid) for oid in ("job-12", "job-3")})
+        rec = types.SimpleNamespace(orders={oid: stuck(oid) for oid in ("job-12", "job-3")},
+                                    tasks={}, goals={}, phases={})
         self.assertEqual([j["order"] for j in floor.stuck_jobs(rec)], ["job-3", "job-12"])
 
 

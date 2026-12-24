@@ -47,6 +47,46 @@ class TheCheck(C.Checking):
             self.wrong("never the value", oid, "goal:shop-g1", rows=rows,
                        findings=[self.fault("dropped", why="known", **{field: "password = hunter2222"})])
 
+    def test_a_secret_in_the_forms_files_write_it(self):
+        for text in ("SHOP_DB_PASSWORD=hunter2222", "DB_PASSWORD: hunter2222", '"password": "hunter2222"', "STRIPE_API_KEY=aaaa1111aaaa",
+                     "SECRET_KEY_BASE = abcd1234", "postgres://shop:hunter2@db/shop", "`token`: abcdef12"):
+            self.assertTrue(self.closing.SECRET_RE.search("git holds " + text), text)
+        for text in ("the password is kept in the clear at store/a.py:9", "security: no token is checked", "tests pass: all of them"):
+            self.assertIsNone(self.closing.SECRET_RE.search(text), text)
+
+    def test_what_a_finding_breaks_is_a_requirement_of_the_phase(self):
+        oid = self.under_way()
+        self.cmd("inspector", "brief", oid, "--item", "security:keys")
+        for weight in ("blocks", "punch"):
+            self.wrong("is no requirement of a goal of phase 5", oid, "security:keys",
+                       findings=[self.fault(weight, breaks="nonsense-r9", because="security hole")])
+
+    def test_a_finding_in_the_vault_is_its_chore_and_none_is_the_owner_s(self):
+        self.cmd("owner", "add", "task", "shop-t30", "shop-g1", "the page on bills", "--component", "vault")
+        self.cmd("owner", "add", "task", "shop-t31", "shop-g1", "pay for the domain", "--component", "owner")
+        oid = self.under_way()
+        self.cmd("inspector", "brief", oid, "--item", "security:keys")
+        self.wrong("names the repository it is in (alpha, beta, gamma, vault)", oid, "security:keys",
+                   findings=[self.fault(repository="owner")])
+        self.item(oid, "security:keys", findings=[self.fault("blocks", repository="vault", because="records something false")])
+        f = self.t("shop-t32")["front"]
+        self.assertEqual((f["type"], f["component"], f["state"]), ("chore", "vault", "open"))
+        import theloop
+        self.assertIn("shop-t32", " ".join(w for _, w in theloop.vault_orders(self.config(), self.rec(), NOW, NOW)))
+
+    def test_what_it_waits_for_is_said(self):
+        self.meter(80)
+        self.goals_met()
+        self.follow()
+        why = self.closing.check_waits(self.config(), self.rec(), self.p(), NOW)
+        self.assertIn("it starts after the reset", why)
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "monitor", "collector"))
+        import work_lists
+        got = lambda: work_lists.of_phase(self.st(), "5", [], [], [], {}, {}, NOW, config=self.config())["check"]   # noqa: E731
+        self.assertEqual(got(), {"state": "waits", "why": why})
+        self.meter(5)
+        self.assertIsNone(got())
+
     def test_what_it_finds_in_a_goal_signed_off_is_worked(self):
         oid = self.under_way()
         self.board.derive(self.vault, NOW)
@@ -97,6 +137,54 @@ class TheLists(P.Phases):
         self.assertEqual((self.t(b)["front"]["state"], self.st().punch("5")), ("done", []))
 
 
+    def test_and_a_task_that_left_owes_nothing(self):
+        a, b = self.punch(2)
+        oid = self.reported(self.work(b, "smiths"))
+        self.cmd("planner", "merge", a, "--into", b, "--why", "one cause")
+        self.rule(oid)
+        self.board.derive(self.vault, NOW)
+        self.cmd("planner", "drop", b, "--why", "nobody needs the rest")
+        self.board.derive(self.vault, NOW)
+        self.assertEqual((self.t(b)["front"]["state"], self.st().punch("5")), ("done", []))
+
+    def test_a_must_finish_task_that_is_done_waits_on_nothing_more(self):
+        a, = self.punch(1)
+        first = self.work(a, "smiths")
+        self.work(a, "smiths")
+        mine = self.work("shop-t1", "masons", after=[first])
+        self.assertEqual(self.st().kind(a), "must")
+        self.rule(self.reported(first))
+        self.board.settle(self.vault, NOW)
+        self.rule(self.reported(mine))
+        self.confirmed("shop-t2")
+        self.board.derive(self.vault, NOW)
+        self.assertEqual((self.st().kind(a), self.st().met("5")), ("punch", True))
+
+    def test_an_order_its_agent_calls_stuck_is_no_question_about_the_requirement(self):
+        self.write_config(P.CONFIG + "replacements_before_question = 0\n")
+        self.follow()
+        oid = self.work("shop-t1", "masons")
+        self.board.pick(self.vault, oid, "masons", NOW)
+        self.cmd("masons", "stuck", oid, "--where", "store/till.py:9", "--why", "the disk is full")
+        self.assertEqual(self.o(oid)["status"], "stuck")
+        self.assertEqual(self.follow(), [])
+        self.assertEqual(self.rec().questions, {})
+
+    def test_a_goal_with_nothing_but_a_punch_list_is_met_by_its_requirements(self):
+        self.board.add_goal(self.vault, "shop-g4", "The shop's sign", "planner", NOW, phase="5")
+        self.board.add_requirement(self.vault, "shop-g4", "The sign is lit", "planner", NOW)
+        self.task("shop-t40", "gamma", goal="shop-g4")
+        state = lambda: self.rec().goals["shop-g4"]["front"]["state"]       # noqa: E731
+        self.board.derive(self.vault, NOW)
+        self.assertEqual(state(), "working")
+        self.cmd("planner", "list", "shop-t2", "must", "--for", R2 + ",shop-g4-r1")
+        self.board.derive(self.vault, NOW)
+        self.assertEqual(state(), "working", "what proves it is not done")
+        self.confirmed("shop-t2")
+        self.board.derive(self.vault, NOW)
+        self.assertEqual(state(), "ready for review")
+
+
 class SetAside(P.Phases):
     def met(self):
         """A punch-list task whose requirement the planner says the code meets, denied by the inspector past the setting."""
@@ -142,6 +230,31 @@ class SetAside(P.Phases):
         self.goals_met()
         self.follow()
         self.assertEqual(len(chores()), 1)
+
+
+class TheClose(K.Closing):
+    def test_its_last_figures_are_kept(self):
+        """No pass of the kit comes by a closed phase: what moved since the last one, and the span its list held it, end there."""
+        self.checked()
+        self.cmd("planner", "carry", "5", "--to", "shop-g2")
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            p = rec.phases["phase-5"]
+            p["held"] = [{"from": NOW, "to": None, "count": 11}]
+            self.board._save(self.vault, rec, "phases", p, "test", NOW, "set", {})
+        self.cmd("planner", "drop", self.b, "--why", "nobody needs it")
+        self.closes()
+        p = self.p()
+        self.assertEqual(p["held"], [{"from": NOW, "to": NOW, "count": 11}])
+        day = p["days"][max(p["days"])]
+        self.assertEqual((day["dropped"], day["carried"], day["open"]), ([self.b], [self.a], 0))
+
+    def test_what_it_carries_sets_no_lists_for_a_phase_nobody_listed(self):
+        self.checked()
+        self.cmd("planner", "carry", "5", "--to", "shop-g2")
+        self.closes()
+        self.assertIn("open, signed by owner", self.sign("open", "6"))
+        self.assertNotIn("6", self.st().on)
 
 
 class Carried(K.Closing):

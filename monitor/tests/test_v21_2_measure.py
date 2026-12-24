@@ -82,6 +82,7 @@ class TheWorkDocument(unittest.TestCase):
             gate = {"threshold": 87, "meter_file": os.path.join(d, "meter.json")}
             agents = {"builders": {"type": "trade"}, "readers": {"type": "trade"}}
             vault_dir = d
+            layout = {"tools_dir": d}              # v22.3: the wait of a report leaves a halt out
 
             def at_root(self, p):
                 return os.path.join(d, p)

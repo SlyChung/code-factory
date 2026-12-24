@@ -44,7 +44,8 @@ WEIGHTS = ("blocks", "punch", "dropped")
 MODEL_STRENGTH = ("haiku", "sonnet", "opus", "fable")      # weakest first
 # a finding never quotes a secret or a personal value: the shapes a program can tell; the rest is the page's rule
 SECRET_RE = re.compile(r"-----BEGIN|\bAKIA[0-9A-Z]{12,}|\bgh[pousr]_[A-Za-z0-9]{16,}|\bsk-[A-Za-z0-9_-]{16,}|\bxox[abprs]-\S{8,}"
-                       r"|(?i:\b(?:password|passwd|secret|token|api[_-]?key)\s*[=:]\s*[^\s,.;)]{6,})"
+                       r"|(?i:(?:password|passwd|passphrase|secret|token|(?:api|access|private)[_-]?key)(?:[_-][\w-]*)?[\"'`]?\s*[=:]\s*[^\s,.;)]{6,})"
+                       r"|://[^\s/:@]+:[^\s/@]+@"
                        r"|\b[\w.+-]+@[\w-]+\.[a-z]{2,}\b|\beyJ[A-Za-z0-9_-]{16,}"
                        r"|\b(?=[A-Za-z0-9+/_-]*[0-9])(?=[A-Za-z0-9+/_-]*[A-Z])(?=[A-Za-z0-9+/_-]*[a-z])[A-Za-z0-9+_-]{32,}\b")
 FINDING_FORM = """{"item": "<the item>", "how": %(hows)s, "said": "<what you did and saw, in a sentence or two>",
@@ -138,10 +139,11 @@ class Standing:
         seeds = {t for t, item in self.rec.tasks.items() if (item.get("list") or {}).get("on") == MUST}
         seeds |= {t for t in self.rec.tasks if phase[t] in live and phase[t] not in self.on}
         out, todo = set(seeds), list(seeds)
-        while todo:
+        while todo:                       # one that is done waits on nothing more: it adds only what is done too
             t = todo.pop()
             for w in waits.get(t, ()):
-                if w in self.rec.tasks and w not in out and (phase[w] == phase[t] or phase[t] in live):
+                if w in self.rec.tasks and w not in out and (phase[w] == phase[t] or phase[t] in live) and (
+                        self.done(w) or not self.done(t)):
                     out.add(w)
                     todo.append(w)
         return out
@@ -192,6 +194,18 @@ class Standing:
         """Whether the phase's goals are met: every must-finish task confirmed, and every requirement has one."""
         return bool([t for t in self.tasks(number) if self.kind(t) == MUST]) and not self.unfinished(number) \
             and not self.uncovered(number)
+
+    def goal_met(self, goal):
+        """Whether an open goal's work is done: with lists, every must-finish task of it, and every one that proves a
+        requirement of it, confirmed, and no requirement without one; with none, or nothing to go by, all its tasks."""
+        mine = [t for t in self.rec.tasks if self.homes[t] == goal]
+        n = str((self.rec.goals[goal].get("front") or {}).get("phase") or "")
+        reqs = {r["id"] for r in board.requirements(self.rec.goals[goal])}
+        must = [t for t in self.must if self.kind(t) == MUST and (
+            self.homes[t] == goal or reqs & set((self.rec.tasks[t].get("list") or {}).get("for") or []))]
+        if n in self.on and (must or reqs):
+            return all(self.done(t) for t in must) and goal not in {g for g, _ in self.uncovered(n)}
+        return bool(mine) and all(self.done(t) for t in mine)
 
     def limit(self, number):
         return self.phases[number].get("limit", 10)
@@ -396,8 +410,8 @@ def _approve(rec, p, who, now, limit):
             and not (t in st.must and any(rec.tasks[x].get("list") for x in st.tasks(n)))]
     if left:
         raise board.Refused("phase %s: %d task%s on neither list (%s): the planner puts each on one, `factory board list "
-                            "<task> must --for <requirement>` or `punch`" % (n, len(left), " is" if len(left) == 1 else "s are",
-                                                                            ", ".join(left[:12])))
+                            "<task> must --for <requirement>` or `punch` (`factory board lists %s propose` asks it to)" % (n, len(left), " is" if len(left) == 1 else "s are",
+                                                                            ", ".join(left[:12]), n))
     p.update(lists={"approved": now, "by": who}, limit=limit)
     p.pop("asked", None)
     out = []
@@ -433,8 +447,8 @@ def lists(vault, number, what, who, now, limit=10):
 
 def opening(rec, p, who, now, limit):
     """What signing a phase open writes beside it: its lists, approved, when the planner set any; none, and the phase opens
-    without lists, as before v22.3."""
-    if not any(rec.tasks[t].get("list") for t in of(rec).tasks(str(p["number"]))):
+    without lists, as before v22.3. A task carried into it brings its own along, and sets none for the phase."""
+    if not any(rec.tasks[t].get("list") and not rec.tasks[t].get("carried") for t in of(rec).tasks(str(p["number"]))):
         return []
     return _approve(rec, p, who, now, limit)
 
@@ -463,10 +477,8 @@ def lines(rec, number, config=None, now=None):
         out += ["left: " + l for l in left_to_close(rec, p)] or ["nothing is left: the owner may sign it closed"]
         if p.get("check"):
             out += check_lines(rec, p)
-        elif config is not None and st.met(n) and n not in st.held:
-            why = no_room(config, now)
-            if why:
-                out.append("the phase check waits: " + why)
+        elif config is not None and check_waits(config, rec, p, now):
+            out.append("the phase check waits: " + check_waits(config, rec, p, now))
     return out
 
 
@@ -647,11 +659,17 @@ def replaced(rec, o):
     return n
 
 
+def denied_out(o):
+    """Whether an order is stuck by denials; one the stuck form made is not, and stays the owner's."""
+    return o.get("status") == "stuck" and (o.get("stuck_by") == "denials" or (
+        "stuck_by" not in o and str(o.get("stuck") or "").startswith("denied ")))
+
+
 def in_question(rec, o):
     """Whether a stuck order is no longer the planner's to replace: a must-finish one whose order has been replaced
     `replacements` times is a question about its requirement, until the vault answers it."""
     st = of(rec)
-    if o.get("status") != "stuck" or st.kind(o.get("task")) != MUST:
+    if not denied_out(o) or st.kind(o.get("task")) != MUST:
         return False
     if (rec.questions.get(o.get("asked") or "") or {}).get("answer"):
         return False
@@ -787,6 +805,14 @@ def _items(rec, n):
     for name, what in SECURITY:
         out["security:" + name] = {"part": "security", "what": what}
     return out
+
+
+def check_waits(config, rec, p, now=None):
+    """Why the check of a phase that is ready for it is not written yet, or None."""
+    st, n = of(rec), str(p["number"])
+    if p.get("check") or n not in st.on or not is_live(p) or not st.met(n) or len(st.punch(n)) > st.limit(n):
+        return None
+    return no_room(config, now) if getattr(config, "inspector", None) else "the factory has no inspector to run it"
 
 
 def check_pass(config, rec, p, now, number):
@@ -980,7 +1006,7 @@ def read_answer(config, rec, p, item, path):
         wrong("`rows` has one row for each requirement (%s), `holds` true or false" % (", ".join(want) or "none: leave it out"))
     st = of(rec)
     may = {r["id"] for g in rec.goals.values() if str((g.get("front") or {}).get("phase") or "") == n for r in board.requirements(g)}
-    repos = {(rec.tasks[t]["front"].get("component") or "") for t in st.tasks(n)}
+    repos = {(rec.tasks[t]["front"].get("component") or "") for t in st.tasks(n)} - {"", "owner"}
     for i, f in enumerate(found, 1):
         if set(f) - {"weight", "repository", "where", "what", "breaks", "because", "why"}:
             wrong("finding %d holds a field the form does not take" % i)
@@ -990,13 +1016,15 @@ def read_answer(config, rec, p, item, path):
             wrong("finding %d says its `weight` (%s), `where` and `what`" % (i, ", ".join(WEIGHTS)))
         if f.get("breaks"):
             f["breaks"] = str(f["breaks"]).lstrip("^")
+        if f["weight"] != "dropped" and f.get("breaks") and f["breaks"] not in may:
+            wrong("finding %d breaks %s, which is no requirement of a goal of phase %s" % (i, f["breaks"], n))
         if f["weight"] == "blocks" and not (f.get("breaks") in may) and f.get("because") not in exceptions():
             wrong("finding %d blocks, so it names the goal requirement it breaks, or one of %s: any other is for the punch list"
                   % (i, ", ".join(exceptions())))
         if f["weight"] == "dropped" and not words(f.get("why")):
             wrong("finding %d is dropped with a reason, `why`" % i)
         if f["weight"] != "dropped" and f.get("repository") not in repos:
-            wrong("finding %d names the repository it is in (%s)" % (i, ", ".join(sorted(repos - {""}))))
+            wrong("finding %d names the repository it is in (%s)" % (i, ", ".join(sorted(repos))))
     broken = {f.get("breaks") for f in found if f["weight"] == "blocks"}
     for r in rows:
         if r["holds"] is False and str(r["requirement"]).lstrip("^") not in broken:
@@ -1019,8 +1047,10 @@ def _found_task(rec, n, f, oid, item, taken, who, now):
     prefix = re.sub(r"-g[0-9]+$", "", goal)
     used = [int(m.group(1)) for t in list(rec.tasks) + taken for m in [re.fullmatch(re.escape(prefix) + r"-t([0-9]+)", t)] if m]
     tid, plain = "%s-t%d" % (prefix, max([0] + used) + 1), f["what"].replace("^", "")
-    front = {"type": "task", "id": tid, "goal": "[[%s]]" % goal, "builds": [], "component": f["repository"], "waits_for": [],
-             "rank": "0", "state": "planned", "orders": [], "replaces": [], "holds": [], "tags": ["task"]}
+    chore = f["repository"] == "vault"                    # the vault's own: the loop orders it from there, nobody plans it
+    kind = "chore" if chore else "task"
+    front = {"type": kind, "id": tid, "goal": "[[%s]]" % goal, "builds": [], "component": f["repository"], "waits_for": [],
+             "rank": "0", "state": "open" if chore else "planned", "orders": [], "replaces": [], "holds": [], "tags": [kind]}
     body = "\n\n## Found by the phase check\n\nFound by %s, item %s, at %s: %s\n" % (oid, item, f["where"].replace("^", ""), plain)
     task = board._note_item("tasks", tid, front, " ".join(plain.split()[:12]), body)
     task["from_check"] = oid
@@ -1201,9 +1231,19 @@ def shown(rec, p):
     return out or ["nothing is carried, dropped or moved, and the check covered everything"]
 
 
-def closing_items(rec, p, who, now):
-    """What signing the phase closed writes beside it: each task left, carried to its receiving goal."""
+def closing_items(rec, p, who, now, day):
+    """What signing the phase closed writes beside it: each task left, carried to its receiving goal. In p, its last figures:
+    no pass of the kit comes by a closed phase again."""
     st, n, goals, out = of(rec), str(p["number"]), {}, []
+    left = st.punch(n)
+    _moves(rec, p, left, day)
+    if left:
+        d = p.setdefault("days", {}).setdefault(day, {})
+        d["carried"] = (d.get("carried") or []) + left
+        d["open"], p["listed"] = 0, []
+    for span in p.get("held") or []:
+        if span.get("to") is None:
+            span["to"] = now
     for t in st.punch(n):
         to, giver, item = _receiver(rec, p, t), st.homes[t], _copy(rec.tasks[t])
         g = goals.setdefault(giver, _copy(rec.goals[giver]))
@@ -1318,7 +1358,7 @@ def brief_command(a, config, who, now):
 
 # ---------------------------------------------------------------- the kit's pass
 
-def _today(config, now):
+def today(config, now):
     import localtime
     return (localtime.stamp(now, config.timezone) or _day(now))[:10]
 
@@ -1333,11 +1373,30 @@ def _gone(rec, st, n, t):
     return "done" if st.done(t) else "must"
 
 
+def _moves(rec, p, open_now, day):
+    """What moved the list since it was last looked at, kept under the day, in p."""
+    was = p.get("listed")
+    if was == open_now:
+        return
+    d = p.setdefault("days", {}).setdefault(day, {})
+    if was is None:
+        d["start"] = len(open_now)
+    else:
+        for t in open_now:
+            if t not in was:
+                d.setdefault("added", []).append(t)
+        for t in was:
+            if t not in open_now:
+                d.setdefault(_gone(rec, of(rec), str(p["number"]), t), []).append(t)
+    d["open"] = len(open_now)
+    p["listed"] = open_now
+
+
 def _follow(config, rec, p, now):
     """One phase's own bookkeeping, changed in p: the limit as factory.toml has it, what moved the list since the last pass,
     and the spans the list alone held it. -> [what was said]."""
     st, n, said = of(rec), str(p["number"]), []
-    limit, day = config.board["punch_limit"], _today(config, now)
+    limit, day = config.board["punch_limit"], today(config, now)
     if p.get("limit") != limit:
         p.setdefault("limits", []).append({"day": day, "at": now, "was": p.get("limit"), "now": limit})
         said.append("phase %s: the punch list's limit %s -> %d" % (n, p.get("limit"), limit))
@@ -1345,20 +1404,7 @@ def _follow(config, rec, p, now):
     if p.get("replacements") != config.board["replacements_before_question"]:
         p["replacements"] = config.board["replacements_before_question"]
     open_now = st.punch(n)
-    was = p.get("listed")
-    if was != open_now:
-        d = p.setdefault("days", {}).setdefault(day, {})
-        if was is None:
-            d["start"] = len(open_now)
-        else:
-            for t in open_now:
-                if t not in was:
-                    d.setdefault("added", []).append(t)
-            for t in was:
-                if t not in open_now:
-                    d.setdefault(_gone(rec, st, n, t), []).append(t)
-        d["open"] = len(open_now)
-        p["listed"] = open_now
+    _moves(rec, p, open_now, day)
     held = st.met(n) and len(open_now) > limit
     spans = p.setdefault("held", [])
     if held and not (spans and spans[-1].get("to") is None):
@@ -1416,7 +1462,7 @@ def _stalled(config, rec, p, now, holding):
         if c["told"] or c["seconds"] < hours * 3600:
             return []
         first, c["found"] = not c["found"], True
-    moved = moved_since(p, _today(config, span["from"]))
+    moved = moved_since(p, today(config, span["from"]))
     added, by = moved.get("added") or [], {}
     for t in added:
         by.setdefault(source(rec, t), []).append(t)

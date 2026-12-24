@@ -85,9 +85,9 @@ def of_goal(standing, number, tasks, orders, yours=()):
     return {"kinds": _split(standing, orders, yours), "punch": _tasks(standing, tasks)}
 
 
-def of_phase(standing, number, tasks, orders, every, costs, built, now, yours=()):
+def of_phase(standing, number, tasks, orders, every, costs, built, now, yours=(), config=None):
     """orders: the phase's work orders as its bars count them; every: those and the withdrawn ones, whose tokens were spent
-    all the same; costs: {order: weighted tokens}; built: building()."""
+    all the same; costs: {order: weighted tokens}; built: building(); config: the factory's, for why its check waits."""
     if number not in standing.on:
         return None
     p = standing.phases[number]
@@ -101,13 +101,18 @@ def of_phase(standing, number, tasks, orders, every, costs, built, now, yours=()
         d["denials"] += sum(1 for r in o.get("rulings") or [] if r.get("verdict") == "deny")
     spans = p.get("held") or []
     check = p.get("check") or None
+    late = None
+    if config is not None and not check:
+        import closing
+        late = closing.check_waits(config, standing.rec, p, now)
     return {"kinds": kinds, "punch": _tasks(standing, tasks), "limit": standing.limit(number),
             "days": [dict({"day": day, "open": d.get("open", 0), "added": len(d.get("added") or [])},
                           **{w: len(d.get(w) or []) for w in WAYS}) for day, d in sorted((p.get("days") or {}).items())],
             "held_seconds": sum((s.get("to") or now) - s["from"] for s in spans),
             "held_since": spans[-1]["from"] if spans and spans[-1].get("to") is None else None,
             "check": {"state": check["state"], "order": check.get("order"), "blocks": len(check.get("blocks") or []),
-                      "left_out": len(check.get("left_out") or [])} if check else None}
+                      "left_out": len(check.get("left_out") or [])} if check
+            else {"state": "waits", "why": late} if late else None}
 
 
 def by_week(rec, spent, tz=None):

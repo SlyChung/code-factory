@@ -148,7 +148,7 @@ class Source(unittest.TestCase):
         doc = self.doc()
         sub = doc["health"]["subagents"]
         self.assertEqual(sub["over"], [{"definition": "trade/scout", "start": 41000, "probe": True}])
-        self.assertEqual(len(sub["unmeasured"]), 19, "every definition but the scout")
+        self.assertEqual(len(sub["unmeasured"]), 20, "every definition but the scout")
         (d,) = doc["spend"]["subagent_days"]
         self.assertEqual((d["name"], d["frm"]), ("scout", T.NOW - 14 * DAY))
         self.assertEqual(doc["spend"]["subagent_today"], "2026-11-20")

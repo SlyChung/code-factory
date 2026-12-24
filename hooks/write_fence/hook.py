@@ -1358,7 +1358,8 @@ class Fence:
                 words = list(c.args[1:])
                 name = ("add " + words[1]) if words[:1] == ["add"] and len(words) > 1 else (words[0] if words else "")
                 allowed = list((getattr(self.config, "board", None) or {}).get("may", {}).get(self.kind, []))
-                if name not in ("", "jobs", "show", "unplanned", "brief") and name not in allowed:     # v19.3 (K3), v22.2 (K1)
+                if name not in ("", "jobs", "show", "unplanned", "brief") and name not in allowed and not (
+                        name == "lists" and len(words) <= 2):       # v19.3 (K3), v22.2 (K1); v22.3: `lists <phase>` only reads
                     raise Refusal("BOARD", "`factory board %s` is not the %s's (board.may); lane missed: %s" % (
                         name, self.kind, ", ".join("factory board " + a for a in allowed) or "factory board jobs and show"))
         if getattr(self, "kind", None) is not None:
