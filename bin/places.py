@@ -612,7 +612,7 @@ def kept_for(config, rec, stem, o, aside=(), now=None):
     scores = score.table(config, rec) if score.on(config) else {}
 
     def may(t):
-        working, found = in_work(rec, t), [x for x in pickable(rec, t) if not closing.waits(config, rec, x, now)]
+        working, found = in_work(rec, t), may_pick(config, rec, t, now)
         found = [x for x in found if closing.tier(rec, x) == min(closing.tier(rec, y) for y in found)]
         if not working or not found or [x for x in working if x["status"] == "picked" and order_class(rec, x) == 0
                                         and closing.tier(rec, x) <= closing.tier(rec, found[0])]:
@@ -921,7 +921,14 @@ CLASS_WORDS = {"working": "working", "verdict": "waiting on a verdict", "can pic
                "no work": "idle with no work"}
 
 
-def trade_classes(config, rec, info=None):
+def may_pick(config, rec, stem, now=None):
+    """v22.3 (K2): a trade's pickable work orders less those that the lists hold back now (closing.waits)."""
+    import closing
+    now = time.time() if now is None else now
+    return [o for o in pickable(rec, stem) if not closing.waits(config, rec, o, now)]
+
+
+def trade_classes(config, rec, info=None, now=None):
     """v21.2 (K3): every trade in exactly one class, the first that fits (TRADE_CLASSES): working (a picked work order);
     waiting on a verdict (every work order in work reported); idle with an order it could pick; idle, held behind
     another agent's order (an order of its own needs one, all the way down); idle, held on a question or a run request
@@ -935,7 +942,7 @@ def trade_classes(config, rec, info=None):
             out[stem] = "working"
         elif work:
             out[stem] = "verdict"
-        elif pickable(rec, stem):
+        elif may_pick(config, rec, stem, now):
             out[stem] = "can pick"
         else:
             held = [info[o["id"]] for o in rec.orders.values() if o.get("agent") == stem and is_work(o)
@@ -958,7 +965,7 @@ def why_idle(config, rec, now):
     scores = score.table(config, rec)
     waiting = to_rule(rec)
     _, queued, _ = to_rule_now(config, rec, now=now)
-    return {"trades": trade_classes(config, rec, info), "lent": len([o for o in waiting if is_work(o)]),
+    return {"trades": trade_classes(config, rec, info, now), "lent": len([o for o in waiting if is_work(o)]),
             "queued": queued if enabled(config) else 0,
             "queued_why": rulings_cap(config)[1] if queued and enabled(config) else None,      # v22.2 (K2)
             "longest_wait": max((round((now - (o.get("since") or now)) / 60.0, 1) for o in waiting), default=0),

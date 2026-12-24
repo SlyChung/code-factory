@@ -71,6 +71,13 @@ class Built(C.Checking):
         self.cmd("planner", "drop", self.a, "--why", "nobody asked for green")
         return oid
 
+    def test_a_trade_whose_orders_all_wait_has_nothing_to_pick(self):
+        import places
+        import score
+        self.asked()
+        self.assertIn("smiths", score.idle_agents(self.config(), self.rec()))
+        self.assertEqual(places.trade_classes(self.config(), self.rec(), now=P.NOW)["smiths"], "no work")
+
     def test_one_that_must_finish_since_goes_on(self):
         oid = self.asked()
         self.cmd("planner", "list", self.a, "must", "--because", "loses data")

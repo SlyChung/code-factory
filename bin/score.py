@@ -137,7 +137,7 @@ def idle_agents(config, rec):
     """The trades with no work order in work and none they could pick now: a denial back on the list is work it can
     pick, though it is not scored (review 1 of the v21.2 pull request), as places.trade_classes reads it."""
     import places
-    return sorted(t for t in places.trades(config) if not places.in_work(rec, t) and not places.pickable(rec, t))
+    return sorted(t for t in places.trades(config) if not places.in_work(rec, t) and not places.may_pick(config, rec, t))
 
 
 def table(config, rec):

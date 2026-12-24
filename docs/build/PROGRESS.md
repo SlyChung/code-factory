@@ -3110,3 +3110,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.3 review 57: 3 findings on review 56's fix, all real: a task that must finish since the vault was asked goes on; an
   order that waits for the vault holds back no other and asks for no extra place; and the job for one carried twice waits too.
   2 tests and more of one, failing before.
+- 2026-12-24 V22.3 review 58: 1 finding, real: a trade whose only open orders must wait counts as idle, for the score and the
+  capacity record. 1 test, failing before.
