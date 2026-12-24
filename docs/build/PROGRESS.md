@@ -2891,3 +2891,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   still read proved, and asked the owner to run code just refused; a trade whose order was stuck, freed and then confirmed was
   not told its tests were accepted; and nobody but the reader of one page was told to record a fault found later: the shared
   rules and the merge skill say it now.
+- 2026-12-24 V22.2 review 15: 1 finding, real, its test failing before: the monitor took the tests of an order that had been
+  stuck and freed, accepted since, for the order's end.

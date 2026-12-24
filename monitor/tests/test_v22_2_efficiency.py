@@ -77,6 +77,20 @@ class Figures(unittest.TestCase):
             self.assertEqual(len(F.read(path)), 1)
 
 
+class TheOrdersEnd(unittest.TestCase):
+    def test_tests_accepted_once_it_was_freed_end_no_order(self):
+        import types
+
+        import order_costs
+        for status, want in (("open", None), ("picked", None), ("done", "done")):
+            log = [{"kind": "order", "id": W(1), "what": what, "t": n, "fields": {"status": s}} for n, (what, s) in enumerate(
+                (("pick", "picked"), ("rule confirm", status)))]
+            costs = order_costs.OrderCosts("/nowhere")
+            costs._board = lambda log=log: types.SimpleNamespace(
+                load_cached=lambda v: types.SimpleNamespace(orders={W(1): {"agent": "builders"}}), log_entries=lambda v: log)
+            self.assertEqual(costs.info()[W(1)]["how"], want, status)
+
+
 class TheTokens(Subagents):
     def test_the_collector_follows_as_many_as_the_cli_runs(self):
         import agent_ingest

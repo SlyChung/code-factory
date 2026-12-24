@@ -20,7 +20,7 @@ BIN = os.path.join(os.path.dirname(os.path.dirname(HERE)), "bin")
 if BIN not in sys.path:
     sys.path.insert(0, BIN)
 
-# a log entry's `what` -> how the order ended with it; a confirm that leaves it picked (tests accepted) is no ending
+# a log entry's `what` -> how the order ended with it; a confirm that leaves it picked or open (tests accepted) ends none
 ENDINGS = {"done": "done", "ask": "held", "run": "held", "wait": "held", "stuck": "stuck", "rule deny": "denied",
            "rule confirm": "done"}
 AGAIN = 2.0      # seconds: the picked orders are read again at least this often, whatever the log's size and time say
@@ -95,8 +95,9 @@ class OrderCosts:
                     r["picked"] = t
                 r["ended"], r["how"] = None, None
             elif what in ENDINGS and r["picked"] is not None:
-                if what == "rule confirm" and (e.get("fields") or {}).get("status") == "picked":
-                    continue                                    # tests accepted, code next: worked on
+                if what == "rule confirm" and (e.get("fields") or {}).get("status") in ("picked", "open"):
+                    continue                                    # tests accepted, code next: worked on (open: v22.2, it
+                    # had been stuck and freed, and waits for its trade's pick)
                 r["ended"], r["how"] = t, ENDINGS[what]
         for e in sorted((e for e in entries if e.get("kind") == "job"), key=lambda e: e.get("t") or 0):
             r = out.setdefault(e.get("id"), {"agent": e.get("agent"), "type": self.types.get(e.get("agent")),
