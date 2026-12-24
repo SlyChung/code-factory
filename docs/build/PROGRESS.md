@@ -3068,3 +3068,4 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   spoiled the note. 1 test and more of three, failing before.
 - 2026-12-24 V22.3 review 42: 2 findings, both real, on review 41's way to judge the vault's merged faults, which its pages
   contradict. Simpler: of the vault's own, a task with no requirement yet is given one before it is merged. 1 test, failing before.
+- 2026-12-24 V22.3 review 43: 1 finding, real: that was asked before what refuses the merge anyway. More of one test, failing before.

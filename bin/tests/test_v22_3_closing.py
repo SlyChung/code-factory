@@ -310,6 +310,12 @@ class GapsForEachRequirement(C.Checking):
 
     def test_the_vault_s_own_are_merged_once_each_has_a_requirement(self):
         a, b = self.found("vault", "Home.md:3", "It names no store"), self.found("vault", "Home.md:9", "The hours are last year's")
+        oid = self.work(a, "keeper")
+        self.board.pick(self.vault, oid, "keeper", P.NOW)
+        self.no("%s is picked by keeper" % oid, "planner", "merge", a, "--into", b, "--why", "one page")
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            self.board._save(self.vault, rec, "orders", dict(rec.orders[oid], status="withdrawn"), "test", P.NOW, "set", {})
         for t in (a, b):
             self.no("%s has no requirement yet" % t, "planner", "merge", a, "--into", b, "--why", "one page")
             self.board.add_requirement(self.vault, t, "Home says it as it is", "planner", P.NOW)

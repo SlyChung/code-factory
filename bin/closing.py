@@ -706,10 +706,6 @@ def merge(vault, tid, into, why, who, now, ticked=()):
         a, b = ((rec.tasks[t].get("front") or {}).get("component") for t in (tid, into))
         if a != b:
             raise board.Refused("merge: %s is %s's and %s is %s's: one task works in one repository" % (tid, a, into, b))
-        bare = [t for t in (tid, into) if b == "vault" and not board.requirements(rec.tasks[t])]
-        if bare:                                  # no test proves the vault's, and its check reads form only: the words are its own
-            raise board.Refused("merge: %s has no requirement yet, and would be judged by its text no more: first `factory board add "
-                                "requirement %s \"<one sentence>\"`" % (bare[0], bare[0]))
         builds = (rec.tasks[tid].get("front") or {}).get("builds")
         if builds and target["front"].get("type") == "chore":           # with a section behind it, it is a chore no more
             if b == "vault":
@@ -725,6 +721,10 @@ def merge(vault, tid, into, why, who, now, ticked=()):
         if steps and [o for o in board.task_orders(rec, into) if o["status"] != "withdrawn"]:
             raise board.Refused("merge: %s waits on a step of the owner's (%s), and %s has its orders already: after the step, or merge "
                                 "them the other way round" % (tid, ", ".join(map(str, steps)), into))
+        bare = [t for t in (tid, into) if b == "vault" and not board.requirements(rec.tasks[t])]
+        if bare:                                  # no test proves the vault's, and its check reads form only: the words are its own
+            raise board.Refused("merge: %s has no requirement yet, and would be judged by its text no more: first `factory board add "
+                                "requirement %s \"<one sentence>\"`" % (bare[0], bare[0]))
         used = [int(r["id"].rsplit("-r", 1)[1]) for r in board.requirements(target) if re.search(r"-r[0-9]+$", r["id"])]
         n, block = max([0] + used), next((b for b in target["body"] if "requirements" in b), None)
         moved = board.requirements(rec.tasks[tid]) or [_said_as_one(rec.tasks[tid], tid)]
