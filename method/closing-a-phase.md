@@ -104,7 +104,7 @@ order-inspector (method/inspection.md). A session that dies is picked up from wh
 
 **Only the owner closes a phase:** `factory board sign <phase> close`. It is refused, saying what is left, until every
 must-finish task is confirmed, the check has ended with nothing blocking, the list is within its limit, and a goal of a
-later phase is named to receive each task left. It then shows what is carried, dropped, moved, merged and not covered,
+later phase is named to receive each task left. An order under way goes on with the task it is carried with. It then shows what is carried, dropped, moved, merged and not covered,
 and `--confirm` signs it.
 
 **What is carried is its new goal's everywhere,** and counts toward the next phase's limit. **A task carried twice is

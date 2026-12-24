@@ -2991,3 +2991,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.3 review 16: 4 findings, all real, fixed. Beside a phase's check no ending keeps the inspector from its next
   pick, a pace hold keeps none of what it lets go on from being told, and an order back on the list is told again; a
   `carried forward::` line written by hand takes no task out of an open phase with lists. 4 tests, failing before.
+- 2026-12-24 V22.3 review 17: 3 findings, all real, fixed. An order under way no longer keeps a phase from closing: it is
+  carried with its task, as one held is, and the owner reads that it goes on; the vault's check excuses what a finding of the
+  phase's check waits on; an inspector stopped with the check and another order picked is told each one's own ending. 2 tests
+  and one changed, failing before.

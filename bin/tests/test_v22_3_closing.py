@@ -61,9 +61,12 @@ class EachRefusal(Closing):
         self.confirmed("shop-t22")
         w = self.work(self.a, "smiths")
         self.board.pick(self.vault, w, "smiths", NOW)
-        self.left("an order is under way: " + w)
-        self.rule(self.reported(w))
+        self.assertIn("carried: %s to shop-g2; %s goes on (smiths)" % (self.a, w), self.sign("close", "5"))
         self.closes()
+        self.assertEqual(self.o(w)["status"], "picked")
+        self.rule(self.reported(w))
+        self.board.derive(self.vault, NOW)
+        self.assertTrue(self.closing.of(self.rec()).done(self.a))
 
     def test_the_receiver_is_an_unfinished_goal_of_a_later_phase(self):
         for goal in ("shop-g1", "clock-g1", "shop-g9"):

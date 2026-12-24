@@ -168,7 +168,7 @@ rework has been rehearsed.**
   counts against it too: the meter does not say whose points are whose.
 - **A secret in a finding is refused by its shape** (a key, a token, a password beside its name, an address). One with no
   such shape is the `phase-checker`'s rule to keep.
-- **A carried task takes its orders' figures along** to its new goal.
+- **A carried task takes its orders along** to its new goal, one under way included, and their figures with them.
 - Weeks on Efficiency begin on Monday, and an order's tokens count in the week it ended.
 
 ### Upgrading

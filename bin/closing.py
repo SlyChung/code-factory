@@ -1393,17 +1393,15 @@ def left_to_close(rec, p):
     if lost:
         out.append("no goal of a later phase is named to receive %s (the planner: factory board carry %s --to <goal>)" % (
             ", ".join(lost[:12]), n))
-    # one held, or back on its list, is carried with its task and goes on under the next phase
-    busy = [o["id"] for o in rec.orders.values() if o.get("task") in punch and o.get("status") in ("picked", "reported")]
-    if busy:
-        out.append("an order is under way: %s" % ", ".join(sorted(busy)))
-    return out
+    return out                            # an order under way is carried with its task, and goes on under the next phase
 
 
 def shown(rec, p):
     """What the owner reads before he closes a phase: carried, dropped, moved, merged, and what the check did not cover."""
     st, n = of(rec), str(p["number"])
-    out = ["carried: %s to %s" % (t, _receiver(rec, p, t)) for t in st.punch(n)]
+    going = {t: _under_way(rec, t) for t in st.punch(n)}
+    out = ["carried: %s to %s%s" % (t, _receiver(rec, p, t), "; %s goes on (%s)" % (o["id"], o.get("agent")) if o else "")
+           for t, o in going.items()]
     for how in WAYS[::-1]:
         out += ["%s: %s" % (t, left_words(rec.tasks[t])) for t in st.tasks(n) if (rec.tasks[t].get("left") or {}).get("how") == how]
     c = p.get("check") or {}

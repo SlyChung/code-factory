@@ -470,7 +470,7 @@ class Check:
 
     def on_a_list(self):
         """v22.3 (K1): -> whether a task is one the goal may be accomplished without: its phase, still open, has lists,
-        and it is on the punch list or the phase check found it: neither is left when the phase closes."""
+        and it is on the punch list, or the phase check found it, or one of those waits on it: none is left when it closes."""
         import board
         if not hasattr(self, "_standing"):
             import closing
@@ -480,7 +480,8 @@ class Check:
                 self._standing = None           # a record that cannot be read excuses nothing
         st = self._standing
         return lambda tid: st is not None and not (st.phases.get(st.phase(tid)) or {}).get("closed") and (
-            st.kind(tid) == "punch" or st.kind(tid) == "must" and bool(st.rec.tasks[tid].get("from_check")))
+            st.kind(tid) == "punch" or st.kind(tid) == "must" and (
+                bool(st.rec.tasks[tid].get("from_check")) or st.added_by_kit(tid)))
 
     def accomplished_tasks(self):
         """v18.5 (K6): a goal is accomplished only when each of its tasks, and each it received, is done or carried on
@@ -499,7 +500,8 @@ class Check:
                 note = self.notes[self.board_rel[gid]]
                 self.fail(note.rel, note.key_line("state"), "board.accomplished",
                           "is accomplished while %s %s not done: carry each to the goal that receives it "
-                          "(`carried forward:: [[<task>]] - <why>`) or keep the goal open"
+                          "(`carried forward:: [[<task>]] - <why>`; in an open phase with lists only its close carries, so a "
+                          "must-finish one is done first) or keep the goal open"
                           % (", ".join(undone), "is" if len(undone) == 1 else "are"))
 
     def owner_runs(self):

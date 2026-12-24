@@ -1384,9 +1384,11 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
                 continue
             if typed_now is not None:
                 typed_now.add(stem)               # gone in or not: no second line this pass
-            check = not several and (rec.orders.get(oid) or {}).get("kind") == "phase"
-            got = send(stem, NOBODY_LINE % (stem, oid, "any of them") if several else
-                       (CHECK_LINE if check else STOPPED_LINE) % (oid, oid, oid))
+            check = next((i for i in picked if (rec.orders.get(i) or {}).get("kind") == "phase"), None)     # v22.3 (K6): it has
+            rest = [i for i in picked if i != check]                                                      # its own ending
+            said = [CHECK_LINE % (check, check, check)] if check else []
+            said += [NOBODY_LINE % (stem, ", ".join(rest), "any of them") if len(rest) > 1 else STOPPED_LINE % ((rest[0],) * 3)] if rest else []
+            got = send(stem, " ".join(said))
             if not went_in(got):                  # v20.3 (K1): told only when it went in
                 out.append((stem, "stopped with %s picked: its line did not go in (%s)" % (oid, not_in(got))))
                 continue

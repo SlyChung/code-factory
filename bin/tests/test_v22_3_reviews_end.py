@@ -46,6 +46,16 @@ class TheCheck(C.Checking):
         self.rule(self.reported(self.work(self.task("shop-t70", "delta", needed=R1), "masons")))
         self.assertIsNone(theloop.pick_refused(self.config(), "inspector", n, NOW), "nor after a ruling: no clear is coming")
 
+    def test_stopped_with_another_order_picked_too_each_is_told_its_own_ending(self):
+        merge, = self.beside("alpha")
+        self.board.pick(self.vault, merge, "inspector", NOW + MIN)
+        for i in range(2, 60, 5):
+            self.lane("inspector", ctx=20000)
+            self.turn(NOW + i * MIN)
+        line = next(l for l in self.typed_to("inspector") if "is still picked" in l and merge in l)
+        self.assertIn("check end " + self.p()["check"]["order"], line)
+        self.assertNotIn("any of them", line)
+
     def beside(self, *repos):
         """The check under way with no extra places, the loop's state its own, and a merge order for each repository."""
         self.write_config(P.CONFIG.replace("extra_places_max", "#extra_places_max"))
@@ -128,6 +138,18 @@ class Closing(C.Checking):
         self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "5")
         self.cmd("owner", "edit", "shop-g1", "## Requirements", new)
         self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "6")
+
+    def test_what_the_check_s_finding_waits_on_fails_no_goal_signed_off(self):
+        import fleetcheck
+        oid = self.under_way()
+        self.item(oid, "goal:shop-g1", findings=[self.fault("blocks", breaks=R1)])
+        self.ended(oid)
+        found = next(t for t, x in self.rec().tasks.items() if x.get("from_check"))
+        self.cmd("owner", "set", "shop-g1", "state=accomplished")
+        self.cmd("planner", "set", found, "waits_for=[%s]" % self.a)
+        self.assertTrue(self.closing.of(self.rec()).added_by_kit(self.a))
+        self.assertEqual([f["found"] for f in fleetcheck.check_vault(self.config(), None) if f["rule"] == "board.accomplished"
+                          and "shop-g1" in f["path"]], [])
 
     def closed_with_a_gap(self):
         self.cmd("planner", "gap", "add", "5", "task", "which of the two?", "--holds", self.b)
