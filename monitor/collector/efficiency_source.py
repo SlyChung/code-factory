@@ -42,7 +42,8 @@ def goals_from_roadmap(doc):
 
 class EfficiencySource:
     def __init__(self, vault, mail, runs, roster, owner, crew, kit, tz, store, clock=time.time, week_start=None,
-                 goals=None, upgrades=None, trials=None, export_dir=None, capacity=None, wait=None, checks=None):
+                 goals=None, upgrades=None, trials=None, export_dir=None, capacity=None, wait=None, checks=None,
+                 rulings=None):
         """roster: {stem: type}; crew: {repository: trade}; week_start(): this week's start (the meter's), or None;
         goals() and upgrades(): the Roadmap's goals and Health's upgrades, for the timeline; trials(): K6's."""
         self.args = dict(vault=vault, mail=mail, runs=runs, roster=roster, owner=owner, crew=crew, kit=kit, tz=tz)
@@ -54,6 +55,7 @@ class EfficiencySource:
         self.read_at = None
         self.export_dir = export_dir     # K8: <tools_dir>/monitor/export, or None: no CSV
         self.capacity = capacity         # v21 (K5): the watcher's capacity record, exported beside the ledger
+        self.rulings = rulings           # v22.2 (K5): the inspections' record (bin/inspections.py), or None
         self.checks = checks or (lambda: [])   # v21.6 (K2): the usage checks on record (bin/usagecheck.py)
         self.turned_day = None           # v21.7: the day of the watcher's newest turn seen here
         self.lock = threading.Lock()
@@ -203,12 +205,21 @@ class EfficiencySource:
                                  marked=self.marked(), halts=self.halts(now))
         doc["vault_work"] = self.vault_work(tw, mw, frm, to)         # v18.3 (K4)
         doc["orders"] = self.store.order_rows() if hasattr(self.store, "order_rows") else []   # v19.4 (K6)
+        doc["inspections"] = self.inspections(frm, to)                # v22.2 (K5)
         doc["timeline"] = self.timeline()
         self.add_compactions(doc, frm, to)
         doc["weights_rows"] = self.mark_fitted(doc.get("fit") or {})
         doc["from"] = None if frm is None else datetime.datetime.fromtimestamp(frm, self.tz).date().isoformat()
         doc["to"] = None if to is None else datetime.datetime.fromtimestamp(to - 1, self.tz).date().isoformat()
         return 200, doc
+
+    def inspections(self, frm, to):
+        """v22.2 (K5): the rulings by day, light beside strict (inspection_figures)."""
+        import inspection_figures
+        inspectors = {s for s, kind in (self.args["roster"] or {}).items() if kind == "inspector"}
+        runs = self.store.about_runs(inspectors) if hasattr(self.store, "about_runs") else []
+        return inspection_figures.figures(inspection_figures.read(self.rulings) if self.rulings else [], runs, self.tz,
+                                          frm, to)
 
     @staticmethod
     def halts(now):
