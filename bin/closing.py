@@ -104,7 +104,7 @@ class Standing:
         self.homes = homes(rec)
         self.phases = {str(p.get("number")): p for p in rec.phases.values()}
         self.on = {n for n, p in self.phases.items() if p.get("lists")}
-        self._done = {}
+        self._done, self._waited = {}, None
         self.must = self._must() if self.on or any(t.get("list") for t in rec.tasks.values()) else set()
         self.held = {n for n in self.on if is_live(self.phases[n]) and self._held(n)}
 
@@ -238,12 +238,24 @@ class Standing:
     def still(self, task, order=None):
         """K6: whether this task's orders wait for its phase's check: a punch-list one's, from when the kit makes ready to
         write the check until it has ended, so the code it reads holds still. order: one picked before goes on while the kit
-        makes ready: the check waits for it."""
+        makes ready, and so does one that such an order waits on: the check waits for them."""
         n = self.phase(task)
-        if order and order.get("picked_at") and (self.phases.get(n, {}).get("check") or {}).get("state") == "settling":
+        if order and (self.phases.get(n, {}).get("check") or {}).get("state") == "settling" and (
+                order.get("picked_at") or order["id"] in self._waited_on()):
             return False
         return self.kind(task) == PUNCH and n in self.on and is_live(self.phases[n]) and (
             (self.phases[n].get("check") or {}).get("state") in ("settling", "open"))
+
+
+    def _waited_on(self):
+        """The orders that one under way waits on, and those they wait on in turn."""
+        if self._waited is None:
+            self._waited, more = set(), [o for o in self.rec.orders.values() if under_way(self.rec, o)]
+            while more:
+                new = {i for kind, i in board._waits(more.pop()) if kind == "order"} - self._waited
+                self._waited |= new
+                more += [self.rec.orders[i] for i in new if i in self.rec.orders]
+        return self._waited
 
 
 def of(rec):
@@ -497,7 +509,7 @@ def lines(rec, number, config=None, now=None):
         out += ["left: " + l for l in left_to_close(rec, p)] or ["nothing is left: the owner may sign it closed"]
         if p.get("check"):
             out += check_lines(rec, p)
-        elif config is not None and check_waits(config, rec, p, now):
+        if config is not None and check_waits(config, rec, p, now):
             out.append("the phase check waits: " + check_waits(config, rec, p, now))
     return out
 
@@ -751,7 +763,8 @@ def questions(config, now):
     out = []
     if keeper is None:
         return out
-    for oid in sorted(board.load(config.vault_dir).orders):
+    seen = board.load(config.vault_dir)
+    for oid in sorted(i for i, o in seen.orders.items() if not o.get("asked") and in_question(seen, o)):
         with board.locked(config.vault_dir):
             rec = board.load(config.vault_dir)
             o = rec.orders[oid]
@@ -833,6 +846,10 @@ def reading(config, now):
     return (week["used_percentage"], week["resets_at"]) if week else None
 
 
+def _ceiling(config):
+    return config.gate["threshold"] - config.gate.get("owner_reserve", 0)
+
+
 def no_room(config, now=None, points=None):
     """Why a check does not start now: too little of the week is left to finish inside the usage gate; or None. With no
     reading the gate itself is what there is to go by."""
@@ -840,7 +857,7 @@ def no_room(config, now=None, points=None):
     got = reading(config, now)
     if got is None:
         return None
-    ceiling = config.gate["threshold"] - config.gate.get("owner_reserve", 0)
+    ceiling = _ceiling(config)
     need = budget(config) if points is None else points
     if got[0] + need <= ceiling:
         return None
@@ -1022,8 +1039,14 @@ def brief(config, oid, now, item=None, start=False):
         elif over or not left_items(c):
             out.append("last: factory board check end %s%s" % (oid, " (its points are used)" if left_items(c) else ""))
         else:
-            out.append("now, up to %d at once, a phase-checker each: %s" % (at_once(config, rec, now), "; ".join(
-                "%s%s" % (i, " on model " + strongest(config) if c["items"][i]["part"] == "security" else "") for i in next_items(c))))
+            on = lambda i: i + (" on model " + strongest(config) if c["items"][i]["part"] == "security" else "")  # noqa: E731
+            begun = [i for i in left_items(c) if c["items"][i].get("began")]
+            fresh, room = [i for i in next_items(c) if i not in begun], max(0, at_once(config, rec, now) - len(begun))
+            if begun:
+                out.append("begun, no answer yet: %s: start one again only if its phase-checker is gone" % "; ".join(map(on, begun)))
+            if fresh:
+                out.append("%s, a phase-checker each: %s" % (
+                    "now, up to %d%s at once" % (room, " more" if begun else "") if room else "as those end", "; ".join(map(on, fresh))))
             out.append("brief each: \"%s: run factory board brief %s --item <item> first\"; file each: factory board check record %s "
                        "<item> --answer <its file>" % (oid, oid, oid))
         return out
@@ -1215,6 +1238,10 @@ def points(config, number, more, who, now):
         if c["state"] == "ended" and not c.get("left_out"):
             raise board.Refused("points: the check of phase %s covered everything: it runs once" % p["number"])
         c["budget"] = max(c["budget"], used) + int(more)      # past its budget already, they would buy nothing
+        if c["budget"] - used > _ceiling(config):
+            raise board.Refused("points: the check could then use %g more points, and a week has %g inside the usage gate: it would "
+                                "never go on; add %d at most" % (c["budget"] - used, _ceiling(config),
+                                                                 max(0, int(_ceiling(config) - (c["budget"] - int(more) - used)))))
         if c["state"] == "ended":
             c["state"] = "waits"
             for i in c.pop("left_out"):

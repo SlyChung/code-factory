@@ -452,7 +452,7 @@ def vault_orders(config, rec, now, first):
                     tid not in have or owes and all(o["status"] == "done" for o in board.task_orders(rec, tid))) and (
                     not board.aside(rec, tid) or st.goal_work(tid)):
                 oid = board.add_order(config.vault_dir, tid, keeper, now, who="kit", number=floor.reserve_number(config),
-                                      covers=owes or [r["id"] for r in board.requirements(t)])
+                                      covers=owes if tid in have else [r["id"] for r in board.requirements(t)])
                 out.append((keeper, "chore order %s: %s" % (oid, tid)))
             continue
         mine = board.task_orders(rec, tid)

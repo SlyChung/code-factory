@@ -2958,3 +2958,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   only the vault closes a chore of its own, and nobody but the owner makes a listed task one; a chore of the vault's gets an
   order for what a merge gave it; the owner reads which goals were only read; an inspector on a check is told of a single
   report. 5 tests and more of one, failing before.
+- 2026-12-24 V22.3 review 9: 6 findings, all real, fixed. What an order under way waits on goes on while the check is made
+  ready; a chore's first order covers its own requirements too; a check given points says why it waits, on the screens as in
+  `lists`; more points than a week has are refused; the questions to the vault are looked for in one read, with no lock; an
+  item begun is not offered again. 6 tests in a new file (`test_v22_3_reviews_last.py`), failing before.

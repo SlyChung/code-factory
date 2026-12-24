@@ -196,7 +196,7 @@ class TheOrder(Checking):
         said = self.cmd("inspector", "brief", oid)
         self.assertIn("goal:shop-g1: system tests; no fault", said)
         self.assertIn("security:keys: begun, no answer yet", said)
-        self.assertIn("security:keys on model", said.splitlines()[-2])
+        self.assertIn("begun, no answer yet: security:keys on model", said)
         self.ended(oid)
         self.assertEqual(self.p()["check"]["state"], "ended")
 

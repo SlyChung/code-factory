@@ -102,9 +102,11 @@ def of_phase(standing, number, tasks, orders, every, costs, built, now, yours=()
     spans = p.get("held") or []
     check = p.get("check") or None
     late = None
-    if config is not None and not check:
+    if config is not None and (check or {}).get("state") in (None, "waits"):
         import closing
         late = closing.check_waits(config, standing.rec, p, now)
+    if check and check["state"] == "waits":          # one the owner gave more points
+        check, late = None, late or "it goes on once the goals are met and no order of the phase is under way"
     return {"kinds": kinds, "punch": _tasks(standing, tasks), "limit": standing.limit(number),
             "days": [dict({"day": day, "open": d.get("open", 0), "added": len(d.get("added") or [])},
                           **{w: len(d.get(w) or []) for w in WAYS}) for day, d in sorted((p.get("days") or {}).items())],
