@@ -1200,3 +1200,42 @@ its own commits:
 - [x] K2, the record (`bin/placelog.py`): the capacity line's places by state, `place-events.jsonl`, the step's target;
   `GET /api/places`, `GET /api/places-record`, the day's two files.
 - [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
+
+## v22, the rework (the owner's package of 2026-12-23, `docs/build/v22/`; built on `v22-dev`, cut from v21.7)
+
+`v22-dev` is long-lived, so `main` stays free for fixes to the running factory. Start at
+[v22/START-HERE.md](v22/START-HERE.md). Nothing here is installed until the whole rework has been rehearsed. These are the
+first three briefs of seven; the later ones are not written.
+
+### V22.1 ([V22.1-BRIEF-FAST-TESTS.md](v22/V22.1-BRIEF-FAST-TESTS.md))
+
+- [ ] K1, the fence's suite runs once, in pieces.
+- [ ] K2, the simulated day stops waiting on programs.
+- [ ] K3, the board is read once while nothing has changed.
+- [ ] K4, a factory is built once and copied.
+- [ ] K5, the slowest files say each thing once.
+- [ ] K6, a quick run for each push, a full run once.
+- [ ] K7, it stays fast: every file's time recorded, a line at 30 seconds.
+- [ ] Release: the CHANGELOG's entry with its times and defaults, three full runs, the pull request into `v22-dev`.
+
+### V22.2 ([V22.2-BRIEF-INSPECTIONS.md](v22/V22.2-BRIEF-INSPECTIONS.md); beside V22.1, which it takes in before its pull request)
+
+- [ ] K1, one subagent for each report.
+- [ ] K2, every place can be lent.
+- [ ] K3, light or strict, by risk.
+- [ ] K4, every fault in the first denial.
+- [ ] K5, measure it.
+- [ ] The trial: ten invented reports ruled on again. It waits for the owner's; nothing else waits for it.
+- [ ] Release: the CHANGELOG's entry with its defaults, the `upgrades/` file, the pull request into `v22-dev`.
+
+### V22.3 ([V22.3-BRIEF-SUBSTANTIAL-COMPLETION.md](v22/V22.3-BRIEF-SUBSTANTIAL-COMPLETION.md); not started before V22.2 is built)
+
+- [ ] K1, two lists: must finish, and the punch list.
+- [ ] K2, goal work first.
+- [ ] K3, the limit.
+- [ ] K4, orders that keep coming back.
+- [ ] K5, when only the list holds the phase.
+- [ ] K6, the phase check.
+- [ ] K7, closing and rolling over.
+- [ ] K8, measure it and show it.
+- [ ] Release: the CHANGELOG's entry with its defaults, the `upgrades/` file, the rehearsal, the pull request into `v22-dev`.
