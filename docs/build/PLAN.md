@@ -1226,7 +1226,7 @@ first three briefs of seven; the later ones are not written.
 - [x] K4, every fault in the first denial.
 - [x] K5, measure it.
 - [ ] The trial: ten invented reports ruled on again. It waits for the owner's; nothing else waits for it.
-- [ ] Release: the CHANGELOG's entry with its defaults, the `upgrades/` file, the pull request into `v22-dev`.
+- [x] Release: the CHANGELOG's entry with its defaults, the `upgrades/` file, the pull request into `v22-dev`.
 
 ### V22.3 ([V22.3-BRIEF-SUBSTANTIAL-COMPLETION.md](v22/V22.3-BRIEF-SUBSTANTIAL-COMPLETION.md); not started before V22.2 is built)
 

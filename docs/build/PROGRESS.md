@@ -2893,3 +2893,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   rules and the merge skill say it now.
 - 2026-12-24 V22.2 review 15: 1 finding, real, its test failing before: the monitor took the tests of an order that had been
   stuck and freed, accepted since, for the order's end.
+- 2026-12-24 V22.2 review 16, at cec2ee7: clear. 67 findings in fifteen rounds before it. PLAN's Release box ticked, the
+  CHANGELOG says what a row may read; no code changed since. The trial stays open.

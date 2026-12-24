@@ -98,6 +98,9 @@ rework has been rehearsed.**
   before it rules: in the form, for this order, at the commit reported, a confirm with no fault, a denial with each
   fault's requirement, question, place and what, within the word limit. Anything else is refused and rules nothing. The
   command prints the conformance row, and each line for the vault.
+- **Each row says what is proved.** A tests order's rows read `pending`, or `passing` for a test marked existing; a
+  requirement denied never reads as proved. An `owner run` row carries its command, and the kit prints the run request, which
+  the inspector may now file on the order it has just ruled on.
 - **The plain `factory board rule <wo> confirm` and `deny` are the owner's only now.**
 - **Missing or refused, a new one is briefed once.** A second time the order is reported stuck, still reported work, and
   goes back to reported when the owner frees it.
