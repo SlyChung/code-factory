@@ -3058,3 +3058,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.3 review 39: 2 findings, both real, one cause: merged into a task that has no requirement yet either, the
   other's was the only one, so the target's own fault was in nothing and its order was judged by the other's. 1 test, failing
   before.
+- 2026-12-24 V22.3 review 40: 5 findings, all real, on faults filed with no requirement: merged, such a one is asked for whole,
+  with its place, in one sentence the vault's check takes, the vault's own proven by its check; an order that covers none is
+  judged by what its task had before the merge; and a fault filed in a code repository, by the phase check or a second look
+  (v22.2), is a chore, as method/spec-system.md says of a task with no section behind it. 3 tests and more of one, failing before.

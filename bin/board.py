@@ -2507,7 +2507,7 @@ def run(argv, config, who, now, out=print):
         if len(a) != 2:
             raise Refused("usage: factory board rule <wo> --answer <the order-inspector's file>")
         ruled, filed = inspections.rule(config, a[1], path, who, now, reopen=theloop.cleared_waiting(config, a[1]))
-        chore = filed and load(vault).tasks[filed[0]["task"]]["front"].get("type") == "chore"
+        chore = filed and load(vault).tasks[filed[0]["task"]]["front"].get("component") == "vault"
         out("%s %s by %s, %s%s" % (a[1], "confirmed" if ruled["verdict"] == "confirm" else "denied", who, ruled["risk"],
                                    "; filed for the %s: " % ("vault" if chore else "planner") + ", ".join(f["task"] for f in filed) if filed else ""))
         for line in inspections.after(ruled, load(vault), a[1]):

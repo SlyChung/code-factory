@@ -681,9 +681,19 @@ def _asked_to_drop(rec, tid, verb):
         raise board.Refused("%s: the vault is being asked whether %s may be dropped (%s): not until it has answered" % (verb, tid, asked))
 
 
-def _said_as_one(item, rid):
-    """The requirement of a task nobody gave one yet, a fault filed as found: what its title says."""
-    return {"id": rid, "text": "%s (%s)" % ((board._title(item) or "What it asks for holds").replace("^", ""), item["id"]), "lines": []}
+FOUND_RE = re.compile(r"^Found (?:by|ruling on) .*?, at (\S.*?): (.+)$")
+
+
+def _said_as_one(vault, item, rid):
+    """The requirement of a task nobody gave one yet: what was found and where, whole, for a fault filed as found, else its
+    title; one sentence. The vault's own is proven by its check, on the page it was found in."""
+    found = next((m for l in board.body_lines(item) for m in [FOUND_RE.match(l)] if m), None)
+    where, what = found.groups() if found else ("", board._title(item) or "What it asks for holds")
+    what = re.sub(r"[.?!]+(\s+)(?=[A-Z0-9])", r";\1", what.replace("^", "").strip().rstrip(".?! "))
+    front, page = item.get("front") or {}, re.sub(r":[0-9][0-9,:-]*$", "", where.strip("` "))
+    vaults = front.get("type") == "chore" and front.get("component") == "vault"
+    check = "  check:: vault" + (" · " + page if page.endswith(".md") and os.path.isfile(os.path.join(vault, page)) else "")
+    return {"id": rid, "text": "%s (%s)." % (what, ", ".join(x for x in (where, item["id"]) if x)), "lines": [check] if vaults else []}
 
 
 def merge(vault, tid, into, why, who, now, ticked=()):
@@ -713,16 +723,15 @@ def merge(vault, tid, into, why, who, now, ticked=()):
                                 "them the other way round" % (tid, ", ".join(map(str, steps)), into))
         used = [int(r["id"].rsplit("-r", 1)[1]) for r in board.requirements(target) if re.search(r"-r[0-9]+$", r["id"])]
         n, block = max([0] + used), next((b for b in target["body"] if "requirements" in b), None)
-        moved = board.requirements(rec.tasks[tid]) or [_said_as_one(rec.tasks[tid], tid)]
+        moved = board.requirements(rec.tasks[tid]) or [_said_as_one(vault, rec.tasks[tid], tid)]
         if block is None:
             block = {"requirements": []}
             target["body"] += [{"text": ["", "## Requirements", ""]}, block]
-        orders = []
-        if not board.requirements(target):        # its own fault first, and its orders are judged by that one alone
+        if not board.requirements(target):        # its own fault first
             n += 1
-            block["requirements"].insert(0, _said_as_one(target, "%s-r%d" % (into, n)))
-            orders = [("orders", dict(o, covers=["%s-r%d" % (into, n)])) for o in board.task_orders(rec, into)
-                      if o["status"] != "withdrawn" and not o.get("covers")]
+            block["requirements"].insert(0, _said_as_one(vault, target, "%s-r%d" % (into, n)))
+        own = [r["id"] for r in board.requirements(target)]       # what an order that covers none was written for, and is judged by
+        orders = [("orders", dict(o, covers=own)) for o in board.task_orders(rec, into) if o["status"] != "withdrawn" and not o.get("covers")]
         for r in moved:
             n += 1
             at = max([i + 1 for i, x in enumerate(block["requirements"]) if "id" in x] or [0])
@@ -1296,10 +1305,10 @@ def _found_task(rec, n, f, oid, item, taken, who, now):
     prefix = re.sub(r"-g[0-9]+$", "", goal)
     used = [int(m.group(1)) for t in list(rec.tasks) + taken for m in [re.fullmatch(re.escape(prefix) + r"-t([0-9]+)", t)] if m]
     tid, plain = "%s-t%d" % (prefix, max([0] + used) + 1), f["what"].replace("^", "")
-    chore = f["repository"] == "vault"                    # the vault's own: the loop orders it from there, nobody plans it
-    kind = "chore" if chore else "task"
+    vaults = f["repository"] == "vault"                   # the vault's own: the loop orders it from there, nobody plans it
+    kind = "chore"                                        # no section of the spec behind it (method/spec-system.md)
     front = {"type": kind, "id": tid, "goal": "[[%s]]" % goal, "builds": [], "component": f["repository"], "waits_for": [],
-             "rank": "0", "state": "open" if chore else "planned", "orders": [], "replaces": [], "holds": [], "tags": [kind]}
+             "rank": "0", "state": "open" if vaults else "planned", "orders": [], "replaces": [], "holds": [], "tags": [kind]}
     body = "\n\n## Found by the phase check\n\nFound by %s, item %s, at %s: %s\n" % (oid, item, f["where"].replace("^", ""), plain)
     task = board._note_item("tasks", tid, front, " ".join(plain.split()[:12]), body)
     task["from_check"] = oid

@@ -268,9 +268,52 @@ class GapsForEachRequirement(C.Checking):
         self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
         own, other = self.board.requirements(self.t(self.b))
         self.assertIn(self.b, own["text"])
+        self.assertTrue(own["text"].endswith("."))
         self.assertIn(self.a, other["text"])
         self.assertEqual(self.o(oid)["covers"], [own["id"]], "its order is judged by what it was written for")
         self.assertEqual(self.t(self.b)["gained"], [other["id"]])
+
+    def test_an_order_that_names_no_requirement_is_judged_by_the_task_s_own(self):
+        oid = self.work(self.b, "smiths")
+        own = [r["id"] for r in self.board.requirements(self.t(self.b))]
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            self.board._save(self.vault, rec, "orders", dict(rec.orders[oid], covers=[]), "test", P.NOW, "set", {})
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        rec = self.rec()
+        self.assertEqual(self.board.coverable(rec, rec.orders[oid]), own)
+
+    def found(self, repository, where, what):
+        """A fault as the phase check files it."""
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            f = {"repository": repository, "where": where, "what": what, "weight": "punch"}
+            item = self.closing._found_task(rec, "5", f, "x", "goal:shop-g1", [], "inspector", P.NOW)
+            self.board._save(self.vault, rec, "tasks", item, "test", P.NOW, "add", {})
+        return item["id"]
+
+    def wrong_of(self, tid):
+        import fleetcheck
+        return sorted(f["rule"] for f in fleetcheck.check_vault(self.config(), None) if tid in str(f))
+
+    def test_two_faults_the_check_filed_are_merged_whole_and_pass_the_vault_s_check(self):
+        what = "The bill rounds each line before it adds them up. A cart of three or more lines is a cent short"
+        a, b = self.found("gamma", "store/bill.py:40", what), self.found("gamma", "store/bill.py:52", "The total is not rounded")
+        self.assertEqual((self.wrong_of(a), self.wrong_of(b)), ([], []), "a task with no section behind it is a chore")
+        self.cmd("planner", "merge", a, "--into", b, "--why", "one cause")
+        own, other = self.board.requirements(self.t(b))
+        self.assertEqual(own["text"], "The total is not rounded (store/bill.py:52, %s)." % b)
+        self.assertEqual(other["text"], "The bill rounds each line before it adds them up; A cart of three or more lines is a cent "
+                         "short (store/bill.py:40, %s)." % a)
+        self.assertEqual(self.wrong_of(b), [])
+
+    def test_two_of_the_vault_s_are_proven_by_its_check(self):
+        with open(os.path.join(self.vault, "Home.md"), "w") as h:
+            h.write("# Home\n")
+        a, b = self.found("vault", "Home.md:3", "It names no store"), self.found("vault", "nowhere:1", "It says too much")
+        self.cmd("planner", "merge", a, "--into", b, "--why", "one page")
+        self.assertEqual([r["lines"] for r in self.board.requirements(self.t(b))], [["  check:: vault"], [
+            "  check:: vault · Home.md"]], "on the page it was found in, where there is one")
 
     def test_a_merge_keeps_what_the_closed_phase_counted(self):
         with self.board.locked(self.vault):

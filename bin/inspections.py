@@ -609,10 +609,10 @@ def _task_for(rec, o, f, taken):
     tid = "%s-t%d" % (prefix, max([0] + used) + 1)
     plain = lambda s: s.replace("^", "")                       # noqa: E731  (a block ID is the kit's to give)
     title = " ".join(plain(f["what"]).split()[:12])
-    kind = "chore" if of.get("type") == "chore" and of.get("component") == "vault" else "task"      # the vault's own
+    kind, vaults = "chore", of.get("type") == "chore" and of.get("component") == "vault"      # no section of the spec behind it
     front = {"type": kind, "id": tid, "goal": "[[%s]]" % goal, "builds": [], "component": of.get("component") or "",
              "waits_for": [], "rank": str(of.get("rank") or 0),
-             "state": "open" if kind == "chore" else "planned",      # the loop orders the vault's from there: nobody plans it
+             "state": "open" if vaults else "planned",      # the loop orders the vault's from there: nobody plans it
              "orders": [], "replaces": [], "holds": [], "tags": [kind]}
     body = "\n\n## Found by the inspector\n\nFound ruling on %s, in a part that did not change since its first look. For " \
            "%s, %s, at %s: %s\n" % (o["id"], f["requirement"] or "no requirement", f["question"], f["where"],

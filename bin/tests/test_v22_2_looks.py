@@ -221,14 +221,14 @@ class SecondLook(I.Inspected):
                 self.fault(2, "not built", where="tests/test_clock.py:%d" % n)]), "changed since the last look")
         self.filed(oid, self.answer(oid, "confirm", later=[self.fault(2, "not built", where="tests/test_clock.py:4")]))
 
-    def test_a_fault_in_the_vault_s_chore_is_a_chore_of_the_vault_s(self):
-        for front, want in (({"type": "chore", "component": "vault"}, "chore"), ({"type": "chore", "component": "alpha"}, "task"),
-                            ({"type": "task", "component": "alpha"}, "task")):
+    def test_a_fault_is_a_chore_and_the_vault_s_own_is_open(self):
+        for front, want in (({"type": "chore", "component": "vault"}, "open"), ({"type": "chore", "component": "alpha"}, "planned"),
+                            ({"type": "task", "component": "alpha"}, "planned")):
             rec = self.rec()
             rec.tasks["alpha-t1"]["front"].update(front)
             item = self.ins._task_for(rec, {"id": "x", "task": "alpha-t1"}, self.fault(), [])
             self.assertEqual((item["front"]["type"], item["front"]["tags"], item["front"]["state"]),
-                             (want, [want], "open" if want == "chore" else "planned"), "the loop orders an open one")
+                             ("chore", ["chore"], want), "no section is behind it, and the loop orders an open one")
 
     def test_a_fault_in_a_file_taken_away_is_never_a_later_one(self):
         oid = self.report(files={"tests/test_clock.py": "x = 1\n", "tests/test_far.py": "far = 1\n"})
