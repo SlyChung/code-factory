@@ -3046,3 +3046,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.3 full run at review 32 (f580778e): 9,926 run, 9,921 passed, 0 failed, 5 skipped (981 s). Review 35: 4
   findings, all real: two of `lists <phase>` before an approval; gaps for each requirement jumped when lists were approved; and
   a changed spec requirement named a task that had been moved, merged or dropped. 4 tests, all failing before.
+- 2026-12-24 V22.3 review 36: 1 finding, real: a phase's gaps for each requirement jumped on the day it closed, as the
+  requirements of what it carried left it. 1 test, failing before.

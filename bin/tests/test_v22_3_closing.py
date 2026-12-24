@@ -10,6 +10,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "monitor", "collector"))
 import phases as P  # noqa: E402
 import test_v22_3_phase_check as C  # noqa: E402
 
@@ -203,6 +204,29 @@ class Rehearsal(Closing):
         self.assertEqual([len(d[k]) for k in ("added", "done", "merged", "moved")], [4, 1, 1, 1])
         self.assertEqual(len(self.p()["held"]), 1)
         self.assertEqual(self.board.git(self.vault, "status", "--porcelain").stdout.strip(), "", "every step is committed")
+
+
+class GapsForEachRequirement(C.Checking):
+    def test_the_close_that_carries_tasks_changes_nothing_of_it(self):
+        import work_source
+
+        def per():
+            doc = work_source.work(self.rec(), [], P.NOW, owners=("owner",), vault="keeper", agents={}, costs={})
+            return next(p for p in doc["phases"] if p["number"] == "5")["gaps"]["build_per_requirement"]
+        self.cmd("planner", "gap", "add", "5", "task", "which of the two?", "--holds", self.b)
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            gap, = rec.gaps.values()
+            self.board._save(self.vault, rec, "gaps", dict(gap, closed=P.NOW, closed_by="keeper"), "test", P.NOW, "set", {})
+        before = per()
+        self.assertTrue(before)
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            p = rec.phases["phase-5"]
+            items = self.closing.closing_items(rec, dict(p, receiver="shop-g2"), "owner", P.NOW, "2027-01-15")
+            self.board._save_many(self.vault, rec, items + [("phases", dict(p, closed="2027-01-15"))], "test", P.NOW, "sign", {})
+        self.assertEqual(self.closing.of(self.rec()).phase(self.b), "6")
+        self.assertEqual(per(), before)
 
 
 if __name__ == "__main__":

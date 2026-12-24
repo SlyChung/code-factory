@@ -392,6 +392,8 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         opened_at = _opened_at(p, signed) if p else None
         build = [g for g in mine_gaps if opened_at is not None and (g.get("opened") or 0) >= opened_at]
         reqs, every = sum(g["requirements"] for g in gs), sum(asked[g["id"]] for g in gs)
+        every += sum(len(_requirements(t)) for tid, t in rec.tasks.items() if task_phase(tid) != n and any(
+            str(c.get("phase")) == n for c in t.get("carried") or []))        # what its close carried on was asked of it
         rulings = [r for o in rec.orders.values() if order_phase(o) == n for r in o.get("rulings") or []]
         conf = sum(1 for r in rulings if r.get("verdict") == "confirm")
         den = sum(1 for r in rulings if r.get("verdict") == "deny")
