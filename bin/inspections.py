@@ -494,17 +494,25 @@ def judge(config, rec, o, answer):
     unknown = [r["requirement"] for r in answer["rows"] if may and r["requirement"] not in may]
     if unknown:
         raise Wrong("a row names %s, no requirement %s covers (%s)" % (unknown[0], oid, ", ".join(may)))
+    built = [r for r in answer["rows"] if r["result"] != "pending" and not (
+        r["result"] == "passing" and r.get("existing"))] if asked == TESTS else []
+    if built:                                             # whatever the verdict: each row goes in the conformance note
+        raise Wrong("these are tests, and its row for %s reads %s: its code is not written, so it is `pending`; "
+                    "`passing` takes \"existing\": true, for a test marked as covering what the code does already" % (
+                        built[0]["requirement"], built[0]["result"]))
+    denied = {f["requirement"] for f in answer["faults"]}
+    proved = [r for r in answer["rows"] if r["requirement"] in denied and r["result"] in PROVED]
+    if proved:
+        raise Wrong("it denies %s, and its row reads %s: a requirement denied is proved by nothing" % (
+            proved[0]["requirement"], proved[0]["result"]))
+    if answer["verdict"] == "deny":                       # nothing is run by the owner of work that comes back changed
+        for r in answer["rows"]:
+            r.pop("run", None)
     if answer["verdict"] == "confirm":
         rows = {r["requirement"] for r in answer["rows"]}
         missing = [r for r in may if r not in rows]
         if missing:
             raise Wrong("it confirms with no row for %s: every requirement has its row" % ", ".join(missing))
-        built = [r for r in answer["rows"] if r["result"] != "pending" and not (
-            r["result"] == "passing" and r.get("existing"))] if asked == TESTS else []
-        if built:
-            raise Wrong("it confirms tests, and its row for %s reads %s: its code is not written, so it is `pending`; "
-                        "`passing` takes \"existing\": true, for a test marked as covering what the code does already" % (
-                            built[0]["requirement"], built[0]["result"]))
         unproved = [] if asked == TESTS else [r for r in answer["rows"] if r["result"] not in PROVED]
         if unproved:
             raise Wrong("it confirms, and its row for %s reads %s: a requirement confirmed is %s" % (

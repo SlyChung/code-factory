@@ -1186,7 +1186,7 @@ def request_run(config, f, who, now):
     if o is None:
         raise Refused("%s is no work order of the board" % oid)
     last = (o.get("rulings") or [{}])[-1]     # v22.2: a row it has just ruled the owner's to run; the order is ruled on, and
-    ruled = last.get("by") == who and bool(last.get("runs")) and o["status"] != "held"       # waits for nothing
+    ruled = last.get("by") == who and last.get("verdict") == "confirm" and bool(last.get("runs")) and o["status"] != "held"       # waits for nothing
     if not ruled and (o["status"] != "picked" or o.get("agent") != who):
         raise Refused("run: %s is %s, %s's; a run request is filed on your own picked order" % (
             oid, o["status"], o.get("agent")))
@@ -1241,7 +1241,7 @@ def request_run(config, f, who, now):
         h.write(raw)
     try:
         if ruled:
-            _order_change(config.vault_dir, oid, who, now, "run", lambda rec, o: [make(rec, rid)])
+            _order_change(config.vault_dir, oid, who, now, "run request", lambda rec, o: [make(rec, rid)])
         else:
             _link(config.vault_dir, oid, who, now, "run", "run", rid, make=make, where=f["--where"])
     except BaseException:
@@ -2150,6 +2150,7 @@ def show(rec, nid, config=None):
             ("waits on " + ", ".join(i for _, i in left)) if left else "",
             ("covers " + ", ".join(item["covers"])) if item.get("covers") else "",
             ("stage " + item["stage"]) if item.get("stage") else "",
+            ("tests accepted at %s, code next" % item["frozen"].get("commit")) if item.get("frozen") else "",
             ("risk " + (", ".join(item["risk"]) or "none, light")) if item.get("risk") is not None else "",
             ("found strict: " + ", ".join(item["raised"])) if item.get("raised") else "",
             ("text: " + item["text"]) if item.get("text") else "", _shown_score(rec, nid, config)] if p)

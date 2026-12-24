@@ -128,6 +128,35 @@ class TheAnswer(Inspected):
         self.assertLess(len(r.stdout.split()), 60)
         self.assertNotIn("word word", r.stdout)
 
+    def test_a_denial_s_rows_prove_nothing_it_denies_and_ask_nothing_of_the_owner(self):
+        tests = self.report()
+        row = lambda n, result, **more: dict({"requirement": "alpha-t1-r%d" % n, "test": "t", "result": result}, **more)
+        self.not_ruled(tests, self.answer(tests, "deny", faults=[self.fault()], rows=[row(2, "passing")]),
+                       "its code is not written")
+        code = self.report("code")
+        fault = self.fault(question="matches", where="store/clock.py:1")
+        self.not_ruled(code, self.answer(code, "deny", faults=[fault], rows=[row(1, "passing")]),
+                       "it denies alpha-t1-r1, and its row reads passing")
+        r = self.filed(code, self.answer(code, "deny", faults=[fault], rows=[
+            row(1, "failing"), row(2, "owner run", run={"command": "make root-test", "cwd": "x", "user": "root"})]))
+        self.assertNotIn("run request", r.stdout)
+        self.assertNotIn("runs", self.o(code)["rulings"][-1])
+
+    def test_tests_accepted_once_it_was_freed_are_told_as_accepted(self):
+        import theloop
+        oid = self.board.add_order(self.vault, "alpha-t1", "smiths", NOW, who="planner", covers=self.reqs,
+                                   extra={"kind": "one", "phase": "tests"})
+        self.board.settle(self.vault, NOW)
+        self.board.pick(self.vault, oid, "smiths", NOW)
+        self.report(oid=oid)
+        sha = self.o(oid)["report"]["commit"]
+        self.board.stuck(self.vault, oid, "no answer, twice", "inspector", NOW, unruled=True)
+        self.board.free(self.vault, oid, "owner", NOW + MIN)
+        self.filed(oid, self.answer(oid))
+        self.assertEqual(self.o(oid)["status"], "open")
+        self.assertIn("its tests accepted and frozen: write its code", theloop.tell_line(self.rec(), self.o(oid), "smiths"))
+        self.assertIn("tests accepted at %s, code next" % sha, self.board.show(self.rec(), oid, self.config()))
+
     def test_the_ruling_keeps_the_commit_as_it_was_reported(self):
         oid = self.report()
         sha = self.o(oid)["report"]["commit"]
@@ -247,6 +276,9 @@ class TheAnswer(Inspected):
         run = self.run_board(*form, where="inspector")
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertNotIn("held on it", run.stdout)
+        logged = [e["what"] for e in self.board.log_entries(self.vault) if e.get("id") == oid]
+        self.assertIn("run request", logged)
+        self.assertNotIn("run", logged, "an order held on one, and the monitor would show it so")
         self.assertEqual((self.o(oid)["status"], [x["orders"] for x in self.rec().runs.values()]), ("done", [[oid]]))
         self.assertIn("row: ^alpha-t1-r2 \u00b7 t \u00b7 owner run", r.stdout)
         tests = self.report()

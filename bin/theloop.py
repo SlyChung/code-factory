@@ -606,6 +606,8 @@ OPEN_INSPECTOR_LINE = ("%s is open on your job list (%s). factory board jobs %s:
                        "it first; otherwise pick the top open order (method/the-loop.md).")
 REOPENED_LINE = ("%s was denied after your session was cleared: %s It is open on your job list again. "
                  "factory board jobs %s")
+CODE_OPEN_LINE = ("%s is open on your job list again (%s), its tests accepted and frozen: write its code. factory board show "
+                  "%s names the commit; factory board jobs %s")
 RULE_LINE = "%s is reported, on your job list to rule on (%s). factory board jobs %s"
 
 
@@ -655,6 +657,8 @@ def tell_line(rec, o, stem, freed=False, rules=False):
         return REOPENED_LINE % (o["id"], note, stem)
     if freed:
         return FREE_LINE % (o["id"], task, stem)
+    if o["status"] == "open" and last == "confirm" and board.phase_of(o) == "code":     # v22.2: ruled on after it was stuck
+        return CODE_OPEN_LINE % (o["id"], task, o["id"], stem)
     return (OPEN_INSPECTOR_LINE if rules else OPEN_LINE) % (o["id"], task, stem)
 
 

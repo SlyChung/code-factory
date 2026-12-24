@@ -2885,3 +2885,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   its line for a requirement with no test; and the run request a ruling asks for was refused to the inspector, its order
   being the trade's and ruled on (as it was before v22.2): the inspector files it on an order whose row it has just ruled
   `owner run`, and the order waits for nothing.
+- 2026-12-24 V22.2 review 13: 1 finding, real, its test failing before: that request was logged as `run`, which the monitor
+  reads as an order held; it is logged as `run request`.
+- 2026-12-24 V22.2 review 14: 4 findings, all real; 2 tests more fail on the code before, one was words. A denial's rows could
+  still read proved, and asked the owner to run code just refused; a trade whose order was stuck, freed and then confirmed was
+  not told its tests were accepted; and nobody but the reader of one page was told to record a fault found later: the shared
+  rules and the merge skill say it now.

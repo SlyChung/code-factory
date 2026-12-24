@@ -57,6 +57,13 @@ check = "same_as"
 expect = "agents/inspector/skills/inspect-a-code-order/SKILL.md"
 
 [[change]]
+what = "the work a merge skill, rendered from method/inspection.md: a fault found later in confirmed work is recorded"
+agents = "type:inspector"
+path = "{dir}/.claude/skills/work-a-merge/SKILL.md"
+check = "same_as"
+expect = "agents/inspector/skills/work-a-merge/SKILL.md"
+
+[[change]]
 what = "the planner's order-writer subagent: names the risk an order touches"
 agents = "type:planner"
 path = "{dir}/.claude/agents/order-writer.md"

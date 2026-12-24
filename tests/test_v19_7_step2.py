@@ -261,6 +261,7 @@ LATER_WORDS["method/board.md"].append(("v21", 29))
 LATER_WORDS["method/the-loop.md"].append(("v21.2", 245))
 LATER_WORDS["method/board.md"].append(("v21.2", 9))
 LATER_WORDS["agents/trade/charter.md"].append(("v21.2", 1))
+LATER_WORDS.setdefault("method/how-the-factory-works.md", []).append(("v22.2", 35))
 LATER_WORDS.setdefault("method/inspection.md", []).append(("v21.2", 110))
 # v21.5 (K5): pick every order the kit names, a result is a new turn, and past its threshold a trade takes no new one
 LATER_WORDS["method/the-loop.md"].append(("v21.5", 65))
@@ -272,7 +273,7 @@ LATER_WORDS.setdefault("agents/inspector/test-inspector.md", []).append(("v22.2"
 LATER_WORDS.setdefault("agents/planner/charter.md", []).append(("v22.2", 17))
 LATER_WORDS.setdefault("agents/planner/order-writer.md", []).append(("v22.2", 14))
 LATER_WORDS.setdefault("method/board.md", []).append(("v22.2", 56))
-LATER_WORDS.setdefault("method/inspection.md", []).append(("v22.2", 673))
+LATER_WORDS.setdefault("method/inspection.md", []).append(("v22.2", 696))
 LATER_WORDS.setdefault("method/planning.md", []).append(("v22.2", 94))
 # Files a later release adds to the three folders
 ADDED_FILES = {"agents/inspector/order-inspector.md": "v22.2"}

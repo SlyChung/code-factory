@@ -25,7 +25,12 @@ def make(board, rec, oid, verdict, failed=(), notes="", **more):
            "faults": faults, "later": [],
            "rows": [{"requirement": r, "test": "test_one",
                      "result": "pending" if asked == inspections.TESTS else "passing"} for r in may], "vault": []}
-    return dict(doc, **more)
+    doc.update(more)
+    denied = {f.get("requirement") for f in doc["faults"] if isinstance(f, dict)} if isinstance(doc["faults"], list) else ()
+    if "rows" not in more:
+        doc["rows"] = [dict(r, result="failing") if r["requirement"] in denied and r["result"] == "passing" else r
+                       for r in doc["rows"]]
+    return doc
 
 
 def write(root, doc, name="answer.json"):

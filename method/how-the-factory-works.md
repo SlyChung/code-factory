@@ -36,6 +36,9 @@ reported, and a letter moves nothing. **A task is done only when the inspector c
 requirement proven by its tests, at a named commit, or waiting on the owner's run (`method/working-with-the-owner.md`).
 **Nobody re-verifies a commit before it merges;** the inspector checks after.
 
+**A fault you find in work already confirmed is recorded on its order,** `factory board fault <wo> --requirement <id>
+--where "<path:line>" --what "<it>"`, by whoever finds it: it moves nothing, and tells what inspections miss.
+
 **Each piece of a task is two orders, tests then code.** The test-maker's tagged tests are committed first, failing
 on the current code, and the requirement IDs go on the repository's pending list. Tests follow the spec: a task that
 changes built behaviour names the requirements it changes in `replaces:`, and its tests order rewrites or
