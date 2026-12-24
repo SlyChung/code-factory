@@ -14,7 +14,9 @@ both are inspected the same way.
    its IDs, as step 2 briefs it: you read neither the list nor the tests yourself.
 2. **Brief the `test-runner`** on the task's frozen tests at the reported commit, the pending list there, and the
    diff of those tests against the commit you accepted: **a frozen test that changed fails the task,** unless the
-   change came back through you. Every test passes, at a named commit.
+   change came back through you. Every test passes, at a named commit. **A requirement the brief marks the owner's
+   to run is run by nobody here:** its row is `owner run`, with the command, folder and user. **One it gives
+   `factory check vault` has no test:** run that, and its row is what it says.
 3. **Brief one `code-checker` for the order where it is light, one for each requirement of the order where it is
    strict,** each a clean start, told light or strict, with each section as text (the brief says where). **Code doing something the
    sections don't explain is drift:** report it.

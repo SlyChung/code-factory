@@ -61,7 +61,7 @@ commit a generated file names.
 stays yours,** from what it returns.
 
 **A test that needs root, a network or real data is not yours to run.** File a run request for the owner
-naming the command and an output file, in the goal's close batch (`method/working-with-the-owner.md`). When the
+naming the command (the kit prints it at your ruling) and an output file, in the goal's close batch (`method/working-with-the-owner.md`). When the
 console pokes you, read the results there as your own run; until then, write its row `owner run`. **A run request is
 filed by its form, `factory board run`;** `--refiles` replaces a waiting one, `--after` orders steps, and two
 purposes are never one request. **A requirement

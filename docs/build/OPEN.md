@@ -278,6 +278,8 @@ Made on the way, each undone by one edit until agents work by it:
   the answer's word is taken.
 - **What an inspection raised to strict holds** for the code order and for a replacement.
 - **A task filed from a second look** goes under the same goal and component, as its next task, and names its order.
+- **An answer's row the owner has to run** carries the command, its folder and its user, and the kit prints the run request
+  for the inspector to file.
 - **Trades keep the 20 subagents the kit assumed;** only the inspector is sized by Claude Code's 64 (32 on 4 GB or less).
 - **Any type that works orders may record a fault found later,** the millwright apart.
 

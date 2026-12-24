@@ -2859,3 +2859,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   context's threshold was told of more reports, so it was never cleared; a code order nobody had picked lost its tests' raise
   when replaced; `uv run` or `python3 -m` hid a ruling from the fence, which now refuses `board rule` to a subagent of the
   inspector's by whatever runs it. The fence: 3,117 checks.
+- 2026-12-24 V22.2 review 7: 5 findings, all real; 5 tests fail on the code before. A new inspector's session was not told of
+  the reports its last one had been; the same words at another file dropped a fault without a word; a place written as a
+  test's ID was read as no file; and the `order-inspector` was not told which requirement is the owner's to run or proved by
+  `factory check vault`. Decided: an `owner run` row carries its command, folder and user, and the kit prints the run request
+  to file. The full run on review 6's commit was stopped a third in, 0 failed so far, as the code had moved on.

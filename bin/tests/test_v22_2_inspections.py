@@ -212,7 +212,12 @@ class TheAnswer(Inspected):
             self.not_ruled(oid, self.answer(oid, rows=rows(("passing", bad))), "its row for alpha-t1-r2 reads " + bad)
         twice = rows(("failing", "passing")) + rows(("passing",))
         self.not_ruled(oid, self.answer(oid, rows=twice), "its row for alpha-t1-r1 reads failing")
-        r = self.filed(oid, self.answer(oid, rows=rows(("passing", "owner run"))))
+        mine = rows(("passing", "owner run"))
+        self.not_ruled(oid, self.answer(oid, rows=mine), "row 2 is the owner's to run: `run` holds its command, cwd and user")
+        mine[1]["run"] = {"command": "make root-test", "cwd": "~/alpha", "user": "root"}
+        r = self.filed(oid, self.answer(oid, rows=mine))
+        self.assertIn("run request to file, where the goal's close batch has none for it: ^alpha-t1-r2, in ~/alpha as root: "
+                      "make root-test", r.stdout)
         self.assertIn("row: ^alpha-t1-r2 \u00b7 t \u00b7 owner run", r.stdout)
         tests = self.report()
         self.filed(tests, self.answer(tests, rows=rows(("failing", "pending"))))
@@ -305,6 +310,17 @@ class TheBrief(Inspected):
         self.assertIn("helpers: at most 3 at once", self.brief(oid))
         self.write_config(CONFIG + BOARD + "\n[subagents.inspector]\nconcurrent = 5\n")
         self.assertIn("helpers: at most 5 at once", self.brief(oid))
+
+    def test_it_says_which_requirement_nobody_here_runs_a_test_for(self):
+        r = self.run_board("add", "requirement", "alpha-t1", "The clock keeps commit 3", "--run-owner", where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.ins._marks({"lines": ["  check:: vault \u00b7 Specs/The clock.md", "  spec:: ^clock-r7"]}),
+                         ["  no test: `factory check vault 'Specs/The clock.md'` decides it, at the vault's commit"])
+        self.assertIn("`factory check vault` decides it", self.ins._marks({"lines": ["  check:: vault"]})[0])
+        self.reqs.append("alpha-t1-r3")
+        said = self.brief(self.report())
+        self.assertEqual(said.count("the owner's to run"), 1)
+        self.assertIn("its row is `owner run`, with its `run`", said.split("^alpha-t1-r3")[1])
 
     def test_it_says_where_the_section_of_each_requirement_is(self):
         for text, spec in (("The clock keeps commit 3", "clock-r7"), ("The clock keeps commit 4", "clock-r8")):

@@ -92,6 +92,20 @@ class EveryPlace(V.Several):
         self.turn(NOW + 6 * MIN)
         self.assertEqual(len(self.told()), 2, "told once, and no report left is new to it")
 
+    def test_a_new_session_is_told_of_the_reports_its_last_one_was(self):
+        self.sessions = True
+        orders = self.six()
+        self.lane("inspector", session="s1", session_t0=NOW)
+        self.turn(NOW + MIN)
+        self.lane("inspector", state="working", own="idle", subs=1, session="s1", session_t0=NOW)
+        self.turn(NOW + 2 * MIN)
+        self.assertEqual(len(self.told()), 1)
+        self.lane("inspector", state="working", own="idle", subs=1, session="s2", session_t0=NOW + 3 * MIN)
+        self.turn(NOW + 4 * MIN)
+        self.turn(NOW + 5 * MIN)
+        self.assertEqual(len(self.told()), 2, "cleared since: it knows of its list's top alone; told once")
+        self.assertIn("(%s)" % ", ".join(orders), self.told()[1])
+
     def test_a_number_the_owner_wrote_still_caps_it_and_the_screen_says_so(self):
         orders = self.six()
         self.board_set("inspector_rulings = 4\n")

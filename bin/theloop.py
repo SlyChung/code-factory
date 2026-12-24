@@ -743,9 +743,11 @@ def tell_said(state, stem, ids, now):
     state["tells_said"] = ((state.get("tells_said") or []) + [[now, stem, i] for i in ids])[-TELLS_KEPT:]
 
 
-def told_since_report(state, stem, o):
-    """v22.2 (K2): whether a line named this report to the inspector since it was reported."""
-    return any(s == stem and i == o["id"] and t >= (o.get("since") or 0) for t, s, i in state.get("tells_said") or [])
+def told_since_report(state, stem, o, lane):
+    """v22.2 (K2): whether a line named this report to the inspector since it was reported, and in the session it has now:
+    one cleared or restarted since knows of its list's top alone."""
+    since = max(o.get("since") or 0, (lane or {}).get("session_t0") or 0)
+    return any(s == stem and i == o["id"] and t >= since for t, s, i in state.get("tells_said") or [])
 
 
 def tells_end(state, ids, now, rec=None):
@@ -1235,7 +1237,8 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
         if n < 2:
             continue
         key = "rule:" + ",".join(o["id"] for o in ruling)
-        if (at_work or key in (told.get(stem) or [])) and all(told_since_report(state, stem, o) for o in ruling):
+        if (at_work or key in (told.get(stem) or [])) and all(
+                told_since_report(state, stem, o, lane) for o in ruling):
             continue
         line = RULE_SEVERAL_LINE % (len(waiting), n, ", ".join(o["id"] for o in ruling), stem)
         if at_work:

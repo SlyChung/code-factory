@@ -20,6 +20,7 @@ The record of each ruling (K5) is <tools_dir>/floor/rulings.jsonl: {"what": "bri
 import json
 import os
 import re
+import shlex
 import time
 
 import board
@@ -69,11 +70,13 @@ FORM = """{"order": "<wo>", "commit": "<the commit you judged>", "verdict": "con
              "on": "named", "changed" or an exception; a second look's only,
              "overturns": {"look": <n>, "why": "<why that ruling was wrong>"}; where it contradicts an earlier ruling}],
  "later": [a second look's new faults in parts that did not change: requirement, question, where, what],
- "rows": [{"requirement": "<id>", "test": "<test>", "result": %(results)s}],
+ "rows": [{"requirement": "<id>", "test": "<test>", "result": %(results)s,
+           "run": {"command": "<it>", "cwd": "<the folder>", "user": "<the user>"}; an `owner run` row's only}],
  "vault": ["<what to tell the vault: drift, a requirement that cannot be tested as written>"]}"""
 KEYS = ("order", "commit", "verdict", "risk", "touches", "why", "faults", "later", "rows", "vault")
 RESULTS = ("passing", "failing", "pending", "owner run")       # the conformance note's (vaultnotes)
-PROVED = ("passing", "owner run")        # what a code order's confirmed requirement reads: proved, or the owner's to run
+OWNER_RUN = "owner run"
+PROVED = ("passing", OWNER_RUN)        # what a code order's confirmed requirement reads: proved, or the owner's to run
 
 
 class Wrong(board.Refused):
@@ -360,6 +363,11 @@ def parse(raw):
                "result": _text(r.get("result"), "row %d's `result`" % n)}
         if row["result"] not in RESULTS:
             raise Wrong("row %d's `result` is one of %s, not %r" % (n, ", ".join(RESULTS), row["result"]))
+        run = r.get("run")
+        if row["result"] == OWNER_RUN:
+            if not isinstance(run, dict) or set(run) != {"command", "cwd", "user"}:
+                raise Wrong("row %d is the owner's to run: `run` holds its command, cwd and user, for the run request" % n)
+            row["run"] = {k: _text(run[k], "row %d's `run` %s" % (n, k)) for k in ("command", "cwd", "user")}
         out["rows"].append(row)
     out["vault"] = [_text(v, "a line of `vault`") for v in _list(doc, "vault")]
     return out
@@ -446,6 +454,10 @@ def judge(config, rec, o, answer):
         for i, f in enumerate(answer["faults"], 1):
             _judge_second(config, i, f, before, changed)
         for i, f in enumerate(answer["later"], 1):
+            at = repository(config, rec, o)[1]
+            if at and now and not any(_is_file(at, c, _path(f["where"])) for c in (now, before[-1].get("commit")) if c):
+                raise Wrong("`later` fault %d: the repository holds no %s: write its place as store/clock.py:12" % (
+                    i, _path(f["where"])))
             if any(_same_fault(x, f) and _place(x["where"]) == _place(f["where"]) for r in before for x in r.get("faults") or []):
                 raise Wrong("`later` fault %d: an earlier denial named it: if it still stands it denies, `on` named" % i)
             if _on_changed_line(config, rec, o, f["where"]):
@@ -516,14 +528,14 @@ def _names_it(ruling, f):
     return not f["requirement"] or f["requirement"] in (ruling.get("failed") or [])
 
 
-def _place(where):
+def _place(where):                                       # (`tests/test_clock.py::test_tick:12` too: its file, line 12)
     """`store/clock.py:10-12,20 the write` -> ("store/clock.py", [(10, 12), (20, 20)]); no line named: (its path, []). A
     path may hold a space: it ends at its first line number, or at the first word that ends as a file's name does."""
     where = where.strip().lstrip("`(")
     m = re.match(r"(.+?):([0-9]+(?:-[0-9]+)?(?:, ?[0-9]+(?:-[0-9]+)?)*)", where)
     if m:
         spans = [[int(x) for x in s.split("-")] for s in m.group(2).split(",")]
-        return m.group(1).strip("`").removeprefix("./"), [(min(s), max(s)) for s in spans]
+        return m.group(1).split("::")[0].strip("`").removeprefix("./"), [(min(s), max(s)) for s in spans]
     m = re.match(r"(.*?\.[A-Za-z0-9_]+)(?=[\s`(),;:]|$)", where)
     return (m.group(1) if m else where.split()[0].strip("`(),;")).removeprefix("./"), []
 
@@ -587,7 +599,7 @@ def rule(config, oid, path, who, now, reopen=False):
             got = judge(config, rec, o, answer)
             for f in answer["later"]:
                 if any(f["requirement"] == h.get("requirement") and f["question"] == h.get("question")
-                       and (f["where"] == h.get("where") or f["what"] == h.get("what")) for h in had):
+                       and (f["where"] == h.get("where") or _same_fault(f, h) and f["what"] == h.get("what")) for h in had):
                     continue                                  # filed at an earlier look, or twice in this answer
                 item = _task_for(rec, o, f, [t["id"] for _, t in extra])
                 extra.append(("tasks", item))
@@ -615,6 +627,8 @@ def after(answer, rec, oid):
     replaces, and what to tell the vault, [lines]."""
     out = ["row: ^%s · %s · %s · %s" % (r["requirement"], r["test"] or "-", r["result"], answer["commit"])
            for r in answer["rows"]]
+    out += ["run request to file, where the goal's close batch has none for it: ^%s, in %s as %s: %s" % (
+        r["requirement"], r["run"]["cwd"], r["run"]["user"], r["run"]["command"]) for r in answer["rows"] if r.get("run")]
     o = rec.orders.get(oid) or {}
     task = rec.tasks.get(o.get("task") or "") or {}
     if o.get("status") == "done" and board.task_state(rec, o.get("task")) == "done":     # the task's last
@@ -720,7 +734,7 @@ def brief(config, oid, now=None, start=False):
             out.append("- ^%s %s%s%s" % (r["id"], r["text"], " [test: %s]" % tests[r["id"]] if tests.get(r["id"]) else "",
                                          " [met at: %s]" % report["met"][r["id"]] if (report.get("met") or {}).get(r["id"])
                                          else ""))
-            out += _section(config, r)
+            out += _marks(r) + _section(config, r)
     if not may:
         out.append("- none: a chore; its text is what it is judged by")
     replaces = (task or {}).get("front", {}).get("replaces") or []
@@ -742,6 +756,24 @@ def brief(config, oid, now=None, start=False):
             "answer: write this JSON to %s, at most %d words, then run `factory board brief %s --check <that file>` and "
             "put right what it refuses:" % (answer_path(config, oid, n), config.board["answer_words"], oid),
             FORM % {"risks": ", ".join('"%s"' % r for r in RISKS), "results": " or ".join('"%s"' % r for r in RESULTS)}]
+    return out
+
+
+def _marks(r):
+    """What a requirement's own marks ask of the inspection, [lines]: the owner's to run, or the vault's check."""
+    import vaultnotes
+    out = []
+    for line in r.get("lines") or []:
+        if re.match(r"^\s*run::\s*owner\b", line):
+            out.append("  the owner's to run: nobody here runs its test; its row is `%s`, with its `run`" % OWNER_RUN)
+        m = vaultnotes.CHECK_RE.match(line)
+        if m:
+            try:
+                paths = vaultnotes.check_paths(m.group(1)) or []
+            except vaultnotes.Malformed:
+                paths = []
+            out.append("  no test: `%s` decides it, at the vault's commit" % " ".join(
+                ["factory check vault"] + [shlex.quote(p) for p in paths]))
     return out
 
 

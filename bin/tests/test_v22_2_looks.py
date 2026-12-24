@@ -246,6 +246,20 @@ class SecondLook(I.Inspected):
         self.deny(oid, dict(new, on="changed"))
         self.assertEqual(self.o(oid)["rulings"][-1]["faults"][0]["where"], "tests/test_clock.py:2")
 
+    def test_the_same_words_in_another_file_are_another_fault(self):
+        oid = self.looked()
+        two = [self.fault(2, "not built", where="%s:1" % f, what="a stub passes") for f in ("tests/test_far.py", "ui/page.py")]
+        self.filed(oid, self.answer(oid, "confirm", later=two))
+        self.assertEqual([f["where"] for f in self.o(oid)["rulings"][-1]["filed"]], ["tests/test_far.py:1", "ui/page.py:1"])
+
+    def test_a_place_written_as_a_test_s_id_is_its_file_s(self):
+        oid = self.looked(files={"tests/test_clock.py": "x = 1\ny = 2\n"})
+        new = self.fault(2, "can pass", where="tests/test_clock.py::test_tick:2")
+        self.not_ruled(oid, self.answer(oid, "confirm", later=[new]), "changed since the last look")
+        self.not_ruled(oid, self.answer(oid, "confirm", later=[dict(new, where="tests/nowhere.py:2")]),
+                       "the repository holds no tests/nowhere.py")
+        self.deny(oid, dict(new, on="changed"))
+
     def test_a_path_with_a_space_in_it(self):
         oid = self.looked(files={"tests/my clock.py": "x = 1\n"})
         new = self.fault(2, "can pass", where="tests/my clock.py:1")
@@ -374,7 +388,7 @@ class Measured(I.Inspected):
     """K5."""
 
     def test_each_ruling_is_a_line(self):
-        config, oid = self.config(), self.report(at=NOW)
+        config, oid = self.config(), self.report(at=NOW, files={"tests/test_clock.py": "x = 1\n", "tests/test_far.py": "far = 1\n"})
         self.ins.brief(config, oid, now=NOW + 5 * MIN, start=True)
         self.ins.rule(config, oid, self.answer(oid, "deny", faults=[self.fault(), self.fault(2, "can pass")],
                                                risk="strict", touches=["data"]), "inspector", NOW + 12 * MIN)
