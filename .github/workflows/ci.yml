@@ -1,15 +1,44 @@
 name: ci
 
+# v22.1 (K6): a pull request gets a quick run on one Python, with the history and the secrets. The full run, on both
+# Pythons, is for a push to main and by hand (Actions, ci, "Run workflow", on any branch).
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  quick:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0                  # what changed is read from where the branch left its base
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: tmux and pytest, as the full run has them
+        run: |
+          sudo apt-get install -y --no-install-recommends tmux
+          python -m pip install pytest
+      - name: what covers this pull request's changes, and the core (never a full pass; the result names what it left out)
+        env:
+          FACTORY_DENYLIST: ${{ secrets.FACTORY_DENYLIST }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          V19_7_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python run_tests.py --changed "$BASE"
+
   tests:
+    if: ${{ github.event_name != 'pull_request' }}
     runs-on: ubuntu-24.04
     strategy:
       matrix:

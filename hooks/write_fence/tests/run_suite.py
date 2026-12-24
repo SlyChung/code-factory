@@ -3041,19 +3041,56 @@ def v20_5_repair():
               "OWNER_ONLY")
 
 
-def main():
+# Every group of checks, in the order a whole run takes them. Each stands alone (v22.1, K1): it leaves the sandbox as it
+# found it or makes what it needs, so run_tests.py runs each as a piece of its own, in a sandbox of its own.
+GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate,
+          daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep,
+          v18_2_orders, rulings_48_owner_only, v18_2_task_note, v19_1_board, review_43_owner_shell,
+          v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2,
+          v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block,
+          v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless,
+          v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches,
+          v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper,
+          review_46_inspector_subagents, review_49_gate, v20_halt, review_48_halt, review_48b_halt_text,
+          review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door)
+# How many checks the groups make together. A run of all of them that counts another number fails, here and in
+# run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
+CHECKS = 3072
+USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
+
+
+def chosen(argv):
+    """-> the groups to run, in GROUPS' order (all of them with no --group); None when the arguments are not understood."""
+    known = {g.__name__: g for g in GROUPS}
+    names = argv[1::2]
+    if any(a != "--group" for a in argv[0::2]) or len(argv) % 2 or any(n not in known for n in names):
+        return None
+    return [g for g in GROUPS if not names or g.__name__ in names]
+
+
+def main(argv):
+    if argv == ["--list"]:                        # nothing run and nothing made: what run_tests.py cuts its pieces from
+        shutil.rmtree(SB, ignore_errors=True)
+        print(json.dumps({"groups": [g.__name__ for g in GROUPS], "checks": CHECKS}))
+        return 0
+    groups = chosen(argv)
+    if groups is None:
+        shutil.rmtree(SB, ignore_errors=True)
+        print(USAGE_LINE, file=sys.stderr)
+        return 2
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, rulings_48_owner_only, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper, review_46_inspector_subagents, review_49_gate, v20_halt, review_48_halt, review_48b_halt_text, review_48b_disguised,
-                      review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door):
+        for group in groups:
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)
+    if len(groups) == len(GROUPS) and results != CHECKS:
+        failures.append("the whole suite makes %d checks and CHECKS says %d" % (results, CHECKS))
     print("write_fence suite: %d checks, %d failed" % (results, len(failures)))
     for f in failures:
         print("FAIL:", f)
-    sys.exit(1 if failures else 0)
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main(sys.argv[1:]))

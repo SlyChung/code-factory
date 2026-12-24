@@ -115,7 +115,7 @@ class TheSameTests(unittest.TestCase):
             self.assertIsNotNone(listing, said[-3000:])
             names |= {p.name for p in run_tests.python_pieces(REPO, suite, listing, {})}
         self.assertIn("kit:hooks/usage_gate/tests/test_usage_gate.py", names)
-        self.assertIn("kit:tests/test_hooks.py", names, "the fence suite's own test, in test_hooks.py")
+        self.assertNotIn("kit:tests/test_hooks.py", names, "v22.1 (K1): it gathers the hooks' tests and has none of its own")
         self.assertIn("bin:bin/tests/test_v20_day.py", names)
         self.assertNotIn("kit:bin/tests/test_v20_day.py", names)      # v20.1 (K2): the day runs once
 
@@ -134,14 +134,13 @@ class TheSameTests(unittest.TestCase):
         twice = sorted(os.path.relpath(f, REPO) for f, suites in seen.items() if len(suites) > 1)
         self.assertEqual(twice, [])
 
-    def test_the_one_suite_run_inside_another_is_named(self):
-        """Review 1 of v20.1: the file check above does not see one suite run by another's test. One does, and it is
-        named here: tests/test_hooks.py runs the fence suite (hooks/write_fence/tests/run_suite.py) inside the kit
-        suite, so a full run checks the fence twice. Any other file that does so fails this test."""
+    def test_no_suite_is_run_inside_another(self):
+        """Review 1 of v20.1: the file check above does not see one suite run by another's test. One did until v22.1
+        (K1): tests/test_hooks.py ran the fence suite, so a full run checked the fence twice."""
         call = '"write_fence", ' + '"tests", "run_suite.py"'         # split, so this file does not hold it whole
         runs_fence = sorted(os.path.relpath(f, REPO) for f in glob.glob(os.path.join(REPO, "tests", "test_*.py"))
                             if call in open(f).read())
-        self.assertEqual(runs_fence, ["tests/test_hooks.py"])
+        self.assertEqual(runs_fence, [])
 
 
 class AScratchFile(Fixture):

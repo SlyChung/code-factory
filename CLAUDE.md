@@ -48,6 +48,12 @@ was asked to adopt; don't edit it.
   - in `monitor/`: `python3 -m unittest discover -s tests`, `node --test tests/*.test.js`, and in `monitor/mod`,
     `node --test test/*.test.js`
   - or all six at once, in parallel: `python3 run_tests.py` (`--serial` runs them as above, one after another)
+- **Quick while you build, full before it is ready.** At each push of a draft: `python3 run_tests.py --changed <base>`,
+  the files that cover what changed and a small core. It says it is quick and never passes for a full run. **Full:**
+  before a pull request is marked ready, after each round of its review, and on the commit to be merged. A release
+  reports a full run's counts only.
+- **A test file takes 30 seconds at most,** or `LONG` in `run_tests.py` names it with its reason. A new file's time:
+  `python3 run_tests.py --file <it> --record`.
 - **Python.** The kit's own tools need 3.11+ and the standard library; they read `factory.toml` with `tomllib`. What
   runs inside a project's repositories (`testing/`) and in agents' environments stays on 3.10. The collector and the
   dispatcher are stdlib-only.

@@ -7,12 +7,15 @@
     python3 run_tests.py --file bin/tests/test_v20_day.py   # one test file, in every suite that holds it
     python3 run_tests.py --failed            # only the pieces that failed in the last run
     python3 run_tests.py --serial            # each suite whole, one after another, as before this command
+    python3 run_tests.py --changed v22-dev   # a quick run: what covers the changes since that commit, and a small core
+    python3 run_tests.py --record            # as asked, then write the times into tests/durations.json
 
 The Python suites (kit, bin, monitor) are cut into pieces: a test file each, or a test class each where a file is long
 (SPLIT_AT seconds, from the recorded durations). Every piece runs in its own process, started through
 tests/run_detached.py as every suite is, with a temporary folder of its own (TMPDIR and TMUX_TMPDIR point into it),
-longest first. The write fence's suite and the two node suites run whole, each one piece. A piece fails if a test in it
-fails or errors, if it passes its time limit, or if it cannot be started or loaded; then so does the command.
+longest first. The write fence's suite is cut into its groups; the two node suites run whole, each one piece. A piece
+fails if a test in it fails or errors, if it passes its time limit, or if it cannot be started or loaded; then so does
+the command.
 
 The pieces run exactly the tests `unittest discover` finds in each suite: the plan is made from discover, per test
 file, and refused when the union differs from discover's own list (tests/test_run_tests.py holds this). A piece that
@@ -40,6 +43,18 @@ than SLOW_FACTOR times its recorded time is reported slow and passes. Each piece
 (n in hex): a TMPDIR longer than TMPDIR_MAX bytes would leave the tests' Unix socket paths longer than a socket holds,
 and is refused at the start with the numbers. The mod suite runs test/*.test.js, not its helpers.
 
+v22.1 (K1): the fence's suite names its groups and how many checks they make (run_suite.py --list); each group is a piece,
+and a run of all of them whose checks do not add up to that number fails.
+
+v22.1 (K6): --changed <base> is a quick run. It takes the files that differ from where this branch left <base>, committed
+or not, and runs the test files that cover them (`covering`) and CORE. A file nothing is known to cover makes it run
+everything, saying which. A quick run's result says `quick`, names every test file it left out, and its `passed` is false
+whatever it found: `quick_passed` says how it went, and its exit code. Only a run of everything is ever `passed`.
+
+v22.1 (K7): a test file over LINE seconds fails the run unless LONG names it with its reason: by its recorded time, or by
+the time it took once that passes the line by SLOW_FACTOR and by however much slower than recorded the whole run was. The
+result gives the work's total, the ten slowest files, and the change since the recorded times.
+
 Standard library only. Refuses to run as root: fleet-seal's tests fail by design as root.
 """
 import sys
@@ -49,6 +64,7 @@ if __name__ == "__main__" and sys.argv[1:2] in (["--piece"], ["--list"]):
 
 import argparse
 import collections
+import contextlib
 import datetime
 import fnmatch
 import glob
@@ -67,7 +83,7 @@ import unittest
 ROOT = os.path.dirname(os.path.abspath(__file__))
 STATE = ".test-run"                      # under the root; ignored by git
 SEED = os.path.join("tests", "durations.json")
-SPLIT_AT = 60.0                          # a test file recorded at this many seconds or more runs one class a piece
+SPLIT_AT = 15.0                          # a test file recorded at this many seconds or more runs one class a piece
 LIMIT = 2400.0                           # seconds a piece with no recorded time may take (a day class ~565 s)
 SERIAL_LIMIT = 10800.0                   # ... under --serial, where a piece is a whole suite
 # v20.2 (K9): a piece is stopped for hanging, not for a slow machine. One with a recorded time may take FACTOR times it,
@@ -76,6 +92,26 @@ FLOOR = 300.0
 FACTOR = 6.0                             # one CI runner took 2.1 times this machine's time on a day class
 SLOW_FACTOR = 2.0                        # a piece that passes in more than this many times its recorded time ...
 SLOW_MIN = 60.0                          # ... and at least this many seconds is reported slow, and still passes
+LINE = 30.0                              # v22.1 (K7): a test file recorded over this many seconds fails the run ...
+# ... unless it is named here with why it takes as long as it does. The seconds are those of a 4-core machine, 2026-12-24.
+LONG = {
+    "bin/tests/test_v20_day.py": "500: the simulated day, three times over; its length is what it tests",
+    "bin/tests/test_v20_wayback.py": "128: an install killed after each of its steps, taken back and made again",
+    "bin/tests/test_v20_3_typist.py": "82: lines typed into a real tmux, fifty in a row among them, each waited for",
+    "bin/tests/test_v19_catchup.py": "80: whole installs over several releases, and a real factory-up",
+    "bin/tests/test_v21_5_fill.py": "80: a hundred turns of the watcher and more, one at a time",
+    "bin/tests/test_factory_up.py": "56: 51 real runs of factory-up, which waits between its steps",
+    "bin/tests/test_v21_7_placelog.py": "50: some hundred turns of the watcher with its record",
+    "bin/tests/test_v21_6_usage_check.py": "45: checks sent through the watcher's loop, each a session's answer",
+    "tests/test_v20_2_test_command.py": "42: whole suites at the longest folder name allowed, and limits waited out",
+    "bin/tests/test_v20_review48_second.py": "42: installs broken part way and made again",
+    "bin/tests/test_fleetkit.py": "41: 124 real runs of the installer",
+    "hooks/read_fence/tests/test_read_fence.py": "39: the hook as a session runs it, a process a command",
+    "tests/test_run_tests.py": "36: real runs of this file on small suites, some hung or interrupted",
+    "bin/tests/test_factory_up_mcp.py": "32: real runs of factory-up with the factory's server",
+    "tests/test_ci_without_secret.py": "32: every commit of the history read once, as CI does",
+}
+SLOWEST = 10                             # how many of the slowest test files a result names
 # v20.2 (K9): a Unix socket path holds 107 bytes. Each piece's scratch folder is TMPDIR, /kXXXXXXXX (the run's) and
 # /<the piece's number in hex> (up to fff): 14 bytes more. The longest socket path a test makes under it is monitor's
 # tmux test, /eml-XXXXXXXX/tmux-<uid>/fm-XXXXXX, 39 bytes with a ten-digit uid: 40 allowed. A longer TMPDIR is refused.
@@ -103,6 +139,23 @@ SUITES = collections.OrderedDict([
     ("mod", {"kind": "node", "cwd": os.path.join("monitor", "mod"), "argv": ["node", "--test", "--test-reporter=tap"],
              "glob": os.path.join("test", "*.test.js")}),
 ])
+# v22.1 (K6): what a quick run always runs: a few seconds of each part.
+CORE = ("tests/test_agents.py", "bin/tests/test_v19_1_commands.py", "bin/tests/test_factory_cli.py",
+        "monitor/tests/test_collector_http.py")
+# ... and what covers a folder's files besides the tests that name them. A folder not here is covered only by name.
+COVERS = {
+    "agents": ("tests/test_agents.py", "tests/test_upgrades.py"),
+    "method": ("tests/test_agents.py", "tests/test_method_mail.py"),
+    "mail": ("tests/test_method_mail.py",),
+    "docs": ("tests/test_agents.py",),
+    "run_tests.py": ("tests/test_run_tests.py", "tests/test_v20_2_test_command.py", "tests/test_v22_1_fast_tests.py"),
+    ".github": ("tests/test_v22_1_fast_tests.py",),
+}
+# ... and the test files whose text names files of the kit as examples, so that a name in it says nothing.
+EXAMPLES = ("tests/test_v22_1_fast_tests.py",)
+# ... and the suites that run whole for a folder's files: the longest folder that holds the file is the one that counts.
+WHOLE_FOR = {"hooks/write_fence": ("fence",), "monitor/static": ("pages",), "monitor/tests": (), "monitor/mod": ("mod",),
+             "hooks/factory_config.py": ("fence",)}
 PATTERN = "test*.py"                     # discover's own default, as `python -m unittest discover -s <start>` uses it
 
 
@@ -274,6 +327,7 @@ class Piece:
         self.suite, self.name, self.cwd, self.argv, self.spec = suite, name, cwd, argv, spec
         self.estimate, self.reader = estimate, reader
         self.recorded = recorded           # v20.2 (K9): the seconds its limit follows; None: none recorded
+        self.own = recorded is not None    # v22.1 (K7): whether that is this piece's own time, not its file's
         self.limit = None
         self.alone = next((why for pattern, why in ALONE.items() if fnmatch.fnmatchcase(name, pattern)), None)
         self.status, self.seconds, self.result, self.output, self.code = None, 0.0, None, "", None
@@ -343,7 +397,9 @@ def python_pieces(root, suite, listing, durations, split=True):
             if guess is None:
                 guess = (whole / len(groups)) if (cut and whole) else (whole if whole is not None else len(ids) * 0.5)
             # v20.2 (K9): a class with no time of its own is limited by its file's, which holds it
-            pieces.append(Piece(suite, pname, cwd, spec=spec, estimate=guess, recorded=own if own is not None else whole))
+            piece = Piece(suite, pname, cwd, spec=spec, estimate=guess, recorded=own if own is not None else whole)
+            piece.own = own is not None or (not cut and whole is not None)
+            pieces.append(piece)
     return pieces
 
 
@@ -377,6 +433,33 @@ def whole_pieces(root, suite, python, durations):
                   recorded=durations.get(name))]
 
 
+def fence_listing(root, python):
+    """v22.1 (K1): -> the fence suite's own list of its groups and how many checks they make together, or None from a
+    suite that gives none (it runs whole then: nothing is left out)."""
+    argv = [a.replace("{python}", python) for a in SUITES["fence"]["argv"]]
+    try:
+        r = subprocess.run(argv + ["--list"], cwd=root, env=clean_env(os.environ), stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, timeout=60)
+        said = json.loads(r.stdout)
+        groups, checks = said["groups"], said["checks"]
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return None
+    if r.returncode != 0 or not groups or len(set(groups)) != len(groups) or not isinstance(checks, int):
+        return None
+    return {"groups": groups, "checks": checks}
+
+
+def fence_pieces(root, python, listing, durations):
+    argv = [a.replace("{python}", python) for a in SUITES["fence"]["argv"]]
+    out = []
+    for group in listing["groups"]:
+        name = "fence:" + group
+        own = durations.get(name)
+        out.append(Piece("fence", name, root, argv=argv + ["--group", group], estimate=5.0 if own is None else own,
+                         reader=read_fence, recorded=own))
+    return out
+
+
 def list_python(root, suite, python, base):
     """-> the suite's listing, made in a process of its own (through run_detached.py, as every test process is)."""
     conf = SUITES[suite]
@@ -401,6 +484,118 @@ def clean_env(environ):
     env.pop(ONLY_VAR, None)
     env.pop(MARK_VAR, None)
     return env
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# v22.1 (K6): what covers a change.
+
+def test_file(piece):
+    """-> the test file a piece runs, relative to the root: a class's file, a fence group's suite, a node suite's name."""
+    return piece.name.split(":", 1)[1].split("::")[0] if piece.spec is not None else piece.suite + ":"
+
+
+def changed_since(root, base):
+    """-> (the files that differ from where this branch left base, committed or not, and the new ones; why they cannot
+    be told). One of the two is None."""
+    def git(*args):
+        r = subprocess.run(["git", "-C", root, "-c", "core.quotePath=false"] + list(args), capture_output=True, text=True)
+        if r.returncode != 0:
+            raise OSError((r.stderr.strip().splitlines() or ["git %s failed" % args[0]])[0][:300])
+        return r.stdout
+    try:
+        left = git("merge-base", "--end-of-options", base, "HEAD").strip()
+        # a rename is its old name and its new one: what covered the old name is run too
+        names = git("diff", "--name-only", "--no-renames", "-z", left).split("\0")
+        names += git("ls-files", "--others", "--exclude-standard", "-z").split("\0")
+    except OSError as error:
+        return None, "what changed since %s cannot be told: %s" % (base, error)
+    return sorted({n for n in names if n}), None
+
+
+def read_tests(root):
+    """-> {path relative to the root: text} of every Python file in the folders the suites' tests live in."""
+    out = {}
+    for top in ("tests", "bin/tests", "monitor/tests", "hooks"):
+        for d, dirs, names in os.walk(os.path.join(root, top)):
+            dirs[:] = [n for n in dirs if n not in ("__pycache__", "node_modules", "fixtures")]
+            for n in names:
+                if n.endswith(".py") and "tests" in rel(root, d).split(os.sep):
+                    with open(os.path.join(d, n), encoding="utf-8", errors="replace") as h:
+                        out[rel(root, os.path.join(d, n)).replace(os.sep, "/")] = h.read()
+    return out
+
+
+def importers(texts, path):
+    """-> path and every test-folder file that imports it, or imports one that does."""
+    found, queue = set(), [path]
+    while queue:
+        p = queue.pop()
+        if p in found:
+            continue
+        found.add(p)
+        stem = os.path.basename(p)[:-3]
+        queue += [q for q, text in texts.items() if q not in found and imports(text, stem)]
+    return found
+
+
+def imports(text, module):
+    """-> whether a test's text imports the module, from its own folder or from tests."""
+    return module in text and re.search(
+        r"^\s*(?:import\s+(?:[\w., ]+,\s*)?(?:tests\.)?%s\b|from\s+(?:tests\.)?%s\s+import\b)" % ((re.escape(module),) * 2),
+        text, re.M) is not None
+
+
+def names_it(path, alone):
+    """-> a pattern for a test's text that names a file of the kit: its path, its last folder and name as a path or as
+    os.path.join's arguments, its name when no other file has it, and a module's name where it is imported or used."""
+    parts = path.split("/")
+    sep = r"""(?:/|["'],\s*["'])"""
+    ways = [sep.join(re.escape(p) for p in parts[-2:])]
+    if alone or len(parts) == 1:
+        ways.append(r"(?<![\w.-])%s(?![\w-])" % re.escape(parts[-1]))
+    stem, ext = os.path.splitext(parts[-1])
+    if ext == ".py" and stem != "__init__":
+        ways += [r"\b(?:import|from)\s[^\n#]*\b%s\b" % re.escape(stem), r"\b%s\.py\b" % re.escape(stem),
+                 r"\b%s\.[A-Za-z_]\w*\(" % re.escape(stem)]
+    return re.compile("|".join(ways))
+
+
+def covering(root, changed, tests, texts=None, tracked=None):
+    """-> ({test file or "suite:": why it is run}, why everything must run or None). tests: every test file there is."""
+    texts = read_tests(root) if texts is None else texts
+    if tracked is None:
+        r = subprocess.run(["git", "-C", root, "ls-files"], capture_output=True, text=True)
+        tracked = r.stdout.split("\n")
+    count = collections.Counter(os.path.basename(p) for p in tracked)
+    run = {}
+    for path in changed:
+        got = set()
+        if path in texts or (path.endswith(".py") and "tests" in path.split("/")[:-1]):
+            got |= importers(texts, path) & tests
+            if not got and path in texts and path not in tests and os.path.basename(path) != "run_suite.py":
+                return run, "no test file is known to use %s" % path
+            if path not in texts:                          # a test file taken away covers nothing any more
+                got |= set(CORE) & tests
+        top = max((f for f in WHOLE_FOR if path == f or path.startswith(f + "/")), key=len, default=None)
+        got |= {s + ":" for s in WHOLE_FOR.get(top, ())}
+        if path.startswith("monitor/tests/") and path.endswith((".js", ".mjs", ".cjs")):
+            got.add("pages:")
+        if path not in texts:
+            says = names_it(path, count[os.path.basename(path)] <= 1)
+            stem = os.path.splitext(os.path.basename(path))[0]        # every way of naming the file holds it
+            got |= {t for t in tests if t not in EXAMPLES and stem in texts.get(t, "") and says.search(texts[t])}
+            if path.endswith(".py"):                       # a fixture that imports the file is used by other files too
+                stem = os.path.basename(path)[:-3]
+                got |= {q for t in sorted(got) if imports(texts.get(t, ""), stem) for q in importers(texts, t)} & tests
+            got |= set(COVERS.get(path.split("/")[0], ())) & tests
+        if not got:
+            return run, "nothing is known to cover %s" % path
+        for t in got:
+            run.setdefault(t, path)
+    for t in CORE:
+        if t in tests:
+            run.setdefault(t, "the core")
+    return run, None
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -629,6 +824,44 @@ def is_slow(piece):
     return bool(piece.recorded) and piece.seconds > SLOW_FACTOR * piece.recorded and piece.seconds >= SLOW_MIN
 
 
+def by_file(pieces):
+    """v22.1 (K7): -> {test file (a fence group's or a node suite's piece by its own name): (its suite, the seconds its
+    pieces took, the seconds recorded for them or None when any has none, whether every one of them passed)}."""
+    out = {}
+    for p in pieces:
+        name = p.name.split("::")[0]
+        suite, took, recorded, ok = out.get(name, (p.suite, 0.0, 0.0, True))
+        own = p.recorded if p.own else None
+        out[name] = (suite, took + p.seconds, None if recorded is None or own is None else recorded + own,
+                     ok and p.status == "ok")
+    return out
+
+
+def slowness(pieces):
+    """-> how many times its recorded time this run's work took, never under 1: a busy machine is slow at everything."""
+    both = [(p.seconds, p.recorded) for p in pieces if p.status == "ok" and p.recorded and p.own]
+    known = sum(r for _, r in both)
+    return max(1.0, sum(s for s, _ in both) / known) if known else 1.0
+
+
+def over_the_line(pieces, long=None):
+    """v22.1 (K7): -> [(piece name, its suite, what is wrong)] for each test file over LINE that LONG does not name."""
+    long = LONG if long is None else long
+    allowed = LINE * SLOW_FACTOR * slowness(pieces)
+    out = []
+    for name, (suite, took, recorded, ok) in sorted(by_file(pieces).items()):
+        if not ok or name.split(":", 1)[1] in long:
+            continue
+        if recorded is not None and recorded > LINE:
+            out.append((name, suite, "%s is recorded at %.0fs, over the %.0fs a test file may take: make it faster, cut "
+                        "it in two, or name it in run_tests.py's LONG with its reason" % (name, recorded, LINE)))
+        elif took > allowed:
+            out.append((name, suite, "%s took %.0fs, over the %.0fs a test file may take and the %.0fs this run allowed "
+                        "for a slow machine: make it faster, cut it in two, or name it in run_tests.py's LONG with its "
+                        "reason" % (name, took, LINE, allowed)))
+    return out
+
+
 def tally(pieces, suites, allowed, skips_fail):
     per = collections.OrderedDict((s, {"run": 0, "passed": 0, "failed": 0, "errors": 0, "skipped": 0, "seconds": 0.0})
                                   for s in suites)
@@ -662,6 +895,20 @@ def write_result(path, doc):
     os.replace(part, path)
 
 
+def record_durations(root, pieces, everything):
+    """v22.1 (K7): write what these pieces took into tests/durations.json (--record). A run of everything leaves only
+    what it ran; a narrower one changes its own files' lines and no other."""
+    path = os.path.join(root, SEED)
+    old = {}
+    if not everything:
+        with contextlib.suppress(OSError, ValueError), open(path) as h:
+            old = json.load(h)
+    ran = {p.name.split("::")[0] for p in pieces}
+    new = {k: v for k, v in old.items() if k.split("::")[0] not in ran}
+    new.update((p.name, round(p.seconds, 1)) for p in pieces)
+    write_result(path, dict(sorted(new.items())))
+
+
 def save_durations(root, pieces):
     path = os.path.join(root, STATE, "durations.json")
     old = {}
@@ -690,6 +937,8 @@ def parse(argv):
     ap.add_argument("--suite", action="append", choices=list(SUITES), help="run only this suite (repeatable)")
     ap.add_argument("--file", action="append", help="run only this test file, in every suite holding it (repeatable)")
     ap.add_argument("--failed", action="store_true", help="run only the pieces that failed in the last run")
+    ap.add_argument("--changed", metavar="BASE", help="a quick run: what covers the changes since BASE, and a small core")
+    ap.add_argument("--record", action="store_true", help="write the times into tests/durations.json, if the run passes")
     ap.add_argument("--serial", action="store_true", help="each suite whole, one after another, as before")
     ap.add_argument("--timeout", type=float,
                     help="seconds every piece may take (default: %d times its recorded time, at least %d; %d with none "
@@ -776,6 +1025,8 @@ def run_main(args, out):
             "selection": {"suites": suites, "files": args.file or [], "failed": bool(args.failed),
                           "serial": bool(args.serial)},
             "skips_fail": bool(args.skips_fail), "commit": "not read yet"}
+    if args.changed:
+        head["selection"]["changed"] = args.changed
 
     def refuse(text, code=2, state="refused"):
         """v20.1 (K1): said, and written: the result file never keeps the last run's pass through a refusal."""
@@ -798,7 +1049,7 @@ def run_body(args, out, root, result_path, suites, head, refuse):
             if last.get("state") == "running":
                 return refuse("the last run did not finish (%s says running): no result to take the failed pieces "
                               "from" % result_path)
-            last_failed = {p["name"] for p in last["pieces"] if p["status"] != "ok"}
+            last_failed = {p["name"] for p in last["pieces"] if p["status"] != "ok"} | set(last.get("over_the_line", []))
             # review 2 (finding 1): a suite that failed as a suite is picked again whole, and judged again
             last_failed |= {s + ":whole" for s in last.get("suites_failed", [])}
             last_failed |= {f["suite"] + ":whole" for f in last.get("failures", [])
@@ -807,6 +1058,10 @@ def run_body(args, out, root, result_path, suites, head, refuse):
             return refuse("no last run to read (%s)" % result_path)
     write_result(result_path, head)                  # v20.1 (K1): from here until the end, the file says running
     head["commit"] = commit(root)
+    if args.changed and (args.serial or args.file or args.failed or args.suite):
+        return refuse("--changed picks what runs: it goes with none of --suite, --file, --failed and --serial")
+    if args.record and (args.serial or args.failed):
+        return refuse("--record goes with neither --serial nor --failed: they do not time each test file")
     allowed = []
     for item in args.allow_skip:
         if "=" not in item or not item.split("=", 1)[1].strip():
@@ -825,7 +1080,7 @@ def run_body(args, out, root, result_path, suites, head, refuse):
     durations = load_durations(root)
 
     started = time.monotonic()
-    pieces, problems = [], []
+    pieces, problems, fence_checks = [], [], None
     previous = signal.signal(signal.SIGINT, signal.default_int_handler)   # a caught signal is SIG_DFL in each child
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     plan_base = tempfile.mkdtemp(prefix="kit-plan-")
@@ -860,6 +1115,11 @@ def run_body(args, out, root, result_path, suites, head, refuse):
                                     % (s, listing["missing"][:20], listing["extra"][:20]))
                     continue
                 pieces += python_pieces(root, s, listing, durations)
+                continue
+            groups = fence_listing(root, args.python) if SUITES[s]["kind"] == "fence" and not args.serial else None
+            if groups:
+                fence_checks = groups["checks"]
+                pieces += fence_pieces(root, args.python, groups, durations)
             else:
                 pieces += whole_pieces(root, s, args.python, durations)
     except KeyboardInterrupt:
@@ -888,6 +1148,19 @@ def run_body(args, out, root, result_path, suites, head, refuse):
             return refuse("nothing selected: --file %s matches no test file of %s"
                           % (", ".join(unmatched), ", ".join(suites)))
         pieces = [p for p in pieces if any(holds(p, w) for w in wanted)]
+    planned, quick = len(pieces), None
+    if args.changed:
+        changed, unknown = changed_since(root, args.changed)
+        run_these = {}
+        if unknown is None:
+            run_these, unknown = covering(root, changed, {test_file(p) for p in pieces if p.spec is not None})
+        if unknown is not None:
+            print("run_tests.py: --changed %s: everything runs: %s" % (args.changed, unknown), file=out, flush=True)
+        else:
+            left_out = sorted({p.name.split("::")[0] for p in pieces if test_file(p) not in run_these})
+            pieces = [p for p in pieces if test_file(p) in run_these]
+            if left_out:                             # nothing left out is a run of everything, and says so
+                quick = {"base": args.changed, "changed": changed, "ran": run_these, "left_out": left_out}
     if last_failed is not None:
         pieces = [p for p in pieces if picked_again(p, last_failed)]
         if not pieces:
@@ -929,11 +1202,32 @@ def run_body(args, out, root, result_path, suites, head, refuse):
                 per[s]["errors"] += 1
                 failures.append({"suite": s, "piece": s, "id": s, "traceback": said})
                 suites_failed.append(s)
+        fence_run = [p for p in pieces if p.suite == "fence" and p.result]
+        if fence_checks is not None and len(fence_run) == sum(p.suite == "fence" for p in pieces) > 0 \
+                and len(pieces) == planned and per["fence"]["run"] != fence_checks:
+            per["fence"]["errors"] += 1
+            failures.append({"suite": "fence", "piece": "fence", "id": "fence", "traceback":
+                             "the fence's pieces made %d checks and its suite names %d" % (per["fence"]["run"],
+                                                                                         fence_checks)})
+            suites_failed.append("fence")
+    over = [] if interrupted or args.serial else over_the_line(pieces)
+    for name, suite, said in over:
+        per[suite]["errors"] += 1
+        failures.append({"suite": suite, "piece": name, "id": said, "traceback": said})
     longest = max(pieces, key=lambda p: p.seconds, default=None)
     bad = failures or unallowed or any(p.status != "ok" for p in pieces)
     code = 130 if interrupted else (1 if bad else 0)
-    doc = dict(head, state="interrupted" if interrupted else "finished", exit_code=code, passed=code == 0,
+    doc = dict(head, state="interrupted" if interrupted else "finished", exit_code=code, passed=code == 0 and not quick,
                finished=now_iso())
+    if quick:                                    # v22.1 (K6): never read as a full pass, whatever reads `passed`
+        doc.update(quick=quick, quick_passed=code == 0)
+    files = by_file(pieces)
+    timed = [p for p in pieces if p.status == "ok" and p.own and p.recorded is not None]
+    work = {"seconds": round(sum(p.seconds for p in pieces), 1), "recorded": round(sum(p.recorded for p in timed), 1),
+            "of_which_recorded": round(sum(p.seconds for p in timed), 1),
+            "not_recorded": sorted(n for n, f in files.items() if f[2] is None)}
+    slowest = [{"file": n, "seconds": round(f[1], 1), "recorded": f[2] if f[2] is None else round(f[2], 1)}
+               for n, f in sorted(files.items(), key=lambda i: -i[1][1])[:SLOWEST]]
     doc.update({"commit": commit(root), "mode": mode, "workers": workers, "wall_seconds": round(wall, 1),
                 "python": args.python, "suites": per, "skips": skips, "failures": failures,
                 "alone": [{"piece": p.name, "reason": p.alone} for p in pieces if p.alone] or
@@ -943,11 +1237,14 @@ def run_body(args, out, root, result_path, suites, head, refuse):
                             "seconds": round(p.seconds, 1), "limit": p.limit} for p in pieces],
                 "slow": [{"piece": p.name, "seconds": round(p.seconds, 1), "recorded": p.recorded, "limit": p.limit}
                          for p in pieces if p.status == "ok" and is_slow(p)],
+                "work": work, "slowest": slowest, "over_the_line": [o[0] for o in over],
                 "suites_failed": suites_failed,          # review 2 (finding 1): --failed picks these again
                 "interrupted": interrupted})
     write_result(result_path, doc)
     if not interrupted:
         save_durations(root, pieces)
+        if args.record and code == 0:
+            record_durations(root, pieces, everything=len(pieces) == planned and not args.suite)
 
     print("", file=out)
     print("%-8s %6s %6s %6s %6s %6s %9s" % ("suite", "run", "passed", "failed", "errors", "skipped", "seconds"),
@@ -961,6 +1258,13 @@ def run_body(args, out, root, result_path, suites, head, refuse):
     print("commit %s; %s, %d workers, %.0fs wall; longest piece %s" % (
         doc["commit"], mode, workers, wall,
         "%s (%.0fs)" % (longest.name, longest.seconds) if longest else "none"), file=out)
+    since = (" (%+.0f%% on the recorded %.0fs)" % (100.0 * (work["of_which_recorded"] / work["recorded"] - 1),
+                                                   work["recorded"])) if work["recorded"] else ""
+    print("work: %.0fs in %d test files%s; %d with no recorded time%s" % (
+        work["seconds"], len(files), since, len(work["not_recorded"]),
+        ": " + ", ".join(work["not_recorded"][:5]) + (" ..." if len(work["not_recorded"]) > 5 else "")
+        if work["not_recorded"] else ""), file=out)
+    print("slowest: %s" % ", ".join("%s %.0fs" % (r["file"], r["seconds"]) for r in slowest), file=out)
     print("run alone: %s" % ("; ".join("%s (%s)" % (a.get("piece") or a.get("pattern"), a["reason"])
                                        for a in doc["alone"]) or "none"), file=out)
     for f in failures:
@@ -976,7 +1280,12 @@ def run_body(args, out, root, result_path, suites, head, refuse):
               file=out)
     if unallowed:
         print("--skips-fail: %d skip(s) not allowed by name" % len(unallowed), file=out)
-    print("passed: %s" % ("yes" if code == 0 else "no"), file=out)
+    if quick:
+        print("quick run since %s: %d changed files; %d test files left out: %s" % (
+            quick["base"], len(quick["changed"]), len(quick["left_out"]), ", ".join(quick["left_out"])), file=out)
+        print("quick: %s; not a full run, so not passed" % ("clear" if code == 0 else "failed"), file=out)
+    else:
+        print("passed: %s" % ("yes" if code == 0 else "no"), file=out)
     print("result: %s" % result_path, file=out, flush=True)
     return code
 

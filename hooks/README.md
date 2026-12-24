@@ -42,6 +42,8 @@ turn end, because an agent cannot fix the factory's settings and would otherwise
 
 ## Tests
 
-`python3 -m unittest discover -s tests` at the kit's root runs all of them (`tests/test_hooks.py` gathers
-each `hooks/*/tests/` and runs `write_fence/tests/run_suite.py`, the fence's own suite, as a process). Every
+`python3 -m unittest discover -s tests` at the kit's root runs all of them but the fence's (`tests/test_hooks.py`
+gathers each `hooks/*/tests/`). The fence's own suite is a script: `python3 hooks/write_fence/tests/run_suite.py` runs
+it whole, `--group <name>` one group of it, and `python3 run_tests.py` runs both suites, the fence's groups each beside the
+others. Every
 case builds a throwaway factory under a temporary folder; nothing real is read or written.

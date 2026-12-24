@@ -2783,3 +2783,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   day keeps its length, steps and assertions. 11 tests; the module they test did not exist before.
 - 2026-12-24 V22.1 K4: a starting shape is built once in a process and copied at the same path (`bin/tests/shapes.py`),
   for the four setUps that make a factory or a board. Once a process, not once a run: the files hold their own path. 6 tests.
+- 2026-12-24 V22.1 K1, K6, K7: the fence runs once, in 67 pieces that add to 3,072; `run_tests.py --changed <base>`, and
+  GitHub's quick run on pull requests; every test file's time recorded, a line at 30 s with 15 files named over it. 24
+  tests; on the old code all of the runner's and GitHub's fail (17 errors, 2 failures).
+- 2026-12-24 V22.1 K5: no test removed. The slowest files wait on real installs, real `factory-up` runs and real terminals;
+  proving one of their tests spare would have taken longer than the seconds it saves.

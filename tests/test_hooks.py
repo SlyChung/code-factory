@@ -1,16 +1,13 @@
-"""Runs every hook's own tests from the repository's one test command, and the write fence's suite.
+"""Runs every hook's own tests from the kit's suite.
 
-Each hook keeps its tests beside it (hooks/<hook>/tests/); this module gathers them so
-`python3 -m unittest discover -s tests` is the whole suite. The fence's suite is a script with its
-own count; it runs as a process and must report zero failures.
+Each hook keeps its tests beside it (hooks/<hook>/tests/); this module gathers them for
+`python3 -m unittest discover -s tests`. The write fence's suite is not among them: it is a script with its own count
+(hooks/write_fence/tests/run_suite.py), a suite of its own of run_tests.py. Until v22.1 this module ran it too, so a full
+run ran it twice.
 """
 import glob
 import importlib.util
 import os
-import re
-import subprocess
-import sys
-import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOOKS = os.path.join(REPO, "hooks")
@@ -36,15 +33,3 @@ def load_tests(loader, standard_tests, pattern):
         spec.loader.exec_module(module)
         standard_tests.addTests(loader.loadTestsFromModule(module))
     return standard_tests
-
-
-class TestFenceSuite(unittest.TestCase):
-    def test_the_fence_suite_has_no_failures(self):
-        r = subprocess.run([sys.executable, os.path.join(HOOKS, "write_fence", "tests", "run_suite.py")],
-                           capture_output=True, text=True, timeout=900, cwd=REPO)
-        tail = (r.stdout + r.stderr).strip().splitlines()[-20:]
-        counts = [l for l in tail if re.search(r"\d+ checks, \d+ failed", l)]
-        self.assertTrue(counts, "no result line from the fence suite:\n" + "\n".join(tail))
-        sys.stderr.write("\nfence suite: %s\n" % counts[-1].strip())
-        self.assertEqual(r.returncode, 0, "\n".join(tail))
-        self.assertRegex(counts[-1], r" 0 failed")
