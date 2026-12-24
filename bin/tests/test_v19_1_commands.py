@@ -16,6 +16,7 @@ sys.path.insert(0, HERE)
 import test_fleetwatch as W  # noqa: E402
 import test_v19_1_record as R  # noqa: E402
 import session as S  # noqa: E402
+import answers  # noqa: E402
 
 FACTORY = os.path.join(os.path.dirname(HERE), "factory")
 
@@ -34,6 +35,8 @@ class Board(W.Watch):
     def run_board(self, *args, where="vault", session=True, cd=None):
         """v20.3 (K3): an agent's command runs in its session, a stand-in CLI started in its folder (session.py); cd:
         where its shell stands, which decides nothing."""
+        if session and args[:1] == ("rule",) and "--answer" not in args:
+            args = answers.args(self.board, self.vault, self.root, args)     # v22.2 (K1): filed as the inspector files it
         env = dict(os.environ, FACTORY_TOML=self.toml)
         env.pop("CLAUDECODE", None)
         env.pop("CLAUDE_PROJECT_DIR", None)

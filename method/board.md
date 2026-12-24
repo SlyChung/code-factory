@@ -46,7 +46,9 @@ below and no other way:
 | reported | open | denied after the reporter's session was cleared, past `board.verdict_wait_minutes` | `rule` |
 | reported | stuck | denied once more than `board.denials_before_stuck` (1: the second denial), counted since the owner last freed it: the owner's (A1) | `rule` |
 | picked | stuck | the stuck form is filed: nothing can be named | `stuck` |
+| reported | stuck | the inspector's: no answer it could file, twice | `stuck` |
 | stuck | open | the owner frees it | `free` |
+| stuck | reported | the same, one the inspector could not rule on | `free` |
 | stuck | withdrawn | stuck by denials, replaced by an order of the same task, the two linked | `withdraw` |
 | new | withdrawn | replaced by an order of the same task, the two linked; the orders after it follow the replacement | `withdraw` |
 | held | withdrawn | the same, never picked | `withdraw` |
@@ -96,7 +98,7 @@ change alone; reading is a command too.
 
 | Command | What it does | Whose (`board.may`, by agent type) |
 | --- | --- | --- |
-| `jobs <agent>`, `show <id>`, `unplanned [--phase <n>] [--closed]` | read | anyone's |
+| `jobs <agent>`, `show <id>`, `brief <wo>`, `unplanned [--phase <n>] [--closed]` | read | anyone's |
 | `add goal <id> "<title>" [--phase <n>]` | a goal | the planner |
 | `add task <id> <goal> "<title>" [--component <repo>] [--rank <n>] [--chore]` | a task | the planner |
 | `add requirement <task or goal> "<sentence>" [--run-owner] [--spec <id>]` | a requirement, `<owner>-r<n>`, with `spec:: ^<id>` under it | the planner |
@@ -105,10 +107,11 @@ change alone; reading is a command too.
 | `priority <task> <n>` | a task's rank | the vault |
 | `gap add <phase> <level> "<what is missing>" [--kind <kind>] [--holds <id>,...]`, `gap close <gap-n> --by <what filled it>` | a gap | the vault and the planner |
 | `gap escalate <gap-n> --why "<why>"` | the owner's gap, and why | the vault |
-| `add order <task> <trade> [--after <wo>,...] [--covers <requirement>,...] [--text "<text>"]` | a work order, numbered by the kit | the planner |
+| `add order <task> <trade> [--after <wo>,...] [--covers <requirement>,...] [--risk <which>] [--text "<text>"]` | a work order, numbered by the kit | the planner |
 | `met <requirement> --where "<where>"` | a requirement already true in the code: no order, `met::` under it | the planner |
 | `withdraw <wo> --replaced-by <wo>` | an order stuck by denials, or never picked, replaced; the orders after it follow the replacement | the planner |
-| `rule <wo> confirm` or `rule <wo> deny --failed <requirement>[,...] "<notes>"` | the ruling on a reported order | the inspector |
+| `rule <wo> --answer <file>` | the ruling on a reported order, from its order-inspector's answer (`method/inspection.md`) | the inspector |
+| `fault <wo> --requirement <id> --where --what` | a fault found later in confirmed work | whoever finds it |
 | `checked <wo> <commit>` | a merge order's commit, checked | the inspector |
 | `pick <wo>`, `idle <agent>`, and the forms `done`, `stuck`, `ask`, `run`, `wait` (`method/the-loop.md`) | an order's status | the order's agent: each type its own forms |
 | `answer <q-n> "<answer>"` | a question put to the caller | the agent asked: the vault, the inspector, a trade, the millwright |

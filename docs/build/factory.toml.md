@@ -138,6 +138,7 @@ definitions.
 | inspector | `test-inspector` | opus |
 | inspector | `test-runner` | haiku |
 | inspector | `code-checker` | sonnet |
+| inspector | `order-inspector` | inherit |
 
 The millwright has none.
 
@@ -506,17 +507,21 @@ into it, with the factory down.
 | `score_starts` | 0 | v21.2 (K1): an order that comes after none and that something waits on. |
 | `score_frees_now` | 3 | v21.2 (K1): for each work order that needs this one and no other. |
 | `score_frees_later` | 1 | v21.2 (K1): for each work order that needs exactly two, this one and one other. |
-| `inspector_rulings` | 4 | v21.2 (K2): the reports the inspector rules at once in a factory with extra places, one to a repository, the longest waiting first; past it a report queues. Unset ceiling: one at a time, as v20.6. A whole number, 1 or more. |
+| `inspector_rulings` | none | v21.2 (K2): the most reports the inspector rules at once in a factory with extra places, one to a repository, the longest waiting first; past it a report queues. v22.2 (K2): unset, every place holding a report is ruled on at once, as many as the subagents Claude Code runs at once allow (`[subagents]` `concurrent` and one more for each); the screens say which of the two a report waits on. A written 4, v22.1's default, stays 4 until the line is removed. Unset ceiling: one at a time, as v20.6. A whole number, 1 or more. |
+| `answer_words` | 500 | v22.2 (K1): an order-inspector's answer past this many words is refused, and nothing is ruled. A whole number, 50 or more. |
+| `strict_paths` | none | v22.2 (K3): the paths that make an order strict whatever its mark, by repository: `[board.strict_paths]` then `shuttle_lib = ["store/", "*.sql"]`. A path ending in `/` is a folder; any other is matched as a file pattern. |
+| `second_look_denies` | all four | v22.2 (K4): what a new fault, in a part that did not change since the last ruling, must do to deny on a second look: `["loses data", "records something false", "stops for good", "security hole"]`. Take one out and that fault becomes a task instead; `[]`: none denies. |
 | `text_words` | 300 | A free-text field of a board command (a title, a requirement, an edited line, a question, an answer, a note) past this many words is refused. The run log keeps each as its word count, never its text. |
 | `may` | the table below | Who may run which writing command, by agent type. Reading (`jobs`, `show`) is anyone's; the owner, in their own shell, may run any; the kit resolves links and closes the orders it makes. A type left out keeps its default row; a row names only board commands. |
 
 ```toml
 [board.may]                     # v19.2: each type that works orders runs its own forms (method/the-loop.md)
-vault = ["set", "edit", "priority", "gap", "answer", "pick", "done", "stuck", "ask", "wait", "idle"]
+vault = ["set", "edit", "priority", "gap", "answer", "pick", "done", "stuck", "ask", "wait", "idle",
+         "fault"]               # v22.2: a fault found later in confirmed work, whoever finds it
 planner = ["add goal", "add task", "add requirement", "edit", "add order", "gap", "set", "withdraw", "met",
-           "idle"]                # v19.3: the planner writes the board from the spec; the vault the spec
-inspector = ["rule", "pick", "stuck", "ask", "run", "wait", "idle", "answer"]
-trade = ["pick", "done", "stuck", "ask", "run", "wait", "idle", "answer"]
+           "idle", "fault"]                # v19.3: the planner writes the board from the spec; the vault the spec
+inspector = ["rule", "checked", "pick", "stuck", "ask", "run", "wait", "idle", "answer", "fault"]
+trade = ["pick", "done", "stuck", "ask", "run", "wait", "idle", "answer", "fault"]
 millwright = ["pick", "stuck", "ask", "run", "idle", "answer"]
 ```
 
@@ -586,8 +591,8 @@ an older CLI ignores them). A `[subagents.<type>]` table sets one type's over th
 
 | Key | Default | Notes |
 | --- | --- | --- |
-| `concurrent` | 3 | Subagents running at once. A whole number, 1 or more. |
-| `depth` | 1 | How deep they nest: 1, a subagent starts none. A whole number, 1 or more. |
+| `concurrent` | 3 | Subagents running at once. A whole number, 1 or more. v22.2: for the inspector, those each order-inspector may run: its session gets `concurrent` + 1 for each report it may rule at once, never over the 64 Claude Code runs (32 on a machine of 4 GB or less). |
+| `depth` | 1; the inspector 2 | How deep they nest: 1, a subagent starts none. v22.2 (K1): the inspector's order-inspector starts three of its own; a `depth = 1` written in `[subagents]` holds for the inspector too, whose order-inspector then does its helpers' work itself. A whole number, 1 or more. |
 
 ## `[effort]` (v19.6)
 
@@ -607,6 +612,8 @@ inspector = "high"
 [effort.subagents.inspector]
 test-inspector = "xhigh"
 ```
+
+v22.2: the `order-inspector` takes the inspector's own level where no line of its own names one.
 
 ## `[ops]` (the `fleet-*` commands)
 

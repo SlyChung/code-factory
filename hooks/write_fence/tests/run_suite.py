@@ -2672,9 +2672,9 @@ def review_46_inspector_subagents():
     conf = VAULT_DIR + "/Conformance"
     shop = P("builders/alpha")
     copy = os.path.join(TMP, "copy-1")
-    for sub in ("test-runner", "code-checker", "test-inspector"):
+    for sub in ("test-runner", "code-checker", "test-inspector", "order-inspector"):      # v22.2 (K1): and the last
         a = dict(agent_id="sa1", agent_type=sub)
-        for cmd in ("factory board rule wo-%d confirm" % 7, "factory board rule wo-%d deny --failed clock-t2-r1 no" % 7,
+        for cmd in ("factory board rule wo-%d confirm" % 7, "factory board rule wo-%d --answer %s" % (7, copy), "factory board rule wo-%d deny --failed clock-t2-r1 no" % 7,
                     "factory board checked wo-%d %s" % (7, "a" * 40), "factory board stuck wo-%d --why x" % 7):
             B("review 46 %s never rules: %s" % (sub, " ".join(cmd.split()[1:3])), "inspector", cmd, 2,
               "INSPECTOR_SUBAGENT", **a)
@@ -2689,6 +2689,15 @@ def review_46_inspector_subagents():
             shop, copy), 0, **a)
         W("review 46 %s writes in the temp folder" % sub, "inspector", os.path.join(copy, "out.txt"), 0, **a)
         W("review 46 %s and its scratchpad" % sub, "inspector", os.path.join(SCRATCH, "notes.md"), 0, **a)
+        B("v22.2 %s reads its brief" % sub, "inspector", "factory board brief wo-%d" % 7, 0, **a)
+        B("v22.2 %s checks a generated file" % sub, "inspector", "factory table check %s" % shop, 0, **a)
+    # v22.2 (K1): no subagent of the inspector's files a verdict, whoever it is and however it runs the kit
+    for sub, a in (("a general one", dict(agent_id="sa2", agent_type="general-purpose")),
+                   ("one the hook input does not name", dict(agent_id="sa3"))):
+        for cmd in ("factory board rule wo-%d confirm" % 7, "factory board rule wo-%d --answer %s" % (7, copy),
+                    "python3 %s board rule wo-%d confirm" % (os.path.join(os.path.dirname(KIT_HOOKS), "bin", "factorycli.py"), 7)):
+            B("v22.2 %s never rules: %s" % (sub, " ".join(cmd.split()[-3:])), "inspector", cmd, 2, "INSPECTOR_SUBAGENT", **a)
+        B("v22.2 %s reads the board" % sub, "inspector", "factory board show wo-%d" % 7, 0, **a)
     B("review 46 the inspector itself still rules", "inspector", "factory board rule wo-%d confirm" % 7, 0)
     W("review 46 and writes its conformance note", "inspector", P(conf + "/clock-t2.md"), 0)
 

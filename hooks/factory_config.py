@@ -39,7 +39,8 @@ VAULT_RETIRED = ("tiers", "audiences", "agent_folders")
 BOARD_COMMANDS = ("add phase", "add goal", "add task", "add requirement", "add order", "set", "edit", "priority", "pick", "done",
                   "stuck", "ask", "run", "wait", "rule", "answer", "result", "sign", "free", "gap", "idle",
                   "withdraw", "met",       # v19.3 (K4): the planner's
-                  "checked")               # v19.4 (K4): the inspector's, on a merge order
+                  "checked",               # v19.4 (K4): the inspector's, on a merge order
+                  "fault")                 # v22.2 (K5): a fault found later in work that was confirmed
 ORDER_KINDS = ("tests", "code", "single")   # v19.3 (K4): board.order_budget's keys (one order, two phases: single)
 DEFAULTS = {
     "layout": {
@@ -254,7 +255,15 @@ DEFAULTS = {
         "score_frees_later": 1,
         # v21.2 (K2): the reports the inspector rules at once, one to a repository, the longest waiting first, on the
         # place each report's order already holds (a factory with extra places; unset ceiling: one at a time, as v20.6)
-        "inspector_rulings": 4,
+        # v22.2 (K2): unset, every place holding a report is ruled on at once, up to the CLI's own limit on subagents
+        # (cli_subagents); a number written here caps it
+        "inspector_rulings": None,
+        # v22.2 (K1, K3, K4): the words an order-inspector's answer may run to; the paths that always make an order
+        # strict, by repository ({ alpha = ["store/", "*.sql"] }); and what still denies on a second look in a part
+        # that did not change (any other new fault there is filed as a task)
+        "answer_words": 500,
+        "strict_paths": {},
+        "second_look_denies": ["loses data", "records something false", "stops for good", "security hole"],
         # v21.5 (K3): places a trade could fill, standing unfilled this long, are a red item on Health; so is a trade told
         # of orders it has places for that picks none of them in told_pick_minutes
         "unfilled_minutes": 30,
@@ -265,13 +274,14 @@ DEFAULTS = {
         "finish_before_clear": True,
         "may": {                             # v19.2 (K1, K2): the forms are the agents': each its own skills' commands
             "vault": ["set", "edit", "priority", "gap", "answer",
-                      "pick", "done", "stuck", "ask", "wait", "idle"],
+                      "pick", "done", "stuck", "ask", "wait", "idle", "fault"],
             # v19.3 (K10, K2): the planner writes the board's goals, tasks, their requirements (each with its spec ID)
             # and orders, and keeps the gaps; the vault writes the spec
             "planner": ["add goal", "add task", "add requirement", "edit", "add order", "gap", "set", "withdraw", "met",
-                        "idle"],
-            "inspector": ["rule", "checked", "pick", "stuck", "ask", "run", "wait", "idle", "answer"],
-            "trade": ["pick", "done", "stuck", "ask", "run", "wait", "idle", "answer"],
+                        "idle", "fault"],
+            "inspector": ["rule", "checked", "pick", "stuck", "ask", "run", "wait", "idle", "answer",
+                          "fault"],          # v22.2 (K5): a fault found later in confirmed work, whoever finds it
+            "trade": ["pick", "done", "stuck", "ask", "run", "wait", "idle", "answer", "fault"],
             "millwright": ["pick", "stuck", "ask", "run", "idle", "answer"],
         },
     },
@@ -346,7 +356,7 @@ WHEN_SET = {
     ("fence", "bash_scan_sha256_prefix"): str, ("caps", "letter_cutoff"): str, ("caps", "spec_tier"): str,
     ("ops", "rebuild_script"): str, ("monitor", "status_cmd"): str, ("monitor", "public_host"): str,
     ("fresh", "agents"): list, ("watch", "alarm_cmd"): list, ("board", "order_budget"): dict,
-    ("board", "extra_places_max"): int,
+    ("board", "extra_places_max"): int, ("board", "inspector_rulings"): int,
     ("runs", "notice_cmd"): list,
 }
 ALSO = {("monitor", "device_days"): ("never",)}
@@ -410,10 +420,31 @@ IDLE_COMPACTION_KEYS = ("enabled", "min_tokens")
 SCORE_POINTS = ("score_idle_agent", "score_finishes", "score_continues", "score_single", "score_starts",
                 "score_frees_now", "score_frees_later")      # v21.2 (K1): bin/score.py
 SUBAGENT_LIMITS = {"concurrent": 3, "depth": 1}
+# v22.2 (K1): one subagent inspects each report and starts its own helpers, one layer deeper. Subagents start subagents
+# from Claude Code 2.1.172, and the depth variable is read from 2.1.217 (code.claude.com/docs/en/sub-agents and its
+# CHANGELOG, read 2026-12-24); on an older one the order-inspector has no Agent tool and does its helpers' work itself
+TYPE_SUBAGENT_LIMITS = {"inspector": {"depth": 2}}
 # v21 (K3): a session may hold 1 + board.extra_places_max orders, each through its own subagents: a trade's or the
 # inspector's concurrent limit is multiplied by that, never past the CLI's own default of 20 at once
 # (code.claude.com/docs/en/sub-agents: "By default, at least 20 subagents can run at once in a session")
 CLI_SUBAGENTS = 20
+# v22.2 (K2): the CLI's own default since 2.1.349, by the machine's memory: 64 at once, 32 at 4 GB or less
+# (code.claude.com/docs/en/env-vars, read 2026-12-24). The inspector's session is sized to it, its rulings' helpers
+# counted. From 2.1.217 the CLI takes the number the kit writes; one older has no such limit to pass
+CLI_SUBAGENTS_NOW, CLI_SUBAGENTS_SMALL, SMALL_MEMORY = 64, 32, 4 * 1024 ** 3
+
+
+def cli_subagents(memory=None):
+    """The subagents Claude Code runs at once in one session by default, on this machine (memory: its bytes, for a test).
+    A machine whose memory cannot be read is taken as a small one."""
+    if memory is None:
+        try:
+            memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+        except (OSError, ValueError):
+            memory = 0
+    return CLI_SUBAGENTS_NOW if memory > SMALL_MEMORY else CLI_SUBAGENTS_SMALL
+
+
 # v19.6 (K3): effort, fixed at a session's start. An agent's level is its settings file's `effortLevel`, which takes
 # these four (code.claude.com/docs/en/settings); a subagent's is its definition's `effort:`, which takes max too
 # (code.claude.com/docs/en/sub-agents). The default is the level every model the kit names runs at today
@@ -435,7 +466,8 @@ SUBAGENTS_BY_TYPE = {"trade": ("test-maker", "implementation", "review", "triage
                      "planner": ("spec-reader", "second-reader", "diff-reader", "task-drafter", "code-scout",
                                  "order-writer"),
                      # v19.4 (K1): the inspector rules from what its three return; the scout stays
-                     "inspector": ("scout", "test-inspector", "test-runner", "code-checker")}
+                     "inspector": ("scout", "test-inspector", "test-runner", "code-checker",
+                                   "order-inspector")}                       # v22.2 (K1): one for each report
 SUBAGENT_NAMES = SUBAGENTS_BY_TYPE["trade"]
 SUBAGENT_MODELS = ("opus", "sonnet", "haiku", "fable", "inherit")
 
@@ -874,9 +906,10 @@ class Config:
             if type(v) is not int or v < 0:
                 raise ConfigError("%s: board.%s is a whole number of points, 0 or more, not %r" % (self.path, key, v))
         v = self.board.get("inspector_rulings")              # v21.2 (K2)
-        if type(v) is not int or v < 1:
-            raise ConfigError("%s: board.inspector_rulings is a whole number, 1 or more: the reports the inspector "
-                              "rules at once, not %r" % (self.path, v))
+        if v is not None and (type(v) is not int or v < 1):
+            raise ConfigError("%s: board.inspector_rulings is a whole number, 1 or more: the most reports the inspector "
+                              "rules at once (unset: every place holding one), not %r" % (self.path, v))
+        self.check_inspections()
         budget = self.board.get("order_budget")
         if budget is not None and (not isinstance(budget, dict) or any(
                 k not in ORDER_KINDS or type(v) is not int or v <= 0 for k, v in budget.items())):
@@ -1024,10 +1057,26 @@ class Config:
             life[k] = v
         return out, life
 
+    def check_inspections(self):
+        """v22.2 (K1, K3, K4): the inspection's settings, refused when they could not be gone by."""
+        v = self.board.get("answer_words")
+        if type(v) is not int or v < 50:
+            raise ConfigError("%s: board.answer_words is a whole number, 50 or more: the words an order-inspector's "
+                              "answer may run to, not %r" % (self.path, v))
+        for repo, paths in self.board["strict_paths"].items():
+            if not isinstance(paths, list) or [p for p in paths if not isinstance(p, str) or not p.strip().strip("/")
+                                               or p.strip().startswith("/") or ".." in p.split("/")]:
+                raise ConfigError('%s: board.strict_paths.%s is a list of paths inside that repository, like ["store/", '
+                                  '"*.sql"], not %r' % (self.path, repo, paths))
+        given, kit = self.board["second_look_denies"], DEFAULTS["board"]["second_look_denies"]
+        wrong = [g for g in given if g not in kit]
+        if wrong:
+            raise ConfigError("%s: board.second_look_denies: %r is none of %s" % (self.path, wrong[0], ", ".join(kit)))
+
     def subagent_limits_table(self, table):
         """v19.6 (K2): [subagents] (concurrent, depth) and its [subagents.<type>] tables. -> {type: {concurrent, depth}}
         for every type: a type's own table over the [subagents] keys over the kit's defaults (3 at once; depth 1, a
-        subagent starts none)."""
+        subagent starts none; v22.2: the inspector's 2, TYPE_SUBAGENT_LIMITS)."""
         if not isinstance(table, dict):
             raise ConfigError("%s: subagents is a table of %s and [subagents.<type>] tables" % (
                 self.path, ", ".join(SUBAGENT_LIMITS)))
@@ -1039,9 +1088,8 @@ class Config:
                 if type(value) is not int or value < 1:
                     raise ConfigError("%s: %s.%s is a whole number, 1 or more" % (self.path, where, key))
             return t
-        common = dict(SUBAGENT_LIMITS)
-        common.update(checked({k: v for k, v in table.items() if not isinstance(v, dict)}, "subagents"))
-        out = {kind: dict(common) for kind in TYPES}
+        common = checked({k: v for k, v in table.items() if not isinstance(v, dict)}, "subagents")
+        out = {kind: dict(SUBAGENT_LIMITS, **dict(TYPE_SUBAGENT_LIMITS.get(kind, {}), **common)) for kind in TYPES}
         for kind, own in table.items():
             if not isinstance(own, dict):
                 continue
@@ -1106,6 +1154,9 @@ class Config:
             else:
                 raise ConfigError("%s: effort.%s is not a setting (an agent type: %s; or subagents)" % (
                     self.path, key, ", ".join(TYPES)))
+        own = ((table.get("subagents") or {}).get("inspector") or {}).get("order-inspector")
+        if own is None:                     # v22.2 (K1): the one that inspects works at the inspector's own effort
+            subs["inspector"]["order-inspector"] = agents["inspector"]
         return agents, subs
 
     def fresh_table(self, table, where):

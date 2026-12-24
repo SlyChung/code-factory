@@ -101,12 +101,12 @@ RULES = {
     "ORDERS": "`factory order`, the work-order numbers the kit issues and the placing of an order it could not place, is the planner's (v19.3): every other agent is refused it; `factory floor` is the owner's (v18.2)",
     "HANDLED_MOVES": "nothing is created in a handled/ folder but by the move of a letter already in the mail folder, its name kept: a file there is trusted as a letter already judged (the third review of #35)",
     "HOUSEKEEPER": "a trade's housekeeper writes only inside the repository of its trade's open housekeeping run, before the run's deadline: never a test or a file that sets behaviour by its path (hooks/housekeeping_runs.py), no deletion, no git command but a read, no factory command but a read; no run open, or past its time, it writes nothing; what a linter it runs writes is the housekeeper's charter, the commit-msg hook and the trade's review (v19.4)",
-    "INSPECTOR_SUBAGENT": "the inspector's three subagents (test-inspector, test-runner, code-checker) return findings, never a ruling: named in the hook input's agent_type, none runs a `factory` command but a read, commits, or writes outside the system temp folder and the scratchpad, where its throwaway copies are (the review of #46)",
+    "INSPECTOR_SUBAGENT": "the inspector's subagents (order-inspector, which returns a proposed verdict, v22.2; test-inspector, test-runner and code-checker, which return findings) file no ruling: named in the hook input's agent_type, none runs a `factory` command but a read, commits, or writes outside the system temp folder and the scratchpad, where its throwaway copies are (the review of #46)",
     "WORKER_LANE": "under the vault, the hook input's agent_type decides what a subagent writes: the scribe the vault's pages (its shell the check and the commit of the vault's repository), the mail clerk a new letter signed as the vault and a letter's move to the vault's handled/, any other subagent of the vault nothing (v18.3)",
     "LETTER_KEPT": "a letter already in the mail folder is never written again, by any agent: no Write, Edit or shell write to it; a correction is a new letter (the review of #36)",
     "LETTER_MOVES": "only the vault moves a letter into another mailbox; any other agent's move of a letter leaves its mailbox only for that mailbox's handled/ (the millwright's: within issues) (the review of #36)",
     "LETTER_SENDER": "a letter's name says who wrote it: a new letter is named for the writer's own stem, never another agent's or the kit's (`factory`); a letter moved keeps its name (the review of #35)",
-    "BOARD": "in a vault with a board record (Board/record/), the record and the goal and task notes it renders are the kit's: no agent writes, edits, moves or deletes them by any tool; every change is a `factory board` command, run by the agent type [board.may] names, and reading (jobs, show, and v19.3's unplanned) is anyone's; READY and TASK_NOTE judge a vault not converted yet (v19.1)",
+    "BOARD": "in a vault with a board record (Board/record/), the record and the goal and task notes it renders are the kit's: no agent writes, edits, moves or deletes them by any tool; every change is a `factory board` command, run by the agent type [board.may] names, and reading (jobs, show, v19.3's unplanned and v22.2's brief) is anyone's; READY and TASK_NOTE judge a vault not converted yet (v19.1)",
     "STATUS_LETTER": "no letter carries a status: a new letter written with the Write tool that carries an order's typed lines (Order, Stage, Commit, Verdict) or asks for a work package or an inspection is refused, naming the board command to use instead; a question or a blocked report written as a plain letter is the charter's rule, not this hook's (v19.2)",
     "TASK_NOTE": "the kit writes an existing task note's `state`, `orders`, `holds` and log as the work moves; the vault's write to the note leaves those four as they are, except `planned` to `open`, which stays the vault's where the kit cannot read it, and a `component: vault` chore, the vault's own; a note whose front matter the fence cannot read is refused (v18.2)",
     "OWNER_ONLY": "the rehearsal (`factory rehearsal`, or its file rehearsal.py), the way back (way-back/back.py) and the repair window's own commands (`factory repair open`, `close`, `undo`, `scout`: v20.5) are the owner's alone (the owner's rulings of 2026-12-05 on #48): a command that runs either, as its command word or by an interpreter (python, sh, bash, env and the like), is refused for every agent type; reading their text is not; each refuses a Claude Code caller itself too",
@@ -130,13 +130,15 @@ REPAIR_READS = ("show", "status")                    # ... and those that only r
 RUNNERS = re.compile(r"^(python[0-9.]*|pypy[0-9.]*|sh|bash|dash|zsh|ksh|env|exec|nohup|timeout|nice|sudo|su|xargs"
                      r"|uv|runuser|setsid|stdbuf|time)$")     # the rulings of 2026-12-05: what runs a script it is given
 READ_ONLY_FACTORY = (["board", "jobs"], ["board", "show"], ["board", "unplanned"],   # v19.3 (K5); the review of #45
+                     ["board", "brief"], ["table", "check"],                          # v22.2 (K1): the order-inspector's
                      ["check", "vault"])
 READ_ONLY_SUBAGENTS = ("scout", "reader", "second-reader",    # v17.6: named in the hook input's agent_type
                        # v19.3 (K5): the planner's, each returning what it found to the planner, which writes the board
                        "spec-reader", "diff-reader", "task-drafter", "code-scout", "order-writer",
                        "log-reader")                           # v19.4 (K5): a trade's, reading one long output
 # the review of #46 (3): the inspector's three, each returning findings to the inspector, which rules
-INSPECTOR_SUBAGENTS = ("test-inspector", "test-runner", "code-checker")
+# v22.2 (K1): the order-inspector inspects one report whole and returns a proposed verdict; the inspector files it
+INSPECTOR_SUBAGENTS = ("test-inspector", "test-runner", "code-checker", "order-inspector")
 INSPECTOR_SUBAGENT_GIT = ("commit", "push", "tag", "notes", "update-ref", "am", "merge", "rebase", "cherry-pick", "revert")
 # v19.4 (K5): the git a housekeeper may run, each reading only
 HOUSEKEEPER_GIT = ("status", "diff", "log", "show", "ls-files", "grep", "blame", "rev-parse", "describe", "shortlog")
@@ -625,7 +627,7 @@ class Fence:
         inp = payload.get("tool_input")
         self.judge_read_only_subagent(payload.get("agent_type"), tool, inp)
         self.judge_housekeeper(payload.get("agent_type"), tool, inp)
-        self.judge_inspector_subagent(payload.get("agent_type"), tool, inp)
+        self.judge_inspector_subagent(payload.get("agent_type"), tool, inp, payload.get("agent_id"))
         self.judge_vault_worker(payload.get("agent_type"), payload.get("agent_id"), tool, inp)
         if tool in WRITERS:
             if not isinstance(inp, dict):
@@ -845,21 +847,22 @@ class Fence:
                 raise Refusal("HOUSEKEEPER", "%s is a test or a file that sets behaviour by its path, never "
                               "housekeeping's; lane missed: return it as a finding" % real)
 
-    def judge_inspector_subagent(self, sub, tool, inp):
+    def judge_inspector_subagent(self, sub, tool, inp, agent_id=None):
         """The review of #46 (3): a subagent of the inspector's, named by the hook input's agent_type, runs no `factory`
         command but a read, no git that commits or moves history, and writes only in the system temp folder and the
         scratchpad (its throwaway copies, what a run leaves). Then it is judged as the inspector, as any subagent is."""
-        if sub not in INSPECTOR_SUBAGENTS or getattr(self, "kind", None) != "inspector":
+        if getattr(self, "kind", None) != "inspector":
+            return
+        if sub not in INSPECTOR_SUBAGENTS:
+            if sub is not None or agent_id:        # v22.2 (K1): whatever subagent it is, none files a verdict
+                self.no_verdict(sub or "a subagent", tool, inp)
             return
         if tool == "Bash":
             if not isinstance(inp, dict) or not isinstance(inp.get("command"), str):
                 raise Refusal("FAIL_CLOSED", "a Bash call carries no command text")
             scan, writes, unresolved = self.scan_writes(inp)
+            self.files_no_verdict(sub, scan)
             for c in scan.commands:
-                if c.name == "factory" and c.args[:2] not in READ_ONLY_FACTORY:
-                    raise Refusal("INSPECTOR_SUBAGENT", "`factory %s` is the inspector's own: %s returns findings, never "
-                                  "a ruling; lane missed: return what you found to the inspector, which rules" % (
-                                      " ".join(c.args[:2]), sub))
                 if c.name == "git" and self.git_verb(list(c.args)) in INSPECTOR_SUBAGENT_GIT:
                     raise Refusal("INSPECTOR_SUBAGENT", "`git %s`: %s changes nothing; lane missed: none, it reports "
                                   "to the inspector" % (self.git_verb(list(c.args)), sub))
@@ -878,6 +881,21 @@ class Fence:
                               "scratchpad, where its throwaway copies are; lane missed: return it to the inspector" % (
                                   real or raw, sub, self.tmp))
 
+    def no_verdict(self, sub, tool, inp):
+        """v22.2 (K1): a subagent of the inspector's that is none of its own (a general-purpose one, or one the CLI does not
+        name) runs no `factory` command but a read."""
+        if tool != "Bash" or not isinstance(inp, dict) or not isinstance(inp.get("command"), str):
+            return
+        self.files_no_verdict(sub, self.scan_writes(inp)[0])
+
+    def files_no_verdict(self, sub, scan):
+        for c in scan.commands:
+            what = "factory " + " ".join(c.args[:2]) if c.name == "factory" and c.args[:2] not in READ_ONLY_FACTORY \
+                else self.kit_by_path(c)
+            if what:
+                raise Refusal("INSPECTOR_SUBAGENT", "`%s` is the inspector's own: %s files no ruling; lane missed: return "
+                              "what you found, and the inspector files the verdict" % (what, sub))
+
     def past(self, run):
         return (self.now if self.now is not None else time.time()) > run[1]
 
@@ -885,6 +903,19 @@ class Fence:
         if run is None:
             return "%s has no housekeeping run open" % self.agent
         return "the housekeeping run in %s is past housekeeping.minutes" % run[0]
+
+    def kit_by_path(self, c):
+        """The kit's own script a command runs by an interpreter or by path (`factory` by another name), or None."""
+        runs = [c.word] if "/" in (c.word or "") else []
+        if re.fullmatch(r"(?:python|pypy)[0-9.]*", c.name or ""):
+            runs += [a for a in c.args if not a.startswith("-")][:1]
+            if "-m" in c.args:
+                runs.append(".")
+        for r in runs:
+            real = os.path.realpath(os.path.join(c.cwd or self.cwd or "/", r))
+            if (real + os.sep).startswith(os.path.join(self.kit, "")):
+                return real
+        return None
 
     def judge_read_only_subagent(self, sub, tool, inp):
         """v17.6 (K1, K2): a read-only subagent writes nothing. The hook input names it (`agent_type`, inside a subagent);
@@ -905,23 +936,15 @@ class Fence:
         # anyone's
         # anyone's; the review of #45 (planner 12): and the unplanned board, and the vault's reader's `check vault`; and
         # the kit's own scripts, run by an interpreter or by path, are `factory` by another name
-        kit = os.path.join(self.kit, "")
         for c in scan.commands:
             if c.name == "factory" and c.args[:2] not in READ_ONLY_FACTORY:
                 raise Refusal("SUBAGENT_WRITES", "%s is a read-only subagent and `factory %s` changes the factory; lane "
                               "missed: none, it reports to its parent, which runs it" % (sub, " ".join(c.args[:2])))
-            runs = [c.word] if "/" in (c.word or "") else []
-            if re.fullmatch(r"(?:python|pypy)[0-9.]*", c.name or ""):
-                ops = [a for a in c.args if not a.startswith("-")]
-                runs += ops[:1]
-                if "-m" in c.args:
-                    runs.append(".")
-            for r in runs:
-                real = os.path.realpath(os.path.join(c.cwd or self.cwd or "/", r))
-                if (real + os.sep).startswith(kit):
-                    raise Refusal("SUBAGENT_WRITES", "%s is a read-only subagent and %s is the kit's own (`factory` by "
-                                  "another name); lane missed: `factory board jobs`, `show` or `unplanned` to read the "
-                                  "board, else it reports to its parent, which runs it" % (sub, real))
+            real = self.kit_by_path(c)
+            if real:
+                raise Refusal("SUBAGENT_WRITES", "%s is a read-only subagent and %s is the kit's own (`factory` by "
+                              "another name); lane missed: `factory board jobs`, `show` or `unplanned` to read the "
+                              "board, else it reports to its parent, which runs it" % (sub, real))
         # the review of #27: a write to /dev/null, /dev/stdout or /dev/stderr writes nothing, as judge() holds it
         writes = [a for a in scan.accesses if a.operation in WRITE_OPS
                   and a.path not in HARMLESS and self.resolve(a.path)[1] not in HARMLESS]
@@ -1331,7 +1354,7 @@ class Fence:
                 words = list(c.args[1:])
                 name = ("add " + words[1]) if words[:1] == ["add"] and len(words) > 1 else (words[0] if words else "")
                 allowed = list((getattr(self.config, "board", None) or {}).get("may", {}).get(self.kind, []))
-                if name not in ("", "jobs", "show", "unplanned") and name not in allowed:     # v19.3 (K3)
+                if name not in ("", "jobs", "show", "unplanned", "brief") and name not in allowed:     # v19.3 (K3), v22.2 (K1)
                     raise Refusal("BOARD", "`factory board %s` is not the %s's (board.may); lane missed: %s" % (
                         name, self.kind, ", ".join("factory board " + a for a in allowed) or "factory board jobs and show"))
         if getattr(self, "kind", None) is not None:

@@ -452,7 +452,7 @@ class Reader:
         for crew in self.crews:
             if under(path, crew) or (recursive and under(crew, path)):
                 raise Refusal("INSPECTOR_OWN", "%s %s %s, a repository in a trade's crew: brief a subagent "
-                              "(test-inspector, test-runner, code-checker, method/inspection.md) and rule from what it "
+                              "(the order-inspector; a merge's test-runner; method/inspection.md) and rule from what it "
                               "returns" % (path, "is in" if under(path, crew) else "holds", crew))
 
     def judge_millwright(self, path, recursive, content):

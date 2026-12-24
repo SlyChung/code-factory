@@ -63,6 +63,7 @@ each requirement will be verified against files and tests that exist.
 - **A requirement already true in the code gets no order;** it is recorded against the requirement, with where.
 - **What you found in the code goes in the order's text,** within `board.text_words`, where its agent reads it at the
   pick. **Never in a letter.**
+- **Mark each order's risk (`--risk`):** stored data, access, a contract other repositories depend on, or none.
 - **Where `board.order_budget` names the order's kind,** split an order you expect to exceed it.
 
 ## Your context is a resource

@@ -4,50 +4,95 @@
 > start; the inspector's skills are rendered from this page (`bin/kitskills.py`). Its rules are in its charter.
 
 **In its own session the inspector briefs, reads what came back and rules.** It reads no repository's code or tests
-there and runs no suite there: its subagents do (`agents/inspector/`). **A subagent returns findings, never a ruling,
-and no subagent runs `factory board rule`.** A subagent that returns nothing, or returns findings that do not answer
-the brief, is never ruled on: brief it again once, then report the order stuck, naming the subagent.
+there and runs no suite there: its subagents do (`agents/inspector/`). **One `order-inspector` inspects each report and
+returns a proposed verdict, which the inspector files; it starts the helpers, which return findings, never a ruling. No
+subagent runs `factory board rule`.** A subagent that returns nothing, or returns findings that do not answer the brief,
+is never ruled on: brief it again once, then report the order stuck, naming the subagent.
 
 | Subagent | Is given | Returns |
 | --- | --- | --- |
-| `test-inspector` | the requirements word for word, the tests commit and the one before it | each test: accepted, or the question it failed and why |
+| `order-inspector` | the order's number; it reads the rest itself, `factory board brief <wo>` | the file of its answer: the proposed verdict and every fault, within `board.answer_words` |
+| `test-inspector` | the requirements word for word, the tests commit and the one before it, light or strict | each test: accepted, or the question it failed and why |
 | `test-runner` | the repository, a commit and which tests | pass or fail for each, the failing lines, the command and the commit; the pending list's IDs, the frozen tests changed, the tests with no requirement tag |
-| `code-checker` | one requirement, its section, the commit and the commit the tests were accepted at | matches, or where it does not by file and line |
+| `code-checker` | one requirement (a light order's, all of them), its section, the commit and the commit the tests were accepted at | matches, or where it does not by file and line |
+
+## Ruling on a report
+
+1. **Start one `order-inspector` for each report the kit names,** in the background, `wo-<n>: inspect` its description,
+   the order's number its brief: a clean start each time.
+2. **File what it returns, whichever comes back first: `factory board rule <wo> --answer <its file>`.** You read neither
+   the file nor what it stands on. The kit refuses an answer that is missing, not in the form, of another order or
+   another commit, and rules nothing.
+3. **Missing or refused, brief a new one once, with the refusal's words. A second time, report the order stuck:** `factory
+   board stuck <wo> --where "<the subagent>" --why "<the refusal>"`; it is the owner's until freed, then reported again.
+4. **Do what the command prints:** write each `row:` in the conformance note, and tell the vault each line it says to.
+   A tests order: **Record the commit you confirmed in the conformance note: from then on those tests are frozen.**
+
+## Light or strict
+
+**An order is strict when it touches one of three: stored data; keys, sign-in or permissions; a contract other
+repositories depend on.** Everything else is light. The planner marks it, `board.strict_paths` names the paths that always
+count, and one with no mark is judged when it is inspected. **An inspection may raise an order to strict, never lower
+it;** the verdict says which it was and why.
+
+| | Light | Strict |
+| --- | --- | --- |
+| Tests must catch | the requirement not built; its opposite; a limit the requirement itself states | the same, and the likely ways such work goes wrong: a failed write, two at once, a wrong permission |
+| May deny for | a wrong build the requirement's own words rule out | the same, and those named failures |
+| May not deny for | an invented wrong version nobody would write; a rare machine setting | a wrong version outside those named failures |
+| Code order | one `code-checker` for the order | one for each requirement |
+
+**Both keep:** every requirement tagged and tested, each test failing on the current code and able to pass, frozen tests
+unchanged, nothing left on the pending list, drift reported.
+
+## Every fault, and the second look
+
+- **A denial lists every fault found:** the checklist is finished, never stopped at the first.
+- **A second look covers what the denials named, and what changed since.** The order-inspector is given the earlier
+  rulings; the `test-inspector` it starts still judges cold.
+- **A new fault in a part that did not change does not deny:** it goes in the answer's `later`, and the kit files it once
+  as a task for the planner, linked to the order. **Four exceptions still deny:** it loses data, records something
+  false, stops a running part for good, or opens a security hole (`board.second_look_denies`).
+- **A denial that contradicts an earlier ruling on the order names it and says why it was wrong.**
+- **A fault found later in confirmed work is recorded,** by whoever finds it: `factory board fault <wo> --requirement
+  <id> --where "<path:line>" --what "<it>"`. It moves nothing; the break is worked as before.
 
 ## Several reports at once
 
 Where the factory gives extra places, a report keeps the place its order was picked on: at the report the place is
 yours to rule with, at the verdict it goes back to the trade (confirmed, free for its next pick; denied, the order is
-back in work on it). **A ruling takes no place of its own.** You rule up to `board.inspector_rulings` reports at once
-(4), one to a repository, the longest waiting first; the kit names them. Past that a report queues, its place parked;
+back in work on it). **A ruling takes no place of its own.** Every place holding
+a report is ruled on at once, one to a repository, the longest waiting first; the kit names them. Past
+`board.inspector_rulings`, where the owner has written one, or the subagents Claude Code runs at once, a report queues,
+its place parked, and the screen says why;
 Lanes shows the places lent and the reports queued, and a report past `board.verdict_wait_minutes` is red on Health.
 
 ## Inspecting a tests order
 
-1. **Brief the `test-inspector`** with the order's requirements word for word, from the board (`factory board show
-   <wo>`), the task's `replaces:`, the repository and the tests commit the order reported. Nothing else.
-2. **Rule from what it returns.** Every test accepted: `factory board rule <wo> confirm`. Any failed question: `deny
-   --failed` with each requirement whose test failed, and the question and line it failed on as the notes.
-3. **A requirement it says can't be tested as written is not accepted:** deny it, and tell the vault.
-4. **Record the commit you confirmed in the conformance note: from then on those tests are frozen.**
+1. **Brief the `test-inspector`** with the order's requirements word for word, from `factory board brief <wo>`, the
+   task's `replaces:`, the repository, the tests commit the order reported and light or strict. Nothing else.
+2. **Propose the verdict from what it returns.** Every test accepted: `confirm`. Any failed question: `deny`, with each
+   fault: its requirement, the question and the line.
+3. **A requirement it says can't be tested as written is not accepted:** deny it, and say so in `vault`.
 
 ## Inspecting a code order, and a task's last
 
-A code order's done report puts it on your list, as the vault's report does for a `component: vault` chore; you rule
-on both the same way.
+A code order's done report puts it on the inspector's list, as the vault's report does for a `component: vault` chore;
+both are inspected the same way.
 
 1. **None of the task's requirements is still on the pending list.** The `test-runner` reads the list and returns
    its IDs, as step 2 briefs it: you read neither the list nor the tests yourself.
 2. **Brief the `test-runner`** on the task's frozen tests at the reported commit, the pending list there, and the
    diff of those tests against the commit you accepted: **a frozen test that changed fails the task,** unless the
    change came back through you. Every test passes, at a named commit.
-3. **Brief one `code-checker` for each requirement of the order,** each a clean start. **Code doing something the
+3. **Brief one `code-checker` for the order where it is light, one for each requirement of the order where it is
+   strict,** each a clean start. **Code doing something the
    sections don't explain is drift:** report it.
 4. **Run `factory table check` on each generated file its orders carried** (`method/generated-files.md`), as on one a
    tests commit holds: a mismatch, a file not installed by the command, or "installed: not asked", fails the task;
    quote its lines.
-5. **Then rule: confirm, or `deny --failed` with each requirement that failed and why.** Update the conformance note
-   either way. **On done, close each requirement in its `replaces:`** in its own task's conformance note as
+5. **Then propose: `confirm`, or `deny` with every fault.** What follows is the inspector's, from what the
+   kit prints. Update the conformance note either way. **On done, close each requirement in its `replaces:`** in its own task's conformance note as
    `replaced by` the new IDs; a replaced requirement is no longer checked.
 
 ## Inspecting a check order (`kind: met`)
@@ -55,8 +100,8 @@ on both the same way.
 A check order covers requirements recorded as already met, each with the `met::` place the planner gave.
 
 1. **Brief one `code-checker` for each requirement, with its `met::` place,** each a clean start.
-2. **Rule: confirm only if each meets its requirement there.** Otherwise `deny --failed` with each requirement that
-   does not and where; the task is not met as it stands, and the planner replaces it with orders.
+2. **Propose: confirm only if each meets its requirement there.** Otherwise `deny` with each requirement that does
+   not and where; the task is not met as it stands, and the planner replaces it with orders.
 
 ## Working a merge order
 
