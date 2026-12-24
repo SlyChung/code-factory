@@ -65,6 +65,8 @@ elif cmd == "display-message":
     print(os.environ.get("FAKE_PANE", "claude"))
 elif cmd == "kill-session":
     save([n for n in sessions() if n != target().lstrip("=")])
+elif cmd == "list-panes" and "-a" in args:
+    pass                                  # v21.8: no pane of its own to name, so what runs in a session cannot be read
 elif cmd == "list-panes":                 # the first-day faults brief (K6): a live pane for each session up
     if target().lstrip("=") in sessions():
         out("0")

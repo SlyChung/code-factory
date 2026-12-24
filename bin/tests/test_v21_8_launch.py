@@ -290,6 +290,9 @@ class Again(Real):
         self.assertEqual(agentup.states()["toy-store"], "other")
         self.shell_session("toy-vault", "sleep", "300")
         self.assertEqual(agentup.states()["toy-vault"], "other")
+        import floor
+        self.assertTrue(floor.others_program(self.config(), "store"))
+        self.assertFalse(floor.others_program(self.config(), "millwright"), "no session")
 
     def slow_shell(self, seconds):
         with open(os.path.join(self.sb, ".tmux.conf"), "w") as h:
@@ -366,6 +369,46 @@ class Failed(Real):
         self.assertTrue(floor.start_failed(self.config(), "store", time.time()))
         floor.starts_seen(self.config(), lambda stem: stem == "store")
         self.assertFalse(floor.start_failed(self.config(), "store", time.time()))
+
+    def test_a_look_that_fails_is_no_sight_of_claude(self):
+        # the sixth review: tmux too slow to answer once, and a launch that then failed counted as up, its job given
+        with open(os.path.join(self.sb, "fakebin", "claude"), "w") as h:
+            h.write("#!/nowhere/no-such-program\n")
+        real, mark = shutil.which("tmux", path="/usr/bin:/usr/local/bin:/bin"), os.path.join(self.sb, "looks")
+        with open(os.path.join(self.sb, "fakebin", "tmux"), "w") as h:      # its looks fail while the launch goes on
+            h.write('#!/bin/bash\nif [ "$1" = list-panes ]; then echo x >> "%s"; [ "$(wc -l < "%s")" -gt 2 ] || exit 1; fi\n'
+                    'exec %s "$@"\n' % (mark, mark, real))
+        os.chmod(os.path.join(self.sb, "fakebin", "tmux"), 0o755)
+        with open(os.path.join(self.sb, ".tmux.conf"), "w") as h:
+            h.write('set -g default-command "sleep 1; exec bash --noprofile --norc"\n')
+        code, out, err = self.run_up("up", "store", CLAUDE_ARGS="'the job'")
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("store up", out)
+
+    def test_a_restart_waits_for_no_other_start_and_keeps_the_watchers_beat(self):
+        # the sixth review: the watcher's turn waited here with no sign of life, and Health called it late
+        import contextlib
+        import fleetfresh
+        import fleetwatch
+        import fcntl
+        beats = []
+
+        @contextlib.contextmanager
+        def beating(config):
+            beats.append("on")
+            yield
+            beats.append("over")
+        self.addCleanup(setattr, fleetwatch, "beating", fleetwatch.beating)
+        fleetwatch.beating = beating
+        self.write_toml("start_seen_seconds = 40\n")
+        folder = os.path.join(self.config().at_root(self.config().layout["tools_dir"]), "launch")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "store.lock"), "w") as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            began = time.monotonic()
+            self.assertIn("did not start again", fleetfresh.restart(self.config(), "store"))
+            self.assertLess(time.monotonic() - began, 20)
+        self.assertEqual(beats, ["on", "over"])
 
     def test_a_restart_that_fails_is_said(self):
         import fleetfresh
@@ -535,6 +578,22 @@ class TheAlarm(Wd.Watched):
         self.assertEqual(len(alarms("alarm_clear")), 1)
 
 
+    def test_it_is_raised_with_the_monitor_silent_too(self):
+        # the sixth review: the monitor's lanes say nothing then, but tmux and the processes do
+        import fleetwatch
+        config = self.config()
+        said = []
+        st = fleetwatch.watch_state([{"kind": "silent", "agent": "tables", "since": NOW, "t": NOW + MIN}])
+        self.addCleanup(setattr, fleetwatch, "monitor_stale", fleetwatch.monitor_stale)
+        fleetwatch.monitor_stale = lambda config, now: True
+
+        def alarms(bare):
+            fleetwatch.fleet_alarm(config, st, NOW + 20 * MIN, lambda s: False, lambda *a, **k: said.append(a), None,
+                                   lambda: None, bare=bare)
+            return [e["agents"] for e in fleetwatch.read_log(config, NOW + 21 * MIN) if e["kind"] == "alarm"]
+        self.assertEqual(alarms({"readers": NOW}), [], "one with no claude; the other's silence is not judged")
+        self.assertEqual(alarms({"builders": NOW, "readers": NOW}), [["builders", "readers"]])
+
     def test_a_standing_alarm_stays_when_claude_ends_in_the_silent_sessions(self):
         # the review: they counted as neither for answer_minutes, so the alarm cleared as things got worse
         import fleetwatch
@@ -565,6 +624,38 @@ class PlannerEnds(P.Planner):
         tries = self.config().floor["planner_restarts"]
         self.assertEqual(len(self.planner_starts()), tries + 1)
         self.assertEqual(letters.count("planner-down"), 1)
+        # the sixth review: Health names the job held, the letter written or not, once a start by hand took the red line off
+        config = self.config()
+        found = [f["what"] for f in floor.findings(config) if (f.get("cause") or {}).get("kind") == "planner down"]
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("did not start", found[0])
+
+    def test_a_program_of_the_owners_in_its_session_is_left_alone(self):
+        # the sixth review: claude gone, the owner's editor open in the shell left: /exit was typed into it, and it killed
+        import floor
+        stopped = []
+        self.spec_commit("page", NOW)
+        self.turn(NOW + 6 * MIN)
+        floor.session_stop = lambda config, stem: stopped.append(stem)
+        self.addCleanup(setattr, floor, "others_program", getattr(floor, "others_program", None))
+        floor.others_program = lambda config, stem: True
+        self.up.discard("planner")
+        self.turn(NOW + 10 * MIN)
+        self.assertEqual(stopped, [])
+        self.assertIsNone(floor.own(self.config())["planner"].get("job"))
+
+    def test_the_job_is_on_record_while_its_session_starts(self):
+        # the sixth review: a watcher ended during the wait for claude left a planner at work with no job of the kit's
+        import floor
+        at_start = []
+
+        def start(config, stem, prompt, model=None):
+            st = floor.own(config).get("planner") or {}
+            at_start.append(((st.get("job") or {}).get("kind"), st.get("started_at"), isinstance(st.get("log_at_start"), dict)))
+        floor.session_start = start
+        self.spec_commit("page", NOW)
+        self.turn(NOW + 6 * MIN)
+        self.assertEqual(at_start, [("spec", NOW + 6 * MIN, True)])
 
     def test_a_job_that_went_down_has_its_session_closed(self):
         # the review: claude stopped or a job left in its shell: every later start was refused

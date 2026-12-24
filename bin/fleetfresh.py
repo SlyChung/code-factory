@@ -245,7 +245,10 @@ def restart(config, stem):
     """-> None, or why it did not come up again (v21.8), which Health names too."""
     if halt.door(config):                     # V20, the halt (H2)
         return
-    r = subprocess.run([os.path.join(BIN, "factory-up"), "restart", stem], capture_output=True, text=True)
+    import fleetwatch
+    env = dict(os.environ, FACTORY_START_WAIT="0")     # v21.8: the watcher's turn waits for no other start, and beats
+    with fleetwatch.beating(config):
+        r = subprocess.run([os.path.join(BIN, "factory-up"), "restart", stem], capture_output=True, text=True, env=env)
     if is_running(config, stem):          # `restart` exits 2 for a session it had to kill, and started again
         return None
     import floor

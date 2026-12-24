@@ -1086,6 +1086,13 @@ def session_stop(config, stem):
     subprocess.run([os.path.join(KIT, "bin", "factory-up"), "down", stem], capture_output=True)
 
 
+def others_program(config, stem):
+    """v21.8: whether the agent's session holds no claude and something that is not the kit's (an editor, a build the owner
+    opened in the shell left there), which the kit neither types into nor closes."""
+    import agentup
+    return agentup.states().get(config.session(stem)) == agentup.OTHER
+
+
 def task_rank(props):
     try:
         return float(props.get("rank"))
@@ -1879,7 +1886,8 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
                 st["told"] = True
                 save()
             return []
-        stop(stem)                             # v21.8: up or not: its shell may stand with claude ended or stopped in it
+        if up or not others_program(config, stem):    # v21.8: its shell may stand with claude ended in it; a program of
+            stop(stem)                                # the owner's there is left alone, and the next start names it
         down = ended in ("down", "stopped")    # the third review of #45: ended without `idle`, as a session gone down
         if cur["kind"] == "spec" and not down:
             take_spec(config, st, cur)
@@ -2015,8 +2023,16 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
     prompt = PLANNER_PROMPTS[job["kind"]] % dict(
         job, stem=stem, n=n, s="" if n == 1 else "s", names=", ".join(job.get("names") or []) or "-",
         moved=moved_words(job, carried), failed=" (failed %s)" % ", ".join(job["failed"]) if job.get("failed") else "")
+    # v21.8: on record before the start, which waits for claude: a watcher ended meanwhile leaves the planner at work, and
+    # what it files in its first seconds is its job's
+    st.update(job=job, started_at=now, log_at_start=board.log_since(config.vault_dir, None)[1])
+    st.pop("told", None)
+    save()
     why = start(stem, prompt, model)
     if why:                                   # v21.8: no session has this job, so none is waited for
+        for k in ("job", "started_at", "log_at_start"):
+            st.pop(k, None)
+        save()
         if why == START_FAILED:               # counted as a session that went down is: the tries, the hold, one letter
             downs = st.setdefault("downs", {})
             n = downs[job["id"]] = downs.get(job["id"], 0) + 1
@@ -2024,18 +2040,18 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
             if n > tries:
                 st.setdefault("held", {})[job["id"]] = now
             save()
-            if n == tries + 1:
-                import theloop
-                theloop.owner_letter(config, "planner-down", "the planner's session does not start",
-                                     "the planner's session for %s did not start, %d times: the kit starts it no more for "
-                                     "%d h (%d x floor.grounding_hours). Health says what factory-up said; factory up "
-                                     "planner tries it by hand, and that session is yours." % (
-                                         job["id"], n, HELD_ROUNDS * config.floor["grounding_hours"], HELD_ROUNDS), now)
+            if n > tries:                     # on Health while it is held: the letter may not be written
+                what = ("the planner's session for %s did not start, %d times: the kit starts it no more for %d h (%d x "
+                        "floor.grounding_hours); factory up planner tries it by hand, and that session is yours" % (
+                            job["id"], n, HELD_ROUNDS * config.floor["grounding_hours"], HELD_ROUNDS))
+                find(config, "planner", what, now, cause={"kind": "planner down", "job": job["id"]})
+                if n == tries + 1:
+                    import theloop
+                    theloop.owner_letter(config, "planner-down", "the planner's session does not start",
+                                         what + ". Health says what factory-up said.", now)
         return [(stem, "not started: " + why)]
     (st.get("retry") or {}).pop(job["id"], None)
     board.job_log(config.vault_dir, "start", job["id"], stem, now)
-    st.update(job=job, started_at=now, log_at_start=board.log_since(config.vault_dir, None)[1])
-    st.pop("told", None)
     save()
     log(config, {"kind": "start", "agent": stem, "job": job["id"], "model": model, "t": now})
     return [(stem, "started for %s (%s)" % (job["id"], model))]

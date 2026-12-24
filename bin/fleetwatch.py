@@ -809,9 +809,11 @@ def fleet_alarm(config, st, now, running, file_letter, alarm_run, auth_check, la
     answer, silent agents too."""
     asked = [s for s in config.agents if running(s)]
     silent = dict(bare or {}, **{s: t for s, t in st["silent"].items() if s in asked or s in st["bare"]})
-    up = [s for s in config.agents if s in asked or s in silent]
-    quiet = sorted(silent)
-    raised = len(quiet) >= 2 and up and len(quiet) / float(len(up)) >= config.watch["alarm_share"]
+
+    def judged(silent):
+        up, quiet = [s for s in config.agents if s in asked or s in silent], sorted(silent)
+        return up, quiet, len(quiet) >= 2 and up and len(quiet) / float(len(up)) >= config.watch["alarm_share"]
+    up, quiet, raised = judged(silent)
     alarm = st["alarm"]
     if alarm and not raised:
         record(config, {"kind": "alarm_clear", "t": now, "since": alarm.get("since"), "lasted": now - (alarm.get("since") or now)})
@@ -819,17 +821,24 @@ def fleet_alarm(config, st, now, running, file_letter, alarm_run, auth_check, la
         return
     if alarm:
         return
-    if monitor_stale(config, now):
+    stale = monitor_stale(config, now)
+    if stale:
         # K7 (first-day faults): with the heartbeat stale the lanes say nothing, so every poked agent reads as silent; the
-        # stop is the monitor's (K1: monitorwatch restarts it and writes its own letter), never "sessions not answering"
-        return
+        # stop is the monitor's (K1: monitorwatch restarts it and writes its own letter), never "sessions not answering".
+        # v21.8: a session with no claude in it is read from tmux and the processes, so those are judged all the same
+        silent = dict(bare or {})
+        up, quiet, raised = judged(silent)
+        if not raised:
+            return
     call = st["rollcall"]
     if len(quiet) < 2:
         if call:
             record(config, {"kind": "rollcall_end", "t": now})
             st["rollcall"] = None
         return
-    if call is None:
+    if stale:
+        pass                                     # no roll call: an answer to it could not be seen
+    elif call is None:
         if roll_call(config, st, now, asked, lanes or {}, poke or (lambda stem, line: None),
                      letters_of or (lambda stem: waiting(config, stem))):
             return

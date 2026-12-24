@@ -111,7 +111,7 @@ agent's file changes, so no `upgrades/` file and no window for the millwright.
   A start with a job that finds the agent up already says its job was not given and exits 3. An install's or a repair's
   job goes by letter then, and when the start failed too; the planner's stays on its list.
 - **The fleet's alarm counts them.** Two or more sessions left with no claude for `watch.answer_minutes` are agents not
-  answering, and the letter names them so. `factory verify` still fails when no session's input box can be read, those
+  answering, and the letter names them so, also while the monitor is silent. `factory verify` still fails when no session's input box can be read, those
   with only a shell among them.
 - `factory status` says `shell(!)` for any session with no claude in it, whatever else runs there, and for one whose
   claude is stopped (Ctrl-Z). A stopped one still counts as up: nothing takes its session, and nothing is typed there.
@@ -124,7 +124,9 @@ agent's file changes, so no `upgrades/` file and no window for the millwright.
 - The job loop took an order as told whether or not the idle agent's session started with it, and the planner's pass its
   job. Each counts only when it did, and one whose start failed is tried again after 15 minutes; meanwhile a trade keeps
   no extra place from another. A planner that does not start is held after `floor.planner_restarts` more tries, with one
-  letter to the owner, as one that goes down is.
+  letter to the owner and a line on Health, as one that goes down is. The planner's job is on record before its start, so
+  a watcher ended while it waits for claude leaves no planner at work on a job the kit does not know. A program of the
+  owner's in the planner's session, once claude has ended there, is neither typed to nor closed.
 - A planner's job registered idle, whose session had ended before the watcher looked, was taken as gone down, parked and
   done again. The registered idle counts, whatever became of the session.
 

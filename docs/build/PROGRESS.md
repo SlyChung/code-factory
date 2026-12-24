@@ -2793,3 +2793,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V21.8, the full run on the fifth review's code, as an ordinary user on the full clone: 9,489 run, 9,481
   passed, 2 errors, 6 skipped. Both errors were test stand-ins with no mail folder in their config
   (`test_v20_2_install_letter`, `test_watch_review24`); completed, and their files and the new one run again: 49 of 49.
+- 2026-12-24 V21.8, the sixth review: 6 findings, all real, each fixed with a test that failed on the code before (6 of 6
+  red). A look tmux does not answer is no sight of claude; the planner's job is on record before its start; a program of
+  the owner's in its session is left alone; a job held because its session does not start is on Health; a context restart
+  waits for no other start and keeps the watcher's beat; the alarm counts sessions with no claude while the monitor is
+  silent too. The first full run on it failed 4 files by the stand-in tmux of `test_factory_up`, which answered
+  `list-panes -a` with an error (corrected). The full run again, on this code: 9,494 run, 9,488 passed, 0 failed, 6 skipped.

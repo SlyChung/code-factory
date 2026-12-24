@@ -185,23 +185,31 @@ session_of()    { printf '%s%s' "$SESSION_PREFIX" "$1"; }   # an agent's session
 
 # v21.8 (K2): what runs in a session: claude, stopped (one there, by Ctrl-Z), idle (its shell and nothing else), other, or
 # nothing said when it cannot be read (agentup.py). A session is an agent's only while claude itself runs in it.
-session_state() { python3 "$HERE/agentup.py" 2>/dev/null | awk -F '\t' -v s="$1" '$1 == s { print $2 }'; }
+state_in()      { awk -F '\t' -v s="$1" '$1 == s { print $2 }'; }
+session_state() { python3 "$HERE/agentup.py" 2>/dev/null | state_in "$1"; }
 
 STAYS=3          # seconds claude is given to end by itself before its start counts
 
-# Wait for claude in a session, SECONDS at most. 0 once it runs there (or what runs there cannot be read, as before
-# v21.8); 1 when its launch ended without it (the launch file's last act is to make the file ENDED), or the session is
+# Wait for claude in a session, SECONDS at most. 0 once it runs there (or what runs there can never be read, as before
+# v21.8: one look that tmux did not answer is no sight of claude, and is made again); 1 when its launch ended without it (the launch file's last act is to make the file ENDED), or the session is
 # gone; 2 when the time is up.
 claude_seen() {
-  local s="$1" end=$(( SECONDS + $2 )) ended="$3" state over stays=0
+  local s="$1" end=$(( SECONDS + $2 )) ended="$3" state look over stays=0 read=0
   while :; do
     over=0; [ -e "$ended" ] && over=1             # read before the look, so a launch that ends between is looked at again
-    state="$(session_state "$s")"
+    if look="$(python3 "$HERE/agentup.py" 2>/dev/null)"; then
+      read=1; state="$(state_in "$s" <<< "$look")"
+    else
+      state=unread
+    fi
     case "$state" in
       claude)                                     # and still there a little later: a bad login or flag ends it at once
         [ "$stays" -eq 0 ] || return 0
         stays=1; sleep "$STAYS"; continue ;;
       '') session_up "$s"; return ;;
+      unread)
+        session_up "$s" || return 1
+        if [ "$over" -eq 0 ] && [ "$SECONDS" -ge "$end" ] && { [ "$read" -eq 0 ] || [ "$stays" -eq 1 ]; }; then return 0; fi ;;
     esac
     [ "$over" -eq 0 ] || return 1
     [ "$SECONDS" -lt "$end" ] || return 2

@@ -13,7 +13,7 @@ on it and typed into it. Here each session's panes are read (`tmux list-panes`) 
 
 A session whose panes or processes cannot be read has no state here, and counts as up, as before v21.8.
 
-    python3 bin/agentup.py                   (factory-up's: SESSION<TAB>STATE, a line each)
+    python3 bin/agentup.py                   (factory-up's: SESSION<TAB>STATE, a line each; exit 1: no answer from tmux)
     python3 bin/agentup.py lock FD SECONDS   (factory-up's: a lock on its own open file, waited for that long at most)
 """
 import os
@@ -32,14 +32,16 @@ _LAST = {}
 
 
 def panes(tmux="tmux"):
-    """-> {session: [the process of each of its panes]}, empty when tmux cannot be asked."""
+    """-> {session: [the process of each of its panes]}, or None when tmux did not answer."""
     try:
         r = subprocess.run([tmux, "list-panes", "-a", "-F", "#{pane_pid} #{session_name}"], capture_output=True,
                            text=True, timeout=5)
     except (OSError, subprocess.SubprocessError):
-        return {}
+        return None
+    if r.returncode != 0:
+        return None
     out = {}
-    for line in r.stdout.splitlines() if r.returncode == 0 else ():
+    for line in r.stdout.splitlines():
         pid, _, name = line.partition(" ")        # a space: tmux writes a tab as `_` where the locale is not UTF-8
         if name and pid.isdigit():
             out.setdefault(name, []).append(int(pid))
@@ -93,9 +95,9 @@ def _shell(name):
     return os.path.basename(word).lstrip("-") in SHELLS
 
 
-def states(tmux="tmux", proc="/proc", ps="ps"):
-    """-> {session: CLAUDE, IDLE or OTHER}; a session that cannot be read is not in it."""
-    found = panes(tmux)
+def states(tmux="tmux", proc="/proc", ps="ps", found=None):
+    """-> {session: CLAUDE, STOPPED, IDLE or OTHER}; a session that cannot be read is not in it. found: panes' answer."""
+    found = panes(tmux) if found is None else found
     if not found:
         return {}
     table = _from_proc(proc) or _from_ps(ps)
@@ -163,7 +165,10 @@ def main(argv):
     if argv:
         print("usage: agentup.py [lock FD SECONDS]", file=sys.stderr)
         return 2
-    for session, state in sorted(states().items()):
+    found = panes()
+    if found is None:                    # no answer from tmux, which is not an answer without the session
+        return 1
+    for session, state in sorted(states(found=found).items()):
         print("%s\t%s" % (session, state))
     return 0
 
