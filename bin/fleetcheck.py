@@ -468,6 +468,21 @@ class Check:
                 return True
         return False
 
+    def on_a_list(self):
+        """v22.3 (K1): -> whether a task is one the goal may be accomplished without: its phase, still open, has lists,
+        and it is on the punch list, or the phase check found it, or one of those waits on it: none is left when it closes."""
+        import board
+        if not hasattr(self, "_standing"):
+            import closing
+            try:
+                self._standing = closing.of(board.load(self.vault)) if board.exists(self.vault) else None
+            except Exception:
+                self._standing = None           # a record that cannot be read excuses nothing
+        st = self._standing
+        return lambda tid: st is not None and not (st.phases.get(st.phase(tid)) or {}).get("closed") and (
+            st.kind(tid) == "punch" or st.kind(tid) == "must" and (
+                bool(st.rec.tasks[tid].get("from_check")) or st.added_by_kit(tid)))
+
     def accomplished_tasks(self):
         """v18.5 (K6): a goal is accomplished only when each of its tasks, and each it received, is done or carried on
         (`carried forward::`)."""
@@ -475,15 +490,18 @@ class Check:
             if g["state"] != "accomplished":
                 continue
             got = self.received_by(gid)
+            allowed = self.on_a_list()
             mine = sorted(tid for tid, t in self.tasks.items() if t["goal"] == gid)
             undone = ["%s%s" % (tid, " (received from %s)" % got[tid] if tid in got else "")
                       for tid in mine + sorted(set(got) - set(mine))
-                      if tid in self.tasks and self.tasks[tid]["state"] != "done" and not self.carried_from(gid, tid)]
+                      if tid in self.tasks and self.tasks[tid]["state"] != "done" and not self.carried_from(gid, tid)
+                      and not allowed(tid)]
             if undone:
                 note = self.notes[self.board_rel[gid]]
                 self.fail(note.rel, note.key_line("state"), "board.accomplished",
                           "is accomplished while %s %s not done: carry each to the goal that receives it "
-                          "(`carried forward:: [[<task>]] - <why>`) or keep the goal open"
+                          "(`carried forward:: [[<task>]] - <why>`; in an open phase with lists only its close carries, so a "
+                          "must-finish one is done first) or keep the goal open"
                           % (", ".join(undone), "is" if len(undone) == 1 else "are"))
 
     def owner_runs(self):

@@ -35,7 +35,8 @@ inspector files, and the board's notes, which the kit renders from the record.
   suffix: `[[<task>]]-`r3`, <why>` reads the same), and `· to [[<goal>]]` at the end when the receiver is not the
   goal whose `after:` names this one. A line naming another goal's task carries it into that goal, where it lives.
   The kit counts the task the receiver's from then on; neither goal is accomplished while it is undone and not
-  carried on.
+  carried on. In an open phase with lists nobody writes the line by hand: what the punch list holds is carried when the
+  phase closes (`factory board carry`, method/closing-a-phase.md).
 - `Conformance/<goal>/<task>.md`, by the inspector, the same way: under the goal of the task it proves.
 
 ### Questions

@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v22.3 | at the tag | Substantial completion: a phase's work on two lists, goal work first, a limit on the punch list, one check of the whole phase before it closes, what is left carried to the next, and all of it counted on the Board, the Roadmap and Efficiency | kit | proposed |
 | v22.2 | at the tag | Inspections that keep up: one subagent inspects each report and proposes the verdict, every place holding a report is ruled on at once, light or strict by risk, every fault in the first denial, and what an inspection costs and misses on the Efficiency screen | kit | proposed |
 | v22.1 | at the tag | The kit's tests answer in minutes: a full run in a third of the time with nothing dropped, a quick run for each push, and a line that keeps it so; the live watcher reads the board once while nothing changed | kit | proposed |
 | v21.7 | at the tag | Where every place is, on one screen: which are open, who holds each and on which order, which are lent to the inspector and which could be filled now, with a day's or a fortnight's history from a record that is never trimmed | monitor | proposed |
@@ -80,6 +81,116 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v22.3
+
+**v22.3: substantial completion.** From the owner's brief of 2026-12-23
+(`docs/build/v22/V22.3-BRIEF-SUBSTANTIAL-COMPLETION.md`), the third of the v22 rework. In the first factory one goal grew
+from 27 tasks to 223; of 41 orders picked after the owner listed what had to finish, 28 were on something else and took
+84% of the building time. Nothing in the kit read such a list. **On `v22-dev`: nothing here is installed until the whole
+rework has been rehearsed.**
+
+**A phase has lists only once the owner approves them. Until then it works as in v22.2.** The rules are one new page,
+`method/closing-a-phase.md`.
+
+### Two lists (K1), goal work first (K2)
+
+- **Must finish:** a goal's requirement cannot be proven without it, and it names which; or it is one of four exceptions:
+  loses data, records something false, stops for good, security hole. **Punch list:** everything else.
+- **Whatever a must-finish task waits on must finish too,** worked out by the kit.
+- The planner lists (`factory board list`), the owner approves by signing the phase open. A task added later goes on the
+  punch list unless it names a requirement or an exception (`add task ... --for`, `--because`). After the approval only
+  the owner takes a task off must-finish.
+- A goal's requirement with no must-finish task is a row of the unplanned board, and a job of the planner's.
+- **A trade with a must-finish order ready is named no punch-list order and cannot pick one.** Within a list the score is
+  as it was. The inspector takes must-finish reports first; a punch-list report past `board.verdict_wait_minutes` goes
+  with them.
+- **Extra places open only for work that must finish,** as many as there are such orders to fill them.
+- **Punch-list work stops at the week's pace line,** without the lead must-finish work has.
+
+### The limit, and what comes back (K3 to K5)
+
+- **`board.punch_limit`, 10 open tasks for each phase.** A task leaves by being done, `merge`d, `drop`ped or `move`d to a later
+  phase's task. A drop of a requirement of the spec waits for the vault (`factory board agree`).
+- A punch-list order denied past the setting ends without a replacement, and what came after it with it. A must-finish
+  requirement whose order was replaced twice and denied again becomes a question to the vault.
+- **When the goals are met and only the list is over its limit, it counts as goal work,** places and all. Not shrunk in 24
+  hours of work, the owner is told once, with what was added and by whom.
+
+### The phase check (K6)
+
+- **One order (`kind: phase`), written by the kit** when the goals are met and the list is within its limit. It first waits
+  for the phase's orders under way; no punch-list order is picked until it ends.
+- An item for each goal, each of five security areas and each join, each a new `phase-checker` subagent's, side by side.
+  Security items run on the strongest model the factory uses.
+- Each finding blocks (a must-finish task), goes on the punch list, or is dropped with why. A finding that looks like a
+  secret or an address is refused.
+- **A budget of 10 points of the week.** At it no item starts, and what was not covered is listed. `factory board points
+  <phase> <n>` adds points and it goes on from there, once no order of the phase is under way. It does not start, or go on,
+  with fewer points left inside the gate than it may still use; `points <phase> 0` ends one that waits, as it was.
+- Every answer is on the record as it comes, so a session that dies loses at most the items under way. What the check cost
+  is kept (`factory board show`).
+
+### Closing (K7)
+
+- `factory board sign <phase> close` is refused, saying what is left; then shows what is carried, dropped, moved, merged and
+  not covered, and `--confirm` signs it. What is left goes to the goal the planner named (`factory board carry`), and
+  counts toward the next phase's limit. Carried twice, a task is done or dropped first.
+- **Fixed on the way:** a carried task with no orders was never offered to the planner once the goal that gave it closed.
+  The planner's jobs, the lists and the screens now all read a carried task as its receiving goal's.
+
+### Measured and shown (K8)
+
+- **The Board and the Roadmap** draw a goal's bar in its parts, the punch list lower, with a line such as "Goal orders 84 of
+  96 · Punch list 31 done, 14 left, limit 10". The Roadmap adds each list's tokens, building time and denials.
+- **The percentage counts must-finish requirements only** where a phase has lists.
+- **An order's list is kept from its first pick.** One picked before the lists reads "not recorded".
+- **Efficiency** shows each list's share of the tokens spent on work orders, a week at a time.
+
+### Defaults one edit can undo
+
+| Default | Where | Value |
+| --- | --- | --- |
+| The open tasks a phase's punch list may hold | `board.punch_limit` | 10 |
+| The points a phase check may use | `board.phase_check_points` | 10, or what a week can give where that is less |
+| The hours a list may hold a phase without shrinking before the owner is told | `board.punch_stall_hours` | 24 |
+| The replacements a must-finish order may have before its requirement is a question | `board.replacements_before_question` | 2 |
+| Punch-list work stops at the pace line itself | `bin/closing.py` `over_line` | on, wherever a phase has lists |
+| Where a phase check may try the running product | `board.phase_check_where` | none: the system-level tests |
+| The `phase-checker`'s model | `agents.<stem>.subagent_models` | `inherit`; a security item, the strongest in use |
+| Who may change the lists | `[board.may]` | the planner; the check, the inspector; a drop's agreement, the vault |
+
+### Limits
+
+- **Some usage may go unspent:** with little goal work ready, extra places stay shut.
+- **The budget is a guess.** No one has measured such a check; the first one's cost is kept.
+- **The budget is read between items,** so the items under way at the limit finish, and other work's usage in those hours
+  counts against it too: the meter does not say whose points are whose.
+- **A secret in a finding is refused by its shape** (a key, a token, a password beside its name, an address). One with no
+  such shape is the `phase-checker`'s rule to keep.
+- **A carried task takes its orders along** to its new goal, one under way included, and their figures with them.
+- **A fault filed by the phase check or by a second look is a chore** of its repository: no section of the spec is behind it.
+- **Merging a task with no requirement yet** makes one of what was found and where. Of the vault's own, each is given one first.
+- **A task built and then sent on by a line** (its owner's run) stays, with its list, where it was built.
+- **A task taken to another phase by hand** (a `carried forward::` line, the owner's `set goal=`) leaves the list it was on, and
+  what it was to prove is uncovered again. The planner lists it where it goes.
+- **A `met::` the inspector denies goes from its requirement,** in a phase with lists or without. One denied before this
+  release stays until its replacement order. It goes too when `edit` changes the requirement's
+  words (say `met` again if it is); of a task done with it the edit is refused, for a new task to say it.
+- Weeks on Efficiency begin on Monday, and an order's tokens count in the week it ended.
+
+### Upgrading
+
+1. `factory apply kit v22.3`; `factory verify`; then `factory down`, `factory up`, `factory monitor restart`. Nothing changes
+   for the open phase yet.
+2. **A factory with its own `[board.may]` rows** adds `list`, `merge`, `drop`, `move` and `carry` to the planner's, `check` to the
+   inspector's and `agree` to the vault's.
+3. **Set `board.phase_check_where`** if there is a test copy of the product a check may use.
+4. `factory board lists <phase> propose`: the planner puts each unfinished task of the open phase on a list.
+5. Read them with `factory board lists <phase>`, change any with `factory board list <task> must|punch`, then `factory board
+   lists <phase> approve`. **Only now do the lists take effect.**
+
+`upgrades/v22.3.toml` names the planner's and the inspector's files.
 
 ## v22.2
 

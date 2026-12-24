@@ -111,7 +111,7 @@ class TheWorkDocument(unittest.TestCase):
                 h.write(json.dumps({"t": t, "allowed": a, "in_use": u, "working": [], "idle_with_work": []}) + "\n")
         src = work_source.WorkSource.__new__(work_source.WorkSource)
         src.config = Config()
-        rec = type("Rec", (), {"orders": {}, "tasks": {}})()
+        rec = type("Rec", (), {"orders": {}, "tasks": {}, "goals": {}, "phases": {}})()
         view, cap = src.places(rec, now)
         self.assertEqual((view["max"], view["places"], view["landing"]["landing"]), (2, 1, 50.0))
         self.assertEqual([(h["allowed"], h["in_use"]) for h in cap["hours"]], [(2, 1), (1, 1)])

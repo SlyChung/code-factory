@@ -149,6 +149,14 @@ if [ -n "${VAULT:-}" ]; then
           echo "  stuck:   factory board stuck $PICKED --where \"<where it stopped>\" --why \"<why nothing can be named>\""
         } >&2
         exit 2 ;;
+      *" phase")                  # v22.3 (K6): a phase's check ends by its own command, once its items are recorded
+        {
+          echo "You have $PICKED picked, a phase check. If its subagents are running in the background, file nothing: end your turn, and go on when they return."
+          echo "If none is running, go on with it (method/closing-a-phase.md): factory board brief $PICKED says what comes next:"
+          echo "  record: factory board check record $PICKED <item> --answer <file>, for each answer that has come back"
+          echo "  end:    factory board check end $PICKED, once every item has its answer or its points are used"
+        } >&2
+        exit 2 ;;
     esac
     {
       if [ "${SEVERAL:-0}" = 1 ]; then      # v21.5: told by the kit to hand it over and end the turn

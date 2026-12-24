@@ -37,10 +37,13 @@ def picked(vault, agent, mail=None):
 
 
 def line(o):
-    """`<id>`, or `<id> merge <commit>` for a merge order, whose ending is `factory board checked` (the review of #46)."""
+    """`<id>`, or `<id> merge <commit>` for a merge order, whose ending is `factory board checked` (the review of #46),
+    or `<id> phase` for a phase's check (v22.3), which `factory board check end` ends."""
     commit = o.get("commit")
     if o.get("kind") == "merge" and isinstance(commit, str) and commit.isalnum():
         return "%s merge %s" % (o.get("id"), commit)
+    if o.get("kind") == "phase":
+        return "%s phase" % o.get("id")
     return str(o.get("id"))
 
 

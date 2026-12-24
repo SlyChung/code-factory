@@ -600,9 +600,13 @@ class Derive:
     def section_state(self, page, block):
         return self.v["specs"].get(page, {}).get(block)
 
+    def built(self, t, r):
+        """Whether a requirement's task is done, and not one that left a punch list before this was built (v22.3)."""
+        return t["state"] == "done" and r["id"] not in (self.v.get("unbuilt") or ())
+
     def task_row(self, t):
         reqs = [self.requirement(r) for r in t["requirements"]]
-        broken = [r["id"] for r in reqs if t["state"] == "done" and r["result"] == "failing"]
+        broken = [r["id"] for r in reqs if self.built(t, r) and r["result"] == "failing"]
         return {"id": t["id"], "title": t["title"], "type": t["type"], "component": t["component"], "state": t["state"],
                 "rank": t["rank"], "orders": t["orders"] if t["state"] in ("claimed", "held", "proposed done") else [],
                 "stages": self.stages(t),
@@ -732,7 +736,7 @@ class Derive:
             if goal and self.home(t, carried) == goal["id"]:
                 continue
             ids = [r["id"] for r in t["requirements"]
-                   if t["state"] == "done" and (self.results.get(r["id"]) or {}).get("result") == "failing"]
+                   if self.built(t, r) and (self.results.get(r["id"]) or {}).get("result") == "failing"]
             if ids:
                 elsewhere.append({"task": t["id"], "goal": t["goal"], "requirements": ids})
         for r in rows:
@@ -831,6 +835,9 @@ class BoardSource:
             doc = {"error": "no vault folder"}
             return now, doc, doc
         v = read_vault(self.vault, self.decisions)
+        import board as record
+        unbuilt = record.unbuilt(self.vault)      # v22.3 (K3): merged, dropped or moved: no work done
+        v["unbuilt"] = record.unbuilt_requirements(self.vault)
         self._tasks = {tid: {"state": t["state"], "orders": list(t["orders"])} for tid, t in v["tasks"].items()}
         problems = Problems()
         problems.named = list(v["problems"])
@@ -851,7 +858,7 @@ class BoardSource:
         design = design_doc([dict(g, **d._design_extra.get(g["id"], {})) for g in roadmap["goals"]], v.get("gaps") or {}, now)
         if self.store is not None:
             counts = {}
-            for t in v["tasks"].values():
+            for t in (t for tid, t in v["tasks"].items() if tid not in unbuilt):
                 c = counts.setdefault(t["goal"], [0, 0])
                 c[0] += t["state"] == "done"
                 c[1] += 1

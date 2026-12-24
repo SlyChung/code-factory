@@ -12,6 +12,7 @@
       "Edit(/{{correspondence}}/{{stem}}/**)",
       "Agent(scout)",
       "Agent(order-inspector)",
+      "Agent(phase-checker)",
       "Agent(test-inspector)",
       "Agent(test-runner)",
       "Agent(code-checker)",

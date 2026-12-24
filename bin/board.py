@@ -267,6 +267,14 @@ def goal_from_note(text, rel):
     return _from_note(text, rel, "goals")
 
 
+def body_lines(item):
+    """v22.3: every line of a goal's or task's note but its log's and its requirements' own, in the note's order."""
+    for b in item.get("body") or []:
+        yield from b.get("text") or []
+        for r in b.get("requirements") or []:
+            yield from [r["raw"]] if "raw" in r else r.get("lines") or []
+
+
 def requirements(item):
     return [r for b in item.get("body") or [] if "requirements" in b for r in b["requirements"] if "id" in r]
 
@@ -717,9 +725,37 @@ def change(vault, nid, fields, who, now, why=None, _derived=False):
                     ensure_log(item)
                 else:
                     item["front"][key] = value
+            if kind == "tasks" and "goal" in fields:
+                item.pop("stays", None)
+            if kind == "tasks" and "goal" in fields and item.get("list"):
+                here, there = _homes_with(rec, nid, fields["goal"])
+                if _phase_of_goal(rec, here) != _phase_of_goal(rec, there):
+                    item.pop("list")              # v22.3 (K1): what one phase listed is no list of another's
         else:
             item.update(fields)
+        sent = _homed(rec, item, who, "set") if kind == "goals" and "after" in fields else []
+        if sent:                                  # v22.3 (K1): `after` says where a line with no goal named sends a task
+            return _save_many(vault, rec, [(kind, item)] + sent, who, now, "set", fields)
         return _save(vault, rec, kind, item, who, now, "set", fields, why)
+
+
+def _homes_with(rec, nid, goal):
+    """v22.3: -> (the goal a task is worked under, the one it would be were its own `goal` this; None where that names none)."""
+    import closing
+    if not isinstance(goal, str):
+        raise Refused("goal: one value, not a list")
+    at, tasks = closing.of(rec).homes.get(nid), rec.tasks
+    rec.tasks = dict(tasks, **{nid: dict(tasks[nid], stays=None, front=dict(tasks[nid]["front"], goal=goal))})
+    try:
+        return at, closing.homes(rec).get(nid)
+    except (vaultnotes.Malformed, TypeError):
+        return at, None                       # what is wrong with the name is said where it is read
+    finally:
+        rec.tasks = tasks
+
+
+def _phase_of_goal(rec, goal):
+    return str(((rec.goals.get(goal or "") or {}).get("front") or {}).get("phase") or "")
 
 
 def _save(vault, rec, kind, item, who, now, what, fields, why=None):
@@ -864,6 +900,7 @@ MOVES = {                                   # (from, to): what moves it; no othe
     ("new", "withdrawn"): "withdraw: the planner's, an order nobody has picked, with its replacement",      # v20.3 (K5)
     ("held", "withdrawn"): "withdraw: the planner's, an order nobody has picked, with its replacement",
     ("open", "withdrawn"): "withdraw: the planner's, an order nobody has picked, with its replacement",
+    ("reported", "withdrawn"): "rule: a punch-list order denied past the setting ends, with no replacement",      # v22.3 (K4)
     ("reported", "open"): "rule, denied after the reporter's session was cleared past the verdict wait",   # v19.2 (K5)
     ("open", "done"): "the kit: a mail order's letter filed",                                              # v19.2 (K7)
     ("picked", "done"): "the kit: a mail order's letter filed; or checked: a merge order's commit recorded (v19.4)",
@@ -879,7 +916,7 @@ MOVED_BY = {
     ("reported", "done"): {"rule", INSTALL}, ("reported", "picked"): {"rule"}, ("picked", "stuck"): {"stuck"},
     ("reported", "stuck"): {"rule", "stuck"}, ("stuck", "open"): {"free"}, ("stuck", "reported"): {"free"}, ("stuck", "withdrawn"): {"withdraw"},
     ("new", "withdrawn"): {"withdraw"}, ("held", "withdrawn"): {"withdraw"}, ("open", "withdrawn"): {"withdraw"},
-    ("reported", "open"): {"rule"}, ("open", "done"): {"the kit", INSTALL},
+    ("reported", "open"): {"rule"}, ("reported", "withdrawn"): {"rule"}, ("open", "done"): {"the kit", INSTALL},
     ("picked", "done"): {"the kit", "checked", "done", INSTALL},    # done: a built order's report ends it
     ("stuck", "done"): {"the kit", INSTALL},
     ("held", "done"): {"the kit"},
@@ -1006,11 +1043,15 @@ def _check_orders(rec, names, what):
                           "question q-<n>, a run request R-<n>)" % (what, n))
         if n not in rec.orders:
             raise Refused("%s: %s is no work order of the board" % (what, n))
+        o = rec.orders[_stands_for(rec, n)] if _stands_for(rec, n) in rec.orders else {}
+        if o.get("status") == "withdrawn" and o.get("ended"):          # v22.3 (K3, K4): nothing takes its place, ever
+            raise Refused("%s: %s ended with no replacement (%s): an order after it would wait for ever" % (what, n, o["ended"]))
 
 
-LIST_KINDS = ("mail", "issue", "question", "gap", "merge")  # v19.2 (K7, K9): orders the kit makes and closes; never
+LIST_KINDS = ("mail", "issue", "question", "gap", "merge", "phase")  # v19.2 (K7, K9): orders the kit makes and closes; never
                                         # reported done. v19.3 (K8): a gap the vault has, done when it closes. v19.4
                                         # (K4): a merge the inspector has not checked, done when it records the commit
+                                        # v22.3 (K6): a phase's one check, done by `check end` (bin/closing.py)
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
 
 
@@ -1019,6 +1060,8 @@ def subject(o):
     repository and commit."""
     if o.get("kind") == "merge":
         return "merge of %s at %s" % (o.get("repo"), str(o.get("commit") or "")[:12])
+    if o.get("kind") == "phase":
+        return "check of phase %s" % o.get("of_phase")
     return o.get("task") or o.get("letter") or o.get("question") or o.get("gap")
 
 
@@ -1115,7 +1158,14 @@ def add_order(vault, task, agent, now, who="orchestrator", after=(), covers=(), 
 def pick(vault, oid, who, now):
     def apply(rec, o):
         _move(o, "picked", "pick", now)
+        before = o.get("picked_at")
         o.setdefault("picked_at", now)          # v19.3 (K1): picked once, so the task after it nears opening
+        if o.get("task") and not before and "list" not in o:   # v22.3 (K8): the list its task is on, kept from its first pick
+            import closing
+            st = closing.of(rec)
+            on = st.kind(o["task"]) or (closing.PUNCH if st.left_over(o["task"]) else None)
+            if on:
+                o["list"] = on
     _order_change(vault, oid, who, now, "pick", apply)
 
 
@@ -1251,7 +1301,11 @@ def request_run(config, f, who, now):
 
 
 def wait(vault, oid, other, who, now, where=None):
-    """A picked order waits on another order: held until it is done. Refused when it would close a loop."""
+    """A picked order waits on another order: held until it is done. Refused when it would close a loop, and to a phase's
+    check (v22.3): the phase's punch list waits for that."""
+    if (load(vault).orders.get(oid) or {}).get("kind") == "phase":
+        raise Refused("wait: %s is a phase's check: it waits for no order; record its items, and what one could not check, with "
+                      "`check record`, then `check end %s`" % (oid, oid))
     return _link(vault, oid, who, now, "wait", "order", other, where=where)
 
 
@@ -1354,13 +1408,20 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
             denied = sum(1 for r in (o.get("rulings") or [])[o.get("denials_from", 0):] if r.get("verdict") == "deny")
             if o.get("kind") == "met":          # the third review of #45: a check order is no one's to rework
                 denied = denials_before_stuck
-            if denied >= denials_before_stuck:  # v19.2's addendum (A1): past the setting, the order is stuck, the owner's
+            import closing
+            if denied >= denials_before_stuck and o.get("task") and not closing.of(rec).goal_work(o["task"]):
+                # v22.3 (K4): a punch-list order ends here, and so do those after it; its task is set aside
+                _move(o, "withdrawn", "rule", now)
+                more = dict(more, extra=list(more.get("extra", [])) + closing.end_denied(rec, o, now, "denied %d times: %s" % (
+                    denied + 1, notes.strip())))
+            elif denied >= denials_before_stuck:  # v19.2's addendum (A1): past the setting, the order is stuck, the owner's
                 _move(o, "stuck", "rule", now)
                 o["stuck_by"] = "denials"       # v19.3 (K4): a job on the planner's list, which writes its replacement
                 o["stuck"] = "denied %s%s: %s" % ("twice" if denied == 1 else "%d times" % (denied + 1),
                                                   " (failed %s)" % ", ".join(failed) if failed else "", notes.strip())
             else:
                 _move(o, "open" if reopen or freed else "picked", "rule", now)   # reopen: its session was cleared (K5)
+            more = dict(more, extra=closing.not_met(rec, o, failed, list(more.get("extra", []))))
             o.setdefault("notes", []).append(notes.strip())
         elif phase_of(o) == "tests":            # v19.2 (K4): tests accepted, code next; F5: an order in flight too
             _move(o, "open" if freed else "picked", "rule", now)
@@ -1420,6 +1481,10 @@ def withdraw(vault, oid, replaced_by, who, now):
 
     def apply(rec, o):
         if o["status"] == "stuck":
+            import closing
+            if closing.in_question(rec, o):            # v22.3 (K4): replaced twice already: the requirement is in question
+                raise Refused("withdraw: %s is not replaced again: its requirement is a question to the vault%s, and its "
+                              "replacement comes after the answer" % (oid, " (%s)" % o["asked"] if o.get("asked") else ""))
             if o.get("stuck_by") == "form" or ("stuck_by" not in o and not str(o.get("stuck") or "").startswith("denied ")):
                 raise Refused("withdraw: %s was stuck by the stuck form, which stays the owner's (`factory board free`)"
                               % oid)
@@ -1597,12 +1662,52 @@ def task_orders(rec, task):
             and o.get("kind") != "built"]
 
 
+def unbuilt(vault):
+    """v22.3 (K3): the tasks that left a punch list, merged, dropped or moved: their notes say done, and nobody built them."""
+    try:
+        return {t for t, item in load(vault).tasks.items() if item.get("left")} if exists(vault) else set()
+    except Exception:
+        return set()                          # a record that cannot be read: the notes alone, as before it
+
+
+def unbuilt_requirements(vault):
+    """v22.3 (K3): the requirements of those tasks that no confirmed order had built before they left."""
+    import closing
+    try:
+        rec = load(vault) if exists(vault) else None
+    except Exception:
+        return set()
+    return set() if rec is None else {r["id"] for t, item in rec.tasks.items() if item.get("left") for r in requirements(item)
+                                      if not closing.finished(rec, t, r)}
+
+
+def aside(rec, task):
+    """v22.3 (K4): whether a punch-list task is set aside: its order ended without a replacement, and no order was written
+    for it since."""
+    a = (rec.tasks.get(task) or {}).get("aside")
+    return bool(a) and not (rec.tasks[task].get("left")) and not any(
+        ORDER_RE.match(o["id"]) and int(ORDER_RE.match(o["id"]).group(1)) > a["past"] for o in task_orders(rec, task))
+
+
+def owed(rec, task):
+    """v22.3 (K3): the requirements a merge gave this task, or `edit` said otherwise once met, that no order of it covers
+    and the code does not meet yet. While there are any it is not done, whatever its orders of before say."""
+    item = rec.tasks.get(task) or {}
+    if not item.get("gained") or item.get("left"):
+        return []
+    import unplanned
+    covered = {c for o in task_orders(rec, task) for c in o.get("covers") or []}
+    return [r["id"] for r in requirements(item) if r["id"] in item["gained"] and r["id"] not in covered and not unplanned._met(r)]
+
+
 def rollup(rec, task):
     """A task's state worked out from its orders: "done" when every order is done, "not done", or None for a task
     with no orders (it keeps the state it was recorded with)."""
     orders = task_orders(rec, task)
     if not orders:
         return None
+    if aside(rec, task) or owed(rec, task):
+        return "not done"
     return "done" if all(o["status"] == "done" for o in orders) else "not done"
 
 
@@ -1633,6 +1738,8 @@ def task_state(rec, task):
     if not statuses:
         return None
     s = set(statuses)
+    if s <= {"done", "reported"} and (aside(rec, task) or owed(rec, task)):   # v22.3 (K3, K4): an order of it ended with no
+        return "open"                                                        # replacement, or a merge gave it more to do
     if s == {"done"}:
         return "done"
     if s <= {"reported", "done"}:
@@ -1657,9 +1764,9 @@ def goal_state(rec, goal):
         return "working" if unplanned.opens(rec, goal) else None
     if not g or g["front"].get("state") not in ("working", "ready for review"):
         return None
-    tasks = [t for t in rec.tasks.values() if _goal_of(t) == goal]
-    done = tasks and all((task_state(rec, t["id"]) or t["front"].get("state")) == "done" for t in tasks)
-    return "ready for review" if done else "working"
+    import closing                                  # v22.3 (K1, K7): a carried task is its receiving goal's; and with
+    st = closing.of(rec)                            # lists on, a goal is met by its must-finish tasks
+    return "ready for review" if st.goal_met(goal) else "working"
 
 
 def derive(vault, now, dry=False, who="kit", hold=None):
@@ -1772,6 +1879,11 @@ def for_owner(rec, now, limit_hours=HELD_LIMIT_HOURS, config=None):
 GAP_RE = re.compile(r"^gap-([0-9]+)$")
 
 
+def one_line(text):
+    """An agent's words as a line of a note: no block ID, no link and no line break of theirs is read as the note's."""
+    return " ".join((text or "").replace("^", "").replace("[[", "[ [").replace("]]", "] ]").split())
+
+
 def _note_item(kind, nid, front, title, body_after=""):
     folder = "Goals" if kind == "goals" else "Tasks"
     if kind == "tasks":
@@ -1799,7 +1911,10 @@ def add_goal(vault, gid, title, who, now, phase=None):
     return add(vault, "goals", _note_item("goals", gid, front, title), who, now)
 
 
-def add_task(vault, tid, goal, title, who, now, component=None, rank=None, kind="task", waits_for=()):
+def add_task(vault, tid, goal, title, who, now, component=None, rank=None, kind="task", waits_for=(), needed=(),
+             because=None):
+    """needed, because (v22.3, K1): what puts it on the must-finish list; without either, one added to a phase that has its
+    lists is on the punch list."""
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*-t[0-9]+", tid or ""):
         raise Refused("add task: %r is no task's ID (words and hyphens ending in t<n>, like clock-t2)" % tid)
     front = {"type": kind, "id": tid, "goal": "[[%s]]" % goal, "builds": [], "component": component or "",
@@ -1808,7 +1923,18 @@ def add_task(vault, tid, goal, title, who, now, component=None, rank=None, kind=
     with locked(vault):
         rec = load(vault)
         check_fields(rec, "tasks", {}, {k: front[k] for k in ("goal", "rank", "waits_for")})
-    return add(vault, "tasks", _note_item("tasks", tid, front, title), who, now)
+        import closing
+        item = _note_item("tasks", tid, front, title)
+        phase = str((rec.goals[goal].get("front") or {}).get("phase") or "")
+        if needed or because or phase in closing.of(rec).on:
+            item["list"] = closing.entry(rec, goal, closing.MUST if needed or because else closing.PUNCH, list(needed),
+                                         because, who, now)
+            closing._said(item, now, "added to the %s list%s" % (
+                "must-finish" if needed or because else "punch", ": for " + ", ".join(needed) if needed else
+                ": it " + closing.exceptions()[because][3:] if because else ""))
+        if rec.find(tid)[1] is not None:
+            raise Refused("%s is taken: every part of the board has its own ID" % tid)
+        return _save(vault, rec, "tasks", item, who, now, "add", sorted(k for k in item if k != "id"))
 
 
 SPEC_ID_RE = re.compile(r"^\^?([a-z0-9][a-z0-9-]*-r[0-9]+)$")
@@ -1849,7 +1975,7 @@ def add_requirement(vault, owner_id, sentence, who, now, run_owner=False, spec=N
 def edit_line(vault, nid, old, new, who, now):
     """One body line of a goal or task, found exactly once, replaced (new "" removes it; a new line may hold \\n for
     several). The front matter is `set`'s; the log is the kit's; a requirement keeps its block ID, so every link to it
-    still resolves; the generated line is the kit's."""
+    still resolves, and with new words it is no longer `met::`; the generated line is the kit's."""
     if not old or "\n" in old:
         raise Refused("edit: name one whole line of the note, as it reads, to be found once")
     if GENERATED in (old, new):
@@ -1882,6 +2008,23 @@ def edit_line(vault, nid, old, new, who, now):
         if new_item["front"] != item["front"]:
             raise Refused("edit: the front matter is `set`'s")
         new_item = dict(item, body=new_item["body"])
+        said, given = {r["id"]: r["text"] for r in requirements(item)}, [l.strip() for l in new.split("\n")]
+        for r in requirements(new_item):        # v22.3: what the code was said to meet is what it said before
+            if r["text"] != said.get(r["id"], r["text"]):
+                kept = [l for l in r.get("lines") or [] if not l.strip().startswith("met::") or l.strip() in given]
+                if kept != (r.get("lines") or []):
+                    import closing
+                    st = closing.of(rec)
+                    if kind == "tasks" and (st.done(nid) or closing._built(rec, nid, r["id"]) or (
+                            st.phases.get(st.phase(nid)) or {}).get("closed")):
+                        raise Refused("edit: %s is met and %s is done with it: what the spec says now is a new task's "
+                                      "(`factory board add task`), under an open goal, if none carries it yet" % (r["id"], nid))
+                    r["lines"] = kept               # and it is owed (K3), or the task would be done without it
+                    new_item["gained"] = sorted(set(new_item.get("gained") or []) | {r["id"]})
+        if kind == "goals":
+            placed = _homed(rec, new_item, who, "edit")
+            if placed:
+                return _save_many(vault, rec, [(kind, new_item)] + placed, who, now, "edit", {"line": old[:80]})
         return _save(vault, rec, kind, new_item, who, now, "edit", {"line": old[:80]})
 
 
@@ -1896,8 +2039,12 @@ def add_phase(vault, number, who, now, order=None):
                                  else float(number), "opened": None, "closed": None}, who, now)["id"]
 
 
-def sign(vault, number, what, who, now):
-    """The owner opens or closes a phase. The one way a phase moves."""
+def sign(vault, number, what, who, now, limit=10, confirm=False, today=None):
+    """The owner opens or closes a phase. The one way a phase moves. v22.3: opening approves the lists the planner set
+    (K1); closing one with lists is refused while anything is left, and waits for the owner's --confirm once he has read what
+    is carried, dropped and not covered (K7). today: the day in the factory's zone, for the lists' own figures.
+    -> [what is said to him], None when it was signed."""
+    import closing
     if what not in ("open", "close"):
         raise Refused("sign: open or close, not %r" % what)
     pid = phase_id(number) if not str(number).startswith("phase-") else number
@@ -1911,12 +2058,22 @@ def sign(vault, number, what, who, now):
             if p.get("opened"):
                 raise Refused("sign: %s opened %s already" % (pid, p["opened"]))
             p["opened"] = day
+            more = closing.opening(rec, p, who, now, limit)
         else:
             if not p.get("opened") or p.get("closed"):
                 raise Refused("sign: %s is %s: only an open phase closes" % (pid, "closed" if p.get("closed") else "not open"))
+            more = []
+            if p.get("lists"):
+                left = closing.left_to_close(rec, p)
+                if left:
+                    raise Refused("sign: phase %s does not close yet: %s" % (p["number"], "; ".join(left)))
+                if not confirm:
+                    return closing.shown(rec, p) + ["nothing is signed yet: factory board sign %s close --confirm" % p["number"]]
+                p = json.loads(json.dumps(p))
+                more = closing.closing_items(rec, p, who, now, today or day)
             p["closed"] = day
         p["signed_by"] = who
-        _save(vault, rec, "phases", p, who, now, "sign " + what, {what: day})
+        _save_many(vault, rec, [("phases", p)] + more, who, now, "sign " + what, {what: day})
 
 
 def gap(vault, args, who, now):
@@ -1945,12 +2102,17 @@ def idle(vault, agent, who, now):
 # ---------------------------------------------------------------- K3: `factory board`
 
 USAGE = """usage: factory board <command> ...      (method/board.md)
-  read      jobs <agent> | show <id> | unplanned [--phase <n>] [--closed] | brief <wo> [--check <the answer's file>]
+  read      jobs <agent> | show <id> | unplanned [--phase <n>] [--closed] | brief <wo> [--check <the answer's file>] |
+            brief <wo> --item <item> [--check <the answer's file>] | lists <phase>
   vault     add goal <id> "<title>" [--phase <n>] | add task <id> <goal> "<title>" [--component <repo>] [--rank <n>]
-            [--chore] | add requirement <task|goal> "<sentence>" [--run-owner] [--spec <id>] | set <id> <field>=<value> ... |
+            [--chore] [--for <goal requirement>,... | --because "<exception>"] | add requirement <task|goal> "<sentence>" [--run-owner] [--spec <id>] | set <id> <field>=<value> ... |
             edit <id> "<line>" "<new line>" | priority <task> <n> | gap add <phase> scope|goal|task|order "<what is missing>"
             [--kind <kind>] [--holds <id>,...] | gap close <gap-n> --by <what filled it> |
             gap escalate <gap-n> --why <why>
+  lists     list <task> must --for <goal requirement>,... | list <task> must --because "<exception>" | list <task> punch |
+            merge <task> --into <task> --why "<why>" | drop <task> --why "<why>" | agree <task> |
+            move <task> --to <a later phase's task> --why "<why>" | carry <phase|task> --to <a later goal>
+            (method/closing-a-phase.md)
   orders    add order <task> <agent> [--after <wo>,...] [--covers <requirement>,...] [--risk data,access,contract|none]
             [--text "<the order's text>"] |
             withdraw <wo> --replaced-by <wo> | met <requirement> --where "<where the code meets it>"
@@ -1959,10 +2121,13 @@ USAGE = """usage: factory board <command> ...      (method/board.md)
             ask <wo> --to <agent> --question "<question>" --where "<where it stopped>" [--default "<answer>"] |
             wait <wo> --on <wo> --where "<where it stopped>" | run <wo> --command "<command>" --why --where --cwd
             --user --changes --undo --batch ... | rule <wo> --answer <the order-inspector's file> |
-            fault <wo> [--requirement <requirement>] --where "<path:line>" --what "<the fault>" | checked <wo> <commit> | answer <q-n> "<answer>" | result <R-n> "<result>" | idle <agent>
-  owner     add phase <n> | sign <phase> open|close | free <wo> | rule <wo> confirm |
+            fault <wo> [--requirement <requirement>] --where "<path:line>" --what "<the fault>" | checked <wo> <commit> |
+            check plan <wo> --join "<part> -> <part>: <what is handed over>" ... | check plan <wo> --no-joins "<why>" |
+            check record <wo> <item> --answer <file> | check end <wo> | answer <q-n> "<answer>" | result <R-n> "<result>" | idle <agent>
+  owner     add phase <n> | sign <phase> open|close [--confirm] | lists <phase> propose|approve | points <phase> <n> |
+            free <wo> | rule <wo> confirm |
             rule <wo> deny --failed <requirement>[,...] "<notes>\""""
-READS = ("jobs", "show", "unplanned", "brief")         # v19.3 (K3): the unplanned board is anyone's to read
+READS = ("jobs", "show", "unplanned", "brief", "lists")         # v19.3 (K3): the unplanned board is anyone's to read
 
 
 def _option(args, name, flag=False):
@@ -1991,13 +2156,13 @@ def command_name(argv):
 # the second review of #43 (finding 8): where each command's free text starts, and the options that take a value
 FREE_FROM = {"add goal": 3, "add task": 4, "add requirement": 3, "edit": 2, "rule": 3, "answer": 2, "result": 2,
              "gap": 4}
-VALUE_OPTIONS = ("--phase", "--component", "--rank", "--holds", "--after", "--covers", "--kind", "--by")
+VALUE_OPTIONS = ("--phase", "--component", "--rank", "--holds", "--after", "--covers", "--kind", "--by", "--for", "--because")
 FLAG_OPTIONS = ("--chore", "--run-owner")
 # v19.2's forms (ask, stuck, wait, run, done) and `add order --text`: the fields that are free text, each counted in
 # place; every other field (an id, a path, a user, a yes or no) is kept
 TEXT_FIELDS = ("--question", "--where", "--why", "--default", "--text", "--command", "--changes", "--undo", "--check",
-               "--expect", "--what")
-FORM_COMMANDS = ("ask", "stuck", "wait", "run", "done", "fault")
+               "--expect", "--what", "--join", "--no-joins")
+FORM_COMMANDS = ("ask", "stuck", "wait", "run", "done", "fault", "merge", "drop", "move", "check")
 
 
 class _Text(str):
@@ -2228,12 +2393,13 @@ def run(argv, config, who, now, out=print):
                 else "phase %s: %s with no task: plan them" % (j["phase"], ", ".join(j["goals"])),  # the review of #45
                 "stuck": lambda: "%s of %s stuck by denials%s: write its replacement" % (
                     j["order"], j["task"], " (failed %s)" % ", ".join(j["failed"]) if j.get("failed") else ""),
+                "list": lambda: j["what"],                        # v22.3: what the two lists ask of it
                 "orders": lambda: "%s nears opening with no work orders" % j["task"]}[j["kind"]]()))
         if not found:
             out("%s: no jobs" % a[1])
     elif name == "jobs" and len(a) == 2:
         rules = (config.agents.get(a[1]) or {}).get("type") == "inspector"
-        for line in job_lines(load(vault), a[1], rules=rules, config=config):
+        for line in job_lines(load(vault), a[1], rules=rules, config=config, now=now):
             out(line)
     elif name == "set" and len(a) >= 3:
         fields = {}
@@ -2242,7 +2408,7 @@ def run(argv, config, who, now, out=print):
                 raise Refused("set: each change is field=value, like rank=3 or waits_for=[\"[[clock-t1]]\"]")
             k, v = pair.split("=", 1)
             fields[k.strip()] = _value(v)
-        check_set(load(vault), a[1], fields, who)
+        check_set(load(vault), a[1], fields, who, (config.agents.get(who) or {}).get("type") == "vault")
         if who != "owner" and "state" in fields:
             ready_gate(config, a[1], fields["state"])
         why = str(fields.pop("why")) if fields.get("state") == "done" and "why" in fields else None
@@ -2264,8 +2430,10 @@ def run(argv, config, who, now, out=print):
         a, component = _option(a, "--component")
         a, rank = _option(a, "--rank")
         a, chore = _option(a, "--chore", flag=True)
+        a, needed = _option(a, "--for")                 # v22.3 (K1)
+        a, because = _option(a, "--because")
         add_task(vault, a[2], a[3], " ".join(a[4:]), who, now, component=component, rank=rank,
-                 kind="chore" if chore else "task")
+                 kind="chore" if chore else "task", needed=[n.lstrip("^") for n in _names(needed)], because=because)
         out("%s added by %s" % (a[2], who))
     elif name == "add requirement" and len(a) >= 4:
         a, run_owner = _option(a, "--run-owner", flag=True)
@@ -2334,6 +2502,15 @@ def run(argv, config, who, now, out=print):
         mine(config, f["order"], who, "wait")
         wait(vault, f["order"], f["--on"], who, now, where=f["--where"])
         out("%s held on %s" % (f["order"], f["--on"]))
+    elif name in CLOSING:                               # v22.3: the two lists and the phase check
+        import closing
+        for line in closing.command(name, a, config, who, now):
+            out(line)
+    elif name == "brief" and "--item" in a or name == "brief" and len(a) == 2 and (
+            load(vault).orders.get(a[1]) or {}).get("kind") == "phase":
+        import closing
+        for line in closing.brief_command(a, config, who, now):
+            out(line)
     elif name == "brief" and len(a) in (2, 4):          # v22.2 (K1): what one report's subagent reads first
         import inspections
         if len(a) == 4:
@@ -2360,7 +2537,7 @@ def run(argv, config, who, now, out=print):
         if len(a) != 2:
             raise Refused("usage: factory board rule <wo> --answer <the order-inspector's file>")
         ruled, filed = inspections.rule(config, a[1], path, who, now, reopen=theloop.cleared_waiting(config, a[1]))
-        chore = filed and load(vault).tasks[filed[0]["task"]]["front"].get("type") == "chore"
+        chore = filed and load(vault).tasks[filed[0]["task"]]["front"].get("component") == "vault"
         out("%s %s by %s, %s%s" % (a[1], "confirmed" if ruled["verdict"] == "confirm" else "denied", who, ruled["risk"],
                                    "; filed for the %s: " % ("vault" if chore else "planner") + ", ".join(f["task"] for f in filed) if filed else ""))
         for line in inspections.after(ruled, load(vault), a[1]):
@@ -2389,8 +2566,17 @@ def run(argv, config, who, now, out=print):
     elif name == "result" and len(a) >= 3:
         result(vault, a[1], " ".join(a[2:]), who, now)
         out("%s: result recorded" % a[1])
-    elif name == "sign" and len(a) == 3:
-        sign(vault, a[1], a[2], who, now)
+    elif name == "sign" and len(a) in (3, 4):
+        import closing
+        a, confirm = _option(a, "--confirm", flag=True)
+        if len(a) != 3:
+            raise Refused(USAGE)
+        told = sign(vault, a[1], a[2], who, now, limit=config.board["punch_limit"], confirm=confirm,
+                    today=closing.today(config, now))
+        for line in told or []:
+            out(line)
+        if told:
+            return
         out("%s: %s, signed by %s" % (a[1], a[2], who))
     elif name == "withdraw" and len(a) >= 2:
         a, by = _option(a, "--replaced-by")
@@ -2436,7 +2622,7 @@ def run(argv, config, who, now, out=print):
         import theloop                             # the second review of #44 (F3): idle with nothing open or picked
         if who != "owner" and a[1] != who:          # v20.3 (K2): an agent says only itself idle
             raise Refused("idle: %s is not %s: an agent says only itself idle" % (a[1], who))
-        work = [o for o in theloop.work_on_list(config, load(vault), a[1]) if o.get("agent") == a[1]]
+        work = [o for o in theloop.work_on_list(config, load(vault), a[1], now) if o.get("agent") == a[1]]
         if work:
             o = work[0]
             raise Refused("idle: %s is %s on your job list (%s): %s" % (
@@ -2449,6 +2635,7 @@ def run(argv, config, who, now, out=print):
         raise Refused(USAGE)
 
 
+CLOSING = ("list", "lists", "merge", "drop", "agree", "move", "carry", "points", "check")
 SET_ELSEWHERE = {                    # the second review of #43: what moves each other part, named in `set`'s refusal
     "orders": "an order's status moves by `factory board pick`, `done`, `stuck`, `ask`, `run`, `wait`, `factory board "
               "rule` and the owner's `free`; its agent, `after` and `covers` are set once, by `factory board add order`",
@@ -2466,9 +2653,70 @@ KIT_FIELDS = {                       # a task's fields the kit keeps as the work
 }
 
 
-def check_set(rec, nid, fields, who):
+def _homed(rec, goal, who, verb):
+    """v22.3 (K1, K7): the tasks a `carried forward::` line written by hand, or the `after` that says where one with no goal
+    named leads, sends to another phase, each off the list it was on: what one phase listed is no list and no plan of another's.
+    Refused, but to the owner, where it takes a task out of an open phase with lists: that is carried when the phase closes.
+    goal: a goal's item as it would read. -> [("tasks", item)]"""
+    import closing
+    st = closing.of(rec)
+    was, goals, out = st.homes, rec.goals, []
+    rec.goals = dict(goals, **{goal["id"]: goal})
+    try:
+        now = closing.homes(rec)
+    finally:
+        rec.goals = goals
+    for t in sorted(was):
+        here, there = st.phase(t), _phase_of_goal(rec, now[t])
+        if here == there:
+            continue
+        item = json.loads(json.dumps(rec.tasks[t]))
+        if st.done(t) and not item.get("left") and (item.get("list") or st.kind(t)):      # built: what a line sends on is what is
+            out.append(("tasks", dict(item, stays=was[t])))                               # left of it, like the owner's run
+            continue
+        if item.pop("list", None):
+            out.append(("tasks", item))
+        if who not in ("owner", "kit") and here in st.on and not st.phases[here].get("closed") and not st.done(t):
+            if verb == "set":                     # a line with no goal named goes where `after` says
+                giver, line = next(((g, l) for g, x in sorted(rec.goals.items()) for l in body_lines(x)
+                                    for c in vaultnotes.parse_carried([l])[0] if c["task"] == t and not c["to"]), ("<goal>", "<line>"))
+                raise Refused("set: %s stays in phase %s, whose lists the owner approved, and this `after` would send it to another by a "
+                              "line of %s that names no goal: %s first, `factory board edit %s \"%s\" \"%s\"` (the owner may)" % (
+                                  t, here, giver, "take that line off" if giver == was[t] else "say in it where the task goes", giver, line,
+                                  "" if giver == was[t] else "%s · to [[%s]]" % (line, was[t])))
+            raise Refused("%s: %s stays in phase %s, whose lists the owner approved: what its punch list still holds is carried when "
+                          "the phase closes, `factory board carry %s --to <a later phase's goal>` (the owner may)" % (verb, t, here, here))
+    return out
+
+
+def _keeps_phase(rec, kind, nid, fields):
+    """v22.3 (K1, K3): `set` takes nothing off an open phase's two lists: a task's goal, or a goal's phase, stays in it."""
+    import closing
+    st = closing.of(rec)
+    if kind == "tasks" and "goal" in fields:
+        here, there = (_phase_of_goal(rec, g) for g in _homes_with(rec, nid, fields["goal"]))
+    elif kind == "goals" and "phase" in fields:
+        here, there = str(rec.goals[nid]["front"].get("phase") or ""), str(fields["phase"] or "")
+    else:
+        return
+    if here != there and here in st.on and not st.phases[here].get("closed"):
+        raise Refused("set: %s stays in phase %s, whose lists the owner approved: a punch-list task leaves by `factory board "
+                      "merge`, `drop` or `move`, a must-finish one when it is done (the owner may)" % (nid, here))
+
+
+def _carried_still(rec, nid, goal):
+    """v22.3 (K7): a carried task is worked where the last `carried forward::` line sends it, whatever its own `goal` says."""
+    at, after = _homes_with(rec, nid, goal)
+    if at and at != _goal_of(rec.tasks[nid]) and after == at:
+        line = next((g for g, x in sorted(rec.goals.items()) for l in body_lines(x)
+                     if "carried forward::" in l and "[[%s]]" % nid in l and "[[%s]]" % at in l), None)
+        raise Refused("set: %s was carried to %s and is worked there, so its `goal` moves nothing: change the goal at the end of its "
+                      "`carried forward::` line, `factory board edit %s \"<line>\" \"<new line>\"`" % (nid, at, line or "<goal>"))
+
+
+def check_set(rec, nid, fields, who, keeper=False):
     """`set` takes a goal or a task, and from anyone but the owner none of a task's kit fields (the second review of
-    #43): each refusal names what moves it instead."""
+    #43): each refusal names what moves it instead. keeper: it is the vault that asks."""
     kind, item = rec.find(nid)
     if item is None:
         raise Refused("%s is no part of the board: `factory board show <id>` names what is" % nid)
@@ -2476,6 +2724,10 @@ def check_set(rec, nid, fields, who):
         names = {"orders": "work order", "phases": "phase", "questions": "question", "runs": "run request", "gaps": "gap"}
         raise Refused("set: %s is a %s; `set` names fields of a goal or a task only: %s" % (
             nid, names.get(kind, kind), SET_ELSEWHERE.get(kind, "nothing sets it")))
+    if who != "owner":
+        _keeps_phase(rec, kind, nid, fields)
+    if kind == "tasks" and "goal" in fields:
+        _carried_still(rec, nid, fields["goal"])
     if who == "owner" or kind != "tasks":
         return
     front = item["front"]
@@ -2486,6 +2738,23 @@ def check_set(rec, nid, fields, who):
         raise Refused("set: %s's `component` is not the %s's to set to or from vault: it has orders or holds, which "
                       "are the kit's (the owner may)" % (nid, who))
     chore = front.get("component") == "vault" and fields.get("component", "vault") == "vault"
+    if fields.get("component", front.get("component")) != front.get("component") and "vault" in (
+            fields["component"], front.get("component")):
+        import closing                          # v22.3 (K3): the vault closes its own: on a list, nobody makes it one
+        if closing.of(rec).kind(nid) is not None:
+            raise Refused("set: %s is on a list of phase %s: only the owner sets its `component` to or from vault" % (
+                nid, closing.of(rec).phase(nid)))
+    if fields.get("state") == "done" and not (keeper and chore and front.get("type") != "chore"):    # one no order is written for
+        # v22.3 (K3): on a phase's lists a task ends one of the ways the owner reads
+        import closing
+        st = closing.of(rec)
+        if st.kind(nid) == closing.MUST and not st.done(nid):
+            raise Refused("set: %s must finish: a confirmed order ends it. Where it is no fault, file it as a gap, `factory board "
+                          "gap add %s task \"<why it is no fault>\" --holds %s`: only the owner takes it off that list" % (
+                              nid, st.phase(nid), nid))
+        if st.kind(nid) is not None and not st.done(nid):
+            raise Refused("set: %s is on the punch list of phase %s: a confirmed order ends it, or `factory board drop %s --why "
+                          "\"<why>\"`" % (nid, st.phase(nid), nid))
     for key in sorted(fields):
         if key not in KIT_FIELDS or chore:
             continue
@@ -2526,6 +2795,12 @@ def issue_order(config, task, agent, now, who, after=(), covers=(), text=None, r
     missing = [c for c in covers if c not in reqs]
     if missing:
         raise Refused("covers: %s not among %s's requirements (%s)" % (", ".join(missing), task, ", ".join(sorted(reqs))))
+    if rec.tasks[task].get("left"):          # v22.3 (K3)
+        import closing
+        raise Refused("%s left the punch list, %s: no order is written for it" % (task, closing.left_words(rec.tasks[task])))
+    if rec.tasks[task].get("drop"):
+        import closing
+        closing._asked_to_drop(rec, task, "order")
     two = config.board.get("tests_and_code", "two") == "two"
     said = {"text": " ".join(text.split())} if (text or "").strip() else {}
     if risk is not None:                 # v22.2 (K3): left out, the order is not marked and its inspection judges it
@@ -2588,12 +2863,18 @@ def _rank(rec, task):
         return 10 ** 9
 
 
-def _open_key(rec, o, scores):
+def _open_key(rec, o, scores, config=None, now=None):
     """v21.2 (K1): with the score on, the open orders an agent can take: a denied order back on its list first, then
     an answer or gap order, then mail, then the ready work orders by score (ties: rank, then number), then any open
     work order not ready to pick (its repository taken by its own order in work)."""
+    import closing
     import places
     import score
+    if places.is_work(o) and closing.of(rec).on:             # v22.3 (K2): goal work first; then as ever within each list
+        if closing.tier(rec, o) or (config is not None and closing.waits(config, rec, o, now)):
+            late = config is not None and closing.waits(config, rec, o, now)
+            return (6 if late else 5, 0 if score.denied_back(o) else 1, -(scores.get(o["id"]) or {"total": 0})["total"],
+                    _rank(rec, o.get("task")))
     if places.is_work(o) and score.denied_back(o):
         return (0, 0, _rank(rec, o.get("task")))
     if o.get("kind") in ("question", "gap"):
@@ -2605,12 +2886,14 @@ def _open_key(rec, o, scores):
     return (4, 0, _rank(rec, o.get("task")))
 
 
-def jobs(rec, agent, rules=False, config=None):
+def jobs(rec, agent, rules=False, config=None, now=None):
     """The agent's orders in rank, worked out, never stored: in progress, then those it can take (linked before free),
     then held, reported, stuck, new; by task priority within each, then by number; reported orders, linked or free,
     by how long they have waited (v20). rules: also every order reported, for the agent that rules on them.
     v21.2 (K1): given the factory's config with board.score on, those it can take go by their score (_open_key) and
     each scored order carries its words. -> [{"order", "status", "task", "rank", "linked", "waits", "score"}]"""
+    import closing
+    import places
     import score as _score
     scores = _score.table(config, rec) if _score.on(config) else None
     mine = [o for o in rec.orders.values() if o.get("status") not in ("done", "withdrawn")
@@ -2629,27 +2912,33 @@ def jobs(rec, agent, rules=False, config=None):
                     # so a report on a low or a free task is not passed over while the trades keep reporting
                     "key": (GROUPS.index(("reported", True)) if o["status"] == "reported" else
                             GROUPS.index((o["status"], link)) if (o["status"], link) in GROUPS else len(GROUPS),
-                            (o.get("since") or 0) if o["status"] == "reported" else _rank(rec, o.get("task")),
+                            closing.report_key(config, rec, o, now) if o["status"] == "reported" else _rank(rec, o.get("task")),
                             int(ORDER_RE.match(o["id"]).group(1)) if ORDER_RE.match(o["id"]) else 0)})
         out[-1]["score"] = None
         if scores is not None and o["status"] == "open" and o.get("kind") != "merge":
             k = out[-1]["key"]
-            out[-1]["key"] = (GROUPS.index(("open", True)), _open_key(rec, o, scores), k[2])
+            out[-1]["key"] = (GROUPS.index(("open", True)), _open_key(rec, o, scores, config, now), k[2])
             if o["id"] in scores:
                 out[-1]["score"] = _score.words(scores[o["id"]])
+        on = closing.of(rec).kind(o.get("task")) if o["status"] == "open" and places.is_work(o) else None
+        if on:                                    # v22.3 (K2): goal work is listed first, with no score too
+            late = closing.waits(config, rec, o, now) if config is not None else None
+            out[-1]["list"] = "must finish" if on == closing.MUST else "punch list, waits" if late else "punch list"
+            if scores is None and (closing.tier(rec, o) or late):
+                out[-1]["key"] = (GROUPS.index(("open", False)) + 0.5,) + out[-1]["key"][1:]
     out.sort(key=lambda j: j["key"])
     for j in out:
         del j["key"]
     return out
 
 
-def job_lines(rec, agent, rules=False, config=None):
-    found = jobs(rec, agent, rules, config)
+def job_lines(rec, agent, rules=False, config=None, now=None):
+    found = jobs(rec, agent, rules, config, now)
     if not found:
         return ["%s: no work orders" % agent]
-    return ["%d. %s · %s · %s · rank %s · %s%s" % (
+    return ["%d. %s · %s · %s · rank %s · %s%s%s" % (
         n, j["order"], j["status"], j["task"], j["rank"] if j["rank"] < 10 ** 9 else "-",
-        j["score"] or ("linked" if j["linked"] else "free"), (" · waits on " + ", ".join(j["waits"])) if j["waits"] else "")
+        j["score"] or ("linked" if j["linked"] else "free"), " · " + j["list"] if j.get("list") else "", (" · waits on " + ", ".join(j["waits"])) if j["waits"] else "")
         for n, j in enumerate(found, 1)]
 
 
@@ -2661,7 +2950,8 @@ STAGE_STATUS = {                    # each floor stage maps to exactly one statu
 }
 FLOOR_ONLY = ("number", "trade")    # the floor's names for the record's id and agent
 RECORD_ONLY = ("id", "agent", "status", "since", "after", "links", "covers", "report", "notes", "rulings", "stuck",
-               "moves", "denials_from", "risk", "raised", "found_later", "stuck_from", "freed")   # the record's own fields of an order; the rest are the floor's
+               "moves", "denials_from", "risk", "raised", "found_later", "stuck_from", "freed",
+               "list", "ended", "asked")   # the record's own fields of an order; the rest are the floor's
 
 
 def order_ids(vault):

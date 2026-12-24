@@ -447,6 +447,7 @@
     "tasks": 1
    },
    "id": "clock-g1",
+   "lists": null,
    "phase": "1",
    "proven": 3,
    "requirements": 3,
@@ -469,6 +470,7 @@
     "tasks": 5
    },
    "id": "gauge-g3",
+   "lists": null,
    "phase": "2",
    "proven": 1,
    "requirements": 6,
@@ -497,6 +499,7 @@
     "tasks": 4
    },
    "id": "store-g2",
+   "lists": null,
    "phase": "2",
    "proven": 0,
    "requirements": 7,
@@ -519,6 +522,7 @@
     "tasks": 1
    },
    "id": "relay-g4",
+   "lists": null,
    "phase": "3",
    "proven": 0,
    "requirements": 1,
@@ -538,6 +542,7 @@
     "tasks": 1
    },
    "id": "panel-g5",
+   "lists": null,
    "phase": "4",
    "proven": 0,
    "requirements": 1,
@@ -1204,6 +1209,7 @@
     "clock-g1"
    ],
    "id": "phase-1",
+   "lists": null,
    "number": "1",
    "oldest_on_you": null,
    "opened": "2026-10-01",
@@ -1288,6 +1294,7 @@
     "store-g2"
    ],
    "id": "phase-2",
+   "lists": null,
    "number": "2",
    "oldest_on_you": 108000.0,
    "opened": "2026-11-09",
@@ -1371,6 +1378,7 @@
     "relay-g4"
    ],
    "id": "phase-3",
+   "lists": null,
    "number": "3",
    "oldest_on_you": null,
    "opened": null,
@@ -1454,6 +1462,7 @@
     "panel-g5"
    ],
    "id": "phase-4",
+   "lists": null,
    "number": "4",
    "oldest_on_you": null,
    "opened": null,
@@ -1535,6 +1544,7 @@
    },
    "goals": [],
    "id": "phase-5",
+   "lists": null,
    "number": "5",
    "oldest_on_you": null,
    "opened": null,
@@ -1737,6 +1747,7 @@
    "unavailable": null,
    "week_tokens": 1617500.0
   },
+  "lists": [],
   "since": 1793275200.0,
   "since_day": "2026-10-29",
   "subagent_days": [
@@ -1794,10 +1805,12 @@
    "agents": [
     "builders"
    ],
+   "carried": 0,
    "component": "store",
    "goal": "clock-g1",
    "hold": null,
    "id": "clock-t1",
+   "list": null,
    "no_orders": null,
    "orders": [
     "job-1",
@@ -1814,6 +1827,7 @@
    "agents": [
     "gauges"
    ],
+   "carried": 0,
    "component": "gauges",
    "goal": "gauge-g3",
    "hold": {
@@ -1826,6 +1840,7 @@
     "status": "picked"
    },
    "id": "gauge-t1",
+   "list": null,
    "no_orders": null,
    "orders": [
     "job-9"
@@ -1841,6 +1856,7 @@
    "agents": [
     "gauges"
    ],
+   "carried": 0,
    "component": "gauges",
    "goal": "gauge-g3",
    "hold": {
@@ -1853,6 +1869,7 @@
     "why": "the stale clock cannot be faked in a test"
    },
    "id": "gauge-t2",
+   "list": null,
    "no_orders": null,
    "orders": [
     "job-12"
@@ -1866,10 +1883,12 @@
   },
   {
    "agents": [],
+   "carried": 0,
    "component": "gauges",
    "goal": "gauge-g3",
    "hold": null,
    "id": "gauge-t3",
+   "list": null,
    "no_orders": {
     "when": "gap",
     "why": "gap-3 holds it"
@@ -1884,10 +1903,12 @@
   },
   {
    "agents": [],
+   "carried": 0,
    "component": "gauges",
    "goal": "gauge-g3",
    "hold": null,
    "id": "gauge-t4",
+   "list": null,
    "no_orders": {
     "when": "now",
     "why": "on the planner's list"
@@ -1905,6 +1926,7 @@
     "builders",
     "gauges"
    ],
+   "carried": 0,
    "component": "gauges",
    "goal": "gauge-g3",
    "hold": {
@@ -1919,6 +1941,7 @@
     "to": "builders"
    },
    "id": "gauge-t5",
+   "list": null,
    "no_orders": null,
    "orders": [
     "job-11",
@@ -1933,10 +1956,12 @@
   },
   {
    "agents": [],
+   "carried": 0,
    "component": "panel",
    "goal": "panel-g5",
    "hold": null,
    "id": "panel-t1",
+   "list": null,
    "no_orders": {
     "when": "phase",
     "why": "when phase 4 opens"
@@ -1951,10 +1976,12 @@
   },
   {
    "agents": [],
+   "carried": 0,
    "component": "relay",
    "goal": "relay-g4",
    "hold": null,
    "id": "relay-t1",
+   "list": null,
    "no_orders": {
     "when": "phase",
     "why": "when phase 3 opens"
@@ -1971,10 +1998,12 @@
    "agents": [
     "builders"
    ],
+   "carried": 0,
    "component": "store",
    "goal": "store-g2",
    "hold": null,
    "id": "store-t1",
+   "list": null,
    "no_orders": null,
    "orders": [
     "job-3",
@@ -1991,6 +2020,7 @@
    "agents": [
     "builders"
    ],
+   "carried": 0,
    "component": "store",
    "goal": "store-g2",
    "hold": {
@@ -2005,6 +2035,7 @@
     "to": "owner"
    },
    "id": "store-t2",
+   "list": null,
    "no_orders": null,
    "orders": [
     "job-5"
@@ -2020,6 +2051,7 @@
    "agents": [
     "ops"
    ],
+   "carried": 0,
    "component": "ops",
    "goal": "store-g2",
    "hold": {
@@ -2031,6 +2063,7 @@
     "since": 1795068000.0
    },
    "id": "store-t3",
+   "list": null,
    "no_orders": null,
    "orders": [
     "job-6",
@@ -2047,6 +2080,7 @@
    "agents": [
     "builders"
    ],
+   "carried": 0,
    "component": "store",
    "goal": "store-g2",
    "hold": {
@@ -2061,6 +2095,7 @@
     "to": "keeper"
    },
    "id": "store-t4",
+   "list": null,
    "no_orders": null,
    "orders": [
     "job-8"

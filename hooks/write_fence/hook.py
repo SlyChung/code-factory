@@ -101,7 +101,7 @@ RULES = {
     "ORDERS": "`factory order`, the work-order numbers the kit issues and the placing of an order it could not place, is the planner's (v19.3): every other agent is refused it; `factory floor` is the owner's (v18.2)",
     "HANDLED_MOVES": "nothing is created in a handled/ folder but by the move of a letter already in the mail folder, its name kept: a file there is trusted as a letter already judged (the third review of #35)",
     "HOUSEKEEPER": "a trade's housekeeper writes only inside the repository of its trade's open housekeeping run, before the run's deadline: never a test or a file that sets behaviour by its path (hooks/housekeeping_runs.py), no deletion, no git command but a read, no factory command but a read; no run open, or past its time, it writes nothing; what a linter it runs writes is the housekeeper's charter, the commit-msg hook and the trade's review (v19.4)",
-    "INSPECTOR_SUBAGENT": "the inspector's subagents (order-inspector, which returns a proposed verdict, v22.2; test-inspector, test-runner and code-checker, which return findings) file no ruling: named in the hook input's agent_type, none runs a `factory` command but a read, commits, or writes outside the system temp folder and the scratchpad, where its throwaway copies are (the review of #46)",
+    "INSPECTOR_SUBAGENT": "the inspector's subagents (order-inspector, which returns a proposed verdict, v22.2; phase-checker, one item of a phase check, v22.3; test-inspector, test-runner and code-checker, which return findings) file no ruling: named in the hook input's agent_type, none runs a `factory` command but a read, commits, or writes outside the system temp folder and the scratchpad, where its throwaway copies are (the review of #46)",
     "WORKER_LANE": "under the vault, the hook input's agent_type decides what a subagent writes: the scribe the vault's pages (its shell the check and the commit of the vault's repository), the mail clerk a new letter signed as the vault and a letter's move to the vault's handled/, any other subagent of the vault nothing (v18.3)",
     "LETTER_KEPT": "a letter already in the mail folder is never written again, by any agent: no Write, Edit or shell write to it; a correction is a new letter (the review of #36)",
     "LETTER_MOVES": "only the vault moves a letter into another mailbox; any other agent's move of a letter leaves its mailbox only for that mailbox's handled/ (the millwright's: within issues) (the review of #36)",
@@ -138,7 +138,7 @@ READ_ONLY_SUBAGENTS = ("scout", "reader", "second-reader",    # v17.6: named in 
                        "log-reader")                           # v19.4 (K5): a trade's, reading one long output
 # the review of #46 (3): the inspector's three, each returning findings to the inspector, which rules
 # v22.2 (K1): the order-inspector inspects one report whole and returns a proposed verdict; the inspector files it
-INSPECTOR_SUBAGENTS = ("test-inspector", "test-runner", "code-checker", "order-inspector")
+INSPECTOR_SUBAGENTS = ("test-inspector", "test-runner", "code-checker", "order-inspector", "phase-checker")
 INSPECTOR_SUBAGENT_GIT = ("commit", "push", "tag", "notes", "update-ref", "am", "merge", "rebase", "cherry-pick", "revert")
 # v19.4 (K5): the git a housekeeper may run, each reading only
 HOUSEKEEPER_GIT = ("status", "diff", "log", "show", "ls-files", "grep", "blame", "rev-parse", "describe", "shortlog")
@@ -1358,7 +1358,8 @@ class Fence:
                 words = list(c.args[1:])
                 name = ("add " + words[1]) if words[:1] == ["add"] and len(words) > 1 else (words[0] if words else "")
                 allowed = list((getattr(self.config, "board", None) or {}).get("may", {}).get(self.kind, []))
-                if name not in ("", "jobs", "show", "unplanned", "brief") and name not in allowed:     # v19.3 (K3), v22.2 (K1)
+                if name not in ("", "jobs", "show", "unplanned", "brief") and name not in allowed and not (
+                        name == "lists" and len(words) <= 2):       # v19.3 (K3), v22.2 (K1); v22.3: `lists <phase>` only reads
                     raise Refusal("BOARD", "`factory board %s` is not the %s's (board.may); lane missed: %s" % (
                         name, self.kind, ", ".join("factory board " + a for a in allowed) or "factory board jobs and show"))
         if getattr(self, "kind", None) is not None:

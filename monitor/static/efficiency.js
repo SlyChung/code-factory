@@ -109,9 +109,24 @@
       section("Agents this week", [agents, el("p", "ef-small", "In " + v.agents.unit + ". Own session solid, its subagents " +
         "striped, on one scale: the longest " +
         "bar is the week's largest agent. Rework is the ledger's share of tokens spent redoing work.")]),
+      section("Tokens by list, each week", [listsNode(v.lists)]),     // v22.3 (K8)
       section("The figures the series was built to move", [figs]),
       section("Subagents by day", [subagentNode(v.subagents)])        // v19.6 (K2)
     ];
+  }
+
+  // v22.3 (K8): how each week's tokens on work orders split between goal work and the punch list
+  function listsNode(l) {
+    if (l.empty) return el("p", "ef-note", l.empty);
+    return append(el("div", "ef-lists"), [append(el("table", "ef-tbl ef-lists-t"), [append(el("thead"), [append(el("tr"),
+      [el("th", null, "Week of")].concat(l.heads.map(function (h) {
+        return append(el("th"), [el("i", "ef-lsw " + h.key), h.text]); }), [el("th", null, "Weighted tokens")]))]),
+      append(el("tbody"), l.rows.map(function (r) {
+        var bar = el("span", "ef-share");
+        r.parts.forEach(function (p) { if (p.frac) { var i = el("i", p.key); i.style.flexGrow = String(p.frac); bar.appendChild(i); } });
+        return append(el("tr"), [append(el("td"), [r.week, bar])].concat(r.parts.map(function (p) { return el("td", "num", p.text); }),
+          [el("td", "num", r.tokens)]));
+      }))]), el("p", "ef-small", "Work orders only; an order counts in the week it ended, under the list its task was on when it was first picked.")]);
   }
 
   // H-10 of the halt review: the one key for the halted hatch

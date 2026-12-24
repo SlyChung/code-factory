@@ -445,6 +445,7 @@ FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent"
                 "planner wait", "planner gap", "escalated", "task", "order", "budget", "met wait", "met failing",
                 "merge wait", "housekeeping", "retired letters", "elsewhere",
                 "clear held",      # v21.4 (K6): an idle clear a letter not read holds; not red
+                "punch list", "lists failing",   # v22.3: a list that holds its phase and does not shrink; not red
                 "repair")          # v20.5: a repair on the kit, or a kit file changed with no record; not red
 RED_FINDINGS = FINDING_RANK[:14]      # v21.5: config, unfilled, not taken; v20.6: hooks; the fourth review of #48 (2): a start refused, red; first-day faults (K3): untold;
 #                                       v20.3 (K1): a line the kit typed that has not gone in
@@ -527,6 +528,11 @@ def cause_stands(config, f, now=None):
         return ((own(config).get("planner") or {}).get("repeat") or {}).get(c.get("job"), 0) >= 2
     if kind == "escalated":                                    # ... (spec 6): a gap escalated, still open
         return c.get("gap") in (own(config).get("escalated") or [])
+    if kind == "punch list":                                   # v22.3 (K5): a phase its punch list still holds
+        import closing
+        return closing.stands(config, c)
+    if kind == "lists failing":                                # ... and the lists' own pass, not run since
+        return "lists_failing" in own(config)
     if kind == "planner gap":                                  # the review of #45 (spec 3): a gap still open
         return c.get("gap") in (own(config).get("planner_gaps") or {})
     if kind == "openings held":                                # the third review of #45 (5): a goal still held
@@ -841,6 +847,17 @@ def floor_pass(config, now, poke=None):
             if halt.elapsed(config, first, now) >= config.floor["stall_hours"] * 3600:
                 find(config, "board", "the kit's worked-out states have waited %d h for the vault's repository: %s"
                      % (halt.elapsed(config, first, now) // 3600, str(problem)[:200]), now, cause={"kind": "derive"})
+        import closing                          # v22.3: the two lists' own pass, on the states just worked out
+        try:
+            out += closing.follow(config, now)
+            with Locked(config, orders=False) as data:
+                data.pop("lists_failing", None)
+        except Exception as problem:            # tried again at the next pass; named once it has failed floor.stall_hours
+            with Locked(config, orders=False) as data:
+                first = data.setdefault("lists_failing", now)
+            if halt.elapsed(config, first, now) >= config.floor["stall_hours"] * 3600:
+                find(config, "lists", "the kit's pass over the phases' two lists has failed for %d h: %s" % (
+                    halt.elapsed(config, first, now) // 3600, str(problem)[:200]), now, cause={"kind": "lists failing"})
     clear_findings(config, now)                                       # #35 (item 10): until the cause is gone
     return out
 
@@ -1108,6 +1125,16 @@ def carried_home(config):
     return out
 
 
+def _standing(config):
+    """v22.3: what the two lists say (bin/closing.py), or None where no phase has them."""
+    b = _board(config)
+    if not b:
+        return None
+    import closing
+    st = closing.of(b.load_cached(config.vault_dir))
+    return st if st.on else None
+
+
 @one_look
 def board_tasks(config):
     """Every task note but the vault's own chores: [(rank, task, state, its goal's state)]. v18.5 (K6): a carried
@@ -1120,6 +1147,7 @@ def board_tasks(config):
         found = board.note_texts(config.vault_dir, "Tasks")         # v19.1: from the record, once converted
     except board.Unreadable:
         return []                                                     # the record unreadable: nothing moves
+    st = _standing(config)
     writes = own(config).get("task_writes") or []
     for rel, _ in found:
         task = os.path.basename(rel)[:-3]
@@ -1130,7 +1158,8 @@ def board_tasks(config):
         goal = carried.get(task, goal)
         if goal not in goals:
             goals[goal] = goal_state(config, goal) if goal else None
-        out.append((task_rank(props), task, task_state(config, task, props=props, writes=writes), goals[goal]))
+        out.append((task_rank(props), task, task_state(config, task, props=props, writes=writes),
+                    "working" if st is not None and st.working(task) else goals[goal]))
     return sorted(out, key=lambda r: (r[1] not in carried, r[0], r[1]))
 
 
@@ -1259,7 +1288,9 @@ def to_resume(config, but=None):
 def open_waits(config, now):
     """The review of #35 (item 5): an open task of a working goal that has waited floor.stall_hours unstarted is named
     on Health, once."""
-    tasks = [t for _, t, state, goal in board_tasks(config) if state == "open" and goal == "working"]
+    st = _standing(config)                       # v22.3 (K2): punch-list work waits its turn
+    tasks = [t for _, t, state, goal in board_tasks(config) if state == "open" and goal == "working"
+             and (st is None or st.goal_work(t))]
     with Locked(config, orders=False) as data:
         seen = data.setdefault("open_since", {})
         for t in list(seen):
@@ -1289,6 +1320,9 @@ PLANNER_PROMPTS = {
               "%(what)s. Plan it as method/planning.md says (Planning a phase): its goals and "
               "tasks, and a gap for what you cannot plan. When your work is filed, `factory board idle %(stem)s`: you "
               "are stopped, and started fresh for the next job."),
+    "list": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, %(what)s. Do it as "
+             "method/closing-a-phase.md says; factory board lists %(phase)s shows both lists. When your work is filed, "
+             "`factory board idle %(stem)s`: you are stopped, and started fresh for the next job."),
     "stuck": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, order %(order)s of "
               "task %(task)s is stuck by denials%(failed)s. Read the inspector's notes (factory board show %(order)s) and write "
               "its replacement as method/planning.md says. When your work is filed, `factory board idle %(stem)s`: you "
@@ -1420,6 +1454,9 @@ def order_jobs(rec):
               for h in g.get("holds") or []}
     out = []
 
+    import closing                  # v22.3 (K1, K4, K7): goal work first; a carried task is its receiving goal's; one
+    st = closing.of(rec)            # set aside waits until the list is what holds its phase
+
     def passed(w):                   # the review of #45: done, or every last order picked, or nothing to order
         front = (rec.tasks[w].get("front") or {})
         if front.get("state") in ("done", "proposed done"):
@@ -1430,17 +1467,21 @@ def order_jobs(rec):
 
     for tid, t in rec.tasks.items():
         front = t.get("front") or {}
-        if (front.get("state") in ("done", "proposed done") or (tid in by_task and not half_planned(t, by_task[tid]))
-                or tid in gapped or all_met(t)):
+        aside = board.aside(rec, tid)
+        if aside and not st.goal_work(tid) or closing.drop_asked(rec, tid):
+            continue
+        if (front.get("state") in ("done", "proposed done") or (tid in by_task and not half_planned(t, by_task[tid]) and not aside
+                                                                 and not board.owed(rec, tid))
+                or tid in gapped or (all_met(t) and not aside)):
             continue
         if front.get("type") == "chore" and front.get("component") in NOT_A_TRADE:
             continue
-        if not phase_open(rec, board._goal_of(t)):
+        if not phase_open(rec, st.homes[tid]):
             continue
         waits = [w.strip("[]") for w in front.get("waits_for") or [] if not str(w).startswith("setup:")]
         if all(w in rec.tasks and passed(w) for w in waits):
-            out.append((board._rank(rec, tid), tid))
-    return [{"id": "orders@" + tid, "kind": "orders", "task": tid} for _, tid in sorted(out)]
+            out.append((0 if st.goal_work(tid) else 1, board._rank(rec, tid), tid))
+    return [{"id": "orders@" + tid, "kind": "orders", "task": tid} for _, _, tid in sorted(out)]
 
 
 def half_planned(task, orders):
@@ -1463,24 +1504,26 @@ def met_pass(config, now):
     with where it is met: the task is proposed done. Confirmed, it is done; denied, the order is stuck by denials at
     once and the planner writes its replacement. -> [(order, what)]"""
     import board
+    import closing
     if not getattr(config, "inspector", None):
         return []
     rec = board.load(config.vault_dir)
     out = []
     for tid in sorted(rec.tasks):
         t = rec.tasks[tid]
-        if t["front"].get("state") != "open" or board.task_orders(rec, tid) or not all_met(t):
-            continue
-        gid = board._goal_of(t)
+        if t["front"].get("state") != "open" or board.task_orders(rec, tid) or not all_met(t) or board.aside(rec, tid):
+            continue                            # v22.3 (K4): one set aside was denied so: its next order is the planner's
+        gid = closing.of(rec).homes[tid]
         g = rec.goals.get(gid)
-        if not g or (board.goal_state(rec, gid) or g["front"].get("state")) != "working":
+        if not g or (board.goal_state(rec, gid) or g["front"].get("state")) != "working" and not closing.of(rec).working(tid):
             continue
         reqs = board.requirements(t)
         where = {r["id"]: [str(l).strip()[len("met::"):].strip() for l in r.get("lines") or []
                            if str(l).strip().startswith("met::")][-1] for r in reqs}
         oid = board.add_order(config.vault_dir, tid, config.inspector, now, who="kit",
                               covers=[r["id"] for r in reqs],
-                              extra={"kind": "met", "status": "reported", "report": {"met": where}})
+                              extra=dict({"kind": "met", "status": "reported", "report": {"met": where}}, **(
+                                  {"list": closing.of(rec).kind(tid)} if closing.of(rec).kind(tid) else {})))   # v22.3 (K8)
         log(config, {"kind": "met", "task": tid, "order": oid, "t": now})
         out.append((oid, "check order for %s: every requirement already met" % tid))
     return out
@@ -1624,12 +1667,13 @@ def _by_number(oid):
 
 
 def stuck_jobs(rec):
-    """The orders made stuck by denials (K4), not yet replaced; one the stuck form made stays the owner's."""
+    """The orders made stuck by denials (K4), not yet replaced; one the stuck form made stays the owner's. v22.3 (K4): one
+    replaced as often as it may be is a question to the vault, not the planner's, until it is answered."""
+    import closing
     return [{"id": "stuck@" + o["id"], "kind": "stuck", "order": o["id"], "task": o.get("task"),
              "failed": list(((o.get("rulings") or [{}])[-1]).get("failed") or [])}       # v19.4 (K3)
             for o in sorted(rec.orders.values(), key=lambda o: _by_number(o["id"]))
-            if o.get("status") == "stuck" and (o.get("stuck_by") == "denials" or (
-                "stuck_by" not in o and str(o.get("stuck") or "").startswith("denied ")))]
+            if closing.denied_out(o) and not closing.in_question(rec, o) and not closing.drop_asked(rec, o.get("task"))]
 
 
 def planner_jobs(config, now=None, state=None):
@@ -1638,10 +1682,15 @@ def planner_jobs(config, now=None, state=None):
     counted on Health once, as the orchestrator's list counted it until v19.3."""
     import board
     if now is not None:
-        elsewhere = left_elsewhere(config)
+        elsewhere, home = left_elsewhere(config), {}
+        if elsewhere and board.exists(config.vault_dir):      # v22.3 (K7): one carried on is its receiving goal's, and waits
+            import closing                                    # for that goal's phase to open
+            rec = board.load_cached(config.vault_dir)
+            home = {t: g for t, g in closing.of(rec).homes.items() if g != board._goal_of(rec.tasks[t])}
+            elsewhere = [t for t in elsewhere if t not in home or phase_open(rec, home[t])]
         if elsewhere:
             import vaultnotes
-            goals = sorted({vaultnotes.board_id(task_props(config, t).get("goal") or "") or "?" for t in elsewhere})
+            goals = sorted({home.get(t) or vaultnotes.board_id(task_props(config, t).get("goal") or "") or "?" for t in elsewhere})
             find(config, "open tasks", "%d task%s of goals that are not working, open or claimed or held with no work "
                  "order (%s): the kit starts none of them -> the owner: open the goal once it is planned, %s" % (
                      len(elsewhere), "" if len(elsewhere) == 1 else "s", ", ".join(elsewhere),
@@ -1658,20 +1707,45 @@ def planner_jobs(config, now=None, state=None):
         for j in jobs:                          # K2: each moved requirement with the tasks that carry it
             if j.get("moved"):
                 j["carried"] = carriers(rec, j["moved"])
-        jobs += phase_jobs(rec, st.get("first") or []) + stuck_jobs(rec) + order_jobs(rec)
+        jobs += phase_jobs(rec, st.get("first") or []) + stuck_jobs(rec)
+        import closing                          # v22.3: what the two lists ask of the planner
+        jobs += closing.planner_jobs(rec) + order_jobs(rec)
     return jobs
 
 
 def carriers(rec, spec_ids):
-    """{spec requirement ID: [the tasks whose requirement carries it, `spec:: ^<id>`]}, in the order given."""
+    """{spec requirement ID: [the tasks whose requirement carries it, `spec:: ^<id>`]}, in the order given. A task merged or
+    moved into another (v22.3) is worked as that one, and one dropped by nobody; what one had built when it was
+    moved or dropped takes a new task."""
     import board
+    import closing
     want = {i: [] for i in spec_ids}
-    for tid in sorted(rec.tasks):
+
+    def carried(tid):
         for r in board.requirements(rec.tasks[tid]):
             for line in r.get("lines") or []:
                 m = re.match(r"^\s*spec::\s*\^?(\S+)\s*$", line)
-                if m and m.group(1) in want and tid not in want[m.group(1)]:
-                    want[m.group(1)].append(tid)
+                if m and m.group(1) in want:
+                    yield m.group(1), r
+
+    def built(tid, spec_id):
+        """The requirement of a task moved or dropped that had built what spec_id says, or None."""
+        if (rec.tasks[tid].get("left") or {}).get("how") not in ("moved", "dropped"):
+            return None
+        return next((r["id"] for i, r in carried(tid) if i == spec_id and closing.finished(rec, tid, r)), None)
+
+    for tid in sorted(rec.tasks):
+        for spec_id in dict.fromkeys(i for i, _ in carried(tid)):
+            at, seen = tid, set()
+            while at in rec.tasks and rec.tasks[at].get("left") and at not in seen and not built(at, spec_id):
+                seen.add(at)
+                at = rec.tasks[at]["left"].get("to")
+            if at not in rec.tasks or at in seen:
+                continue
+            done = built(at, spec_id)
+            says = "%s, done with it built: a new task takes %s's place, if none has" % (at, done) if done else at
+            if says not in want[spec_id]:
+                want[spec_id].append(says)
     return want
 
 
@@ -1696,7 +1770,8 @@ def taskless_goals(rec):
     """The goals not yet open, of a phase not closed, with no task and no open gap holding them. -> [(phase, goal)]."""
     import board
     import unplanned
-    have = {board._goal_of(t) for t in rec.tasks.values()}
+    import closing
+    have = closing.planned_goals(rec)             # its own: one carried into it is no plan for it
     out = []
     for gid in sorted(rec.goals):
         front = rec.goals[gid]["front"]
@@ -1876,6 +1951,9 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
             take_spec(config, st, cur)
         if cur["kind"] == "phase" and filed and not down:   # K10: planned, or its scope gap filed: off the list
             st["first"] = [p for p in st.get("first") or [] if p != cur["phase"]]
+        if cur["kind"] == "list" and cur.get("about") == "punch" and not down:     # v22.3 (K5): asked once each time
+            import closing                      # the list holds its phase, whatever could be taken off it
+            closing.looked(config.vault_dir, cur["phase"], now)
         how = "filed" if filed else "nothing filed"
         early = st.setdefault("early", {})
         downs = st.setdefault("downs", {})
@@ -2617,7 +2695,7 @@ def may_open(config, only=None):
     carried = carried_home(config)              # v18.5 (K6): a carried task opens when its receiving goal is working
     import unplanned                            # v19.3 (K9): a task an open task gap names does not open
     b = _board(config)
-    held = unplanned.held_tasks(b.load_cached(config.vault_dir)) if b else set()
+    held, st = unplanned.held_tasks(b.load_cached(config.vault_dir)) if b else set(), _standing(config)
     base = os.path.join(config.vault_dir, "Board", "Tasks")
     for d, _, files in os.walk(base):
         for f in sorted(files):
@@ -2629,7 +2707,8 @@ def may_open(config, only=None):
             props = task_props(config, task)
             if props.get("after") or not props.get("goal") or props.get("component") == "vault":   # a chore: the vault's
                 continue
-            if goal_state(config, carried.get(task, vaultnotes.board_id(props["goal"]))) != "working":
+            if goal_state(config, carried.get(task, vaultnotes.board_id(props["goal"]))) != "working" and not (
+                    st is not None and st.working(task)):
                 continue
             waits = [vaultnotes.board_id(w) for w in props.get("waits_for") or []]
             if all(task_path(config, w) and task_props(config, w).get("state") == "done" for w in waits):

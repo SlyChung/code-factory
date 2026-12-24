@@ -105,6 +105,63 @@
     return out;
   }
 
+  // v22.3 (K8): a goal's bar in its parts, goal work first, then orders picked before the lists, then the punch list, its
+  // segments drawn lower; each part's segments are fractions of the whole goal. No lists: the bar as it was.
+  var PARTS = [["must", "goal work"], ["unrecorded", "list not recorded"], ["punch", "punch list"]];
+  function goalSegments(g) {
+    if (!g.lists) return segments(g.bar, g.counts || {});
+    var total = 0, out = [];
+    PARTS.forEach(function (p) { total += g.lists.kinds[p[0]].orders; });
+    PARTS.forEach(function (p) {
+      var k = g.lists.kinds[p[0]];
+      segments(k.bar, k).forEach(function (s, i) {
+        out.push({ key: s.key, cls: s.cls + (p[0] === "punch" ? " seg-punch" : "") + (i ? "" : " seg-part"), n: s.n,
+          frac: total ? s.n / total : 0, part: p[0], label: p[1] + ": " + s.label });
+      });
+    });
+    return out;
+  }
+  // a bar's segments in words, each part named once: "goal work: 1 stuck, 2 done; punch list: 1 picked"
+  function segmentsText(segs) {
+    var out = [], part = null;
+    segs.forEach(function (s) {
+      var text = s.part ? s.label.slice(s.label.indexOf(": ") + 2) : s.label;
+      if (s.part && s.part !== part) out.push(s.label); else if (out.length) out[out.length - 1] += ", " + text; else out.push(text);
+      part = s.part;
+    });
+    return out.join("; ");
+  }
+  // "Goal orders 84 of 96 · Punch list 31 done, 14 left, limit 10": orders for goal work, tasks for the punch list, as its
+  // limit counts them (the limit is the phase's, so a goal's line has none)
+  function listsLine(l) {
+    if (!l) return null;
+    var k = l.kinds, p = l.punch, away = [];
+    [["merged", p.merged], ["dropped", p.dropped], ["moved", p.moved]].forEach(function (w) { if (w[1]) away.push(w[1] + " " + w[0]); });
+    return "Goal orders " + k.must.done + " of " + k.must.orders + " · Punch list " + [p.done + " done"].concat(away, [p.left + " left"],
+      l.limit === undefined ? [] : ["limit " + l.limit]).join(", ") +
+      (k.unrecorded.orders ? " · " + plural(k.unrecorded.orders, "order") + " picked before the lists: not recorded" : "");
+  }
+  // what the lists make of the phase now: held by its punch list alone, and its check
+  function listsNow(l) {
+    if (!l) return [];
+    var out = [], c = l.check;
+    if (l.held_since) out.push({ text: "Held by its punch list alone · " + dur(l.held_seconds), tone: "other" });
+    else if (l.held_seconds) out.push({ text: "Was held by its punch list alone for " + dur(l.held_seconds), tone: "muted" });
+    if (c) out.push({ text: c.state === "waits" ? "Phase check waits: " + c.why : c.state === "settling" ? "Phase check: waits for the orders under way"
+      : "Phase check " + c.order + ": " + (c.state === "open" ? "under way" : "ended" + (c.left_out ? ", " + plural(c.left_out, "part") +
+        " not covered" : "")) + (c.blocks ? ", " + plural(c.blocks, "finding") + " blocked the phase" : ""), tone: "muted" });
+    return out;
+  }
+  // what each kind cost the phase
+  function listsCosts(l) {
+    if (!l) return [];
+    return PARTS.filter(function (p) { return l.kinds[p[0]].orders || l.kinds[p[0]].tokens; }).map(function (p) {
+      var k = l.kinds[p[0]];
+      return cap(p[1]) + ": " + plural(k.done, "order") + " done · " + tok(k.tokens) + " weighted tokens · " +
+        (k.building ? dur(k.building) : "no time") + " building · " + plural(k.denials, "denial");
+    });
+  }
+
   // A goal card's edge (the review of #47, screens 5): an order held on the owner first, then a stuck one, then any order
   // moving or done, then held on others; a goal with no orders is grey
   function goalTone(g) {
@@ -172,16 +229,16 @@
         id: g.id, title: g.title, state: g.state, tone: goalTone(g),
         counts: plural(c.tasks, "task") + " · " + plural(c.orders, "order") + " · " + c.held_on_you + " held on you · " +
           c.held_on_others + " held on others · " + c.stuck + " stuck",
-        segments: segments(g.bar, c), proven: g.proven + " of " + plural(g.requirements, "requirement") + " proven",
+        segments: goalSegments(g), lists: listsLine(g.lists), proven: g.proven + " of " + plural(g.requirements, "requirement") + " proven",
         tasks: g.tasks.map(function (tid) {
           var t = tasks[tid];
-          return { id: t.id, title: t.title, state: t.state, hold: taskHold(w, t, subjectOf), holdOrder: t.hold ? t.hold.held : null,
+          return { id: t.id, title: t.title, state: t.state, onList: t.list === "punch" ? "punch list" + (t.carried ? ", carried" : "") : null, hold: taskHold(w, t, subjectOf), holdOrder: t.hold ? t.hold.held : null,
             orders: orderChips(t, orders), noOrders: noOrdersText(t) };
         })
       };
     });
     return { empty: out.length ? null : "Phase " + p.number + " is open and has no goals yet.", line: phaseLine(w), goals: out,
-      counts: BOARD_COUNTS };
+      lists: listsLine(p.lists), listsNow: listsNow(p.lists), counts: BOARD_COUNTS };
   }
 
   // the second review of #47 (data 3): the planner's jobs the record holds; its spec jobs read git, and are not here
@@ -196,7 +253,7 @@
         name: a.name, head: [a.model || "model unknown", a.doing || "not running"].join(" · "),
         jobs: (a.jobs || []).map(function (j) {
           if (j.job) return { order: j.order, status: j.status, task: j.task && j.task !== j.order ? j.task : "",
-            tone: "moving", waits: PLANNER_JOB[j.status] || "write its orders" };       // the planner's jobs
+            tone: "moving", waits: j.what || PLANNER_JOB[j.status] || "write its orders" };       // the planner's jobs
           var h = holdBox(j.hold);
           return { order: j.order, status: j.status, task: j.task || "",
             waits: j.hold ? (h.kind === "unnamed" ? h.text + (j.hold.age ? " · " + dur(j.hold.age) : "") : h.kicker.toLowerCase()) : (j.waits && j.waits.length ? "waits on " + j.waits.join(", ") : ""),
@@ -295,14 +352,18 @@
   var BAR_KEY = [{ cls: "seg-done", text: "done" }, { cls: "seg-prog", text: "in progress: picked or reported" },
     { cls: "seg-todo", text: "to do: open or new" }, { cls: "seg-held tone-you", text: "held on you" },
     { cls: "seg-held tone-other", text: "held on others" }, { cls: "seg-stuck", text: "stuck" }];
+  var LIST_KEY = { cls: "seg-done seg-punch", text: "lower: the punch list" };      // v22.3: only where a phase has lists
+  function barKeys(w) {
+    return ((w && w.phases) || []).some(function (p) { return p.lists; }) ? BAR_KEY.concat([LIST_KEY]) : BAR_KEY;
+  }
   function goalBar(x) {
-    return { segments: segments(x.bar || {}, x.counts || {}),
+    return { segments: goalSegments(x),
       pct: x.requirements ? Math.round(100 * (x.proven || 0) / x.requirements) + "%" : "–" };
   }
   function goalLine(goals, gid, text, planned) {
     var x = goals[gid] || { id: gid, title: "", bar: {}, counts: { orders: 0 }, proven: 0, requirements: 0 };
     var b = planned ? { segments: [], pct: "–" } : goalBar(x);   // a phase to come has nothing begun to draw
-    return { id: x.id, title: x.title, state: x.state, text: text ? text(x) : "", segments: b.segments, pct: b.pct,
+    return { id: x.id, title: x.title, state: x.state, text: text ? text(x) : "", lists: planned ? null : listsLine(x.lists), segments: b.segments, pct: b.pct,
       proven: (x.proven || 0) + " of " + plural(x.requirements || 0, "requirement") + " proven" };
   }
   function place(p) { return p.state === "finished" ? "accomplished" : p.state === "open" ? "current" : "planned"; }
@@ -315,7 +376,7 @@
   function phaseItem(p, goals) {
     var c = p.counts, g = p.gaps, v = p.verdicts;
     var it = { type: "phase", number: p.number, state: p.state, title: "Phase " + p.number, goals: [], steps: null, gaps: null,
-      you: null, lines: [] };
+      you: null, lines: [], lists: listsLine(p.lists), listsNow: listsNow(p.lists), listsCosts: listsCosts(p.lists) };
     if (p.state === "finished") {
       it.kicker = "FINISHED · CLOSED " + (p.closed || "on a day not recorded");
       it.tone = "done";
@@ -584,7 +645,19 @@
     // a document without that word takes the week's
     var daysGone = !("subagent_days_unavailable" in s) ? gone
       : s.subagent_days_unavailable ? "could not be read: " + s.subagent_days_unavailable : null;
-    return { since: since, confirmed: confirmed, agents: agents, figures: figures, subagents: subagentDays(w, gaps, daysGone) };
+    return { since: since, confirmed: confirmed, agents: agents, figures: figures, lists: listWeeks(s.lists), subagents: subagentDays(w, gaps, daysGone) };
+  }
+
+  // v22.3 (K8): each list's share of the tokens spent on work orders, a bar a week, the newest first
+  var LIST_WORDS = [["must", "Goal work"], ["punch", "Punch list"], ["unrecorded", "Not recorded"]];
+  function listWeeks(rows) {
+    return { heads: LIST_WORDS.map(function (k) { return { key: k[0], text: k[1] }; }),
+      empty: (rows || []).length ? null : "No order with its list recorded has ended yet: the share counts from the first phase with two lists.",
+      rows: (rows || []).slice().reverse().map(function (r) {
+        return { week: r.week, tokens: tok(r.tokens), parts: LIST_WORDS.map(function (k) {
+          return { key: k[0], frac: r.shares[k[0]], text: r.shares[k[0]] ? share(r.shares[k[0]]) : "none" };
+        }) };
+      }) };
   }
 
   // v19.6 (K2): per subagent type per day, one row a type: the last seven days (the factory's), tokens and runs a day,
@@ -873,7 +946,7 @@
   var api = { VIEWS: VIEWS, STATUS: STATUS, LEVELS: LEVELS, dur: dur, plural: plural, holdBox: holdBox, openPhase: openPhase,
     phaseLine: phaseLine, segments: segments, goalTone: goalTone, orderChips: orderChips, noOrdersText: noOrdersText, goalView: goalView,
     agentView: agentView, gapRow: gapRow, readable: readable, unplannedView: unplannedView, viewKey: viewKey, planSteps: planSteps,
-    phaseSpine: phaseSpine, phaseCounts: phaseCounts, BAR_KEY: BAR_KEY, designView: designView, spendView: spendView, orderParts: orderParts, tok: tok,
+    phaseSpine: phaseSpine, phaseCounts: phaseCounts, BAR_KEY: BAR_KEY, barKeys: barKeys, segmentsText: segmentsText, designView: designView, spendView: spendView, orderParts: orderParts, tok: tok,
     healthView: healthView, orderItem: orderItem, ownerView: ownerView, kitTimeline: kitTimeline, mailView: mailView, laneOrder: laneOrder, placesLine: placesLine, idleReason: idleReason, subagentLabel: subagentLabel,
     historyMarks: historyMarks };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

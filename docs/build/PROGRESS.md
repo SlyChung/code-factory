@@ -2895,3 +2895,226 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   stuck and freed, accepted since, for the order's end.
 - 2026-12-24 V22.2 review 16, at cec2ee7: clear. 67 findings in fifteen rounds before it. PLAN's Release box ticked, the
   CHANGELOG says what a row may read; no code changed since. The trial stays open.
+- 2026-12-24 V22.3 K1 to K5: `bin/closing.py`, two lists for each phase, their tiers in the picking score, the limit and what
+  it holds, and the question a finished task's replacements ask. 60 tests, every one failing on V22.2's code (it has no
+  lists). A phase with no lists reads as before: the board's, score's and floor's own files pass unchanged.
+- 2026-12-24 V22.3 K6 and K7: the phase check (an order of the inspector's, an item each to a phase-checker, a budget of the
+  week's points) and closing (what is left named, what is carried written on its new goal). 26 tests, failing on V22.2's code;
+  one of them is an invented phase from its plan to its close with a list that goes over its limit.
+- 2026-12-24 V22.3 K8: `monitor/collector/work_lists.py`, the lists' figures worked out once; the Board, the Roadmap and
+  Efficiency draw them, looked at 390 and 1280 wide. 12 Python and 8 page tests, all failing on V22.2's code. A kit run of
+  the bin suite before it: 11 files failed, each for a list this release makes longer (the subagents, the finding kinds, the
+  clocks) or a stub without a new argument; the clock one was real, a report's wait read the wall clock through a halt.
+- 2026-12-24 V22.3 pages and release files: `method/closing-a-phase.md` (1,223 words), the planner's and the inspector's
+  charters, `phase-checker`, factory.toml.md's five settings, `upgrades/v22.3.toml`, the CHANGELOG with its defaults, OPEN
+  Q40. The fence's count is 3,133 (16 more: the `phase-checker` files no ruling and writes nothing of the factory's).
+- 2026-12-24 V22.3 review 1: 11 findings, all real, fixed. The check's order number is taken before the board's lock (the
+  other way round two writers could wait for each other for ever); a merge's requirements keep the task open until an order
+  covers them; `set` takes no task and no goal out of a phase with lists; a met-order denied is not written again; the
+  phase check's answer is scanned whole; a carried task is read where it is worked by the inspection and the install, and is no
+  plan for the goal that receives it; a done task may be named for what it proves; `factory check` takes a signed-off goal
+  with its punch list open. 14 tests in `test_v22_3_reviews.py`, 13 failing before (one guards what must still fail).
+- 2026-12-24 V22.3 the first full run, at 201a1335: 9,783 tests, 9,772 passed, 6 not, 5 skipped, 883 s at 4 workers. Four were
+  counts or lists that this release makes longer, two were stubs without what a report's wait reads. All six put right.
+- 2026-12-24 V22.3 review 2: 12 findings, all real, fixed. The fence lets every agent read `board lists <phase>` (it refused
+  the planner the read its job names; 15 fence checks, 3,148 now); a task that left the list owes nothing; a must-finish task
+  that is done waits on nothing more; the secret shapes take a name's prefix, a quote and a URL's password; an order its agent
+  calls stuck is no question to the vault; a finding's `breaks` is always a requirement of the phase; the last figures of a
+  phase are kept at its close; a goal is met by what proves its requirements; a finding in the vault is its chore; what is
+  carried in sets no lists; the screens say why the check waits. The page no longer promises a refusal the brief does not ask
+  for. 24 tests in `test_v22_3_reviews.py`, the 10 new ones failing before. `test_v20_install.py` run whole in one process
+  fails one test on V22.2's code too (its classes share a tag); in its pieces, as `run_tests.py` runs it, it passes.
+- 2026-12-24 V22.3 review 3: 12 findings, all real, fixed. Approving the lists of a phase already open asks for every task
+  again (one listed task had counted them all as covered); a punch-list order in hand takes no goal order's place; a phase
+  with nothing that must finish can be checked and closed; a merge keeps what the task waited for and what was built, and
+  refuses a loop; the vault's chores wait for the check too; points added to a check past its budget count from what was
+  used; a phase nobody listed gets no rows for what was carried in; a task that answers for a moved one is dropped only with
+  the vault; a gap that holds a goal keeps its requirement off the planner's list; no order is written after one that ended
+  for good; a file's long name is no secret. 14 tests, failing before.
+- 2026-12-24 V22.3 the second full run, at 8346ec71 (review 2's fixes): 9,822 tests, 9,817 passed, 0 not, 5 skipped, 884 s at
+  4 workers.
+- 2026-12-24 V22.3 review 4: 12 findings, all real, fixed. An order that waited through a replacement ends with it; the vault
+  is asked for all a dropped task answers for, and agrees to what it was asked; a task carried twice is not moved on; a fault
+  that is none is dropped where the owner reads it, in a phase with lists; an order that is done pulls no task in; work begun
+  goes on past the line; a key inside an address is a secret; a finding may name an earlier phase's repository; a goal whose
+  work was all carried on is ready for review; an order picked before the lists is never given one, and a check order the kit
+  writes is. 12 tests in `test_v22_3_reviews_later.py`, all failing before.
+- 2026-12-24 V22.3 review 5: 4 findings, all real, fixed. A key after a file's name and line, or in an address with no
+  `https://`, is a secret; a task carried twice and set aside is a job of the planner's; a finished task that was waited on
+  stays in the count, so no percentage goes back; the refusal to close a must-finish fault names a way that works. 4 tests,
+  failing before.
+- 2026-12-24 V22.3 the third full run, at f9451799 (review 4's fixes): 9,847 tests, 9,841 passed, 1 not, 5 skipped, 834 s; the
+  one was a test of this release that named the repositories a finding may be in, put right with review 5.
+- 2026-12-24 V22.3 review 6: 8 findings, all real, fixed. `set state=done` closes nothing on a phase's lists, the vault's
+  chores too; a finding may always be the vault's; the Stop hook and the loop's line tell the inspector the check's own
+  ending; four more shapes of a secret; Health asks nobody to open a finished phase's goal; the owner's letter counts from
+  when the list held the phase; what was picked as goal work stays in the percentage. 7 tests and more of one, failing before.
+- 2026-12-24 V22.3 review 7: 2 findings, both real, fixed. A task that left the punch list never turns must-finish, and its
+  requirements leave the count; a task of the vault's that is no chore gets no order, so it stays the vault's to close. 2
+  tests and more of one, failing before.
+- 2026-12-24 V22.3 the fourth full run, at 857cf1ae (review 6's fixes): 9,858 tests, 9,853 passed, 0 not, 5 skipped, 893 s.
+- 2026-12-24 V22.3 review 8: 6 findings, all real, fixed. The check waits for an order held or put back after it was picked,
+  and lets it finish; points added to an ended check start it again only when no order is under way and the week has room;
+  only the vault closes a chore of its own, and nobody but the owner makes a listed task one; a chore of the vault's gets an
+  order for what a merge gave it; the owner reads which goals were only read; an inspector on a check is told of a single
+  report. 5 tests and more of one, failing before.
+- 2026-12-24 V22.3 review 9: 6 findings, all real, fixed. What an order under way waits on goes on while the check is made
+  ready; a chore's first order covers its own requirements too; a check given points says why it waits, on the screens as in
+  `lists`; more points than a week has are refused; the questions to the vault are looked for in one read, with no lock; an
+  item begun is not offered again. 6 tests in a new file (`test_v22_3_reviews_last.py`), failing before.
+- 2026-12-24 V22.3 review 10: 4 findings, all real, fixed. The order that replaced one waited on goes on while the check is
+  made ready; points leave room for what the week's other work has used, and `points <phase> 0` ends a check that waits; a
+  task whose order is begun and back on its list is not dropped, merged or moved; at its limit the check records what is
+  begun before it ends. 5 tests (one of them changed), failing before. And CI's gitleaks took an invented key in a test for a
+  real one: its line carries `gitleaks:allow`, its fingerprint is in `.gitleaksignore`, as v20's is.
+- 2026-12-24 V22.3 review 11: 7 findings, all real, fixed. A check waits for no order; while it runs, the list is not counted
+  as what holds the phase; its budget is cut to what a week can give; the upgrade installs the planner's second changed
+  skill; a task that leaves waits on no step of the owner's, and a merge takes that wait along (refused where the other has
+  its orders already); an open gap follows a merge or a move, and keeps its task from being dropped. 8 tests, failing before.
+- 2026-12-24 V22.3 review 12: 7 findings, all real, fixed. One rule says whether the list alone holds a phase, and a running
+  check ends it for the planner's jobs and the places too; the owner's letter names what the check put on the list; the
+  budget reads the threshold as the gate does; a gap moved with its task is the later phase's, and the install's own gaps
+  keep no task; with no extra places too the inspector is told of a report beside its check; what a closed phase left is no
+  goal work until its new phase is open. 6 tests and more of one, failing before.
+- 2026-12-24 V22.3 review 13: 2 findings, both real, fixed. An inspector with a phase's check picked is not cleared after a
+  ruling, with no extra places too, so each report beside the check is told; a task carried at a close has its place on the
+  list written, so the next phase opens with it. 2 tests in a new file (`test_v22_3_reviews_end.py`), failing before.
+- 2026-12-24 V22.3 the fifth full run, at f3c557d9 (review 11's fixes): 9,883 tests, 9,878 passed, 0 not, 5 skipped, 953 s.
+- 2026-12-24 V22.3 review 14: 4 findings, all real, fixed. A question on a carried task goes to the later phase with it, and
+  keeps none of that phase's goals shut; what is picked between the two phases is recorded as punch-list work; with no extra
+  places the inspector picks a merge or an answer order beside its check. 3 tests, failing before.
+- 2026-12-24 V22.3 review 15: 3 findings, all real, fixed. A question on a carried task keeps no goal shut in a next phase
+  with no lists either; the inspector is told once of each merge or question that comes in beside its check, and may pick it
+  straight after a ruling. 1 test and more of two, failing before.
+- 2026-12-24 V22.3 the sixth full run, at d869c204 (review 14's fixes): 9,894 tests, 9,885 passed, 4 not, 5 skipped. Three were
+  one order number in a new test, too like a real one; the fourth a test of the check that expected what review 12 changed.
+- 2026-12-24 V22.3 review 16: 4 findings, all real, fixed. Beside a phase's check no ending keeps the inspector from its next
+  pick, a pace hold keeps none of what it lets go on from being told, and an order back on the list is told again; a
+  `carried forward::` line written by hand takes no task out of an open phase with lists. 4 tests, failing before.
+- 2026-12-24 V22.3 review 17: 3 findings, all real, fixed. An order under way no longer keeps a phase from closing: it is
+  carried with its task, as one held is, and the owner reads that it goes on; the vault's check excuses what a finding of the
+  phase's check waits on; an inspector stopped with the check and another order picked is told each one's own ending. 2 tests
+  and one changed, failing before.
+- 2026-12-24 V22.3 the seventh full run, at f2958978 (review 16's fixes): 9,899 tests, 9,894 passed, 0 not, 5 skipped, 980 s.
+- 2026-12-24 V22.3 review 18: 2 findings, both real, fixed. A drop put to the vault before the close can still be agreed
+  after it; a task carried twice is followed from its own goal, whatever the goals are called (an older fault that carrying
+  at each close would have met). 2 tests, failing before.
+- 2026-12-24 V22.3 review 19: 4 findings, all real, fixed. A fault found on work a closed phase left is brought along as that
+  was: on the punch list, and no plan for its new goal; `set goal=` on a carried task is refused where it would move nothing,
+  and says what does; Efficiency and the goals' daily counts leave out what was merged, dropped or moved. 3 tests, failing
+  before.
+- 2026-12-24 V22.3 review 20: 1 finding, real, fixed. A fault found on carried work lists nothing for a phase nobody listed:
+  the owner opens it as before. More of 1 test, failing before.
+- 2026-12-24 V22.3 the eighth full run, at e9d63b24 (review 18's fixes): 9,903 tests, 9,898 passed, 0 not, 5 skipped, 1,011 s.
+- 2026-12-24 V22.3 review 21: 2 findings, both real, fixed. The Roadmap counts what is carried into a goal as no plan, as the
+  planner's jobs do; and once the planner lists such a task in its new phase it is a plan, and a list. 1 test, failing before.
+- 2026-12-24 V22.3 review 22: 1 finding, real, fixed. A goal that holds only what was carried into it opens once the planner
+  has listed that, on either list. More of 1 test, failing before.
+- 2026-12-24 V22.3 review 23: 1 finding, real, fixed. A task carried by a line written by hand is stamped when it moves, so
+  what was listed before is neither a list nor a plan in the phase it goes to. 1 test, failing before.
+- 2026-12-24 V22.3 review 24: 4 findings, all on a task that goes to another phase by hand (a line on its goal, or the owner's
+  `set goal=`), all real, fixed by one rule in place of review 23's stamp: it leaves the list it was on, and counts as brought
+  along where it goes. A goal's requirement is covered only by a task of its own phase. 1 test and more of one, failing before.
+- 2026-12-24 V22.3 review 25: 4 findings, all real, on what review 24 changed: the phase of a task sent on by hand is that of
+  the goal it is worked under, before and after a `set goal=`; only what a close left may be dropped, or its faults put on the
+  punch list, in a phase with no lists. 2 tests, both failing before.
+- 2026-12-24 V22.3 review 26: 2 findings, both real: a carried task the planner made must-finish could be dropped, and still
+  covered its requirement; another goal's `after` could take a task sent on by a line with no goal named out of an open phase.
+  2 tests, both failing before. The tests on tasks sent on are now their own file, `test_v22_3_carried.py` (9 tests, 7 s).
+- 2026-12-24 V22.3 review 27: 3 findings, all real, on an older `carried forward::` line that names no goal: the close wrote its
+  own line after it and the older one was read; an `after` could take a finished must-finish task off its list; and the refusal
+  of such an `after` named a command that did not help. 2 tests and more of one, all failing before.
+- 2026-12-24 V22.3 review 28: 2 findings, both real, one cause: a `carried forward::` line below a goal's requirements was read
+  by the floor and the vault check and not by the lists, the planner's jobs or the close. 2 tests, both failing before.
+- 2026-12-24 V22.3 review 29: 1 finding, real: in an open phase with lists, a built task's owner run could not be carried to a
+  later goal (v18.5), and the owner's own line took the task off its list. One built stays where it was built, with its list,
+  whatever a line or an `after` says later. 1 test and more of one, failing before.
+- 2026-12-24 V22.3 review 30: 3 findings, all real: `set <task> goal=[[...]]` ended in a traceback; a built task that is
+  must-finish only for what waits on it did not stay where it was built; and one built and sent on before the lists could not be
+  named for what it proved. 3 tests, all failing before.
+- 2026-12-24 V22.3 review 31: 2 findings, both real, on review 30's own fix: naming a built task moved it back to its own goal
+  within one phase, and one carried twice was still refused. It stays at the last goal on its way whose phase has what it
+  proved. 2 tests, both failing before.
+- 2026-12-24 V22.3 full run at review 29 (cc405b30): 9,919 run, 9,914 passed, 0 failed, 5 skipped (996 s). Review 32: 2 findings,
+  both real: a built task on an approved list could be named out of its phase; and with no lists, a goal whose built tasks were
+  all sent on went back to `working`. 2 tests, both failing before.
+- 2026-12-24 V22.3 review 33: 3 findings, all real: a built task the kit itself listed at a later phase's approval could not be
+  named for what it proved; one named already could be named out of its phase while its lists were only proposed; and the
+  planner's job for uncovered requirements gave the first eight and not that there were more. 2 tests, both failing before.
+- 2026-12-24 V22.3 review 34: 1 finding, real: between `propose` and `approve`, `factory board lists <phase>` showed every
+  punch-list task of an open phase as must-finish, so the owner could not read what he was to approve. 1 test, failing before.
+- 2026-12-24 V22.3 full run at review 32 (803f064d): 9,926 run, 9,921 passed, 0 failed, 5 skipped (981 s). Review 35: 4
+  findings, all real: two of `lists <phase>` before an approval; gaps for each requirement jumped when lists were approved; and
+  a changed spec requirement named a task that had been moved, merged or dropped. 4 tests, all failing before.
+- 2026-12-24 V22.3 review 36: 1 finding, real: a phase's gaps for each requirement jumped on the day it closed, as the
+  requirements of what it carried left it. 1 test, failing before.
+- 2026-12-24 V22.3 review 37: 2 findings, both real: that figure still moved with what the next phase made of the carried
+  tasks, so the close keeps their number; and a merge lost the spec sections, tables and replaced tests of the merged task, so
+  the vault was never told to mark them built. 1 test and more of one, failing before.
+- 2026-12-24 V22.3 full run at review 35 (a525e21a): 9,933 run, 9,928 passed, 0 failed, 5 skipped (1,116 s, with reviews
+  beside it). Review 38: 3 findings, all real, on `merge`: a task that builds a section merged into a chore failed the vault's
+  check (refused now); a fault with no requirement yet was lost (it brings what it says as one); and a target carried once lost
+  the number its close had kept. 3 tests, all failing before.
+- 2026-12-24 V22.3 review 39: 2 findings, both real, one cause: merged into a task that has no requirement yet either, the
+  other's was the only one, so the target's own fault was in nothing and its order was judged by the other's. 1 test, failing
+  before.
+- 2026-12-24 V22.3 review 40: 5 findings, all real, on faults filed with no requirement: merged, such a one is asked for whole,
+  with its place, in one sentence the vault's check takes, the vault's own proven by its check; an order that covers none is
+  judged by what its task had before the merge; and a fault filed in a code repository, by the phase check or a second look
+  (v22.2), is a chore, as method/spec-system.md says of a task with no section behind it. 3 tests and more of one, failing before.
+- 2026-12-24 V22.3 full run at review 38 (5f00f559): 9,938 run, 9,933 passed, 0 failed, 5 skipped (1,025 s). Review 41: 5
+  findings, all real, on faults as they are filed and merged: the vault's could be confirmed by a check of form; a task that
+  builds a section could not join a blocker (that chore becomes a task); and a fault's line breaks, links and full paths
+  spoiled the note. 1 test and more of three, failing before.
+- 2026-12-24 V22.3 review 42: 2 findings, both real, on review 41's way to judge the vault's merged faults, which its pages
+  contradict. Simpler: of the vault's own, a task with no requirement yet is given one before it is merged. 1 test, failing before.
+- 2026-12-24 V22.3 review 43: 1 finding, real: that was asked before what refuses the merge anyway. More of one test, failing before.
+- 2026-12-24 V22.3 full run at review 41 (96b17620): 9,943 run, 9,938 passed, 0 failed, 5 skipped (1,005 s). Review 44: 2
+  findings, both real, on the dashboard: a task dropped, merged or moved unbuilt was `Broken after done`; and one open again for
+  what a merge brought it was counted as a refused report. 2 tests, both failing before.
+- 2026-12-24 V22.3 review 45: 3 findings, all real, on review 44's counts: a refused report of a merged task whose order was
+  withdrawn was not found; what was built of a task before the rest was dropped counts as built, and its section is marked; and
+  the daily measures count neither a merge as a refusal nor a task that left as done. More of two tests, failing before; the
+  tests on merging are their own file now, `test_v22_3_merging.py`.
+- 2026-12-24 V22.3 review 46: 2 findings, both real, on a task part built: a drop asked the vault about requirements already
+  built, and one moved had no order to mark what was built of it. 2 tests, both failing before.
+- 2026-12-24 V22.3 full run at review 44: 9,945 run, 9,940 passed, 0 failed, 5 skipped (979 s). Review 47: 3 findings, all
+  real: a `met::` the inspector denied stayed on the task, so a drop asked nobody and a merge lost it; the order to mark a part
+  built task's sections did not say what was not built; and a spec change to a built part named another task. 1 test and more of
+  one, failing before.
+- 2026-12-24 V22.3 review 48: 4 findings, all real, on review 47's fixes: a denied `met::` goes whether the order ends or is
+  stuck, and only what was denied; what was met already counts as built in the order to mark a section; and a spec change to
+  what a task built before it left asks for a new task. 4 tests and more of one, failing before.
+- 2026-12-24 V22.3 review 49: 1 finding, real: the same for a task a close had carried to a phase not open yet. 1 test, failing
+  before.
+- 2026-12-24 V22.3 review 50: 1 finding, real: a denied `met::` now goes in every phase, with lists or without, so nothing
+  later counts it as built. One denied before this release stays until its replacement order. 1 test, failing before.
+- 2026-12-24 V22.3 review 51: 1 finding, real: a requirement whose words `edit` changes is no longer `met::`, so what a merged
+  task had built is built again when the spec moves. 1 test, failing before.
+- 2026-12-24 V22.3 secrets check: an invented key in a test's first version turned `secrets` red on every other pull request, since
+  it reads every branch's history. With the owner's yes, this branch's unmerged commits were written again without it and pushed
+  over the old ones once; the ids above are the new ones. Nothing else in them changed but that value and its allow-list line.
+- 2026-12-24 V22.3 review 52: 2 findings, both real: a met requirement said otherwise is owed, so its task is not done without
+  it; and once a task carries a changed requirement again, the next change names that one alone. 2 tests, failing before.
+- 2026-12-24 V22.3 review 53: 4 findings, all real: a check order's cover does not stop a requirement said otherwise from being
+  owed; one of a closed phase is refused, naming a new task; what a task built before it was moved or dropped is always named,
+  beside any task that carries it since; and after a halt the inspector is told the phase check's own ending. 4 tests and more
+  of two, failing before.
+- 2026-12-24 V22.3 review 54: 3 findings with one cause, all real: `edit` opened a finished task again, which its check order and
+  its built order then counted as before. It is refused there now, as in a closed phase, and a new task says the new words; the
+  change to what is owed (review 53) is taken back. 1 test, failing before.
+- 2026-12-24 V22.3 review 55: 1 finding, real: that refusal asks for a new task only if none carries the requirement yet. More
+  of 1 test, failing before.
+- 2026-12-24 V22.3 review 56: 1 finding, real: while the vault is asked whether a task may be dropped, no orders are asked for or
+  written for it, and one written before waits. 2 tests, failing before.
+- 2026-12-24 V22.3 review 57: 3 findings on review 56's fix, all real: a task that must finish since the vault was asked goes on; an
+  order that waits for the vault holds back no other and asks for no extra place; and the job for one carried twice waits too.
+  2 tests and more of one, failing before.
+- 2026-12-24 V22.3 review 58: 1 finding, real: a trade whose only open orders must wait counts as idle, for the score and the
+  capacity record. 1 test, failing before.
+- 2026-12-24 V22.3 review 59: 1 finding, real: an order that frees only what must wait as well earns no idle-agent points.
+  1 test, failing before.
+- 2026-12-24 V22.3 review 60: 1 finding, real: with no unfinished goal in a later phase the planner is not asked to name one, and
+  what keeps the phase open says so. 1 test, failing before.
+- 2026-12-24 V22.3 review 61: 1 finding, real: where no later phase takes it, a task set aside is the planner's to finish or drop
+  once the check has ended. More of 1 test, failing before.

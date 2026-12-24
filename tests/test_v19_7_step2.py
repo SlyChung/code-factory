@@ -275,8 +275,17 @@ LATER_WORDS.setdefault("agents/planner/order-writer.md", []).append(("v22.2", 14
 LATER_WORDS.setdefault("method/board.md", []).append(("v22.2", 56))
 LATER_WORDS.setdefault("method/inspection.md", []).append(("v22.2", 696))
 LATER_WORDS.setdefault("method/planning.md", []).append(("v22.2", 94))
+# v22.3 (K1 to K7): a phase's two lists, its check and its close (method/closing-a-phase.md)
+LATER_WORDS.setdefault("agents/inspector/charter.md", []).append(("v22.3", 34))
+LATER_WORDS.setdefault("agents/planner/charter.md", []).append(("v22.3", 21))
+LATER_WORDS.setdefault("method/README.md", []).append(("v22.3", 31))
+LATER_WORDS.setdefault("method/board.md", []).append(("v22.3", 35))
+LATER_WORDS.setdefault("method/planning.md", []).append(("v22.3", 47))
+LATER_WORDS.setdefault("method/the-loop.md", []).append(("v22.3", 16))
+LATER_WORDS.setdefault("method/vault-layout.md", []).append(("v22.3", 27))
 # Files a later release adds to the three folders
-ADDED_FILES = {"agents/inspector/order-inspector.md": "v22.2"}
+ADDED_FILES = {"agents/inspector/order-inspector.md": "v22.2", "agents/inspector/phase-checker.md": "v22.3",
+               "method/closing-a-phase.md": "v22.3"}
 # Files a later release changes outside the signed table's rows, with the release: v20.6 renders every hook command under
 # the factory's own interpreter ({{python}}), so every type's settings template changes.
 LATER_FILES = {"agents/%s/settings.template.json" % t: "v20.6"

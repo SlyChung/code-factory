@@ -600,23 +600,29 @@ def notes_of(answer):
 def _task_for(rec, o, f, taken):
     """K4: a new fault in a part that did not change, as a task of the same goal and repository, for the planner."""
     of = rec.tasks[o["task"]]["front"]
-    goal = board._goal_of(rec.tasks[o["task"]])
+    import closing
+    st = closing.of(rec)
+    goal = st.homes.get(o["task"])                 # v22.3 (K7): one carried on is the receiving goal's
     prefix = re.sub(r"-t[0-9]+$", "", o["task"])
     used = [int(m.group(1)) for t in list(rec.tasks) + taken
             for m in [re.fullmatch(re.escape(prefix) + r"-t([0-9]+)", t)] if m]
     tid = "%s-t%d" % (prefix, max([0] + used) + 1)
-    plain = lambda s: s.replace("^", "")                       # noqa: E731  (a block ID is the kit's to give)
+    plain = board.one_line
     title = " ".join(plain(f["what"]).split()[:12])
-    kind = "chore" if of.get("type") == "chore" and of.get("component") == "vault" else "task"      # the vault's own
+    kind, vaults = "chore", of.get("type") == "chore" and of.get("component") == "vault"      # no section of the spec behind it
     front = {"type": kind, "id": tid, "goal": "[[%s]]" % goal, "builds": [], "component": of.get("component") or "",
              "waits_for": [], "rank": str(of.get("rank") or 0),
-             "state": "open" if kind == "chore" else "planned",      # the loop orders the vault's from there: nobody plans it
+             "state": "open" if vaults else "planned",      # the loop orders the vault's from there: nobody plans it
              "orders": [], "replaces": [], "holds": [], "tags": [kind]}
     body = "\n\n## Found by the inspector\n\nFound ruling on %s, in a part that did not change since its first look. For " \
-           "%s, %s, at %s: %s\n" % (o["id"], f["requirement"] or "no requirement", f["question"], f["where"],
+           "%s, %s, at %s: %s\n" % (o["id"], f["requirement"] or "no requirement", f["question"], plain(f["where"]),
                                     plain(f["what"]))
     item = board._note_item("tasks", tid, front, title, body)
     item["from_order"] = o["id"]
+    if st.brought(o["task"]):                     # found on what came from another goal: brought along as that was
+        item["brought"] = o["task"]
+        if closing.from_a_close(rec.tasks[o["task"]]):
+            item["list"] = {"on": closing.PUNCH, "for": [], "because": None, "by": "kit", "at": o.get("since")}
     return item
 
 

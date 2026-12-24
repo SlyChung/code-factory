@@ -288,6 +288,37 @@ measured whether light inspection misses a real fault; "faults found later" is t
 
 Until decided: as built.
 
+### Q40 · Choices made building v22.3's substantial completion (2026-12-24, for the owner to check)
+
+The brief's four:
+
+1. **Extra places stop at the must-finish orders that could use them.** Some usage may go unspent.
+2. **Dropping a task that holds a requirement of the spec** waits for the vault's agreement.
+3. **The phase check runs last,** once the list is within its limit, and nothing on the punch list is picked meanwhile.
+4. **Its budget is 10 points,** a guess; the first check's cost is kept.
+
+Made on the way, each undone by one edit until a phase works by it:
+
+- **Opening a phase that has lists approves them;** a phase nobody listed opens as before, with none.
+- **A must-finish task's own waits are followed across phases** only for a phase that is open.
+- **The check waits for the phase's orders under way,** and no new one starts, before it is written.
+- **No more than the four exceptions or a goal's requirement can block,** and the kit refuses any other.
+- **Points added go to a new order** that goes on from what is recorded; the ended one stays done.
+- **The points used are the week's rise while the check is open,** whoever spent them.
+- **After the check an order is inspected as any is,** light or strict by V22.2's rules; nothing new was added for "only the
+  fixes".
+- **A punch-list order denied past the setting takes the unfinished orders after it along;** the task keeps what was done.
+- **On the screens the punch list is counted in tasks,** as its limit is, and goal work in orders.
+- **The limit is on the phase's line,** not on each goal's, as it is the phase's.
+- **An order picked before the lists is a part of its own in the bar,** and counts as neither kind.
+- **Weeks on Efficiency begin on Monday.**
+- **A phase may be signed open with a goal's requirement that no must-finish task names:** it is a row and a job, as the brief
+  has it, and the phase does not close with one.
+- **What is carried into a phase nobody listed sets no lists there.** `lists <phase> propose` asks the planner for them.
+- **`set` moves nothing out of a phase with lists,** a task's goal or a goal's phase: only the owner may.
+
+Until decided: as built.
+
 ## Closed
 
 - **Q33 · The watcher re-reads every order for each task it looks at** (raised by package 22, K3, 2026-12-13 → ruled

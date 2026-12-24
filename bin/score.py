@@ -137,7 +137,7 @@ def idle_agents(config, rec):
     """The trades with no work order in work and none they could pick now: a denial back on the list is work it can
     pick, though it is not scored (review 1 of the v21.2 pull request), as places.trade_classes reads it."""
     import places
-    return sorted(t for t in places.trades(config) if not places.in_work(rec, t) and not places.pickable(rec, t))
+    return sorted(t for t in places.trades(config) if not places.in_work(rec, t) and not places.may_pick(config, rec, t))
 
 
 def table(config, rec):
@@ -148,9 +148,11 @@ def table(config, rec):
     kept = getattr(rec, "_score_table", None)
     if kept is not None and kept[0] == key:
         return kept[1]
+    import time
     import board
+    import closing
     import places
-    by = ready(rec)
+    by, at = ready(rec), time.time()
     idle = set(idle_agents(config, rec))
     info = needs(rec)
     now, later, woken, after_it = {}, {}, {}, set()
@@ -166,7 +168,7 @@ def table(config, rec):
         if len(got) == 1:
             (x,) = got
             now[x] = now.get(x, 0) + 1
-            if o.get("agent") in idle:
+            if o.get("agent") in idle and not closing.waits(config, rec, dict(o, status="open"), at):   # v22.3: or it wakes no one
                 woken.setdefault(x, set()).add(o["agent"])
         else:
             for x in got:
@@ -208,7 +210,7 @@ def sort_key(rec, oid, scores):
     return (-(scores.get(oid) or {}).get("total", 0), board._rank(rec, o.get("task")), int(m.group(1)) if m else 0)
 
 
-def higher(config, rec, stem, oid):
+def higher(config, rec, stem, oid, now=None):
     """The ready order on stem's own list that scores higher than oid, the highest first, or None. None too when the
     score is off or oid is not scored (a denied order back, an order outside the count)."""
     if not on(config):
@@ -217,18 +219,21 @@ def higher(config, rec, stem, oid):
     mine = scores.get(oid)
     if mine is None:
         return None
-    best = None
+    import closing
+    best, tier = None, closing.tier(rec, rec.orders[oid])         # v22.3 (K2): the score compares orders of one list
     for o in ready(rec).get(stem) or []:
         s = scores.get(o["id"])
+        if closing.tier(rec, o) != tier or closing.waits(config, rec, o, now):        # ... that may be picked now
+            continue
         if o["id"] != oid and s is not None and s["total"] > mine["total"]:
             if best is None or sort_key(rec, o["id"], scores) < sort_key(rec, best, scores):
                 best = o["id"]
     return best
 
 
-def refusal(config, rec, stem, oid):
+def refusal(config, rec, stem, oid, now=None):
     """One line: why stem's pick of oid waits for a higher order of its own, naming both totals; or None."""
-    top = higher(config, rec, stem, oid)
+    top = higher(config, rec, stem, oid, now)
     if top is None:
         return None
     scores = table(config, rec)

@@ -7,7 +7,7 @@ sections of this page.
 ## The jobs
 
 **The kit starts the planner fresh for one job on its list, `factory board jobs <planner>`, and stops it once that job's
-work is filed and it registers idle.** Four things make a job:
+work is filed and it registers idle.** Five things make a job:
 
 | Job | Made by | The start names |
 | --- | --- | --- |
@@ -15,6 +15,7 @@ work is filed and it registers idle.** Four things make a job:
 | orders | a task nearing opening with no work orders: its phase open and every task it waits for with its last order picked | the task |
 | phase | a phase the install named first (`factory install`), or a phase not closed with a goal that has no task and no gap holding it | the phase, and the goals with no task |
 | stuck | an order made stuck by denials (`board.denials_before_stuck`) | the order and its task |
+| list | a phase's two lists ask something of you (`method/closing-a-phase.md`) | what they ask |
 
 **A spec job plans the phases it touches,** and **a phase job plans its one phase** (Planning a phase). **An orders job writes one task's orders** (Writing a
 task's orders). **A stuck job writes the stuck order's replacement** from the inspector's notes, and withdraws the stuck
@@ -41,7 +42,8 @@ missing and where you looked; stop at the first "no" for that part of the phase.
    returned. Write each task (`factory board add task`), linked to the tasks it comes after, and its requirements
    **word for word from the spec**, so the inspector checks the words the spec holds, each with its spec ID: `factory
    board add requirement <task> "<sentence>" --spec <section>-r<n>`. A requirement you cannot test as written is a
-   `task` gap; the goal's other tasks are still written.
+   `task` gap; the goal's other tasks are still written. **Put each task on a list:** must finish, naming the goal's
+   requirement it proves, or the punch list (`method/closing-a-phase.md`).
 4. **Work orders wait** for the task's orders job.
 
 - **Never reword the spec, decide a gap, set a phase or change a phase's order.** Those are the vault's and the owner's.
@@ -74,7 +76,7 @@ missing and where you looked; stop at the first "no" for that part of the phase.
   over it is a line on Health; nothing is refused or stopped.
 - **A task headed "Found by the inspector" is a fault a second look found in a part that had not changed.** Give it its
   requirements and its orders, as any task's; or where it is no fault, close it: `factory board set <task> state=done
-  why="<why>"`.
+  why="<why>"`; in a phase with lists, `factory board drop <task> --why "<why>"`.
 - **`order-writer` drafts; you check each draft against the table before you file it.**
 
 ## Filing a gap

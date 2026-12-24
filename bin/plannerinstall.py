@@ -39,6 +39,7 @@ def kit_gap(g):
 
 def tasks_to_gap(rec):
     """The tasks of an open phase with no work orders and no gap of the kit's holding them, by rank."""
+    import closing
     import floor
     by_task = _orders_by_task(rec)
     held = {h for g in rec.gaps.values() if kit_gap(g) for h in g.get("holds") or []}
@@ -49,14 +50,15 @@ def tasks_to_gap(rec):
             continue
         if front.get("component") in floor.NOT_A_TRADE:
             continue
-        if not floor.phase_open(rec, board._goal_of(t)):
+        if not floor.phase_open(rec, closing.of(rec).homes[tid]):
             continue
         out.append((board._rank(rec, tid), tid))
     return [tid for _, tid in sorted(out)]
 
 
 def phase_of(rec, tid):
-    g = rec.goals.get(board._goal_of(rec.tasks[tid])) or {}
+    import closing
+    g = rec.goals.get(closing.of(rec).homes[tid]) or {}
     return str((g.get("front") or {}).get("phase") or "-")
 
 
