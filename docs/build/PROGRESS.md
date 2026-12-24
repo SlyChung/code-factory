@@ -2881,3 +2881,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   heading or a `#L` anchor lost its file; an `order-inspector` whose helper returned nothing twice could still answer: it
   writes no answer now; a check order of a task held for the owner's run asked for that run again; and one was read at
   whatever branch was checked out, not the crew's. A second full run was stopped, 0 failed so far, as the code had moved on.
+- 2026-12-24 V22.2 review 12: 2 findings, both real; 2 tests fail on the code before. The `test-inspector`'s return had lost
+  its line for a requirement with no test; and the run request a ruling asks for was refused to the inspector, its order
+  being the trade's and ruled on (as it was before v22.2): the inspector files it on an order whose row it has just ruled
+  `owner run`, and the order waits for nothing.

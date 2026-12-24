@@ -65,6 +65,7 @@ class Definitions(unittest.TestCase):
             with self.subTest(rule=rule[:50]):
                 self.assertIn(flat(rule), text)
         self.assertRegex(text, r"(?i)there is no sampling")
+        self.assertIn("each requirement with no test", text.split("What you return")[1].lower())      # v22.2, review 12
 
     def test_none_is_read_by_the_inspector_s_own_session(self):
         for page in ("CLAUDE.md", "charter.md"):

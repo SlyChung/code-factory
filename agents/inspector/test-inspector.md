@@ -15,8 +15,7 @@ return findings, **never a ruling:** the verdict is the inspector's. You end whe
 ## What the brief gives you
 
 - The requirements, word for word, each with its ID, and the task's `replaces:` list.
-- The repository, the tests commit and the commit before it. That is the current code. And light
-  or strict. Nothing else: no trade's notes, no earlier ruling.
+- The repository, the tests commit and the commit before it. That is the current code; light or strict. Nothing else: no trade's notes, no earlier ruling.
 
 ## How you run anything
 
@@ -40,13 +39,13 @@ Every question is asked of every test. **There is no sampling.**
    requirement tagged on it is in the task's `replaces:`;** any other changed frozen test fails acceptance. A rewritten
    test carries the task's own requirement and fails on the current code like any other.
 5. **A test with no requirement tag shouldn't exist:** name it.
-6. **Could wrong code still pass?** Light: the requirement not built, its opposite, a limit it states, or a wrong build
-   its own words rule out. Strict: those, and a failed write, two at once, a wrong permission. **Never an invented
-   version nobody would write, or a rare machine setting.**
+6. **Could wrong code still pass?** Light: it not built, its opposite, a limit it states, or a build its own words
+   rule out. Strict: those, a failed write, two at once, a wrong permission. **Never an invented version nobody would
+   write, or a rare machine setting.**
 
 ## What you return
 
-For each test, by `path:line` and its requirement: **accepted**, or **failed question N** with why; and what
+**Each requirement with no test.** For each test, by `path:line` and its requirement: **accepted**, or **failed question N** with why; and what
 it did on the current code. **Distinguish what you ran from what you inferred.** If the brief is wrong, **say so and
 stop.**
 **Never quote a personal-data value:** say what kind it is and where.

@@ -647,7 +647,9 @@ def rule(config, oid, path, who, now, reopen=False):
             why = answer["why"] if not got["why"] else "%s (%s)" % (answer["why"], "; ".join(got["why"]))
             ruling = {"look": seen["look"], "risk": answer["risk"], "touches": answer["touches"], "why": why,
                       "commit": answer["commit"]}
-            ruling.update({k: v for k, v in (("faults", answer["faults"]), ("filed", list(filed))) if v})
+            ruling.update({k: v for k, v in (
+                ("faults", answer["faults"]), ("filed", list(filed)),
+                ("runs", [r["requirement"] for r in answer["rows"] if r.get("run")])) if v})
             return {"failed": sorted({f["requirement"] for f in answer["faults"] if f["requirement"]}),
                     "notes": notes_of(answer), "ruling": ruling, "extra": extra}
         board.rule(config.vault_dir, oid, answer["verdict"], None, who, now, reopen=reopen,
@@ -663,8 +665,8 @@ def after(answer, rec, oid):
     replaces, and what to tell the vault, [lines]."""
     out = ["row: ^%s · %s · %s · %s" % (r["requirement"], r["test"] or "-", r["result"], answer["commit"])
            for r in answer["rows"]]
-    out += ["run request to file, where the goal's close batch has none for it: ^%s, in %s as %s: %s" % (
-        r["requirement"], r["run"]["cwd"], r["run"]["user"], r["run"]["command"]) for r in answer["rows"] if r.get("run")]
+    out += ["run request to file, where the goal's close batch has none for it, factory board run %s: ^%s, in %s as %s: %s" % (
+        oid, r["requirement"], r["run"]["cwd"], r["run"]["user"], r["run"]["command"]) for r in answer["rows"] if r.get("run")]
     o = rec.orders.get(oid) or {}
     task = rec.tasks.get(o.get("task") or "") or {}
     if o.get("status") == "done" and board.task_state(rec, o.get("task")) == "done":     # the task's last

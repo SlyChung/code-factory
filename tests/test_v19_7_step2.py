@@ -268,7 +268,7 @@ LATER_WORDS["method/the-loop.md"].append(("v21.5", 65))
 # the second look; the planner's mark
 LATER_WORDS.setdefault("agents/inspector/charter.md", []).append(("v22.2", 47))
 LATER_WORDS.setdefault("agents/inspector/code-checker.md", []).append(("v22.2", 47))
-LATER_WORDS.setdefault("agents/inspector/test-inspector.md", []).append(("v22.2", 4))
+LATER_WORDS.setdefault("agents/inspector/test-inspector.md", []).append(("v22.2", 5))
 LATER_WORDS.setdefault("agents/planner/charter.md", []).append(("v22.2", 17))
 LATER_WORDS.setdefault("agents/planner/order-writer.md", []).append(("v22.2", 14))
 LATER_WORDS.setdefault("method/board.md", []).append(("v22.2", 56))

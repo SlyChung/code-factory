@@ -1185,7 +1185,9 @@ def request_run(config, f, who, now):
     o = load(config.vault_dir).orders.get(oid)
     if o is None:
         raise Refused("%s is no work order of the board" % oid)
-    if o["status"] != "picked" or o.get("agent") != who:
+    last = (o.get("rulings") or [{}])[-1]     # v22.2: a row it has just ruled the owner's to run; the order is ruled on, and
+    ruled = last.get("by") == who and bool(last.get("runs")) and o["status"] != "held"       # waits for nothing
+    if not ruled and (o["status"] != "picked" or o.get("agent") != who):
         raise Refused("run: %s is %s, %s's; a run request is filed on your own picked order" % (
             oid, o["status"], o.get("agent")))
     m = ORDER_RE.match(oid)
@@ -1238,7 +1240,10 @@ def request_run(config, f, who, now):
     with os.fdopen(fd, "wb") as h:
         h.write(raw)
     try:
-        _link(config.vault_dir, oid, who, now, "run", "run", rid, make=make, where=f["--where"])
+        if ruled:
+            _order_change(config.vault_dir, oid, who, now, "run", lambda rec, o: [make(rec, rid)])
+        else:
+            _link(config.vault_dir, oid, who, now, "run", "run", rid, make=make, where=f["--where"])
     except BaseException:
         os.remove(path)
         raise
@@ -2320,7 +2325,8 @@ def run(argv, config, who, now, out=print):
         f = form(a, "run", RUN_FORM, optional=RUN_FORM_OPTIONAL + (RUN_FORM_TASK,))
         where_words(config, f["--where"], out)
         rid = request_run(config, f, who, now)
-        out("%s filed in the run queue for the owner; %s held on it" % (rid, f["order"]))
+        held = (load(vault).orders.get(f["order"]) or {}).get("status") == "held"
+        out("%s filed in the run queue for the owner%s" % (rid, "; %s held on it" % f["order"] if held else ""))
     elif name == "wait" and len(a) >= 2:
         f = form(a, "wait", ("--on", "--where"))
         where_words(config, f["--where"], out)

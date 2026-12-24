@@ -23,7 +23,7 @@ import test_v21_several as V  # noqa: E402
 
 NOW, MIN = V.NOW, V.MIN
 BOARD = "\n[board]\nextra_places_max = 3\n"
-CONFIG = V.Wd.CONFIG.replace('"idle"]', '"idle", "fault"]').replace('["rule"]', '["rule", "stuck", "fault"]') + V.EXTRA
+CONFIG = V.Wd.CONFIG.replace('"idle"]', '"idle", "fault"]').replace('["rule"]', '["rule", "stuck", "run", "fault"]') + V.EXTRA
 EXCEPTIONS = ("loses data", "records something false", "stops for good", "security hole")
 
 
@@ -239,8 +239,15 @@ class TheAnswer(Inspected):
         self.not_ruled(oid, self.answer(oid, rows=mine), "row 2 is the owner's to run: `run` holds its command, cwd and user")
         mine[1]["run"] = {"command": "make root-test", "cwd": "~/alpha", "user": "root"}
         r = self.filed(oid, self.answer(oid, rows=mine))
-        self.assertIn("run request to file, where the goal's close batch has none for it: ^alpha-t1-r2, in ~/alpha as root: "
-                      "make root-test", r.stdout)
+        self.assertIn("run request to file, where the goal's close batch has none for it, factory board run %s: ^alpha-t1-r2, in "
+                      "~/alpha as root: make root-test" % oid, r.stdout)
+        form = ("run", oid, "--command", "make root-test", "--why", "the root test", "--where", "its row", "--cwd", self.repo,
+                "--user", "root", "--changes", "nothing", "--undo", "nothing", "--batch", "clock-g1-close")
+        self.assertNotEqual(self.run_board(*form, where="smiths").returncode, 0, "the inspector's, which ruled it")
+        run = self.run_board(*form, where="inspector")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertNotIn("held on it", run.stdout)
+        self.assertEqual((self.o(oid)["status"], [x["orders"] for x in self.rec().runs.values()]), ("done", [[oid]]))
         self.assertIn("row: ^alpha-t1-r2 \u00b7 t \u00b7 owner run", r.stdout)
         tests = self.report()
         for bad in ("failing", "passing", "owner run"):
