@@ -148,9 +148,11 @@ def table(config, rec):
     kept = getattr(rec, "_score_table", None)
     if kept is not None and kept[0] == key:
         return kept[1]
+    import time
     import board
+    import closing
     import places
-    by = ready(rec)
+    by, at = ready(rec), time.time()
     idle = set(idle_agents(config, rec))
     info = needs(rec)
     now, later, woken, after_it = {}, {}, {}, set()
@@ -166,7 +168,7 @@ def table(config, rec):
         if len(got) == 1:
             (x,) = got
             now[x] = now.get(x, 0) + 1
-            if o.get("agent") in idle:
+            if o.get("agent") in idle and not closing.waits(config, rec, dict(o, status="open"), at):   # v22.3: or it wakes no one
                 woken.setdefault(x, set()).add(o["agent"])
         else:
             for x in got:

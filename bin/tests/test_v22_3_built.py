@@ -78,6 +78,17 @@ class Built(C.Checking):
         self.assertIn("smiths", score.idle_agents(self.config(), self.rec()))
         self.assertEqual(places.trade_classes(self.config(), self.rec(), now=P.NOW)["smiths"], "no work")
 
+    def test_freeing_what_must_wait_as_well_wakes_nobody(self):
+        import score
+        first = self.board.add_order(self.vault, self.b, "masons", P.NOW, who="planner", covers=[self.b + "-r1"],
+                                     extra={"kind": "code", "status": "open"})
+        self.board.add_order(self.vault, self.a, "smiths", P.NOW, who="planner", covers=[self.a + "-r1"], after=[first],
+                             extra={"kind": "code", "status": "held"})
+        with mock.patch.object(self.closing, "over_line", return_value=False):
+            self.assertEqual(score.table(self.config(), self.rec())[first]["idle"], 1)
+        with mock.patch.object(self.closing, "over_line", return_value=True):
+            self.assertEqual(score.table(self.config(), self.rec())[first]["idle"], 0)
+
     def test_one_that_must_finish_since_goes_on(self):
         oid = self.asked()
         self.cmd("planner", "list", self.a, "must", "--because", "loses data")
