@@ -244,6 +244,42 @@ class Closing(C.Checking):
         self.assertNotIn("list", self.t("shop-t2"))
         self.assertEqual(self.closing.of(self.rec()).uncovered("5"), [("shop-g1", P.R2)])
 
+    def by_hand(self, lists):
+        """shop-t2 sent by a line with no goal named to shop-g2, the one that comes after shop-g1."""
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.goals["shop-g2"]["front"]["after"] = ["[[shop-g1]]"]
+            for g in [g for g in rec.goals if g != "shop-g2"]:
+                rec.goals[g]["front"]["after"] = [a for a in rec.goals[g]["front"].get("after") or [] if "shop-g1" not in str(a)]
+            rec.goals["shop-g1"]["body"].append({"text": ["carried forward:: [[shop-t2]] - later"]})
+            rec.tasks["shop-t2"]["list"] = {"on": "must", "for": [], "because": "loses data", "by": "planner", "at": NOW}
+            if not lists:
+                rec.tasks["shop-t2"].pop("list")
+            rec.phases["phase-6"].update(opened="2026-12-01", lists=lists)
+            self.board._save_many(self.vault, rec, [("goals", g) for g in rec.goals.values()] + [
+                ("tasks", rec.tasks["shop-t2"]), ("phases", rec.phases["phase-6"])], "test", NOW, "set", {})
+        self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "6")
+
+    def test_a_task_come_by_hand_keeps_to_the_phase_it_is_worked_in(self):
+        self.by_hand({"by": "owner", "at": NOW})
+        self.no("stays in phase 6", "planner", "set", "shop-t2", "goal=clock-g1")
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            g = json.loads(json.dumps(rec.goals["shop-g2"]))
+            g.update(id="shop-g4", note="Board/Goals/shop-g4.md")
+            g["front"].update(id="shop-g4", after=[])
+            self.board._save(self.vault, rec, "goals", g, "test", NOW, "add", {})
+        self.cmd("owner", "set", "shop-t2", "goal=shop-g4")
+        self.assertEqual(self.t("shop-t2")["list"]["on"], "must", "the same phase before and after")
+
+    def test_in_a_phase_with_no_lists_one_come_by_hand_is_as_any_other(self):
+        import inspections
+        self.by_hand(None)
+        self.no("in a phase with no lists", "planner", "drop", "shop-t2", "--why", "not wanted")
+        fault = {"requirement": None, "question": "exercises", "where": "a.py:1", "what": "it checks the name only"}
+        item = inspections._task_for(self.rec(), {"id": "x", "task": "shop-t2"}, fault, [])
+        self.assertNotIn("list", item, "the planner is asked to list it")
+
     def test_a_carried_task_is_not_moved_by_its_goal_s_name(self):
         self.closed_with_a_gap()
         self.no("is worked there, so its `goal` moves nothing", "planner", "set", self.a, "goal=clock-g1")

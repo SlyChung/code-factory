@@ -91,6 +91,11 @@ def homes(rec):
     return out
 
 
+def from_a_close(item):
+    """Whether a closed phase's punch list left it, or it is a fault found on what one left; not one only sent on by hand."""
+    return bool(item.get("carried") or item.get("brought") and item.get("list"))
+
+
 def listed(item):
     """Whether somebody put a task on a list of its phase; what an earlier close brought along came with its own, until it is
     listed again there."""
@@ -590,7 +595,7 @@ def _leaves(rec, tid, how, why, who, now, to=None):
     or while anything still waits on it. -> [(kind, item)], the task first."""
     st, item = of(rec), _task(rec, tid, how)
     verb = {"merged": "merge", "dropped": "drop", "moved": "move"}[how]
-    if st.kind(tid) != PUNCH and not (how == "dropped" and st.kind(tid) is None and st.brought(tid)):     # asked before the close
+    if st.kind(tid) != PUNCH and not (how == "dropped" and st.kind(tid) is None and from_a_close(item)):     # asked before the close
         raise board.Refused("%s: %s is %s: only a punch-list task leaves the list" % (
             verb, tid, "must-finish" if st.kind(tid) else "in a phase with no lists"))
     if st.done(tid):

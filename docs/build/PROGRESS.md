@@ -3015,3 +3015,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.3 review 24: 4 findings, all on a task that goes to another phase by hand (a line on its goal, or the owner's
   `set goal=`), all real, fixed by one rule in place of review 23's stamp: it leaves the list it was on, and counts as brought
   along where it goes. A goal's requirement is covered only by a task of its own phase. 1 test and more of one, failing before.
+- 2026-12-24 V22.3 review 25: 4 findings, all real, on what review 24 changed: the phase of a task sent on by hand is that of
+  the goal it is worked under, before and after a `set goal=`; only what a close left may be dropped, or its faults put on the
+  punch list, in a phase with no lists. 2 tests, both failing before.

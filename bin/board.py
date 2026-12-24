@@ -717,12 +717,26 @@ def change(vault, nid, fields, who, now, why=None, _derived=False):
                     ensure_log(item)
                 else:
                     item["front"][key] = value
-            if kind == "tasks" and "goal" in fields and item.get("list") and _phase_of_goal(rec, _goal_of(rec.tasks[nid])) != _phase_of_goal(
-                    rec, _goal_of(item)):
-                item.pop("list")                  # v22.3 (K1): what one phase listed is no list of another's
+            if kind == "tasks" and "goal" in fields and item.get("list"):
+                here, there = _homes_with(rec, nid, fields["goal"])
+                if _phase_of_goal(rec, here) != _phase_of_goal(rec, there):
+                    item.pop("list")              # v22.3 (K1): what one phase listed is no list of another's
         else:
             item.update(fields)
         return _save(vault, rec, kind, item, who, now, "set", fields, why)
+
+
+def _homes_with(rec, nid, goal):
+    """v22.3: -> (the goal a task is worked under, the one it would be were its own `goal` this; None where that names none)."""
+    import closing
+    at, tasks = closing.of(rec).homes.get(nid), rec.tasks
+    rec.tasks = dict(tasks, **{nid: dict(tasks[nid], front=dict(tasks[nid]["front"], goal=goal))})
+    try:
+        return at, closing.homes(rec).get(nid)
+    except (vaultnotes.Malformed, TypeError):
+        return at, None                       # what is wrong with the name is said where it is read
+    finally:
+        rec.tasks = tasks
 
 
 def _phase_of_goal(rec, goal):
@@ -2625,11 +2639,7 @@ def _keeps_phase(rec, kind, nid, fields):
     import closing
     st = closing.of(rec)
     if kind == "tasks" and "goal" in fields:
-        try:
-            to = vaultnotes.board_id(fields["goal"] or "")
-        except (vaultnotes.Malformed, TypeError):
-            to = None
-        here, there = _phase_of_goal(rec, _goal_of(rec.tasks[nid])), _phase_of_goal(rec, to)
+        here, there = (_phase_of_goal(rec, g) for g in _homes_with(rec, nid, fields["goal"]))
     elif kind == "goals" and "phase" in fields:
         here, there = str(rec.goals[nid]["front"].get("phase") or ""), str(fields["phase"] or "")
     else:
@@ -2641,18 +2651,8 @@ def _keeps_phase(rec, kind, nid, fields):
 
 def _carried_still(rec, nid, goal):
     """v22.3 (K7): a carried task is worked where the last `carried forward::` line sends it, whatever its own `goal` says."""
-    import closing
-    at, tasks = closing.of(rec).homes.get(nid), rec.tasks
-    if not at or at == _goal_of(tasks[nid]):
-        return
-    rec.tasks = dict(tasks, **{nid: dict(tasks[nid], front=dict(tasks[nid]["front"], goal=goal))})
-    try:
-        after = closing.homes(rec).get(nid)
-    except (vaultnotes.Malformed, TypeError):
-        after = None                          # what is wrong with the name is said where it is read
-    finally:
-        rec.tasks = tasks
-    if after == at:
+    at, after = _homes_with(rec, nid, goal)
+    if at and at != _goal_of(rec.tasks[nid]) and after == at:
         line = next((g for g, x in sorted(rec.goals.items()) for b in x.get("body") or [] for l in b.get("text") or []
                      if "carried forward::" in l and "[[%s]]" % nid in l and "[[%s]]" % at in l), None)
         raise Refused("set: %s was carried to %s and is worked there, so its `goal` moves nothing: change the goal at the end of its "

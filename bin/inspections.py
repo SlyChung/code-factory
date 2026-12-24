@@ -619,8 +619,10 @@ def _task_for(rec, o, f, taken):
                                     plain(f["what"]))
     item = board._note_item("tasks", tid, front, title, body)
     item["from_order"] = o["id"]
-    if st.brought(o["task"]):                     # found on what a closed phase left: brought along as that was
-        item.update(brought=o["task"], list={"on": closing.PUNCH, "for": [], "because": None, "by": "kit", "at": o.get("since")})
+    if st.brought(o["task"]):                     # found on what came from another goal: brought along as that was
+        item["brought"] = o["task"]
+        if closing.from_a_close(rec.tasks[o["task"]]):
+            item["list"] = {"on": closing.PUNCH, "for": [], "because": None, "by": "kit", "at": o.get("since")}
     return item
 
 
