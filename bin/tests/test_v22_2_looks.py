@@ -143,7 +143,8 @@ class LightOrStrict(I.Inspected):
 
     def test_a_folder_by_pattern_counts(self):
         for n, (pattern, path) in enumerate((("*/migrations/", "app/migrations/1.sql"), ("**/migrations/", "migrations/2.sql"),
-                                             ("api/v*/", "api/v2/clock.py"))):
+                                             ("api/v*/", "api/v2/clock.py"), ("db/**/*.sql", "db/1.sql"),
+                                             ("db/**/*.sql", "db/a/b/2.sql"), ("./", "ui/page.py"), (".", "ui/page2.py"))):
             with self.subTest(pattern=pattern):
                 self.write_config(CONFIG + BOARD + "[board.strict_paths]\nalpha = [\"%s\"]\n" % pattern)
                 self.assertIn("it changes " + path, self.strict(self.report(files={path: "a = 3\n"}, at=NOW + n * MIN))[0])
@@ -181,6 +182,23 @@ class SecondLook(I.Inspected):
             with self.subTest(where=where):
                 self.not_ruled(oid, self.answer(oid, "confirm", later=[self.fault(2, "can pass", where=where)]),
                                "changed since the last look")
+
+    def test_the_lines_beside_a_cut_changed(self):
+        oid = self.report(files={"tests/test_clock.py": "a = 1\nb = 2\nassert b\nc = 3\nd = 4\n"})
+        self.deny(oid, self.fault())
+        self.report(oid=oid, files={"tests/test_clock.py": "a = 1\nb = 2\nc = 3\nd = 4\n"}, at=NOW + MIN)
+        for n in (2, 3):
+            self.not_ruled(oid, self.answer(oid, "confirm", later=[
+                self.fault(2, "not built", where="tests/test_clock.py:%d" % n)]), "changed since the last look")
+        self.filed(oid, self.answer(oid, "confirm", later=[self.fault(2, "not built", where="tests/test_clock.py:4")]))
+
+    def test_a_fault_in_the_vault_s_chore_is_a_chore_of_the_vault_s(self):
+        for front, want in (({"type": "chore", "component": "vault"}, "chore"), ({"type": "chore", "component": "alpha"}, "task"),
+                            ({"type": "task", "component": "alpha"}, "task")):
+            rec = self.rec()
+            rec.tasks["alpha-t1"]["front"].update(front)
+            item = self.ins._task_for(rec, {"id": "x", "task": "alpha-t1"}, self.fault(), [])
+            self.assertEqual((item["front"]["type"], item["front"]["tags"]), (want, [want]))
 
     def test_a_path_with_a_space_in_it(self):
         oid = self.looked(files={"tests/my clock.py": "x = 1\n"})

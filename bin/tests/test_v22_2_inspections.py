@@ -300,6 +300,12 @@ class TheBrief(Inspected):
         self.assertIn("repository: not named: find the one that holds the commit, in %s" % os.path.join(self.root, "smiths"),
                       self.brief(oid))
 
+    def test_it_says_how_many_helpers_at_once(self):
+        oid = self.report()
+        self.assertIn("helpers: at most 3 at once", self.brief(oid))
+        self.write_config(CONFIG + BOARD + "\n[subagents.inspector]\nconcurrent = 5\n")
+        self.assertIn("helpers: at most 5 at once", self.brief(oid))
+
     def test_it_says_where_the_section_of_each_requirement_is(self):
         for text, spec in (("The clock keeps commit 3", "clock-r7"), ("The clock keeps commit 4", "clock-r8")):
             r = self.run_board("add", "requirement", "alpha-t1", text, "--spec", spec, where="planner")

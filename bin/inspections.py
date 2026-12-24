@@ -227,17 +227,19 @@ def _on_changed_line(config, rec, o, where):
     except (OSError, UnicodeDecodeError):
         return False
     hunks = re.findall(r"^@@ -\S+ \+([0-9]+)(?:,([0-9]+))? @@", got.stdout, re.M) if got.returncode == 0 else []
-    return bool(hunks) if not named else any(
-        lo < int(at) + int(n or 1) and int(at) <= hi for at, n in hunks for lo, hi in named)
+    # lines taken away leave none of their own: the line before the cut and the one after stand for them
+    spans = [(int(at), int(at) + (1 if n == "0" else int(n or 1) - 1)) for at, n in hunks]
+    return bool(spans) if not named else any(lo <= last and first <= hi for first, last in spans for lo, hi in named)
 
 
 def _under(path, pattern):
-    """A setting's path: a folder (`store/`, `store`, `*/migrations/`) and all in it, or a pattern (`*.sql`). `**/` at its
-    start is any depth, none too."""
+    """A setting's path: a folder (`store/`, `store`, `*/migrations/`) and all in it, or a pattern (`*.sql`). `**/` is
+    any depth, none too; `./` is the whole repository."""
     import fnmatch
     pattern = re.sub(r"^(?:\./+)+", "", pattern.strip())
     folder = pattern.rstrip("/")
-    if folder.startswith("**/") and _under(path, folder[3:]):
+    if folder in ("", ".") or any(_under(path, folder[:m.start()] + folder[m.end():])
+                                  for m in re.finditer(r"(?:^|(?<=/))\*\*/", folder)):
         return True
     return path == folder or path.startswith(folder + "/") or any(
         fnmatch.fnmatchcase(path, p) for p in (folder, folder + "/*"))
@@ -526,9 +528,10 @@ def _task_for(rec, o, f, taken):
     tid = "%s-t%d" % (prefix, max([0] + used) + 1)
     plain = lambda s: s.replace("^", "")                       # noqa: E731  (a block ID is the kit's to give)
     title = " ".join(plain(f["what"]).split()[:12])
-    front = {"type": "task", "id": tid, "goal": "[[%s]]" % goal, "builds": [], "component": of.get("component") or "",
+    kind = "chore" if of.get("type") == "chore" and of.get("component") == "vault" else "task"      # the vault's own
+    front = {"type": kind, "id": tid, "goal": "[[%s]]" % goal, "builds": [], "component": of.get("component") or "",
              "waits_for": [], "rank": str(of.get("rank") or 0), "state": "planned", "orders": [], "replaces": [],
-             "holds": [], "tags": ["task"]}
+             "holds": [], "tags": [kind]}
     body = "\n\n## Found by the inspector\n\nFound ruling on %s, in a part that did not change since its first look. For " \
            "%s, %s, at %s: %s\n" % (o["id"], f["requirement"] or "no requirement", f["question"], f["where"],
                                     plain(f["what"]))
@@ -684,6 +687,7 @@ def brief(config, oid, now=None, start=False):
     if frozen.get("commit"):
         out.append("tests accepted at: %s" % frozen["commit"])
     tests = dict(frozen.get("tests") or {}, **(report.get("tests") or {}))
+    out.append("helpers: at most %d at once" % config.subagent_limits["inspector"]["concurrent"])
     out.append("procedure: skill %s" % ("inspect-a-tests-order" if asked == TESTS else "inspect-a-code-order"))
     may = set(board.coverable(rec, o))
     out.append("requirements:")

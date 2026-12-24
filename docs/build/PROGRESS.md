@@ -2845,3 +2845,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   run for every ruling; and the merge had put v22.2's defaults and upgrade steps inside v22.1's entry. The ninth, a check
   order handed over, was cleared already, but also with reports left: now as any report. K3 to K5's tests moved to
   `test_v22_2_looks.py`, under the 30 seconds each.
+- 2026-12-24 V22.2: the full run at 7214818 (review 2's fixes, V22.1's da4b013): 9,624 run, 0 failed, 5 skipped (kit 1,117,
+  bin 3,262, fence 3,111, monitor 1,331, pages 703, mod 100). Review 4: 6 findings, all real; 7 failures and errors on the
+  code before: `db/**/*.sql` missed `db/1.sql`; `./` counted no path; the lines beside a cut did not count as changed; the
+  reason a task is closed with went to the run log whole; a fault in the vault's chore became a task nobody can be given; and
+  the helpers at once were three whatever `[subagents.inspector]` says, now printed by the brief. V22.1's 203e4fc taken in.

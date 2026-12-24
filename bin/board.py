@@ -2007,6 +2007,9 @@ def _summary(argv):
             out.append(argv[i])
             i += 1
         return out
+    if name == "set":                                      # v22.2: the reason a fault's task is closed with
+        return [w for x in argv for w in (["why=", _Text(x.split("=", 1)[1])] if x.split("=", 1)[0].strip() == "why"
+                                          and "=" in x else [x])]
     start = FREE_FROM.get(name)
     if start is None or (name == "gap" and argv[1:2] != ["add"]):
         return argv

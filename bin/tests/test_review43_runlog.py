@@ -49,6 +49,13 @@ class RunLog(C.Board):
         got = self.logged("edit", "clock-t2", "Some prose the vault wrote about the task, kept as it is.", SECRETISH)
         self.assertEqual(got, ["edit", "clock-t2", "<12 words>", "<7 words>"])
 
+    def test_the_reason_a_task_is_closed_with_is_a_count_and_has_a_size(self):
+        self.assertEqual(self.board.log_args(["set", "clock-t9", "state=done", "why=" + SECRETISH]),
+                         ["set", "clock-t9", "state=done", "why=", "<7 words>"])
+        self.assertEqual(self.board.log_args(["set", "clock-t9", "rank=3"]), ["set", "clock-t9", "rank=3"])
+        with self.assertRaises(self.board.Refused):
+            self.board.check_text(["set", "clock-t9", "state=done", "why=" + "word " * 400], 300)
+
     def test_the_status_commands_log_ids_and_a_count(self):
         # v19.2: ask and stuck are forms; each text field is logged as its word count, in place
         self.assertEqual(self.logged("ask", ORDER, "--to", "keeper", "--question", SECRETISH, "--where", SECRETISH,
