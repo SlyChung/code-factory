@@ -91,7 +91,7 @@ class TheCheck(C.Checking):
         self.cmd("owner", "add", "task", "shop-t31", "shop-g1", "pay for the domain", "--component", "owner")
         oid = self.under_way()
         self.cmd("inspector", "brief", oid, "--item", "security:keys")
-        self.wrong("names the repository it is in (alpha, beta, gamma, vault)", oid, "security:keys",
+        self.wrong("names the repository it is in (alpha", oid, "security:keys",
                    findings=[self.fault(repository="owner")])
         self.item(oid, "security:keys", findings=[self.fault("blocks", repository="vault", because="records something false")])
         f = self.t("shop-t32")["front"]

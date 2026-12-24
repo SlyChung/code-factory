@@ -49,7 +49,8 @@ SECRET_RE = re.compile(r"-----BEGIN|\bAKIA[0-9A-Z]{12,}|\bgh[pousr]_[A-Za-z0-9]{
                        r"|\b[\w.+-]+@[\w-]+\.[a-z]{2,}\b|\beyJ[A-Za-z0-9_-]{16,}")
 # ... and a long word of mixed letters and digits, unless it is part of a file's path
 LONG_RE = re.compile(r"\b(?=[A-Za-z0-9+/_-]*[0-9])(?=[A-Za-z0-9+/_-]*[A-Z])(?=[A-Za-z0-9+/_-]*[a-z])[A-Za-z0-9+_-]{32,}\b")
-PATH_RE = re.compile(r"^(?!.*://)\S*\.[a-z]{1,5}(?::[\w:,-]*)?\W*$")
+PATH_RE = re.compile(r"^\W*[\w./+-]*\.[a-z]{1,5}(?![\w/])(?:::[A-Za-z_]\w*)*")      # a file, and a test named in it; not what follows
+ADDRESS_RE = re.compile(r"://|^\W*[\w-]+(?:\.[\w-]+)+/")
 FINDING_FORM = """{"item": "<the item>", "how": %(hows)s, "said": "<what you did and saw, in a sentence or two>",
  "rows": [{"requirement": "<goal requirement>", "holds": true or false}]; a goal's item only, one for each,
  "findings": [{"weight": "blocks", "punch" or "dropped", "repository": "<name>", "where": "<path:line>", "what": "<the fault>",
@@ -58,7 +59,7 @@ FINDING_FORM = """{"item": "<the item>", "how": %(hows)s, "said": "<what you did
 
 
 def reads_as_secret(text):
-    return bool(SECRET_RE.search(text) or any(LONG_RE.search(w) and not PATH_RE.match(w) for w in text.split()))
+    return bool(SECRET_RE.search(text) or any(LONG_RE.search(w if ADDRESS_RE.search(w) else PATH_RE.sub("", w)) for w in text.split()))
 
 
 def exceptions():
@@ -131,9 +132,10 @@ class Standing:
         for o in self.rec.orders.values():
             if o.get("task") not in self.rec.tasks or o.get("status") == "withdrawn":
                 continue
-            for kind, nid in board.unresolved(self.rec, o):         # an order that is done holds nothing up
+            for kind, nid in board._waits(o):
                 on = self.rec.orders.get(board._stands_for(self.rec, nid)) or {} if kind == "order" else {}
-                if on.get("task") and on["task"] != o["task"] and on.get("status") != "withdrawn":
+                if on.get("task") and on["task"] != o["task"] and on.get("status") != "withdrawn" and (
+                        on.get("status") != "done" or self.done(on["task"])):        # one done holds up nothing its task has left
                     out[o["task"]].add(on["task"])
         return out
 
@@ -767,6 +769,7 @@ JOB_WORDS = {
     "lists": "phase %(phase)s is open with no lists, and the owner asks for them: put each task not done on one",
     "uncovered": "phase %(phase)s: %(what)s with no must-finish task",
     "punch": "phase %(phase)s is held by its punch list alone: %(what)s",
+    "twice": "phase %(phase)s cannot close: %(what)s, and is set aside: write the orders that end it, or drop it",
     "carry": "phase %(phase)s is ready to close: name the goal that receives %(what)s",
 }
 
@@ -794,6 +797,9 @@ def planner_jobs(rec):
         span = (p.get("held") or [{}])[-1]
         if n in st.held and p.get("looked") != span.get("from", 0):
             job("punch", n, "%d open, limit %d; merge, drop or move what it does not need" % (len(st.punch(n)), st.limit(n)))
+        twice = [t for t in st.punch(n) if len(rec.tasks[t].get("carried") or []) >= CARRIES and board.aside(rec, t)]
+        if twice and st.met(n):
+            job("twice", n, "%s was carried twice" % ", ".join(twice))
         lost = no_receiver(rec, p)
         if lost and (p.get("check") or {}).get("state") == "ended" and st.met(n) and n not in st.held:
             job("carry", n, "%d task%s" % (len(lost), "" if len(lost) == 1 else "s"))

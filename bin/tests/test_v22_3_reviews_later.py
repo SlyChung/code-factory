@@ -70,6 +70,27 @@ class Leaving(P.Phases):
         self.later(times=2)
         self.no("carried 2 times already", "planner", "move", self.a, "--to", "shop-t9", "--why", "it covers it")
 
+    def test_one_carried_twice_and_set_aside_is_somebody_s_job(self):
+        self.later(times=2)
+        self.denied_out(self.work(self.a, "smiths"))
+        self.assertEqual(self.jobs("list"), [])
+        self.goals_met()
+        self.assertEqual(self.jobs("list"), ["twice@5"])
+        self.assertIn(self.a + " was carried twice", self.cmd("planner", "jobs", "planner"))
+        self.cmd("planner", "drop", self.a, "--why", "nobody needs it")
+        self.assertEqual(self.jobs("list"), [])
+
+    def test_a_must_finish_fault_that_is_none_is_put_to_the_owner(self):
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.tasks[self.a]["from_order"] = "x"
+            self.board._save(self.vault, rec, "tasks", rec.tasks[self.a], "test", NOW, "set", {})
+        self.cmd("planner", "list", self.a, "must", "--because", "loses data")
+        why = self.no("only the owner takes it off", "planner", "set", self.a, "state=done", "why=no fault")
+        self.assertNotIn("board drop", why)
+        self.cmd("planner", "gap", "add", "5", "task", "it is no fault", "--holds", self.a)
+        self.assertNotIn("orders@" + self.a, self.jobs())
+
     def test_a_fault_that_is_none_is_dropped_where_the_owner_reads_it(self):
         with self.board.locked(self.vault):
             rec = self.rec()
@@ -85,8 +106,14 @@ class Lists(P.Phases):
         done = self.board.add_order(self.vault, a, "smiths", NOW, who="planner", covers=[a + "-r1"], extra={"kind": "code"})
         self.board.settle(self.vault, NOW)
         self.rule(self.reported(done))
+        rest = self.board.add_order(self.vault, a, "smiths", NOW, who="planner", covers=[a + "-r2"], extra={"kind": "code"})
+        self.board.settle(self.vault, NOW)
         self.work("shop-t1", "masons", after=[done])
         self.assertEqual(self.st().kind(a), "punch")
+        self.work("shop-t2", "masons", after=[rest])
+        self.assertEqual(self.st().kind(a), "must")
+        self.rule(self.reported(rest))
+        self.assertEqual((self.st().done(a), self.st().kind(a)), (True, "must"), "so what is proven never leaves the count")
 
     def test_what_was_begun_goes_on_past_the_line(self):
         a, b = self.punch(2)
@@ -142,7 +169,8 @@ class TheCheck(C.Checking):
 
     def test_a_key_in_an_address_is_a_secret_and_a_path_is_none(self):
         key = "Ab1" + "cD2eF3gH4" * 4
-        for text in ("it posts to https://host/hook/%s/run" % key, "https://host/%s.json" % key, "the key %s." % key, "x/%s/y" % key):
+        for text in ("it posts to https://host/hook/%s/run" % key, "https://host/%s.json" % key, "the key %s." % key, "x/%s/y" % key,
+                     "store/conf.py:4:" + key, "conf/live.env:3:%s," % key, "host.example/hook/%s/run.json" % key):
             self.assertTrue(self.closing.reads_as_secret(text), text)
         for text in ("web/%s/index.ts:9" % key, "see web/%s.ts, line 4" % key, "tests/%s.py::Till:4" % key):
             self.assertFalse(self.closing.reads_as_secret(text), text)

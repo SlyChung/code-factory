@@ -2939,3 +2939,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   goes on past the line; a key inside an address is a secret; a finding may name an earlier phase's repository; a goal whose
   work was all carried on is ready for review; an order picked before the lists is never given one, and a check order the kit
   writes is. 12 tests in `test_v22_3_reviews_later.py`, all failing before.
+- 2026-12-24 V22.3 review 5: 4 findings, all real, fixed. A key after a file's name and line, or in an address with no
+  `https://`, is a secret; a task carried twice and set aside is a job of the planner's; a finished task that was waited on
+  stays in the count, so no percentage goes back; the refusal to close a must-finish fault names a way that works. 4 tests,
+  failing before.

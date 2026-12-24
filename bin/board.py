@@ -2621,6 +2621,10 @@ def check_set(rec, nid, fields, who):
                 front.get("state") in (None, "planned", "open")):         # open: a floor pass opens it by itself
             # v22.2 (K4): a second look's fault that is none, said on the task: nothing else could end it; v22.3 (K3): in a
             import closing                      # phase with lists it is dropped, where the owner reads it and why
+            if closing.of(rec).kind(nid) == closing.MUST:
+                raise Refused("set: %s is must-finish, and only the owner takes it off that list: file it as a gap, `factory "
+                              "board gap add %s task \"<why it is no fault>\" --holds %s`, and the vault puts it to him" % (
+                                  nid, closing.of(rec).phase(nid), nid))
             if closing.of(rec).kind(nid) is not None:
                 raise Refused("set: %s is on a list of phase %s: `factory board drop %s --why \"<why it is no fault>\"`" % (
                     nid, closing.of(rec).phase(nid), nid))
