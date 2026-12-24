@@ -3038,3 +3038,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.3 full run at review 29 (1d53a848): 9,919 run, 9,914 passed, 0 failed, 5 skipped (996 s). Review 32: 2 findings,
   both real: a built task on an approved list could be named out of its phase; and with no lists, a goal whose built tasks were
   all sent on went back to `working`. 2 tests, both failing before.
+- 2026-12-24 V22.3 review 33: 3 findings, all real: a built task the kit itself listed at a later phase's approval could not be
+  named for what it proved; one named already could be named out of its phase while its lists were only proposed; and the
+  planner's job for uncovered requirements gave the first eight and not that there were more. 2 tests, both failing before.

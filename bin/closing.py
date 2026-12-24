@@ -474,8 +474,9 @@ def put(vault, tid, on, needed, because, who, now):
         if st.done(tid) and not (on == MUST and needed):       # what proves a requirement may have been done before the lists
             raise board.Refused("list: %s is done: it can only be named for what it proves, must --for <requirement>" % tid)
         goal = st.homes.get(tid)
-        if st.done(tid) and (st.phase(tid) not in st.on or not (item.get("list") or item.get("stays"))):
-            # built before the lists, and a line sent on what is left of it
+        was = item.get("list") or {}
+        if st.done(tid) and not item.get("stays") and (not was or was.get("before")):
+            # built before the lists, named for nothing yet, and a line sent on what is left of it
             proved = [g for g in [goal] + ways(rec)[tid][::-1] if set(needed) <= {r["id"] for r in _requirements_in(rec, g)}]
             if proved and proved[0] != goal:
                 goal = item["stays"] = proved[0]
@@ -564,7 +565,8 @@ def lines(rec, number, config=None, now=None):
                                        " · " + why if why else ""))
     if on:
         out.append("punch list: %d open, limit %d" % (len(st.punch(n)), st.limit(n)))
-        out += ["left: " + l for l in left_to_close(rec, p)] or ["nothing is left: the owner may sign it closed"]
+        out += ["left: " + l for l in left_to_close(rec, p, most=len(rec.tasks) + len(st.uncovered(n)))] or [
+            "nothing is left: the owner may sign it closed"]
         if p.get("check"):
             out += check_lines(rec, p)
         if config is not None and check_waits(config, rec, p, now):
@@ -887,6 +889,12 @@ JOB_WORDS = {
 }
 
 
+def _some(names, most, n):
+    """The first of a phase's names, and how many more there are where they do not all fit."""
+    more = len(names) - most
+    return ", ".join(names[:most]) + (" and %d more (all: `factory board lists %s`)" % (more, n) if more > 0 else "")
+
+
 def planner_jobs(rec):
     """What the lists ask of the planner: propose them, give every goal's requirement a must-finish task, bring a list that
     holds its phase within its limit (once each time it holds), and name who receives what is left."""
@@ -906,7 +914,7 @@ def planner_jobs(rec):
             continue
         bare = [(g, r) for g, r in st.uncovered(n) if not unplanned.holding(rec, g)]       # a gap's answer comes first
         if bare:
-            job("uncovered", n, ", ".join(r for _, r in bare[:8]))
+            job("uncovered", n, _some([r for _, r in bare], 12, n))
         span = (p.get("held") or [{}])[-1]
         if n in st.held and p.get("looked") != span.get("from", 0):
             job("punch", n, "%d open, limit %d; merge, drop or move what it does not need" % (len(st.punch(n)), st.limit(n)))
@@ -1417,16 +1425,17 @@ def receive(vault, what, goal, who, now):
         board._save_many(vault, rec, [(kind, item)], who, now, "carry", {"to": goal})
 
 
-def left_to_close(rec, p):
-    """Everything that keeps a phase with lists from closing, a line each; empty when the owner may sign it closed."""
+def left_to_close(rec, p, most=12):
+    """Everything that keeps a phase with lists from closing, a line each; empty when the owner may sign it closed. most: how many
+    names a line gives."""
     st, n, c, out = of(rec), str(p["number"]), p.get("check") or {}, []
     todo, bare, punch = st.unfinished(n), st.uncovered(n), st.punch(n)
     if todo:
         blocks = [t for t in todo if t in (c.get("blocks") or [])]
-        out.append("%d must-finish task%s not confirmed: %s%s" % (len(todo), "" if len(todo) == 1 else "s", ", ".join(todo[:12]),
+        out.append("%d must-finish task%s not confirmed: %s%s" % (len(todo), "" if len(todo) == 1 else "s", _some(todo, most, n),
                                                                " (the phase check found %s)" % ", ".join(blocks) if blocks else ""))
     if bare:
-        out.append("a goal's requirement has no must-finish task: %s" % ", ".join(r for _, r in bare[:12]))
+        out.append("a goal's requirement has no must-finish task: %s" % _some([r for _, r in bare], most, n))
     if len(punch) > st.limit(n):
         out.append("the punch list holds %d, over its limit of %d" % (len(punch), st.limit(n)))
     if c.get("state") != "ended":
@@ -1437,7 +1446,7 @@ def left_to_close(rec, p):
     lost = no_receiver(rec, p)
     if lost:
         out.append("no goal of a later phase is named to receive %s (the planner: factory board carry %s --to <goal>)" % (
-            ", ".join(lost[:12]), n))
+            _some(lost, most, n), n))
     return out                            # an order under way is carried with its task, and goes on under the next phase
 
 

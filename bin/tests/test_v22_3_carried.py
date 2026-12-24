@@ -189,6 +189,28 @@ class Carried(C.Checking):
         self.no("is no requirement of a goal of phase 5", "planner", "list", "shop-t2", "must", "--for", "shop-g2-r1")
         self.assertEqual(self.t("shop-t2"), before)
 
+    def test_one_the_kit_listed_where_it_was_sent_is_named_for_where_it_was_built(self):
+        self.no_lists_yet([("shop-g1", "shop-g2")])
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.tasks["shop-t2"]["list"] = {"on": "must", "for": [], "because": None, "by": "kit", "at": NOW, "before": True}
+            rec.phases["phase-6"].update(opened="2026-12-01", lists={"by": "owner", "at": NOW})
+            self.board._save_many(self.vault, rec, [("tasks", rec.tasks["shop-t2"]), ("phases", rec.phases["phase-6"])], "test", NOW, "set", {})
+        self.cmd("planner", "list", "shop-t2", "must", "--for", P.R2)
+        self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g1")
+        self.no("is no requirement of a goal of phase 5", "planner", "list", "shop-t2", "must", "--for", "shop-g2-r1")
+
+    def test_every_uncovered_requirement_is_told_of(self):
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            reqs = next(b["requirements"] for b in rec.goals["shop-g1"]["body"] if "requirements" in b)
+            reqs += [{"id": "shop-g1-r%d" % n, "text": "Another", "lines": []} for n in range(30, 45)]
+            self.board._save(self.vault, rec, "goals", rec.goals["shop-g1"], "test", NOW, "set", {})
+        job = next(j for j in self.closing.planner_jobs(self.rec()) if j["about"] == "uncovered")
+        self.assertIn("and 3 more (all: `factory board lists 5`)", job["what"])
+        said = self.cmd("planner", "lists", "5")
+        self.assertIn("shop-g1-r44", said)
+
     def test_with_no_lists_a_goal_whose_built_tasks_are_all_sent_on_is_ready(self):
         for t in [t for t, x in self.rec().tasks.items() if self.board._goal_of(x) == "shop-g1" and t != "shop-t2"]:
             with self.board.locked(self.vault):
