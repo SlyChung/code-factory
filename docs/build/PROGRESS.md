@@ -3103,3 +3103,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.3 review 54: 3 findings with one cause, all real: `edit` opened a finished task again, which its check order and
   its built order then counted as before. It is refused there now, as in a closed phase, and a new task says the new words; the
   change to what is owed (review 53) is taken back. 1 test, failing before.
+- 2026-12-24 V22.3 review 55: 1 finding, real: that refusal asks for a new task only if none carries the requirement yet. More
+  of 1 test, failing before.

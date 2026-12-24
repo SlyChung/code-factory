@@ -2018,7 +2018,7 @@ def edit_line(vault, nid, old, new, who, now):
                     if kind == "tasks" and (st.done(nid) or closing._built(rec, nid, r["id"]) or (
                             st.phases.get(st.phase(nid)) or {}).get("closed")):
                         raise Refused("edit: %s is met and %s is done with it: what the spec says now is a new task's "
-                                      "(`factory board add task`), under an open goal" % (r["id"], nid))
+                                      "(`factory board add task`), under an open goal, if none carries it yet" % (r["id"], nid))
                     r["lines"] = kept               # and it is owed (K3), or the task would be done without it
                     new_item["gained"] = sorted(set(new_item.get("gained") or []) | {r["id"]})
         if kind == "goals":

@@ -99,7 +99,7 @@ class Built(C.Checking):
 
     def test_what_a_check_order_confirmed_is_a_new_tasks_to_change(self):
         rid, edit = self.met_and_checked()
-        with self.assertRaisesRegex(self.board.Refused, "shop-t20 is done with it: what the spec says now is a new task's"):
+        with self.assertRaisesRegex(self.board.Refused, "shop-t20 is done with it: what the spec says now is a new task's .*, if none carries it yet"):
             self.board.edit_line(self.vault, *edit[2:], "planner", P.NOW)
         self.assertIn("  met:: gamma/x.py:9", self.board.requirements(self.t(self.a))[0]["lines"])
 
