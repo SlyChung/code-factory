@@ -236,7 +236,7 @@ class Standing:
     def uncovered(self, number):
         """[(goal, requirement)]: a goal's requirement with no must-finish task that names it; one the code meets already
         (`met::`) needs none."""
-        named = {r for tid, t in self.rec.tasks.items() if (t.get("list") or {}).get("on") == MUST and self.phase(tid) == number
+        named = {r for tid, t in self.rec.tasks.items() if (t.get("list") or {}).get("on") == MUST and self.phase(tid) == number and not t.get("left")
                  for r in t["list"].get("for") or []}
         out = []
         for gid in sorted(self.rec.goals):
@@ -595,7 +595,7 @@ def _leaves(rec, tid, how, why, who, now, to=None):
     or while anything still waits on it. -> [(kind, item)], the task first."""
     st, item = of(rec), _task(rec, tid, how)
     verb = {"merged": "merge", "dropped": "drop", "moved": "move"}[how]
-    if st.kind(tid) != PUNCH and not (how == "dropped" and st.kind(tid) is None and from_a_close(item)):     # asked before the close
+    if st.kind(tid) != PUNCH and not (how == "dropped" and st.kind(tid) is None and from_a_close(item) and (item.get("list") or {}).get("on") != MUST):     # asked before the close
         raise board.Refused("%s: %s is %s: only a punch-list task leaves the list" % (
             verb, tid, "must-finish" if st.kind(tid) else "in a phase with no lists"))
     if st.done(tid):

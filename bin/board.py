@@ -723,6 +723,9 @@ def change(vault, nid, fields, who, now, why=None, _derived=False):
                     item.pop("list")              # v22.3 (K1): what one phase listed is no list of another's
         else:
             item.update(fields)
+        sent = _homed(rec, item, who, "set") if kind == "goals" and "after" in fields else []
+        if sent:                                  # v22.3 (K1): `after` says where a line with no goal named sends a task
+            return _save_many(vault, rec, [(kind, item)] + sent, who, now, "set", fields)
         return _save(vault, rec, kind, item, who, now, "set", fields, why)
 
 
@@ -1977,7 +1980,7 @@ def edit_line(vault, nid, old, new, who, now):
             raise Refused("edit: the front matter is `set`'s")
         new_item = dict(item, body=new_item["body"])
         if kind == "goals":
-            placed = _homed(rec, new_item, who)
+            placed = _homed(rec, new_item, who, "edit")
             if placed:
                 return _save_many(vault, rec, [(kind, new_item)] + placed, who, now, "edit", {"line": old[:80]})
         return _save(vault, rec, kind, new_item, who, now, "edit", {"line": old[:80]})
@@ -2608,10 +2611,11 @@ KIT_FIELDS = {                       # a task's fields the kit keeps as the work
 }
 
 
-def _homed(rec, goal, who):
-    """v22.3 (K1, K7): the tasks a `carried forward::` line written by hand sends to another phase, each off the list it was on:
-    what one phase listed is no list and no plan of another's. Refused, but to the owner, where it takes a task out of an open phase with
-    lists: that is carried when the phase closes. goal: a goal's item as it would read. -> [("tasks", item)]"""
+def _homed(rec, goal, who, verb):
+    """v22.3 (K1, K7): the tasks a `carried forward::` line written by hand, or the `after` that says where one with no goal
+    named leads, sends to another phase, each off the list it was on: what one phase listed is no list and no plan of another's.
+    Refused, but to the owner, where it takes a task out of an open phase with lists: that is carried when the phase closes.
+    goal: a goal's item as it would read. -> [("tasks", item)]"""
     import closing
     st = closing.of(rec)
     was, goals, out = st.homes, rec.goals, []
@@ -2629,8 +2633,8 @@ def _homed(rec, goal, who):
             item.pop("list")
             out.append(("tasks", item))
         if who not in ("owner", "kit") and here in st.on and not st.phases[here].get("closed") and not st.done(t):
-            raise Refused("edit: %s stays in phase %s, whose lists the owner approved: what its punch list still holds is carried when "
-                          "the phase closes, `factory board carry %s --to <a later phase's goal>` (the owner may)" % (t, here, here))
+            raise Refused("%s: %s stays in phase %s, whose lists the owner approved: what its punch list still holds is carried when "
+                          "the phase closes, `factory board carry %s --to <a later phase's goal>` (the owner may)" % (verb, t, here, here))
     return out
 
 
