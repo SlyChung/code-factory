@@ -1461,6 +1461,9 @@ def closing_items(rec, p, who, now, day):
     for t in left:
         to, giver, item = _receiver(rec, p, t), st.homes[t], _copy(rec.tasks[t])
         g = goals.setdefault(giver, _copy(rec.goals[giver]))
+        for b in g["body"]:                       # an older line of its own for this task would be read in place of this one
+            if b.get("text"):
+                b["text"] = [l for l in b["text"] if not any(c["task"] == t for c in vaultnotes.parse_carried([l])[0])]
         g["body"].append({"text": ["carried forward:: [[%s]] - left on the punch list when phase %s closed · to [[%s]]" % (t, n, to)]})
         item.setdefault("carried", []).append({"from": giver, "to": to, "phase": n, "at": now})
         item.pop("receiver", None)

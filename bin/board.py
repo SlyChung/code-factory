@@ -2632,7 +2632,15 @@ def _homed(rec, goal, who, verb):
             item = json.loads(json.dumps(rec.tasks[t]))
             item.pop("list")
             out.append(("tasks", item))
-        if who not in ("owner", "kit") and here in st.on and not st.phases[here].get("closed") and not st.done(t):
+        proves = (rec.tasks[t].get("list") or {}).get("on") == closing.MUST and not rec.tasks[t].get("left")
+        if who not in ("owner", "kit") and here in st.on and not st.phases[here].get("closed") and (proves or not st.done(t)):
+            if verb == "set":                     # a line with no goal named goes where `after` says
+                giver, line = next(((g, l) for g, x in sorted(rec.goals.items()) for b in x.get("body") or [] for l in b.get("text") or []
+                                    for c in vaultnotes.parse_carried([l])[0] if c["task"] == t and not c["to"]), ("<goal>", "<line>"))
+                raise Refused("set: %s stays in phase %s, whose lists the owner approved, and this `after` would send it to another by a "
+                              "line of %s that names no goal: %s first, `factory board edit %s \"%s\" \"%s\"` (the owner may)" % (
+                                  t, here, giver, "take that line off" if giver == was[t] else "say in it where the task goes", giver, line,
+                                  "" if giver == was[t] else "%s · to [[%s]]" % (line, was[t])))
             raise Refused("%s: %s stays in phase %s, whose lists the owner approved: what its punch list still holds is carried when "
                           "the phase closes, `factory board carry %s --to <a later phase's goal>` (the owner may)" % (verb, t, here, here))
     return out

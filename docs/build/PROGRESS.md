@@ -3021,3 +3021,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.3 review 26: 2 findings, both real: a carried task the planner made must-finish could be dropped, and still
   covered its requirement; another goal's `after` could take a task sent on by a line with no goal named out of an open phase.
   2 tests, both failing before. The tests on tasks sent on are now their own file, `test_v22_3_carried.py` (9 tests, 7 s).
+- 2026-12-24 V22.3 review 27: 3 findings, all real, on an older `carried forward::` line that names no goal: the close wrote its
+  own line after it and the older one was read; an `after` could take a finished must-finish task off its list; and the refusal
+  of such an `after` named a command that did not help. 2 tests and more of one, all failing before.

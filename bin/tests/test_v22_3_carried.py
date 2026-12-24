@@ -107,9 +107,37 @@ class Carried(C.Checking):
         self.by_hand({"by": "owner", "at": NOW})
         self.no("shop-t2 stays in phase 6", "planner", "set", "clock-g1", 'after=["[[shop-g1]]"]')
         self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "6")
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.tasks["shop-t2"]["front"]["state"] = "done"
+            self.board._save(self.vault, rec, "tasks", rec.tasks["shop-t2"], "test", NOW, "set", {})
+        self.no('"carried forward:: [[shop-t2]] - later · to [[shop-g2]]"', "planner", "set", "clock-g1", 'after=["[[shop-g1]]"]')
         self.cmd("owner", "set", "clock-g1", 'after=["[[shop-g1]]"]')
         self.assertNotEqual(self.closing.of(self.rec()).phase("shop-t2"), "6")
         self.assertNotIn("list", self.t("shop-t2"), "the owner may, and it leaves the list it was on")
+
+    def older_line(self):
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            for g in rec.goals:
+                rec.goals[g]["front"]["after"] = [a for a in rec.goals[g]["front"].get("after") or [] if "shop-g1" not in str(a)]
+            rec.goals["shop-g1"]["body"].append({"text": ["carried forward:: [[%s]] - later" % self.a, "a line that stays"]})
+            self.board._save_many(self.vault, rec, [("goals", g) for g in rec.goals.values()], "test", NOW, "set", {})
+
+    def test_the_close_carries_a_task_an_older_line_sent_nowhere(self):
+        self.older_line()
+        self.closed_with_a_gap()
+        self.assertEqual(self.closing.of(self.rec()).homes[self.a], "shop-g2")
+        text = json.dumps(self.rec().goals["shop-g1"]["body"])
+        self.assertNotIn("- later", text)
+        self.assertIn("a line that stays", text)
+
+    def test_an_after_refused_for_an_older_line_says_how_to_clear_it(self):
+        self.older_line()
+        line = "carried forward:: [[%s]] - later" % self.a
+        self.no('take that line off first, `factory board edit shop-g1 "%s" ""`' % line, "planner", "set", "shop-g2", 'after=["[[shop-g1]]"]')
+        self.cmd("planner", "edit", "shop-g1", line, "")
+        self.cmd("planner", "set", "shop-g2", 'after=["[[shop-g1]]"]')
 
     def test_one_carried_and_made_must_finish_is_not_dropped(self):
         with self.board.locked(self.vault):
