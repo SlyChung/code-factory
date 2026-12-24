@@ -1241,7 +1241,8 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
                 if reached is not None and after and after is not before:
                     reached.add(stem)             # told of its next order: no ending is left untold (ends_untold)
             continue
-        if not places.multi(config, stem) or stem in busy_now or stem in listening or not running(stem):
+        checking = any(o.get("agent") == stem and o.get("kind") == "phase" and o.get("status") == "picked" for o in rec.orders.values())
+        if not (places.multi(config, stem) or checking) or stem in busy_now or stem in listening or not running(stem):
             told.pop(stem, None) if not running(stem) else None
             continue
         lane = lanes.get(stem)
@@ -1256,7 +1257,6 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
         waiting = [o for o in places.to_rule(rec) if o.get("agent") != stem or o.get("kind") == "met"]
         ruling, queued, _ = places.to_rule_now(config, rec, stem, now)   # v21.2 (K2): up to board.inspector_rulings,
         n = len(ruling)                                              # on the places the reports hold
-        checking = any(o.get("agent") == stem and o.get("kind") == "phase" and o.get("status") == "picked" for o in rec.orders.values())
         if n < (1 if checking else 2):               # v22.3 (K6): beside a phase's check, hours long, one is told too
             continue
         key = "rule:" + ",".join(o["id"] for o in ruling)

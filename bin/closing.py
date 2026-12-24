@@ -180,8 +180,15 @@ class Standing:
         return MUST if task in self.must else PUNCH
 
     def goal_work(self, task):
-        """Whether a task's orders count as goal work now: everything but the punch list of a phase its goals still hold."""
-        return self.kind(task) != PUNCH or self.phase(task) in self.held
+        """Whether a task's orders count as goal work now: everything but the punch list of a phase its goals still hold, and
+        what a closed phase left for one the owner has not opened."""
+        return not self.left_over(task) and (self.kind(task) != PUNCH or self.phase(task) in self.held)
+
+    def left_over(self, task):
+        """Whether a closed phase's punch list left this task to a phase that is not open yet."""
+        t = self.rec.tasks.get(task) or {}
+        return bool(t.get("carried")) and (t.get("list") or {}).get("on", PUNCH) == PUNCH and task not in self.must and not is_live(
+            self.phases.get(self.phase(task)) or {})
 
     def working(self, task):
         """Whether its goal takes work on: it is working; or its goal is met (ready for review or signed off) and its phase,
@@ -232,8 +239,10 @@ class Standing:
     def limit(self, number):
         return self.phases[number].get("limit", 10)
 
-    def _held(self, n):
-        return self.met(n) and len(self.punch(n)) > self.limit(n)
+    def _held(self, n, limit=None):
+        """Whether its punch list alone holds a phase; while its check runs, the check does."""
+        return self.met(n) and len(self.punch(n)) > (self.limit(n) if limit is None else limit) and (
+            self.phases[n].get("check") or {}).get("state") not in ("settling", "open")
 
     def still(self, task, order=None):
         """K6: whether this task's orders wait for its phase's check: a punch-list one's, from when the kit makes ready to
@@ -344,7 +353,7 @@ def demand(config, rec):
     each trade its goal work ready, one to a repository, beside all it has in hand (a punch-list order in work keeps its place),
     less the one that needs no extra place; and the items of a phase check still to run."""
     st = of(rec)
-    if not any(is_live(st.phases[n]) for n in st.on):
+    if not any(is_live(st.phases[n]) for n in st.on) and not any(st.left_over(t) and not st.done(t) for t in rec.tasks):
         return None
     import places
     total = 0
@@ -530,13 +539,21 @@ def _under_way(rec, tid):
 
 
 def _gaps(rec, tid):
-    """The open gaps that hold a task."""
-    return [g for _, g in sorted(rec.gaps.items()) if not g.get("closed") and tid in (g.get("holds") or [])]
+    """The open gaps that hold a task; the install's own (it has no work orders, plannerinstall) ask nobody anything."""
+    import plannerinstall
+    return [g for _, g in sorted(rec.gaps.items()) if not g.get("closed") and tid in (g.get("holds") or []) and not
+            plannerinstall.kit_gap(g)]
 
 
 def _gaps_follow(rec, tid, to):
-    """A task merged or moved into another takes the open gaps that hold it along: the question is still open."""
-    return [("gaps", dict(g, holds=[to if h == tid else h for h in g["holds"] if h == tid or h != to])) for g in _gaps(rec, tid)]
+    """A task merged or moved into another takes the open gaps that hold it along: the question is still open. One that holds
+    nothing else in its phase is the other's phase's then."""
+    st, out = of(rec), []
+    for g in _gaps(rec, tid):
+        holds = [to if h == tid else h for h in g["holds"] if h == tid or h != to]
+        there = {st.phase(h) if h in rec.tasks else str(((rec.goals.get(h) or {}).get("front") or {}).get("phase") or "") for h in holds}
+        out.append(("gaps", dict(g, holds=holds, phase=st.phase(to) if there == {st.phase(to)} else g.get("phase"))))
+    return out
 
 
 def _steps(item):
@@ -571,7 +588,9 @@ def _leaves(rec, tid, how, why, who, now, to=None):
     _said(item, now, left_words(item))
     if _steps(item):                          # nobody needs them for it now, and a task done waits on no step of the owner's
         item["front"]["waits_for"] = [w for w in item["front"]["waits_for"] if w not in _steps(item)]
-    out = [("tasks", item)]
+    import plannerinstall
+    out = [("tasks", item)] + [("gaps", dict(g, closed=now, closed_by=tid)) for _, g in sorted(rec.gaps.items())
+                               if plannerinstall.kit_gap(g) and g.get("holds") == [tid]]
     for x in rec.orders.values():
         if x.get("task") == tid and x.get("status") in ("new", "held", "open", "stuck"):
             x = _copy(x)
@@ -878,7 +897,8 @@ WEEK_BEGUN = 10                          # the points of a week other work has u
 
 
 def _ceiling(config):
-    return config.gate["threshold"] - config.gate.get("owner_reserve", 0)
+    import fleetwatch
+    return fleetwatch._threshold(config) - config.gate.get("owner_reserve", 0)          # as the gate itself reads it
 
 
 def no_room(config, now=None, points=None):
@@ -1571,7 +1591,7 @@ def _follow(config, rec, p, now):
         p["replacements"] = config.board["replacements_before_question"]
     open_now = st.punch(n)
     _moves(rec, p, open_now, day)
-    held = st.met(n) and len(open_now) > limit and (p.get("check") or {}).get("state") not in ("settling", "open")    # the check holds it
+    held = st._held(n, limit)
     spans = p.setdefault("held", [])
     if held and not (spans and spans[-1].get("to") is None):
         spans.append({"from": now, "to": None, "count": len(open_now),       # and what the day had seen before it
@@ -1634,10 +1654,12 @@ def _stalled(config, rec, p, now, holding):
     for t in added:
         by.setdefault(source(rec, t), []).append(t)
     cleared = sum(len(moved.get(k) or []) for k in ("done",) + WAYS)
+    found = [t for t in st.punch(n) if rec.tasks[t].get("from_check") and t not in added]
     what = ("phase %s is held by its punch list alone, and in %g hours of work it has not shrunk: %d open, limit %d. Since it was "
-            "held, %d added and %d cleared%s. Raise board.punch_limit, or have the planner merge, drop or move some (factory board "
+            "held, %d added and %d cleared%s%s. Raise board.punch_limit, or have the planner merge, drop or move some (factory board "
             "lists %s)" % (n, hours, len(st.punch(n)), st.limit(n), len(added), cleared, "; added by " + "; by ".join(
-                "%s: %s" % (k, ", ".join(v[:8])) for k, v in sorted(by.items())) if by else "", n))
+                "%s: %s" % (k, ", ".join(v[:8])) for k, v in sorted(by.items())) if by else "", "; the phase check had put %d on it before: %s" % (
+                    len(found), ", ".join(found[:8])) if found else "", n))
     floor.find(config, p["id"], what, now, cause={"kind": "punch list", "phase": n, "from": span["from"]})
     try:
         import theloop

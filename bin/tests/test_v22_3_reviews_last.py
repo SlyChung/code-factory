@@ -80,6 +80,42 @@ class TheLists(P.Phases):
         self.assertNotIn("orders@" + b, self.jobs())
         self.cmd("planner", "drop", c, "--why", "not wanted")
 
+    def test_a_gap_moved_with_its_task_is_the_later_phase_s(self):
+        a, b = self.punch(2)
+        self.cmd("planner", "gap", "add", "5", "task", "which of the two?", "--holds", a)
+        self.cmd("planner", "gap", "add", "5", "task", "and this one?", "--holds", a + "," + b)
+        self.cmd("planner", "move", a, "--to", "shop-t9", "--why", "the same")
+        gaps = self.rec().gaps
+        self.assertEqual([(gaps[g]["phase"], gaps[g]["holds"]) for g in ("gap-1", "gap-2")], [("6", ["shop-t9"]), ("5", ["shop-t9", b])])
+
+    def test_the_install_s_own_gap_keeps_no_task(self):
+        a, = self.punch(1)
+        with self.board.locked(self.vault):
+            self.board._save(self.vault, self.rec(), "gaps", {"id": "gap-1", "phase": "5", "level": "order", "missing": "no work orders",
+                                                              "holds": [a], "closed": None, "filed_by": "kit"}, "kit", NOW, "add", {})
+        self.cmd("planner", "drop", a, "--why", "not wanted")
+        self.assertTrue(self.rec().gaps["gap-1"]["closed"])
+
+    def test_what_a_closed_phase_left_waits_behind_goal_work_until_the_next_is_open(self):
+        a, = self.punch(1)
+        oid = self.work(a, "smiths")
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.tasks[a]["carried"] = [{"from": "shop-g1", "to": "shop-g2", "phase": "5", "at": NOW}]
+            rec.tasks[a]["list"] = {"on": "punch", "for": [], "because": None, "by": "planner", "at": NOW}
+            rec.goals["shop-g1"]["body"].append({"text": [
+                "carried forward:: [[%s]] - left on the punch list when phase 5 closed · to [[shop-g2]]" % a]})
+            rec.phases["phase-5"]["closed"] = NOW
+            rec.phases["phase-6"]["opened"] = None
+            self.board._save_many(self.vault, rec, [("tasks", rec.tasks[a]), ("goals", rec.goals["shop-g1"]), ("phases", rec.phases["phase-5"]),
+                                                    ("phases", rec.phases["phase-6"])], "test", NOW, "set", {})
+        rec = self.rec()
+        self.assertEqual(self.closing.of(rec).phase(a), "6")
+        self.assertEqual((self.closing.tier(rec, rec.orders[oid]), self.closing.demand(self.config(), rec)), (1, 0))
+        rec.phases["phase-6"]["opened"] = NOW
+        rec._standing = None
+        self.assertEqual(self.closing.tier(rec, rec.orders[oid]), 0)
+
     def test_every_skill_the_release_changed_is_installed(self):
         import tomllib
         with open(os.path.join(os.path.dirname(os.path.dirname(HERE)), "upgrades", "v22.3.toml"), "rb") as h:
@@ -173,6 +209,40 @@ class TheCheck(C.Checking):
         self.follow(NOW + MIN)
         self.assertGreater(len(self.closing.of(self.rec()).punch("5")), self.config().board["punch_limit"])
         self.assertFalse(self.p().get("held"))
+        self.assertNotIn("punch@5", self.jobs("list"))
+
+    def test_the_letter_names_what_the_check_put_on_the_list(self):
+        import theloop
+        oid = self.under_way()
+        self.write_config(P.CONFIG + "punch_limit = 2\n")
+        self.item(oid, "goal:shop-g1", findings=[self.fault("punch"), self.fault("punch")])
+        self.ended(oid)
+        letters, at = [], NOW + MIN
+        with mock.patch.object(theloop, "owner_letter", lambda config, slug, subject, body, now: letters.append(body) or True), \
+                mock.patch.object(self.places, "GAP", 3600):
+            for _ in range(27):
+                self.follow(at)
+                at += 3600
+        self.assertEqual(len(letters), 1)
+        self.assertIn("the phase check had put 2 on it before", letters[0])
+
+    def test_a_threshold_the_gate_reads_as_its_own_default_is_read_so_here(self):
+        for bad in ('"87%"', "0"):
+            self.write_config(P.CONFIG.replace("[gate]", "[gate]\nthreshold = " + bad) if "[gate]" in P.CONFIG else
+                              P.CONFIG + "\n[gate]\nthreshold = %s\n" % bad)
+            self.assertEqual(self.closing.budget(self.config()), 10, bad)
+
+    def test_with_no_extra_places_too_it_is_told_of_a_report(self):
+        import theloop
+        self.write_config(P.CONFIG.replace("extra_places_max", "#extra_places_max"))
+        self.under_way()
+        self.assertFalse(self.places.multi(self.config(), "inspector"))
+        one, sent = self.reported(self.work(self.task("shop-t70", "delta", needed=P.R1), "masons")), []
+        theloop.several_tells(self.config(), self.rec(), {}, {"inspector": {"state": "idle", "session": "s1", "session_t0": NOW}},
+                              lambda stem: stem == "inspector", lambda: False, lambda: False,
+                              lambda stem, line: sent.append(line) or "sent", (), set(), NOW + MIN, {})
+        self.assertEqual(len(sent), 1)
+        self.assertIn(one, sent[0])
 
     def test_a_budget_no_week_could_give_is_cut_to_what_it_can(self):
         self.write_config(P.CONFIG + "phase_check_points = 90\n")

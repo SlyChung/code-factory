@@ -2971,3 +2971,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   as what holds the phase; its budget is cut to what a week can give; the upgrade installs the planner's second changed
   skill; a task that leaves waits on no step of the owner's, and a merge takes that wait along (refused where the other has
   its orders already); an open gap follows a merge or a move, and keeps its task from being dropped. 8 tests, failing before.
+- 2026-12-24 V22.3 review 12: 7 findings, all real, fixed. One rule says whether the list alone holds a phase, and a running
+  check ends it for the planner's jobs and the places too; the owner's letter names what the check put on the list; the
+  budget reads the threshold as the gate does; a gap moved with its task is the later phase's, and the install's own gaps
+  keep no task; with no extra places too the inspector is told of a report beside its check; what a closed phase left is no
+  goal work until its new phase is open. 6 tests and more of one, failing before.
