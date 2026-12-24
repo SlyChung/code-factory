@@ -13,6 +13,7 @@ vault not converted) both answer nothing, and no order row is written.
 import os
 import re
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BIN = os.path.join(os.path.dirname(os.path.dirname(HERE)), "bin")
@@ -22,16 +23,34 @@ if BIN not in sys.path:
 # a log entry's `what` -> how the order ended with it; a confirm that leaves it picked (tests accepted) is no ending
 ENDINGS = {"done": "done", "ask": "held", "run": "held", "wait": "held", "stuck": "stuck", "rule deny": "denied",
            "rule confirm": "done"}
+AGAIN = 2.0      # seconds: the picked orders are read again at least this often, whatever the log's size and time say
 
 
 class OrderCosts:
     def __init__(self, vault, types=None):
         """vault: the vault's folder; types: {agent stem: factory type} (factory_site's)."""
         self.vault, self.types = vault, dict(types or {})
+        self._last = None               # (the log's key, when, {agent: [the orders it has picked, by number]})
 
     def _board(self):
         import board
         return board if board.exists(self.vault) else None
+
+    def _picked(self, b):
+        """{agent: [the orders it has picked, by number]}. v22.1 (K3): asked at every token and tool call, so the record is
+        read when its log has moved (every write of the kit's adds a line) and at least every AGAIN seconds, not each
+        time."""
+        key, now, last = b.log_key(self.vault), time.monotonic(), self._last
+        if key is not None and last and last[0] == key and 0 <= now - last[1] < AGAIN:
+            return last[2]
+        out = {}
+        for o in b.load(self.vault).orders.values():
+            if o.get("status") == "picked":
+                out.setdefault(o.get("agent"), []).append(o["id"])
+        for ids in out.values():
+            ids.sort(key=lambda i: (len(i), i))
+        self._last = (key, now, out)
+        return out
 
     def order_of(self, agent, hint=None):
         """v21 (K5): with several orders picked, a subagent's run goes to the one its description names (`wo-<n>`, as
@@ -40,9 +59,7 @@ class OrderCosts:
             b = self._board()
             if b is None:
                 return None
-            picked = sorted((o["id"] for o in b.load_cached(self.vault).orders.values()
-                             if o.get("agent") == agent and o.get("status") == "picked"),
-                            key=lambda i: (len(i), i))
+            picked = self._picked(b).get(agent, [])
             named = [i for i in picked if hint and re.search(r"(?<![0-9a-z-])%s(?![0-9])" % re.escape(i), hint)]
             if named or picked:
                 return (named or picked)[0]

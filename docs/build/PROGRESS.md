@@ -2803,3 +2803,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   finds a test loaded by `__import__` or by its path, and runs the tests that hold one rule over a whole folder.
 - 2026-12-24 V22.1 review 4: two findings, both in what a quick run picks, each shown failing first (2 failures): the toy
   factory's own test for its files, and the test of the recorded times for `tests/durations.json`.
+- 2026-12-24 V22.1 review 5: one finding, real, shown failing first: the monitor asks which order an agent has picked at
+  every token and tool call, and each ask went over the whole board. It reads when the board's log has moved, and at
+  least every 2 seconds.
