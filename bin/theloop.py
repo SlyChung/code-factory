@@ -537,6 +537,8 @@ def pick_refused(config, stem, oid, now=None):
                    and o["id"] != oid and (o.get("kind") != "phase" or (rec.orders.get(oid) or {}).get("kind") == "phase"))
     if other:                                     # v22.3 (K6): a phase's check is hours long: beside it the rest goes on
         return ONE_A_SESSION % ("%s is picked: end it on a form first" % other[0])
+    if any(x.get("kind") == "phase" and x["id"] != oid for x in places.busy(rec, stem)):
+        return score_refused(config, rec, stem, oid, now)      # nor is its session cleared for an ending beside the check
     state = read_state(config)
     if not state:                                 # the loop has not run: nothing it owes
         return score_refused(config, rec, stem, oid, now)
@@ -557,8 +559,7 @@ def pick_refused(config, stem, oid, now=None):
         if o["status"] != "picked":
             return ONE_A_SESSION % ("this session ended %s (%s)" % (o["id"], o["status"]))
     log, _ = board.log_since(config.vault_dir, state.get("log_seen"))
-    checking = any(x.get("kind") == "phase" for x in places.busy(rec, stem))       # v22.3 (K6): not cleared after a ruling
-    ended = [e for e in log if e.get("who") == stem and (e.get("what") in ENDINGS or not checking and str(e.get("what")).startswith("rule "))]
+    ended = [e for e in log if e.get("who") == stem and (e.get("what") in ENDINGS or str(e.get("what")).startswith("rule "))]
     if ended:
         return ONE_A_SESSION % ("this session ended %s (%s)" % (ended[-1].get("id"), ended[-1].get("what")))
     return score_refused(config, rec, stem, oid, now)
@@ -1231,9 +1232,13 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
     import places
     out = []
     told = state.setdefault("several_told", {})
-    if gate_shut() or holding():
+    if gate_shut():
         return out
+    hold = holding()
     for stem, a in sorted(config.agents.items()):
+        checking = any(o.get("agent") == stem and o.get("kind") == "phase" and o.get("status") == "picked" for o in rec.orders.values())
+        if hold and not checking:                 # v22.3 (K6): beside a check, what a hold lets go on is told in a hold too
+            continue
         if a["type"] == "trade" and places.multi(config, stem):
             if not running(stem):                 # down: its next session is told afresh
                 offers_end(state, now, rec, stem)
@@ -1245,7 +1250,6 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
                 if reached is not None and after and after is not before:
                     reached.add(stem)             # told of its next order: no ending is left untold (ends_untold)
             continue
-        checking = any(o.get("agent") == stem and o.get("kind") == "phase" and o.get("status") == "picked" for o in rec.orders.values())
         if not (places.multi(config, stem) or checking) or stem in busy_now or stem in listening or not running(stem):
             told.pop(stem, None) if not running(stem) else None
             continue
@@ -1258,15 +1262,17 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
                         or stem in (state.get("starts_owed") or {}) or stem in (state.get("clears_owed") or {})
                         or housekeep.open_run(config, stem)):
             continue
-        fresh = [o["id"] for o in sorted(rec.orders.values(), key=lambda o: o["id"]) if checking and o.get("agent") == stem
-                 and o.get("status") == "open" and o.get("kind") != "phase" and "beside:" + o["id"] not in (told.get(stem) or [])]
+        fresh = [o for o in sorted(rec.orders.values(), key=lambda o: o["id"]) if checking and o.get("agent") == stem
+                 and o.get("status") == "open" and o.get("kind") != "phase" and (goes_on(o) or not hold)
+                 and "beside:" + told_key(o) not in (told.get(stem) or [])]
         if fresh:                                 # v22.3 (K6): a merge or a question does not wait out a phase's check
-            got = send(stem, CHECK_BESIDE_LINE % (", ".join(fresh), stem))
+            names = ", ".join(o["id"] for o in fresh)
+            got = send(stem, CHECK_BESIDE_LINE % (names, stem))
             if went_in(got):
-                told[stem] = ((told.get(stem) or []) + ["beside:" + i for i in fresh])[-20:]
-                out.append((stem, "told: beside its check, " + ", ".join(fresh)))
+                told[stem] = ((told.get(stem) or []) + ["beside:" + told_key(o) for o in fresh])[-20:]
+                out.append((stem, "told: beside its check, " + names))
             else:
-                out.append((stem, "not told, its line did not go in (%s): %s" % (not_in(got), ", ".join(fresh))))
+                out.append((stem, "not told, its line did not go in (%s): %s" % (not_in(got), names)))
             continue
         waiting = [o for o in places.to_rule(rec) if o.get("agent") != stem or o.get("kind") == "met"]
         ruling, queued, _ = places.to_rule_now(config, rec, stem, now)   # v21.2 (K2): up to board.inspector_rulings,

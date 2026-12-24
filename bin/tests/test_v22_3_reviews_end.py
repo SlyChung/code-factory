@@ -46,6 +46,54 @@ class TheCheck(C.Checking):
         self.rule(self.reported(self.work(self.task("shop-t70", "delta", needed=R1), "masons")))
         self.assertIsNone(theloop.pick_refused(self.config(), "inspector", n, NOW), "nor after a ruling: no clear is coming")
 
+    def beside(self, *repos):
+        """The check under way with no extra places, the loop's state its own, and a merge order for each repository."""
+        self.write_config(P.CONFIG.replace("extra_places_max", "#extra_places_max"))
+        self.under_way()
+        self.lane("inspector", ctx=20000)
+        self.turn(NOW)
+        got = []
+        for r in repos:
+            got.append(self.floor.reserve_number(self.config()))
+            self.board.add_merge_order(self.vault, "inspector", r, "abc1234", None, got[-1], NOW + MIN)
+        return got
+
+    def lines(self, oid):
+        return len([l for l in self.typed_to("inspector") if oid in l])
+
+    def test_one_order_ended_beside_it_does_not_keep_the_next_from_being_picked(self):
+        import theloop
+        first, second = self.beside("alpha", "beta")
+        self.board.pick(self.vault, first, "inspector", NOW + MIN)
+        self.turn(NOW + 2 * MIN)
+        self.cmd("inspector", "checked", first, "abc1234", now=NOW + 3 * MIN)
+        self.assertEqual(self.o(first)["status"], "done")
+        self.assertIsNone(theloop.pick_refused(self.config(), "inspector", second, NOW + 3 * MIN))
+        self.turn(NOW + 4 * MIN)
+        self.assertIsNone(theloop.pick_refused(self.config(), "inspector", second, NOW + 4 * MIN))
+
+    def test_a_pace_hold_keeps_none_of_it_from_being_told(self):
+        import fleetwatch
+        from unittest import mock
+        merge, = self.beside("alpha")
+        report = self.reported(self.work(self.task("shop-t70", "delta", needed=R1), "masons"), NOW + MIN)
+        with mock.patch.object(fleetwatch, "pace_holds", lambda *a, **k: True):
+            for i in range(2, 7):
+                self.turn(NOW + i * MIN)
+        self.assertEqual((self.lines(merge), self.lines(report)), (1, 1))
+
+    def test_one_held_and_back_on_the_list_is_told_again(self):
+        merge, = self.beside("alpha")
+        self.turn(NOW + 2 * MIN)
+        self.board.pick(self.vault, merge, "inspector", NOW + 3 * MIN)
+        self.cmd("inspector", "ask", merge, "--to", "keeper", "--where", "store/till.py:9", "--default", "the first",
+                 "--question", "Which of the two?", now=NOW + 3 * MIN)
+        self.turn(NOW + 4 * MIN)
+        self.cmd("keeper", "answer", "q-1", "The first.", now=NOW + 5 * MIN)
+        for i in range(6, 10):
+            self.turn(NOW + i * MIN)
+        self.assertEqual(self.lines(merge), 2)
+
     def test_a_merge_order_that_comes_in_beside_it_is_told_once(self):
         for places in ("extra_places_max", "#extra_places_max"):
             with self.subTest(places):
@@ -73,6 +121,13 @@ class Closing(C.Checking):
         self.cmd("owner", "sign", "5", "close", "--confirm")
         self.assertEqual(self.t(self.a)["list"]["on"], "punch")
         self.assertNotIn(self.a, self.closing.of(self.rec()).unlisted("6"))
+
+    def test_a_line_written_by_hand_carries_nothing_out_of_an_open_phase(self):
+        new = "carried forward:: [[shop-t2]] - later · to [[shop-g2]]\n## Requirements"
+        self.no("shop-t2 stays in phase 5", "keeper", "edit", "shop-g1", "## Requirements", new)
+        self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "5")
+        self.cmd("owner", "edit", "shop-g1", "## Requirements", new)
+        self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "6")
 
     def closed_with_a_gap(self):
         self.cmd("planner", "gap", "add", "5", "task", "which of the two?", "--holds", self.b)

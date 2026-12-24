@@ -282,6 +282,7 @@ LATER_WORDS.setdefault("method/README.md", []).append(("v22.3", 31))
 LATER_WORDS.setdefault("method/board.md", []).append(("v22.3", 35))
 LATER_WORDS.setdefault("method/planning.md", []).append(("v22.3", 47))
 LATER_WORDS.setdefault("method/the-loop.md", []).append(("v22.3", 16))
+LATER_WORDS.setdefault("method/vault-layout.md", []).append(("v22.3", 27))
 # Files a later release adds to the three folders
 ADDED_FILES = {"agents/inspector/order-inspector.md": "v22.2", "agents/inspector/phase-checker.md": "v22.3",
                "method/closing-a-phase.md": "v22.3"}

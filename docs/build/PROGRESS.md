@@ -2986,3 +2986,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.3 review 15: 3 findings, all real, fixed. A question on a carried task keeps no goal shut in a next phase
   with no lists either; the inspector is told once of each merge or question that comes in beside its check, and may pick it
   straight after a ruling. 1 test and more of two, failing before.
+- 2026-12-24 V22.3 the sixth full run, at c24b3992 (review 14's fixes): 9,894 tests, 9,885 passed, 4 not, 5 skipped. Three were
+  one order number in a new test, too like a real one; the fourth a test of the check that expected what review 12 changed.
+- 2026-12-24 V22.3 review 16: 4 findings, all real, fixed. Beside a phase's check no ending keeps the inspector from its next
+  pick, a pace hold keeps none of what it lets go on from being told, and an order back on the list is told again; a
+  `carried forward::` line written by hand takes no task out of an open phase with lists. 4 tests, failing before.

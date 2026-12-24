@@ -1947,6 +1947,8 @@ def edit_line(vault, nid, old, new, who, now):
         if new_item["front"] != item["front"]:
             raise Refused("edit: the front matter is `set`'s")
         new_item = dict(item, body=new_item["body"])
+        if kind == "goals" and who not in ("owner", "kit"):
+            _keeps_home(rec, new_item)
         return _save(vault, rec, kind, new_item, who, now, "edit", {"line": old[:80]})
 
 
@@ -2573,6 +2575,25 @@ KIT_FIELDS = {                       # a task's fields the kit keeps as the work
     "holds": "a task's holds are the kit's: it holds an order on a question or a run request (`ask`, `run`, `wait`)",
     "log": "a task's log is the kit's: its lines are written as the work moves",
 }
+
+
+def _keeps_home(rec, goal):
+    """v22.3 (K1, K7): nor does a `carried forward::` line written by hand: a task of an open phase with lists is carried when the
+    phase closes. goal: a goal's item as it would read."""
+    import closing
+    st = closing.of(rec)
+    was, goals = st.homes, rec.goals
+    rec.goals = dict(goals, **{goal["id"]: goal})
+    try:
+        now = closing.homes(rec)
+    finally:
+        rec.goals = goals
+    for t in sorted(was):
+        here = st.phase(t)
+        there = str(((goals.get(now[t]) or {}).get("front") or {}).get("phase") or "")
+        if here != there and here in st.on and not st.phases[here].get("closed") and not st.done(t):
+            raise Refused("edit: %s stays in phase %s, whose lists the owner approved: what its punch list still holds is carried when "
+                          "the phase closes, `factory board carry %s --to <a later phase's goal>` (the owner may)" % (t, here, here))
 
 
 def _keeps_phase(rec, kind, nid, fields):

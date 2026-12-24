@@ -468,7 +468,7 @@
  "bin:bin/tests/test_v22_3_lists.py": 21.9,
  "bin:bin/tests/test_v22_3_phase_check.py": 19.9,
  "bin:bin/tests/test_v22_3_reviews.py": 29.2,
- "bin:bin/tests/test_v22_3_reviews_end.py": 8.1,
+ "bin:bin/tests/test_v22_3_reviews_end.py": 16.2,
  "bin:bin/tests/test_v22_3_reviews_last.py::test_v22_3_reviews_last.TheCheck": 15.7,
  "bin:bin/tests/test_v22_3_reviews_last.py::test_v22_3_reviews_last.TheLists": 8.7,
  "bin:bin/tests/test_v22_3_reviews_later.py": 22.8,
