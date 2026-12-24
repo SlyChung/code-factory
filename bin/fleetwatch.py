@@ -716,6 +716,7 @@ def beat(config, now, every):
     os.replace(tmp, path)
 
 
+WAITED = [0.0]               # the seconds this turn has waited on starts, which its later passes' time takes in
 BEATING_SECONDS = 900.0      # how long a start is covered for (`beating`): one that never ends shows as a late watcher
 
 
@@ -724,7 +725,8 @@ def beating(config, seconds=30.0, most=BEATING_SECONDS):
     """v21.8: the watcher's sign of life renewed while it waits on a start (an environment slow to come up), so Health
     does not call it late, for `most` seconds. Nothing where no watcher's turn is on record."""
     import threading
-    end = time.monotonic() + most
+    began = time.monotonic()
+    end = began + most
     over = threading.Event()
 
     def renew():
@@ -742,6 +744,7 @@ def beating(config, seconds=30.0, most=BEATING_SECONDS):
     finally:
         over.set()
         thread.join()
+        WAITED[0] += time.monotonic() - began
 
 
 def update_silence(config, stem, st, lane, read_t, now, running):
@@ -1449,8 +1452,10 @@ def turn(config, now):
             pass
     if moved:
         yield "places", moved
-    for name in PASSES:
-        yield name, globals()[name + "_pass"](config, now)
+    WAITED[0] = 0.0
+    for name in PASSES:                   # v21.8: a pass after a start was waited for has its own time, not one before it
+        yield name, globals()[name + "_pass"](config, now + (WAITED[0] if WAITED[0] >= 1 else 0))
+    now += WAITED[0] if WAITED[0] >= 1 else 0
     try:                                  # v21.4 (K6): what followed each poke
         followed = pokes_followed(config, now)
         own_failure("pokes")
@@ -1569,9 +1574,10 @@ def main(argv):
             offers_back(config, now)
             status_written(config, now)
             return 0
-        for stem, outcome in ([] if halted else fresh().pass_once(config, now, dry_run=dry,
-                                                                  silent=silent_agents(config, now))):
+        done = [] if halted else fresh().pass_once(config, now, dry_run=dry, silent=silent_agents(config, now))
+        for stem, outcome in done:
             print("%-6s %-14s %s" % ("fresh", stem, outcome))
+        now = time.time() if done else now    # v21.8: a restart waits for its note and for claude
         if dry:
             print("mail and open passes: no dry run, not run")
             return 0
@@ -1620,7 +1626,9 @@ def main(argv):
                 failed = None
             else:
                 if not halted:
-                    said("fresh", fresh().pass_once(config, now, silent=silent_agents(config, now)))
+                    done = fresh().pass_once(config, now, silent=silent_agents(config, now))
+                    said("fresh", done)
+                    now = time.time() if done else now    # v21.8: a restart waits for its note and for claude
                 if now - last_mail >= every:      # halted, turn() runs the halt's own pass alone
                     last_mail = now
                     for name, done in turn(config, now):

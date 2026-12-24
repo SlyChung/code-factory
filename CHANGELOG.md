@@ -104,7 +104,7 @@ agent's file changes, so no `upgrades/` file and no window for the millwright.
   verify`'s boxes, `factory status` and Health. A session whose processes cannot be read counts as up, as before.
 - **`factory up` waits until claude is seen** in each session it starts. A launch that ends without it is said to have
   failed (exit 1), as is one whose claude ends within three seconds (a bad login, a bad flag), which names it on Health when the kit was starting it for a job, and the session is left to be read.
-  One still going on after two minutes is closed, so claude never comes up later with a job the kit counts as not given.
+  One still going on after two minutes is closed (left open when somebody is attached to it), so claude never comes up later with a job the kit counts as not given.
 - **A session left with only its shell is started again** by `factory up`, which said "already up". The old one is
   closed first. One with anything else in it (an editor, a build, a stopped or background job) is left alone and named, and so,
   for a start with a job, is a bare shell somebody is attached to;
@@ -126,8 +126,9 @@ agent's file changes, so no `upgrades/` file and no window for the millwright.
 - A context restart whose start failed was recorded as `restarted`. It is recorded as not started again, and on Health.
 - The job loop took an order as told whether or not the idle agent's session started with it, and the planner's pass its
   job. Each counts only when it did, and one whose start failed is tried again after 15 minutes; meanwhile a trade keeps
-  no extra place from another. A planner that does not start is held after `floor.planner_restarts` more tries, with one
-  letter to the owner and a line on Health, as one that goes down is. The planner's job is on record before its start, so
+  no extra place from another. A planner that does not start is on Health, and after `floor.planner_restarts` more tries
+  the owner has one letter and it is tried every `floor.grounding_hours`, for each job on its list in turn; no job is
+  held for it. The planner's job is on record before its start, so
   a watcher ended while it waits for claude leaves no planner at work on a job the kit does not know. A program of the
   owner's in the planner's session, once claude has ended there, is neither typed to nor closed.
 - A planner's job registered idle, whose session had ended before the watcher looked, was taken as gone down, parked and
@@ -138,9 +139,11 @@ agent's file changes, so no `upgrades/` file and no window for the millwright.
 | Default | Where | Value |
 | --- | --- | --- |
 | When the job loop, or the planner's pass, tries an agent's failed start again | `bin/floor.py` `START_AGAIN_MINUTES` | 15 minutes |
+| ... and the planner's, once `floor.planner_restarts` more have failed | `[floor] grounding_hours` | 2 hours |
 | How long one reading of who runs claude stands | `bin/agentup.py` `KEPT` | 1 s |
 | How long a start is waited for before it is said to have failed | `launcher.start_seen_seconds` | 120 s |
 | How long a start keeps the watcher from reading as late | `bin/fleetwatch.py` `BEATING_SECONDS` | 15 minutes |
+| How long its shell stands at rest before a launch counts as cut short by hand | `bin/factory-up` `RESTS` | 5 s |
 | How long claude must stay for its start to count | `bin/factory-up` `STAYS` | 3 s |
 | Where the launch files go | `bin/factory_up_settings.py` `LAUNCH_DIR` | `<tools_dir>/launch` |
 | A session left with an idle shell is closed and started again by `factory up` | `bin/factory-up` `taken` | on |

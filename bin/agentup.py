@@ -21,6 +21,7 @@ A session whose panes or processes cannot be read has no state here, and counts 
     python3 bin/agentup.py lock FD SECONDS   (factory-up's: a lock on its own open file, waited for that long at most)
 """
 import os
+import re
 import subprocess
 import sys
 import time
@@ -31,6 +32,7 @@ IDLE = "idle"
 OTHER = "other"
 STOPPED = "stopped"
 SHELLS = ("bash", "sh", "zsh", "fish", "dash", "ksh", "tcsh", "csh")
+RUNNERS = re.compile(r"node|nodejs|bun|deno|env|python[0-9.]*|-?(sh|bash|zsh|dash)")
 KEPT = 1.0                           # seconds one reading stands for (`without`)
 HELPERS = "@factory_helpers"         # the tmux session's own option the pids of its shell's helpers are kept in
 _LAST = {}
@@ -117,8 +119,10 @@ def _from_proc(proc):
 
 def _from_ps(ps):
     """The same from `ps` (macOS), each with the first two words of its command line in place of its name."""
+    # a `-o` for each: in POSIX (macOS), what follows a column's `=` is its heading, to the argument's end
+    columns = [word for name in ("pid", "ppid", "stat", "args") for word in ("-o", name + "=")]
     try:
-        r = subprocess.run([ps, "-A", "-o", "pid=,ppid=,stat=,args="], capture_output=True, text=True, timeout=5)
+        r = subprocess.run([ps, "-A"] + columns, capture_output=True, text=True, timeout=5)
     except (OSError, subprocess.SubprocessError):
         return {}
     out = {}
@@ -134,9 +138,13 @@ def _from_ps(ps):
 def _claude(pid, name, proc):
     import fleetlib
     if isinstance(name, list):                    # from ps: its command line's first words
-        return fleetlib._is_claude("", name)
-    entry = fleetlib._proc_entry(pid, proc)
-    return fleetlib._is_claude(name, entry[2] if entry else [])
+        name, argv = "", name
+    else:
+        entry = fleetlib._proc_entry(pid, proc)
+        argv = entry[2] if entry else []
+    # the file a program is given counts only where that program runs it: `less claude` is a pager
+    runs = argv and RUNNERS.fullmatch(os.path.basename(argv[0]))
+    return fleetlib._is_claude(name, argv[:2] if runs else argv[:1])
 
 
 def _shell(name):

@@ -241,19 +241,30 @@ def say(config, stem, line):
     return typist.send(config, stem, line, "fresh", follow=True)   # one shot: the note is waited for now
 
 
+START_TRIES, START_TRY_SECONDS = 2, 5.0    # v21.8: a restart that met another start of the agent
+
+
 def restart(config, stem):
-    """-> None, or why it did not come up again (v21.8), which Health names too."""
+    """-> None, or why it did not come up again (v21.8), which Health names too when the start failed."""
     if halt.door(config):                     # V20, the halt (H2)
         return
     import fleetwatch
-    env = dict(os.environ, FACTORY_START_WAIT="0")     # v21.8: the watcher's turn waits for no other start, and beats
+    how = dict(capture_output=True, text=True,
+               env=dict(os.environ, FACTORY_START_WAIT="0"))     # v21.8: the watcher's turn waits for no other start, and beats
     with fleetwatch.beating(config):
-        r = subprocess.run([os.path.join(BIN, "factory-up"), "restart", stem], capture_output=True, text=True, env=env)
+        r = subprocess.run([os.path.join(BIN, "factory-up"), "restart", stem], **how)
+        for _ in range(START_TRIES):
+            if r.returncode != 3:
+                break
+            time.sleep(START_TRY_SECONDS)     # another start had the lock, and its session is the one just closed: it
+            r = subprocess.run([os.path.join(BIN, "factory-up"), "up", stem], **how)     # ends within seconds
     import agentup
     import floor
     if r.returncode == 0 or agentup.sighted(config.session(stem)):        # its exit is that of the start
         floor.starts_seen(config, lambda s: s == stem)
         return None
+    if r.returncode == 5:                 # no fault of the start's, so no red line
+        return "factory down closed it meanwhile"
     floor.start_result(config, stem, r.returncode or 1, "", r.stderr)
     return "its session did not start again (on Health)"
 

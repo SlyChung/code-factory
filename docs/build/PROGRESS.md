@@ -2828,3 +2828,24 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   on one look are read again.
 - 2026-12-24 V21.8, the full run on that code, as an ordinary user on the full clone: 9,519 run, 9,514 passed, 0 failed, 5
   skipped (one retired by design; the real CLI, a Python 3.10, playwright and a machine with no usable python are not here).
+- 2026-12-24 V21.8, the fifteenth review: 2 findings, both real, each fixed with a test that failed on the code before. `ps`
+  is asked for each column by itself, as macOS needs (not tried on a Mac: a stand-in that reads its options as POSIX says,
+  and the real `ps` here); a context restart met by `factory down` leaves no red line.
+- 2026-12-24 V21.8, the sixteenth review: 1 finding, real, fixed with a test that failed on the code before. A context
+  restart that closed the session of another start going on tries again, twice in ten seconds, and is on Health if the
+  agent is still down.
+- 2026-12-24 V21.8, the seventeenth review: 2 findings, both real, each fixed with a test that failed on the code before.
+  Failed starts are the planner's, not a job's: none is held for them, one letter is written, and after four they come every
+  `floor.grounding_hours`. This replaces the hold of the second review. A start out of time leaves a session somebody is
+  attached to open, and claude no longer comes up there.
+- 2026-12-24 V21.8, the eighteenth review: 1 finding, real, fixed with a test that failed on the code before: a planner's
+  start that did not come off is no part of its job's row on the dashboard (its start, end and outcome).
+- 2026-12-24 V21.8, the nineteenth review: 4 findings, all real, each fixed with a test that failed on the code before. The
+  letter on a planner that does not start is written at the first pass that can; a file named claude in a pager or an
+  editor is not claude; a launch cut short by Ctrl-C is not waited out; the passes after a long start have their own time.
+- 2026-12-24 V21.8, the twentieth review: 2 findings, both real, each fixed with a test that failed on the code before. A
+  claude stopped with Ctrl-Z during its start is up, with its job; the turn after a context restart has its own time too.
+- 2026-12-24 V21.8, the twenty-first review: clear, no findings. The full run on that code, as an ordinary user on the full
+  clone: 9,531 run, 9,525 passed, 1 failed, 5 skipped. The one, `test_v20_halt_door`, looks for the restart's command in
+  `fleetfresh.restart` itself, where a small inner function had taken it: written out again, with no change in what it
+  does. That file, the new one and every file that names fleetfresh, run again: 25 files, none failed.

@@ -1031,7 +1031,6 @@ def plan_lines(found, resume=(), retired=False):
 
 ALREADY_UP = "its session is up already, or being started by another"          # v21.8: factory-up's exit 3
 START_FAILED = "the start failed (on Health)"
-NOT_STARTED = "not started"          # v21.8: the `how` of a planner job's stop line when its session did not start
 CLOSED = "its session was closed during the start (factory down)"               # v21.8: factory-up's exit 5
 OCCUPIED = "something else is open in its session (on Health)"                 # v21.8: factory-up's exit 4
 START_AGAIN_MINUTES = 15          # v21.8: a start that failed is tried again by the job loop after this long
@@ -1065,11 +1064,11 @@ def session_start(config, stem, prompt, model=None):
     return None if r.returncode == 0 else OCCUPIED if r.returncode == 4 else START_FAILED
 
 
-def start_failed(config, stem, now):
-    """v21.8: whether the kit's last start of this agent failed within START_AGAIN_MINUTES. Each try may wait a minute for
+def start_failed(config, stem, now, minutes=START_AGAIN_MINUTES):
+    """v21.8: whether the kit's last start of this agent failed within so many minutes. Each try may wait a minute for
     claude, so the loop does not make one every pass."""
     last = (own(config).get("start_refused") or {}).get(stem) or {}
-    return bool(last) and halt.elapsed(config, last.get("t") or 0, now) < START_AGAIN_MINUTES * 60
+    return bool(last) and halt.elapsed(config, last.get("t") or 0, now) < minutes * 60
 
 
 def starts_seen(config, running):
@@ -2039,8 +2038,13 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
     if gate_shut():                       # the first review of #49 (gate 8): a hold is named as the pace's
         held = "the usage gate is shut" if fleetwatch.gate_is_shut(config, now) else "the factory holds to its pace"
         return [(stem, "not started: %s" % held)]
-    job = jobs[0]
-    if start_failed(config, stem, now):    # v21.8: tried again in a while, as the job loop does, and named on Health
+    # v21.8: a start that failed is tried again in a while, as the job loop does, and named on Health; after
+    # floor.planner_restarts more, every floor.grounding_hours, for each job on the list in turn, as one of them may be
+    # what does not start. The count is over once a start goes through, or claude is seen there (starts_seen)
+    fails = st.get("start_fails", 0) if stem in (own(config).get("start_refused") or {}) else 0
+    tries = config.floor["planner_restarts"]
+    job = jobs[max(0, fails - tries) % len(jobs)]
+    if start_failed(config, stem, now, wait / 60 if fails > tries else START_AGAIN_MINUTES):
         return [(stem, "not started: its last start failed (on Health)")]
     model = config.planner_settings["spec_model" if job["kind"] in ("spec", "phase") else "orders_model"]
     n = len(job.get("commits") or [])
@@ -2060,7 +2064,7 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
         for k in ("job", "started_at", "log_at_start"):
             st.pop(k, None)
         save()
-        board.job_log(config.vault_dir, "stop", job["id"], stem, now, how=NOT_STARTED)
+        board.job_log(config.vault_dir, "stop", job["id"], stem, now, how=board.NOT_STARTED)
     try:
         why = start(stem, prompt, model)
     except BaseException:                     # cut short (Ctrl-C too): with its session up, claude may be at the job
@@ -2070,24 +2074,22 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
         raise
     if why:
         not_started()
-        if why == START_FAILED:               # counted as a session that went down is: the tries, the hold, one letter
-            downs = st.setdefault("downs", {})
-            n = downs[job["id"]] = downs.get(job["id"], 0) + 1
-            tries = config.floor["planner_restarts"]
-            if n > tries:
-                st.setdefault("held", {})[job["id"]] = now
+        if why == START_FAILED:               # no fault of the job's, as one login expired fails them all: none is held
+            if not fails:
+                st.pop("start_lettered", None)
+            fails = st["start_fails"] = fails + 1
+            if fails > tries and not st.get("start_lettered"):       # one letter, at the first pass that can write it
+                import theloop
+                st["start_lettered"] = bool(theloop.owner_letter(config, "planner-down", "the planner's session does not start",
+                                     "the planner's session did not start, %d times in a row, last for %s: the kit tries "
+                                     "again every %s h (floor.grounding_hours), and at once when it has seen claude run in "
+                                     "that session. Health says what factory-up said; factory up planner tries it by hand, "
+                                     "and that session is yours: factory down planner ends it." % (
+                                         fails, job["id"], config.floor["grounding_hours"]), now))
             save()
-            if n > tries:                     # on Health while it is held: the letter may not be written
-                what = ("the planner's session for %s did not start, %d times: the kit starts it no more for %d h (%d x "
-                        "floor.grounding_hours); factory up planner tries it by hand, and that session is yours" % (
-                            job["id"], n, HELD_ROUNDS * config.floor["grounding_hours"], HELD_ROUNDS))
-                find(config, "planner", what, now, cause={"kind": "planner down", "job": job["id"]})
-                if n == tries + 1:
-                    import theloop
-                    theloop.owner_letter(config, "planner-down", "the planner's session does not start",
-                                         what + ". Health says what factory-up said.", now)
         return [(stem, "not started: " + why)]
     (st.get("retry") or {}).pop(job["id"], None)
+    st.pop("start_fails", None)
     save()
     log(config, {"kind": "start", "agent": stem, "job": job["id"], "model": model, "t": now})
     return [(stem, "started for %s (%s)" % (job["id"], model))]

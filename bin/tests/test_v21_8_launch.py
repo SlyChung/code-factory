@@ -516,6 +516,59 @@ class Failed(Real):
             os.close(fd)
             os.waitpid(pid, 0)
 
+    def test_a_down_during_a_context_restart_is_no_failed_start(self):
+        # the fifteenth review: factory-up told the two apart only for a start with a job
+        import threading
+        import fleetfresh
+        import floor
+        with open(os.path.join(self.sb, ".tmux.conf"), "w") as h:
+            h.write('set -g default-command "sleep 6; exec bash --noprofile --norc"\n')
+        said = []
+        start = threading.Thread(target=lambda: said.append(fleetfresh.restart(self.config(), "store")))
+        start.start()
+        self.wait_for(lambda: "toy-store" in subprocess.run(["tmux", "ls"], capture_output=True, text=True).stdout)
+        time.sleep(0.5)
+        self.run_up("down", "store")
+        start.join(30)
+        self.assertIn("factory down", said[0])
+        self.assertFalse((floor.own(self.config()).get("start_refused") or {}).get("store"))
+
+    def test_a_restart_that_closed_anothers_start_starts_it_itself(self):
+        # the sixteenth review: it closes the session, finds that start's lock held, and left the agent down, unsaid
+        import fcntl
+        import threading
+        import fleetfresh
+        import floor
+        folder = os.path.join(self.config().at_root(self.config().layout["tools_dir"]), "launch")
+        os.makedirs(folder)
+        held = open(os.path.join(folder, "store.lock"), "w")
+        self.addCleanup(held.close)
+        fcntl.flock(held, fcntl.LOCK_EX)
+        over = threading.Timer(3, lambda: fcntl.flock(held, fcntl.LOCK_UN))      # as claude_seen's last wait would
+        over.start()
+        self.addCleanup(over.join)
+        self.assertIsNone(fleetfresh.restart(self.config(), "store"))
+        self.assertEqual(self.state(), "up")
+        self.assertFalse((floor.own(self.config()).get("start_refused") or {}).get("store"))
+
+    def test_ps_is_asked_as_posix_has_it(self):
+        # the fifteenth review: what follows a column's `=` is its heading to the argument's end: one `-o`, one column (macOS)
+        import agentup
+        path = os.path.join(self.sb, "fakebin", "ps")
+        with open(path, "w") as h:
+            h.write("""#!/usr/bin/env python3
+import sys
+row = {"pid": "7", "ppid": "1", "stat": "S+", "args": "claude -n toy-store"}
+asked = [sys.argv[i + 1].split("=", 1)[0] for i, a in enumerate(sys.argv) if a == "-o"]
+print(" ".join(row[k] for k in asked))
+""")
+        os.chmod(path, 0o755)
+        self.assertEqual(agentup._from_ps(path), {7: (1, ["claude", "-n"], False)})
+        real = shutil.which("ps", path="/bin:/usr/bin")
+        if real:
+            got = agentup._from_ps(real)
+            self.assertEqual(got[os.getpid()][0], os.getppid())
+
     def test_health_gives_the_agents_own_reason(self):
         # the thirteenth review: the first line of all, which may be about the stop before it, or about conda
         import floor
@@ -625,7 +678,9 @@ class Failed(Real):
             fcntl.flock(held, fcntl.LOCK_EX)
             began = time.monotonic()
             self.assertIn("did not start again", fleetfresh.restart(self.config(), "store"))
-            self.assertLess(time.monotonic() - began, 20)
+            self.assertLess(time.monotonic() - began, 30)
+            import floor                          # the sixteenth review: down, so on Health
+            self.assertIn("another start", floor.own(self.config())["start_refused"]["store"]["why"])
         self.assertEqual(beats, ["on", "over"])
 
     def test_a_restart_that_fails_is_said(self):
@@ -648,6 +703,72 @@ class Failed(Real):
         time.sleep(5)
         self.assertEqual(self.lines("claude.log"), [])
         self.assertEqual(self.state(), "down")
+
+    def test_a_launch_cut_short_by_hand_is_not_waited_out(self):
+        # the nineteenth review: Ctrl-C drops the typed line's rest, the mark of its end with it: two minutes of waiting
+        rc = os.path.join(self.sb, "envs-hang")
+        with open(os.path.join(self.sb, "fakebin", "claude"), "w") as h:
+            h.write("#!/bin/sh\ntouch %s\nexec sleep 300\n" % rc)          # stands for an environment that hangs
+        self.write_toml("start_seen_seconds = 60\n")
+        up = subprocess.Popen(["bash", FACTORY_UP, "up", "store"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.assertTrue(self.wait_for(lambda: os.path.exists(rc), 20))
+        time.sleep(0.5)
+        subprocess.run(["tmux", "send-keys", "-t", "toy-store:", "C-c"])
+        began = time.monotonic()
+        said = up.communicate(timeout=90)[0]
+        self.assertLess(time.monotonic() - began, 20)
+        self.assertIn("claude did not start in its session", said)
+        self.assertIn("toy-store", subprocess.run(["tmux", "ls"], capture_output=True, text=True).stdout)
+
+    def test_a_claude_stopped_during_its_start_has_its_job(self):
+        # the twentieth review: Ctrl-Z runs the rest of the typed line, so the launch read as over, and the job as not given
+        up = subprocess.Popen(["bash", FACTORY_UP, "up", "store"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              text=True, env=dict(os.environ, CLAUDE_ARGS="'the job'"))
+        self.assertTrue(self.wait_for(lambda: self.lines("claude.log"), 20))
+        subprocess.run(["tmux", "send-keys", "-t", "toy-store:", "C-z"])
+        said = up.communicate(timeout=60)[0]
+        self.assertEqual(up.returncode, 0, said)
+
+    def test_a_file_named_claude_in_a_pager_is_not_claude(self):
+        # the nineteenth review: the owner looking at it to see why it ended: up again, and typed to
+        import agentup
+        path = os.path.join(self.sb, "x", "claude")
+        os.makedirs(os.path.dirname(path))
+        with open(path, "w") as h:
+            h.write("x\n" * 500)
+        self.shell_session()
+        subprocess.run(["tmux", "send-keys", "-t", "toy-store:", "tail -f %s" % path, "Enter"])
+        self.assertTrue(self.wait_for(lambda: agentup.states().get("toy-store") == "other"))
+        for argv, is_it in ((["vim", "claude"], False), (["less", "/x/@anthropic-ai/claude-code/cli.js"], False),
+                            (["node", "/x/@anthropic-ai/claude-code/cli.js"], True), (["/usr/bin/python3.11", "/x/claude"], True),
+                            (["/x/claude", "-n"], True)):
+            self.assertEqual(agentup._claude(0, argv, "/proc"), is_it, argv)
+
+    def test_a_start_out_of_time_leaves_a_session_somebody_is_attached_to(self):
+        # the seventeenth review: Ctrl-C at a launch that hung, an editor opened there, and the time's end closed it
+        import pty
+        with open(os.path.join(self.sb, "fakebin", "claude"), "w") as h:
+            h.write("#!/bin/sh\necho x >> %s/ran\nsleep 300\n" % self.sb)
+        with open(os.path.join(self.sb, ".tmux.conf"), "w") as h:
+            h.write('set -g default-command "sleep 5; exec bash --noprofile --norc"\n')
+        self.write_toml("start_seen_seconds = 3\n")
+        up = subprocess.Popen(["bash", FACTORY_UP, "up", "store"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.wait_for(lambda: "toy-store" in subprocess.run(["tmux", "ls"], capture_output=True, text=True).stdout)
+        pid, fd = pty.fork()
+        if pid == 0:
+            os.environ["TERM"] = "xterm"
+            os.execvp("tmux", ["tmux", "attach", "-t", "toy-store"])
+        try:
+            said = up.communicate(timeout=60)[0]
+            self.assertEqual(up.returncode, 1)
+            self.assertIn("somebody is attached", said)
+            self.assertIn("toy-store", subprocess.run(["tmux", "ls"], capture_output=True, text=True).stdout)
+            time.sleep(4)                         # its shell comes up now, and the launch typed at it runs
+            self.assertFalse(os.path.exists(os.path.join(self.sb, "ran")), "claude never comes up later")
+        finally:
+            subprocess.run(["tmux", "detach-client", "-s", "toy-store"], capture_output=True)
+            os.close(fd)
+            os.waitpid(pid, 0)
 
     def test_a_start_held_up_by_another_is_not_waited_for_without_end(self):
         import fcntl
@@ -786,6 +907,60 @@ class ToldOnlyWhenStarted(Wd.Watched):
         floor.session_start = start
         self.turn(NOW)
         self.assertEqual(seen, [(True, []), (True, ["builders"])])
+
+    def test_the_passes_after_a_long_start_have_their_own_time(self):
+        # the nineteenth review: a poke stamped before the wait, so a call made during it read as its answer
+        fw, seen = self.fleetwatch, []
+        for name in fw.PASSES:
+            self.addCleanup(setattr, fw, name + "_pass", getattr(fw, name + "_pass"))
+            setattr(fw, name + "_pass", lambda config, now, name=name: seen.append(now) or [])
+        first = fw.PASSES[0]
+
+        def waits(config, now):
+            seen.append(now)
+            real, at = time.monotonic, [0.0]
+            fw.time.monotonic = lambda: real() + at[0]
+            try:
+                with fw.beating(config):
+                    at[0] = 90.0
+            finally:
+                fw.time.monotonic = real
+            return []
+        setattr(fw, first + "_pass", waits)
+        self.turn(NOW)
+        self.assertEqual(seen[0], NOW)
+        self.assertTrue(all(89 <= t - NOW <= 95 for t in seen[1:]), seen)
+
+    def test_the_turn_after_a_long_context_restart_has_its_own_time(self):
+        # the twentieth review: the wait of the fresh pass, before the turn, was not counted in
+        import fleetfresh
+        fw, at, turns = self.fleetwatch, [0.0], []
+        real = time.time
+        for where, name in ((fw, "turn"), (fw, "check_pass"), (fleetfresh, "pass_once"), (time, "time"), (time, "sleep")):
+            self.addCleanup(setattr, where, name, getattr(where, name))
+        time.time = lambda: real() + at[0]
+        for name, got in (("config", self.config()), ("fresh_config", (self.config(), None))):
+            self.addCleanup(setattr, fw.lib(), name, getattr(fw.lib(), name))
+            setattr(fw.lib(), name, lambda got=got: got)
+        fw.check_pass = lambda config, now: ([], False)
+
+        def fresh(config, now, **how):
+            at[0] += 90
+            return [("vault", "restarted")]
+        fleetfresh.pass_once = fresh
+        fw.turn = lambda config, now: turns.append(now - real()) or []
+
+        def over(seconds):
+            raise KeyboardInterrupt
+        fw.main(["--once"])
+        time.sleep = over
+        try:
+            fw.main([])
+        except KeyboardInterrupt:
+            pass
+        self.assertEqual(len(turns), 2)
+        self.assertGreater(turns[0], 80)
+        self.assertGreater(turns[1], 170)
 
     def test_nothing_is_typed_on_what_was_read_before_a_long_start(self):
         # the thirteenth review: a minute's wait for one, then a line into the turn another had begun meanwhile
@@ -954,26 +1129,75 @@ class PlannerEnds(P.Planner):
                 floor.planner_pass(self.config(), NOW + 6 * MIN)
             self.assertEqual("job" in floor.own(self.config())["planner"], kept)
 
-    def test_a_planner_that_never_starts_is_held_with_one_letter(self):
+    def failing(self, says):
+        """session_start as it is with every start failing while says[0], each failure put on record as it does; the
+        letters written."""
         import floor
         import theloop
         letters = []
-        old = theloop.owner_letter
-        self.addCleanup(setattr, theloop, "owner_letter", old)
-        theloop.owner_letter = lambda config, slug, *a: letters.append(slug)
-        floor.session_start = lambda config, stem, prompt, model=None: self.launched.append((stem, prompt, model)) or \
-            floor.START_FAILED
-        self.spec_commit("page", NOW)
-        for k in range(12):
-            self.turn(NOW + (6 + 15 * k) * MIN)
+        self.addCleanup(setattr, theloop, "owner_letter", theloop.owner_letter)
+        theloop.owner_letter = lambda config, slug, *a: letters.append(slug) or True
+
+        def start(config, stem, prompt, model=None):
+            self.launched.append((stem, prompt, model))
+            floor.start_result(config, stem, 1 if says[0] else 0, "", "!! planner: claude did not start", self.at)
+            return floor.START_FAILED if says[0] else None
+        floor.session_start = start
+        return letters
+
+    def turns(self, *minutes):
+        for m in minutes:
+            self.at = NOW + m * MIN
+            self.turn(self.at)
+
+    def test_a_planner_that_never_starts_is_tried_less_often_with_one_letter(self):
+        # the second review: tried for ever with nobody told. The seventeenth: an expired login held each job for a day
+        import floor
+        says = [True]
+        letters = self.failing(says)
+        for k in range(6):
+            self.spec_commit("page%d" % k, NOW)
+        self.turns(*[6 + 15 * k for k in range(12)])
         tries = self.config().floor["planner_restarts"]
-        self.assertEqual(len(self.planner_starts()), tries + 1)
-        self.assertEqual(letters.count("planner-down"), 1)
-        # the sixth review: Health names the job held, the letter written or not, once a start by hand took the red line off
-        config = self.config()
-        found = [f["what"] for f in floor.findings(config) if (f.get("cause") or {}).get("kind") == "planner down"]
-        self.assertEqual(len(found), 1, found)
-        self.assertIn("did not start", found[0])
+        self.assertEqual(len(self.planner_starts()), tries + 2, "four in 45 minutes, then one each grounding_hours")
+        self.assertEqual(letters.count("planner-down"), 1, "one letter, whatever the jobs")
+        st = floor.own(self.config())["planner"]
+        self.assertTrue(st.get("start_lettered"))
+        self.assertFalse(st.get("held") or st.get("downs"), "no job is held for what is no fault of its own")
+        self.assertIn("planner", floor.own(self.config())["start_refused"], "named on Health")
+        floor.starts_seen(self.config(), lambda stem: True)       # the login mended, and a start by hand seen
+        says[0] = False
+        self.turns(6 + 15 * 12)
+        self.assertEqual(len(self.planner_starts()), tries + 3, "at once")
+        self.assertIsNotNone(floor.own(self.config())["planner"].get("job"))
+
+    def test_its_letter_is_written_once_it_can_be(self):
+        # the nineteenth review: the monitor silent on the one pass that wrote it: no letter ever
+        import theloop
+        self.failing([True])
+        tries, asked = self.config().floor["planner_restarts"], []
+        theloop.owner_letter = lambda config, slug, *a: slug == "planner-down" and (asked.append(self.at) or len(asked) > 1)
+        self.spec_commit("page", NOW)
+        self.turns(*[6 + 15 * k for k in range(tries + 1)])
+        self.assertEqual(len(asked), 1)
+        self.turns(6 + 15 * tries + 121, 6 + 15 * tries + 242, 6 + 15 * tries + 363)
+        self.assertEqual(len(asked), 2, "written at the second, and not again")
+
+    def test_a_job_that_cannot_start_does_not_keep_the_others_back(self):
+        # its prompt past any argument's length, say: the tries spent, the next job on the list has its turn
+        import floor
+        self.failing([True])
+        jobs = []
+        real = floor.planner_jobs
+        self.addCleanup(setattr, floor, "planner_jobs", real)
+        two = [{"id": "spec@a", "kind": "spec", "commits": ["a"], "names": []},
+               {"id": "spec@b", "kind": "spec", "commits": ["b"], "names": []}]
+        floor.planner_jobs = lambda config, now=None, st=None: list(two)
+        old = self.board.job_log
+        self.addCleanup(setattr, self.board, "job_log", old)
+        self.board.job_log = lambda vault, what, job, *a, **k: jobs.append(job) if what == "start" else None
+        self.turns(6, 21, 36, 51, 51 + 121)
+        self.assertEqual(jobs, ["spec@a"] * 4 + ["spec@b"])
 
     def test_a_session_somebody_works_in_holds_no_job(self):
         import floor
@@ -1037,6 +1261,22 @@ class PlannerEnds(P.Planner):
         self.assertIn("seen", row())
         self.assertNotIn("fail", row())
         self.assertNotIn("not", row())
+
+    def test_a_start_that_failed_is_no_part_of_the_jobs_row(self):
+        # the eighteenth review: the dashboard's row for the job took its start, end and outcome from a failed try
+        import order_costs
+        log = lambda what, t, how=None: self.board.job_log(self.vault, what, "spec@a", "planner", NOW + t, how=how)  # noqa: E731
+
+        def row():
+            got = order_costs.OrderCosts(self.vault, types={"planner": "planner"}).info().get("spec@a")
+            return got and (got["picked"], got["ended"], got["how"])
+        log("start", 1), log("stop", 1, "not started")
+        self.assertIsNone(row(), "no session of it yet")
+        log("start", 10), log("stop", 20, "down")
+        log("start", 30), log("stop", 30, "not started")
+        self.assertEqual(row(), (NOW + 10, NOW + 20, "down"))
+        log("start", 40)
+        self.assertEqual(row(), (NOW + 10, None, None))
 
     def test_the_job_is_on_record_while_its_session_starts(self):
         # the sixth review: a watcher ended during the wait for claude left a planner at work with no job of the kit's

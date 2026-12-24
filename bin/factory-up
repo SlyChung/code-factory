@@ -188,13 +188,14 @@ session_of()    { printf '%s%s' "$SESSION_PREFIX" "$1"; }   # an agent's session
 state_in()      { awk -F '\t' -v s="$1" '$1 == s { print $2 }'; }
 session_state() { python3 "$HERE/agentup.py" 2>/dev/null | state_in "$1"; }
 
+RESTS=5          # seconds a shell stands at rest before its launch counts as cut short
 STAYS=3          # seconds claude is given to end by itself before its start counts
 
 # Wait for claude in a session, SECONDS at most. 0 once it runs there (or what runs there can never be read, as before
 # v21.8: one look that tmux or the processes did not answer is no sight of claude, and is made again); 1 when its launch ended without it (the file ENDED is made then), or the session is
 # gone; 2 when the time is up.
 claude_seen() {
-  local s="$1" end=$(( SECONDS + $2 )) ended="$3" state look over stays=0 read=0
+  local s="$1" end=$(( SECONDS + $2 )) ended="$3" began="$4" void="$5" state look over stays=0 read=0 idle=-1
   while :; do
     over=0; [ -e "$ended" ] && over=1             # read before the look, so a launch that ends between is looked at again
     if look="$(python3 "$HERE/agentup.py" 2>/dev/null)"; then
@@ -203,14 +204,20 @@ claude_seen() {
       state=unread
     fi
     case "$state" in
+      stopped) return 0 ;;                        # by Ctrl-Z: it is there, with its job
       claude)                                     # and still there a little later: a bad login or flag ends it at once
         [ "$stays" -eq 0 ] || return 0
         stays=1; sleep "$STAYS"; continue ;;
       '') session_up "$s"; return ;;
+      idle)                                       # its launch had begun and the shell is at rest: cut short by hand
+        # (Ctrl-C drops the rest of the typed line, ENDED with it). VOID first: the launch cannot reach claude after that
+        if [ "$idle" -ge 0 ] && [ $(( SECONDS - idle )) -ge "$RESTS" ]; then : > "$void"; over=1
+        elif [ "$idle" -lt 0 ] && [ -e "$began" ]; then idle=$SECONDS; fi ;;
       unread)
         session_up "$s" || return 1
         if [ "$over" -eq 0 ] && [ "$SECONDS" -ge "$end" ] && { [ "$read" -eq 0 ] || [ "$stays" -eq 1 ]; }; then return 0; fi ;;
     esac
+    [ "$state" = idle ] || [ "$state" = unread ] || idle=-1
     [ "$over" -eq 0 ] || return 1
     [ "$SECONDS" -lt "$end" ] || return 2
     sleep 0.3
@@ -239,6 +246,7 @@ halt_door() {
 # below inherits it, the tmux server least of all. The wait for it is bounded: the watcher's turn waits here too.
 # Exit: 0 up, 1 not started, 3 up already, or being started by another, and its job not given; 4 its job not given, its
 # session holding something of somebody's; 5 its job not given, `factory down` having closed it meanwhile.
+# A bare start says 1 for each of these, but the watcher's own restart (FACTORY_START_WAIT) is told 3 and 5 apart.
 start_alone() {
   local rc lock="$LAUNCH_DIR/$1.lock"
   { mkdir -p "$LAUNCH_DIR" && : >> "$lock"; } 2>/dev/null \
@@ -248,7 +256,7 @@ start_alone() {
   python3 "$HERE/agentup.py" lock 9 "$wait" || {
     exec 9>&-
     warn "$1: not started: another start of it is going on (waited ${wait}s)"
-    [ -z "${CLAUDE_ARGS:-}" ] || return 3
+    [ -z "${CLAUDE_ARGS:-}${FACTORY_START_WAIT:-}" ] || return 3
     return 1
   }
   start_one "$@" 9>&-; rc=$?
@@ -335,14 +343,15 @@ start_one() {
   fi
   # The line ends with launcher.claude_args, then -c when asked, then the CLAUDE_ARGS environment variable
   # verbatim: it is shell text, so a quoted prompt in it reaches claude as one argument.
-  cmd="$cmd && claude -n $(printf '%q' "$s") --model $(printf '%q' "$model") $CLAUDE_ARGS_CONF${CONTINUE:+ -c} ${CLAUDE_ARGS:-}"
+  local void="$LAUNCH_DIR/$name.void"      # v21.8: made when this start is given up: the launch then ends without claude
+  cmd="$cmd && [ ! -e $(printf '%q' "$void") ] && claude -n $(printf '%q' "$s") --model $(printf '%q' "$model") $CLAUDE_ARGS_CONF${CONTINUE:+ -c} ${CLAUDE_ARGS:-}"
 
   # v21.8 (K1): the line goes into a file, and only the file's name is typed. A terminal hands its program at most 4,095
   # characters of a typed line, so a long first prompt (a spec job's) lost its end, its closing quote with it, and the
   # shell waited for the rest: claude never started. No other user's to read (0600): it holds the job's prompt.
   local launch="$LAUNCH_DIR/$name.sh"
-  local ended="$LAUNCH_DIR/$name.ended" downed="$LAUNCH_DIR/$name.down"
-  { rm -f "$ended" "$downed" && ( umask 077 && printf '%s\n' "$cmd" > "$launch.new" ) && mv -f "$launch.new" "$launch"; } \
+  local ended="$LAUNCH_DIR/$name.ended" downed="$LAUNCH_DIR/$name.down" began="$LAUNCH_DIR/$name.began"
+  { rm -f "$ended" "$downed" "$void" "$began" && ( umask 077 && printf ': > %q\n%s\n' "$began" "$cmd" > "$launch.new" ) && mv -f "$launch.new" "$launch"; } \
     || { rm -f "$launch.new"; warn "$name: not started: its launch file $launch could not be written"; return 1; }
 
   # read again: the environment may have taken minutes, and somebody may have started claude there by hand
@@ -360,17 +369,23 @@ start_one() {
   python3 "$HERE/typist.py" shell "$s:" ". $(printf '%q' "$launch"); : > $(printf '%q' "$ended")"
   # v21.8 (K2): up once claude itself runs there. A launch that ended without it leaves its session for the owner to
   # read; one still going on is closed, or claude would come up later with a job the kit has taken as not given.
-  claude_seen "$s" "$START_SEEN" "$ended"; local seen=$?
+  claude_seen "$s" "$START_SEEN" "$ended" "$began" "$void"; local seen=$?
+  rm -f "$began"
   if [ "$seen" -ne 0 ] && [ -e "$downed" ]; then
     warn "$name: not started: factory down closed it meanwhile"
-    [ -z "${CLAUDE_ARGS:-}" ] || return 5
+    [ -z "${CLAUDE_ARGS:-}${FACTORY_START_WAIT:-}" ] || return 5
     return 1
   fi
   case "$seen" in
     0) python3 "$HERE/agentup.py" helpers "$s" ;;
     1) python3 "$HERE/agentup.py" helpers "$s"
        warn "$name: claude did not start in its session $s: factory attach $name shows why"; return 1 ;;
-    *) tmux kill-session -t "$s" 2>/dev/null
+    *) : > "$void"                          # claude does not come up there any more, whatever becomes of the session
+       if [ -n "$(tmux list-clients -t "$s" 2>/dev/null)" ]; then
+         warn "$name: claude was not up ${START_SEEN}s after its start; somebody is attached to its session $s, so it is left open, and claude does not start there"
+         return 1
+       fi
+       tmux kill-session -t "$s" 2>/dev/null
        warn "$name: claude was not up ${START_SEEN}s after its start, and the start was closed (launcher.start_seen_seconds)"
        return 1 ;;
   esac

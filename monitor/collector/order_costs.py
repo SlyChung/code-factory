@@ -81,7 +81,14 @@ class OrderCosts:
                 if what == "rule confirm" and (e.get("fields") or {}).get("status") == "picked":
                     continue                                    # tests accepted, code next: worked on
                 r["ended"], r["how"] = t, ENDINGS[what]
+        before = {}                                             # v21.8: each job's row before its last start
         for e in sorted((e for e in entries if e.get("kind") == "job"), key=lambda e: e.get("t") or 0):
+            if e.get("what") == "stop" and (e.get("fields") or {}).get("how") == b.NOT_STARTED and e.get("id") in before:
+                was = before.pop(e["id"])                       # that start did not come off: as if never made
+                out.pop(e["id"]) if was is None else out.update({e["id"]: was})
+                continue
+            if e.get("what") == "start":
+                before[e.get("id")] = dict(out[e.get("id")]) if e.get("id") in out else None
             r = out.setdefault(e.get("id"), {"agent": e.get("agent"), "type": self.types.get(e.get("agent")),
                                              "picked": None, "ended": None, "how": None})    # v19.3 (K1): a planner's job
             if e.get("what") == "start":
