@@ -318,7 +318,7 @@ One machine: 4 cores (Intel Xeon, 2.30 GHz), 4 workers, an ordinary user, everyt
 | A full run | 1,827 s (30 min) | 648, 666 and 660 s, three in a row (11 min) |
 | Its work, every piece added up | 7,135 s | 2,584 to 2,658 s |
 | The longest piece, which no number of workers goes below | 625 s | 177 s |
-| On 12 workers, worked out from the pieces | 625 s | 222 s |
+| On the owner's server, 12 workers, one run | not measured | 661 s |
 | One turn of the watcher at rest, on the simulated day's factory | 2.0 to 2.4 s, over 10,000 files of the record opened | 0.30 s, 0 to 31 opened |
 | One turn with work to do | 2.0 to 4.3 s | 0.3 to 1.3 s |
 
@@ -355,7 +355,9 @@ Nothing else here reaches a factory: the rest is the kit's own tests.
   only through another of the kit's modules is left out, and so is the one that installs the whole kit twice
   (`tests/test_two_factories.py`) for a file it does not name. For most files it is under a minute on 12 workers; for the ones nearly everything uses (`bin/board.py`,
   `bin/floor.py`, `bin/fleetwatch.py`) it is most of a full run.
-- The time on 12 workers is worked out from the pieces' times on the machine above, not measured on 12 cores.
+- The five-minute target is not met on 12 workers. On the owner's server (12 cores, one run, `5b2e26c`, V22.2 taken in) a
+  full run took 661 s, its work 3.2 times the recorded times, and one simulated day 658 s: a day's turns go one after
+  another, so it alone sets the length. The 222 s first given here was worked out from a 4-core machine, and was wrong.
 
 ### Defaults one edit can undo
 
