@@ -3026,3 +3026,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   of such an `after` named a command that did not help. 2 tests and more of one, all failing before.
 - 2026-12-24 V22.3 review 28: 2 findings, both real, one cause: a `carried forward::` line below a goal's requirements was read
   by the floor and the vault check and not by the lists, the planner's jobs or the close. 2 tests, both failing before.
+- 2026-12-24 V22.3 review 29: 1 finding, real: in an open phase with lists, a built task's owner run could not be carried to a
+  later goal (v18.5), and the owner's own line took the task off its list. One built stays where it was built, with its list,
+  whatever a line or an `after` says later. 1 test and more of one, failing before.

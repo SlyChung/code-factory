@@ -74,7 +74,8 @@ def exceptions():
 
 def homes(rec):
     """{task: the goal it is worked under now}: its own, or the goal that received it last (`carried forward::`), by the
-    rules floor.carried_home reads the notes by."""
+    rules floor.carried_home reads the notes by. One built and listed before a line written by hand sent on what is left of it, like
+    the owner's run, `stays` where it was built."""
     goals, own = {}, {tid: board._goal_of(t) for tid, t in rec.tasks.items()}
     for gid, g in rec.goals.items():
         text = [l for l in board.body_lines(g) if "carried forward::" in l]
@@ -83,10 +84,10 @@ def homes(rec):
         except vaultnotes.Malformed:
             after = []
         goals[gid] = {"after": after, "carried": vaultnotes.parse_carried(text)[0]}
-    out = dict(own)
+    out = {tid: t["stays"] if t.get("stays") in rec.goals else own[tid] for tid, t in rec.tasks.items()}
     for task, chain in vaultnotes.carried_chain(goals, {t: g for t, g in own.items() if g}).items():
         last = [to for _, to, _ in chain if to]
-        if last and task in out and last[-1] in rec.goals:
+        if last and task in out and last[-1] in rec.goals and not rec.tasks[task].get("stays"):
             out[task] = last[-1]
     return out
 
@@ -1479,6 +1480,7 @@ def closing_items(rec, p, who, now, day):
         g["body"].append({"text": ["carried forward:: [[%s]] - left on the punch list when phase %s closed · to [[%s]]" % (t, n, to)]})
         item.setdefault("carried", []).append({"from": giver, "to": to, "phase": n, "at": now})
         item.pop("receiver", None)
+        item.pop("stays", None)
         if not item.get("list"):                  # one an inspection filed, on the list by default: the next phase reads it
             item["list"] = {"on": PUNCH, "for": [], "because": None, "by": "kit", "at": now}
         _said(item, now, "carried to %s at the close of phase %s" % (to, n))

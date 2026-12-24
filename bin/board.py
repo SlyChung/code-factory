@@ -725,6 +725,8 @@ def change(vault, nid, fields, who, now, why=None, _derived=False):
                     ensure_log(item)
                 else:
                     item["front"][key] = value
+            if kind == "tasks" and "goal" in fields:
+                item.pop("stays", None)
             if kind == "tasks" and "goal" in fields and item.get("list"):
                 here, there = _homes_with(rec, nid, fields["goal"])
                 if _phase_of_goal(rec, here) != _phase_of_goal(rec, there):
@@ -741,7 +743,7 @@ def _homes_with(rec, nid, goal):
     """v22.3: -> (the goal a task is worked under, the one it would be were its own `goal` this; None where that names none)."""
     import closing
     at, tasks = closing.of(rec).homes.get(nid), rec.tasks
-    rec.tasks = dict(tasks, **{nid: dict(tasks[nid], front=dict(tasks[nid]["front"], goal=goal))})
+    rec.tasks = dict(tasks, **{nid: dict(tasks[nid], stays=None, front=dict(tasks[nid]["front"], goal=goal))})
     try:
         return at, closing.homes(rec).get(nid)
     except (vaultnotes.Malformed, TypeError):
@@ -2638,10 +2640,12 @@ def _homed(rec, goal, who, verb):
             continue
         if rec.tasks[t].get("list"):
             item = json.loads(json.dumps(rec.tasks[t]))
+            if st.done(t) and not item.get("left"):         # built: what the line sends on is what is left of it, like the owner's run
+                out.append(("tasks", dict(item, stays=was[t])))
+                continue
             item.pop("list")
             out.append(("tasks", item))
-        proves = (rec.tasks[t].get("list") or {}).get("on") == closing.MUST and not rec.tasks[t].get("left")
-        if who not in ("owner", "kit") and here in st.on and not st.phases[here].get("closed") and (proves or not st.done(t)):
+        if who not in ("owner", "kit") and here in st.on and not st.phases[here].get("closed") and not st.done(t):
             if verb == "set":                     # a line with no goal named goes where `after` says
                 giver, line = next(((g, l) for g, x in sorted(rec.goals.items()) for l in body_lines(x)
                                     for c in vaultnotes.parse_carried([l])[0] if c["task"] == t and not c["to"]), ("<goal>", "<line>"))

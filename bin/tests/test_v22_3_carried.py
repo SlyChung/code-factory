@@ -111,10 +111,26 @@ class Carried(C.Checking):
             rec = self.rec()
             rec.tasks["shop-t2"]["front"]["state"] = "done"
             self.board._save(self.vault, rec, "tasks", rec.tasks["shop-t2"], "test", NOW, "set", {})
+        self.cmd("planner", "set", "clock-g1", 'after=["[[shop-g1]]"]')
+        self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "6", "built there, it stays there")
+        self.assertEqual(self.t("shop-t2")["list"]["on"], "must")
+
+    def test_the_owner_s_after_may_take_it_out_and_off_its_list(self):
+        self.by_hand({"by": "owner", "at": NOW})
         self.no('"carried forward:: [[shop-t2]] - later · to [[shop-g2]]"', "planner", "set", "clock-g1", 'after=["[[shop-g1]]"]')
         self.cmd("owner", "set", "clock-g1", 'after=["[[shop-g1]]"]')
         self.assertNotEqual(self.closing.of(self.rec()).phase("shop-t2"), "6")
         self.assertNotIn("list", self.t("shop-t2"), "the owner may, and it leaves the list it was on")
+
+    def test_a_built_task_whose_owner_s_run_goes_to_a_later_goal_stays_where_it_was_built(self):
+        self.confirmed("shop-t2")
+        before = self.closing.of(self.rec()).uncovered("5")
+        goal = self.board.render(self.rec().goals["shop-g1"]).split("\n")
+        line = next(l for l in goal if l.startswith("- ") and l.endswith("^" + P.R1))
+        self.cmd("planner", "edit", "shop-g1", line, line + "\n\ncarried forward:: [[shop-t2]] - `shop-t2-r1` waits for the owner's run · to [[shop-g2]]")
+        self.assertEqual(self.closing.of(self.rec()).uncovered("5"), before)
+        self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "5")
+        self.assertEqual(self.floor.carried_home(self.config()).get("shop-t2"), "shop-g2", "the vault check reads the line as before")
 
     def older_line(self, where="text", line="carried forward:: [[%s]] - later"):
         """A line in shop-g1's note, above its requirements, below the last of them, or under one."""
