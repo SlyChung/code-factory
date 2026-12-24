@@ -3072,3 +3072,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.3 full run at review 41 (33fd7535): 9,943 run, 9,938 passed, 0 failed, 5 skipped (1,005 s). Review 44: 2
   findings, both real, on the dashboard: a task dropped, merged or moved unbuilt was `Broken after done`; and one open again for
   what a merge brought it was counted as a refused report. 2 tests, both failing before.
+- 2026-12-24 V22.3 review 45: 3 findings, all real, on review 44's counts: a refused report of a merged task whose order was
+  withdrawn was not found; what was built of a task before the rest was dropped counts as built, and its section is marked; and
+  the daily measures count neither a merge as a refusal nor a task that left as done. More of two tests, failing before; the
+  tests on merging are their own file now, `test_v22_3_merging.py`.

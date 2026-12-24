@@ -126,22 +126,23 @@ def days(rec, tz, ledger_rows=None, samples=None, upgrades=None, today=None, hal
     history = rec.get("history") or {}
     first = min((runs[0][0] for runs in history.values() if runs), default=None)
     last = max((runs[-1][0] for runs in history.values() if runs), default=None)
-    for runs in history.values():
+    unbuilt, reopened = rec.get("unbuilt") or (), rec.get("reopened") or ()      # v22.3: left a punch list; open again for a merge
+    for tid, runs in history.items():
         for i, (t, s) in enumerate(runs):
             prev = runs[i - 1][1] if i else None
             if s == "open":
                 add(t, "tasks.opened")
-            if s in ("claimed", "held", "proposed done", "done"):
+            if s in ("claimed", "held", "proposed done", "done") and not (s == "done" and tid in unbuilt):
                 add(t, "tasks." + s)
             if s == "held":
                 add(t, "tasks.parked")
             if prev == "held" and s == "claimed":
                 add(t, "tasks.resumed")
-            if prev == "proposed done" and s == "open":
+            if prev == "proposed done" and s == "open" and (tid, t) not in reopened:
                 add(t, "tasks.done not accepted")
                 if not by_line(t):
                     add(t, "inspector.done not accepted")
-            if prev == "proposed done" and s == "done" and not by_line(t):
+            if prev == "proposed done" and s == "done" and not by_line(t) and tid not in unbuilt:
                 add(t, "inspector.done accepted")
     if first is not None:
         day = datetime.datetime.fromtimestamp(first, tz).date()

@@ -456,8 +456,8 @@ def _gained(vault):
         rec = board.load(vault) if board.exists(vault) else None
     except Exception:
         rec = None                                # a record that cannot be read: the notes alone, as before it
-    return {} if rec is None else {t: [r.get("at") or 0 for o in board.task_orders(rec, t) for r in o.get("rulings") or []
-                                       if r.get("verdict") == "deny"] for t, item in rec.tasks.items() if item.get("gained")}
+    return {} if rec is None else {t: [r.get("at") or 0 for o in rec.orders.values() if o.get("task") == t
+                                       for r in o.get("rulings") or [] if r.get("verdict") == "deny"] for t, item in rec.tasks.items() if item.get("gained")}
 
 
 def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.utc):
@@ -487,7 +487,7 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
     import board
     done, proven, tasks_done, mistakes, rework = {}, [], [], [], {}
     unbuilt = board.unbuilt(vault)                # v22.3 (K3): merged, dropped or moved: no work done
-    gained = _gained(vault)
+    gained, reopened, part = _gained(vault), set(), board.unbuilt_requirements(vault)
     conf = read_conformance(vault)
     for tid, runs_ in history.items():
         first_done = next((t for t, s in runs_ if s == "done"), None)
@@ -499,8 +499,14 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
             n = sum(1 for r in rows.values() if r["result"] in ("passing", "replaced"))
             if n:
                 proven.append({"day": done[tid], "task": tid, "agent": agent, "n": n})
+        elif first_done is not None and tid in unbuilt:                      # what of it was built before the rest was dropped
+            n = sum(1 for rid, r in conf.get(tid, {}).items() if r["result"] in ("passing", "replaced") and rid not in part)
+            if n:
+                proven.append({"day": _day(first_done, tz), "task": tid, "agent": agent, "n": n})
         for (t0, s0), (t1, s1) in zip(runs_, runs_[1:]):
-            if s0 == "proposed done" and s1 == "open" and not (tid in gained and not any(t0 - 60 <= at <= t1 + 60 for at in gained[tid])):
+            if s0 == "proposed done" and s1 == "open" and tid in gained and not any(t0 - 60 <= at <= t1 + 60 for at in gained[tid]):
+                reopened.add((tid, t1))           # for what a merge brought it: no report was refused
+            elif s0 == "proposed done" and s1 == "open":
                 mistakes.append({"kind": "done not accepted", "agent": agent, "sub": sub_for(agent, "implementation"),
                                  "task": tid, "t": t1})
                 rework[tid] = min(rework.get(tid, t1), t1)
@@ -572,7 +578,7 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
     clip_to_done(active, history)
     dropped = sort_spans(active)
     notes = notes_history(vault)
-    return {"history": history, "done": done, "proven": proven, "tasks_done": tasks_done, "mistakes": mistakes,
+    return {"history": history, "unbuilt": unbuilt, "reopened": reopened, "done": done, "proven": proven, "tasks_done": tasks_done, "mistakes": mistakes,
             "rework_from": rework, "active": active, "letters": letters, "runs": run_list, "commits": commits,
             "rules_edits": sorted(edits, key=lambda e: e["t"]),
             "requirements": notes["requirements"], "goals": notes["goals"], "reviewed": notes["reviewed"],

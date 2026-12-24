@@ -1669,6 +1669,17 @@ def unbuilt(vault):
         return set()                          # a record that cannot be read: the notes alone, as before it
 
 
+def unbuilt_requirements(vault):
+    """v22.3 (K3): the requirements of those tasks that no confirmed order had built before they left."""
+    import closing
+    try:
+        rec = load(vault) if exists(vault) else None
+    except Exception:
+        return set()
+    return set() if rec is None else {r["id"] for t, item in rec.tasks.items() if item.get("left") for r in requirements(item)
+                                      if not closing._built(rec, t, r["id"])}
+
+
 def aside(rec, task):
     """v22.3 (K4): whether a punch-list task is set aside: its order ended without a replacement, and no order was written
     for it since."""

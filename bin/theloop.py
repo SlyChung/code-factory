@@ -456,8 +456,9 @@ def vault_orders(config, rec, now, first):
                 out.append((keeper, "chore order %s: %s" % (oid, tid)))
             continue
         mine = board.task_orders(rec, tid)
-        if t.get("left"):                         # v22.3 (K3): merged, dropped or moved: nothing of it was built
-            continue
+        if t.get("left") and not (                # v22.3 (K3): merged, dropped or moved: nothing of it was built, but what an
+                t["left"].get("how") == "dropped" and any(lists._built(rec, tid, r["id"]) for r in board.requirements(t))):
+            continue                              # order had ended before the rest was dropped
         if tid in built or not mine or board.task_state(rec, tid) != "done":
             continue
         if max(o.get("since") or 0 for o in mine) < first:
