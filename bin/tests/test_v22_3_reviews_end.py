@@ -3,6 +3,7 @@
 
     python3 -m unittest discover -s bin/tests -p 'test_v22_3_reviews_end.py'
 """
+import json
 import os
 import sys
 import unittest
@@ -183,9 +184,17 @@ class Closing(C.Checking):
         rec = self.rec()
         self.assertEqual(self.closing.of(rec).phase(item["id"]), "6")
         self.assertNotIn(item["id"], self.closing.of(rec).unlisted("6"))
+        import unplanned
+        self.assertEqual([r for r in unplanned.coverage_rows(rec) if "must-finish" in json.dumps(r) and "shop-g2" in json.dumps(r)], [])
         for t in [t for t, x in rec.tasks.items() if self.board._goal_of(x) == "shop-g2" and t != item["id"]]:
             rec.tasks.pop(t)                          # a goal nobody has planned: the fault is no plan for it
         self.assertIn(("6", "shop-g2"), self.floor.taskless_goals(rec))
+        with self.board.locked(self.vault):           # and nobody has listed the phase: it opens as it did before v22.3
+            fresh = self.rec()
+            fresh.tasks["shop-t9"].pop("list", None)
+            self.board._save(self.vault, fresh, "tasks", fresh.tasks["shop-t9"], "test", NOW, "set", {})
+        self.cmd("owner", "sign", "6", "open")
+        self.assertFalse(self.p("6").get("lists"))
 
     def test_a_carried_task_is_not_moved_by_its_goal_s_name(self):
         self.closed_with_a_gap()

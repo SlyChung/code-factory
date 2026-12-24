@@ -91,6 +91,11 @@ def homes(rec):
     return out
 
 
+def listed(item):
+    """Whether somebody put a task on a list of its phase; what an earlier close brought along came with its own."""
+    return bool(item.get("list")) and not item.get("carried") and not item.get("brought")
+
+
 def planned_goals(rec):
     """The goals with a task of their own: one carried into a goal, or found on work that was, is no plan for it."""
     return {board._goal_of(t) for t in rec.tasks.values() if not t.get("brought")}
@@ -498,7 +503,7 @@ def lists(vault, number, what, who, now, limit=10):
 def opening(rec, p, who, now, limit):
     """What signing a phase open writes beside it: its lists, approved, when the planner set any; none, and the phase opens
     without lists, as before v22.3. A task carried into it brings its own along, and sets none for the phase."""
-    if not any(rec.tasks[t].get("list") and not rec.tasks[t].get("carried") for t in of(rec).tasks(str(p["number"]))):
+    if not any(listed(rec.tasks[t]) for t in of(rec).tasks(str(p["number"]))):
         return []
     return _approve(rec, p, who, now, limit)
 

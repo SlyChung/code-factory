@@ -3003,3 +3003,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   was: on the punch list, and no plan for its new goal; `set goal=` on a carried task is refused where it would move nothing,
   and says what does; Efficiency and the goals' daily counts leave out what was merged, dropped or moved. 3 tests, failing
   before.
+- 2026-12-24 V22.3 review 20: 1 finding, real, fixed. A fault found on carried work lists nothing for a phase nobody listed:
+  the owner opens it as before. More of 1 test, failing before.
