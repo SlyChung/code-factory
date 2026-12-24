@@ -97,19 +97,22 @@ class Built(C.Checking):
         text = self.board.requirements(self.t(self.a))[0]["text"]
         return rid, ("planner", "edit", self.a, "- %s ^%s" % (text, rid), "- It says so in other words ^" + rid)
 
-    def test_what_a_check_order_confirmed_and_then_said_otherwise_is_owed(self):
+    def test_what_a_check_order_confirmed_is_a_new_tasks_to_change(self):
         rid, edit = self.met_and_checked()
-        self.cmd(*edit)
-        self.assertEqual(self.board.owed(self.rec(), self.a), [rid])
+        with self.assertRaisesRegex(self.board.Refused, "shop-t20 is done with it: what the spec says now is a new task's"):
+            self.board.edit_line(self.vault, *edit[2:], "planner", P.NOW)
+        self.assertIn("  met:: gamma/x.py:9", self.board.requirements(self.t(self.a))[0]["lines"])
 
     def test_a_met_requirement_of_a_closed_phase_is_a_new_tasks_to_change(self):
-        rid, edit = self.met_and_checked()
+        rid = self.a + "-r1"
+        self.cmd("planner", "met", rid, "--where", "gamma/x.py:9")
+        old = "- %s ^%s" % (self.board.requirements(self.t(self.a))[0]["text"], rid)
         with self.board.locked(self.vault):
             rec = self.rec()
             phase = dict(rec.phases["phase-5"], closed=P.NOW)
             self.board._save(self.vault, rec, "phases", phase, "owner", P.NOW, "close", {})
-        with self.assertRaisesRegex(self.board.Refused, "phase 5 is closed: what the spec says now is a new task's"):
-            self.board.edit_line(self.vault, *edit[2:], "planner", P.NOW)
+        with self.assertRaisesRegex(self.board.Refused, "what the spec says now is a new task's"):
+            self.board.edit_line(self.vault, self.a, old, "- It says so in other words ^" + rid, "planner", P.NOW)
         self.assertIn("  met:: gamma/x.py:9", self.board.requirements(self.t(self.a))[0]["lines"])
 
     def test_what_was_met_already_is_no_part_left_to_build(self):

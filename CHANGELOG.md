@@ -175,7 +175,8 @@ rework has been rehearsed.**
 - **A task taken to another phase by hand** (a `carried forward::` line, the owner's `set goal=`) leaves the list it was on, and
   what it was to prove is uncovered again. The planner lists it where it goes.
 - **A `met::` the inspector denies goes from its requirement,** in a phase with lists or without. One denied before this
-  release stays until its replacement order. So it does when `edit` changes the requirement's words: say `met` again if it is.
+  release stays until its replacement order. It goes too when `edit` changes the requirement's
+  words (say `met` again if it is); of a task done with it the edit is refused, for a new task to say it.
 - Weeks on Efficiency begin on Monday, and an order's tokens count in the week it ended.
 
 ### Upgrading
