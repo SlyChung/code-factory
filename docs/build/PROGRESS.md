@@ -3105,3 +3105,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   change to what is owed (review 53) is taken back. 1 test, failing before.
 - 2026-12-24 V22.3 review 55: 1 finding, real: that refusal asks for a new task only if none carries the requirement yet. More
   of 1 test, failing before.
+- 2026-12-24 V22.3 review 56: 1 finding, real: while the vault is asked whether a task may be dropped, no orders are asked for or
+  written for it, and one written before waits. 2 tests, failing before.

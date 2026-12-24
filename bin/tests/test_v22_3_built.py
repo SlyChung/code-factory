@@ -40,6 +40,29 @@ class Built(C.Checking):
         self.cmd("planner", "drop", self.a, "--why", "nobody will use it")
         self.assertEqual(self.t(self.a)["drop"]["holds"], [self.a + "-r2"])
 
+    def test_nobody_works_on_what_the_vault_is_asked_to_drop(self):
+        self.cmd("planner", "add", "requirement", self.a, "The page is green", "--spec", "^cart-r3")
+        jobs = lambda: [j["task"] for j in self.floor.order_jobs(self.rec())]      # noqa: E731
+        self.assertIn(self.a, jobs())
+        self.cmd("planner", "drop", self.a, "--why", "nobody asked for green")
+        self.assertNotIn(self.a, jobs(), "no orders are asked for")
+        with self.assertRaisesRegex(self.board.Refused, "not until it has answered"):
+            self.board.issue_order(self.config(), self.a, "smiths", P.NOW, "planner", covers=[self.a + "-r1"])
+        self.cmd("keeper", "answer", self.t(self.a)["drop"]["question"], "No: the owner asked for it.")
+        self.assertIn(self.a, jobs())
+
+    def test_an_order_written_before_waits_for_the_vault_s_word(self):
+        self.cmd("planner", "add", "requirement", self.a, "The page is green", "--spec", "^cart-r3")
+        oid = self.board.add_order(self.vault, self.a, "smiths", P.NOW, who="planner", covers=[self.a + "-r1"],
+                                   extra={"kind": "code", "status": "open"})
+        waits = lambda: self.closing.waits(self.config(), self.rec(), self.o(oid), P.NOW)      # noqa: E731
+        with mock.patch.object(self.closing, "over_line", return_value=False):
+            self.assertIsNone(waits())
+            self.cmd("planner", "drop", self.a, "--why", "nobody asked for green")
+            self.assertIn("the vault is being asked whether shop-t20 may be dropped", waits())
+            self.cmd("keeper", "answer", self.t(self.a)["drop"]["question"], "No: the owner asked for it.")
+            self.assertIsNone(waits())
+
     def test_what_was_built_of_one_moved_is_marked(self):
         self.part_built()
         self.cmd("planner", "move", self.a, "--to", "shop-t9", "--why", "it covers the rest")

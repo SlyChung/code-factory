@@ -2798,6 +2798,9 @@ def issue_order(config, task, agent, now, who, after=(), covers=(), text=None, r
     if rec.tasks[task].get("left"):          # v22.3 (K3)
         import closing
         raise Refused("%s left the punch list, %s: no order is written for it" % (task, closing.left_words(rec.tasks[task])))
+    if rec.tasks[task].get("drop"):
+        import closing
+        closing._asked_to_drop(rec, task, "order")
     two = config.board.get("tests_and_code", "two") == "two"
     said = {"text": " ".join(text.split())} if (text or "").strip() else {}
     if risk is not None:                 # v22.2 (K3): left out, the order is not marked and its inspection judges it

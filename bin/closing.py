@@ -360,10 +360,16 @@ def report_key(config, rec, o, now=None):
 
 
 def waits(config, rec, o, now=None):
-    """Why nobody may pick this open punch-list order now, or None: its phase is being checked, or the week is at its line
+    """Why nobody may pick this open punch-list order now, or None: its phase is being checked, the vault is being asked
+    whether its task may be dropped, or the week is at its line
     (one picked before, back on its list, goes on)."""
     st = of(rec)
-    if not o.get("task") or not st.on or o.get("status") != "open":
+    if not o.get("task") or o.get("status") != "open":
+        return None
+    asked = drop_asked(rec, o["task"])
+    if asked and not o.get("picked_at"):
+        return "%s waits: the vault is being asked whether %s may be dropped (%s)" % (o["id"], o["task"], asked)
+    if not st.on:
         return None
     if st.still(o["task"], o):
         return "%s is on the punch list of phase %s, which is being checked: it waits for the check to end" % (
@@ -706,9 +712,15 @@ def part_built(rec, tid):
         ", ".join(r for r in reqs if r not in rest), ", ".join(rest), left["how"], " to %s" % left["to"] if left.get("to") else "")
 
 
+def drop_asked(rec, tid):
+    """The question the vault has not answered yet, whether this task may be dropped, or None: nobody works on it until then."""
+    asked = ((rec.tasks.get(tid) or {}).get("drop") or {}).get("question")
+    return asked if asked and not (rec.questions.get(asked) or {}).get("answer") else None
+
+
 def _asked_to_drop(rec, tid, verb):
-    asked = (rec.tasks[tid].get("drop") or {}).get("question")
-    if asked and not (rec.questions.get(asked) or {}).get("answer"):
+    asked = drop_asked(rec, tid)
+    if asked:
         raise board.Refused("%s: the vault is being asked whether %s may be dropped (%s): not until it has answered" % (verb, tid, asked))
 
 
