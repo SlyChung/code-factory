@@ -164,6 +164,14 @@ def _holds(path, sha):
         return False
 
 
+def _newest(path):
+    try:
+        got = board.git(path, "rev-parse", "HEAD") if path else None
+    except OSError:
+        got = None
+    return ", " + got.stdout.strip() if got is not None and got.returncode == 0 else ""
+
+
 def _is_file(path, sha, name):
     try:
         return board.git(path, "cat-file", "-e", "%s:%s" % (sha, name)).returncode == 0
@@ -421,6 +429,10 @@ def judge(config, rec, o, answer):
     now = (o.get("report") or {}).get("commit")
     if now and not same_commit(answer["commit"], now):
         raise Wrong("it judged commit %s, and %s was reported at %s" % (answer["commit"] or "(none named)", oid, now))
+    at = repository(config, rec, o)[1]
+    if not now and (not same_commit(answer["commit"], answer["commit"]) or at and not _holds(at, answer["commit"])):
+        raise Wrong("%s was reported with no commit, so the answer names the one it was read at, and %s" % (
+            oid, "%r is none of the repository's" % answer["commit"] if answer["commit"] else "it names none"))
     cap, have = config.board["answer_words"], words(answer)
     if have > cap:
         raise Wrong("it is %d words, over board.answer_words (%d): say each fault in fewer" % (have, cap))
@@ -456,7 +468,6 @@ def judge(config, rec, o, answer):
         for i, f in enumerate(answer["faults"], 1):
             _judge_second(config, i, f, before, changed)
         for i, f in enumerate(answer["later"], 1):
-            at = repository(config, rec, o)[1]
             if at and now and not any(_is_file(at, c, _path(f["where"])) for c in (now, before[-1].get("commit")) if c):
                 raise Wrong("`later` fault %d: the repository holds no %s: write its place as store/clock.py:12" % (
                     i, _path(f["where"])))
@@ -575,8 +586,9 @@ def _task_for(rec, o, f, taken):
     title = " ".join(plain(f["what"]).split()[:12])
     kind = "chore" if of.get("type") == "chore" and of.get("component") == "vault" else "task"      # the vault's own
     front = {"type": kind, "id": tid, "goal": "[[%s]]" % goal, "builds": [], "component": of.get("component") or "",
-             "waits_for": [], "rank": str(of.get("rank") or 0), "state": "planned", "orders": [], "replaces": [],
-             "holds": [], "tags": [kind]}
+             "waits_for": [], "rank": str(of.get("rank") or 0),
+             "state": "open" if kind == "chore" else "planned",      # the loop orders the vault's from there: nobody plans it
+             "orders": [], "replaces": [], "holds": [], "tags": [kind]}
     body = "\n\n## Found by the inspector\n\nFound ruling on %s, in a part that did not change since its first look. For " \
            "%s, %s, at %s: %s\n" % (o["id"], f["requirement"] or "no requirement", f["question"], f["where"],
                                     plain(f["what"]))
@@ -731,6 +743,8 @@ def brief(config, oid, now=None, start=False):
         "repository: %s%s" % (name or "not named", " at %s" % path if path else _where_to_look(config, o))]
     if report.get("commit"):
         out.append("commit: %s" % report["commit"])
+    else:                                                 # a check order's: the kit made it, and reported no commit
+        out.append("commit: none was reported: read it at the repository's newest%s, and name that commit" % _newest(path))
     if frozen.get("commit"):
         out.append("tests accepted at: %s" % frozen["commit"])
     tests = dict(frozen.get("tests") or {}, **(report.get("tests") or {}))
@@ -743,7 +757,7 @@ def brief(config, oid, now=None, start=False):
             out.append("- ^%s %s%s%s" % (r["id"], r["text"], " [test: %s]" % tests[r["id"]] if tests.get(r["id"]) else "",
                                          " [met at: %s]" % report["met"][r["id"]] if (report.get("met") or {}).get(r["id"])
                                          else ""))
-            out += _marks(r) + _section(config, r)
+            out += _marks(r, asked) + _section(config, r)
     if not may:
         out.append("- none: a chore; its text is what it is judged by")
     replaces = (task or {}).get("front", {}).get("replaces") or []
@@ -771,13 +785,14 @@ def brief(config, oid, now=None, start=False):
     return out
 
 
-def _marks(r):
+def _marks(r, asked=CODE):
     """What a requirement's own marks ask of the inspection, [lines]: the owner's to run, or the vault's check."""
     import vaultnotes
     out = []
     for line in r.get("lines") or []:
         if re.match(r"^\s*run::\s*owner\b", line):
-            out.append("  the owner's to run: nobody here runs its test; its row is `%s`, with its `run`" % OWNER_RUN)
+            out.append("  the owner's to run: nobody here runs its test" + (
+                "" if asked == TESTS else "; its row is `%s`, with its `run`" % OWNER_RUN))
         m = vaultnotes.CHECK_RE.match(line)
         if m:
             try:

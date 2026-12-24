@@ -227,7 +227,8 @@ class SecondLook(I.Inspected):
             rec = self.rec()
             rec.tasks["alpha-t1"]["front"].update(front)
             item = self.ins._task_for(rec, {"id": "x", "task": "alpha-t1"}, self.fault(), [])
-            self.assertEqual((item["front"]["type"], item["front"]["tags"]), (want, [want]))
+            self.assertEqual((item["front"]["type"], item["front"]["tags"], item["front"]["state"]),
+                             (want, [want], "open" if want == "chore" else "planned"), "the loop orders an open one")
 
     def test_a_fault_in_a_file_taken_away_is_never_a_later_one(self):
         oid = self.report(files={"tests/test_clock.py": "x = 1\n", "tests/test_far.py": "far = 1\n"})

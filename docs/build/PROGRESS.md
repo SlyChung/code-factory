@@ -2870,3 +2870,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.2 review 8 (V22.1's 9b625eb taken in): 2 findings, both real; 2 tests fail on the code before. A tests order's
   rows could read `passing`, so the conformance note called unwritten code proved: they read `pending` now, or `passing` for
   a test marked existing. The ruling kept the commit as the answer wrote it, words and all: as it was reported now.
+- 2026-12-24 V22.2 review 9: 3 findings, all real; 3 tests fail on the code before. A check order, which the kit reports with
+  no commit, could be confirmed at none: the brief names the newest, and the answer must name one the repository holds; a
+  tests order's brief asked for an `owner run` row the kit then refused; and a fault filed as the vault's chore stayed
+  planned, where nobody is told of it: it is filed open.

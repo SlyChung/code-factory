@@ -20,7 +20,7 @@ def make(board, rec, oid, verdict, failed=(), notes="", **more):
         if before:
             f["on"] = "named" if any(inspections._names_it(b, f) for b in before) else "changed"
         faults.append(f)
-    doc = {"order": oid, "commit": (o.get("report") or {}).get("commit") or "", "verdict": verdict,
+    doc = {"order": oid, "commit": (o.get("report") or {}).get("commit") or "abc1234", "verdict": verdict,
            "risk": "strict" if risks else "light", "touches": risks, "why": "it reads one value",
            "faults": faults, "later": [],
            "rows": [{"requirement": r, "test": "test_one",

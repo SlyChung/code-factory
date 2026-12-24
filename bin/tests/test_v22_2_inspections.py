@@ -135,6 +135,18 @@ class TheAnswer(Inspected):
         self.deny(oid, self.fault(), commit=sha[:8])
         self.assertEqual(self.o(oid)["rulings"][-1]["commit"], sha)
 
+    def test_an_order_reported_with_no_commit_is_read_at_one_the_answer_names(self):
+        """A check order: the kit makes it reported, with the places alone."""
+        oid = self.report()
+        order = dict(self.o(oid), kind="met", report={"met": {r: "store/clock.py:1" for r in self.reqs}, "at": NOW})
+        self.board.write_files(self.vault, {self.board.item_rel("orders", order): json.dumps(order)}, "x")
+        head = self.git("rev-parse", "HEAD")
+        self.assertIn("read it at the repository's newest, %s, and name that commit" % head,
+                      "\n".join(self.ins.brief(self.config(), oid)))
+        for bad in ("", "HEAD", "abc1234"):
+            self.not_ruled(oid, self.answer(oid, commit=bad), "was reported with no commit")
+        self.assertIn("passing \u00b7 " + head, self.filed(oid, self.answer(oid, commit=head)).stdout)
+
     def test_a_missing_answer_is_never_ruled_on(self):
         oid = self.report()
         said = self.not_ruled(oid, os.path.join(self.root, "none.json"), "no answer can be read")
@@ -334,7 +346,8 @@ class TheBrief(Inspected):
         self.reqs.append("alpha-t1-r3")
         said = self.brief(self.report())
         self.assertEqual(said.count("the owner's to run"), 1)
-        self.assertIn("its row is `owner run`, with its `run`", said.split("^alpha-t1-r3")[1])
+        self.assertNotIn("its row is `owner run`", said, "a tests order's is `pending`")
+        self.assertIn("its row is `owner run`, with its `run`", self.brief(self.report("code")).split("^alpha-t1-r3")[1])
 
     def test_it_says_where_the_section_of_each_requirement_is(self):
         for text, spec in (("The clock keeps commit 3", "clock-r7"), ("The clock keeps commit 4", "clock-r8")):
