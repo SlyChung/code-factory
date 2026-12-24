@@ -151,6 +151,27 @@ class Closing(C.Checking):
         self.assertEqual([f["found"] for f in fleetcheck.check_vault(self.config(), None) if f["rule"] == "board.accomplished"
                           and "shop-g1" in f["path"]], [])
 
+    def test_a_drop_asked_before_the_close_is_agreed_after_it(self):
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            self.board.requirements(rec.tasks[self.a])[0]["lines"] = ["  spec:: ^bills-a"]
+            self.board._save(self.vault, rec, "tasks", rec.tasks[self.a], "test", NOW, "set", {})
+        self.cmd("planner", "drop", self.a, "--why", "nobody will use it")
+        self.ended(self.under_way())
+        self.cmd("planner", "carry", "5", "--to", "shop-g2")
+        self.cmd("owner", "sign", "5", "close", "--confirm")
+        self.cmd("keeper", "agree", self.a)
+        self.assertEqual(self.t(self.a)["left"]["how"], "dropped")
+
+    def test_a_task_carried_twice_is_followed_from_its_own_goal(self):
+        import vaultnotes
+        line = lambda to: [{"task": "shop-t1", "requirement": None, "to": to, "why": "left", "line": 1}]      # noqa: E731
+        goals = {"shop-g9": {"after": [], "carried": line("shop-g10")}, "shop-g10": {"after": [], "carried": line("shop-g11")},
+                 "shop-g11": {"after": [], "carried": []}}
+        for own in ({"shop-t1": "shop-g9"}, None):
+            chain = vaultnotes.carried_chain(goals, own)["shop-t1"]
+            self.assertEqual([(a, b) for a, b, _ in chain], [("shop-g9", "shop-g10"), ("shop-g10", "shop-g11")])
+
     def closed_with_a_gap(self):
         self.cmd("planner", "gap", "add", "5", "task", "which of the two?", "--holds", self.b)
         oid = self.work(self.a, "smiths")

@@ -368,13 +368,14 @@ def receiver(goals, giver, item, task_goal=None):
 
 def carried_chain(goals, task_goal=None):
     """{task: [(giver, receiver, item)]} following each carried task from goal to goal, in order. A loop stops.
-    task_goal: {task: its goal}, so a line naming another goal's task carries it into that goal."""
+    task_goal: {task: its goal}, so a line naming another goal's task carries it into that goal. A chain begins at the goal
+    no other line carries the task to (v22.3: a task may be carried twice), the task's own first."""
     by_giver = {}
     for gid, g in goals.items():
         for item in g.get("carried") or []:
             by_giver.setdefault((gid, item["task"]), item)
-    out = {}
-    for (gid, task), item in sorted(by_giver.items()):
+    out, got = {}, {(receiver(goals, gid, item, task_goal), task) for (gid, task), item in by_giver.items()}
+    for (gid, task), item in sorted(by_giver.items(), key=lambda x: (x[0] in got, (task_goal or {}).get(x[0][1]) != x[0][0], x[0])):
         if task in out:
             continue
         chain, at, seen = [], gid, set()

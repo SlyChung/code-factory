@@ -2995,3 +2995,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   carried with its task, as one held is, and the owner reads that it goes on; the vault's check excuses what a finding of the
   phase's check waits on; an inspector stopped with the check and another order picked is told each one's own ending. 2 tests
   and one changed, failing before.
+- 2026-12-24 V22.3 the seventh full run, at bfc53467 (review 16's fixes): 9,899 tests, 9,894 passed, 0 not, 5 skipped, 980 s.
+- 2026-12-24 V22.3 review 18: 2 findings, both real, fixed. A drop put to the vault before the close can still be agreed
+  after it; a task carried twice is followed from its own goal, whatever the goals are called (an older fault that carrying
+  at each close would have met). 2 tests, failing before.

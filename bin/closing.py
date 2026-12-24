@@ -570,7 +570,7 @@ def _leaves(rec, tid, how, why, who, now, to=None):
     or while anything still waits on it. -> [(kind, item)], the task first."""
     st, item = of(rec), _task(rec, tid, how)
     verb = {"merged": "merge", "dropped": "drop", "moved": "move"}[how]
-    if st.kind(tid) != PUNCH:
+    if st.kind(tid) != PUNCH and not (how == "dropped" and st.kind(tid) is None and st.brought(tid)):     # asked before the close
         raise board.Refused("%s: %s is %s: only a punch-list task leaves the list" % (
             verb, tid, "must-finish" if st.kind(tid) else "in a phase with no lists"))
     if st.done(tid):
