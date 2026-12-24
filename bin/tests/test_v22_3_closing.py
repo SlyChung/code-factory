@@ -330,6 +330,44 @@ class GapsForEachRequirement(C.Checking):
         self.assertIn("Old Prices", said)
         self.assertNotIn("[[", said)
 
+    def test_a_task_open_again_for_what_it_gained_is_nobody_s_mistake(self):
+        import efficiency_records
+        from unittest import mock
+        self.reported(self.work(self.b, "smiths"))
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+
+        def mistakes():
+            with mock.patch.object(efficiency_records, "board_history", return_value={
+                    self.b: [(P.NOW, "proposed done"), (P.NOW + 300, "open")]}):
+                got = efficiency_records.read(self.vault, os.path.join(self.root, "mail"), os.path.join(self.root, "runs"), {}, "owner", {})
+            return [m["task"] for m in got["mistakes"] if m["kind"] == "done not accepted"]
+        self.assertEqual(mistakes(), [])
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            o, = self.board.task_orders(rec, self.b)
+            self.board._save(self.vault, rec, "orders", dict(o, rulings=[{"verdict": "deny", "at": P.NOW + 290}]), "test", P.NOW, "set", {})
+        self.assertEqual(mistakes(), [self.b], "a report refused is one as before")
+
+    def test_what_left_the_list_unbuilt_breaks_nothing(self):
+        import board_source
+        import datetime
+        self.confirmed("shop-t2")
+        self.board.derive(self.vault, P.NOW)
+        self.cmd("planner", "drop", self.a, "--why", "nobody will use it")
+        kept = board_source.read_vault
+        from unittest import mock
+
+        def failing(*a, **k):
+            v = kept(*a, **k)
+            v["conformance"] = {"x": {"rows": {r["id"]: {"result": "failing", "by": [], "commit": None}
+                                               for t in v["tasks"].values() for r in t["requirements"]}}}
+            return v
+        with mock.patch.object(board_source, "read_vault", failing):
+            _, board, roadmap = board_source.BoardSource(self.vault, datetime.timezone.utc).build()
+        broken = str([g.get("broken") for g in roadmap["goals"]]) + str(board.get("broken_elsewhere"))
+        self.assertIn("shop-t2-r1", broken, "one that was built does")
+        self.assertNotIn(self.a + "-r1", broken)
+
     def test_a_merge_keeps_what_the_closed_phase_counted(self):
         with self.board.locked(self.vault):
             rec = self.rec()

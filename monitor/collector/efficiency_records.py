@@ -448,6 +448,18 @@ def commit_subjects(repo):
 
 
 # ------------------------------------------------------------------ putting it together
+def _gained(vault):
+    """{task: when its orders were denied}, of the tasks another was merged into (v22.3): one of them opens again with no report
+    refused, for what it gained."""
+    import board
+    try:
+        rec = board.load(vault) if board.exists(vault) else None
+    except Exception:
+        rec = None                                # a record that cannot be read: the notes alone, as before it
+    return {} if rec is None else {t: [r.get("at") or 0 for o in board.task_orders(rec, t) for r in o.get("rulings") or []
+                                       if r.get("verdict") == "deny"] for t, item in rec.tasks.items() if item.get("gained")}
+
+
 def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.utc):
     """-> {history, done, proven, tasks_done, mistakes, rework_from, active}. roster: {stem: type}; crew: {repository
     path: trade}; tz: the project's time zone, for days."""
@@ -475,6 +487,7 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
     import board
     done, proven, tasks_done, mistakes, rework = {}, [], [], [], {}
     unbuilt = board.unbuilt(vault)                # v22.3 (K3): merged, dropped or moved: no work done
+    gained = _gained(vault)
     conf = read_conformance(vault)
     for tid, runs_ in history.items():
         first_done = next((t for t, s in runs_ if s == "done"), None)
@@ -487,7 +500,7 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
             if n:
                 proven.append({"day": done[tid], "task": tid, "agent": agent, "n": n})
         for (t0, s0), (t1, s1) in zip(runs_, runs_[1:]):
-            if s0 == "proposed done" and s1 == "open":
+            if s0 == "proposed done" and s1 == "open" and not (tid in gained and not any(t0 - 60 <= at <= t1 + 60 for at in gained[tid])):
                 mistakes.append({"kind": "done not accepted", "agent": agent, "sub": sub_for(agent, "implementation"),
                                  "task": tid, "t": t1})
                 rework[tid] = min(rework.get(tid, t1), t1)

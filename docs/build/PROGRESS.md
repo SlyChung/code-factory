@@ -3069,3 +3069,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.3 review 42: 2 findings, both real, on review 41's way to judge the vault's merged faults, which its pages
   contradict. Simpler: of the vault's own, a task with no requirement yet is given one before it is merged. 1 test, failing before.
 - 2026-12-24 V22.3 review 43: 1 finding, real: that was asked before what refuses the merge anyway. More of one test, failing before.
+- 2026-12-24 V22.3 full run at review 41 (33fd7535): 9,943 run, 9,938 passed, 0 failed, 5 skipped (1,005 s). Review 44: 2
+  findings, both real, on the dashboard: a task dropped, merged or moved unbuilt was `Broken after done`; and one open again for
+  what a merge brought it was counted as a refused report. 2 tests, both failing before.
