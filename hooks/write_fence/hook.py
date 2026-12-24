@@ -893,6 +893,8 @@ class Fence:
             if c.name == "factory" and c.args[:2] in READ_ONLY_FACTORY:
                 continue                                   # a read, by its name or by its path
             what = "factory " + " ".join(c.args[:2]) if c.name == "factory" else self.kit_by_path(c)
+            if not what and ["board", "rule"] in [c.args[n:n + 2] for n in range(len(c.args))]:
+                what = "board rule"                        # by whatever runs the kit's script (`uv run`, `python3 -m`)
             if what:
                 raise Refusal("INSPECTOR_SUBAGENT", "`%s` is the inspector's own: %s files no ruling; lane missed: return "
                               "what you found, and the inspector files the verdict" % (what, sub))

@@ -2855,3 +2855,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   now, once a report. A fault cited by its whole path could be filed neither way; one in a deleted file could be put off; the
   planner's strict mark did not reach a replacement or the code order; and `python3 -W ignore <the kit's script>` hid a ruling
   from the fence. The fence: 3,113 checks.
+- 2026-12-24 V22.2 review 6: 3 findings, all real; 2 tests and 4 fence cases fail on the code before. An inspector past its
+  context's threshold was told of more reports, so it was never cleared; a code order nobody had picked lost its tests' raise
+  when replaced; `uv run` or `python3 -m` hid a ruling from the fence, which now refuses `board rule` to a subagent of the
+  inspector's by whatever runs it. The fence: 3,117 checks.

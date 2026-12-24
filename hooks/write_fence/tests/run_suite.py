@@ -2701,7 +2701,10 @@ def review_46_inspector_subagents():
         for cmd in ("factory board rule wo-%d confirm" % 7, "factory board rule wo-%d --answer %s" % (7, copy),
                     "python3 %s board rule wo-%d confirm" % (os.path.join(os.path.dirname(KIT_HOOKS), "bin", "factorycli.py"), 7),
                     "python3 -W ignore -X dev %s board rule wo-%d  confirm" % (
-                        os.path.join(os.path.dirname(KIT_HOOKS), "bin", "factorycli.py"), 7)):
+                        os.path.join(os.path.dirname(KIT_HOOKS), "bin", "factorycli.py"), 7),
+                    "uv run %s board rule   wo-%d confirm" % (os.path.join(os.path.dirname(KIT_HOOKS), "bin", "factory"), 7),
+                    "PYTHONPATH=%s python3 -m factorycli board rule wo-%d confirm" % (
+                        os.path.join(os.path.dirname(KIT_HOOKS), "bin"), 7)):
             B("v22.2 %s never rules: %s" % (sub, " ".join(cmd.split()[-3:])), "inspector", cmd, 2, "INSPECTOR_SUBAGENT", **a)
         B("v22.2 %s reads the board" % sub, "inspector", "factory board show wo-%d" % 7, 0, **a)
     B("review 46 the inspector itself still rules", "inspector", "factory board rule wo-%d confirm" % 7, 0)
@@ -3070,7 +3073,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3113
+CHECKS = 3117
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

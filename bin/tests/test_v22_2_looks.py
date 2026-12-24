@@ -94,6 +94,16 @@ class LightOrStrict(I.Inspected):
         self.filed(new, self.answer(new, risk="strict", touches=["data"]))
         self.assertEqual(self.o(code).get("raised"), ["data"])
 
+    def test_a_raise_reaches_the_replacement_of_a_code_order_nobody_picked(self):
+        tests = self.report()
+        code, new = [self.board.add_order(self.vault, "alpha-t1", "smiths", NOW, who="planner", after=[tests],
+                                          covers=self.reqs, extra={"kind": "code", "risk": risk}) for risk in (["access"], [])]
+        self.board.change(self.vault, new, {"after": []}, "kit", NOW)
+        self.filed(tests, self.answer(tests, risk="strict", touches=["data"]))
+        self.assertEqual(self.o(code)["raised"], ["data"])
+        self.board.withdraw(self.vault, code, new, "planner", NOW + MIN)
+        self.assertEqual(self.o(new).get("raised"), ["data"], "the raise; not a mark of the planner's nobody ruled by")
+
     def test_strict_with_none_of_the_three_is_refused(self):
         oid = self.report()
         self.not_ruled(oid, self.answer(oid, risk="strict"), "names none of the three")

@@ -1481,8 +1481,9 @@ def withdraw(vault, oid, replaced_by, who, now):
                                 % (oid, r, o.get("task"), r))
         new = json.loads(json.dumps(new))
         new["replaces"] = oid
-        if o.get("rulings"):                      # v22.2 (K3): nothing lowers an order an inspection judged strict
-            _hold_strict(o, new)
+        # v22.2 (K3): nothing lowers what an inspection judged strict; a mark nobody has ruled by is the planner's to put
+        # right
+        _hold_strict(o if o.get("rulings") else {"raised": o.get("raised")}, new)
         closed = []                               # the third round on #53: the kit's own holds go with it
         for l in o.get("links") or []:
             if l.get("by") != "kit" or _resolved(rec, l["kind"], l["id"]):

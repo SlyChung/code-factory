@@ -1222,6 +1222,9 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
             continue
         lane = lanes.get(stem)
         at_work = not fleetwatch.turn_over(lane)     # its subagents, or itself: only at its own prompt is it told
+        cap = config.fresh_for(stem).get("threshold")
+        if at_work and cap and ((lane or {}).get("context_tokens") or 0) > cap:
+            continue                              # past its context's threshold: those it is on end, and it is cleared
         if at_work and (not fleetwatch.own_turn_over(lane) or not (boxes or {}).get(stem, True)
                         or stem in (state.get("starts_owed") or {}) or stem in (state.get("clears_owed") or {})
                         or housekeep.open_run(config, stem)):
