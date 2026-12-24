@@ -2788,3 +2788,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   tests; on the old code all of the runner's and GitHub's fail (17 errors, 2 failures).
 - 2026-12-24 V22.1 K5: no test removed. The slowest files wait on real installs, real `factory-up` runs and real terminals;
   proving one of their tests spare would have taken longer than the seconds it saves.
+- 2026-12-24 V22.1 review 1: five findings, all real, each shown failing first (11 failures, 1 error). A slow machine's own times
+  no longer turn its next run red: the 30-second line goes by the committed times. The monitor's readers and two of the
+  commands look at the record once for all their notes, not once a note. A thread that meets an unreadable record no
+  longer empties what another's look holds. A quick run follows a test helper that names a file to the tests built on it.
+  A pull request's quick run fails on an unnamed skip and runs the MCP server's secret tests against the real server.

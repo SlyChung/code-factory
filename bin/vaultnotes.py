@@ -8,6 +8,7 @@ note's table. A note that is not what its format says raises Malformed, whose me
 the note's content.
 """
 import contextlib
+import functools
 import datetime
 import os
 import re
@@ -73,6 +74,15 @@ def one_look(vault):
         return contextlib.nullcontext()
     import board                                  # bin/board.py, which imports this module
     return board.look(vault)
+
+
+def looks_once(fn):
+    """v22.1 (K3): for a reader of many notes whose first argument is the vault: all of them from one_look."""
+    @functools.wraps(fn)
+    def reader(vault, *args, **kw):
+        with one_look(vault) if vault else contextlib.nullcontext():
+            return fn(vault, *args, **kw)
+    return reader
 
 
 def board_notes(vault):

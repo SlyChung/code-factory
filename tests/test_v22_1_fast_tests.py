@@ -131,6 +131,9 @@ class WhatCovers(unittest.TestCase):
                 "run_tests.py": ["tests/test_run_tests.py", "tests/test_v22_1_fast_tests.py"],
                 ".github/workflows/ci.yml": ["tests/test_ci_without_secret.py"],
                 "tests/test_agents.py": ["tests/test_agents.py"],
+                "monitor/collector/collector.py": ["monitor/tests/test_collector_auth.py"],
+                "bin/standing.py": ["bin/tests/test_v20_day.py"],
+                "bin/tests/fakecli/claude": ["bin/tests/test_v19_2_forms.py", "bin/tests/test_v21_5_fill.py"],
                 "bin/tests/day.py": ["bin/tests/test_v20_day.py", "bin/tests/test_v20_1_floor_reads.py"]}.items():
             with self.subTest(path):
                 run, why = self.cover(path)
@@ -238,12 +241,13 @@ class TheLine(InProcess):
     """K7: a test file over the line fails the run, by its recorded time or by a time no slow machine explains."""
 
     def piece(self, name, seconds, recorded, status="ok"):
-        p = run_tests.Piece("kit", "kit:" + name, ".", spec={}, recorded=recorded)
+        p = run_tests.Piece("kit", "kit:" + name, ".", spec={}, recorded=recorded)      # here, what is committed
         p.seconds, p.status = seconds, status
         return p
 
     def over(self, *pieces, long=None):
-        return [o[0] for o in run_tests.over_the_line(list(pieces), long or {})]
+        return [o[0] for o in run_tests.over_the_line(
+            run_tests.by_file(pieces, {p.name: p.recorded for p in pieces if p.recorded is not None}), long or {})]
 
     def test_what_crosses_it(self):
         line = run_tests.LINE
@@ -257,6 +261,16 @@ class TheLine(InProcess):
                 self.assertEqual(got, [name] if crossed else [])
         long = {"tests/test_x.py": "why"}
         self.assertEqual(self.over(self.piece("tests/test_x.py", 500, 500), long=long), [])
+
+    def test_a_slow_machine_s_own_times_do_not_turn_its_next_run_red(self):
+        """The review of v22.1: a run's times are kept in .test-run and were then read as the recorded ones."""
+        self.write("tests/test_slow.py", "import time, unittest\nclass S(unittest.TestCase):\n"
+                                         "    def test_s(self):\n        time.sleep(0.5)\n")
+        self.write("tests/durations.json", json.dumps({"kit:tests/test_slow.py": 0.3}))
+        self.enterContext(mock.patch.object(run_tests, "LINE", 0.4))
+        for _ in range(3):
+            code, out = self.main()
+            self.assertEqual(code, 0, out)
 
     def test_a_file_s_classes_count_together(self):
         a, b = self.piece("tests/test_x.py::A", 20, 20.0), self.piece("tests/test_x.py::B", 20, 20.0)
@@ -361,6 +375,17 @@ class WhatGitHubRuns(unittest.TestCase):
 
     def job(self, name):
         return re.search(r"^  %s:\n(.*?)(?=^  [a-z][\w-]*:\n|\Z)" % name, self.ci, re.S | re.M).group(1)
+
+    def test_a_pull_request_still_runs_the_server_s_secret_tests_and_hides_no_skip(self):
+        """The review of v22.1: with no mcp and no --skips-fail, a leak of the secret into the log would pass here."""
+        quick, full = self.job("quick"), self.job("tests")
+        step = re.search(r"mcp==[\d.]+.*?tests\.test_v20_mcp_log.*?grep -q \"skipped\"", full, re.S)
+        again = re.search(r"mcp==[\d.]+.*?tests\.test_v20_mcp_log.*?grep -q \"skipped\"", quick, re.S)
+        self.assertEqual(again and " ".join(again.group(0).split()), " ".join(step.group(0).split()))
+        self.assertIn("--skips-fail", quick)
+        allowed = lambda job: set(re.findall(r'--allow-skip "([^"=]+)=', job))  # noqa: E731
+        self.assertEqual(allowed(quick) - allowed(full), set())
+        self.assertFalse([a for a in allowed(quick) if "v19_7" in a or "v20_1_release" in a], "it has the history")
 
     def test_the_two_runs(self):
         quick, full = self.job("quick"), self.job("tests")

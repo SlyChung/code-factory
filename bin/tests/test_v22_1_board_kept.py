@@ -15,12 +15,15 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import test_v19_1_commands as C  # noqa: E402
+
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(HERE)), "monitor", "collector"))
 
 COUNTING, OPENED = [None], []
 
@@ -250,6 +253,49 @@ class OneLook(Kept):
                 with self.assertRaises(self.board.Unreadable):
                     self.board.load(self.vault)
 
+    def test_another_thread_that_finds_it_unreadable_leaves_a_look_what_it_read(self):
+        """The review of v22.1: that thread emptied the record this one's look holds, and the next read here was a
+        TypeError no reader expects."""
+        path = self.path()
+        with self.board.look(self.vault):
+            first = self.everything(self.board.load(self.vault))
+            with open(path, "w") as h:
+                h.write("{")
+            said = []
+
+            def other():
+                try:
+                    self.board.load(self.vault)
+                except self.board.Unreadable as e:
+                    said.append(e)
+            thread = threading.Thread(target=other)
+            thread.start()
+            thread.join()
+            self.assertEqual(len(said), 1)
+            self.assertEqual(self.everything(self.board.load(self.vault)), first)
+
+    def test_a_reader_of_every_note_looks_once(self):
+        """The review of v22.1: the monitor's readers looked at every file of the record once for each note."""
+        import board_source
+        import efficiency_records
+        import factorytimes
+        import fleetcheck
+        import health_source
+        config = self.config()
+        readers = {"board_source.read_vault": lambda: board_source.read_vault(self.vault),
+                   "health_source.vault_chores": lambda: health_source.vault_chores(self.vault),
+                   "efficiency_records.read_tasks": lambda: efficiency_records.read_tasks(self.vault),
+                   "efficiency_records.notes_history": lambda: efficiency_records.notes_history(self.vault),
+                   "factorytimes._task_goals": lambda: factorytimes._task_goals(config),
+                   "fleetcheck.Check.read": lambda: fleetcheck.Check(config).read()}
+        real = self.board._read_kept
+        for name, read in readers.items():
+            looks = []
+            with self.subTest(name), mock.patch.object(sys.modules["board"], "_read_kept",
+                                                       lambda *a: looks.append(a[1]) or real(*a)):
+                read()
+                self.assertTrue(looks, "it reads the record")
+                self.assertEqual(len(looks), len(set(looks)))
 
 
 if __name__ == "__main__":

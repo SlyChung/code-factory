@@ -442,15 +442,16 @@ def vault_chores(vault):
     if binp not in sys.path:
         sys.path.insert(0, binp)
     import vaultnotes
-    found = vaultnotes.grouped_notes(os.path.join(vault, vaultnotes.TASKS), vault=vault)   # v15.2: flat or by goal
     out = set()
-    for rel, path in (found if isinstance(found, list) else [])[:MAX_DECISIONS]:
-        try:
-            task = vaultnotes.parse_task(vaultnotes.read_note(path), vaultnotes.note_id(rel))
-        except vaultnotes.Malformed:
-            continue
-        if task["component"] == VAULT_COMPONENT:
-            out.add(task["id"])
+    with vaultnotes.one_look(vault):
+        found = vaultnotes.grouped_notes(os.path.join(vault, vaultnotes.TASKS), vault=vault)   # v15.2: flat or by goal
+        for rel, path in (found if isinstance(found, list) else [])[:MAX_DECISIONS]:
+            try:
+                task = vaultnotes.parse_task(vaultnotes.read_note(path), vaultnotes.note_id(rel))
+            except vaultnotes.Malformed:
+                continue
+            if task["component"] == VAULT_COMPONENT:
+                out.add(task["id"])
     return frozenset(out)
 
 

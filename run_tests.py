@@ -327,7 +327,6 @@ class Piece:
         self.suite, self.name, self.cwd, self.argv, self.spec = suite, name, cwd, argv, spec
         self.estimate, self.reader = estimate, reader
         self.recorded = recorded           # v20.2 (K9): the seconds its limit follows; None: none recorded
-        self.own = recorded is not None    # v22.1 (K7): whether that is this piece's own time, not its file's
         self.limit = None
         self.alone = next((why for pattern, why in ALONE.items() if fnmatch.fnmatchcase(name, pattern)), None)
         self.status, self.seconds, self.result, self.output, self.code = None, 0.0, None, "", None
@@ -358,9 +357,10 @@ def scratch_refusal():
                 tmp, n, TMPDIR_MAX, SOCKET_BYTES, RUNNER_ADDS, TESTS_ADD))
 
 
-def load_durations(root):
+def load_durations(root, files=(SEED, os.path.join(STATE, "durations.json"))):
+    """-> {piece: seconds}: the committed times, and over them this machine's own of its last runs."""
     out = {}
-    for path in (os.path.join(root, SEED), os.path.join(root, STATE, "durations.json")):
+    for path in (os.path.join(root, f) for f in files):
         try:
             with open(path) as h:
                 out.update({k: float(v) for k, v in json.load(h).items()})
@@ -397,9 +397,7 @@ def python_pieces(root, suite, listing, durations, split=True):
             if guess is None:
                 guess = (whole / len(groups)) if (cut and whole) else (whole if whole is not None else len(ids) * 0.5)
             # v20.2 (K9): a class with no time of its own is limited by its file's, which holds it
-            piece = Piece(suite, pname, cwd, spec=spec, estimate=guess, recorded=own if own is not None else whole)
-            piece.own = own is not None or (not cut and whole is not None)
-            pieces.append(piece)
+            pieces.append(Piece(suite, pname, cwd, spec=spec, estimate=guess, recorded=own if own is not None else whole))
     return pieces
 
 
@@ -583,7 +581,9 @@ def covering(root, changed, tests, texts=None, tracked=None):
         if path not in texts:
             says = names_it(path, count[os.path.basename(path)] <= 1)
             stem = os.path.splitext(os.path.basename(path))[0]        # every way of naming the file holds it
-            got |= {t for t in tests if t not in EXAMPLES and stem in texts.get(t, "") and says.search(texts[t])}
+            named = {t for t in texts if t not in EXAMPLES and stem in texts[t] and says.search(texts[t])}
+            got |= named & tests                       # ... and what is built on a helper that names it
+            got |= {q for t in sorted(named - tests) for q in importers(texts, t)} & tests
             if path.endswith(".py"):                       # a fixture that imports the file is used by other files too
                 stem = os.path.basename(path)[:-3]
                 got |= {q for t in sorted(got) if imports(texts.get(t, ""), stem) for q in importers(texts, t)} & tests
@@ -824,32 +824,38 @@ def is_slow(piece):
     return bool(piece.recorded) and piece.seconds > SLOW_FACTOR * piece.recorded and piece.seconds >= SLOW_MIN
 
 
-def by_file(pieces):
+def by_file(pieces, committed):
     """v22.1 (K7): -> {test file (a fence group's or a node suite's piece by its own name): (its suite, the seconds its
-    pieces took, the seconds recorded for them or None when any has none, whether every one of them passed)}."""
-    out = {}
+    pieces took, the seconds committed for it in tests/durations.json or None, whether every one of them passed)}.
+    Never against this machine's own times (.test-run): a slow one would then be over the line at its second run."""
+    out, times = {}, collections.defaultdict(float)
+    for name, seconds in committed.items():
+        times[name.split("::")[0]] += seconds
     for p in pieces:
         name = p.name.split("::")[0]
-        suite, took, recorded, ok = out.get(name, (p.suite, 0.0, 0.0, True))
-        own = p.recorded if p.own else None
-        out[name] = (suite, took + p.seconds, None if recorded is None or own is None else recorded + own,
-                     ok and p.status == "ok")
+        suite, took, _, ok = out.get(name, (p.suite, 0.0, None, True))
+        out[name] = (suite, took + p.seconds, times.get(name), ok and p.status == "ok")
     return out
 
 
-def slowness(pieces):
+def compared(files):
+    """-> (the seconds the files that passed and have a committed time took, the seconds committed for them)."""
+    both = [(took, recorded) for _, took, recorded, ok in files.values() if ok and recorded is not None]
+    return sum(t for t, _ in both), sum(r for _, r in both)
+
+
+def slowness(files):
     """-> how many times its recorded time this run's work took, never under 1: a busy machine is slow at everything."""
-    both = [(p.seconds, p.recorded) for p in pieces if p.status == "ok" and p.recorded and p.own]
-    known = sum(r for _, r in both)
-    return max(1.0, sum(s for s, _ in both) / known) if known else 1.0
+    took, recorded = compared(files)
+    return max(1.0, took / recorded) if recorded else 1.0
 
 
-def over_the_line(pieces, long=None):
-    """v22.1 (K7): -> [(piece name, its suite, what is wrong)] for each test file over LINE that LONG does not name."""
+def over_the_line(files, long=None):
+    """v22.1 (K7): files: by_file's. -> [(piece name, its suite, what is wrong)] for each test file over LINE that LONG does not name."""
     long = LONG if long is None else long
-    allowed = LINE * SLOW_FACTOR * slowness(pieces)
+    allowed = LINE * SLOW_FACTOR * slowness(files)
     out = []
-    for name, (suite, took, recorded, ok) in sorted(by_file(pieces).items()):
+    for name, (suite, took, recorded, ok) in sorted(files.items()):
         if not ok or name.split(":", 1)[1] in long:
             continue
         if recorded is not None and recorded > LINE:
@@ -1211,7 +1217,8 @@ def run_body(args, out, root, result_path, suites, head, refuse):
                              "the fence's pieces made %d checks and its suite names %d" % (per["fence"]["run"],
                                                                                          fence_checks)})
             suites_failed.append("fence")
-    over = [] if interrupted or args.serial else over_the_line(pieces)
+    files = by_file(pieces, load_durations(root, (SEED,)))
+    over = [] if interrupted or args.serial else over_the_line(files)
     for name, suite, said in over:
         per[suite]["errors"] += 1
         failures.append({"suite": suite, "piece": name, "id": said, "traceback": said})
@@ -1222,10 +1229,9 @@ def run_body(args, out, root, result_path, suites, head, refuse):
                finished=now_iso())
     if quick:                                    # v22.1 (K6): never read as a full pass, whatever reads `passed`
         doc.update(quick=quick, quick_passed=code == 0)
-    files = by_file(pieces)
-    timed = [p for p in pieces if p.status == "ok" and p.own and p.recorded is not None]
-    work = {"seconds": round(sum(p.seconds for p in pieces), 1), "recorded": round(sum(p.recorded for p in timed), 1),
-            "of_which_recorded": round(sum(p.seconds for p in timed), 1),
+    timed, recorded = compared(files)
+    work = {"seconds": round(sum(p.seconds for p in pieces), 1), "recorded": round(recorded, 1),
+            "of_which_recorded": round(timed, 1),
             "not_recorded": sorted(n for n, f in files.items() if f[2] is None)}
     slowest = [{"file": n, "seconds": round(f[1], 1), "recorded": f[2] if f[2] is None else round(f[2], 1)}
                for n, f in sorted(files.items(), key=lambda i: -i[1][1])[:SLOWEST]]
