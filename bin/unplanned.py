@@ -246,7 +246,8 @@ def holding(rec, goal):
     g = rec.goals.get(goal)
     phase = str(((g or {}).get("front") or {}).get("phase") or "")
     import closing
-    tasks = {tid for tid, g_ in closing.of(rec).homes.items() if g_ == goal}
+    st = closing.of(rec)                       # what a closed phase's punch list left with it holds up only itself
+    tasks = {tid for tid, g_ in st.homes.items() if g_ == goal and not st.brought(tid)}
     out = []
     for gid, gap_ in sorted(rec.gaps.items(), key=lambda kv: _n(kv[0])):
         if gap_.get("closed") or gap_.get("level") not in OPENING:

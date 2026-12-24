@@ -534,8 +534,8 @@ def pick_refused(config, stem, oid, now=None):
     if places.multi(config, stem):                # v21 (K2, K3): several orders in work, one to a repository
         return several_refused(config, rec, stem, oid, now)
     other = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked"
-                   and o["id"] != oid)
-    if other:
+                   and o["id"] != oid and (o.get("kind") != "phase" or (rec.orders.get(oid) or {}).get("kind") == "phase"))
+    if other:                                     # v22.3 (K6): a phase's check is hours long: beside it the rest goes on
         return ONE_A_SESSION % ("%s is picked: end it on a form first" % other[0])
     state = read_state(config)
     if not state:                                 # the loop has not run: nothing it owes

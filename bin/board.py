@@ -1126,7 +1126,8 @@ def pick(vault, oid, who, now):
         o.setdefault("picked_at", now)          # v19.3 (K1): picked once, so the task after it nears opening
         if o.get("task") and not before and "list" not in o:   # v22.3 (K8): the list its task is on, kept from its first pick
             import closing
-            on = closing.of(rec).kind(o["task"])
+            st = closing.of(rec)
+            on = st.kind(o["task"]) or (closing.PUNCH if st.left_over(o["task"]) else None)
             if on:
                 o["list"] = on
     _order_change(vault, oid, who, now, "pick", apply)

@@ -184,11 +184,14 @@ class Standing:
         what a closed phase left for one the owner has not opened."""
         return not self.left_over(task) and (self.kind(task) != PUNCH or self.phase(task) in self.held)
 
-    def left_over(self, task):
-        """Whether a closed phase's punch list left this task to a phase that is not open yet."""
+    def brought(self, task):
+        """Whether a closed phase's punch list left this task to a later one, and nothing has made it must-finish since."""
         t = self.rec.tasks.get(task) or {}
-        return bool(t.get("carried")) and (t.get("list") or {}).get("on", PUNCH) == PUNCH and task not in self.must and not is_live(
-            self.phases.get(self.phase(task)) or {})
+        return bool(t.get("carried")) and (t.get("list") or {}).get("on", PUNCH) == PUNCH and task not in self.must
+
+    def left_over(self, task):
+        """Whether it is one brought to a phase that is not open yet."""
+        return self.brought(task) and not is_live(self.phases.get(self.phase(task)) or {})
 
     def working(self, task):
         """Whether its goal takes work on: it is working; or its goal is met (ready for review or signed off) and its phase,
@@ -1426,7 +1429,12 @@ def closing_items(rec, p, who, now, day):
     for span in p.get("held") or []:
         if span.get("to") is None:
             span["to"] = now
-    for t in st.punch(n):
+    phase = {t: str((rec.goals[_receiver(rec, p, t)].get("front") or {}).get("phase") or "") for t in left}
+    for _, g in sorted(rec.gaps.items()):         # an open gap on nothing but what is carried is the later phase's to see
+        there = {phase.get(h) for h in g.get("holds") or []}
+        if not g.get("closed") and len(there) == 1 and None not in there:
+            out.append(("gaps", dict(g, phase=there.pop())))
+    for t in left:
         to, giver, item = _receiver(rec, p, t), st.homes[t], _copy(rec.tasks[t])
         g = goals.setdefault(giver, _copy(rec.goals[giver]))
         g["body"].append({"text": ["carried forward:: [[%s]] - left on the punch list when phase %s closed · to [[%s]]" % (t, n, to)]})

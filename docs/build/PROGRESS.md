@@ -2979,3 +2979,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.3 review 13: 2 findings, both real, fixed. An inspector with a phase's check picked is not cleared after a
   ruling, with no extra places too, so each report beside the check is told; a task carried at a close has its place on the
   list written, so the next phase opens with it. 2 tests in a new file (`test_v22_3_reviews_end.py`), failing before.
+- 2026-12-24 V22.3 the fifth full run, at 93448823 (review 11's fixes): 9,883 tests, 9,878 passed, 0 not, 5 skipped, 953 s.
+- 2026-12-24 V22.3 review 14: 4 findings, all real, fixed. A question on a carried task goes to the later phase with it, and
+  keeps none of that phase's goals shut; what is picked between the two phases is recorded as punch-list work; with no extra
+  places the inspector picks a merge or an answer order beside its check. 3 tests, failing before.

@@ -34,6 +34,13 @@ class TheCheck(C.Checking):
         self.assertEqual(told, [True, True])
         self.assertNotIn("/clear", self.typed_to("inspector"), "its check goes on in the session it has")
 
+    def test_with_no_extra_places_a_merge_order_is_picked_beside_it(self):
+        import theloop
+        self.write_config(P.CONFIG.replace("extra_places_max", "#extra_places_max"))
+        self.under_way()
+        self.board.add_merge_order(self.vault, "inspector", "alpha", "abc1234", None, "wo-90", NOW)
+        self.assertIsNone(theloop.pick_refused(self.config(), "inspector", "wo-90", NOW))
+
 
 class Closing(C.Checking):
     def test_a_fault_an_inspection_filed_is_carried_with_its_list(self):
@@ -47,6 +54,26 @@ class Closing(C.Checking):
         self.cmd("owner", "sign", "5", "close", "--confirm")
         self.assertEqual(self.t(self.a)["list"]["on"], "punch")
         self.assertNotIn(self.a, self.closing.of(self.rec()).unlisted("6"))
+
+    def closed_with_a_gap(self):
+        self.cmd("planner", "gap", "add", "5", "task", "which of the two?", "--holds", self.b)
+        oid = self.work(self.a, "smiths")
+        self.ended(self.under_way())
+        self.cmd("planner", "carry", "5", "--to", "shop-g2")
+        self.cmd("owner", "sign", "5", "close", "--confirm")
+        return oid
+
+    def test_a_question_on_what_is_carried_goes_along_and_keeps_no_goal_shut(self):
+        import unplanned
+        self.closed_with_a_gap()
+        self.assertEqual(self.rec().gaps["gap-1"]["phase"], "6")
+        self.assertEqual(unplanned.holding(self.rec(), "shop-g2"), [])
+        self.assertIn("gap-1", self.cmd("owner", "unplanned", "--phase", "6"))
+
+    def test_what_is_picked_before_the_next_phase_opens_is_punch_list_work(self):
+        oid = self.closed_with_a_gap()
+        self.board.pick(self.vault, oid, "smiths", NOW)
+        self.assertEqual(self.o(oid).get("list"), "punch")
 
 
 if __name__ == "__main__":
