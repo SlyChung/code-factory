@@ -3008,3 +3008,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.3 the eighth full run, at be98051e (review 18's fixes): 9,903 tests, 9,898 passed, 0 not, 5 skipped, 1,011 s.
 - 2026-12-24 V22.3 review 21: 2 findings, both real, fixed. The Roadmap counts what is carried into a goal as no plan, as the
   planner's jobs do; and once the planner lists such a task in its new phase it is a plan, and a list. 1 test, failing before.
+- 2026-12-24 V22.3 review 22: 1 finding, real, fixed. A goal that holds only what was carried into it opens once the planner
+  has listed that, on either list. More of 1 test, failing before.

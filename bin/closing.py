@@ -103,10 +103,9 @@ def listed(item):
 
 def planned_goals(rec):
     """The goals with a task of their own: one carried into a goal, or found on work that was, is no plan for it, until the
-    planner lists it there as what must finish."""
+    planner lists it there, on either list."""
     at = of(rec).homes
-    return {board._goal_of(t) for t in rec.tasks.values() if not t.get("brought")} | {
-        at[tid] for tid, t in rec.tasks.items() if (t.get("carried") or t.get("brought")) and (t.get("list") or {}).get("on") == MUST}
+    return {board._goal_of(t) for t in rec.tasks.values() if not t.get("brought")} | {at[tid] for tid, t in rec.tasks.items() if listed(t)}
 
 
 def is_live(p):

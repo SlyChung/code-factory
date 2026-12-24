@@ -209,8 +209,10 @@ class Closing(C.Checking):
             return next(p for p in doc["phases"] if p["number"] == "6")["steps"]["tasks"]
         self.assertEqual(written(), {"done": 0, "of": 1})
         self.assertIn(("6", "shop-g2"), self.floor.taskless_goals(self.rec()))
+        self.cmd("planner", "list", self.a, "punch", now=NOW + MIN)
+        self.assertNotIn(("6", "shop-g2"), self.floor.taskless_goals(self.rec()), "on either list")
         for t in (self.a, self.b):
-            self.cmd("planner", "list", t, "must", "--for", "shop-g2-r1", now=NOW + MIN)
+            self.cmd("planner", "list", t, "must", "--for", "shop-g2-r1", now=NOW + 2 * MIN)
         self.assertEqual(written(), {"done": 1, "of": 1})
         self.assertNotIn(("6", "shop-g2"), self.floor.taskless_goals(self.rec()))
         self.cmd("owner", "sign", "6", "open", now=NOW + MIN)
