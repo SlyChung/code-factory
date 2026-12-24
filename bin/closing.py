@@ -161,11 +161,11 @@ class Standing:
         return self.kind(task) != PUNCH or self.phase(task) in self.held
 
     def working(self, task):
-        """Whether its goal takes work on: it is working; or, for a punch-list task, its goal is met (ready for review or
-        signed off) and its phase is still open."""
+        """Whether its goal takes work on: it is working; or its goal is met (ready for review or signed off) and its phase,
+        with lists, is still open: what is on the punch list, and what the phase check found must be done."""
         n = self.phase(task)
         state = ((self.rec.goals.get(self.homes.get(task) or "") or {}).get("front") or {}).get("state")
-        return state == "working" or (state in ("ready for review", "accomplished") and self.kind(task) == PUNCH
+        return state == "working" or (state in ("ready for review", "accomplished") and self.kind(task) is not None
                                       and is_live(self.phases[n]))
 
     def punch(self, number):
@@ -369,8 +369,10 @@ def put(vault, tid, on, needed, because, who, now):
     with board.locked(vault):
         rec = board.load(vault)
         st, item = of(rec), _task(rec, tid, "list")
-        if st.done(tid):
-            raise board.Refused("list: %s is done" % tid)
+        if item.get("left"):
+            raise board.Refused("list: %s is no longer worked: %s" % (tid, left_words(item)))
+        if st.done(tid) and not (on == MUST and needed):       # what proves a requirement may have been done before the lists
+            raise board.Refused("list: %s is done: it can only be named for what it proves, must --for <requirement>" % tid)
         new = entry(rec, st.homes.get(tid), on, needed, because, who, now)
         if who != "owner" and st.phase(tid) in st.on and (item.get("list") or {}).get("on") == MUST and on == PUNCH:
             raise board.Refused("list: the owner approved %s as must-finish: only he takes it off that list" % tid)
@@ -536,6 +538,7 @@ def merge(vault, tid, into, why, who, now):
             n += 1
             at = max([i + 1 for i, x in enumerate(block["requirements"]) if "id" in x] or [0])
             block["requirements"].insert(at, dict(_copy(r), id="%s-r%d" % (into, n)))
+            target.setdefault("gained", []).append("%s-r%d" % (into, n))
         if len(rec.tasks[tid].get("carried") or []) > len(target.get("carried") or []):
             target["carried"] = _copy(rec.tasks[tid]["carried"])         # merging starts no count again
         _said(target, now, "%s merged into it: %s" % (tid, why))
@@ -786,9 +789,10 @@ def _items(rec, n):
     return out
 
 
-def check_pass(config, rec, p, now):
+def check_pass(config, rec, p, now, number):
     """The check's own move for one phase this pass, or None: made ready once the goals are met and the list is within its
-    limit; written once no order of the phase is under way; called off if that stops being so before it is written.
+    limit; written once no order of the phase is under way; called off if that stops being so before it is written. number:
+    asked for the check's order number only when it is to be written; it may say None, not yet.
     -> (the phase changed, [(kind, item)], what)."""
     st, n, c = of(rec), str(p["number"]), p.get("check") or {}
     if c.get("state") in ("open", "ended"):
@@ -805,8 +809,9 @@ def check_pass(config, rec, p, now):
             return None
         p["check"] = {"state": "settling", "since": now}
         return p, [], "the phase check waits for the orders under way"
-    import floor
-    number = floor.reserve_number(config)
+    number = number()
+    if number is None:
+        return None
     p["check"] = {"state": "open", "since": now, "order": number, "budget": budget(config), "spent": 0, "items": _items(rec, n),
                   "planned": False, "blocks": []}
     return p, [("orders", check_order(config, number, n, now))], "phase check %s written" % number
@@ -967,6 +972,9 @@ def read_answer(config, rec, p, item, path):
     rows, found = doc.get("rows") or [], doc.get("findings") or []
     if not isinstance(rows, list) or not isinstance(found, list) or [r for r in rows + found if not isinstance(r, dict)]:
         wrong("`rows` and `findings` are lists of objects")
+    for i, r in enumerate(rows, 1):
+        if set(r) != {"requirement", "holds"} or not words(r["requirement"]):
+            wrong("row %d is a requirement and whether it holds, nothing else" % i)
     want = [r["id"] for r in board.requirements(rec.goals[x["goal"]])] if x["part"] == "goals" else []
     if sorted(str(r.get("requirement")).lstrip("^") for r in rows) != sorted(want) or [r for r in rows if type(r.get("holds")) is not bool]:
         wrong("`rows` has one row for each requirement (%s), `holds` true or false" % (", ".join(want) or "none: leave it out"))
@@ -976,6 +984,8 @@ def read_answer(config, rec, p, item, path):
     for i, f in enumerate(found, 1):
         if set(f) - {"weight", "repository", "where", "what", "breaks", "because", "why"}:
             wrong("finding %d holds a field the form does not take" % i)
+        if [v for v in f.values() if v is not None and not isinstance(v, str)]:
+            wrong("each field of finding %d is words" % i)
         if f.get("weight") not in WEIGHTS or not words(f.get("what")) or not words(f.get("where")):
             wrong("finding %d says its `weight` (%s), `where` and `what`" % (i, ", ".join(WEIGHTS)))
         if f.get("breaks"):
@@ -993,7 +1003,7 @@ def read_answer(config, rec, p, item, path):
             wrong("%s does not hold, and no finding that blocks names it in `breaks`" % r["requirement"])
         if r["holds"] and str(r["requirement"]).lstrip("^") in broken:
             wrong("a finding breaks %s, and its row says it holds" % r["requirement"])
-    for text in [doc["said"]] + [str(f.get(k) or "") for f in found for k in ("what", "why", "where")]:
+    for text in [doc["said"]] + [v for f in rows + found for v in f.values() if isinstance(v, str)]:
         if SECRET_RE.search(text):
             wrong("it quotes what reads as a secret or a personal value: say where it is and what kind it is, never the value")
     return doc
@@ -1443,9 +1453,15 @@ def follow(config, now):
         return out
     import fleetwatch
     out += questions(config, now)
+    import floor
     holding = fleetwatch.starts_held(config, now)
     for n in sorted(of(rec).on):
         for step in ("follow", "check"):
+            fresh = None
+            if step == "check":        # a number is taken before the board's lock, as everywhere: the orders' lock is the outer
+                rec, wanted = board.load(vault), []
+                check_pass(config, rec, _copy(of(rec).phases[n]), now, lambda: wanted.append(n))
+                fresh = floor.reserve_number(config) if wanted else None
             with board.locked(vault):
                 rec = board.load(vault)
                 p = _copy(of(rec).phases[n])
@@ -1455,7 +1471,7 @@ def follow(config, now):
                 if step == "follow":
                     said = _follow(config, rec, p, now)
                 else:
-                    got = check_pass(config, rec, p, now)
+                    got = check_pass(config, rec, p, now, lambda: fresh)
                     if got:
                         p, items, words = got
                         said = ["phase %s: %s" % (n, words)]

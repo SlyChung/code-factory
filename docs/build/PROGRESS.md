@@ -2908,3 +2908,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.3 pages and release files: `method/closing-a-phase.md` (1,223 words), the planner's and the inspector's
   charters, `phase-checker`, factory.toml.md's five settings, `upgrades/v22.3.toml`, the CHANGELOG with its defaults, OPEN
   Q40. The fence's count is 3,133 (16 more: the `phase-checker` files no ruling and writes nothing of the factory's).
+- 2026-12-24 V22.3 review 1: 11 findings, all real, fixed. The check's order number is taken before the board's lock (the
+  other way round two writers could wait for each other for ever); a merge's requirements keep the task open until an order
+  covers them; `set` takes no task and no goal out of a phase with lists; a met-order denied is not written again; the
+  phase check's answer is scanned whole; a carried task is read where it is worked by the inspection and the install, and is no
+  plan for the goal that receives it; a done task may be named for what it proves; `factory check` takes a signed-off goal
+  with its punch list open. 14 tests in `test_v22_3_reviews.py`, 13 failing before (one guards what must still fail).

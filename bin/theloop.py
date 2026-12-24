@@ -441,7 +441,8 @@ def vault_orders(config, rec, now, first):
     for tid, t in sorted(rec.tasks.items()):
         f = t.get("front") or {}
         if f.get("type") == "chore" and f.get("component") == "vault":
-            if f.get("state") in ("open", "claimed") and st.working(tid) and tid not in have and not board.aside(rec, tid):
+            if f.get("state") in ("open", "claimed") and st.working(tid) and tid not in have and (
+                    not board.aside(rec, tid) or st.goal_work(tid)):
                 oid = board.add_order(config.vault_dir, tid, keeper, now, who="kit", number=floor.reserve_number(config),
                                       covers=[r["id"] for r in board.requirements(t)])
                 out.append((keeper, "chore order %s: %s" % (oid, tid)))

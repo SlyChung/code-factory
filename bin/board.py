@@ -1624,13 +1624,24 @@ def aside(rec, task):
         ORDER_RE.match(o["id"]) and int(ORDER_RE.match(o["id"]).group(1)) > a["past"] for o in task_orders(rec, task))
 
 
+def owed(rec, task):
+    """v22.3 (K3): the requirements a merge gave this task that no order of it covers and the code does not meet yet. While
+    there are any it is not done, whatever its orders of before the merge say."""
+    item = rec.tasks.get(task) or {}
+    if not item.get("gained"):
+        return []
+    import unplanned
+    covered = {c for o in task_orders(rec, task) for c in o.get("covers") or []}
+    return [r["id"] for r in requirements(item) if r["id"] in item["gained"] and r["id"] not in covered and not unplanned._met(r)]
+
+
 def rollup(rec, task):
     """A task's state worked out from its orders: "done" when every order is done, "not done", or None for a task
     with no orders (it keeps the state it was recorded with)."""
     orders = task_orders(rec, task)
     if not orders:
         return None
-    if aside(rec, task):
+    if aside(rec, task) or owed(rec, task):
         return "not done"
     return "done" if all(o["status"] == "done" for o in orders) else "not done"
 
@@ -1662,8 +1673,8 @@ def task_state(rec, task):
     if not statuses:
         return None
     s = set(statuses)
-    if s <= {"done", "reported"} and aside(rec, task):       # v22.3 (K4): an order of it ended with no replacement
-        return "open"
+    if s <= {"done", "reported"} and (aside(rec, task) or owed(rec, task)):   # v22.3 (K3, K4): an order of it ended with no
+        return "open"                                                        # replacement, or a merge gave it more to do
     if s == {"done"}:
         return "done"
     if s <= {"reported", "done"}:
@@ -2554,6 +2565,26 @@ KIT_FIELDS = {                       # a task's fields the kit keeps as the work
 }
 
 
+def _keeps_phase(rec, kind, nid, fields):
+    """v22.3 (K1, K3): `set` takes nothing off an open phase's two lists: a task's goal, or a goal's phase, stays in it."""
+    import closing
+    st = closing.of(rec)
+    if kind == "tasks" and "goal" in fields:
+        try:
+            to = vaultnotes.board_id(fields["goal"] or "")
+        except (vaultnotes.Malformed, TypeError):
+            to = None
+        here = str((((rec.goals.get(_goal_of(rec.tasks[nid]) or "") or {}).get("front")) or {}).get("phase") or "")
+        there = str((((rec.goals.get(to or "") or {}).get("front")) or {}).get("phase") or "")
+    elif kind == "goals" and "phase" in fields:
+        here, there = str(rec.goals[nid]["front"].get("phase") or ""), str(fields["phase"] or "")
+    else:
+        return
+    if here != there and here in st.on and not st.phases[here].get("closed"):
+        raise Refused("set: %s stays in phase %s, whose lists the owner approved: a punch-list task leaves by `factory board "
+                      "merge`, `drop` or `move`, a must-finish one when it is done (the owner may)" % (nid, here))
+
+
 def check_set(rec, nid, fields, who):
     """`set` takes a goal or a task, and from anyone but the owner none of a task's kit fields (the second review of
     #43): each refusal names what moves it instead."""
@@ -2564,6 +2595,8 @@ def check_set(rec, nid, fields, who):
         names = {"orders": "work order", "phases": "phase", "questions": "question", "runs": "run request", "gaps": "gap"}
         raise Refused("set: %s is a %s; `set` names fields of a goal or a task only: %s" % (
             nid, names.get(kind, kind), SET_ELSEWHERE.get(kind, "nothing sets it")))
+    if who != "owner":
+        _keeps_phase(rec, kind, nid, fields)
     if who == "owner" or kind != "tasks":
         return
     front = item["front"]

@@ -35,15 +35,15 @@ requirement>,...` or `--because "<one of the four>"`, else it is on the punch li
 
 | It asks | Do |
 | --- | --- |
-| put each task on a list | the owner wants lists for a phase already open: list every task not done, from the goals' requirements |
-| a requirement with no must-finish task | name the task that proves it, or write one |
+| put each task on a list | the owner wants lists for a phase already open: list every task not done, from the goals' requirements; one done already is named only for a requirement it proves |
+| a requirement with no must-finish task | name the task that proves it, a done one too, or write one |
 | the phase is held by its punch list | bring it within the limit: merge, drop or move what the phase does not need, and write the orders of what stays |
 | name the goal that receives | `factory board carry <phase> --to <goal of a later phase>`; `carry <task> --to` for one that goes elsewhere |
 
 **A task leaves the punch list four ways:** done, or
 
 - **merged,** one cause with another task: `factory board merge <task> --into <task> --why "<why>"`. The other carries
-  both tasks' requirements; write orders for what it gained.
+  both tasks' requirements; write orders for what it gained: it is not done until they are.
 - **dropped:** `factory board drop <task> --why "<why>"`. One that holds a requirement of the spec waits for the vault.
 - **moved,** where a later phase's task covers it already: `factory board move <task> --to <that task> --why "<why>"`.
 

@@ -1470,8 +1470,9 @@ def order_jobs(rec):
         aside = board.aside(rec, tid)
         if aside and not st.goal_work(tid):
             continue
-        if (front.get("state") in ("done", "proposed done") or (tid in by_task and not half_planned(t, by_task[tid]) and not aside)
-                or tid in gapped or all_met(t)):
+        if (front.get("state") in ("done", "proposed done") or (tid in by_task and not half_planned(t, by_task[tid]) and not aside
+                                                                 and not board.owed(rec, tid))
+                or tid in gapped or (all_met(t) and not aside)):
             continue
         if front.get("type") == "chore" and front.get("component") in NOT_A_TRADE:
             continue
@@ -1510,8 +1511,8 @@ def met_pass(config, now):
     out = []
     for tid in sorted(rec.tasks):
         t = rec.tasks[tid]
-        if t["front"].get("state") != "open" or board.task_orders(rec, tid) or not all_met(t):
-            continue
+        if t["front"].get("state") != "open" or board.task_orders(rec, tid) or not all_met(t) or board.aside(rec, tid):
+            continue                            # v22.3 (K4): one set aside was denied so: its next order is the planner's
         gid = closing.of(rec).homes[tid]
         g = rec.goals.get(gid)
         if not g or (board.goal_state(rec, gid) or g["front"].get("state")) != "working" and not closing.of(rec).working(tid):
@@ -1741,8 +1742,7 @@ def taskless_goals(rec):
     """The goals not yet open, of a phase not closed, with no task and no open gap holding them. -> [(phase, goal)]."""
     import board
     import unplanned
-    import closing
-    have = set(closing.of(rec).homes.values())
+    have = {board._goal_of(t) for t in rec.tasks.values()}      # its own: one carried into it is no plan for it
     out = []
     for gid in sorted(rec.goals):
         front = rec.goals[gid]["front"]

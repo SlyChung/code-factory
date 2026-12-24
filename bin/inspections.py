@@ -600,7 +600,8 @@ def notes_of(answer):
 def _task_for(rec, o, f, taken):
     """K4: a new fault in a part that did not change, as a task of the same goal and repository, for the planner."""
     of = rec.tasks[o["task"]]["front"]
-    goal = board._goal_of(rec.tasks[o["task"]])
+    import closing
+    goal = closing.of(rec).homes.get(o["task"])                 # v22.3 (K7): one carried on is the receiving goal's
     prefix = re.sub(r"-t[0-9]+$", "", o["task"])
     used = [int(m.group(1)) for t in list(rec.tasks) + taken
             for m in [re.fullmatch(re.escape(prefix) + r"-t([0-9]+)", t)] if m]
