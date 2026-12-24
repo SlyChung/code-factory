@@ -1715,7 +1715,8 @@ def planner_jobs(config, now=None, state=None):
 
 def carriers(rec, spec_ids):
     """{spec requirement ID: [the tasks whose requirement carries it, `spec:: ^<id>`]}, in the order given. A task merged or
-    moved into another (v22.3) is worked as that one, and one dropped by nobody; what one had built when it was moved or dropped takes a new task."""
+    moved into another (v22.3) is worked as that one, and one dropped by nobody; what one had built when it was
+    moved or dropped takes a new task."""
     import board
     import closing
     want = {i: [] for i in spec_ids}

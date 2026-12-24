@@ -1975,7 +1975,7 @@ def add_requirement(vault, owner_id, sentence, who, now, run_owner=False, spec=N
 def edit_line(vault, nid, old, new, who, now):
     """One body line of a goal or task, found exactly once, replaced (new "" removes it; a new line may hold \\n for
     several). The front matter is `set`'s; the log is the kit's; a requirement keeps its block ID, so every link to it
-    still resolves; the generated line is the kit's."""
+    still resolves, and with new words it is no longer `met::`; the generated line is the kit's."""
     if not old or "\n" in old:
         raise Refused("edit: name one whole line of the note, as it reads, to be found once")
     if GENERATED in (old, new):
@@ -2008,6 +2008,10 @@ def edit_line(vault, nid, old, new, who, now):
         if new_item["front"] != item["front"]:
             raise Refused("edit: the front matter is `set`'s")
         new_item = dict(item, body=new_item["body"])
+        said, given = {r["id"]: r["text"] for r in requirements(item)}, [l.strip() for l in new.split("\n")]
+        for r in requirements(new_item):        # v22.3: what the code was said to meet is what it said before
+            if r["text"] != said.get(r["id"], r["text"]):
+                r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("met::") or l.strip() in given]
         if kind == "goals":
             placed = _homed(rec, new_item, who, "edit")
             if placed:

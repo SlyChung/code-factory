@@ -3089,3 +3089,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   before.
 - 2026-12-24 V22.3 review 50: 1 finding, real: a denied `met::` now goes in every phase, with lists or without, so nothing
   later counts it as built. One denied before this release stays until its replacement order. 1 test, failing before.
+- 2026-12-24 V22.3 review 51: 1 finding, real: a requirement whose words `edit` changes is no longer `met::`, so what a merged
+  task had built is built again when the spec moves. 1 test, failing before.

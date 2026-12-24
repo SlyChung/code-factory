@@ -232,6 +232,16 @@ class WhatLeaves(C.Checking):
         self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
         self.assertEqual(self.floor.carriers(self.rec(), ["cart-r0"]), {"cart-r0": [self.b]})
 
+    def test_what_was_built_and_then_said_otherwise_is_built_again(self):
+        self.part_built()
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        old = next(r for r in self.board.requirements(self.t(self.b)) if any("met::" in l for l in r["lines"]))
+        self.assertNotIn(old["id"], self.board.unbuilt_requirements(self.vault))
+        line = "- %s ^%s" % (old["text"], old["id"])
+        self.cmd("planner", "edit", self.b, line, "- The page says so in other words ^" + old["id"])
+        new = next(r for r in self.board.requirements(self.t(self.b)) if r["id"] == old["id"])
+        self.assertEqual(new["lines"], [l for l in old["lines"] if "met::" not in l])
+
     def test_what_was_met_already_is_no_part_left_to_build(self):
         self.part_built()
         third = self.board.add_requirement(self.vault, self.a, "And a third", "planner", P.NOW)
