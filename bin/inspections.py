@@ -607,7 +607,7 @@ def _task_for(rec, o, f, taken):
     used = [int(m.group(1)) for t in list(rec.tasks) + taken
             for m in [re.fullmatch(re.escape(prefix) + r"-t([0-9]+)", t)] if m]
     tid = "%s-t%d" % (prefix, max([0] + used) + 1)
-    plain = lambda s: s.replace("^", "")                       # noqa: E731  (a block ID is the kit's to give)
+    plain = board.one_line
     title = " ".join(plain(f["what"]).split()[:12])
     kind, vaults = "chore", of.get("type") == "chore" and of.get("component") == "vault"      # no section of the spec behind it
     front = {"type": kind, "id": tid, "goal": "[[%s]]" % goal, "builds": [], "component": of.get("component") or "",
@@ -615,7 +615,7 @@ def _task_for(rec, o, f, taken):
              "state": "open" if vaults else "planned",      # the loop orders the vault's from there: nobody plans it
              "orders": [], "replaces": [], "holds": [], "tags": [kind]}
     body = "\n\n## Found by the inspector\n\nFound ruling on %s, in a part that did not change since its first look. For " \
-           "%s, %s, at %s: %s\n" % (o["id"], f["requirement"] or "no requirement", f["question"], f["where"],
+           "%s, %s, at %s: %s\n" % (o["id"], f["requirement"] or "no requirement", f["question"], plain(f["where"]),
                                     plain(f["what"]))
     item = board._note_item("tasks", tid, front, title, body)
     item["from_order"] = o["id"]
@@ -838,6 +838,10 @@ def _marks(r, asked=CODE, ran=None):
                 paths = vaultnotes.check_paths(m.group(1)) or []
             except vaultnotes.Malformed:
                 paths = []
+            if any(l.strip().startswith("found::") for l in r["lines"]):         # v22.3: a fault, which a check of form passes
+                out.append("  no test: read the page at the vault's commit, where the fault must be gone, and `%s` must pass" % " ".join(
+                    ["factory check vault"] + [shlex.quote(p) for p in paths]))
+                continue
             out.append("  no test: `%s` decides it, at the vault's commit" % " ".join(
                 ["factory check vault"] + [shlex.quote(p) for p in paths]))
     return out

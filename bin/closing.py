@@ -689,11 +689,12 @@ def _said_as_one(vault, item, rid):
     title; one sentence. The vault's own is proven by its check, on the page it was found in."""
     found = next((m for l in board.body_lines(item) for m in [FOUND_RE.match(l)] if m), None)
     where, what = found.groups() if found else ("", board._title(item) or "What it asks for holds")
-    what = re.sub(r"[.?!]+(\s+)(?=[A-Z0-9])", r";\1", what.replace("^", "").strip().rstrip(".?! "))
-    front, page = item.get("front") or {}, re.sub(r":[0-9][0-9,:-]*$", "", where.strip("` "))
+    what = re.sub(r"[.?!]+(\s+)(?=[A-Z0-9])", r";\1", board.one_line(what).rstrip(".?! "))
+    front, page = item.get("front") or {}, os.path.relpath(os.path.join(vault, re.sub(r":[0-9][0-9,:-]*$", "", where.strip("` "))), vault)
     vaults = front.get("type") == "chore" and front.get("component") == "vault"
-    check = "  check:: vault" + (" · " + page if page.endswith(".md") and os.path.isfile(os.path.join(vault, page)) else "")
-    return {"id": rid, "text": "%s (%s)." % (what, ", ".join(x for x in (where, item["id"]) if x)), "lines": [check] if vaults else []}
+    check = "  check:: vault" + (" · " + page if page.endswith(".md") and not page.startswith("..") and os.path.isfile(os.path.join(vault, page)) else "")
+    return {"id": rid, "text": "%s%s (%s)." % ("Fixed: " if found else "", what, ", ".join(x for x in (where, item["id"]) if x)),
+            "lines": [check] + (["  found:: " + where] if found else []) if vaults else []}
 
 
 def merge(vault, tid, into, why, who, now, ticked=()):
@@ -709,9 +710,11 @@ def merge(vault, tid, into, why, who, now, ticked=()):
         if a != b:
             raise board.Refused("merge: %s is %s's and %s is %s's: one task works in one repository" % (tid, a, into, b))
         builds = (rec.tasks[tid].get("front") or {}).get("builds")
-        if builds and target["front"].get("type") == "chore":
-            raise board.Refused("merge: %s builds %s of the spec, and %s is a chore, which builds none: merge them the other way "
-                                "round" % (tid, ", ".join(builds), into))
+        if builds and target["front"].get("type") == "chore":           # with a section behind it, it is a chore no more
+            if b == "vault":
+                raise board.Refused("merge: %s builds %s of the spec, and %s is the vault's chore, which builds none" % (
+                    tid, ", ".join(builds), into))
+            target["front"].update(type="task", tags=["task" if x == "chore" else x for x in target["front"].get("tags") or []])
         out, waits = _leaves(rec, tid, "merged", why, who, now, to=into), st._waits()
         later = sorted(w for w in waits.get(tid, ()) if w in rec.tasks and w != into and w not in waits.get(into, ()) and not st.done(w))
         loop = [w for w in later if _reaches(waits, w, into)]
@@ -1304,12 +1307,12 @@ def _found_task(rec, n, f, oid, item, taken, who, now):
                          and st.homes[t] in goals), goals[0])
     prefix = re.sub(r"-g[0-9]+$", "", goal)
     used = [int(m.group(1)) for t in list(rec.tasks) + taken for m in [re.fullmatch(re.escape(prefix) + r"-t([0-9]+)", t)] if m]
-    tid, plain = "%s-t%d" % (prefix, max([0] + used) + 1), f["what"].replace("^", "")
+    tid, plain = "%s-t%d" % (prefix, max([0] + used) + 1), board.one_line(f["what"])
     vaults = f["repository"] == "vault"                   # the vault's own: the loop orders it from there, nobody plans it
     kind = "chore"                                        # no section of the spec behind it (method/spec-system.md)
     front = {"type": kind, "id": tid, "goal": "[[%s]]" % goal, "builds": [], "component": f["repository"], "waits_for": [],
              "rank": "0", "state": "open" if vaults else "planned", "orders": [], "replaces": [], "holds": [], "tags": [kind]}
-    body = "\n\n## Found by the phase check\n\nFound by %s, item %s, at %s: %s\n" % (oid, item, f["where"].replace("^", ""), plain)
+    body = "\n\n## Found by the phase check\n\nFound by %s, item %s, at %s: %s\n" % (oid, item, board.one_line(f["where"]), plain)
     task = board._note_item("tasks", tid, front, " ".join(plain.split()[:12]), body)
     task["from_check"] = oid
     blocks = f["weight"] == "blocks"

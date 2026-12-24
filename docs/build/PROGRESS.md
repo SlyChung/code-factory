@@ -3062,3 +3062,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   with its place, in one sentence the vault's check takes, the vault's own proven by its check; an order that covers none is
   judged by what its task had before the merge; and a fault filed in a code repository, by the phase check or a second look
   (v22.2), is a chore, as method/spec-system.md says of a task with no section behind it. 3 tests and more of one, failing before.
+- 2026-12-24 V22.3 full run at review 38 (dfa91055): 9,938 run, 9,933 passed, 0 failed, 5 skipped (1,025 s). Review 41: 5
+  findings, all real, on faults as they are filed and merged: the vault's could be confirmed by a check of form; a task that
+  builds a section could not join a blocker (that chore becomes a task); and a fault's line breaks, links and full paths
+  spoiled the note. 1 test and more of three, failing before.

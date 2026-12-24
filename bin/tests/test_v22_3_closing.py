@@ -232,14 +232,15 @@ class GapsForEachRequirement(C.Checking):
         self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
         self.assertEqual(per(), before, "nor what the next phase makes of them")
 
-    def test_a_task_that_builds_a_section_is_not_merged_into_a_chore(self):
+    def test_a_chore_that_a_task_with_a_section_is_merged_into_is_a_task(self):
         with self.board.locked(self.vault):
             rec = self.rec()
             rec.tasks[self.a]["front"]["builds"] = ["[[Shop#^a]]"]
             rec.tasks[self.b]["front"].update(type="chore", builds=[])
             self.board._save_many(self.vault, rec, [("tasks", rec.tasks[t]) for t in (self.a, self.b)], "test", P.NOW, "set", {})
-        self.no("merge them the other way round", "planner", "merge", self.a, "--into", self.b, "--why", "one cause")
-        self.cmd("planner", "merge", self.b, "--into", self.a, "--why", "one cause")
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        front = self.t(self.b)["front"]
+        self.assertEqual((front["type"], front["builds"]), ("task", ["[[Shop#^a]]"]))
 
     def test_a_fault_with_no_requirement_yet_is_not_lost_in_a_merge(self):
         with self.board.locked(self.vault):
@@ -302,18 +303,32 @@ class GapsForEachRequirement(C.Checking):
         self.assertEqual((self.wrong_of(a), self.wrong_of(b)), ([], []), "a task with no section behind it is a chore")
         self.cmd("planner", "merge", a, "--into", b, "--why", "one cause")
         own, other = self.board.requirements(self.t(b))
-        self.assertEqual(own["text"], "The total is not rounded (store/bill.py:52, %s)." % b)
-        self.assertEqual(other["text"], "The bill rounds each line before it adds them up; A cart of three or more lines is a cent "
+        self.assertEqual(own["text"], "Fixed: The total is not rounded (store/bill.py:52, %s)." % b)
+        self.assertEqual(other["text"], "Fixed: The bill rounds each line before it adds them up; A cart of three or more lines is a cent "
                          "short (store/bill.py:40, %s)." % a)
         self.assertEqual(self.wrong_of(b), [])
 
     def test_two_of_the_vault_s_are_proven_by_its_check(self):
         with open(os.path.join(self.vault, "Home.md"), "w") as h:
             h.write("# Home\n")
-        a, b = self.found("vault", "Home.md:3", "It names no store"), self.found("vault", "nowhere:1", "It says too much")
+        page = os.path.join(self.vault, "Home.md")
+        a, b = self.found("vault", page + ":3", "It names no store"), self.found("vault", "nowhere:1", "It says too much")
         self.cmd("planner", "merge", a, "--into", b, "--why", "one page")
-        self.assertEqual([r["lines"] for r in self.board.requirements(self.t(b))], [["  check:: vault"], [
-            "  check:: vault · Home.md"]], "on the page it was found in, where there is one")
+        self.assertEqual([r["lines"] for r in self.board.requirements(self.t(b))], [
+            ["  check:: vault", "  found:: nowhere:1"], ["  check:: vault · Home.md", "  found:: %s:3" % page]],
+                         "on the page it was found in, where there is one")
+        import inspections
+        self.assertIn("where the fault must be gone, and `factory check vault Home.md` must pass",
+                      inspections._marks(self.board.requirements(self.t(b))[1])[0])
+        self.assertEqual(self.wrong_of(b), [])
+
+    def test_a_fault_s_words_are_no_part_of_the_note_s_form(self):
+        a = self.found("gamma", "store/run.sh:4", "Two faults:\n1. the script's [[ -z $STORE ]] test ^a\n2. it names [[Old Prices]]")
+        self.assertEqual(self.wrong_of(a), [])
+        self.cmd("planner", "merge", a, "--into", self.found("gamma", "store/run.sh:9", "It ends with 0"), "--why", "one cause")
+        said = self.board.requirements(self.t("shop-t%d" % (int(a.rsplit("t", 1)[1]) + 1)))[-1]["text"]
+        self.assertIn("Old Prices", said)
+        self.assertNotIn("[[", said)
 
     def test_a_merge_keeps_what_the_closed_phase_counted(self):
         with self.board.locked(self.vault):

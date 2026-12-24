@@ -1867,6 +1867,11 @@ def for_owner(rec, now, limit_hours=HELD_LIMIT_HOURS, config=None):
 GAP_RE = re.compile(r"^gap-([0-9]+)$")
 
 
+def one_line(text):
+    """An agent's words as a line of a note: no block ID, no link and no line break of theirs is read as the note's."""
+    return " ".join((text or "").replace("^", "").replace("[[", "[ [").replace("]]", "] ]").split())
+
+
 def _note_item(kind, nid, front, title, body_after=""):
     folder = "Goals" if kind == "goals" else "Tasks"
     if kind == "tasks":
