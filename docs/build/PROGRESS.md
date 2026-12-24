@@ -3024,3 +3024,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.3 review 27: 3 findings, all real, on an older `carried forward::` line that names no goal: the close wrote its
   own line after it and the older one was read; an `after` could take a finished must-finish task off its list; and the refusal
   of such an `after` named a command that did not help. 2 tests and more of one, all failing before.
+- 2026-12-24 V22.3 review 28: 2 findings, both real, one cause: a `carried forward::` line below a goal's requirements was read
+  by the floor and the vault check and not by the lists, the planner's jobs or the close. 2 tests, both failing before.

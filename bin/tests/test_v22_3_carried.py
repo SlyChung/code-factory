@@ -116,21 +116,47 @@ class Carried(C.Checking):
         self.assertNotEqual(self.closing.of(self.rec()).phase("shop-t2"), "6")
         self.assertNotIn("list", self.t("shop-t2"), "the owner may, and it leaves the list it was on")
 
-    def older_line(self):
+    def older_line(self, where="text", line="carried forward:: [[%s]] - later"):
+        """A line in shop-g1's note, above its requirements, below the last of them, or under one."""
         with self.board.locked(self.vault):
             rec = self.rec()
             for g in rec.goals:
                 rec.goals[g]["front"]["after"] = [a for a in rec.goals[g]["front"].get("after") or [] if "shop-g1" not in str(a)]
-            rec.goals["shop-g1"]["body"].append({"text": ["carried forward:: [[%s]] - later" % self.a, "a line that stays"]})
+            body, line = rec.goals["shop-g1"]["body"], line % self.a
+            reqs = next(b["requirements"] for b in body if "requirements" in b)
+            if where == "text":
+                body.append({"text": [line, "a line that stays"]})
+            elif where == "below":
+                reqs += [{"raw": line}, {"raw": "a line that stays"}]
+            else:
+                next(r for r in reqs if "id" in r)["lines"] += ["  " + line, "  a line that stays"]
             self.board._save_many(self.vault, rec, [("goals", g) for g in rec.goals.values()], "test", NOW, "set", {})
+
+    def read_alike(self, goal):
+        """Where the record says the task is worked, and where the notes say it."""
+        self.assertEqual(self.closing.of(self.rec()).homes[self.a], goal)
+        self.assertEqual(self.floor.carried_home(self.config()).get(self.a), goal)
 
     def test_the_close_carries_a_task_an_older_line_sent_nowhere(self):
         self.older_line()
         self.closed_with_a_gap()
-        self.assertEqual(self.closing.of(self.rec()).homes[self.a], "shop-g2")
+        self.read_alike("shop-g2")
         text = json.dumps(self.rec().goals["shop-g1"]["body"])
         self.assertNotIn("- later", text)
         self.assertIn("a line that stays", text)
+
+    def test_the_close_carries_it_with_the_older_line_among_the_requirements(self):
+        for where in ("below", "under"):
+            self.older_line(where)
+        self.closed_with_a_gap()
+        self.read_alike("shop-g2")
+        text = json.dumps(self.rec().goals["shop-g1"]["body"])
+        self.assertNotIn("- later", text)
+        self.assertEqual(text.count("a line that stays"), 2)
+
+    def test_a_line_among_the_requirements_is_read_as_any_other(self):
+        self.older_line("below", "carried forward:: [[%s]] - later · to [[shop-g2]]")
+        self.read_alike("shop-g2")
 
     def test_an_after_refused_for_an_older_line_says_how_to_clear_it(self):
         self.older_line()

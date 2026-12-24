@@ -77,7 +77,7 @@ def homes(rec):
     rules floor.carried_home reads the notes by."""
     goals, own = {}, {tid: board._goal_of(t) for tid, t in rec.tasks.items()}
     for gid, g in rec.goals.items():
-        text = [l for b in g.get("body") or [] for l in b.get("text") or [] if "carried forward::" in l]
+        text = [l for l in board.body_lines(g) if "carried forward::" in l]
         try:
             after = [vaultnotes.board_id(a) for a in (g.get("front") or {}).get("after") or []]
         except vaultnotes.Malformed:
@@ -1440,6 +1440,20 @@ def shown(rec, p):
     return out or ["nothing is carried, dropped or moved, and the check covered everything"]
 
 
+def _unsaid(goal, tid):
+    """A goal's item without its `carried forward::` lines for one task, wherever they stand in the note."""
+    def other(line):
+        return not any(c["task"] == tid for c in vaultnotes.parse_carried([line])[0])
+    for b in goal["body"]:
+        if b.get("text"):
+            b["text"] = [l for l in b["text"] if other(l)]
+        if "requirements" in b:
+            b["requirements"] = [r for r in b["requirements"] if "raw" not in r or other(r["raw"])]
+            for r in b["requirements"]:
+                if r.get("lines"):
+                    r["lines"] = [l for l in r["lines"] if other(l)]
+
+
 def closing_items(rec, p, who, now, day):
     """What signing the phase closed writes beside it: each task left, carried to its receiving goal. In p, its last figures:
     no pass of the kit comes by a closed phase again."""
@@ -1461,9 +1475,7 @@ def closing_items(rec, p, who, now, day):
     for t in left:
         to, giver, item = _receiver(rec, p, t), st.homes[t], _copy(rec.tasks[t])
         g = goals.setdefault(giver, _copy(rec.goals[giver]))
-        for b in g["body"]:                       # an older line of its own for this task would be read in place of this one
-            if b.get("text"):
-                b["text"] = [l for l in b["text"] if not any(c["task"] == t for c in vaultnotes.parse_carried([l])[0])]
+        _unsaid(g, t)                             # an older line of its own for this task would be read in place of this one
         g["body"].append({"text": ["carried forward:: [[%s]] - left on the punch list when phase %s closed · to [[%s]]" % (t, n, to)]})
         item.setdefault("carried", []).append({"from": giver, "to": to, "phase": n, "at": now})
         item.pop("receiver", None)

@@ -267,6 +267,14 @@ def goal_from_note(text, rel):
     return _from_note(text, rel, "goals")
 
 
+def body_lines(item):
+    """v22.3: every line of a goal's or task's note but its log's and its requirements' own, in the note's order."""
+    for b in item.get("body") or []:
+        yield from b.get("text") or []
+        for r in b.get("requirements") or []:
+            yield from [r["raw"]] if "raw" in r else r.get("lines") or []
+
+
 def requirements(item):
     return [r for b in item.get("body") or [] if "requirements" in b for r in b["requirements"] if "id" in r]
 
@@ -2635,7 +2643,7 @@ def _homed(rec, goal, who, verb):
         proves = (rec.tasks[t].get("list") or {}).get("on") == closing.MUST and not rec.tasks[t].get("left")
         if who not in ("owner", "kit") and here in st.on and not st.phases[here].get("closed") and (proves or not st.done(t)):
             if verb == "set":                     # a line with no goal named goes where `after` says
-                giver, line = next(((g, l) for g, x in sorted(rec.goals.items()) for b in x.get("body") or [] for l in b.get("text") or []
+                giver, line = next(((g, l) for g, x in sorted(rec.goals.items()) for l in body_lines(x)
                                     for c in vaultnotes.parse_carried([l])[0] if c["task"] == t and not c["to"]), ("<goal>", "<line>"))
                 raise Refused("set: %s stays in phase %s, whose lists the owner approved, and this `after` would send it to another by a "
                               "line of %s that names no goal: %s first, `factory board edit %s \"%s\" \"%s\"` (the owner may)" % (
@@ -2665,7 +2673,7 @@ def _carried_still(rec, nid, goal):
     """v22.3 (K7): a carried task is worked where the last `carried forward::` line sends it, whatever its own `goal` says."""
     at, after = _homes_with(rec, nid, goal)
     if at and at != _goal_of(rec.tasks[nid]) and after == at:
-        line = next((g for g, x in sorted(rec.goals.items()) for b in x.get("body") or [] for l in b.get("text") or []
+        line = next((g for g, x in sorted(rec.goals.items()) for l in body_lines(x)
                      if "carried forward::" in l and "[[%s]]" % nid in l and "[[%s]]" % at in l), None)
         raise Refused("set: %s was carried to %s and is worked there, so its `goal` moves nothing: change the goal at the end of its "
                       "`carried forward::` line, `factory board edit %s \"<line>\" \"<new line>\"`" % (nid, at, line or "<goal>"))
