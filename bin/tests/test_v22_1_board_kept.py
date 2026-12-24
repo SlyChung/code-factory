@@ -268,6 +268,26 @@ class OneLook(Kept):
             self.assertIn(("clock-t2", "open"), floor.opens_pass(self.config(), C.W.NOW))
         self.assertIn("clock-t2", written)
 
+    def test_the_floor_asks_everything_again_before_it_opens_a_task(self):
+        """The third review of v22.1: only the task's own state was, so a wait added since the look was passed over."""
+        import floor
+        self.board.change(self.vault, "clock-t2", {"state": "planned", "waits_for": []}, "planner", C.W.NOW, _derived=True)
+        real, found = floor.may_open, floor.may_open(self.config())
+        self.assertIn("clock-t2", found)
+        for field, value in (("waits_for", ["[[gauge-t1]]"]), ("after", ["[[gauge-g2]]"])):
+            with self.subTest(field):
+                if field == "after":
+                    self.board.change(self.vault, "clock-t2", {"waits_for": []}, "planner", C.W.NOW)
+                rec = self.board.load(self.vault).tasks["clock-t2"]
+                rec["front"][field] = value
+                with open(self.path(), "w") as h:
+                    json.dump(rec, h)
+                with mock.patch.object(floor, "may_open",
+                                          lambda config, only=None: real(config, only) if only else found), \
+                        mock.patch.object(floor, "queue_write") as write:
+                    self.assertEqual(floor.opens_pass(self.config(), C.W.NOW), [])
+                write.assert_not_called()
+
     def test_an_unreadable_record_raises_inside_it_too(self):
         path = self.path()
         with open(path, "w") as h:

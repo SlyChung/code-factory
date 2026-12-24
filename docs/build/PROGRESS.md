@@ -2798,3 +2798,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   by another process in between was taken back. A slow file no longer excuses itself; `--record` judges the time it would
   write; a quick run picks the fence for every module its hook loads and the page suites for what they name; `--failed`
   after a quick run is still no full pass.
+- 2026-12-24 V22.1 review 3: four findings, all real, each shown failing first (12 failures). The floor asks everything about a
+  task again just before it opens it, not only its state; a quick run that takes the whole fence checks its count; it
+  finds a test loaded by `__import__` or by its path, and runs the tests that hold one rule over a whole folder.

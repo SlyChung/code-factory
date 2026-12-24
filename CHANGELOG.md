@@ -129,7 +129,8 @@ Nothing else here reaches a factory: the rest is the kit's own tests.
 ### Limits
 
 - A quick run finds a file's tests by name and by import, through the tests' own helpers too. A test that reaches the file
-  only through another of the kit's modules is left out. For most files it is under a minute on 12 workers; for the ones nearly everything uses (`bin/board.py`,
+  only through another of the kit's modules is left out, and so is the one that installs the whole kit twice
+  (`tests/test_two_factories.py`) for a file it does not name. For most files it is under a minute on 12 workers; for the ones nearly everything uses (`bin/board.py`,
   `bin/floor.py`, `bin/fleetwatch.py`) it is most of a full run.
 - The time on 12 workers is worked out from the pieces' times on the machine above, not measured on 12 cores.
 
@@ -140,7 +141,7 @@ Nothing else here reaches a factory: the rest is the kit's own tests.
 | How long a test file may take | `run_tests.py` `LINE` | 30 s |
 | The files allowed longer, each with its reason | `run_tests.py` `LONG` | 15 files |
 | What every quick run holds | `run_tests.py` `CORE` | 4 files |
-| What covers a folder besides the tests that name its files | `run_tests.py` `COVERS`, `WHOLE_FOR` | by folder |
+| What covers a folder besides the tests that name its files | `run_tests.py` `COVERS`, `RULES`, `WHOLE_FOR` | by folder |
 | A file recorded at this or more runs a class a piece | `run_tests.py` `SPLIT_AT` | 15 s |
 | The number of workers | `run_tests.py --workers` | the machine's cores |
 | How long after its writing a file of the board is read again regardless | `bin/board.py` `SETTLED_NS` | 2 s |

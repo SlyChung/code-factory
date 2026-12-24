@@ -93,6 +93,16 @@ class TheFencesCount(Fixture):
                 self.assertEqual(doc["suites"]["fence"]["run"], 5)
                 if code:
                     self.assertIn("made 5 checks and its suite names 6", r.stdout)
+        self.write("tests/test_ok.py", OK)
+        both = {s: ALL_SUITES[s] for s in ("kit", "fence")}
+        out = io.StringIO()                    # the third review: a quick run that takes the fence and leaves a file out
+        with mock.patch.dict(run_tests.SUITES, both, clear=True), \
+                mock.patch.object(run_tests, "changed_since", lambda root, base: ([FENCE], None)), \
+                mock.patch.object(run_tests.tempfile, "tempdir", self.short_scratch()):
+            code = run_tests.main(["--root", self.root, "--json", self.json, "--changed", "x"], out=out)
+        self.assertEqual((code, self.result()["quick"]["left_out"]), (1, ["kit:tests/test_ok.py"]), out.getvalue())
+        self.assertIn("made 5 checks and its suite names 6", out.getvalue())
+        self.run_tests("--suite", "fence")
         self.run_tests("--suite", "fence", "--failed")
         self.assertEqual(len(self.result()["pieces"]), 2, "the suite failed as a suite: all of it again")
 
@@ -135,6 +145,17 @@ class WhatCovers(unittest.TestCase):
                 "hooks/usage_gate/usage_gate.py": ["fence:", "hooks/usage_gate/tests/test_usage_gate.py"],
                 "hooks/overlay_block.py": ["fence:"], "bin/vaultnotes.py": ["fence:"],
                 "monitor/samples/fleet-monitor-work/sample-work.json": ["pages:"],
+                "bin/tests/test_v17_7_check.py": ["bin/tests/test_review28.py"],
+                "bin/tests/test_v17_7_install.py": ["bin/tests/test_review28.py"],
+                "tests/denylist.py": ["tests/test_ci_without_secret.py", "tests/test_agents.py"],
+                "bin/changeorder.py": ["bin/tests/test_v20_halt_clocks.py", "bin/tests/test_v20_halt_door.py",
+                                       "bin/tests/test_v20_health.py", "bin/tests/test_v20_one_turn.py",
+                                       "bin/tests/test_v19_2_orchestrator.py"],
+                "upgrades/v20.5.toml": ["tests/test_upgrades.py"],
+                "mail/templates/ruling.md": ["tests/test_v19_2_templates.py", "tests/test_v20_names.py"],
+                "agents/millwright/charter.md": ["tests/test_v20_names.py", "tests/test_v19_7_step2.py"],
+                "monitor/collector/mail_source.py": ["bin/tests/test_v20_halt_door.py", "monitor/tests/test_v20_public_port.py"],
+                "bin/tests/test_a_new_one.py": ["tests/test_test_names.py", "tests/test_v22_1_fast_tests.py"],
                 "bin/standing.py": ["bin/tests/test_v20_day.py"],
                 "bin/tests/fakecli/claude": ["bin/tests/test_v19_2_forms.py", "bin/tests/test_v21_5_fill.py"],
                 "bin/tests/day.py": ["bin/tests/test_v20_day.py", "bin/tests/test_v20_1_floor_reads.py"]}.items():
