@@ -139,8 +139,10 @@ definitions.
 | inspector | `test-runner` | haiku |
 | inspector | `code-checker` | sonnet |
 | inspector | `order-inspector` | inherit |
+| inspector | `phase-checker` | inherit |
 
-The millwright has none.
+The millwright has none. A phase check's security items are given the strongest model any agent or subagent of the
+factory has (v22.3).
 
 ELIOT's nine, with today's values (models and contexts as their `settings.json` set them; the BRIEF's
 defaults would change orchestrator and inspector to 400k, which is a C-phase change, not v1's):
@@ -511,16 +513,25 @@ into it, with the factory down.
 | `answer_words` | 500 | v22.2 (K1): an order-inspector's answer past this many words is refused, and nothing is ruled. A whole number, 50 or more. |
 | `strict_paths` | `{}`, none | v22.2 (K3): the paths that make an order strict whatever its mark, by repository: `[board.strict_paths]` then `shuttle_lib = ["store/", "*.sql"]`. A path ending in `/` is a folder; any other is matched as a file pattern. |
 | `second_look_denies` | all four | v22.2 (K4): what a new fault, in a part that did not change since the last ruling, must do to deny on a second look: `["loses data", "records something false", "stops for good", "security hole"]`. Take one out and that fault becomes a task instead; `[]`: none denies. |
+| `punch_limit` | 10 | v22.3 (K3): the open tasks a phase's punch list may hold; past it the phase does not close. The watcher takes a change up without a restart, and keeps its day, the old value and the new. A whole number, 0 or more. |
+| `punch_stall_hours` | 24 | v22.3 (K5): where the list alone holds a phase and has not shrunk in this many hours, halts and usage holds not counted, the owner is told once. |
+| `replacements_before_question` | 2 | v22.3 (K4): a must-finish order denied past `denials_before_stuck` after this many replacements is not replaced again: its requirement becomes a question to the vault. A whole number, 0 or more. |
+| `phase_check_points` | 10 | v22.3 (K6): the points of the week's usage a phase check may use; at them it stops and lists what it did not cover. It does not start with fewer left inside the gate. |
+| `phase_check_where` | none | v22.3 (K6): where the phase check may try the running product, in words its `phase-checker` reads: a test copy, never the owner's data. Unset, the system-level tests are run instead, and the check says so. |
 | `text_words` | 300 | A free-text field of a board command (a title, a requirement, an edited line, a question, an answer, a note) past this many words is refused. The run log keeps each as its word count, never its text. |
 | `may` | the table below | Who may run which writing command, by agent type. Reading (`jobs`, `show`) is anyone's; the owner, in their own shell, may run any; the kit resolves links and closes the orders it makes. A type left out keeps its default row; a row names only board commands. |
 
 ```toml
 [board.may]                     # v19.2: each type that works orders runs its own forms (method/the-loop.md)
 vault = ["set", "edit", "priority", "gap", "answer", "pick", "done", "stuck", "ask", "wait", "idle",
-         "fault"]               # v22.2: a fault found later in confirmed work, whoever finds it
+         "fault",               # v22.2: a fault found later in confirmed work, whoever finds it
+         "agree"]               # v22.3: to a drop of a task that holds a requirement of the spec
 planner = ["add goal", "add task", "add requirement", "edit", "add order", "gap", "set", "withdraw", "met",
-           "idle", "fault"]                # v19.3: the planner writes the board from the spec; the vault the spec
-inspector = ["rule", "checked", "pick", "stuck", "ask", "run", "wait", "idle", "answer", "fault"]
+           "idle", "fault",
+           "list", "merge", "drop", "move", "carry"]      # v22.3: the two lists of a phase
+           # v19.3: the planner writes the board from the spec; the vault the spec
+inspector = ["rule", "checked", "pick", "stuck", "ask", "run", "wait", "idle", "answer", "fault",
+             "check"]           # v22.3: the phase check
 trade = ["pick", "done", "stuck", "ask", "run", "wait", "idle", "answer", "fault"]
 millwright = ["pick", "stuck", "ask", "run", "idle", "answer"]
 ```

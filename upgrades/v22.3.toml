@@ -1,0 +1,45 @@
+# What `factory apply kit v22.3` installs, in any factory, and how `factory verify` reads it back (docs/upgrade-toml.md).
+# Substantial completion: a phase's work on two lists, goal work first, a limit on the punch list, one check of the whole
+# phase, and what is left carried to the next.
+# ORDER: nothing changes for a phase that is open until its lists are approved. After the install the owner asks for them
+# (`factory board lists <phase> propose`), the planner puts each task on one, and the owner approves them
+# (`factory board lists <phase> approve`); only then do they take effect.
+# A factory with its own [board.may] rows adds: planner `list`, `merge`, `drop`, `move`, `carry`; inspector `check`; vault
+# `agree`.
+# Agents by type only.
+release = "v22.3"
+
+[[change]]
+what = "the planner's charter: a list job, and the commands of a phase's two lists; through its one import"
+agents = "type:planner"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the plan a phase skill, rendered from method/planning.md: each task goes on a list"
+agents = "type:planner"
+path = "{dir}/.claude/skills/plan-a-phase/SKILL.md"
+check = "same_as"
+expect = "agents/planner/skills/plan-a-phase/SKILL.md"
+
+[[change]]
+what = "the inspector's charter: a phase's check, one phase-checker for each item; through its one import"
+agents = "type:inspector"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the inspector's phase-checker subagent, new: checks one item of a phase's check"
+agents = "type:inspector"
+path = "{dir}/.claude/agents/phase-checker.md"
+check = "same_as"
+expect = "agents/inspector/phase-checker.md"
+
+[[change]]  # v19.4
+what = "the inspector's settings allow its phase-checker (factory apply settings)"
+agents = "type:inspector"
+path = "{dir}/.claude/settings.json"
+check = "contains"
+expect = "\"Agent(phase-checker)\""

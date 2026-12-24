@@ -27,6 +27,7 @@ PAGES = (
     "working-with-the-owner.md",
     "vault-layout.md",
     "gap-hunt.md",
+    "closing-a-phase.md",  # v22.3: a phase's two lists, its check and its close
     "generated-files.md",
     "handoff.md",
     "board.md",            # v19.1: the board's record and its commands, read when a command is needed

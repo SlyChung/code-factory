@@ -43,7 +43,7 @@ trade or the inspector may hold more than one order in work:
 **Pick the order the kit names: the top of your list.** Every work order you could pick now has a score, worked out
 when read (`bin/score.py`), and `factory board jobs` lists them by it; a pick of a lower one is refused, naming the
 higher and both totals, and a free extra place is kept for the highest across the factory. A denied order back on your
-list is worked first, unscored; the owner's own pick is never refused. The score adds:
+list is worked first, unscored; in a phase with two lists a must-finish order comes before any on the punch list; the owner's own pick is never refused. The score adds:
 
 - its kind, exactly one: it **finishes a chain** (it comes after another order and nothing waits on it, 15), it
   **continues one** (it comes after one and something waits on it, 10), it is **a single order** (5), or it **starts a

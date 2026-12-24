@@ -2672,7 +2672,7 @@ def review_46_inspector_subagents():
     conf = VAULT_DIR + "/Conformance"
     shop = P("builders/alpha")
     copy = os.path.join(TMP, "copy-1")
-    for sub in ("test-runner", "code-checker", "test-inspector", "order-inspector"):      # v22.2 (K1): and the last
+    for sub in ("test-runner", "code-checker", "test-inspector", "order-inspector", "phase-checker"):   # v22.2, v22.3: the last two
         a = dict(agent_id="sa1", agent_type=sub)
         for cmd in ("factory board rule wo-%d confirm" % 7, "factory board rule wo-%d --answer %s" % (7, copy), "factory board rule wo-%d deny --failed clock-t2-r1 no" % 7,
                     "factory board checked wo-%d %s" % (7, "a" * 40), "factory board stuck wo-%d --why x" % 7):
@@ -3073,7 +3073,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3117
+CHECKS = 3133
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

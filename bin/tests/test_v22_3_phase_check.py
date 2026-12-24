@@ -183,8 +183,8 @@ class TheOrder(Checking):
     def test_another_order_of_the_inspector_s_is_picked_beside_it(self):
         import theloop
         oid = self.under_way()
-        self.board.add_mail_order(self.vault, "inspector", "inspector/x.md", "wo-900", NOW)
-        self.assertIsNone(theloop.pick_refused(self.config(), "inspector", "wo-900", NOW))
+        self.board.add_mail_order(self.vault, "inspector", "inspector/x.md", "wo-%d" % 90, NOW)
+        self.assertIsNone(theloop.pick_refused(self.config(), "inspector", "wo-%d" % 90, NOW))
         self.assertEqual(self.o(oid)["status"], "picked")
 
     def test_a_session_that_dies_halfway_goes_on_from_what_is_recorded(self):

@@ -2905,3 +2905,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   Efficiency draw them, looked at 390 and 1280 wide. 12 Python and 8 page tests, all failing on V22.2's code. A kit run of
   the bin suite before it: 11 files failed, each for a list this release makes longer (the subagents, the finding kinds, the
   clocks) or a stub without a new argument; the clock one was real, a report's wait read the wall clock through a halt.
+- 2026-12-24 V22.3 pages and release files: `method/closing-a-phase.md` (1,223 words), the planner's and the inspector's
+  charters, `phase-checker`, factory.toml.md's five settings, `upgrades/v22.3.toml`, the CHANGELOG with its defaults, OPEN
+  Q40. The fence's count is 3,133 (16 more: the `phase-checker` files no ruling and writes nothing of the factory's).

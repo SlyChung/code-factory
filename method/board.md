@@ -47,6 +47,7 @@ below and no other way:
 | reported | stuck | denied once more than `board.denials_before_stuck` (1: the second denial), counted since the owner last freed it: the owner's (A1) | `rule` |
 | picked | stuck | the stuck form is filed: nothing can be named | `stuck` |
 | reported | stuck | the inspector's: no answer it could file, twice | `stuck` |
+| reported | withdrawn | a punch-list denial past that setting | `rule` |
 | stuck | open | the owner frees it | `free` |
 | stuck | reported | the same, one the inspector could not rule on | `free` |
 | stuck | withdrawn | stuck by denials, replaced by an order of the same task, the two linked | `withdraw` |
@@ -116,6 +117,7 @@ change alone; reading is a command too.
 | `pick <wo>`, `idle <agent>`, and the forms `done`, `stuck`, `ask`, `run`, `wait` (`method/the-loop.md`) | an order's status | the order's agent: each type its own forms |
 | `answer <q-n> "<answer>"` | a question put to the caller | the agent asked: the vault, the inspector, a trade, the millwright |
 | `result <R-n> "<result>"` | a run request's result | the kit, from the console's verdict |
+| `lists <phase>`, `list`, `merge`, `drop`, `agree`, `move`, `carry`, `check`, `points` | a phase's lists and check | see `method/closing-a-phase.md` |
 | `add phase <n>`, `sign <phase> open` or `close`, `free <wo>` | a phase; a stuck order freed | the owner |
 
 - A rank is a whole number, a state one of the states, a wait a task of

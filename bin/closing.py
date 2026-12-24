@@ -546,7 +546,7 @@ def _spec_requirements(item):
     return [r["id"] for r in board.requirements(item) if any(re.match(r"^\s*spec::", l) for l in r.get("lines") or [])]
 
 
-def drop(vault, tid, why, who, now, vault_agent=None):
+def drop(vault, tid, why, who, now, keeper=None):
     """A punch-list task nobody will build. One that holds a requirement of the spec is dropped once the vault agrees: the
     spec would say something nobody builds. -> the question put to the vault, or None when it is dropped."""
     with board.locked(vault):
@@ -559,14 +559,14 @@ def drop(vault, tid, why, who, now, vault_agent=None):
         asked = rec.tasks[tid].get("drop") or {}
         if asked and not (rec.questions.get(asked["question"]) or {}).get("answer"):
             raise board.Refused("drop: %s waits for the vault's word (%s)" % (tid, asked["question"]))
-        if not vault_agent:
+        if not keeper:
             raise board.Refused("drop: %s holds %s of the spec, and the factory has no vault to agree" % (tid, ", ".join(held)))
         qid = board._next(rec.questions, board.QUESTION_RE, "q-")
         item = _copy(rec.tasks[tid])
         item["drop"] = {"question": qid, "why": " ".join(why.split()), "by": who, "at": now}
         q = {"id": qid, "asked": "May %s be dropped? It holds %s of the spec, which would then say something nobody builds. "
              "Why: %s. `factory board agree %s` drops it; an answer saying no keeps it." % (
-                 tid, ", ".join(held), " ".join(why.split()), tid), "by": who, "to": vault_agent, "answer": None, "orders": [],
+                 tid, ", ".join(held), " ".join(why.split()), tid), "by": who, "to": keeper, "answer": None, "orders": [],
              "at": now, "default": None, "where": None}
         board._save_many(vault, rec, [("tasks", item), ("questions", q)], who, now, "drop asked", {"question": qid})
         return qid
@@ -1245,7 +1245,7 @@ def command(name, a, config, who, now):
         a, why = _flags(list(a), "--why")
         need(len(a) == 2, 'drop <task> --why "<why>"')
         keeper = next((s for s, x in sorted(config.agents.items()) if x.get("type") == "vault"), None)
-        qid = drop(vault, a[1], why, who, now, vault_agent=keeper)
+        qid = drop(vault, a[1], why, who, now, keeper=keeper)
         return ["%s dropped (%s)" % (a[1], who) if qid is None else
                 "%s holds a requirement of the spec: the vault is asked (%s), and it is dropped once the vault agrees" % (a[1], qid)]
     if name == "agree":

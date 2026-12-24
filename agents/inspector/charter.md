@@ -49,6 +49,9 @@ system-level requirements, **write them in the goal's own conformance note, in t
 all pass. **A goal is ready for the owner's review only on
 your word;** the owner signs it off before the next phase opens.
 
+**A check order for a whole phase (`kind: phase`)** is written once, when its goals are met: work it by
+`method/closing-a-phase.md`, one `phase-checker` for each item. It is the one order you plan yourself.
+
 ## The spec, not its history
 
 **Read a spec section's current text when you judge a task against it.** The vault's git history is not

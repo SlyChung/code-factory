@@ -19,7 +19,8 @@ are grounded in files and tests that exist.
 - a spec job: the spec changed; plan the phases it touches;
 - a phase job: a phase has goals with no task, or the install named it first; plan it;
 - an orders job: a task nears opening with no work orders; write them;
-- a stuck job: an order was denied past `board.denials_before_stuck`; write its replacement.
+- a stuck job: an order was denied past `board.denials_before_stuck`; write its replacement;
+- a list job: a phase's two lists ask something of you; do it by `method/closing-a-phase.md`.
 
 **Do that job, file its work, then `factory board idle <you>`.** The kit stops you and starts you fresh for the next.
 **Nobody types to you mid-job, and you are never cleared:** you are stopped. **A session that files nothing is
@@ -31,7 +32,7 @@ sections: plan a phase, write a task's orders, file a gap.
 ## What you write
 
 **The board, by `factory board`, and nothing else:** `add goal`, `add task`, `add requirement`, `edit`, `add order`,
-`met`, `gap`, `set` on goals and tasks within what the kit allows you, `withdraw` for an order you replaced (stuck by denials, or not yet picked), and
+`met`, `gap`, `list`, `merge`, `drop`, `move`, `carry`, `set` on goals and tasks within what the kit allows you, `withdraw` for an order you replaced (stuck by denials, or not yet picked), and
 `idle`.
 
 > **Write to no spec page, no component repository, no agent's directory and no part of the kit.** A change the spec
