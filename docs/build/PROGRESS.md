@@ -2967,3 +2967,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   task whose order is begun and back on its list is not dropped, merged or moved; at its limit the check records what is
   begun before it ends. 5 tests (one of them changed), failing before. And CI's gitleaks took an invented key in a test for a
   real one: its line carries `gitleaks:allow`, its fingerprint is in `.gitleaksignore`, as v20's is.
+- 2026-12-24 V22.3 review 11: 7 findings, all real, fixed. A check waits for no order; while it runs, the list is not counted
+  as what holds the phase; its budget is cut to what a week can give; the upgrade installs the planner's second changed
+  skill; a task that leaves waits on no step of the owner's, and a merge takes that wait along (refused where the other has
+  its orders already); an open gap follows a merge or a move, and keeps its task from being dropped. 8 tests, failing before.

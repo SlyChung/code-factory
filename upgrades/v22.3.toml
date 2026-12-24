@@ -24,6 +24,13 @@ check = "same_as"
 expect = "agents/planner/skills/plan-a-phase/SKILL.md"
 
 [[change]]
+what = "the write a task's orders skill, rendered from method/planning.md: a fault that is none is dropped"
+agents = "type:planner"
+path = "{dir}/.claude/skills/write-a-tasks-orders/SKILL.md"
+check = "same_as"
+expect = "agents/planner/skills/write-a-tasks-orders/SKILL.md"
+
+[[change]]
 what = "the inspector's charter: a phase's check, one phase-checker for each item; through its one import"
 agents = "type:inspector"
 path = "{dir}/CLAUDE.md"

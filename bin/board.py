@@ -1264,7 +1264,11 @@ def request_run(config, f, who, now):
 
 
 def wait(vault, oid, other, who, now, where=None):
-    """A picked order waits on another order: held until it is done. Refused when it would close a loop."""
+    """A picked order waits on another order: held until it is done. Refused when it would close a loop, and to a phase's
+    check (v22.3): the phase's punch list waits for that."""
+    if (load(vault).orders.get(oid) or {}).get("kind") == "phase":
+        raise Refused("wait: %s is a phase's check: it waits for no order; record its items, and what one could not check, with "
+                      "`check record`, then `check end %s`" % (oid, oid))
     return _link(vault, oid, who, now, "wait", "order", other, where=where)
 
 

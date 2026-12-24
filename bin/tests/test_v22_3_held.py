@@ -174,6 +174,7 @@ class HeldByItsList(P.Phases):
         self.follow()
         self.closing.looked(self.vault, "5", NOW)
         self.assertNotIn("punch@5", self.jobs("list"))
+        self.meter(85)                                # no room for the check, so it does not begin in between
         self.cmd("planner", "drop", self.tasks[0], "--why", "nobody will use it")
         self.follow(NOW + HOUR)
         self.punch(1, first=60)

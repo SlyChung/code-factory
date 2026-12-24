@@ -152,7 +152,7 @@ rework has been rehearsed.**
 | Default | Where | Value |
 | --- | --- | --- |
 | The open tasks a phase's punch list may hold | `board.punch_limit` | 10 |
-| The points a phase check may use | `board.phase_check_points` | 10 |
+| The points a phase check may use | `board.phase_check_points` | 10, or what a week can give where that is less |
 | The hours a list may hold a phase without shrinking before the owner is told | `board.punch_stall_hours` | 24 |
 | The replacements a must-finish order may have before its requirement is a question | `board.replacements_before_question` | 2 |
 | Punch-list work stops at the pace line itself | `bin/closing.py` `over_line` | on, wherever a phase has lists |

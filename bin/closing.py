@@ -529,6 +529,21 @@ def _under_way(rec, tid):
     return None
 
 
+def _gaps(rec, tid):
+    """The open gaps that hold a task."""
+    return [g for _, g in sorted(rec.gaps.items()) if not g.get("closed") and tid in (g.get("holds") or [])]
+
+
+def _gaps_follow(rec, tid, to):
+    """A task merged or moved into another takes the open gaps that hold it along: the question is still open."""
+    return [("gaps", dict(g, holds=[to if h == tid else h for h in g["holds"] if h == tid or h != to])) for g in _gaps(rec, tid)]
+
+
+def _steps(item):
+    """The owner's steps a task waits on, as its note names them."""
+    return [w for w in (item.get("front") or {}).get("waits_for") or [] if str(w).strip("[] ").startswith("setup:")]
+
+
 def _leaves(rec, tid, how, why, who, now, to=None):
     """A punch-list task leaves the list: its item, and its orders nobody holds ended. Refused while an order is under way,
     or while anything still waits on it. -> [(kind, item)], the task first."""
@@ -541,6 +556,9 @@ def _leaves(rec, tid, how, why, who, now, to=None):
         raise board.Refused("%s: %s is done%s" % (verb, tid, " (%s)" % left_words(item) if item.get("left") else ""))
     if not (why or "").strip():
         raise board.Refused("%s: --why says why" % verb)
+    if how == "dropped" and _gaps(rec, tid):
+        raise board.Refused("drop: %s holds %s, and nobody has settled it: close it first, `factory board gap close %s --by <what "
+                            "settled it>`" % (_gaps(rec, tid)[0]["id"], tid, _gaps(rec, tid)[0]["id"]))
     o = _under_way(rec, tid)
     if o is not None:
         raise board.Refused("%s: %s is %s by %s: %s stays until the order ends" % (verb, o["id"], o["status"], o.get("agent"), tid))
@@ -551,6 +569,8 @@ def _leaves(rec, tid, how, why, who, now, to=None):
     item["left"] = {"how": how, "to": to, "why": " ".join(why.split()), "by": who, "at": now}
     item["front"]["state"] = "done"
     _said(item, now, left_words(item))
+    if _steps(item):                          # nobody needs them for it now, and a task done waits on no step of the owner's
+        item["front"]["waits_for"] = [w for w in item["front"]["waits_for"] if w not in _steps(item)]
     out = [("tasks", item)]
     for x in rec.orders.values():
         if x.get("task") == tid and x.get("status") in ("new", "held", "open", "stuck"):
@@ -586,8 +606,9 @@ def _asked_to_drop(rec, tid, verb):
         raise board.Refused("%s: the vault is being asked whether %s may be dropped (%s): not until it has answered" % (verb, tid, asked))
 
 
-def merge(vault, tid, into, why, who, now):
-    """Two tasks with one cause become one: `into` carries both tasks' requirements, and its orders cover them."""
+def merge(vault, tid, into, why, who, now, ticked=()):
+    """Two tasks with one cause become one: `into` carries both tasks' requirements, and its orders cover them. ticked: the
+    owner's steps that are done."""
     with board.locked(vault):
         rec = board.load(vault)
         st, target = of(rec), _task(rec, into, "merge")
@@ -602,6 +623,10 @@ def merge(vault, tid, into, why, who, now):
         loop = [w for w in later if _reaches(waits, w, into)]
         if loop:
             raise board.Refused("merge: %s waits on %s, which waits on %s: merge them the other way round" % (tid, loop[0], into))
+        steps = [w for w in _steps(rec.tasks[tid]) if w not in _steps(target) and str(w).strip("[] ")[len("setup:"):] not in ticked]
+        if steps and [o for o in board.task_orders(rec, into) if o["status"] != "withdrawn"]:
+            raise board.Refused("merge: %s waits on a step of the owner's (%s), and %s has its orders already: after the step, or merge "
+                                "them the other way round" % (tid, ", ".join(map(str, steps)), into))
         used = [int(r["id"].rsplit("-r", 1)[1]) for r in board.requirements(target) if re.search(r"-r[0-9]+$", r["id"])]
         n, block = max([0] + used), next((b for b in target["body"] if "requirements" in b), None)
         moved = board.requirements(rec.tasks[tid])
@@ -620,9 +645,11 @@ def merge(vault, tid, into, why, who, now):
         if len(rec.tasks[tid].get("carried") or []) > len(target.get("carried") or []):
             target["carried"] = _copy(rec.tasks[tid]["carried"])         # merging starts no count again
         front = target["front"]
-        front["waits_for"] = list(front.get("waits_for") or []) + ["[[%s]]" % w for w in later]
+        front["waits_for"] = list(front.get("waits_for") or []) + ["[[%s]]" % w for w in later] + steps
+        if steps and front.get("state") == "open":
+            front["state"] = "planned"                 # until the step is ticked, as any task that waits on one
         _said(target, now, "%s merged into it: %s" % (tid, why))
-        board._save_many(vault, rec, out + [("tasks", target)], who, now, "merge", {"into": into})
+        board._save_many(vault, rec, out + [("tasks", target)] + _gaps_follow(rec, tid, into), who, now, "merge", {"into": into})
 
 
 def _spec_requirements(rec, tid):
@@ -693,7 +720,8 @@ def move(vault, tid, to, why, who, now):
         if len((rec.tasks.get(tid) or {}).get("carried") or []) >= CARRIES:
             raise board.Refused("move: %s was carried %d times already: it is done or dropped, not put off again" % (tid, CARRIES))
         _asked_to_drop(rec, to, "move")
-        board._save_many(vault, rec, _leaves(rec, tid, "moved", why, who, now, to=to), who, now, "move", {"to": to})
+        out = _leaves(rec, tid, "moved", why, who, now, to=to)
+        board._save_many(vault, rec, out + _gaps_follow(rec, tid, to), who, now, "move", {"to": to})
 
 
 # ---------------------------------------------------------------- orders that keep coming back (K4)
@@ -835,7 +863,8 @@ def looked(vault, number, now):
 # ---------------------------------------------------------------- the phase check (K6)
 
 def budget(config):
-    return config.board.get("phase_check_points", 10)
+    """board.phase_check_points, never past what a week can give: no check would ever start."""
+    return min(config.board.get("phase_check_points", 10), max(1, _ceiling(config) - WEEK_BEGUN))
 
 
 def reading(config, now):
@@ -1422,7 +1451,8 @@ def command(name, a, config, who, now):
     if name == "merge":
         a, into, why = _flags(list(a), "--into", "--why")
         need(len(a) == 2 and into, 'merge <task> --into <task> --why "<why>"')
-        merge(vault, a[1], into, why, who, now)
+        import floor
+        merge(vault, a[1], into, why, who, now, [s for s, done in floor.owner_steps(config).items() if done])
         return ["%s merged into %s (%s)" % (a[1], into, who)]
     if name == "drop":
         a, why = _flags(list(a), "--why")
@@ -1541,7 +1571,7 @@ def _follow(config, rec, p, now):
         p["replacements"] = config.board["replacements_before_question"]
     open_now = st.punch(n)
     _moves(rec, p, open_now, day)
-    held = st.met(n) and len(open_now) > limit
+    held = st.met(n) and len(open_now) > limit and (p.get("check") or {}).get("state") not in ("settling", "open")    # the check holds it
     spans = p.setdefault("held", [])
     if held and not (spans and spans[-1].get("to") is None):
         spans.append({"from": now, "to": None, "count": len(open_now),       # and what the day had seen before it

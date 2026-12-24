@@ -42,6 +42,51 @@ class TheLists(P.Phases):
         self.assertEqual(self.o(oid)["status"], "open")
         self.no("stays until the order ends", "planner", "drop", a, "--why", "not wanted")
 
+    def step(self):
+        """A goal has an owner's step, and the first punch-list task waits on it. -> the two tasks."""
+        a, b = self.punch(2)
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.goals["shop-g1"]["body"].insert(0, {"text": ["", "setup::", "  - owner: an account for the shop · shop-account", ""]})
+            self.board._save(self.vault, rec, "goals", rec.goals["shop-g1"], "test", NOW, "set", {})
+            rec = self.rec()
+            rec.tasks[a]["front"].update(waits_for=["setup:shop-account"], state="planned")
+            self.board._save(self.vault, rec, "tasks", rec.tasks[a], "test", NOW, "set", {})
+        self.assertIn("shop-account", self.floor.owner_steps(self.config()))
+        return a, b
+
+    def test_a_task_that_leaves_waits_on_no_step_of_the_owner_s(self):
+        a, _ = self.step()
+        self.cmd("planner", "drop", a, "--why", "not wanted")
+        self.assertEqual(self.t(a)["front"]["waits_for"], [])
+
+    def test_a_merge_takes_the_wait_on_the_owner_s_step_along(self):
+        a, b = self.step()
+        self.cmd("planner", "merge", a, "--into", b, "--why", "one cause")
+        front = self.t(b)["front"]
+        self.assertEqual((front["waits_for"], front["state"]), (["setup:shop-account"], "planned"))
+
+    def test_nothing_with_orders_gains_a_step_that_is_not_done(self):
+        a, b = self.step()
+        self.work(b, "smiths")
+        self.no("waits on a step of the owner's", "planner", "merge", a, "--into", b, "--why", "one cause")
+
+    def test_an_open_gap_follows_a_merge_and_keeps_a_task_from_being_dropped(self):
+        a, b, c = self.punch(3)
+        self.cmd("planner", "gap", "add", "5", "task", "which of the two?", "--holds", a)
+        self.no("nobody has settled it", "planner", "drop", a, "--why", "not wanted")
+        self.cmd("planner", "merge", a, "--into", b, "--why", "one cause")
+        self.assertEqual(self.rec().gaps["gap-1"]["holds"], [b])
+        self.assertNotIn("orders@" + b, self.jobs())
+        self.cmd("planner", "drop", c, "--why", "not wanted")
+
+    def test_every_skill_the_release_changed_is_installed(self):
+        import tomllib
+        with open(os.path.join(os.path.dirname(os.path.dirname(HERE)), "upgrades", "v22.3.toml"), "rb") as h:
+            got = {c["expect"] for c in tomllib.load(h)["change"] if c["check"] == "same_as"}
+        self.assertEqual(got, {"agents/planner/skills/plan-a-phase/SKILL.md", "agents/planner/skills/write-a-tasks-orders/SKILL.md",
+                               "agents/inspector/phase-checker.md"})
+
     def test_the_questions_to_the_vault_take_no_lock_when_there_is_none_to_ask(self):
         for t in self.punch(3):
             self.work(t, "smiths")
@@ -114,6 +159,25 @@ class TheCheck(C.Checking):
         self.follow()
         self.assertEqual(self.p()["check"]["state"], "settling")
         self.assertEqual([o["id"] for o in self.places.pickable(self.rec(), "smiths")], [new])
+
+    def test_the_check_waits_for_no_order(self):
+        oid = self.under_way()
+        other = self.work(self.a, "smiths")
+        self.no("it waits for no order", "inspector", "wait", oid, "--on", other, "--where", "the till")
+        self.assertEqual(self.o(oid)["status"], "picked")
+
+    def test_while_the_check_runs_the_list_is_not_what_holds_the_phase(self):
+        self.under_way()
+        for i in range(70, 80):
+            self.task("shop-t%d" % i, "delta")
+        self.follow(NOW + MIN)
+        self.assertGreater(len(self.closing.of(self.rec()).punch("5")), self.config().board["punch_limit"])
+        self.assertFalse(self.p().get("held"))
+
+    def test_a_budget_no_week_could_give_is_cut_to_what_it_can(self):
+        self.write_config(P.CONFIG + "phase_check_points = 90\n")
+        self.assertEqual(self.closing.budget(self.config()), 77)
+        self.assertTrue(self.ready())
 
     def test_an_item_begun_is_not_offered_again(self):
         oid = self.under_way()
