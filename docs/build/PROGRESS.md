@@ -2806,3 +2806,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.1 review 5: one finding, real, shown failing first: the monitor asks which order an agent has picked at
   every token and tool call, and each ask went over the whole board. It reads when the board's log has moved, and at
   least every 2 seconds.
+- 2026-12-24 V22.1 review 6: clear, at 203e4fc8. Three full runs in a row there as an ordinary user, 4 workers on 4 cores:
+  648, 666 and 660 s, each 9,521 run, 9,516 passed, 0 failed, 5 skipped (kit 1,117 with 1 skipped, bin 3,206 with 3, fence
+  3,072, monitor 1,325 with 1, pages 701, mod 100). On 12 workers, worked out from the pieces: 222 s.

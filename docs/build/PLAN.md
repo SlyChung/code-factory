@@ -1216,7 +1216,7 @@ first three briefs of seven; the later ones are not written.
 - [x] K5, the slowest files say each thing once.
 - [x] K6, a quick run for each push, a full run once.
 - [x] K7, it stays fast: every file's time recorded, a line at 30 seconds.
-- [ ] Release: the CHANGELOG's entry with its times and defaults, three full runs, the pull request into `v22-dev`.
+- [x] Release: the CHANGELOG's entry with its times and defaults, three full runs, the pull request into `v22-dev`.
 
 ### V22.2 ([V22.2-BRIEF-INSPECTIONS.md](v22/V22.2-BRIEF-INSPECTIONS.md); beside V22.1, which it takes in before its pull request)
 
