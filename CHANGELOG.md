@@ -201,12 +201,12 @@ One machine: 4 cores (Intel Xeon, 2.30 GHz), 4 workers, an ordinary user, everyt
 
 | | v21.7 | v22.1 |
 | --- | --- | --- |
-| A full run | 1,827 s (30 min) | @WALL@ |
-| Its work, every piece added up | 7,135 s | @WORK@ |
-| The longest piece, which no number of workers goes below | 625 s | @LONGEST@ |
-| On 12 workers, worked out from the pieces | 625 s | @TWELVE@ |
-| One turn of the watcher at rest, on the simulated day's factory | 2.0 to 2.4 s, over 10,000 files of the record opened | 0.35 s, 0 to 20 opened |
-| One turn with work to do | 2.0 to 4.3 s | 0.4 to 1.3 s |
+| A full run | 1,827 s (30 min) | 648, 666 and 660 s, three in a row (11 min) |
+| Its work, every piece added up | 7,135 s | 2,584 to 2,658 s |
+| The longest piece, which no number of workers goes below | 625 s | 177 s |
+| On 12 workers, worked out from the pieces | 625 s | 222 s |
+| One turn of the watcher at rest, on the simulated day's factory | 2.0 to 2.4 s, over 10,000 files of the record opened | 0.30 s, 0 to 31 opened |
+| One turn with work to do | 2.0 to 4.3 s | 0.3 to 1.3 s |
 
 ### What reaches a factory
 
