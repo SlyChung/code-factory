@@ -116,7 +116,7 @@ class TheAnswer(Inspected):
         r = self.filed(oid, self.answer(oid, vault=["drift: ui/page.py:1 prints twice"]))
         self.assertEqual(self.o(oid)["status"], "done")
         self.assertIn("%s confirmed by inspector, light" % oid, r.stdout)
-        self.assertIn("row: ^alpha-t1-r1 · test_one · passing · %s" % self.o(oid)["report"]["commit"], r.stdout)
+        self.assertIn("row: ^alpha-t1-r1 · test_one · pending · %s" % self.o(oid)["report"]["commit"], r.stdout)
         self.assertIn("tell the vault: drift: ui/page.py:1 prints twice", r.stdout)
 
     def test_the_session_s_own_reading_for_a_ruling_is_two_lines_and_a_row_each(self):
@@ -127,6 +127,13 @@ class TheAnswer(Inspected):
         r = self.filed(oid, path)
         self.assertLess(len(r.stdout.split()), 60)
         self.assertNotIn("word word", r.stdout)
+
+    def test_the_ruling_keeps_the_commit_as_it_was_reported(self):
+        oid = self.report()
+        sha = self.o(oid)["report"]["commit"]
+        self.not_ruled(oid, self.answer(oid, commit=sha + " (HEAD of main)"), "it judged commit")
+        self.deny(oid, self.fault(), commit=sha[:8])
+        self.assertEqual(self.o(oid)["rulings"][-1]["commit"], sha)
 
     def test_a_missing_answer_is_never_ruled_on(self):
         oid = self.report()
@@ -220,7 +227,14 @@ class TheAnswer(Inspected):
                       "make root-test", r.stdout)
         self.assertIn("row: ^alpha-t1-r2 \u00b7 t \u00b7 owner run", r.stdout)
         tests = self.report()
-        self.filed(tests, self.answer(tests, rows=rows(("failing", "pending"))))
+        for bad in ("failing", "passing", "owner run"):
+            row = dict(rows(("pending", bad))[1], run={"command": "x", "cwd": "x", "user": "root"})
+            self.not_ruled(tests, self.answer(tests, rows=rows(("pending",)) + [row]), "its row for alpha-t1-r2 reads " + bad,
+                           "its code is not written")
+        done = rows(("pending", "passing"))
+        done[1]["existing"] = True
+        self.assertIn("rows: each reads `pending`", "\n".join(self.ins.brief(self.config(), tests)))
+        self.filed(tests, self.answer(tests, rows=done))
 
     def test_what_a_task_replaces_is_closed_with_its_last_order(self):
         self.board.change(self.vault, "alpha-t1", {"replaces": ["clock-t2-r1"]}, "owner", NOW)

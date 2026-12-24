@@ -23,7 +23,8 @@ def make(board, rec, oid, verdict, failed=(), notes="", **more):
     doc = {"order": oid, "commit": (o.get("report") or {}).get("commit") or "", "verdict": verdict,
            "risk": "strict" if risks else "light", "touches": risks, "why": "it reads one value",
            "faults": faults, "later": [],
-           "rows": [{"requirement": r, "test": "test_one", "result": "passing"} for r in may], "vault": []}
+           "rows": [{"requirement": r, "test": "test_one",
+                     "result": "pending" if asked == inspections.TESTS else "passing"} for r in may], "vault": []}
     return dict(doc, **more)
 
 

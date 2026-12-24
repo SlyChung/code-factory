@@ -2867,3 +2867,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   test's ID was read as no file; and the `order-inspector` was not told which requirement is the owner's to run or proved by
   `factory check vault`. Decided: an `owner run` row carries its command, folder and user, and the kit prints the run request
   to file. The full run on review 6's commit was stopped a third in, 0 failed so far, as the code had moved on.
+- 2026-12-24 V22.2 review 8 (V22.1's 9b625eb taken in): 2 findings, both real; 2 tests fail on the code before. A tests order's
+  rows could read `passing`, so the conformance note called unwritten code proved: they read `pending` now, or `passing` for
+  a test marked existing. The ruling kept the commit as the answer wrote it, words and all: as it was reported now.

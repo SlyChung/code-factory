@@ -363,6 +363,8 @@ def parse(raw):
                "result": _text(r.get("result"), "row %d's `result`" % n)}
         if row["result"] not in RESULTS:
             raise Wrong("row %d's `result` is one of %s, not %r" % (n, ", ".join(RESULTS), row["result"]))
+        if r.get("existing") is True:
+            row["existing"] = True
         run = r.get("run")
         if row["result"] == OWNER_RUN:
             if not isinstance(run, dict) or set(run) != {"command", "cwd", "user"}:
@@ -405,7 +407,7 @@ def words(answer):
 
 def same_commit(a, b):
     a, b = (a or "").lower(), (b or "").lower()
-    return min(len(a), len(b)) >= 7 and (a.startswith(b) or b.startswith(a))
+    return all(re.fullmatch(r"[0-9a-f]{7,64}", x) for x in (a, b)) and (a.startswith(b) or b.startswith(a))
 
 
 def judge(config, rec, o, answer):
@@ -465,19 +467,26 @@ def judge(config, rec, o, answer):
                     i, f["where"]))
     if answer["later"] and not (o.get("task") and (rec.tasks.get(o["task"]) or {}).get("front")):
         raise Wrong("`later`: %s has no task to file beside; say it in `vault`" % oid)
+    unknown = [r["requirement"] for r in answer["rows"] if may and r["requirement"] not in may]
+    if unknown:
+        raise Wrong("a row names %s, no requirement %s covers (%s)" % (unknown[0], oid, ", ".join(may)))
     if answer["verdict"] == "confirm":
         rows = {r["requirement"] for r in answer["rows"]}
         missing = [r for r in may if r not in rows]
         if missing:
             raise Wrong("it confirms with no row for %s: every requirement has its row" % ", ".join(missing))
+        built = [r for r in answer["rows"] if r["result"] != "pending" and not (
+            r["result"] == "passing" and r.get("existing"))] if asked == TESTS else []
+        if built:
+            raise Wrong("it confirms tests, and its row for %s reads %s: its code is not written, so it is `pending`; "
+                        "`passing` takes \"existing\": true, for a test marked as covering what the code does already" % (
+                            built[0]["requirement"], built[0]["result"]))
         unproved = [] if asked == TESTS else [r for r in answer["rows"] if r["result"] not in PROVED]
         if unproved:
             raise Wrong("it confirms, and its row for %s reads %s: a requirement confirmed is %s" % (
                 unproved[0]["requirement"], unproved[0]["result"], " or ".join(PROVED)))
-    unknown = [r["requirement"] for r in answer["rows"] if may and r["requirement"] not in may]
-    if unknown:
-        raise Wrong("a row names %s, no requirement %s covers (%s)" % (unknown[0], oid, ", ".join(may)))
     had = set(o.get("risk") or []) | set(o.get("raised") or [])
+    answer["commit"] = now or answer["commit"]             # as it was reported, whatever length the answer gave it in
     return {"raised": [r for r in answer["touches"] if r not in had], "why": [w for _, w in why]}
 
 
@@ -751,6 +760,9 @@ def brief(config, oid, now=None, start=False):
             "; ".join("%s (%s)" % (w, r) for r, w in RISKS.items())))
     if n > 1:
         out += _second(config, rec, o)
+    if asked == TESTS:
+        out.append("rows: each reads `pending`, its code not written; `passing` only with \"existing\": true, for a test "
+                   "marked as covering what the code does already")
     out += ["questions: " + "; ".join("%s (%s%s)" % (q, w, ", strict only" if strict else "")
                                       for q, (kinds, strict, w) in QUESTIONS.items() if asked in kinds),
             "answer: write this JSON to %s, at most %d words, then run `factory board brief %s --check <that file>` and "
