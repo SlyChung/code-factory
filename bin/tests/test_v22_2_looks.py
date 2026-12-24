@@ -261,6 +261,21 @@ class SecondLook(I.Inspected):
                        "the repository holds no tests/nowhere.py")
         self.deny(oid, dict(new, on="changed"))
 
+    def test_the_inspection_of_a_filed_fault_is_given_the_fault(self):
+        """Its task has no requirement, and the loop's order for the vault's no text: the brief gives the note's."""
+        oid = self.looked()
+        self.filed(oid, self.answer(oid, "confirm", later=[
+            self.fault(2, "not built", where="tests/test_far.py:1", what="a stub passes the far test")]))
+        new = self.board.add_order(self.vault, "alpha-t2", "smiths", NOW, who="kit", covers=[], extra={"kind": "chore"})
+        self.board.settle(self.vault, NOW)
+        self.board.pick(self.vault, new, "smiths", NOW)
+        self.reqs = []
+        self.report(oid=new, files={"tests/test_far.py": "far = 2\n"}, at=NOW + MIN)
+        said = "\n".join(self.ins.brief(self.config(), new))
+        self.assertIn("- none: a chore", said)
+        self.assertIn("alpha-t2 \u00b7 a stub passes the far test", said)
+        self.assertIn("alpha-t1-r2, not built, at tests/test_far.py:1: a stub passes the far test", said)
+
     def test_a_path_with_a_space_in_it(self):
         oid = self.looked(files={"tests/my clock.py": "x = 1\n"})
         new = self.fault(2, "can pass", where="tests/my clock.py:1")

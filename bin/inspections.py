@@ -760,6 +760,7 @@ def brief(config, oid, now=None, start=False):
             out += _marks(r, asked) + _section(config, r)
     if not may:
         out.append("- none: a chore; its text is what it is judged by")
+        out += _said(task or {})
     replaces = (task or {}).get("front", {}).get("replaces") or []
     out.append("replaces: %s" % (", ".join(replaces) or "nothing"))
     if o.get("text"):
@@ -783,6 +784,12 @@ def brief(config, oid, now=None, start=False):
             "put right what it refuses:" % (answer_path(config, oid, n), config.board["answer_words"], oid),
             FORM % {"risks": ", ".join('"%s"' % r for r in RISKS), "results": " or ".join('"%s"' % r for r in RESULTS)}]
     return out
+
+
+def _said(task):
+    """What the task's note says, its title and its prose, [lines]: all a chore with no requirement is judged by."""
+    text = [l.strip() for b in task.get("body") or [] for l in b.get("text") or []]
+    return ["  " + l for l in text if l and l not in ("## Requirements", "## Log")]
 
 
 def _marks(r, asked=CODE):

@@ -2874,3 +2874,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   no commit, could be confirmed at none: the brief names the newest, and the answer must name one the repository holds; a
   tests order's brief asked for an `owner run` row the kit then refused; and a fault filed as the vault's chore stayed
   planned, where nobody is told of it: it is filed open.
+- 2026-12-24 V22.2: the full run at b6dc49c (review 8's fixes, V22.1's 9b625eb): 9,655 run, 9,650 passed, 0 failed, 5
+  skipped, 707 s at 5 workers on 4 cores beside a review. Review 10: 1 finding, real, its test failing before: the
+  inspection of a chore with no requirement was not told what the chore is; the brief gives its note's title and prose.
