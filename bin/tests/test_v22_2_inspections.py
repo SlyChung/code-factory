@@ -145,6 +145,10 @@ class TheAnswer(Inspected):
                       "\n".join(self.ins.brief(self.config(), oid)))
         for bad in ("", "HEAD", "abc1234"):
             self.not_ruled(oid, self.answer(oid, commit=bad), "was reported with no commit")
+        self.git("checkout", "-qb", "aside")
+        aside = self.commit({"store/clock.py": "a = 9\n"})
+        self.assertIn(head, "\n".join(self.ins.brief(self.config(), oid)), "the branch's, whatever is checked out")
+        self.not_ruled(oid, self.answer(oid, commit=aside), "was reported with no commit")
         self.assertIn("passing \u00b7 " + head, self.filed(oid, self.answer(oid, commit=head)).stdout)
 
     def test_a_missing_answer_is_never_ruled_on(self):
@@ -342,6 +346,7 @@ class TheBrief(Inspected):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.ins._marks({"lines": ["  check:: vault \u00b7 Specs/The clock.md", "  spec:: ^clock-r7"]}),
                          ["  no test: `factory check vault 'Specs/The clock.md'` decides it, at the vault's commit"])
+        self.assertIn("its row is `passing`", self.ins._marks({"lines": ["  run:: owner"]}, "met", ["r-1"])[0])
         self.assertIn("`factory check vault` decides it", self.ins._marks({"lines": ["  check:: vault"]})[0])
         self.reqs.append("alpha-t1-r3")
         said = self.brief(self.report())

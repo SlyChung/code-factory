@@ -276,6 +276,11 @@ class SecondLook(I.Inspected):
         self.assertIn("alpha-t2 \u00b7 a stub passes the far test", said)
         self.assertIn("alpha-t1-r2, not built, at tests/test_far.py:1: a stub passes the far test", said)
 
+    def test_a_page_s_heading_and_a_line_s_anchor(self):
+        for where, want in (("Specs/The Clock.md#Tick", ("Specs/The Clock.md", [])), ("a/b.py#L12", ("a/b.py", [(12, 12)])),
+                            ("a/b.py#L3-L9 the write", ("a/b.py", [(3, 9)])), ("a/b.md#Tick:4", ("a/b.md", [(4, 4)]))):
+            self.assertEqual(self.ins._place(where), want)
+
     def test_a_path_with_a_space_in_it(self):
         oid = self.looked(files={"tests/my clock.py": "x = 1\n"})
         new = self.fault(2, "can pass", where="tests/my clock.py:1")

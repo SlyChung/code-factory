@@ -164,12 +164,25 @@ def _holds(path, sha):
         return False
 
 
-def _newest(path):
+def _branch(config, path):
+    """The branch the kit goes by there: its crew's, whatever is checked out; the vault's is the one it is on."""
+    import fleetkit
+    return next(("refs/heads/" + b for p, b in fleetkit.crew_repositories(config) if p == path), "HEAD")
+
+
+def _newest(config, path):
     try:
-        got = board.git(path, "rev-parse", "HEAD") if path else None
+        got = board.git(path, "rev-parse", "--verify", "--quiet", _branch(config, path) + "^{commit}") if path else None
     except OSError:
         got = None
     return ", " + got.stdout.strip() if got is not None and got.returncode == 0 else ""
+
+
+def _merged(config, path, sha):
+    try:
+        return board.git(path, "merge-base", "--is-ancestor", sha, _branch(config, path)).returncode == 0
+    except OSError:
+        return False
 
 
 def _is_file(path, sha, name):
@@ -430,9 +443,9 @@ def judge(config, rec, o, answer):
     if now and not same_commit(answer["commit"], now):
         raise Wrong("it judged commit %s, and %s was reported at %s" % (answer["commit"] or "(none named)", oid, now))
     at = repository(config, rec, o)[1]
-    if not now and (not same_commit(answer["commit"], answer["commit"]) or at and not _holds(at, answer["commit"])):
+    if not now and (not same_commit(answer["commit"], answer["commit"]) or at and not _merged(config, at, answer["commit"])):
         raise Wrong("%s was reported with no commit, so the answer names the one it was read at, and %s" % (
-            oid, "%r is none of the repository's" % answer["commit"] if answer["commit"] else "it names none"))
+            oid, "%r is none of the repository's branch" % answer["commit"] if answer["commit"] else "it names none"))
     cap, have = config.board["answer_words"], words(answer)
     if have > cap:
         raise Wrong("it is %d words, over board.answer_words (%d): say each fault in fewer" % (have, cap))
@@ -550,13 +563,15 @@ def _names_it(ruling, f):
 
 def _place(where):                                       # (`tests/test_clock.py::test_tick:12` too: its file, line 12)
     """`store/clock.py:10-12,20 the write` -> ("store/clock.py", [(10, 12), (20, 20)]); no line named: (its path, []). A
-    path may hold a space: it ends at its first line number, or at the first word that ends as a file's name does."""
-    where = where.strip().lstrip("`(")
+    path may hold a space: it ends at its first line number, or at the first word that ends as a file's name does; `#L12` is
+    line 12, and another `#` a page's heading."""
+    where = re.sub(r"#L([0-9]+)(?:-L?([0-9]+))?", lambda m: ":" + "-".join(g for g in m.groups() if g),
+                   where.strip().lstrip("`("))
     m = re.match(r"(.+?):([0-9]+(?:-[0-9]+)?(?:, ?[0-9]+(?:-[0-9]+)?)*)", where)
     if m:
         spans = [[int(x) for x in s.split("-")] for s in m.group(2).split(",")]
-        return m.group(1).split("::")[0].strip("`").removeprefix("./"), [(min(s), max(s)) for s in spans]
-    m = re.match(r"(.*?\.[A-Za-z0-9_]+)(?=[\s`(),;:]|$)", where)
+        return re.split("::|#", m.group(1))[0].strip("`").removeprefix("./"), [(min(s), max(s)) for s in spans]
+    m = re.match(r"(.*?\.[A-Za-z0-9_]+)(?=[\s`(),;:#]|$)", where)
     return (m.group(1) if m else where.split()[0].strip("`(),;")).removeprefix("./"), []
 
 
@@ -744,7 +759,7 @@ def brief(config, oid, now=None, start=False):
     if report.get("commit"):
         out.append("commit: %s" % report["commit"])
     else:                                                 # a check order's: the kit made it, and reported no commit
-        out.append("commit: none was reported: read it at the repository's newest%s, and name that commit" % _newest(path))
+        out.append("commit: none was reported: read it at the repository's newest%s, and name that commit" % _newest(config, path))
     if frozen.get("commit"):
         out.append("tests accepted at: %s" % frozen["commit"])
     tests = dict(frozen.get("tests") or {}, **(report.get("tests") or {}))
@@ -757,7 +772,7 @@ def brief(config, oid, now=None, start=False):
             out.append("- ^%s %s%s%s" % (r["id"], r["text"], " [test: %s]" % tests[r["id"]] if tests.get(r["id"]) else "",
                                          " [met at: %s]" % report["met"][r["id"]] if (report.get("met") or {}).get(r["id"])
                                          else ""))
-            out += _marks(r, asked) + _section(config, r)
+            out += _marks(r, asked, report.get("ran")) + _section(config, r)
     if not may:
         out.append("- none: a chore; its text is what it is judged by")
         out += _said(task or {})
@@ -792,14 +807,15 @@ def _said(task):
     return ["  " + l for l in text if l and l not in ("## Requirements", "## Log")]
 
 
-def _marks(r, asked=CODE):
-    """What a requirement's own marks ask of the inspection, [lines]: the owner's to run, or the vault's check."""
+def _marks(r, asked=CODE, ran=None):
+    """What a requirement's own marks ask of the inspection, [lines]: the owner's to run, or the vault's check. ran: the
+    owner's runs the kit saw pass, on the check order it made of a task held for them."""
     import vaultnotes
     out = []
     for line in r.get("lines") or []:
         if re.match(r"^\s*run::\s*owner\b", line):
             out.append("  the owner's to run: nobody here runs its test" + (
-                "" if asked == TESTS else "; its row is `%s`, with its `run`" % OWNER_RUN))
+                "" if asked == TESTS else "; the owner has, with exit 0: its row is `passing`" if ran else "; its row is `%s`, with its `run`" % OWNER_RUN))
         m = vaultnotes.CHECK_RE.match(line)
         if m:
             try:

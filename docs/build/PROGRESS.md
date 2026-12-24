@@ -2877,3 +2877,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.2: the full run at b6dc49c (review 8's fixes, V22.1's 9b625eb): 9,655 run, 9,650 passed, 0 failed, 5
   skipped, 707 s at 5 workers on 4 cores beside a review. Review 10: 1 finding, real, its test failing before: the
   inspection of a chore with no requirement was not told what the chore is; the brief gives its note's title and prose.
+- 2026-12-24 V22.2 review 11: 4 findings, all real; 3 tests fail on the code before, one was words. A place at a page's
+  heading or a `#L` anchor lost its file; an `order-inspector` whose helper returned nothing twice could still answer: it
+  writes no answer now; a check order of a task held for the owner's run asked for that run again; and one was read at
+  whatever branch was checked out, not the crew's. A second full run was stopped, 0 failed so far, as the code had moved on.
