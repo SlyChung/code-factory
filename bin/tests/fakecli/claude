@@ -4,12 +4,85 @@ started in (its session's folder), that runs one command as its child, as the CL
 command's code. `--cd DIR` runs the command in DIR, as a `cd` in the Bash tool moves the shell and not the CLI.
 
     claude [--cd DIR] -- COMMAND...
+
+v22.1 (K2): `claude --serve FD BIN` stands ready with the kit's commands imported and answers each request on the socket
+FD with a session of its own (session.py asks): a process forked from it, `claude` by its command line, standing in the
+session's folder, whose child runs the `factory` command. The same parents, the same folders, the same command; what is
+spared is starting two interpreters and importing the kit each time. It ends when the socket closes.
 """
 import os
 import subprocess
 import sys
 
+
+def serve(fd, bin_):
+    import json
+    import runpy
+    import socket
+    import struct
+    import time
+    import traceback
+    sys.path[0] = bin_                                     # as `python3 bin/factory` has it
+    for name in ("factorycli", "board", "floor", "theloop", "places", "changeorder", "heldtasks", "fleetwatch"):
+        __import__(name)
+    sock = socket.socket(fileno=fd)
+
+    def command(ask):
+        """The command, in the session's child: bin/factory as a program, on the clock it was given."""
+        code = 1
+        try:
+            if ask["now"] is not None:
+                time.time = lambda t=ask["now"]: t
+            sys.argv = ask["argv"]
+            try:
+                runpy.run_path(ask["argv"][0], run_name="__main__")
+                code = 0
+            except SystemExit as stop:
+                code = stop.code
+                if code is None:
+                    code = 0
+                elif not isinstance(code, int):
+                    print(code, file=sys.stderr)
+                    code = 1
+            except BaseException:
+                traceback.print_exc()
+            sys.stdout.flush()
+            sys.stderr.flush()
+        finally:
+            os._exit(code & 0xFF)
+
+    while True:
+        head, fds, _, _ = socket.recv_fds(sock, 4, 3)
+        if len(head) < 4:
+            return
+        size, data = struct.unpack("!I", head)[0], b""
+        while len(data) < size:
+            data += sock.recv(size - len(data))
+        pid = os.fork()
+        if pid == 0:                                       # the session
+            sock.close()
+            ask = json.loads(data)
+            for n, given in enumerate(fds):
+                os.dup2(given, n)
+                os.close(given)
+            os.chdir(ask["cwd"])
+            os.environ.clear()
+            os.environ.update(ask["env"])
+            child = os.fork()
+            if child == 0:
+                if ask["cd"]:
+                    os.chdir(ask["cd"])
+                command(ask)
+            os._exit(os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]) & 0xFF)
+        for given in fds:
+            os.close(given)
+        sock.sendall(struct.pack("!i", os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])))
+
+
 args = sys.argv[1:]
+if args[:1] == ["--serve"]:
+    serve(int(args[1]), args[2])
+    sys.exit(0)
 cd = None
 if args[:1] == ["--cd"]:
     cd, args = args[1], args[2:]

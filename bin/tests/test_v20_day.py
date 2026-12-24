@@ -20,6 +20,7 @@ One day a shape, run once for the class.
 
     python3 -m unittest discover -s bin/tests -p 'test_v20_day.py'
 """
+import json
 import os
 import re
 import sys
@@ -69,6 +70,11 @@ class MidFlight(unittest.TestCase):
 
     def test_nothing_was_typed_into_a_working_session_or_the_owners(self):
         self.assertEqual(self.day.typed_into_working(), [])
+
+    def test_every_tmux_call_is_of_a_form_the_stand_in_is_compared_on(self):
+        with open(self.day.tmux_log) as h:
+            forms = {D.form(json.loads(line)) for line in h}
+        self.assertEqual(forms - D.DAYS_CALLS, set(), "v22.1 (K2): add it to day.py's DAYS_CALLS and to test_v22_1_standins")
 
     def test_the_orchestrator_was_never_started_and_its_letters_are_listed(self):
         self.assertNotIn("conductor", self.day.started_by_up)

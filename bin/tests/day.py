@@ -39,13 +39,6 @@ import test_v20_install as V  # noqa: E402
 C.real_kit_path()
 import board  # noqa: E402
 
-FACTORY = os.path.join(os.path.dirname(HERE), "factory")
-# an agent's `factory board`, on the day's clock: the board stamps what time.time() says, and the watcher reads the day's
-AT_THE_DAYS_CLOCK = ("import os, runpy, sys, time\n"
-                     "t = float(os.environ['DAY_NOW'])\n"
-                     "time.time = lambda: t\n"
-                     "sys.argv = sys.argv[1:]\n"
-                     "runpy.run_path(sys.argv[0], run_name='__main__')\n")
 MIN = 60.0
 IN_FLIGHT = ["wo-%d" % n for n in range(560, 567)]
 
@@ -55,12 +48,31 @@ HALT_COUNTS = ("typed", "started", "tmux", "cli")    # the events the halt's che
 TMUX_READS = ("has-session", "list-sessions", "list-windows", "list-panes", "list-clients", "list-buffers",
               "display-message", "display", "capture-pane", "show-options", "show-window-options", "show-environment",
               "show-buffer")
+
+
+def form(call):
+    """A tmux call's form: its verb and options, with what it names and types left out (a /clear is a form of its own:
+    the stand-in stamps a new session at one)."""
+    out, after = [], None
+    for a in call:
+        out.append("..." if after in ("-t", "-l", "-s") and a != "/clear" else a if not a.startswith("#{") else "#{}")
+        after = a
+    return " ".join(out)
+
+
+# v22.1 (K2): every form of tmux call a day makes; test_v22_1_standins.py plays each on the stand-in in this process and as
+# a program, and test_v20_day.py fails when a day makes one that is not here
+DAYS_CALLS = {"list-sessions -F #{}", "capture-pane -e -J -p -t ...", "has-session -t ...", "list-clients -t ... -F #{}",
+              "send-keys -t ... Enter", "display-message -p -t ... #{}", "send-keys -t ... -l ...",
+              "send-keys -t ... -l /clear"}
 FAKE_CLAUDE = r'''#!/usr/bin/env python3
+# a stand-in (standins.py): it may run inside the test that wrote it
 import json, os, sys
 with open(os.environ["FAKE_CLAUDE_LOG"], "a") as h:
     h.write(json.dumps(sys.argv[1:]) + "\n")
 '''
 FAKE_TMUX = r'''#!/usr/bin/env python3
+# a stand-in (standins.py): it may run inside the test that wrote it
 import json, os, sys, time
 a = sys.argv[1:]
 with open(os.environ["FAKE_TMUX_LOG"], "a") as h:
@@ -410,11 +422,11 @@ class Day(V.Install):
         config = self.config()
         where = config.at_root(config.agents[stem]["dir"])
         self.tick += 1                  # each command a second after the one before, inside the turn
-        env = dict(os.environ, FACTORY_TOML=self.toml, CLAUDECODE="1", DAY_NOW=str(self.now + self.tick))
+        env = dict(os.environ, FACTORY_TOML=self.toml, CLAUDECODE="1")
         env.pop("CLAUDE_PROJECT_DIR", None)
-        # v20.3 (K3): run in the agent's session, a stand-in CLI started in its folder (session.py)
-        r = subprocess.run(S.command([sys.executable, "-c", AT_THE_DAYS_CLOCK, FACTORY, "board"] + list(args)),
-                           capture_output=True, text=True, env=env, cwd=where)
+        # v20.3 (K3): run in the agent's session, a stand-in CLI started in its folder (session.py), on the day's clock:
+        # the board stamps what time.time() says, and the watcher reads the day's
+        r = S.factory(["board"] + list(args), where, env, now=self.now + self.tick)
         self.acts.append((self.now, stem, list(args), r.returncode, (r.stdout + r.stderr).strip()[-400:]))
         if r.returncode != 0:
             self.refused.append((self.now, stem, list(args), (r.stdout + r.stderr).strip()[-400:]))

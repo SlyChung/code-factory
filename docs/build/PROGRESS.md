@@ -2777,3 +2777,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   whole stat; one written in the last 2 s is read again whatever its stat says). `board.look` holds one view for a loop that
   only reads. 14 tests, 12 of them failing on the old code. A watcher turn at rest on the simulated day: 2.0 to 2.4 s and
   over 10,000 files opened before, 0.35 s and 0 to 20 now.
+- 2026-12-24 V22.1 K2: the stand-ins the tests call thousands of times answer inside the test's process
+  (`bin/tests/standins.py`), and a session's commands go through one kept ready; `KIT_REAL_STANDINS=1` starts them all as
+  programs. Compared with the real ones for every form of call a day makes; each still has a test through a real child. The
+  day keeps its length, steps and assertions. 11 tests; the module they test did not exist before.
+- 2026-12-24 V22.1 K4: a starting shape is built once in a process and copied at the same path (`bin/tests/shapes.py`),
+  for the four setUps that make a factory or a board. Once a process, not once a run: the files hold their own path. 6 tests.

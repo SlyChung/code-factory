@@ -19,6 +19,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import shapes  # noqa: E402
 import test_fleetkit as T  # noqa: E402
 
 FIXTURES = os.path.join(HERE, "fixtures")
@@ -104,6 +105,7 @@ class Factory(T.Kit):
     def walk(self):
         return self.POINTS + [self.TARGET]
 
+    @shapes.built_once("tmp")
     def setUp(self):
         super().setUp()
         with open(self.toml, "w") as h:
@@ -286,6 +288,7 @@ class Running(Factory):
       old orders under ten, finished long ago (their tasks done): no record
     """
 
+    @shapes.built_once("tmp")
     def setUp(self):
         super().setUp()
         self.T0 = __import__("time").time()
