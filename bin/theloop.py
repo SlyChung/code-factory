@@ -1985,8 +1985,12 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     ruled = {}                                    # the second review of #44 (F9): a ruling ends the inspector's order
     for e in log:
         who = e.get("who")
-        if str(e.get("what") or "").startswith("rule ") and (config.agents.get(who) or {}).get("type") == "inspector":
+        if (config.agents.get(who) or {}).get("type") != "inspector":
+            continue
+        if str(e.get("what") or "").startswith("rule "):
             ruled.setdefault(who, []).append(e.get("id"))
+        elif e.get("what") == "stuck" and (rec.orders.get(e.get("id")) or {}).get("agent") not in (who, None):
+            ruled.setdefault(who, []).append("%s (stuck)" % e.get("id"))      # v22.2 (K1): a report it could not rule on
     for stem, ids in sorted(ruled.items()):
         left = [o["id"] for o in places.to_rule(rec) if o.get("agent") != stem or o.get("kind") == "met"]
         if multi(stem) and left:                  # v21 (K4): cleared once nothing is left to rule, or past its cap

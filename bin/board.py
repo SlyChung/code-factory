@@ -2461,7 +2461,7 @@ def check_set(rec, nid, fields, who):
         if key == "state" and fields[key] == "open" and front.get("state") in (None, "planned"):
             continue
         if key == "state" and fields[key] == "done" and item.get("from_order") and not task_orders(rec, nid) and (
-                front.get("state") in (None, "planned")):
+                front.get("state") in (None, "planned", "open")):         # open: a floor pass opens it by itself
             # v22.2 (K4): a second look's fault that is none, said on the task: nothing else could end it
             if str(fields.get("why") or "").strip():
                 continue

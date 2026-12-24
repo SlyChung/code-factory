@@ -71,6 +71,8 @@ class TheTokens(Subagents):
         import agent_ingest
         import factory_config
         self.assertGreaterEqual(agent_ingest.MAX_SUBAGENTS, factory_config.CLI_SUBAGENTS_NOW)
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "mod", "lib", "controller.js")) as h:
+            self.assertIn("MAX_SUBS = %d;" % agent_ingest.MAX_SUBAGENTS, h.read(), "the session's side sends as many")
 
     def test_a_run_is_kept_under_the_order_its_description_names(self):
         self.hello(0, "s-1")

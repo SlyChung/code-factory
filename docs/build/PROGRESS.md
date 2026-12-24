@@ -2819,3 +2819,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   ASCII, a merge, an earlier commit or an unknown repository slipping past `board.strict_paths`; a freed report denied to a
   session that had moved on; `replaces:` closed before the task's last order; the collector counting 32 subagents; a task for
   a fault that is none with no way to close.
+- 2026-12-24 V22.2: the full run at 5dc69dd with V22.1's a3ca57a in: 9,605 run, 0 failed, 5 skipped. Review 2: 10 findings, all
+  real. Eight tests fail on the code before, and the fence's by-path read; two were words on a page. A fault task the floor
+  had opened could not be closed; the upgrade sized the inspector's session before its old cap was gone; `./store/` never
+  matched; a failing row hidden by a second one; the session's side still stopped at 32 subagents; the brief did not say
+  where a requirement's section is; the `code-checker` was not told light or strict; a report handed over as stuck did not
+  end the inspector's order; the owner's time counted as ruling time; and the kit's own path refused for a read.

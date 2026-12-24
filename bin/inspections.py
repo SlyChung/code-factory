@@ -213,7 +213,7 @@ def _on_changed_line(config, rec, o, where):
 def _under(path, pattern):
     """A setting's path: a folder (`store/`, `store`) and all in it, or a pattern (`*.sql`, `api/*.proto`)."""
     import fnmatch
-    pattern = pattern.strip()
+    pattern = re.sub(r"^(?:\./+)+", "", pattern.strip())
     folder = pattern.rstrip("/")
     return path == folder or path.startswith(folder + "/") or fnmatch.fnmatchcase(path, pattern)
 
@@ -403,14 +403,14 @@ def judge(config, rec, o, answer):
     if answer["later"] and not (o.get("task") and (rec.tasks.get(o["task"]) or {}).get("front")):
         raise Wrong("`later`: %s has no task to file beside; say it in `vault`" % oid)
     if answer["verdict"] == "confirm":
-        rows = {r["requirement"]: r for r in answer["rows"]}
+        rows = {r["requirement"] for r in answer["rows"]}
         missing = [r for r in may if r not in rows]
         if missing:
             raise Wrong("it confirms with no row for %s: every requirement has its row" % ", ".join(missing))
-        unproved = [] if asked == TESTS else [r for r in may if rows[r]["result"] not in PROVED]
+        unproved = [] if asked == TESTS else [r for r in answer["rows"] if r["result"] not in PROVED]
         if unproved:
             raise Wrong("it confirms, and its row for %s reads %s: a requirement confirmed is %s" % (
-                unproved[0], rows[unproved[0]]["result"], " or ".join(PROVED)))
+                unproved[0]["requirement"], unproved[0]["result"], " or ".join(PROVED)))
     unknown = [r["requirement"] for r in answer["rows"] if may and r["requirement"] not in may]
     if unknown:
         raise Wrong("a row names %s, no requirement %s covers (%s)" % (unknown[0], oid, ", ".join(may)))
@@ -571,7 +571,8 @@ def _starts(line, oid, reported):
 
 
 def _reported_at(o):
-    return (o.get("report") or {}).get("at") or o.get("since")
+    """Since when it waits for this ruling: its report, or the owner freeing it, where it was stuck between."""
+    return o.get("since") or (o.get("report") or {}).get("at")
 
 
 def record(config, oid, answer, seen, filed, who, now):
@@ -656,6 +657,7 @@ def brief(config, oid, now=None, start=False):
             out.append("- ^%s %s%s%s" % (r["id"], r["text"], " [test: %s]" % tests[r["id"]] if tests.get(r["id"]) else "",
                                          " [met at: %s]" % report["met"][r["id"]] if (report.get("met") or {}).get(r["id"])
                                          else ""))
+            out += _section(config, r)
     if not may:
         out.append("- none: a chore; its text is what it is judged by")
     replaces = (task or {}).get("front", {}).get("replaces") or []
@@ -678,6 +680,21 @@ def brief(config, oid, now=None, start=False):
             "put right what it refuses:" % (answer_path(config, oid, n), config.board["answer_words"], oid),
             FORM % {"risks": ", ".join('"%s"' % r for r in RISKS), "results": " or ".join('"%s"' % r for r in RESULTS)}]
     return out
+
+
+def _section(config, r):
+    """Where the spec section a requirement proves is read, [a line]: the code-checker is briefed with it, as text."""
+    import changeorder
+    for line in r.get("lines") or []:
+        m = re.match(r"^\s*spec::\s*\^?(\S+)\s*$", line)
+        if not m:
+            continue
+        for page in sorted(os.path.join(config.vault_dir, p) for got in changeorder.spec_pages(config.vault_dir).values()
+                           for p in got):
+            if re.search(r"^(?!\s*spec::).*\^%s\s*$" % re.escape(m.group(1)), board._read_text(page) or "", re.M):
+                return ["  its section: the one holding ^%s in %s" % (m.group(1), page)]
+        return ["  its section: ^%s, on no spec page: say it in `vault`" % m.group(1)]
+    return []
 
 
 def _second(config, rec, o):

@@ -14,7 +14,7 @@ is never ruled on: brief it again once, then report the order stuck, naming the 
 | `order-inspector` | the order's number; it reads the rest itself, `factory board brief <wo>` | the file of its answer: the proposed verdict and every fault, within `board.answer_words` |
 | `test-inspector` | the requirements word for word, the tests commit and the one before it, light or strict | each test: accepted, or the question it failed and why |
 | `test-runner` | the repository, a commit and which tests | pass or fail for each, the failing lines, the command and the commit; the pending list's IDs, the frozen tests changed, the tests with no requirement tag |
-| `code-checker` | one requirement (a light order's, all of them), its section, the commit and the commit the tests were accepted at | matches, or where it does not by file and line |
+| `code-checker` | one requirement (a light order's, all of them), its section, the commit and the commit the tests were accepted at, light or strict | matches, or where it does not by file and line |
 
 ## Ruling on a report
 
@@ -86,7 +86,7 @@ both are inspected the same way.
    diff of those tests against the commit you accepted: **a frozen test that changed fails the task,** unless the
    change came back through you. Every test passes, at a named commit.
 3. **Brief one `code-checker` for the order where it is light, one for each requirement of the order where it is
-   strict,** each a clean start. **Code doing something the
+   strict,** each a clean start, told light or strict, with each section as text (the brief says where). **Code doing something the
    sections don't explain is drift:** report it.
 4. **Run `factory table check` on each generated file its orders carried** (`method/generated-files.md`), as on one a
    tests commit holds: a mismatch, a file not installed by the command, or "installed: not asked", fails the task;

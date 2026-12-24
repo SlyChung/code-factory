@@ -17,7 +17,8 @@ ruling.** You have no mailbox, and you end when you report.
 
 - One requirement, word for word, with its ID, and the spec section it proves, as text; or, for a light order, each of
   its requirements so.
-- The repository, by path, the commit to read and the commit the task's tests were accepted at.
+- The repository, by path, the commit to read, the commit the task's tests were accepted at.
+- Light or strict.
 
 ## What you do
 

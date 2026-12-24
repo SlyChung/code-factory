@@ -227,8 +227,10 @@ Nothing else here reaches a factory: the rest is the kit's own tests.
 
 1. Let the inspector finish what it is ruling on, or hand it back, before its files change: with the factory down, no
    order is in the middle of a ruling. A report not ruled on yet stays reported, and the new inspector is told of it.
-2. `factory apply kit v22.2`; `factory verify`; then `factory down`, `factory up`, `factory monitor restart`.
-3. **Take your own `inspector_rulings` line out of `factory.toml`, or the four stays.**
+2. **Take your own `inspector_rulings` line out of `factory.toml`, or the four stays.** Before the install: the inspector's
+   session is sized for as many as this says when its settings are written. Changed later, run `factory apply settings` and
+   restart the inspector.
+3. `factory apply kit v22.2`; `factory verify`; then `factory down`, `factory up`, `factory monitor restart`.
 4. **A factory with its own `[board.may]` rows** adds `fault` to each type that may record one, and `stuck` to the
    inspector's where it is missing.
 5. A `depth` or `concurrent` of your own in `[subagents]` holds for the inspector too. With `depth = 1` its

@@ -890,8 +890,9 @@ class Fence:
 
     def files_no_verdict(self, sub, scan):
         for c in scan.commands:
-            what = "factory " + " ".join(c.args[:2]) if c.name == "factory" and c.args[:2] not in READ_ONLY_FACTORY \
-                else self.kit_by_path(c)
+            if c.name == "factory" and c.args[:2] in READ_ONLY_FACTORY:
+                continue                                   # a read, by its name or by its path
+            what = "factory " + " ".join(c.args[:2]) if c.name == "factory" else self.kit_by_path(c)
             if what:
                 raise Refusal("INSPECTOR_SUBAGENT", "`%s` is the inspector's own: %s files no ruling; lane missed: return "
                               "what you found, and the inspector files the verdict" % (what, sub))

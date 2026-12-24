@@ -2,7 +2,8 @@
 # Inspections that keep up: one order-inspector for each report proposes the verdict and the inspector files it; every
 # place holding a report is ruled on at once; an order is light or strict by risk; a denial lists every fault.
 # ORDER: the inspector finishes, or hands back, what it is ruling on before its files change: install with the factory down.
-# After it the owner takes their own `inspector_rulings` line out of factory.toml, or the four stays.
+# Before it the owner takes their own `inspector_rulings` line out of factory.toml, or the four stays; taken out later, it
+# needs `factory apply settings` and the inspector restarted, which its session's subagent limit is sized by.
 # Agents by type only.
 release = "v22.2"
 

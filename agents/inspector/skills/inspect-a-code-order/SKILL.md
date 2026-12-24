@@ -16,7 +16,7 @@ both are inspected the same way.
    diff of those tests against the commit you accepted: **a frozen test that changed fails the task,** unless the
    change came back through you. Every test passes, at a named commit.
 3. **Brief one `code-checker` for the order where it is light, one for each requirement of the order where it is
-   strict,** each a clean start. **Code doing something the
+   strict,** each a clean start, told light or strict, with each section as text (the brief says where). **Code doing something the
    sections don't explain is drift:** report it.
 4. **Run `factory table check` on each generated file its orders carried** (`method/generated-files.md`), as on one a
    tests commit holds: a mismatch, a file not installed by the command, or "installed: not asked", fails the task;

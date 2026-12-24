@@ -2690,6 +2690,10 @@ def review_46_inspector_subagents():
         W("review 46 %s writes in the temp folder" % sub, "inspector", os.path.join(copy, "out.txt"), 0, **a)
         W("review 46 %s and its scratchpad" % sub, "inspector", os.path.join(SCRATCH, "notes.md"), 0, **a)
         B("v22.2 %s reads its brief" % sub, "inspector", "factory board brief wo-%d" % 7, 0, **a)
+        B("v22.2 %s reads it by the command's path too" % sub, "inspector", "%s board brief wo-%d" % (
+            os.path.join(os.path.dirname(KIT_HOOKS), "bin", "factory"), 7), 0, **a)
+        B("v22.2 %s rules by no path" % sub, "inspector", "%s board rule wo-%d confirm" % (
+            os.path.join(os.path.dirname(KIT_HOOKS), "bin", "factory"), 7), 2, "INSPECTOR_SUBAGENT", **a)
         B("v22.2 %s checks a generated file" % sub, "inspector", "factory table check %s" % shop, 0, **a)
     # v22.2 (K1): no subagent of the inspector's files a verdict, whoever it is and however it runs the kit
     for sub, a in (("a general one", dict(agent_id="sa2", agent_type="general-purpose")),
@@ -3064,7 +3068,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3103
+CHECKS = 3111
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 
