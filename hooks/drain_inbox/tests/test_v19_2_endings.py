@@ -37,6 +37,16 @@ class Endings(D.DrainCase):
         code, err = f.run("s1")
         self.assertEqual(code, 0, "the line never answers itself: " + err)
 
+    def test_a_phase_check_is_told_its_own_ending(self):
+        """v22.3: `done` is not the inspector's, and filed stuck the check takes no answer that comes back."""
+        f = self.factory(mail=False)
+        self.board(f, "picked", kind="phase", task=None)
+        code, err = f.run("s1")
+        self.assertEqual(code, 2, err)
+        self.assertIn("factory board check end %s" % ORDER, err)
+        self.assertNotIn("factory board stuck", err)
+        self.assertEqual(f.run("s1")[0], 0)
+
     def test_a_trade_with_extra_places_is_told_that_running_subagents_need_no_ending(self):
         """v21.5: the kit tells it to hand each order to background subagents and end its turn."""
         f = self.factory(mail=False, extra_toml="\n[board]\nextra_places_max = 3\n")

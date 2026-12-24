@@ -63,6 +63,21 @@ class TheFigures(unittest.TestCase):
         self.assertEqual((after["requirements"], after["proven"]), (9, 0))
         self.assertEqual(after["lists"]["punch"]["left"], before["lists"]["punch"]["left"] + 20)
 
+    def test_what_was_picked_as_goal_work_stays_in_the_percentage(self):
+        """A task that had to finish only for one of its orders goes back to the punch list when that one is done."""
+        t = WS._task("store-t50", "store-g2", "One more", "open", 50, reqs=("One thing.", "Another."))
+        t["list"] = {"on": "punch", "for": [], "because": None, "by": "planner"}
+        self.rec.tasks[t["id"]] = t
+        before = self.phase()
+        import board
+        first = board.requirements(t)[0]["id"]
+        self.rec.orders["job-90"] = {"id": "job-90", "task": "store-t50", "agent": "builders", "status": "done", "kind": "code",
+                                     "covers": [first], "after": [], "links": [], "since": NOW, "list": "must"}
+        self.rec.orders["job-91"] = dict(self.rec.orders["job-90"], id="job-91", status="open", covers=[], list="punch")
+        self.rec.__dict__.pop("_standing", None)
+        after = self.phase()
+        self.assertEqual((after["requirements"], after["proven"]), (before["requirements"] + 1, before["proven"] + 1))
+
     def test_a_task_that_changes_lists_keeps_its_order_s_kind(self):
         self.rec.tasks["gauge-t6"]["list"] = {"on": "must", "for": [], "because": "loses data", "by": "owner"}
         doc = build(self.rec)

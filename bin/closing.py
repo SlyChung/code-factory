@@ -44,8 +44,10 @@ WEIGHTS = ("blocks", "punch", "dropped")
 MODEL_STRENGTH = ("haiku", "sonnet", "opus", "fable")      # weakest first
 # a finding never quotes a secret or a personal value: the shapes a program can tell; the rest is the page's rule
 SECRET_RE = re.compile(r"-----BEGIN|\bAKIA[0-9A-Z]{12,}|\bgh[pousr]_[A-Za-z0-9]{16,}|\bsk-[A-Za-z0-9_-]{16,}|\bxox[abprs]-\S{8,}"
-                       r"|(?i:(?:password|passwd|passphrase|secret|token|(?:api|access|private)[_-]?key)(?:[_-][\w-]*)?[\"'`]?\s*[=:]\s*[^\s,.;)]{6,})"
-                       r"|://[^\s/:@]+:[^\s/@]+@"
+                       r"|(?i:(?:password|passwd|passphrase|secret|token|(?:api|access|private)[_-]?key)(?:[_-][\w-]*)?[\"'`]?\s*[=:]\s*\S{6,})"
+                       r"|://[^\s/:@]*:[^\s/@]+@"
+                       # a cloud's secret key, 40 characters, slashes and all; and base64 that says so by its end
+                       r"|(?<![\w/+.-])(?=\S*[0-9])(?=\S*[A-Z])(?=\S*[a-z])[A-Za-z0-9/+]{40}(?![\w/+=.:-])|[A-Za-z0-9/+]{22,}={1,2}(?!\w)"
                        r"|\b[\w.+-]+@[\w-]+\.[a-z]{2,}\b|\beyJ[A-Za-z0-9_-]{16,}")
 # ... and a long word of mixed letters and digits, unless it is part of a file's path
 LONG_RE = re.compile(r"\b(?=[A-Za-z0-9+/_-]*[0-9])(?=[A-Za-z0-9+/_-]*[A-Z])(?=[A-Za-z0-9+/_-]*[a-z])[A-Za-z0-9+_-]{32,}\b")
@@ -1074,7 +1076,7 @@ def read_answer(config, rec, p, item, path):
     if sorted(str(r.get("requirement")).lstrip("^") for r in rows) != sorted(want) or [r for r in rows if type(r.get("holds")) is not bool]:
         wrong("`rows` has one row for each requirement (%s), `holds` true or false" % (", ".join(want) or "none: leave it out"))
     may = {r["id"] for g in rec.goals.values() if str((g.get("front") or {}).get("phase") or "") == n for r in board.requirements(g)}
-    repos = {(t["front"].get("component") or "") for t in rec.tasks.values()} - {"", "owner"}       # an earlier phase's too
+    repos = {(t["front"].get("component") or "") for t in rec.tasks.values()} - {"", "owner"} | {"vault"}       # an earlier phase's too
     for i, f in enumerate(found, 1):
         if set(f) - {"weight", "repository", "where", "what", "breaks", "because", "why"}:
             wrong("finding %d holds a field the form does not take" % i)
@@ -1476,7 +1478,8 @@ def _follow(config, rec, p, now):
     held = st.met(n) and len(open_now) > limit
     spans = p.setdefault("held", [])
     if held and not (spans and spans[-1].get("to") is None):
-        spans.append({"from": now, "to": None, "count": len(open_now)})
+        spans.append({"from": now, "to": None, "count": len(open_now),       # and what the day had seen before it
+                      "before": {k: len(v) for k, v in ((p.get("days") or {}).get(day) or {}).items() if isinstance(v, list)}})
         said.append("phase %s is held by its punch list: %d open, limit %d" % (n, len(open_now), limit))
     elif not held and spans and spans[-1].get("to") is None:
         spans[-1]["to"] = now
@@ -1484,14 +1487,14 @@ def _follow(config, rec, p, now):
     return said
 
 
-def moved_since(p, since_day):
-    """{what moved the list: [tasks]} from a day on, that day included."""
+def moved_since(p, since_day, before=None):
+    """{what moved the list: [tasks]} from a day on, that day included, but for the first of each it had `before`."""
     out = {}
     for day, d in sorted((p.get("days") or {}).items()):
         if day >= since_day:
             for k, v in d.items():
                 if isinstance(v, list):
-                    out.setdefault(k, []).extend(v)
+                    out.setdefault(k, []).extend(v[(before or {}).get(k, 0):] if day == since_day else v)
     return out
 
 
@@ -1530,7 +1533,7 @@ def _stalled(config, rec, p, now, holding):
         if c["told"] or c["seconds"] < hours * 3600:
             return []
         first, c["found"] = not c["found"], True
-    moved = moved_since(p, today(config, span["from"]))
+    moved = moved_since(p, today(config, span["from"]), span.get("before"))
     added, by = moved.get("added") or [], {}
     for t in added:
         by.setdefault(source(rec, t), []).append(t)

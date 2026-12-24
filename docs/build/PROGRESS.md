@@ -2943,3 +2943,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `https://`, is a secret; a task carried twice and set aside is a job of the planner's; a finished task that was waited on
   stays in the count, so no percentage goes back; the refusal to close a must-finish fault names a way that works. 4 tests,
   failing before.
+- 2026-12-24 V22.3 the third full run, at 1bc94a22 (review 4's fixes): 9,847 tests, 9,841 passed, 1 not, 5 skipped, 834 s; the
+  one was a test of this release that named the repositories a finding may be in, put right with review 5.
+- 2026-12-24 V22.3 review 6: 8 findings, all real, fixed. `set state=done` closes nothing on a phase's lists, the vault's
+  chores too; a finding may always be the vault's; the Stop hook and the loop's line tell the inspector the check's own
+  ending; four more shapes of a secret; Health asks nobody to open a finished phase's goal; the owner's letter counts from
+  when the list held the phase; what was picked as goal work stays in the percentage. 7 tests and more of one, failing before.

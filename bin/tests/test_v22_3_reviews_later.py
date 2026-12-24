@@ -170,13 +170,67 @@ class TheCheck(C.Checking):
     def test_a_key_in_an_address_is_a_secret_and_a_path_is_none(self):
         key = "Ab1" + "cD2eF3gH4" * 4
         for text in ("it posts to https://host/hook/%s/run" % key, "https://host/%s.json" % key, "the key %s." % key, "x/%s/y" % key,
-                     "store/conf.py:4:" + key, "conf/live.env:3:%s," % key, "host.example/hook/%s/run.json" % key):
+                     "store/conf.py:4:" + key, "conf/live.env:3:%s," % key, "host.example/hook/%s/run.json" % key,
+                     "conf holds redis://:s3cretpw9@localhost:6379/0", "PASSWORD=ab.cdefgh",
+                     "the value is " + "aB3/" * 10, "the value is " + "aB3/" * 7 + "aa=="):
             self.assertTrue(self.closing.reads_as_secret(text), text)
         for text in ("web/%s/index.ts:9" % key, "see web/%s.ts, line 4" % key, "tests/%s.py::Till:4" % key):
             self.assertFalse(self.closing.reads_as_secret(text), text)
 
 
+    def test_a_fault_in_the_vault_is_filed_there_with_no_chore_before_it(self):
+        oid = self.under_way()
+        self.item(oid, "security:secrets", findings=[self.fault("blocks", repository="vault", because="security hole")])
+        self.no("must finish: a confirmed order ends it", "planner", "set", "shop-t22", "state=done")
+        self.no("must finish: a confirmed order ends it", "keeper", "set", "shop-t22", "state=done")
+
+    def test_the_line_to_an_inspector_that_stopped_names_the_check_s_own_ending(self):
+        """Told `done` or `stuck`, as for a trade's order, it would file the check stuck, and its answers be refused."""
+        import theloop
+        oid, sent = self.under_way(), []
+        send = lambda stem, line: sent.append(line) or "sent"                                # noqa: E731
+        lanes = {"inspector": {"state": "idle", "session": "s1", "session_t0": NOW}}
+        state = {}
+        for at in (NOW, NOW + 60 * MIN):
+            theloop.stopped_agents(self.config(), self.rec(), state, lanes, lambda stem: stem == "inspector", lambda: False,
+                                   send, (), 5 * MIN, at, set())
+        self.assertEqual(len(sent), 1)
+        self.assertIn("factory board check end " + oid, sent[0])
+        self.assertNotIn("stuck", sent[0])
+
+
+class ToldRight(P.Phases):
+    def test_the_owner_s_letter_counts_from_when_the_list_held_the_phase(self):
+        self.punch(11)
+        self.follow()
+        self.goals_met()
+        self.follow(NOW + MIN)
+        p = self.p()
+        day = self.closing.today(self.config(), NOW + MIN)
+        self.assertEqual(self.closing.moved_since(p, day, p["held"][-1]["before"]).get("added") or [], [])
+        self.task("shop-t60", "gamma")
+        self.follow(NOW + 2 * MIN)
+        p = self.p()
+        self.assertEqual(self.closing.moved_since(p, day, p["held"][-1]["before"])["added"], ["shop-t60"])
+
+
 class TheClose(K.Closing):
+    def test_health_asks_nobody_to_open_a_goal_that_is_finished(self):
+        self.board.derive(self.vault, NOW)
+        for t in (self.a, self.b):
+            self.cmd("owner", "set", t, "state=open")
+        self.checked()
+        self.cmd("planner", "carry", "5", "--to", "shop-g2")
+        self.closes()
+        found, real = [], self.floor.find
+        self.addCleanup(setattr, self.floor, "find", real)
+        self.floor.find = lambda config, about, what, *a, **kw: found.append(what)
+        self.floor.planner_jobs(self.config(), now=NOW)
+        self.assertEqual([w for w in found if "shop-" in w], [], "phase 6 is not open yet")
+        self.sign("open", "6")
+        self.floor.planner_jobs(self.config(), now=NOW)
+        self.assertEqual([w for w in found if "shop-g1" in w], [])
+
     def test_a_goal_whose_work_was_all_carried_on_is_ready_for_review(self):
         self.board.add_goal(self.vault, "shop-g8", "The shop, tidied", "planner", NOW, phase="5")
         self.task("shop-t80", "gamma", goal="shop-g8")

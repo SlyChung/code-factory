@@ -152,7 +152,7 @@ class HeldByItsList(P.Phases):
         self.goals_met()
         said = self.follow(NOW + HOUR)
         self.assertIn("phase 5 is held by its punch list: 11 open, limit 10", said)
-        self.assertEqual(self.p()["held"], [{"from": NOW + HOUR, "to": None, "count": 11}])
+        self.assertEqual(self.p()["held"], [{"from": NOW + HOUR, "to": None, "count": 11, "before": {}}])
         self.assertTrue(self.st().goal_work(self.tasks[0]), "it counts for places as must-finish work does")
         self.assertIn("punch@5", self.jobs("list"))
         self.assertIn("left: the punch list holds 11, over its limit of 10", self.cmd("owner", "lists", "5"))

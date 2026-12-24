@@ -2612,6 +2612,16 @@ def check_set(rec, nid, fields, who):
         raise Refused("set: %s's `component` is not the %s's to set to or from vault: it has orders or holds, which "
                       "are the kit's (the owner may)" % (nid, who))
     chore = front.get("component") == "vault" and fields.get("component", "vault") == "vault"
+    if fields.get("state") == "done":           # v22.3 (K3): on a phase's lists a task ends one of the ways the owner reads
+        import closing
+        st = closing.of(rec)
+        if st.kind(nid) == closing.MUST and not st.done(nid):
+            raise Refused("set: %s must finish: a confirmed order ends it. Where it is no fault, file it as a gap, `factory board "
+                          "gap add %s task \"<why it is no fault>\" --holds %s`: only the owner takes it off that list" % (
+                              nid, st.phase(nid), nid))
+        if st.kind(nid) is not None and not st.done(nid):
+            raise Refused("set: %s is on the punch list of phase %s: a confirmed order ends it, or `factory board drop %s --why "
+                          "\"<why>\"`" % (nid, st.phase(nid), nid))
     for key in sorted(fields):
         if key not in KIT_FIELDS or chore:
             continue
@@ -2619,15 +2629,7 @@ def check_set(rec, nid, fields, who):
             continue
         if key == "state" and fields[key] == "done" and item.get("from_order") and not task_orders(rec, nid) and (
                 front.get("state") in (None, "planned", "open")):         # open: a floor pass opens it by itself
-            # v22.2 (K4): a second look's fault that is none, said on the task: nothing else could end it; v22.3 (K3): in a
-            import closing                      # phase with lists it is dropped, where the owner reads it and why
-            if closing.of(rec).kind(nid) == closing.MUST:
-                raise Refused("set: %s is must-finish, and only the owner takes it off that list: file it as a gap, `factory "
-                              "board gap add %s task \"<why it is no fault>\" --holds %s`, and the vault puts it to him" % (
-                                  nid, closing.of(rec).phase(nid), nid))
-            if closing.of(rec).kind(nid) is not None:
-                raise Refused("set: %s is on a list of phase %s: `factory board drop %s --why \"<why it is no fault>\"`" % (
-                    nid, closing.of(rec).phase(nid), nid))
+            # v22.2 (K4): a second look's fault that is none, said on the task: nothing else could end it
             if str(fields.get("why") or "").strip():
                 continue
             raise Refused("set: %s came from %s's inspection: closed with no order, it says why it is no fault: `factory "

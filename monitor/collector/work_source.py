@@ -340,7 +340,6 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             "hold": _worst([(o["id"], holds.get(o["id"])) for o in mine]), "no_orders": no_orders(tid, t),
             "requirements": len(reqs), "proven": sum(1 for r in reqs if proven(tid, r)),
             "agents": sorted({o.get("agent") for o in mine if o.get("agent")})})
-    task_rows = {t["id"]: t for t in tasks_out}
 
     goals_out = []
     for gid, g in sorted(rec.goals.items(), key=lambda kv: (_phase_key(phase_of_goal[kv[0]]), kv[0])):
@@ -351,13 +350,15 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             bar[o["status"]] = bar.get(o["status"], 0) + 1
         state = board.goal_state(rec, gid) or (g.get("front") or {}).get("state")
         greqs = _requirements(g)
-        must = [t for t in tids if work_lists.counted(standing, t)]     # a punch list that grows moves no percentage
+        # a punch list that grows moves no percentage; what was picked as goal work stays in it, whatever its task is now
+        in_count = [(t, r) for t in tids for r in _requirements(rec.tasks[t]) if work_lists.counted(standing, t) or any(
+            o.get("list") == "must" and r["id"] in (o.get("covers") or []) for o in by_task.get(t, []))]
         gproven = sum(1 for _ in greqs) if state == "accomplished" else 0
         goals_out.append({"id": gid, "title": board._title(g), "phase": phase_of_goal[gid], "state": state,
                           "tasks": tids, "counts": dict(counts_of(orders), tasks=len(tids)), "bar": bar,
                           "lists": work_lists.of_goal(standing, phase_of_goal[gid], tids, orders, yours),
-                          "requirements": len(greqs) + sum(task_rows[t]["requirements"] for t in must),
-                          "proven": gproven + sum(task_rows[t]["proven"] for t in must)})
+                          "requirements": len(greqs) + len(in_count),
+                          "proven": gproven + sum(1 for t, r in in_count if proven(t, r))})
 
     added = unplanned._added(log)
     phases_out = []

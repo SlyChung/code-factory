@@ -46,6 +46,12 @@ STOPPED_LINE = ("%s is still picked and your turn has ended with nothing filed f
                 "--where \"<where it stopped>\" --why \"<why>\".")
 
 
+# v22.3 (K6): a phase's check has no such ending: its items' answers are recorded, and it ends itself
+CHECK_LINE = ("%s, the phase check, is still picked and your turn has ended. Go on with it: factory board brief %s says what "
+              "comes next (record each answer that has come back, dispatch the items left, then factory board check end %s). "
+              "If its subagents are still running, end your turn.")
+
+
 def state_path(config):
     import floor
     return os.path.join(floor.folder(config), "loop.json")
@@ -1354,7 +1360,9 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
                 continue
             if typed_now is not None:
                 typed_now.add(stem)               # gone in or not: no second line this pass
-            got = send(stem, NOBODY_LINE % (stem, oid, "any of them") if several else STOPPED_LINE % (oid, oid, oid))
+            check = not several and (rec.orders.get(oid) or {}).get("kind") == "phase"
+            got = send(stem, NOBODY_LINE % (stem, oid, "any of them") if several else
+                       (CHECK_LINE if check else STOPPED_LINE) % (oid, oid, oid))
             if not went_in(got):                  # v20.3 (K1): told only when it went in
                 out.append((stem, "stopped with %s picked: its line did not go in (%s)" % (oid, not_in(got))))
                 continue

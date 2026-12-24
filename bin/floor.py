@@ -1682,10 +1682,15 @@ def planner_jobs(config, now=None, state=None):
     counted on Health once, as the orchestrator's list counted it until v19.3."""
     import board
     if now is not None:
-        elsewhere = left_elsewhere(config)
+        elsewhere, home = left_elsewhere(config), {}
+        if elsewhere and board.exists(config.vault_dir):      # v22.3 (K7): one carried on is its receiving goal's, and waits
+            import closing                                    # for that goal's phase to open
+            rec = board.load_cached(config.vault_dir)
+            home = {t: g for t, g in closing.of(rec).homes.items() if g != board._goal_of(rec.tasks[t])}
+            elsewhere = [t for t in elsewhere if t not in home or phase_open(rec, home[t])]
         if elsewhere:
             import vaultnotes
-            goals = sorted({vaultnotes.board_id(task_props(config, t).get("goal") or "") or "?" for t in elsewhere})
+            goals = sorted({home.get(t) or vaultnotes.board_id(task_props(config, t).get("goal") or "") or "?" for t in elsewhere})
             find(config, "open tasks", "%d task%s of goals that are not working, open or claimed or held with no work "
                  "order (%s): the kit starts none of them -> the owner: open the goal once it is planned, %s" % (
                      len(elsewhere), "" if len(elsewhere) == 1 else "s", ", ".join(elsewhere),
