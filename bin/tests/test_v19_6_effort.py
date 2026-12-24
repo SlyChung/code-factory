@@ -64,7 +64,7 @@ class Effort(F.Floor):
 
     def test_every_definition_carries_medium_by_default(self):
         got = self.definitions()
-        self.assertEqual(len({n for _, n in got}), 19)
+        self.assertEqual(len({n for _, n in got}), 20)
         for key, text in got.items():
             self.assertEqual(front(text).get("effort", "").strip(), "medium", key)
             self.assertEqual(text.count("\neffort:"), 1, key)

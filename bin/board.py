@@ -2160,10 +2160,10 @@ def run(argv, config, who, now, out=print):
         a, path = _option(a, "--answer")
         if len(a) != 2:
             raise Refused("usage: factory board rule <wo> --answer <the order-inspector's file>")
-        answer, filed = inspections.rule(config, a[1], path, who, now, reopen=theloop.cleared_waiting(config, a[1]))
-        out("%s %s by %s, %s%s" % (a[1], "confirmed" if answer["verdict"] == "confirm" else "denied", who, answer["risk"],
+        ruled, filed = inspections.rule(config, a[1], path, who, now, reopen=theloop.cleared_waiting(config, a[1]))
+        out("%s %s by %s, %s%s" % (a[1], "confirmed" if ruled["verdict"] == "confirm" else "denied", who, ruled["risk"],
                                    "; filed for the planner: " + ", ".join(f["task"] for f in filed) if filed else ""))
-        for line in inspections.after(answer, load(vault), a[1]):
+        for line in inspections.after(ruled, load(vault), a[1]):
             out(line)
     elif name == "rule" and len(a) >= 3:
         import theloop

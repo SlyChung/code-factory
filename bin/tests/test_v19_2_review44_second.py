@@ -108,7 +108,7 @@ class F12DenialsBeforeStuck(Wd.Watched):
             self.deny("not yet, round %d" % n)
             self.turn(NOW + (3 * n - 1) * MIN)
             self.assertEqual(self.status(self.wo), "picked", "denial %d goes back" % n)
-            self.assertIn("%s was denied: failed clock-t2-r1: not yet, round %d" % (self.wo, n), " ".join(self.typed_to("builders")))
+            self.assertIn("%s was denied: failed clock-t2-r1: 1. clock-t2-r1, exercises, at store/x.py:1: not yet, round %d" % (self.wo, n), " ".join(self.typed_to("builders")))
         self.report()
         self.deny("not yet, round 4")
         self.assertEqual(self.status(self.wo), "stuck")
@@ -387,7 +387,7 @@ class F4OneOrderASession(Wd.Watched):
         r = self.run_board("rule", self.other, "deny", "--failed", "clock-t2-r1", "the test pins setup", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.turn(NOW + 5 * MIN)
-        self.assertIn("%s was denied: failed clock-t2-r1: the test pins setup" % self.other, self.typed_to("builders")[-1])
+        self.assertIn("%s was denied: failed clock-t2-r1: 1. clock-t2-r1, exercises, at store/x.py:1: the test pins setup" % self.other, self.typed_to("builders")[-1])
         self.assertEqual(self.clears(), ["/clear"])
         self.assertEqual(self.status(self.other), "picked")
 

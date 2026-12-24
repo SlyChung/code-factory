@@ -57,32 +57,32 @@ class Probe(F.Floor):
                        if os.path.basename(p) not in NOT_SUBAGENTS)
         got = sorted(os.path.join(KIT, "agents", kind, name + ".md") for kind, name in fleetprobe.definitions())
         self.assertEqual(got, files)
-        self.assertEqual(len(got), 19)
+        self.assertEqual(len(got), 20)      # v22.2 (K1): the order-inspector is the twentieth
 
     def test_it_says_how_many_sessions_first_and_starts_none_without_yes(self):
         code, out = self.probe()
         self.assertEqual(code, 0)
-        self.assertIn("19 sessions", out)
+        self.assertIn("20 sessions", out)
         self.assertIn("--yes", out)
         self.assertEqual((self.started, self.rows()), ([], []))
 
     def test_with_yes_each_definition_starts_once_and_is_recorded_as_a_probe(self):
         code, out = self.probe("--yes", sizes={"scout": 9100})
         self.assertEqual(code, 0, out)
-        self.assertEqual(len(self.started), 19)
-        self.assertEqual(len({(k, n) for _, k, n in self.started}), 19)
+        self.assertEqual(len(self.started), 20)
+        self.assertEqual(len({(k, n) for _, k, n in self.started}), 20)
         rows = self.rows()
-        self.assertEqual(len(rows), 19)
+        self.assertEqual(len(rows), 20)
         self.assertTrue(all(r["probe"] is True and r["t"] == T.NOW for r in rows))
         scout, = [r for r in rows if r["name"] == "scout"]
         self.assertEqual((scout["type"], scout["start_size"]), ("trade", 9100))
         types = {self.config().agents[s]["type"] for s, _, _ in self.started}
         self.assertEqual(types, {"trade", "vault", "planner", "inspector"})
-        self.assertIn("19 started", out)
+        self.assertIn("20 started", out)
 
     def test_a_run_that_fails_is_said_and_the_rest_go_on(self):
         code, out = self.probe("--yes", sizes={"review": RuntimeError("no answer"), "reader": None})
-        self.assertEqual(len(self.started), 19)
+        self.assertEqual(len(self.started), 20)
         bad = {r["name"]: r for r in self.rows() if r["start_size"] is None}
         self.assertEqual(sorted(bad), ["reader", "review"])
         self.assertIn("RuntimeError", bad["review"]["outcome"])

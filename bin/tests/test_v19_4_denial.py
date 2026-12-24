@@ -33,7 +33,7 @@ class Refused(Denial):
         self.report()
         r = self.deny("the test pins setup")
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("--failed", r.stderr + r.stdout)
+        self.assertIn("(none) is no requirement", r.stderr + r.stdout)      # v22.2 (K1): the answer's fault names none
         self.assertEqual(self.order()["status"], "reported")
 
     def test_one_naming_a_requirement_the_order_does_not_cover_is_refused(self):
