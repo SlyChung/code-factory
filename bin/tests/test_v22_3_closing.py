@@ -232,6 +232,38 @@ class GapsForEachRequirement(C.Checking):
         self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
         self.assertEqual(per(), before, "nor what the next phase makes of them")
 
+    def test_a_task_that_builds_a_section_is_not_merged_into_a_chore(self):
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.tasks[self.a]["front"]["builds"] = ["[[Shop#^a]]"]
+            rec.tasks[self.b]["front"].update(type="chore", builds=[])
+            self.board._save_many(self.vault, rec, [("tasks", rec.tasks[t]) for t in (self.a, self.b)], "test", P.NOW, "set", {})
+        self.no("merge them the other way round", "planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        self.cmd("planner", "merge", self.b, "--into", self.a, "--why", "one cause")
+
+    def test_a_fault_with_no_requirement_yet_is_not_lost_in_a_merge(self):
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            for b in rec.tasks[self.a]["body"]:
+                if "requirements" in b:
+                    b["requirements"] = [r for r in b["requirements"] if "id" not in r]
+            self.board._save(self.vault, rec, "tasks", rec.tasks[self.a], "test", P.NOW, "set", {})
+        self.reported(self.work(self.b, "smiths"))
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        last = self.board.requirements(self.t(self.b))[-1]
+        self.assertIn("a piece in", last["text"])
+        self.assertIn(self.a, last["text"])
+        self.assertEqual(self.t(self.b)["gained"], [last["id"]], "its orders do not cover it: one more is owed")
+
+    def test_a_merge_keeps_what_the_closed_phase_counted(self):
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.tasks[self.a]["carried"] = [{"phase": "3", "at": 1, "requirements": 2}, {"phase": "4", "at": 2, "requirements": 2}]
+            rec.tasks[self.b]["carried"] = [{"phase": "4", "at": 2, "requirements": 5}]
+            self.board._save_many(self.vault, rec, [("tasks", rec.tasks[t]) for t in (self.a, self.b)], "test", P.NOW, "set", {})
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        self.assertEqual([(c["phase"], c["requirements"]) for c in self.t(self.b)["carried"]], [("3", 0), ("4", 5)])
+
     def test_a_merge_brings_along_what_of_the_spec_the_task_builds(self):
         with self.board.locked(self.vault):
             rec = self.rec()

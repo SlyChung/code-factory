@@ -3051,3 +3051,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.3 review 37: 2 findings, both real: that figure still moved with what the next phase made of the carried
   tasks, so the close keeps their number; and a merge lost the spec sections, tables and replaced tests of the merged task, so
   the vault was never told to mark them built. 1 test and more of one, failing before.
+- 2026-12-24 V22.3 full run at review 35 (8a81cfa3): 9,933 run, 9,928 passed, 0 failed, 5 skipped (1,116 s, with reviews
+  beside it). Review 38: 3 findings, all real, on `merge`: a task that builds a section merged into a chore failed the vault's
+  check (refused now); a fault with no requirement yet was lost (it brings what it says as one); and a target carried once lost
+  the number its close had kept. 3 tests, all failing before.

@@ -693,6 +693,10 @@ def merge(vault, tid, into, why, who, now, ticked=()):
         a, b = ((rec.tasks[t].get("front") or {}).get("component") for t in (tid, into))
         if a != b:
             raise board.Refused("merge: %s is %s's and %s is %s's: one task works in one repository" % (tid, a, into, b))
+        builds = (rec.tasks[tid].get("front") or {}).get("builds")
+        if builds and target["front"].get("type") == "chore":
+            raise board.Refused("merge: %s builds %s of the spec, and %s is a chore, which builds none: merge them the other way "
+                                "round" % (tid, ", ".join(builds), into))
         out, waits = _leaves(rec, tid, "merged", why, who, now, to=into), st._waits()
         later = sorted(w for w in waits.get(tid, ()) if w in rec.tasks and w != into and w not in waits.get(into, ()) and not st.done(w))
         loop = [w for w in later if _reaches(waits, w, into)]
@@ -704,7 +708,8 @@ def merge(vault, tid, into, why, who, now, ticked=()):
                                 "them the other way round" % (tid, ", ".join(map(str, steps)), into))
         used = [int(r["id"].rsplit("-r", 1)[1]) for r in board.requirements(target) if re.search(r"-r[0-9]+$", r["id"])]
         n, block = max([0] + used), next((b for b in target["body"] if "requirements" in b), None)
-        moved = board.requirements(rec.tasks[tid])
+        moved = board.requirements(rec.tasks[tid]) or [       # a fault nobody gave one yet: what it says, or it is lost here
+            {"id": tid, "text": "%s (%s)" % ((board._title(rec.tasks[tid]) or "What it asks for holds").replace("^", ""), tid), "lines": []}]
         if moved and block is None:
             block = {"requirements": []}
             target["body"] += [{"text": ["", "## Requirements", ""]}, block]
@@ -718,7 +723,8 @@ def merge(vault, tid, into, why, who, now, ticked=()):
             block["requirements"].insert(at, r)
             target.setdefault("gained", []).append("%s-r%d" % (into, n))
         if len(rec.tasks[tid].get("carried") or []) > len(target.get("carried") or []):
-            target["carried"] = [dict(c, requirements=0) for c in rec.tasks[tid]["carried"]]         # merging starts no count again
+            had = {c.get("phase"): c.get("requirements") or 0 for c in target.get("carried") or []}         # merging starts no count again
+            target["carried"] = [dict(c, requirements=had.pop(c.get("phase"), 0)) for c in rec.tasks[tid]["carried"]]
         front = target["front"]
         for key in ("builds", "tables", "replaces"):          # what of the spec it was to build, and the tests it may replace
             more = [x for x in (rec.tasks[tid].get("front") or {}).get(key) or [] if x not in (front.get(key) or [])]
