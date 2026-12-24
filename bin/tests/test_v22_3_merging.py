@@ -221,6 +221,24 @@ class WhatLeaves(C.Checking):
         self.part_built()
         self.cmd("planner", "move", self.a, "--to", "shop-t9", "--why", "it covers the rest")
         self.assertIn(": " + self.a, self.built_orders())
+        order = next(o for o in self.rec().orders.values() if o.get("kind") == "built" and o["task"] == self.a)
+        self.assertIn("only shop-t20-r1 of it is built; shop-t20-r2 was moved to shop-t9", order["text"])
+        self.assertIn(order["text"], self.cmd("owner", "show", order["id"]))
+        self.assertEqual(self.floor.carriers(self.rec(), ["cart-r0", "cart-r1"]), {"cart-r0": [self.a], "cart-r1": ["shop-t9"]})
+
+    def test_what_the_inspector_says_is_not_met_is_met_no_more(self):
+        self.cmd("planner", "met", self.a + "-r1", "--where", "gamma/x.py:3")
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            next(r for r in self.board.requirements(rec.tasks[self.a]))["lines"].append("  spec:: ^cart-r0")
+            self.board._save(self.vault, rec, "tasks", rec.tasks[self.a], "test", P.NOW, "set", {})
+        oid = self.board.add_order(self.vault, self.a, "inspector", P.NOW, who="kit", covers=[self.a + "-r1"], extra={
+            "kind": "met", "status": "reported", "list": "punch", "report": {"met": {self.a + "-r1": "gamma/x.py:3"}}})
+        self.rule(oid, "deny")
+        self.assertEqual(self.o(oid)["status"], "withdrawn")
+        self.assertNotIn("met::", str(self.t(self.a)["body"]))
+        self.cmd("planner", "drop", self.a, "--why", "nobody will use it")
+        self.assertEqual(self.t(self.a)["drop"]["holds"], [self.a + "-r1"], "the vault is asked")
 
     def test_a_merge_keeps_what_the_closed_phase_counted(self):
         with self.board.locked(self.vault):

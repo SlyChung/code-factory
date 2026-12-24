@@ -675,6 +675,16 @@ def _built(rec, tid, requirement):
     return done[-1] if done and all(o["status"] == "done" for o in covering) else None
 
 
+def part_built(rec, tid):
+    """What the order to mark a task's sections built says of one that left before all of it was built, or None."""
+    left, reqs = rec.tasks[tid].get("left"), [r["id"] for r in board.requirements(rec.tasks[tid])]
+    rest = [r for r in reqs if not _built(rec, tid, r)]
+    if not left or not rest:
+        return None
+    return "only %s of it is built; %s was %s%s: a section that still waits on that stays `planned`" % (
+        ", ".join(r for r in reqs if r not in rest), ", ".join(rest), left["how"], " to %s" % left["to"] if left.get("to") else "")
+
+
 def _asked_to_drop(rec, tid, verb):
     asked = (rec.tasks[tid].get("drop") or {}).get("question")
     if asked and not (rec.questions.get(asked) or {}).get("answer"):
@@ -856,6 +866,10 @@ def end_denied(rec, o, now, words):
     for t, i in sorted(tasks.items()):
         item = _copy(rec.tasks[t])
         item["aside"] = {"order": i, "past": past, "at": now}
+        if o.get("kind") == "met" and i == o["id"]:           # the inspector says the code does not meet it: nobody reads that again
+            for r in board.requirements(item):
+                if r["id"] in (o.get("covers") or []):
+                    r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("met::")]
         if item["front"].get("state") not in (None, "planned"):    # with no order left to work it out from
             item["front"]["state"] = "open"
         _said(item, now, "set aside: %s ended (%s)" % (i, "denied" if i == o["id"] else "after %s" % o["id"]))

@@ -464,7 +464,7 @@ def vault_orders(config, rec, now, first):
         if max(o.get("since") or 0 for o in mine) < first:
             continue                              # done before the loop began: marked by the letters of its day
         oid = board.add_order(config.vault_dir, tid, keeper, now, who="kit", number=floor.reserve_number(config),
-                              extra={"kind": "built"})
+                              extra=dict({"kind": "built"}, **({"text": lists.part_built(rec, tid)} if lists.part_built(rec, tid) else {})))
         out.append((keeper, "built order %s: %s" % (oid, tid)))
     return out
 

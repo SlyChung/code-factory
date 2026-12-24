@@ -1715,8 +1715,9 @@ def planner_jobs(config, now=None, state=None):
 
 def carriers(rec, spec_ids):
     """{spec requirement ID: [the tasks whose requirement carries it, `spec:: ^<id>`]}, in the order given. A task merged or
-    moved into another (v22.3) is worked as that one; one dropped is worked by nobody."""
+    moved into another (v22.3) is worked as that one, and one dropped by nobody, but for what it had built."""
     import board
+    import closing
     want = {i: [] for i in spec_ids}
     for tid in sorted(rec.tasks):
         for r in board.requirements(rec.tasks[tid]):
@@ -1724,7 +1725,7 @@ def carriers(rec, spec_ids):
                 m = re.match(r"^\s*spec::\s*\^?(\S+)\s*$", line)
                 if m and m.group(1) in want:
                     at, seen = tid, set()
-                    while at in rec.tasks and rec.tasks[at].get("left") and at not in seen:
+                    while not closing._built(rec, tid, r["id"]) and at in rec.tasks and rec.tasks[at].get("left") and at not in seen:
                         seen.add(at)
                         at = rec.tasks[at]["left"].get("to")
                     if at in rec.tasks and at not in seen and at not in want[m.group(1)]:

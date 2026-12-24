@@ -3078,3 +3078,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   tests on merging are their own file now, `test_v22_3_merging.py`.
 - 2026-12-24 V22.3 review 46: 2 findings, both real, on a task part built: a drop asked the vault about requirements already
   built, and one moved had no order to mark what was built of it. 2 tests, both failing before.
+- 2026-12-24 V22.3 full run at review 44: 9,945 run, 9,940 passed, 0 failed, 5 skipped (979 s). Review 47: 3 findings, all
+  real: a `met::` the inspector denied stayed on the task, so a drop asked nobody and a merge lost it; the order to mark a part
+  built task's sections did not say what was not built; and a spec change to a built part named another task. 1 test and more of
+  one, failing before.
