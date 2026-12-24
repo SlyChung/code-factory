@@ -1237,5 +1237,5 @@ first three briefs of seven; the later ones are not written.
 - [x] K5, when only the list holds the phase.
 - [x] K6, the phase check.
 - [x] K7, closing and rolling over.
-- [ ] K8, measure it and show it.
+- [x] K8, measure it and show it.
 - [ ] Release: the CHANGELOG's entry with its defaults, the `upgrades/` file, the rehearsal, the pull request into `v22-dev`.

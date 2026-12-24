@@ -1841,3 +1841,20 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
   #view-places .pl-cols { gap: 2px; }
   #view-places .pl-c:nth-child(6n+4) .pl-x, #view-places .pl-cols.days .pl-c:not(:nth-child(4n+1)) .pl-x { visibility: hidden; }
 }
+
+/* v22.3 (K8): the punch list's part of a goal's bar stands lower, a gap before each part; Efficiency's share by week */
+#view-board .bd-seg.seg-punch, #view-roadmap .bd-seg.seg-punch { height: 50%; align-self: flex-end; }
+#view-board .bd-seg + .bd-seg.seg-part, #view-roadmap .bd-seg + .bd-seg.seg-part { margin-left: 6px; }
+#view-roadmap .bd-sw.seg-punch { height: 5px; }
+#view-board .bd-lists { flex: 1 1 100%; }
+#view-board .bd-lists .bd-listline { margin: 0; color: var(--fg); }
+@media (max-width: 640px) { #view-board .wk-goal .bd-barrow { flex-wrap: wrap; } #view-board .wk-goal .bd-track { flex-basis: 100%; } }
+#view-board .wk-onlist { display: block; font-weight: 400; font-size: 12.5px; color: var(--muted); }
+#view-roadmap .rm-lists { color: var(--fg); }
+#view-efficiency .ef-lists { overflow-x: auto; }
+#view-efficiency .ef-share { display: flex; gap: 2px; height: 10px; min-width: 120px; max-width: 320px; margin-top: 6px; }
+#view-efficiency .ef-share i { flex-basis: 0; min-width: 2px; }
+#view-efficiency .ef-lsw { display: inline-block; width: 12px; height: 9px; margin-right: 6px; }
+#view-efficiency .ef-share .must, #view-efficiency .ef-lsw.must { background: var(--good); }
+#view-efficiency .ef-share .punch, #view-efficiency .ef-lsw.punch { background: repeating-linear-gradient(135deg, var(--good) 0 3px, transparent 3px 6px); }
+#view-efficiency .ef-share .unrecorded, #view-efficiency .ef-lsw.unrecorded { background: var(--off); }

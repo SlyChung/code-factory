@@ -121,6 +121,8 @@ SAMPLE_HISTORY = os.path.join(ROOT, "samples", "fleet-monitor-handoff-v2", "samp
 SAMPLE_BOARD = os.path.join(ROOT, "samples", "fleet-monitor-board")   # v11: sample-board.json, sample-roadmap.json
 SAMPLE_PLACES = os.path.join(ROOT, "samples", "fleet-monitor-places", "sample-places.json")   # v21.7: tools/places_sample.py --write
 SAMPLE_WORK = os.path.join(ROOT, "samples", "fleet-monitor-work", "sample-work.json")   # v19.5: tools/work_sample.py --write
+SAMPLE_WORK_LISTS = os.path.join(ROOT, "samples", "fleet-monitor-work", "sample-work-lists.json")   # v22.3 (K8): --lists
+WITH_LISTS = False
 AWAITING_SNAPSHOT = os.path.join(ROOT, "samples", "fleet-monitor-item7-awaiting", "sample-snapshot-merged.json")
 OWED_HISTORY = os.path.join(ROOT, "samples", "fleet-monitor-item7-awaiting", "sample-history-owed.json")
 HEALTH_SAMPLE = os.path.join(ROOT, "samples", "fleet-monitor-mail-health", "sample-mail-health.json")
@@ -1208,7 +1210,7 @@ class Handler(BaseHTTPRequestHandler):
             with open(os.path.join(SAMPLE_BOARD, "sample-%s.json" % path[len("/api/"):]), "rb") as f:
                 return self._send(200, f.read(), "application/json; charset=utf-8", head)
         if path == "/api/work":              # v19.5 (K2): the one work document every screen reads
-            with open(SAMPLE_WORK, "rb") as f:
+            with open(SAMPLE_WORK_LISTS if WITH_LISTS else SAMPLE_WORK, "rb") as f:
                 return self._send(200, f.read(), "application/json; charset=utf-8", head)
         if path == "/api/places":            # v21.7: every place, on the board of the layout the owner agreed
             with open(SAMPLE_PLACES, "rb") as f:
@@ -1512,13 +1514,16 @@ def main(argv=None):
                     help="serve the item 7 sample (letters awaiting a reply; with --moment history, its owed spans too)")
     ap.add_argument("--halted", action="store_true",
                     help="serve a halted factory (V20, H5): the halt on the snapshot and on Health, SYNTHETIC")
+    ap.add_argument("--lists", action="store_true",
+                    help="serve the board's record with its open phase on two lists (v22.3)")
     ap.add_argument("--history-week", action="store_true",
                     help="extend the 24-hour sample history back over 8 days with SYNTHETIC repeats (7 d / This week)")
     ap.add_argument("--waiting-stale-days", type=float, default=7, metavar="DAYS",
                     help="the waiting graph hides an edge older than this (monitor.waiting_stale_days, default 7); with "
                          "--awaiting, a fraction of a day shows the toggle on the sample's hour-old letters")
     args = ap.parse_args(argv)
-    global WAITING_STALE_DAYS
+    global WAITING_STALE_DAYS, WITH_LISTS
+    WITH_LISTS = args.lists
     if not args.waiting_stale_days > 0:
         ap.error("--waiting-stale-days must be greater than 0")
     WAITING_STALE_DAYS = args.waiting_stale_days

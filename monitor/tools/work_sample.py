@@ -173,6 +173,64 @@ def record():
     return rec
 
 
+def lists_record():
+    """v22.3 (K8): the same record with phase 2 on two lists: six tasks must finish (one the kit adds, as another waits on
+    it); on the punch list one is done, one merged away and four are open, over the phase's limit of 3 (the goals still
+    hold it). job-3 was picked before the lists."""
+    rec = record()
+    phase = rec.phases["phase-2"]
+    phase.update(lists={"by": OWNER, "at": NOW - 2 * DAY}, limit=3, days={
+        "2026-11-18": {"start": 3, "open": 3},
+        "2026-11-19": {"added": ["store-t5", "store-t6", "gauge-t6"], "done": ["store-t5"], "merged": ["store-t6"], "open": 4}},
+        listed=["gauge-t3", "gauge-t4", "gauge-t5", "gauge-t6"])
+    rec.tasks.update({t["id"]: t for t in (
+        _task("store-t5", "store-g2", "A clearer message", "done", 5, reqs=("The message names the reading.",)),
+        _task("store-t6", "store-g2", "The message twice", "done", 6, reqs=("The message is shown once.",)),
+        _task("gauge-t6", "gauge-g3", "Gauge labels", "claimed", 6, component="gauges", reqs=("A label fits its gauge.",)))})
+    rec.tasks["store-t6"]["left"] = {"how": "merged", "to": "store-t5", "why": "one cause", "by": PLANNER, "at": NOW - DAY}
+    must = {"store-t1": "store-g2-r1", "store-t2": "store-g2-r1", "store-t3": None, "store-t4": "store-g2-r1", "gauge-t1": None}
+    for t, r in must.items():
+        rec.tasks[t]["list"] = {"on": "must", "for": [r] if r else [], "because": None if r else "loses data", "by": PLANNER}
+    rec.tasks["gauge-t1"]["front"]["waits_for"] = ["[[gauge-t2]]"]
+    for t in ("gauge-t3", "gauge-t4", "gauge-t5", "store-t5", "store-t6", "gauge-t6"):
+        rec.tasks[t]["list"] = {"on": "punch", "for": [], "because": None, "by": PLANNER}
+    ruled = [{"verdict": "deny", "by": "inspector", "at": NOW - 30 * H, "failed": ["store-t5-r1"]},
+             {"verdict": "confirm", "by": "inspector", "at": NOW - 25 * H}]
+    rec.orders.update({o["id"]: o for o in (
+        _order("job-15", "store-t5", "builders", "done", NOW - 25 * H, covers=("store-t5-r1",), rulings=ruled, list="punch",
+               picked_at=NOW - 34 * H),
+        _order("job-16", "gauge-t6", "gauges", "picked", NOW - 2 * H, covers=("gauge-t6-r1",), list="punch",
+               picked_at=NOW - 2 * H))})
+    rec.orders["job-3"]["picked_at"] = NOW - 3 * DAY
+    for oid in ("job-4", "job-5", "job-6", "job-8", "job-9", "job-10", "job-12"):
+        rec.orders[oid].update(list="must", picked_at=NOW - 2 * DAY)
+    for oid in ("job-11", "job-13"):
+        rec.orders[oid].update(list="punch", picked_at=NOW - 2 * DAY)
+    return rec
+
+
+def lists_log():
+    """The moves of the orders whose building time the sample shows."""
+    def moved(oid, *at):
+        return [{"what": w, "kind": "order", "id": oid, "who": "kit", "t": NOW - h * H, "fields": {"status": s}} for w, s, h in at]
+    return log() + sorted(
+        moved("job-3", ("pick", "picked", 72), ("done", "reported", 50), ("rule confirm", "done", 48))
+        + moved("job-4", ("pick", "picked", 3)) + moved("job-16", ("pick", "picked", 2))
+        + moved("job-10", ("pick", "picked", 44), ("done", "reported", 41), ("rule deny", "picked", 40),
+                ("done", "reported", 28), ("rule deny", "stuck", 26))
+        + moved("job-15", ("pick", "picked", 34), ("done", "reported", 31), ("rule deny", "picked", 30),
+                ("done", "reported", 27), ("rule confirm", "done", 25)), key=lambda e: e["t"])
+
+
+def lists_costs():
+    def row(order, agent, picked, o, ended=None):
+        return {"order": order, "agent": agent, "type": "trade", "model": "Sonnet", "sessions": ["s-%s" % order],
+                "start_sizes": [40000], "picked": picked, "ended": ended, "how": "done" if ended else None,
+                "sessions_on_record": True, "calls": 30, "input": 1500, "output": o, "cache_read": 200000,
+                "cache_write": 12000, "subagents": []}
+    return costs() + [row("job-15", "builders", NOW - 34 * H, 5000, NOW - 25 * H), row("job-16", "gauges", NOW - 2 * H, 2000)]
+
+
 def log():
     """The record's log: the run requests filed and the adds the gaps and orders came from."""
     return [{"what": "run", "kind": "order", "id": "job-6", "who": "ops", "t": NOW - 30 * H, "fields": {}},
@@ -275,13 +333,17 @@ def week(work_source):
                                     work_source.MODEL_WEIGHTS, marked=[m(4 * 24)])
 
 
-def document():
+LISTS_PATH = os.path.join(os.path.dirname(PATH), "sample-work-lists.json")
+
+
+def document(lists=False):
     """The work document of the sample, as GET /api/work serves it (collector/work_source.py)."""
     import datetime
     sys.path.insert(0, os.path.join(os.path.dirname(HERE), "collector"))
     import work_source
-    rec = record()
-    doc = work_source.work(rec, log(), NOW, owners=(OWNER,), vault=VAULT, agents=AGENTS, costs=costs(),
+    rec = lists_record() if lists else record()
+    doc = work_source.work(rec, lists_log() if lists else log(), NOW, owners=(OWNER,), vault=VAULT, agents=AGENTS,
+                           costs=lists_costs() if lists else costs(),
                            resolution=RESOLUTION, change_orders=work_source.change_order_rows(CHANGE_ORDERS, rec.gaps),
                            upgrades=UPGRADES, costs_since=NOW - 22 * DAY, housekeeping=HOUSEKEEPING,
                            ledger_week=week(work_source), passes=passes())
@@ -294,17 +356,18 @@ def document():
     return doc
 
 
-def text():
+def text(lists=False):
     import json
-    return json.dumps(document(), indent=1, sort_keys=True) + "\n"
+    return json.dumps(document(lists), indent=1, sort_keys=True) + "\n"
 
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--write"]:
         os.makedirs(os.path.dirname(PATH), exist_ok=True)
-        with open(PATH, "w", encoding="utf-8") as h:
-            h.write(text())
-        print("wrote", os.path.relpath(PATH, os.path.dirname(HERE)))
+        for path, lists in ((PATH, False), (LISTS_PATH, True)):
+            with open(path, "w", encoding="utf-8") as h:
+                h.write(text(lists))
+            print("wrote", os.path.relpath(path, os.path.dirname(HERE)))
     else:
         rec = record()
         print("%d phases, %d goals, %d tasks, %d orders, %d gaps" % (len(rec.phases), len(rec.goals), len(rec.tasks),

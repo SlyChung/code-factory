@@ -2901,3 +2901,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.3 K6 and K7: the phase check (an order of the inspector's, an item each to a phase-checker, a budget of the
   week's points) and closing (what is left named, what is carried written on its new goal). 26 tests, failing on V22.2's code;
   one of them is an invented phase from its plan to its close with a list that goes over its limit.
+- 2026-12-24 V22.3 K8: `monitor/collector/work_lists.py`, the lists' figures worked out once; the Board, the Roadmap and
+  Efficiency draw them, looked at 390 and 1280 wide. 12 Python and 8 page tests, all failing on V22.2's code. A kit run of
+  the bin suite before it: 11 files failed, each for a list this release makes longer (the subagents, the finding kinds, the
+  clocks) or a stub without a new argument; the clock one was real, a report's wait read the wall clock through a halt.

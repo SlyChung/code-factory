@@ -219,14 +219,17 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
     factory's, for each ready order's score (v21.2, K1); verdict_wait_minutes: a report waiting longer is a red item on
     Health (v21.2, K3)."""
     import board
+    import closing
     import score
     import unplanned
+    import work_lists
+    standing = closing.of(rec)          # v22.3 (K8): the two lists, and the goal each task is worked under now
     scores = score.table(config, rec) if score.on(config) else {}
     owners = set(owners or ())
     log = list(log or [])
     by_cost = {r.get("order"): r for r in costs or []}
 
-    goal_of = {tid: board._goal_of(t) for tid, t in rec.tasks.items()}
+    goal_of = standing.homes
     phase_of_goal = {gid: str((g.get("front") or {}).get("phase") or "") for gid, g in rec.goals.items()}
 
     def task_phase(tid):
@@ -241,11 +244,18 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
     record_of = {str(p.get("number")): p for p in rec.phases.values()}
 
     holds = {oid: hold_of(rec, o, now, owners, vault, halts) for oid, o in rec.orders.items()}
+    yours = {oid for oid, h in holds.items() if h and h["kind"] in ON_YOU}
     work_orders = {oid: o for oid, o in rec.orders.items() if o.get("status") != "withdrawn"
                    and o.get("kind") in WORK_KINDS and o.get("task") in rec.tasks}
     by_task = {}
     for o in work_orders.values():
         by_task.setdefault(o["task"], []).append(o)
+    every_task = {}                     # those and the withdrawn ones, whose tokens were spent all the same
+    for o in rec.orders.values():
+        if o.get("kind") in WORK_KINDS and o.get("task") in rec.tasks:
+            every_task.setdefault(o["task"], []).append(o)
+    built = work_lists.building(log, now, halts)
+    weighted = {oid: cost_of(r, token_weights, model_weights)["weighted"] for oid, r in by_cost.items()}
 
     def proven(tid, r):
         state = board.task_state(rec, tid) or (rec.tasks[tid].get("front") or {}).get("state")
@@ -281,6 +291,8 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         planner_list += [{"order": j.get("order") or j.get("task"), "job_id": j["id"], "status": j["kind"],
                           "task": j.get("task"), "job": True, "hold": None}
                          for j in floor.stuck_jobs(rec) + floor.order_jobs(rec)]
+        planner_list += [{"order": "phase " + j["phase"], "job_id": j["id"], "status": j["kind"], "task": "", "job": True,
+                          "what": _cut(j["what"]), "hold": None} for j in closing.planner_jobs(rec)]        # v22.3
     except Exception:
         planner_list = []
     signed = {}                         # the second review of #47 (data 1): the hour each phase was signed open
@@ -321,7 +333,8 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         reqs = _requirements(t)
         tasks_out.append({
             "id": tid, "goal": goal_of.get(tid), "phase": task_phase(tid), "title": board._title(t),
-            "state": board.task_state(rec, tid) or (t.get("front") or {}).get("state"),
+            "state": (t.get("left") or {}).get("how") or board.task_state(rec, tid) or (t.get("front") or {}).get("state"),
+            "list": standing.kind(tid), "carried": len(t.get("carried") or []),               # v22.3 (K8)
             "rank": board._rank(rec, tid) if board._rank(rec, tid) < 10 ** 9 else None,
             "component": (t.get("front") or {}).get("component"), "orders": _chain(mine),
             "hold": _worst([(o["id"], holds.get(o["id"])) for o in mine]), "no_orders": no_orders(tid, t),
@@ -338,11 +351,13 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             bar[o["status"]] = bar.get(o["status"], 0) + 1
         state = board.goal_state(rec, gid) or (g.get("front") or {}).get("state")
         greqs = _requirements(g)
+        must = [t for t in tids if work_lists.counted(standing, t)]     # a punch list that grows moves no percentage
         gproven = sum(1 for _ in greqs) if state == "accomplished" else 0
         goals_out.append({"id": gid, "title": board._title(g), "phase": phase_of_goal[gid], "state": state,
                           "tasks": tids, "counts": dict(counts_of(orders), tasks=len(tids)), "bar": bar,
-                          "requirements": len(greqs) + sum(task_rows[t]["requirements"] for t in tids),
-                          "proven": gproven + sum(task_rows[t]["proven"] for t in tids)})
+                          "lists": work_lists.of_goal(standing, phase_of_goal[gid], tids, orders, yours),
+                          "requirements": len(greqs) + sum(task_rows[t]["requirements"] for t in must),
+                          "proven": gproven + sum(task_rows[t]["proven"] for t in must)})
 
     added = unplanned._added(log)
     phases_out = []
@@ -359,7 +374,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         steps = {"scope": scope, "goals": len(gs),
                  "tasks": {"done": sum(1 for g in gs if g["tasks"]), "of": len(gs)},
                  "ordered": {"done": sum(1 for t in ts if t["orders"] or (t["no_orders"] or {}).get("when") == "never"
-                                         or t["state"] == "done"), "of": len(ts)}}
+                                         or t["state"] in ("done",) + closing.WAYS), "of": len(ts)}}
         if p is not None:
             state = "finished" if p.get("closed") else "open" if p.get("opened") else None
         else:
@@ -385,6 +400,8 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             "opened": (p or {}).get("opened"), "closed": (p or {}).get("closed"),
             "goals": [g["id"] for g in gs], "steps": steps,
             "counts": dict(counts_of(orders), goals=len(gs), tasks=len(ts)),
+            "lists": work_lists.of_phase(standing, n, [t["id"] for t in ts], orders,
+                                         [o for t in ts for o in every_task.get(t["id"], [])], weighted, built, now, yours),
             "requirements": reqs, "proven": sum(g["proven"] for g in gs),
             "gaps": {"found_build": len(build), "found_planning": len(mine_gaps) - len(build),
                      "build_per_requirement": (len(build) / reqs) if reqs else None, "open": open_by,
@@ -759,6 +776,8 @@ def spend_doc(rec, costs, now, week, since, token_weights, model_weights, figure
     points = fig["points"]
     for m in marks:
         m["points"] = points.get(m["order"])
+    import work_lists
+    by_list = work_lists.by_week(rec, [(r["order"], ended(r, c), c["weighted"]) for r, c in priced], tz)
     kinds = {}
     for r, c in in_week:
         k = (rec.orders.get(r["order"]) or {}).get("kind")
@@ -800,6 +819,7 @@ def spend_doc(rec, costs, now, week, since, token_weights, model_weights, figure
                           "by_type": {t: {"orders": len(v), "median": _median(v), "p85": _rank(v, 0.85)}
                                       for t, v in sorted(by_type.items())}},
             "agents": sorted(agents.values(), key=lambda a: (-(a["own"] + a["subagents"]), a["agent"] or "")),
+            "lists": by_list,                                      # v22.3 (K8): each list's share of the tokens, by week
             "figures": {"by_model": fig["by_model"], "opus_share": fig["opus_share"], "week_tokens": fig["week_tokens"],
                         "seats": fig["seats"], "kinds": kinds, "denied_passes": denied_passes,
                         "incomplete_days": fig["incomplete_days"], "unavailable": None if figures else unavailable,

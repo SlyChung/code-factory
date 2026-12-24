@@ -198,16 +198,19 @@
   function byGoal(w) {
     var v = W.goalView(w, subjectOf);
     var n = el("div", "wk-goal");
-    if (v.line) n.appendChild(append(el("div", "bd-bar"), [line(v.line)]));
+    if (v.line) n.appendChild(append(el("div", "bd-bar"), [line(v.line), !v.lists ? null :          // v22.3 (K8)
+      append(el("div", "bd-lists"), [el("p", "bd-listline", v.lists)].concat(v.listsNow.map(function (x) {
+        return el("p", "bd-under tone-" + x.tone, x.text); })))]));
     if (v.counts) n.appendChild(el("p", "bd-note wk-counts", v.counts));
     if (v.empty) { n.appendChild(el("p", "bd-note", v.empty)); return n; }
     v.goals.forEach(function (g) {
       var card = el("section", "bd-goal wk-card tone-" + g.tone);       // the review of #47 (screens 5)
       card.setAttribute("aria-label", g.id);
-      var labels = g.segments.map(function (s) { return s.label; }).join(", ");
+      var labels = W.segmentsText(g.segments);
       append(card, [append(el("div", "bd-goal-h"), [el("span", "bd-id", g.id), el("h3", "bd-goal-t", g.title),
         el("span", "bd-goal-m", g.state + " · " + g.counts)]),
         append(el("div", "bd-barrow"), [workBar(g.segments, "orders by status: " + (labels || "none")), el("span", "bd-pct", g.proven)]),
+        g.lists ? el("p", "bd-under bd-listline", g.lists) : null,
         el("p", "bd-under", labels ? "Orders: " + labels : "No work orders yet.")]);
       n.appendChild(card);
       var rows = el("div", "bd-rows");
@@ -230,6 +233,7 @@
     x.addEventListener("click", function () { S.open[t.id] = !S.open[t.id]; render(); });
     var task = append(el("div", "bd-task"), [x, el("span", "bd-id", t.id), el("span", "bd-title", t.title)]);
     var state = el("div", "bd-state st-" + String(t.state || "").replace(" ", "-"), t.state || "");
+    if (t.onList) state.appendChild(el("span", "wk-onlist", t.onList));       // v22.3 (K8)
     var holds = el("div", "bd-holds");
     holds.appendChild(holdNode({ tone: t.hold.tone, kicker: t.hold.kicker, text: t.hold.text, sub: t.hold.sub,
       href: t.hold.letter ? "#/mail/" + encodeURIComponent(t.hold.letter) : null }));

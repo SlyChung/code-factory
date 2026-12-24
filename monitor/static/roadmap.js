@@ -123,7 +123,7 @@
 
   function recordKey() {              // what each segment of a goal's bar counts, as the Board's
     var key = el("p", "bd-key");
-    W.BAR_KEY.forEach(function (k) {
+    W.barKeys(S.work).forEach(function (k) {
       var sw = el("span", "bd-sw " + k.cls); sw.setAttribute("aria-hidden", "true");
       key.appendChild(append(el("span", "bd-ki"), [sw, k.text]));
     });
@@ -153,10 +153,11 @@
     x.addEventListener("click", function () { S.open[g.id] = !S.open[g.id]; render(); });
     var li = append(el("li", "rm-goal" + (open ? " open" : "")), [append(el("div", "rm-gh"), [x, el("span", "rm-id", g.id), " ",
       el("span", "rm-gt", g.title)])]);
-    var labels = g.segments.map(function (s) { return s.label; }).join(", ");
+    var labels = W.segmentsText(g.segments);
     li.appendChild(append(el("div", "bd-barrow"), [goalBar(g.segments, "orders by status: " + (labels || "none")),
       el("span", "bd-pct", g.pct)]));
     if (g.text) li.appendChild(el("p", "rm-gx", g.text));
+    if (g.lists) li.appendChild(el("p", "rm-gx", g.lists));          // v22.3 (K8)
     if (open) {
       var spec = S.doc && (S.doc.goals || []).filter(function (d) { return d.id === g.id; })[0];
       li.appendChild(spec ? coverage(spec) : el("p", "rm-cov-none", S.doc ? "No spec coverage in the roadmap for " + g.id + "."
@@ -226,6 +227,9 @@
       item.goals.forEach(function (g) { ul.appendChild(recordGoal(g)); });
       card.appendChild(ul);
     }
+    if (item.lists) card.appendChild(el("p", "rm-cost rm-lists", item.lists));      // v22.3 (K8): the two lists, and what each cost
+    item.listsNow.forEach(function (x) { card.appendChild(el("p", "rm-cost tone-" + x.tone, x.text)); });
+    item.listsCosts.forEach(function (t) { card.appendChild(el("p", "rm-gx", t)); });
     if (item.you) card.appendChild(el("p", "rm-cost tone-" + item.you.tone, item.you.text));
     if (item.steps) {
       var ol = el("ol", "rm-steps");
