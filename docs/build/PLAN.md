@@ -1230,12 +1230,12 @@ first three briefs of seven; the later ones are not written.
 
 ### V22.3 ([V22.3-BRIEF-SUBSTANTIAL-COMPLETION.md](v22/V22.3-BRIEF-SUBSTANTIAL-COMPLETION.md); not started before V22.2 is built)
 
-- [ ] K1, two lists: must finish, and the punch list.
-- [ ] K2, goal work first.
-- [ ] K3, the limit.
-- [ ] K4, orders that keep coming back.
-- [ ] K5, when only the list holds the phase.
-- [ ] K6, the phase check.
-- [ ] K7, closing and rolling over.
+- [x] K1, two lists: must finish, and the punch list.
+- [x] K2, goal work first.
+- [x] K3, the limit.
+- [x] K4, orders that keep coming back.
+- [x] K5, when only the list holds the phase.
+- [x] K6, the phase check.
+- [x] K7, closing and rolling over.
 - [ ] K8, measure it and show it.
 - [ ] Release: the CHANGELOG's entry with its defaults, the `upgrades/` file, the rehearsal, the pull request into `v22-dev`.

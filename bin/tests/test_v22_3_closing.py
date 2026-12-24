@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""v22.3 (K7): closing a phase and rolling over what is left; and the whole of it once, an invented phase from its plan to
+its close, with a punch list that goes over its limit on the way.
+
+    python3 -m unittest discover -s bin/tests -p 'test_v22_3_closing.py'
+"""
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import phases as P  # noqa: E402
+import test_v22_3_phase_check as C  # noqa: E402
+
+NOW, MIN, HOUR, R1, R2 = P.NOW, P.MIN, P.HOUR, P.R1, P.R2
+
+
+class Closing(C.Checking):
+    def checked(self):
+        """The phase's check, run and ended with no finding."""
+        oid = self.under_way()
+        self.ended(oid)
+        self.follow(NOW + HOUR)
+
+    def closes(self, n="5"):
+        self.sign("close", n)
+        return self.sign("close", n, "--confirm")
+
+
+class EachRefusal(Closing):
+    def left(self, words):
+        return self.no(words, "owner", "sign", "5", "close")
+
+    def test_it_names_what_is_left_until_nothing_is(self):
+        self.left("2 must-finish tasks not confirmed: shop-t1, shop-t2")
+        self.left("the phase check has not run")
+        self.left("no goal of a later phase is named to receive shop-t20, shop-t21")
+        self.cmd("owner", "list", "shop-t2", "punch")
+        self.left("a goal's requirement has no must-finish task: " + R2)
+        self.cmd("planner", "list", "shop-t2", "must", "--for", R2)
+        self.write_config(P.CONFIG + "punch_limit = 1\n")
+        self.follow()
+        self.left("the punch list holds 2, over its limit of 1")
+        self.write_config(P.CONFIG)
+        self.checked()
+        why = self.left("no goal of a later phase is named to receive")
+        self.assertNotIn("check", why)
+        self.assertIn("carry@5", self.jobs("list"))
+        self.cmd("planner", "carry", "5", "--to", "shop-g2")
+        self.assertEqual(self.jobs("list"), [])
+        self.closes()
+        self.assertIsNotNone(self.p()["closed"])
+
+    def test_a_blocking_finding_and_an_order_under_way(self):
+        oid = self.under_way()
+        self.item(oid, "goal:shop-g1", findings=[self.fault("blocks", breaks=R1)])
+        self.ended(oid)
+        self.cmd("planner", "carry", "5", "--to", "shop-g2")
+        self.left("1 must-finish task not confirmed: shop-t22 (the phase check found shop-t22)")
+        self.confirmed("shop-t22")
+        w = self.work(self.a, "smiths")
+        self.board.pick(self.vault, w, "smiths", NOW)
+        self.left("an order is under way: " + w)
+        self.rule(self.reported(w))
+        self.closes()
+
+    def test_the_receiver_is_an_unfinished_goal_of_a_later_phase(self):
+        for goal in ("shop-g1", "clock-g1", "shop-g9"):
+            self.no("carry: --to names an unfinished goal", "planner", "carry", "5", "--to", goal)
+        self.no("is not the", "keeper", "carry", "5", "--to", "shop-g2")
+
+    def test_only_the_owner_signs_and_he_reads_it_before_he_confirms(self):
+        self.cmd("planner", "drop", self.b, "--why", "nobody will use it")
+        self.cmd("planner", "add", "task", "shop-t24", "shop-g1", "a till", "--component", "gamma")
+        self.cmd("planner", "move", "shop-t24", "--to", "shop-t9", "--why", "it covers it")
+        self.checked()
+        self.cmd("planner", "carry", "5", "--to", "shop-g2")
+        self.no("is not the planner's", "planner", "sign", "5", "close")
+        before = self.snapshot()
+        said = self.sign("close")
+        self.assertEqual(self.snapshot(), before, "shown, and nothing signed")
+        for words in ("carried: %s to shop-g2" % self.a, "%s: dropped: nobody will use it" % self.b,
+                      "shop-t24: moved (shop-t9): it covers it", "only by its tests: goal:shop-g1",
+                      "factory board sign 5 close --confirm"):
+            self.assertIn(words, said)
+        self.assertIn("5: close, signed by owner", self.sign("close", "5", "--confirm"))
+
+
+class RolledOver(Closing):
+    def setUp(self):
+        super().setUp()
+        self.cmd("planner", "list", "shop-t9", "must", "--for", "shop-g2-r1")
+        self.board.add_phase(self.vault, "7", "owner", NOW)
+        self.board.add_goal(self.vault, "shop-g3", "The shop, part 7", "planner", NOW, phase="7")
+        self.board.add_requirement(self.vault, "shop-g3", "A clock comes back", "planner", NOW)
+        self.task("shop-t8", "beta", goal="shop-g3", needed="shop-g3-r1")
+
+    def test_a_carried_task_is_its_receiving_goal_s_everywhere(self):
+        self.checked()
+        self.cmd("planner", "carry", "5", "--to", "shop-g2")
+        self.cmd("planner", "carry", self.b, "--to", "shop-g3")
+        self.closes()
+        line = "carried forward:: [[%s]] - left on the punch list when phase 5 closed · to [[shop-g2]]" % self.a
+        with open(os.path.join(self.vault, self.rec().goals["shop-g1"]["note"])) as h:
+            self.assertIn(line, h.read())
+        self.assertEqual(self.floor.carried_home(self.config()), {self.a: "shop-g2", self.b: "shop-g3"})
+        self.assertNotIn("orders@" + self.a, self.jobs(), "its new phase is not open")
+        self.sign("open", "6")
+        self.assertEqual(self.st().punch("6"), [self.a], "it counts toward the next phase's limit")
+        self.assertIn("orders@" + self.a, self.jobs(), "with no orders, it reaches the planner after the close")
+        self.board.derive(self.vault, NOW)
+        self.assertIn(self.a, self.floor.may_open(self.config()))
+        self.assertIn("carried to shop-g2 at the close of phase 5", self.t(self.a)["log"][-1])
+
+    def test_carried_twice_it_is_done_or_dropped_before_the_next_close(self):
+        self.checked()
+        self.cmd("planner", "carry", "5", "--to", "shop-g2")
+        self.closes()
+        with self.board.locked(self.vault):       # and once more, by a close before this one
+            rec = self.rec()
+            t = rec.tasks[self.a]
+            t["carried"].append(dict(t["carried"][0]))
+            self.board._save(self.vault, rec, "tasks", t, "test", NOW, "set", {})
+        self.sign("open", "6")
+        self.no("carried twice already, so done or dropped first: " + self.a, "owner", "sign", "6", "close")
+        self.cmd("planner", "drop", self.a, "--why", "nobody will use it")
+        with self.assertRaises(self.board.Refused) as e:
+            self.sign("close", "6")
+        self.assertNotIn("carried twice", str(e.exception))
+
+    def test_a_merge_starts_no_count_again(self):
+        self.checked()
+        self.cmd("planner", "carry", "5", "--to", "shop-g2")
+        self.closes()
+        self.sign("open", "6")
+        new = self.task("shop-t50", "gamma", goal="shop-g2")
+        self.cmd("planner", "merge", self.a, "--into", new, "--why", "one cause")
+        self.assertEqual(len(self.t(new)["carried"]), 1)
+
+    def test_a_phase_with_no_lists_closes_as_before(self):
+        self.board.add_phase(self.vault, "8", "owner", NOW)
+        self.sign("open", "8")
+        self.assertIn("8: close, signed by owner", self.sign("close", "8"))
+
+
+class Rehearsal(Closing):
+    """An invented phase from its plan to its close."""
+    opened = False
+
+    def test_from_open_to_closed_with_a_list_that_goes_over_its_limit(self):
+        self.write_config(P.CONFIG + "punch_limit = 3\n")
+        for t in (self.a, self.b):
+            self.cmd("planner", "list", t, "punch")
+        self.cmd("planner", "list", "shop-t9", "must", "--for", "shop-g2-r1")
+        self.sign("open")
+        self.board.derive(self.vault, NOW)
+        self.follow()
+        # goal work first; punch-list work where nothing else is ready
+        must, small = self.work("shop-t1", "smiths"), self.work(self.a, "smiths")
+        idle = self.work(self.b, "masons")
+        self.assertEqual({s: ids[0] for s, ids in self.offered().items()}, {"smiths": must, "masons": idle})
+        self.rule(self.reported(must))
+        self.assertEqual(self.offered()["smiths"], [small])
+        # what turns up goes on the list, one of it a must-finish by an exception
+        found = [self.task("shop-t%d" % n, "delta") for n in (30, 31, 32)]
+        self.task("shop-t33", "beta", because="loses data")
+        self.follow(NOW + HOUR)
+        self.assertEqual(self.st().held, set(), "the goals still hold the phase")
+        # the goals are met; five open on a list of three hold the phase alone
+        self.confirmed("shop-t33")
+        self.confirmed("shop-t2")
+        self.assertIn("phase 5 is held by its punch list: 5 open, limit 3", self.follow(NOW + 2 * HOUR))
+        self.assertIn("punch@5", self.jobs())
+        self.no("over its limit of 3", "owner", "sign", "5", "close")
+        # one done, one merged, one moved: within the limit, and the check is written
+        self.rule(self.reported(small))
+        self.cmd("planner", "merge", found[1], "--into", found[0], "--why", "one cause")
+        self.cmd("planner", "move", found[2], "--to", "shop-t9", "--why", "the next phase covers it")
+        self.assertIn("phase 5: phase check", " ".join(self.follow(NOW + 3 * HOUR)))
+        self.assertEqual(self.offered(), {}, "the code holds still")
+        # the check: one finding blocks, one goes on the list
+        oid = self.p()["check"]["order"]
+        self.cmd("inspector", "pick", oid)
+        self.cmd("inspector", "check", "plan", oid, "--join", "the till -> the books: a bill")
+        self.item(oid, "goal:shop-g1", findings=[self.fault("blocks", breaks=R2), self.fault()])
+        self.ended(oid)
+        fix = self.p()["check"]["blocks"][0]
+        self.no("(the phase check found %s)" % fix, "owner", "sign", "5", "close")
+        self.confirmed(fix)
+        # the close: what is left goes to the next phase
+        self.cmd("planner", "carry", "5", "--to", "shop-g2")
+        self.follow(NOW + 5 * HOUR)
+        self.closes()
+        self.sign("open", "6")
+        left = self.st().punch("6")
+        self.assertEqual(len(left), 3)
+        self.assertEqual({self.t(t)["carried"][0]["phase"] for t in left}, {"5"})
+        d = list(self.p()["days"].values())[-1]
+        self.assertEqual([len(d[k]) for k in ("added", "done", "merged", "moved")], [4, 1, 1, 1])
+        self.assertEqual(len(self.p()["held"]), 1)
+        self.assertEqual(self.board.git(self.vault, "status", "--porcelain").stdout.strip(), "", "every step is committed")
+
+
+if __name__ == "__main__":
+    unittest.main()

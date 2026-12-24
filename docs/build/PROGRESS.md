@@ -2895,3 +2895,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   stuck and freed, accepted since, for the order's end.
 - 2026-12-24 V22.2 review 16, at cec2ee7: clear. 67 findings in fifteen rounds before it. PLAN's Release box ticked, the
   CHANGELOG says what a row may read; no code changed since. The trial stays open.
+- 2026-12-24 V22.3 K1 to K5: `bin/closing.py`, two lists for each phase, their tiers in the picking score, the limit and what
+  it holds, and the question a finished task's replacements ask. 60 tests, every one failing on V22.2's code (it has no
+  lists). A phase with no lists reads as before: the board's, score's and floor's own files pass unchanged.
+- 2026-12-24 V22.3 K6 and K7: the phase check (an order of the inspector's, an item each to a phase-checker, a budget of the
+  week's points) and closing (what is left named, what is carried written on its new goal). 26 tests, failing on V22.2's code;
+  one of them is an invented phase from its plan to its close with a list that goes over its limit.
