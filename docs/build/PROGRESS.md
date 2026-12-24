@@ -2924,3 +2924,10 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   carried in sets no lists; the screens say why the check waits. The page no longer promises a refusal the brief does not ask
   for. 24 tests in `test_v22_3_reviews.py`, the 10 new ones failing before. `test_v20_install.py` run whole in one process
   fails one test on V22.2's code too (its classes share a tag); in its pieces, as `run_tests.py` runs it, it passes.
+- 2026-12-24 V22.3 review 3: 12 findings, all real, fixed. Approving the lists of a phase already open asks for every task
+  again (one listed task had counted them all as covered); a punch-list order in hand takes no goal order's place; a phase
+  with nothing that must finish can be checked and closed; a merge keeps what the task waited for and what was built, and
+  refuses a loop; the vault's chores wait for the check too; points added to a check past its budget count from what was
+  used; a phase nobody listed gets no rows for what was carried in; a task that answers for a moved one is dropped only with
+  the vault; a gap that holds a goal keeps its requirement off the planner's list; no order is written after one that ended
+  for good; a file's long name is no secret. 14 tests, failing before.

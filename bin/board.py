@@ -1007,6 +1007,9 @@ def _check_orders(rec, names, what):
                           "question q-<n>, a run request R-<n>)" % (what, n))
         if n not in rec.orders:
             raise Refused("%s: %s is no work order of the board" % (what, n))
+        o = rec.orders[_stands_for(rec, n)] if _stands_for(rec, n) in rec.orders else {}
+        if o.get("status") == "withdrawn" and o.get("ended"):          # v22.3 (K3, K4): nothing takes its place, ever
+            raise Refused("%s: %s ended with no replacement (%s): an order after it would wait for ever" % (what, n, o["ended"]))
 
 
 LIST_KINDS = ("mail", "issue", "question", "gap", "merge", "phase")  # v19.2 (K7, K9): orders the kit makes and closes; never

@@ -46,8 +46,10 @@ MODEL_STRENGTH = ("haiku", "sonnet", "opus", "fable")      # weakest first
 SECRET_RE = re.compile(r"-----BEGIN|\bAKIA[0-9A-Z]{12,}|\bgh[pousr]_[A-Za-z0-9]{16,}|\bsk-[A-Za-z0-9_-]{16,}|\bxox[abprs]-\S{8,}"
                        r"|(?i:(?:password|passwd|passphrase|secret|token|(?:api|access|private)[_-]?key)(?:[_-][\w-]*)?[\"'`]?\s*[=:]\s*[^\s,.;)]{6,})"
                        r"|://[^\s/:@]+:[^\s/@]+@"
-                       r"|\b[\w.+-]+@[\w-]+\.[a-z]{2,}\b|\beyJ[A-Za-z0-9_-]{16,}"
-                       r"|\b(?=[A-Za-z0-9+/_-]*[0-9])(?=[A-Za-z0-9+/_-]*[A-Z])(?=[A-Za-z0-9+/_-]*[a-z])[A-Za-z0-9+_-]{32,}\b")
+                       r"|\b[\w.+-]+@[\w-]+\.[a-z]{2,}\b|\beyJ[A-Za-z0-9_-]{16,}")
+# ... and a long word of mixed letters and digits, but for a file's name (a dot and its ending, or a slash, after it)
+LONG_RE = re.compile(r"\b(?=[A-Za-z0-9+/_-]*[0-9])(?=[A-Za-z0-9+/_-]*[A-Z])(?=[A-Za-z0-9+/_-]*[a-z])[A-Za-z0-9+_-]{32,}\b"
+                     r"(?!\.[a-z]{1,5}\b|/)")
 FINDING_FORM = """{"item": "<the item>", "how": %(hows)s, "said": "<what you did and saw, in a sentence or two>",
  "rows": [{"requirement": "<goal requirement>", "holds": true or false}]; a goal's item only, one for each,
  "findings": [{"weight": "blocks", "punch" or "dropped", "repository": "<name>", "where": "<path:line>", "what": "<the fault>",
@@ -134,10 +136,21 @@ class Standing:
     def _must(self):
         """Every task on the must-finish list, those the kit adds included: whatever one of them waits on, in its own
         phase, and in any phase for one of a phase that is open (work under way counts before work planned)."""
-        waits, phase = self._waits(), {t: self.phase(t) for t in self.rec.tasks}
+        phase = {t: self.phase(t) for t in self.rec.tasks}
         live = {n for n, p in self.phases.items() if is_live(p)}
         seeds = {t for t, item in self.rec.tasks.items() if (item.get("list") or {}).get("on") == MUST}
-        seeds |= {t for t in self.rec.tasks if phase[t] in live and phase[t] not in self.on}
+        return self._pulled(seeds | {t for t in self.rec.tasks if phase[t] in live and phase[t] not in self.on}, phase, live)
+
+    def unlisted(self, number):
+        """The phase's tasks not done that nobody has put on a list, those that a task put on must-finish waits on aside."""
+        phase = {t: self.phase(t) for t in self.rec.tasks}
+        said = {t for t in self.tasks(number) if (self.rec.tasks[t].get("list") or {}).get("on") == MUST}
+        got = self._pulled(said, phase, set())
+        return [t for t in self.tasks(number) if not self.done(t) and not self.rec.tasks[t].get("list") and t not in got]
+
+    def _pulled(self, seeds, phase, live):
+        """seeds, and what they wait on, as _must says."""
+        waits = self._waits()
         out, todo = set(seeds), list(seeds)
         while todo:                       # one that is done waits on nothing more: it adds only what is done too
             t = todo.pop()
@@ -191,9 +204,9 @@ class Standing:
         return out
 
     def met(self, number):
-        """Whether the phase's goals are met: every must-finish task confirmed, and every requirement has one."""
-        return bool([t for t in self.tasks(number) if self.kind(t) == MUST]) and not self.unfinished(number) \
-            and not self.uncovered(number)
+        """Whether the phase's goals are met: every must-finish task confirmed, and every requirement has one or is met by the
+        code already."""
+        return bool(self.tasks(number)) and not self.unfinished(number) and not self.uncovered(number)
 
     def goal_met(self, goal):
         """Whether an open goal's work is done: with lists, every must-finish task of it, and every one that proves a
@@ -304,22 +317,19 @@ def refusal(config, rec, stem, o, now=None):
 
 def demand(config, rec):
     """K2: the extra places must-finish work could fill now, or None when no open phase has lists (nothing caps them): for
-    each trade its goal work in hand and ready, one to a repository, less the one that needs no extra place; and the items
-    of a phase check still to run."""
+    each trade its goal work ready, one to a repository, beside all it has in hand (a punch-list order in work keeps its place),
+    less the one that needs no extra place; and the items of a phase check still to run."""
     st = of(rec)
     if not any(is_live(st.phases[n]) for n in st.on):
         return None
     import places
     total = 0
     for t in places.trades(config):
-        work = places.in_work(rec, t)
-        mine = [o for o in work if not tier(rec, o)]
         ready, left = [], [o for o in places.pickable(rec, t) if not tier(rec, o)]
         for o in left:
             if places.clash(rec, o, ready) is None:
                 ready.append(o)
-        n = len(mine) + len(ready)
-        total += max(0, n - (0 if len(work) > len(mine) else 1))
+        total += max(0, len(places.in_work(rec, t)) + len(ready) - 1)
     for n in st.on:
         c = st.phases[n].get("check") or {}
         if is_live(st.phases[n]) and c.get("state") == "open":
@@ -399,15 +409,13 @@ def put(vault, tid, on, needed, because, who, now):
 
 def unlisted(rec, number):
     """The phase's tasks not done that are on neither list, those a must-finish task waits on aside."""
-    st = of(rec)
-    return [t for t in st.tasks(number) if not st.done(t) and not rec.tasks[t].get("list") and t not in st.must]
+    return of(rec).unlisted(number)
 
 
 def _approve(rec, p, who, now, limit):
     """The phase and the tasks changed when its lists are approved. A task done before them is must-finish: it was."""
     st, n = of(rec), str(p["number"])
-    left = [t for t in st.tasks(n) if not st.done(t) and not rec.tasks[t].get("list")
-            and not (t in st.must and any(rec.tasks[x].get("list") for x in st.tasks(n)))]
+    left = st.unlisted(n)
     if left:
         raise board.Refused("phase %s: %d task%s on neither list (%s): the planner puts each on one, `factory board list "
                             "<task> must --for <requirement>` or `punch` (`factory board lists %s propose` asks it to)" % (n, len(left), " is" if len(left) == 1 else "s are",
@@ -529,6 +537,26 @@ def _leaves(rec, tid, how, why, who, now, to=None):
     return out
 
 
+def _reaches(waits, start, end):
+    """Whether start waits on end, through whatever is between."""
+    seen, todo = set(), [start]
+    while todo:
+        t = todo.pop()
+        if t == end:
+            return True
+        if t not in seen:
+            seen.add(t)
+            todo += waits.get(t, ())
+    return False
+
+
+def _built(rec, tid, requirement):
+    """The order that built a requirement, once it and every other order covering it are done; its tests alone build nothing."""
+    covering = [o for o in board.task_orders(rec, tid) if requirement in (o.get("covers") or [])]
+    done = [o["id"] for o in covering if o.get("kind") != "tests"]
+    return done[-1] if done and all(o["status"] == "done" for o in covering) else None
+
+
 def merge(vault, tid, into, why, who, now):
     """Two tasks with one cause become one: `into` carries both tasks' requirements, and its orders cover them."""
     with board.locked(vault):
@@ -539,7 +567,11 @@ def merge(vault, tid, into, why, who, now):
         a, b = ((rec.tasks[t].get("front") or {}).get("component") for t in (tid, into))
         if a != b:
             raise board.Refused("merge: %s is %s's and %s is %s's: one task works in one repository" % (tid, a, into, b))
-        out = _leaves(rec, tid, "merged", why, who, now, to=into)
+        out, waits = _leaves(rec, tid, "merged", why, who, now, to=into), st._waits()
+        later = sorted(w for w in waits.get(tid, ()) if w in rec.tasks and w != into and w not in waits.get(into, ()) and not st.done(w))
+        loop = [w for w in later if _reaches(waits, w, into)]
+        if loop:
+            raise board.Refused("merge: %s waits on %s, which waits on %s: merge them the other way round" % (tid, loop[0], into))
         used = [int(r["id"].rsplit("-r", 1)[1]) for r in board.requirements(target) if re.search(r"-r[0-9]+$", r["id"])]
         n, block = max([0] + used), next((b for b in target["body"] if "requirements" in b), None)
         moved = board.requirements(rec.tasks[tid])
@@ -549,16 +581,25 @@ def merge(vault, tid, into, why, who, now):
         for r in moved:
             n += 1
             at = max([i + 1 for i, x in enumerate(block["requirements"]) if "id" in x] or [0])
-            block["requirements"].insert(at, dict(_copy(r), id="%s-r%d" % (into, n)))
+            by = _built(rec, tid, r["id"])
+            r = dict(_copy(r), id="%s-r%d" % (into, n))
+            if by:
+                r["lines"] = list(r.get("lines") or []) + ["  met:: built by %s, before the merge" % by]
+            block["requirements"].insert(at, r)
             target.setdefault("gained", []).append("%s-r%d" % (into, n))
         if len(rec.tasks[tid].get("carried") or []) > len(target.get("carried") or []):
             target["carried"] = _copy(rec.tasks[tid]["carried"])         # merging starts no count again
+        front = target["front"]
+        front["waits_for"] = list(front.get("waits_for") or []) + ["[[%s]]" % w for w in later]
         _said(target, now, "%s merged into it: %s" % (tid, why))
         board._save_many(vault, rec, out + [("tasks", target)], who, now, "merge", {"into": into})
 
 
-def _spec_requirements(item):
-    return [r["id"] for r in board.requirements(item) if any(re.match(r"^\s*spec::", l) for l in r.get("lines") or [])]
+def _spec_requirements(rec, tid):
+    """The spec's requirements a task answers for: its own, and those of each task moved to it."""
+    own = [r["id"] for r in board.requirements(rec.tasks[tid]) if any(re.match(r"^\s*spec::", l) for l in r.get("lines") or [])]
+    moved = sorted(t for t, x in rec.tasks.items() if (x.get("left") or {}).get("how") == "moved" and x["left"].get("to") == tid)
+    return own + [r for t in moved for r in _spec_requirements(rec, t)]
 
 
 def drop(vault, tid, why, who, now, keeper=None):
@@ -567,7 +608,7 @@ def drop(vault, tid, why, who, now, keeper=None):
     with board.locked(vault):
         rec = board.load(vault)
         out = _leaves(rec, tid, "dropped", why, who, now)
-        held = _spec_requirements(rec.tasks[tid])
+        held = _spec_requirements(rec, tid)
         if not held:
             board._save_many(vault, rec, out, who, now, "drop", {"why": "given"})
             return None
@@ -712,6 +753,7 @@ JOB_WORDS = {
 def planner_jobs(rec):
     """What the lists ask of the planner: propose them, give every goal's requirement a must-finish task, bring a list that
     holds its phase within its limit (once each time it holds), and name who receives what is left."""
+    import unplanned
     st, out = of(rec), []
 
     def job(kind, n, what=""):
@@ -725,7 +767,7 @@ def planner_jobs(rec):
             job("lists", n)
         if n not in st.on or not is_live(p):
             continue
-        bare = st.uncovered(n)
+        bare = [(g, r) for g, r in st.uncovered(n) if not unplanned.holding(rec, g)]       # a gap's answer comes first
         if bare:
             job("uncovered", n, ", ".join(r for _, r in bare[:8]))
         span = (p.get("held") or [{}])[-1]
@@ -1032,7 +1074,7 @@ def read_answer(config, rec, p, item, path):
         if r["holds"] and str(r["requirement"]).lstrip("^") in broken:
             wrong("a finding breaks %s, and its row says it holds" % r["requirement"])
     for text in [doc["said"]] + [v for f in rows + found for v in f.values() if isinstance(v, str)]:
-        if SECRET_RE.search(text):
+        if SECRET_RE.search(text) or LONG_RE.search(text):
             wrong("it quotes what reads as a secret or a personal value: say where it is and what kind it is, never the value")
     return doc
 
@@ -1115,7 +1157,7 @@ def points(config, number, more, who, now):
         raise board.Refused("points: a whole number of points of the week, not %r" % more)
     import floor
     rec = board.load(vault)
-    spent(config, rec, _phase_of(rec, number), now)
+    used = spent(config, rec, _phase_of(rec, number), now)
     fresh = floor.reserve_number(config)
     with board.locked(vault):
         rec = board.load(vault)
@@ -1125,7 +1167,7 @@ def points(config, number, more, who, now):
             raise board.Refused("points: phase %s has no check to go on with" % p["number"])
         if c["state"] == "ended" and not c.get("left_out"):
             raise board.Refused("points: the check of phase %s covered everything: it runs once" % p["number"])
-        c["budget"] += int(more)
+        c["budget"] = max(c["budget"], used) + int(more)      # past its budget already, they would buy nothing
         items = [("phases", p)]
         if c["state"] == "ended":
             c.update(state="open", order=fresh)

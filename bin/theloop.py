@@ -560,9 +560,10 @@ def score_refused(config, rec, stem, oid, now=None):
     (bin/score.py); with the score off, or for any other agent, never. The owner's pick never comes here."""
     import closing as lists
     import score
-    if (config.agents.get(stem) or {}).get("type") != "trade":
-        return None
     o = rec.orders.get(oid)                       # v22.3 (K2): goal work first, whatever the score
+    if (config.agents.get(stem) or {}).get("type") != "trade":       # ... and (K6) the vault's chores wait for the check too
+        why = lists.waits(config, rec, o, now) if o is not None else None
+        return (SEVERAL_REFUSED % why) if why else None
     why = (lists.refusal(config, rec, stem, o, now) if o is not None else None) or score.refusal(config, rec, stem, oid)
     return (SEVERAL_REFUSED % why) if why else None
 
@@ -589,7 +590,9 @@ def several_refused(config, rec, stem, oid, now=None):
                    and x.get("kind") != "phase")      # v22.3 (K6): a phase's check runs beside the inspector's others
     if other and not places.is_work(o):
         return SEVERAL_REFUSED % ("%s is picked: one mail, answer, gap or merge order at a time; end it first" % other[0])
-    return None
+    import closing as lists
+    why = lists.waits(config, rec, o, now)        # v22.3 (K2, K6): the vault's chore on the punch list
+    return (SEVERAL_REFUSED % why) if why else None
 
 
 def finishing_since(state, stem):

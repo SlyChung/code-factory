@@ -170,7 +170,7 @@ def coverage_rows(rec, log=None):
     import closing
     st = closing.of(rec)                       # v22.3 (K1): a goal's requirement no must-finish task proves
     for n in sorted(n for n, p in st.phases.items() if not p.get("closed") and (
-            n in st.on or any(rec.tasks[t].get("list") for t in st.tasks(n)))):
+            n in st.on or any(rec.tasks[t].get("list") and not rec.tasks[t].get("carried") for t in st.tasks(n)))):
         out.extend({"gap": "kit", "rule": "no must-finish", "level": "goal", "phase": n, "kind": "coverage",
                     "missing": "%s: no must-finish task proves it" % r, "holds": [gid], "who": "planner", "since": None,
                     "closed": None, "closed_by": None} for gid, r in st.uncovered(n))

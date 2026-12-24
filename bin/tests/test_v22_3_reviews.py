@@ -54,6 +54,31 @@ class TheCheck(C.Checking):
         for text in ("the password is kept in the clear at store/a.py:9", "security: no token is checked", "tests pass: all of them"):
             self.assertIsNone(self.closing.SECRET_RE.search(text), text)
 
+    def test_a_file_s_long_name_is_no_secret(self):
+        oid = self.under_way()
+        self.item(oid, "goal:shop-g1", findings=[self.fault(where="tests/test_S3UploadRetriesWhenBucketMissing.py:4",
+                                                            what="web/CustomerSubscriptionRenewalHandler2.ts bills twice")])
+        self.cmd("inspector", "brief", oid, "--item", "security:keys")
+        self.wrong("never the value", oid, "security:keys", findings=[self.fault(what="git holds Ab1" + "cD2eF3gH4" * 4)])
+
+    def test_points_added_past_the_budget_buy_what_they_say(self):
+        oid = self.under_way()
+        self.meter(20)
+        self.follow(NOW + P.MIN)
+        self.cmd("inspector", "check", "end", oid, now=NOW + P.MIN)
+        self.assertEqual(self.p()["check"]["spent"], 15)
+        self.cmd("owner", "points", "5", "4", now=NOW + P.MIN)
+        self.assertEqual(self.p()["check"]["budget"], 19)
+
+    def test_the_vault_s_chore_on_the_punch_list_waits_for_it_too(self):
+        import theloop
+        self.cmd("owner", "add", "task", "shop-t30", "shop-g1", "the page on bills", "--component", "vault")
+        order = self.board.add_order(self.vault, "shop-t30", "keeper", NOW, who="kit", covers=[])
+        self.board.settle(self.vault, NOW)
+        self.assertIsNone(theloop.pick_refused(self.config(), "keeper", order, NOW))
+        self.under_way()
+        self.assertIn("it waits for the check to end", theloop.pick_refused(self.config(), "keeper", order, NOW) or "")
+
     def test_what_a_finding_breaks_is_a_requirement_of_the_phase(self):
         oid = self.under_way()
         self.cmd("inspector", "brief", oid, "--item", "security:keys")
@@ -185,6 +210,118 @@ class TheLists(P.Phases):
         self.assertEqual(state(), "ready for review")
 
 
+    def test_a_phase_whose_requirements_the_code_meets_can_be_checked_and_closed(self):
+        self.board.add_phase(self.vault, "4", "owner", NOW)
+        self.board.add_goal(self.vault, "shop-g0", "The shop as it is", "planner", NOW, phase="4")
+        self.board.add_requirement(self.vault, "shop-g0", "A price is shown", "planner", NOW)
+        self.cmd("planner", "met", "shop-g0-r1", "--where", "store/price.py:3")
+        self.task("shop-t60", "alpha", goal="shop-g0")
+        self.cmd("planner", "list", "shop-t60", "punch")
+        self.sign("open", "4")
+        self.assertTrue(self.st().met("4"))
+        self.assertIn("phase check", " ".join(self.follow()))
+
+    def test_a_gap_that_holds_the_goal_keeps_its_requirement_off_the_planner_s_list(self):
+        self.cmd("owner", "list", "shop-t2", "punch")
+        self.assertEqual(self.jobs("list"), ["uncovered@5"])
+        self.cmd("planner", "gap", "add", "5", "task", "it cannot be tested as written", "--holds", "shop-g1")
+        self.assertEqual(self.jobs("list"), [])
+        self.cmd("owner", "gap", "close", "gap-1", "--by", "shop-g1")
+        self.assertEqual(self.jobs("list"), ["uncovered@5"])
+
+    def test_no_order_is_written_after_one_that_ended_for_good(self):
+        a, = self.punch(1)
+        oid = self.denied_out(self.work(a, "smiths"))
+        with self.assertRaises(self.board.Refused) as e:
+            self.work("shop-t1", "masons", after=[oid])
+        self.assertIn("ended with no replacement (denied 2 times", str(e.exception))
+
+
+class Approving(P.Phases):
+    opened = False
+
+    def setUp(self):
+        super().setUp()
+        with self.board.locked(self.vault):       # a phase open since before the lists
+            rec = self.rec()
+            for t in ("shop-t1", "shop-t2"):
+                rec.tasks[t].pop("list")
+                self.board._save(self.vault, rec, "tasks", rec.tasks[t], "test", NOW, "set", {})
+        self.sign("open")
+        self.task("shop-t3", "gamma")
+
+    def test_every_task_is_put_on_one_by_somebody(self):
+        self.cmd("owner", "lists", "5", "propose")
+        self.cmd("planner", "list", "shop-t3", "punch")
+        self.assertEqual(self.jobs("list"), ["lists@5"], "two are on neither")
+        self.no("(shop-t1, shop-t2)", "owner", "lists", "5", "approve")
+        self.cmd("planner", "list", "shop-t1", "must", "--for", R1 + "," + R2)
+        self.cmd("planner", "set", "shop-t1", 'waits_for=["[[shop-t2]]"]')
+        self.assertEqual(self.jobs("list"), [], "what a must-finish task waits on needs no word")
+        self.cmd("owner", "lists", "5", "approve")
+        self.assertEqual(self.st().kind("shop-t2"), "must")
+
+    def test_beside_a_phase_that_has_them(self):
+        self.cmd("planner", "list", "shop-t9", "must", "--for", "shop-g2-r1")
+        self.sign("open", "6")
+        self.cmd("owner", "lists", "5", "propose")
+        self.assertEqual(self.jobs("list"), ["lists@5"])
+
+
+class Merging(P.Phases):
+    def setUp(self):
+        super().setUp()
+        self.a, self.b = self.punch(2)
+
+    def merge(self):
+        return self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+
+    def test_what_it_waited_for_is_waited_for_still(self):
+        self.cmd("planner", "set", self.a, 'waits_for=["[[shop-t1]]"]')
+        self.merge()
+        self.assertEqual(self.t(self.b)["front"]["waits_for"], ["[[shop-t1]]"])
+        self.assertNotIn("orders@" + self.b, self.jobs("orders"))
+
+    def test_a_loop_is_refused(self):
+        c = self.task("shop-t25", "gamma")
+        self.cmd("planner", "set", self.a, 'waits_for=["[[%s]]"]' % c)
+        self.cmd("planner", "set", c, 'waits_for=["[[%s]]"]' % self.b)
+        self.no("merge them the other way round", "planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+
+    def test_what_was_built_already_is_not_built_again(self):
+        self.board.add_requirement(self.vault, self.a, "And another piece", "planner", NOW)
+        for r, done in (("-r1", True), ("-r2", False)):
+            oid = self.board.add_order(self.vault, self.a, "smiths", NOW, who="planner", covers=[self.a + r],
+                                       extra={"kind": "code"})
+            self.board.settle(self.vault, NOW)
+            if done:
+                self.rule(self.reported(oid))
+        self.merge()
+        self.assertEqual(self.board.owed(self.rec(), self.b), [self.b + "-r3"])
+
+    def test_a_task_that_answers_for_a_moved_one_is_dropped_only_with_the_vault(self):
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            self.board.requirements(rec.tasks[self.a])[0]["lines"] = ["  spec:: ^bills-1"]
+            self.board._save(self.vault, rec, "tasks", rec.tasks[self.a], "test", NOW, "set", {})
+        self.cmd("planner", "list", "shop-t9", "punch")
+        self.cmd("planner", "move", self.a, "--to", "shop-t9", "--why", "it covers it")
+        self.cmd("owner", "add", "requirement", "shop-g2", "x")
+        self.cmd("planner", "met", "shop-g2-r1", "--where", "a.py:1")
+        self.sign("open", "6")
+        self.assertIn("the vault is asked", self.cmd("planner", "drop", "shop-t9", "--why", "nobody needs it"))
+
+
+class ExtraPlaces(P.Phases):
+    def test_a_punch_list_order_in_hand_takes_no_goal_order_s_place(self):
+        a, b = self.punch(1) + [self.task("shop-t30", "delta")]
+        for t in (a, b):
+            self.board.pick(self.vault, self.work(t, "smiths"), "smiths", NOW)
+        self.board.pick(self.vault, self.work("shop-t1", "masons"), "masons", NOW)
+        self.work("shop-t2", "masons")
+        self.assertEqual(self.closing.demand(self.config(), self.rec()), 2)
+
+
 class SetAside(P.Phases):
     def met(self):
         """A punch-list task whose requirement the planner says the code meets, denied by the inspector past the setting."""
@@ -255,6 +392,7 @@ class TheClose(K.Closing):
         self.closes()
         self.assertIn("open, signed by owner", self.sign("open", "6"))
         self.assertNotIn("6", self.st().on)
+        self.assertNotIn("no must-finish", self.cmd("owner", "unplanned"))
 
 
 class Carried(K.Closing):
