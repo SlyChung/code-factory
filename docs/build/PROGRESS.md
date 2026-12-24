@@ -2782,3 +2782,14 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V21.8: the full run as an ordinary user: 9,471 run, 9,430 passed, 2 failed, 77 skips (a shallow clone's).
   The two: a wait that did not leave halted time out (fixed), and a test that read the start in the typed line
   (retargeted to the file). Their files and the new one, run again: 58 of 58.
+- 2026-12-24 V21.8, reviews 2 to 5: 8, 7, 5 and 2 findings, all real, all fixed with tests. Those of reviews 2, 3 and 5
+  failed on the code before (but for the failed-start ones of review 2, which hung there on a lock with no limit); those of
+  review 4 were not run on it. The larger: a start waits for another of the same agent for a bounded time, and the watcher's own
+  for none; a launch still going on at the end of its wait is closed; a claude that ends within 3 seconds did not start;
+  a job counts as given only when its session started with it, in the job loop and the planner's pass; the fleet's alarm
+  counts sessions left with no claude; a claude stopped with Ctrl-Z is up, and nothing is typed there; an install's job
+  goes by letter when the millwright does not start, and the install's end is still stamped. Decided:
+  `launcher.start_seen_seconds` 120, a failed start tried again after 15 minutes, one failed start a pass.
+- 2026-12-24 V21.8, the full run on the fifth review's code, as an ordinary user on the full clone: 9,489 run, 9,481
+  passed, 2 errors, 6 skipped. Both errors were test stand-ins with no mail folder in their config
+  (`test_v20_2_install_letter`, `test_watch_review24`); completed, and their files and the new one run again: 49 of 49.

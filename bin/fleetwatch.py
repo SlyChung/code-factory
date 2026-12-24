@@ -34,6 +34,7 @@ monitor's collector. While the usage gate is shut it pokes no one and restarts n
                                          outcome printed
     factory watch --once --dry-run       what the fresh pass would do; nothing changes, mail and open not run
 """
+import contextlib
 import halt
 import json
 import os
@@ -597,9 +598,9 @@ def reads_by_time(config):
 def watch_state(log):
     """What the log says now: {silent: {agent: since}, silent_at: {agent: t}, down: set, asked: {agent: [t]} (pokes,
     probes, open pokes), probes: {agent: last t}, alarm: the open alarm's line or None, lanes: {agent: nolane|lane},
-    rollcall: this incident's roll call or None}."""
+    rollcall: this incident's roll call or None, bare: {agent: since when its session has held no claude} (v21.8)}."""
     st = {"silent": {}, "silent_at": {}, "down": set(), "asked": {}, "probes": {}, "alarm": None, "lanes": {},
-          "rollcall": None, "clock_faults": set()}
+          "rollcall": None, "clock_faults": set(), "bare": {}}
     for e in log:
         kind, agent = e.get("kind"), e.get("agent")
         t = e.get("t") or 0
@@ -625,6 +626,10 @@ def watch_state(log):
             st["rollcall"] = None
         elif kind in ("nolane", "lane"):
             st["lanes"][agent] = kind
+        elif kind == "bare":
+            st["bare"][agent] = t
+        elif kind == "bare_over":
+            st["bare"].pop(agent, None)
         elif kind == "clock_fault" and agent:      # K7 (first-day faults): recorded once a stamp
             st["clock_faults"].add((agent, e.get("since")))
     return st
@@ -711,6 +716,30 @@ def beat(config, now, every):
     os.replace(tmp, path)
 
 
+@contextlib.contextmanager
+def beating(config, seconds=30.0):
+    """v21.8: the watcher's sign of life renewed while it waits on a start (an environment slow to come up), so Health
+    does not call it late. Nothing where no watcher's turn is on record."""
+    import threading
+    over = threading.Event()
+
+    def renew():
+        while not over.wait(seconds):
+            try:
+                with open(log_path(config, LAST_PASS), encoding="utf-8") as handle:
+                    every = json.load(handle)["every"]
+                beat(config, time.time(), every)
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
+    thread = threading.Thread(target=renew, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        over.set()
+        thread.join()
+
+
 def update_silence(config, stem, st, lane, read_t, now, running):
     """A2 (1): after a poke, watch.answer_minutes for a sign of life (a tool call in its lane after the poke, or a first
     read). With neither, `silent` since the first poke it left unanswered; any sign of life after that, `answered`."""
@@ -758,13 +787,30 @@ def roll_call(config, st, now, up, lanes, poke, letters_of):
     return asked
 
 
-def fleet_alarm(config, st, now, running, file_letter, alarm_run, auth_check, lanes=None, poke=None, letters_of=None):
+def bare_sessions(config, st, now, bare):
+    """v21.8 (its second review): the agents whose session stands with no claude in it, recorded as each begins and ends.
+    Nothing is typed there, so none of them turns silent; left out, the alarm would say nothing when claude ends in
+    every session. -> {agent: since} of those that have stood watch.answer_minutes, as an unanswered line would have."""
+    for stem in sorted(set(bare) - set(st["bare"])):
+        record(config, {"kind": "bare", "agent": stem, "t": now})
+        st["bare"][stem] = now
+    for stem in sorted(set(st["bare"]) - set(bare)):
+        record(config, {"kind": "bare_over", "agent": stem, "t": now})
+        st["bare"].pop(stem)
+    return {s: t for s, t in st["bare"].items() if halt.elapsed(config, t, now) >= config.watch["answer_minutes"] * 60}
+
+
+def fleet_alarm(config, st, now, running, file_letter, alarm_run, auth_check, lanes=None, poke=None, letters_of=None,
+                bare=None):
     """A2 (5): the silent agents at least watch.alarm_share of the running sessions, and at least two: one alarm per
     incident (a record, a letter to the owner from `factory`, watch.alarm_cmd once); cleared when they fall under it.
     The review of #24 (item 1): only an agent with mail is ever poked, so at two silent the rest are asked first (a roll
-    call), and the share is judged once they have had watch.answer_minutes to answer."""
-    up = [s for s in config.agents if running(s)]
-    quiet = sorted(s for s in st["silent"] if s in up)
+    call), and the share is judged once they have had watch.answer_minutes to answer. bare (v21.8): bare_sessions'
+    answer, silent agents too."""
+    asked = [s for s in config.agents if running(s)]
+    silent = dict(bare or {}, **{s: t for s, t in st["silent"].items() if s in asked or s in st["bare"]})
+    up = [s for s in config.agents if s in asked or s in silent]
+    quiet = sorted(silent)
     raised = len(quiet) >= 2 and up and len(quiet) / float(len(up)) >= config.watch["alarm_share"]
     alarm = st["alarm"]
     if alarm and not raised:
@@ -784,7 +830,7 @@ def fleet_alarm(config, st, now, running, file_letter, alarm_run, auth_check, la
             st["rollcall"] = None
         return
     if call is None:
-        if roll_call(config, st, now, up, lanes or {}, poke or (lambda stem, line: None),
+        if roll_call(config, st, now, asked, lanes or {}, poke or (lambda stem, line: None),
                      letters_of or (lambda stem: waiting(config, stem))):
             return
     elif call.get("agents") and halt.elapsed(config, call["t"], now) < config.watch["answer_minutes"] * 60:
@@ -792,12 +838,12 @@ def fleet_alarm(config, st, now, running, file_letter, alarm_run, auth_check, la
     if not raised:
         return
     # K7 (first-day faults): a silence stamped later than now is never printed; it is recorded, once, for Health
-    later = [s for s in quiet if st["silent"][s] > now]
+    later = [s for s in quiet if silent[s] > now]
     for s in later:
-        if (s, st["silent"][s]) not in st.setdefault("clock_faults", set()):
-            record(config, {"kind": "clock_fault", "agent": s, "since": st["silent"][s], "t": now})
-            st["clock_faults"].add((s, st["silent"][s]))
-    stamps = [st["silent"][s] for s in quiet if s not in later]
+        if (s, silent[s]) not in st.setdefault("clock_faults", set()):
+            record(config, {"kind": "clock_fault", "agent": s, "since": silent[s], "t": now})
+            st["clock_faults"].add((s, silent[s]))
+    stamps = [silent[s] for s in quiet if s not in later]
     since = min(stamps) if stamps else None
     cause = (auth_check or auth_status)()
     line = "%d of %d sessions have not answered%s%s. Check the login, the network and the machine." % (
@@ -807,7 +853,8 @@ def fleet_alarm(config, st, now, running, file_letter, alarm_run, auth_check, la
                     "running": len(up), "agents": quiet, "line": line, "cause": cause})
     body = "%s\n\n%s" % (line, "\n".join(
         "- %s: silent (its record is stamped later than now: the machine's clock or the watch log is wrong; on Health)"
-        % s if s in later else "- %s: silent since %s" % (s, stamp_text(config, st["silent"][s])) for s in quiet))
+        % s if s in later else "- %s: silent since %s" % (s, stamp_text(config, silent[s])) +
+        (" (claude does not run in its session: factory up %s)" % s if s in st["bare"] else "") for s in quiet))
     write_report(config, config.owner_mailbox, "alarm", "Alarm: %d of %d sessions not answering" % (len(quiet), len(up)),
                  body, len(quiet), now, file_letter)
     cmd = config.watch.get("alarm_cmd")
@@ -958,14 +1005,20 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
     w = config.watch
     if not w["mail_enabled"]:
         return []
+    bare = lambda: set()                 # noqa: E731
     if running is None:                  # v20.2 (K9): tmux asked once a pass, not once an agent; each answer was
-        sessions = []                    # already kept for the pass (asked, below), so nothing it decides changes
+        sessions, there = [], set()      # already kept for the pass (asked, below), so nothing it decides changes
 
         def running(stem):
             if not sessions:
                 import fleetagent
-                sessions.append(fleetagent.agents_up())
+                there.update(fleetagent.tmux_sessions())
+                sessions.append(fleetagent.agents_up(there))
             return config.session(stem) in sessions[0]
+
+        def bare():
+            on_demand = config.on_demand()
+            return {s for s in config.agents if s not in on_demand and not running(s) and config.session(s) in there}
     lanes, poke, running, gate_shut = defaults(config, lanes, poke, running, gate_shut, now)
     if gate_shut():
         return [("*", "not: the usage gate is shut")]
@@ -1052,7 +1105,8 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
     if newly:
         report_stuck(config, newly, now, file_letter)
     fleet_alarm(config, st, now, running, file_letter, alarm_run, auth_check, lanes=lanes, poke=poke,
-                letters_of=lambda stem: waiting(config, stem, reads, board, since, moved))
+                letters_of=lambda stem: waiting(config, stem, reads, board, since, moved),
+                bare=bare_sessions(config, st, now, bare()))
     return out
 
 

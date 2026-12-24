@@ -678,8 +678,10 @@ def settle(config, stem, now=None, enter_ok=True):
         return "", "halted"
     now = time.time() if now is None else now
     session = config.session(stem)
-    if not running(session) or not has_claude(session):
+    if not running(session):
         return "", "down"
+    if not has_claude(session):                   # v21.8: a claude stopped with Ctrl-Z: Health names it, as any with no box
+        return "", "no box"
     found = box(capture("tmux", session + ":"))
     led = read_ledger(config, stem)
     u = led.get("unsent") or {}
@@ -717,9 +719,10 @@ def running(session):
 
 
 def has_claude(session):
-    """v21.8 (K2): False when the session is known to hold no Claude Code process (bin/agentup.py)."""
+    """v21.8 (K2): False when the session is known to hold no Claude Code process, or a stopped one (bin/agentup.py): a
+    line typed there would be the shell's."""
     import agentup
-    return not agentup.without({session})
+    return not agentup.without({session}, stopped=True)
 
 
 # ---------------------------------------------------------------- the new session after /clear

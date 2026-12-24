@@ -242,9 +242,15 @@ def say(config, stem, line):
 
 
 def restart(config, stem):
+    """-> None, or why it did not come up again (v21.8), which Health names too."""
     if halt.door(config):                     # V20, the halt (H2)
         return
-    subprocess.run([os.path.join(BIN, "factory-up"), "restart", stem], capture_output=True)
+    r = subprocess.run([os.path.join(BIN, "factory-up"), "restart", stem], capture_output=True, text=True)
+    if is_running(config, stem):          # `restart` exits 2 for a session it had to kill, and started again
+        return None
+    import floor
+    floor.start_result(config, stem, r.returncode or 1, "", r.stderr)
+    return "its session did not start again (on Health)"
 
 
 def record(config, entry):
@@ -311,7 +317,8 @@ def pass_once(config, now, lanes=None, dry_run=False, say=None, restart=None, wa
             outcome = ("cancelled: " + ("a letter arrived" if again in ("a letter waiting", "an inspection in hand") else again)
                        ) if again else "restarted"
             if outcome == "restarted":
-                restart(stem)
+                failed = restart(stem)
+                outcome = "stopped, and not started again: %s" % failed if failed else outcome
         entry.update(note_words=note_words(path), outcome=outcome)
         record(config, entry)
         out.append((stem, outcome))

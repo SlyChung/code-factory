@@ -652,12 +652,16 @@ def give_order(config, w, p, sessions=None, poke=None, up=None, down=None, lane=
     prompt = order_text(w, p)
     sessions = fleetagent.agents_up() if sessions is None else sessions
     up = up or (lambda: start(config, stem, prompt))
+    failed = False
     if config.session(stem) not in sessions:
         got = up()
-        if got != ALREADY_UP:                     # v21.8: up since that look: its order goes by letter, as to one running
+        failed = got.startswith(("factory-up exit", "not started"))
+        if got != ALREADY_UP and not failed:      # v21.8: up since that look: its order goes by letter, as to one running
             return ["the millwright %s is started with its order: %s" % (stem, got)]
     path = fleetagent.file_letter(config, stem, "repair %s" % w["proposal"], "Repair %s" % w["proposal"],
                                   "a reply: your repair report, through factory repair report", prompt, next_free=True)
+    if failed:                                    # v21.8: whatever starts it next finds its order
+        return ["the millwright %s did not start (%s): its order is %s" % (stem, got, path)]
     said = (poke or (lambda: fleetagent.poke(config, stem, None, path)))()
     out = ["the order is %s; %s" % (path, said)]
     if said.startswith("poked "):

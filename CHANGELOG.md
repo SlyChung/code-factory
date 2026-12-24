@@ -102,21 +102,29 @@ agent's file changes, so no `upgrades/` file and no window for the millwright.
 - **Now** the processes under the session's panes are read (`bin/agentup.py`), and an agent is up only while a Claude
   Code process is among them: for the watcher's passes, the job loop, the planner's, pokes, repairs, installs, `factory
   verify`'s boxes, `factory status` and Health. A session whose processes cannot be read counts as up, as before.
-- **`factory up` waits until claude is seen** in each session it starts, a minute at most. Past that it says the start
-  failed and exits 1, which names it on Health when the kit was starting it for a job; the session is left to be read.
+- **`factory up` waits until claude is seen** in each session it starts. A launch that ends without it is said to have
+  failed (exit 1), as is one whose claude ends within three seconds (a bad login, a bad flag), which names it on Health when the kit was starting it for a job, and the session is left to be read.
+  One still going on after two minutes is closed, so claude never comes up later with a job the kit counts as not given.
 - **A session left with only its shell is started again** by `factory up`, which said "already up". The old one is
   closed first. One with anything else in it (an editor, a build, a stopped or background job) is left alone and named.
 - **One start of an agent at a time.** The watcher's and the owner's wait for each other (a lock beside the launch file).
-  A start with a job that finds the agent up already says its job was not given and exits 3: an install's or a repair's
-  job then goes by letter, and the planner's stays on its list.
-- `factory status` says `shell(!)` for any session with no claude in it, whatever else runs there.
+  A start with a job that finds the agent up already says its job was not given and exits 3. An install's or a repair's
+  job goes by letter then, and when the start failed too; the planner's stays on its list.
+- **The fleet's alarm counts them.** Two or more sessions left with no claude for `watch.answer_minutes` are agents not
+  answering, and the letter names them so. `factory verify` still fails when no session's input box can be read, those
+  with only a shell among them.
+- `factory status` says `shell(!)` for any session with no claude in it, whatever else runs there, and for one whose
+  claude is stopped (Ctrl-Z). A stopped one still counts as up: nothing takes its session, and nothing is typed there.
 - Still by the session's name alone: whether a name is free (`factory agent new`), whether an agent may be retired, and
   the two that need the factory down (the board's conversion, the way back). A shell left open there still counts.
 
 ### Fixed on the way
 
-- The job loop took an order as told whether or not the idle agent's session started with it. It is told only when it
-  did, and one whose start failed is tried again after 15 minutes.
+- A context restart whose start failed was recorded as `restarted`. It is recorded as not started again, and on Health.
+- The job loop took an order as told whether or not the idle agent's session started with it, and the planner's pass its
+  job. Each counts only when it did, and one whose start failed is tried again after 15 minutes; meanwhile a trade keeps
+  no extra place from another. A planner that does not start is held after `floor.planner_restarts` more tries, with one
+  letter to the owner, as one that goes down is.
 - A planner's job registered idle, whose session had ended before the watcher looked, was taken as gone down, parked and
   done again. The registered idle counts, whatever became of the session.
 
@@ -124,16 +132,21 @@ agent's file changes, so no `upgrades/` file and no window for the millwright.
 
 | Default | Where | Value |
 | --- | --- | --- |
-| When the job loop tries an agent's failed start again | `bin/floor.py` `START_AGAIN_MINUTES` | 15 minutes |
+| When the job loop, or the planner's pass, tries an agent's failed start again | `bin/floor.py` `START_AGAIN_MINUTES` | 15 minutes |
 | How long one reading of who runs claude stands | `bin/agentup.py` `KEPT` | 1 s |
-| How long a start is waited for before it is said to have failed | `launcher.start_seen_seconds` | 60 s |
+| How long a start is waited for before it is said to have failed | `launcher.start_seen_seconds` | 120 s |
+| How long claude must stay for its start to count | `bin/factory-up` `STAYS` | 3 s |
 | Where the launch files go | `bin/factory_up_settings.py` `LAUNCH_DIR` | `<tools_dir>/launch` |
 | A session left with an idle shell is closed and started again by `factory up` | `bin/factory-up` `taken` | on |
 
 ### Upgrading
 
-`factory apply kit v21.8`. An agent whose session now holds only a shell shows `shell(!)` in `factory status` and is
-down to the watcher: `factory up <agent>` starts it.
+`factory apply kit v21.8`; `factory verify`; then `factory down`, `factory up`, and `factory monitor restart`: a watcher
+or a monitor left running goes on with the code it started with, and takes a bare shell as up. No agent's file changes, so
+there is no `upgrades/v21.8.toml`.
+
+**After it.** An agent whose session holds only a shell shows `shell(!)` in `factory status`; `factory up <agent>` starts
+it. `factory up` takes a few seconds longer for each agent, as it waits to see claude.
 
 ## v21.7
 

@@ -306,11 +306,12 @@ def tmux_sessions():
     return set(r.stdout.split()) if r.returncode == 0 else set()
 
 
-def agents_up():
+def agents_up(sessions=None):
     """v21.8 (K2): the tmux sessions but those with no claude in them (bin/agentup.py): an agent whose session holds only
-    its shell is not up. For who runs, and who is typed to; a name taken, or a folder in use, is tmux_sessions'."""
+    its shell is not up. For who runs, and who is typed to; a name taken, or a folder in use, is tmux_sessions'.
+    sessions: tmux's list, when the caller has it."""
     import agentup
-    sessions = set(tmux_sessions())
+    sessions = set(tmux_sessions() if sessions is None else sessions)
     return sessions - agentup.without(sessions)
 
 

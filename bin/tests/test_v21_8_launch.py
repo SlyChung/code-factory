@@ -138,13 +138,12 @@ class NotUp(Real):
         """Every reader of who runs."""
         import fleetagent
         import fleetfresh
-        import fleetkit
         import health_source
         import theloop
         config, name = self.config(), "toy-" + stem
         return {"fleetagent": name in fleetagent.agents_up(), "fresh": fleetfresh.is_running(config, stem),
                 "loop": theloop.tmux_running(config, stem), "health": name in health_source.agent_sessions(),
-                "boxes": stem in fleetkit.boxes_read(config, read=lambda s: True)[1]}
+                }
 
     def test_a_session_with_only_bash_is_down_for_every_reader(self):
         self.shell_session()
@@ -173,6 +172,59 @@ class NotUp(Real):
         self.shell_session()
         self.assertEqual(agentup.without({"toy-store"}, proc="/nowhere", ps="/nowhere/ps"), set())
         self.assertEqual(agentup.without({"toy-store"}, tmux="/nowhere/tmux"), set())
+
+    def test_a_claude_stopped_with_ctrl_z_is_up_and_not_typed_to(self):
+        import agentup
+        self.run_up("up", "store")
+        subprocess.run(["tmux", "send-keys", "-t", "toy-store:", "C-z"], check=True)
+        self.assertTrue(self.wait_for(lambda: agentup.states().get("toy-store") == "stopped"))
+        self.assertEqual(agentup.states(proc="/nowhere")["toy-store"], "stopped")
+        self.assertEqual(self.state(), "shell(!)")
+        # the fourth review: its conversation is still in it, so it is up, and no pass takes its job or its clear as gone
+        self.assertEqual(set(self.readers().values()), {True}, self.readers())
+        self.assertIn("already up", self.run_up("up", "store")[1])
+        import typist
+        self.assertEqual(typist.send(self.config(), "store", "go on")[0], typist.DOWN)
+        self.assertEqual(typist.settle(self.config(), "store"), ("", "no box"), "so Health names it (the fifth review)")
+
+    def test_verify_fails_when_claude_ended_in_every_session(self):
+        import fleetkit
+        self.shell_session()
+        self.shell_session("toy-vault")
+        ok, line = fleetkit.boxes_line(self.config())
+        self.assertFalse(ok)
+        self.assertIn("read 0 of 2", line)
+
+    def test_a_millwright_that_did_not_start_finds_its_job_by_letter(self):
+        # the review: its session held an editor, the start was refused, and the install's job was nowhere
+        import fleetagent
+        import fleetkit
+        import repair
+        from unittest import mock
+        self.shell_session("toy-millwright", "sleep", "300")
+        letters = []
+        window = {"releases": ["v9.2"], "paths": ["a"], "expires_at": time.time() + 3600}
+        with mock.patch.object(fleetagent, "file_letter", lambda c, s, n, *a, **k: letters.append(n) or "/mail/" + n):
+            with self.assertRaises(Exception) as raised:
+                fleetkit.spawn_millwright(self.config(), "millwright", "v9.2", window)
+            self.assertIn("/mail/install kit v9.2", str(raised.exception))
+            with self.assertRaises(Exception):
+                fleetkit.hand_closes(self.config(), "millwright", "v9.2", ["a-letter"])
+            with mock.patch.object(repair, "order_text", lambda w, p: "the order"):
+                said = repair.give_order(self.config(), {"proposal": "r-1"}, {})
+        self.assertIn("did not start", said[0])
+        self.assertEqual(letters, ["install kit v9.2", "close kit v9.2 issues", "repair r-1"])
+
+    def test_an_install_run_again_names_the_letter_of_its_first_try(self):
+        import fleetkit
+        box = os.path.join(self.root, "correspondence", "issues")
+        os.makedirs(box)
+        self.assertEqual(fleetkit.tried_before(self.config(), "millwright", "install kit v9.2"), "")
+        for name in ("2026-12-24-from-owner-install-kit-v9-2.md", "2026-12-24-from-owner-install-kit-v9-2-2.md",
+                     "2026-12-24-from-owner-install-kit-v9.md"):
+            open(os.path.join(box, name), "w").close()
+        said = fleetkit.tried_before(self.config(), "millwright", "install kit v9.2")
+        self.assertIn("(2026-12-24-from-owner-install-kit-v9-2-2.md, 2026-12-24-from-owner-install-kit-v9-2.md)", said)
 
     def test_a_reading_is_kept_only_while_it_found_claude(self):
         import agentup
@@ -292,11 +344,66 @@ class Failed(Real):
         with open(path, "w") as h:
             h.write("#!/nowhere/no-such-program\n")     # found first on the PATH, and cannot be run
         os.chmod(path, 0o755)
+        self.write_toml("start_seen_seconds = 60\n")
+        began = time.monotonic()
         code, out, err = self.run_up("up", "store")
         self.assertEqual(code, 1)
-        self.assertIn("claude did not start in its session toy-store within 2s", err)
+        self.assertIn("claude did not start in its session toy-store", err)
+        self.assertLess(time.monotonic() - began, 15, "a launch that ended is not waited for")
         self.assertNotIn("store up", out)
         self.assertEqual(self.state(), "shell(!)")
+
+    def test_a_claude_that_quits_at_once_did_not_start(self):
+        # the review: a bad login: seen for a second, its job taken as given
+        import floor
+        with open(os.path.join(self.sb, "fakebin", "claude"), "w") as h:
+            h.write("#!/usr/bin/env python3\nimport sys, time\ntime.sleep(1)\nsys.exit('Invalid API key')\n")
+        self.write_toml("start_seen_seconds = 30\n")
+        self.assertIsNotNone(floor.session_start(self.config(), "store", "the job"))
+        self.assertTrue(floor.start_failed(self.config(), "store", time.time()))
+        # and Health's line is over once claude runs there, whoever started it
+        floor.starts_seen(self.config(), lambda stem: False)
+        self.assertTrue(floor.start_failed(self.config(), "store", time.time()))
+        floor.starts_seen(self.config(), lambda stem: stem == "store")
+        self.assertFalse(floor.start_failed(self.config(), "store", time.time()))
+
+    def test_a_restart_that_fails_is_said(self):
+        import fleetfresh
+        import floor
+        self.run_up("up", "store")
+        self.assertIsNone(fleetfresh.restart(self.config(), "store"))
+        with open(os.path.join(self.sb, "fakebin", "claude"), "w") as h:
+            h.write("#!/nowhere/no-such-program\n")
+        self.assertIn("did not start again", fleetfresh.restart(self.config(), "store"))
+        self.assertTrue(floor.start_failed(self.config(), "store", time.time()))
+
+    def test_a_start_still_going_on_at_the_end_is_closed(self):
+        # the review: claude came up later with a job the kit had taken as not given
+        with open(os.path.join(self.sb, ".tmux.conf"), "w") as h:
+            h.write('set -g default-command "sleep 5; exec bash --noprofile --norc"\n')
+        code, out, err = self.run_up("up", "store", CLAUDE_ARGS="'the job'")
+        self.assertEqual(code, 1)
+        self.assertIn("claude was not up 2s after its start, and the start was closed", err)
+        time.sleep(5)
+        self.assertEqual(self.lines("claude.log"), [])
+        self.assertEqual(self.state(), "down")
+
+    def test_a_start_held_up_by_another_is_not_waited_for_without_end(self):
+        import fcntl
+        folder = os.path.join(self.config().at_root(self.config().layout["tools_dir"]), "launch")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "store.lock"), "w") as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            self.assertEqual(self.run_up("up", "store", CLAUDE_ARGS="'the job'")[0], 3)
+            import floor                          # the watcher's own start waits for none
+            self.write_toml("start_seen_seconds = 60\n")
+            began = time.monotonic()
+            self.assertEqual(floor.session_start(self.config(), "store", "the job"), floor.ALREADY_UP)
+            self.assertLess(time.monotonic() - began, 15)
+            self.write_toml("start_seen_seconds = 2\n")
+            code, out, err = self.run_up("up", "store")
+        self.assertEqual(code, 1)
+        self.assertIn("another start of it is going on", err)
 
     def test_a_claude_that_ended_leaves_its_agent_down(self):
         self.run_up("up", "store")
@@ -311,7 +418,7 @@ class ToldOnlyWhenStarted(Wd.Watched):
     def setUp(self):
         super().setUp()
         import floor
-        self.says = "the start failed (on Health)"
+        self.says = floor.START_FAILED
         floor.session_start = lambda config, stem, prompt, model=None: self.launched.append(stem) or self.says
 
     def test_an_order_whose_start_failed_is_offered_again(self):
@@ -346,7 +453,145 @@ class ToldOnlyWhenStarted(Wd.Watched):
         self.assertFalse(floor.start_failed(self.config(), "readers", NOW + MIN))
 
 
+    def test_a_trade_whose_start_failed_is_absent_so_it_keeps_no_place(self):
+        import floor
+        import theloop
+        self.test_an_order_whose_start_failed_is_offered_again()
+        r = self.run_board("add", "order", "clock-t2", "readers", where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.board.settle(self.vault, NOW)
+        self.launched.clear()
+        self.turn(NOW + 5 * MIN)
+        self.assertNotIn("readers", theloop.read_state(self.config()).get("absent") or [])
+        r = self.run_board("add", "order", "clock-t2", "readers", where="planner")
+        self.board.settle(self.vault, NOW)
+        floor.start_result(self.config(), "readers", 1, "", "readers: claude did not start", NOW + 5 * MIN)
+        self.launched.clear()
+        self.turn(NOW + 6 * MIN)
+        self.assertEqual(self.launched, [])
+        self.assertIn("readers", theloop.read_state(self.config()).get("absent") or [])
+
+
+    def test_a_long_start_keeps_the_watchers_beat(self):
+        import json as J
+        fw, config = self.fleetwatch, self.config()
+        with fw.beating(config, 0.05):
+            time.sleep(0.2)
+        path = fw.log_path(config, fw.LAST_PASS)
+        self.assertFalse(os.path.exists(path), "no watcher here")
+        fw.beat(config, 5.0, 60)
+        with fw.beating(config, 0.05):
+            time.sleep(0.3)
+        with open(path) as h:
+            got = J.load(h)
+        self.assertGreater(got["t"], 5.0)
+        self.assertEqual(got["every"], 60)
+
+    def test_one_failed_start_a_pass(self):
+        for _ in range(3):                        # one freed as another is stuck is made stuck in its turn
+            for o in list(self.board.load(self.vault).orders.values()):
+                if o.get("agent") in ("readers", "builders") and o.get("status") in ("open", "picked"):
+                    self.run_board("pick", o["id"], where=o["agent"])
+                    self.run_board("stuck", o["id"], "--where", "the parser", "--why", "nothing to name", where=o["agent"])
+            self.board.settle(self.vault, NOW - 3 * MIN)
+        self.turn(NOW - 2 * MIN)
+        for stem in ("readers", "builders"):
+            r = self.run_board("idle", stem, where=stem)
+            self.assertEqual(r.returncode, 0, r.stderr)
+        self.turn(NOW - MIN)
+        self.up -= {"readers", "builders"}
+        for stem in ("readers", "builders"):
+            self.assertEqual(self.run_board("add", "order", "clock-t2", stem, where="planner").returncode, 0)
+        self.board.settle(self.vault, NOW)
+        self.launched.clear()
+        self.turn(NOW)
+        self.assertEqual(len(self.launched), 1)
+        self.says = None
+        self.turn(NOW + MIN)
+        self.assertEqual(sorted(self.launched[1:]), ["builders", "readers"])
+
+
+class TheAlarm(Wd.Watched):
+    def test_sessions_left_with_no_claude_raise_it_once_they_have_stood(self):
+        # the review: claude ended in every session, each read as down, and nobody was told
+        import fleetagent
+        bare = {self.config().session(s) for s in ("builders", "readers")}
+        old = fleetagent.agents_up
+        self.addCleanup(setattr, fleetagent, "agents_up", old)
+        fleetagent.agents_up = lambda sessions=None: set(fleetagent.tmux_sessions() if sessions is None else sessions) - bare
+        self.write_config(Wd.CONFIG + "\n[watch]\nalarm_share = 0.1\n")
+
+        def alarms(kind="alarm"):
+            import fleetwatch
+            return [e for e in fleetwatch.read_log(self.config(), NOW + 60 * MIN) if e.get("kind") == kind]
+        self.turn(NOW)
+        self.turn(NOW + 5 * MIN)
+        self.assertEqual(alarms(), [], "a start may be going on")
+        self.turn(NOW + 11 * MIN)
+        self.turn(NOW + 22 * MIN)                 # the roll call's own wait for the others' answers
+        self.assertEqual([e["agents"] for e in alarms()], [["builders", "readers"]])
+        bare.clear()
+        self.turn(NOW + 23 * MIN)
+        self.assertEqual(len(alarms("alarm_clear")), 1)
+
+
+    def test_a_standing_alarm_stays_when_claude_ends_in_the_silent_sessions(self):
+        # the review: they counted as neither for answer_minutes, so the alarm cleared as things got worse
+        import fleetwatch
+        config = self.config()
+        said = []
+        st = fleetwatch.watch_state([{"kind": "silent", "agent": s, "since": NOW, "t": NOW + MIN}
+                                     for s in ("builders", "readers")] + [{"kind": "alarm", "t": NOW + 2 * MIN}])
+        got = fleetwatch.bare_sessions(config, st, NOW + 20 * MIN, {"builders", "readers"})
+        self.assertEqual(got, {})
+        fleetwatch.fleet_alarm(config, st, NOW + 20 * MIN, lambda s: False, lambda *a, **k: said.append(a), None, None,
+                               bare=got)
+        self.assertEqual([e for e in fleetwatch.read_log(config, NOW + 21 * MIN) if e["kind"] == "alarm_clear"], [])
+
+
 class PlannerEnds(P.Planner):
+    def test_a_planner_that_never_starts_is_held_with_one_letter(self):
+        import floor
+        import theloop
+        letters = []
+        old = theloop.owner_letter
+        self.addCleanup(setattr, theloop, "owner_letter", old)
+        theloop.owner_letter = lambda config, slug, *a: letters.append(slug)
+        floor.session_start = lambda config, stem, prompt, model=None: self.launched.append((stem, prompt, model)) or \
+            floor.START_FAILED
+        self.spec_commit("page", NOW)
+        for k in range(12):
+            self.turn(NOW + (6 + 15 * k) * MIN)
+        tries = self.config().floor["planner_restarts"]
+        self.assertEqual(len(self.planner_starts()), tries + 1)
+        self.assertEqual(letters.count("planner-down"), 1)
+
+    def test_a_job_that_went_down_has_its_session_closed(self):
+        # the review: claude stopped or a job left in its shell: every later start was refused
+        import floor
+        stopped = []
+        self.spec_commit("page", NOW)
+        self.turn(NOW + 6 * MIN)
+        floor.session_stop = lambda config, stem: stopped.append(stem)
+        self.up.discard("planner")
+        self.turn(NOW + 10 * MIN)
+        self.assertEqual(stopped, ["planner"])
+
+    def test_a_job_whose_start_failed_is_not_recorded_as_started(self):
+        import floor
+        says = [floor.START_FAILED]
+        floor.session_start = lambda config, stem, prompt, model=None: self.launched.append((stem, prompt, model)) or says[0]
+        self.spec_commit("page", NOW)
+        self.turn(NOW + 6 * MIN)
+        self.assertIsNone((floor.own(self.config()).get("planner") or {}).get("job"))
+        floor.start_result(self.config(), "planner", 1, "", "planner: claude did not start", NOW + 6 * MIN)
+        self.turn(NOW + 8 * MIN)
+        self.assertEqual(len(self.planner_starts()), 1, "not at every pass")
+        says[0] = None
+        self.turn(NOW + 22 * MIN)
+        self.assertEqual(len(self.planner_starts()), 2)
+        self.assertEqual((floor.own(self.config())["planner"].get("job") or {}).get("kind"), "spec")
+
     def test_a_job_registered_idle_is_ended_cleanly_with_its_session_gone(self):
         # the review: claude ended after `factory board idle`, before the pass looked: the job read as gone down
         self.spec_commit("page", NOW)

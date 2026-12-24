@@ -1020,7 +1020,8 @@ def plan_lines(found, resume=(), retired=False):
     return out
 
 
-ALREADY_UP = "its session is up already, and its job was not given to it"      # v21.8: factory-up's exit 3
+ALREADY_UP = "its session is up already, or being started by another"          # v21.8: factory-up's exit 3
+START_FAILED = "the start failed (on Health)"
 START_AGAIN_MINUTES = 15          # v21.8: a start that failed is tried again by the job loop after this long
 
 
@@ -1032,14 +1033,16 @@ def session_start(config, stem, prompt, model=None):
     import subprocess
     if halt.door(config):                      # V20, the halt (H2): no session started for a job; the job waits
         return "the factory is halted"
-    env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
+    env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt), FACTORY_START_WAIT="0")   # another start's lock: next pass
     if model:
         env["FACTORY_START_MODEL"] = model
-    r = subprocess.run([os.path.join(KIT, "bin", "factory-up"), "up", stem], capture_output=True, text=True, env=env)
+    import fleetwatch
+    with fleetwatch.beating(config):
+        r = subprocess.run([os.path.join(KIT, "bin", "factory-up"), "up", stem], capture_output=True, text=True, env=env)
     if r.returncode == 3:                      # another start of it came first: no fault, and no start of ours
         return ALREADY_UP
     start_result(config, stem, r.returncode, r.stdout, r.stderr)
-    return None if r.returncode == 0 else "the start failed (on Health)"
+    return None if r.returncode == 0 else START_FAILED
 
 
 def start_failed(config, stem, now):
@@ -1047,6 +1050,14 @@ def start_failed(config, stem, now):
     claude, so the loop does not make one every pass."""
     last = (own(config).get("start_refused") or {}).get(stem) or {}
     return bool(last) and halt.elapsed(config, last.get("t") or 0, now) < START_AGAIN_MINUTES * 60
+
+
+def starts_seen(config, running):
+    """v21.8: a failed start named on Health is over once claude runs in that agent's session, whoever started it."""
+    if any(running(stem) for stem in (own(config).get("start_refused") or {}) if stem in config.agents):
+        with Locked(config, orders=False) as data:
+            for stem in [s for s in data.get("start_refused") or {} if s in config.agents and running(s)]:
+                data["start_refused"].pop(stem)
 
 
 def start_result(config, stem, code, out, err, now=None):
@@ -1868,8 +1879,7 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
                 st["told"] = True
                 save()
             return []
-        if up:
-            stop(stem)
+        stop(stem)                             # v21.8: up or not: its shell may stand with claude ended or stopped in it
         down = ended in ("down", "stopped")    # the third review of #45: ended without `idle`, as a session gone down
         if cur["kind"] == "spec" and not down:
             take_spec(config, st, cur)
@@ -1997,14 +2007,31 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
         held = "the usage gate is shut" if fleetwatch.gate_is_shut(config, now) else "the factory holds to its pace"
         return [(stem, "not started: %s" % held)]
     job = jobs[0]
+    if start_failed(config, stem, now):    # v21.8: tried again in a while, as the job loop does, and named on Health
+        return [(stem, "not started: its last start failed (on Health)")]
     model = config.planner_settings["spec_model" if job["kind"] in ("spec", "phase") else "orders_model"]
     n = len(job.get("commits") or [])
     carried = job.get("carried") or {}
     prompt = PLANNER_PROMPTS[job["kind"]] % dict(
         job, stem=stem, n=n, s="" if n == 1 else "s", names=", ".join(job.get("names") or []) or "-",
         moved=moved_words(job, carried), failed=" (failed %s)" % ", ".join(job["failed"]) if job.get("failed") else "")
-    if start(stem, prompt, model) == ALREADY_UP:    # v21.8: the owner's own start came first: that session is theirs
-        return [(stem, "not started: " + ALREADY_UP)]
+    why = start(stem, prompt, model)
+    if why:                                   # v21.8: no session has this job, so none is waited for
+        if why == START_FAILED:               # counted as a session that went down is: the tries, the hold, one letter
+            downs = st.setdefault("downs", {})
+            n = downs[job["id"]] = downs.get(job["id"], 0) + 1
+            tries = config.floor["planner_restarts"]
+            if n > tries:
+                st.setdefault("held", {})[job["id"]] = now
+            save()
+            if n == tries + 1:
+                import theloop
+                theloop.owner_letter(config, "planner-down", "the planner's session does not start",
+                                     "the planner's session for %s did not start, %d times: the kit starts it no more for "
+                                     "%d h (%d x floor.grounding_hours). Health says what factory-up said; factory up "
+                                     "planner tries it by hand, and that session is yours." % (
+                                         job["id"], n, HELD_ROUNDS * config.floor["grounding_hours"], HELD_ROUNDS), now)
+        return [(stem, "not started: " + why)]
     (st.get("retry") or {}).pop(job["id"], None)
     board.job_log(config.vault_dir, "start", job["id"], stem, now)
     st.update(job=job, started_at=now, log_at_start=board.log_since(config.vault_dir, None)[1])

@@ -6,12 +6,15 @@ hold nothing but bash: a launch that failed, or a CLI that ended. Until v21.8 th
 on it and typed into it. Here each session's panes are read (`tmux list-panes`) and the processes under them:
 
     claude    a Claude Code process runs in it (fleetlib's own test of one)
+    stopped   one is there, stopped (Ctrl-Z): its conversation goes on once the owner brings it back. The agent is up, so
+              nothing takes its session as gone; nothing is typed there, and `factory status` says shell(!)
     idle      none, and each pane is a shell with nothing under it: no job, stopped or in the background
     other     none, and something else is there (an editor, a build, an environment being activated)
 
 A session whose panes or processes cannot be read has no state here, and counts as up, as before v21.8.
 
-    python3 bin/agentup.py             (factory-up's: SESSION<TAB>STATE, a line each)
+    python3 bin/agentup.py                   (factory-up's: SESSION<TAB>STATE, a line each)
+    python3 bin/agentup.py lock FD SECONDS   (factory-up's: a lock on its own open file, waited for that long at most)
 """
 import os
 import subprocess
@@ -22,6 +25,7 @@ BIN = os.path.dirname(os.path.abspath(__file__))
 CLAUDE = "claude"
 IDLE = "idle"
 OTHER = "other"
+STOPPED = "stopped"
 SHELLS = ("bash", "sh", "zsh", "fish", "dash", "ksh", "tcsh", "csh")
 KEPT = 1.0                           # seconds one reading stands for (`without`)
 _LAST = {}
@@ -43,7 +47,7 @@ def panes(tmux="tmux"):
 
 
 def _from_proc(proc):
-    """-> {pid: (parent, its name)}, or {} with no /proc."""
+    """-> {pid: (parent, its name, whether it is stopped)}, or {} with no /proc."""
     out = {}
     try:
         pids = [e for e in os.listdir(proc) if e.isdigit()]
@@ -53,7 +57,8 @@ def _from_proc(proc):
         try:
             with open(os.path.join(proc, pid, "stat"), encoding="utf-8", errors="replace") as h:
                 text = h.read()
-            out[int(pid)] = (int(text[text.rindex(")") + 2:].split()[1]), text[text.index("(") + 1:text.rindex(")")])
+            rest = text[text.rindex(")") + 2:].split()
+            out[int(pid)] = (int(rest[1]), text[text.index("(") + 1:text.rindex(")")], rest[0] in "Tt")
         except (OSError, ValueError, IndexError):
             continue                              # it ended as it was read
     return out
@@ -62,14 +67,14 @@ def _from_proc(proc):
 def _from_ps(ps):
     """The same from `ps` (macOS), each with the first two words of its command line in place of its name."""
     try:
-        r = subprocess.run([ps, "-A", "-o", "pid=,ppid=,args="], capture_output=True, text=True, timeout=5)
+        r = subprocess.run([ps, "-A", "-o", "pid=,ppid=,stat=,args="], capture_output=True, text=True, timeout=5)
     except (OSError, subprocess.SubprocessError):
         return {}
     out = {}
     for line in r.stdout.splitlines():
-        words = line.split(None, 2)
+        words = line.split(None, 3)
         try:
-            out[int(words[0])] = (int(words[1]), words[2].split()[:2])
+            out[int(words[0])] = (int(words[1]), words[3].split()[:2], words[2][:1] in "Tt")
         except (ValueError, IndexError):
             continue
     return out
@@ -101,21 +106,29 @@ def states(tmux="tmux", proc="/proc", ps="ps"):
     for session, pids in found.items():
         if any(p not in table for p in pids):
             continue
-        todo, seen = list(pids), set()
-        while todo:
+        todo, seen, runs, stopped = list(pids), set(), False, False
+        while todo and not runs:
             pid = todo.pop()
-            if pid not in seen:
-                seen.add(pid)
-                todo += under.get(pid, ())
-        if any(_claude(p, table[p][1], proc) for p in seen):
+            if pid in seen:
+                continue
+            seen.add(pid)
+            claude = _claude(pid, table[pid][1], proc)
+            if claude and table[pid][2]:
+                stopped = True
+                continue
+            runs = claude
+            todo += under.get(pid, ())
+        if runs:
             out[session] = CLAUDE
+        elif stopped:
+            out[session] = STOPPED
         else:
             out[session] = IDLE if all(_shell(table[p][1]) and not under.get(p) for p in pids) else OTHER
     return out
 
 
-def without(sessions, **how):
-    """Those of sessions (names tmux lists) that hold no Claude Code process. One pass asks this many times over, so a
+def without(sessions, stopped=False, **how):
+    """Those of sessions (names tmux lists) that hold no Claude Code process, or with stopped none that runs. One pass asks this many times over, so a
     reading that found claude in all of them, or that could read none, stands for KEPT seconds; one that did not is
     never kept, so a session just started is seen at once."""
     if not sessions:
@@ -126,12 +139,29 @@ def without(sessions, **how):
         return set()
     found = states(**how)
     _LAST.update(key=key, at=time.monotonic(), states=found)
-    return {s for s, state in found.items() if s in sessions and state != CLAUDE}
+    up = (CLAUDE,) if stopped else (CLAUDE, STOPPED)
+    return {s for s, state in found.items() if s in sessions and state not in up}
+
+
+def lock(fd, seconds):
+    """A lock on the file the caller holds open as fd, which keeps it when this process ends. -> whether it was got."""
+    import fcntl
+    end = time.monotonic() + seconds
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except BlockingIOError:
+            if time.monotonic() >= end:
+                return False
+            time.sleep(0.2)
 
 
 def main(argv):
+    if argv[:1] == ["lock"] and len(argv) == 3:
+        return 0 if lock(int(argv[1]), float(argv[2])) else 1
     if argv:
-        print("usage: agentup.py", file=sys.stderr)
+        print("usage: agentup.py [lock FD SECONDS]", file=sys.stderr)
         return 2
     for session, state in sorted(states().items()):
         print("%s\t%s" % (session, state))
