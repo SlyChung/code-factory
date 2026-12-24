@@ -681,6 +681,11 @@ def _asked_to_drop(rec, tid, verb):
         raise board.Refused("%s: the vault is being asked whether %s may be dropped (%s): not until it has answered" % (verb, tid, asked))
 
 
+def _said_as_one(item, rid):
+    """The requirement of a task nobody gave one yet, a fault filed as found: what its title says."""
+    return {"id": rid, "text": "%s (%s)" % ((board._title(item) or "What it asks for holds").replace("^", ""), item["id"]), "lines": []}
+
+
 def merge(vault, tid, into, why, who, now, ticked=()):
     """Two tasks with one cause become one: `into` carries both tasks' requirements, and its orders cover them. ticked: the
     owner's steps that are done."""
@@ -708,11 +713,16 @@ def merge(vault, tid, into, why, who, now, ticked=()):
                                 "them the other way round" % (tid, ", ".join(map(str, steps)), into))
         used = [int(r["id"].rsplit("-r", 1)[1]) for r in board.requirements(target) if re.search(r"-r[0-9]+$", r["id"])]
         n, block = max([0] + used), next((b for b in target["body"] if "requirements" in b), None)
-        moved = board.requirements(rec.tasks[tid]) or [       # a fault nobody gave one yet: what it says, or it is lost here
-            {"id": tid, "text": "%s (%s)" % ((board._title(rec.tasks[tid]) or "What it asks for holds").replace("^", ""), tid), "lines": []}]
-        if moved and block is None:
+        moved = board.requirements(rec.tasks[tid]) or [_said_as_one(rec.tasks[tid], tid)]
+        if block is None:
             block = {"requirements": []}
             target["body"] += [{"text": ["", "## Requirements", ""]}, block]
+        orders = []
+        if not board.requirements(target):        # its own fault first, and its orders are judged by that one alone
+            n += 1
+            block["requirements"].insert(0, _said_as_one(target, "%s-r%d" % (into, n)))
+            orders = [("orders", dict(o, covers=["%s-r%d" % (into, n)])) for o in board.task_orders(rec, into)
+                      if o["status"] != "withdrawn" and not o.get("covers")]
         for r in moved:
             n += 1
             at = max([i + 1 for i, x in enumerate(block["requirements"]) if "id" in x] or [0])
@@ -734,7 +744,7 @@ def merge(vault, tid, into, why, who, now, ticked=()):
         if steps and front.get("state") == "open":
             front["state"] = "planned"                 # until the step is ticked, as any task that waits on one
         _said(target, now, "%s merged into it: %s" % (tid, why))
-        board._save_many(vault, rec, out + [("tasks", target)] + _gaps_follow(rec, tid, into), who, now, "merge", {"into": into})
+        board._save_many(vault, rec, out + [("tasks", target)] + orders + _gaps_follow(rec, tid, into), who, now, "merge", {"into": into})
 
 
 def _spec_requirements(rec, tid):

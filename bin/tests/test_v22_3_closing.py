@@ -255,6 +255,23 @@ class GapsForEachRequirement(C.Checking):
         self.assertIn(self.a, last["text"])
         self.assertEqual(self.t(self.b)["gained"], [last["id"]], "its orders do not cover it: one more is owed")
 
+    def test_two_faults_with_no_requirement_yet_are_each_kept(self):
+        oid = self.work(self.b, "smiths")
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            for t in (self.a, self.b):
+                for b in rec.tasks[t]["body"]:
+                    if "requirements" in b:
+                        b["requirements"] = [r for r in b["requirements"] if "id" not in r]
+            self.board._save_many(self.vault, rec, [("tasks", rec.tasks[t]) for t in (self.a, self.b)] + [
+                ("orders", dict(rec.orders[oid], covers=[]))], "test", P.NOW, "set", {})
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        own, other = self.board.requirements(self.t(self.b))
+        self.assertIn(self.b, own["text"])
+        self.assertIn(self.a, other["text"])
+        self.assertEqual(self.o(oid)["covers"], [own["id"]], "its order is judged by what it was written for")
+        self.assertEqual(self.t(self.b)["gained"], [other["id"]])
+
     def test_a_merge_keeps_what_the_closed_phase_counted(self):
         with self.board.locked(self.vault):
             rec = self.rec()

@@ -3055,3 +3055,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   beside it). Review 38: 3 findings, all real, on `merge`: a task that builds a section merged into a chore failed the vault's
   check (refused now); a fault with no requirement yet was lost (it brings what it says as one); and a target carried once lost
   the number its close had kept. 3 tests, all failing before.
+- 2026-12-24 V22.3 review 39: 2 findings, both real, one cause: merged into a task that has no requirement yet either, the
+  other's was the only one, so the target's own fault was in nothing and its order was judged by the other's. 1 test, failing
+  before.
