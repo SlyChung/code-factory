@@ -932,8 +932,8 @@ START_PLACES_LINE = ("Your session is clear, and you have a place for each of th
                      "order, hand each to its own subagents in the background, and end your turn (method/the-loop.md). "
                      "factory board jobs %s")
 RULE_SEVERAL_LINE = ("%d reports wait for your verdict: rule these %d at once, the longest waiting first, one to a "
-                     "repository, each through its own subagents (%s), and file each verdict by itself; the rest wait "
-                     "their turn (method/inspection.md). factory board jobs %s")
+                     "repository, each through its own order-inspector (%s), and file each verdict by itself; any "
+                     "other waits its turn (method/inspection.md). factory board jobs %s")
 NOBODY_LINE = ("%s: %s picked and none of your subagents is running, and your turn has ended with nothing filed for "
                "%s. Dispatch each again to its subagents, or end it on a form (method/the-loop.md).")
 

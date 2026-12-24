@@ -29,6 +29,7 @@
  },
  "holding": false,
  "inspector": {
+  "cap": 4,
   "limit": 4,
   "longest_since": 1797965912.0,
   "names": [
@@ -47,7 +48,8 @@
     "ruling": 1797966272.0,
     "task": "piece-t42"
    }
-  ]
+  ],
+  "why": "board.inspector_rulings is 4"
  },
  "measured_since": 1796929832.0,
  "next": null,

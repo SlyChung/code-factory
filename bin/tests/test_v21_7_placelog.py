@@ -22,7 +22,7 @@ UTC = datetime.timezone.utc
 class Log(V.Several):
     """builders, masons, smiths and readers are the toy's trades. The watcher's turn here is a real places.step whose
     landing is the test's."""
-    board_set = "extra_places_max = 8\n"
+    board_set = "extra_places_max = 8\ninspector_rulings = 4\n"      # v22.2 (K2): the owner's cap, no default now
 
     def setUp(self):
         self.real_step = None
@@ -241,7 +241,7 @@ class TheScreen(Log):
     def test_the_inspector_s_limit_is_the_one_the_watcher_goes_by(self):
         self.shipped.step(self.config(), NOW)
         self.assertEqual(self.places.read_state(self.config())["board"]["inspector_rulings"], 4)
-        self.write_config(Wd.CONFIG + V.EXTRA + "\n[board]\n" + self.board_set + "inspector_rulings = 6\n")
+        self.write_config(Wd.CONFIG + V.EXTRA + "\n[board]\n" + self.board_set.replace("rulings = 4", "rulings = 6"))
         self.shipped.step(self.config(), NOW + 2 * MIN)
         old = self.config()
         old.board = dict(old.board, inspector_rulings=4)      # the monitor's settings are its start's

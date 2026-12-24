@@ -642,7 +642,9 @@ def _inspector(config, rec, held, log, marks, now):
             row.update(untracked=True, reported=(o.get("report") or {}).get("at") or o.get("since"))
         return _row(rec, o, row, None, marks)
     waits = [o["since"] for o in ruling + rest if o.get("since")]
-    return {"names": places.inspectors(config), "limit": limit, "ruling": len(ruling), "slots": [part(o) for o in ruling],
+    cap = config.board.get("inspector_rulings") if places.enabled(config) else 1      # v22.2 (K2): None, no fixed number
+    return {"names": places.inspectors(config), "limit": limit, "cap": cap if cap == limit else None,
+            "why": places.rulings_cap(config)[1], "ruling": len(ruling), "slots": [part(o) for o in ruling],
             "queue": [part(o) for o in rest], "longest_since": min(waits, default=None)}
 
 

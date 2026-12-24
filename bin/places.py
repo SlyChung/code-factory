@@ -479,9 +479,25 @@ def share(config, rec, places=None, now=None):
 
 
 def rulings_limit(config):
-    """v21.2 (K2): the reports the inspector rules at once (board.inspector_rulings), in a factory with extra places;
-    one, as v20.6, without."""
-    return (config.board.get("inspector_rulings") or 4) if enabled(config) else 1
+    """v21.2 (K2): the most reports the inspector rules at once, in a factory with extra places; one, as v20.6, without.
+    v22.2 (K2): no fixed number: every place holding a report, up to rulings_cap."""
+    return rulings_cap(config)[0]
+
+
+def rulings_cap(config):
+    """v22.2 (K2): -> (the most reports ruled at once, why no more): a number the owner has written
+    (board.inspector_rulings), never past what the CLI runs at once in one session (factory_config.cli_subagents), each
+    report's order-inspector and its helpers counted."""
+    import factory_config
+    if not enabled(config):
+        return 1, "a factory without extra places rules one at a time"
+    limits = (getattr(config, "subagent_limits", None) or {}).get("inspector") or factory_config.SUBAGENT_LIMITS
+    each = 1 + limits["concurrent"]
+    most = factory_config.cli_subagents()
+    fit, written = max(1, most // each), config.board.get("inspector_rulings")
+    if written and written <= fit:
+        return written, "board.inspector_rulings is %d" % written
+    return fit, "Claude Code runs %d subagents at once here, and a ruling takes up to %d" % (most, each)
 
 
 def to_rule_now(config, rec, stem=None):
@@ -908,6 +924,7 @@ def why_idle(config, rec, now):
     _, queued, _ = to_rule_now(config, rec)
     return {"trades": trade_classes(config, rec, info), "lent": len([o for o in waiting if is_work(o)]),
             "queued": queued if enabled(config) else 0,
+            "queued_why": rulings_cap(config)[1] if queued and enabled(config) else None,      # v22.2 (K2)
             "longest_wait": max((round((now - (o.get("since") or now)) / 60.0, 1) for o in waiting), default=0),
             "ready": {k: sum(1 for s in scores.values() if s["kind"] == k) for k in score.KINDS},
             "ready_idle": sum(1 for s in scores.values() if s["idle"])}
@@ -944,7 +961,7 @@ def lanes_view(config, rec=None, now=None, follow=False):
                                                                "trades": n, "trades_used": 0}
     agents = {}
     idle = {}
-    extra = {"lent": 0, "queued": 0, "longest_wait": 0}
+    extra = {"lent": 0, "queued": 0, "queued_why": None, "longest_wait": 0}
     if rec is not None:
         for stem in sorted(config.agents):
             got = [{"order": o["id"], "status": o["status"], "repo": repo_of(rec, o)} for o in busy(rec, stem)]
@@ -972,6 +989,7 @@ def status_line(config, rec=None, now=None):
     if v["fillable"]:
         said += "; " + fillable_words(v["fillable"], v["fillable_minutes"])
     return ("places: %d extra of %d allowed, %d in use, %s; %d agent%s with an order in work; %d lent to the inspector, "
-            "%d report%s queued, the longest waiting %s min" % (
+            "%d report%s queued%s, the longest waiting %s min" % (
                 v["places"], v["max"], v["used"], said, len(v["agents"]), "" if len(v["agents"]) == 1 else "s",
-                v["lent"], v["queued"], "" if v["queued"] == 1 else "s", v["longest_wait"]))
+                v["lent"], v["queued"], "" if v["queued"] == 1 else "s",
+                " (%s)" % v["queued_why"] if v["queued_why"] else "", v["longest_wait"]))

@@ -30,6 +30,9 @@ class Travels(V.Several):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.tasks[name] = tid
 
+    def capped(self, n):
+        self.write_config(V.Wd.CONFIG + V.EXTRA + "\n[board]\nextra_places_max = 3\ninspector_rulings = %d\n" % n)
+
     def as_smiths(self, *args):
         r = self.run_board(*args, where="smiths")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -62,6 +65,7 @@ class Travels(V.Several):
         self.assertIn("(%s, %s)" % (a, b), said[0])
 
     def test_five_reports_four_told_the_longest_waiting_first_the_fifth_queued(self):
+        self.capped(4)                                             # v22.2 (K2): the owner's own number, no default now
         self.add_repo("epsilon")
         self.give(0)
         self.turn(NOW)
@@ -125,14 +129,19 @@ class Travels(V.Several):
 
 class TheSubagentLimit(V.Several):
     def test_the_inspector_is_sized_for_four_rulings_never_over_the_cli_s_default(self):
+        import factory_config
         import fleetsettings
+        cli = factory_config.cli_subagents()
         limit = lambda stem: fleetsettings.desired(self.config(), stem)["env"]["CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS"]
         self.write_config(V.Wd.CONFIG + V.EXTRA + "\n[board]\nextra_places_max = 1\n")
-        self.assertEqual({s: limit(s) for s in ("builders", "inspector")}, {"builders": "6", "inspector": "12"})
-        self.write_config(V.Wd.CONFIG + V.EXTRA + "\n[board]\nextra_places_max = 1\ninspector_rulings = 9\n")
-        self.assertEqual(limit("inspector"), "20", "never past the CLI's own")
+        self.assertEqual({s: limit(s) for s in ("builders", "inspector")}, {"builders": "6", "inspector": str(cli)},
+                         "v22.2 (K2): no cap of the owner's: every report the CLI has room for")
+        self.write_config(V.Wd.CONFIG + V.EXTRA + "\n[board]\nextra_places_max = 1\ninspector_rulings = 4\n")
+        self.assertEqual(limit("inspector"), "16", "v22.2: 1 + 3 for each of the four")
+        self.write_config(V.Wd.CONFIG + V.EXTRA + "\n[board]\nextra_places_max = 1\ninspector_rulings = 99\n")
+        self.assertEqual(limit("inspector"), str(cli), "never past the CLI's own")
         self.write_config(V.Wd.CONFIG + V.EXTRA)
-        self.assertEqual(limit("inspector"), "3", "no ceiling: as v20.6")
+        self.assertEqual(limit("inspector"), "4", "no ceiling: one order-inspector and its three (v22.2)")
 
 
 class WhyIdle(unittest.TestCase):

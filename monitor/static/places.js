@@ -56,7 +56,7 @@
   }
   function inspectorNode(d) {
     var i = d.inspector, q = P.queue(d);
-    return append(el("div", "pl-col"), [panel(i.names.join(", ") || "Inspector", "ruling " + i.ruling + " of " + i.limit, [
+    return append(el("div", "pl-col"), [panel(i.names.join(", ") || "Inspector", P.ruled(i), [
       append(el("div", "pl-pn-b"), P.slots(d).map(slotNode).concat([el("span", "pl-mut", P.queueNote(d))], q.map(function (s) {
         return append(el("div"), [append(el("span"), [mark(s.mark), el("strong", null, s.title)]), el("div", "pl-mut", s.detail)]);
       })))])]);

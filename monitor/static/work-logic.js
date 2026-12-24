@@ -830,7 +830,7 @@
       : (land.why || "no landing yet");
     // v21.2 (K3): the places lent to the inspector and the reports queued past its limit, beside the places
     var lent = p.lent != null ? " · " + p.lent + " lent to the inspector" : "";
-    var queued = p.queued ? " · " + p.queued + (p.queued === 1 ? " report" : " reports") + " queued" : "";
+    var queued = p.queued ? " · " + p.queued + (p.queued === 1 ? " report" : " reports") + " queued" + (p.queued_why ? " (" + p.queued_why + ")" : "") : "";
     // v21.5 (K3, K4): the places a trade could fill now and for how long; what the next place waits for
     var fillable = p.fillable ? " · " + p.fillable + (p.fillable === 1 ? " place" : " places") + " a trade could fill, " +
       p.fillable_minutes + (p.fillable_minutes === 1 ? " minute" : " minutes") : "";

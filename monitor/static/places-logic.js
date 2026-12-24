@@ -35,6 +35,9 @@
       : d.behind ? "not known: the record has failed" : d.holding ? "picks wait for the hold to lift" : null;
   }
 
+  // v22.2 (K2): the reports ruled on now, "of" a number only where one is written (cap); else every place holding one
+  function ruled(i) { return "ruling " + i.ruling + (i.cap ? " of " + i.cap : ""); }
+
   // the five counts, in order
   function counts(d) {
     var c = d.counts, i = d.inspector, who = c.working_agents || [], why = c.could ? null : unmatched(d);
@@ -46,7 +49,7 @@
           : c.own + " own" + (c.extra ? " · " + c.extra + " extra still held" : "") + " · extra places are off" },
       { key: "working", label: "Working", n: c.working,
         note: who.length ? who.slice(0, 3).join(", ") + (who.length > 3 ? " and " + (who.length - 3) + " more" : "") : "no order in work" },
-      { key: "lent", label: "Lent to the inspector", n: c.lent, note: "ruling " + i.ruling + " of " + i.limit },
+      { key: "lent", label: "Lent to the inspector", n: c.lent, note: ruled(i) },
       { key: "could", label: "Could be filled now", n: c.could, stripe: !!c.could_stripe,
         note: why ? why : !c.could ? (waits.length ? "no order that waits can take one" : "no order waits for one") : c.could_since ? "oldest ready " + span(d.now - c.could_since) : "with work ready" },
       { key: "free", label: why || idle ? "Free" : "Free, no work", n: c.free,
@@ -85,7 +88,7 @@
   // the inspector's slots, the free ones too, then its queue
   function slots(d) {
     var i = d.inspector, out = i.slots.map(function (s) { return slot(d, s); });
-    while (out.length < i.limit) out.push({ free: true, title: "Free",
+    while (out.length < (i.cap || 1)) out.push({ free: true, title: "Free",
       detail: i.queue.length ? "the queued reports wait for their repository" : "no report waiting" });
     return out;
   }
@@ -104,7 +107,8 @@
   }
   function queueNote(d) {
     var i = d.inspector;
-    return "Queued " + i.queue.length + (i.longest_since ? " · longest wait " + span(d.now - i.longest_since) : "");
+    return "Queued " + i.queue.length + (i.longest_since ? " · longest wait " + span(d.now - i.longest_since) : "") +
+      (i.queue.length && i.why && i.ruling >= i.limit ? " · " + i.why : "");
   }
 
   // the history: a column an hour (or a day); one that was not measured has no figures, and is never drawn as zero.
@@ -158,7 +162,7 @@
   }
 
   var api = { STATES: STATES, PAST_WORD: PAST_WORD, RANGES: RANGES, counts: counts, squareWord: squareWord, tally: tally, row: row,
-    tradeHead: tradeHead, foldNote: foldNote, slots: slots, queue: queue, queueNote: queueNote, history: history,
+    tradeHead: tradeHead, foldNote: foldNote, slots: slots, ruled: ruled, queue: queue, queueNote: queueNote, history: history,
     status: status, clock: clock, span: span };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.PlacesLogic = api;
