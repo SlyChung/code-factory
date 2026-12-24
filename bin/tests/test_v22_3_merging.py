@@ -242,6 +242,20 @@ class WhatLeaves(C.Checking):
         new = next(r for r in self.board.requirements(self.t(self.b)) if r["id"] == old["id"])
         self.assertEqual(new["lines"], [l for l in old["lines"] if "met::" not in l])
 
+    def test_what_was_met_and_then_said_otherwise_is_owed(self):
+        rid = self.board.add_requirement(self.vault, self.a, "A second thing", "planner", P.NOW)
+        self.cmd("planner", "met", rid, "--where", "gamma/x.py:9")
+        self.assertEqual(self.board.owed(self.rec(), self.a), [])
+        self.cmd("planner", "edit", self.a, "- A second thing ^" + rid, "- A second thing, said otherwise ^" + rid)
+        self.assertEqual(self.board.owed(self.rec(), self.a), [rid])
+
+    def test_a_new_task_for_what_was_built_is_the_one_the_next_change_names(self):
+        self.part_built()
+        self.cmd("planner", "move", self.a, "--to", "shop-t9", "--why", "it covers the rest")
+        self.assertIn("a new task replaces", self.floor.carriers(self.rec(), ["cart-r0"])["cart-r0"][0])
+        self.board.add_requirement(self.vault, self.b, "The page says so in other words", "planner", P.NOW, spec="cart-r0")
+        self.assertEqual(self.floor.carriers(self.rec(), ["cart-r0"]), {"cart-r0": [self.b]})
+
     def test_what_was_met_already_is_no_part_left_to_build(self):
         self.part_built()
         third = self.board.add_requirement(self.vault, self.a, "And a third", "planner", P.NOW)

@@ -3094,3 +3094,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.3 secrets check: an invented key in a test's first version turned `secrets` red on every other pull request, since
   it reads every branch's history. With the owner's yes, this branch's unmerged commits were written again without it and pushed
   over the old ones once; the ids above are the new ones. Nothing else in them changed but that value and its allow-list line.
+- 2026-12-24 V22.3 review 52: 2 findings, both real: a met requirement said otherwise is owed, so its task is not done without
+  it; and once a task carries a changed requirement again, the next change names that one alone. 2 tests, failing before.

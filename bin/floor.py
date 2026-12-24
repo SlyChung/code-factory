@@ -1719,7 +1719,7 @@ def carriers(rec, spec_ids):
     moved or dropped takes a new task."""
     import board
     import closing
-    want = {i: [] for i in spec_ids}
+    want, built = {i: [] for i in spec_ids}, {i: [] for i in spec_ids}
     for tid in sorted(rec.tasks):
         for r in board.requirements(rec.tasks[tid]):
             for line in r.get("lines") or []:
@@ -1728,14 +1728,14 @@ def carriers(rec, spec_ids):
                     at, seen = tid, set()
                     left = rec.tasks[tid].get("left") or {}
                     if left.get("how") in ("moved", "dropped") and closing.finished(rec, tid, r):
-                        want[m.group(1)].append("%s, which built it and is done: a new task replaces %s" % (tid, r["id"]))
+                        built[m.group(1)].append("%s, which built it and is done: a new task replaces %s" % (tid, r["id"]))
                         continue
                     while at in rec.tasks and rec.tasks[at].get("left") and at not in seen:
                         seen.add(at)
                         at = rec.tasks[at]["left"].get("to")
                     if at in rec.tasks and at not in seen and at not in want[m.group(1)]:
                         want[m.group(1)].append(at)
-    return want
+    return {i: want[i] or built[i] for i in want}       # a task that carries it since is the one to change
 
 
 def phase_jobs(rec, first):

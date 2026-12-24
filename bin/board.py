@@ -1690,8 +1690,8 @@ def aside(rec, task):
 
 
 def owed(rec, task):
-    """v22.3 (K3): the requirements a merge gave this task that no order of it covers and the code does not meet yet. While
-    there are any it is not done, whatever its orders of before the merge say."""
+    """v22.3 (K3): the requirements a merge gave this task, or `edit` said otherwise once met, that no order of it covers
+    and the code does not meet yet. While there are any it is not done, whatever its orders of before say."""
     item = rec.tasks.get(task) or {}
     if not item.get("gained") or item.get("left"):
         return []
@@ -2011,7 +2011,10 @@ def edit_line(vault, nid, old, new, who, now):
         said, given = {r["id"]: r["text"] for r in requirements(item)}, [l.strip() for l in new.split("\n")]
         for r in requirements(new_item):        # v22.3: what the code was said to meet is what it said before
             if r["text"] != said.get(r["id"], r["text"]):
-                r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("met::") or l.strip() in given]
+                kept = [l for l in r.get("lines") or [] if not l.strip().startswith("met::") or l.strip() in given]
+                if kept != (r.get("lines") or []):
+                    r["lines"] = kept               # and it is owed (K3), or the task would be done without it
+                    new_item["gained"] = sorted(set(new_item.get("gained") or []) | {r["id"]})
         if kind == "goals":
             placed = _homed(rec, new_item, who, "edit")
             if placed:
