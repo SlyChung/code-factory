@@ -219,6 +219,54 @@ class Carried(C.Checking):
         self.cmd("owner", "lists", "5", "approve")
         self.assertEqual(kinds(self.cmd("owner", "lists", "5")), before)
 
+    def test_with_nothing_proposed_what_a_close_brought_changes_no_word_of_the_lists(self):
+        self.closed_with_a_gap()
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.phases["phase-6"].update(opened="2026-12-01")
+            self.board._save(self.vault, rec, "phases", rec.phases["phase-6"], "test", NOW, "set", {})
+        said = self.cmd("owner", "lists", "6")
+        self.assertIn("every task counts as must-finish", said)
+        self.assertIn("must finish · " + self.a, said)
+        self.assertNotIn("on neither list", said)
+        self.assertNotIn("waits on it", said)
+
+    def test_a_punch_list_task_built_before_the_approval_is_shown_as_one(self):
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.phases["phase-5"].update(lists=None, asked=NOW)
+            rec.tasks[self.a]["front"]["state"] = "done"
+            self.board._save_many(self.vault, rec, [("phases", rec.phases["phase-5"]), ("tasks", rec.tasks[self.a])], "test", NOW, "set", {})
+        self.assertIn("punch list · %s · done" % self.a, self.cmd("owner", "lists", "5"))
+
+    def test_gaps_for_each_requirement_count_the_punch_list_s_too(self):
+        import work_source
+        self.cmd("planner", "gap", "add", "5", "task", "which of the two?", "--holds", self.b)
+
+        def per():
+            doc = work_source.work(self.rec(), [], NOW, owners=("owner",), vault="keeper", agents={}, costs={})
+            p = next(p for p in doc["phases"] if p["number"] == "5")
+            return p["gaps"]["build_per_requirement"], p["requirements"]
+        with_lists, counted = per()
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.phases["phase-5"]["lists"] = None
+            self.board._save(self.vault, rec, "phases", rec.phases["phase-5"], "test", NOW, "set", {})
+        none, every = per()
+        self.assertGreater(every, counted)
+        self.assertTrue(none)
+        self.assertEqual(with_lists, none)
+
+    def test_a_spec_change_names_the_task_that_carries_it_now(self):
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            reqs = next(b["requirements"] for b in rec.tasks[self.a]["body"] if "requirements" in b)
+            next(r for r in reqs if "id" in r)["lines"].append("  spec:: ^cart-r3")
+            rec.tasks[self.a]["left"] = {"how": "moved", "to": "shop-t9", "why": "x", "by": "planner", "at": NOW}
+            self.assertEqual(self.floor.carriers(rec, ["cart-r3"]), {"cart-r3": ["shop-t9"]})
+            rec.tasks[self.a]["left"].update(how="dropped", to=None)
+            self.assertEqual(self.floor.carriers(rec, ["cart-r3"]), {"cart-r3": []})
+
     def test_every_uncovered_requirement_is_told_of(self):
         with self.board.locked(self.vault):
             rec = self.rec()

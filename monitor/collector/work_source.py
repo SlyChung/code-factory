@@ -341,7 +341,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             "requirements": len(reqs), "proven": sum(1 for r in reqs if proven(tid, r)),
             "agents": sorted({o.get("agent") for o in mine if o.get("agent")})})
 
-    goals_out = []
+    goals_out, asked = [], {}                 # asked: {goal: every requirement worked for it, the punch list's too}
     for gid, g in sorted(rec.goals.items(), key=lambda kv: (_phase_key(phase_of_goal[kv[0]]), kv[0])):
         tids = [t["id"] for t in tasks_out if t["goal"] == gid]
         orders = [o for tid in tids for o in by_task.get(tid, [])]
@@ -354,6 +354,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         in_count = [(t, r) for t in tids for r in _requirements(rec.tasks[t]) if not rec.tasks[t].get("left") and (
             work_lists.counted(standing, t) or any(
             o.get("list") == "must" and r["id"] in (o.get("covers") or []) for o in by_task.get(t, [])))]
+        asked[gid] = len(greqs) + sum(len(_requirements(rec.tasks[t])) for t in tids if not rec.tasks[t].get("left"))
         gproven = sum(1 for _ in greqs) if state == "accomplished" else 0
         goals_out.append({"id": gid, "title": board._title(g), "phase": phase_of_goal[gid], "state": state,
                           "tasks": tids, "counts": dict(counts_of(orders), tasks=len(tids)), "bar": bar,
@@ -390,7 +391,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
                 else "planning"
         opened_at = _opened_at(p, signed) if p else None
         build = [g for g in mine_gaps if opened_at is not None and (g.get("opened") or 0) >= opened_at]
-        reqs = sum(g["requirements"] for g in gs)
+        reqs, every = sum(g["requirements"] for g in gs), sum(asked[g["id"]] for g in gs)
         rulings = [r for o in rec.orders.values() if order_phase(o) == n for r in o.get("rulings") or []]
         conf = sum(1 for r in rulings if r.get("verdict") == "confirm")
         den = sum(1 for r in rulings if r.get("verdict") == "deny")
@@ -407,7 +408,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
                                          [o for t in ts for o in every_task.get(t["id"], [])], weighted, built, now, yours, config),
             "requirements": reqs, "proven": sum(g["proven"] for g in gs),
             "gaps": {"found_build": len(build), "found_planning": len(mine_gaps) - len(build),
-                     "build_per_requirement": (len(build) / reqs) if reqs else None, "open": open_by,
+                     "build_per_requirement": (len(build) / every) if every else None, "open": open_by,
                      "resolved_by_vault": sum(1 for g in mine_gaps if g.get("closed") and g.get("settled_by") == vault),
                      "to_owner": sum(1 for g in mine_gaps if g.get("escalated")),
                      "by_kind": _by_kind(mine_gaps, opened_at)},

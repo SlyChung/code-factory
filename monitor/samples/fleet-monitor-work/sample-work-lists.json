@@ -1427,7 +1427,7 @@
     "tasks": 12
    },
    "gaps": {
-    "build_per_requirement": 0.3333333333333333,
+    "build_per_requirement": 0.2,
     "by_kind": {
      "contradiction": {
       "build": 1,

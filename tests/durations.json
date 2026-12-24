@@ -462,7 +462,7 @@
  "bin:bin/tests/test_v22_2_inspections.py::test_v22_2_inspections.TheBrief": 4.6,
  "bin:bin/tests/test_v22_2_inspections.py::test_v22_2_inspections.TheSessionAfterIt": 3.1,
  "bin:bin/tests/test_v22_2_looks.py": 25.3,
- "bin:bin/tests/test_v22_3_carried.py": 7.3,
+ "bin:bin/tests/test_v22_3_carried.py": 26.2,
  "bin:bin/tests/test_v22_3_closing.py": 13.0,
  "bin:bin/tests/test_v22_3_goal_first.py": 13.3,
  "bin:bin/tests/test_v22_3_held.py": 18.9,

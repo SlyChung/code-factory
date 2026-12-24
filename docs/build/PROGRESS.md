@@ -3043,3 +3043,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   planner's job for uncovered requirements gave the first eight and not that there were more. 2 tests, both failing before.
 - 2026-12-24 V22.3 review 34: 1 finding, real: between `propose` and `approve`, `factory board lists <phase>` showed every
   punch-list task of an open phase as must-finish, so the owner could not read what he was to approve. 1 test, failing before.
+- 2026-12-24 V22.3 full run at review 32 (f580778e): 9,926 run, 9,921 passed, 0 failed, 5 skipped (981 s). Review 35: 4
+  findings, all real: two of `lists <phase>` before an approval; gaps for each requirement jumped when lists were approved; and
+  a changed spec requirement named a task that had been moved, merged or dropped. 4 tests, all failing before.

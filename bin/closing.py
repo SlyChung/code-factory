@@ -179,7 +179,7 @@ class Standing:
         live = {n for n, p in self.phases.items() if is_live(p)}
         seeds = {t for t, item in self.rec.tasks.items() if (item.get("list") or {}).get("on") == MUST}
         seeds |= {t for t in self.rec.tasks if phase[t] in live and phase[t] not in self.on and phase[t] != approved
-                  or phase[t] == approved and self.done(t)}
+                  or phase[t] == approved and self.done(t) and not self.rec.tasks[t].get("list")}
         return self._pulled(seeds, phase, live)
 
     def unlisted(self, number):
@@ -554,13 +554,13 @@ def lines(rec, number, config=None, now=None):
     on = n in st.on
     out = ["phase %s: %s" % (n, "its lists are approved" if on else "no lists in effect: every task counts as must-finish"
                              + ("; the planner has been asked for them" if p.get("asked") else ""))]
-    proposed = not on and (p.get("asked") or any(rec.tasks[t].get("list") for t in st.tasks(n)))
+    proposed = not on and (p.get("asked") or any(listed(rec.tasks[t]) for t in st.tasks(n)))
     must = st._must(approved=n) if proposed else st.must
     for t in st.tasks(n):
         item = rec.tasks[t].get("list") or {}
         kind = MUST if t in must else PUNCH if on or item else None
         why = ("for " + ", ".join(item["for"]) if item.get("for") else item.get("because") or "") if item.get("on") == MUST else (
-            "a must-finish task waits on it" if kind == MUST and item.get("on") != MUST and (on or item) else "")
+            "a must-finish task waits on it" if kind == MUST and item.get("on") != MUST and (on or proposed and item) else "")
         state = board.task_state(rec, t) or (rec.tasks[t].get("front") or {}).get("state")
         if rec.tasks[t].get("left"):
             state = left_words(rec.tasks[t])
