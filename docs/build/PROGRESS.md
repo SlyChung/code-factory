@@ -3116,3 +3116,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   1 test, failing before.
 - 2026-12-24 V22.3 review 60: 1 finding, real: with no unfinished goal in a later phase the planner is not asked to name one, and
   what keeps the phase open says so. 1 test, failing before.
+- 2026-12-24 V22.3 review 61: 1 finding, real: where no later phase takes it, a task set aside is the planner's to finish or drop
+  once the check has ended. More of 1 test, failing before.

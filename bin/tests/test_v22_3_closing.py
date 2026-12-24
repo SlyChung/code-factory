@@ -59,7 +59,11 @@ class EachRefusal(Closing):
         left = lambda: "; ".join(self.closing.left_to_close(self.rec(), self.p()))      # noqa: E731
         self.assertIn("carry@5", jobs())
         with mock.patch.object(self.closing, "_later", return_value=False):
-            self.assertNotIn("carry@5", jobs())
+            self.assertEqual(jobs(), [])
+            with mock.patch.object(self.board, "aside", lambda rec, t: t == "shop-t20"):
+                self.assertEqual(jobs(), ["twice@5"], "one set aside is somebody's to finish or drop")
+                self.assertIn("no later phase takes shop-t20, set aside: write the orders that end it, or drop it",
+                              self.closing.planner_jobs(self.rec())[0]["what"])
             self.assertIn("no later phase has an unfinished goal to receive shop-t20, shop-t21", left())
         self.assertIn("no goal of a later phase is named", left())
 

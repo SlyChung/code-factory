@@ -970,7 +970,7 @@ JOB_WORDS = {
     "lists": "phase %(phase)s is open with no lists, and the owner asks for them: put each task not done on one",
     "uncovered": "phase %(phase)s: %(what)s with no must-finish task",
     "punch": "phase %(phase)s is held by its punch list alone: %(what)s",
-    "twice": "phase %(phase)s cannot close: %(what)s, and is set aside: write the orders that end it, or drop it",
+    "twice": "phase %(phase)s cannot close: %(what)s, set aside: write the orders that end it, or drop it",
     "carry": "phase %(phase)s is ready to close: name the goal that receives %(what)s",
 }
 
@@ -1004,13 +1004,15 @@ def planner_jobs(rec):
         span = (p.get("held") or [{}])[-1]
         if n in st.held and p.get("looked") != span.get("from", 0):
             job("punch", n, "%d open, limit %d; merge, drop or move what it does not need" % (len(st.punch(n)), st.limit(n)))
-        twice = [t for t in st.punch(n) if len(rec.tasks[t].get("carried") or []) >= CARRIES and board.aside(rec, t)
-                 and not drop_asked(rec, t)]
-        if twice and st.met(n):
-            job("twice", n, "%s was carried twice" % ", ".join(twice))
+        ended, later = (p.get("check") or {}).get("state") == "ended", any(_later(rec, p, g) for g in rec.goals)
+        idle = [t for t in st.punch(n) if board.aside(rec, t) and not drop_asked(rec, t)]
+        twice = [t for t in idle if len(rec.tasks[t].get("carried") or []) >= CARRIES]
+        here = [t for t in idle if t not in twice] if ended and not later else []       # nobody after this phase takes it
+        if (twice or here) and st.met(n):
+            job("twice", n, "; ".join((["%s was carried twice" % ", ".join(twice)] if twice else []) + (
+                ["no later phase takes %s" % ", ".join(here)] if here else [])))
         lost = no_receiver(rec, p)
-        ended = (p.get("check") or {}).get("state") == "ended"
-        if lost and ended and st.met(n) and n not in st.held and any(_later(rec, p, g) for g in rec.goals):
+        if lost and ended and later and st.met(n) and n not in st.held:
             job("carry", n, "%d task%s" % (len(lost), "" if len(lost) == 1 else "s"))
     return out
 
