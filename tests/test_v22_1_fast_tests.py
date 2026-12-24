@@ -118,7 +118,6 @@ class WhatCovers(unittest.TestCase):
                 "bin/places.py": ["bin/tests/test_v21_places.py", "bin/tests/test_v21_5_fill.py"],
                 "bin/board.py": ["bin/tests/test_v19_1_record.py", "bin/tests/test_v22_1_board_kept.py"],
                 "bin/factory": ["bin/tests/test_factory_cli.py"],
-                "hooks/usage_gate/usage_gate.py": ["hooks/usage_gate/tests/test_usage_gate.py"],
                 "hooks/write_fence/hook.py": ["fence:"],
                 "hooks/write_fence/tests/run_suite.py": ["fence:"],
                 "hooks/factory_config.py": ["fence:"],
@@ -132,6 +131,10 @@ class WhatCovers(unittest.TestCase):
                 ".github/workflows/ci.yml": ["tests/test_ci_without_secret.py"],
                 "tests/test_agents.py": ["tests/test_agents.py"],
                 "monitor/collector/collector.py": ["monitor/tests/test_collector_auth.py"],
+                "bin/fleetruns.py": ["fence:"], "hooks/importline.py": ["fence:"], "hooks/mailnames.py": ["fence:"],
+                "hooks/usage_gate/usage_gate.py": ["fence:", "hooks/usage_gate/tests/test_usage_gate.py"],
+                "hooks/overlay_block.py": ["fence:"], "bin/vaultnotes.py": ["fence:"],
+                "monitor/samples/fleet-monitor-work/sample-work.json": ["pages:"],
                 "bin/standing.py": ["bin/tests/test_v20_day.py"],
                 "bin/tests/fakecli/claude": ["bin/tests/test_v19_2_forms.py", "bin/tests/test_v21_5_fill.py"],
                 "bin/tests/day.py": ["bin/tests/test_v20_day.py", "bin/tests/test_v20_1_floor_reads.py"]}.items():
@@ -219,6 +222,21 @@ class Quick(Fixture):
         code, out = self.quick()
         self.assertEqual((code, self.result()["quick_passed"], self.result()["passed"]), (1, False, False), out)
 
+    def test_its_failed_pieces_run_again_are_still_no_full_pass(self):
+        """The second review of v22.1: a quick run's failure mended and run again with --failed read as passed."""
+        self.write("tests/test_one.py", OK + "    def test_bad(self):\n        self.fail('no')\n")
+        self.assertEqual(self.quick()[0], 1)
+        self.write("tests/test_one.py", OK)
+        out = io.StringIO()
+        both = {s: ALL_SUITES[s] for s in ("kit", "bin")}
+        with mock.patch.dict(run_tests.SUITES, both, clear=True), \
+                mock.patch.object(run_tests.tempfile, "tempdir", self.short_scratch()):
+            code = run_tests.main(["--root", self.root, "--json", self.json, "--failed"], out=out)
+        doc = self.result()
+        self.assertEqual((code, doc["passed"], doc["quick_passed"]), (0, False, True), out.getvalue())
+        self.assertEqual(doc["quick"]["left_out"], ["bin:bin/tests/test_two.py"])
+        self.assertIn("not a full run", out.getvalue())
+
     def test_a_file_nothing_covers_and_a_base_git_does_not_know_run_everything_and_say_why(self):
         self.write("odd.bin", "y\n")
         for base, why in ((None, "nothing is known to cover odd.bin"), ("no-such-commit", "cannot be told")):
@@ -271,6 +289,31 @@ class TheLine(InProcess):
         for _ in range(3):
             code, out = self.main()
             self.assertEqual(code, 0, out)
+
+    def test_a_slow_file_does_not_excuse_itself(self):
+        """The second review of v22.1: the run's slowness counted the file it judged."""
+        slow = self.piece("tests/test_x.py", 300, 5.0)
+        self.assertEqual(self.over(slow), ["kit:tests/test_x.py"])
+        self.assertEqual(self.over(slow, *[self.piece("tests/test_s%d.py" % n, 5.0, 5.0) for n in range(4)]),
+                         ["kit:tests/test_x.py"])
+
+    def test_record_judges_the_time_it_would_write(self):
+        """The second review of v22.1: a time over the line was recorded from a green run, and then could not be put right
+        by the same command, which failed on the old one."""
+        path = self.write("tests/test_slow.py", "import time, unittest\nclass S(unittest.TestCase):\n"
+                                                "    def test_s(self):\n        time.sleep(0.9)\n")
+        self.enterContext(mock.patch.object(run_tests, "LINE", 0.7))
+        seed = self.write("tests/durations.json", "{}")
+        self.assertEqual(self.main("--file", path)[0], 0, "a slow moment")
+        code, out = self.main("--file", path, "--record")
+        with open(seed) as h:
+            self.assertEqual((code, json.load(h)), (1, {}), out)
+        self.write("tests/test_slow.py", OK)
+        self.write("tests/durations.json", json.dumps({"kit:tests/test_slow.py": 45.0}))
+        code, out = self.main("--file", path, "--record")
+        with open(seed) as h:
+            self.assertLess(json.load(h)["kit:tests/test_slow.py"], 0.7, out)
+        self.assertEqual(code, 0, out)
 
     def test_a_file_s_classes_count_together(self):
         a, b = self.piece("tests/test_x.py::A", 20, 20.0), self.piece("tests/test_x.py::B", 20, 20.0)

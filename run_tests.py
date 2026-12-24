@@ -49,7 +49,7 @@ and a run of all of them whose checks do not add up to that number fails.
 v22.1 (K6): --changed <base> is a quick run. It takes the files that differ from where this branch left <base>, committed
 or not, and runs the test files that cover them (`covering`) and CORE. A file nothing is known to cover makes it run
 everything, saying which. A quick run's result says `quick`, names every test file it left out, and its `passed` is false
-whatever it found: `quick_passed` says how it went, and its exit code. Only a run of everything is ever `passed`.
+whatever it found: `quick_passed` says how it went, and its exit code. --failed after a quick run is still a quick run.
 
 v22.1 (K7): a test file over LINE seconds fails the run unless LONG names it with its reason: by its recorded time, or by
 the time it took once that passes the line by SLOW_FACTOR and by however much slower than recorded the whole run was. The
@@ -523,6 +523,18 @@ def read_tests(root):
     return out
 
 
+def outside_python(root):
+    """-> [(suite, text)] of what names or loads the kit's files for a suite that runs whole: the
+    fence's own files, and the node suites' tests."""
+    out = []
+    for suite, pattern in (("fence", "hooks/write_fence/*.py"), ("fence", "hooks/write_fence/tests/run_suite.py"),
+                           ("pages", "monitor/tests/*.test.js"), ("mod", "monitor/mod/test/*.test.js")):
+        for f in sorted(glob.glob(os.path.join(root, pattern))):
+            with open(f, encoding="utf-8", errors="replace") as h:
+                out.append((suite, h.read()))
+    return out
+
+
 def importers(texts, path):
     """-> path and every test-folder file that imports it, or imports one that does."""
     found, queue = set(), [path]
@@ -565,6 +577,7 @@ def covering(root, changed, tests, texts=None, tracked=None):
         r = subprocess.run(["git", "-C", root, "ls-files"], capture_output=True, text=True)
         tracked = r.stdout.split("\n")
     count = collections.Counter(os.path.basename(p) for p in tracked)
+    others = outside_python(root)
     run = {}
     for path in changed:
         got = set()
@@ -581,6 +594,7 @@ def covering(root, changed, tests, texts=None, tracked=None):
         if path not in texts:
             says = names_it(path, count[os.path.basename(path)] <= 1)
             stem = os.path.splitext(os.path.basename(path))[0]        # every way of naming the file holds it
+            got |= {suite + ":" for suite, text in others if stem in text and says.search(text)}
             named = {t for t in texts if t not in EXAMPLES and stem in texts[t] and says.search(texts[t])}
             got |= named & tests                       # ... and what is built on a helper that names it
             got |= {q for t in sorted(named - tests) for q in importers(texts, t)} & tests
@@ -838,33 +852,40 @@ def by_file(pieces, committed):
     return out
 
 
-def compared(files):
+def compared(files, but=None):
     """-> (the seconds the files that passed and have a committed time took, the seconds committed for them)."""
-    both = [(took, recorded) for _, took, recorded, ok in files.values() if ok and recorded is not None]
+    both = [(took, recorded) for n, (_, took, recorded, ok) in files.items() if ok and recorded is not None and n != but]
     return sum(t for t, _ in both), sum(r for _, r in both)
 
 
-def slowness(files):
-    """-> how many times its recorded time this run's work took, never under 1: a busy machine is slow at everything."""
-    took, recorded = compared(files)
+def slowness(files, but=None):
+    """-> how many times its recorded time this run's work took, never under 1: a busy machine is slow at everything.
+    but: the file judged, which does not excuse itself."""
+    took, recorded = compared(files, but)
     return max(1.0, took / recorded) if recorded else 1.0
 
 
-def over_the_line(files, long=None):
-    """v22.1 (K7): files: by_file's. -> [(piece name, its suite, what is wrong)] for each test file over LINE that LONG does not name."""
+def over_the_line(files, long=None, record=False):
+    """v22.1 (K7): files: by_file's. -> [(piece name, its suite, what is wrong)] for each test file over LINE that LONG
+    does not name. record: the times just taken are the ones to be committed, and are judged in the old ones' place."""
     long = LONG if long is None else long
-    allowed = LINE * SLOW_FACTOR * slowness(files)
     out = []
     for name, (suite, took, recorded, ok) in sorted(files.items()):
         if not ok or name.split(":", 1)[1] in long:
             continue
-        if recorded is not None and recorded > LINE:
-            out.append((name, suite, "%s is recorded at %.0fs, over the %.0fs a test file may take: make it faster, cut "
-                        "it in two, or name it in run_tests.py's LONG with its reason" % (name, recorded, LINE)))
+        said = None
+        allowed = LINE * SLOW_FACTOR * slowness(files, name)
+        if record:
+            if took > LINE:
+                said = "%s took %.0fs, over the %.0fs a test file may take, so no time is recorded" % (name, took, LINE)
+        elif recorded is not None and recorded > LINE:
+            said = "%s is recorded at %.0fs, over the %.0fs a test file may take" % (name, recorded, LINE)
         elif took > allowed:
-            out.append((name, suite, "%s took %.0fs, over the %.0fs a test file may take and the %.0fs this run allowed "
-                        "for a slow machine: make it faster, cut it in two, or name it in run_tests.py's LONG with its "
-                        "reason" % (name, took, LINE, allowed)))
+            said = ("%s took %.0fs, over the %.0fs a test file may take and the %.0fs this run allowed for a slow machine"
+                    % (name, took, LINE, allowed))
+        if said:
+            out.append((name, suite, said + ": make it faster, cut it in two, or name it in run_tests.py's LONG with its "
+                        "reason"))
     return out
 
 
@@ -1047,7 +1068,7 @@ def run_main(args, out):
 
 
 def run_body(args, out, root, result_path, suites, head, refuse):
-    last_failed = None
+    last_failed = was_quick = None
     if args.failed:                                  # read before the marker below takes the last result's place
         try:
             with open(result_path) as h:
@@ -1055,6 +1076,7 @@ def run_body(args, out, root, result_path, suites, head, refuse):
             if last.get("state") == "running":
                 return refuse("the last run did not finish (%s says running): no result to take the failed pieces "
                               "from" % result_path)
+            was_quick = last.get("quick")            # what it left out is still not run
             last_failed = {p["name"] for p in last["pieces"] if p["status"] != "ok"} | set(last.get("over_the_line", []))
             # review 2 (finding 1): a suite that failed as a suite is picked again whole, and judged again
             last_failed |= {s + ":whole" for s in last.get("suites_failed", [])}
@@ -1155,7 +1177,7 @@ def run_body(args, out, root, result_path, suites, head, refuse):
             return refuse("nothing selected: --file %s matches no test file of %s"
                           % (", ".join(unmatched), ", ".join(suites)))
         pieces = [p for p in pieces if any(holds(p, w) for w in wanted)]
-    quick = None
+    quick = was_quick
     if args.changed:
         changed, unknown = changed_since(root, args.changed)
         run_these = {}
@@ -1218,7 +1240,7 @@ def run_body(args, out, root, result_path, suites, head, refuse):
                                                                                          fence_checks)})
             suites_failed.append("fence")
     files = by_file(pieces, load_durations(root, (SEED,)))
-    over = [] if interrupted or args.serial else over_the_line(files)
+    over = [] if interrupted or args.serial else over_the_line(files, record=args.record)
     for name, suite, said in over:
         per[suite]["errors"] += 1
         failures.append({"suite": suite, "piece": name, "id": said, "traceback": said})

@@ -244,6 +244,30 @@ class OneLook(Kept):
             self.assertEqual(set(self.board.load(self.vault).orders) - before, {oid})
             self.assertEqual(self.board.item(self.vault, "orders", oid)["id"], oid)
 
+    def test_a_write_inside_it_starts_from_the_record_as_it_is(self):
+        """The second review of v22.1: a write is a read, an edit and a write back; from the look's old record, it took
+        back what another process had changed since."""
+        path = self.path()
+        with self.board.look(self.vault):
+            self.board.load(self.vault)
+            self.elsewhere(SET_RANK, path, "71")
+            self.board.change(self.vault, "clock-t2", {"log": "a line"}, "planner", C.W.NOW)
+        self.assertEqual(self.board.item(self.vault, "tasks", "clock-t2")["front"]["rank"], "71")
+
+    def test_the_floor_opens_no_task_from_a_look_that_is_over(self):
+        """The second review of v22.1: opens_pass wrote inside its look."""
+        import floor
+        self.board.change(self.vault, "clock-t2", {"state": "planned", "waits_for": []}, "planner", C.W.NOW, _derived=True)
+        written = []
+
+        def write(config, task, now, **change):
+            import board
+            self.assertEqual(board._looks(), {})
+            written.append(task)
+        with mock.patch.object(floor, "queue_write", write):
+            self.assertIn(("clock-t2", "open"), floor.opens_pass(self.config(), C.W.NOW))
+        self.assertIn("clock-t2", written)
+
     def test_an_unreadable_record_raises_inside_it_too(self):
         path = self.path()
         with open(path, "w") as h:

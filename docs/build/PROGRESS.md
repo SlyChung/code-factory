@@ -2793,3 +2793,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   commands look at the record once for all their notes, not once a note. A thread that meets an unreadable record no
   longer empties what another's look holds. A quick run follows a test helper that names a file to the tests built on it.
   A pull request's quick run fails on an unnamed skip and runs the MCP server's secret tests against the real server.
+- 2026-12-24 V22.1 review 2: five findings, all real, each shown failing first (12 failures, 1 error). A write under the
+  record's lock never starts from a look's older record, and the floor opens tasks after its look, not inside it: a change
+  by another process in between was taken back. A slow file no longer excuses itself; `--record` judges the time it would
+  write; a quick run picks the fence for every module its hook loads and the page suites for what they name; `--failed`
+  after a quick run is still no full pass.

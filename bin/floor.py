@@ -2596,11 +2596,21 @@ def goal_state(config, goal):
     return None
 
 
-@one_look
 def opens_pass(config, now):
     """K3.1: the method's first row where the notes say it: a planned task whose goal is working and everything it
     waits for is a task note that is done -> open. A wait the kit cannot read as a task (setup:, after:, a note it
-    cannot find) leaves the row to the vault (OPEN.md)."""
+    cannot find) leaves the row to the vault (OPEN.md). v22.1 (K3): found in one look, and written after it."""
+    out = []
+    for task in may_open(config):
+        if task_state(config, task) == "planned":              # the look is over: as it is now
+            queue_write(config, task, now, state="open", log="%s open" % today_mmdd(config, now))
+            out.append((task, "open"))
+    return out
+
+
+@one_look
+def may_open(config):
+    """The planned tasks opens_pass opens, in the order it finds them."""
     import vaultnotes
     out = []
     carried = carried_home(config)              # v18.5 (K6): a carried task opens when its receiving goal is working
@@ -2622,8 +2632,7 @@ def opens_pass(config, now):
                 continue
             waits = [vaultnotes.board_id(w) for w in props.get("waits_for") or []]
             if all(task_path(config, w) and task_props(config, w).get("state") == "done" for w in waits):
-                queue_write(config, task, now, state="open", log="%s open" % today_mmdd(config, now))
-                out.append((task, "open"))
+                out.append(task)
     return out
 
 
