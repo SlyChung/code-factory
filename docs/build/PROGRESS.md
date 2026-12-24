@@ -3010,3 +3010,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   planner's jobs do; and once the planner lists such a task in its new phase it is a plan, and a list. 1 test, failing before.
 - 2026-12-24 V22.3 review 22: 1 finding, real, fixed. A goal that holds only what was carried into it opens once the planner
   has listed that, on either list. More of 1 test, failing before.
+- 2026-12-24 V22.3 review 23: 1 finding, real, fixed. A task carried by a line written by hand is stamped when it moves, so
+  what was listed before is neither a list nor a plan in the phase it goes to. 1 test, failing before.

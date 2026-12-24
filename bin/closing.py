@@ -95,10 +95,10 @@ def listed(item):
     """Whether somebody put a task on a list of its phase; what an earlier close brought along came with its own, until it is
     listed again there."""
     on = item.get("list") or {}
-    if not on or not (item.get("carried") or item.get("brought")):
+    if not on or not (item.get("carried") or item.get("brought") or item.get("placed")):
         return bool(on)
-    came = max([c.get("at") or 0 for c in item.get("carried") or []] or [0])          # one brought was listed by the kit
-    return on.get("on") == MUST or on.get("by") != "kit" and (on.get("at") or 0) > came
+    came = max([c.get("at") or 0 for c in item.get("carried") or []] + [item.get("placed") or 0])          # one brought was listed by the kit
+    return on.get("by") != "kit" and (on.get("at") or 0) > came
 
 
 def planned_goals(rec):

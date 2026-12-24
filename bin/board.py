@@ -1955,8 +1955,10 @@ def edit_line(vault, nid, old, new, who, now):
         if new_item["front"] != item["front"]:
             raise Refused("edit: the front matter is `set`'s")
         new_item = dict(item, body=new_item["body"])
-        if kind == "goals" and who not in ("owner", "kit"):
-            _keeps_home(rec, new_item)
+        if kind == "goals":
+            placed = _homed(rec, new_item, who, now)
+            if placed:
+                return _save_many(vault, rec, [(kind, new_item)] + placed, who, now, "edit", {"line": old[:80]})
         return _save(vault, rec, kind, new_item, who, now, "edit", {"line": old[:80]})
 
 
@@ -2585,23 +2587,32 @@ KIT_FIELDS = {                       # a task's fields the kit keeps as the work
 }
 
 
-def _keeps_home(rec, goal):
-    """v22.3 (K1, K7): nor does a `carried forward::` line written by hand: a task of an open phase with lists is carried when the
-    phase closes. goal: a goal's item as it would read."""
+def _homed(rec, goal, who, at):
+    """v22.3 (K1, K7): the tasks a `carried forward::` line written by hand sends to another goal, each stamped `placed`: what
+    was listed before is no list and no plan there. Refused, but to the owner, where it takes a task out of an open phase with
+    lists: that is carried when the phase closes. goal: a goal's item as it would read. -> [("tasks", item)]"""
     import closing
     st = closing.of(rec)
-    was, goals = st.homes, rec.goals
+    was, goals, out = st.homes, rec.goals, []
     rec.goals = dict(goals, **{goal["id"]: goal})
     try:
         now = closing.homes(rec)
     finally:
         rec.goals = goals
     for t in sorted(was):
+        if now[t] == was[t]:
+            continue
+        item = json.loads(json.dumps(rec.tasks[t]))
+        item.pop("placed", None)
+        if now[t] != _goal_of(item):
+            item["placed"] = at
+        out.append(("tasks", item))
         here = st.phase(t)
         there = str(((goals.get(now[t]) or {}).get("front") or {}).get("phase") or "")
-        if here != there and here in st.on and not st.phases[here].get("closed") and not st.done(t):
+        if who not in ("owner", "kit") and here != there and here in st.on and not st.phases[here].get("closed") and not st.done(t):
             raise Refused("edit: %s stays in phase %s, whose lists the owner approved: what its punch list still holds is carried when "
                           "the phase closes, `factory board carry %s --to <a later phase's goal>` (the owner may)" % (t, here, here))
+    return out
 
 
 def _keeps_phase(rec, kind, nid, fields):

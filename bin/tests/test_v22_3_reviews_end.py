@@ -218,6 +218,23 @@ class Closing(C.Checking):
         self.cmd("owner", "sign", "6", "open", now=NOW + MIN)
         self.assertTrue(self.p("6").get("lists"))
 
+    def test_one_carried_by_hand_is_no_plan_and_no_list_until_it_is_listed_there(self):
+        import unplanned
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.tasks["shop-t9"]["front"]["goal"] = "[[shop-g1]]"        # shop-g2 has no task of its own
+            rec.phases["phase-5"]["lists"] = None                        # and nobody approved phase 5's
+            self.board._save_many(self.vault, rec, [("tasks", rec.tasks["shop-t9"]), ("phases", rec.phases["phase-5"])], "test", NOW, "set", {})
+        self.assertIn(("6", "shop-g2"), self.floor.taskless_goals(self.rec()))
+        self.cmd("keeper", "edit", "shop-g1", "## Requirements", "carried forward:: [[shop-t2]] - later · to [[shop-g2]]\n## Requirements",
+                 now=NOW + MIN)
+        self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "6")
+        self.assertIn(("6", "shop-g2"), self.floor.taskless_goals(self.rec()))
+        self.assertIn("it has no tasks", unplanned.why_not(self.rec(), "shop-g2"))
+        self.assertFalse(self.closing.listed(self.t("shop-t2")))
+        self.cmd("planner", "list", "shop-t2", "must", "--for", "shop-g2-r1", now=NOW + 2 * MIN)
+        self.assertNotIn(("6", "shop-g2"), self.floor.taskless_goals(self.rec()))
+
     def test_a_carried_task_is_not_moved_by_its_goal_s_name(self):
         self.closed_with_a_gap()
         self.no("is worked there, so its `goal` moves nothing", "planner", "set", self.a, "goal=clock-g1")
