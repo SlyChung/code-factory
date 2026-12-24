@@ -838,10 +838,6 @@ def _marks(r, asked=CODE, ran=None):
                 paths = vaultnotes.check_paths(m.group(1)) or []
             except vaultnotes.Malformed:
                 paths = []
-            if any(l.strip().startswith("found::") for l in r["lines"]):         # v22.3: a fault, which a check of form passes
-                out.append("  no test: read the page at the vault's commit, where the fault must be gone, and `%s` must pass" % " ".join(
-                    ["factory check vault"] + [shlex.quote(p) for p in paths]))
-                continue
             out.append("  no test: `%s` decides it, at the vault's commit" % " ".join(
                 ["factory check vault"] + [shlex.quote(p) for p in paths]))
     return out

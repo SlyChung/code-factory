@@ -308,19 +308,13 @@ class GapsForEachRequirement(C.Checking):
                          "short (store/bill.py:40, %s)." % a)
         self.assertEqual(self.wrong_of(b), [])
 
-    def test_two_of_the_vault_s_are_proven_by_its_check(self):
-        with open(os.path.join(self.vault, "Home.md"), "w") as h:
-            h.write("# Home\n")
-        page = os.path.join(self.vault, "Home.md")
-        a, b = self.found("vault", page + ":3", "It names no store"), self.found("vault", "nowhere:1", "It says too much")
+    def test_the_vault_s_own_are_merged_once_each_has_a_requirement(self):
+        a, b = self.found("vault", "Home.md:3", "It names no store"), self.found("vault", "Home.md:9", "The hours are last year's")
+        for t in (a, b):
+            self.no("%s has no requirement yet" % t, "planner", "merge", a, "--into", b, "--why", "one page")
+            self.board.add_requirement(self.vault, t, "Home says it as it is", "planner", P.NOW)
         self.cmd("planner", "merge", a, "--into", b, "--why", "one page")
-        self.assertEqual([r["lines"] for r in self.board.requirements(self.t(b))], [
-            ["  check:: vault", "  found:: nowhere:1"], ["  check:: vault · Home.md", "  found:: %s:3" % page]],
-                         "on the page it was found in, where there is one")
-        import inspections
-        self.assertIn("where the fault must be gone, and `factory check vault Home.md` must pass",
-                      inspections._marks(self.board.requirements(self.t(b))[1])[0])
-        self.assertEqual(self.wrong_of(b), [])
+        self.assertEqual(len(self.board.requirements(self.t(b))), 2)
 
     def test_a_fault_s_words_are_no_part_of_the_note_s_form(self):
         a = self.found("gamma", "store/run.sh:4", "Two faults:\n1. the script's [[ -z $STORE ]] test ^a\n2. it names [[Old Prices]]")

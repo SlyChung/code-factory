@@ -169,6 +169,9 @@ rework has been rehearsed.**
 - **A secret in a finding is refused by its shape** (a key, a token, a password beside its name, an address). One with no
   such shape is the `phase-checker`'s rule to keep.
 - **A carried task takes its orders along** to its new goal, one under way included, and their figures with them.
+- **A fault filed by the phase check or by a second look is a chore** of its repository: no section of the spec is behind it.
+- **Merging a task with no requirement yet** makes one of what was found and where. Of the vault's own, each is given one first.
+- **A task built and then sent on by a line** (its owner's run) stays, with its list, where it was built.
 - **A task taken to another phase by hand** (a `carried forward::` line, the owner's `set goal=`) leaves the list it was on, and
   what it was to prove is uncovered again. The planner lists it where it goes.
 - Weeks on Efficiency begin on Monday, and an order's tokens count in the week it ended.

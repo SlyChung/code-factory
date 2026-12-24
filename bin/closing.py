@@ -684,17 +684,14 @@ def _asked_to_drop(rec, tid, verb):
 FOUND_RE = re.compile(r"^Found (?:by|ruling on) .*?, at (\S.*?): (.+)$")
 
 
-def _said_as_one(vault, item, rid):
+def _said_as_one(item, rid):
     """The requirement of a task nobody gave one yet: what was found and where, whole, for a fault filed as found, else its
-    title; one sentence. The vault's own is proven by its check, on the page it was found in."""
+    title; one sentence."""
     found = next((m for l in board.body_lines(item) for m in [FOUND_RE.match(l)] if m), None)
     where, what = found.groups() if found else ("", board._title(item) or "What it asks for holds")
     what = re.sub(r"[.?!]+(\s+)(?=[A-Z0-9])", r";\1", board.one_line(what).rstrip(".?! "))
-    front, page = item.get("front") or {}, os.path.relpath(os.path.join(vault, re.sub(r":[0-9][0-9,:-]*$", "", where.strip("` "))), vault)
-    vaults = front.get("type") == "chore" and front.get("component") == "vault"
-    check = "  check:: vault" + (" · " + page if page.endswith(".md") and not page.startswith("..") and os.path.isfile(os.path.join(vault, page)) else "")
     return {"id": rid, "text": "%s%s (%s)." % ("Fixed: " if found else "", what, ", ".join(x for x in (where, item["id"]) if x)),
-            "lines": [check] + (["  found:: " + where] if found else []) if vaults else []}
+            "lines": []}
 
 
 def merge(vault, tid, into, why, who, now, ticked=()):
@@ -709,6 +706,10 @@ def merge(vault, tid, into, why, who, now, ticked=()):
         a, b = ((rec.tasks[t].get("front") or {}).get("component") for t in (tid, into))
         if a != b:
             raise board.Refused("merge: %s is %s's and %s is %s's: one task works in one repository" % (tid, a, into, b))
+        bare = [t for t in (tid, into) if b == "vault" and not board.requirements(rec.tasks[t])]
+        if bare:                                  # no test proves the vault's, and its check reads form only: the words are its own
+            raise board.Refused("merge: %s has no requirement yet, and would be judged by its text no more: first `factory board add "
+                                "requirement %s \"<one sentence>\"`" % (bare[0], bare[0]))
         builds = (rec.tasks[tid].get("front") or {}).get("builds")
         if builds and target["front"].get("type") == "chore":           # with a section behind it, it is a chore no more
             if b == "vault":
@@ -726,13 +727,13 @@ def merge(vault, tid, into, why, who, now, ticked=()):
                                 "them the other way round" % (tid, ", ".join(map(str, steps)), into))
         used = [int(r["id"].rsplit("-r", 1)[1]) for r in board.requirements(target) if re.search(r"-r[0-9]+$", r["id"])]
         n, block = max([0] + used), next((b for b in target["body"] if "requirements" in b), None)
-        moved = board.requirements(rec.tasks[tid]) or [_said_as_one(vault, rec.tasks[tid], tid)]
+        moved = board.requirements(rec.tasks[tid]) or [_said_as_one(rec.tasks[tid], tid)]
         if block is None:
             block = {"requirements": []}
             target["body"] += [{"text": ["", "## Requirements", ""]}, block]
         if not board.requirements(target):        # its own fault first
             n += 1
-            block["requirements"].insert(0, _said_as_one(vault, target, "%s-r%d" % (into, n)))
+            block["requirements"].insert(0, _said_as_one(target, "%s-r%d" % (into, n)))
         own = [r["id"] for r in board.requirements(target)]       # what an order that covers none was written for, and is judged by
         orders = [("orders", dict(o, covers=own)) for o in board.task_orders(rec, into) if o["status"] != "withdrawn" and not o.get("covers")]
         for r in moved:
