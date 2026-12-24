@@ -241,6 +241,12 @@ start; **outside the fleet**, the residual by week. The foot names the weights i
 gains **4 weeks** and **All** at daily bins and the same timeline; the Roadmap's planned and working cards read what the
 phase will cost (an estimate).
 
+**Inspections (v22.2).** A row a day, the newest first under the sum, from the record `factory board rule` writes
+(`<tools_dir>/floor/rulings.jsonl`; `collector/inspection_figures.py`): the denials of all verdicts and of first looks, the
+middle wait before an inspection started, then light beside strict (denied, the middle ruling's time, its tokens), the
+faults filed as tasks, and the faults found later in work that was confirmed. Tokens are the runs of the inspector's
+subagents whose description names the order (`wo-<n>:`), over the time it was ruled on. A dash was not measured.
+
 **The ledger fault's rows (v19.2).** Before v19.2 the ledger kept one running total per agent, and two sessions of one
 agent reporting in turn added a whole session's total as one minute's use. `factory ledger repair` (a dry run; then
 `--apply`) marks every agent's minute above `monitor.ledger_minute_bound`, with that minute's weights, wake-ups and

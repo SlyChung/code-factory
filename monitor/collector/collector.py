@@ -1432,6 +1432,7 @@ def efficiency_of(config, vault_dir, history, app):
         clock=app.clock, week_start=app.week_start, goals=goals, upgrades=upgrades, trials=trials,
         export_dir=config.at_root(os.path.join(config.layout["tools_dir"], "monitor", "export")),
         capacity=config.at_root(os.path.join(config.layout["tools_dir"], "floor", "capacity.jsonl")),
+        rulings=config.at_root(os.path.join(config.layout["tools_dir"], "floor", "rulings.jsonl")),      # v22.2 (K5)
         checks=checks,
         wait=kept.REQUEST_WAIT)                                                          # v21 (K8)
 

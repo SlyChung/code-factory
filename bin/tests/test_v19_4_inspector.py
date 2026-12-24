@@ -65,6 +65,7 @@ class Definitions(unittest.TestCase):
             with self.subTest(rule=rule[:50]):
                 self.assertIn(flat(rule), text)
         self.assertRegex(text, r"(?i)there is no sampling")
+        self.assertIn("each requirement with no test", text.split("What you return")[1].lower())      # v22.2, review 12
 
     def test_none_is_read_by_the_inspector_s_own_session(self):
         for page in ("CLAUDE.md", "charter.md"):
@@ -77,10 +78,25 @@ class Definitions(unittest.TestCase):
     def test_the_names_by_type(self):
         sys.path.insert(0, os.path.join(KIT, "hooks"))
         import factory_config
-        self.assertEqual(factory_config.subagents_of("inspector"), ("scout",) + tuple(THREE))
+        self.assertEqual(factory_config.subagents_of("inspector"), ("scout",) + tuple(THREE) + ("order-inspector",))
         for name in THREE:
             self.assertEqual(factory_config.subagent_source("inspector", name), "inspector/%s.md" % name)
             self.assertNotIn(name, factory_config.subagents_of("trade"))
+
+
+class TheOrderInspector(unittest.TestCase):
+    """v22.2 (K1): the one that inspects an order whole and proposes: the inspector's own model unless the factory names
+    one, and helpers of its own."""
+
+    def test_its_definition(self):
+        fm, text = S.front(os.path.join(KIT, "agents", "inspector", "order-inspector.md"))
+        self.assertEqual((fm["name"], fm["model"]), ("order-inspector", "inherit"))
+        self.assertEqual([t.strip() for t in fm["tools"].split(",")],
+                         ["Read", "Grep", "Glob", "Bash", "Write", "Agent", "Skill"], "Write: its answer's file")
+        self.assertRegex(flat(text), r"(?i)you file no ruling")
+        self.assertLessEqual(len(text.split()), 500, "at most 500 words")
+        self.assertIn("Light", flat(text))
+        self.assertIn("Strict", flat(text))
 
 
 class Settings(unittest.TestCase):

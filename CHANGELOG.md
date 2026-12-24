@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v22.2 | at the tag | Inspections that keep up: one subagent inspects each report and proposes the verdict, every place holding a report is ruled on at once, light or strict by risk, every fault in the first denial, and what an inspection costs and misses on the Efficiency screen | kit | proposed |
 | v22.1 | at the tag | The kit's tests answer in minutes: a full run in a third of the time with nothing dropped, a quick run for each push, and a line that keeps it so; the live watcher reads the board once while nothing changed | kit | proposed |
 | v21.7 | at the tag | Where every place is, on one screen: which are open, who holds each and on which order, which are lent to the inspector and which could be filled now, with a day's or a fortnight's history from a record that is never trimmed | monitor | proposed |
 | v21.6 | at the tag | A quick check of the usage before a hold lifts: one small call asks for the week's figure just before the clock would lift a hold, and the dashboard says when the week was read and by what | kit | proposed |
@@ -79,6 +80,117 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v22.2
+
+**v22.2: inspections that keep up.** From the owner's brief of 2026-12-23 (`docs/build/v22/V22.2-BRIEF-INSPECTIONS.md`), the
+second of the v22 rework. On the first factory's first day on v21.7 an order was built in 14.5 minutes, waited 14 for an
+inspection to start and was ruled on in 15; the inspector's session passed its cap eight times; and 39% of the verdicts
+were denials, most for a wrong version somebody had invented. **On `v22-dev`: nothing here is installed until the whole
+rework has been rehearsed.**
+
+### One subagent for each report (K1)
+
+- **The `order-inspector`**, new: one for each report, a clean start, briefed with the order's number. It reads
+  `factory board brief <wo>`, starts the `test-inspector`, `test-runner` and `code-checker` it needs, and writes a proposed
+  verdict to the file the brief names.
+- **The inspector files it and reads nothing else:** `factory board rule <wo> --answer <file>`. The kit checks the answer
+  before it rules: in the form, for this order, at the commit reported, a confirm with no fault, a denial with each
+  fault's requirement, question, place and what, within the word limit. Anything else is refused and rules nothing. The
+  command prints the conformance row, and each line for the vault.
+- **Each row says what is proved.** A tests order's rows read `pending`, or `passing` for a test marked existing; a
+  requirement denied never reads as proved. An `owner run` row carries its command, and the kit prints the run request, which
+  the inspector may now file on the order it has just ruled on.
+- **The plain `factory board rule <wo> confirm` and `deny` are the owner's only now.**
+- **Missing or refused, a new one is briefed once.** A second time the order is reported stuck, still reported work, and
+  goes back to reported when the owner frees it.
+- **What the rules said, and say now.** Until v22.2 every subagent returned findings, never a ruling. One returns a
+  proposed verdict now; the ruling is still the inspector's. The fence refuses `factory board rule` from any subagent of
+  the inspector's, its own or a general one, by the command or by the kit's own script.
+
+### Every place can be lent (K2)
+
+- **No fixed four.** Every place that holds a report is ruled on at once, one report to a repository, the longest waiting
+  first. A number written in `board.inspector_rulings` still caps it. A report that comes in while others are inspected is
+  told to the inspector at its own prompt, and waits for none of them.
+- **Claude Code's own limit is respected, helpers counted:** 64 subagents at once, 32 on a machine of 4 GB or less, so 16
+  or 8 reports at the default three helpers each. Past it reports queue, and Lanes, Places and Health's line say whether
+  it is the written number or Claude Code's limit.
+- **What each fact needs** (Claude Code's changelog, read 2026-12-24): a subagent may start subagents from 2.1.172; the two
+  limits' variables are read from 2.1.217; 64 and 32 are the defaults from 2.1.349. An older CLI ignores the variables:
+  before 2.1.172 the `order-inspector` is given no Agent tool, and does its helpers' work itself.
+- A factory with no extra places rules one report at a time, as before.
+
+### Light or strict (K3)
+
+- **Strict** is an order that touches stored data (`data`), keys, sign-in or permissions (`access`), or a contract other
+  repositories depend on (`contract`). Everything else is light. `method/inspection.md` has the table of what each must
+  catch, may deny for and may not.
+- **The planner marks it:** `factory board add order ... --risk data|access|contract|none`. `board.strict_paths` names paths
+  that always count. An order with no mark is judged when it is inspected.
+- **An inspection raises, never lowers.** An answer that calls a marked order light is refused. What the tests' inspection
+  raised holds for the code order, and for the order that replaces a withdrawn one.
+
+### Every fault, and the second look (K4)
+
+- **A denial lists every fault found.** The checklist is finished.
+- **A second look** is given the earlier rulings, and what changed since. A new fault in a part that did not change is filed
+  once as a task for the planner, linked to its order (`from_order`), and does not deny. One that is no fault the planner
+  closes with its reason: `factory board set <task> state=done why="<why>"`. A fault an earlier denial named, or on a line
+  written since, cannot be put off this way.
+- **Four faults still deny on any look:** it loses data, records something false, stops for good, or opens a security hole.
+- **A denial against an earlier ruling on the order names it and says why it was wrong,** or it is refused.
+
+### Measured (K5)
+
+- **`<tools_dir>/floor/rulings.jsonl`**, new, a line a ruling: the wait, the time taken, light or strict, which look, each fault
+  and the question it failed, and the tasks filed.
+- **`factory board fault <wo> --requirement <id> --where --what`**, new, for whoever finds a fault in work already confirmed. It
+  records it and moves nothing.
+- **Efficiency has a section, Inspections:** a row a day, denied of all and of first looks, the middle wait and ruling time,
+  the tokens, light beside strict, the tasks filed and the faults found later.
+
+### Defaults one edit can undo
+
+| Default | Where | Value |
+| --- | --- | --- |
+| The most reports ruled at once | `board.inspector_rulings` | none: as many as places hold a report, up to Claude Code's limit |
+| The `order-inspector`'s model | `agents.<stem>.subagent_models` | `inherit`, the inspector's own |
+| Its effort | `[effort.subagents.inspector]` `order-inspector` | the inspector's own |
+| The most words in an answer | `board.answer_words` | 500 |
+| The paths that make an order strict | `board.strict_paths` | none |
+| The new faults that deny on a second look | `board.second_look_denies` | all four |
+| How deep the inspector's subagents nest | `[subagents.inspector]` `depth` | 2 |
+| Its helpers at once, for each report | `[subagents.inspector]` `concurrent` | 3 |
+| Who may record a fault found later | `[board.may]` `fault` | the vault, the planner, the inspector, the trades |
+
+### Limits
+
+- **An answer's file is in the system's temp folder,** so any agent allowed to write there could change one before it is
+  filed. The kit checks its order, its commit and its form, not who wrote it.
+- **Whether a fault is new, or in a part that changed, is checked by the path it names.** Where the kit cannot read the
+  repository it takes the answer's word. A fault counts as named before by its requirement, its question and its file, so
+  one in another place of the same file still denies; it is held back from `later` only at the same line. The paths an order touched are those of its commits since its pick; where they, or
+  its repository, cannot be told and `board.strict_paths` is set, it counts as strict.
+- **A ruling's tokens** are found by the run's description, so a run described another way is not counted.
+- **The trial is open:** ten reports the first factory has ruled on, ruled on again by these pages. It waits for the
+  owner's invented equivalents.
+
+### Upgrading
+
+1. Let the inspector finish what it is ruling on, or hand it back, before its files change: with the factory down, no
+   order is in the middle of a ruling. A report not ruled on yet stays reported, and the new inspector is told of it.
+2. **Take your own `inspector_rulings` line out of `factory.toml`, or the four stays.** Before the install: the inspector's
+   session is sized for as many as this says when its settings are written. Changed later, run `factory apply settings` and
+   restart the inspector.
+3. `factory apply kit v22.2`; `factory verify`; then `factory down`, `factory up`, `factory monitor restart`.
+4. **A factory with its own `[board.may]` rows** adds `fault` to each type that may record one, and `stuck` to the
+   inspector's where it is missing.
+5. A `depth` or `concurrent` of your own in `[subagents]` holds for the inspector too. With `depth = 1` its
+   `order-inspector` works without helpers.
+
+**A running factory.** Open orders carry no mark, and are judged when they are inspected. The figures start at the first
+ruling after the install. `upgrades/v22.2.toml` names the inspector's and the planner's files.
 
 ## v22.1
 

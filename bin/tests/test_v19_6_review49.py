@@ -216,7 +216,7 @@ class ProbeHooks(PR.Probe):
         self.assertEqual(len(started), 3, lines)
         self.assertEqual(code, 2)
         self.assertTrue(lines[-1].startswith("refused: the usage gate is shut"), lines)
-        self.assertIn("16 not started", lines[-1])
+        self.assertIn("17 not started", lines[-1])
         self.assertEqual(len(self.rows()), 3)
 
 

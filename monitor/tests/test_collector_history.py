@@ -182,7 +182,8 @@ class DataRule(Base):
             "subagent_runs": ["key", "ord", "agent", "name", "model", "t0", "start_size", "calls", "input", "output",
                               "cache_read", "cache_write",
                               "probe",      # v19.6 (K2): 1 when the run was the probe's, a flag
-                              "effort"],    # v19.6 (K3): the level the definition gave, a word
+                              "effort",     # v19.6 (K3): the level the definition gave, a word
+                              "about"],     # v22.2 (K5): the work order its description names, a number, never the words
             # v19.2 (A6): a reading the ledger did not add: a time, an agent, a session id, a kind, a count
             "ledger_anomalies": ["t", "agent", "session", "kind", "tokens"],
             # v17.9 (K1): a main session's context over time, for a compaction's before and after: a name, a time, a count

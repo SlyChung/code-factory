@@ -36,13 +36,13 @@ SKILLS[("planner", "file-a-gap")] = ("method/planning.md", ["Filing a gap"],
 
 # v19.4 (K2): the inspector's three, from its procedures page; it rules from what its subagents return
 SKILLS[("inspector", "inspect-a-tests-order")] = ("method/inspection.md", ["Inspecting a tests order"],
-                                                  "Brief the test-inspector, then rule from what it returns. Use when "
-                                                  "a tests order is reported to you.")
+                                                  "The order-inspector's: brief the test-inspector, then propose the "
+                                                  "verdict. Use when the brief names a tests order.")
 SKILLS[("inspector", "inspect-a-code-order")] = ("method/inspection.md", ["Inspecting a code order, and a task's last",
                                                                           "Inspecting a check order (`kind: met`)"],
-                                                 "The test-runner, a code-checker for each requirement, the table "
-                                                 "check, then the ruling. Use when a code or check order is reported "
-                                                 "to you.")
+                                                 "The order-inspector's: the test-runner, the code-checker, the table "
+                                                 "check, then the verdict. Use when the brief names a code or check "
+                                                 "order.")
 SKILLS[("inspector", "work-a-merge")] = ("method/inspection.md", ["Working a merge order"],
                                          "The test-runner from the commit last checked to the newest, the rows, the "
                                          "citations, then `checked`. Use when you pick a merge order.")

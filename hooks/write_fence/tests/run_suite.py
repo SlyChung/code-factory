@@ -2672,9 +2672,9 @@ def review_46_inspector_subagents():
     conf = VAULT_DIR + "/Conformance"
     shop = P("builders/alpha")
     copy = os.path.join(TMP, "copy-1")
-    for sub in ("test-runner", "code-checker", "test-inspector"):
+    for sub in ("test-runner", "code-checker", "test-inspector", "order-inspector"):      # v22.2 (K1): and the last
         a = dict(agent_id="sa1", agent_type=sub)
-        for cmd in ("factory board rule wo-%d confirm" % 7, "factory board rule wo-%d deny --failed clock-t2-r1 no" % 7,
+        for cmd in ("factory board rule wo-%d confirm" % 7, "factory board rule wo-%d --answer %s" % (7, copy), "factory board rule wo-%d deny --failed clock-t2-r1 no" % 7,
                     "factory board checked wo-%d %s" % (7, "a" * 40), "factory board stuck wo-%d --why x" % 7):
             B("review 46 %s never rules: %s" % (sub, " ".join(cmd.split()[1:3])), "inspector", cmd, 2,
               "INSPECTOR_SUBAGENT", **a)
@@ -2689,6 +2689,24 @@ def review_46_inspector_subagents():
             shop, copy), 0, **a)
         W("review 46 %s writes in the temp folder" % sub, "inspector", os.path.join(copy, "out.txt"), 0, **a)
         W("review 46 %s and its scratchpad" % sub, "inspector", os.path.join(SCRATCH, "notes.md"), 0, **a)
+        B("v22.2 %s reads its brief" % sub, "inspector", "factory board brief wo-%d" % 7, 0, **a)
+        B("v22.2 %s reads it by the command's path too" % sub, "inspector", "%s board brief wo-%d" % (
+            os.path.join(os.path.dirname(KIT_HOOKS), "bin", "factory"), 7), 0, **a)
+        B("v22.2 %s rules by no path" % sub, "inspector", "%s board rule wo-%d confirm" % (
+            os.path.join(os.path.dirname(KIT_HOOKS), "bin", "factory"), 7), 2, "INSPECTOR_SUBAGENT", **a)
+        B("v22.2 %s checks a generated file" % sub, "inspector", "factory table check %s" % shop, 0, **a)
+    # v22.2 (K1): no subagent of the inspector's files a verdict, whoever it is and however it runs the kit
+    for sub, a in (("a general one", dict(agent_id="sa2", agent_type="general-purpose")),
+                   ("one the hook input does not name", dict(agent_id="sa3"))):
+        for cmd in ("factory board rule wo-%d confirm" % 7, "factory board rule wo-%d --answer %s" % (7, copy),
+                    "python3 %s board rule wo-%d confirm" % (os.path.join(os.path.dirname(KIT_HOOKS), "bin", "factorycli.py"), 7),
+                    "python3 -W ignore -X dev %s board rule wo-%d  confirm" % (
+                        os.path.join(os.path.dirname(KIT_HOOKS), "bin", "factorycli.py"), 7),
+                    "uv run %s board rule   wo-%d confirm" % (os.path.join(os.path.dirname(KIT_HOOKS), "bin", "factory"), 7),
+                    "PYTHONPATH=%s python3 -m factorycli board rule wo-%d confirm" % (
+                        os.path.join(os.path.dirname(KIT_HOOKS), "bin"), 7)):
+            B("v22.2 %s never rules: %s" % (sub, " ".join(cmd.split()[-3:])), "inspector", cmd, 2, "INSPECTOR_SUBAGENT", **a)
+        B("v22.2 %s reads the board" % sub, "inspector", "factory board show wo-%d" % 7, 0, **a)
     B("review 46 the inspector itself still rules", "inspector", "factory board rule wo-%d confirm" % 7, 0)
     W("review 46 and writes its conformance note", "inspector", P(conf + "/clock-t2.md"), 0)
 
@@ -3055,7 +3073,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3072
+CHECKS = 3117
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

@@ -606,6 +606,8 @@ OPEN_INSPECTOR_LINE = ("%s is open on your job list (%s). factory board jobs %s:
                        "it first; otherwise pick the top open order (method/the-loop.md).")
 REOPENED_LINE = ("%s was denied after your session was cleared: %s It is open on your job list again. "
                  "factory board jobs %s")
+CODE_OPEN_LINE = ("%s is open on your job list again (%s), its tests accepted and frozen: write its code. factory board show "
+                  "%s names the commit; factory board jobs %s")
 RULE_LINE = "%s is reported, on your job list to rule on (%s). factory board jobs %s"
 
 
@@ -655,6 +657,8 @@ def tell_line(rec, o, stem, freed=False, rules=False):
         return REOPENED_LINE % (o["id"], note, stem)
     if freed:
         return FREE_LINE % (o["id"], task, stem)
+    if o["status"] == "open" and last == "confirm" and board.phase_of(o) == "code":     # v22.2: ruled on after it was stuck
+        return CODE_OPEN_LINE % (o["id"], task, o["id"], stem)
     return (OPEN_INSPECTOR_LINE if rules else OPEN_LINE) % (o["id"], task, stem)
 
 
@@ -741,6 +745,13 @@ TELLS_KEPT = 200                  # v21.7: of the tells and of their ends: far m
 def tell_said(state, stem, ids, now):
     """v21.7: a line that names these orders to be picked, or ruled on, went in: for the record of the tells."""
     state["tells_said"] = ((state.get("tells_said") or []) + [[now, stem, i] for i in ids])[-TELLS_KEPT:]
+
+
+def told_since_report(state, stem, o, lane):
+    """v22.2 (K2): whether a line named this report to the inspector since it was reported, and in the session it has now:
+    one cleared or restarted since knows of its list's top alone."""
+    since = max(o.get("since") or 0, (lane or {}).get("session_t0") or 0)
+    return any(s == stem and i == o["id"] and t >= since for t, s, i in state.get("tells_said") or [])
 
 
 def tells_end(state, ids, now, rec=None):
@@ -932,8 +943,10 @@ START_PLACES_LINE = ("Your session is clear, and you have a place for each of th
                      "order, hand each to its own subagents in the background, and end your turn (method/the-loop.md). "
                      "factory board jobs %s")
 RULE_SEVERAL_LINE = ("%d reports wait for your verdict: rule these %d at once, the longest waiting first, one to a "
-                     "repository, each through its own subagents (%s), and file each verdict by itself; the rest wait "
-                     "their turn (method/inspection.md). factory board jobs %s")
+                     "repository, each through its own order-inspector (%s), and file each verdict by itself; any "
+                     "other waits its turn (method/inspection.md). factory board jobs %s")
+RULE_BESIDE_LINE = ("Those your order-inspectors are on go on as they are: start one for each of the others, and end your "
+                    "turn")
 NOBODY_LINE = ("%s: %s picked and none of your subagents is running, and your turn has ended with nothing filed for "
                "%s. Dispatch each again to its subagents, or end it on a form (method/the-loop.md).")
 
@@ -1189,8 +1202,10 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
                   boxes=None, reached=None):
     """v21 (K2, K4): told once, between its turns, what a place lets it take beside what it has in work: a trade every
     order it has a place for (v21.5, K1: offer, places.fill's), the inspector how many reports it may rule at once
-    when that is more than one. reached: each trade told is added to it."""
+    when that is more than one; v22.2 (K2): and each report that comes in while its order-inspectors are at work, at its
+    own prompt, so a report never waits for another's inspection to end. reached: each trade told is added to it."""
     import fleetwatch
+    import housekeep
     import places
     out = []
     told = state.setdefault("several_told", {})
@@ -1211,7 +1226,14 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
         if not places.multi(config, stem) or stem in busy_now or stem in listening or not running(stem):
             told.pop(stem, None) if not running(stem) else None
             continue
-        if not fleetwatch.turn_over(lanes.get(stem)):
+        lane = lanes.get(stem)
+        at_work = not fleetwatch.turn_over(lane)     # its subagents, or itself: only at its own prompt is it told
+        cap = config.fresh_for(stem).get("threshold")
+        if at_work and cap and ((lane or {}).get("context_tokens") or 0) > cap:
+            continue                              # past its context's threshold: those it is on end, and it is cleared
+        if at_work and (not fleetwatch.own_turn_over(lane) or not (boxes or {}).get(stem, True)
+                        or stem in (state.get("starts_owed") or {}) or stem in (state.get("clears_owed") or {})
+                        or housekeep.open_run(config, stem)):
             continue
         waiting = [o for o in places.to_rule(rec) if o.get("agent") != stem or o.get("kind") == "met"]
         ruling, queued, _ = places.to_rule_now(config, rec, stem)   # v21.2 (K2): up to board.inspector_rulings,
@@ -1219,9 +1241,12 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
         if n < 2:
             continue
         key = "rule:" + ",".join(o["id"] for o in ruling)
-        if key in (told.get(stem) or []):
+        if (at_work or key in (told.get(stem) or [])) and all(
+                told_since_report(state, stem, o, lane) for o in ruling):
             continue
         line = RULE_SEVERAL_LINE % (len(waiting), n, ", ".join(o["id"] for o in ruling), stem)
+        if at_work:
+            line += ". " + RULE_BESIDE_LINE
         got = send(stem, line)
         if not went_in(got):
             out.append((stem, "not told, its line did not go in (%s): %s" % (not_in(got), key)))
@@ -1407,6 +1432,12 @@ def pane_lanes(config, lanes, now, activity=None, every=False):
         out[stem] = {"state": "idle" if over else "working", "last_call": t,
                      "context_tokens": None, "session": None, "session_t0": None, "subs_running": 0, "pane": True}
     return out
+
+
+def _reported_to(o, stem):
+    """Whether the order is a report this inspector rules on, not one it works itself: another's, or a check order,
+    which carries its own name."""
+    return o.get("agent") not in (stem, None) or o.get("kind") == "met"
 
 
 def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=None, lanes=None, holding=None,
@@ -1820,7 +1851,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     for e in log:                                 # F4: a pick or a form by an agent names the order its session works,
         who, oid = e.get("who"), e.get("id")      # seen between two passes
         o = rec.orders.get(oid or "")
-        if (e.get("what") in ("pick",) + ENDINGS and o is not None and o.get("agent") == who
+        if (e.get("what") in ("pick",) + ENDINGS and o is not None and o.get("agent") == who and o.get("kind") != "met"
                 and (agents.get(who) or {}).get("order") != oid and (config.agents.get(who) or {}).get("type") in LIST_TYPES):
             agents[who] = {"order": oid, "phase": "working", "since": now}
     had = state.get("finishing") if isinstance(state.get("finishing"), dict) else {}
@@ -1985,10 +2016,14 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     ruled = {}                                    # the second review of #44 (F9): a ruling ends the inspector's order
     for e in log:
         who = e.get("who")
-        if str(e.get("what") or "").startswith("rule ") and (config.agents.get(who) or {}).get("type") == "inspector":
+        if (config.agents.get(who) or {}).get("type") != "inspector":
+            continue
+        if str(e.get("what") or "").startswith("rule "):
             ruled.setdefault(who, []).append(e.get("id"))
+        elif e.get("what") == "stuck" and _reported_to(rec.orders.get(e.get("id")) or {}, who):
+            ruled.setdefault(who, []).append("%s (stuck)" % e.get("id"))      # v22.2 (K1): a report it could not rule on
     for stem, ids in sorted(ruled.items()):
-        left = [o["id"] for o in places.to_rule(rec) if o.get("agent") != stem or o.get("kind") == "met"]
+        left = [o["id"] for o in places.to_rule(rec) if _reported_to(o, stem)]
         if multi(stem) and left:                  # v21 (K4): cleared once nothing is left to rule, or past its cap
             out.append((stem, "ruled on %s; not cleared, %s still to rule" % (", ".join(ids), ", ".join(left))))
             continue

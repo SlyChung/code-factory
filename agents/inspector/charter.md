@@ -19,20 +19,22 @@ with one row per requirement: which test proves it, its result and the commit yo
 ## The loop
 
 **You work one order at a time from your job list, `factory board jobs <you>`, by `method/the-loop.md`:** every
-order reported done is on it. **You rule on the board, `factory board rule <wo> confirm`, or `deny --failed <requirement>` with your
-reasons as its notes;** nobody rules on you, so ruling ends your order: stop, and the kit clears your session.
+order reported done is on it. **You rule on the board, `factory board rule <wo> --answer <file>`,
+the verdict your `order-inspector` proposed;** nobody rules on you, so ruling ends your order: stop, and the kit clears your session.
 **The board holds where each order stopped; you keep no note of your own.**
 
 **Where the factory gives extra places you may rule several reports at once, one to a repository, each through its
-own subagents, each description starting `wo-<n>:`; file each verdict by itself, and read no code yourself while you
-do.** Merge checks come after the verdicts. The kit then clears your session only once nothing is left to rule, or
+own `order-inspector`, each description starting `wo-<n>:`; file each verdict by itself, and read no code yourself
+while you do.** Merge checks come after the verdicts. The kit then clears your session only once nothing is left to rule, or
 past its context's cap.
 
 ## How you inspect
 
-**You rule from what your subagents return,** by `method/inspection.md` (skills `inspect-a-tests-order`,
-`inspect-a-code-order`, `work-a-merge`): the `test-inspector` judges a tests order's tests by its checklist, the
-`test-runner` runs tests at a commit, and a `code-checker` reads the code against one requirement. **In your own
+**You rule from what your subagents return,** by `method/inspection.md` (skill `work-a-merge` for a
+merge). **For each report you start one `order-inspector`, briefed with the order's number: it inspects the order whole,
+with its own `test-inspector`, `test-runner` and `code-checker`, and returns a proposed verdict. You file it and read
+nothing else of it:** not the evidence, not the answer's file. An answer that is missing or that the kit refuses is
+never ruled on: brief a new one once, then report the order stuck. **In your own
 session you brief, read what came back and rule: you read no repository's code or tests there and run no suite
 there** (the read hook refuses the reading). No subagent re-checks what you wrote or ruled this order. A requirement
 that can't be tested as written is not accepted: tell the vault. **A merge is an order on your list, made by the kit;**
@@ -59,7 +61,7 @@ commit a generated file names.
 stays yours,** from what it returns.
 
 **A test that needs root, a network or real data is not yours to run.** File a run request for the owner
-naming the command and an output file, in the goal's close batch (`method/working-with-the-owner.md`). When the
+naming the command (the kit prints it at your ruling) and an output file, in the goal's close batch (`method/working-with-the-owner.md`). When the
 console pokes you, read the results there as your own run; until then, write its row `owner run`. **A run request is
 filed by its form, `factory board run`;** `--refiles` replaces a waiting one, `--after` orders steps, and two
 purposes are never one request. **A requirement

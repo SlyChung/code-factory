@@ -29,6 +29,7 @@ import datetime
 import json
 import math
 import os
+import re
 import sqlite3
 import stat
 import threading
@@ -402,6 +403,9 @@ class HistoryStore:
             for table in ("ledger", "sessions", "orders", "subagent_runs"):   # v19.6 (K3): the effort beside the model
                 if "effort" not in {r[1] for r in self.db.execute("PRAGMA table_info(%s)" % table).fetchall()}:
                     self.db.execute("ALTER TABLE %s ADD COLUMN effort TEXT NOT NULL DEFAULT ''" % table)
+            if "about" not in {r[1] for r in self.db.execute("PRAGMA table_info(subagent_runs)").fetchall()}:
+                # v22.2 (K5): the order a run's description names, whoever holds it (an inspector's names a trade's)
+                self.db.execute("ALTER TABLE subagent_runs ADD COLUMN about TEXT NOT NULL DEFAULT ''")
             lanes = {r[1] for r in self.db.execute("PRAGMA table_info(lanes_now)").fetchall()}
             for col, kind in (("session", "TEXT"), ("session_t0", "REAL"),        # v19.2 (A6): the lane's session
                               ("own_state", "TEXT")):                             # v21.5: its own loop's state
@@ -618,9 +622,12 @@ class HistoryStore:
         self.subrun[aid] = {"key": key, "sized": False}
         if not isinstance(a.get("tokens"), dict):
             self.fresh.add((aid, None))
-        self.ops.append(("INSERT OR IGNORE INTO subagent_runs(key, ord, agent, name, model, t0, effort) "
-                         "VALUES (?, ?, ?, ?, ?, ?, ?)", (key, order or "", agent, sub, model, t0,
-                                                          self._effort(aid, fresh=True))))
+        said = (a.get("task") or {}).get("title") if isinstance(a.get("task"), dict) else None
+        about = re.match(r"\s*(wo-[0-9]+)(?![0-9])", said) if isinstance(said, str) else None        # v22.2 (K5)
+        self.ops.append(("INSERT OR IGNORE INTO subagent_runs(key, ord, agent, name, model, t0, effort, about) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (key, order or "", agent, sub, model, t0,
+                                                             self._effort(aid, fresh=True),
+                                                             about.group(1) if about else "")))
 
     def _state(self, aid, state, now):
         c = self.cur[aid]
@@ -1315,6 +1322,14 @@ class HistoryStore:
         with self.lock:
             got = self.db.execute("SELECT name, agent, t0, start_size, probe FROM subagent_runs ORDER BY t0, key").fetchall()
         return [{"name": n, "agent": a, "t": t, "start_size": s, "probe": bool(p)} for n, a, t, s, p in got]
+
+    def about_runs(self, agents):
+        """v22.2 (K5): the runs of these agents' subagents whose description names an order: [(order, start, tokens)]."""
+        self.flush()
+        with self.lock:
+            got = self.db.execute("SELECT about, t0, input + output + cache_read + cache_write, agent FROM subagent_runs "
+                                  "WHERE about != '' AND probe = 0 ORDER BY t0, key").fetchall()
+        return [(order, t0, n or 0) for order, t0, n, agent in got if agent in agents]
 
     def subagent_days(self, tz, frm=None, to=None):
         """v19.6 (K2): per subagent type per day (the factory's), a run counted on the day it began: runs, tokens, and

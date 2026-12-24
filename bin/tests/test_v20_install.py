@@ -259,7 +259,7 @@ class TheOneFile(unittest.TestCase):
         ran = [n[:-5] for n in os.listdir(os.path.join(C.T.KIT, "upgrades")) if n.endswith(".toml")]
         ran = [r for r in ran if fleetkit.number(r) <= fleetkit.number("v18")]       # what a factory on v18 has
         walked = {}
-        for r in ran + V18 + ["v20"]:
+        for r in ran + V18 + ["v20", "v22.2"]:      # v22.2 (K1): the order-inspector is its manifest's
             for c in (manifest(r) or {}).get("change", []):
                 if c["check"] == "same_as":
                     walked.setdefault(c["agents"].split(":", 1)[1], set()).add(c["path"])

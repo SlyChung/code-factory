@@ -98,7 +98,7 @@ class TestsAcceptedIsNotADenial(Review):
         self.report()
         self.assertEqual(self.run_board("rule", self.one, "deny", "--failed", "clock-t2-r1", "the tests pin setup", where="inspector").returncode, 0)
         self.run_pass(NOW + 2 * MIN)
-        self.assertIn("%s was denied: failed clock-t2-r1: the tests pin setup" % self.one, " ".join(self.typed_to("readers")))
+        self.assertIn("%s was denied: failed clock-t2-r1: 1. clock-t2-r1, exercises, at store/x.py:1: the tests pin setup" % self.one, " ".join(self.typed_to("readers")))
 
 
 class ClearsWaitAndAreChecked(Review):

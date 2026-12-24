@@ -1,0 +1,892 @@
+#!/usr/bin/env python3
+"""inspections.py -- v22.2 (K1, K3, K4, K5): one subagent inspects a report; the inspector files what it answers.
+Standard library only.
+
+  factory board brief <wo>                  what the order-inspector reads first: the order, how strict it is judged,
+                                            which look this is, what earlier rulings said, and the form of its answer
+  factory board brief <wo> --check <file>   its own check of its answer, before it returns: the refusals of `rule`
+  factory board rule <wo> --answer <file>   the inspector files the answer as the ruling; one that is missing, not in
+                                            the form, or of another order or commit is refused and nothing is ruled
+  factory board fault <wo> ...              a fault found later in work that was confirmed
+
+The answer is one JSON object (FORM). The kit works out what it can itself, and refuses an answer that says otherwise:
+how strict the order is (K3: the planner's mark, the setting's paths, an earlier raise; an answer may raise it, never
+lower it), which look this is (K4: a fault in a part that did not change, and that no earlier denial named, does not
+deny again but by one of the four exceptions; it is filed once as a task for the planner), and how many words it may
+be. What only a reader can judge (whether a wrong build is one the requirement's words rule out) is method/inspection.md's.
+
+The record of each ruling (K5) is <tools_dir>/floor/rulings.jsonl: {"what": "brief" | "ruling" | "found later", ...}.
+"""
+import json
+import os
+import re
+import shlex
+import time
+
+import board
+
+# K3: the three things that make an order strict, by the words the planner and the answer mark them with
+RISKS = {
+    "data": "stored data",
+    "access": "keys, sign-in or permissions",
+    "contract": "a contract other repositories depend on",
+}
+# K3: each question an inspection asks: (the kinds of order it is asked of, strict only, its words). The page's
+# checklists carry the same names.
+TESTS, CODE, MET = "tests", "code", "met"
+QUESTIONS = {
+    "tagged": ((TESTS,), False, "a requirement with no test tagged with its ID"),
+    "exercises": ((TESTS,), False, "a test that exercises something easier than its requirement"),
+    "fails now": ((TESTS,), False, "a new test that does not fail on the current code"),
+    "can pass": ((TESTS,), False, "a test that cannot pass, or pins more than its requirement"),
+    "testable": ((TESTS,), False, "a requirement that cannot be tested as written"),
+    "replaces": ((TESTS,), False, "a frozen test changed that `replaces:` does not name"),
+    "not built": ((TESTS,), False, "the tests pass with the requirement not built"),
+    "opposite": ((TESTS,), False, "the tests pass with the requirement's opposite built"),
+    "limit": ((TESTS,), False, "the tests pass past a limit the requirement itself states"),
+    "own words": ((TESTS,), False, "the tests pass on a wrong build the requirement's own words rule out"),
+    "pending": ((CODE,), False, "a requirement still on the pending list"),
+    "frozen": ((CODE,), False, "a frozen test changed since its commit was accepted"),
+    "passes": ((CODE,), False, "a test that fails, or that did not run"),
+    "matches": ((CODE,), False, "code that does not do what the requirement says"),
+    "generated file": ((TESTS, CODE), False, "a generated file `factory table check` refuses"),
+    "met": ((MET,), False, "the place named does not meet the requirement"),
+    "failed write": ((TESTS, CODE), True, "a write that fails half way"),
+    "two at once": ((TESTS, CODE), True, "two of them at once"),
+    "wrong permission": ((TESTS, CODE), True, "a caller without the permission"),
+}
+# K4: what a second look's fault stands on: an earlier denial named it, the part changed since, or one of the four
+# exceptions (board.second_look_denies), which deny in a part that did not change too
+NAMED, CHANGED = "named", "changed"
+EXCEPTIONS = {
+    "loses data": "it loses data",
+    "records something false": "it records something false",
+    "stops for good": "it stops a running part for good",
+    "security hole": "it opens a security hole",
+}
+FORM = """{"order": "<wo>", "commit": "<the commit you judged>", "verdict": "confirm" or "deny",
+ "risk": "light" or "strict", "touches": [any of %(risks)s; empty for light], "why": "<why light or strict>",
+ "faults": [{"requirement": "<id>", "question": "<a question below>", "where": "<path:line>", "what": "<the fault>",
+             "on": "named", "changed" or an exception; a second look's only,
+             "overturns": {"look": <n>, "why": "<why that ruling was wrong>"}; where it contradicts an earlier ruling}],
+ "later": [a second look's new faults in parts that did not change: requirement, question, where, what],
+ "rows": [{"requirement": "<id>", "test": "<test>", "result": %(results)s,
+           "run": {"command": "<it>", "cwd": "<the folder>", "user": "<the user>"}; an `owner run` row's only}],
+ "vault": ["<what to tell the vault: drift, a requirement that cannot be tested as written>"]}"""
+KEYS = ("order", "commit", "verdict", "risk", "touches", "why", "faults", "later", "rows", "vault")
+RESULTS = ("passing", "failing", "pending", "owner run")       # the conformance note's (vaultnotes)
+OWNER_RUN = "owner run"
+PROVED = ("passing", OWNER_RUN)        # what a code order's confirmed requirement reads: proved, or the owner's to run
+
+
+class Wrong(board.Refused):
+    """An answer that is not ruled on: missing, not in the form, or of another order, commit or look."""
+
+
+# ---------------------------------------------------------------- the record's folder
+
+def record_path(config):
+    import floor
+    return os.path.join(floor.folder(config), "rulings.jsonl")
+
+
+def note(config, line):
+    """One line of the record. A line that cannot be written is lost, never the ruling."""
+    try:
+        path = record_path(config)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a", encoding="utf-8") as h:
+            h.write(json.dumps(line, ensure_ascii=False) + "\n")
+        return True
+    except OSError:
+        return False
+
+
+def lines(config):
+    """The record's lines, oldest first; one that does not read is left out."""
+    out = []
+    try:
+        with open(record_path(config), encoding="utf-8") as h:
+            for raw in h:
+                try:
+                    got = json.loads(raw)
+                except ValueError:
+                    continue
+                if isinstance(got, dict) and isinstance(got.get("t"), (int, float)):
+                    out.append(got)
+    except OSError:
+        pass
+    return out
+
+
+# ---------------------------------------------------------------- the order, as the kit knows it
+
+def kind_of(o):
+    """The questions an order is asked: a tests order's, a code order's (a chore's too) or a check order's."""
+    if o.get("kind") == "met":
+        return MET
+    return TESTS if o.get("kind") == "tests" or board.phase_of(o) == "tests" else CODE
+
+
+def earlier(o):
+    """The rulings on what this order is reported for now, oldest first: its denials since it was last confirmed
+    (an order of two phases confirms its tests, then starts again on its code)."""
+    out = []
+    for r in o.get("rulings") or []:
+        out = [] if r.get("verdict") == "confirm" else out + [r]
+    return out
+
+
+def look(o):
+    return len(earlier(o)) + 1
+
+
+def repository(config, rec, o):
+    """-> (the repository's name, its path or None)."""
+    import fleetkit
+    import places
+    name = places.repo_of(rec, o)
+    if name == "vault":
+        return name, config.vault_dir
+    paths = [p for p, _ in fleetkit.crew_repositories(config) if name is None or os.path.basename(p) == name]
+    sha = (o.get("report") or {}).get("commit")
+    if sha and (name is None or len(paths) > 1):          # its task names none, or two share its name: the commit tells
+        paths = [p for p in paths if _holds(p, sha)]
+    if len(paths) != 1:
+        return name, None
+    return name or os.path.basename(paths[0]), paths[0]
+
+
+def _holds(path, sha):
+    try:
+        return board.git(path, "cat-file", "-e", sha + "^{commit}").returncode == 0
+    except OSError:
+        return False
+
+
+def _branch(config, path):
+    """The branch the kit goes by there: its crew's, whatever is checked out; the vault's is the one it is on."""
+    import fleetkit
+    return next(("refs/heads/" + b for p, b in fleetkit.crew_repositories(config) if p == path), "HEAD")
+
+
+def _newest(config, path):
+    try:
+        got = board.git(path, "rev-parse", "--verify", "--quiet", _branch(config, path) + "^{commit}") if path else None
+    except OSError:
+        got = None
+    return ", " + got.stdout.strip() if got is not None and got.returncode == 0 else ""
+
+
+def _merged(config, path, sha):
+    try:
+        return board.git(path, "merge-base", "--is-ancestor", sha, _branch(config, path)).returncode == 0
+    except OSError:
+        return False
+
+
+def _is_file(path, sha, name):
+    try:
+        return board.git(path, "cat-file", "-e", "%s:%s" % (sha, name)).returncode == 0
+    except OSError:
+        return False
+
+
+def _from_the_top(config, rec, o, what, f):
+    """The fault's place, its path written from the repository's top as git writes it. A path elsewhere (a throwaway
+    copy's) is no place in the work judged."""
+    name, _ = _place(f["where"])
+    if not name.startswith(("/", "~", "../")):
+        return
+    _, path = repository(config, rec, o)
+    inside = os.path.relpath(os.path.realpath(name), os.path.realpath(path)) if path and name.startswith("/") else ".."
+    if inside == "." or inside.split(os.sep)[0] == "..":
+        raise Wrong("%s: %s is no path in the repository: write it from the repository's top, like store/clock.py:12" % (
+            what, name))
+    f["where"] = f["where"].replace(name, inside, 1)
+
+
+def _where_to_look(config, o):
+    """For a repository the kit cannot tell: the folders of the trade that reported, where its commit is."""
+    agent = config.agents.get(o.get("agent")) or {}
+    dirs = [config.at_root(d) for d in [agent.get("dir")] + list(agent.get("also_dirs") or []) if d]
+    return ": find the one that holds the commit, in %s" % (" or ".join(dirs) or "the trades' folders")
+
+
+def _names(path, *args):
+    """The paths a git command names, or None when it cannot be told: each as it is written (-z: git quotes a name past
+    ASCII otherwise), a file moved by both its names."""
+    try:
+        got = board.git(path, *(args[:1] + ("--name-only", "--no-renames", "-z") + args[1:]))
+    except (OSError, UnicodeDecodeError):
+        return None
+    return sorted({l for l in got.stdout.replace("\n", "\0").split("\0") if l}) if got.returncode == 0 else None
+
+
+def commits(o):
+    """-> (the commit reported, the first commit reported to these looks)."""
+    now = (o.get("report") or {}).get("commit")
+    before = [r.get("commit") for r in earlier(o)]
+    return now, (before[0] if before else now)
+
+
+def touched(config, rec, o):
+    """The paths the order's work changed, or None when it cannot be told: a code order's from the commit its tests were
+    accepted at; any other's own commit (a merge by what it brought in) and every one since its pick, and on a second look
+    every commit since the first."""
+    _, path = repository(config, rec, o)
+    now, first = commits(o)
+    if path is None or not now or not first:
+        return None
+    frozen = (o.get("frozen") or {}).get("commit") if kind_of(o) == CODE else None
+    if frozen:
+        return _names(path, "diff", frozen, now)
+    if not isinstance(o.get("picked_at"), (int, float)):
+        return None                                       # how far back its work goes cannot be told
+    got = [_names(path, "show", "--format=", "-m", "--first-parent", first),
+           _names(path, "log", "--format=", "-m", "--first-parent", "--since=@%d" % o["picked_at"], first),
+           _names(path, "diff", first, now) if first != now else []]
+    return None if None in got else sorted(set(sum(got, [])))
+
+
+def changed_since(config, rec, o):
+    """K4: the paths changed since the last look, or None when it cannot be told (a ruling before v22.2 has no commit)."""
+    before = earlier(o)
+    _, path = repository(config, rec, o)
+    now, last = (o.get("report") or {}).get("commit"), before[-1].get("commit") if before else None
+    if path is None or not now or not last:
+        return None
+    return _names(path, "diff", last, now)
+
+
+def _on_changed_line(config, rec, o, where):
+    """Whether `store/clock.py:12`, or any line of `store/clock.py:10-20`, was written since the last look; one that names
+    no line, whether anything in the file was. False when it cannot be told."""
+    named = _place(where)[1]
+    _, path = repository(config, rec, o)
+    now, last = (o.get("report") or {}).get("commit"), earlier(o)[-1].get("commit")
+    if path is None or not now or not last:
+        return False
+    try:
+        got = board.git(path, "diff", "-U0", "--no-renames", last, now, "--", _path(where))
+    except (OSError, UnicodeDecodeError):
+        return False
+    hunks = re.findall(r"^@@ -\S+ \+([0-9]+)(?:,([0-9]+))? @@", got.stdout, re.M) if got.returncode == 0 else []
+    # lines taken away leave none of their own: the line before the cut and the one after stand for them
+    if hunks and not _is_file(path, now, _path(where)):
+        return True                                       # the file itself is gone: whatever line it is cited at
+    spans = [(int(at), int(at) + (1 if n == "0" else int(n or 1) - 1)) for at, n in hunks]
+    return bool(spans) if not named else any(lo <= last and first <= hi for first, last in spans for lo, hi in named)
+
+
+def _under(path, pattern):
+    """A setting's path: a folder (`store/`, `store`, `*/migrations/`) and all in it, or a pattern (`*.sql`). `**/` is
+    any depth, none too; `./` is the whole repository."""
+    import fnmatch
+    pattern = re.sub(r"^(?:\./+)+", "", pattern.strip())
+    folder = pattern.rstrip("/")
+    if folder in ("", ".") or any(_under(path, folder[:m.start()] + folder[m.end():])
+                                  for m in re.finditer(r"(?:^|(?<=/))\*\*/", folder)):
+        return True
+    return path == folder or path.startswith(folder + "/") or any(
+        fnmatch.fnmatchcase(path, p) for p in (folder, folder + "/*"))
+
+
+def strict_why(config, rec, o):
+    """K3: why the kit itself holds the order strict: [(the risk or None, words)]; [] leaves it to the inspection. The
+    planner's mark, a path the setting always counts, and an earlier inspection's raise, which nothing takes back."""
+    out = [(r, "the planner marked %s" % RISKS.get(r, r)) for r in o.get("risk") or []]
+    out += [(r, "an earlier inspection found it touches %s" % RISKS.get(r, r)) for r in o.get("raised") or []]
+    name, _ = repository(config, rec, o)
+    given = config.board.get("strict_paths") or {}
+    paths = given.get(name or "") or []
+    if given and kind_of(o) != MET:                  # a setting that cannot be gone by counts, never passes in silence
+        import fleetkit
+        known = {os.path.basename(p) for p, _ in fleetkit.crew_repositories(config)} | {"vault"} | {
+            (t.get("front") or {}).get("component") for t in rec.tasks.values()}
+        lost = sorted(set(given) - known)
+        if lost:
+            out.append((None, "board.strict_paths names %s, which is no repository of the factory's" % ", ".join(lost)))
+        if not name:
+            out.append((None, "board.strict_paths is set, and the order's repository is not known"))
+    if paths and kind_of(o) != MET:
+        changed = touched(config, rec, o)
+        if changed is None:
+            out.append((None, "board.strict_paths names paths of %s, and what the order changed cannot be told" % name))
+        else:
+            hit = [p for p in changed if any(_under(p, s) for s in paths)]
+            if hit:
+                out.append((None, "it changes %s, which board.strict_paths always counts" % ", ".join(hit[:3])))
+    return out
+
+
+def filed_before(rec, o):
+    """The new faults of earlier looks, already tasks: [{"task", "requirement", "question", "where", "what"}]."""
+    return [f for r in o.get("rulings") or [] for f in r.get("filed") or []]
+
+
+# ---------------------------------------------------------------- the answer
+
+def answer_path(config, oid, n):
+    """Where an order-inspector writes its answer: a folder of the factory's own in the system temp folder, the one place
+    beside its scratchpad the fence lets it write."""
+    return os.path.join(config.fence["system_temp"], "%s-rulings" % re.sub(r"[^a-z0-9-]+", "-", config.slug),
+                        "%s-look-%d.json" % (oid, n))
+
+
+def _text(value, what, need=True):
+    if value is None and not need:
+        return ""
+    if not isinstance(value, str) or (need and not value.strip()):
+        raise Wrong("%s is %s" % (what, "missing" if value in (None, "") or isinstance(value, str) else "not words"))
+    return " ".join(value.split())
+
+
+def _list(doc, key):
+    got = doc.get(key)
+    if got is None:
+        return []
+    if not isinstance(got, list):
+        raise Wrong("`%s` is a list" % key)
+    return got
+
+
+def parse(raw):
+    """The answer's text -> its fields, each of its kind and nothing it does not take. Judged against the order in judge."""
+    try:
+        doc = json.loads(raw)
+    except ValueError as e:
+        raise Wrong("it is no JSON object (%s)" % e)
+    if not isinstance(doc, dict):
+        raise Wrong("it is no JSON object")
+    extra = sorted(set(doc) - set(KEYS))
+    if extra:
+        raise Wrong("%s: no field of the answer (%s)" % (", ".join(extra), ", ".join(KEYS)))
+    out = {k: _text(doc.get(k), "`%s`" % k) for k in ("order", "verdict", "risk", "why")}
+    out["commit"] = _text(doc.get("commit"), "`commit`", need=False)
+    if out["verdict"] not in ("confirm", "deny"):
+        raise Wrong("`verdict` is confirm or deny, not %r" % out["verdict"])
+    if out["risk"] not in ("light", "strict"):
+        raise Wrong("`risk` is light or strict, not %r" % out["risk"])
+    out["touches"] = [_text(t, "a risk in `touches`") for t in _list(doc, "touches")]
+    unknown = [t for t in out["touches"] if t not in RISKS]
+    if unknown:
+        raise Wrong("`touches`: %s; the three are %s" % (", ".join(unknown), ", ".join(RISKS)))
+    for key in ("faults", "later"):
+        out[key] = [_fault(f, "%s %d" % ("fault" if key == "faults" else "`later` fault", n), key == "faults")
+                    for n, f in enumerate(_list(doc, key), 1)]
+    out["rows"] = []
+    for n, r in enumerate(_list(doc, "rows"), 1):
+        if not isinstance(r, dict):
+            raise Wrong("row %d is not an object" % n)
+        row = {"requirement": _text(r.get("requirement"), "row %d's `requirement`" % n).lstrip("^"),
+               "test": _text(r.get("test"), "row %d's `test`" % n, need=False),
+               "result": _text(r.get("result"), "row %d's `result`" % n)}
+        if row["result"] not in RESULTS:
+            raise Wrong("row %d's `result` is one of %s, not %r" % (n, ", ".join(RESULTS), row["result"]))
+        if r.get("existing") is True:
+            row["existing"] = True
+        run = r.get("run")
+        if row["result"] == OWNER_RUN:
+            if not isinstance(run, dict) or set(run) != {"command", "cwd", "user"}:
+                raise Wrong("row %d is the owner's to run: `run` holds its command, cwd and user, for the run request" % n)
+            row["run"] = {k: _text(run[k], "row %d's `run` %s" % (n, k)) for k in ("command", "cwd", "user")}
+        out["rows"].append(row)
+    out["vault"] = [_text(v, "a line of `vault`") for v in _list(doc, "vault")]
+    return out
+
+
+def _fault(f, what, may_stand):
+    if not isinstance(f, dict):
+        raise Wrong("%s is not an object" % what)
+    takes = ("requirement", "question", "where", "what") + (("on", "overturns") if may_stand else ())
+    extra = sorted(set(f) - set(takes))
+    if extra:
+        raise Wrong("%s: %s: no field of it (%s)" % (what, ", ".join(extra), ", ".join(takes)))
+    out = {"requirement": _text(f.get("requirement"), "%s's `requirement`" % what, need=False).lstrip("^")}
+    for k in ("question", "where", "what"):
+        out[k] = _text(f.get(k), "%s's `%s`" % (what, k))
+    if out["question"] not in QUESTIONS:
+        raise Wrong("%s: %r is no question (%s)" % (what, out["question"], ", ".join(QUESTIONS)))
+    if f.get("on") is not None:
+        out["on"] = _text(f["on"], "%s's `on`" % what)
+    if f.get("overturns") is not None:
+        o = f["overturns"]
+        if not isinstance(o, dict) or type(o.get("look")) is not int or set(o) - {"look", "why"}:
+            raise Wrong("%s's `overturns` is {\"look\": <n>, \"why\": \"<why that ruling was wrong>\"}" % what)
+        out["overturns"] = {"look": o["look"], "why": _text(o.get("why"), "%s's `overturns` why" % what)}
+    return out
+
+
+def words(answer):
+    """The words the inspector reads: every sentence of the answer; the IDs and the rows are not counted."""
+    said = [answer["why"]] + answer["vault"]
+    for f in answer["faults"] + answer["later"]:
+        said += [f["what"], (f.get("overturns") or {}).get("why") or ""]
+    return sum(len(s.split()) for s in said)
+
+
+def same_commit(a, b):
+    a, b = (a or "").lower(), (b or "").lower()
+    return all(re.fullmatch(r"[0-9a-f]{7,64}", x) for x in (a, b)) and (a.startswith(b) or b.startswith(a))
+
+
+def judge(config, rec, o, answer):
+    """The answer against the order as it stands: raises Wrong with the first thing that makes it no ruling. ->
+    {"raised": the risks this inspection adds, "why": the kit's own reasons it is strict}."""
+    oid, asked, n = o["id"], kind_of(o), look(o)
+    if answer["order"] != oid:
+        raise Wrong("it is the answer for %s, not %s" % (answer["order"], oid))
+    if o.get("status") != "reported":
+        raise board.Refused("%s is %s: only a reported order is ruled on" % (oid, o.get("status")))
+    now = (o.get("report") or {}).get("commit")
+    if now and not same_commit(answer["commit"], now):
+        raise Wrong("it judged commit %s, and %s was reported at %s" % (answer["commit"] or "(none named)", oid, now))
+    at = repository(config, rec, o)[1]
+    if not now and (not same_commit(answer["commit"], answer["commit"]) or at and not _merged(config, at, answer["commit"])):
+        raise Wrong("%s was reported with no commit, so the answer names the one it was read at, and %s" % (
+            oid, "%r is none of the repository's branch" % answer["commit"] if answer["commit"] else "it names none"))
+    cap, have = config.board["answer_words"], words(answer)
+    if have > cap:
+        raise Wrong("it is %d words, over board.answer_words (%d): say each fault in fewer" % (have, cap))
+    why = strict_why(config, rec, o)
+    if answer["risk"] == "light" and answer["touches"]:
+        raise Wrong("it says light and that the order touches %s, which makes it strict" % ", ".join(answer["touches"]))
+    if answer["risk"] == "light" and why:
+        raise Wrong("it says light, and the order is strict: %s; an inspection raises an order, never lowers it" % why[0][1])
+    left = [r for r, _ in why if r and r not in answer["touches"]]
+    if left:
+        raise Wrong("`touches` leaves out %s: %s" % (left[0], next(w for r, w in why if r == left[0])))
+    if answer["risk"] == "strict" and not answer["touches"] and not why:
+        raise Wrong("it says strict and `touches` names none of the three (%s): nothing else makes an order strict"
+                    % ", ".join(RISKS))
+    if answer["verdict"] == "confirm" and answer["faults"]:
+        raise Wrong("it confirms and names %d fault%s" % (len(answer["faults"]), "" if len(answer["faults"]) == 1 else "s"))
+    if answer["verdict"] == "deny" and not answer["faults"]:
+        raise Wrong("it denies and names no fault")
+    may = board.coverable(rec, o)
+    before = earlier(o)
+    changed = changed_since(config, rec, o) if n > 1 else None
+    for what, faults in (("fault", answer["faults"]), ("`later` fault", answer["later"])):
+        for i, f in enumerate(faults, 1):
+            _judge_fault(config, "%s %d" % (what, i), f, asked, answer["risk"], may, oid)
+            _from_the_top(config, rec, o, "%s %d" % (what, i), f)
+    if n == 1:
+        for i, f in enumerate(answer["faults"], 1):
+            if f.get("on") or f.get("overturns"):
+                raise Wrong("fault %d: `on` and `overturns` are a second look's, and this is %s's first" % (i, oid))
+        if answer["later"]:
+            raise Wrong("`later` is a second look's: on the first look every fault found denies")
+    else:
+        for i, f in enumerate(answer["faults"], 1):
+            _judge_second(config, i, f, before, changed)
+        for i, f in enumerate(answer["later"], 1):
+            if at and now and not any(_is_file(at, c, _path(f["where"])) for c in (now, before[-1].get("commit")) if c):
+                raise Wrong("`later` fault %d: the repository holds no %s: write its place as store/clock.py:12" % (
+                    i, _path(f["where"])))
+            if any(_same_fault(x, f) and _place(x["where"]) == _place(f["where"]) for r in before for x in r.get("faults") or []):
+                raise Wrong("`later` fault %d: an earlier denial named it: if it still stands it denies, `on` named" % i)
+            if _on_changed_line(config, rec, o, f["where"]):
+                raise Wrong("`later` fault %d: %s changed since the last look: a fault there denies, `on` changed" % (
+                    i, f["where"]))
+    if answer["later"] and not (o.get("task") and (rec.tasks.get(o["task"]) or {}).get("front")):
+        raise Wrong("`later`: %s has no task to file beside; say it in `vault`" % oid)
+    unknown = [r["requirement"] for r in answer["rows"] if may and r["requirement"] not in may]
+    if unknown:
+        raise Wrong("a row names %s, no requirement %s covers (%s)" % (unknown[0], oid, ", ".join(may)))
+    built = [r for r in answer["rows"] if r["result"] != "pending" and not (
+        r["result"] == "passing" and r.get("existing"))] if asked == TESTS else []
+    if built:                                             # whatever the verdict: each row goes in the conformance note
+        raise Wrong("these are tests, and its row for %s reads %s: its code is not written, so it is `pending`; "
+                    "`passing` takes \"existing\": true, for a test marked as covering what the code does already" % (
+                        built[0]["requirement"], built[0]["result"]))
+    denied = {f["requirement"] for f in answer["faults"]}
+    proved = [r for r in answer["rows"] if r["requirement"] in denied and r["result"] in PROVED]
+    if proved:
+        raise Wrong("it denies %s, and its row reads %s: a requirement denied is proved by nothing" % (
+            proved[0]["requirement"], proved[0]["result"]))
+    if answer["verdict"] == "deny":                       # nothing is run by the owner of work that comes back changed
+        for r in answer["rows"]:
+            r.pop("run", None)
+    if answer["verdict"] == "confirm":
+        rows = {r["requirement"] for r in answer["rows"]}
+        missing = [r for r in may if r not in rows]
+        if missing:
+            raise Wrong("it confirms with no row for %s: every requirement has its row" % ", ".join(missing))
+        unproved = [] if asked == TESTS else [r for r in answer["rows"] if r["result"] not in PROVED]
+        if unproved:
+            raise Wrong("it confirms, and its row for %s reads %s: a requirement confirmed is %s" % (
+                unproved[0]["requirement"], unproved[0]["result"], " or ".join(PROVED)))
+    had = set(o.get("risk") or []) | set(o.get("raised") or [])
+    answer["commit"] = now or answer["commit"]             # as it was reported, whatever length the answer gave it in
+    return {"raised": [r for r in answer["touches"] if r not in had], "why": [w for _, w in why]}
+
+
+def _judge_fault(config, what, f, asked, risk, may, oid):
+    if may and f["requirement"] not in may:
+        raise Wrong("%s: %s is no requirement %s covers (%s)" % (what, f["requirement"] or "(none)", oid, ", ".join(may)))
+    if not may and f["requirement"]:
+        raise Wrong("%s: %s is no requirement %s covers (it covers none: leave it out)" % (what, f["requirement"], oid))
+    kinds, strict, _ = QUESTIONS[f["question"]]
+    if asked not in kinds:
+        raise Wrong("%s: %r is no question of a %s order" % (what, f["question"], {MET: "check"}.get(asked, asked)))
+    if strict and risk != "strict":
+        raise Wrong("%s: %r is asked of a strict order only, and this answer says light" % (what, f["question"]))
+
+
+def _judge_second(config, i, f, before, changed):
+    exceptions = config.board["second_look_denies"]
+    on, over = f.get("on"), f.get("overturns")
+    if on not in (NAMED, CHANGED) and on not in EXCEPTIONS:
+        raise Wrong("fault %d: a second look's fault says what it stands on: `on` is %s, or an exception (%s); a new "
+                    "fault in a part that did not change goes in `later`" % (i, " or ".join((NAMED, CHANGED)),
+                                                                            ", ".join(exceptions)))
+    if on in EXCEPTIONS and on not in exceptions:
+        raise Wrong("fault %d: %r is not among board.second_look_denies: put it in `later`" % (i, on))
+    if over and not 1 <= over["look"] <= len(before):
+        raise Wrong("fault %d overturns look %d, and there %s %d before this one" % (
+            i, over["look"], "was" if len(before) == 1 else "were", len(before)))
+    if on == NAMED and not any(_names_it(r, f) for r in before):
+        raise Wrong("fault %d: no earlier denial named %s for %r in %s: it is `changed`, an exception, or goes in "
+                    "`later`" % (i, f["requirement"] or "this", f["question"], _path(f["where"])))
+    if on == CHANGED and changed is not None and _path(f["where"]) not in changed:
+        raise Wrong("fault %d: %s did not change since the last look: name the changed line it comes from, or put it in "
+                    "`later`" % (i, _path(f["where"])))
+    if on in EXCEPTIONS and not over:
+        raise Wrong("fault %d denies in a part an earlier look passed: `overturns` names that look and why it was wrong" % i)
+
+
+def _same_fault(a, b):
+    """One fault said twice: its requirement, its question and its file."""
+    return all(a.get(k) == b.get(k) for k in ("requirement", "question")) and _path(a["where"]) == _path(b["where"])
+
+
+def _names_it(ruling, f):
+    """Whether an earlier denial named this fault: its requirement, its question and its file; one from before v22.2
+    recorded the requirement alone."""
+    if ruling.get("faults"):
+        return any(_same_fault(x, f) for x in ruling["faults"])
+    return not f["requirement"] or f["requirement"] in (ruling.get("failed") or [])
+
+
+def _place(where):                                       # (`tests/test_clock.py::test_tick:12` too: its file, line 12)
+    """`store/clock.py:10-12,20 the write` -> ("store/clock.py", [(10, 12), (20, 20)]); no line named: (its path, []). A
+    path may hold a space: it ends at its first line number, or at the first word that ends as a file's name does; `#L12` is
+    line 12, and another `#` a page's heading."""
+    where = re.sub(r"#L([0-9]+)(?:-L?([0-9]+))?", lambda m: ":" + "-".join(g for g in m.groups() if g),
+                   where.strip().lstrip("`("))
+    m = re.match(r"(.+?):([0-9]+(?:-[0-9]+)?(?:, ?[0-9]+(?:-[0-9]+)?)*)", where)
+    if m:
+        spans = [[int(x) for x in s.split("-")] for s in m.group(2).split(",")]
+        return re.split("::|#", m.group(1))[0].strip("`").removeprefix("./"), [(min(s), max(s)) for s in spans]
+    m = re.match(r"(.*?\.[A-Za-z0-9_]+)(?=[\s`(),;:#]|$)", where)
+    return (m.group(1) if m else where.split()[0].strip("`(),;")).removeprefix("./"), []
+
+
+def _path(where):
+    return _place(where)[0]
+
+
+def notes_of(answer):
+    """The denial's notes: every fault, each with its question and its line."""
+    out = []
+    for n, f in enumerate(answer["faults"], 1):
+        out.append("%d. %s%s, at %s: %s%s" % (
+            n, (f["requirement"] + ", ") if f["requirement"] else "", f["question"], f["where"], f["what"],
+            " (overturns look %d: %s)" % (f["overturns"]["look"], f["overturns"]["why"]) if f.get("overturns") else ""))
+    return " ".join(out)
+
+
+def _task_for(rec, o, f, taken):
+    """K4: a new fault in a part that did not change, as a task of the same goal and repository, for the planner."""
+    of = rec.tasks[o["task"]]["front"]
+    goal = board._goal_of(rec.tasks[o["task"]])
+    prefix = re.sub(r"-t[0-9]+$", "", o["task"])
+    used = [int(m.group(1)) for t in list(rec.tasks) + taken
+            for m in [re.fullmatch(re.escape(prefix) + r"-t([0-9]+)", t)] if m]
+    tid = "%s-t%d" % (prefix, max([0] + used) + 1)
+    plain = lambda s: s.replace("^", "")                       # noqa: E731  (a block ID is the kit's to give)
+    title = " ".join(plain(f["what"]).split()[:12])
+    kind = "chore" if of.get("type") == "chore" and of.get("component") == "vault" else "task"      # the vault's own
+    front = {"type": kind, "id": tid, "goal": "[[%s]]" % goal, "builds": [], "component": of.get("component") or "",
+             "waits_for": [], "rank": str(of.get("rank") or 0),
+             "state": "open" if kind == "chore" else "planned",      # the loop orders the vault's from there: nobody plans it
+             "orders": [], "replaces": [], "holds": [], "tags": [kind]}
+    body = "\n\n## Found by the inspector\n\nFound ruling on %s, in a part that did not change since its first look. For " \
+           "%s, %s, at %s: %s\n" % (o["id"], f["requirement"] or "no requirement", f["question"], f["where"],
+                                    plain(f["what"]))
+    item = board._note_item("tasks", tid, front, title, body)
+    item["from_order"] = o["id"]
+    return item
+
+
+def load_answer(path):
+    try:
+        with open(path, encoding="utf-8") as h:
+            return parse(h.read())
+    except (OSError, UnicodeDecodeError) as e:
+        raise Wrong("no answer can be read at %s (%s)" % (path, getattr(e, "strerror", None) or "not text"))
+
+
+AGAIN = "; nothing was ruled: brief the order-inspector again once, then report the order stuck (method/inspection.md)"
+
+
+def rule(config, oid, path, who, now, reopen=False):
+    """File the answer at `path` as the ruling on oid. -> (the answer, [the tasks filed]). Raises Refused; nothing is
+    ruled then."""
+    filed, seen = [], {}
+    try:
+        answer = load_answer(path)
+
+        def answered(rec, o):
+            extra, had = [], filed_before(rec, o)
+            got = judge(config, rec, o, answer)
+            for f in answer["later"]:
+                if any(f["requirement"] == h.get("requirement") and f["question"] == h.get("question")
+                       and (f["where"] == h.get("where") or _same_fault(f, h) and f["what"] == h.get("what")) for h in had):
+                    continue                                  # filed at an earlier look, or twice in this answer
+                item = _task_for(rec, o, f, [t["id"] for _, t in extra])
+                extra.append(("tasks", item))
+                had.append(dict(f, task=item["id"]))
+                filed.append(dict(f, task=item["id"]))
+            seen.update(look=look(o), kind=kind_of(o), order=json.loads(json.dumps(o)))
+            if got["raised"]:
+                o["raised"] = (o.get("raised") or []) + got["raised"]
+            why = answer["why"] if not got["why"] else "%s (%s)" % (answer["why"], "; ".join(got["why"]))
+            ruling = {"look": seen["look"], "risk": answer["risk"], "touches": answer["touches"], "why": why,
+                      "commit": answer["commit"]}
+            ruling.update({k: v for k, v in (
+                ("faults", answer["faults"]), ("filed", list(filed)),
+                ("runs", [r["requirement"] for r in answer["rows"] if r.get("run")])) if v})
+            return {"failed": sorted({f["requirement"] for f in answer["faults"] if f["requirement"]}),
+                    "notes": notes_of(answer), "ruling": ruling, "extra": extra}
+        board.rule(config.vault_dir, oid, answer["verdict"], None, who, now, reopen=reopen,
+                   denials_before_stuck=config.board["denials_before_stuck"], answered=answered)
+    except Wrong as problem:
+        raise board.Refused("rule: %s: %s%s" % (oid, problem, AGAIN))
+    record(config, oid, answer, seen, filed, who, now)
+    return answer, filed
+
+
+def after(answer, rec, oid):
+    """What the inspector still does with a ruling filed: the conformance rows, the requirements a code order's confirm
+    replaces, and what to tell the vault, [lines]."""
+    out = ["row: ^%s · %s · %s · %s" % (r["requirement"], r["test"] or "-", r["result"], answer["commit"])
+           for r in answer["rows"]]
+    out += ["run request to file, where the goal's close batch has none for it, factory board run %s: ^%s, in %s as %s: %s" % (
+        oid, r["requirement"], r["run"]["cwd"], r["run"]["user"], r["run"]["command"]) for r in answer["rows"] if r.get("run")]
+    o = rec.orders.get(oid) or {}
+    task = rec.tasks.get(o.get("task") or "") or {}
+    if o.get("status") == "done" and board.task_state(rec, o.get("task")) == "done":     # the task's last
+        gone = (task.get("front") or {}).get("replaces") or []
+        if gone:
+            out.append("close, each in its own task's note: %s, replaced by %s" % (
+                ", ".join("^" + g for g in gone), ", ".join("^" + r["id"] for r in board.requirements(task))))
+    return out + ["tell the vault: " + v for v in answer["vault"]]
+
+
+# ---------------------------------------------------------------- K5: the record
+
+def _starts(line, oid, reported):
+    """Whether a line of the record is the start of the ruling on this report of the order."""
+    return line.get("what") == "brief" and line.get("order") == oid and line.get("reported") == reported
+
+
+def _reported_at(o):
+    """Since when it waits for this ruling: its report, or the owner freeing it, where it was stuck between."""
+    return o.get("since") or (o.get("report") or {}).get("at")
+
+
+def record(config, oid, answer, seen, filed, who, now):
+    """One line for the ruling: what it was, how long it waited and took (the halted time left out), and what it found."""
+    import halt
+    import places
+    o = seen["order"]
+    reported = _reported_at(o)
+    start = next((l["t"] for l in lines(config) if _starts(l, oid, reported)), None)
+    try:
+        rec = board.load(config.vault_dir)
+        repo = places.repo_of(rec, o)
+    except (board.Unreadable, OSError, ValueError):
+        repo = None
+    return note(config, {
+        "what": "ruling", "t": now, "order": oid, "kind": seen["kind"], "agent": o.get("agent"), "repo": repo, "by": who,
+        "verdict": answer["verdict"], "risk": answer["risk"], "touches": answer["touches"], "look": seen["look"],
+        "reported": reported, "began": start,
+        "waited": halt.elapsed(config, reported, start) if reported is not None and start is not None else None,
+        "took": halt.elapsed(config, start, now) if start is not None else None,
+        "faults": [{k: f[k] for k in ("requirement", "question", "on") if f.get(k)} for f in answer["faults"]],
+        "filed": [f["task"] for f in filed]})
+
+
+def found_later(config, oid, f, who, now):
+    """K5: a fault found in work an inspection confirmed: kept on the order and in the record, so lighter inspection is
+    judged by what it lets through. It moves nothing: how it is put right is the finder's to file as before."""
+    def apply(rec, o):
+        confirmed = [r for r in o.get("rulings") or [] if r.get("verdict") == "confirm"]
+        if not confirmed:
+            raise board.Refused("fault: %s was never confirmed: a fault in work not confirmed is its ruling's" % oid)
+        may = board.coverable(rec, o)
+        if may and f["requirement"] not in may:
+            raise board.Refused("fault: %s is no requirement %s covers (%s)" % (f["requirement"], oid, ", ".join(may)))
+        had = o.get("found_later") or []
+        if any(h.get("requirement") == f["requirement"] and h.get("where") == f["where"] for h in had):
+            raise board.Refused("fault: %s at %s is recorded on %s already" % (f["requirement"], f["where"], oid))
+        o["found_later"] = had + [dict(f, by=who, at=now)]
+        risk.append(confirmed[-1].get("risk"))
+    risk = []
+    board._order_change(config.vault_dir, oid, who, now, "fault", apply)
+    note(config, {"what": "found later", "t": now, "order": oid, "by": who, "requirement": f["requirement"],
+                  "risk": risk[0]})
+
+
+# ---------------------------------------------------------------- the brief
+
+def began(config, oid, o, now):
+    """The ruling's start, stamped by the first brief of a look that the inspector's own session or subagent reads."""
+    reported = _reported_at(o)
+    if not any(_starts(l, oid, reported) for l in lines(config)):
+        note(config, {"what": "brief", "t": now, "order": oid, "look": look(o), "reported": reported})
+
+
+def brief(config, oid, now=None, start=False):
+    """What the order-inspector is given: [lines]. Everything the board and the kit know of the report, once."""
+    rec = board.load(config.vault_dir)
+    o = rec.orders.get(oid)
+    if o is None:
+        raise board.Refused("%s is no work order of the board" % oid)
+    if o.get("status") != "reported":
+        raise board.Refused("brief: %s is %s: only a reported order is inspected" % (oid, o.get("status")))
+    if start:
+        began(config, oid, o, time.time() if now is None else now)
+    asked, n, why = kind_of(o), look(o), strict_why(config, rec, o)
+    name, path = repository(config, rec, o)
+    report, frozen = o.get("report") or {}, o.get("frozen") or {}
+    task = rec.tasks.get(o.get("task") or "")
+    out = ["%s: %s order of %s, reported by %s, look %d" % (
+        oid, {MET: "a check", TESTS: "a tests", CODE: "a code"}[asked], o.get("task") or "no task", o.get("agent"), n),
+        "repository: %s%s" % (name or "not named", " at %s" % path if path else _where_to_look(config, o))]
+    if report.get("commit"):
+        out.append("commit: %s" % report["commit"])
+    else:                                                 # a check order's: the kit made it, and reported no commit
+        out.append("commit: none was reported: read it at the repository's newest%s, and name that commit" % _newest(config, path))
+    if frozen.get("commit"):
+        out.append("tests accepted at: %s" % frozen["commit"])
+    tests = dict(frozen.get("tests") or {}, **(report.get("tests") or {}))
+    out.append("helpers: at most %d at once" % config.subagent_limits["inspector"]["concurrent"])
+    out.append("procedure: skill %s" % ("inspect-a-tests-order" if asked == TESTS else "inspect-a-code-order"))
+    may = set(board.coverable(rec, o))
+    out.append("requirements:")
+    for r in board.requirements(task) if task else []:
+        if r["id"] in may:
+            out.append("- ^%s %s%s%s" % (r["id"], r["text"], " [test: %s]" % tests[r["id"]] if tests.get(r["id"]) else "",
+                                         " [met at: %s]" % report["met"][r["id"]] if (report.get("met") or {}).get(r["id"])
+                                         else ""))
+            out += _marks(r, asked, report.get("ran")) + _section(config, r)
+    if not may:
+        out.append("- none: a chore; its text is what it is judged by")
+        out += _said(task or {})
+    replaces = (task or {}).get("front", {}).get("replaces") or []
+    out.append("replaces: %s" % (", ".join(replaces) or "nothing"))
+    if o.get("text"):
+        out.append("the order's text: %s" % o["text"])
+    if why:
+        out.append("strict: %s. Judge it by the strict column; `touches` holds %s" % (
+            "; ".join(w for _, w in why), ", ".join(sorted({r for r, _ in why if r})) or "any of the three it touches"))
+    else:
+        marked = o.get("risk") is not None
+        out.append("%s Judge whether it touches %s: if it does it is strict, and you say which; else it is light." % (
+            "the planner marked it light." if marked else "not marked.",
+            "; ".join("%s (%s)" % (w, r) for r, w in RISKS.items())))
+    if n > 1:
+        out += _second(config, rec, o)
+    if asked == TESTS:
+        out.append("rows: each reads `pending`, its code not written; `passing` only with \"existing\": true, for a test "
+                   "marked as covering what the code does already")
+    out += ["questions: " + "; ".join("%s (%s%s)" % (q, w, ", strict only" if strict else "")
+                                      for q, (kinds, strict, w) in QUESTIONS.items() if asked in kinds),
+            "answer: write this JSON to %s, at most %d words, then run `factory board brief %s --check <that file>` and "
+            "put right what it refuses:" % (answer_path(config, oid, n), config.board["answer_words"], oid),
+            FORM % {"risks": ", ".join('"%s"' % r for r in RISKS), "results": " or ".join('"%s"' % r for r in RESULTS)}]
+    return out
+
+
+def _said(task):
+    """What the task's note says, its title and its prose, [lines]: all a chore with no requirement is judged by."""
+    text = [l.strip() for b in task.get("body") or [] for l in b.get("text") or []]
+    return ["  " + l for l in text if l and l not in ("## Requirements", "## Log")]
+
+
+def _marks(r, asked=CODE, ran=None):
+    """What a requirement's own marks ask of the inspection, [lines]: the owner's to run, or the vault's check. ran: the
+    owner's runs the kit saw pass, on the check order it made of a task held for them."""
+    import vaultnotes
+    out = []
+    for line in r.get("lines") or []:
+        if re.match(r"^\s*run::\s*owner\b", line):
+            out.append("  the owner's to run: nobody here runs its test" + (
+                "" if asked == TESTS else "; the owner has, with exit 0: its row is `passing`" if ran else "; its row is `%s`, with its `run`" % OWNER_RUN))
+        m = vaultnotes.CHECK_RE.match(line)
+        if m:
+            try:
+                paths = vaultnotes.check_paths(m.group(1)) or []
+            except vaultnotes.Malformed:
+                paths = []
+            out.append("  no test: `%s` decides it, at the vault's commit" % " ".join(
+                ["factory check vault"] + [shlex.quote(p) for p in paths]))
+    return out
+
+
+def _section(config, r):
+    """Where the spec section a requirement proves is read, [a line]: the code-checker is briefed with it, as text."""
+    import changeorder
+    for line in r.get("lines") or []:
+        m = re.match(r"^\s*spec::\s*\^?(\S+)\s*$", line)
+        if not m:
+            continue
+        for page in sorted(os.path.join(config.vault_dir, p) for got in changeorder.spec_pages(config.vault_dir).values()
+                           for p in got):
+            if re.search(r"^(?!\s*spec::).*\^%s\s*$" % re.escape(m.group(1)), board._read_text(page) or "", re.M):
+                return ["  its section: the one holding ^%s in %s" % (m.group(1), page)]
+        return ["  its section: ^%s, on no spec page: say it in `vault`" % m.group(1)]
+    return []
+
+
+def _second(config, rec, o):
+    out = ["earlier rulings on it:"]
+    for i, r in enumerate(earlier(o), 1):
+        faults = r.get("faults")
+        if faults:
+            out += ["- look %d, at %s: %s, %s, at %s: %s" % (i, r.get("commit") or "?", f.get("requirement") or "-",
+                                                           f["question"], f["where"], f["what"]) for f in faults]
+        else:                                 # a ruling from before v22.2, its notes at the same place in the list
+            notes = [x for x in o.get("notes") or []]
+            denied = [x for x in o.get("rulings") or [] if x.get("verdict") == "deny"]
+            at = denied.index(r) if r in denied else -1
+            out.append("- look %d: failed %s: %s" % (i, ", ".join(r.get("failed") or []) or "-",
+                                                     notes[at] if 0 <= at < len(notes) else "no notes"))
+    changed = changed_since(config, rec, o)
+    out.append("changed since the last look: %s" % (
+        "it cannot be told; find it yourself" if changed is None else ", ".join(changed) or "nothing"))
+    filed = filed_before(rec, o)
+    if filed:
+        out.append("filed already as tasks, not to be named again: " + "; ".join(
+            "%s (%s, at %s)" % (f["task"], f["question"], f["where"]) for f in filed))
+    out.append("a second look: judge what those rulings named and what changed since. Another fault, in a part that did "
+               "not change, goes in `later` and does not deny, unless %s: then `on` is that exception, and `overturns` "
+               "names the look that passed it" % ", or ".join(
+                   "%s (%s)" % (EXCEPTIONS[e], e) for e in config.board["second_look_denies"]))
+    return out
+
+
+def check(config, oid, path):
+    """`brief --check`: the refusal `rule` would give the answer now, or None."""
+    rec = board.load(config.vault_dir)
+    o = rec.orders.get(oid)
+    if o is None:
+        raise board.Refused("%s is no work order of the board" % oid)
+    try:
+        judge(config, rec, o, load_answer(path))
+    except Wrong as problem:
+        return str(problem)
+    return None

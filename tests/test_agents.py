@@ -619,7 +619,7 @@ class TestVerdictLine(unittest.TestCase):
         path = AGENTS / "inspector" / "charter.md"
         text = path.read_text()
         self.assertNotIn("mail/templates/verdict.md", text)
-        self.assertIn("factory board rule <wo> confirm", text)
+        self.assertIn("factory board rule <wo> --answer <file>", text)    # v22.2 (K1): its order-inspector's answer
         self.assertLess(words(path), CHARTER_WORDS)
 
     @unittest.skip("v19.2 (K7): the verdict template is retired; the ruling is the board's (test_v19_2_templates)")

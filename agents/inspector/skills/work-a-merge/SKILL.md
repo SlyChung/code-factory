@@ -15,7 +15,8 @@ have not checked, and moves its commit while it waits. It is never reported done
    requirement tag. **A requirement on its pending list is not built yet and cannot break; a listed test that passes,
    or a listed ID with no test, is a red suite: report it.**
 2. **Write every requirement's row as it now stands, `failing` or `passing`, at that commit:** a failing one, **tell
-   the vault** the requirement and the section it proves; one passing again clears the break.
+   the vault** the requirement and the section it proves; one passing again clears the break. **One an inspection had
+   confirmed is a fault found later: record it,** `factory board fault <wo> ...`, on the order that covered it.
 3. **A test with no requirement tag shouldn't exist:** report it to the vault. **A merge tied to no task is drift:**
    tell the vault what it changed. A requirement in an open task's `replaces:` is on its way out: a test of it
    rewritten or retired in that task's accepted tests commit is not a break.

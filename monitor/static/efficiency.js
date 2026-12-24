@@ -604,6 +604,15 @@
   function vaultWorkNode(d) {
     var t = E.vaultWork(d);
     if (!t.rows.length) return el("p", "ef-note", "No vault work in this window.");
+    return append(el("div", "ef-scroll"), [el("h3", null, "The vault's work"), plainTable(t)]);
+  }
+  // v22.2 (K5): the inspections by day, light beside strict
+  function inspectionsNode(d) {
+    var t = E.inspections(d);
+    if (!t.rows.length) return [el("p", "ef-note", "No ruling recorded in this window: each is, from v22.2.")];
+    return [append(el("div", "ef-scroll"), [plainTable(t)]), t.questions ? el("p", "ef-small", t.questions) : null];
+  }
+  function plainTable(t) {
     var table = el("table", "ef-table");
     var hr = el("tr");
     t.head.forEach(function (h) { hr.appendChild(el("th", null, h)); });
@@ -615,7 +624,7 @@
       body.appendChild(tr);
     });
     table.appendChild(body);
-    return append(el("div", "ef-scroll"), [el("h3", null, "The vault's work"), table]);
+    return table;
   }
 
   // v17.9 (K4): weighted tokens per task done, a point a day with a task done (hollow when the day is undercounted),
@@ -773,7 +782,8 @@
       section("Where the tokens went", [append(el("div", "ef-bar-row"), [spanNode(), modeNode()]),
         S.mode === "lines" ? linesNode(d) : barsNode(d), S.activity ? drillNode(d) : null]),
     ].concat(S.work && W ? spendNodes(d) : [], [
-      section("By release", [releaseNode(d), taskLineNode(d), vaultWorkNode(d)])
+      section("By release", [releaseNode(d), taskLineNode(d), vaultWorkNode(d)]),
+      section("Inspections", inspectionsNode(d))
     ], S.work ? [section("Places", [capacityNode()])] : [], fold(S.work && W, [
       section("Agents", [tableNode(d)]),
       section("Model changes and trials", modelsNode(d)),

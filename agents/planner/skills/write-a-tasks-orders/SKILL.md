@@ -19,10 +19,16 @@ description: The table each requirement goes through, and how an order is filed.
 - **Each piece is a tests order and a code order:** `factory board add order <task> <trade> --covers <requirements>
   --after <wo>,... --text "<what you found>"` writes both, the code order after the tests order (one order in two phases
   where `board.tests_and_code` is "one").
+- **Mark each order's risk, `--risk`: `data` where it touches stored data, `access` keys, sign-in or permissions,
+  `contract` a contract other repositories depend on; several joined by commas, or `none`.** One so marked is inspected
+  strictly, any other lightly; the inspection may raise your mark, never lower it.
 - **What you found in the code goes in the order's `--text`,** within `board.text_words`, where its agent reads it at
   the pick. **Never in a letter.**
 - **Every requirement of the task is covered by exactly one order, or recorded as already true.** The kit's coverage
   rows on the unplanned board name one that is not, and an order that covers none.
 - A budget: where `board.order_budget` names a kind of order, split an order you expect to exceed it. One that ends
   over it is a line on Health; nothing is refused or stopped.
+- **A task headed "Found by the inspector" is a fault a second look found in a part that had not changed.** Give it its
+  requirements and its orders, as any task's; or where it is no fault, close it: `factory board set <task> state=done
+  why="<why>"`.
 - **`order-writer` drafts; you check each draft against the table before you file it.**

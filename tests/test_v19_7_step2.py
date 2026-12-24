@@ -261,9 +261,22 @@ LATER_WORDS["method/board.md"].append(("v21", 29))
 LATER_WORDS["method/the-loop.md"].append(("v21.2", 245))
 LATER_WORDS["method/board.md"].append(("v21.2", 9))
 LATER_WORDS["agents/trade/charter.md"].append(("v21.2", 1))
+LATER_WORDS.setdefault("method/how-the-factory-works.md", []).append(("v22.2", 35))
 LATER_WORDS.setdefault("method/inspection.md", []).append(("v21.2", 110))
 # v21.5 (K5): pick every order the kit names, a result is a new turn, and past its threshold a trade takes no new one
 LATER_WORDS["method/the-loop.md"].append(("v21.5", 65))
+# v22.2 (K1 to K4): one order-inspector rules on a report and the kit files its answer; light or strict; every fault and
+# the second look; the planner's mark
+LATER_WORDS.setdefault("agents/inspector/charter.md", []).append(("v22.2", 47))
+LATER_WORDS.setdefault("agents/inspector/code-checker.md", []).append(("v22.2", 47))
+LATER_WORDS.setdefault("agents/inspector/test-inspector.md", []).append(("v22.2", 5))
+LATER_WORDS.setdefault("agents/planner/charter.md", []).append(("v22.2", 17))
+LATER_WORDS.setdefault("agents/planner/order-writer.md", []).append(("v22.2", 14))
+LATER_WORDS.setdefault("method/board.md", []).append(("v22.2", 56))
+LATER_WORDS.setdefault("method/inspection.md", []).append(("v22.2", 696))
+LATER_WORDS.setdefault("method/planning.md", []).append(("v22.2", 94))
+# Files a later release adds to the three folders
+ADDED_FILES = {"agents/inspector/order-inspector.md": "v22.2"}
 # Files a later release changes outside the signed table's rows, with the release: v20.6 renders every hook command under
 # the factory's own interpreter ({{python}}), so every type's settings template changes.
 LATER_FILES = {"agents/%s/settings.template.json" % t: "v20.6"
@@ -718,6 +731,19 @@ RELEASED = {
     "R0111": ("v20.5", "**You never author a change to the kit outside a repair window,**"),
     "R0148": ("v20.5", "never made outside a repair window."),
     "R0150": ("v20.5", "**Edit the kit by hand, or push to its repository.**"),
+    # v22.2: the order-inspector proposes and the kit files its answer (bin/tests/test_v22_2_inspections.py)
+    "R0014": ("v22.2", "**You rule on the board, `factory board rule <wo> --answer <file>`,"),
+    "R0704": ("v22.2", "[--covers <requirement>,...] [--risk <which>] [--text \"<text>\"]` | a work order,"),
+    "R1005": ("v22.2", "which return findings, never a ruling. No subagent runs `factory board rule`.**"),
+    "R1582": ("v22.2", "the tests commit and the one before it, light or strict | each test: accepted,"),
+    "R1007": ("v22.2", "**Propose the verdict from what it returns.**"),
+    "R1585": ("v22.2", "Every test accepted: `confirm`."),
+    "R1587": ("v22.2", "both are inspected the same way."),
+    "R1013": ("v22.2", "**Brief one `code-checker` for the order where it is light, one for each requirement of the order "
+                       "where it is strict,**"),
+    "R1017": ("v22.2", "**Then propose: `confirm`, or `deny` with every fault.**"),
+    "R1021": ("v22.2", "**Propose: confirm only if each meets its requirement there.**"),
+    "R1590": ("v22.2", "Otherwise `deny` with each requirement that does not and where;"),
 }
 
 
@@ -1130,8 +1156,8 @@ class TheGuard(unittest.TestCase):
                    | {f for _, f, _ in t["cuts"]} | {"agents/trade/implementation.md", "agents/README.md"}
                    | {r["file"] for r in t["rows"] if bold_off(r) and r["id"] not in STOPPED} | set(LATER_FILES))
         skills = {p for p in changed if re.fullmatch(r"agents/\w+/skills/[\w-]+/SKILL\.md", p)}
-        self.assertEqual(sorted(changed - skills), sorted(touched))
-        self.assertEqual(set(now), set(then), "no file added or removed")
+        self.assertEqual(sorted(changed - skills), sorted(touched | set(ADDED_FILES)))
+        self.assertEqual(set(now), set(then) | set(ADDED_FILES), "no file added or removed")
 
     def test_a_changed_skill_is_the_rendering_of_its_page(self):
         """The enforcement review, finding 3: the guard let any skill file differ. Each one that changed is one

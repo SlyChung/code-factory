@@ -435,10 +435,13 @@ class TheInspector(Several):
 
 class TheSubagentLimit(Several):
     def test_a_trade_and_the_inspector_may_run_subagents_for_every_place_they_may_hold(self):
+        import factory_config
         import fleetsettings
+        cli = str(factory_config.cli_subagents())
         limit = lambda stem: fleetsettings.desired(self.config(), stem)["env"]["CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS"]
         self.assertEqual({s: limit(s) for s in ("builders", "inspector", "keeper")},
-                         {"builders": "12", "inspector": "12", "keeper": "3"}, "3 a place, 1 + 3 places")
+                         {"builders": "12", "inspector": cli, "keeper": "3"},
+                         "3 a place, 1 + 3 places; v22.2 (K2): the inspector's, all the CLI gives")
         self.write_config(Wd.CONFIG + EXTRA + "\n[board]\nextra_places_max = 9\n")
         self.assertEqual(limit("builders"), "20", "never past the CLI's own")
         self.write_config(Wd.CONFIG + EXTRA)

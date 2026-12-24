@@ -167,6 +167,25 @@
     });
     return { head: head, rows: rows };
   }
+  // v22.2 (K5): the inspections by day, light beside strict: how many were denied, how long a report waited and how long
+  // its ruling took (the middle one's), its tokens, and the faults found later in work that was confirmed
+  function inspections(doc) {
+    var d = (doc && doc.inspections) || {}, days = d.days || [], none = "\u2014";
+    function of(n, all) { return all ? n + " of " + all + " (" + Math.round(100 * n / all) + "%)" : none; }
+    function min(v) { return v === null || v === undefined ? none : Math.round(v) + " min"; }
+    function tok(v) { return v === null || v === undefined ? none : k(v); }
+    function row(name, r) {
+      var a = r.all, l = r.light, s = r.strict;
+      return [name, of(a.denied, a.n), of(a.first_denied, a.first), min(a.waited), of(l.denied, l.n), min(l.took), tok(l.tokens),
+        of(s.denied, s.n), min(s.took), tok(s.tokens), String(a.filed),
+        a.later ? a.later + " (light " + l.later + ", strict " + s.later + ")" : "0"];
+    }
+    return { head: ["Day", "Denied", "Denied at the first look", "Wait to start", "Light: denied", "Light: ruling", "Light: tokens",
+        "Strict: denied", "Strict: ruling", "Strict: tokens", "New faults filed as tasks", "Faults found later"],
+      rows: days.length ? [row("All shown", d.total)].concat(days.map(function (x) { return row(String(x.day).slice(5), x); })) : [],
+      questions: (d.questions || []).length ? "What the denials named: " + d.questions.map(function (q) {
+        return q[0] + " " + q[1]; }).join(" \u00b7 ") : null };
+  }
   function taskLine(doc) {
     var t = (doc && doc.task_line) || {}, days = t.days || [], n = days.length;
     var at = {};
@@ -678,7 +697,7 @@
     return lines.join("\n") + "\n";
   }
 
-  var api = { capacity: capacity, idleClasses: idleClasses, relCells: relCells, vaultWork: vaultWork, wakeText: wakeText, fleetWakeups: fleetWakeups, taskLine: taskLine, undercounted: undercounted, labelStep: labelStep, labelShown: labelShown, lines: lines, toggleLine: toggleLine, isolateLine: isolateLine, dayText: dayText, drill: drill, activityHash: activityHash, activityOf: activityOf, chartMode: chartMode, CHART_MODES: CHART_MODES, releaseInitial: releaseInitial, releaseSort: releaseSort, releaseToggle: releaseToggle, showColumn: showColumn, mixParts: mixParts, mixText: mixText, releaseTable: releaseTable, releaseCsv: releaseCsv, RELEASE_COLUMNS: RELEASE_COLUMNS, designPhases: designPhases, ACTIVITIES: ACTIVITIES, timeline: timeline, spanQuery: spanQuery, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, chart: chart, initial: initial,
+  var api = { capacity: capacity, idleClasses: idleClasses, relCells: relCells, inspections: inspections, vaultWork: vaultWork, wakeText: wakeText, fleetWakeups: fleetWakeups, taskLine: taskLine, undercounted: undercounted, labelStep: labelStep, labelShown: labelShown, lines: lines, toggleLine: toggleLine, isolateLine: isolateLine, dayText: dayText, drill: drill, activityHash: activityHash, activityOf: activityOf, chartMode: chartMode, CHART_MODES: CHART_MODES, releaseInitial: releaseInitial, releaseSort: releaseSort, releaseToggle: releaseToggle, showColumn: showColumn, mixParts: mixParts, mixText: mixText, releaseTable: releaseTable, releaseCsv: releaseCsv, RELEASE_COLUMNS: RELEASE_COLUMNS, designPhases: designPhases, ACTIVITIES: ACTIVITIES, timeline: timeline, spanQuery: spanQuery, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, chart: chart, initial: initial,
     sortBy: sortBy, toggle: toggle, rows: rows, models: models, startup: startup, residual: residual, footer: footer,
     approximate: approximate, fleetNote: fleetNote };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

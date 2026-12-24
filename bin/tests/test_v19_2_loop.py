@@ -101,7 +101,7 @@ class Endings(Loop):
         self.assertEqual(r.returncode, 0, r.stderr)
         o = self.board.load(self.vault).orders[self.wo]
         self.assertEqual(o["status"], "open", "open again, with its notes")
-        self.assertEqual(o["notes"][-1], "the test does not prove r1")
+        self.assertEqual(o["notes"][-1], "1. clock-t2-r1, exercises, at store/x.py:1: the test does not prove r1")
 
     def test_the_default_wait(self):
         self.assertEqual(self.config().board["verdict_wait_minutes"], 30)

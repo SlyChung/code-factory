@@ -36,7 +36,7 @@ class ItsOwnSession(Inspector):
             with self.subTest(path=path):
                 err = self.refused("inspector", "Read", {"file_path": self.P(path)}, "INSPECTOR_OWN")
                 self.assertIn("test-runner", err)
-                self.assertIn("code-checker", err)
+                self.assertIn("order-inspector", err)      # v22.2 (K1): one for each report
         self.refused("inspector", "Grep", {"pattern": "x", "path": self.P("shop")}, "INSPECTOR_OWN")
         self.refused("inspector", "Grep", {"pattern": "x", "path": self.root}, "INSPECTOR_OWN")
 

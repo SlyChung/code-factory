@@ -34,6 +34,7 @@ sys.path.insert(0, HERE)
 import catchup as C  # noqa: E402
 import watched as W  # noqa: E402
 import session as S  # noqa: E402
+import answers  # noqa: E402
 import test_v20_install as V  # noqa: E402
 
 C.real_kit_path()
@@ -422,6 +423,8 @@ class Day(V.Install):
         config = self.config()
         where = config.at_root(config.agents[stem]["dir"])
         self.tick += 1                  # each command a second after the one before, inside the turn
+        if args[:1] == ("rule",) and "--answer" not in args:       # v22.2 (K1): the inspector files an answer
+            args = answers.args(board, self.P("vault"), self.root, args)
         env = dict(os.environ, FACTORY_TOML=self.toml, CLAUDECODE="1")
         env.pop("CLAUDE_PROJECT_DIR", None)
         # v20.3 (K3): run in the agent's session, a stand-in CLI started in its folder (session.py), on the day's clock:

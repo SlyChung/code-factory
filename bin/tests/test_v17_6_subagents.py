@@ -163,7 +163,8 @@ class Charters(unittest.TestCase):
         n, text = self.words("inspector")
         self.assertLess(n, 1500)
         # v19.4 (K2): the test-runner runs every suite now; the scout stays, and the verdict is still the inspector's
-        self.assertRegex(text, r"(?i)test-runner.{0,120}runs? tests")
+        # v22.2 (K1): the order-inspector's own test-runner for a report; the inspector's for a merge and a goal
+        self.assertRegex(text, r"(?i)test-runner.{0,120}runs? (the )?tests")
         self.assertRegex(text, r"(?i)verdict (stays|is) yours")
 
 

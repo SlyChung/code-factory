@@ -105,7 +105,7 @@ def read(rel):
 
 
 PLACES = ("agents/inspector/charter.md", "agents/inspector/test-inspector.md", "agents/inspector/test-runner.md",
-          "agents/inspector/code-checker.md", "method/inspection.md")
+          "agents/inspector/code-checker.md", "agents/inspector/order-inspector.md", "method/inspection.md")
 
 
 def removed_by_v19_4(page, sentence):
@@ -203,7 +203,7 @@ class TheCheckOrder(unittest.TestCase):
         text = flat(read("method/inspection.md"))
         self.assertIn("## Inspecting a check order (`kind: met`)", read("method/inspection.md"))
         self.assertIn("Brief one `code-checker` for each requirement, with its `met::` place", text)
-        self.assertIn("confirm only if each meets", text)
+        self.assertIn("Propose: confirm only if each meets", text)    # v22.2: the order-inspector proposes
         self.assertIn("the planner replaces it", text)
 
     def test_the_code_order_skill_carries_it(self):

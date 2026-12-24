@@ -50,6 +50,7 @@ class TheTable(unittest.TestCase):
             self.assertEqual(got[("trade", name)], "inherit", "the trade's own model")
         self.assertEqual((got[("vault", "reader")], got[("vault", "mail-clerk")], got[("vault", "scribe")]),
                          ("haiku", "haiku", "sonnet"))
+        self.assertEqual(got[("inspector", "order-inspector")], "inherit", "v22.2: the inspector's own model")
         self.assertEqual((got[("inspector", "test-inspector")], got[("inspector", "test-runner")],
                           got[("inspector", "code-checker")], got[("trade", "housekeeper")], got[("trade", "log-reader")]),
                          ("opus", "haiku", "sonnet", "sonnet", "haiku"))

@@ -24,6 +24,7 @@ sys.path.insert(0, os.path.join(KIT, "hooks"))
 sys.path.insert(0, os.path.join(KIT, "tests"))
 import factory_config  # noqa: E402
 import rehearsal  # noqa: E402
+import answers  # noqa: E402
 from test_factory_mcp_settings import BASE  # noqa: E402
 
 # a fake tmux: list-sessions prints $FAKE_SESSIONS (one a line); kill-session appends its target to $FAKE_KILLS
@@ -344,6 +345,8 @@ class Read(unittest.TestCase):
         other = sorted(oid for oid, o in rec.orders.items() if o["task"] == "toy-t2")
 
         def as_(who, *argv, at):
+            if argv[0] == "rule":                   # v22.2 (K1): the inspector files an answer
+                argv = answers.args(board, c.vault_dir, c.root, argv)
             board.run(list(argv), c, who, at, out=lambda *_: None)
 
         def head(repo):

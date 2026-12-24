@@ -2809,3 +2809,89 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.1 review 6: clear, at 203e4fc8. Three full runs in a row there as an ordinary user, 4 workers on 4 cores:
   648, 666 and 660 s, each 9,521 run, 9,516 passed, 0 failed, 5 skipped (kit 1,117 with 1 skipped, bin 3,206 with 3, fence
   3,072, monitor 1,325 with 1, pages 701, mod 100). On 12 workers, worked out from the pieces: 222 s.
+- 2026-12-24 V22.2 K1, K3, K4: the `order-inspector` (one a report) proposes a verdict in a file the kit checks
+  (`bin/inspections.py`) and the inspector files with `factory board rule <wo> --answer`; light or strict (`add order --risk`,
+  `board.strict_paths`, raised never lowered); every fault in one denial, a second look's new fault filed once as a task but for
+  four. Decided: plain `rule` is the owner's; an answer over 500 words is refused; twice unruled is stuck. Tests first: on the
+  code before, 34 of 34 in `test_v22_2_inspections.py` fail (their factory names the new command, so each fails at its start)
+  and the fence's new cases fail; now 34 pass, the fence 3,103 checks with 0 failed. The fence refused `factory board brief` to
+  everyone until its own new case showed it.
+- 2026-12-24 V22.2 K2: no fixed four: every place holding a report is ruled on at once, up to a written
+  `board.inspector_rulings` or Claude Code's 64 (32 on 4 GB or less), helpers counted; the screens say which. 7 of 7 in
+  `test_v22_2_every_place.py` failed before, 7 pass.
+- 2026-12-24 V22.2 K5: `rulings.jsonl`, `factory board fault`, and Efficiency's Inspections (light beside strict, faults found
+  later). The monitor's 7 new Python tests could not load before and 2 of 2 of the page's failed; all pass, 703 of the page's.
+- 2026-12-24 V22.2 release files: the CHANGELOG's entry, `upgrades/v22.2.toml`, `factory.toml.md`, OPEN Q39 (the choices to
+  check). `files.sha256` and `LATER_WORDS` re-recorded, one file added to the three folders. The trial is open: it waits for
+  the owner's ten invented reports.
+- 2026-12-24 V22.2: the first full run (508 pieces, before V22.1 was taken in) had 18 failing pieces: one cause a fault of its
+  own, `factory board answer` broken by a name used twice in `board.run`, which left the simulated day's inspector unable to
+  answer and two orders unruled; the rest older tests that count subagents (19 to 20) or quote a denial's words. V22.1's branch
+  merged in (c59a18a).
+- 2026-12-24 V22.2: the full run on both branches together (6fc9563): 9,590 run, 3 failed, 5 skipped (kit 1,111, bin 3,243,
+  fence 3,103, monitor 1,330, pages 703, mod 100): one test's old words, one of a new store's column order, and the README's
+  word cap, V22.1's. Review 1: 11 findings, all of them real, each fixed with a test (11 fail on the code before): a code order
+  confirmed on a failing row; a named or changed fault put off as `later`; `owner run` refused; a moved file, a name past
+  ASCII, a merge, an earlier commit or an unknown repository slipping past `board.strict_paths`; a freed report denied to a
+  session that had moved on; `replaces:` closed before the task's last order; the collector counting 32 subagents; a task for
+  a fault that is none with no way to close.
+- 2026-12-24 V22.2: the full run at 5dc69dd with V22.1's a3ca57a in: 9,605 run, 0 failed, 5 skipped. Review 2: 10 findings, all
+  real. Eight tests fail on the code before, and the fence's by-path read; two were words on a page. A fault task the floor
+  had opened could not be closed; the upgrade sized the inspector's session before its old cap was gone; `./store/` never
+  matched; a failing row hidden by a second one; the session's side still stopped at 32 subagents; the brief did not say
+  where a requirement's section is; the `code-checker` was not told light or strict; a report handed over as stuck did not
+  end the inspector's order; the owner's time counted as ruling time; and the kit's own path refused for a read.
+- 2026-12-24 V22.2 review 3 (V22.1's da4b013 taken in): 9 findings, 8 real as written; 12 failures and errors on the code
+  before. A report whose task names no repository could not be inspected; a new fault in another file passed as one named
+  before; a range, a place with no line or a path with a space slipped past the changed-line check; `*/migrations/` never
+  matched; a replaced tests order's raise and frozen commit did not reach its code order; the figures went through every
+  run for every ruling; and the merge had put v22.2's defaults and upgrade steps inside v22.1's entry. The ninth, a check
+  order handed over, was cleared already, but also with reports left: now as any report. K3 to K5's tests moved to
+  `test_v22_2_looks.py`, under the 30 seconds each.
+- 2026-12-24 V22.2: the full run at 7214818 (review 2's fixes, V22.1's da4b013): 9,624 run, 0 failed, 5 skipped (kit 1,117,
+  bin 3,262, fence 3,111, monitor 1,331, pages 703, mod 100). Review 4: 6 findings, all real; 7 failures and errors on the
+  code before: `db/**/*.sql` missed `db/1.sql`; `./` counted no path; the lines beside a cut did not count as changed; the
+  reason a task is closed with went to the run log whole; a fault in the vault's chore became a task nobody can be given; and
+  the helpers at once were three whatever `[subagents.inspector]` says, now printed by the brief. V22.1's 203e4fc taken in.
+- 2026-12-24 V22.2 review 5: 5 findings, all real; 4 tests and 2 fence cases fail on the code before. A report that came in
+  while others were inspected waited for all of them to end, which K2 set out to stop: the inspector is told at its own prompt
+  now, once a report. A fault cited by its whole path could be filed neither way; one in a deleted file could be put off; the
+  planner's strict mark did not reach a replacement or the code order; and `python3 -W ignore <the kit's script>` hid a ruling
+  from the fence. The fence: 3,113 checks.
+- 2026-12-24 V22.2 review 6: 3 findings, all real; 2 tests and 4 fence cases fail on the code before. An inspector past its
+  context's threshold was told of more reports, so it was never cleared; a code order nobody had picked lost its tests' raise
+  when replaced; `uv run` or `python3 -m` hid a ruling from the fence, which now refuses `board rule` to a subagent of the
+  inspector's by whatever runs it. The fence: 3,117 checks.
+- 2026-12-24 V22.2 review 7: 5 findings, all real; 5 tests fail on the code before. A new inspector's session was not told of
+  the reports its last one had been; the same words at another file dropped a fault without a word; a place written as a
+  test's ID was read as no file; and the `order-inspector` was not told which requirement is the owner's to run or proved by
+  `factory check vault`. Decided: an `owner run` row carries its command, folder and user, and the kit prints the run request
+  to file. The full run on review 6's commit was stopped a third in, 0 failed so far, as the code had moved on.
+- 2026-12-24 V22.2 review 8 (V22.1's 9b625eb taken in): 2 findings, both real; 2 tests fail on the code before. A tests order's
+  rows could read `passing`, so the conformance note called unwritten code proved: they read `pending` now, or `passing` for
+  a test marked existing. The ruling kept the commit as the answer wrote it, words and all: as it was reported now.
+- 2026-12-24 V22.2 review 9: 3 findings, all real; 3 tests fail on the code before. A check order, which the kit reports with
+  no commit, could be confirmed at none: the brief names the newest, and the answer must name one the repository holds; a
+  tests order's brief asked for an `owner run` row the kit then refused; and a fault filed as the vault's chore stayed
+  planned, where nobody is told of it: it is filed open.
+- 2026-12-24 V22.2: the full run at b6dc49c (review 8's fixes, V22.1's 9b625eb): 9,655 run, 9,650 passed, 0 failed, 5
+  skipped, 707 s at 5 workers on 4 cores beside a review. Review 10: 1 finding, real, its test failing before: the
+  inspection of a chore with no requirement was not told what the chore is; the brief gives its note's title and prose.
+- 2026-12-24 V22.2 review 11: 4 findings, all real; 3 tests fail on the code before, one was words. A place at a page's
+  heading or a `#L` anchor lost its file; an `order-inspector` whose helper returned nothing twice could still answer: it
+  writes no answer now; a check order of a task held for the owner's run asked for that run again; and one was read at
+  whatever branch was checked out, not the crew's. A second full run was stopped, 0 failed so far, as the code had moved on.
+- 2026-12-24 V22.2 review 12: 2 findings, both real; 2 tests fail on the code before. The `test-inspector`'s return had lost
+  its line for a requirement with no test; and the run request a ruling asks for was refused to the inspector, its order
+  being the trade's and ruled on (as it was before v22.2): the inspector files it on an order whose row it has just ruled
+  `owner run`, and the order waits for nothing.
+- 2026-12-24 V22.2 review 13: 1 finding, real, its test failing before: that request was logged as `run`, which the monitor
+  reads as an order held; it is logged as `run request`.
+- 2026-12-24 V22.2 review 14: 4 findings, all real; 2 tests more fail on the code before, one was words. A denial's rows could
+  still read proved, and asked the owner to run code just refused; a trade whose order was stuck, freed and then confirmed was
+  not told its tests were accepted; and nobody but the reader of one page was told to record a fault found later: the shared
+  rules and the merge skill say it now.
+- 2026-12-24 V22.2 review 15: 1 finding, real, its test failing before: the monitor took the tests of an order that had been
+  stuck and freed, accepted since, for the order's end.
+- 2026-12-24 V22.2 review 16, at cec2ee7: clear. 67 findings in fifteen rounds before it. PLAN's Release box ticked, the
+  CHANGELOG says what a row may read; no code changed since. The trial stays open.

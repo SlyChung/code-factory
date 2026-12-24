@@ -154,10 +154,9 @@ def settings_json(config, stem, kind, values):
         extra = (getattr(config, "board", None) or {}).get("extra_places_max") or 0
         if extra and kind == "trade":                   # v21 (K3): the places a session may hold, inside the CLI's own
             concurrent = min(_fc().CLI_SUBAGENTS, concurrent * (1 + extra))
-        elif extra and kind == "inspector":             # v21.2 (K2): sized for board.inspector_rulings rulings at
-            rulings = (getattr(config, "board", None) or {}).get("inspector_rulings") or 4    # once, never over the
-            concurrent = min(_fc().CLI_SUBAGENTS, concurrent * rulings)   # CLI's own default ("at least 20",
-                                                        # code.claude.com/docs/en/env-vars, read 2026-12-20)
+        elif kind == "inspector":                       # v22.2 (K1, K2): each ruling is one order-inspector and its
+            import places                               # helpers; places.rulings_cap keeps them inside the CLI's own
+            concurrent = (1 + concurrent) * places.rulings_limit(config)
         env["CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS"] = str(concurrent)
         env["CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"] = str(limits["depth"])
     # v19.6 (K1): who resumes after a usage limit is the gate's decision, never the CLI's own
