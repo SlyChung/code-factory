@@ -127,7 +127,7 @@ rework has been rehearsed.**
   secret or an address is refused.
 - **A budget of 10 points of the week.** At it no item starts, and what was not covered is listed. `factory board points
   <phase> <n>` adds points and it goes on from there, once no order of the phase is under way. It does not start, or go on,
-  with fewer points left inside the gate than it may still use.
+  with fewer points left inside the gate than it may still use; `points <phase> 0` ends one that waits, as it was.
 - Every answer is on the record as it comes, so a session that dies loses at most the items under way. What the check cost
   is kept (`factory board show`).
 

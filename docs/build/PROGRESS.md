@@ -2962,3 +2962,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   ready; a chore's first order covers its own requirements too; a check given points says why it waits, on the screens as in
   `lists`; more points than a week has are refused; the questions to the vault are looked for in one read, with no lock; an
   item begun is not offered again. 6 tests in a new file (`test_v22_3_reviews_last.py`), failing before.
+- 2026-12-24 V22.3 review 10: 4 findings, all real, fixed. The order that replaced one waited on goes on while the check is
+  made ready; points leave room for what the week's other work has used, and `points <phase> 0` ends a check that waits; a
+  task whose order is begun and back on its list is not dropped, merged or moved; at its limit the check records what is
+  begun before it ends. 5 tests (one of them changed), failing before. And CI's gitleaks took an invented key in a test for a
+  real one: its line carries `gitleaks:allow`, its fingerprint is in `.gitleaksignore`, as v20's is.

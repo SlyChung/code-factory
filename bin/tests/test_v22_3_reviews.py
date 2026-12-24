@@ -48,7 +48,8 @@ class TheCheck(C.Checking):
                        findings=[self.fault("dropped", why="known", **{field: "password = hunter2222"})])
 
     def test_a_secret_in_the_forms_files_write_it(self):
-        for text in ("SHOP_DB_PASSWORD=hunter2222", "DB_PASSWORD: hunter2222", '"password": "hunter2222"', "STRIPE_API_KEY=aaaa1111aaaa",
+        for text in ("SHOP_DB_PASSWORD=hunter2222", "DB_PASSWORD: hunter2222", '"password": "hunter2222"',
+                     "STRIPE_API_KEY=aaaa1111aaaa",
                      "SECRET_KEY_BASE = abcd1234", "postgres://shop:hunter2@db/shop", "`token`: abcdef12"):
             self.assertTrue(self.closing.SECRET_RE.search("git holds " + text), text)
         for text in ("the password is kept in the clear at store/a.py:9", "security: no token is checked", "tests pass: all of them"):

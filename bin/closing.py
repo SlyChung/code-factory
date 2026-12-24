@@ -252,7 +252,7 @@ class Standing:
         if self._waited is None:
             self._waited, more = set(), [o for o in self.rec.orders.values() if under_way(self.rec, o)]
             while more:
-                new = {i for kind, i in board._waits(more.pop()) if kind == "order"} - self._waited
+                new = {board._stands_for(self.rec, i) for kind, i in board._waits(more.pop()) if kind == "order"} - self._waited
                 self._waited |= new
                 more += [self.rec.orders[i] for i in new if i in self.rec.orders]
         return self._waited
@@ -522,10 +522,9 @@ def left_words(item):
 
 
 def _under_way(rec, tid):
-    """The first order of a task its agent has in hand, or that waits on what the agent asked."""
+    """The first order of a task whose work is begun and not over (under_way)."""
     for o in sorted(rec.orders.values(), key=lambda o: o["id"]):
-        if o.get("task") == tid and o.get("kind") != "built" and (o.get("status") in ("picked", "reported") or (
-                o.get("status") == "held" and o.get("picked_at"))):
+        if o.get("task") == tid and under_way(rec, o):
             return o
     return None
 
@@ -846,6 +845,9 @@ def reading(config, now):
     return (week["used_percentage"], week["resets_at"]) if week else None
 
 
+WEEK_BEGUN = 10                          # the points of a week other work has used by when a check may start
+
+
 def _ceiling(config):
     return config.gate["threshold"] - config.gate.get("owner_reserve", 0)
 
@@ -1034,13 +1036,16 @@ def brief(config, oid, now, item=None, start=False):
         out = ["%s: the check of phase %s (method/closing-a-phase.md)" % (oid, n)] + check_lines(rec, p, used)
         repos = sorted({(rec.tasks[t]["front"].get("component") or "") for t in of(rec).tasks(n)} - {"", "vault", "owner"})
         out.append("repositories: %s" % (", ".join(repos) or "none named"))
+        begun = [i for i in left_items(c) if c["items"][i].get("began")]
+        if over and begun:
+            out.append("first: record the answer of each item begun as it comes: %s; after the end it is refused, and the item is not "
+                       "covered" % ", ".join(begun))
         if not c["planned"]:
             out.append("first: name the joins, factory board check plan %s --join \"<part> -> <part>: <what is handed over>\" ..." % oid)
         elif over or not left_items(c):
             out.append("last: factory board check end %s%s" % (oid, " (its points are used)" if left_items(c) else ""))
         else:
             on = lambda i: i + (" on model " + strongest(config) if c["items"][i]["part"] == "security" else "")  # noqa: E731
-            begun = [i for i in left_items(c) if c["items"][i].get("began")]
             fresh, room = [i for i in next_items(c) if i not in begun], max(0, at_once(config, rec, now) - len(begun))
             if begun:
                 out.append("begun, no answer yet: %s: start one again only if its phase-checker is gone" % "; ".join(map(on, begun)))
@@ -1221,11 +1226,11 @@ def end(config, oid, who, now):
 
 def points(config, number, more, who, now):
     """The owner's `points <phase> <n>`: more for its check. One that ended with items not covered goes on from there, once it
-    may (check_pass): no order of the phase under way, and room in the week."""
+    may (check_pass): no order of the phase under way, and room in the week. 0 ends one that waits to go on, as it was."""
     vault = config.vault_dir
     if who != "owner":
         raise board.Refused("points: a phase check's points are the owner's to add")
-    if not re.fullmatch(r"[1-9][0-9]*", str(more)):
+    if not re.fullmatch(r"0|[1-9][0-9]*", str(more)):
         raise board.Refused("points: a whole number of points of the week, not %r" % more)
     rec = board.load(vault)
     used = spent(config, rec, _phase_of(rec, number), now)
@@ -1237,11 +1242,18 @@ def points(config, number, more, who, now):
             raise board.Refused("points: phase %s has no check to go on with" % p["number"])
         if c["state"] == "ended" and not c.get("left_out"):
             raise board.Refused("points: the check of phase %s covered everything: it runs once" % p["number"])
+        if not int(more):
+            if c["state"] not in ("waits", "settling"):
+                raise board.Refused("points: 0 ends a check that waits to go on, and this one is %s" % c["state"])
+            c.update(state="ended", left_out=left_items(c), budget=used)
+            board._save_many(vault, rec, [("phases", p)], who, now, "points", {"budget": used})
+            return used, None
         c["budget"] = max(c["budget"], used) + int(more)      # past its budget already, they would buy nothing
-        if c["budget"] - used > _ceiling(config):
-            raise board.Refused("points: the check could then use %g more points, and a week has %g inside the usage gate: it would "
-                                "never go on; add %d at most" % (c["budget"] - used, _ceiling(config),
-                                                                 max(0, int(_ceiling(config) - (c["budget"] - int(more) - used)))))
+        most = _ceiling(config) - WEEK_BEGUN
+        if c["budget"] - used > most:
+            raise board.Refused("points: the check could then use %g more points, and a week has %g to give it inside the usage gate: "
+                                "it would hardly ever go on; add %d at most" % (
+                                    c["budget"] - used, most, max(0, int(most - (c["budget"] - int(more) - used)))))
         if c["state"] == "ended":
             c["state"] = "waits"
             for i in c.pop("left_out"):
@@ -1328,6 +1340,7 @@ def left_to_close(rec, p):
     if lost:
         out.append("no goal of a later phase is named to receive %s (the planner: factory board carry %s --to <goal>)" % (
             ", ".join(lost[:12]), n))
+    # one held, or back on its list, is carried with its task and goes on under the next phase
     busy = [o["id"] for o in rec.orders.values() if o.get("task") in punch and o.get("status") in ("picked", "reported")]
     if busy:
         out.append("an order is under way: %s" % ", ".join(sorted(busy)))
@@ -1433,8 +1446,10 @@ def command(name, a, config, who, now):
         receive(vault, a[1], to, who, now)
         return ["%s: what is left at the close goes to %s (%s)" % (a[1], to, who)]
     if name == "points":
-        need(len(a) == 3, "points <phase> <n>")
+        need(len(a) == 3, "points <phase> <n> (0 ends a check that waits to go on)")
         total, order = points(config, a[1], a[2], who, now)
+        if int(a[2]) == 0:
+            return ["phase %s: its check is ended; what it did not cover is listed for the close" % a[1]]
         return ["phase %s: its check may use %g points in all; it goes on %s" % (a[1], total, "as " + order if order else
                 "as a new order once no order of the phase is under way and the week has room")]
     return _check_command(a, config, who, now, need)
