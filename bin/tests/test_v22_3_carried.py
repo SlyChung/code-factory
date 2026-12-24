@@ -152,6 +152,37 @@ class Carried(C.Checking):
         self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "5")
         self.assertNotIn(("shop-g1", P.R2), self.closing.of(self.rec()).uncovered("5"))
 
+    def no_lists_yet(self, lines, **goals):
+        """Phase 5 with no lists; shop-t2 built; the goals' lines on it, and its own goal."""
+        self.confirmed("shop-t2")
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            for gid, n in goals.items():
+                g = json.loads(json.dumps(rec.goals["shop-g2"]))
+                gid = gid.replace("_", "-")
+                g.update(id=gid, note="Board/Goals/%s.md" % gid, body=[{"text": ["", "# %s · another" % gid, "", "## Requirements"]}, {
+                    "requirements": [{"id": gid + "-r1", "text": "It holds", "lines": []}]}])
+                g["front"].update(id=gid, phase=n, after=[])
+                rec.goals[gid] = g
+            for giver, to in lines:
+                rec.goals[giver]["body"].append({"text": ["carried forward:: [[shop-t2]] - what is left · to [[%s]]" % to]})
+            rec.phases["phase-5"]["lists"] = None
+            rec.tasks["shop-t2"]["front"]["goal"] = lines[0][0]
+            rec.tasks["shop-t2"].pop("list")
+            self.board._save_many(self.vault, rec, [("phases", rec.phases["phase-5"]), ("tasks", rec.tasks["shop-t2"])] + [
+                ("goals", g) for g in rec.goals.values()], "test", NOW, "set", {})
+
+    def test_naming_what_one_proved_leaves_it_under_the_goal_it_was_built_for(self):
+        self.no_lists_yet([("shop-g1", "shop-g3")], shop_g3="5")
+        self.cmd("planner", "list", "shop-t2", "must", "--for", "shop-g3-r1")
+        self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g3")
+
+    def test_one_carried_in_and_then_on_is_named_for_the_phase_it_was_built_in(self):
+        self.no_lists_yet([("shop-g0", "shop-g1"), ("shop-g1", "shop-g2")], shop_g0="4")
+        self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g2")
+        self.cmd("planner", "list", "shop-t2", "must", "--for", P.R2)
+        self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g1")
+
     def test_a_goal_written_as_a_link_is_refused_in_words(self):
         for who in ("planner", "owner"):
             self.no("goal: one value, not a list", who, "set", "shop-t2", "goal=[[shop-g1]]")

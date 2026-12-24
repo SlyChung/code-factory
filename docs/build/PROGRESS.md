@@ -3032,3 +3032,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.3 review 30: 3 findings, all real: `set <task> goal=[[...]]` ended in a traceback; a built task that is
   must-finish only for what waits on it did not stay where it was built; and one built and sent on before the lists could not be
   named for what it proved. 3 tests, all failing before.
+- 2026-12-24 V22.3 review 31: 2 findings, both real, on review 30's own fix: naming a built task moved it back to its own goal
+  within one phase, and one carried twice was still refused. It stays at the last goal on its way whose phase has what it
+  proved. 2 tests, both failing before.

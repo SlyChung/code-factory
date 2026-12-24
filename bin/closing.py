@@ -76,7 +76,16 @@ def homes(rec):
     """{task: the goal it is worked under now}: its own, or the goal that received it last (`carried forward::`), by the
     rules floor.carried_home reads the notes by. One built and listed before a line written by hand sent on what is left of it, like
     the owner's run, `stays` where it was built."""
-    goals, own = {}, {tid: board._goal_of(t) for tid, t in rec.tasks.items()}
+    out = {}
+    for tid, way in ways(rec).items():
+        stays = rec.tasks[tid].get("stays")
+        out[tid] = stays if stays in rec.goals else way[-1]
+    return out
+
+
+def ways(rec):
+    """{task: [its own goal, then each that received it, in order]}, by the goals' `carried forward::` lines."""
+    goals, out = {}, {tid: [board._goal_of(t)] for tid, t in rec.tasks.items()}
     for gid, g in rec.goals.items():
         text = [l for l in board.body_lines(g) if "carried forward::" in l]
         try:
@@ -84,11 +93,9 @@ def homes(rec):
         except vaultnotes.Malformed:
             after = []
         goals[gid] = {"after": after, "carried": vaultnotes.parse_carried(text)[0]}
-    out = {tid: t["stays"] if t.get("stays") in rec.goals else own[tid] for tid, t in rec.tasks.items()}
-    for task, chain in vaultnotes.carried_chain(goals, {t: g for t, g in own.items() if g}).items():
-        last = [to for _, to, _ in chain if to]
-        if last and task in out and last[-1] in rec.goals and not rec.tasks[task].get("stays"):
-            out[task] = last[-1]
+    for task, chain in vaultnotes.carried_chain(goals, {t: w[0] for t, w in out.items() if w[0]}).items():
+        if task in out:
+            out[task] += [to for _, to, _ in chain if to in rec.goals]
     return out
 
 
@@ -465,9 +472,11 @@ def put(vault, tid, on, needed, because, who, now):
             raise board.Refused("list: %s is no longer worked: %s" % (tid, left_words(item)))
         if st.done(tid) and not (on == MUST and needed):       # what proves a requirement may have been done before the lists
             raise board.Refused("list: %s is done: it can only be named for what it proves, must --for <requirement>" % tid)
-        goal, own = st.homes.get(tid), board._goal_of(item)
-        if st.done(tid) and own != goal and set(needed) <= {r["id"] for r in _requirements_in(rec, own)}:
-            goal = item["stays"] = own            # built before the lists, and a line sent on what is left of it
+        goal = st.homes.get(tid)
+        if st.done(tid):                          # built before the lists, and a line sent on what is left of it
+            proved = [g for g in [goal] + ways(rec)[tid][::-1] if set(needed) <= {r["id"] for r in _requirements_in(rec, g)}]
+            if proved and proved[0] != goal:
+                goal = item["stays"] = proved[0]
         new = entry(rec, goal, on, needed, because, who, now)
         if who != "owner" and st.phase(tid) in st.on and (item.get("list") or {}).get("on") == MUST and on == PUNCH:
             raise board.Refused("list: the owner approved %s as must-finish: only he takes it off that list" % tid)
