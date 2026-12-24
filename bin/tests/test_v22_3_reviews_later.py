@@ -77,7 +77,10 @@ class Leaving(P.Phases):
         self.goals_met()
         self.assertEqual(self.jobs("list"), ["twice@5"])
         self.assertIn(self.a + " was carried twice", self.cmd("planner", "jobs", "planner"))
+        self.board.add_requirement(self.vault, self.a, "It is green", "planner", NOW, spec="bill-r3")
         self.cmd("planner", "drop", self.a, "--why", "nobody needs it")
+        self.assertEqual(self.jobs("list"), [], "nor while the vault is asked")
+        self.cmd("keeper", "agree", self.a)
         self.assertEqual(self.jobs("list"), [])
 
     def test_a_must_finish_fault_that_is_none_is_put_to_the_owner(self):

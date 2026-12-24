@@ -386,7 +386,8 @@ def refusal(config, rec, stem, o, now=None):
     if why or not tier(rec, o):
         return why
     import places
-    first = [x for x in places.pickable(rec, stem) if x["id"] != o["id"] and not tier(rec, x)]
+    first = [x for x in places.pickable(rec, stem) if x["id"] != o["id"] and not tier(rec, x)
+             and not waits(config, rec, x, now)]
     if not first:
         return None
     import score
@@ -405,7 +406,7 @@ def demand(config, rec):
     import places
     total = 0
     for t in places.trades(config):
-        ready, left = [], [o for o in places.pickable(rec, t) if not tier(rec, o)]
+        ready, left = [], [o for o in places.pickable(rec, t) if not tier(rec, o) and not waits(config, rec, o)]
         for o in left:
             if places.clash(rec, o, ready) is None:
                 ready.append(o)
@@ -713,9 +714,12 @@ def part_built(rec, tid):
 
 
 def drop_asked(rec, tid):
-    """The question the vault has not answered yet, whether this task may be dropped, or None: nobody works on it until then."""
+    """The question the vault has not answered yet, whether this task may be dropped, or None: nobody works on it until then.
+    One that must finish since is dropped by nobody, so it goes on."""
     asked = ((rec.tasks.get(tid) or {}).get("drop") or {}).get("question")
-    return asked if asked and not (rec.questions.get(asked) or {}).get("answer") else None
+    if not asked or (rec.questions.get(asked) or {}).get("answer") or of(rec).kind(tid) == MUST:
+        return None
+    return asked
 
 
 def _asked_to_drop(rec, tid, verb):
@@ -1000,7 +1004,8 @@ def planner_jobs(rec):
         span = (p.get("held") or [{}])[-1]
         if n in st.held and p.get("looked") != span.get("from", 0):
             job("punch", n, "%d open, limit %d; merge, drop or move what it does not need" % (len(st.punch(n)), st.limit(n)))
-        twice = [t for t in st.punch(n) if len(rec.tasks[t].get("carried") or []) >= CARRIES and board.aside(rec, t)]
+        twice = [t for t in st.punch(n) if len(rec.tasks[t].get("carried") or []) >= CARRIES and board.aside(rec, t)
+                 and not drop_asked(rec, t)]
         if twice and st.met(n):
             job("twice", n, "%s was carried twice" % ", ".join(twice))
         lost = no_receiver(rec, p)

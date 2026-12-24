@@ -3107,3 +3107,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   of 1 test, failing before.
 - 2026-12-24 V22.3 review 56: 1 finding, real: while the vault is asked whether a task may be dropped, no orders are asked for or
   written for it, and one written before waits. 2 tests, failing before.
+- 2026-12-24 V22.3 review 57: 3 findings on review 56's fix, all real: a task that must finish since the vault was asked goes on; an
+  order that waits for the vault holds back no other and asks for no extra place; and the job for one carried twice waits too.
+  2 tests and more of one, failing before.

@@ -63,6 +63,29 @@ class Built(C.Checking):
             self.cmd("keeper", "answer", self.t(self.a)["drop"]["question"], "No: the owner asked for it.")
             self.assertIsNone(waits())
 
+    def asked(self):
+        """self.a's open order, its task one the vault is asked to drop."""
+        self.cmd("planner", "add", "requirement", self.a, "The page is green", "--spec", "^cart-r3")
+        oid = self.board.add_order(self.vault, self.a, "smiths", P.NOW, who="planner", covers=[self.a + "-r1"],
+                                   extra={"kind": "code", "status": "open"})
+        self.cmd("planner", "drop", self.a, "--why", "nobody asked for green")
+        return oid
+
+    def test_one_that_must_finish_since_goes_on(self):
+        oid = self.asked()
+        self.cmd("planner", "list", self.a, "must", "--because", "loses data")
+        self.assertIsNone(self.closing.waits(self.config(), self.rec(), self.o(oid), P.NOW))
+        self.assertIn(self.a, [t for t in self.rec().tasks if self.closing.of(self.rec()).kind(t) == self.closing.MUST])
+
+    def test_one_that_waits_for_the_vault_holds_back_no_other(self):
+        self.asked()
+        other = self.board.add_order(self.vault, self.b, "smiths", P.NOW, who="planner", covers=[self.b + "-r1"],
+                                     extra={"kind": "code", "status": "open"})
+        only = lambda st, t: t == self.a      # noqa: E731
+        with mock.patch.object(self.closing, "over_line", return_value=False), \
+                mock.patch.object(self.closing.Standing, "goal_work", only):
+            self.assertIsNone(self.closing.refusal(self.config(), self.rec(), "smiths", self.o(other), P.NOW))
+
     def test_what_was_built_of_one_moved_is_marked(self):
         self.part_built()
         self.cmd("planner", "move", self.a, "--to", "shop-t9", "--why", "it covers the rest")
