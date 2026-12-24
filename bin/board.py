@@ -339,7 +339,8 @@ def note_item(vault, note):
 def look(vault):
     """One look at the record: inside, `load`, `item` and `note_item` answer from the files as they were at its first
     read, and do not look at them again, so a loop over every task looks once. For a loop that only reads, never around
-    a wait or a decision that needs the newest record; a write this process makes inside is seen all the same."""
+    a wait or a decision that needs the newest record; a write this process makes inside is seen all the same, and starts
+    from the files as they are."""
     seen = _looks()
     if vault in seen:
         yield
@@ -446,7 +447,8 @@ def _refresh(vault):
     nothing parsed, when any part cannot be read."""
     looks = _looks()
     seen_now = looks.get(vault)
-    if seen_now and seen_now[0] == _WRITES[0]:
+    if seen_now and seen_now[0] == _WRITES[0] and os.path.realpath(vault) not in _held():    # a writer never writes
+                                                               # back what a look read before it took the lock
         return seen_now[1]
     kept = _CACHE.pop(vault, None) or _Kept()
     _CACHE[vault] = kept

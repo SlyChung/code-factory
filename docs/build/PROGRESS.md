@@ -2793,6 +2793,14 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   commands look at the record once for all their notes, not once a note. A thread that meets an unreadable record no
   longer empties what another's look holds. A quick run follows a test helper that names a file to the tests built on it.
   A pull request's quick run fails on an unnamed skip and runs the MCP server's secret tests against the real server.
+- 2026-12-24 V22.1 review 2: five findings, all real, each shown failing first (12 failures, 1 error). A write under the
+  record's lock never starts from a look's older record, and the floor opens tasks after its look, not inside it: a change
+  by another process in between was taken back. A slow file no longer excuses itself; `--record` judges the time it would
+  write; a quick run picks the fence for every module its hook loads and the page suites for what they name; `--failed`
+  after a quick run is still no full pass.
+- 2026-12-24 V22.1 review 3: four findings, all real, each shown failing first (12 failures). The floor asks everything about a
+  task again just before it opens it, not only its state; a quick run that takes the whole fence checks its count; it
+  finds a test loaded by `__import__` or by its path, and runs the tests that hold one rule over a whole folder.
 - 2026-12-24 V22.2 K1, K3, K4: the `order-inspector` (one a report) proposes a verdict in a file the kit checks
   (`bin/inspections.py`) and the inspector files with `factory board rule <wo> --answer`; light or strict (`add order --risk`,
   `board.strict_paths`, raised never lowered); every fault in one denial, a second look's new fault filed once as a task but for
