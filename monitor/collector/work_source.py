@@ -361,7 +361,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
                           "requirements": len(greqs) + len(in_count),
                           "proven": gproven + sum(1 for t, r in in_count if proven(t, r))})
 
-    added = unplanned._added(log)
+    added, planned = unplanned._added(log), closing.planned_goals(rec)
     phases_out = []
     for n in sorted(numbers, key=_phase_key):
         p = record_of.get(n)
@@ -374,7 +374,8 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         scope = {"defined": bool(gs) and not scope_gaps,
                  "who": unplanned.holder(scope_gaps[0], added)[0] if scope_gaps else (None if gs else "owner")}
         steps = {"scope": scope, "goals": len(gs),
-                 "tasks": {"done": sum(1 for g in gs if g["tasks"]), "of": len(gs)},
+                 "tasks": {"done": sum(1 for g in gs if g["id"] in planned or (    # v22.3: what is carried in is no plan
+                     g["tasks"] and g["state"] not in (None, "planned"))), "of": len(gs)},
                  "ordered": {"done": sum(1 for t in ts if t["orders"] or (t["no_orders"] or {}).get("when") == "never"
                                          or t["state"] in ("done",) + closing.WAYS), "of": len(ts)}}
         if p is not None:

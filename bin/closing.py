@@ -92,13 +92,21 @@ def homes(rec):
 
 
 def listed(item):
-    """Whether somebody put a task on a list of its phase; what an earlier close brought along came with its own."""
-    return bool(item.get("list")) and not item.get("carried") and not item.get("brought")
+    """Whether somebody put a task on a list of its phase; what an earlier close brought along came with its own, until it is
+    listed again there."""
+    on = item.get("list") or {}
+    if not on or not (item.get("carried") or item.get("brought")):
+        return bool(on)
+    came = max([c.get("at") or 0 for c in item.get("carried") or []] or [0])          # one brought was listed by the kit
+    return on.get("on") == MUST or on.get("by") != "kit" and (on.get("at") or 0) > came
 
 
 def planned_goals(rec):
-    """The goals with a task of their own: one carried into a goal, or found on work that was, is no plan for it."""
-    return {board._goal_of(t) for t in rec.tasks.values() if not t.get("brought")}
+    """The goals with a task of their own: one carried into a goal, or found on work that was, is no plan for it, until the
+    planner lists it there as what must finish."""
+    at = of(rec).homes
+    return {board._goal_of(t) for t in rec.tasks.values() if not t.get("brought")} | {
+        at[tid] for tid, t in rec.tasks.items() if (t.get("carried") or t.get("brought")) and (t.get("list") or {}).get("on") == MUST}
 
 
 def is_live(p):

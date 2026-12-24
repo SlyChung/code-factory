@@ -196,6 +196,26 @@ class Closing(C.Checking):
         self.cmd("owner", "sign", "6", "open")
         self.assertFalse(self.p("6").get("lists"))
 
+    def test_what_is_carried_in_is_a_plan_once_the_planner_lists_it_there(self):
+        import work_source
+        self.closed_with_a_gap()
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.tasks["shop-t9"]["front"]["goal"] = "[[shop-g1]]"        # shop-g2 has no task of its own
+            self.board._save(self.vault, rec, "tasks", rec.tasks["shop-t9"], "test", NOW, "set", {})
+
+        def written():
+            doc = work_source.work(self.rec(), [], NOW, owners=("owner",), vault="keeper", agents={}, costs={})
+            return next(p for p in doc["phases"] if p["number"] == "6")["steps"]["tasks"]
+        self.assertEqual(written(), {"done": 0, "of": 1})
+        self.assertIn(("6", "shop-g2"), self.floor.taskless_goals(self.rec()))
+        for t in (self.a, self.b):
+            self.cmd("planner", "list", t, "must", "--for", "shop-g2-r1", now=NOW + MIN)
+        self.assertEqual(written(), {"done": 1, "of": 1})
+        self.assertNotIn(("6", "shop-g2"), self.floor.taskless_goals(self.rec()))
+        self.cmd("owner", "sign", "6", "open", now=NOW + MIN)
+        self.assertTrue(self.p("6").get("lists"))
+
     def test_a_carried_task_is_not_moved_by_its_goal_s_name(self):
         self.closed_with_a_gap()
         self.no("is worked there, so its `goal` moves nothing", "planner", "set", self.a, "goal=clock-g1")
