@@ -717,9 +717,16 @@ def change(vault, nid, fields, who, now, why=None, _derived=False):
                     ensure_log(item)
                 else:
                     item["front"][key] = value
+            if kind == "tasks" and "goal" in fields and item.get("list") and _phase_of_goal(rec, _goal_of(rec.tasks[nid])) != _phase_of_goal(
+                    rec, _goal_of(item)):
+                item.pop("list")                  # v22.3 (K1): what one phase listed is no list of another's
         else:
             item.update(fields)
         return _save(vault, rec, kind, item, who, now, "set", fields, why)
+
+
+def _phase_of_goal(rec, goal):
+    return str(((rec.goals.get(goal or "") or {}).get("front") or {}).get("phase") or "")
 
 
 def _save(vault, rec, kind, item, who, now, what, fields, why=None):
@@ -1956,7 +1963,7 @@ def edit_line(vault, nid, old, new, who, now):
             raise Refused("edit: the front matter is `set`'s")
         new_item = dict(item, body=new_item["body"])
         if kind == "goals":
-            placed = _homed(rec, new_item, who, now)
+            placed = _homed(rec, new_item, who)
             if placed:
                 return _save_many(vault, rec, [(kind, new_item)] + placed, who, now, "edit", {"line": old[:80]})
         return _save(vault, rec, kind, new_item, who, now, "edit", {"line": old[:80]})
@@ -2587,9 +2594,9 @@ KIT_FIELDS = {                       # a task's fields the kit keeps as the work
 }
 
 
-def _homed(rec, goal, who, at):
-    """v22.3 (K1, K7): the tasks a `carried forward::` line written by hand sends to another goal, each stamped `placed`: what
-    was listed before is no list and no plan there. Refused, but to the owner, where it takes a task out of an open phase with
+def _homed(rec, goal, who):
+    """v22.3 (K1, K7): the tasks a `carried forward::` line written by hand sends to another phase, each off the list it was on:
+    what one phase listed is no list and no plan of another's. Refused, but to the owner, where it takes a task out of an open phase with
     lists: that is carried when the phase closes. goal: a goal's item as it would read. -> [("tasks", item)]"""
     import closing
     st = closing.of(rec)
@@ -2600,16 +2607,14 @@ def _homed(rec, goal, who, at):
     finally:
         rec.goals = goals
     for t in sorted(was):
-        if now[t] == was[t]:
+        here, there = st.phase(t), _phase_of_goal(rec, now[t])
+        if here == there:
             continue
-        item = json.loads(json.dumps(rec.tasks[t]))
-        item.pop("placed", None)
-        if now[t] != _goal_of(item):
-            item["placed"] = at
-        out.append(("tasks", item))
-        here = st.phase(t)
-        there = str(((goals.get(now[t]) or {}).get("front") or {}).get("phase") or "")
-        if who not in ("owner", "kit") and here != there and here in st.on and not st.phases[here].get("closed") and not st.done(t):
+        if rec.tasks[t].get("list"):
+            item = json.loads(json.dumps(rec.tasks[t]))
+            item.pop("list")
+            out.append(("tasks", item))
+        if who not in ("owner", "kit") and here in st.on and not st.phases[here].get("closed") and not st.done(t):
             raise Refused("edit: %s stays in phase %s, whose lists the owner approved: what its punch list still holds is carried when "
                           "the phase closes, `factory board carry %s --to <a later phase's goal>` (the owner may)" % (t, here, here))
     return out
@@ -2624,8 +2629,7 @@ def _keeps_phase(rec, kind, nid, fields):
             to = vaultnotes.board_id(fields["goal"] or "")
         except (vaultnotes.Malformed, TypeError):
             to = None
-        here = str((((rec.goals.get(_goal_of(rec.tasks[nid]) or "") or {}).get("front")) or {}).get("phase") or "")
-        there = str((((rec.goals.get(to or "") or {}).get("front")) or {}).get("phase") or "")
+        here, there = _phase_of_goal(rec, _goal_of(rec.tasks[nid])), _phase_of_goal(rec, to)
     elif kind == "goals" and "phase" in fields:
         here, there = str(rec.goals[nid]["front"].get("phase") or ""), str(fields["phase"] or "")
     else:

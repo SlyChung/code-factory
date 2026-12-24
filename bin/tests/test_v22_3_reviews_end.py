@@ -232,8 +232,17 @@ class Closing(C.Checking):
         self.assertIn(("6", "shop-g2"), self.floor.taskless_goals(self.rec()))
         self.assertIn("it has no tasks", unplanned.why_not(self.rec(), "shop-g2"))
         self.assertFalse(self.closing.listed(self.t("shop-t2")))
+        self.assertIn("shop-t2", self.closing.of(self.rec()).unlisted("6"), "the owner is told of it before he opens the phase")
+        self.assertIn(("shop-g1", P.R2), self.closing.of(self.rec()).uncovered("5"), "and what it was to prove is covered by nothing")
+        self.assertTrue(self.closing.of(self.rec()).brought("shop-t2"))
         self.cmd("planner", "list", "shop-t2", "must", "--for", "shop-g2-r1", now=NOW + 2 * MIN)
         self.assertNotIn(("6", "shop-g2"), self.floor.taskless_goals(self.rec()))
+
+    def test_what_a_task_was_to_prove_is_uncovered_once_the_owner_moves_it(self):
+        self.assertEqual(self.closing.of(self.rec()).uncovered("5"), [])
+        self.cmd("owner", "set", "shop-t2", "goal=shop-g2")
+        self.assertNotIn("list", self.t("shop-t2"))
+        self.assertEqual(self.closing.of(self.rec()).uncovered("5"), [("shop-g1", P.R2)])
 
     def test_a_carried_task_is_not_moved_by_its_goal_s_name(self):
         self.closed_with_a_gap()

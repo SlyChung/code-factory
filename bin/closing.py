@@ -95,9 +95,9 @@ def listed(item):
     """Whether somebody put a task on a list of its phase; what an earlier close brought along came with its own, until it is
     listed again there."""
     on = item.get("list") or {}
-    if not on or not (item.get("carried") or item.get("brought") or item.get("placed")):
+    if not on or not (item.get("carried") or item.get("brought")):
         return bool(on)
-    came = max([c.get("at") or 0 for c in item.get("carried") or []] + [item.get("placed") or 0])          # one brought was listed by the kit
+    came = max([c.get("at") or 0 for c in item.get("carried") or []] or [0])          # one brought was listed by the kit
     return on.get("by") != "kit" and (on.get("at") or 0) > came
 
 
@@ -202,14 +202,16 @@ class Standing:
         return not self.left_over(task) and (self.kind(task) != PUNCH or self.phase(task) in self.held)
 
     def brought(self, task):
-        """Whether a closed phase's punch list left this task to a later one, whose lists have not made it must-finish."""
-        t = self.rec.tasks.get(task) or {}
-        return bool(t.get("carried") or t.get("brought")) and (t.get("list") or {}).get("on", PUNCH) == PUNCH and (
+        """Whether this task came from another goal, left by a closed phase's punch list, found on what was, or by a line written
+        by hand, and the lists here have not made it must-finish."""
+        t = self.rec.tasks.get(task)
+        return bool(t) and bool(t.get("carried") or t.get("brought") or self.homes.get(task) != board._goal_of(t)) and (t.get("list") or {}).get("on", PUNCH) == PUNCH and (
             self.phase(task) not in self.on or task not in self.must)
 
     def left_over(self, task):
-        """Whether it is one brought to a phase that is not open yet."""
-        return self.brought(task) and task not in self.must and not is_live(self.phases.get(self.phase(task)) or {})
+        """Whether it is one a close brought to a phase that is not open yet."""
+        t = self.rec.tasks.get(task) or {}
+        return bool(t.get("carried") or t.get("brought")) and self.brought(task) and task not in self.must and not is_live(self.phases.get(self.phase(task)) or {})
 
     def working(self, task):
         """Whether its goal takes work on: it is working; or its goal is met (ready for review or signed off) and its phase,
@@ -229,7 +231,8 @@ class Standing:
     def uncovered(self, number):
         """[(goal, requirement)]: a goal's requirement with no must-finish task that names it; one the code meets already
         (`met::`) needs none."""
-        named = {r for t in self.rec.tasks.values() if (t.get("list") or {}).get("on") == MUST for r in t["list"].get("for") or []}
+        named = {r for tid, t in self.rec.tasks.items() if (t.get("list") or {}).get("on") == MUST and self.phase(tid) == number
+                 for r in t["list"].get("for") or []}
         out = []
         for gid in sorted(self.rec.goals):
             g = self.rec.goals[gid]

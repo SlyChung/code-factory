@@ -3012,3 +3012,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   has listed that, on either list. More of 1 test, failing before.
 - 2026-12-24 V22.3 review 23: 1 finding, real, fixed. A task carried by a line written by hand is stamped when it moves, so
   what was listed before is neither a list nor a plan in the phase it goes to. 1 test, failing before.
+- 2026-12-24 V22.3 review 24: 4 findings, all on a task that goes to another phase by hand (a line on its goal, or the owner's
+  `set goal=`), all real, fixed by one rule in place of review 23's stamp: it leaves the list it was on, and counts as brought
+  along where it goes. A goal's requirement is covered only by a task of its own phase. 1 test and more of one, failing before.
