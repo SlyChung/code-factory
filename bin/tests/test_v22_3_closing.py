@@ -7,6 +7,7 @@ its close, with a punch list that goes over its limit on the way.
 import os
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -51,6 +52,16 @@ class EachRefusal(Closing):
         self.assertEqual(self.jobs("list"), [])
         self.closes()
         self.assertIsNotNone(self.p()["closed"])
+
+    def test_with_no_later_goal_to_receive_it_nobody_is_asked_to_name_one(self):
+        self.checked()
+        jobs = lambda: [j["id"] for j in self.closing.planner_jobs(self.rec())]      # noqa: E731
+        left = lambda: "; ".join(self.closing.left_to_close(self.rec(), self.p()))      # noqa: E731
+        self.assertIn("carry@5", jobs())
+        with mock.patch.object(self.closing, "_later", return_value=False):
+            self.assertNotIn("carry@5", jobs())
+            self.assertIn("no later phase has an unfinished goal to receive shop-t20, shop-t21", left())
+        self.assertIn("no goal of a later phase is named", left())
 
     def test_a_blocking_finding_and_an_order_under_way(self):
         oid = self.under_way()

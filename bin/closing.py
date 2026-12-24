@@ -1009,7 +1009,8 @@ def planner_jobs(rec):
         if twice and st.met(n):
             job("twice", n, "%s was carried twice" % ", ".join(twice))
         lost = no_receiver(rec, p)
-        if lost and (p.get("check") or {}).get("state") == "ended" and st.met(n) and n not in st.held:
+        ended = (p.get("check") or {}).get("state") == "ended"
+        if lost and ended and st.met(n) and n not in st.held and any(_later(rec, p, g) for g in rec.goals):
             job("carry", n, "%d task%s" % (len(lost), "" if len(lost) == 1 else "s"))
     return out
 
@@ -1531,9 +1532,12 @@ def left_to_close(rec, p, most=12):
     if twice:
         out.append("carried twice already, so done or dropped first: %s" % ", ".join(twice))
     lost = no_receiver(rec, p)
-    if lost:
+    if lost and any(_later(rec, p, g) for g in rec.goals):
         out.append("no goal of a later phase is named to receive %s (the planner: factory board carry %s --to <goal>)" % (
             _some(lost, most, n), n))
+    elif lost:
+        out.append("no later phase has an unfinished goal to receive %s: they are done or dropped first, or the next phase is "
+                   "given a goal" % _some(lost, most, n))
     return out                            # an order under way is carried with its task, and goes on under the next phase
 
 

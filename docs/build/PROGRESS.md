@@ -3114,3 +3114,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   capacity record. 1 test, failing before.
 - 2026-12-24 V22.3 review 59: 1 finding, real: an order that frees only what must wait as well earns no idle-agent points.
   1 test, failing before.
+- 2026-12-24 V22.3 review 60: 1 finding, real: with no unfinished goal in a later phase the planner is not asked to name one, and
+  what keeps the phase open says so. 1 test, failing before.
