@@ -3041,3 +3041,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.3 review 33: 3 findings, all real: a built task the kit itself listed at a later phase's approval could not be
   named for what it proved; one named already could be named out of its phase while its lists were only proposed; and the
   planner's job for uncovered requirements gave the first eight and not that there were more. 2 tests, both failing before.
+- 2026-12-24 V22.3 review 34: 1 finding, real: between `propose` and `approve`, `factory board lists <phase>` showed every
+  punch-list task of an open phase as must-finish, so the owner could not read what he was to approve. 1 test, failing before.

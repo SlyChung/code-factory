@@ -200,6 +200,25 @@ class Carried(C.Checking):
         self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g1")
         self.no("is no requirement of a goal of phase 5", "planner", "list", "shop-t2", "must", "--for", "shop-g2-r1")
 
+    def test_the_lists_proposed_are_read_as_they_will_be(self):
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.phases["phase-5"]["lists"] = None
+            rec.tasks[self.b].pop("list")
+            self.board._save_many(self.vault, rec, [("phases", rec.phases["phase-5"]), ("tasks", rec.tasks[self.b])], "test", NOW, "set", {})
+        self.cmd("owner", "lists", "5", "propose")
+        said = self.cmd("owner", "lists", "5")
+        self.assertIn("punch list · %s · planned" % self.a, said)
+        self.assertIn("on neither list · %s · planned" % self.b, said)
+        self.assertIn("must finish · shop-t2 · planned · for " + P.R2, said)
+        self.cmd("planner", "list", self.b, "punch")
+        def kinds(text):
+            return [l for l in text.split("\n") if " · shop-t" in l]
+
+        before = kinds(self.cmd("owner", "lists", "5"))
+        self.cmd("owner", "lists", "5", "approve")
+        self.assertEqual(kinds(self.cmd("owner", "lists", "5")), before)
+
     def test_every_uncovered_requirement_is_told_of(self):
         with self.board.locked(self.vault):
             rec = self.rec()

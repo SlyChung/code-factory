@@ -171,13 +171,16 @@ class Standing:
                     out[o["task"]].add(on["task"])
         return out
 
-    def _must(self):
+    def _must(self, approved=None):
         """Every task on the must-finish list, those the kit adds included: whatever one of them waits on, in its own
-        phase, and in any phase for one of a phase that is open (work under way counts before work planned)."""
+        phase, and in any phase for one of a phase that is open (work under way counts before work planned). approved: a phase
+        read as if the lists proposed for it were."""
         phase = {t: self.phase(t) for t in self.rec.tasks}
         live = {n for n, p in self.phases.items() if is_live(p)}
         seeds = {t for t, item in self.rec.tasks.items() if (item.get("list") or {}).get("on") == MUST}
-        return self._pulled(seeds | {t for t in self.rec.tasks if phase[t] in live and phase[t] not in self.on}, phase, live)
+        seeds |= {t for t in self.rec.tasks if phase[t] in live and phase[t] not in self.on and phase[t] != approved
+                  or phase[t] == approved and self.done(t)}
+        return self._pulled(seeds, phase, live)
 
     def unlisted(self, number):
         """The phase's tasks not done that nobody has put on a list, those that a task put on must-finish waits on aside."""
@@ -551,9 +554,11 @@ def lines(rec, number, config=None, now=None):
     on = n in st.on
     out = ["phase %s: %s" % (n, "its lists are approved" if on else "no lists in effect: every task counts as must-finish"
                              + ("; the planner has been asked for them" if p.get("asked") else ""))]
+    proposed = not on and (p.get("asked") or any(rec.tasks[t].get("list") for t in st.tasks(n)))
+    must = st._must(approved=n) if proposed else st.must
     for t in st.tasks(n):
         item = rec.tasks[t].get("list") or {}
-        kind = MUST if t in st.must else PUNCH if on or item else None
+        kind = MUST if t in must else PUNCH if on or item else None
         why = ("for " + ", ".join(item["for"]) if item.get("for") else item.get("because") or "") if item.get("on") == MUST else (
             "a must-finish task waits on it" if kind == MUST and item.get("on") != MUST and (on or item) else "")
         state = board.task_state(rec, t) or (rec.tasks[t].get("front") or {}).get("state")
