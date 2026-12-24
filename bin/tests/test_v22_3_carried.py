@@ -183,6 +183,22 @@ class Carried(C.Checking):
         self.cmd("planner", "list", "shop-t2", "must", "--for", P.R2)
         self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g1")
 
+    def test_one_listed_for_an_open_phase_is_not_named_out_of_it(self):
+        self.owner_run_carried("shop-t2")
+        before = self.t("shop-t2")
+        self.no("is no requirement of a goal of phase 5", "planner", "list", "shop-t2", "must", "--for", "shop-g2-r1")
+        self.assertEqual(self.t("shop-t2"), before)
+
+    def test_with_no_lists_a_goal_whose_built_tasks_are_all_sent_on_is_ready(self):
+        for t in [t for t, x in self.rec().tasks.items() if self.board._goal_of(x) == "shop-g1" and t != "shop-t2"]:
+            with self.board.locked(self.vault):
+                rec = self.rec()
+                rec.tasks[t]["front"]["goal"] = "shop-g2"
+                self.board._save(self.vault, rec, "tasks", rec.tasks[t], "test", NOW, "set", {})
+        self.no_lists_yet([("shop-g1", "shop-g2")])
+        self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g2")
+        self.assertTrue(self.closing.of(self.rec()).goal_met("shop-g1"))
+
     def test_a_goal_written_as_a_link_is_refused_in_words(self):
         for who in ("planner", "owner"):
             self.no("goal: one value, not a list", who, "set", "shop-t2", "goal=[[shop-g1]]")

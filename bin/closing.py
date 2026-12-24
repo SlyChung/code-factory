@@ -270,7 +270,8 @@ class Standing:
             self.homes[t] == goal or reqs & set((self.rec.tasks[t].get("list") or {}).get("for") or []))]
         if n in self.on and (must or reqs):
             return all(self.done(t) for t in must) and goal not in {g for g, _ in self.uncovered(n)}
-        gave = n in self.on and goal in {board._goal_of(t) for t in self.rec.tasks.values()}       # all of it carried on
+        own = [t for t, x in self.rec.tasks.items() if board._goal_of(x) == goal]       # all of it carried on; with no lists,
+        gave = own and (n in self.on or all(self.done(t) for t in own))                 # built first, as v22.2 counted it
         return bool(mine or gave) and all(self.done(t) for t in mine)
 
     def limit(self, number):
@@ -473,7 +474,8 @@ def put(vault, tid, on, needed, because, who, now):
         if st.done(tid) and not (on == MUST and needed):       # what proves a requirement may have been done before the lists
             raise board.Refused("list: %s is done: it can only be named for what it proves, must --for <requirement>" % tid)
         goal = st.homes.get(tid)
-        if st.done(tid):                          # built before the lists, and a line sent on what is left of it
+        if st.done(tid) and (st.phase(tid) not in st.on or not (item.get("list") or item.get("stays"))):
+            # built before the lists, and a line sent on what is left of it
             proved = [g for g in [goal] + ways(rec)[tid][::-1] if set(needed) <= {r["id"] for r in _requirements_in(rec, g)}]
             if proved and proved[0] != goal:
                 goal = item["stays"] = proved[0]

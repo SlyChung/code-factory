@@ -3035,3 +3035,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.3 review 31: 2 findings, both real, on review 30's own fix: naming a built task moved it back to its own goal
   within one phase, and one carried twice was still refused. It stays at the last goal on its way whose phase has what it
   proved. 2 tests, both failing before.
+- 2026-12-24 V22.3 full run at review 29 (1d53a848): 9,919 run, 9,914 passed, 0 failed, 5 skipped (996 s). Review 32: 2 findings,
+  both real: a built task on an approved list could be named out of its phase; and with no lists, a goal whose built tasks were
+  all sent on went back to `working`. 2 tests, both failing before.
