@@ -7,6 +7,7 @@ the `# <id> · <title>` heading and requirement lines of a board note (with a `r
 note's table. A note that is not what its format says raises Malformed, whose message is a fixed short text, never
 the note's content.
 """
+import contextlib
 import datetime
 import os
 import re
@@ -65,6 +66,15 @@ def _board_place(path):
     return None
 
 
+def one_look(vault):
+    """v22.1 (K3): a context in which every note read here comes from one look at the board's record (board.look); one
+    that does nothing in a vault that has no record."""
+    if not os.path.isfile(os.path.join(vault, "Board", "record", "board.json")):
+        return contextlib.nullcontext()
+    import board                                  # bin/board.py, which imports this module
+    return board.look(vault)
+
+
 def board_notes(vault):
     """v19.1 (K7): {"Board/Goals/...md" | "Board/Tasks/...md": the item} from the board's record. Raises Malformed when
     the record cannot be read (nothing is read past it)."""
@@ -83,7 +93,10 @@ def read_note(path):
     place = _board_place(path)
     if place:
         import board
-        item = board_notes(place[0]).get(place[1])
+        try:
+            item = board.note_item(*place)
+        except (board.Unreadable, OSError) as e:
+            raise Malformed("the board's record cannot be read: %s" % e)
         if item is None:
             raise Malformed("not in the board's record (Board/record/): `factory board` adds a goal or task")
         return board.render(item)

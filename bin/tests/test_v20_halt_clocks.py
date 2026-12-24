@@ -71,6 +71,8 @@ CLOCKS = {
 TIMER = ("a timer that starts work: what comes due in a halt is told once after the resume (ruling 3), never once "
          "for each time it was missed")
 WALL = {
+    # v22.1 (K3): how long ago a file was written, against the file system's own clock; nothing waits on it
+    ("bin/board.py", "_read_kept", "now - SETTLED_NS"): "a file written just now is read again at the next look",
     # v21.4 (K3, K5): records and freshness, no wait
     ("bin/fleetwatch.py", "keep_line", "now - (LINES_DAYS - 1) * DAY"): "the days the watcher's own lines are kept",
     ("bin/statusfile.py", "_collectors", "now - float(meta.get('beat') or 0)"): "whether the monitor's collector runs now",

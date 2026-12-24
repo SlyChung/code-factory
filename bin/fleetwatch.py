@@ -1169,16 +1169,18 @@ def write_report(config, to, slug, subject, body, n, now, file_letter=None, ceil
 
 def board_tasks(config):
     """[(task id, state, mtime)] of the board's task notes (Board/Tasks, flat or in a goal's folder)."""
+    import board
     import vaultnotes as vn
     found = vn.grouped_notes(os.path.join(config.vault_dir, vn.TASKS), vault=config.vault_dir)
     out = []
-    for rel, path in (found if isinstance(found, list) else []):
-        nid = vn.note_id(rel)
-        try:
-            task = vn.parse_task(vn.read_note(path), nid)           # v19.1: from the record, once converted
-            out.append((nid, task["state"], os.lstat(path).st_mtime))
-        except Exception:
-            continue
+    with board.look(config.vault_dir):                               # v22.1 (K3): every note from one look
+        for rel, path in (found if isinstance(found, list) else []):
+            nid = vn.note_id(rel)
+            try:
+                task = vn.parse_task(vn.read_note(path), nid)       # v19.1: from the record, once converted
+                out.append((nid, task["state"], os.lstat(path).st_mtime))
+            except Exception:
+                continue
     return out
 
 

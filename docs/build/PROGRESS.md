@@ -2771,6 +2771,23 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   GitHub's two test checks passed on the same commit. The five branches, merged in turn onto main, do not conflict.
 - 2026-12-23 V22: `v22-dev` cut from `main` at v21.7 (99c76957). The owner's package is in `docs/build/v22/` as it came
   (START-HERE and three briefs), with a "v22" section in PLAN.md, a box for each K item. No code changed.
+- 2026-12-24 V22.1 baseline: v21.7's code (8c4d6e3a) in full as an ordinary user, on a 4-core machine (Xeon 2.30 GHz), 4 workers:
+  1,827 s, 7,135 s of work; 9,450 run, 9,445 passed, 0 failed, 5 skipped. Its three day classes took 621 to 625 s each.
+- 2026-12-24 V22.1 K3: a board read again while no file of it changed opens none (`bin/board.py`: each file is known by its
+  whole stat; one written in the last 2 s is read again whatever its stat says). `board.look` holds one view for a loop that
+  only reads. 14 tests, 12 of them failing on the old code. A watcher turn at rest on the simulated day: 2.0 to 2.4 s and
+  over 10,000 files opened before, 0.35 s and 0 to 20 now.
+- 2026-12-24 V22.1 K2: the stand-ins the tests call thousands of times answer inside the test's process
+  (`bin/tests/standins.py`), and a session's commands go through one kept ready; `KIT_REAL_STANDINS=1` starts them all as
+  programs. Compared with the real ones for every form of call a day makes; each still has a test through a real child. The
+  day keeps its length, steps and assertions. 11 tests; the module they test did not exist before.
+- 2026-12-24 V22.1 K4: a starting shape is built once in a process and copied at the same path (`bin/tests/shapes.py`),
+  for the four setUps that make a factory or a board. Once a process, not once a run: the files hold their own path. 6 tests.
+- 2026-12-24 V22.1 K1, K6, K7: the fence runs once, in 67 pieces that add to 3,072; `run_tests.py --changed <base>`, and
+  GitHub's quick run on pull requests; every test file's time recorded, a line at 30 s with 15 files named over it. 24
+  tests; on the old code all of the runner's and GitHub's fail (17 errors, 2 failures).
+- 2026-12-24 V22.1 K5: no test removed. The slowest files wait on real installs, real `factory-up` runs and real terminals;
+  proving one of their tests spare would have taken longer than the seconds it saves.
 - 2026-12-24 V22.2 K1, K3, K4: the `order-inspector` (one a report) proposes a verdict in a file the kit checks
   (`bin/inspections.py`) and the inspector files with `factory board rule <wo> --answer`; light or strict (`add order --risk`,
   `board.strict_paths`, raised never lowered); every fault in one denial, a second look's new fault filed once as a task but for
@@ -2786,3 +2803,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.2 release files: the CHANGELOG's entry, `upgrades/v22.2.toml`, `factory.toml.md`, OPEN Q38 (the choices to
   check). `files.sha256` and `LATER_WORDS` re-recorded, one file added to the three folders. The trial is open: it waits for
   the owner's ten invented reports.
+- 2026-12-24 V22.2: the first full run (508 pieces, before V22.1 was taken in) had 24 failing pieces of work: one a fault of its
+  own, `factory board answer` broken by a name used twice in `board.run`, which left the simulated day's inspector unable to
+  answer and two orders unruled; the rest older tests that count subagents (19 to 20) or quote a denial's words. V22.1's branch
+  merged in (c59a18a).
