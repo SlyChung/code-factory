@@ -279,9 +279,10 @@ class TheBudget(Checking):
         self.assertEqual(c["spent"], 10)
         self.assertEqual(sorted(c["left_out"]), ["join:1", "security:libraries", "security:sign-in"])
         said = self.cmd("owner", "points", "5", "4", now=NOW + 3 * HOUR)
+        self.assertIn("may use 14 points in all; it goes on as a new order once", said)
+        self.follow(NOW + 3 * HOUR)
         c = self.p()["check"]
         self.assertNotEqual(c["order"], oid)
-        self.assertIn("may use 14 points in all; it goes on as %s" % c["order"], said)
         self.assertEqual((c["state"], c["budget"], self.o(c["order"])["status"]), ("open", 14, "open"))
         self.meter(5, NOW + 3 * HOUR, resets=NOW + 11 * 86400.0)
         self.cmd("inspector", "pick", c["order"], now=NOW + 3 * HOUR)

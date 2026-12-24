@@ -126,7 +126,8 @@ rework has been rehearsed.**
 - Each finding blocks (a must-finish task), goes on the punch list, or is dropped with why. A finding that looks like a
   secret or an address is refused.
 - **A budget of 10 points of the week.** At it no item starts, and what was not covered is listed. `factory board points
-  <phase> <n>` adds points and it goes on from there. It does not start with fewer points left inside the gate.
+  <phase> <n>` adds points and it goes on from there, once no order of the phase is under way. It does not start, or go on,
+  with fewer points left inside the gate than it may still use.
 - Every answer is on the record as it comes, so a session that dies loses at most the items under way. What the check cost
   is kept (`factory board show`).
 

@@ -2325,7 +2325,7 @@ def run(argv, config, who, now, out=print):
                 raise Refused("set: each change is field=value, like rank=3 or waits_for=[\"[[clock-t1]]\"]")
             k, v = pair.split("=", 1)
             fields[k.strip()] = _value(v)
-        check_set(load(vault), a[1], fields, who)
+        check_set(load(vault), a[1], fields, who, (config.agents.get(who) or {}).get("type") == "vault")
         if who != "owner" and "state" in fields:
             ready_gate(config, a[1], fields["state"])
         why = str(fields.pop("why")) if fields.get("state") == "done" and "why" in fields else None
@@ -2590,9 +2590,9 @@ def _keeps_phase(rec, kind, nid, fields):
                       "merge`, `drop` or `move`, a must-finish one when it is done (the owner may)" % (nid, here))
 
 
-def check_set(rec, nid, fields, who):
+def check_set(rec, nid, fields, who, keeper=False):
     """`set` takes a goal or a task, and from anyone but the owner none of a task's kit fields (the second review of
-    #43): each refusal names what moves it instead."""
+    #43): each refusal names what moves it instead. keeper: it is the vault that asks."""
     kind, item = rec.find(nid)
     if item is None:
         raise Refused("%s is no part of the board: `factory board show <id>` names what is" % nid)
@@ -2612,7 +2612,13 @@ def check_set(rec, nid, fields, who):
         raise Refused("set: %s's `component` is not the %s's to set to or from vault: it has orders or holds, which "
                       "are the kit's (the owner may)" % (nid, who))
     chore = front.get("component") == "vault" and fields.get("component", "vault") == "vault"
-    if fields.get("state") == "done" and not (chore and front.get("type") != "chore"):    # one no order can be written for
+    if fields.get("component", front.get("component")) != front.get("component") and "vault" in (
+            fields["component"], front.get("component")):
+        import closing                          # v22.3 (K3): the vault closes its own: on a list, nobody makes it one
+        if closing.of(rec).kind(nid) is not None:
+            raise Refused("set: %s is on a list of phase %s: only the owner sets its `component` to or from vault" % (
+                nid, closing.of(rec).phase(nid)))
+    if fields.get("state") == "done" and not (keeper and chore and front.get("type") != "chore"):    # one no order is written for
         # v22.3 (K3): on a phase's lists a task ends one of the ways the owner reads
         import closing
         st = closing.of(rec)

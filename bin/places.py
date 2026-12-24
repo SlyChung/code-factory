@@ -486,7 +486,7 @@ def pickable(rec, stem):
     mine, st = in_work(rec, stem), closing.of(rec)
     return [o for o in sorted(rec.orders.values(), key=lambda o: o["id"])
             if o.get("agent") == stem and o.get("status") == "open" and is_work(o) and not board.unresolved(rec, o)
-            and clash(rec, o, mine) is None and not (st.on and st.still(o.get("task")))]
+            and clash(rec, o, mine) is None and not (st.on and st.still(o.get("task"), o))]
 
 
 def share(config, rec, places=None, now=None):

@@ -235,10 +235,13 @@ class Standing:
     def _held(self, n):
         return self.met(n) and len(self.punch(n)) > self.limit(n)
 
-    def still(self, task):
+    def still(self, task, order=None):
         """K6: whether this task's orders wait for its phase's check: a punch-list one's, from when the kit makes ready to
-        write the check until it has ended, so the code it reads holds still."""
+        write the check until it has ended, so the code it reads holds still. order: one picked before goes on while the kit
+        makes ready: the check waits for it."""
         n = self.phase(task)
+        if order and order.get("picked_at") and (self.phases.get(n, {}).get("check") or {}).get("state") == "settling":
+            return False
         return self.kind(task) == PUNCH and n in self.on and is_live(self.phases[n]) and (
             (self.phases[n].get("check") or {}).get("state") in ("settling", "open"))
 
@@ -300,7 +303,7 @@ def waits(config, rec, o, now=None):
     st = of(rec)
     if not o.get("task") or not st.on or o.get("status") != "open":
         return None
-    if st.still(o["task"]):
+    if st.still(o["task"], o):
         return "%s is on the punch list of phase %s, which is being checked: it waits for the check to end" % (
             o["id"], st.phase(o["task"]))
     if tier(rec, o) and not o.get("picked_at") and over_line(config, rec, now):
@@ -878,12 +881,24 @@ def _items(rec, n):
     return out
 
 
+def _needs(config, c):
+    """The points a check may still take: its budget, less what one that goes on has used."""
+    return max(0, c["budget"] - (c.get("spent") or 0)) if c.get("items") else budget(config)
+
+
+def under_way(rec, o):
+    """Whether an order's work is begun and not over: in its agent's hands or before the inspector, or picked once and held
+    on what it asked, or back on its list."""
+    return o.get("kind") != "built" and (o.get("status") in ("picked", "reported") or (
+        o.get("status") in ("held", "open") and bool(o.get("picked_at"))))
+
+
 def check_waits(config, rec, p, now=None):
-    """Why the check of a phase that is ready for it is not written yet, or None."""
-    st, n = of(rec), str(p["number"])
-    if p.get("check") or n not in st.on or not is_live(p) or not st.met(n) or len(st.punch(n)) > st.limit(n):
+    """Why the check of a phase that is ready for it is not written yet, or does not go on, or None."""
+    st, n, c = of(rec), str(p["number"]), p.get("check") or {}
+    if c.get("state") not in (None, "waits") or n not in st.on or not is_live(p) or not st.met(n) or len(st.punch(n)) > st.limit(n):
         return None
-    return no_room(config, now) if getattr(config, "inspector", None) else "the factory has no inspector to run it"
+    return no_room(config, now, _needs(config, c)) if getattr(config, "inspector", None) else "the factory has no inspector to run it"
 
 
 def check_pass(config, rec, p, now, number):
@@ -895,22 +910,27 @@ def check_pass(config, rec, p, now, number):
     if c.get("state") in ("open", "ended"):
         return None
     ready = st.met(n) and n not in st.held and len(st.punch(n)) <= st.limit(n) and getattr(config, "inspector", None)
-    if not ready or no_room(config, now):
+    if not ready or no_room(config, now, _needs(config, c)):
+        if c.get("items"):                    # one that goes on keeps what is recorded, and holds nobody up as it waits
+            if c["state"] == "settling":
+                c["state"] = "waits"
+                return p, [], "the phase check waits again"
+            return None
         if c:
             p.pop("check")
             return p, [], "the phase check waits again"
         return None
-    if [o for o in rec.orders.values() if o.get("task") in rec.tasks and st.phase(o["task"]) == n and o.get("kind") != "built"
-            and o.get("status") in ("picked", "reported")]:
-        if c:
+    if [o for o in rec.orders.values() if o.get("task") in rec.tasks and st.phase(o["task"]) == n and under_way(rec, o)]:
+        if c.get("state") == "settling":
             return None
-        p["check"] = {"state": "settling", "since": now}
+        p["check"] = dict(c, state="settling", since=now)
         return p, [], "the phase check waits for the orders under way"
     number = number()
     if number is None:
         return None
-    p["check"] = {"state": "open", "since": now, "order": number, "budget": budget(config), "spent": 0, "items": _items(rec, n),
-                  "planned": False, "blocks": []}
+    p["check"] = dict(c, state="open", since=now, order=number) if c.get("items") else {
+        "state": "open", "since": now, "order": number, "budget": budget(config), "spent": 0, "items": _items(rec, n),
+        "planned": False, "blocks": []}
     return p, [("orders", check_order(config, number, n, now))], "phase check %s written" % number
 
 
@@ -1177,37 +1197,37 @@ def end(config, oid, who, now):
 
 
 def points(config, number, more, who, now):
-    """The owner's `points <phase> <n>`: more for its check. One that ended with items not covered goes on from there."""
+    """The owner's `points <phase> <n>`: more for its check. One that ended with items not covered goes on from there, once it
+    may (check_pass): no order of the phase under way, and room in the week."""
     vault = config.vault_dir
     if who != "owner":
         raise board.Refused("points: a phase check's points are the owner's to add")
     if not re.fullmatch(r"[1-9][0-9]*", str(more)):
         raise board.Refused("points: a whole number of points of the week, not %r" % more)
-    import floor
     rec = board.load(vault)
     used = spent(config, rec, _phase_of(rec, number), now)
-    fresh = floor.reserve_number(config)
     with board.locked(vault):
         rec = board.load(vault)
         p = _copy(_phase_of(rec, number))
         c = p.get("check") or {}
-        if c.get("state") not in ("open", "ended") or p.get("closed"):
+        if not c.get("items") or p.get("closed"):
             raise board.Refused("points: phase %s has no check to go on with" % p["number"])
         if c["state"] == "ended" and not c.get("left_out"):
             raise board.Refused("points: the check of phase %s covered everything: it runs once" % p["number"])
         c["budget"] = max(c["budget"], used) + int(more)      # past its budget already, they would buy nothing
-        items = [("phases", p)]
         if c["state"] == "ended":
-            c.update(state="open", order=fresh)
+            c["state"] = "waits"
             for i in c.pop("left_out"):
                 c["items"][i].pop("began", None)
-            items.append(("orders", check_order(config, fresh, str(p["number"]), now)))
-        board._save_many(vault, rec, items, who, now, "points", {"budget": c["budget"]})
-        return c["budget"], c["order"]
+        board._save_many(vault, rec, [("phases", p)], who, now, "points", {"budget": c["budget"]})
+        return c["budget"], c["order"] if c["state"] == "open" else None
 
 
 def check_lines(rec, p, used=None):
     c = p["check"]
+    if c["state"] == "waits":
+        return ["phase check: it goes on once no order of the phase is under way and the week has room (%d of %d items to check)" % (
+            len(left_items(c)), len(c["items"]))]
     if c["state"] == "settling":
         return ["phase check: it starts once the orders under way have ended"]
     got = [i for i, x in c["items"].items() if x.get("answer")]
@@ -1295,7 +1315,10 @@ def shown(rec, p):
         out += ["%s: %s" % (t, left_words(rec.tasks[t])) for t in st.tasks(n) if (rec.tasks[t].get("left") or {}).get("how") == how]
     c = p.get("check") or {}
     out += ["not covered by the phase check: %s (%s)" % (i, c["items"][i]["what"]) for i in c.get("left_out") or []]
-    how = sorted(i for i, x in (c.get("items") or {}).items() if x["part"] == "goals" and (x.get("answer") or {}).get("how") not in (None, "running"))
+    how = sorted(i for i, x in (c.get("items") or {}).items() if x["part"] == "goals" and (x.get("answer") or {}).get("how") == "system tests")
+    read = sorted(i for i, x in (c.get("items") or {}).items() if x["part"] == "goals" and (x.get("answer") or {}).get("how") == "read")
+    if read:
+        out.append("only read, nothing was run: %s" % ", ".join(read))
     if how:
         out.append("not tried on the running product, only by its tests: %s" % ", ".join(how))
     return out or ["nothing is carried, dropped or moved, and the check covered everything"]
@@ -1385,7 +1408,8 @@ def command(name, a, config, who, now):
     if name == "points":
         need(len(a) == 3, "points <phase> <n>")
         total, order = points(config, a[1], a[2], who, now)
-        return ["phase %s: its check may use %g points in all; it goes on as %s" % (a[1], total, order)]
+        return ["phase %s: its check may use %g points in all; it goes on %s" % (a[1], total, "as " + order if order else
+                "as a new order once no order of the phase is under way and the week has room")]
     return _check_command(a, config, who, now, need)
 
 

@@ -103,8 +103,27 @@ class Leaving(P.Phases):
 
     def test_a_task_of_the_vault_s_that_gets_no_order_is_its_own_to_close(self):
         self.cmd("planner", "add", "task", "shop-t50", "shop-g1", "the page on bills", "--component", "vault", "--for", R1)
+        self.no("must finish: a confirmed order", "planner", "set", "shop-t50", "state=done")
+        self.no("only the owner sets its `component`", "planner", "set", self.a, "component=vault")
         self.cmd("keeper", "set", "shop-t50", "state=done")
         self.assertTrue(self.st().done("shop-t50"))
+
+    def test_a_chore_of_the_vault_s_gets_an_order_for_what_a_merge_gave_it(self):
+        import theloop
+        for t in ("shop-t60", "shop-t61"):
+            self.cmd("owner", "add", "task", t, "shop-g1", "a page", "--component", "vault", "--chore")
+            self.cmd("owner", "add", "requirement", t, "It is written.")
+            self.cmd("owner", "set", t, "state=open")
+        orders = lambda: [w.split()[2].rstrip(":") for _, w in theloop.vault_orders(self.config(), self.rec(), NOW, NOW) if "chore" in w]  # noqa: E731,E501
+        self.board.derive(self.vault, NOW)
+        first = [o for o in orders() if self.o(o)["task"] == "shop-t60"][0]
+        self.board.settle(self.vault, NOW)
+        self.cmd("planner", "merge", "shop-t61", "--into", "shop-t60", "--why", "one cause")
+        self.assertEqual(orders(), [], "its own order first")
+        self.rule(self.reported(first))
+        self.board.derive(self.vault, NOW)
+        new, = orders()
+        self.assertEqual(self.o(new)["covers"], self.t("shop-t60")["gained"])
 
     def test_a_fault_that_is_none_is_dropped_where_the_owner_reads_it(self):
         with self.board.locked(self.vault):
@@ -212,6 +231,76 @@ class TheCheck(C.Checking):
         self.assertEqual(len(sent), 1)
         self.assertIn("factory board check end " + oid, sent[0])
         self.assertNotIn("stuck", sent[0])
+
+
+    def test_it_waits_for_work_that_is_held_or_back_on_its_list_and_lets_it_finish(self):
+        oid = self.work(self.a, "smiths")
+        self.board.pick(self.vault, oid, "smiths", NOW)
+        self.cmd("smiths", "ask", oid, "--to", "keeper", "--where", "store/till.py:9", "--default", "the first",
+                 "--question", "Which of the two?")
+        self.goals_met()
+        self.follow()
+        self.follow()
+        self.assertEqual(self.p()["check"]["state"], "settling")
+        self.cmd("keeper", "answer", "q-1", "The first.")
+        self.board.settle(self.vault, NOW)
+        self.assertEqual(self.o(oid)["status"], "open")
+        self.assertIsNone(self.closing.waits(self.config(), self.rec(), self.o(oid), NOW))
+        self.assertIn(oid, [o["id"] for o in self.places.pickable(self.rec(), "smiths")])
+        self.follow()
+        self.assertEqual(self.p()["check"]["state"], "settling")
+        self.rule(self.reported(oid))
+        self.follow()
+        self.assertEqual(self.p()["check"]["state"], "open")
+
+    def test_points_start_it_again_only_when_it_may(self):
+        oid = self.under_way()
+        self.item(oid, "goal:shop-g1")
+        self.meter(20)
+        self.follow(NOW + MIN)
+        self.cmd("inspector", "check", "end", oid, now=NOW + MIN)
+        w = self.work(self.a, "smiths", at=NOW + MIN)
+        self.board.pick(self.vault, w, "smiths", NOW + MIN)
+        self.cmd("owner", "points", "5", "5", now=NOW + MIN)
+        self.assertEqual(self.p()["check"]["state"], "waits")
+        self.assertIn("goes on once", self.cmd("owner", "lists", "5", now=NOW + MIN))
+        self.follow(NOW + MIN)
+        self.assertEqual(self.p()["check"]["state"], "settling")
+        self.meter(88, NOW + 2 * MIN)
+        self.follow(NOW + 2 * MIN)
+        self.assertEqual(self.p()["check"]["state"], "waits", "no room in the week")
+        self.assertIn("after the reset", self.closing.check_waits(self.config(), self.rec(), self.p(), NOW + 2 * MIN))
+        self.meter(20, NOW + 3 * MIN)
+        self.rule(self.reported(w, NOW + 3 * MIN), at=NOW + 3 * MIN)
+        self.follow(NOW + 3 * MIN)
+        c = self.p()["check"]
+        self.assertEqual((c["state"], self.o(c["order"])["status"]), ("open", "open"))
+        self.assertNotEqual(c["order"], oid)
+        self.assertTrue(c["items"]["goal:shop-g1"]["answer"], "what is recorded stays")
+
+    def test_the_owner_reads_what_was_only_read(self):
+        oid = self.under_way()
+        self.item(oid, "goal:shop-g1", how="read")
+        self.ended(oid)
+        self.cmd("planner", "carry", "5", "--to", "shop-g2")
+        said = self.cmd("owner", "sign", "5", "close")
+        self.assertIn("only read, nothing was run: goal:shop-g1", said)
+        self.assertNotIn("only by its tests", said)
+
+    def test_one_report_beside_it_is_told(self):
+        import theloop
+        self.under_way()
+        lanes, sent = {"inspector": {"state": "idle", "session": "s1", "session_t0": NOW}}, []
+
+        def tell():
+            theloop.several_tells(self.config(), self.rec(), {}, lanes, lambda stem: stem == "inspector", lambda: False,
+                                  lambda: False, lambda stem, line: sent.append(line) or "sent", (), set(), NOW + MIN, {})
+        tell()
+        self.assertEqual(sent, [])
+        one = self.reported(self.work(self.task("shop-t70", "delta", needed=R1), "masons"))
+        tell()
+        self.assertEqual(len(sent), 1)
+        self.assertIn(one, sent[0])
 
 
 class ToldRight(P.Phases):

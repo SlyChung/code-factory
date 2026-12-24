@@ -447,10 +447,12 @@ def vault_orders(config, rec, now, first):
     for tid, t in sorted(rec.tasks.items()):
         f = t.get("front") or {}
         if f.get("type") == "chore" and f.get("component") == "vault":
-            if f.get("state") in ("open", "claimed") and st.working(tid) and tid not in have and (
+            owes = board.owed(rec, tid)            # v22.3 (K3): what a merge gave it, once its own order has ended
+            if f.get("state") in ("open", "claimed") and st.working(tid) and (
+                    tid not in have or owes and all(o["status"] == "done" for o in board.task_orders(rec, tid))) and (
                     not board.aside(rec, tid) or st.goal_work(tid)):
                 oid = board.add_order(config.vault_dir, tid, keeper, now, who="kit", number=floor.reserve_number(config),
-                                      covers=[r["id"] for r in board.requirements(t)])
+                                      covers=owes or [r["id"] for r in board.requirements(t)])
                 out.append((keeper, "chore order %s: %s" % (oid, tid)))
             continue
         mine = board.task_orders(rec, tid)
@@ -1254,7 +1256,8 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
         waiting = [o for o in places.to_rule(rec) if o.get("agent") != stem or o.get("kind") == "met"]
         ruling, queued, _ = places.to_rule_now(config, rec, stem, now)   # v21.2 (K2): up to board.inspector_rulings,
         n = len(ruling)                                              # on the places the reports hold
-        if n < 2:
+        checking = any(o.get("agent") == stem and o.get("kind") == "phase" and o.get("status") == "picked" for o in rec.orders.values())
+        if n < (1 if checking else 2):               # v22.3 (K6): beside a phase's check, hours long, one is told too
             continue
         key = "rule:" + ",".join(o["id"] for o in ruling)
         if (at_work or key in (told.get(stem) or [])) and all(

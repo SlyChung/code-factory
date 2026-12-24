@@ -2952,3 +2952,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.3 review 7: 2 findings, both real, fixed. A task that left the punch list never turns must-finish, and its
   requirements leave the count; a task of the vault's that is no chore gets no order, so it stays the vault's to close. 2
   tests and more of one, failing before.
+- 2026-12-24 V22.3 the fourth full run, at bc8d25ac (review 6's fixes): 9,858 tests, 9,853 passed, 0 not, 5 skipped, 893 s.
+- 2026-12-24 V22.3 review 8: 6 findings, all real, fixed. The check waits for an order held or put back after it was picked,
+  and lets it finish; points added to an ended check start it again only when no order is under way and the week has room;
+  only the vault closes a chore of its own, and nobody but the owner makes a listed task one; a chore of the vault's gets an
+  order for what a merge gave it; the owner reads which goals were only read; an inspector on a check is told of a single
+  report. 5 tests and more of one, failing before.
