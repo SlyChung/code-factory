@@ -29,5 +29,6 @@ description: The table each requirement goes through, and how an order is filed.
 - A budget: where `board.order_budget` names a kind of order, split an order you expect to exceed it. One that ends
   over it is a line on Health; nothing is refused or stopped.
 - **A task headed "Found by the inspector" is a fault a second look found in a part that had not changed.** Give it its
-  requirements, or say in it why it is no fault; then its orders, as any task's.
+  requirements and its orders, as any task's; or where it is no fault, close it: `factory board set <task> state=done
+  why="<why>"`.
 - **`order-writer` drafts; you check each draft against the table before you file it.**

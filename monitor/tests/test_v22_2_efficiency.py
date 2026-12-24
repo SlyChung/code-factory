@@ -67,6 +67,11 @@ class Figures(unittest.TestCase):
 
 
 class TheTokens(Subagents):
+    def test_the_collector_follows_as_many_as_the_cli_runs(self):
+        import agent_ingest
+        import factory_config
+        self.assertGreaterEqual(agent_ingest.MAX_SUBAGENTS, factory_config.CLI_SUBAGENTS_NOW)
+
     def test_a_run_is_kept_under_the_order_its_description_names(self):
         self.hello(0, "s-1")
         self.send(5, event="subagent_start", session="s-1", subagent="w1", name="order-inspector", task=W(7) + ": inspect")

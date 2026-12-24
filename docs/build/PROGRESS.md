@@ -2807,3 +2807,10 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   own, `factory board answer` broken by a name used twice in `board.run`, which left the simulated day's inspector unable to
   answer and two orders unruled; the rest older tests that count subagents (19 to 20) or quote a denial's words. V22.1's branch
   merged in (c59a18a).
+- 2026-12-24 V22.2: the full run on both branches together (6fc9563): 9,590 run, 3 failed, 5 skipped (kit 1,111, bin 3,243,
+  fence 3,103, monitor 1,330, pages 703, mod 100): one test's old words, one of a new store's column order, and the README's
+  word cap, V22.1's. Review 1: 11 findings, all of them real, each fixed with a test (11 fail on the code before): a code order
+  confirmed on a failing row; a named or changed fault put off as `later`; `owner run` refused; a moved file, a name past
+  ASCII, a merge, an earlier commit or an unknown repository slipping past `board.strict_paths`; a freed report denied to a
+  session that had moved on; `replaces:` closed before the task's last order; the collector counting 32 subagents; a task for
+  a fault that is none with no way to close.

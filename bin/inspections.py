@@ -69,10 +69,11 @@ FORM = """{"order": "<wo>", "commit": "<the commit you judged>", "verdict": "con
              "on": "named", "changed" or an exception; a second look's only,
              "overturns": {"look": <n>, "why": "<why that ruling was wrong>"}; where it contradicts an earlier ruling}],
  "later": [a second look's new faults in parts that did not change: requirement, question, where, what],
- "rows": [{"requirement": "<id>", "test": "<test>", "result": "passing", "failing" or "pending"}],
+ "rows": [{"requirement": "<id>", "test": "<test>", "result": %(results)s}],
  "vault": ["<what to tell the vault: drift, a requirement that cannot be tested as written>"]}"""
 KEYS = ("order", "commit", "verdict", "risk", "touches", "why", "faults", "later", "rows", "vault")
-RESULTS = ("passing", "failing", "pending")
+RESULTS = ("passing", "failing", "pending", "owner run")       # the conformance note's (vaultnotes)
+PROVED = ("passing", "owner run")        # what a code order's confirmed requirement reads: proved, or the owner's to run
 
 
 class Wrong(board.Refused):
@@ -149,12 +150,13 @@ def repository(config, rec, o):
 
 
 def _names(path, *args):
-    """The paths a git command names, or None when it cannot be told."""
+    """The paths a git command names, or None when it cannot be told: each as it is written (-z: git quotes a name past
+    ASCII otherwise), a file moved by both its names."""
     try:
-        got = board.git(path, *args)
-    except OSError:
+        got = board.git(path, *(args[:1] + ("--name-only", "--no-renames", "-z") + args[1:]))
+    except (OSError, UnicodeDecodeError):
         return None
-    return sorted({l for l in got.stdout.split("\n") if l}) if got.returncode == 0 else None
+    return sorted({l for l in got.stdout.replace("\n", "\0").split("\0") if l}) if got.returncode == 0 else None
 
 
 def commits(o):
@@ -166,17 +168,21 @@ def commits(o):
 
 def touched(config, rec, o):
     """The paths the order's work changed, or None when it cannot be told: a code order's from the commit its tests were
-    accepted at; a tests order's own commit, and on a second look every commit since the first."""
+    accepted at; any other's own commit (a merge by what it brought in) and every one since its pick, and on a second look
+    every commit since the first."""
     _, path = repository(config, rec, o)
     now, first = commits(o)
     if path is None or not now or not first:
         return None
     frozen = (o.get("frozen") or {}).get("commit") if kind_of(o) == CODE else None
     if frozen:
-        return _names(path, "diff", "--name-only", frozen, now)
-    own = _names(path, "show", "--format=", "--name-only", first)
-    since = _names(path, "diff", "--name-only", first, now) if first != now else []
-    return None if own is None or since is None else sorted(set(own) | set(since))
+        return _names(path, "diff", frozen, now)
+    if not isinstance(o.get("picked_at"), (int, float)):
+        return None                                       # how far back its work goes cannot be told
+    got = [_names(path, "show", "--format=", "-m", "--first-parent", first),
+           _names(path, "log", "--format=", "-m", "--first-parent", "--since=@%d" % o["picked_at"], first),
+           _names(path, "diff", first, now) if first != now else []]
+    return None if None in got else sorted(set(sum(got, [])))
 
 
 def changed_since(config, rec, o):
@@ -186,7 +192,22 @@ def changed_since(config, rec, o):
     now, last = (o.get("report") or {}).get("commit"), before[-1].get("commit") if before else None
     if path is None or not now or not last:
         return None
-    return _names(path, "diff", "--name-only", last, now)
+    return _names(path, "diff", last, now)
+
+
+def _on_changed_line(config, rec, o, where):
+    """Whether `store/clock.py:12` is a line written since the last look. False when it cannot be told, or names no line."""
+    m = re.search(r":([0-9]+)", where.split()[0])
+    _, path = repository(config, rec, o)
+    now, last = (o.get("report") or {}).get("commit"), earlier(o)[-1].get("commit")
+    if not m or path is None or not now or not last:
+        return False
+    try:
+        got = board.git(path, "diff", "-U0", "--no-renames", last, now, "--", _path(where))
+    except (OSError, UnicodeDecodeError):
+        return False
+    hunks = re.findall(r"^@@ -\S+ \+([0-9]+)(?:,([0-9]+))? @@", got.stdout, re.M) if got.returncode == 0 else []
+    return any(int(at) <= int(m.group(1)) < int(at) + int(n or 1) for at, n in hunks)
 
 
 def _under(path, pattern):
@@ -203,7 +224,17 @@ def strict_why(config, rec, o):
     out = [(r, "the planner marked %s" % RISKS.get(r, r)) for r in o.get("risk") or []]
     out += [(r, "an earlier inspection found it touches %s" % RISKS.get(r, r)) for r in o.get("raised") or []]
     name, _ = repository(config, rec, o)
-    paths = (config.board.get("strict_paths") or {}).get(name or "") or []
+    given = config.board.get("strict_paths") or {}
+    paths = given.get(name or "") or []
+    if given and kind_of(o) != MET:                  # a setting that cannot be gone by counts, never passes in silence
+        import fleetkit
+        known = {os.path.basename(p) for p, _ in fleetkit.crew_repositories(config)} | {"vault"} | {
+            (t.get("front") or {}).get("component") for t in rec.tasks.values()}
+        lost = sorted(set(given) - known)
+        if lost:
+            out.append((None, "board.strict_paths names %s, which is no repository of the factory's" % ", ".join(lost)))
+        if not name:
+            out.append((None, "board.strict_paths is set, and the order's repository is not known"))
     if paths and kind_of(o) != MET:
         changed = touched(config, rec, o)
         if changed is None:
@@ -363,6 +394,12 @@ def judge(config, rec, o, answer):
     else:
         for i, f in enumerate(answer["faults"], 1):
             _judge_second(config, i, f, before, changed)
+        for i, f in enumerate(answer["later"], 1):
+            if any(_same_fault(x, f) for r in before for x in r.get("faults") or []):
+                raise Wrong("`later` fault %d: an earlier denial named it: if it still stands it denies, `on` named" % i)
+            if _on_changed_line(config, rec, o, f["where"]):
+                raise Wrong("`later` fault %d: %s changed since the last look: a fault there denies, `on` changed" % (
+                    i, f["where"]))
     if answer["later"] and not (o.get("task") and (rec.tasks.get(o["task"]) or {}).get("front")):
         raise Wrong("`later`: %s has no task to file beside; say it in `vault`" % oid)
     if answer["verdict"] == "confirm":
@@ -370,6 +407,10 @@ def judge(config, rec, o, answer):
         missing = [r for r in may if r not in rows]
         if missing:
             raise Wrong("it confirms with no row for %s: every requirement has its row" % ", ".join(missing))
+        unproved = [] if asked == TESTS else [r for r in may if rows[r]["result"] not in PROVED]
+        if unproved:
+            raise Wrong("it confirms, and its row for %s reads %s: a requirement confirmed is %s" % (
+                unproved[0], rows[unproved[0]]["result"], " or ".join(PROVED)))
     unknown = [r["requirement"] for r in answer["rows"] if may and r["requirement"] not in may]
     if unknown:
         raise Wrong("a row names %s, no requirement %s covers (%s)" % (unknown[0], oid, ", ".join(may)))
@@ -409,6 +450,11 @@ def _judge_second(config, i, f, before, changed):
                     "`later`" % (i, _path(f["where"])))
     if on in EXCEPTIONS and not over:
         raise Wrong("fault %d denies in a part an earlier look passed: `overturns` names that look and why it was wrong" % i)
+
+
+def _same_fault(a, b):
+    """One fault said twice: its requirement, its question and its file."""
+    return all(a.get(k) == b.get(k) for k in ("requirement", "question")) and _path(a["where"]) == _path(b["where"])
 
 
 def _names_it(ruling, f):
@@ -508,11 +554,12 @@ def after(answer, rec, oid):
     out = ["row: ^%s · %s · %s · %s" % (r["requirement"], r["test"] or "-", r["result"], answer["commit"])
            for r in answer["rows"]]
     o = rec.orders.get(oid) or {}
-    if o.get("status") == "done" and kind_of(o) == CODE:
-        gone = ((rec.tasks.get(o.get("task") or "") or {}).get("front") or {}).get("replaces") or []
+    task = rec.tasks.get(o.get("task") or "") or {}
+    if o.get("status") == "done" and board.task_state(rec, o.get("task")) == "done":     # the task's last
+        gone = (task.get("front") or {}).get("replaces") or []
         if gone:
             out.append("close, each in its own task's note: %s, replaced by %s" % (
-                ", ".join("^" + g for g in gone), ", ".join("^" + r for r in board.coverable(rec, o))))
+                ", ".join("^" + g for g in gone), ", ".join("^" + r["id"] for r in board.requirements(task))))
     return out + ["tell the vault: " + v for v in answer["vault"]]
 
 
@@ -629,7 +676,7 @@ def brief(config, oid, now=None, start=False):
                                       for q, (kinds, strict, w) in QUESTIONS.items() if asked in kinds),
             "answer: write this JSON to %s, at most %d words, then run `factory board brief %s --check <that file>` and "
             "put right what it refuses:" % (answer_path(config, oid, n), config.board["answer_words"], oid),
-            FORM % {"risks": ", ".join('"%s"' % r for r in RISKS)}]
+            FORM % {"risks": ", ".join('"%s"' % r for r in RISKS), "results": " or ".join('"%s"' % r for r in RESULTS)}]
     return out
 
 

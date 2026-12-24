@@ -201,7 +201,31 @@ class TheAnswer(Inspected):
         self.assertEqual(self.o(oid)["status"], "stuck")
         self.board.free(self.vault, oid, "owner", NOW + MIN)
         self.assertEqual(self.o(oid)["status"], "reported")
-        self.filed(oid, self.answer(oid))
+        self.deny(oid, self.fault())
+        self.assertEqual(self.o(oid)["status"], "open", "its trade's session was cleared, and may hold another order")
+
+    def test_a_code_order_confirmed_is_proved_or_the_owner_s_to_run(self):
+        oid = self.report("code")
+        rows = lambda got: [{"requirement": r, "test": "t", "result": g} for r, g in zip(self.reqs, got)]
+        for bad in ("failing", "pending"):
+            self.not_ruled(oid, self.answer(oid, rows=rows(("passing", bad))), "its row for alpha-t1-r2 reads " + bad)
+        r = self.filed(oid, self.answer(oid, rows=rows(("passing", "owner run"))))
+        self.assertIn("row: ^alpha-t1-r2 \u00b7 t \u00b7 owner run", r.stdout)
+        tests = self.report()
+        self.filed(tests, self.answer(tests, rows=rows(("failing", "pending"))))
+
+    def test_what_a_task_replaces_is_closed_with_its_last_order(self):
+        self.board.change(self.vault, "alpha-t1", {"replaces": ["clock-t2-r1"]}, "owner", NOW)
+        first, last = (self.board.add_order(self.vault, "alpha-t1", "smiths", NOW, who="planner", covers=[r],
+                                            extra={"kind": "code"}) for r in self.reqs)
+        self.board.settle(self.vault, NOW)
+        self.board.pick(self.vault, first, "smiths", NOW)
+        self.report(oid=first)
+        self.assertNotIn("close, each", self.filed(first, self.answer(first)).stdout)
+        self.board.pick(self.vault, last, "smiths", NOW)
+        self.report(oid=last)
+        self.assertIn("close, each in its own task's note: ^clock-t2-r1, replaced by ^alpha-t1-r1, ^alpha-t1-r2",
+                      self.filed(last, self.answer(last)).stdout)
 
 
 class TheBrief(Inspected):
@@ -318,8 +342,73 @@ class LightOrStrict(Inspected):
                 self.deny(oid, self.fault(question=question), risk="strict", touches=["data"])
 
 
+    def test_a_file_moved_out_of_a_strict_path_counts(self):
+        self.write_config(CONFIG + BOARD + '[board.strict_paths]\nalpha = ["store/"]\n')
+        os.makedirs(os.path.join(self.repo, "db"))
+        self.git("mv", "store/clock.py", "db/clock.py")
+        self.assertIn("it changes store/clock.py", self.strict(self.report(files={}))[0])
+
+    def test_a_name_past_ascii_counts(self):
+        self.write_config(CONFIG + BOARD + '[board.strict_paths]\nalpha = ["store/", "*.sql"]\n')
+        self.assertIn("it changes store/caf\u00e9.sql", self.strict(self.report(files={"store/caf\u00e9.sql": "a\n"}))[0])
+
+    def test_every_commit_since_the_pick_counts_and_what_a_merge_brought_in(self):
+        self.write_config(CONFIG + BOARD + '[board.strict_paths]\nalpha = ["store/"]\n')
+        oid = self.board.add_order(self.vault, "alpha-t1", "smiths", NOW, who="planner", covers=self.reqs,
+                                   extra={"kind": "tests"})
+        self.board.settle(self.vault, NOW)
+        self.board.pick(self.vault, oid, "smiths", NOW)
+        os.environ["GIT_COMMITTER_DATE"] = "@%d +0000" % (NOW + 5)
+        self.addCleanup(os.environ.pop, "GIT_COMMITTER_DATE", None)
+        self.commit({"store/clock.py": "a = 7\n"})
+        self.report(oid=oid, files={"README": "x\n"}, at=NOW + 9)
+        self.assertIn("it changes store/clock.py", self.strict(oid)[0])
+        self.filed(oid, self.answer(oid, risk="strict"))
+        os.environ.pop("GIT_COMMITTER_DATE")
+        self.git("checkout", "-qb", "side")
+        self.commit({"store/clock.py": "a = 8\n"})
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "-m", "m", "side")
+        sha = self.git("rev-parse", "HEAD")
+        merge = self.board.add_order(self.vault, "alpha-t1", "smiths", NOW, who="planner", covers=self.reqs,
+                                     extra={"kind": "tests"})
+        self.board.settle(self.vault, NOW)
+        self.board.pick(self.vault, merge, "smiths", NOW)
+        self.board.report_done(self.vault, merge, sha, {r: "t" for r in self.reqs}, "smiths", NOW)
+        self.assertIn("it changes store/clock.py", self.strict(merge)[0])
+
+    def test_a_repository_nobody_has_makes_every_order_strict(self):
+        self.write_config(CONFIG + BOARD + '[board.strict_paths]\nalpha_lib = ["store/"]\n')
+        self.assertIn("board.strict_paths names alpha_lib, which is no repository", self.strict(self.report())[0])
+
+
 class SecondLook(Inspected):
     """K4."""
+
+    def test_a_named_fault_still_there_is_never_a_later_one(self):
+        oid = self.looked(self.fault(where="tests/test_far.py:1"))
+        self.not_ruled(oid, self.answer(oid, "confirm", later=[self.fault(where="tests/test_far.py:1")]),
+                       "an earlier denial named it")
+
+    def test_a_fault_on_a_line_that_changed_is_never_a_later_one(self):
+        oid = self.looked(files={"tests/test_clock.py": "x = 1\ny = 2\n"})
+        two = self.fault(2, "can pass", where="tests/test_clock.py:2")
+        self.not_ruled(oid, self.answer(oid, "confirm", later=[two]), "tests/test_clock.py:2 changed since the last look")
+        self.filed(oid, self.answer(oid, "confirm", later=[dict(two, where="tests/test_clock.py:1")]))
+
+    def test_a_later_fault_that_is_none_is_closed_by_the_planner_with_its_reason(self):
+        oid = self.looked()
+        self.filed(oid, self.answer(oid, "confirm", later=[self.fault(2, "not built", where="tests/test_far.py:1")]))
+        r = self.run_board("set", "alpha-t2", "state=done", where="planner")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("it says why it is no fault", r.stderr)
+        r = self.run_board("set", "alpha-t2", "state=done", "why=the page names a stub", where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        task = self.rec().tasks["alpha-t2"]
+        self.assertEqual(task["front"]["state"], "done")
+        self.assertIn("closed with no order: the page names a stub", task["log"][-1])
+        r = self.run_board("set", "alpha-t1", "state=done", "why=x", where="planner")
+        self.assertNotEqual(r.returncode, 0, "a task of the planner's own is ended by its orders")
 
     def looked(self, *faults, files=None):
         """An order denied once (r1, exercises), reported again with `files` changed since."""

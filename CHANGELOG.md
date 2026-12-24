@@ -130,7 +130,9 @@ rework has been rehearsed.**
 
 - **A denial lists every fault found.** The checklist is finished.
 - **A second look** is given the earlier rulings, and what changed since. A new fault in a part that did not change is filed
-  once as a task for the planner, linked to its order (`from_order`), and does not deny.
+  once as a task for the planner, linked to its order (`from_order`), and does not deny. One that is no fault the planner
+  closes with its reason: `factory board set <task> state=done why="<why>"`. A fault an earlier denial named, or on a line
+  written since, cannot be put off this way.
 - **Four faults still deny on any look:** it loses data, records something false, stops for good, or opens a security hole.
 - **A denial against an earlier ruling on the order names it and says why it was wrong,** or it is refused.
 
@@ -162,7 +164,8 @@ rework has been rehearsed.**
 - **An answer's file is in the system's temp folder,** so any agent allowed to write there could change one before it is
   filed. The kit checks its order, its commit and its form, not who wrote it.
 - **Whether a fault is new, or in a part that changed, is checked by the path it names.** Where the kit cannot read the
-  repository it takes the answer's word; where it cannot tell the paths an order touched, the order counts as strict.
+  repository it takes the answer's word. The paths an order touched are those of its commits since its pick; where they, or
+  its repository, cannot be told and `board.strict_paths` is set, it counts as strict.
 - **A ruling's tokens** are found by the run's description, so a run described another way is not counted.
 - **The trial is open:** ten reports the first factory has ruled on, ruled on again by these pages. It waits for the
   owner's invented equivalents.

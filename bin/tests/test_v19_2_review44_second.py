@@ -112,7 +112,7 @@ class F12DenialsBeforeStuck(Wd.Watched):
         self.report()
         self.deny("not yet, round 4")
         self.assertEqual(self.status(self.wo), "stuck")
-        self.assertIn("denied 4 times (failed clock-t2-r1): not yet, round 4", self.order()["stuck"])
+        self.assertIn("denied 4 times (failed clock-t2-r1): 1. clock-t2-r1, exercises, at store/x.py:1: not yet, round 4", self.order()["stuck"])
 
     def test_a_value_that_is_not_a_whole_number_of_1_or_more_is_refused(self):
         import factory_config

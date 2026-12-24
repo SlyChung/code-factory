@@ -1309,6 +1309,7 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
             raise Refused("rule: confirm or deny, not %r" % verdict)
         if o["status"] != "reported":
             raise Refused("%s is %s: only a reported order is ruled on" % (oid, o["status"]))
+        freed = o.pop("freed", False)           # v22.2 (K1): back to its agent's list, not to a session that moved on
         if verdict == "deny":
             may = coverable(rec, o)
             if not failed and may:          # an order with no requirement to name (a chore's), none is asked of it
@@ -1332,10 +1333,10 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
                 o["stuck"] = "denied %s%s: %s" % ("twice" if denied == 1 else "%d times" % (denied + 1),
                                                   " (failed %s)" % ", ".join(failed) if failed else "", notes.strip())
             else:
-                _move(o, "open" if reopen else "picked", "rule", now)   # reopen: its session was cleared (K5)
+                _move(o, "open" if reopen or freed else "picked", "rule", now)   # reopen: its session was cleared (K5)
             o.setdefault("notes", []).append(notes.strip())
         elif phase_of(o) == "tests":            # v19.2 (K4): tests accepted, code next; F5: an order in flight too
-            _move(o, "picked", "rule", now)
+            _move(o, "open" if freed else "picked", "rule", now)
             report = o.get("report") or {}
             o["phase"], o["frozen"] = "code", {"commit": report.get("commit") or (o.get("commits") or {}).get("tests"),
                                                "tests": report.get("tests", {})}
@@ -1506,7 +1507,10 @@ def met(vault, rid, where, who, now):
 
 def free(vault, oid, who, now):
     def apply(rec, o):
-        _move(o, "reported" if o.pop("stuck_from", None) == "reported" else "open", "free", now)
+        back = o.pop("stuck_from", None) == "reported"
+        _move(o, "reported" if back else "open", "free", now)
+        if back:
+            o["freed"] = True        # v22.2 (K1): its reporter's session was cleared while it was stuck
         o.pop("stuck", None)
         o["denials_from"] = len(o.get("rulings") or [])     # the second review of #44 (F12): denials counted again
     _order_change(vault, oid, who, now, "free", apply)
@@ -2210,7 +2214,10 @@ def run(argv, config, who, now, out=print):
         check_set(load(vault), a[1], fields, who)
         if who != "owner" and "state" in fields:
             ready_gate(config, a[1], fields["state"])
-        change(vault, a[1], fields, who, now)
+        why = str(fields.pop("why")) if fields.get("state") == "done" and "why" in fields else None
+        if why:                                         # v22.2 (K4): a fault that is none, and the reason on its task
+            fields["log"] = "closed with no order: " + " ".join(why.split())
+        change(vault, a[1], fields, who, now, why=why)
         out("%s: %s (set by %s)" % (a[1], ", ".join("%s %s" % kv for kv in fields.items()), who))
     elif name == "edit" and len(a) == 4:
         edit_line(vault, a[1], a[2], a[3], who, now)
@@ -2451,6 +2458,13 @@ def check_set(rec, nid, fields, who):
             continue
         if key == "state" and fields[key] == "open" and front.get("state") in (None, "planned"):
             continue
+        if key == "state" and fields[key] == "done" and item.get("from_order") and not task_orders(rec, nid) and (
+                front.get("state") in (None, "planned")):
+            # v22.2 (K4): a second look's fault that is none, said on the task: nothing else could end it
+            if str(fields.get("why") or "").strip():
+                continue
+            raise Refused("set: %s came from %s's inspection: closed with no order, it says why it is no fault: `factory "
+                          "board set %s state=done why=\"<why>\"`" % (nid, item["from_order"], nid))
         raise Refused("set: %s's `%s` is not the %s's to set: %s" % (nid, key, who, KIT_FIELDS[key]))
 
 
@@ -2614,7 +2628,7 @@ STAGE_STATUS = {                    # each floor stage maps to exactly one statu
 }
 FLOOR_ONLY = ("number", "trade")    # the floor's names for the record's id and agent
 RECORD_ONLY = ("id", "agent", "status", "since", "after", "links", "covers", "report", "notes", "rulings", "stuck",
-               "moves", "denials_from", "risk", "raised", "found_later", "stuck_from")   # the record's own fields of an order; the rest are the floor's
+               "moves", "denials_from", "risk", "raised", "found_later", "stuck_from", "freed")   # the record's own fields of an order; the rest are the floor's
 
 
 def order_ids(vault):
