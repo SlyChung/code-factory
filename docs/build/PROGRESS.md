@@ -2788,6 +2788,11 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   tests; on the old code all of the runner's and GitHub's fail (17 errors, 2 failures).
 - 2026-12-24 V22.1 K5: no test removed. The slowest files wait on real installs, real `factory-up` runs and real terminals;
   proving one of their tests spare would have taken longer than the seconds it saves.
+- 2026-12-24 V22.1 review 1: five findings, all real, each shown failing first (11 failures, 1 error). A slow machine's own times
+  no longer turn its next run red: the 30-second line goes by the committed times. The monitor's readers and two of the
+  commands look at the record once for all their notes, not once a note. A thread that meets an unreadable record no
+  longer empties what another's look holds. A quick run follows a test helper that names a file to the tests built on it.
+  A pull request's quick run fails on an unnamed skip and runs the MCP server's secret tests against the real server.
 - 2026-12-24 V22.2 K1, K3, K4: the `order-inspector` (one a report) proposes a verdict in a file the kit checks
   (`bin/inspections.py`) and the inspector files with `factory board rule <wo> --answer`; light or strict (`add order --risk`,
   `board.strict_paths`, raised never lowered); every fault in one denial, a second look's new fault filed once as a task but for
@@ -2800,10 +2805,10 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `test_v22_2_every_place.py` failed before, 7 pass.
 - 2026-12-24 V22.2 K5: `rulings.jsonl`, `factory board fault`, and Efficiency's Inspections (light beside strict, faults found
   later). The monitor's 7 new Python tests could not load before and 2 of 2 of the page's failed; all pass, 703 of the page's.
-- 2026-12-24 V22.2 release files: the CHANGELOG's entry, `upgrades/v22.2.toml`, `factory.toml.md`, OPEN Q38 (the choices to
+- 2026-12-24 V22.2 release files: the CHANGELOG's entry, `upgrades/v22.2.toml`, `factory.toml.md`, OPEN Q39 (the choices to
   check). `files.sha256` and `LATER_WORDS` re-recorded, one file added to the three folders. The trial is open: it waits for
   the owner's ten invented reports.
-- 2026-12-24 V22.2: the first full run (508 pieces, before V22.1 was taken in) had 24 failing pieces of work: one a fault of its
+- 2026-12-24 V22.2: the first full run (508 pieces, before V22.1 was taken in) had 18 failing pieces: one cause a fault of its
   own, `factory board answer` broken by a name used twice in `board.run`, which left the simulated day's inspector unable to
   answer and two orders unruled; the rest older tests that count subagents (19 to 20) or quote a denial's words. V22.1's branch
   merged in (c59a18a).

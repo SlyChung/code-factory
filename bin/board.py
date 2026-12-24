@@ -472,7 +472,9 @@ def _refresh(vault):
                         raise Unreadable("%s: its `id` is not its file's name" % rel)
                 found.append((kind, name[:-5], rel, data))
     except BaseException:
-        kept.blob = None
+        broken = _Kept()                    # nothing parsed; a new one, for the same reason as below
+        broken.files = dict(kept.files)
+        _CACHE[vault] = broken
         raise
     if not whole or found != kept.items:
         fresh = _Kept()                     # a new one: a look under way in another thread keeps the one it read

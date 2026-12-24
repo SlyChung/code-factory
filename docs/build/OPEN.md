@@ -243,7 +243,22 @@ as a read of what the folder holds. So a trade that writes one of these can read
 Proposed: grep's options parsed there as grep parses them, `diff -r` recorded as a search, the scanner's pin moved, in a
 release of its own.
 
-### Q38 · Choices made building v22.2's inspections (2026-12-24, for the owner to check)
+### Q38 · The choices V22.1 made overnight (2026-12-24)
+
+Built on the brief's defaults, for the owner to check. Each is one edit to undo.
+
+- **A quick run finds what covers a file by name:** the tests that name the file or import it, and those that build on
+  them. A test that reaches a file only through another module is left out, which is why a quick run is never a pass.
+- **A pull request on GitHub gets the quick run at every push, ready or not.** GitHub's full run is a push to `main` or by
+  hand; the full run when a pull request is marked ready is the owner's server's, or the builder's.
+- **15 files are named over the 30-second line,** each with its reason. 475 others are under it.
+- **No test was removed** (K5). The slowest files wait on real installs and terminals, and a proof would have cost more
+  than it saved.
+- **A starting shape is built once a process, not once a run:** its files hold their own path, so two processes cannot
+  share one.
+- **A file of the board written in the last 2 seconds is always read again,** so two writes in one tick are never missed.
+- **The time on 12 workers is worked out, not measured:** the machine this was built on has 4 cores.
+### Q39 · Choices made building v22.2's inspections (2026-12-24, for the owner to check)
 
 The brief's three:
 

@@ -58,6 +58,7 @@ class Problems:
             self.named.append({"note": rel, "why": why})
 
 
+@vaultnotes.looks_once
 def read_vault(vault, decisions=DECISIONS):
     """-> the vault's board, spec states, conformance and upgrades, with the problems found and the folders missing."""
     problems, missing, counts = Problems(), [], {}
