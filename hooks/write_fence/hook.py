@@ -909,7 +909,8 @@ class Fence:
         """The kit's own script a command runs by an interpreter or by path (`factory` by another name), or None."""
         runs = [c.word] if "/" in (c.word or "") else []
         if re.fullmatch(r"(?:python|pypy)[0-9.]*", c.name or ""):
-            runs += [a for a in c.args if not a.startswith("-")][:1]
+            valued = sys.modules["bash_scan"].INTERPRETER_VALUED["python"]
+            runs += [a for n, a in enumerate(c.args) if not a.startswith("-") and not (n and c.args[n - 1] in valued)][:1]
             if "-m" in c.args:
                 runs.append(".")
         for r in runs:

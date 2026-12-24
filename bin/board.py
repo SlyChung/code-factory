@@ -938,6 +938,13 @@ def _waits(order):
     return [("order", a) for a in order.get("after") or []] + [(l["kind"], l["id"]) for l in order.get("links") or []]
 
 
+def _hold_strict(o, onto):
+    """What made one order strict, the planner's mark or an inspection's raise, held on the order that goes on from it."""
+    had = set(o.get("raised") or []) | set(o.get("risk") or [])
+    if had - set(onto.get("risk") or []):
+        onto["raised"] = sorted(set(onto.get("raised") or []) | (had - set(onto.get("risk") or [])))
+
+
 def _stands_for(rec, oid):
     """The order that does oid's work now: itself, or at the end of its replacements where it was withdrawn."""
     seen = set()
@@ -1366,8 +1373,7 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
                 if c.get("kind") == "code" and any(_stands_for(rec, a) == oid for a in c.get("after") or []):
                     c = json.loads(json.dumps(c))
                     c["frozen"] = {"commit": o["report"]["commit"], "tests": o["report"].get("tests", {})}
-                    if o.get("raised"):         # v22.2 (K3): what the inspection of the tests raised holds for the code
-                        c["raised"] = sorted(set(c.get("raised") or []) | set(o["raised"]))
+                    _hold_strict(o, c)          # v22.2 (K3): what the tests were judged strict for holds for the code
                     extra.append(("orders", c))
         return extra
     _order_change(vault, oid, who, now, "rule " + str(verdict), apply)
@@ -1475,8 +1481,8 @@ def withdraw(vault, oid, replaced_by, who, now):
                                 % (oid, r, o.get("task"), r))
         new = json.loads(json.dumps(new))
         new["replaces"] = oid
-        if o.get("raised"):                       # v22.2 (K3): nothing lowers an order an inspection made strict
-            new["raised"] = sorted(set(new.get("raised") or []) | set(o["raised"]))
+        if o.get("rulings"):                      # v22.2 (K3): nothing lowers an order an inspection judged strict
+            _hold_strict(o, new)
         closed = []                               # the third round on #53: the kit's own holds go with it
         for l in o.get("links") or []:
             if l.get("by") != "kit" or _resolved(rec, l["kind"], l["id"]):

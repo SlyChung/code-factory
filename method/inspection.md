@@ -62,7 +62,8 @@ unchanged, nothing left on the pending list, drift reported.
 Where the factory gives extra places, a report keeps the place its order was picked on: at the report the place is
 yours to rule with, at the verdict it goes back to the trade (confirmed, free for its next pick; denied, the order is
 back in work on it). **A ruling takes no place of its own.** Every place holding
-a report is ruled on at once, one to a repository, the longest waiting first; the kit names them. Past
+a report is ruled on at once, one to a repository, the longest waiting first; the kit names them, and one that comes in
+meanwhile as it comes: start its `order-inspector` beside the others. Past
 `board.inspector_rulings`, where the owner has written one, or the subagents Claude Code runs at once, a report queues,
 its place parked, and the screen says why;
 Lanes shows the places lent and the reports queued, and a report past `board.verdict_wait_minutes` is red on Health.

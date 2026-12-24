@@ -61,6 +61,34 @@ class EveryPlace(V.Several):
         self.assertIn("each through its own order-inspector (%s)" % ", ".join(orders), self.told()[0])
         self.assertIn("6 lent to the inspector, 0 reports queued,", self.status_line())
 
+    def test_a_report_that_comes_in_while_others_are_inspected_is_told_at_once(self):
+        self.board_set("")
+        self.give(5)
+        self.turn(NOW)
+
+        def report(repo, n):
+            oid = self.order(repo, "smiths")
+            self.board.pick(self.vault, oid, "smiths", NOW + n * MIN)
+            self.board.report_done(self.vault, oid, "abc1234", {}, "smiths", NOW + n * MIN)
+            return oid
+        a, b = report("alpha", 0), report("beta", 0)
+        self.turn(NOW + MIN)
+        self.assertEqual(len(self.told()), 1)
+        c = report("gamma", 2)
+        self.lane("inspector", state="working", own="working", subs=2)
+        self.turn(NOW + 3 * MIN)
+        self.assertEqual(len(self.told()), 1, "never in its own turn")
+        self.lane("inspector", state="working", own="idle", subs=2)
+        self.turn(NOW + 4 * MIN)
+        self.assertEqual(len(self.told()), 2, self.typed_to("inspector"))
+        self.assertIn("rule these 3 at once", self.told()[1])
+        self.assertIn("(%s)" % ", ".join((a, b, c)), self.told()[1])
+        self.assertIn("Those your order-inspectors are on go on as they are", self.told()[1])
+        self.turn(NOW + 5 * MIN)
+        self.board.rule(self.vault, a, "confirm", None, "inspector", NOW + 5 * MIN)
+        self.turn(NOW + 6 * MIN)
+        self.assertEqual(len(self.told()), 2, "told once, and no report left is new to it")
+
     def test_a_number_the_owner_wrote_still_caps_it_and_the_screen_says_so(self):
         orders = self.six()
         self.board_set("inspector_rulings = 4\n")

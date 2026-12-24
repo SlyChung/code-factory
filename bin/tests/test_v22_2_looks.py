@@ -75,6 +75,25 @@ class LightOrStrict(I.Inspected):
         self.assertEqual((o.get("raised"), (o.get("frozen") or {}).get("commit")),
                          (["data"], self.o(new)["report"]["commit"]))
 
+    def test_the_planner_s_mark_reaches_what_goes_on_from_the_order(self):
+        """Marked by the planner and judged strict: its replacement and its code order are strict, marked or not."""
+        tests = self.report(risk=["data"])
+        code = self.board.add_order(self.vault, "alpha-t1", "smiths", NOW, who="planner", after=[tests],
+                                    covers=self.reqs, extra={"kind": "code"})
+        for n in (1, 2):
+            self.deny(tests, self.fault(**({"on": "named"} if n == 2 else {})), risk="strict", touches=["data"])
+            if n == 1:
+                self.report(oid=tests, at=NOW + MIN)
+        new = self.board.add_order(self.vault, "alpha-t1", "smiths", NOW, who="planner", covers=self.reqs,
+                                   extra={"kind": "tests", "risk": []})
+        self.board.withdraw(self.vault, tests, new, "planner", NOW + 2 * MIN)
+        self.assertEqual(self.o(new).get("raised"), ["data"])
+        self.board.settle(self.vault, NOW + 2 * MIN)
+        self.board.pick(self.vault, new, "smiths", NOW + 2 * MIN)
+        self.report(oid=new, at=NOW + 3 * MIN)
+        self.filed(new, self.answer(new, risk="strict", touches=["data"]))
+        self.assertEqual(self.o(code).get("raised"), ["data"])
+
     def test_strict_with_none_of_the_three_is_refused(self):
         oid = self.report()
         self.not_ruled(oid, self.answer(oid, risk="strict"), "names none of the three")
@@ -199,6 +218,23 @@ class SecondLook(I.Inspected):
             rec.tasks["alpha-t1"]["front"].update(front)
             item = self.ins._task_for(rec, {"id": "x", "task": "alpha-t1"}, self.fault(), [])
             self.assertEqual((item["front"]["type"], item["front"]["tags"]), (want, [want]))
+
+    def test_a_fault_in_a_file_taken_away_is_never_a_later_one(self):
+        oid = self.report(files={"tests/test_clock.py": "x = 1\n", "tests/test_far.py": "far = 1\n"})
+        self.deny(oid, self.fault())
+        self.git("rm", "-q", "tests/test_far.py")
+        self.report(oid=oid, files={"tests/test_clock.py": "x = 3\n"}, at=NOW + MIN)
+        self.not_ruled(oid, self.answer(oid, "confirm", later=[self.fault(2, "not built", where="tests/test_far.py:12")]),
+                       "changed since the last look")
+
+    def test_a_whole_path_is_read_from_the_repository_s_top(self):
+        oid = self.looked(files={"tests/test_clock.py": "x = 1\ny = 2\n"})
+        new = self.fault(2, "can pass", where=self.repo + "/tests/test_clock.py:2")
+        self.not_ruled(oid, self.answer(oid, "deny", faults=[dict(new, where="/tmp/copy-1/tests/test_clock.py:2", on="changed")]),
+                       "is no path in the repository: write it from the repository's top")
+        self.not_ruled(oid, self.answer(oid, "confirm", later=[new]), "changed since the last look")
+        self.deny(oid, dict(new, on="changed"))
+        self.assertEqual(self.o(oid)["rulings"][-1]["faults"][0]["where"], "tests/test_clock.py:2")
 
     def test_a_path_with_a_space_in_it(self):
         oid = self.looked(files={"tests/my clock.py": "x = 1\n"})

@@ -161,6 +161,27 @@ def _holds(path, sha):
         return False
 
 
+def _is_file(path, sha, name):
+    try:
+        return board.git(path, "cat-file", "-e", "%s:%s" % (sha, name)).returncode == 0
+    except OSError:
+        return False
+
+
+def _from_the_top(config, rec, o, what, f):
+    """The fault's place, its path written from the repository's top as git writes it. A path elsewhere (a throwaway
+    copy's) is no place in the work judged."""
+    name, _ = _place(f["where"])
+    if not name.startswith(("/", "~", "../")):
+        return
+    _, path = repository(config, rec, o)
+    inside = os.path.relpath(os.path.realpath(name), os.path.realpath(path)) if path and name.startswith("/") else ".."
+    if inside == "." or inside.split(os.sep)[0] == "..":
+        raise Wrong("%s: %s is no path in the repository: write it from the repository's top, like store/clock.py:12" % (
+            what, name))
+    f["where"] = f["where"].replace(name, inside, 1)
+
+
 def _where_to_look(config, o):
     """For a repository the kit cannot tell: the folders of the trade that reported, where its commit is."""
     agent = config.agents.get(o.get("agent")) or {}
@@ -228,6 +249,8 @@ def _on_changed_line(config, rec, o, where):
         return False
     hunks = re.findall(r"^@@ -\S+ \+([0-9]+)(?:,([0-9]+))? @@", got.stdout, re.M) if got.returncode == 0 else []
     # lines taken away leave none of their own: the line before the cut and the one after stand for them
+    if hunks and not _is_file(path, now, _path(where)):
+        return True                                       # the file itself is gone: whatever line it is cited at
     spans = [(int(at), int(at) + (1 if n == "0" else int(n or 1) - 1)) for at, n in hunks]
     return bool(spans) if not named else any(lo <= last and first <= hi for first, last in spans for lo, hi in named)
 
@@ -412,6 +435,7 @@ def judge(config, rec, o, answer):
     for what, faults in (("fault", answer["faults"]), ("`later` fault", answer["later"])):
         for i, f in enumerate(faults, 1):
             _judge_fault(config, "%s %d" % (what, i), f, asked, answer["risk"], may, oid)
+            _from_the_top(config, rec, o, "%s %d" % (what, i), f)
     if n == 1:
         for i, f in enumerate(answer["faults"], 1):
             if f.get("on") or f.get("overturns"):

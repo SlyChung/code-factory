@@ -2850,3 +2850,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   code before: `db/**/*.sql` missed `db/1.sql`; `./` counted no path; the lines beside a cut did not count as changed; the
   reason a task is closed with went to the run log whole; a fault in the vault's chore became a task nobody can be given; and
   the helpers at once were three whatever `[subagents.inspector]` says, now printed by the brief. V22.1's 203e4fc taken in.
+- 2026-12-24 V22.2 review 5: 5 findings, all real; 4 tests and 2 fence cases fail on the code before. A report that came in
+  while others were inspected waited for all of them to end, which K2 set out to stop: the inspector is told at its own prompt
+  now, once a report. A fault cited by its whole path could be filed neither way; one in a deleted file could be put off; the
+  planner's strict mark did not reach a replacement or the code order; and `python3 -W ignore <the kit's script>` hid a ruling
+  from the fence. The fence: 3,113 checks.

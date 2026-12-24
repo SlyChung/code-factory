@@ -743,6 +743,11 @@ def tell_said(state, stem, ids, now):
     state["tells_said"] = ((state.get("tells_said") or []) + [[now, stem, i] for i in ids])[-TELLS_KEPT:]
 
 
+def told_since_report(state, stem, o):
+    """v22.2 (K2): whether a line named this report to the inspector since it was reported."""
+    return any(s == stem and i == o["id"] and t >= (o.get("since") or 0) for t, s, i in state.get("tells_said") or [])
+
+
 def tells_end(state, ids, now, rec=None):
     """v21.7: these orders are offered no longer (their session cleared or down, no place, a hold, a halt, a shut gate):
     kept for the record of the tells (bin/placelog.py), so a pick after it is not timed from an offer that was gone. rec:
@@ -934,6 +939,8 @@ START_PLACES_LINE = ("Your session is clear, and you have a place for each of th
 RULE_SEVERAL_LINE = ("%d reports wait for your verdict: rule these %d at once, the longest waiting first, one to a "
                      "repository, each through its own order-inspector (%s), and file each verdict by itself; any "
                      "other waits its turn (method/inspection.md). factory board jobs %s")
+RULE_BESIDE_LINE = ("Those your order-inspectors are on go on as they are: start one for each of the others, and end your "
+                    "turn")
 NOBODY_LINE = ("%s: %s picked and none of your subagents is running, and your turn has ended with nothing filed for "
                "%s. Dispatch each again to its subagents, or end it on a form (method/the-loop.md).")
 
@@ -1189,8 +1196,10 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
                   boxes=None, reached=None):
     """v21 (K2, K4): told once, between its turns, what a place lets it take beside what it has in work: a trade every
     order it has a place for (v21.5, K1: offer, places.fill's), the inspector how many reports it may rule at once
-    when that is more than one. reached: each trade told is added to it."""
+    when that is more than one; v22.2 (K2): and each report that comes in while its order-inspectors are at work, at its
+    own prompt, so a report never waits for another's inspection to end. reached: each trade told is added to it."""
     import fleetwatch
+    import housekeep
     import places
     out = []
     told = state.setdefault("several_told", {})
@@ -1211,7 +1220,11 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
         if not places.multi(config, stem) or stem in busy_now or stem in listening or not running(stem):
             told.pop(stem, None) if not running(stem) else None
             continue
-        if not fleetwatch.turn_over(lanes.get(stem)):
+        lane = lanes.get(stem)
+        at_work = not fleetwatch.turn_over(lane)     # its subagents, or itself: only at its own prompt is it told
+        if at_work and (not fleetwatch.own_turn_over(lane) or not (boxes or {}).get(stem, True)
+                        or stem in (state.get("starts_owed") or {}) or stem in (state.get("clears_owed") or {})
+                        or housekeep.open_run(config, stem)):
             continue
         waiting = [o for o in places.to_rule(rec) if o.get("agent") != stem or o.get("kind") == "met"]
         ruling, queued, _ = places.to_rule_now(config, rec, stem)   # v21.2 (K2): up to board.inspector_rulings,
@@ -1219,9 +1232,11 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
         if n < 2:
             continue
         key = "rule:" + ",".join(o["id"] for o in ruling)
-        if key in (told.get(stem) or []):
+        if (at_work or key in (told.get(stem) or [])) and all(told_since_report(state, stem, o) for o in ruling):
             continue
         line = RULE_SEVERAL_LINE % (len(waiting), n, ", ".join(o["id"] for o in ruling), stem)
+        if at_work:
+            line += ". " + RULE_BESIDE_LINE
         got = send(stem, line)
         if not went_in(got):
             out.append((stem, "not told, its line did not go in (%s): %s" % (not_in(got), key)))

@@ -108,7 +108,8 @@ rework has been rehearsed.**
 ### Every place can be lent (K2)
 
 - **No fixed four.** Every place that holds a report is ruled on at once, one report to a repository, the longest waiting
-  first. A number written in `board.inspector_rulings` still caps it.
+  first. A number written in `board.inspector_rulings` still caps it. A report that comes in while others are inspected is
+  told to the inspector at its own prompt, and waits for none of them.
 - **Claude Code's own limit is respected, helpers counted:** 64 subagents at once, 32 on a machine of 4 GB or less, so 16
   or 8 reports at the default three helpers each. Past it reports queue, and Lanes, Places and Health's line say whether
   it is the written number or Claude Code's limit.
