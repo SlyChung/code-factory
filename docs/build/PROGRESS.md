@@ -2771,3 +2771,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   GitHub's two test checks passed on the same commit. The five branches, merged in turn onto main, do not conflict.
 - 2026-12-23 V22: `v22-dev` cut from `main` at v21.7 (99c76957). The owner's package is in `docs/build/v22/` as it came
   (START-HERE and three briefs), with a "v22" section in PLAN.md, a box for each K item. No code changed.
+- 2026-12-24 V22.1 baseline: v21.7's code (8c4d6e3a) in full as an ordinary user, on a 4-core machine (Xeon 2.30 GHz), 4 workers:
+  1,827 s, 7,135 s of work; 9,450 run, 9,445 passed, 0 failed, 5 skipped. Its three day classes took 621 to 625 s each.
+- 2026-12-24 V22.1 K3: a board read again while no file of it changed opens none (`bin/board.py`: each file is known by its
+  whole stat; one written in the last 2 s is read again whatever its stat says). `board.look` holds one view for a loop that
+  only reads. 14 tests, 12 of them failing on the old code. A watcher turn at rest on the simulated day: 2.0 to 2.4 s and
+  over 10,000 files opened before, 0.35 s and 0 to 20 now.

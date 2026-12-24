@@ -27,12 +27,14 @@ import sys
 import time
 import types
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import day as D  # noqa: E402
 
-ORDER_READS_A_TURN = 2500     # v20.0: 6,669 and 26,333 in the first two turns; v20.1: 1,169 and 1,711 (1,129 and 1,699 before review 1's check)
+# v20.0: 6,669 and 26,333 in the first two turns; v20.1: 1,169 and 1,711; v22.1: a file just written is read again
+ORDER_READS_A_TURN = 2500
 
 
 def WO(n):
@@ -41,9 +43,13 @@ def WO(n):
 
 COUNTING = [None]
 OPENS = collections.Counter()
+RECORD_OPENS = [None]
 
 
 def _audit(event, args):
+    if RECORD_OPENS[0] is not None and event == "open" and isinstance(args[0], str) and args[0].endswith(".json") \
+            and "/Board/record/" in args[0]:
+        RECORD_OPENS[0].append(args[0])
     if COUNTING[0] and event == "open" and isinstance(args[0], str):
         p = args[0]
         if os.sep + "orders" + os.sep in p and p.endswith(".json"):
@@ -78,6 +84,7 @@ class TheWatchersTurn(unittest.TestCase):
         try:
             cls.day.setUp()
             inner = cls.day.fleetwatch.turn
+            cls.inner = staticmethod(inner)
             cls.per_turn = []
 
             def turn(config, now):
@@ -98,13 +105,28 @@ class TheWatchersTurn(unittest.TestCase):
         self.assertEqual(len(self.per_turn), 2)
         self.assertTrue(all(n <= ORDER_READS_A_TURN for n in self.per_turn), self.per_turn)
 
+    def test_a_turn_at_rest_opens_no_file_of_the_record(self):
+        """v22.1 (K3): with nothing changed since the turn before, the watcher reads the board from what it kept: it
+        opened 10,085 files of the record here at v21.7."""
+        import board
+        config, now = self.day.config(), self.day.now + 1
+        opened = []
+        RECORD_OPENS[0] = opened
+        self.addCleanup(RECORD_OPENS.__setitem__, 0, None)
+        with mock.patch.object(board, "SETTLED_NS", -10 ** 9):      # its files taken as old enough to be told apart
+            for _ in range(3):                                      # the first two leave the day's own changes behind
+                del opened[:]
+                list(type(self).inner(config, now))
+        self.assertEqual(opened, [])
+
     def test_task_state_and_task_orders_read_no_order_file(self):
         import floor
         config = self.day.config()
         task = next(iter(sorted(D.board.load(config.vault_dir).tasks)))
-        D.board.load_cached(config.vault_dir)     # the board's own reader, read again only when the record moved
-        counted("state", floor.task_state, config, task)
-        counted("orders", floor.task_orders, config, task)
+        with mock.patch.object(D.board, "SETTLED_NS", -10 ** 9):    # v22.1 (K3): its files taken as old enough to trust
+            D.board.load_cached(config.vault_dir)     # the board's own reader, read again only when the record moved
+            counted("state", floor.task_state, config, task)
+            counted("orders", floor.task_orders, config, task)
         self.assertEqual((OPENS["state"], OPENS["orders"]), (0, 0))
 
     def test_a_write_queued_between_two_calls_is_seen_by_the_second(self):

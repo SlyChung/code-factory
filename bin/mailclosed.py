@@ -66,6 +66,12 @@ def asks(clause):
 
 
 def board(vault):
+    """v22.1 (K3): _board, its every note read in one look at the record."""
+    with vn.one_look(vault):
+        return _board(vault)
+
+
+def _board(vault):
     """-> {"states": {board ID: state}, "orders": {prefix (lower case): {number: task ID}}} from the vault's goals and
     tasks (flat or grouped); empty when the vault cannot be read."""
     states, orders = {}, {}
