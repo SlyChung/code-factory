@@ -428,6 +428,12 @@ def _said(item, now, words):
     board.ensure_log(item)
 
 
+def _requirements_in(rec, goal):
+    """The requirements of the goals of one goal's phase."""
+    phase = board._phase_of_goal(rec, goal)
+    return [r for g in rec.goals.values() if str((g.get("front") or {}).get("phase") or "") == phase for r in board.requirements(g)]
+
+
 def entry(rec, goal, on, needed, because, who, now):
     """A task's place on a list, checked: must-finish names the goal requirements it proves, or one of the exceptions."""
     if on not in (MUST, PUNCH):
@@ -441,9 +447,8 @@ def entry(rec, goal, on, needed, because, who, now):
                             "<requirement>, or --because one of: %s" % ", ".join(exceptions()))
     if because and because not in exceptions():
         raise board.Refused("list: --because is one of %s, not %r" % (", ".join(exceptions()), because))
-    phase = str(((rec.goals.get(goal) or {}).get("front") or {}).get("phase") or "")
-    may = {r["id"] for g in rec.goals.values() if str((g.get("front") or {}).get("phase") or "") == phase
-           for r in board.requirements(g)}
+    phase = board._phase_of_goal(rec, goal)
+    may = {r["id"] for r in _requirements_in(rec, goal)}
     wrong = [r for r in needed if r not in may]
     if wrong:
         raise board.Refused("list: %s is no requirement of a goal of phase %s (%s)" % (
@@ -460,7 +465,10 @@ def put(vault, tid, on, needed, because, who, now):
             raise board.Refused("list: %s is no longer worked: %s" % (tid, left_words(item)))
         if st.done(tid) and not (on == MUST and needed):       # what proves a requirement may have been done before the lists
             raise board.Refused("list: %s is done: it can only be named for what it proves, must --for <requirement>" % tid)
-        new = entry(rec, st.homes.get(tid), on, needed, because, who, now)
+        goal, own = st.homes.get(tid), board._goal_of(item)
+        if st.done(tid) and own != goal and set(needed) <= {r["id"] for r in _requirements_in(rec, own)}:
+            goal = item["stays"] = own            # built before the lists, and a line sent on what is left of it
+        new = entry(rec, goal, on, needed, because, who, now)
         if who != "owner" and st.phase(tid) in st.on and (item.get("list") or {}).get("on") == MUST and on == PUNCH:
             raise board.Refused("list: the owner approved %s as must-finish: only he takes it off that list" % tid)
         item["list"] = new

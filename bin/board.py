@@ -742,6 +742,8 @@ def change(vault, nid, fields, who, now, why=None, _derived=False):
 def _homes_with(rec, nid, goal):
     """v22.3: -> (the goal a task is worked under, the one it would be were its own `goal` this; None where that names none)."""
     import closing
+    if not isinstance(goal, str):
+        raise Refused("goal: one value, not a list")
     at, tasks = closing.of(rec).homes.get(nid), rec.tasks
     rec.tasks = dict(tasks, **{nid: dict(tasks[nid], stays=None, front=dict(tasks[nid]["front"], goal=goal))})
     try:
@@ -2638,12 +2640,11 @@ def _homed(rec, goal, who, verb):
         here, there = st.phase(t), _phase_of_goal(rec, now[t])
         if here == there:
             continue
-        if rec.tasks[t].get("list"):
-            item = json.loads(json.dumps(rec.tasks[t]))
-            if st.done(t) and not item.get("left"):         # built: what the line sends on is what is left of it, like the owner's run
-                out.append(("tasks", dict(item, stays=was[t])))
-                continue
-            item.pop("list")
+        item = json.loads(json.dumps(rec.tasks[t]))
+        if st.done(t) and not item.get("left") and (item.get("list") or st.kind(t)):      # built: what a line sends on is what is
+            out.append(("tasks", dict(item, stays=was[t])))                               # left of it, like the owner's run
+            continue
+        if item.pop("list", None):
             out.append(("tasks", item))
         if who not in ("owner", "kit") and here in st.on and not st.phases[here].get("closed") and not st.done(t):
             if verb == "set":                     # a line with no goal named goes where `after` says

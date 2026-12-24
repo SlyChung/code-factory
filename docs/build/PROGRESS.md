@@ -3029,3 +3029,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.3 review 29: 1 finding, real: in an open phase with lists, a built task's owner run could not be carried to a
   later goal (v18.5), and the owner's own line took the task off its list. One built stays where it was built, with its list,
   whatever a line or an `after` says later. 1 test and more of one, failing before.
+- 2026-12-24 V22.3 review 30: 3 findings, all real: `set <task> goal=[[...]]` ended in a traceback; a built task that is
+  must-finish only for what waits on it did not stay where it was built; and one built and sent on before the lists could not be
+  named for what it proved. 3 tests, all failing before.

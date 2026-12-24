@@ -122,6 +122,40 @@ class Carried(C.Checking):
         self.assertNotEqual(self.closing.of(self.rec()).phase("shop-t2"), "6")
         self.assertNotIn("list", self.t("shop-t2"), "the owner may, and it leaves the list it was on")
 
+    def owner_run_carried(self, tid):
+        """tid is built, and a line of shop-g1 sends its owner's run to shop-g2, in phase 6."""
+        self.confirmed(tid)
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            at = next(l for b in rec.goals["shop-g1"]["body"] for l in b.get("text") or [] if l.startswith("# "))
+        self.cmd("planner", "edit", "shop-g1", at, at + "\n\ncarried forward:: [[%s]] - `%s-r1` waits for the owner's run · to [[shop-g2]]" % (tid, tid))
+
+    def test_one_built_for_a_must_finish_task_stays_too(self):
+        self.board.change(self.vault, "shop-t2", {"waits_for": ["[[%s]]" % self.a]}, "planner", NOW)
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.tasks[self.a].pop("list", None)
+            self.board._save(self.vault, rec, "tasks", rec.tasks[self.a], "test", NOW, "set", {})
+        self.owner_run_carried(self.a)
+        self.assertEqual(self.closing.of(self.rec()).phase(self.a), "5")
+
+    def test_one_built_and_carried_before_the_lists_is_named_for_what_it_proved(self):
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.phases["phase-5"]["lists"] = None
+            for t in rec.tasks.values():
+                t.pop("list", None)
+            self.board._save_many(self.vault, rec, [("phases", rec.phases["phase-5"])] + [("tasks", t) for t in rec.tasks.values()], "test", NOW, "set", {})
+        self.owner_run_carried("shop-t2")
+        self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "6", "with no lists it goes, as in v22.2")
+        self.cmd("planner", "list", "shop-t2", "must", "--for", P.R2)
+        self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "5")
+        self.assertNotIn(("shop-g1", P.R2), self.closing.of(self.rec()).uncovered("5"))
+
+    def test_a_goal_written_as_a_link_is_refused_in_words(self):
+        for who in ("planner", "owner"):
+            self.no("goal: one value, not a list", who, "set", "shop-t2", "goal=[[shop-g1]]")
+
     def test_a_built_task_whose_owner_s_run_goes_to_a_later_goal_stays_where_it_was_built(self):
         self.confirmed("shop-t2")
         before = self.closing.of(self.rec()).uncovered("5")
