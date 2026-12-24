@@ -601,7 +601,8 @@ def _task_for(rec, o, f, taken):
     """K4: a new fault in a part that did not change, as a task of the same goal and repository, for the planner."""
     of = rec.tasks[o["task"]]["front"]
     import closing
-    goal = closing.of(rec).homes.get(o["task"])                 # v22.3 (K7): one carried on is the receiving goal's
+    st = closing.of(rec)
+    goal = st.homes.get(o["task"])                 # v22.3 (K7): one carried on is the receiving goal's
     prefix = re.sub(r"-t[0-9]+$", "", o["task"])
     used = [int(m.group(1)) for t in list(rec.tasks) + taken
             for m in [re.fullmatch(re.escape(prefix) + r"-t([0-9]+)", t)] if m]
@@ -618,6 +619,8 @@ def _task_for(rec, o, f, taken):
                                     plain(f["what"]))
     item = board._note_item("tasks", tid, front, title, body)
     item["from_order"] = o["id"]
+    if st.brought(o["task"]):                     # found on what a closed phase left: brought along as that was
+        item.update(brought=o["task"], list={"on": closing.PUNCH, "for": [], "because": None, "by": "kit", "at": o.get("since")})
     return item
 
 

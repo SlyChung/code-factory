@@ -2999,3 +2999,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-24 V22.3 review 18: 2 findings, both real, fixed. A drop put to the vault before the close can still be agreed
   after it; a task carried twice is followed from its own goal, whatever the goals are called (an older fault that carrying
   at each close would have met). 2 tests, failing before.
+- 2026-12-24 V22.3 review 19: 4 findings, all real, fixed. A fault found on work a closed phase left is brought along as that
+  was: on the punch list, and no plan for its new goal; `set goal=` on a carried task is refused where it would move nothing,
+  and says what does; Efficiency and the goals' daily counts leave out what was merged, dropped or moved. 3 tests, failing
+  before.

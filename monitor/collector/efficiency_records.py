@@ -472,12 +472,14 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
     def sub_for(agent, sub):
         return sub if roster.get(agent) == "trade" else ""
 
+    import board
     done, proven, tasks_done, mistakes, rework = {}, [], [], [], {}
+    unbuilt = board.unbuilt(vault)                # v22.3 (K3): merged, dropped or moved: no work done
     conf = read_conformance(vault)
     for tid, runs_ in history.items():
         first_done = next((t for t, s in runs_ if s == "done"), None)
         agent = agent_of(tid)
-        if first_done is not None and (tasks.get(tid, {}).get("state") == "done" or runs_[-1][1] == "done"):
+        if first_done is not None and tid not in unbuilt and (tasks.get(tid, {}).get("state") == "done" or runs_[-1][1] == "done"):
             done[tid] = _day(first_done, tz)
             tasks_done.append({"day": done[tid], "task": tid, "agent": agent})
             rows = conf.get(tid, {})

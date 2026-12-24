@@ -9,6 +9,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "monitor", "collector"))
 import phases as P  # noqa: E402
 import test_v22_3_phase_check as C  # noqa: E402
 
@@ -171,6 +172,34 @@ class Closing(C.Checking):
         for own in ({"shop-t1": "shop-g9"}, None):
             chain = vaultnotes.carried_chain(goals, own)["shop-t1"]
             self.assertEqual([(a, b) for a, b, _ in chain], [("shop-g9", "shop-g10"), ("shop-g10", "shop-g11")])
+
+    def test_a_fault_found_on_what_was_carried_is_brought_along_as_that_was(self):
+        import inspections
+        oid = self.closed_with_a_gap()
+        fault = {"requirement": None, "question": "exercises", "where": "a.py:1", "what": "it checks the name only"}
+        item = inspections._task_for(self.rec(), self.o(oid), fault, [])
+        with self.board.locked(self.vault):
+            self.board._save(self.vault, self.rec(), "tasks", item, "test", NOW, "add", {})
+        rec = self.rec()
+        self.assertEqual(self.closing.of(rec).phase(item["id"]), "6")
+        self.assertNotIn(item["id"], self.closing.of(rec).unlisted("6"))
+        for t in [t for t, x in rec.tasks.items() if self.board._goal_of(x) == "shop-g2" and t != item["id"]]:
+            rec.tasks.pop(t)                          # a goal nobody has planned: the fault is no plan for it
+        self.assertIn(("6", "shop-g2"), self.floor.taskless_goals(rec))
+
+    def test_a_carried_task_is_not_moved_by_its_goal_s_name(self):
+        self.closed_with_a_gap()
+        self.no("is worked there, so its `goal` moves nothing", "planner", "set", self.a, "goal=clock-g1")
+        self.no("factory board edit shop-g1", "owner", "set", self.a, "goal=clock-g1")
+
+    def test_what_left_the_list_is_no_task_done_on_efficiency(self):
+        import efficiency_records
+        self.cmd("planner", "drop", self.a, "--why", "nobody will use it")
+        self.assertEqual(self.t(self.a)["front"]["state"], "done")
+        got = efficiency_records.read(self.vault, os.path.join(self.root, "mail"), os.path.join(self.root, "runs"), {},
+                                      "owner", {})
+        done = [x["task"] for x in got["tasks_done"]]
+        self.assertNotIn(self.a, done)
 
     def closed_with_a_gap(self):
         self.cmd("planner", "gap", "add", "5", "task", "which of the two?", "--holds", self.b)

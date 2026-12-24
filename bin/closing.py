@@ -91,6 +91,11 @@ def homes(rec):
     return out
 
 
+def planned_goals(rec):
+    """The goals with a task of their own: one carried into a goal, or found on work that was, is no plan for it."""
+    return {board._goal_of(t) for t in rec.tasks.values() if not t.get("brought")}
+
+
 def is_live(p):
     return bool(p.get("opened")) and not p.get("closed")
 
@@ -187,7 +192,7 @@ class Standing:
     def brought(self, task):
         """Whether a closed phase's punch list left this task to a later one, whose lists have not made it must-finish."""
         t = self.rec.tasks.get(task) or {}
-        return bool(t.get("carried")) and (t.get("list") or {}).get("on", PUNCH) == PUNCH and (
+        return bool(t.get("carried") or t.get("brought")) and (t.get("list") or {}).get("on", PUNCH) == PUNCH and (
             self.phase(task) not in self.on or task not in self.must)
 
     def left_over(self, task):

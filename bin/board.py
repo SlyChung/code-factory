@@ -1625,6 +1625,14 @@ def task_orders(rec, task):
             and o.get("kind") != "built"]
 
 
+def unbuilt(vault):
+    """v22.3 (K3): the tasks that left a punch list, merged, dropped or moved: their notes say done, and nobody built them."""
+    try:
+        return {t for t, item in load(vault).tasks.items() if item.get("left")} if exists(vault) else set()
+    except Exception:
+        return set()                          # a record that cannot be read: the notes alone, as before it
+
+
 def aside(rec, task):
     """v22.3 (K4): whether a punch-list task is set aside: its order ended without a replacement, and no order was written
     for it since."""
@@ -2616,6 +2624,26 @@ def _keeps_phase(rec, kind, nid, fields):
                       "merge`, `drop` or `move`, a must-finish one when it is done (the owner may)" % (nid, here))
 
 
+def _carried_still(rec, nid, goal):
+    """v22.3 (K7): a carried task is worked where the last `carried forward::` line sends it, whatever its own `goal` says."""
+    import closing
+    at, tasks = closing.of(rec).homes.get(nid), rec.tasks
+    if not at or at == _goal_of(tasks[nid]):
+        return
+    rec.tasks = dict(tasks, **{nid: dict(tasks[nid], front=dict(tasks[nid]["front"], goal=goal))})
+    try:
+        after = closing.homes(rec).get(nid)
+    except (vaultnotes.Malformed, TypeError):
+        after = None                          # what is wrong with the name is said where it is read
+    finally:
+        rec.tasks = tasks
+    if after == at:
+        line = next((g for g, x in sorted(rec.goals.items()) for b in x.get("body") or [] for l in b.get("text") or []
+                     if "carried forward::" in l and "[[%s]]" % nid in l and "[[%s]]" % at in l), None)
+        raise Refused("set: %s was carried to %s and is worked there, so its `goal` moves nothing: change the goal at the end of its "
+                      "`carried forward::` line, `factory board edit %s \"<line>\" \"<new line>\"`" % (nid, at, line or "<goal>"))
+
+
 def check_set(rec, nid, fields, who, keeper=False):
     """`set` takes a goal or a task, and from anyone but the owner none of a task's kit fields (the second review of
     #43): each refusal names what moves it instead. keeper: it is the vault that asks."""
@@ -2628,6 +2656,8 @@ def check_set(rec, nid, fields, who, keeper=False):
             nid, names.get(kind, kind), SET_ELSEWHERE.get(kind, "nothing sets it")))
     if who != "owner":
         _keeps_phase(rec, kind, nid, fields)
+    if kind == "tasks" and "goal" in fields:
+        _carried_still(rec, nid, fields["goal"])
     if who == "owner" or kind != "tasks":
         return
     front = item["front"]

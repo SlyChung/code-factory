@@ -1747,7 +1747,8 @@ def taskless_goals(rec):
     """The goals not yet open, of a phase not closed, with no task and no open gap holding them. -> [(phase, goal)]."""
     import board
     import unplanned
-    have = {board._goal_of(t) for t in rec.tasks.values()}      # its own: one carried into it is no plan for it
+    import closing
+    have = closing.planned_goals(rec)             # its own: one carried into it is no plan for it
     out = []
     for gid in sorted(rec.goals):
         front = rec.goals[gid]["front"]

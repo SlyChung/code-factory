@@ -850,8 +850,9 @@ class BoardSource:
         # v17.2 (K3): the Design screen, from the same pass: the cards just built and the gap notes already read
         design = design_doc([dict(g, **d._design_extra.get(g["id"], {})) for g in roadmap["goals"]], v.get("gaps") or {}, now)
         if self.store is not None:
-            counts = {}
-            for t in v["tasks"].values():
+            import board as record
+            counts, unbuilt = {}, record.unbuilt(self.vault)      # v22.3 (K3): merged, dropped or moved: no work done
+            for t in (t for tid, t in v["tasks"].items() if tid not in unbuilt):
                 c = counts.setdefault(t["goal"], [0, 0])
                 c[0] += t["state"] == "done"
                 c[1] += 1
