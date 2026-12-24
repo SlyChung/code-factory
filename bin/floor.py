@@ -445,6 +445,7 @@ FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent"
                 "planner wait", "planner gap", "escalated", "task", "order", "budget", "met wait", "met failing",
                 "merge wait", "housekeeping", "retired letters", "elsewhere",
                 "clear held",      # v21.4 (K6): an idle clear a letter not read holds; not red
+                "punch list", "lists failing",   # v22.3: a list that holds its phase and does not shrink; not red
                 "repair")          # v20.5: a repair on the kit, or a kit file changed with no record; not red
 RED_FINDINGS = FINDING_RANK[:14]      # v21.5: config, unfilled, not taken; v20.6: hooks; the fourth review of #48 (2): a start refused, red; first-day faults (K3): untold;
 #                                       v20.3 (K1): a line the kit typed that has not gone in

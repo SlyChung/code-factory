@@ -78,7 +78,7 @@ class Definitions(unittest.TestCase):
     def test_the_names_by_type(self):
         sys.path.insert(0, os.path.join(KIT, "hooks"))
         import factory_config
-        self.assertEqual(factory_config.subagents_of("inspector"), ("scout",) + tuple(THREE) + ("order-inspector",))
+        self.assertEqual(factory_config.subagents_of("inspector"), ("scout",) + tuple(THREE) + ("order-inspector", "phase-checker"))
         for name in THREE:
             self.assertEqual(factory_config.subagent_source("inspector", name), "inspector/%s.md" % name)
             self.assertNotIn(name, factory_config.subagents_of("trade"))

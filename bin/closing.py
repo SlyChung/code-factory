@@ -251,9 +251,11 @@ def report_key(config, rec, o, now=None):
     """The order the inspector takes reports in: goal work first, the longest waiting first; a punch-list report that has
     waited past board.verdict_wait_minutes counts with goal work, so it cannot hold its repository for ever."""
     since = o.get("since") or 0
-    now = time.time() if now is None else now
-    wait = 60 * (config.board.get("verdict_wait_minutes", 30) if config is not None else 30)
-    return (tier(rec, o) if now - since <= wait else 0, since)
+    if config is None:
+        return tier(rec, o), since
+    import halt
+    waited = halt.elapsed(config, since, time.time() if now is None else now)
+    return (tier(rec, o) if waited <= 60 * config.board.get("verdict_wait_minutes", 30) else 0, since)
 
 
 def waits(config, rec, o, now=None):

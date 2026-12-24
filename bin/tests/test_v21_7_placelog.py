@@ -676,8 +676,8 @@ class TheRecord(Log):
         self.done(oid, NOW + 2 * MIN)
         old = self.places.to_rule_now
         self.addCleanup(lambda: setattr(self.places, "to_rule_now", old))
-        self.places.to_rule_now = lambda config, rec, stem=None: (
-            [rec.orders[check]] + old(config, rec, stem)[0],) + old(config, rec, stem)[1:]       # a check order, told of
+        self.places.to_rule_now = lambda config, rec, stem=None, now=None: (
+            [rec.orders[check]] + old(config, rec, stem, now)[0],) + old(config, rec, stem, now)[1:]       # a check order, told of
         self.lane("inspector", state="working")
         self.pass_(NOW + 4 * MIN)
         self.assertNotIn("ruling started", [e["event"] for e in self.events(oid)])
