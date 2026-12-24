@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v21.8 | at the tag | An agent's start is never cut off: the launch goes through a file, however long its first prompt; and a session counts as up only while claude itself runs in it | kit | proposed |
 | v21.7 | at the tag | Where every place is, on one screen: which are open, who holds each and on which order, which are lent to the inspector and which could be filled now, with a day's or a fortnight's history from a record that is never trimmed | monitor | proposed |
 | v21.6 | at the tag | A quick check of the usage before a hold lifts: one small call asks for the week's figure just before the clock would lift a hold, and the dashboard says when the week was read and by what | kit | proposed |
 | v21.5 | at the tag | A trade fills the places it is given: told at its own prompt, its subagents running or not, of every order it has a place for; named no new order past its context's threshold; the places a trade could fill counted and red on Health; a changed factory.toml taken up without a restart | kit | proposed |
@@ -78,6 +79,61 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v21.8
+
+**v21.8: a long launch is never cut off, and up means claude is running.** From the owner's report of 2026-12-24. No
+agent's file changes, so no `upgrades/` file and no window for the millwright.
+
+### The launch goes through a file (K1)
+
+- **What was wrong.** `factory up` typed an agent's whole start, its first prompt included, into the session's shell as
+  one line. A terminal hands its program at most 4,095 characters of a line. A long spec job's start lost its end, and
+  its closing quote with it, so bash waited for the rest and claude never started.
+- **Now** the start is written to `<tools_dir>/launch/<agent>.sh` and the shell is given that file's name. The file is
+  the owner's alone (0600), holds that start's prompt, and is replaced at the agent's next start. The shell still
+  outlives claude, so an exit can still be read in the session. One that cannot be written starts nothing, and says so.
+- What limits a prompt now is Linux's own bound on one argument, 128 KB.
+
+### Up means claude is running (K2)
+
+- **What was wrong.** A session tmux lists was taken as up, with only bash in it. The planner whose start was cut off
+  was waited for, never started again; letters and orders were typed at a shell.
+- **Now** the processes under the session's panes are read (`bin/agentup.py`), and an agent is up only while a Claude
+  Code process is among them: for the watcher's passes, the job loop, the planner's, pokes, repairs, installs, `factory
+  verify`'s boxes, `factory status` and Health. A session whose processes cannot be read counts as up, as before.
+- **`factory up` waits until claude is seen** in each session it starts, a minute at most. Past that it says the start
+  failed and exits 1, which names it on Health when the kit was starting it for a job; the session is left to be read.
+- **A session left with only its shell is started again** by `factory up`, which said "already up". The old one is
+  closed first. One with anything else in it (an editor, a build, a stopped or background job) is left alone and named.
+- **One start of an agent at a time.** The watcher's and the owner's wait for each other (a lock beside the launch file).
+  A start with a job that finds the agent up already says its job was not given and exits 3: an install's or a repair's
+  job then goes by letter, and the planner's stays on its list.
+- `factory status` says `shell(!)` for any session with no claude in it, whatever else runs there.
+- Still by the session's name alone: whether a name is free (`factory agent new`), whether an agent may be retired, and
+  the two that need the factory down (the board's conversion, the way back). A shell left open there still counts.
+
+### Fixed on the way
+
+- The job loop took an order as told whether or not the idle agent's session started with it. It is told only when it
+  did, and one whose start failed is tried again after 15 minutes.
+- A planner's job registered idle, whose session had ended before the watcher looked, was taken as gone down, parked and
+  done again. The registered idle counts, whatever became of the session.
+
+### Defaults one edit can undo
+
+| Default | Where | Value |
+| --- | --- | --- |
+| When the job loop tries an agent's failed start again | `bin/floor.py` `START_AGAIN_MINUTES` | 15 minutes |
+| How long one reading of who runs claude stands | `bin/agentup.py` `KEPT` | 1 s |
+| How long a start is waited for before it is said to have failed | `launcher.start_seen_seconds` | 60 s |
+| Where the launch files go | `bin/factory_up_settings.py` `LAUNCH_DIR` | `<tools_dir>/launch` |
+| A session left with an idle shell is closed and started again by `factory up` | `bin/factory-up` `taken` | on |
+
+### Upgrading
+
+`factory apply kit v21.8`. An agent whose session now holds only a shell shows `shell(!)` in `factory status` and is
+down to the watcher: `factory up <agent>` starts it.
 
 ## v21.7
 

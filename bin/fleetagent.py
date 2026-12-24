@@ -306,6 +306,14 @@ def tmux_sessions():
     return set(r.stdout.split()) if r.returncode == 0 else set()
 
 
+def agents_up():
+    """v21.8 (K2): the tmux sessions but those with no claude in them (bin/agentup.py): an agent whose session holds only
+    its shell is not up. For who runs, and who is typed to; a name taken, or a folder in use, is tmux_sessions'."""
+    import agentup
+    sessions = set(tmux_sessions())
+    return sessions - agentup.without(sessions)
+
+
 def conda_envs():
     """Names of existing conda environments; empty when conda is not installed."""
     if not shutil.which("conda"):
@@ -430,7 +438,7 @@ def issues_status(config, sessions=False):
     line = "issues: %d letter%s waiting" % (n, "" if n == 1 else "s")
     wrights = [s for s, a in config.agents.items() if a["type"] == "millwright"]
     if sessions is False:
-        sessions = tmux_sessions() if shutil.which("tmux") else None
+        sessions = agents_up() if shutil.which("tmux") else None
     if wrights and sessions is not None and not any(config.session(s) in sessions for s in wrights):
         line += " \u00b7 the millwright is not running"
     return line
@@ -451,7 +459,7 @@ def poke(config, to, subject, path, line=None, plain=False, now=None):
     if (config.agents.get(to) or {}).get("type") == "planner":
         return "not poked: the planner is never typed to (one job a session, started by the kit: method/planning.md)"
     session = config.session(to)
-    if session not in tmux_sessions():
+    if session not in agents_up():
         return "%s: not sent: its session is not up" % to if plain else "poke owed to %s (not running)" % to
     line = line or "New mail: %s" % path
     import typist                             # v20.3 (K1): through the one sender; poked only when it went in

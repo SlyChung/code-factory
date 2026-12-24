@@ -2769,3 +2769,16 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23 V21.7 review 41: clear, at c9c0c210. The full run there as an ordinary user: 9,450 run, 9,445 passed, 0
   failed, 5 skipped (kit 1,088 with 1 skipped, bin 3,166 with 3, fence 3,072, monitor 1,323 with 1, pages 701, mod 100).
   GitHub's two test checks passed on the same commit. The five branches, merged in turn onto main, do not conflict.
+- 2026-12-24 V21.8, K1 and K2 (the owner's report: a spec job's launch cut off at the terminal's 4,095 characters, and a
+  session with only bash in it taken as up). The launch goes through `<tools_dir>/launch/<stem>.sh`, only its name typed;
+  an agent is up only while claude itself runs in its session (`bin/agentup.py`), and `factory up` waits to see it.
+  Decided: a session that cannot be read counts as up, as before; one left with an idle shell is closed and started
+  again, anything else in it left alone. Red first, on main's code with a real tmux: 12 of the first 14 tests. Seen with
+  the real CLI too: a prompt of 45,725 bytes reached it whole.
+- 2026-12-24 V21.8, review 1: eight findings, all real, all fixed: one start of an agent at a time (a lock); a job for a
+  session already up is said (exit 3) and goes by letter; a stopped or background job is no idle shell; the state read
+  again just before a session is closed; an order told only when its start came off; a registered idle ends a planner's
+  job though its session is gone; tmux's list read in any locale; the failed-start test never runs a real claude.
+- 2026-12-24 V21.8: the full run as an ordinary user: 9,471 run, 9,430 passed, 2 failed, 77 skips (a shallow clone's).
+  The two: a wait that did not leave halted time out (fixed), and a test that read the start in the typed line
+  (retargeted to the file). Their files and the new one, run again: 58 of 58.

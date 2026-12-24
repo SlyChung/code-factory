@@ -360,8 +360,8 @@ def key(tmux, target, name):
 
 
 def shell(tmux, target, text):
-    """A command line into a shell (factory-up starts the CLI from the pane's shell): a shell reads its line whole, and
-    there is no box to read back."""
+    """A command line into a shell (factory-up starts the CLI from the pane's shell, through its launch file): there is
+    no box to read back. Keep it short: a terminal hands over at most 4,095 characters of a line (v21.8, K1)."""
     _keys(tmux, target, ["-l", text])
     wait(0.2)
     return _keys(tmux, target, ["Enter"])
@@ -415,6 +415,8 @@ def send(config, stem, text, kind="line", now=None, enter_left=None, follow=Fals
     session = config.session(stem)
     if not running(session):
         return DOWN, "its session is not up"
+    if not has_claude(session):                   # v21.8 (K2): a line typed there would be the shell's
+        return DOWN, "claude does not run in its session"
     if enter_left is None:                        # the third round on #53: every caller, the gate's and the pace's
         enter_left = gate_open(config, now)
     led = read_ledger(config, stem)
@@ -676,7 +678,7 @@ def settle(config, stem, now=None, enter_ok=True):
         return "", "halted"
     now = time.time() if now is None else now
     session = config.session(stem)
-    if not running(session):
+    if not running(session) or not has_claude(session):
         return "", "down"
     found = box(capture("tmux", session + ":"))
     led = read_ledger(config, stem)
@@ -712,6 +714,12 @@ def running(session):
                               timeout=10).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
+
+
+def has_claude(session):
+    """v21.8 (K2): False when the session is known to hold no Claude Code process (bin/agentup.py)."""
+    import agentup
+    return not agentup.without({session})
 
 
 # ---------------------------------------------------------------- the new session after /clear

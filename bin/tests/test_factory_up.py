@@ -294,7 +294,10 @@ class TestUp(Sandbox):
 
     def test_the_env_is_activated_for_an_agent_that_has_one(self):
         self.run_up("up", "builders", "store")
-        sent = [a[a.index("-l") + 1] for a in self.lines("tmux.log") if a[0] == "send-keys" and "-l" in a]   # v20.3
+        sent = []                                 # v21.8 (K1): the launch line is in a file, and its name is typed
+        for name in ("builders", "store"):
+            with open(os.path.join(self.root, "_tools", "launch", name + ".sh")) as h:
+                sent.append(h.read())
         self.assertIn("conda activate toy_builders", sent[0])
         self.assertNotIn("conda activate", sent[1])
 

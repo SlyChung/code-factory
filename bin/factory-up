@@ -34,7 +34,7 @@ load_settings() {
   out="$(python3 "$HELPER" settings)" || return 1
   while IFS=$'\t' read -r k v; do
     case "$k" in
-      ROOT|CONFIG|STAGGER|STOP_TIMEOUT|CLAUDE_ARGS_CONF|PLUGIN_DIRS|AGENT_VAR|STAMP|LOGDIR|PY_VERSION|ENV_PREFIX|MONITOR_SOCKET|SESSION_PREFIX|WATCH|ON_DEMAND|MCP|MCP_SESSION|MCP_PYTHON|MCP_ADDRESS|MCP_LOG)
+      ROOT|CONFIG|STAGGER|STOP_TIMEOUT|START_SEEN|LAUNCH_DIR|CLAUDE_ARGS_CONF|PLUGIN_DIRS|AGENT_VAR|STAMP|LOGDIR|PY_VERSION|ENV_PREFIX|MONITOR_SOCKET|SESSION_PREFIX|WATCH|ON_DEMAND|MCP|MCP_SESSION|MCP_PYTHON|MCP_ADDRESS|MCP_LOG)
         printf -v "$k" '%s' "$v" ;;
       *) warn "unexpected setting from the helper: $k"; return 1 ;;
     esac
@@ -183,6 +183,25 @@ session_up()    { tmux_sessions | grep -xF -- "$1" >/dev/null; }
 pane_cmd()      { tmux display-message -p -t "$1:" '#{pane_current_command}' 2>/dev/null; }
 session_of()    { printf '%s%s' "$SESSION_PREFIX" "$1"; }   # an agent's session, from its stem
 
+# v21.8 (K2): what runs in a session: claude, idle (its shell and nothing else), other, or nothing said when it cannot
+# be read (agentup.py). A session is an agent's only while claude itself runs in it.
+session_state() { python3 "$HERE/agentup.py" 2>/dev/null | awk -F '\t' -v s="$1" '$1 == s { print $2 }'; }
+
+# Wait for claude in a session, SECONDS at most. 0 once it runs there (or what runs there cannot be read, as before
+# v21.8); 1 when the time is up, or the session is gone.
+claude_seen() {
+  local s="$1" end=$(( SECONDS + $2 )) state
+  while :; do
+    state="$(session_state "$s")"
+    case "$state" in
+      claude) return 0 ;;
+      '') session_up "$s"; return ;;
+    esac
+    [ "$SECONDS" -lt "$end" ] || return 1
+    sleep 0.3
+  done
+}
+
 is_shell() {
   case "$1" in bash|sh|zsh|fish|dash|-bash|login) return 0 ;; *) return 1 ;; esac
 }
@@ -200,6 +219,41 @@ halt_door() {
   [ "$HALT_STATE" = open ]
 }
 
+# One start of an agent at a time (v21.8, the review of its first commit): the watcher's and the owner's share the agent's
+# launch file and its session. The lock is on a file kept open here (fd 9) and goes with this process; nothing started
+# below inherits it, the tmux server least of all. Exit: 0 up, 1 not started, 3 up already and its job not given.
+start_alone() {
+  local rc lock="$LAUNCH_DIR/$1.lock"
+  { mkdir -p "$LAUNCH_DIR" && : >> "$lock"; } 2>/dev/null \
+    || { warn "$1: not started: its launch folder $LAUNCH_DIR could not be written"; return 1; }
+  exec 9>>"$lock"
+  python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)' || { exec 9>&-; warn "$1: not started: $lock could not be locked"; return 1; }
+  start_one "$@" 9>&-; rc=$?
+  exec 9>&-
+  return "$rc"
+}
+
+# v21.8 (K2): 0 when there is a session of this name that counts as up, or that is somebody's (said, with UP its exit);
+# 1 when a start may go on. A session with no claude in it is not up: one left with an idle shell is closed and started
+# afresh, anything else in it is left alone.
+UP=0
+taken() {
+  local name="$1" s="$2" state
+  session_up "$s" || return 1
+  state="$(session_state "$s")"
+  case "$state" in
+    idle) return 1 ;;
+    other)
+      UP=1
+      warn "$name: not started: its session $s has no claude in it, and something else is there ($(pane_cmd "$s"), or a job its shell holds); factory down $name closes it" ;;
+    *)
+      UP=0
+      printf '=  %s already up\n' "$name"
+      if [ -n "${CLAUDE_ARGS:-}" ]; then UP=3; warn "$name: already up: the job it was to be started for was not given to it"; fi ;;
+  esac
+  return 0
+}
+
 start_one() {
   local name="$1" dir="$2" env="$3" model="$4" s
   s="$(session_of "$name")"
@@ -208,7 +262,7 @@ start_one() {
   # rename has not happened yet, and silently skipping hides that.
   [ -d "$dir" ] || { warn "$name: directory does not exist: $dir"; return 1; }
 
-  if session_up "$s"; then printf '=  %s already up\n' "$name"; return 0; fi
+  if taken "$name" "$s"; then return "$UP"; fi
   # V20, the halt (H2): a start for a job (its first prompt in CLAUDE_ARGS) waits for the resume; a bare start goes on
   if ! halt_door && [ -n "${CLAUDE_ARGS:-}" ]; then
     warn "$name: not started for its job: $HALT_WHY"
@@ -252,11 +306,29 @@ start_one() {
   # verbatim: it is shell text, so a quoted prompt in it reaches claude as one argument.
   cmd="$cmd && claude -n $(printf '%q' "$s") --model $(printf '%q' "$model") $CLAUDE_ARGS_CONF${CONTINUE:+ -c} ${CLAUDE_ARGS:-}"
 
+  # v21.8 (K1): the line goes into a file, and only the file's name is typed. A terminal hands its program at most 4,095
+  # characters of a typed line, so a long first prompt (a spec job's) lost its end, its closing quote with it, and the
+  # shell waited for the rest: claude never started. The owner's alone (0600): it holds the job's prompt.
+  local launch="$LAUNCH_DIR/$name.sh"
+  { ( umask 077 && printf '%s\n' "$cmd" > "$launch.new" ) && mv -f "$launch.new" "$launch"; } \
+    || { rm -f "$launch.new"; warn "$name: not started: its launch file $launch could not be written"; return 1; }
+
+  # read again: the environment may have taken minutes, and somebody may have started claude there by hand
+  if taken "$name" "$s"; then return "$UP"; fi
+  if session_up "$s"; then
+    tmux kill-session -t "$s" 2>/dev/null
+    printf 'x  %s: its session held only a shell; closed, and started again\n' "$name"
+  fi
   tmux new-session -d -s "$s" -c "$dir" || { warn "$name: tmux new-session failed"; return 1; }
   # send-keys rather than passing the command to new-session, deliberately: the
   # shell outlives claude, so an exit shows as shell(!) in status instead of the
   # session vanishing and looking like it was never started.
-  python3 "$HERE/typist.py" shell "$s:" "$cmd"   # v20.3 (K1): the kit types through its one sender
+  python3 "$HERE/typist.py" shell "$s:" ". $(printf '%q' "$launch")"   # v20.3 (K1): the kit types through its one sender
+  # v21.8 (K2): up once claude itself runs there; its session is left as it is, for the owner to read
+  claude_seen "$s" "$START_SEEN" || {
+    warn "$name: claude did not start in its session $s within ${START_SEEN}s: factory attach $name shows why"
+    return 1
+  }
   printf '>  %s up%s\n' "$name" "${env:+  (env $env)}"
 }
 
@@ -360,14 +432,14 @@ cmd_up() {
   local all=0; [ "$#" -eq 0 ] && all=1
   halt_door || true          # V20, the halt (H1): up works while halted, types nothing, and says so
 
-  local name dir env model type rc=0 first=1
+  local name dir env model type rc=0 first=1 r
   while IFS=$'\t' read -r name dir env model type; do
     if [ "$all" -eq 1 ] && on_demand "$name"; then     # v18.2 (K7): the floor pass starts it per task
       printf '=  %s: on demand, started by the floor pass\n' "$name"; continue
     fi
     [ "$first" -eq 1 ] || sleep "$STAGGER"
     first=0
-    start_one "$name" "$dir" "$(env_of "$env")" "$model" || rc=1
+    start_alone "$name" "$dir" "$(env_of "$env")" "$model" || { r=$?; [ "$rc" -eq 1 ] || rc="$r"; }
   done < <(selected "$@")
   [ "$all" -eq 1 ] && usage_check start              # before the watcher that asks it
   [ "$all" -eq 1 ] && { start_watch || rc=1; }
@@ -400,14 +472,20 @@ cmd_restart() {
 }
 
 cmd_status() {
-  local name dir env model type st
+  local name dir env model type st s
   halt_door || true          # V20, the halt (H1): status says halted
   printf '%-14s %-10s %-22s %s\n' AGENT STATE ENV DIR
   while IFS=$'\t' read -r name dir env model type; do
-    if ! session_up "$(session_of "$name")"; then
+    s="$(session_of "$name")"
+    if ! session_up "$s"; then
       if on_demand "$name"; then st="on demand"; else st="down"; fi
-    elif is_shell "$(pane_cmd "$(session_of "$name")")"; then st="shell(!)"
-    else st="up"; fi
+    else
+      case "$(session_state "$s")" in           # v21.8 (K2): claude itself, not only a session
+        claude) st="up" ;;
+        idle|other) st="shell(!)" ;;
+        *) if is_shell "$(pane_cmd "$s")"; then st="shell(!)"; else st="up"; fi ;;
+      esac
+    fi
     printf '%-14s %-10s %-22s %s%s\n' \
       "$name" "$st" "$env" "$dir" "$([ -d "$dir" ] || printf '  <MISSING>')"
   done < <(selected "$@")

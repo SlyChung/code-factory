@@ -1020,18 +1020,33 @@ def plan_lines(found, resume=(), retired=False):
     return out
 
 
+ALREADY_UP = "its session is up already, and its job was not given to it"      # v21.8: factory-up's exit 3
+START_AGAIN_MINUTES = 15          # v21.8: a start that failed is tried again by the job loop after this long
+
+
 def session_start(config, stem, prompt, model=None):
     """Start the agent's session fresh, `factory-up up <stem>`, with prompt as its first (CLAUDE_ARGS, one argument).
-    model (v19.3, K1): this start's model, in place of the agent's (FACTORY_START_MODEL)."""
+    model (v19.3, K1): this start's model, in place of the agent's (FACTORY_START_MODEL). -> None, or why it did not
+    start (v21.8): a job is told only to a session that started with it."""
     import shlex
     import subprocess
     if halt.door(config):                      # V20, the halt (H2): no session started for a job; the job waits
-        return
+        return "the factory is halted"
     env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
     if model:
         env["FACTORY_START_MODEL"] = model
     r = subprocess.run([os.path.join(KIT, "bin", "factory-up"), "up", stem], capture_output=True, text=True, env=env)
+    if r.returncode == 3:                      # another start of it came first: no fault, and no start of ours
+        return ALREADY_UP
     start_result(config, stem, r.returncode, r.stdout, r.stderr)
+    return None if r.returncode == 0 else "the start failed (on Health)"
+
+
+def start_failed(config, stem, now):
+    """v21.8: whether the kit's last start of this agent failed within START_AGAIN_MINUTES. Each try may wait a minute for
+    claude, so the loop does not make one every pass."""
+    last = (own(config).get("start_refused") or {}).get(stem) or {}
+    return bool(last) and halt.elapsed(config, last.get("t") or 0, now) < START_AGAIN_MINUTES * 60
 
 
 def start_result(config, stem, code, out, err, now=None):
@@ -1841,8 +1856,9 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
             lanes = fleetwatch.fresh().read_lanes(config)
         started = st.get("started_at") or now
         entries = _since_start(config, st)
-        ended = _planner_ended(config, stem, entries, started, lanes.get(stem), now) if up else (
-            "down" if halt.elapsed(config, started, now) >= 120 else None)
+        # v21.8: `idle` registered is a clean end, whether or not its session outlived it
+        ended = _planner_ended(config, stem, entries, started, lanes.get(stem) if up else None, now) or (
+            None if up else "down" if halt.elapsed(config, started, now) >= 120 else None)
         filed = _planner_filed(entries, stem)
         if not ended:
             if not filed and not st.get("told") and halt.elapsed(config, started, now) >= config.floor["grounding_hours"] * 3600:
@@ -1987,7 +2003,8 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
     prompt = PLANNER_PROMPTS[job["kind"]] % dict(
         job, stem=stem, n=n, s="" if n == 1 else "s", names=", ".join(job.get("names") or []) or "-",
         moved=moved_words(job, carried), failed=" (failed %s)" % ", ".join(job["failed"]) if job.get("failed") else "")
-    start(stem, prompt, model)
+    if start(stem, prompt, model) == ALREADY_UP:    # v21.8: the owner's own start came first: that session is theirs
+        return [(stem, "not started: " + ALREADY_UP)]
     (st.get("retry") or {}).pop(job["id"], None)
     board.job_log(config.vault_dir, "start", job["id"], stem, now)
     st.update(job=job, started_at=now, log_at_start=board.log_since(config.vault_dir, None)[1])

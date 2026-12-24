@@ -67,6 +67,9 @@ def settings(config):
         ("CONFIG", config.path),
         ("STAGGER", int(launcher["stagger_seconds"])),
         ("STOP_TIMEOUT", int(launcher["stop_timeout_seconds"])),
+        # v21.8: an agent counts as started once claude is seen in its session, within this; its launch line's file
+        ("START_SEEN", int(launcher["start_seen_seconds"])),
+        ("LAUNCH_DIR", os.path.join(config.at_root(config.layout["tools_dir"]), "launch")),
         ("CLAUDE_ARGS_CONF", launcher["claude_args"]),
         ("PLUGIN_DIRS", ":".join(plugin_path(config, p) for p in launcher["plugin_dirs"])),
         ("AGENT_VAR", launcher["agent_env_var"]),

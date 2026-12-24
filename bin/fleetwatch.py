@@ -964,7 +964,7 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
         def running(stem):
             if not sessions:
                 import fleetagent
-                sessions.append(fleetagent.tmux_sessions())
+                sessions.append(fleetagent.agents_up())
             return config.session(stem) in sessions[0]
     lanes, poke, running, gate_shut = defaults(config, lanes, poke, running, gate_shut, now)
     if gate_shut():

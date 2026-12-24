@@ -256,9 +256,12 @@ def record(config, entry):
 
 
 def is_running(config, stem):
-    """The agent's tmux session is up (after `factory down` the history still holds its last lane)."""
-    r = subprocess.run(["tmux", "has-session", "-t", "=" + config.session(stem)], capture_output=True)
-    return r.returncode == 0
+    """The agent's tmux session is up (after `factory down` the history still holds its last lane), and claude runs in it
+    (v21.8, K2: a session left with only its shell is down)."""
+    import agentup
+    session = config.session(stem)
+    r = subprocess.run(["tmux", "has-session", "-t", "=" + session], capture_output=True)
+    return r.returncode == 0 and not agentup.without({session})
 
 
 def pass_once(config, now, lanes=None, dry_run=False, say=None, restart=None, wait_for_note=None, running=None, silent=None):

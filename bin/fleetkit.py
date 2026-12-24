@@ -1165,17 +1165,19 @@ def spawn_millwright(config, stem, release, window, closes=()):
         prompt += " Once they read back: " + closes_job(release, closes)
     import halt
     refused = halt.door(config)           # V20, the halt (H2): the job is filed as a letter and waits for the resume
-    if refused or config.session(stem) in fleetagent.tmux_sessions():
+    code = None
+    if not refused and config.session(stem) not in fleetagent.agents_up():
+        env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
+        code = subprocess.run([os.path.join(BIN, "factory-up"), "up", stem], env=env).returncode
+    if code in (None, 3):                 # v21.8: 3, up since that look: the job goes by letter, as to one running
         path = fleetagent.file_letter(config, stem, "install kit %s" % release, "Install kit release %s" % release,
                                       "a reply: what you changed, once the update window's changes read back", prompt,
                                       next_free=True)
         print("  the millwright %s: its job is %s; %s" % ("is not started" if refused else "is running", path,
                                                            fleetagent.poke(config, stem, None, path)))
         return
-    env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
-    r = subprocess.run([os.path.join(BIN, "factory-up"), "up", stem], env=env)
-    if r.returncode != 0:
-        raise lib().Failed("the window is open but the millwright did not start (factory-up exit %d); start it by hand" % r.returncode)
+    if code != 0:
+        raise lib().Failed("the window is open but the millwright did not start (factory-up exit %d); start it by hand" % code)
 
 
 # The review of #24 (item 4): the closing job is a job, so its letter is mail the watcher serves, never a notice
@@ -1189,17 +1191,19 @@ def hand_closes(config, stem, release, closes):
     prompt = closes_job(release, closes) + " Then end."
     import halt
     refused = halt.door(config)           # V20, the halt (H2): the list is filed as a letter and waits for the resume
-    if refused or config.session(stem) in fleetagent.tmux_sessions():
+    code = None
+    if not refused and config.session(stem) not in fleetagent.agents_up():
+        env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
+        code = subprocess.run([os.path.join(BIN, "factory-up"), "up", stem], env=env).returncode
+    if code in (None, 3):                 # v21.8: 3, up since that look: the job goes by letter, as to one running
         path = fleetagent.file_letter(config, stem, "close kit %s issues" % release, "Kit %s closes issues letters" % release,
                                       CLOSES_ASK, prompt, next_free=True)
         print("  the millwright %s: its list is %s; %s" % ("is not started" if refused else "is running", path,
                                                             fleetagent.poke(config, stem, None, path)))
         return
-    env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
-    r = subprocess.run([os.path.join(BIN, "factory-up"), "up", stem], env=env)
-    if r.returncode != 0:
+    if code != 0:
         raise lib().Failed("%s is installed but the millwright did not start (factory-up exit %d); the issues it closes are "
-                           "%s: start it by hand" % (release, r.returncode, ", ".join(closes)))
+                           "%s: start it by hand" % (release, code, ", ".join(closes)))
 
 
 # ---------------------------------------------------------------- the two commands
@@ -1988,7 +1992,7 @@ def boxes_read(config, sessions=None, read=None):
     (bin/typist.py, as it reads a box before typing). Nothing is typed. -> (read, up), lists of stems."""
     import fleetagent
     import typist
-    sessions = fleetagent.tmux_sessions() if sessions is None else sessions
+    sessions = fleetagent.agents_up() if sessions is None else sessions
     up = [stem for stem in config.agents if config.session(stem) in sessions]
     read = read or (lambda stem: typist.box(typist.capture("tmux", config.session(stem) + ":")) is not None)
     return [stem for stem in up if read(stem)], up

@@ -134,7 +134,7 @@ def not_in(got):
 
 def tmux_running(config, stem):
     import fleetagent
-    return config.session(stem) in fleetagent.tmux_sessions()
+    return config.session(stem) in fleetagent.agents_up()
 
 
 def cleared_waiting(config, order):
@@ -2171,7 +2171,11 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             out.append((stem, "not started, the usage gate is shut: %s" % new[0]["id"]))
             continue
         else:
-            start(stem, line)
+            import floor                          # v21.8: its last start failed: again in a while, not each pass
+            why = "its last start failed (on Health)" if floor.start_failed(config, stem, now) else start(stem, line)
+            if why:                               # v21.8: told only when its session started with the line
+                out.append((stem, "not started, %s: %s" % (why, new[0]["id"])))
+                continue
             told_now.add(stem)
             what = "started"
         told[stem] = had + [told_key(o) for o in new]
