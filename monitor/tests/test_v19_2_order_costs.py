@@ -21,6 +21,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 from _collector_support import REPO
 
@@ -98,6 +99,40 @@ class Costs(unittest.TestCase):
                                "WHERE sub = '' AND minute >= ? AND minute < ?", (lo, lo + 1440)).fetchone()[0]
         finally:
             con.close()
+
+
+class EachEvent(Costs):
+    """v22.1, the fifth review: order_of is asked at every token and tool call, so it does not go over the board each time."""
+
+    def looks(self, fn):
+        seen, real = [], board._refresh
+        with mock.patch.object(board, "_refresh", lambda vault: seen.append(1) or real(vault)):
+            fn()
+        return len(seen)
+
+    def test_a_hundred_events_look_at_the_board_once(self):
+        oid = self.order(0)
+        self.pick(10, oid)
+        self.costs.order_of(WHO)
+        with mock.patch.object(order_costs.time, "monotonic", lambda: 1000.0):
+            self.costs.order_of(WHO)
+            self.assertEqual(self.looks(lambda: [self.assertEqual(self.costs.order_of(WHO), oid) for _ in range(100)]), 0)
+            self.done(20, oid)                                      # any write of the kit's is seen at the next event
+            self.assertIsNone(self.costs.order_of(WHO))
+
+    def test_a_file_changed_with_no_line_in_the_log_is_seen_after_a_moment(self):
+        oid = self.order(0)
+        self.pick(10, oid)
+        now = [1000.0]
+        with mock.patch.object(order_costs.time, "monotonic", lambda: now[0]):
+            self.assertEqual(self.costs.order_of(WHO), oid)
+            path = os.path.join(self.vault, board.load(self.vault).rel[oid])
+            with open(path) as h:
+                item = json.load(h)
+            with open(path, "w") as h:
+                json.dump(dict(item, status="held"), h)
+            now[0] += order_costs.AGAIN
+            self.assertIsNone(self.costs.order_of(WHO))
 
 
 class Since(Costs):

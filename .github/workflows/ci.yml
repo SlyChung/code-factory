@@ -1,15 +1,58 @@
 name: ci
 
+# v22.1 (K6): a pull request gets a quick run on one Python, with the history and the secrets. The full run, on both
+# Pythons, is for a push to main and by hand (Actions, ci, "Run workflow", on any branch).
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  quick:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0                  # what changed is read from where the branch left its base
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: tmux and pytest, as the full run has them
+        run: |
+          sudo apt-get install -y --no-install-recommends tmux
+          python -m pip install pytest
+      - name: what covers this pull request's changes, and the core (never a full pass; the result names what it left out)
+        env:
+          FACTORY_DENYLIST: ${{ secrets.FACTORY_DENYLIST }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          V19_7_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python run_tests.py --changed "$BASE" --skips-fail \
+            --allow-skip "test_v19_1_release.TheCharters.*=no v19 tag in this checkout" \
+            --allow-skip "test_v20_mcp_log.NoAccessLog.*=no mcp in this step; the next one installs the pinned mcp and runs these" \
+            --allow-skip "test_v20_mcp_log.NothingElseWritesTheSecret.*=no mcp in this step; the next one installs the pinned mcp and runs these" \
+            --allow-skip "test_agents.TestVerdictLine.test_the_template=the verdict template, retired in v19.2" \
+            --allow-skip "test_v20_4_real_cli.RealCli.*=no Claude Code CLI on the runner; the pull request gives the real-CLI run" \
+            --allow-skip "test_v20_6_hooks_python.LoudHooks.test_record_under_a_real_python_3_10=no python3.10 on the runner; the pull request gives the real-3.10 run" \
+            --allow-skip "test_v20_6_hooks_python.Drain.test_no_python_that_can_says_so_and_lets_the_stop_go=the runner has /usr/bin/python3, which the drain finds by its path" \
+            --allow-skip "test_render.RenderTest.*=no playwright on the runner; the screenshots are made by hand"
+      - name: the MCP server's tests against the real server (the README's pinned mcp, one Python; red on a skip)
+        run: |
+          python -m pip install "mcp==2.3.0"
+          rc=0; PYTHONPATH=tests python -m unittest -v tests.test_v20_mcp_log > "$RUNNER_TEMP/mcp-log.log" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/mcp-log.log"
+          test "$rc" -eq 0 && ! grep -q "skipped" "$RUNNER_TEMP/mcp-log.log"
+
   tests:
+    if: ${{ github.event_name != 'pull_request' }}
     runs-on: ubuntu-24.04
     strategy:
       matrix:

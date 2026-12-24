@@ -177,6 +177,10 @@ class Check:
 
     # ------------------------------------------------------------------ reading
     def read(self):
+        with vn.one_look(self.vault):
+            self.read_all()
+
+    def read_all(self):
         for top, dirs, files in os.walk(self.vault, followlinks=False):
             dirs[:] = sorted(d for d in dirs if not d.startswith("."))
             for f in sorted(files):

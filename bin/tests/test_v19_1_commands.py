@@ -13,6 +13,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import shapes  # noqa: E402
 import test_fleetwatch as W  # noqa: E402
 import test_v19_1_record as R  # noqa: E402
 import session as S  # noqa: E402
@@ -21,6 +22,7 @@ FACTORY = os.path.join(os.path.dirname(HERE), "factory")
 
 
 class Board(W.Watch):
+    @shapes.built_once("root")
     def setUp(self):
         super().setUp()
         import shutil
@@ -37,11 +39,11 @@ class Board(W.Watch):
         env = dict(os.environ, FACTORY_TOML=self.toml)
         env.pop("CLAUDECODE", None)
         env.pop("CLAUDE_PROJECT_DIR", None)
-        cmd = [sys.executable, FACTORY, "board"] + list(args)
         if session:
             env["CLAUDECODE"] = "1"
-            cmd = S.command(cmd, cd=os.path.join(self.root, cd) if cd else None)
-        return subprocess.run(cmd, capture_output=True, text=True, env=env, cwd=os.path.join(self.root, where))
+            return S.factory(["board"] + list(args), os.path.join(self.root, where), env,
+                             cd=os.path.join(self.root, cd) if cd else None)
+        return subprocess.run([sys.executable, FACTORY, "board"] + list(args), capture_output=True, text=True, env=env, cwd=os.path.join(self.root, where))
 
     def front(self, task="clock-t2"):
         return self.board.load(self.vault).tasks[task]["front"]

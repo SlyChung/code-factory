@@ -36,7 +36,7 @@ for _part in ("hooks", "bin"):
     _p = os.path.join(KIT, _part)
     if _p not in sys.path:
         sys.path.insert(0, _p)
-from vaultnotes import (REQ_ID_RE, REQ_LINE_RE, Malformed, grouped_notes, note_id, parse_conformance,  # noqa: E402
+from vaultnotes import (REQ_ID_RE, REQ_LINE_RE, Malformed, grouped_notes, looks_once, note_id, parse_conformance,  # noqa: E402
                         parse_goal, parse_result, parse_task, read_note)
 
 TASKS, GOALS, CONFORMANCE = os.path.join("Board", "Tasks"), os.path.join("Board", "Goals"), "Conformance"
@@ -100,6 +100,7 @@ def _grouped(folder):
     return [(note_id(rel), path) for rel, path in found] if isinstance(found, list) else []
 
 
+@looks_once
 def read_tasks(vault):
     """{id: {type, component, state, t}} from the board's notes as they are now (t: the note's time)."""
     out = {}
@@ -146,6 +147,7 @@ def _owner(rid):
     return rid.rsplit("-r", 1)[0]
 
 
+@looks_once
 def notes_history(vault):
     """The board's requirements and goals and the conformance notes, as they stood after each vault commit (`git log -p`,
     read-only), then as they stand now (a note not committed yet counts at its own time). ->

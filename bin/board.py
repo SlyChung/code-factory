@@ -22,10 +22,12 @@ import datetime
 import fcntl
 import json
 import os
+import pickle
 import re
 import subprocess
 import sys
 import threading
+import time
 
 import vaultnotes
 
@@ -318,26 +320,186 @@ def load(vault):
         return _load(vault)
 
 
-def _load(vault):
+def item(vault, kind, nid):
+    """One item of the record, a copy of its own, or None: what a reader of one task or goal needs, checked as `load`
+    checks it (an unreadable file anywhere in the record raises Unreadable) without a copy of all the rest."""
+    with _shared(vault), _KEPT_LOCK:
+        data = _refresh(vault).by_id().get((kind, nid))
+    return json.loads(data) if data is not None else None
+
+
+def note_item(vault, note):
+    """The goal or task whose note is `note` (Board/Goals/... or Board/Tasks/...), a copy of its own, or None."""
+    with _shared(vault), _KEPT_LOCK:
+        data = _refresh(vault).by_note().get(note)
+    return json.loads(data) if data is not None else None
+
+
+@contextlib.contextmanager
+def look(vault):
+    """One look at the record: inside, `load`, `item` and `note_item` answer from the files as they were at its first
+    read, and do not look at them again, so a loop over every task looks once. For a loop that only reads, never around
+    a wait or a decision that needs the newest record; a write this process makes inside is seen all the same, and starts
+    from the files as they are."""
+    seen = _looks()
+    if vault in seen:
+        yield
+        return
+    seen[vault] = None
+    try:
+        yield
+    finally:
+        del seen[vault]
+
+
+# v22.1 (K3): what this process has read of each vault's record, so a reader that asks again while no file has changed
+# opens none. Every file is still looked at (a stat) at every read: one written, replaced, added, removed or closed to
+# this user since is read again, whoever changed it. Nothing kept is ever handed out: each caller gets a copy.
+SETTLED_NS = 2 * 10 ** 9       # a file changed this lately (its ctime, which no program sets) may change again within the
+                               # file system's time resolution and look the same: it is read at every look until it is older
+KEEP_VAULTS = 4                # a factory has one
+_KEPT_LOCK = threading.RLock()
+_CACHE = {}                    # vault -> _Kept, the last used last
+_WRITES = [0]                  # how many writes to a record this process has begun or undone: each ends what a look trusts
+_LOOK = threading.local()
+
+
+def _looks():
+    if not hasattr(_LOOK, "vaults"):
+        _LOOK.vaults = {}      # vault -> None, or (the writes counted when it was read, what was read)
+    return _LOOK.vaults
+
+
+class _Kept:
+    def __init__(self):
+        self.files = {}        # path -> (its stat's signature, settled when read, its bytes)
+        self.items = []        # [(kind, id, rel, bytes)] in the record's order
+        self.blob = None       # the parsed record, pickled: a copy of it costs one loads
+        self._ids = self._notes = None
+
+    def by_id(self):
+        if self._ids is None:
+            self._ids = {(kind, nid): data for kind, nid, _, data in self.items}
+        return self._ids
+
+    def by_note(self):
+        """As vaultnotes.board_notes has them: the goals, then the tasks, a later one taking an earlier one's place."""
+        if self._notes is None:
+            self._notes = {}
+            for kind in ("goals", "tasks"):
+                for (k, _), data in self.by_id().items():
+                    note = json.loads(data).get("note") if k == kind else None
+                    if note:
+                        self._notes[note] = data
+        return self._notes
+
+
+def _read_kept(kept, path, rel):
+    """-> (the file's bytes, whether they are the ones kept). Reads the file unless it is certainly the one read before."""
+    try:
+        now = time.clock_gettime_ns(time.CLOCK_REALTIME)     # before the look: a later write is later than this. Never
+        st = os.stat(path)                                   # time.time, which a test may stand in for
+        sig = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_mode, st.st_uid, st.st_gid)
+        old = kept.files.get(path)
+        if old and old[1] and old[0] == sig:
+            return old[2], True
+        with open(path, "rb") as h:
+            data = h.read()
+    except OSError as e:
+        kept.files.pop(path, None)
+        raise Unreadable("%s cannot be read: %s" % (rel, e.strerror or e))
+    kept.files[path] = (sig, st.st_ctime_ns < now - SETTLED_NS, data)
+    return data, bool(old) and old[2] == data
+
+
+def _parse(data, rel):
+    try:
+        return json.loads(data.decode("utf-8"))
+    except ValueError as e:
+        raise Unreadable("%s cannot be read: %s" % (rel, e))
+
+
+def _record_files(top, folder):
+    """[(name, path, rel)] of every .json file under top, a folder's own files first and in order, as os.walk goes."""
+    try:
+        entries = list(os.scandir(top))
+    except OSError:
+        return []
+    here, below = [], []
+    for e in entries:
+        try:
+            is_dir = e.is_dir()
+        except OSError:
+            is_dir = False
+        if is_dir:
+            if not e.is_symlink():
+                below.append(e)
+        elif e.name.endswith(".json"):
+            here.append(e)
+    out = [(e.name, e.path, folder + "/" + e.name) for e in sorted(here, key=lambda e: e.name)]
+    for e in below:
+        out += _record_files(e.path, folder + "/" + e.name)
+    return out
+
+
+def _refresh(vault):
+    """Bring what is kept of the vault's record up to its files (under _KEPT_LOCK). Raises Unreadable, and keeps
+    nothing parsed, when any part cannot be read."""
+    looks = _looks()
+    seen_now = looks.get(vault)
+    if seen_now and seen_now[0] == _WRITES[0] and os.path.realpath(vault) not in _held():    # a writer never writes
+                                                               # back what a look read before it took the lock
+        return seen_now[1]
+    kept = _CACHE.pop(vault, None) or _Kept()
+    _CACHE[vault] = kept
+    while len(_CACHE) > KEEP_VAULTS:
+        _CACHE.pop(next(iter(_CACHE)))
     base = record_dir(vault)
-    head = _read_json(os.path.join(base, "board.json"), os.path.join(RECORD, "board.json"))
-    if not isinstance(head, dict) or not isinstance(head.get("schema"), int) or head["schema"] > SCHEMA:
-        raise Unreadable("%s: schema %r is not one this kit reads (it reads %d): install the kit that wrote it" % (
-            os.path.join(RECORD, "board.json"), head.get("schema") if isinstance(head, dict) else head, SCHEMA))
+    head_rel, head_path = os.path.join(RECORD, "board.json"), os.path.join(base, "board.json")
+    whole = kept.blob is not None
+    try:
+        data, same = _read_kept(kept, head_path, head_rel)
+        if not (same and whole):
+            head = _parse(data, head_rel)
+            if not isinstance(head, dict) or not isinstance(head.get("schema"), int) or head["schema"] > SCHEMA:
+                raise Unreadable("%s: schema %r is not one this kit reads (it reads %d): install the kit that wrote it" % (
+                    head_rel, head.get("schema") if isinstance(head, dict) else head, SCHEMA))
+        found = []
+        for kind in KINDS:
+            for name, path, rel in _record_files(os.path.join(base, kind), os.path.join(RECORD, kind)):
+                data, same = _read_kept(kept, path, rel)
+                if not (same and whole):
+                    one = _parse(data, rel)
+                    if not isinstance(one, dict) or one.get("id") != name[:-5]:
+                        raise Unreadable("%s: its `id` is not its file's name" % rel)
+                found.append((kind, name[:-5], rel, data))
+    except BaseException:
+        broken = _Kept()                    # nothing parsed; a new one, for the same reason as below
+        broken.files = dict(kept.files)
+        _CACHE[vault] = broken
+        raise
+    if not whole or found != kept.items:
+        fresh = _Kept()                     # a new one: a look under way in another thread keeps the one it read
+        here = {head_path} | {os.path.join(vault, rel) for _, _, rel, _ in found}
+        fresh.files = {p: v for p, v in kept.files.items() if p in here}
+        parts, rels = {kind: {} for kind in KINDS}, {}
+        for kind, nid, rel, data in found:
+            parts[kind][nid] = json.loads(data)
+            rels[nid] = rel
+        fresh.items, fresh.blob = found, pickle.dumps((parts, rels), pickle.HIGHEST_PROTOCOL)
+        _CACHE[vault] = kept = fresh
+    if vault in looks:
+        looks[vault] = (_WRITES[0], kept)
+    return kept
+
+
+def _load(vault):
+    with _KEPT_LOCK:
+        blob = _refresh(vault).blob
     rec = Record()
-    for kind in KINDS:
-        top = os.path.join(base, kind)
-        for d, _, files in os.walk(top):
-            for name in sorted(files):
-                if not name.endswith(".json"):
-                    continue
-                path = os.path.join(d, name)
-                rel = os.path.relpath(path, vault)
-                item = _read_json(path, rel)
-                if not isinstance(item, dict) or item.get("id") != name[:-5]:
-                    raise Unreadable("%s: its `id` is not its file's name" % rel)
-                getattr(rec, kind)[item["id"]] = item
-                rec.rel[item["id"]] = rel
+    parts, rec.rel = pickle.loads(blob)
+    for kind, items in parts.items():
+        setattr(rec, kind, items)
     return rec
 
 
@@ -384,6 +546,7 @@ def _read_text(path):
 
 def _put(path, text):
     """Write a file in place (the journal's own writes and its undo: never through os.replace)."""
+    _WRITES[0] += 1
     if text is None:
         with contextlib.suppress(FileNotFoundError):
             os.remove(path)
@@ -445,6 +608,7 @@ def write_files(vault, files, message):
             with open(path + ".tmp", "w", encoding="utf-8") as h:
                 h.write(text)
             os.replace(path + ".tmp", path)
+            _WRITES[0] += 1
         if _git_dir(vault):
             rels = list(files)
             r = git(vault, "add", "--", *rels)
@@ -2420,16 +2584,28 @@ def orders_readable(vault):
             seen[path] = key
 
 
+_ORDERS = {}                      # vault -> _Kept, of its order files alone: these read no other part of the record
+
+
 def floor_orders(vault):
-    """{number: the floor's order} from the record: the record's order with the floor's names for id and agent."""
+    """{number: the floor's order} from the record: the record's order with the floor's names for id and agent.
+    v22.1 (K3): an order file that has not changed since this process read it is not opened again (_read_kept)."""
     out = {}
-    top = os.path.join(record_dir(vault), "orders")
-    with _shared(vault):
-        for name in sorted(os.listdir(top)) if os.path.isdir(top) else []:
-            if name.endswith(".json"):
-                o = _read_json(os.path.join(top, name), os.path.join(RECORD, "orders", name))
-                if "stage" in o:              # v19.2: a board-only order (a mail order) is not the floor's
-                    out[o["id"]] = dict(o, number=o["id"], trade=o.get("agent"))
+    folder = os.path.join(RECORD, "orders")
+    top = os.path.join(vault, folder)
+    with _shared(vault), _KEPT_LOCK:
+        kept = _ORDERS.pop(vault, None) or _Kept()
+        _ORDERS[vault] = kept
+        while len(_ORDERS) > KEEP_VAULTS:
+            _ORDERS.pop(next(iter(_ORDERS)))
+        names = [n for n in (sorted(os.listdir(top)) if os.path.isdir(top) else []) if n.endswith(".json")]
+        for path in set(kept.files) - {os.path.join(top, n) for n in names}:
+            del kept.files[path]
+        for name in names:
+            rel = os.path.join(folder, name)
+            o = _parse(_read_kept(kept, os.path.join(top, name), rel)[0], rel)
+            if "stage" in o:              # v19.2: a board-only order (a mail order) is not the floor's
+                out[o["id"]] = dict(o, number=o["id"], trade=o.get("agent"))
     return out
 
 
@@ -2611,11 +2787,10 @@ def notes_in_paths(vault, top):
     return out
 
 
-_CACHE = {}
-
-
-def load_cached(vault):
-    """The record for readers: read again only when the record's log has moved (every write appends to it)."""
+def log_key(vault):
+    """What moves whenever the kit writes to the record: its last log file's name, size and time, and board.json's time.
+    None when that cannot be told, or a write is under way. A few stats, for a reader asked many times a second; a file
+    changed by hand moves nothing here, so such a reader also reads again after a moment."""
     top = os.path.join(record_dir(vault), "log")
     try:
         names = sorted(os.listdir(top))
@@ -2623,13 +2798,14 @@ def load_cached(vault):
         key = (names[-1] if names else None, st.st_size if st else 0, st.st_mtime_ns if st else 0,
                os.stat(os.path.join(record_dir(vault), "board.json")).st_mtime_ns)
     except OSError:
-        key = None
-    hit = _CACHE.get(vault)
-    if key is not None and hit and hit[0] == key and not os.path.exists(_private(vault, "board-journal.json")):
-        return hit[1]
-    rec = load(vault)
-    _CACHE[vault] = (key, rec)
-    return rec
+        return None
+    return None if os.path.exists(_private(vault, "board-journal.json")) else key
+
+
+def load_cached(vault):
+    """The record for readers. v22.1 (K3): `load` itself opens no file that has not changed, so this is `load`. It was
+    keyed on the log's own size and time, and missed a file changed without a line in it."""
+    return load(vault)
 
 
 # ---------------------------------------------------------------- K6: a running factory converts in one step

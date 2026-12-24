@@ -17,6 +17,7 @@ lock. A stage moves only on a typed line (K2), never on prose and never on a gue
 """
 import datetime
 import fcntl
+import functools
 import halt
 import json
 import os
@@ -44,6 +45,17 @@ def record_path(config):
 
 def log_path(config):
     return os.path.join(folder(config), "floor.jsonl")
+
+
+def one_look(fn):
+    """v22.1 (K3): fn(config, ...) reads the board's record as it is at its first read and once: for a function that goes
+    through every task and only reads them (board.look)."""
+    @functools.wraps(fn)
+    def looking(config, *args, **kw):
+        import board
+        with board.look(config.vault_dir):
+            return fn(config, *args, **kw)
+    return looking
 
 
 def _board(config):
@@ -1096,6 +1108,7 @@ def carried_home(config):
     return out
 
 
+@one_look
 def board_tasks(config):
     """Every task note but the vault's own chores: [(rank, task, state, its goal's state)]. v18.5 (K6): a carried
     task is its receiving goal's, and comes before that goal's own tasks."""
@@ -1107,6 +1120,7 @@ def board_tasks(config):
         found = board.note_texts(config.vault_dir, "Tasks")         # v19.1: from the record, once converted
     except board.Unreadable:
         return []                                                     # the record unreadable: nothing moves
+    writes = own(config).get("task_writes") or []
     for rel, _ in found:
         task = os.path.basename(rel)[:-3]
         props = task_props(config, task)
@@ -1116,7 +1130,7 @@ def board_tasks(config):
         goal = carried.get(task, goal)
         if goal not in goals:
             goals[goal] = goal_state(config, goal) if goal else None
-        out.append((task_rank(props), task, task_state(config, task), goals[goal]))
+        out.append((task_rank(props), task, task_state(config, task, props=props, writes=writes), goals[goal]))
     return sorted(out, key=lambda r: (r[1] not in carried, r[0], r[1]))
 
 
@@ -1179,6 +1193,7 @@ def unmet_waits(config, props, steps=None):
     return out
 
 
+@one_look
 def waiting_open(config):
     """The review of #41: the working goal's open tasks the kit does not hand out for a wait not met, each with its
     waits ([{task, on}]); the owner's and the vault's chores are not among them (Health lists the owner's as his)."""
@@ -1220,6 +1235,7 @@ def with_orders(config):
     return {o["task"] for o in orders(config).values() if o["stage"] != WITHDRAWN}
 
 
+@one_look
 def left_elsewhere(config):
     """The tasks of goals that are not working that the kit leaves: open, or claimed or held with no order (the
     re-review of #35, B). Health counts them."""
@@ -1228,6 +1244,7 @@ def left_elsewhere(config):
             and (state == "open" or (state in ("claimed", "held") and t not in have))]
 
 
+@one_look
 def to_resume(config, but=None):
     """The review of #35 (item 3), the re-review (B): the claimed tasks of the working goal with no order in the kit's
     record (claimed before the install, or whose grounding stopped before its first number, or whose hold has lifted),
@@ -2233,7 +2250,7 @@ def task_path(config, task):
     the note the record renders for the task."""
     b = _board(config)
     if b:
-        t = b.load_cached(config.vault_dir).tasks.get(task)
+        t = b.item(config.vault_dir, "tasks", task)
         return os.path.join(config.vault_dir, t["note"]) if t else None
     base = os.path.join(config.vault_dir, "Board", "Tasks")
     for d, _, files in os.walk(base):
@@ -2247,7 +2264,7 @@ def task_props(config, task):
     import vaultnotes
     b = _board(config)
     if b:
-        t = b.load_cached(config.vault_dir).tasks.get(task)
+        t = b.item(config.vault_dir, "tasks", task)
         return dict(t["front"]) if t else {}
     path = task_path(config, task)
     if not path:
@@ -2472,11 +2489,12 @@ def apply_writes(config, now):
     return out
 
 
-def task_state(config, task, pending=True):
-    """The state the note will have once the queued writes are in."""
-    state = task_props(config, task).get("state")
+def task_state(config, task, pending=True, props=None, writes=None):
+    """The state the note will have once the queued writes are in. props, writes: the task's and the queue as the caller
+    has just read them, for one that asks of every task (v22.1, K3)."""
+    state = (task_props(config, task) if props is None else props).get("state")
     if pending:
-        for w in own(config).get("task_writes") or []:
+        for w in (own(config).get("task_writes") or []) if writes is None else writes:
             if w["task"] == task and w.get("state"):
                 state = w["state"]
     return state
@@ -2565,7 +2583,7 @@ def goal_state(config, goal):
     import vaultnotes
     b = _board(config)
     if b:
-        g = b.load_cached(config.vault_dir).goals.get(goal)
+        g = b.item(config.vault_dir, "goals", goal)
         return g["front"].get("state") if g else None
     base = os.path.join(config.vault_dir, "Board", "Goals")
     for d, _, files in os.walk(base):
@@ -2581,7 +2599,19 @@ def goal_state(config, goal):
 def opens_pass(config, now):
     """K3.1: the method's first row where the notes say it: a planned task whose goal is working and everything it
     waits for is a task note that is done -> open. A wait the kit cannot read as a task (setup:, after:, a note it
-    cannot find) leaves the row to the vault (OPEN.md)."""
+    cannot find) leaves the row to the vault (OPEN.md). v22.1 (K3): found in one look over every task; then each is asked
+    about again, all of it, as the record is just before its write."""
+    out = []
+    for task in may_open(config):
+        if may_open(config, task):
+            queue_write(config, task, now, state="open", log="%s open" % today_mmdd(config, now))
+            out.append((task, "open"))
+    return out
+
+
+@one_look
+def may_open(config, only=None):
+    """The planned tasks opens_pass opens, in the order it finds them. only: that task, when it is one of them."""
     import vaultnotes
     out = []
     carried = carried_home(config)              # v18.5 (K6): a carried task opens when its receiving goal is working
@@ -2591,7 +2621,7 @@ def opens_pass(config, now):
     base = os.path.join(config.vault_dir, "Board", "Tasks")
     for d, _, files in os.walk(base):
         for f in sorted(files):
-            if not f.endswith(".md"):
+            if not f.endswith(".md") or only not in (None, f[:-3]):
                 continue
             task = f[:-3]
             if task_state(config, task) != "planned" or task in held:
@@ -2603,8 +2633,7 @@ def opens_pass(config, now):
                 continue
             waits = [vaultnotes.board_id(w) for w in props.get("waits_for") or []]
             if all(task_path(config, w) and task_props(config, w).get("state") == "done" for w in waits):
-                queue_write(config, task, now, state="open", log="%s open" % today_mmdd(config, now))
-                out.append((task, "open"))
+                out.append(task)
     return out
 
 

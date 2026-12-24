@@ -2771,3 +2771,41 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   GitHub's two test checks passed on the same commit. The five branches, merged in turn onto main, do not conflict.
 - 2026-12-23 V22: `v22-dev` cut from `main` at v21.7 (99c76957). The owner's package is in `docs/build/v22/` as it came
   (START-HERE and three briefs), with a "v22" section in PLAN.md, a box for each K item. No code changed.
+- 2026-12-24 V22.1 baseline: v21.7's code (8c4d6e3a) in full as an ordinary user, on a 4-core machine (Xeon 2.30 GHz), 4 workers:
+  1,827 s, 7,135 s of work; 9,450 run, 9,445 passed, 0 failed, 5 skipped. Its three day classes took 621 to 625 s each.
+- 2026-12-24 V22.1 K3: a board read again while no file of it changed opens none (`bin/board.py`: each file is known by its
+  whole stat; one written in the last 2 s is read again whatever its stat says). `board.look` holds one view for a loop that
+  only reads. 14 tests, 12 of them failing on the old code. A watcher turn at rest on the simulated day: 2.0 to 2.4 s and
+  over 10,000 files opened before, 0.35 s and 0 to 20 now.
+- 2026-12-24 V22.1 K2: the stand-ins the tests call thousands of times answer inside the test's process
+  (`bin/tests/standins.py`), and a session's commands go through one kept ready; `KIT_REAL_STANDINS=1` starts them all as
+  programs. Compared with the real ones for every form of call a day makes; each still has a test through a real child. The
+  day keeps its length, steps and assertions. 11 tests; the module they test did not exist before.
+- 2026-12-24 V22.1 K4: a starting shape is built once in a process and copied at the same path (`bin/tests/shapes.py`),
+  for the four setUps that make a factory or a board. Once a process, not once a run: the files hold their own path. 6 tests.
+- 2026-12-24 V22.1 K1, K6, K7: the fence runs once, in 67 pieces that add to 3,072; `run_tests.py --changed <base>`, and
+  GitHub's quick run on pull requests; every test file's time recorded, a line at 30 s with 15 files named over it. 24
+  tests; on the old code all of the runner's and GitHub's fail (17 errors, 2 failures).
+- 2026-12-24 V22.1 K5: no test removed. The slowest files wait on real installs, real `factory-up` runs and real terminals;
+  proving one of their tests spare would have taken longer than the seconds it saves.
+- 2026-12-24 V22.1 review 1: five findings, all real, each shown failing first (11 failures, 1 error). A slow machine's own times
+  no longer turn its next run red: the 30-second line goes by the committed times. The monitor's readers and two of the
+  commands look at the record once for all their notes, not once a note. A thread that meets an unreadable record no
+  longer empties what another's look holds. A quick run follows a test helper that names a file to the tests built on it.
+  A pull request's quick run fails on an unnamed skip and runs the MCP server's secret tests against the real server.
+- 2026-12-24 V22.1 review 2: five findings, all real, each shown failing first (12 failures, 1 error). A write under the
+  record's lock never starts from a look's older record, and the floor opens tasks after its look, not inside it: a change
+  by another process in between was taken back. A slow file no longer excuses itself; `--record` judges the time it would
+  write; a quick run picks the fence for every module its hook loads and the page suites for what they name; `--failed`
+  after a quick run is still no full pass.
+- 2026-12-24 V22.1 review 3: four findings, all real, each shown failing first (12 failures). The floor asks everything about a
+  task again just before it opens it, not only its state; a quick run that takes the whole fence checks its count; it
+  finds a test loaded by `__import__` or by its path, and runs the tests that hold one rule over a whole folder.
+- 2026-12-24 V22.1 review 4: two findings, both in what a quick run picks, each shown failing first (2 failures): the toy
+  factory's own test for its files, and the test of the recorded times for `tests/durations.json`.
+- 2026-12-24 V22.1 review 5: one finding, real, shown failing first: the monitor asks which order an agent has picked at
+  every token and tool call, and each ask went over the whole board. It reads when the board's log has moved, and at
+  least every 2 seconds.
+- 2026-12-24 V22.1 review 6: clear, at 203e4fc8. Three full runs in a row there as an ordinary user, 4 workers on 4 cores:
+  648, 666 and 660 s, each 9,521 run, 9,516 passed, 0 failed, 5 skipped (kit 1,117 with 1 skipped, bin 3,206 with 3, fence
+  3,072, monitor 1,325 with 1, pages 701, mod 100). On 12 workers, worked out from the pieces: 222 s.

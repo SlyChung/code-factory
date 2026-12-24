@@ -116,13 +116,13 @@ and the history, never in the kit's own folders; a test keeps it so.
 
 ```
 python3 run_tests.py                           # all six suites in parallel, one result (.test-run/result.json)
-python3 run_tests.py --serial                  # each suite whole, one after another, if a machine misbehaves
+python3 run_tests.py --changed origin/main     # quick: what changed
+python3 run_tests.py --serial                  # each suite whole, one after another
 python3 tests/check_history.py                 # no personal value in any commit
 ```
 
-Run it as an ordinary user: `fleet-seal`'s tests fail by design as root, and the command refuses. CI runs them and a secret scan on each
-pull request. See [CONTRIBUTING.md](CONTRIBUTING.md) to propose a change and [SECURITY.md](SECURITY.md) to report a
-weakness.
+Run it as an ordinary user, not root. CI does the quick run on a pull request, the full one on
+`main`. See [CONTRIBUTING.md](CONTRIBUTING.md) to propose a change, [SECURITY.md](SECURITY.md) to report a weakness.
 
 ## License
 

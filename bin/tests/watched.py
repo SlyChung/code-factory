@@ -18,7 +18,10 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import standins  # noqa: E402
 import test_v19_2_loop as L  # noqa: E402
+
+standins.use()               # v22.1 (K2): the stand-in tmux below answers in this process
 
 NOW, MIN = L.NOW, L.MIN
 CONFIG = ('\n[agents.inspector]\ntype = "inspector"\ndir = "inspector"\n'      # test_v19_2_loop.Loop's
@@ -41,7 +44,8 @@ if a[:1] == ["send-keys"] and "-l" in a and a[a.index("-l") + 1] == "/clear" and
             pass
         _t = None                    # the day's own clock, when it keeps one (day.py): the stamp at its time
         if os.environ.get("FAKE_TMUX_CLOCK") and os.path.exists(os.environ["FAKE_TMUX_CLOCK"]):
-            _t = float(open(os.environ["FAKE_TMUX_CLOCK"]).read())
+            with open(os.environ["FAKE_TMUX_CLOCK"]) as h:
+                _t = float(h.read())
         os.utime(os.path.join(os.environ["FAKE_TMUX_STAMPS"], _s[len(_p):] + ".session-started"),
                  (_t, _t) if _t else None)
 '''
@@ -56,6 +60,7 @@ def box_env(config):
 
 
 FAKE_TMUX = r'''#!/usr/bin/env python3
+# a stand-in (standins.py): it may run inside the test that wrote it
 import json, os, sys
 a = sys.argv[1:]
 with open(os.environ["FAKE_TMUX_LOG"], "a") as h:

@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v22.1 | at the tag | The kit's tests answer in minutes: a full run in a third of the time with nothing dropped, a quick run for each push, and a line that keeps it so; the live watcher reads the board once while nothing changed | kit | proposed |
 | v21.7 | at the tag | Where every place is, on one screen: which are open, who holds each and on which order, which are lent to the inspector and which could be filled now, with a day's or a fortnight's history from a record that is never trimmed | monitor | proposed |
 | v21.6 | at the tag | A quick check of the usage before a hold lifts: one small call asks for the week's figure just before the clock would lift a hold, and the dashboard says when the week was read and by what | kit | proposed |
 | v21.5 | at the tag | A trade fills the places it is given: told at its own prompt, its subagents running or not, of every order it has a place for; named no new order past its context's threshold; the places a trade could fill counted and red on Health; a changed factory.toml taken up without a restart | kit | proposed |
@@ -78,6 +79,82 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v22.1
+
+**v22.1: the kit's tests answer in minutes.** From the owner's brief of 2026-12-23
+([V22.1-BRIEF-FAST-TESTS.md](docs/build/v22/V22.1-BRIEF-FAST-TESTS.md)): "can we rework the tests so it doesnt take forever
+to test the repo". The first part of the v22 rework, built on `v22-dev`.
+
+### The times
+
+One machine: 4 cores (Intel Xeon, 2.30 GHz), 4 workers, an ordinary user, everything run.
+
+| | v21.7 | v22.1 |
+| --- | --- | --- |
+| A full run | 1,827 s (30 min) | 648, 666 and 660 s, three in a row (11 min) |
+| Its work, every piece added up | 7,135 s | 2,584 to 2,658 s |
+| The longest piece, which no number of workers goes below | 625 s | 177 s |
+| On 12 workers, worked out from the pieces | 625 s | 222 s |
+| One turn of the watcher at rest, on the simulated day's factory | 2.0 to 2.4 s, over 10,000 files of the record opened | 0.30 s, 0 to 31 opened |
+| One turn with work to do | 2.0 to 4.3 s | 0.3 to 1.3 s |
+
+### What reaches a factory
+
+- **The board is read once while nothing has changed (K3).** The live watcher, the board's commands and the monitor's
+  readers ask for the record many times a turn, and each time read every file of it. A file is now read again only when
+  anything about it changed: its size, its times, its inode. One written in the last two seconds is always read again, so
+  two writes in one tick are both seen. A write by another process is seen at the next read, a file that cannot be read
+  still raises, and what one caller changes no other sees. A loop that only reads holds one view for its length.
+
+Nothing else here reaches a factory: the rest is the kit's own tests.
+
+### The tests
+
+- **The write fence's suite runs once, in pieces (K1).** `tests/test_hooks.py` ran all of it again as one test. Its 67
+  groups run side by side, and a run of them all fails if their checks do not add up to 3,072.
+- **The simulated day stops waiting on programs (K2).** The stand-ins for `tmux` and the session's commands answer inside
+  the test's process. They are compared with the programs they stand for, each still has a test through a real one, and
+  `KIT_REAL_STANDINS=1` runs them all as programs. The day keeps its length, its steps and what it asserts.
+- **A factory is built once and copied (K4).** The first test of a process builds a starting shape, the next ones get a
+  copy at the same path, with its times and modes. `KIT_FRESH_SHAPES=1` builds each afresh.
+- **No test was removed (K5).** The slowest files wait on real installs, real `factory-up` runs and real terminals.
+- **A quick run (K6): `run_tests.py --changed <base>`** runs the files that cover what changed, and a small core. When it
+  cannot tell what covers a file, it runs everything and says why. It prints that it is quick and what it left out, and
+  its result's `passed` is false: `quick_passed` is its own answer.
+- **It stays fast (K7).** `tests/durations.json` has every test file's time (`--record` writes it). A file over 30 seconds
+  fails the run unless `LONG` names it with its reason; a busy machine is allowed for. The result shows the total, the
+  ten slowest files, and the change since the recorded times.
+
+### Limits
+
+- A quick run finds a file's tests by name and by import, through the tests' own helpers too. A test that reaches the file
+  only through another of the kit's modules is left out, and so is the one that installs the whole kit twice
+  (`tests/test_two_factories.py`) for a file it does not name. For most files it is under a minute on 12 workers; for the ones nearly everything uses (`bin/board.py`,
+  `bin/floor.py`, `bin/fleetwatch.py`) it is most of a full run.
+- The time on 12 workers is worked out from the pieces' times on the machine above, not measured on 12 cores.
+
+### Defaults one edit can undo
+
+| Default | Where | Value |
+| --- | --- | --- |
+| How long a test file may take | `run_tests.py` `LINE` | 30 s |
+| The files allowed longer, each with its reason | `run_tests.py` `LONG` | 15 files |
+| What every quick run holds | `run_tests.py` `CORE` | 4 files |
+| What covers a folder besides the tests that name its files | `run_tests.py` `COVERS`, `RULES`, `WHOLE_FOR` | by folder |
+| A file recorded at this or more runs a class a piece | `run_tests.py` `SPLIT_AT` | 15 s |
+| The number of workers | `run_tests.py --workers` | the machine's cores |
+| How long after its writing a file of the board is read again regardless | `bin/board.py` `SETTLED_NS` | 2 s |
+| How often the monitor's cost figures read the picked orders again when the board's log has not moved | `monitor/collector/order_costs.py` `AGAIN` | 2 s |
+| What GitHub runs | `.github/workflows/ci.yml` | quick on Python 3.12 for a pull request, with the MCP server's tests on the real server; full on both Pythons on a push to `main` or by hand; history and secrets always |
+
+### Upgrading
+
+Nothing is installed from `v22-dev` until the whole rework has been rehearsed. No agent's file changes, so there is no
+`upgrades/v22.1.toml`. A watcher left running goes on with the code it started with.
+
+**The owner's test server** should call `python3 run_tests.py --workers <n> --json <path>` in place of each suite alone; its
+settings are on his machine. The result file's new fields: `quick`, `quick_passed`, `work`, `slowest`, `over_the_line`.
 
 ## v21.7
 

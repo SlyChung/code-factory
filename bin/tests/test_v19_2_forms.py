@@ -15,12 +15,14 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import shapes  # noqa: E402
 import test_v19_1_commands as C  # noqa: E402
 
 W = C.W
 
 
 class Forms(C.Board):
+    @shapes.built_once("root")
     def setUp(self):
         super().setUp()
         self.write_config('\n[board.may]\ntrade = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\n')

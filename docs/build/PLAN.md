@@ -1209,14 +1209,14 @@ first three briefs of seven; the later ones are not written.
 
 ### V22.1 ([V22.1-BRIEF-FAST-TESTS.md](v22/V22.1-BRIEF-FAST-TESTS.md))
 
-- [ ] K1, the fence's suite runs once, in pieces.
-- [ ] K2, the simulated day stops waiting on programs.
-- [ ] K3, the board is read once while nothing has changed.
-- [ ] K4, a factory is built once and copied.
-- [ ] K5, the slowest files say each thing once.
-- [ ] K6, a quick run for each push, a full run once.
-- [ ] K7, it stays fast: every file's time recorded, a line at 30 seconds.
-- [ ] Release: the CHANGELOG's entry with its times and defaults, three full runs, the pull request into `v22-dev`.
+- [x] K1, the fence's suite runs once, in pieces.
+- [x] K2, the simulated day stops waiting on programs.
+- [x] K3, the board is read once while nothing has changed.
+- [x] K4, a factory is built once and copied.
+- [x] K5, the slowest files say each thing once.
+- [x] K6, a quick run for each push, a full run once.
+- [x] K7, it stays fast: every file's time recorded, a line at 30 seconds.
+- [x] Release: the CHANGELOG's entry with its times and defaults, three full runs, the pull request into `v22-dev`.
 
 ### V22.2 ([V22.2-BRIEF-INSPECTIONS.md](v22/V22.2-BRIEF-INSPECTIONS.md); beside V22.1, which it takes in before its pull request)
 
