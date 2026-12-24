@@ -400,12 +400,12 @@ class HistoryStore:
                 self.db.execute("ALTER TABLE orders ADD COLUMN subagents TEXT")     # v19.4 (K6)
             if "probe" not in {r[1] for r in self.db.execute("PRAGMA table_info(subagent_runs)").fetchall()}:
                 self.db.execute("ALTER TABLE subagent_runs ADD COLUMN probe INTEGER NOT NULL DEFAULT 0")   # v19.6 (K2)
-            if "about" not in {r[1] for r in self.db.execute("PRAGMA table_info(subagent_runs)").fetchall()}:
-                # v22.2 (K5): the order a run's description names, whoever holds it (an inspector's names a trade's)
-                self.db.execute("ALTER TABLE subagent_runs ADD COLUMN about TEXT NOT NULL DEFAULT ''")
             for table in ("ledger", "sessions", "orders", "subagent_runs"):   # v19.6 (K3): the effort beside the model
                 if "effort" not in {r[1] for r in self.db.execute("PRAGMA table_info(%s)" % table).fetchall()}:
                     self.db.execute("ALTER TABLE %s ADD COLUMN effort TEXT NOT NULL DEFAULT ''" % table)
+            if "about" not in {r[1] for r in self.db.execute("PRAGMA table_info(subagent_runs)").fetchall()}:
+                # v22.2 (K5): the order a run's description names, whoever holds it (an inspector's names a trade's)
+                self.db.execute("ALTER TABLE subagent_runs ADD COLUMN about TEXT NOT NULL DEFAULT ''")
             lanes = {r[1] for r in self.db.execute("PRAGMA table_info(lanes_now)").fetchall()}
             for col, kind in (("session", "TEXT"), ("session_t0", "REAL"),        # v19.2 (A6): the lane's session
                               ("own_state", "TEXT")):                             # v21.5: its own loop's state
