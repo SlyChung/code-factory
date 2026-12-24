@@ -40,7 +40,9 @@ BOARD_COMMANDS = ("add phase", "add goal", "add task", "add requirement", "add o
                   "stuck", "ask", "run", "wait", "rule", "answer", "result", "sign", "free", "gap", "idle",
                   "withdraw", "met",       # v19.3 (K4): the planner's
                   "checked",               # v19.4 (K4): the inspector's, on a merge order
-                  "fault")                 # v22.2 (K5): a fault found later in work that was confirmed
+                  "fault",                 # v22.2 (K5): a fault found later in work that was confirmed
+                  # v22.3 (bin/closing.py): the two lists and the ways off them; the phase check; the owner's points
+                  "list", "merge", "drop", "agree", "move", "carry", "check", "points")
 ORDER_KINDS = ("tests", "code", "single")   # v19.3 (K4): board.order_budget's keys (one order, two phases: single)
 DEFAULTS = {
     "layout": {
@@ -272,15 +274,28 @@ DEFAULTS = {
         # order; those it holds reach their verdicts, and it is cleared then. false: v21's, cleared with orders in work
         # and its new session told each
         "finish_before_clear": True,
+        # v22.3 (K3): the most open tasks a phase's punch list may hold when the phase closes; the watcher takes up a change
+        "punch_limit": 10,
+        # v22.3 (K5): a list that alone holds its phase and has not shrunk in this many hours of work: the owner is told
+        "punch_stall_hours": 24,
+        # v22.3 (K4): the replacements a must-finish order gets; past them its requirement is a question to the vault
+        "replacements_before_question": 2,
+        # v22.3 (K6): the points of the week's usage a phase check may take, and where it may try the running product
+        # (words for the inspector, like "the test shop on port 8080"); unset: the system-level tests, and it says so
+        "phase_check_points": 10,
+        "phase_check_where": None,
         "may": {                             # v19.2 (K1, K2): the forms are the agents': each its own skills' commands
             "vault": ["set", "edit", "priority", "gap", "answer",
-                      "pick", "done", "stuck", "ask", "wait", "idle", "fault"],
+                      "pick", "done", "stuck", "ask", "wait", "idle", "fault",
+                      "agree"],              # v22.3 (K3): the drop of a task that holds a requirement of the spec
             # v19.3 (K10, K2): the planner writes the board's goals, tasks, their requirements (each with its spec ID)
             # and orders, and keeps the gaps; the vault writes the spec
             "planner": ["add goal", "add task", "add requirement", "edit", "add order", "gap", "set", "withdraw", "met",
-                        "idle", "fault"],
+                        "idle", "fault",
+                        "list", "merge", "drop", "move", "carry"],      # v22.3 (K1, K3, K7)
             "inspector": ["rule", "checked", "pick", "stuck", "ask", "run", "wait", "idle", "answer",
-                          "fault"],          # v22.2 (K5): a fault found later in confirmed work, whoever finds it
+                          "fault",           # v22.2 (K5): a fault found later in confirmed work, whoever finds it
+                          "check"],          # v22.3 (K6): the phase check
             "trade": ["pick", "done", "stuck", "ask", "run", "wait", "idle", "answer", "fault"],
             "millwright": ["pick", "stuck", "ask", "run", "idle", "answer"],
         },
@@ -357,6 +372,7 @@ WHEN_SET = {
     ("ops", "rebuild_script"): str, ("monitor", "status_cmd"): str, ("monitor", "public_host"): str,
     ("fresh", "agents"): list, ("watch", "alarm_cmd"): list, ("board", "order_budget"): dict,
     ("board", "extra_places_max"): int, ("board", "inspector_rulings"): int,
+    ("board", "phase_check_where"): str,
     ("runs", "notice_cmd"): list,
 }
 ALSO = {("monitor", "device_days"): ("never",)}
@@ -467,7 +483,8 @@ SUBAGENTS_BY_TYPE = {"trade": ("test-maker", "implementation", "review", "triage
                                  "order-writer"),
                      # v19.4 (K1): the inspector rules from what its three return; the scout stays
                      "inspector": ("scout", "test-inspector", "test-runner", "code-checker",
-                                   "order-inspector")}                       # v22.2 (K1): one for each report
+                                   "order-inspector",                       # v22.2 (K1): one for each report
+                                   "phase-checker")}                        # v22.3 (K6): one for each item of a check
 SUBAGENT_NAMES = SUBAGENTS_BY_TYPE["trade"]
 SUBAGENT_MODELS = ("opus", "sonnet", "haiku", "fable", "inherit")
 
@@ -1072,6 +1089,11 @@ class Config:
         wrong = [g for g in given if g not in kit]
         if wrong:
             raise ConfigError("%s: board.second_look_denies: %r is none of %s" % (self.path, wrong[0], ", ".join(kit)))
+        for key, low in (("punch_limit", 0), ("replacements_before_question", 0), ("phase_check_points", 1)):    # v22.3
+            if type(self.board[key]) is not int or self.board[key] < low:
+                raise ConfigError("%s: board.%s is a whole number, %d or more, not %r" % (self.path, key, low, self.board[key]))
+        if self.board["punch_stall_hours"] <= 0:
+            raise ConfigError("%s: board.punch_stall_hours is over 0, not %r" % (self.path, self.board["punch_stall_hours"]))
 
     def subagent_limits_table(self, table):
         """v19.6 (K2): [subagents] (concurrent, depth) and its [subagents.<type>] tables. -> {type: {concurrent, depth}}

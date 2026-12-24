@@ -217,9 +217,12 @@ def higher(config, rec, stem, oid):
     mine = scores.get(oid)
     if mine is None:
         return None
-    best = None
+    import closing
+    best, tier = None, closing.tier(rec, rec.orders[oid])         # v22.3 (K2): the score compares orders of one list
     for o in ready(rec).get(stem) or []:
         s = scores.get(o["id"])
+        if closing.tier(rec, o) != tier:
+            continue
         if o["id"] != oid and s is not None and s["total"] > mine["total"]:
             if best is None or sort_key(rec, o["id"], scores) < sort_key(rec, best, scores):
                 best = o["id"]

@@ -191,14 +191,13 @@ def first_jobs(config, record, planner_found=None, window=False):
 def _vault_chores(record):
     """The working goal's chores of the vault's, open or claimed, with no order: each one the loop's first pass makes
     an order of (theloop.vault_orders)."""
-    import board
+    import closing
     have = {o.get("task") for o in record.orders.values() if o.get("status") != "withdrawn"}
     out = []
     for tid, t in sorted(record.tasks.items()):
         f = t.get("front") or {}
         if f.get("type") == "chore" and f.get("component") == "vault" and f.get("state") in ("open", "claimed"):
-            goal = (record.goals.get(board._goal_of(t)) or {}).get("front") or {}
-            if goal.get("state") == "working" and tid not in have:
+            if closing.of(record).working(tid) and tid not in have:
                 out.append(tid)
     return out
 

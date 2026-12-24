@@ -25,7 +25,7 @@ import vaultnotes
 LEVELS = ("scope", "goal", "task", "order")
 OPENING = ("goal", "task")                  # the levels that hold a goal from opening (K9)
 KINDS = vaultnotes.GAP_KINDS                # the gap hunt's (method/gap-hunt.md)
-RULES = ("uncovered", "covers nothing", "untested", "no orders")
+RULES = ("uncovered", "covers nothing", "untested", "no orders", "no must-finish")
 WORK = ("tests", "code", "one", None)       # a task's work orders by kind; mail, issue, question and built are not
 BY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:#/-]{0,79}$")
 USAGE = ("usage: factory board gap add <phase> <level> \"<what is missing>\" [--kind <kind>] [--holds <id>,...] | "
@@ -142,7 +142,8 @@ def gap_rows(rec, log=None, closed=False):
 
 
 def _phase_of_task(rec, task):
-    goal = rec.goals.get(board._goal_of(task) or "")
+    import closing                              # v22.3 (K7): a carried task is its receiving goal's
+    goal = rec.goals.get(closing.of(rec).homes.get(task["id"]) or "")
     return str((goal or {}).get("front", {}).get("phase") or "") or None
 
 
@@ -166,7 +167,16 @@ def coverage_rows(rec, log=None):
                     "kind": "coverage", "missing": missing, "holds": [task], "who": "planner", "since": since,
                     "closed": None, "closed_by": None})
 
+    import closing
+    st = closing.of(rec)                       # v22.3 (K1): a goal's requirement no must-finish task proves
+    for n in sorted(n for n, p in st.phases.items() if not p.get("closed") and (
+            n in st.on or any(rec.tasks[t].get("list") for t in st.tasks(n)))):
+        out.extend({"gap": "kit", "rule": "no must-finish", "level": "goal", "phase": n, "kind": "coverage",
+                    "missing": "%s: no must-finish task proves it" % r, "holds": [gid], "who": "planner", "since": None,
+                    "closed": None, "closed_by": None} for gid, r in st.uncovered(n))
     for tid in sorted(rec.tasks):
+        if board.aside(rec, tid):               # v22.3 (K4): set aside: no order is asked for it
+            continue
         orders = sorted((o for o in board.task_orders(rec, tid) if o.get("kind") in WORK), key=lambda o: _n(o["id"]))
         front = rec.tasks[tid]["front"]
         if (not board.task_orders(rec, tid) and front.get("released") and front.get("state") in ("open", "claimed")
@@ -235,7 +245,8 @@ def holding(rec, goal):
     of its phase."""
     g = rec.goals.get(goal)
     phase = str(((g or {}).get("front") or {}).get("phase") or "")
-    tasks = {tid for tid, t in rec.tasks.items() if board._goal_of(t) == goal}
+    import closing
+    tasks = {tid for tid, g_ in closing.of(rec).homes.items() if g_ == goal}
     out = []
     for gid, gap_ in sorted(rec.gaps.items(), key=lambda kv: _n(kv[0])):
         if gap_.get("closed") or gap_.get("level") not in OPENING:
@@ -269,7 +280,8 @@ def why_not(rec, goal):
         state = ((rec.goals.get(aid) or {}).get("front") or {}).get("state")
         if state != "accomplished":
             out.append("it comes after %s, which is %s" % (aid, state or "no goal of the board"))
-    if not any(board._goal_of(t) == goal for t in rec.tasks.values()):
+    import closing
+    if goal not in closing.of(rec).homes.values():
         out.append("it has no tasks")
     for gid in holding(rec, goal):
         out.append("%s (%s: %s) holds it" % (gid, rec.gaps[gid].get("level"), rec.gaps[gid].get("missing")))
@@ -296,11 +308,12 @@ def opening_refused(rec, nid, state):
             return ("%s does not open: %s. The kit opens it at the floor pass once nothing holds it "
                     "(`factory board unplanned`)" % (nid, "; ".join(why)))
     elif kind == "tasks" and state == "open" and item["front"].get("state") in (None, "planned"):
-        goal = board._goal_of(item)
+        import closing
+        goal = closing.of(rec).homes.get(nid)
         if nid in held_tasks(rec):
             return "%s does not open: an open task gap holds it (`factory board unplanned`)" % nid
         gstate = ((rec.goals.get(goal or "") or {}).get("front") or {}).get("state")
-        if gstate not in ("working", "ready for review") and not opens(rec, goal):
+        if gstate not in ("working", "ready for review") and not closing.of(rec).working(nid) and not opens(rec, goal):
             return "%s does not open: its goal %s is %s and does not open: %s" % (
                 nid, goal, gstate or "no goal of the board", "; ".join(why_not(rec, goal)))
     return None

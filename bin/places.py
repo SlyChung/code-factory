@@ -315,6 +315,15 @@ def target(config, land):
     return min(mx, int(short // step))
 
 
+def _demand(config, rec):
+    """v22.3 (K2): -> (the record read, the extra places goal work could fill now, or None: no phase has lists)."""
+    import board
+    import closing
+    if rec is None and board.exists(config.vault_dir):
+        rec = board.load(config.vault_dir)
+    return rec, None if rec is None else closing.demand(config, rec)
+
+
 def waited(config, since, now):
     """The seconds a shortfall has stood, the halted spans left out (the rulings of 2026-12-10 evening, 2: a clock that
     waits reads halt.elapsed); the wall clock where the halt record cannot be read."""
@@ -334,10 +343,14 @@ def step(config, now=None, rec=None):
     samples = keep_reading(config, st, now)
     land, why = landing(config, now, samples)
     want = target(config, land)
-    try:
-        was = max(0, min(int(st.get("places") or 0), mx))
-    except (TypeError, ValueError):
-        was = 0
+
+    def kept(name):
+        try:
+            return max(0, min(int(st.get(name) or 0), mx))
+        except (TypeError, ValueError):
+            return 0
+    held_to, before, cap = want, kept("places"), None
+    was = kept("paced") if "paced" in st else before
     new = was
     if want < was:
         new, st["short_since"] = want, None                       # down at once
@@ -349,6 +362,12 @@ def step(config, now=None, rec=None):
             new = was + 1                                         # up by one a turn, once the shortfall has held
     else:
         st["short_since"] = None
+    if mx:                                                        # v22.3 (K2): and no more than goal work could fill now
+        rec, cap = _demand(config, rec)
+    st.pop("paced", None)
+    if cap is not None:
+        st["paced"], new, want = new, min(new, cap), min(want, cap)
+    st["demand"] = cap
     st["places"], st["t"], st["gap"] = new, now, GAP
     st["landing"] = land if land is not None else {"why": why}
     st["target"], st["max"] = want, mx                            # v21.5 (K4): the ceiling the watcher goes by now
@@ -372,18 +391,19 @@ def step(config, now=None, rec=None):
     if record_failed is not None:
         out.append(("*", "the places' record failed: %s" % type(record_failed).__name__))
     RECORD_FAILED[0] = record_failed
-    if new != was:
-        line = {"t": now, "places": new, "was": was, "target": want, "why": why if land is None else (
-            "the landing reaches the ceiling" if want == 0 and land else "the landing short by %s points" % round(
+    if new != before:
+        line = {"t": now, "places": new, "was": before, "target": want, "why": why if land is None else (
+            "goal work could fill %d" % cap if cap is not None and new == cap < st["paced"] else "the landing reaches the ceiling" if held_to == 0 and land else "the landing short by %s points" % round(
                 (land["ceiling"] or 0) - land["landing"], 1))}
         for k in ("used", "line", "ceiling", "burn", "landing", "hours_left"):
             line[k] = (land or {}).get(k)
         _append(record_path(config), _beside(config, line))
-        out.append(("*", "extra places %d -> %d (%s)" % (was, new, line["why"])))
+        out.append(("*", "extra places %d -> %d (%s)" % (before, new, line["why"])))
     elif mx:
-        out.append(("*", "not: extra places %d (target %d%s)" % (new, want, "" if land else "; " + why)))
+        out.append(("*", "not: extra places %d (target %d%s)" % (new, want, "; " + why if not land else
+                                                                 "; goal work could fill %d" % cap if want < held_to else "")))
     try:
-        measure(config, now, rec, new, changed=new != was, log=log)
+        measure(config, now, rec, new, changed=new != before, log=log)
     except Exception:
         pass                                      # the measure is a record; a turn never waits on it
     return out
@@ -459,12 +479,14 @@ def inspectors(config):
 
 
 def pickable(rec, stem):
-    """A trade's open work orders it could take now: nothing unresolved, its repository free of its own orders."""
+    """A trade's open work orders it could take now: nothing unresolved, its repository free of its own orders, and none on
+    the punch list of a phase being checked (v22.3, K6)."""
     import board
-    mine = in_work(rec, stem)
+    import closing
+    mine, st = in_work(rec, stem), closing.of(rec)
     return [o for o in sorted(rec.orders.values(), key=lambda o: o["id"])
             if o.get("agent") == stem and o.get("status") == "open" and is_work(o) and not board.unresolved(rec, o)
-            and clash(rec, o, mine) is None]
+            and clash(rec, o, mine) is None and not (st.on and st.still(o.get("task")))]
 
 
 def share(config, rec, places=None, now=None):
@@ -500,22 +522,23 @@ def rulings_cap(config):
     return fit, "Claude Code runs %d subagents at once here, and a ruling takes up to %d" % (most, each)
 
 
-def to_rule_now(config, rec, stem=None):
+def to_rule_now(config, rec, stem=None, now=None):
     """v21.2 (K2): -> (the reports the inspector is to rule now, how many are queued past its limit, the rest). Up to
     rulings_limit at once, one to a repository (an unknown repository is every repository), the longest waiting first;
     the rest wait their turn: a second report of a repository told is ruled after it, and a report of a repository past
     the limit is queued, its place parked (counted by repository, as the inspector rules them)."""
     waiting = [o for o in to_rule(rec) if stem is None or o.get("agent") != stem or o.get("kind") == "met"]
-    waiting.sort(key=lambda o: (o.get("since") or 0, o["id"]))
-    limit, now = rulings_limit(config), []
+    import closing                                # v22.3 (K2): goal work's reports first, then as before
+    waiting.sort(key=lambda o: (closing.report_key(config, rec, o, now), o["id"]))
+    limit, first = rulings_limit(config), []
     for o in waiting:
-        if len(now) >= limit:
+        if len(first) >= limit:
             break
-        if clash(rec, o, now) is None:
-            now.append(o)
-    rest = [o for o in waiting if o not in now]
-    queued = max(0, at_once(rec, waiting) - len(now))
-    return now, queued, rest
+        if clash(rec, o, first) is None:
+            first.append(o)
+    rest = [o for o in waiting if o not in first]
+    queued = max(0, at_once(rec, waiting) - len(first))
+    return first, queued, rest
 
 
 def refusal(config, rec, stem, oid, places=None, now=None, aside=None):
@@ -533,21 +556,26 @@ def refusal(config, rec, stem, oid, places=None, now=None, aside=None):
                     "and %s is in work until its verdict" % (oid, other["id"]))
         return ("one order to a repository: %s is in work in %s until its verdict"
                 % (other["id"], repo_of(rec, other) or "every repository (its task names none)"))
+    import closing
     import score
-    back = [x for x in mine if x["status"] == "picked" and order_class(rec, x) == 0]
+    tier = closing.tier(rec, o)                   # v22.3 (K2): goal work first; each rule below holds within one list
+    back = [x for x in mine if x["status"] == "picked" and order_class(rec, x) == 0 and closing.tier(rec, x) <= tier]
     if back:                                      # v21.2 (K2): a denial back in work is worked before any new pick
         return ("%s was denied and is back in work on its place: work it and report it again before a new pick"
                 % back[0]["id"])
+    why = closing.refusal(config, rec, stem, o, now)
+    if why:
+        return why
     cls = order_class(rec, o)
     if score.on(config):                          # v21.2 (K1): a denial first, as v21; then the higher score
-        first = [x for x in pickable(rec, stem) if x["id"] != oid and order_class(rec, x) == 0 < cls]
+        first = [x for x in pickable(rec, stem) if x["id"] != oid and order_class(rec, x) == 0 < cls and closing.tier(rec, x) == tier]
         if first:
             return "%s comes first: %s" % (first[0]["id"], CLASSES[0])
         why = score.refusal(config, rec, stem, oid)
         if why:
             return why
     else:
-        first = [x for x in pickable(rec, stem) if x["id"] != oid and order_class(rec, x) < cls]
+        first = [x for x in pickable(rec, stem) if x["id"] != oid and order_class(rec, x) < cls and closing.tier(rec, x) == tier]
         if first:
             return "%s comes first: %s" % (first[0]["id"], CLASSES[order_class(rec, first[0])])
     if not mine:
@@ -556,7 +584,7 @@ def refusal(config, rec, stem, oid, places=None, now=None, aside=None):
     free = sh["trades"] - sh["trades_used"]
     if free <= 0:
         return holds(config, rec, sh, now)
-    ahead = kept_for(config, rec, stem, o, set_aside(config) if aside is None else aside)
+    ahead = kept_for(config, rec, stem, o, set_aside(config) if aside is None else aside, now)
     if len(ahead) >= free:
         return ("the %s free extra place%s %s kept for %s (%s, on %s's list)" % (
             free, "" if free == 1 else "s", "is" if free == 1 else "are", ahead[0]["id"],
@@ -571,19 +599,22 @@ def set_aside(config):
     return theloop.read_state(config).get("aside") or ()
 
 
-def kept_for(config, rec, stem, o, aside=()):
+def kept_for(config, rec, stem, o, aside=(), now=None):
     """The orders on other trades' lists, each beside an order in work (so needing an extra place), that a free extra
     place is kept for ahead of `o`: v21, a lower order class; v21.2 (K1) with the score on, a denial back on its list,
     or a higher score across the factory, the highest first. v21.5: a place is kept only for what its pick would allow: none for a trade in `aside`, which can take
     none now, or with a denial back in work, worked first; one alone for a denial back on its list; one between two
     orders of one trade in one repository."""
+    import closing
     import score
-    cls = order_class(rec, o)
+    cls, tier = order_class(rec, o), closing.tier(rec, o)
     scores = score.table(config, rec) if score.on(config) else {}
 
     def may(t):
-        working, found = in_work(rec, t), pickable(rec, t)
-        if not working or [x for x in working if x["status"] == "picked" and order_class(rec, x) == 0]:
+        working, found = in_work(rec, t), [x for x in pickable(rec, t) if not closing.waits(config, rec, x, now)]
+        found = [x for x in found if closing.tier(rec, x) == min(closing.tier(rec, y) for y in found)]
+        if not working or not found or [x for x in working if x["status"] == "picked" and order_class(rec, x) == 0
+                                        and closing.tier(rec, x) <= closing.tier(rec, found[0])]:
             return []
         denied = [x for x in found if order_class(rec, x) == 0]
         return [min(denied, key=lambda x: pick_key(config, rec, scores, x))] if denied else found
@@ -597,18 +628,20 @@ def kept_for(config, rec, stem, o, aside=()):
                 kept.append(x)
         return kept
 
+    goals = sorted((x for x in others if closing.tier(rec, x) < tier), key=lambda x: pick_key(config, rec, scores, x))
+    others = [x for x in others if closing.tier(rec, x) == tier]
     if not score.on(config):
-        return one_each([x for x in others if order_class(rec, x) < cls])
+        return one_each(goals + [x for x in others if order_class(rec, x) < cls])
     mine = (scores.get(o["id"]) or {}).get("total")
     denied = [x for x in others if order_class(rec, x) == 0 < cls]
     higher = [x for x in others if x["id"] in scores and mine is not None and scores[x["id"]]["total"] > mine]
-    return one_each(denied + sorted((x for x in higher if x not in denied),
-                                    key=lambda x: score.sort_key(rec, x["id"], scores)))
+    return one_each(goals + denied + sorted((x for x in higher if x not in denied),
+                                            key=lambda x: score.sort_key(rec, x["id"], scores)))
 
 
 def ahead_words(config, rec, x):
     import score
-    if score.on(config) and order_class(rec, x) != 0:
+    if score.on(config) and order_class(rec, x) != 0 and x["id"] in score.table(config, rec):
         return score.words(score.table(config, rec)[x["id"]])
     return CLASSES[order_class(rec, x)]
 
@@ -628,11 +661,13 @@ def pick_key(config, rec, scores, o):
     """The order in which a trade's pickable orders are picked: a denial back on its list first; then the higher score,
     or with the score off v21's class; ties by the planner's rank, then the lower number."""
     import board
+    import closing
     import score
+    tier = (closing.tier(rec, o),)                # v22.3 (K2)
     if score.on(config):
-        return (0 if order_class(rec, o) == 0 else 1,) + score.sort_key(rec, o["id"], scores)
+        return tier + (0 if order_class(rec, o) == 0 else 1,) + score.sort_key(rec, o["id"], scores)
     m = board.ORDER_RE.match(o["id"])
-    return (order_class(rec, o), board._rank(rec, o.get("task")), int(m.group(1)) if m else 0)
+    return tier + (order_class(rec, o), board._rank(rec, o.get("task")), int(m.group(1)) if m else 0)
 
 
 def fill(config, rec, now=None, places=None, skip=(), later=()):
@@ -852,7 +887,7 @@ def measure(config, now, rec=None, places=None, changed=False, log=None):
             continue
         if busy(rec, stem):
             working.append(stem)
-        elif theloop.work_on_list(config, rec, stem):
+        elif theloop.work_on_list(config, rec, stem, now):
             idle_work.append(stem)
         else:
             idle_none.append(stem)
@@ -921,7 +956,7 @@ def why_idle(config, rec, now):
     info = score.needs(rec)
     scores = score.table(config, rec)
     waiting = to_rule(rec)
-    _, queued, _ = to_rule_now(config, rec)
+    _, queued, _ = to_rule_now(config, rec, now=now)
     return {"trades": trade_classes(config, rec, info), "lent": len([o for o in waiting if is_work(o)]),
             "queued": queued if enabled(config) else 0,
             "queued_why": rulings_cap(config)[1] if queued and enabled(config) else None,      # v22.2 (K2)
