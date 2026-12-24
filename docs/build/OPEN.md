@@ -258,6 +258,9 @@ Built on the brief's defaults, for the owner to check. Each is one edit to undo.
   share one.
 - **A file of the board written in the last 2 seconds is always read again,** so two writes in one tick are never missed.
 - **The time on 12 workers is worked out, not measured:** the machine this was built on has 4 cores.
+
+Until decided: as built.
+
 ### Q39 · Choices made building v22.2's inspections (2026-12-24, for the owner to check)
 
 The brief's three:

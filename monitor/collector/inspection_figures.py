@@ -36,11 +36,12 @@ def read(path):
 
 
 def spent(line, runs):
-    """The tokens of the runs that served a ruling: those named for its order that began while it was ruled on."""
+    """The tokens of the runs that served a ruling: those named for its order that began while it was ruled on. runs: by
+    order, [(start, tokens)]."""
     lo = line.get("began") if line.get("began") is not None else line.get("reported")
     if lo is None:
         return None
-    got = [n for order, t0, n in runs if order == line.get("order") and lo - EARLY <= t0 <= line["t"]]
+    got = [n for t0, n in runs.get(line.get("order")) or [] if lo - EARLY <= t0 <= line["t"]]
     return sum(got) if got else None
 
 
@@ -49,19 +50,19 @@ def _middle(values, scale=1.0):
     return round(statistics.median(have) / scale, 1) if have else None
 
 
-def side(rulings, later, runs):
+def side(rulings, later):
     first = [r for r in rulings if r.get("look") == 1]
     return {"n": len(rulings), "denied": sum(r.get("verdict") == "deny" for r in rulings),
             "first": len(first), "first_denied": sum(r.get("verdict") == "deny" for r in first),
             "waited": _middle([r.get("waited") for r in rulings], 60.0),
             "took": _middle([r.get("took") for r in rulings], 60.0),
-            "tokens": _middle([spent(r, runs) for r in rulings]),
+            "tokens": _middle([r["tokens"] for r in rulings]),
             "filed": sum(len(r.get("filed") or []) for r in rulings), "later": len(later)}
 
 
-def _sides(rulings, later, runs):
+def _sides(rulings, later):
     return {s: side([r for r in rulings if s == "all" or r.get("risk") == s],
-                    [f for f in later if s == "all" or f.get("risk") == s], runs) for s in SIDES}
+                    [f for f in later if s == "all" or f.get("risk") == s]) for s in SIDES}
 
 
 def figures(lines, runs, tz, frm=None, to=None):
@@ -69,14 +70,17 @@ def figures(lines, runs, tz, frm=None, to=None):
     def day(t):
         return datetime.datetime.fromtimestamp(t, tz).date().isoformat()
     kept = [l for l in lines if (frm is None or l["t"] >= frm) and (to is None or l["t"] < to)]
-    rulings = [l for l in kept if l.get("what") == "ruling"]
+    by_order = {}
+    for order, t0, n in runs:
+        by_order.setdefault(order, []).append((t0, n))
+    rulings = [dict(l, tokens=spent(l, by_order)) for l in kept if l.get("what") == "ruling"]
     later = [l for l in kept if l.get("what") == "found later"]
     asked = {}
     for r in rulings:
         for f in r.get("faults") or []:
             asked[f.get("question")] = asked.get(f.get("question"), 0) + 1
     return {"since": min((l["t"] for l in lines), default=None),
-            "days": [dict(_sides([r for r in rulings if day(r["t"]) == d], [f for f in later if day(f["t"]) == d], runs),
+            "days": [dict(_sides([r for r in rulings if day(r["t"]) == d], [f for f in later if day(f["t"]) == d]),
                           day=d) for d in sorted({day(l["t"]) for l in rulings + later}, reverse=True)],
-            "total": _sides(rulings, later, runs),
+            "total": _sides(rulings, later),
             "questions": [list(kv) for kv in sorted(asked.items(), key=lambda kv: (-kv[1], str(kv[0])))]}

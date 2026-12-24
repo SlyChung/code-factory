@@ -52,6 +52,17 @@ class Figures(unittest.TestCase):
         runs = [(W(1), DAY - 5 * MIN - 3, 100), (W(1), DAY - MIN, 50), (W(1), DAY - 3600, 7), (W(2), DAY - MIN, 9)]
         self.assertEqual(F.figures([ruling(1)], runs, UTC)["total"]["light"]["tokens"], 150)
 
+    def test_the_runs_are_gone_through_once_however_many_rulings(self):
+        class Runs(list):
+            times = 0
+
+            def __iter__(self):
+                Runs.times += 1
+                return super().__iter__()
+        runs = Runs((W(n), DAY - MIN, n) for n in range(1, 40))
+        got = F.figures([ruling(n) for n in range(1, 40)], runs, UTC)
+        self.assertEqual((Runs.times, got["total"]["all"]["tokens"]), (1, 20))
+
     def test_the_window(self):
         lines = [ruling(1, t=DAY - 86400), ruling(2)]
         self.assertEqual(F.figures(lines, [], UTC, frm=DAY - 3600)["total"]["all"]["n"], 1)

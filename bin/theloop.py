@@ -1409,6 +1409,12 @@ def pane_lanes(config, lanes, now, activity=None, every=False):
     return out
 
 
+def _reported_to(o, stem):
+    """Whether the order is a report this inspector rules on, not one it works itself: another's, or a check order,
+    which carries its own name."""
+    return o.get("agent") not in (stem, None) or o.get("kind") == "met"
+
+
 def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=None, lanes=None, holding=None,
               seen=None):
     """One pass over every list-working agent. -> [(stem, what)]. send(stem, keys) types a line into the session;
@@ -1820,7 +1826,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     for e in log:                                 # F4: a pick or a form by an agent names the order its session works,
         who, oid = e.get("who"), e.get("id")      # seen between two passes
         o = rec.orders.get(oid or "")
-        if (e.get("what") in ("pick",) + ENDINGS and o is not None and o.get("agent") == who
+        if (e.get("what") in ("pick",) + ENDINGS and o is not None and o.get("agent") == who and o.get("kind") != "met"
                 and (agents.get(who) or {}).get("order") != oid and (config.agents.get(who) or {}).get("type") in LIST_TYPES):
             agents[who] = {"order": oid, "phase": "working", "since": now}
     had = state.get("finishing") if isinstance(state.get("finishing"), dict) else {}
@@ -1989,10 +1995,10 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             continue
         if str(e.get("what") or "").startswith("rule "):
             ruled.setdefault(who, []).append(e.get("id"))
-        elif e.get("what") == "stuck" and (rec.orders.get(e.get("id")) or {}).get("agent") not in (who, None):
+        elif e.get("what") == "stuck" and _reported_to(rec.orders.get(e.get("id")) or {}, who):
             ruled.setdefault(who, []).append("%s (stuck)" % e.get("id"))      # v22.2 (K1): a report it could not rule on
     for stem, ids in sorted(ruled.items()):
-        left = [o["id"] for o in places.to_rule(rec) if o.get("agent") != stem or o.get("kind") == "met"]
+        left = [o["id"] for o in places.to_rule(rec) if _reported_to(o, stem)]
         if multi(stem) and left:                  # v21 (K4): cleared once nothing is left to rule, or past its cap
             out.append((stem, "ruled on %s; not cleared, %s still to rule" % (", ".join(ids), ", ".join(left))))
             continue

@@ -196,6 +196,7 @@ class TheAnswer(Inspected):
         oid = self.report()
         r = self.run_board("stuck", oid, "--where", "the order-inspector", "--why", "no answer, twice", where="smiths")
         self.assertNotEqual(r.returncode, 0, "its trade does not take a report from its verdict")
+        self.assertNotIn("/clear", self.typed_to("inspector"), "not before")
         r = self.run_board("stuck", oid, "--where", "the order-inspector", "--why", "no answer, twice", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.o(oid)["status"], "stuck")
@@ -238,6 +239,7 @@ class TheSessionAfterIt(Inspected):
         self.give(0)
         oid = self.report()
         self.turn(NOW + MIN)
+        self.assertNotIn("/clear", self.typed_to("inspector"), "not before")
         r = self.run_board("stuck", oid, "--where", "the order-inspector", "--why", "no answer, twice", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.turn(NOW + 2 * MIN)
@@ -245,6 +247,26 @@ class TheSessionAfterIt(Inspected):
 
     def test_with_extra_places(self):
         self.handed(True)
+
+    def test_a_check_order_counts_as_a_report_too(self):
+        """A check order carries the inspector's name. Handed over, it ends as any report does: the session is cleared once
+        nothing is left to rule on, and not under the reports it is still on."""
+        self.write_config(CONFIG + BOARD)
+        self.give(0)
+        self.turn(NOW)
+        for left in (True, False):
+            with self.subTest(left=left):
+                oid = self.report()
+                order = dict(self.o(oid), kind="met", agent="inspector")
+                self.board.write_files(self.vault, {self.board.item_rel("orders", order): json.dumps(order)}, "x")
+                if left:
+                    other = self.report()
+                r = self.run_board("stuck", oid, "--where", "the order-inspector", "--why", "no answer", where="inspector")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.turn(NOW + (2 if left else 4) * MIN)
+                (self.assertNotIn if left else self.assertIn)("/clear", self.typed_to("inspector"))
+                if left:
+                    self.board.stuck(self.vault, other, "the owner's", "owner", NOW + 3 * MIN, unruled=True)
 
     def test_without(self):
         self.handed(False)
@@ -265,6 +287,18 @@ class TheBrief(Inspected):
             with self.subTest(words=words):
                 self.assertIn(words, said)
         self.assertNotIn("matches (", said, "a code order's question")
+
+    def test_an_order_whose_task_names_no_repository_is_found_by_its_commit(self):
+        self.board.change(self.vault, "alpha-t1", {"component": ""}, "planner", NOW)
+        oid = self.report()
+        self.assertIn("repository: alpha at %s" % self.repo, self.brief(oid))
+        os.rename(self.repo, self.repo + "-gone")
+        said = self.brief(oid)
+        self.assertNotIn("stop", said.split("commit:")[0])
+        os.rename(self.repo + "-gone", self.repo)
+        subprocess.run(["cp", "-r", self.repo, self.repo + "-copy"], check=True)
+        self.assertIn("repository: not named: find the one that holds the commit, in %s" % os.path.join(self.root, "smiths"),
+                      self.brief(oid))
 
     def test_it_says_where_the_section_of_each_requirement_is(self):
         for text, spec in (("The clock keeps commit 3", "clock-r7"), ("The clock keeps commit 4", "clock-r8")):
@@ -305,301 +339,6 @@ class TheBrief(Inspected):
         self.brief(oid)
         self.brief(oid)
         self.assertEqual([l["order"] for l in self.record("brief")], [oid])
-
-
-class LightOrStrict(Inspected):
-    """K3."""
-
-    def strict(self, oid):
-        return [w for _, w in self.ins.strict_why(self.config(), self.rec(), self.o(oid))]
-
-    def test_the_planner_marks_an_order(self):
-        for words, want in ((["--risk", "access,data"], ["data", "access"]), (["--risk", "none"], []), ([], None)):
-            r = self.run_board("add", "order", "alpha-t1", "smiths", "--covers", "alpha-t1-r1", *words, where="planner")
-            self.assertEqual(r.returncode, 0, r.stderr)
-            for oid in r.stdout.split(" added")[0].split():
-                self.assertEqual(self.o(oid).get("risk"), want)
-        r = self.run_board("add", "order", "alpha-t1", "smiths", "--risk", "money", where="planner")
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("--risk is any of data (stored data)", r.stderr)
-
-    def test_a_marked_order_is_strict_and_no_answer_lowers_it(self):
-        oid = self.report(risk=["data"])
-        self.not_ruled(oid, self.answer(oid, risk="light", touches=[]), "it says light, and the order is strict",
-                       "the planner marked stored data", "never lowers it")
-        self.not_ruled(oid, self.answer(oid, risk="strict", touches=["access"]), "`touches` leaves out data")
-        self.filed(oid, self.answer(oid, risk="strict", touches=["data"]))
-
-    def test_an_unmarked_order_that_touches_stored_data_is_strict(self):
-        oid = self.report()
-        self.not_ruled(oid, self.answer(oid, risk="light", touches=["data"]), "it says light and that the order touches data")
-        self.filed(oid, self.answer(oid, risk="strict", touches=["data"], why="it writes the clock's store"))
-        ruling = self.o(oid)["rulings"][-1]
-        self.assertEqual((ruling["risk"], ruling["touches"], ruling["why"]),
-                         ("strict", ["data"], "it writes the clock's store"))
-
-    def test_a_light_mark_is_raised_and_stays_raised_onto_the_code_order(self):
-        tests = self.report(risk=[])
-        code = self.board.add_order(self.vault, "alpha-t1", "smiths", NOW, who="planner", after=[tests],
-                                    covers=self.reqs, extra={"kind": "code", "risk": []})
-        self.deny(tests, self.fault(), risk="strict", touches=["contract"])
-        self.assertEqual(self.o(tests)["raised"], ["contract"])
-        self.report(oid=tests, at=NOW + MIN)
-        self.not_ruled(tests, self.answer(tests, risk="light", touches=[]), "an earlier inspection found it touches")
-        self.filed(tests, self.answer(tests, risk="strict", touches=["contract"]))
-        self.assertEqual(self.o(code)["raised"], ["contract"])
-        self.assertTrue(self.strict(code))
-
-    def test_strict_with_none_of_the_three_is_refused(self):
-        oid = self.report()
-        self.not_ruled(oid, self.answer(oid, risk="strict"), "names none of the three")
-
-    def test_a_path_the_setting_names_always_counts(self):
-        self.write_config(CONFIG + BOARD + '[board.strict_paths]\nalpha = ["store/", "*.sql"]\n')
-        light = self.report(files={"tests/test_clock.py": "x = 2\n", "storefront.py": "s = 1\n"})
-        self.assertEqual(self.strict(light), [])
-        self.filed(light, self.answer(light))
-        strict = self.report(files={"store/clock.py": "a = 2\n"})
-        self.assertIn("it changes store/clock.py, which board.strict_paths always counts", self.strict(strict))
-        self.not_ruled(strict, self.answer(strict), "never lowers it")
-        self.filed(strict, self.answer(strict, risk="strict"))
-
-    def test_a_path_that_cannot_be_told_counts(self):
-        self.write_config(CONFIG + BOARD + '[board.strict_paths]\nbeta = ["store/"]\n')
-        self.assertIn("cannot be told", self.strict(self.reported("beta"))[0])     # beta has no repository here
-
-    def test_the_likely_failures_deny_a_strict_order_only(self):
-        for question in ("failed write", "two at once", "wrong permission"):
-            with self.subTest(question=question):
-                oid = self.report()
-                self.not_ruled(oid, self.answer(oid, "deny", faults=[self.fault(question=question)]),
-                               "asked of a strict order only")
-                self.deny(oid, self.fault(question=question), risk="strict", touches=["data"])
-
-
-    def test_a_file_moved_out_of_a_strict_path_counts(self):
-        self.write_config(CONFIG + BOARD + '[board.strict_paths]\nalpha = ["store/"]\n')
-        os.makedirs(os.path.join(self.repo, "db"))
-        self.git("mv", "store/clock.py", "db/clock.py")
-        self.assertIn("it changes store/clock.py", self.strict(self.report(files={}))[0])
-
-    def test_a_name_past_ascii_counts(self):
-        self.write_config(CONFIG + BOARD + '[board.strict_paths]\nalpha = ["store/", "*.sql"]\n')
-        self.assertIn("it changes store/caf\u00e9.sql", self.strict(self.report(files={"store/caf\u00e9.sql": "a\n"}))[0])
-
-    def test_every_commit_since_the_pick_counts_and_what_a_merge_brought_in(self):
-        self.write_config(CONFIG + BOARD + '[board.strict_paths]\nalpha = ["store/"]\n')
-        oid = self.board.add_order(self.vault, "alpha-t1", "smiths", NOW, who="planner", covers=self.reqs,
-                                   extra={"kind": "tests"})
-        self.board.settle(self.vault, NOW)
-        self.board.pick(self.vault, oid, "smiths", NOW)
-        os.environ["GIT_COMMITTER_DATE"] = "@%d +0000" % (NOW + 5)
-        self.addCleanup(os.environ.pop, "GIT_COMMITTER_DATE", None)
-        self.commit({"store/clock.py": "a = 7\n"})
-        self.report(oid=oid, files={"README": "x\n"}, at=NOW + 9)
-        self.assertIn("it changes store/clock.py", self.strict(oid)[0])
-        self.filed(oid, self.answer(oid, risk="strict"))
-        os.environ.pop("GIT_COMMITTER_DATE")
-        self.git("checkout", "-qb", "side")
-        self.commit({"store/clock.py": "a = 8\n"})
-        self.git("checkout", "-q", "main")
-        self.git("merge", "-q", "--no-ff", "-m", "m", "side")
-        sha = self.git("rev-parse", "HEAD")
-        merge = self.board.add_order(self.vault, "alpha-t1", "smiths", NOW, who="planner", covers=self.reqs,
-                                     extra={"kind": "tests"})
-        self.board.settle(self.vault, NOW)
-        self.board.pick(self.vault, merge, "smiths", NOW)
-        self.board.report_done(self.vault, merge, sha, {r: "t" for r in self.reqs}, "smiths", NOW)
-        self.assertIn("it changes store/clock.py", self.strict(merge)[0])
-
-    def test_a_path_written_from_the_folder_it_is_in_counts(self):
-        self.write_config(CONFIG + BOARD + '[board.strict_paths]\nalpha = ["./store/"]\n')
-        self.assertIn("it changes store/clock.py", self.strict(self.report(files={"store/clock.py": "a = 3\n"}))[0])
-
-    def test_a_repository_nobody_has_makes_every_order_strict(self):
-        self.write_config(CONFIG + BOARD + '[board.strict_paths]\nalpha_lib = ["store/"]\n')
-        self.assertIn("board.strict_paths names alpha_lib, which is no repository", self.strict(self.report())[0])
-
-
-class SecondLook(Inspected):
-    """K4."""
-
-    def test_a_named_fault_still_there_is_never_a_later_one(self):
-        oid = self.looked(self.fault(where="tests/test_far.py:1"))
-        self.not_ruled(oid, self.answer(oid, "confirm", later=[self.fault(where="tests/test_far.py:1")]),
-                       "an earlier denial named it")
-
-    def test_a_fault_on_a_line_that_changed_is_never_a_later_one(self):
-        oid = self.looked(files={"tests/test_clock.py": "x = 1\ny = 2\n"})
-        two = self.fault(2, "can pass", where="tests/test_clock.py:2")
-        self.not_ruled(oid, self.answer(oid, "confirm", later=[two]), "tests/test_clock.py:2 changed since the last look")
-        self.filed(oid, self.answer(oid, "confirm", later=[dict(two, where="tests/test_clock.py:1")]))
-
-    def test_a_later_fault_that_is_none_is_closed_by_the_planner_with_its_reason(self):
-        oid = self.looked()
-        self.filed(oid, self.answer(oid, "confirm", later=[self.fault(2, "not built", where="tests/test_far.py:1")]))
-        import floor
-        floor.opens_pass(self.config(), NOW + 3 * MIN)
-        self.assertEqual(self.rec().tasks["alpha-t2"]["front"]["state"], "open", "the floor opens it by itself")
-        r = self.run_board("set", "alpha-t2", "state=done", where="planner")
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("it says why it is no fault", r.stderr)
-        r = self.run_board("set", "alpha-t2", "state=done", "why=the page names a stub", where="planner")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        task = self.rec().tasks["alpha-t2"]
-        self.assertEqual(task["front"]["state"], "done")
-        self.assertIn("closed with no order: the page names a stub", task["log"][-1])
-        r = self.run_board("set", "alpha-t1", "state=done", "why=x", where="planner")
-        self.assertNotEqual(r.returncode, 0, "a task of the planner's own is ended by its orders")
-
-    def looked(self, *faults, files=None):
-        """An order denied once (r1, exercises), reported again with `files` changed since."""
-        oid = self.report(files={"tests/test_clock.py": "x = 1\n", "tests/test_far.py": "far = 1\n"})
-        self.deny(oid, *(faults or (self.fault(),)))
-        self.report(oid=oid, files=files or {"tests/test_clock.py": "x = 3\n"}, at=NOW + MIN)
-        return oid
-
-    def test_a_denial_lists_every_fault(self):
-        oid = self.report()
-        self.deny(oid, self.fault(1, what="it pins the header"), self.fault(1, "not built", what="a stub passes"),
-                  self.fault(2, "can pass", what="two fixtures disagree"))
-        o = self.o(oid)
-        self.assertEqual(o["rulings"][-1]["failed"], self.reqs)
-        self.assertEqual([f["question"] for f in o["rulings"][-1]["faults"]], ["exercises", "not built", "can pass"])
-        for words in ("1. alpha-t1-r1, exercises, at tests/test_clock.py:1: it pins the header", "a stub passes",
-                      "3. alpha-t1-r2, can pass"):
-            self.assertIn(words, o["notes"][-1])
-        import theloop
-        self.assertIn("two fixtures disagree", theloop.tell_line(self.rec(), o, "smiths"))
-
-    def test_a_first_look_has_no_later_faults(self):
-        oid = self.report()
-        self.not_ruled(oid, self.answer(oid, later=[self.fault()]), "`later` is a second look's")
-        self.not_ruled(oid, self.answer(oid, "deny", faults=[self.fault(on="changed")]), "a second look's")
-
-    def test_a_new_fault_in_unchanged_lines_does_not_deny_and_is_filed_once(self):
-        oid = self.looked()
-        far = self.fault(2, "not built", where="tests/test_far.py:1", what="a stub ^passes the far test")
-        self.not_ruled(oid, self.answer(oid, "deny", faults=[far]), "says what it stands on", "goes in `later`")
-        self.not_ruled(oid, self.answer(oid, "deny", faults=[dict(far, on="changed")]),
-                       "tests/test_far.py did not change since the last look")
-        self.not_ruled(oid, self.answer(oid, "deny", faults=[dict(far, on="named")]), "no earlier denial named")
-        before = set(self.rec().tasks)
-        r = self.filed(oid, self.answer(oid, "confirm", later=[far, far]))
-        self.assertEqual(self.o(oid)["status"], "done")
-        new = sorted(set(self.rec().tasks) - before)
-        self.assertEqual(new, ["alpha-t2"])
-        self.assertIn("filed for the planner: alpha-t2", r.stdout)
-        task = self.rec().tasks["alpha-t2"]
-        self.assertEqual((task["front"]["component"], task["front"]["goal"], task["from_order"]),
-                         ("alpha", "[[clock-g1]]", oid))
-        with open(os.path.join(self.vault, task["note"])) as h:
-            self.assertIn("a stub passes the far test", h.read())
-        self.assertEqual([f["task"] for f in self.o(oid)["rulings"][-1]["filed"]], ["alpha-t2"])
-
-    def test_the_task_is_filed_once_not_at_each_look(self):
-        self.write_config(CONFIG + BOARD + "denials_before_stuck = 3\n")
-        oid = self.looked()
-        far = self.fault(2, "not built", where="tests/test_far.py:1", what="a stub passes the far test")
-        self.deny(oid, self.fault(on="named"), later=[far])
-        self.report(oid=oid, files={"tests/test_clock.py": "x = 4\n"}, at=NOW + 2 * MIN)
-        self.assertIn("filed already as tasks, not to be named again: alpha-t2",
-                      "\n".join(self.ins.brief(self.config(), oid)))
-        self.filed(oid, self.answer(oid, "confirm", later=[dict(far, what="said in other words")]))
-        self.assertEqual(sorted(t for t in self.rec().tasks if t.startswith("alpha-")), ["alpha-t1", "alpha-t2"])
-
-    def test_each_of_the_four_exceptions_still_denies_naming_the_look_it_overturns(self):
-        self.write_config(CONFIG + BOARD + "denials_before_stuck = 9\n")
-        for on in EXCEPTIONS:
-            with self.subTest(on=on):
-                oid = self.looked()
-                far = self.fault(2, "not built", where="tests/test_far.py:1", on=on)
-                self.not_ruled(oid, self.answer(oid, "deny", faults=[far]), "`overturns` names that look")
-                self.not_ruled(oid, self.answer(oid, "deny", faults=[dict(far, overturns={"look": 2, "why": "x"})]),
-                               "overturns look 2, and there was 1 before this one")
-                self.deny(oid, dict(far, overturns={"look": 1, "why": "it read the wrong file"}))
-                self.assertEqual(self.o(oid)["status"], "picked")
-                self.assertIn("(overturns look 1: it read the wrong file)", self.o(oid)["notes"][-1])
-
-    def test_an_exception_the_owner_took_away_is_a_later_fault(self):
-        self.write_config(CONFIG + BOARD + 'second_look_denies = ["loses data"]\n')
-        oid = self.looked()
-        self.not_ruled(oid, self.answer(oid, "deny", faults=[self.fault(2, on="stops for good", overturns={
-            "look": 1, "why": "x"})]), "not among board.second_look_denies")
-
-    def test_what_was_named_and_what_changed_deny_again(self):
-        oid = self.looked()
-        self.deny(oid, self.fault(on="named"), self.fault(2, "can pass", on="changed"))
-        self.assertEqual(self.o(oid)["status"], "stuck")
-
-    def test_the_code_phase_begins_its_own_looks(self):
-        oid = self.board.add_order(self.vault, "alpha-t1", "smiths", NOW, who="planner", covers=self.reqs,
-                                   extra={"kind": "one", "phase": "tests"})
-        self.board.settle(self.vault, NOW)
-        self.board.pick(self.vault, oid, "smiths", NOW)
-        self.report(oid=oid)
-        self.deny(oid, self.fault())
-        self.report(oid=oid, files={"tests/test_clock.py": "x = 9\n"})
-        self.filed(oid, self.answer(oid))
-        self.report(oid=oid, files={"store/clock.py": "a = 5\n"})
-        self.assertEqual((self.ins.look(self.o(oid)), self.ins.kind_of(self.o(oid))), (1, "code"))
-        self.deny(oid, self.fault(question="matches", where="store/clock.py:1"))
-
-
-class Measured(Inspected):
-    """K5."""
-
-    def test_each_ruling_is_a_line(self):
-        config, oid = self.config(), self.report(at=NOW)
-        self.ins.brief(config, oid, now=NOW + 5 * MIN, start=True)
-        self.ins.rule(config, oid, self.answer(oid, "deny", faults=[self.fault(), self.fault(2, "can pass")],
-                                               risk="strict", touches=["data"]), "inspector", NOW + 12 * MIN)
-        self.report(oid=oid, at=NOW + 20 * MIN)
-        self.ins.brief(config, oid, now=NOW + 21 * MIN, start=True)
-        self.ins.rule(config, oid, self.answer(oid, risk="strict", touches=["data"], later=[
-            self.fault(2, "not built", where="tests/test_far.py:1")]), "inspector", NOW + 24 * MIN)
-        first, second = self.record()
-        self.assertEqual((first["order"], first["kind"], first["verdict"], first["risk"], first["look"], first["repo"]),
-                         (oid, "tests", "deny", "strict", 1, "alpha"))
-        self.assertEqual((first["waited"], first["took"]), (5 * MIN, 7 * MIN))
-        self.assertEqual([(f["requirement"], f["question"]) for f in first["faults"]],
-                         [("alpha-t1-r1", "exercises"), ("alpha-t1-r2", "can pass")])
-        self.assertEqual((second["look"], second["waited"], second["took"], second["filed"]),
-                         (2, MIN, 3 * MIN, ["alpha-t2"]))
-
-    def test_the_time_it_was_the_owner_s_is_no_ruling_time(self):
-        config, oid = self.config(), self.report(at=NOW)
-        self.ins.brief(config, oid, now=NOW + MIN, start=True)
-        self.board.stuck(self.vault, oid, "no answer, twice", "inspector", NOW + 9 * MIN, unruled=True)
-        self.board.free(self.vault, oid, "owner", NOW + 600 * MIN)
-        self.ins.brief(config, oid, now=NOW + 602 * MIN, start=True)
-        self.ins.rule(config, oid, self.answer(oid), "inspector", NOW + 607 * MIN)
-        self.assertEqual([(l["waited"], l["took"]) for l in self.record()], [(2 * MIN, 5 * MIN)])
-
-    def test_a_ruling_with_no_brief_read_says_its_start_was_not_measured(self):
-        oid = self.report()
-        self.filed(oid, self.answer(oid))
-        self.assertEqual((self.record()[0]["waited"], self.record()[0]["took"]), (None, None))
-
-    def test_a_fault_found_later_in_confirmed_work_is_recorded_once(self):
-        oid = self.report()
-        form = ("fault", oid, "--requirement", "alpha-t1-r1", "--where", "store/clock.py:1", "--what", "it drops a commit")
-        r = self.run_board(*form, where="smiths")
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("was never confirmed", r.stderr)
-        self.filed(oid, self.answer(oid))
-        r = self.run_board(*form, where="smiths")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.o(oid)["status"], "done", "it moves nothing")
-        self.assertEqual([(f["requirement"], f["by"]) for f in self.o(oid)["found_later"]], [("alpha-t1-r1", "smiths")])
-        self.assertEqual([(l["order"], l["risk"]) for l in self.record("found later")], [(oid, "light")])
-        self.assertNotEqual(self.run_board(*form, where="inspector").returncode, 0, "recorded already")
-
-    def test_a_record_that_cannot_be_written_stops_no_ruling(self):
-        oid = self.report()
-        os.makedirs(self.ins.record_path(self.config()))
-        self.filed(oid, self.answer(oid))
-        self.assertEqual(self.o(oid)["status"], "done")
 
 
 class Settings(Inspected):

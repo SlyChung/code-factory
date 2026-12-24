@@ -145,8 +145,27 @@ def repository(config, rec, o):
     name = places.repo_of(rec, o)
     if name == "vault":
         return name, config.vault_dir
-    paths = [p for p, _ in fleetkit.crew_repositories(config) if os.path.basename(p) == name]
-    return name, paths[0] if len(paths) == 1 else None
+    paths = [p for p, _ in fleetkit.crew_repositories(config) if name is None or os.path.basename(p) == name]
+    sha = (o.get("report") or {}).get("commit")
+    if sha and (name is None or len(paths) > 1):          # its task names none, or two share its name: the commit tells
+        paths = [p for p in paths if _holds(p, sha)]
+    if len(paths) != 1:
+        return name, None
+    return name or os.path.basename(paths[0]), paths[0]
+
+
+def _holds(path, sha):
+    try:
+        return board.git(path, "cat-file", "-e", sha + "^{commit}").returncode == 0
+    except OSError:
+        return False
+
+
+def _where_to_look(config, o):
+    """For a repository the kit cannot tell: the folders of the trade that reported, where its commit is."""
+    agent = config.agents.get(o.get("agent")) or {}
+    dirs = [config.at_root(d) for d in [agent.get("dir")] + list(agent.get("also_dirs") or []) if d]
+    return ": find the one that holds the commit, in %s" % (" or ".join(dirs) or "the trades' folders")
 
 
 def _names(path, *args):
@@ -196,26 +215,32 @@ def changed_since(config, rec, o):
 
 
 def _on_changed_line(config, rec, o, where):
-    """Whether `store/clock.py:12` is a line written since the last look. False when it cannot be told, or names no line."""
-    m = re.search(r":([0-9]+)", where.split()[0])
+    """Whether `store/clock.py:12`, or any line of `store/clock.py:10-20`, was written since the last look; one that names
+    no line, whether anything in the file was. False when it cannot be told."""
+    named = _place(where)[1]
     _, path = repository(config, rec, o)
     now, last = (o.get("report") or {}).get("commit"), earlier(o)[-1].get("commit")
-    if not m or path is None or not now or not last:
+    if path is None or not now or not last:
         return False
     try:
         got = board.git(path, "diff", "-U0", "--no-renames", last, now, "--", _path(where))
     except (OSError, UnicodeDecodeError):
         return False
     hunks = re.findall(r"^@@ -\S+ \+([0-9]+)(?:,([0-9]+))? @@", got.stdout, re.M) if got.returncode == 0 else []
-    return any(int(at) <= int(m.group(1)) < int(at) + int(n or 1) for at, n in hunks)
+    return bool(hunks) if not named else any(
+        lo < int(at) + int(n or 1) and int(at) <= hi for at, n in hunks for lo, hi in named)
 
 
 def _under(path, pattern):
-    """A setting's path: a folder (`store/`, `store`) and all in it, or a pattern (`*.sql`, `api/*.proto`)."""
+    """A setting's path: a folder (`store/`, `store`, `*/migrations/`) and all in it, or a pattern (`*.sql`). `**/` at its
+    start is any depth, none too."""
     import fnmatch
     pattern = re.sub(r"^(?:\./+)+", "", pattern.strip())
     folder = pattern.rstrip("/")
-    return path == folder or path.startswith(folder + "/") or fnmatch.fnmatchcase(path, pattern)
+    if folder.startswith("**/") and _under(path, folder[3:]):
+        return True
+    return path == folder or path.startswith(folder + "/") or any(
+        fnmatch.fnmatchcase(path, p) for p in (folder, folder + "/*"))
 
 
 def strict_why(config, rec, o):
@@ -395,7 +420,7 @@ def judge(config, rec, o, answer):
         for i, f in enumerate(answer["faults"], 1):
             _judge_second(config, i, f, before, changed)
         for i, f in enumerate(answer["later"], 1):
-            if any(_same_fault(x, f) for r in before for x in r.get("faults") or []):
+            if any(_same_fault(x, f) and _place(x["where"]) == _place(f["where"]) for r in before for x in r.get("faults") or []):
                 raise Wrong("`later` fault %d: an earlier denial named it: if it still stands it denies, `on` named" % i)
             if _on_changed_line(config, rec, o, f["where"]):
                 raise Wrong("`later` fault %d: %s changed since the last look: a fault there denies, `on` changed" % (
@@ -443,8 +468,8 @@ def _judge_second(config, i, f, before, changed):
         raise Wrong("fault %d overturns look %d, and there %s %d before this one" % (
             i, over["look"], "was" if len(before) == 1 else "were", len(before)))
     if on == NAMED and not any(_names_it(r, f) for r in before):
-        raise Wrong("fault %d: no earlier denial named %s for %r: it is `changed`, an exception, or goes in `later`" % (
-            i, f["requirement"] or "this", f["question"]))
+        raise Wrong("fault %d: no earlier denial named %s for %r in %s: it is `changed`, an exception, or goes in "
+                    "`later`" % (i, f["requirement"] or "this", f["question"], _path(f["where"])))
     if on == CHANGED and changed is not None and _path(f["where"]) not in changed:
         raise Wrong("fault %d: %s did not change since the last look: name the changed line it comes from, or put it in "
                     "`later`" % (i, _path(f["where"])))
@@ -458,17 +483,27 @@ def _same_fault(a, b):
 
 
 def _names_it(ruling, f):
-    """Whether an earlier denial named this fault: its requirement and its question; one from before v22.2 recorded the
-    requirement alone."""
+    """Whether an earlier denial named this fault: its requirement, its question and its file; one from before v22.2
+    recorded the requirement alone."""
     if ruling.get("faults"):
-        return any((x.get("requirement"), x.get("question")) == (f["requirement"], f["question"]) for x in ruling["faults"])
+        return any(_same_fault(x, f) for x in ruling["faults"])
     return not f["requirement"] or f["requirement"] in (ruling.get("failed") or [])
 
 
+def _place(where):
+    """`store/clock.py:10-12,20 the write` -> ("store/clock.py", [(10, 12), (20, 20)]); no line named: (its path, []). A
+    path may hold a space: it ends at its first line number, or at the first word that ends as a file's name does."""
+    where = where.strip().lstrip("`(")
+    m = re.match(r"(.+?):([0-9]+(?:-[0-9]+)?(?:, ?[0-9]+(?:-[0-9]+)?)*)", where)
+    if m:
+        spans = [[int(x) for x in s.split("-")] for s in m.group(2).split(",")]
+        return m.group(1).strip("`").removeprefix("./"), [(min(s), max(s)) for s in spans]
+    m = re.match(r"(.*?\.[A-Za-z0-9_]+)(?=[\s`(),;:]|$)", where)
+    return (m.group(1) if m else where.split()[0].strip("`(),;")).removeprefix("./"), []
+
+
 def _path(where):
-    """`store/clock.py:12` -> store/clock.py."""
-    first = where.split()[0].strip("`(),;")
-    return re.sub(r":[0-9][0-9,:-]*$", "", first).removeprefix("./")
+    return _place(where)[0]
 
 
 def notes_of(answer):
@@ -643,7 +678,7 @@ def brief(config, oid, now=None, start=False):
     task = rec.tasks.get(o.get("task") or "")
     out = ["%s: %s order of %s, reported by %s, look %d" % (
         oid, {MET: "a check", TESTS: "a tests", CODE: "a code"}[asked], o.get("task") or "no task", o.get("agent"), n),
-        "repository: %s%s" % (name or "not named", " at %s" % path if path else ": its path cannot be told, say so and stop")]
+        "repository: %s%s" % (name or "not named", " at %s" % path if path else _where_to_look(config, o))]
     if report.get("commit"):
         out.append("commit: %s" % report["commit"])
     if frozen.get("commit"):

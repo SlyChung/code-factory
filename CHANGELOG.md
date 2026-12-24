@@ -145,6 +145,49 @@ rework has been rehearsed.**
   records it and moves nothing.
 - **Efficiency has a section, Inspections:** a row a day, denied of all and of first looks, the middle wait and ruling time,
   the tokens, light beside strict, the tasks filed and the faults found later.
+
+### Defaults one edit can undo
+
+| Default | Where | Value |
+| --- | --- | --- |
+| The most reports ruled at once | `board.inspector_rulings` | none: as many as places hold a report, up to Claude Code's limit |
+| The `order-inspector`'s model | `agents.<stem>.subagent_models` | `inherit`, the inspector's own |
+| Its effort | `[effort.subagents.inspector]` `order-inspector` | the inspector's own |
+| The most words in an answer | `board.answer_words` | 500 |
+| The paths that make an order strict | `board.strict_paths` | none |
+| The new faults that deny on a second look | `board.second_look_denies` | all four |
+| How deep the inspector's subagents nest | `[subagents.inspector]` `depth` | 2 |
+| Its helpers at once, for each report | `[subagents.inspector]` `concurrent` | 3 |
+| Who may record a fault found later | `[board.may]` `fault` | the vault, the planner, the inspector, the trades |
+
+### Limits
+
+- **An answer's file is in the system's temp folder,** so any agent allowed to write there could change one before it is
+  filed. The kit checks its order, its commit and its form, not who wrote it.
+- **Whether a fault is new, or in a part that changed, is checked by the path it names.** Where the kit cannot read the
+  repository it takes the answer's word. A fault counts as named before by its requirement, its question and its file, so
+  one in another place of the same file still denies; it is held back from `later` only at the same line. The paths an order touched are those of its commits since its pick; where they, or
+  its repository, cannot be told and `board.strict_paths` is set, it counts as strict.
+- **A ruling's tokens** are found by the run's description, so a run described another way is not counted.
+- **The trial is open:** ten reports the first factory has ruled on, ruled on again by these pages. It waits for the
+  owner's invented equivalents.
+
+### Upgrading
+
+1. Let the inspector finish what it is ruling on, or hand it back, before its files change: with the factory down, no
+   order is in the middle of a ruling. A report not ruled on yet stays reported, and the new inspector is told of it.
+2. **Take your own `inspector_rulings` line out of `factory.toml`, or the four stays.** Before the install: the inspector's
+   session is sized for as many as this says when its settings are written. Changed later, run `factory apply settings` and
+   restart the inspector.
+3. `factory apply kit v22.2`; `factory verify`; then `factory down`, `factory up`, `factory monitor restart`.
+4. **A factory with its own `[board.may]` rows** adds `fault` to each type that may record one, and `stuck` to the
+   inspector's where it is missing.
+5. A `depth` or `concurrent` of your own in `[subagents]` holds for the inspector too. With `depth = 1` its
+   `order-inspector` works without helpers.
+
+**A running factory.** Open orders carry no mark, and are judged when they are inspected. The figures start at the first
+ruling after the install. `upgrades/v22.2.toml` names the inspector's and the planner's files.
+
 ## v22.1
 
 **v22.1: the kit's tests answer in minutes.** From the owner's brief of 2026-12-23
@@ -203,42 +246,6 @@ Nothing else here reaches a factory: the rest is the kit's own tests.
 
 | Default | Where | Value |
 | --- | --- | --- |
-| The most reports ruled at once | `board.inspector_rulings` | none: as many as places hold a report, up to Claude Code's limit |
-| The `order-inspector`'s model | `agents.<stem>.subagent_models` | `inherit`, the inspector's own |
-| Its effort | `[effort.subagents.inspector]` `order-inspector` | the inspector's own |
-| The most words in an answer | `board.answer_words` | 500 |
-| The paths that make an order strict | `board.strict_paths` | none |
-| The new faults that deny on a second look | `board.second_look_denies` | all four |
-| How deep the inspector's subagents nest | `[subagents.inspector]` `depth` | 2 |
-| Its helpers at once, for each report | `[subagents.inspector]` `concurrent` | 3 |
-| Who may record a fault found later | `[board.may]` `fault` | the vault, the planner, the inspector, the trades |
-
-### Limits
-
-- **An answer's file is in the system's temp folder,** so any agent allowed to write there could change one before it is
-  filed. The kit checks its order, its commit and its form, not who wrote it.
-- **Whether a fault is new, or in a part that changed, is checked by the path it names.** Where the kit cannot read the
-  repository it takes the answer's word. The paths an order touched are those of its commits since its pick; where they, or
-  its repository, cannot be told and `board.strict_paths` is set, it counts as strict.
-- **A ruling's tokens** are found by the run's description, so a run described another way is not counted.
-- **The trial is open:** ten reports the first factory has ruled on, ruled on again by these pages. It waits for the
-  owner's invented equivalents.
-
-### Upgrading
-
-1. Let the inspector finish what it is ruling on, or hand it back, before its files change: with the factory down, no
-   order is in the middle of a ruling. A report not ruled on yet stays reported, and the new inspector is told of it.
-2. **Take your own `inspector_rulings` line out of `factory.toml`, or the four stays.** Before the install: the inspector's
-   session is sized for as many as this says when its settings are written. Changed later, run `factory apply settings` and
-   restart the inspector.
-3. `factory apply kit v22.2`; `factory verify`; then `factory down`, `factory up`, `factory monitor restart`.
-4. **A factory with its own `[board.may]` rows** adds `fault` to each type that may record one, and `stuck` to the
-   inspector's where it is missing.
-5. A `depth` or `concurrent` of your own in `[subagents]` holds for the inspector too. With `depth = 1` its
-   `order-inspector` works without helpers.
-
-**A running factory.** Open orders carry no mark, and are judged when they are inspected. The figures start at the first
-ruling after the install. `upgrades/v22.2.toml` names the inspector's and the planner's files.
 | How long a test file may take | `run_tests.py` `LINE` | 30 s |
 | The files allowed longer, each with its reason | `run_tests.py` `LONG` | 15 files |
 | What every quick run holds | `run_tests.py` `CORE` | 4 files |

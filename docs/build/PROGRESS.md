@@ -2833,3 +2833,10 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   matched; a failing row hidden by a second one; the session's side still stopped at 32 subagents; the brief did not say
   where a requirement's section is; the `code-checker` was not told light or strict; a report handed over as stuck did not
   end the inspector's order; the owner's time counted as ruling time; and the kit's own path refused for a read.
+- 2026-12-24 V22.2 review 3 (V22.1's da4b013 taken in): 9 findings, 8 real as written; 12 failures and errors on the code
+  before. A report whose task names no repository could not be inspected; a new fault in another file passed as one named
+  before; a range, a place with no line or a path with a space slipped past the changed-line check; `*/migrations/` never
+  matched; a replaced tests order's raise and frozen commit did not reach its code order; the figures went through every
+  run for every ruling; and the merge had put v22.2's defaults and upgrade steps inside v22.1's entry. The ninth, a check
+  order handed over, was cleared already, but also with reports left: now as any report. K3 to K5's tests moved to
+  `test_v22_2_looks.py`, under the 30 seconds each.

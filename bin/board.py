@@ -938,6 +938,17 @@ def _waits(order):
     return [("order", a) for a in order.get("after") or []] + [(l["kind"], l["id"]) for l in order.get("links") or []]
 
 
+def _stands_for(rec, oid):
+    """The order that does oid's work now: itself, or at the end of its replacements where it was withdrawn."""
+    seen = set()
+    while oid not in seen:
+        seen.add(oid)
+        o = rec.orders.get(oid) or {}
+        if o.get("status") == "withdrawn" and o.get("replaced_by"):
+            oid = o["replaced_by"]
+    return oid
+
+
 def _resolved(rec, kind, nid, seen=None):
     if kind == "order":
         o = rec.orders.get(nid) or {}
@@ -1352,7 +1363,7 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
         extra = list(more.get("extra", []))
         if verdict == "confirm" and o.get("kind") == "tests":                  # the tests freeze onto the code order
             for c in rec.orders.values():
-                if c.get("kind") == "code" and oid in (c.get("after") or []):
+                if c.get("kind") == "code" and any(_stands_for(rec, a) == oid for a in c.get("after") or []):
                     c = json.loads(json.dumps(c))
                     c["frozen"] = {"commit": o["report"]["commit"], "tests": o["report"].get("tests", {})}
                     if o.get("raised"):         # v22.2 (K3): what the inspection of the tests raised holds for the code
