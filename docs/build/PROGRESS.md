@@ -2771,3 +2771,18 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   GitHub's two test checks passed on the same commit. The five branches, merged in turn onto main, do not conflict.
 - 2026-12-23 V22: `v22-dev` cut from `main` at v21.7 (99c76957). The owner's package is in `docs/build/v22/` as it came
   (START-HERE and three briefs), with a "v22" section in PLAN.md, a box for each K item. No code changed.
+- 2026-12-24 V22.2 K1, K3, K4: the `order-inspector` (one a report) proposes a verdict in a file the kit checks
+  (`bin/inspections.py`) and the inspector files with `factory board rule <wo> --answer`; light or strict (`add order --risk`,
+  `board.strict_paths`, raised never lowered); every fault in one denial, a second look's new fault filed once as a task but for
+  four. Decided: plain `rule` is the owner's; an answer over 500 words is refused; twice unruled is stuck. Tests first: on the
+  code before, 34 of 34 in `test_v22_2_inspections.py` fail (their factory names the new command, so each fails at its start)
+  and the fence's new cases fail; now 34 pass, the fence 3,103 checks with 0 failed. The fence refused `factory board brief` to
+  everyone until its own new case showed it.
+- 2026-12-24 V22.2 K2: no fixed four: every place holding a report is ruled on at once, up to a written
+  `board.inspector_rulings` or Claude Code's 64 (32 on 4 GB or less), helpers counted; the screens say which. 7 of 7 in
+  `test_v22_2_every_place.py` failed before, 7 pass.
+- 2026-12-24 V22.2 K5: `rulings.jsonl`, `factory board fault`, and Efficiency's Inspections (light beside strict, faults found
+  later). The monitor's 7 new Python tests could not load before and 2 of 2 of the page's failed; all pass, 703 of the page's.
+- 2026-12-24 V22.2 release files: the CHANGELOG's entry, `upgrades/v22.2.toml`, `factory.toml.md`, OPEN Q38 (the choices to
+  check). `files.sha256` and `LATER_WORDS` re-recorded, one file added to the three folders. The trial is open: it waits for
+  the owner's ten invented reports.

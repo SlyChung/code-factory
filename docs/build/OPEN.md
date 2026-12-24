@@ -243,6 +243,31 @@ as a read of what the folder holds. So a trade that writes one of these can read
 Proposed: grep's options parsed there as grep parses them, `diff -r` recorded as a search, the scanner's pin moved, in a
 release of its own.
 
+### Q38 · Choices made building v22.2's inspections (2026-12-24, for the owner to check)
+
+The brief's three:
+
+1. **The subagent proposes the verdict and the inspector files it** without reading the evidence.
+2. **A new fault on a second look becomes a task,** apart from the four exceptions.
+3. **Three things are strict, and nothing else:** stored data; keys, sign-in or permissions; a contract others depend on.
+
+Made on the way, each undone by one edit until agents work by it:
+
+- **The answer is a file the kit checks,** and the plain `rule <wo> confirm|deny` is refused to every agent.
+- **Too long an answer is refused** (500 words), not cut: a cut one could lose a fault.
+- **The inspector may report an order stuck** where no answer can be filed; freed, it goes back to reported.
+- **Where the paths an order touched cannot be told, it is strict.** Where what changed since the last look cannot be told,
+  the answer's word is taken.
+- **What an inspection raised to strict holds** for the code order and for a replacement.
+- **A task filed from a second look** goes under the same goal and component, as its next task, and names its order.
+- **Trades keep the 20 subagents the kit assumed;** only the inspector is sized by Claude Code's 64 (32 on 4 GB or less).
+- **Any type that works orders may record a fault found later,** the millwright apart.
+
+**The trial** (ten rulings made again by the new pages) waits for the owner's invented reports. Until then nobody has
+measured whether light inspection misses a real fault; "faults found later" is the only sign of it.
+
+Until decided: as built.
+
 ## Closed
 
 - **Q33 · The watcher re-reads every order for each task it looks at** (raised by package 22, K3, 2026-12-13 → ruled

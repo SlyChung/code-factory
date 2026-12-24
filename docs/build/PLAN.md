@@ -1220,11 +1220,11 @@ first three briefs of seven; the later ones are not written.
 
 ### V22.2 ([V22.2-BRIEF-INSPECTIONS.md](v22/V22.2-BRIEF-INSPECTIONS.md); beside V22.1, which it takes in before its pull request)
 
-- [ ] K1, one subagent for each report.
-- [ ] K2, every place can be lent.
-- [ ] K3, light or strict, by risk.
-- [ ] K4, every fault in the first denial.
-- [ ] K5, measure it.
+- [x] K1, one subagent for each report.
+- [x] K2, every place can be lent.
+- [x] K3, light or strict, by risk.
+- [x] K4, every fault in the first denial.
+- [x] K5, measure it.
 - [ ] The trial: ten invented reports ruled on again. It waits for the owner's; nothing else waits for it.
 - [ ] Release: the CHANGELOG's entry with its defaults, the `upgrades/` file, the pull request into `v22-dev`.
 

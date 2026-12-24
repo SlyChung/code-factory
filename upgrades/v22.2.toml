@@ -1,0 +1,77 @@
+# What `factory apply kit v22.2` installs, in any factory, and how `factory verify` reads it back (docs/upgrade-toml.md).
+# Inspections that keep up: one order-inspector for each report proposes the verdict and the inspector files it; every
+# place holding a report is ruled on at once; an order is light or strict by risk; a denial lists every fault.
+# ORDER: the inspector finishes, or hands back, what it is ruling on before its files change: install with the factory down.
+# After it the owner takes their own `inspector_rulings` line out of factory.toml, or the four stays.
+# Agents by type only.
+release = "v22.2"
+
+[[change]]
+what = "the inspector's charter: one order-inspector for each report proposes the verdict, and the inspector files its answer; through its one import"
+agents = "type:inspector"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the inspector's order-inspector subagent, new: inspects one report whole and proposes the verdict"
+agents = "type:inspector"
+path = "{dir}/.claude/agents/order-inspector.md"
+check = "same_as"
+expect = "agents/inspector/order-inspector.md"
+
+[[change]]  # v19.4
+what = "the inspector's settings allow its order-inspector (factory apply settings)"
+agents = "type:inspector"
+path = "{dir}/.claude/settings.json"
+check = "contains"
+expect = "\"Agent(order-inspector)\""
+
+[[change]]
+what = "the inspector's test-inspector subagent: light or strict, and whether wrong code could still pass"
+agents = "type:inspector"
+path = "{dir}/.claude/agents/test-inspector.md"
+check = "same_as"
+expect = "agents/inspector/test-inspector.md"
+
+[[change]]
+what = "the inspector's code-checker subagent: every requirement of a light order in one, one each for a strict order"
+agents = "type:inspector"
+path = "{dir}/.claude/agents/code-checker.md"
+check = "same_as"
+expect = "agents/inspector/code-checker.md"
+
+[[change]]
+what = "the inspect a tests order skill, rendered from method/inspection.md"
+agents = "type:inspector"
+path = "{dir}/.claude/skills/inspect-a-tests-order/SKILL.md"
+check = "same_as"
+expect = "agents/inspector/skills/inspect-a-tests-order/SKILL.md"
+
+[[change]]
+what = "the inspect a code order skill, rendered from method/inspection.md"
+agents = "type:inspector"
+path = "{dir}/.claude/skills/inspect-a-code-order/SKILL.md"
+check = "same_as"
+expect = "agents/inspector/skills/inspect-a-code-order/SKILL.md"
+
+[[change]]
+what = "the planner's order-writer subagent: names the risk an order touches"
+agents = "type:planner"
+path = "{dir}/.claude/agents/order-writer.md"
+check = "same_as"
+expect = "agents/planner/order-writer.md"
+
+[[change]]
+what = "the write a task's orders skill, rendered from method/planning.md: --risk"
+agents = "type:planner"
+path = "{dir}/.claude/skills/write-a-tasks-orders/SKILL.md"
+check = "same_as"
+expect = "agents/planner/skills/write-a-tasks-orders/SKILL.md"
+
+[[change]]
+what = "the planner's charter: mark each order with the risk it touches; through its one import"
+agents = "type:planner"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
