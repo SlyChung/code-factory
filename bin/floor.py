@@ -1719,23 +1719,34 @@ def carriers(rec, spec_ids):
     moved or dropped takes a new task."""
     import board
     import closing
-    want, built = {i: [] for i in spec_ids}, {i: [] for i in spec_ids}
-    for tid in sorted(rec.tasks):
+    want = {i: [] for i in spec_ids}
+
+    def carried(tid):
         for r in board.requirements(rec.tasks[tid]):
             for line in r.get("lines") or []:
                 m = re.match(r"^\s*spec::\s*\^?(\S+)\s*$", line)
                 if m and m.group(1) in want:
-                    at, seen = tid, set()
-                    left = rec.tasks[tid].get("left") or {}
-                    if left.get("how") in ("moved", "dropped") and closing.finished(rec, tid, r):
-                        built[m.group(1)].append("%s, which built it and is done: a new task replaces %s" % (tid, r["id"]))
-                        continue
-                    while at in rec.tasks and rec.tasks[at].get("left") and at not in seen:
-                        seen.add(at)
-                        at = rec.tasks[at]["left"].get("to")
-                    if at in rec.tasks and at not in seen and at not in want[m.group(1)]:
-                        want[m.group(1)].append(at)
-    return {i: want[i] or built[i] for i in want}       # a task that carries it since is the one to change
+                    yield m.group(1), r
+
+    def built(tid, spec_id):
+        """The requirement of a task moved or dropped that had built what spec_id says, or None."""
+        if (rec.tasks[tid].get("left") or {}).get("how") not in ("moved", "dropped"):
+            return None
+        return next((r["id"] for i, r in carried(tid) if i == spec_id and closing.finished(rec, tid, r)), None)
+
+    for tid in sorted(rec.tasks):
+        for spec_id in dict.fromkeys(i for i, _ in carried(tid)):
+            at, seen = tid, set()
+            while at in rec.tasks and rec.tasks[at].get("left") and at not in seen and not built(at, spec_id):
+                seen.add(at)
+                at = rec.tasks[at]["left"].get("to")
+            if at not in rec.tasks or at in seen:
+                continue
+            done = built(at, spec_id)
+            says = "%s, done with it built: a new task takes %s's place, if none has" % (at, done) if done else at
+            if says not in want[spec_id]:
+                want[spec_id].append(says)
+    return want
 
 
 def phase_jobs(rec, first):

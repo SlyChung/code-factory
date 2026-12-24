@@ -48,6 +48,19 @@ class TheCheck(C.Checking):
         self.rule(self.reported(self.work(self.task("shop-t70", "delta", needed=R1), "masons")))
         self.assertIsNone(theloop.pick_refused(self.config(), "inspector", n, NOW), "nor after a ruling: no clear is coming")
 
+    def test_after_a_halt_it_is_told_the_checks_own_ending(self):
+        import theloop
+        from unittest import mock
+        self.under_way()
+        lanes, sent = {"inspector": {"state": "idle", "context_tokens": None, "last_call": NOW, "subs_running": 0}}, []
+        with mock.patch.object(theloop.halt, "last_resumed", lambda c: "2026-12-17T01:00:00+00:00"):
+            theloop.resume_tells(self.config(), self.board.load(self.vault), {}, lanes, lambda s: True, lambda: False,
+                                 lambda s, k: sent.append((s, k)) or ("submitted", ""), set(), set(), NOW)
+        line = next(k for s, k in sent if s == "inspector")
+        self.assertIn("The factory is resumed", line)
+        self.assertIn("factory board check end " + self.p()["check"]["order"], line)
+        self.assertNotIn("the-loop.md", line)
+
     def test_stopped_with_another_order_picked_too_each_is_told_its_own_ending(self):
         merge, = self.beside("alpha")
         self.board.pick(self.vault, merge, "inspector", NOW + MIN)

@@ -1696,7 +1696,7 @@ def owed(rec, task):
     if not item.get("gained") or item.get("left"):
         return []
     import unplanned
-    covered = {c for o in task_orders(rec, task) for c in o.get("covers") or []}
+    covered = {c for o in task_orders(rec, task) if o.get("kind") != "met" for c in o.get("covers") or []}     # one only checks
     return [r["id"] for r in requirements(item) if r["id"] in item["gained"] and r["id"] not in covered and not unplanned._met(r)]
 
 
@@ -2013,6 +2013,12 @@ def edit_line(vault, nid, old, new, who, now):
             if r["text"] != said.get(r["id"], r["text"]):
                 kept = [l for l in r.get("lines") or [] if not l.strip().startswith("met::") or l.strip() in given]
                 if kept != (r.get("lines") or []):
+                    import closing
+                    st = closing.of(rec)
+                    phase = st.phases.get(st.phase(nid)) or {} if kind == "tasks" else {}
+                    if phase.get("closed"):
+                        raise Refused("edit: %s is met, and phase %s is closed: what the spec says now is a new task's "
+                                      "(`factory board add task`), under an open goal" % (r["id"], phase["number"]))
                     r["lines"] = kept               # and it is owed (K3), or the task would be done without it
                     new_item["gained"] = sorted(set(new_item.get("gained") or []) | {r["id"]})
         if kind == "goals":

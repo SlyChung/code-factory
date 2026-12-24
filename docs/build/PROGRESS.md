@@ -3096,3 +3096,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   over the old ones once; the ids above are the new ones. Nothing else in them changed but that value and its allow-list line.
 - 2026-12-24 V22.3 review 52: 2 findings, both real: a met requirement said otherwise is owed, so its task is not done without
   it; and once a task carries a changed requirement again, the next change names that one alone. 2 tests, failing before.
+- 2026-12-24 V22.3 review 53: 4 findings, all real: a check order's cover does not stop a requirement said otherwise from being
+  owed; one of a closed phase is refused, naming a new task; what a task built before it was moved or dropped is always named,
+  beside any task that carries it since; and after a halt the inspector is told the phase check's own ending. 4 tests and more
+  of two, failing before.

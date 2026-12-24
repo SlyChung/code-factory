@@ -50,6 +50,7 @@ STOPPED_LINE = ("%s is still picked and your turn has ended with nothing filed f
 CHECK_LINE = ("%s, the phase check, is still picked and your turn has ended. Go on with it: factory board brief %s says what "
               "comes next (record each answer that has come back, dispatch the items left, then factory board check end %s). "
               "If its subagents are still running, end your turn.")
+CHECK_RESUMED = "The factory is resumed. " + CHECK_LINE
 
 
 def state_path(config):
@@ -1113,7 +1114,10 @@ def resume_tells(config, rec, state, lanes, running, gate_shut, send, skip, type
             if not first:
                 halt.pause(config.launcher["stagger_seconds"])
             first = False
-            got = send(stem, GO_ON_LINE % (oid, oid))
+            check = next((i for i in picked if rec.orders[i].get("kind") == "phase"), None)     # v22.3 (K6): its own ending
+            rest = [i for i in picked if i != check]
+            said = [CHECK_RESUMED % (check, check, check)] if check else []
+            got = send(stem, " ".join(said + ([GO_ON_LINE % (rest[0], rest[0])] if rest else [])))
             if not went_in(got):                  # v20.3 (K1): told only when it went in; the review of #53: and the
                 out.append((stem, "not told to go on with %s: did not go in (%s)" % (oid, not_in(got))))
                 owed.append(stem)                 # resume's tells are owed until every one has gone in

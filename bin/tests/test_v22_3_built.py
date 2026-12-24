@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""v22.3: what of a punch-list task is built or met when it leaves its list, and what becomes of that when the spec moves, the
+words change or the inspector says no. Found by its reviews, a test each; each failed on the code before its fix.
+
+    python3 -m unittest discover -s bin/tests -p 'test_v22_3_built.py'
+"""
+import os
+import sys
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import phases as P  # noqa: E402
+import test_v22_3_phase_check as C  # noqa: E402
+
+
+class Built(C.Checking):
+    DONE = "shop-t20, done with it built: a new task takes shop-t20-r1's place, if none has"
+
+    def part_built(self):
+        """self.a with two requirements of the spec, the first built and confirmed, the second with an order still open."""
+        self.board.add_requirement(self.vault, self.a, "And one more", "planner", P.NOW)
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            for n, r in enumerate(self.board.requirements(rec.tasks[self.a])):
+                r.setdefault("lines", []).append("  spec:: ^cart-r%d" % n)
+            self.board._save(self.vault, rec, "tasks", rec.tasks[self.a], "test", P.NOW, "set", {})
+        first = self.board.add_order(self.vault, self.a, "smiths", P.NOW, who="planner", covers=[self.a + "-r1"], extra={"kind": "code"})
+        self.board.add_order(self.vault, self.a, "smiths", P.NOW, who="planner", covers=[self.a + "-r2"], extra={"kind": "code"})
+        self.board.settle(self.vault, P.NOW)
+        self.rule(self.reported(first))
+
+    def built_orders(self):
+        import theloop
+        return " ".join(w for _, w in theloop.vault_orders(self.config(), self.rec(), P.NOW, P.NOW) if "built order" in w)
+
+    def test_the_vault_is_asked_of_what_nobody_built_only(self):
+        self.part_built()
+        self.cmd("planner", "drop", self.a, "--why", "nobody will use it")
+        self.assertEqual(self.t(self.a)["drop"]["holds"], [self.a + "-r2"])
+
+    def test_what_was_built_of_one_moved_is_marked(self):
+        self.part_built()
+        self.cmd("planner", "move", self.a, "--to", "shop-t9", "--why", "it covers the rest")
+        self.assertIn(": " + self.a, self.built_orders())
+        order = next(o for o in self.rec().orders.values() if o.get("kind") == "built" and o["task"] == self.a)
+        self.assertIn("only shop-t20-r1 of it is built; shop-t20-r2 was moved to shop-t9", order["text"])
+        self.assertIn(order["text"], self.cmd("owner", "show", order["id"]))
+        self.assertEqual(self.floor.carriers(self.rec(), ["cart-r0", "cart-r1"]), {
+            "cart-r0": [self.DONE], "cart-r1": ["shop-t9"]})
+
+    def test_a_part_built_task_merged_is_named_once_where_the_spec_changes(self):
+        self.part_built()
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        self.assertEqual(self.floor.carriers(self.rec(), ["cart-r0"]), {"cart-r0": [self.b]})
+
+    def test_what_was_built_and_then_said_otherwise_is_built_again(self):
+        self.part_built()
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        old = next(r for r in self.board.requirements(self.t(self.b)) if any("met::" in l for l in r["lines"]))
+        self.assertNotIn(old["id"], self.board.unbuilt_requirements(self.vault))
+        line = "- %s ^%s" % (old["text"], old["id"])
+        self.cmd("planner", "edit", self.b, line, "- The page says so in other words ^" + old["id"])
+        new = next(r for r in self.board.requirements(self.t(self.b)) if r["id"] == old["id"])
+        self.assertEqual(new["lines"], [l for l in old["lines"] if "met::" not in l])
+
+    def test_what_was_met_and_then_said_otherwise_is_owed(self):
+        rid = self.board.add_requirement(self.vault, self.a, "A second thing", "planner", P.NOW)
+        self.cmd("planner", "met", rid, "--where", "gamma/x.py:9")
+        self.assertEqual(self.board.owed(self.rec(), self.a), [])
+        self.cmd("planner", "edit", self.a, "- A second thing ^" + rid, "- A second thing, said otherwise ^" + rid)
+        self.assertEqual(self.board.owed(self.rec(), self.a), [rid])
+
+    def test_a_new_task_for_what_was_built_is_the_one_the_next_change_names(self):
+        self.part_built()
+        self.cmd("planner", "move", self.a, "--to", "shop-t9", "--why", "it covers the rest")
+        self.assertEqual(self.floor.carriers(self.rec(), ["cart-r0"]), {"cart-r0": [self.DONE]})
+        self.board.add_requirement(self.vault, self.b, "The page says so in other words", "planner", P.NOW, spec="cart-r0")
+        self.assertEqual(self.floor.carriers(self.rec(), ["cart-r0"]), {"cart-r0": [self.DONE, self.b]})
+
+    def test_what_a_task_built_for_one_merged_into_it_is_named_when_it_leaves_too(self):
+        self.part_built()
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        rid = next(r["id"] for r in self.board.requirements(self.t(self.b)) if any("met::" in l for l in r["lines"]))
+        self.cmd("planner", "move", self.b, "--to", "shop-t9", "--why", "it covers the rest")
+        self.assertEqual(self.floor.carriers(self.rec(), ["cart-r0"]), {"cart-r0": [
+            "shop-t21, done with it built: a new task takes %s's place, if none has" % rid]})
+
+    def met_and_checked(self):
+        """self.a's one requirement was met, and the inspector confirmed the kit's check order."""
+        rid = self.a + "-r1"
+        self.cmd("planner", "met", rid, "--where", "gamma/x.py:9")
+        oid = self.board.add_order(self.vault, self.a, "inspector", P.NOW, who="kit", covers=[rid], extra={
+            "kind": "met", "status": "reported", "list": "punch", "report": {"met": {rid: "gamma/x.py:9"}}})
+        self.rule(oid)
+        text = self.board.requirements(self.t(self.a))[0]["text"]
+        return rid, ("planner", "edit", self.a, "- %s ^%s" % (text, rid), "- It says so in other words ^" + rid)
+
+    def test_what_a_check_order_confirmed_and_then_said_otherwise_is_owed(self):
+        rid, edit = self.met_and_checked()
+        self.cmd(*edit)
+        self.assertEqual(self.board.owed(self.rec(), self.a), [rid])
+
+    def test_a_met_requirement_of_a_closed_phase_is_a_new_tasks_to_change(self):
+        rid, edit = self.met_and_checked()
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            phase = dict(rec.phases["phase-5"], closed=P.NOW)
+            self.board._save(self.vault, rec, "phases", phase, "owner", P.NOW, "close", {})
+        with self.assertRaisesRegex(self.board.Refused, "phase 5 is closed: what the spec says now is a new task's"):
+            self.board.edit_line(self.vault, *edit[2:], "planner", P.NOW)
+        self.assertIn("  met:: gamma/x.py:9", self.board.requirements(self.t(self.a))[0]["lines"])
+
+    def test_what_was_met_already_is_no_part_left_to_build(self):
+        self.part_built()
+        third = self.board.add_requirement(self.vault, self.a, "And a third", "planner", P.NOW)
+        self.cmd("planner", "met", third, "--where", "gamma/x.py:9")
+        self.cmd("planner", "move", self.a, "--to", "shop-t9", "--why", "it covers the rest")
+        self.assertIn("only shop-t20-r1, shop-t20-r3 of it is built; shop-t20-r2 was moved", self.closing.part_built(self.rec(), self.a))
+        self.assertEqual(self.board.unbuilt_requirements(self.vault), {self.a + "-r2"})
+
+    def denied_met(self, held=False):
+        """self.a's two requirements both met, says the planner; the inspector denies the first."""
+        self.board.add_requirement(self.vault, self.a, "And one more", "planner", P.NOW)
+        both = [self.a + "-r1", self.a + "-r2"]
+        for r in both:
+            self.cmd("planner", "met", r, "--where", "gamma/x.py:3")
+        oid = self.board.add_order(self.vault, self.a, "inspector", P.NOW, who="kit", covers=both, extra={
+            "kind": "met", "status": "reported", "list": "punch", "report": {"met": {r: "gamma/x.py:3" for r in both}}})
+        with mock.patch.object(self.closing.Standing, "goal_work", return_value=held):
+            self.rule(oid, "deny")
+        return self.o(oid)["status"], [any("met::" in l for l in r["lines"]) for r in self.board.requirements(self.t(self.a))]
+
+    def test_only_what_the_inspector_denied_is_met_no_more(self):
+        self.assertEqual(self.denied_met(), ("withdrawn", [False, True]))
+
+    def test_nor_once_a_close_has_carried_the_task_on(self):
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.tasks[self.a]["carried"] = [{"from": "shop-g1", "to": "shop-g2", "phase": "5", "at": P.NOW}]
+            rec.tasks[self.a]["front"]["goal"] = "[[shop-g2]]"
+            self.board._save(self.vault, rec, "tasks", rec.tasks[self.a], "test", P.NOW, "set", {})
+        self.assertIsNone(self.closing.of(self.rec()).kind(self.a))
+        self.assertEqual(self.denied_met(), ("withdrawn", [False, True]))
+
+    def test_nor_in_a_phase_with_no_lists(self):
+        with mock.patch.object(self.closing.Standing, "kind", return_value=None):
+            self.assertEqual(self.denied_met(held=True), ("stuck", [False, True]))
+
+    def test_nor_is_it_met_where_the_list_holds_the_phase(self):
+        self.assertEqual(self.denied_met(held=True), ("stuck", [False, True]))
+
+    def test_what_the_inspector_says_is_not_met_is_met_no_more(self):
+        self.cmd("planner", "met", self.a + "-r1", "--where", "gamma/x.py:3")
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            next(r for r in self.board.requirements(rec.tasks[self.a]))["lines"].append("  spec:: ^cart-r0")
+            self.board._save(self.vault, rec, "tasks", rec.tasks[self.a], "test", P.NOW, "set", {})
+        oid = self.board.add_order(self.vault, self.a, "inspector", P.NOW, who="kit", covers=[self.a + "-r1"], extra={
+            "kind": "met", "status": "reported", "list": "punch", "report": {"met": {self.a + "-r1": "gamma/x.py:3"}}})
+        self.rule(oid, "deny")
+        self.assertEqual(self.o(oid)["status"], "withdrawn")
+        self.assertNotIn("met::", str(self.t(self.a)["body"]))
+        self.cmd("planner", "drop", self.a, "--why", "nobody will use it")
+        self.assertEqual(self.t(self.a)["drop"]["holds"], [self.a + "-r1"], "the vault is asked")
+
+
+if __name__ == "__main__":
+    unittest.main()
