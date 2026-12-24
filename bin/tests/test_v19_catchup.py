@@ -622,6 +622,17 @@ class Monitor(C.Running):
         hc.close()
         return r.status, body
 
+    def read(self, port, cookie, path):
+        """What a screen gets: on a busy machine the first read may take longer than a request waits for it (v21, K8); the
+        answer says so (`pending`), and the screen asks again. Any other answer is given back as it is."""
+        import time as _time
+        deadline = _time.time() + 120
+        while True:
+            code, body = self.get(port, cookie, path)
+            if code != 503 or json.loads(body).get("pending") is not True or _time.time() > deadline:
+                return code, body
+            _time.sleep(0.2)
+
     def test_17_the_monitor_on_this_shape(self):
         import http.client
         import signal
@@ -655,7 +666,7 @@ class Monitor(C.Running):
         docs = {}
         for path in ("/api/snapshot", "/api/health", "/api/efficiency", "/api/board", "/api/roadmap", "/api/design",
                      "/api/routes", "/api/here", self.last_day()):
-            code, body = self.get(port, cookie, path)
+            code, body = self.read(port, cookie, path)
             self.assertEqual(code, 200, "%s: %s" % (path, body[:300]))
             docs[path] = json.loads(body)
         kit = docs["/api/health"].get("kit") or {}

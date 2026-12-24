@@ -281,6 +281,20 @@ ALL_SUITES = dict(run_tests.SUITES)
 class TheLine(InProcess):
     """K7: a test file over the line fails the run, by its recorded time or by a time no slow machine explains."""
 
+    def took(self, **seconds):
+        """Every piece of a run is taken to have needed these seconds ({test file's name: seconds}; 1.0 for another), so
+        that no line here is near what a process really needs to start, on any machine."""
+        class Timed(run_tests.Piece):
+            @property
+            def seconds(piece):
+                ran = piece.status is not None or piece.result is not None or piece.code is not None
+                return seconds.get(os.path.basename(piece.name).split(".")[0], 1.0) if ran else 0.0
+
+            @seconds.setter
+            def seconds(piece, measured):
+                pass
+        self.enterContext(mock.patch.object(run_tests, "Piece", Timed))
+
     def piece(self, name, seconds, recorded, status="ok"):
         p = run_tests.Piece("kit", "kit:" + name, ".", spec={}, recorded=recorded)      # here, what is committed
         p.seconds, p.status = seconds, status
@@ -305,13 +319,14 @@ class TheLine(InProcess):
 
     def test_a_slow_machine_s_own_times_do_not_turn_its_next_run_red(self):
         """The review of v22.1: a run's times are kept in .test-run and were then read as the recorded ones."""
-        self.write("tests/test_slow.py", "import time, unittest\nclass S(unittest.TestCase):\n"
-                                         "    def test_s(self):\n        time.sleep(0.5)\n")
-        self.write("tests/durations.json", json.dumps({"kit:tests/test_slow.py": 0.3}))
-        self.enterContext(mock.patch.object(run_tests, "LINE", 0.4))
+        self.write("tests/test_slow.py", OK)
+        self.write("tests/durations.json", json.dumps({"kit:tests/test_slow.py": 20.0}))
+        self.took(test_slow=45.0)
         for _ in range(3):
             code, out = self.main()
             self.assertEqual(code, 0, out)
+        with open(os.path.join(self.root, ".test-run", "durations.json")) as h:
+            self.assertEqual(json.load(h), {"kit:tests/test_slow.py": 45.0}, "over the line, and this machine's own")
 
     def test_a_slow_file_does_not_excuse_itself(self):
         """The second review of v22.1: the run's slowness counted the file it judged."""
@@ -323,19 +338,18 @@ class TheLine(InProcess):
     def test_record_judges_the_time_it_would_write(self):
         """The second review of v22.1: a time over the line was recorded from a green run, and then could not be put right
         by the same command, which failed on the old one."""
-        path = self.write("tests/test_slow.py", "import time, unittest\nclass S(unittest.TestCase):\n"
-                                                "    def test_s(self):\n        time.sleep(0.9)\n")
-        self.enterContext(mock.patch.object(run_tests, "LINE", 0.7))
+        path = self.write("tests/test_slow.py", OK)
+        self.took(test_slow=45.0)
         seed = self.write("tests/durations.json", "{}")
         self.assertEqual(self.main("--file", path)[0], 0, "a slow moment")
         code, out = self.main("--file", path, "--record")
         with open(seed) as h:
             self.assertEqual((code, json.load(h)), (1, {}), out)
-        self.write("tests/test_slow.py", OK)
+        self.took(test_slow=10.0)
         self.write("tests/durations.json", json.dumps({"kit:tests/test_slow.py": 45.0}))
         code, out = self.main("--file", path, "--record")
         with open(seed) as h:
-            self.assertLess(json.load(h)["kit:tests/test_slow.py"], 0.7, out)
+            self.assertEqual(json.load(h), {"kit:tests/test_slow.py": 10.0}, out)
         self.assertEqual(code, 0, out)
 
     def test_a_file_s_classes_count_together(self):
@@ -347,10 +361,9 @@ class TheLine(InProcess):
         self.assertEqual(self.over(self.piece("tests/test_x.py", run_tests.LINE * 4, run_tests.LINE - 5), *busy), [])
 
     def test_a_file_over_it_fails_the_run_and_runs_again_under_failed(self):
-        self.write("tests/test_slow.py", "import time, unittest\nclass S(unittest.TestCase):\n"
-                                         "    def test_s(self):\n        time.sleep(1.2)\n")
+        self.write("tests/test_slow.py", OK)
         self.write("tests/test_ok.py", OK)
-        self.enterContext(mock.patch.object(run_tests, "LINE", 0.6))
+        self.took(test_slow=90.0)
         code, out = self.main()
         self.assertEqual(code, 1, out)
         self.assertIn("FAILED kit:tests/test_slow.py", out)
@@ -358,7 +371,7 @@ class TheLine(InProcess):
         self.assertIs(self.result()["passed"], False)
         self.main("--failed")
         self.assertEqual([p["name"] for p in self.result()["pieces"]], ["kit:tests/test_slow.py"])
-        self.enterContext(mock.patch.dict(run_tests.LONG, {"tests/test_slow.py": "it sleeps"}))
+        self.enterContext(mock.patch.dict(run_tests.LONG, {"tests/test_slow.py": "it waits"}))
         self.assertEqual(self.main()[0], 0)
 
     def test_the_result_gives_the_total_the_slowest_and_the_change(self):

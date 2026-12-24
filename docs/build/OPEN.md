@@ -257,7 +257,9 @@ Built on the brief's defaults, for the owner to check. Each is one edit to undo.
 - **A starting shape is built once a process, not once a run:** its files hold their own path, so two processes cannot
   share one.
 - **A file of the board written in the last 2 seconds is always read again,** so two writes in one tick are never missed.
-- **The time on 12 workers is worked out, not measured:** the machine this was built on has 4 cores.
+- **The five-minute target is missed on the owner's server.** The 222 s for 12 workers was worked out from a 4-core machine.
+  Measured there on 2026-12-24 (12 workers, `5b2e26c`, V22.2 taken in): 661 s, and 7,826 s of work where 2,414 s is
+  recorded. One simulated day took 658 s, so it alone sets the length; no number of workers goes below it.
 
 Until decided: as built.
 

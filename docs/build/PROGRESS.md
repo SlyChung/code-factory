@@ -3118,3 +3118,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   what keeps the phase open says so. 1 test, failing before.
 - 2026-12-24 V22.3 review 61: 1 finding, real: where no later phase takes it, a task set aside is the planner's to finish or drop
   once the check has ended. More of 1 test, failing before.
+- 2026-12-24 V22.1, the owner's trial run (12 workers, `5b2e26c`): 9,654 of 9,661 passed, 5 skipped, 2 failed, both the tests'
+  own faults; no code of the kit changed. `test_a_slow_machine...` held a real process to a 0.4 s line, and there Python
+  alone took 0.9 s to start: it and two beside it now give the pieces' seconds instead of measuring them. `test_17_the_monitor...`
+  asked `/api/efficiency` once, where the monitor answers a first read over 1 s with a 503 marked `pending` by design (v21,
+  K8) and the page reads again: the test now does too. Shown failing with a slowed start (2 of 10) and with no wait for
+  the ledger (1 of 1), passing the same way after (10 of 10, 1 of 1). Q38 and the CHANGELOG now give the 661 s measured.
