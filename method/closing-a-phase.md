@@ -95,7 +95,8 @@ inspection could: **do not inspect a finished order again, or read all the code.
 
 **It has a budget,** `board.phase_check_points` of the week. At the limit no further item starts: record what is under
 way and end it. What was not covered is listed for the owner, who may add points; it then goes on, once it may start
-again, as a new order from there. A session that dies is picked up from what is recorded: run the brief again.
+again, as a new order from there. A report that comes in meanwhile is ruled on beside the check, through its own
+order-inspector (method/inspection.md). A session that dies is picked up from what is recorded: run the brief again.
 
 **It runs once.** Afterwards the fixes are inspected as any order is, and nothing else is checked again.
 

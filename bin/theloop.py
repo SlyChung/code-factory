@@ -963,6 +963,8 @@ START_PLACES_LINE = ("Your session is clear, and you have a place for each of th
 RULE_SEVERAL_LINE = ("%d reports wait for your verdict: rule these %d at once, the longest waiting first, one to a "
                      "repository, each through its own order-inspector (%s), and file each verdict by itself; any "
                      "other waits its turn (method/inspection.md). factory board jobs %s")
+RULE_ONE_LINE = ("%s waits for your verdict: rule it now, through an order-inspector of its own, beside your check; the check goes on "
+                 "as it is (method/closing-a-phase.md). factory board jobs %s")
 RULE_BESIDE_LINE = ("Those your order-inspectors are on go on as they are: start one for each of the others, and end your "
                     "turn")
 NOBODY_LINE = ("%s: %s picked and none of your subagents is running, and your turn has ended with nothing filed for "
@@ -1263,7 +1265,8 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
         if (at_work or key in (told.get(stem) or [])) and all(
                 told_since_report(state, stem, o, lane) for o in ruling):
             continue
-        line = RULE_SEVERAL_LINE % (len(waiting), n, ", ".join(o["id"] for o in ruling), stem)
+        line = RULE_SEVERAL_LINE % (len(waiting), n, ", ".join(o["id"] for o in ruling), stem) if n > 1 else (
+            RULE_ONE_LINE % (ruling[0]["id"], stem))
         if at_work:
             line += ". " + RULE_BESIDE_LINE
         got = send(stem, line)
@@ -1700,7 +1703,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         return [o for o in places.busy(rec, stem) if stem not in winding or o["id"] not in waited]
 
     def clear(stem, why, line=True, force=False):
-        if multi(stem) and not force and in_hand(stem):   # v21 (K3): never with an order in work, but past its
+        checking = any(o.get("kind") == "phase" for o in in_hand(stem))      # v22.3 (K6): hours long, with no extra place too
+        if (multi(stem) or checking) and not force and in_hand(stem):   # v21 (K3): never with an order in work, but past its
             owed.pop(stem, None)                  # context's cap (force)
             out.append((stem, "not cleared, %s in work: %s" % (", ".join(o["id"] for o in in_hand(stem)), why)))
             return

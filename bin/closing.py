@@ -1432,6 +1432,8 @@ def closing_items(rec, p, who, now, day):
         g["body"].append({"text": ["carried forward:: [[%s]] - left on the punch list when phase %s closed · to [[%s]]" % (t, n, to)]})
         item.setdefault("carried", []).append({"from": giver, "to": to, "phase": n, "at": now})
         item.pop("receiver", None)
+        if not item.get("list"):                  # one an inspection filed, on the list by default: the next phase reads it
+            item["list"] = {"on": PUNCH, "for": [], "because": None, "by": "kit", "at": now}
         _said(item, now, "carried to %s at the close of phase %s" % (to, n))
         out.append(("tasks", item))
     return out + [("goals", g) for _, g in sorted(goals.items())]

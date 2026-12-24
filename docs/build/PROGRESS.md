@@ -2976,3 +2976,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   budget reads the threshold as the gate does; a gap moved with its task is the later phase's, and the install's own gaps
   keep no task; with no extra places too the inspector is told of a report beside its check; what a closed phase left is no
   goal work until its new phase is open. 6 tests and more of one, failing before.
+- 2026-12-24 V22.3 review 13: 2 findings, both real, fixed. An inspector with a phase's check picked is not cleared after a
+  ruling, with no extra places too, so each report beside the check is told; a task carried at a close has its place on the
+  list written, so the next phase opens with it. 2 tests in a new file (`test_v22_3_reviews_end.py`), failing before.
