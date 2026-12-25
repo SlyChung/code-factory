@@ -486,6 +486,20 @@ class Failed(Real):
         self.assertIn("factory down closed it meanwhile", err)
         self.assertNotIn("toy-builders", subprocess.run(["tmux", "ls"], capture_output=True, text=True).stdout)
 
+    def test_a_restart_while_a_starts_environment_is_made_leaves_the_agent_up(self):
+        # the fifth review of it: the down ended the start going on, and the up gave up waiting for that start
+        fake, mark = os.path.join(self.sb, "fakebin", "conda"), os.path.join(self.sb, "restarted-once")
+        os.rename(fake, fake + "-itself")
+        with open(fake, "w") as h:
+            h.write('#!/bin/bash\nif [ ! -e "%s" ]; then : > "%s"; bash %s restart builders > "%s" 2>&1; fi\n'
+                    'exec "%s-itself" "$@"\n' % (mark, mark, shlex.quote(FACTORY_UP), mark, fake))
+        os.chmod(fake, 0o755)
+        code, out, err = self.run_up("up", "builders")
+        with open(mark) as h:
+            self.assertIn("another start of it is going on", h.read())
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.state("builders"), "up")
+
     def test_a_start_that_ends_so_closes_no_session_whose_name_begins_with_its_own(self):
         self.shell_session("toy-store-api")
         self.ending_server(99, meanwhile="bash %s down store >&2" % shlex.quote(FACTORY_UP))
@@ -505,6 +519,18 @@ class Failed(Real):
         self.assertIn("toy-store-api", subprocess.run([real, "ls"], capture_output=True, text=True).stdout)
         text = subprocess.run([real, "capture-pane", "-p", "-t", "=toy-store-api:"], capture_output=True, text=True).stdout
         self.assertNotIn("/exit", text)
+
+    def test_a_start_whose_session_goes_types_nothing_in_one_whose_name_begins_with_it(self):
+        self.shell_session("toy-store-api")
+        real = shutil.which("tmux", path="/usr/bin:/usr/local/bin:/bin")
+        with open(os.path.join(self.sb, "fakebin", "tmux"), "w") as h:      # its session goes as soon as it is made
+            h.write('#!/bin/bash\n%s "$@"; code=$?\n[ "$1" != new-session ] || %s kill-session -t =toy-store\nexit $code\n'
+                    % (real, real))
+        os.chmod(os.path.join(self.sb, "fakebin", "tmux"), 0o755)
+        self.assertEqual(self.run_up("up", "store")[0], 1)
+        time.sleep(0.5)
+        text = subprocess.run([real, "capture-pane", "-p", "-t", "=toy-store-api:"], capture_output=True, text=True).stdout
+        self.assertNotIn("store.sh", text)
 
     def test_a_tmux_that_makes_no_session_is_asked_three_times_and_said(self):
         asks = self.ending_server(99)

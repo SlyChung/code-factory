@@ -113,8 +113,8 @@ changes, so no `upgrades/` file and no window for the millwright. It carries v21
   that its server had exited, and that agent was not started. Its session is asked for again,
   three times in all, half a second apart (`bin/factory-up` `made`).
 - `factory down <agent>` while that agent's start had no session yet said "already down", and the agent came up after it. The
-  start ends.
-- `factory down <agent>` types and closes in that agent's session alone. With the session gone meanwhile, tmux took one whose
+  start ends, unless the agent is asked for again meanwhile (`factory restart`).
+- A start and a `factory down <agent>` type and close in that agent's session alone. With the session gone meanwhile, tmux took one whose
   name begins with it (`store`, `store-api`).
 
 ### Not changed
