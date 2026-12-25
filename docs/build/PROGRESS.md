@@ -2889,3 +2889,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   said "server exited unexpectedly" to a start made just after the only session was closed. Not the test's fault: it was
   reproduced with tmux alone (6 of about 6,000 under load), and `factory up` after `factory down` can meet it. `factory-up`
   asks again. 2 tests, both failing on the code before.
+- 2026-12-25 V21.9, the review of that: 1 finding, real: `test_v20_halt_door` reads which functions start a session, and the
+  first way of asking again had moved the command out of them. It stays in its callers.

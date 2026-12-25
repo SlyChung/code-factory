@@ -180,14 +180,14 @@ ensure_env() {
 # session_up reads the whole list, as env_exists does, so a session that is up never reads as down.
 tmux_sessions() { tmux list-sessions -F '#{session_name}' 2>/dev/null; }
 session_up()    { tmux_sessions | grep -xF -- "$1" >/dev/null; }
-# v21.9: a session of tmux's made, tried again when it fails and is not there. When the last session is closed (factory
-# down, or a bare shell just before its agent's start) the tmux server ends too, and a start that meets it ending is told
-# "server exited unexpectedly".
-new_session() {
-  local try
+# v21.9: made <session> <the command that makes it>: run again when it fails and the session is not there. When the last
+# session is closed (factory down, or a bare shell just before its agent's start) the tmux server ends too, and a start that
+# meets it ending is told "server exited unexpectedly". The command stays in its caller, where the halt's scan reads it.
+made() {
+  local s="$1" try; shift
   for try in 1 2 3; do
-    tmux new-session -d "$@" && return 0
-    if [ "$try" = 3 ] || session_up "$2"; then return 1; fi
+    "$@" && return 0
+    if [ "$try" = 3 ] || session_up "$s"; then return 1; fi
     sleep 0.5
   done
 }
@@ -371,7 +371,7 @@ start_one() {
     tmux kill-session -t "$s" 2>/dev/null
     printf 'x  %s: its session held only a shell; closed, and started again\n' "$name"
   fi
-  new_session -s "$s" -c "$dir" || { warn "$name: tmux new-session failed"; return 1; }
+  made "$s" tmux new-session -d -s "$s" -c "$dir" || { warn "$name: tmux new-session failed"; return 1; }
   # send-keys rather than passing the command to new-session, deliberately: the
   # shell outlives claude, so an exit shows as shell(!) in status instead of the
   # session vanishing and looking like it was never started.
@@ -446,7 +446,7 @@ start_watch() {
   halt_door || true          # V20, the halt (H2): the watcher starts; while halted its turn runs no pass
   local s="${SESSION_PREFIX}watch"
   if session_up "$s"; then printf '=  watcher already up\n'; return 0; fi
-  new_session -s "$s" -c "$ROOT" \
+  made "$s" tmux new-session -d -s "$s" -c "$ROOT" \
     "export FACTORY_TOML=$(printf '%q' "$CONFIG") && $(printf '%q' "$HERE/factory") watch" \
     || { warn "watcher: tmux new-session failed"; return 1; }
   printf '+  watcher started (%s)\n' "$s"
@@ -463,7 +463,7 @@ start_mcp() {
   fi
   local kit; kit="$(cd "$HERE/.." && pwd)"
   mkdir -p "$(dirname "$MCP_LOG")" && chmod 700 "$(dirname "$MCP_LOG")" 2>/dev/null
-  new_session -s "$MCP_SESSION" -c "$ROOT" \
+  made "$MCP_SESSION" tmux new-session -d -s "$MCP_SESSION" -c "$ROOT" \
     "export FACTORY_TOML=$(printf '%q' "$CONFIG") && exec $(printf '%q' "$MCP_PYTHON") $(printf '%q' "$kit/factory_mcp/server.py") 2>>$(printf '%q' "$MCP_LOG")" \
     || { warn "factory mcp: tmux new-session failed"; return 1; }
   # the review of #40: started only once its address answers; a server that exits at once says why, from its log
