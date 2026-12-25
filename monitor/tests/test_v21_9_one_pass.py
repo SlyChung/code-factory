@@ -11,6 +11,7 @@ import random
 import re
 import threading
 import time
+import traceback
 import unittest
 from unittest import mock
 
@@ -53,7 +54,7 @@ class Names(Toy):
             self.assertEqual(sorted(find(slug)), sorted(want), slug)
             self.assertEqual([len(i) for i in find(slug)], [len(i) for i in want], slug)
         self.assertGreater(carried, 1000)
-        self.assertEqual(R.named_in({"clock-t1", "clock-t1-b"})("wo-7-clock-t1-b"), ["clock-t1-b", "clock-t1"],
+        self.assertEqual(R.named_in({"clock-t1", "clock-t1-b"})("re-clock-t1-b"), ["clock-t1-b", "clock-t1"],
                          "the longest first: a correction is counted on the first")
         self.assertEqual(R.named_in(set())("clock-t1"), [])
 
@@ -272,6 +273,23 @@ class Age(Toy):
         now[0] += ES.KEPT_SECONDS
         self.assertNotIn("kept", src.doc("")[1], "read again")
         self.assertEqual(list(src.estimates(self.GOAL)), ["g-planned"])
+
+    def test_a_failure_told_again_holds_nothing_of_the_requests_before(self):
+        now = [T0 + 2 * DAY]
+        src = self.source(now)
+        src.poll()
+        now[0] += 6 * 3600
+        with mock.patch.object(ES.efficiency_records, "read", side_effect=OSError):
+            self.assertRaises(OSError, src.poll)
+        depths = []
+        with mock.patch.object(src, "poll"):      # the next pass is under way
+            for _ in range(3):
+                try:
+                    src.estimates(self.GOAL)
+                except OSError as e:
+                    depths.append(len(traceback.extract_tb(e.__traceback__)))
+        self.assertEqual(len(set(depths)), 1, depths)
+        self.assertEqual(len(depths), 3)
 
     def test_figures_made_during_a_slow_pass_say_how_old_their_records_are(self):
         now = [T0 + 2 * DAY]
