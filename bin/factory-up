@@ -180,6 +180,12 @@ ensure_env() {
 # session_up reads the whole list, as env_exists does, so a session that is up never reads as down.
 tmux_sessions() { tmux list-sessions -F '#{session_name}' 2>/dev/null; }
 session_up()    { tmux_sessions | grep -xF -- "$1" >/dev/null; }
+# what a start ends with that a factory down met on its way: 5 for the kit's own, which holds it against nobody
+went_down() {
+  warn "$1: not started: factory down closed it meanwhile"
+  [ -z "${CLAUDE_ARGS:-}${FACTORY_START_WAIT:-}" ] || return 5
+  return 1
+}
 # v21.9: made <session> <the command that makes it>: run again when it fails and the session is not there. When the last
 # session is closed (factory down, or a bare shell just before its agent's start) the tmux server ends too, and a start that
 # meets it ending is told "server exited unexpectedly". The command stays in its caller, where the halt's scan reads it.
@@ -371,7 +377,12 @@ start_one() {
     tmux kill-session -t "$s" 2>/dev/null
     printf 'x  %s: its session held only a shell; closed, and started again\n' "$name"
   fi
-  made "$s" tmux new-session -d -s "$s" -c "$dir" || { warn "$name: tmux new-session failed"; return 1; }
+  made "$s" tmux new-session -d -s "$s" -c "$dir"; local got=$?
+  if [ -e "$downed" ]; then                # v21.9: the factory down that came while there was no session to close
+    tmux kill-session -t "$s" 2>/dev/null
+    went_down "$name"; return $?
+  fi
+  [ "$got" = 0 ] || { warn "$name: tmux new-session failed"; return 1; }
   # send-keys rather than passing the command to new-session, deliberately: the
   # shell outlives claude, so an exit shows as shell(!) in status instead of the
   # session vanishing and looking like it was never started.
@@ -383,9 +394,7 @@ start_one() {
   claude_seen "$s" "$START_SEEN" "$ended" "$began" "$void"; local seen=$?
   rm -f "$began"
   if [ "$seen" -ne 0 ] && [ -e "$downed" ]; then
-    warn "$name: not started: factory down closed it meanwhile"
-    [ -z "${CLAUDE_ARGS:-}${FACTORY_START_WAIT:-}" ] || return 5
-    return 1
+    went_down "$name"; return $?
   fi
   case "$seen" in
     0) python3 "$HERE/agentup.py" helpers "$s" ;;
@@ -408,8 +417,9 @@ start_one() {
 stop_one() {
   local name="$1" s
   s="$(session_of "$name")"
+  # v21.8: for a start of it that is going on (start_one); v21.9: also one whose session is not there yet
+  [ ! -d "$LAUNCH_DIR" ] || : > "$LAUNCH_DIR/$name.down"
   session_up "$s" || { printf '=  %s already down\n' "$name"; return 0; }
-  [ ! -d "$LAUNCH_DIR" ] || : > "$LAUNCH_DIR/$name.down"        # v21.8: for a start of it that is going on (start_one)
 
   python3 "$HERE/typist.py" key "$s:" Escape 2>/dev/null
   sleep 0.3

@@ -2891,3 +2891,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   asks again. 2 tests, both failing on the code before.
 - 2026-12-25 V21.9, the review of that: 1 finding, real: `test_v20_halt_door` reads which functions start a session, and the
   first way of asking again had moved the command out of them. It stays in its callers.
+- 2026-12-25 V21.9, the second review of that: 1 finding, real (older, and asking again made it longer), fixed with a test that
+  failed on the code before: a `factory down` during a start that had no session yet did not stop the start.

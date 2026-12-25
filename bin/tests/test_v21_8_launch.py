@@ -444,13 +444,14 @@ class Failed(Real):
         code, out, err = self.run_up("up", "store")
         self.assertEqual(code, 0, err)
 
-    def ending_server(self, times):
-        """tmux as it answers while its server ends, the first `times` sessions asked of it. -> the file of the asks."""
+    def ending_server(self, times, meanwhile=":"):
+        """tmux as it answers while its server ends, the first `times` sessions asked of it, and what is run meanwhile.
+        -> the file of the asks."""
         real, asks = shutil.which("tmux", path="/usr/bin:/usr/local/bin:/bin"), os.path.join(self.sb, "asks")
         with open(os.path.join(self.sb, "fakebin", "tmux"), "w") as h:
             h.write('#!/bin/bash\nif [ "$1" = new-session ]; then echo x >> "%s"\n'
-                    '  [ "$(wc -l < "%s")" -gt %d ] || { echo "server exited unexpectedly" >&2; exit 1; }\nfi\n'
-                    'exec %s "$@"\n' % (asks, asks, times, real))
+                    '  [ "$(wc -l < "%s")" -gt %d ] || { %s; echo "server exited unexpectedly" >&2; exit 1; }\nfi\n'
+                    'exec %s "$@"\n' % (asks, asks, times, meanwhile, real))
         os.chmod(os.path.join(self.sb, "fakebin", "tmux"), 0o755)
         return asks
 
@@ -460,6 +461,16 @@ class Failed(Real):
         code, out, err = self.run_up("up", "store")
         self.assertEqual(code, 0, err)
         self.assertEqual(self.state(), "up")
+
+    def test_a_down_while_a_start_has_no_session_yet_ends_the_start(self):
+        # v21.9: it said "already down", and the agent came up after it
+        self.ending_server(1, meanwhile="bash %s down store >&2" % shlex.quote(FACTORY_UP))
+        code, out, err = self.run_up("up", "store", CLAUDE_ARGS="'the job'")
+        self.assertIn("already down", err)
+        self.assertEqual(code, 5, err)
+        self.assertIn("factory down closed it meanwhile", err)
+        self.assertNotIn("toy-store", subprocess.run(["tmux", "ls"], capture_output=True, text=True).stdout)
+        self.assertEqual(self.run_up("up", "store")[0], 0, "the next start is its own")
 
     def test_a_tmux_that_makes_no_session_is_asked_three_times_and_said(self):
         asks = self.ending_server(99)
