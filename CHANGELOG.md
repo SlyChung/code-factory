@@ -101,7 +101,8 @@ changes, so no `upgrades/` file and no window for the millwright. It carries v21
 - **One pass at a time.** The board's loop and every Roadmap and Efficiency request asked for a pass once the records were a
   minute old, and each began a whole one of its own beside those under way. Now one that finds a pass under way goes on with
   the records there are; only while there are none yet does it wait for the first.
-  When the last pass failed it fails too, so Health keeps the failure until a pass has worked.
+  Health keeps a failed pass until one has worked, and names one still under way after ten minutes; the screens go on with
+  the records there are.
 
 ### Not changed
 
@@ -114,6 +115,7 @@ changes, so no `upgrades/` file and no window for the millwright. It carries v21
 | Default | Where | Value |
 | --- | --- | --- |
 | A request that finds a pass under way is served from the records before it | `monitor/collector/efficiency_source.py` `poll` | on |
+| When a pass still under way is said to be stuck, and a request stops waiting for the first | `monitor/collector/efficiency_source.py` `STUCK_SECONDS` | 10 minutes |
 
 ### Upgrading
 

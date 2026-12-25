@@ -162,11 +162,42 @@ class OnePass(unittest.TestCase):
         first = self.ask()
         self.assertTrue(self.begun.wait(10))
         self.assertRaises(OSError, self.src.poll)
+        self.src.poll(serve=True)                 # a request goes on with the records there are
         self.go.set()
         first.join(10)
         self.now += DAY
         self.src.poll()                           # and no longer once one has worked
         self.assertEqual(self.passes, 3)
+
+    def test_the_screens_ask_to_be_served_whatever_the_last_pass_did(self):
+        class Asked(Exception):
+            pass
+        with mock.patch.object(self.src, "poll", side_effect=Asked) as poll:
+            self.src.store = mock.Mock()
+            self.assertRaises(Asked, self.src.estimates, [])
+            self.assertRaises(Asked, self.src._doc, None, None)
+        self.assertEqual(poll.call_args_list, [mock.call(serve=True)] * 2)
+
+    def test_a_pass_that_does_not_end_is_said(self):
+        self.go.set()
+        self.src.poll()
+        self.go.clear()
+        self.begun.clear()
+        self.now += DAY
+        self.ask()
+        self.assertTrue(self.begun.wait(10))
+        self.now += ES.STUCK_SECONDS - 1
+        self.src.poll()
+        self.now += 1
+        self.assertRaises(TimeoutError, self.src.poll)
+        self.src.poll(serve=True)
+
+    def test_a_first_pass_that_does_not_end_is_not_waited_for_for_ever(self):
+        self.ask()
+        self.assertTrue(self.begun.wait(10))
+        with mock.patch.object(ES, "STUCK_SECONDS", 0.2):
+            self.assertRaises(TimeoutError, self.src.poll)
+            self.assertRaises(TimeoutError, self.src.poll, serve=True)
 
     def test_a_pass_that_fails_leaves_the_next_one_free(self):
         with mock.patch.object(ES.efficiency_records, "read", side_effect=OSError):

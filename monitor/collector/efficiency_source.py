@@ -28,6 +28,7 @@ import kept
 
 LATE_DAYS = 31               # v21.7: the most days the watcher's first turn after a stop has written again
 CACHE_SECONDS = 60.0
+STUCK_SECONDS = 600.0    # v21.9: a pass under way for longer is said to be stuck, on Health
 KEPT_SECONDS = 30.0      # v21 (K8): a range's document is served this long before it is built again
 KEPT_RANGES = 16         # ranges kept at once; the oldest asked goes first
 FLEET_TYPES = ("vault", "planner", "inspector")   # serve every task: measured against the fleet's requirements
@@ -59,6 +60,7 @@ class EfficiencySource:
         self.lock = threading.Lock()
         self.reading = threading.Lock()  # v21.9: held for one whole pass, so there is never a second beside it
         self.ended, self.failed = 0, None    # v21.9: the passes ended, and what the last one failed with, or None
+        self.began = None                # v21.9: when the pass under way began, or None
         self.wait, self._kept = wait, {}    # v21 (K8): {(from, to): kept.Kept} when wait is set
         self._changes, self._changes_lock = None, threading.Lock()   # v21 (repair p4): (read_at, changes)
         self.costs = None
@@ -71,20 +73,23 @@ class EfficiencySource:
                 self.costs = order_costs.OrderCosts(vault, types=getattr(factory_site.SITE, "types", {}))
                 store.track_orders(self.costs.order_of)
 
-    def poll(self):
+    def poll(self, serve=False):
         """Re-read the records when they are older than CACHE_SECONDS. v21.9: one pass at a time. The board's loop and
         every Roadmap and Efficiency request ask for it; one that finds a pass under way goes on with the records there
         are, and waits only while there are none yet, for that one pass. Before it each began a whole pass of its own
-        beside the others. One that made no pass is told of the last one's failure as if it had: Health names it."""
+        beside the others.
+
+        The board's loop makes no pass then, but is told when the last one failed or this one is stuck, as Health reads a
+        quiet poll as one that worked. A request (serve) is given the records there are, whatever the last pass did."""
         if not self._old():
             return
-        ended = self.ended
-        if not self.reading.acquire(blocking=self.read_at is None):
-            return self._as_the_last_ended()
+        ended, first = self.ended, self.read_at is None
+        if not (self.reading.acquire(timeout=STUCK_SECONDS) if first else self.reading.acquire(blocking=False)):
+            return self._no_pass(serve)
         try:
             if self.ended != ended:                # one ended while this one waited, however long it took
-                return self._as_the_last_ended()
-            now = self.clock()
+                return self._no_pass(serve)
+            now = self.began = self.clock()
             try:
                 rec = efficiency_records.read(**self.args)
                 with self.lock:
@@ -96,14 +101,19 @@ class EfficiencySource:
                 self.failed = problem
                 raise
             finally:
-                self.ended += 1
+                self.ended, self.began = self.ended + 1, None
         finally:
             self.reading.release()
 
-    def _as_the_last_ended(self):
-        failed = self.failed
+    def _no_pass(self, serve):
+        """What a poll that made no pass of its own ends with: nothing, or why there may be no fresh records."""
+        if serve and self.read_at is not None:
+            return
+        failed, began = self.failed, self.began
         if failed is not None:
             raise failed.with_traceback(None)
+        if began is not None and (self.read_at is None or self.clock() - began >= STUCK_SECONDS):
+            raise TimeoutError("a pass has not ended")
 
     def _old(self):
         return self.read_at is None or self.clock() - self.read_at >= CACHE_SECONDS
@@ -217,7 +227,7 @@ class EfficiencySource:
         return code, doc
 
     def _doc(self, frm, to):
-        self.poll()
+        self.poll(serve=True)
         now = self.clock()
         ws = self.week_start()
         tw = dict(history_store.TOKEN_WEIGHT)
@@ -356,7 +366,7 @@ class EfficiencySource:
         with no tasks `not broken down yet`; none for an accomplished goal. Priced at the last four complete weeks."""
         if self.store is None:
             return {}
-        self.poll()
+        self.poll(serve=True)
         now = self.clock()
         ws = self.week_start()
         ws = ws if ws is not None else now
