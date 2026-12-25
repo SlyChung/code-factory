@@ -2885,3 +2885,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-25 V21.9, the fourteenth review: clear. The full run on that code (`24219ad`), as an ordinary user on the full clone:
   9,549 run, 9,544 passed, 0 failed, 5 skipped (no Claude CLI, Python 3.10 or playwright here; the drain's python3 fallback;
   the retired verdict template). A run before it had stopped at a concrete work-order number in the new test, since taken out.
+- 2026-12-25 V21.9, GitHub's run on Python 3.12: 1 of 9,547 failed, `test_a_helper_is_known_after_a_start_that_failed_too`: tmux
+  said "server exited unexpectedly" to a start made just after the only session was closed. Not the test's fault: it was
+  reproduced with tmux alone (6 of about 6,000 under load), and `factory up` after `factory down` can meet it. `factory-up`
+  asks again. 2 tests, both failing on the code before.

@@ -107,6 +107,12 @@ changes, so no `upgrades/` file and no window for the millwright. It carries v21
 - **A pass that never ends** (a disk that does not answer; git is given a minute a call) keeps the records as they are until
   it ends or the monitor is restarted (`factory monitor restart`): a second one beside it would wait on the same disk.
 
+### Fixed on the way
+
+- `factory up` right after the last tmux session was closed (`factory down`, or an agent's bare shell) could be told by tmux
+  that its server had exited, and that agent, the watcher or the MCP server was not started. The session is asked for again,
+  three times in all, half a second apart (`bin/factory-up` `new_session`).
+
 ### Not changed
 
 - The pass still runs on the board's loop, after the board, the work and the places, and before the lanes' lines.
@@ -125,8 +131,8 @@ changes, so no `upgrades/` file and no window for the millwright. It carries v21
 
 From v21.7 or v21.8: `factory verify`, and once it passes `factory apply kit forget` when a way back from the last install is
 kept (the kit takes no other release while one is); `factory apply kit v21.9`; `factory verify`; then `factory down`,
-`factory up`, and `factory monitor restart`. A factory already on v21.8 needs no `factory down` and `factory up`: only the
-monitor's code has changed since.
+`factory up`, and `factory monitor restart`. A factory already on v21.8 needs no `factory down` and `factory up`: what
+changed since is the monitor's code and how `factory up` starts a session.
 
 ## v21.8
 

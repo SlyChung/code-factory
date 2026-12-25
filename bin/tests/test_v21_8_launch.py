@@ -444,6 +444,31 @@ class Failed(Real):
         code, out, err = self.run_up("up", "store")
         self.assertEqual(code, 0, err)
 
+    def ending_server(self, times):
+        """tmux as it answers while its server ends, the first `times` sessions asked of it. -> the file of the asks."""
+        real, asks = shutil.which("tmux", path="/usr/bin:/usr/local/bin:/bin"), os.path.join(self.sb, "asks")
+        with open(os.path.join(self.sb, "fakebin", "tmux"), "w") as h:
+            h.write('#!/bin/bash\nif [ "$1" = new-session ]; then echo x >> "%s"\n'
+                    '  [ "$(wc -l < "%s")" -gt %d ] || { echo "server exited unexpectedly" >&2; exit 1; }\nfi\n'
+                    'exec %s "$@"\n' % (asks, asks, times, real))
+        os.chmod(os.path.join(self.sb, "fakebin", "tmux"), 0o755)
+        return asks
+
+    def test_a_start_that_meets_the_tmux_server_ending_is_made_again(self):
+        # v21.9: closing the last session ends the server; about one start in a thousand right after it met it ending
+        self.ending_server(1)
+        code, out, err = self.run_up("up", "store")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.state(), "up")
+
+    def test_a_tmux_that_makes_no_session_is_asked_three_times_and_said(self):
+        asks = self.ending_server(99)
+        code, out, err = self.run_up("up", "store")
+        self.assertEqual(code, 1)
+        self.assertIn("store: tmux new-session failed", err)
+        with open(asks) as h:
+            self.assertEqual(len(h.readlines()), 3)
+
     def test_a_shell_in_the_shell_does_not_hide_what_runs_in_it(self):
         # the eighth review: an rc file that ends in `bash`: the inner shell was noted, and the owner's editor under it lost
         import agentup
