@@ -3127,3 +3127,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-25 V21.9's fix, brought over from its branch off `main`: the Efficiency pass (a letter's tasks from its name's parts,
   each letter looked at a fixed number of times, one pass at a time), with its tests as they are there. The code went in with no
   conflict. Its CHANGELOG entry, PLAN and review log come when `main` is merged in, with v21.8.
+- 2026-12-25 V21.9's fix on `v22-dev`: its review is clear, and the full run (`7709ea7`, as an ordinary user, 4 workers, 1,143 s):
+  9,986 run, 9,981 passed, 0 failed, 5 skipped (the same five as on `main`).
