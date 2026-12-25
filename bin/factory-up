@@ -180,11 +180,20 @@ ensure_env() {
 # session_up reads the whole list, as env_exists does, so a session that is up never reads as down.
 tmux_sessions() { tmux list-sessions -F '#{session_name}' 2>/dev/null; }
 session_up()    { tmux_sessions | grep -xF -- "$1" >/dev/null; }
-# v21.9: each factory down leaves a mark of its own in <agent>.down. One that is not the mark there was when a start was
-# asked for (ASKED, start_alone's) came after it, and ends it: while it waits for another start, makes its environment,
-# or has its session.
+# v21.9: each factory down leaves a mark of its own in <agent>.down (a bare one in EVERYONE's too). One that is not the mark
+# there was when the start was asked for (ASKED, cmd_up's: "name<TAB>mark" lines) came after it, and ends it: while it waits
+# for its turn or for another start, makes its environment, or has its session. A mark is never taken away, which could
+# take a newer one: the start asked for after it writes it into <agent>.undone, and it ends nothing any more.
+EVERYONE="+all"                                            # no agent's name
 down_mark()  { cat "$LAUNCH_DIR/$1.down" 2>/dev/null; }
-down_since() { local mark; mark="$(down_mark "$1")"; [ -n "$mark" ] && [ "$mark" != "${ASKED:-}" ]; }
+asked_mark() { awk -F '\t' -v n="$1" '$1 == n { print $2 }' <<< "${ASKED:-}"; }
+put()        { printf '%s\n' "$2" > "$1.$$" && mv -f "$1.$$" "$1"; }      # whole, for whoever reads it meanwhile
+leave_mark() { [ ! -d "$LAUNCH_DIR" ] || put "$LAUNCH_DIR/$1.down" "$(date +%s)-$$-$RANDOM"; }
+undo_down()  { local mark; mark="$(asked_mark "$1")"; [ -z "$mark" ] || put "$LAUNCH_DIR/$1.undone" "$mark"; }
+down_since() {
+  local mark; mark="$(down_mark "$1")"
+  [ -n "$mark" ] && [ "$mark" != "$(asked_mark "$1")" ] && [ "$mark" != "$(cat "$LAUNCH_DIR/$1.undone" 2>/dev/null)" ]
+}
 # what a start ends with that a factory down met on its way: 5 for the kit's own, which holds it against nobody
 went_down() {
   warn "$1: not started: factory down closed it meanwhile"
@@ -271,7 +280,7 @@ halt_door() {
 # session holding something of somebody's; 5 its job not given, `factory down` having closed it meanwhile.
 # A bare start says 1 for each of these, but the watcher's own restart (FACTORY_START_WAIT) is told 3 and 5 apart.
 start_alone() {
-  local rc lock="$LAUNCH_DIR/$1.lock" ASKED; ASKED="$(down_mark "$1")"
+  local rc lock="$LAUNCH_DIR/$1.lock"
   { mkdir -p "$LAUNCH_DIR" && : >> "$lock"; } 2>/dev/null \
     || { warn "$1: not started: its launch folder $LAUNCH_DIR could not be written"; return 1; }
   exec 9>>"$lock"
@@ -280,7 +289,7 @@ start_alone() {
   # (factory restart, or down and then up, in the minutes its environment takes): that start goes on, or this one follows
   # it. Never for a start of the kit's own, which nobody asked for since; nor once that start's session was there.
   python3 "$HERE/agentup.py" lock 9 0 || {
-    [ -n "${CLAUDE_ARGS:-}${FACTORY_START_WAIT:-}" ] || [ -e "$LAUNCH_DIR/$1.made" ] || rm -f "$LAUNCH_DIR/$1.down"
+    [ -n "${CLAUDE_ARGS:-}${FACTORY_START_WAIT:-}" ] || [ -e "$LAUNCH_DIR/$1.made" ] || undo_down "$1"
     false
   } \
     || python3 "$HERE/agentup.py" lock 9 "$wait" || {
@@ -329,7 +338,8 @@ start_one() {
   s="$(session_of "$name")"
   if down_since "$name"; then went_down "$name"; return $?; fi      # it came while this start waited for another
   local there="$LAUNCH_DIR/$name.made"     # v21.9: once its session has been there: a down from then on has closed it
-  rm -f "$LAUNCH_DIR/$name.down" "$there"
+  rm -f "$there"
+  undo_down "$name"
 
   # Fail loudly on a missing directory: a roster pointing at a path that does not exist means a
   # rename has not happened yet, and silently skipping hides that.
@@ -437,10 +447,7 @@ stop_one() {
   s="$(session_of "$name")"
   # v21.8: for a start of it that is going on (start_one); v21.9: also one whose session is not there yet, but for a stop
   # of the kit's own (FACTORY_START_WAIT), which means the session it saw, not a start of the owner's
-  if [ -d "$LAUNCH_DIR" ] && { [ -z "${FACTORY_START_WAIT:-}" ] || session_up "$s"; }; then
-    local mark="$LAUNCH_DIR/$name.down"
-    printf '%s-%s-%s\n' "$(date +%s)" "$$" "$RANDOM" > "$mark.$$" && mv -f "$mark.$$" "$mark"
-  fi
+  if [ -z "${FACTORY_START_WAIT:-}" ] || session_up "$s"; then leave_mark "$name"; fi
   session_up "$s" || { printf '=  %s already down\n' "$name"; return 0; }
 
   # v21.9: "=" is this name alone: for a session gone meanwhile tmux takes another whose name begins with it
@@ -537,7 +544,8 @@ cmd_up() {
   local all=0; [ "$#" -eq 0 ] && all=1
   halt_door || true          # V20, the halt (H1): up works while halted, types nothing, and says so
 
-  local name dir env model type rc=0 first=1 r
+  local name dir env model type rc=0 first=1 r ASKED
+  ASKED="$({ selected "$@" 2>/dev/null | cut -f1; echo "$EVERYONE"; } | while read -r name; do printf '%s\t%s\n' "$name" "$(down_mark "$name")"; done)"
   while IFS=$'\t' read -r name dir env model type; do
     if [ "$all" -eq 1 ] && on_demand "$name"; then     # v18.2 (K7): the floor pass starts it per task
       printf '=  %s: on demand, started by the floor pass\n' "$name"; continue
@@ -546,6 +554,10 @@ cmd_up() {
     first=0
     start_alone "$name" "$dir" "$(env_of "$env")" "$model" || { r=$?; [ "$rc" -eq 1 ] || rc="$r"; }
   done < <(selected "$@")
+  if [ "$all" -eq 1 ] && down_since "$EVERYONE"; then
+    warn "the watcher and the MCP server: not started: factory down closed them meanwhile"
+    return 1
+  fi
   [ "$all" -eq 1 ] && usage_check start              # before the watcher that asks it
   [ "$all" -eq 1 ] && { start_watch || rc=1; }
   [ "$all" -eq 1 ] && { start_mcp || rc=1; }
@@ -556,6 +568,7 @@ cmd_up() {
 cmd_down() {
   local name dir env model type rc=0 r
   local w
+  [ "$#" -gt 0 ] || leave_mark "$EVERYONE"
   for w in watch fresh; do              # the watcher first, so it restarts and pokes no one (fresh: v16.7's session)
     if [ "$#" -eq 0 ] && session_up "${SESSION_PREFIX}$w"; then
       tmux kill-session -t "${SESSION_PREFIX}$w" 2>/dev/null && printf 'x  watcher stopped (%s)\n' "${SESSION_PREFIX}$w"

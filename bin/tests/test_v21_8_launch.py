@@ -122,7 +122,8 @@ class Long(Real):
         self.run_up("restart", "store")
         with open(path) as h:
             self.assertNotIn("section-1", h.read())
-        self.assertEqual(sorted(os.listdir(folder)), ["store.lock", "store.sh"])
+        self.assertEqual(sorted(os.listdir(folder)), ["store.down", "store.lock", "store.sh", "store.undone"],
+                         "its lock and the restart's own marks (v21.9), and no other copy of a prompt")
 
     def test_a_launch_file_that_cannot_be_written_starts_nothing(self):
         tools = self.config().at_root(self.config().layout["tools_dir"])
@@ -492,8 +493,8 @@ class Failed(Real):
         self.assertNotIn("toy-store", subprocess.run(["tmux", "ls"], capture_output=True, text=True).stdout)
         self.assertEqual(self.run_up("up", "store")[0], 0, "the next start is its own")
 
-    def while_its_environment_is_made(self, said):
-        """The builders' start, and what is SAID to factory-up meanwhile (shell text, UP being factory-up), once.
+    def while_its_environment_is_made(self, said, *names):
+        """The builders' start (NAMES's, or everyone's: "all"), and what is SAID to factory-up meanwhile (shell text, UP being factory-up), once.
         -> (its exit code, its stderr, what was answered)"""
         fake, mark = os.path.join(self.sb, "fakebin", "conda"), os.path.join(self.sb, "said-once")
         os.rename(fake, fake + "-itself")
@@ -501,7 +502,7 @@ class Failed(Real):
             h.write('#!/bin/bash\nif [ ! -e "%s" ]; then : > "%s"; ( %s ) > "%s" 2>&1; fi\nexec "%s-itself" "$@"\n' % (
                 mark, mark, said.replace("UP", "bash " + shlex.quote(FACTORY_UP)), mark, fake))
         os.chmod(fake, 0o755)
-        code, out, err = self.run_up("up", "builders")
+        code, out, err = self.run_up("up", *([] if names == ("all",) else names or ["builders"]))
         with open(mark) as h:
             return code, err, h.read()
 
@@ -514,6 +515,31 @@ class Failed(Real):
         # the fourth review of it: the mark was taken away once the environment stood, the longest part of a start
         code, err, answer = self.while_its_environment_is_made("UP down builders")
         self.assertIn("already down", answer)
+        self.is_down_by_the_owner(code, err)
+
+    def test_a_down_of_one_whose_turn_has_not_come_keeps_it_down(self):
+        # the eighth review of it: a start read which downs came before it when its turn came, not when it was asked for
+        code, err, answer = self.while_its_environment_is_made("UP down store", "builders", "store")
+        self.assertIn("already down", answer)
+        self.assertIn("store: not started: factory down closed it meanwhile", err)
+        self.assertEqual((code, self.state("builders"), self.state("store")), (1, "up", "down"))
+
+    def test_a_down_of_everyone_ends_the_start_of_everyone(self):
+        # the eighth review of it: the agents after it came up, then the watcher and the MCP server
+        code, err, answer = self.while_its_environment_is_made("UP down", "all")
+        self.assertEqual(code, 1, err)
+        self.assertIn("the MCP server: not started: factory down closed them meanwhile", err)
+        left = subprocess.run(["tmux", "ls", "-F", "#{session_name}"], capture_output=True, text=True).stdout.split()
+        self.assertEqual([s for s in left if "monitor" not in s], [], err)
+
+    def test_a_down_just_as_the_agent_is_asked_for_again_is_not_lost(self):
+        # the eighth review of it: the mark was taken away unread, a newer down's with it
+        fake = os.path.join(self.sb, "fakebin", "python3")
+        with open(fake, "w") as h:         # the second start's first look at the lock: the down comes while it is made
+            h.write('#!/bin/bash\nif [ "$2 $3 $4" = "lock 9 0" ] && [ -n "$SECOND" ]; then SECOND= bash %s down builders; fi\n'
+                    'exec %s "$@"\n' % (shlex.quote(FACTORY_UP), shlex.quote(sys.executable)))
+        os.chmod(fake, 0o755)
+        code, err, answer = self.while_its_environment_is_made("SECOND=1 UP up builders")
         self.is_down_by_the_owner(code, err)
 
     def test_the_kits_own_start_meanwhile_does_not_undo_the_down(self):

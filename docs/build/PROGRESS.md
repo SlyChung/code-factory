@@ -2905,3 +2905,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-25 V21.9, the seventh review of that: 2 findings, both real, each fixed with a test. Each down's mark is now its
   own, and a start is ended by any mark that came after it was asked for, also while it waits for another start; a stop of
   the kit's own that finds no session leaves none.
+- 2026-12-25 V21.9, the eighth review of that: 2 findings, both real, each fixed with a test. Which downs came before a start
+  is read when `factory up` is typed, for every agent it names (a bare down in the middle of a bare up leaves the watcher and
+  the MCP server down too), and a mark is never taken away: the start asked for after it notes it as undone.
