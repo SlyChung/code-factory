@@ -229,6 +229,9 @@ class OnePass(unittest.TestCase):
         self.assertEqual(app.failing_sources(), [])
         self.now += 1
         self.assertEqual(app.failing_sources(), [{"source": "efficiency", "since": iso(T0 + DAY), "error": "TimeoutError"}])
+        app.failing["efficiency"] = {"since": T0, "error": "OSError"}       # the pass before it failed: this one is stuck
+        self.assertEqual(app.failing_sources(), [{"source": "efficiency", "since": iso(T0), "error": "TimeoutError"}])
+        app.failing.clear()
         self.src.poll()                           # nobody waits for it
         self.src.poll(serve=True)
         self.go.set()
