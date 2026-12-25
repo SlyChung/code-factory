@@ -472,6 +472,20 @@ class Failed(Real):
         self.assertNotIn("toy-store", subprocess.run(["tmux", "ls"], capture_output=True, text=True).stdout)
         self.assertEqual(self.run_up("up", "store")[0], 0, "the next start is its own")
 
+    def test_a_down_while_a_starts_environment_is_made_ends_the_start(self):
+        # the fourth review of it: the mark was taken away once the environment stood, the longest part of a start
+        fake, mark = os.path.join(self.sb, "fakebin", "conda"), os.path.join(self.sb, "down-once")
+        os.rename(fake, fake + "-itself")
+        with open(fake, "w") as h:
+            h.write('#!/bin/bash\nif [ ! -e "%s" ]; then : > "%s"; bash %s down builders >&2; fi\nexec "%s-itself" "$@"\n' % (
+                mark, mark, shlex.quote(FACTORY_UP), fake))
+        os.chmod(fake, 0o755)
+        code, out, err = self.run_up("up", "builders")
+        self.assertTrue(os.path.exists(mark))
+        self.assertEqual(code, 1, err)
+        self.assertIn("factory down closed it meanwhile", err)
+        self.assertNotIn("toy-builders", subprocess.run(["tmux", "ls"], capture_output=True, text=True).stdout)
+
     def test_a_start_that_ends_so_closes_no_session_whose_name_begins_with_its_own(self):
         self.shell_session("toy-store-api")
         self.ending_server(99, meanwhile="bash %s down store >&2" % shlex.quote(FACTORY_UP))

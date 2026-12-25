@@ -2896,3 +2896,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-25 V21.9, the third review of that: 2 findings, both real. A start ended so, and a down, could reach a session whose
   name begins with the agent's: exact names now, 2 tests that failed on the code before. The watcher and the MCP server are
   not asked for again: they come up after the agents, and a down meanwhile would not have stopped them.
+- 2026-12-25 V21.9, the fourth review of that: 1 finding, real, fixed with a test that failed on the code before: a down while
+  the agent's environment was being made was still lost. The mark is cleared as a start begins, no later.

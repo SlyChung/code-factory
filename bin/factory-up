@@ -314,6 +314,8 @@ taken() {
 start_one() {
   local name="$1" dir="$2" env="$3" model="$4" s
   s="$(session_of "$name")"
+  local downed="$LAUNCH_DIR/$name.down"    # v21.9: a factory down from here on ends this start, its environment's minutes too
+  rm -f "$downed"
 
   # Fail loudly on a missing directory: a roster pointing at a path that does not exist means a
   # rename has not happened yet, and silently skipping hides that.
@@ -368,8 +370,8 @@ start_one() {
   # characters of a typed line, so a long first prompt (a spec job's) lost its end, its closing quote with it, and the
   # shell waited for the rest: claude never started. No other user's to read (0600): it holds the job's prompt.
   local launch="$LAUNCH_DIR/$name.sh"
-  local ended="$LAUNCH_DIR/$name.ended" downed="$LAUNCH_DIR/$name.down" began="$LAUNCH_DIR/$name.began"
-  { rm -f "$ended" "$downed" "$void" "$began" && ( umask 077 && printf ': > %q\n%s\n' "$began" "$cmd" > "$launch.new" ) && mv -f "$launch.new" "$launch"; } \
+  local ended="$LAUNCH_DIR/$name.ended" began="$LAUNCH_DIR/$name.began"
+  { rm -f "$ended" "$void" "$began" && ( umask 077 && printf ': > %q\n%s\n' "$began" "$cmd" > "$launch.new" ) && mv -f "$launch.new" "$launch"; } \
     || { rm -f "$launch.new"; warn "$name: not started: its launch file $launch could not be written"; return 1; }
 
   # read again: the environment may have taken minutes, and somebody may have started claude there by hand
