@@ -2908,3 +2908,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-25 V21.9, the eighth review of that: 2 findings, both real, each fixed with a test. Which downs came before a start
   is read when `factory up` is typed, for every agent it names (a bare down in the middle of a bare up leaves the watcher and
   the MCP server down too), and a mark is never taken away: the start asked for after it notes it as undone.
+- 2026-12-25 V21.9, the ninth review of that: 4 findings, all in what the fourth to the eighth had added: a down that ends a
+  start still making its environment. Decided: taken out, with its tests. The fault is older than v21.9 and not needed for
+  it, and each fix brought new cases (OPEN.md Q41). What stays: the start asked for again, the down that comes
+  between those tries (about a second), and exact session names. The entries of the fourth to the eighth above describe
+  what was taken out, but for the exact names of the fifth.

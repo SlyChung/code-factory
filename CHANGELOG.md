@@ -112,9 +112,8 @@ changes, so no `upgrades/` file and no window for the millwright. It carries v21
 - `factory up` right after the last tmux session was closed (`factory down`, or an agent's bare shell) could be told by tmux
   that its server had exited, and that agent was not started. Its session is asked for again,
   three times in all, half a second apart (`bin/factory-up` `made`).
-- `factory down <agent>` while that agent's start had no session yet, or had not come to its turn, said "already down", and the
-  agent came up after it. The start ends, unless the agent is asked for again meanwhile (`factory restart`). A bare
-  `factory down` in the middle of a bare `factory up` leaves the watcher and the MCP server down too.
+- `factory down <agent>` between those tries ends the start. One that comes earlier, while the agent's environment is made,
+  still says "already down", and the agent comes up after it, as before (OPEN.md Q41).
 - A start and a `factory down <agent>` type and close in that agent's session alone. With the session gone meanwhile, tmux took one whose
   name begins with it (`store`, `store-api`).
 
