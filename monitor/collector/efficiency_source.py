@@ -83,7 +83,8 @@ class EfficiencySource:
 
         The board's loop never waits for another's pass. It is told that the last one failed until one has worked, whoever
         made it: Health reads a quiet poll as one that worked. A request (serve) goes on with the records there are; only
-        while there are none yet does it wait for the first."""
+        while there are none yet does it wait for the first. A pass that never ends is not replaced (another would wait on
+        the same disk): Health names it, and `factory monitor restart` ends it."""
         if not self._old():
             return self._no_pass(serve)
         ended = self.ended
