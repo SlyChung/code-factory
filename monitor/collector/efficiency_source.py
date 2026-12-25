@@ -57,6 +57,7 @@ class EfficiencySource:
         self.checks = checks or (lambda: [])   # v21.6 (K2): the usage checks on record (bin/usagecheck.py)
         self.turned_day = None           # v21.7: the day of the watcher's newest turn seen here
         self.lock = threading.Lock()
+        self.reading = threading.Lock()  # v21.9: held for one whole pass, so there is never a second beside it
         self.wait, self._kept = wait, {}    # v21 (K8): {(from, to): kept.Kept} when wait is set
         self._changes, self._changes_lock = None, threading.Lock()   # v21 (repair p4): (read_at, changes)
         self.costs = None
@@ -70,15 +71,27 @@ class EfficiencySource:
                 store.track_orders(self.costs.order_of)
 
     def poll(self):
-        """Re-read the records when they are older than CACHE_SECONDS."""
-        now = self.clock()
-        if self.read_at is not None and now - self.read_at < CACHE_SECONDS:
+        """Re-read the records when they are older than CACHE_SECONDS. v21.9: one pass at a time. The board's loop and
+        every Roadmap and Efficiency request ask for it; one that finds a pass under way goes on with the records there
+        are, and waits only while there are none yet. Before it each began a whole pass of its own beside the others."""
+        if not self._old():
             return
-        rec = efficiency_records.read(**self.args)
-        with self.lock:
-            self.records, self.read_at = rec, now
-        if self.store is not None:
-            self.record_base(rec, now)
+        if not self.reading.acquire(blocking=self.read_at is None):
+            return
+        try:
+            if not self._old():                    # read while this one waited
+                return
+            now = self.clock()
+            rec = efficiency_records.read(**self.args)
+            with self.lock:
+                self.records, self.read_at = rec, now
+            if self.store is not None:
+                self.record_base(rec, now)
+        finally:
+            self.reading.release()
+
+    def _old(self):
+        return self.read_at is None or self.clock() - self.read_at >= CACHE_SECONDS
 
     def record_base(self, rec, now):
         """K8: the day's base measures (the records, the ledger's session starts, the meter, and what keeping it all

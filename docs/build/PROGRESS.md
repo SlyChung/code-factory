@@ -2849,3 +2849,8 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   clone: 9,531 run, 9,525 passed, 1 failed, 5 skipped. The one, `test_v20_halt_door`, looks for the restart's command in
   `fleetfresh.restart` itself, where a small inner function had taken it: written out again, with no change in what it
   does. That file, the new one and every file that names fleetfresh, run again: 25 files, none failed.
+- 2026-12-25 V21.9 K1, the collector's stops. The Efficiency pass compiled a pattern a task for every letter; past 512 tasks
+  Python's cache holds none of them. The names are read by their parts. Timing a whole pass on an invented factory (650 tasks,
+  20,000 letters) found a second spot, every letter gone through again for each work package: 61 s with the
+  first repair alone, 8 s with both, the same records. Chosen beyond the letters: one pass at a time, as every Roadmap request began its own. New file
+  `monitor/tests/test_v21_9_one_pass.py`, 7 tests: 4 failed and 1 errored on the code before, 0 now.

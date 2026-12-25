@@ -1,0 +1,161 @@
+"""v21.9: the Efficiency pass stays short however large the board and the mail, and there is one at a time
+(collector/efficiency_records.py, efficiency_source.py). A real board passed 512 tasks; Python keeps that many compiled
+patterns, so one a task was compiled again for every letter, and the collector stopped beating.
+
+  Names     a letter's tasks are read from its name with no pattern a task, and are the ones the patterns found
+  Letters   a pass looks at each letter a fixed number of times, not once more for each work package or task
+  One pass  a request that finds a pass under way goes on with the records there are; only the first ones wait
+"""
+import os
+import random
+import re
+import threading
+import unittest
+from unittest import mock
+
+from test_efficiency_records import DAY, T0, UTC, Toy
+
+import efficiency_records as R
+import efficiency_source as ES
+
+
+def by_patterns(task_ids, slug):
+    """What v21.8 found: a pattern a task."""
+    return [i for i in sorted(task_ids, key=len, reverse=True) if re.search(r"(?:^|-)%s(?:-|$)" % re.escape(i), slug)]
+
+
+class Names(Toy):
+    def test_no_pattern_is_compiled_for_a_task(self):
+        for n in range(4):
+            self.letter("builders", 2 + n, "orchestrator", "clock-t%d-extra-work" % (300 + n), "a work package")
+        ids = {"clock-t%d" % n for n in range(700)}
+        re.purge()
+        compiler = getattr(re, "_compiler", None) or re.sre_compile      # 3.10 has it under its old name
+        with mock.patch.object(compiler, "compile", side_effect=compiler.compile) as compiled:
+            got = R.read_letters(self.mail, ids)
+        self.assertIn(["clock-t303"], [L["tasks"] for L in got])
+        self.assertLess(compiled.call_count, 50, "a pattern a task a letter")
+
+    def test_the_tasks_a_name_carries_are_the_ones_the_patterns_found(self):
+        rnd = random.Random(9)
+        words = ["clock", "g1", "t1", "t11", "t2", "wo", "7", "store", "a.b", "", "x"]
+        ids = {"-".join(rnd.choices(words, k=rnd.randint(1, 3))) for _ in range(150)} - {""}
+        find = R.named_in(ids)
+        carried = 0
+        for _ in range(2000):
+            slug = "-".join(rnd.choices(words + ["t12", "report"], k=rnd.randint(1, 7)))
+            want = by_patterns(ids, slug)
+            carried += len(want)
+            self.assertEqual(sorted(find(slug)), sorted(want), slug)
+            self.assertEqual([len(i) for i in find(slug)], [len(i) for i in want], slug)
+        self.assertGreater(carried, 1000)
+        self.assertEqual(R.named_in({"clock-t1", "clock-t1-b"})("wo-7-clock-t1-b"), ["clock-t1-b", "clock-t1"],
+                         "the longest first: a correction is counted on the first")
+        self.assertEqual(R.named_in(set())("clock-t1"), [])
+
+
+class Counted(list):
+    looks = 0
+
+    def __iter__(self):
+        for x in super().__iter__():
+            Counted.looks += 1
+            yield x
+
+
+class Letters(Toy):
+    def looks(self, packages):
+        """How often a pass looks at a letter, each, with this many work packages nobody answered."""
+        letters = [{"box": "builders", "sender": "orchestrator", "t": T0 + n, "ask": "a work package", "tasks": ["old-t%d" % n],
+                    "words": 1, "wo": None, "supersedes": False, "correction": False, "verdict": None,
+                    "verdict_from": None, "digest": False} for n in range(packages)]
+        Counted.looks = 0
+        history = {"old-t%d" % n: [(T0, "open")] for n in range(packages)}        # tasks of no known component
+        with mock.patch.object(R, "read_letters", return_value=Counted(letters)), \
+                mock.patch.object(R, "board_history", return_value=history):
+            rec = R.read(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
+                         owner="amelia", crew={self.store: "builders"}, kit=self.kit, tz=UTC)
+        self.assertEqual(len(rec["active"]["builders"]), packages)
+        return Counted.looks / packages
+
+    def test_a_pass_looks_at_each_letter_as_often_however_many_there_are(self):
+        self.assertEqual(self.looks(50), self.looks(400))
+
+    def test_a_package_runs_to_the_agent_s_next_letter_about_the_task_after_it(self):
+        def letter(box, sender, t, ask, task):
+            return {"box": box, "sender": sender, "t": t, "ask": ask, "tasks": [task], "words": 1, "wo": None,
+                    "supersedes": False, "correction": False, "verdict": None, "verdict_from": None, "digest": False}
+        letters = [letter("vault", "builders", 1, "a reply", "old-t1"),                 # before it
+                   letter("builders", "orchestrator", 2, "a work package", "old-t1"),
+                   letter("vault", "builders", 2, "a reply", "old-t1"),                 # the same moment: not after it
+                   letter("vault", "builders", 3, "a reply", "old-t2"),                 # another task
+                   letter("vault", "inspector", 4, "a reply", "old-t1"),                # another agent
+                   letter("vault", "builders", 5, "a reply", "old-t1"), letter("vault", "builders", 6, "a reply", "old-t1"),
+                   letter("builders", "orchestrator", 7, "a work package", "old-t1")]
+        with mock.patch.object(R, "read_letters", return_value=letters), \
+                mock.patch.object(R, "board_history", return_value={"old-t1": [(0, "open")]}):
+            rec = R.read(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
+                         owner="amelia", crew={self.store: "builders"}, kit=self.kit, tz=UTC)
+        self.assertEqual(rec["active"]["builders"], [(2, 5, "old-t1"), (7, None, "old-t1")])
+
+
+class OnePass(unittest.TestCase):
+    def setUp(self):
+        self.now, self.passes = T0, 0
+        self.begun, self.go = threading.Event(), threading.Event()
+        self.addCleanup(self.go.set)
+        self.src = ES.EfficiencySource(vault=None, mail=None, runs=None, roster={}, owner="amelia", crew={}, kit=None, tz=UTC,
+                                       store=None, clock=lambda: self.now)
+        patch = mock.patch.object(ES.efficiency_records, "read", side_effect=self.read)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def read(self, **_):
+        self.passes += 1
+        n = self.passes
+        self.begun.set()
+        self.go.wait(20)
+        return {"pass": n}
+
+    def ask(self):
+        t = threading.Thread(target=self.src.poll, daemon=True)
+        t.start()
+        return t
+
+    def test_a_request_during_a_pass_starts_no_second_one_and_does_not_wait(self):
+        self.go.set()
+        self.src.poll()
+        self.go.clear()
+        self.begun.clear()
+        self.now += DAY
+        first = self.ask()
+        self.assertTrue(self.begun.wait(10))
+        second = self.ask()
+        second.join(5)
+        self.assertFalse(second.is_alive(), "it goes on with the records there are")
+        self.assertEqual((self.passes, self.src.records), (2, {"pass": 1}))
+        self.go.set()
+        first.join(10)
+        self.assertEqual(self.src.records, {"pass": 2})
+
+    def test_with_no_records_yet_a_request_waits_for_the_first_pass_and_reads_none_of_its_own(self):
+        first = self.ask()
+        self.assertTrue(self.begun.wait(10))
+        second = self.ask()
+        second.join(0.3)
+        self.assertTrue(second.is_alive())
+        self.go.set()
+        first.join(10)
+        second.join(10)
+        self.assertEqual((self.passes, self.src.records), (1, {"pass": 1}))
+
+    def test_a_pass_that_fails_leaves_the_next_one_free(self):
+        with mock.patch.object(ES.efficiency_records, "read", side_effect=OSError):
+            self.assertRaises(OSError, self.src.poll)
+        self.go.set()
+        self.src.poll()
+        self.assertEqual(self.src.records, {"pass": 1})
+
+
+if __name__ == "__main__":
+    unittest.main()
