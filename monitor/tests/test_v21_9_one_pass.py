@@ -144,10 +144,29 @@ class OnePass(unittest.TestCase):
         second = self.ask()
         second.join(0.3)
         self.assertTrue(second.is_alive())
+        self.now += DAY                           # a pass so slow its records are old as it ends
         self.go.set()
         first.join(10)
         second.join(10)
         self.assertEqual((self.passes, self.src.records), (1, {"pass": 1}))
+
+    def test_a_request_during_a_pass_is_told_the_last_one_failed(self):
+        """The board's loop takes a poll that says nothing as one that worked, and clears Health's failing line."""
+        self.go.set()
+        self.src.poll()
+        self.now += DAY
+        with mock.patch.object(ES.efficiency_records, "read", side_effect=OSError):
+            self.assertRaises(OSError, self.src.poll)
+        self.go.clear()
+        self.begun.clear()
+        first = self.ask()
+        self.assertTrue(self.begun.wait(10))
+        self.assertRaises(OSError, self.src.poll)
+        self.go.set()
+        first.join(10)
+        self.now += DAY
+        self.src.poll()                           # and no longer once one has worked
+        self.assertEqual(self.passes, 3)
 
     def test_a_pass_that_fails_leaves_the_next_one_free(self):
         with mock.patch.object(ES.efficiency_records, "read", side_effect=OSError):

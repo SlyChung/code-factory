@@ -58,6 +58,7 @@ class EfficiencySource:
         self.turned_day = None           # v21.7: the day of the watcher's newest turn seen here
         self.lock = threading.Lock()
         self.reading = threading.Lock()  # v21.9: held for one whole pass, so there is never a second beside it
+        self.ended, self.failed = 0, None    # v21.9: the passes ended, and what the last one failed with, or None
         self.wait, self._kept = wait, {}    # v21 (K8): {(from, to): kept.Kept} when wait is set
         self._changes, self._changes_lock = None, threading.Lock()   # v21 (repair p4): (read_at, changes)
         self.costs = None
@@ -73,22 +74,36 @@ class EfficiencySource:
     def poll(self):
         """Re-read the records when they are older than CACHE_SECONDS. v21.9: one pass at a time. The board's loop and
         every Roadmap and Efficiency request ask for it; one that finds a pass under way goes on with the records there
-        are, and waits only while there are none yet. Before it each began a whole pass of its own beside the others."""
+        are, and waits only while there are none yet, for that one pass. Before it each began a whole pass of its own
+        beside the others. One that made no pass is told of the last one's failure as if it had: Health names it."""
         if not self._old():
             return
+        ended = self.ended
         if not self.reading.acquire(blocking=self.read_at is None):
-            return
+            return self._as_the_last_ended()
         try:
-            if not self._old():                    # read while this one waited
-                return
+            if self.ended != ended:                # one ended while this one waited, however long it took
+                return self._as_the_last_ended()
             now = self.clock()
-            rec = efficiency_records.read(**self.args)
-            with self.lock:
-                self.records, self.read_at = rec, now
-            if self.store is not None:
-                self.record_base(rec, now)
+            try:
+                rec = efficiency_records.read(**self.args)
+                with self.lock:
+                    self.records, self.read_at = rec, now
+                if self.store is not None:
+                    self.record_base(rec, now)
+                self.failed = None
+            except Exception as problem:
+                self.failed = problem
+                raise
+            finally:
+                self.ended += 1
         finally:
             self.reading.release()
+
+    def _as_the_last_ended(self):
+        failed = self.failed
+        if failed is not None:
+            raise failed.with_traceback(None)
 
     def _old(self):
         return self.read_at is None or self.clock() - self.read_at >= CACHE_SECONDS

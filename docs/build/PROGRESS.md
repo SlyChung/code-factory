@@ -2854,3 +2854,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   20,000 letters) found a second spot, every letter gone through again for each work package: 61 s with the
   first repair alone, 8 s with both, the same records. Chosen beyond the letters: one pass at a time, as every Roadmap request began its own. New file
   `monitor/tests/test_v21_9_one_pass.py`, 7 tests: 4 failed and 1 errored on the code before, 0 now.
+- 2026-12-25 V21.9, the first review: 2 findings, both real, each fixed with a test that failed on the code before. A request
+  that waited for a first pass slower than a minute began another; one that found a pass under way cleared Health's failing line.
