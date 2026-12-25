@@ -16,6 +16,7 @@ factory-up on a tmux server of the test's own, with a stand-in named `claude` th
 import json
 import os
 import shlex
+import signal
 import shutil
 import stat
 import subprocess
@@ -316,6 +317,25 @@ class Again(Real):
         self.assertIn("already up", out[1][0])
         self.assertEqual([c["argv"][-1] for c in self.seen()], ["the job"])
 
+    def test_a_restart_of_a_start_whose_session_is_there_is_a_down_to_it(self):
+        # the sixth review of v21.9's: the up took the down's mark away before the start had read it: a failed start
+        self.write_toml("start_seen_seconds = 20\n")
+        self.slow_shell(4)
+        first = subprocess.Popen(["bash", U_UP, "up", "store"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                 env=dict(os.environ, TMPDIR=self.sb, CLAUDE_ARGS="'the job'"), start_new_session=True)
+        self.assertTrue(self.wait_for(lambda: self.pane_pid()))
+        time.sleep(1)
+        os.killpg(first.pid, signal.SIGSTOP)              # it looks again only once the owner's up is waiting for it
+        try:
+            self.run_up("down", "store")
+            self.assertFalse(self.pane_pid())
+            second = self.start("up", "store")
+            time.sleep(2)
+        finally:
+            os.killpg(first.pid, signal.SIGCONT)
+        out = [p.communicate(timeout=60) for p in (first, second)]
+        self.assertEqual((first.returncode, second.returncode), (5, 0), out)
+
     def test_a_job_for_a_session_already_up_is_said_not_to_be_given(self):
         import floor
         import repair
@@ -485,6 +505,19 @@ class Failed(Real):
         self.assertEqual(code, 1, err)
         self.assertIn("factory down closed it meanwhile", err)
         self.assertNotIn("toy-builders", subprocess.run(["tmux", "ls"], capture_output=True, text=True).stdout)
+
+    def test_the_kits_own_start_meanwhile_does_not_undo_the_down(self):
+        # the sixth review of it: the watcher's next pass asked for the agent the owner had just taken down
+        fake, mark = os.path.join(self.sb, "fakebin", "conda"), os.path.join(self.sb, "asked-once")
+        os.rename(fake, fake + "-itself")
+        with open(fake, "w") as h:
+            h.write('#!/bin/bash\nif [ ! -e "%s" ]; then : > "%s"; bash %s down builders; FACTORY_START_WAIT=0 bash %s up builders; '
+                    'fi >/dev/null 2>&1\nexec "%s-itself" "$@"\n' % (mark, mark, shlex.quote(FACTORY_UP), shlex.quote(FACTORY_UP),
+                                                                    fake))
+        os.chmod(fake, 0o755)
+        code, out, err = self.run_up("up", "builders")
+        self.assertIn("factory down closed it meanwhile", err)
+        self.assertEqual(code, 1)
 
     def test_a_restart_while_a_starts_environment_is_made_leaves_the_agent_up(self):
         # the fifth review of it: the down ended the start going on, and the up gave up waiting for that start

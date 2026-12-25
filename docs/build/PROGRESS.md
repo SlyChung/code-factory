@@ -2900,3 +2900,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   the agent's environment was being made was still lost. The mark is cleared as a start begins, no later.
 - 2026-12-25 V21.9, the fifth review of that: 2 findings, both real, each fixed with a test that failed on the code before. The
   start's own typing and closing by exact name too; a restart during a long environment build left the agent down.
+- 2026-12-25 V21.9, the sixth review of that: 2 findings, both real, each fixed with a test. A down is undone by the owner's
+  own next start alone, never the kit's; and not once the start going on had its session, which read it as a failure.

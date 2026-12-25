@@ -271,9 +271,13 @@ start_alone() {
     || { warn "$1: not started: its launch folder $LAUNCH_DIR could not be written"; return 1; }
   exec 9>>"$lock"
   local wait="${FACTORY_START_WAIT:-$START_SEEN}"          # the watcher's own starts wait for none (floor.session_start)
-  # v21.9: a down that came while the start going on had no session yet is over: this agent is wanted up again (factory
-  # restart, or down and then up, in the minutes its environment takes). That start goes on, or this one follows it.
-  python3 "$HERE/agentup.py" lock 9 0 || { session_up "$(session_of "$1")" || rm -f "$LAUNCH_DIR/$1.down"; false; } \
+  # v21.9: a down that came while the start going on had no session yet is over once the owner asks for the agent again
+  # (factory restart, or down and then up, in the minutes its environment takes): that start goes on, or this one follows
+  # it. Never for a start of the kit's own, which nobody asked for since; nor once that start's session was there.
+  python3 "$HERE/agentup.py" lock 9 0 || {
+    [ -n "${CLAUDE_ARGS:-}${FACTORY_START_WAIT:-}" ] || [ -e "$LAUNCH_DIR/$1.made" ] || rm -f "$LAUNCH_DIR/$1.down"
+    false
+  } \
     || python3 "$HERE/agentup.py" lock 9 "$wait" || {
     exec 9>&-
     warn "$1: not started: another start of it is going on (waited ${wait}s)"
@@ -281,6 +285,7 @@ start_alone() {
     return 1
   }
   start_one "$@" 9>&-; rc=$?
+  rm -f "$LAUNCH_DIR/$1.made"
   exec 9>&-
   return "$rc"
 }
@@ -318,7 +323,8 @@ start_one() {
   local name="$1" dir="$2" env="$3" model="$4" s
   s="$(session_of "$name")"
   local downed="$LAUNCH_DIR/$name.down"    # v21.9: a factory down from here on ends this start, its environment's minutes too
-  rm -f "$downed"
+  local there="$LAUNCH_DIR/$name.made"     # ... and this once its session has been there: such a down has closed it
+  rm -f "$downed" "$there"
 
   # Fail loudly on a missing directory: a roster pointing at a path that does not exist means a
   # rename has not happened yet, and silently skipping hides that.
@@ -384,6 +390,7 @@ start_one() {
     printf 'x  %s: its session held only a shell; closed, and started again\n' "$name"
   fi
   made "$s" tmux new-session -d -s "$s" -c "$dir"; local got=$?
+  : > "$there"
   if [ -e "$downed" ]; then                # v21.9: the factory down that came while there was no session to close
     tmux kill-session -t "=$s" 2>/dev/null       # this name alone, not one that begins with it
     went_down "$name"; return $?
