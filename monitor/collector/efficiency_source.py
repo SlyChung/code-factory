@@ -124,11 +124,15 @@ class EfficiencySource:
         """What a poll that made no pass of its own ends with: nothing, or why there may be no fresh records."""
         if serve and self.read_at is not None:
             return
-        failed = self.failed
-        if failed is not None:
-            raise failed.with_traceback(None)
+        if self.failed is not None:
+            raise self._failure()
         if serve:
             raise TimeoutError("the first pass has not ended")
+
+    def _failure(self):
+        """What the last pass failed with, to be raised again: without its traceback, which would grow by a request's
+        frames, and hold what is in them, each time it is raised."""
+        return (self.failed or RuntimeError("the records could not be read")).with_traceback(None)
 
     def _no_longer_read(self):
         """Raises when the records are older than OLD_SECONDS because the last read failed or a pass is stuck: today's
@@ -136,7 +140,7 @@ class EfficiencySource:
         last document with its age (kept.py), the Roadmap no estimates. A pass that is only slow stops neither."""
         if self.clock() - self.read_at > OLD_SECONDS:
             if self.unread:
-                raise self.failed or RuntimeError("the records could not be read")
+                raise self._failure()
             if self.stuck() is not None:
                 raise TimeoutError("a pass has not ended")
 
