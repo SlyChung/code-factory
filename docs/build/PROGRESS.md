@@ -2861,3 +2861,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-25 V21.9, the third review: 3 findings, all real, each fixed with a test that failed on the code before. The board's
   loop waited for a request's first pass; the Efficiency screen showed old records' figures as new; a request whose own pass
   failed was not served the records there were.
+- 2026-12-25 V21.9, the fourth review: 3 findings, all real, each fixed with a test that failed on the code before. A pass
+  that failed after its read, the board's loop's or a request's, was off Health at the next poll; one the board's loop itself
+  was stuck in was never named.

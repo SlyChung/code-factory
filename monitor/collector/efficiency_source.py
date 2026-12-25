@@ -79,11 +79,11 @@ class EfficiencySource:
         every Roadmap and Efficiency request ask for it, and before it each began a whole pass of its own beside the
         others. One that finds a pass under way makes none.
 
-        The board's loop never waits for another's pass. It is told when the last one failed or this one is stuck: Health
-        reads a quiet poll as one that worked. A request (serve) goes on with the records there are, whatever became of
+        The board's loop never waits for another's pass. It is told that the last one failed until one has worked, whoever
+        made it: Health reads a quiet poll as one that worked. A request (serve) goes on with the records there are, whatever became of
         the passes since; only while there are none yet does it wait for the first."""
         if not self._old():
-            return
+            return self._no_pass(serve)
         ended = self.ended
         if not self.reading.acquire(timeout=self._patience(serve)):
             return self._no_pass(serve)
@@ -118,11 +118,17 @@ class EfficiencySource:
         """What a poll that made no pass of its own ends with: nothing, or why there may be no fresh records."""
         if serve and self.read_at is not None:
             return
-        failed, began = self.failed, self.began
+        failed = self.failed
         if failed is not None:
             raise failed.with_traceback(None)
-        if began is not None and (serve or self.clock() - began >= STUCK_SECONDS):
-            raise TimeoutError("a pass has not ended")
+        if serve:
+            raise TimeoutError("the first pass has not ended")
+
+    def stuck(self):
+        """When the pass under way began, once it has run for STUCK_SECONDS; else None. Asked by Health's own reading of
+        what fails (collector.failing_sources), as the board's loop may be the one that is in it."""
+        began = self.began
+        return began if began is not None and self.clock() - began >= STUCK_SECONDS else None
 
     def _old(self):
         return self.read_at is None or self.clock() - self.read_at >= CACHE_SECONDS

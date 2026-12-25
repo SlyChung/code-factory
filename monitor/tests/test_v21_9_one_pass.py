@@ -10,12 +10,14 @@ import os
 import random
 import re
 import threading
+import time
 import unittest
 from unittest import mock
 
 from test_collector_history import iso
 from test_efficiency_records import DAY, T0, UTC, Toy
 
+import collector
 import efficiency_records as R
 import efficiency_source as ES
 import history_store as H
@@ -153,7 +155,7 @@ class OnePass(unittest.TestCase):
         self.assertEqual((self.passes, self.src.records), (1, {"pass": 1}))
 
     def test_the_board_s_loop_never_waits_for_a_request_s_pass(self):
-        """It rebuilds the board and the lanes too: with the first pass under way it goes on, and once stuck is told."""
+        """It rebuilds the board and the lanes too: with the first pass under way it goes on."""
         self.ask()
         self.assertTrue(self.begun.wait(10))
         loop = self.ask(serve=False)
@@ -161,7 +163,7 @@ class OnePass(unittest.TestCase):
         self.assertFalse(loop.is_alive())
         self.src.poll()                           # quiet: that pass may yet end
         self.now += ES.STUCK_SECONDS
-        self.assertRaises(TimeoutError, self.src.poll)
+        self.src.poll()
         self.assertRaises(TimeoutError, self.src.poll, serve=True)      # at once: it has had its time
         self.assertEqual(self.passes, 1)
 
@@ -204,10 +206,31 @@ class OnePass(unittest.TestCase):
         self.ask()
         self.assertTrue(self.begun.wait(10))
         self.now += ES.STUCK_SECONDS - 1
-        self.src.poll()
+        app = collector.App.__new__(collector.App)
+        app.lock, app.failing, app.efficiency, app.iso = threading.Lock(), {}, self.src, iso
+        self.assertEqual(app.failing_sources(), [])
         self.now += 1
-        self.assertRaises(TimeoutError, self.src.poll)
+        self.assertEqual(app.failing_sources(), [{"source": "efficiency", "since": iso(T0 + DAY), "error": "TimeoutError"}])
+        self.src.poll()                           # nobody waits for it
         self.src.poll(serve=True)
+        self.go.set()
+        while self.src.stuck() is not None:
+            time.sleep(0.01)
+        self.assertEqual(app.failing_sources(), [])
+
+    def test_a_pass_that_fails_after_its_read_is_told_until_one_has_worked(self):
+        """The records are fresh then, whoever's pass it was: the day's measures and files are what is missing."""
+        self.go.set()
+        self.src.store = mock.Mock()
+        with mock.patch.object(self.src, "record_base", side_effect=ValueError):
+            self.src.poll(serve=True)             # a request's
+        for _ in range(2):
+            self.assertRaises(ValueError, self.src.poll)
+            self.src.poll(serve=True)
+        self.now += DAY
+        with mock.patch.object(self.src, "record_base"):
+            self.src.poll()
+        self.src.poll()
 
     def test_a_first_pass_that_does_not_end_is_not_waited_for_for_ever(self):
         self.ask()
