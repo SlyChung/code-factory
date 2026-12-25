@@ -2868,3 +2868,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   goals from old records and could not say so. The monitor's and the pages' suites before it: 2,038 run, 0 failed, 1 skipped.
 - 2026-12-25 V21.9, the sixth review: 1 finding, real, fixed with a test that failed on the code before: passes that work but
   take minutes lost the Roadmap its estimates. The bound now allows for two passes of the last one's length.
+- 2026-12-25 V21.9, the seventh review: 1 finding, real, fixed with a test that failed on the code before: the sixth's bound
+  still lost the estimates to a pass slower than the last. They go only when the last read failed or a pass is stuck.

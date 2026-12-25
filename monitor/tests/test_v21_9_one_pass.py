@@ -266,7 +266,7 @@ class Age(Toy):
         self.assertEqual(list(src.estimates(goal)), ["g-planned"])
 
     def test_a_slow_pass_that_works_keeps_the_roadmap_s_estimates(self):
-        """Its records are as old as it was long when it ends, and twice that before the next one's are there."""
+        """Its records are as old as it was long when it ends, and older before the next one's are there."""
         now, read = [T0 + 2 * DAY], R.read
         src = ES.EfficiencySource(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
                                   owner="amelia", crew={self.store: "builders"}, kit=self.kit, tz=UTC,
@@ -278,11 +278,12 @@ class Age(Toy):
         goal = [{"id": "g-planned", "place": "planned", "req_total": 6, "req_left": 6}]
         with mock.patch.object(ES.efficiency_records, "read", side_effect=slow):
             self.assertEqual(list(src.estimates(goal)), ["g-planned"])
-        now[0] += 240                             # as the next one ends
+        now[0] += 400                             # the next one is slower still, but at work
+        src.began = now[0] - 300
         with mock.patch.object(src, "poll"):
             self.assertEqual(list(src.estimates(goal)), ["g-planned"])
-            now[0] += 240
-            self.assertEqual(src.estimates(goal), {})
+            now[0] += ES.STUCK_SECONDS
+            self.assertEqual(src.estimates(goal), {}, "stuck")
 
 
 if __name__ == "__main__":
