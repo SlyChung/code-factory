@@ -2882,3 +2882,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   the first pass after a start, the board's loop made the lanes' lines from no records. It leaves them until there are some.
 - 2026-12-25 V21.9, the thirteenth review: 1 finding, real, fixed with a test that failed on the code before: Health went on
   naming the failure before a stuck pass, not the stuck pass.
+- 2026-12-25 V21.9, the fourteenth review: clear. The full run on that code (`24219ad`), as an ordinary user on the full clone:
+  9,549 run, 9,544 passed, 0 failed, 5 skipped (no Claude CLI, Python 3.10 or playwright here; the drain's python3 fallback;
+  the retired verdict template). A run before it had stopped at a concrete work-order number in the new test, since taken out.
