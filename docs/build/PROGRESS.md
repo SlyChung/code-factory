@@ -2858,3 +2858,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   that waited for a first pass slower than a minute began another; one that found a pass under way cleared Health's failing line.
 - 2026-12-25 V21.9, the second review: 2 findings, both real, each fixed with a test that failed on the code before. After one
   failed pass every request failed for the length of the next; a pass that never ended was never named, and held all others.
+- 2026-12-25 V21.9, the third review: 3 findings, all real, each fixed with a test that failed on the code before. The board's
+  loop waited for a request's first pass; the Efficiency screen showed old records' figures as new; a request whose own pass
+  failed was not served the records there were.

@@ -13,10 +13,12 @@ import threading
 import unittest
 from unittest import mock
 
+from test_collector_history import iso
 from test_efficiency_records import DAY, T0, UTC, Toy
 
 import efficiency_records as R
 import efficiency_source as ES
+import history_store as H
 
 
 def by_patterns(task_ids, slug):
@@ -117,8 +119,8 @@ class OnePass(unittest.TestCase):
         self.go.wait(20)
         return {"pass": n}
 
-    def ask(self):
-        t = threading.Thread(target=self.src.poll, daemon=True)
+    def ask(self, serve=True):
+        t = threading.Thread(target=self.src.poll, args=(serve,), daemon=True)
         t.start()
         return t
 
@@ -150,6 +152,19 @@ class OnePass(unittest.TestCase):
         second.join(10)
         self.assertEqual((self.passes, self.src.records), (1, {"pass": 1}))
 
+    def test_the_board_s_loop_never_waits_for_a_request_s_pass(self):
+        """It rebuilds the board and the lanes too: with the first pass under way it goes on, and once stuck is told."""
+        self.ask()
+        self.assertTrue(self.begun.wait(10))
+        loop = self.ask(serve=False)
+        loop.join(5)
+        self.assertFalse(loop.is_alive())
+        self.src.poll()                           # quiet: that pass may yet end
+        self.now += ES.STUCK_SECONDS
+        self.assertRaises(TimeoutError, self.src.poll)
+        self.assertRaises(TimeoutError, self.src.poll, serve=True)      # at once: it has had its time
+        self.assertEqual(self.passes, 1)
+
     def test_a_request_during_a_pass_is_told_the_last_one_failed(self):
         """The board's loop takes a poll that says nothing as one that worked, and clears Health's failing line."""
         self.go.set()
@@ -157,6 +172,8 @@ class OnePass(unittest.TestCase):
         self.now += DAY
         with mock.patch.object(ES.efficiency_records, "read", side_effect=OSError):
             self.assertRaises(OSError, self.src.poll)
+            self.src.poll(serve=True)             # a request whose own pass fails is served too
+        self.assertEqual(self.src.records, {"pass": 1})
         self.go.clear()
         self.begun.clear()
         first = self.ask()
@@ -196,7 +213,6 @@ class OnePass(unittest.TestCase):
         self.ask()
         self.assertTrue(self.begun.wait(10))
         with mock.patch.object(ES, "STUCK_SECONDS", 0.2):
-            self.assertRaises(TimeoutError, self.src.poll)
             self.assertRaises(TimeoutError, self.src.poll, serve=True)
 
     def test_a_pass_that_fails_leaves_the_next_one_free(self):
@@ -205,6 +221,22 @@ class OnePass(unittest.TestCase):
         self.go.set()
         self.src.poll()
         self.assertEqual(self.src.records, {"pass": 1})
+
+
+class Age(Toy):
+    def test_the_screen_says_how_old_figures_from_old_records_are(self):
+        now = [T0 + 2 * DAY]
+        src = ES.EfficiencySource(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
+                                  owner="amelia", crew={self.store: "builders"}, kit=self.kit, tz=UTC, wait=20,
+                                  store=H.HistoryStore(":memory:", iso, clock=lambda: now[0]), clock=lambda: now[0])
+        src.poll()
+        self.assertNotIn("kept", src.doc("")[1])
+        now[0] += 6 * 3600
+        with mock.patch.object(ES.efficiency_records, "read", side_effect=OSError):
+            code, doc = src.doc("")
+        self.assertEqual((code, doc["kept"]["age_seconds"]), (200, 6 * 3600))
+        now[0] += ES.KEPT_SECONDS
+        self.assertNotIn("kept", src.doc("")[1], "read again")
 
 
 if __name__ == "__main__":

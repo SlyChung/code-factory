@@ -102,7 +102,7 @@ changes, so no `upgrades/` file and no window for the millwright. It carries v21
   minute old, and each began a whole one of its own beside those under way. Now one that finds a pass under way goes on with
   the records there are; only while there are none yet does it wait for the first.
   Health keeps a failed pass until one has worked, and names one still under way after ten minutes; the screens go on with
-  the records there are.
+  the records there are, and say how old they are past three minutes.
 
 ### Not changed
 
@@ -116,6 +116,7 @@ changes, so no `upgrades/` file and no window for the millwright. It carries v21
 | --- | --- | --- |
 | A request that finds a pass under way is served from the records before it | `monitor/collector/efficiency_source.py` `poll` | on |
 | When a pass still under way is said to be stuck, and a request stops waiting for the first | `monitor/collector/efficiency_source.py` `STUCK_SECONDS` | 10 minutes |
+| How old the records are before the Efficiency screen says so | `monitor/collector/efficiency_source.py` `OLD_SECONDS` | 3 minutes |
 
 ### Upgrading
 

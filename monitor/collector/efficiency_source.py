@@ -29,6 +29,7 @@ import kept
 LATE_DAYS = 31               # v21.7: the most days the watcher's first turn after a stop has written again
 CACHE_SECONDS = 60.0
 STUCK_SECONDS = 600.0    # v21.9: a pass under way for longer is said to be stuck, on Health
+OLD_SECONDS = 180.0      # v21.9: the screen says how old its figures are once their records are older than this
 KEPT_SECONDS = 30.0      # v21 (K8): a range's document is served this long before it is built again
 KEPT_RANGES = 16         # ranges kept at once; the oldest asked goes first
 FLEET_TYPES = ("vault", "planner", "inspector")   # serve every task: measured against the fleet's requirements
@@ -75,16 +76,16 @@ class EfficiencySource:
 
     def poll(self, serve=False):
         """Re-read the records when they are older than CACHE_SECONDS. v21.9: one pass at a time. The board's loop and
-        every Roadmap and Efficiency request ask for it; one that finds a pass under way goes on with the records there
-        are, and waits only while there are none yet, for that one pass. Before it each began a whole pass of its own
-        beside the others.
+        every Roadmap and Efficiency request ask for it, and before it each began a whole pass of its own beside the
+        others. One that finds a pass under way makes none.
 
-        The board's loop makes no pass then, but is told when the last one failed or this one is stuck, as Health reads a
-        quiet poll as one that worked. A request (serve) is given the records there are, whatever the last pass did."""
+        The board's loop never waits for another's pass. It is told when the last one failed or this one is stuck: Health
+        reads a quiet poll as one that worked. A request (serve) goes on with the records there are, whatever became of
+        the passes since; only while there are none yet does it wait for the first."""
         if not self._old():
             return
-        ended, first = self.ended, self.read_at is None
-        if not (self.reading.acquire(timeout=STUCK_SECONDS) if first else self.reading.acquire(blocking=False)):
+        ended = self.ended
+        if not self.reading.acquire(timeout=self._patience(serve)):
             return self._no_pass(serve)
         try:
             if self.ended != ended:                # one ended while this one waited, however long it took
@@ -99,11 +100,19 @@ class EfficiencySource:
                 self.failed = None
             except Exception as problem:
                 self.failed = problem
-                raise
+                if not serve or self.read_at is None:
+                    raise
             finally:
                 self.ended, self.began = self.ended + 1, None
         finally:
             self.reading.release()
+
+    def _patience(self, serve):
+        """How long a poll waits for a pass under way: only a request does, with no records yet, until it is stuck."""
+        if not serve or self.read_at is not None:
+            return 0
+        began = self.began
+        return STUCK_SECONDS if began is None else min(STUCK_SECONDS, max(0, began + STUCK_SECONDS - self.clock()))
 
     def _no_pass(self, serve):
         """What a poll that made no pass of its own ends with: nothing, or why there may be no fresh records."""
@@ -112,7 +121,7 @@ class EfficiencySource:
         failed, began = self.failed, self.began
         if failed is not None:
             raise failed.with_traceback(None)
-        if began is not None and (self.read_at is None or self.clock() - began >= STUCK_SECONDS):
+        if began is not None and (serve or self.clock() - began >= STUCK_SECONDS):
             raise TimeoutError("a pass has not ended")
 
     def _old(self):
@@ -222,13 +231,15 @@ class EfficiencySource:
         if got is None:
             return kept.pending(info, "the ledger", self.clock)
         code, doc = got
+        if code == 200 and doc.get("read_at") is not None and self.clock() - doc["read_at"] > OLD_SECONDS:
+            info = dict(info, as_of=doc["read_at"], age=self.clock() - doc["read_at"])      # v21.9: as old as its records
         if code == 200 and info["age"] is not None and info["age"] > KEPT_SECONDS:
             doc = kept.stamp(doc, info, self.clock)
         return code, doc
 
     def _doc(self, frm, to):
         self.poll(serve=True)
-        now = self.clock()
+        now, read_at = self.clock(), self.read_at
         ws = self.week_start()
         tw = dict(history_store.TOKEN_WEIGHT)
         mw = {k.lower(): v for k, v in history_store.MODEL_WEIGHT.items()}
@@ -242,6 +253,7 @@ class EfficiencySource:
         doc["vault_work"] = self.vault_work(tw, mw, frm, to)         # v18.3 (K4)
         doc["orders"] = self.store.order_rows() if hasattr(self.store, "order_rows") else []   # v19.4 (K6)
         doc["timeline"] = self.timeline()
+        doc["read_at"] = read_at                                     # v21.9: when its records were read (epoch seconds)
         self.add_compactions(doc, frm, to)
         doc["weights_rows"] = self.mark_fitted(doc.get("fit") or {})
         doc["from"] = None if frm is None else datetime.datetime.fromtimestamp(frm, self.tz).date().isoformat()
