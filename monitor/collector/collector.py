@@ -344,7 +344,12 @@ class App:
     def failing_sources(self):
         """v15.1: the polled parts failing now, for Health: [{source, since (ISO, its first failure), error (the type)}]."""
         with self.lock:
-            items = sorted(self.failing.items())
+            failing = dict(self.failing)
+        stuck = getattr(self.efficiency, "stuck", None)      # v21.9: a pass that does not end, the board's loop in it or not
+        began = stuck() if stuck is not None else None
+        if began is not None:
+            failing.setdefault("efficiency", {"since": began, "error": "TimeoutError"})
+        items = sorted(failing.items())
         return [{"source": n, "since": self.iso(f["since"]), "error": f["error"]} for n, f in items]
 
     def efficiency_doc(self, query):

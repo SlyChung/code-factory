@@ -21,6 +21,7 @@ rejected (the inspector writes its verdict in words, not a field); a trade's act
 received to its next letter about that task; the orchestrator's from a task's claim to its being proposed done, from the
 board's history.
 """
+import bisect
 import datetime
 import os
 import re
@@ -311,6 +312,21 @@ def notes_history(vault):
 
 
 # ------------------------------------------------------------------ letters
+def named_in(task_ids):
+    """-> find(slug): the board IDs a letter's name carries, whole (between hyphens or at an end), longest first.
+
+    v21.9: read from the name's own parts, never by a pattern an ID. Python keeps 512 compiled patterns; a board with
+    more tasks than that had every one compiled again for every letter, and a pass took minutes."""
+    order = {i: n for n, i in enumerate(sorted(task_ids, key=len, reverse=True))}
+    sizes = sorted({i.count("-") + 1 for i in order})
+
+    def find(slug):
+        parts = slug.split("-")
+        found = {"-".join(parts[at:at + n]) for n in sizes for at in range(len(parts) - n + 1)}
+        return sorted(found & order.keys(), key=order.get)
+    return find
+
+
 def read_letters(mail, task_ids):
     """[{box, sender, t, ask, supersedes, tasks, slug_words}] for every letter in every mailbox and its handled/. The
     subject is read for the inspector's verdict words (`verdict`: "tests rejected", "done not accepted" or None) and
@@ -321,7 +337,7 @@ def read_letters(mail, task_ids):
         boxes = sorted(b for b in os.listdir(mail) if b not in SKIP_BOXES and os.path.isdir(os.path.join(mail, b)))
     except OSError:
         return out
-    ids = sorted(task_ids, key=len, reverse=True)
+    ids = named_in(task_ids)
     for box in boxes:
         for folder in (os.path.join(mail, box), os.path.join(mail, box, letters_source.HANDLED)):
             try:
@@ -342,7 +358,7 @@ def read_letters(mail, task_ids):
                 except OSError:
                     continue
                 slug = m.group(3).lower()
-                tasks = [i for i in ids if re.search(r"(?:^|-)%s(?:-|$)" % re.escape(i), slug)]
+                tasks = ids(slug)
                 sender = letters_source.sender_of(headers, name)[0] or m.group(2)
                 if sender == factory_site.KIT_SENDER:
                     continue                  # v17.3 (K1): the kit's own letters (the watcher's) are no agent's
@@ -469,6 +485,13 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
         history = {tid: [(t["t"], t["state"])] for tid, t in tasks.items()}
     by_component = {os.path.basename(repo): trade for repo, trade in crew.items()}
     letters = read_letters(mail, set(tasks) | set(history))
+    # v21.9: each letter looked at once here, never all of them again for a task or a work package
+    packaged, sent = {}, {}                       # {task: the first trade given a package for it}; {(sender, task): [t]}
+    for L in letters:
+        for tid in L["tasks"]:
+            sent.setdefault((L["sender"], tid), []).append(L["t"])
+            if L["ask"].startswith("a work package") and roster.get(L["box"]) == "trade":
+                packaged.setdefault(tid, L["box"])
 
     def agent_of(tid):
         t = tasks.get(tid) or {}
@@ -476,10 +499,7 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
             return "vault"
         if t.get("component") in by_component:
             return by_component[t["component"]]
-        for L in letters:
-            if tid in L["tasks"] and L["ask"].startswith("a work package") and roster.get(L["box"]) == "trade":
-                return L["box"]
-        return None
+        return packaged.get(tid)
 
     def sub_for(agent, sub):
         return sub if roster.get(agent) == "trade" else ""
@@ -551,7 +571,9 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
         if not wanted or not L["ask"].startswith(wanted):
             continue
         for tid in L["tasks"]:
-            end = next((M["t"] for M in letters if M["sender"] == L["box"] and tid in M["tasks"] and M["t"] > L["t"]), None)
+            times = sent.get((L["box"], tid), [])                 # oldest first, as the letters are
+            after = bisect.bisect_right(times, L["t"])
+            end = times[after] if after < len(times) else None
             active.setdefault(L["box"], []).append((L["t"], end, tid))
     for tid, runs_ in history.items():
         if (tasks.get(tid) or {}).get("component") != "vault":
