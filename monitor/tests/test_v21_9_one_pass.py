@@ -247,43 +247,56 @@ class OnePass(unittest.TestCase):
 
 
 class Age(Toy):
-    def test_the_screen_says_how_old_figures_from_old_records_are(self):
+    GOAL = [{"id": "g-planned", "place": "planned", "req_total": 6, "req_left": 6}]
+
+    def source(self, now, **more):
+        return ES.EfficiencySource(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
+                                   owner="amelia", crew={self.store: "builders"}, kit=self.kit, tz=UTC,
+                                   store=H.HistoryStore(":memory:", iso, clock=lambda: now[0]), clock=lambda: now[0], **more)
+
+    def test_records_no_longer_read_make_no_new_figures(self):
+        """Today's tokens against an old day's requirements: the last document stays, with its age."""
         now = [T0 + 2 * DAY]
-        src = ES.EfficiencySource(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
-                                  owner="amelia", crew={self.store: "builders"}, kit=self.kit, tz=UTC, wait=20,
-                                  store=H.HistoryStore(":memory:", iso, clock=lambda: now[0]), clock=lambda: now[0])
-        src.poll()
-        self.assertNotIn("kept", src.doc("")[1])
-        now[0] += 6 * 3600
+        src = self.source(now, wait=20)
+        first = src.doc("")[1]
+        self.assertNotIn("kept", first)
         with mock.patch.object(ES.efficiency_records, "read", side_effect=OSError):
+            now[0] += 100                         # one read that failed takes nothing away yet
+            self.assertNotIn("kept", src.doc("")[1])
+            self.assertEqual(list(src.estimates(self.GOAL)), ["g-planned"])
+            now[0] += 6 * 3600
             code, doc = src.doc("")
-        self.assertEqual((code, doc["kept"]["age_seconds"]), (200, 6 * 3600))
-        goal = [{"id": "g-planned", "place": "planned", "req_total": 6, "req_left": 6}]
-        with mock.patch.object(ES.efficiency_records, "read", side_effect=OSError):
-            self.assertEqual(src.estimates(goal), {}, "the Roadmap cannot say how old an estimate is")
+            self.assertEqual((code, doc["kept"]["age_seconds"]), (200, 6 * 3600 + 100))
+            self.assertRaises(OSError, src.estimates, self.GOAL)
+            self.assertEqual(src.doc("from=" + iso(T0)[:10])[0], 503, "a range with no document yet")
         now[0] += ES.KEPT_SECONDS
         self.assertNotIn("kept", src.doc("")[1], "read again")
-        self.assertEqual(list(src.estimates(goal)), ["g-planned"])
+        self.assertEqual(list(src.estimates(self.GOAL)), ["g-planned"])
+
+    def test_figures_made_during_a_slow_pass_say_how_old_their_records_are(self):
+        now = [T0 + 2 * DAY]
+        src = self.source(now, wait=20)
+        src.poll()
+        now[0] += 300
+        with mock.patch.object(src, "poll"):      # one is under way
+            self.assertEqual(src.doc("")[1]["kept"]["age_seconds"], 300)
 
     def test_a_slow_pass_that_works_keeps_the_roadmap_s_estimates(self):
         """Its records are as old as it was long when it ends, and older before the next one's are there."""
         now, read = [T0 + 2 * DAY], R.read
-        src = ES.EfficiencySource(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
-                                  owner="amelia", crew={self.store: "builders"}, kit=self.kit, tz=UTC,
-                                  store=H.HistoryStore(":memory:", iso, clock=lambda: now[0]), clock=lambda: now[0])
+        src = self.source(now)
 
         def slow(**args):
             now[0] += 240
             return read(**args)
-        goal = [{"id": "g-planned", "place": "planned", "req_total": 6, "req_left": 6}]
         with mock.patch.object(ES.efficiency_records, "read", side_effect=slow):
-            self.assertEqual(list(src.estimates(goal)), ["g-planned"])
-        now[0] += 400                             # the next one is slower still, but at work
+            self.assertEqual(list(src.estimates(self.GOAL)), ["g-planned"])
+        now[0] += 500                             # the next one is slower still, but at work
         src.began = now[0] - 300
         with mock.patch.object(src, "poll"):
-            self.assertEqual(list(src.estimates(goal)), ["g-planned"])
+            self.assertEqual(list(src.estimates(self.GOAL)), ["g-planned"])
             now[0] += ES.STUCK_SECONDS
-            self.assertEqual(src.estimates(goal), {}, "stuck")
+            self.assertRaises(TimeoutError, src.estimates, self.GOAL)
 
 
 if __name__ == "__main__":

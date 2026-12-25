@@ -29,7 +29,7 @@ import kept
 LATE_DAYS = 31               # v21.7: the most days the watcher's first turn after a stop has written again
 CACHE_SECONDS = 60.0
 STUCK_SECONDS = 600.0    # v21.9: a pass under way for longer is said to be stuck, on Health
-OLD_SECONDS = 180.0      # v21.9: records older than this: Efficiency says how old, and the Roadmap shows no estimates
+OLD_SECONDS = 180.0      # v21.9: records older than this make no new figures once a read has failed or a pass is stuck
 KEPT_SECONDS = 30.0      # v21 (K8): a range's document is served this long before it is built again
 KEPT_RANGES = 16         # ranges kept at once; the oldest asked goes first
 FLEET_TYPES = ("vault", "planner", "inspector")   # serve every task: measured against the fleet's requirements
@@ -80,8 +80,8 @@ class EfficiencySource:
         others. One that finds a pass under way makes none.
 
         The board's loop never waits for another's pass. It is told that the last one failed until one has worked, whoever
-        made it: Health reads a quiet poll as one that worked. A request (serve) goes on with the records there are, whatever became of
-        the passes since; only while there are none yet does it wait for the first."""
+        made it: Health reads a quiet poll as one that worked. A request (serve) goes on with the records there are; only
+        while there are none yet does it wait for the first."""
         if not self._old():
             return self._no_pass(serve)
         ended = self.ended
@@ -127,6 +127,16 @@ class EfficiencySource:
             raise failed.with_traceback(None)
         if serve:
             raise TimeoutError("the first pass has not ended")
+
+    def _no_longer_read(self):
+        """Raises when the records are older than OLD_SECONDS because the last read failed or a pass is stuck: today's
+        tokens against an old day's tasks and requirements make figures that are wrong. The Efficiency screen then has its
+        last document with its age (kept.py), the Roadmap no estimates. A pass that is only slow stops neither."""
+        if self.clock() - self.read_at > OLD_SECONDS:
+            if self.unread:
+                raise self.failed or RuntimeError("the records could not be read")
+            if self.stuck() is not None:
+                raise TimeoutError("a pass has not ended")
 
     def stuck(self):
         """When the pass under way began, once it has run for STUCK_SECONDS; else None. Asked by Health's own reading of
@@ -249,6 +259,7 @@ class EfficiencySource:
 
     def _doc(self, frm, to):
         self.poll(serve=True)
+        self._no_longer_read()
         now, read_at = self.clock(), self.read_at
         ws = self.week_start()
         tw = dict(history_store.TOKEN_WEIGHT)
@@ -386,14 +397,12 @@ class EfficiencySource:
     def estimates(self, goals):
         """K7: {goal id: estimate} for the Roadmap: a planned goal on its requirements, a working one on those left, a goal
         with no tasks `not broken down yet`; none for an accomplished goal. Priced at the last four complete weeks.
-        v21.9: none from records older than OLD_SECONDS when the last read failed or a pass is stuck: the Roadmap has no
-        place to say how old they are. A pass that is only slow keeps them."""
+        v21.9: raises when the records are no longer read, and the Roadmap shows none."""
         if self.store is None:
             return {}
         self.poll(serve=True)
+        self._no_longer_read()
         now = self.clock()
-        if now - self.read_at > OLD_SECONDS and (self.unread or self.stuck() is not None):
-            return {}
         ws = self.week_start()
         ws = ws if ws is not None else now
         tw = dict(history_store.TOKEN_WEIGHT)
