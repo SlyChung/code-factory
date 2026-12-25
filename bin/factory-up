@@ -186,7 +186,8 @@ went_down() {
   [ -z "${CLAUDE_ARGS:-}${FACTORY_START_WAIT:-}" ] || return 5
   return 1
 }
-# v21.9: made <session> <the command that makes it>: run again when it fails and the session is not there. When the last
+# v21.9: made <session> <the command that makes it>: run again when it fails and the session is not there. For the agents,
+# whose starts come first (the watcher and the MCP server come up beside them, and know of no down). When the last
 # session is closed (factory down, or a bare shell just before its agent's start) the tmux server ends too, and a start that
 # meets it ending is told "server exited unexpectedly". The command stays in its caller, where the halt's scan reads it.
 made() {
@@ -197,7 +198,7 @@ made() {
     sleep 0.5
   done
 }
-pane_cmd()      { tmux display-message -p -t "$1:" '#{pane_current_command}' 2>/dev/null; }
+pane_cmd()      { tmux display-message -p -t "=$1:" '#{pane_current_command}' 2>/dev/null; }
 session_of()    { printf '%s%s' "$SESSION_PREFIX" "$1"; }   # an agent's session, from its stem
 
 # v21.8 (K2): what runs in a session: claude, stopped (one there, by Ctrl-Z), idle (its shell and nothing else), other, or
@@ -379,7 +380,7 @@ start_one() {
   fi
   made "$s" tmux new-session -d -s "$s" -c "$dir"; local got=$?
   if [ -e "$downed" ]; then                # v21.9: the factory down that came while there was no session to close
-    tmux kill-session -t "$s" 2>/dev/null
+    tmux kill-session -t "=$s" 2>/dev/null       # this name alone, not one that begins with it
     went_down "$name"; return $?
   fi
   [ "$got" = 0 ] || { warn "$name: tmux new-session failed"; return 1; }
@@ -421,23 +422,24 @@ stop_one() {
   [ ! -d "$LAUNCH_DIR" ] || : > "$LAUNCH_DIR/$name.down"
   session_up "$s" || { printf '=  %s already down\n' "$name"; return 0; }
 
-  python3 "$HERE/typist.py" key "$s:" Escape 2>/dev/null
+  # v21.9: "=" is this name alone: for a session gone meanwhile tmux takes another whose name begins with it
+  python3 "$HERE/typist.py" key "=$s:" Escape 2>/dev/null
   sleep 0.3
   # v20.3 (K1): /exit, then its Enter apart, read back (v20.2 sent both in one call)
-  python3 "$HERE/typist.py" line "$s:" "/exit" 2>/dev/null
+  python3 "$HERE/typist.py" line "=$s:" "/exit" 2>/dev/null
 
   local i=0
   while [ "$i" -lt "$STOP_TIMEOUT" ]; do
     session_up "$s" || { printf 'x  %s stopped (clean)\n' "$name"; return 0; }
     if is_shell "$(pane_cmd "$s")"; then
-      tmux kill-session -t "$s" 2>/dev/null
+      tmux kill-session -t "=$s" 2>/dev/null
       printf 'x  %s stopped (clean)\n' "$name"
       return 0
     fi
     sleep 1; i=$((i+1))
   done
 
-  tmux kill-session -t "$s" 2>/dev/null
+  tmux kill-session -t "=$s" 2>/dev/null
   printf 'X  %s KILLED after %ss — did not exit on /exit\n' "$name" "$STOP_TIMEOUT"
   printf '   a kill can leave a working tree mid-write; check `git status` in its repo\n'
   return 2
@@ -456,7 +458,7 @@ start_watch() {
   halt_door || true          # V20, the halt (H2): the watcher starts; while halted its turn runs no pass
   local s="${SESSION_PREFIX}watch"
   if session_up "$s"; then printf '=  watcher already up\n'; return 0; fi
-  made "$s" tmux new-session -d -s "$s" -c "$ROOT" \
+  tmux new-session -d -s "$s" -c "$ROOT" \
     "export FACTORY_TOML=$(printf '%q' "$CONFIG") && $(printf '%q' "$HERE/factory") watch" \
     || { warn "watcher: tmux new-session failed"; return 1; }
   printf '+  watcher started (%s)\n' "$s"
@@ -473,7 +475,7 @@ start_mcp() {
   fi
   local kit; kit="$(cd "$HERE/.." && pwd)"
   mkdir -p "$(dirname "$MCP_LOG")" && chmod 700 "$(dirname "$MCP_LOG")" 2>/dev/null
-  made "$MCP_SESSION" tmux new-session -d -s "$MCP_SESSION" -c "$ROOT" \
+  tmux new-session -d -s "$MCP_SESSION" -c "$ROOT" \
     "export FACTORY_TOML=$(printf '%q' "$CONFIG") && exec $(printf '%q' "$MCP_PYTHON") $(printf '%q' "$kit/factory_mcp/server.py") 2>>$(printf '%q' "$MCP_LOG")" \
     || { warn "factory mcp: tmux new-session failed"; return 1; }
   # the review of #40: started only once its address answers; a server that exits at once says why, from its log

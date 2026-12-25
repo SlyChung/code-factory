@@ -472,6 +472,26 @@ class Failed(Real):
         self.assertNotIn("toy-store", subprocess.run(["tmux", "ls"], capture_output=True, text=True).stdout)
         self.assertEqual(self.run_up("up", "store")[0], 0, "the next start is its own")
 
+    def test_a_start_that_ends_so_closes_no_session_whose_name_begins_with_its_own(self):
+        self.shell_session("toy-store-api")
+        self.ending_server(99, meanwhile="bash %s down store >&2" % shlex.quote(FACTORY_UP))
+        self.assertEqual(self.run_up("up", "store", CLAUDE_ARGS="'the job'")[0], 5)
+        self.assertIn("toy-store-api", subprocess.run(["tmux", "ls"], capture_output=True, text=True).stdout)
+
+    def test_a_down_types_nothing_in_a_session_whose_name_begins_with_its_agents(self):
+        # its own went between the look and the keys: tmux takes the longer name for the one that is not there
+        self.shell_session("toy-store-api")
+        real = shutil.which("tmux", path="/usr/bin:/usr/local/bin:/bin")
+        with open(os.path.join(self.sb, "fakebin", "tmux"), "w") as h:
+            h.write('#!/bin/bash\n%s "$@"; code=$?\n[ "$1" != list-sessions ] || echo toy-store\nexit $code\n' % real)
+        os.chmod(os.path.join(self.sb, "fakebin", "tmux"), 0o755)
+        code, out, err = self.run_up("down", "store")
+        self.assertNotIn("already down", out + err)
+        self.assertIn("store", out, err)
+        self.assertIn("toy-store-api", subprocess.run([real, "ls"], capture_output=True, text=True).stdout)
+        text = subprocess.run([real, "capture-pane", "-p", "-t", "=toy-store-api:"], capture_output=True, text=True).stdout
+        self.assertNotIn("/exit", text)
+
     def test_a_tmux_that_makes_no_session_is_asked_three_times_and_said(self):
         asks = self.ending_server(99)
         code, out, err = self.run_up("up", "store")

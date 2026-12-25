@@ -36,7 +36,7 @@ args = sys.argv[1:]
 open(log, "a").write(json.dumps(args) + "\n")
 cmd = args[0] if args else ""
 def target():
-    return args[args.index("-t") + 1].rstrip(":")
+    return args[args.index("-t") + 1].rstrip(":").lstrip("=")
 if cmd == "list-sessions":
     for n in sessions():
         out(n)

@@ -2893,3 +2893,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   first way of asking again had moved the command out of them. It stays in its callers.
 - 2026-12-25 V21.9, the second review of that: 1 finding, real (older, and asking again made it longer), fixed with a test that
   failed on the code before: a `factory down` during a start that had no session yet did not stop the start.
+- 2026-12-25 V21.9, the third review of that: 2 findings, both real. A start ended so, and a down, could reach a session whose
+  name begins with the agent's: exact names now, 2 tests that failed on the code before. The watcher and the MCP server are
+  not asked for again: they come up after the agents, and a down meanwhile would not have stopped them.
