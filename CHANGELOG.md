@@ -102,7 +102,8 @@ changes, so no `upgrades/` file and no window for the millwright. It carries v21
   minute old, and each began a whole one of its own beside those under way. Now one that finds a pass under way goes on with
   the records there are; only while there are none yet does it wait for the first.
   Health keeps a failed pass until one has worked, and names one still under way after ten minutes; the screens go on with
-  the records there are. Past three minutes Efficiency says how old they are, and the Roadmap leaves its estimates out.
+  the records there are. Past three minutes Efficiency says how old they are, and the
+  Roadmap (after two more passes' time) leaves its estimates out.
 
 ### Not changed
 

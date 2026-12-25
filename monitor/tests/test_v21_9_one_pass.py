@@ -265,6 +265,25 @@ class Age(Toy):
         self.assertNotIn("kept", src.doc("")[1], "read again")
         self.assertEqual(list(src.estimates(goal)), ["g-planned"])
 
+    def test_a_slow_pass_that_works_keeps_the_roadmap_s_estimates(self):
+        """Its records are as old as it was long when it ends, and twice that before the next one's are there."""
+        now, read = [T0 + 2 * DAY], R.read
+        src = ES.EfficiencySource(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
+                                  owner="amelia", crew={self.store: "builders"}, kit=self.kit, tz=UTC,
+                                  store=H.HistoryStore(":memory:", iso, clock=lambda: now[0]), clock=lambda: now[0])
+
+        def slow(**args):
+            now[0] += 240
+            return read(**args)
+        goal = [{"id": "g-planned", "place": "planned", "req_total": 6, "req_left": 6}]
+        with mock.patch.object(ES.efficiency_records, "read", side_effect=slow):
+            self.assertEqual(list(src.estimates(goal)), ["g-planned"])
+        now[0] += 240                             # as the next one ends
+        with mock.patch.object(src, "poll"):
+            self.assertEqual(list(src.estimates(goal)), ["g-planned"])
+            now[0] += 240
+            self.assertEqual(src.estimates(goal), {})
+
 
 if __name__ == "__main__":
     unittest.main()

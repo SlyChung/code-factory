@@ -61,7 +61,7 @@ class EfficiencySource:
         self.lock = threading.Lock()
         self.reading = threading.Lock()  # v21.9: held for one whole pass, so there is never a second beside it
         self.ended, self.failed = 0, None    # v21.9: the passes ended, and what the last one failed with, or None
-        self.began = None                # v21.9: when the pass under way began, or None
+        self.began, self.took = None, 0.0    # v21.9: when the pass under way began, or None; how long the last good one took
         self.wait, self._kept = wait, {}    # v21 (K8): {(from, to): kept.Kept} when wait is set
         self._changes, self._changes_lock = None, threading.Lock()   # v21 (repair p4): (read_at, changes)
         self.costs = None
@@ -97,7 +97,7 @@ class EfficiencySource:
                     self.records, self.read_at = rec, now
                 if self.store is not None:
                     self.record_base(rec, now)
-                self.failed = None
+                self.failed, self.took = None, max(0.0, self.clock() - now)
             except Exception as problem:
                 self.failed = problem
                 if not serve or self.read_at is None:
@@ -382,12 +382,13 @@ class EfficiencySource:
     def estimates(self, goals):
         """K7: {goal id: estimate} for the Roadmap: a planned goal on its requirements, a working one on those left, a goal
         with no tasks `not broken down yet`; none for an accomplished goal. Priced at the last four complete weeks.
-        v21.9: none from records older than OLD_SECONDS: the Roadmap has no place to say how old they are."""
+        v21.9: none from records older than OLD_SECONDS and two passes: the Roadmap has no place to say how old they are,
+        and while each pass works its records are never older than the pass that read them and the one after."""
         if self.store is None:
             return {}
         self.poll(serve=True)
         now = self.clock()
-        if now - self.read_at > OLD_SECONDS:
+        if now - self.read_at > OLD_SECONDS + 2 * self.took:
             return {}
         ws = self.week_start()
         ws = ws if ws is not None else now
