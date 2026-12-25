@@ -143,6 +143,10 @@ class EfficiencySource:
             if self.stuck() is not None:
                 raise TimeoutError("a pass has not ended")
 
+    def first_under_way(self):
+        """Whether there are no records yet and a pass is reading them; no longer once it is stuck."""
+        return self.read_at is None and self.reading.locked() and self.stuck() is None
+
     def stuck(self):
         """When the pass under way began, once it has run for STUCK_SECONDS; else None. Asked by Health's own reading of
         what fails (collector.failing_sources), as the board's loop may be the one that is in it."""

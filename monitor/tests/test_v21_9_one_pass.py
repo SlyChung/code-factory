@@ -198,6 +198,23 @@ class OnePass(unittest.TestCase):
             self.assertRaises(Asked, self.src._doc, None, None)
         self.assertEqual(poll.call_args_list, [mock.call(serve=True)] * 2)
 
+    def test_the_lanes_lines_wait_for_the_first_records(self):
+        """Made from none they would show an agent at work as idle; a stuck pass keeps them back no longer."""
+        app = collector.App.__new__(collector.App)
+        app.lock, app.failing, app.efficiency, app.board = threading.Lock(), {}, self.src, None
+        with mock.patch.object(app, "poll_lanes") as lines:
+            first = self.ask()
+            self.assertTrue(self.begun.wait(10))
+            app.poll_board()
+            self.assertEqual(lines.call_count, 0)
+            self.now += ES.STUCK_SECONDS
+            app.poll_board()
+            self.assertEqual(lines.call_count, 1)
+            self.go.set()
+            first.join(10)
+            app.poll_board()
+            self.assertEqual(lines.call_count, 2)
+
     def test_a_pass_that_does_not_end_is_said(self):
         self.go.set()
         self.src.poll()

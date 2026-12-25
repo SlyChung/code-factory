@@ -328,6 +328,9 @@ class App:
             else:
                 with self.lock:
                     self.failing.pop(name, None)
+        first = getattr(self.efficiency, "first_under_way", None)
+        if first is not None and first():
+            return                            # v21.9: a request's first pass: no records yet to make the lines from
         try:
             self.poll_lanes()                 # v16.6 (K2): after the board and the Efficiency source it reads
         except Exception as e:                # the type only
