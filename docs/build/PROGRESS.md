@@ -2880,3 +2880,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   CHANGELOG: git's calls have a minute each, Health names such a pass, and a second would wait on the same disk.
 - 2026-12-25 V21.9, the twelfth review: 1 finding, real, fixed with a test that failed on the code before: with a request in
   the first pass after a start, the board's loop made the lanes' lines from no records. It leaves them until there are some.
+- 2026-12-25 V21.9, the thirteenth review: 1 finding, real, fixed with a test that failed on the code before: Health went on
+  naming the failure before a stuck pass, not the stuck pass.
