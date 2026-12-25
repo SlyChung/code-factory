@@ -492,44 +492,58 @@ class Failed(Real):
         self.assertNotIn("toy-store", subprocess.run(["tmux", "ls"], capture_output=True, text=True).stdout)
         self.assertEqual(self.run_up("up", "store")[0], 0, "the next start is its own")
 
-    def test_a_down_while_a_starts_environment_is_made_ends_the_start(self):
-        # the fourth review of it: the mark was taken away once the environment stood, the longest part of a start
-        fake, mark = os.path.join(self.sb, "fakebin", "conda"), os.path.join(self.sb, "down-once")
+    def while_its_environment_is_made(self, said):
+        """The builders' start, and what is SAID to factory-up meanwhile (shell text, UP being factory-up), once.
+        -> (its exit code, its stderr, what was answered)"""
+        fake, mark = os.path.join(self.sb, "fakebin", "conda"), os.path.join(self.sb, "said-once")
         os.rename(fake, fake + "-itself")
         with open(fake, "w") as h:
-            h.write('#!/bin/bash\nif [ ! -e "%s" ]; then : > "%s"; bash %s down builders >&2; fi\nexec "%s-itself" "$@"\n' % (
-                mark, mark, shlex.quote(FACTORY_UP), fake))
+            h.write('#!/bin/bash\nif [ ! -e "%s" ]; then : > "%s"; ( %s ) > "%s" 2>&1; fi\nexec "%s-itself" "$@"\n' % (
+                mark, mark, said.replace("UP", "bash " + shlex.quote(FACTORY_UP)), mark, fake))
         os.chmod(fake, 0o755)
         code, out, err = self.run_up("up", "builders")
-        self.assertTrue(os.path.exists(mark))
+        with open(mark) as h:
+            return code, err, h.read()
+
+    def is_down_by_the_owner(self, code, err):
         self.assertEqual(code, 1, err)
         self.assertIn("factory down closed it meanwhile", err)
         self.assertNotIn("toy-builders", subprocess.run(["tmux", "ls"], capture_output=True, text=True).stdout)
 
+    def test_a_down_while_a_starts_environment_is_made_ends_the_start(self):
+        # the fourth review of it: the mark was taken away once the environment stood, the longest part of a start
+        code, err, answer = self.while_its_environment_is_made("UP down builders")
+        self.assertIn("already down", answer)
+        self.is_down_by_the_owner(code, err)
+
     def test_the_kits_own_start_meanwhile_does_not_undo_the_down(self):
         # the sixth review of it: the watcher's next pass asked for the agent the owner had just taken down
-        fake, mark = os.path.join(self.sb, "fakebin", "conda"), os.path.join(self.sb, "asked-once")
-        os.rename(fake, fake + "-itself")
-        with open(fake, "w") as h:
-            h.write('#!/bin/bash\nif [ ! -e "%s" ]; then : > "%s"; bash %s down builders; FACTORY_START_WAIT=0 bash %s up builders; '
-                    'fi >/dev/null 2>&1\nexec "%s-itself" "$@"\n' % (mark, mark, shlex.quote(FACTORY_UP), shlex.quote(FACTORY_UP),
-                                                                    fake))
-        os.chmod(fake, 0o755)
-        code, out, err = self.run_up("up", "builders")
-        self.assertIn("factory down closed it meanwhile", err)
-        self.assertEqual(code, 1)
+        code, err, answer = self.while_its_environment_is_made("UP down builders; FACTORY_START_WAIT=0 UP up builders")
+        self.is_down_by_the_owner(code, err)
+
+    def test_a_down_ends_the_start_that_waits_for_another_too(self):
+        # the seventh review of it: the waiting start took the mark away, and brought the agent up after the down
+        self.write_toml("start_seen_seconds = 20\n")
+        after = os.path.join(self.sb, "after")
+        code, err, answer = self.while_its_environment_is_made(
+            "CLAUDE_ARGS=x UP up builders > %s.out 2>&1 9>&- && : > %s.0 || echo $? > %s & sleep 2; UP down builders" % (
+                after, after, after))
+        self.assertTrue(self.wait_for(lambda: os.path.exists(after) or os.path.exists(after + ".0")))
+        with open(after + ".out") as h:
+            self.assertIn("factory down closed it meanwhile", h.read())
+        self.is_down_by_the_owner(code, err)
+
+    def test_the_kits_own_restart_does_not_end_a_start_of_the_owners(self):
+        # the seventh review of it: a stop that found no session left a down's mark, and its own up could not undo it
+        code, err, answer = self.while_its_environment_is_made("FACTORY_START_WAIT=0 UP restart builders")
+        self.assertIn("another start of it is going on", answer)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.state("builders"), "up")
 
     def test_a_restart_while_a_starts_environment_is_made_leaves_the_agent_up(self):
         # the fifth review of it: the down ended the start going on, and the up gave up waiting for that start
-        fake, mark = os.path.join(self.sb, "fakebin", "conda"), os.path.join(self.sb, "restarted-once")
-        os.rename(fake, fake + "-itself")
-        with open(fake, "w") as h:
-            h.write('#!/bin/bash\nif [ ! -e "%s" ]; then : > "%s"; bash %s restart builders > "%s" 2>&1; fi\n'
-                    'exec "%s-itself" "$@"\n' % (mark, mark, shlex.quote(FACTORY_UP), mark, fake))
-        os.chmod(fake, 0o755)
-        code, out, err = self.run_up("up", "builders")
-        with open(mark) as h:
-            self.assertIn("another start of it is going on", h.read())
+        code, err, answer = self.while_its_environment_is_made("UP restart builders")
+        self.assertIn("another start of it is going on", answer)
         self.assertEqual(code, 0, err)
         self.assertEqual(self.state("builders"), "up")
 

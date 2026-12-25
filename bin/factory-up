@@ -180,6 +180,11 @@ ensure_env() {
 # session_up reads the whole list, as env_exists does, so a session that is up never reads as down.
 tmux_sessions() { tmux list-sessions -F '#{session_name}' 2>/dev/null; }
 session_up()    { tmux_sessions | grep -xF -- "$1" >/dev/null; }
+# v21.9: each factory down leaves a mark of its own in <agent>.down. One that is not the mark there was when a start was
+# asked for (ASKED, start_alone's) came after it, and ends it: while it waits for another start, makes its environment,
+# or has its session.
+down_mark()  { cat "$LAUNCH_DIR/$1.down" 2>/dev/null; }
+down_since() { local mark; mark="$(down_mark "$1")"; [ -n "$mark" ] && [ "$mark" != "${ASKED:-}" ]; }
 # what a start ends with that a factory down met on its way: 5 for the kit's own, which holds it against nobody
 went_down() {
   warn "$1: not started: factory down closed it meanwhile"
@@ -266,7 +271,7 @@ halt_door() {
 # session holding something of somebody's; 5 its job not given, `factory down` having closed it meanwhile.
 # A bare start says 1 for each of these, but the watcher's own restart (FACTORY_START_WAIT) is told 3 and 5 apart.
 start_alone() {
-  local rc lock="$LAUNCH_DIR/$1.lock"
+  local rc lock="$LAUNCH_DIR/$1.lock" ASKED; ASKED="$(down_mark "$1")"
   { mkdir -p "$LAUNCH_DIR" && : >> "$lock"; } 2>/dev/null \
     || { warn "$1: not started: its launch folder $LAUNCH_DIR could not be written"; return 1; }
   exec 9>>"$lock"
@@ -322,9 +327,9 @@ taken() {
 start_one() {
   local name="$1" dir="$2" env="$3" model="$4" s
   s="$(session_of "$name")"
-  local downed="$LAUNCH_DIR/$name.down"    # v21.9: a factory down from here on ends this start, its environment's minutes too
-  local there="$LAUNCH_DIR/$name.made"     # ... and this once its session has been there: such a down has closed it
-  rm -f "$downed" "$there"
+  if down_since "$name"; then went_down "$name"; return $?; fi      # it came while this start waited for another
+  local there="$LAUNCH_DIR/$name.made"     # v21.9: once its session has been there: a down from then on has closed it
+  rm -f "$LAUNCH_DIR/$name.down" "$there"
 
   # Fail loudly on a missing directory: a roster pointing at a path that does not exist means a
   # rename has not happened yet, and silently skipping hides that.
@@ -391,7 +396,7 @@ start_one() {
   fi
   made "$s" tmux new-session -d -s "$s" -c "$dir"; local got=$?
   : > "$there"
-  if [ -e "$downed" ]; then                # v21.9: the factory down that came while there was no session to close
+  if down_since "$name"; then                # v21.9: the factory down that came while there was no session to close
     tmux kill-session -t "=$s" 2>/dev/null       # this name alone, not one that begins with it
     went_down "$name"; return $?
   fi
@@ -406,7 +411,7 @@ start_one() {
   # read; one still going on is closed, or claude would come up later with a job the kit has taken as not given.
   claude_seen "$s" "$START_SEEN" "$ended" "$began" "$void"; local seen=$?
   rm -f "$began"
-  if [ "$seen" -ne 0 ] && [ -e "$downed" ]; then
+  if [ "$seen" -ne 0 ] && down_since "$name"; then
     went_down "$name"; return $?
   fi
   case "$seen" in
@@ -430,8 +435,12 @@ start_one() {
 stop_one() {
   local name="$1" s
   s="$(session_of "$name")"
-  # v21.8: for a start of it that is going on (start_one); v21.9: also one whose session is not there yet
-  [ ! -d "$LAUNCH_DIR" ] || : > "$LAUNCH_DIR/$name.down"
+  # v21.8: for a start of it that is going on (start_one); v21.9: also one whose session is not there yet, but for a stop
+  # of the kit's own (FACTORY_START_WAIT), which means the session it saw, not a start of the owner's
+  if [ -d "$LAUNCH_DIR" ] && { [ -z "${FACTORY_START_WAIT:-}" ] || session_up "$s"; }; then
+    local mark="$LAUNCH_DIR/$name.down"
+    printf '%s-%s-%s\n' "$(date +%s)" "$$" "$RANDOM" > "$mark.$$" && mv -f "$mark.$$" "$mark"
+  fi
   session_up "$s" || { printf '=  %s already down\n' "$name"; return 0; }
 
   # v21.9: "=" is this name alone: for a session gone meanwhile tmux takes another whose name begins with it

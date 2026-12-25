@@ -1105,7 +1105,8 @@ def fleetagent_poke(config, stem, line):
 
 def session_stop(config, stem):
     import subprocess
-    subprocess.run([os.path.join(KIT, "bin", "factory-up"), "down", stem], capture_output=True)
+    subprocess.run([os.path.join(KIT, "bin", "factory-up"), "down", stem], capture_output=True,
+                   env=dict(os.environ, FACTORY_START_WAIT="0"))      # v21.9: never the end of a start of the owner's
 
 
 def session_holds(config, stem):
