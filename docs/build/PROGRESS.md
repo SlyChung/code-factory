@@ -2769,3 +2769,83 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-23 V21.7 review 41: clear, at c9c0c210. The full run there as an ordinary user: 9,450 run, 9,445 passed, 0
   failed, 5 skipped (kit 1,088 with 1 skipped, bin 3,166 with 3, fence 3,072, monitor 1,323 with 1, pages 701, mod 100).
   GitHub's two test checks passed on the same commit. The five branches, merged in turn onto main, do not conflict.
+- 2026-12-24 V21.8, K1 and K2 (the owner's report: a spec job's launch cut off at the terminal's 4,095 characters, and a
+  session with only bash in it taken as up). The launch goes through `<tools_dir>/launch/<stem>.sh`, only its name typed;
+  an agent is up only while claude itself runs in its session (`bin/agentup.py`), and `factory up` waits to see it.
+  Decided: a session that cannot be read counts as up, as before; one left with an idle shell is closed and started
+  again, anything else in it left alone. Red first, on main's code with a real tmux: 12 of the first 14 tests. Seen with
+  the real CLI too: a prompt of 45,725 bytes reached it whole.
+- 2026-12-24 V21.8, review 1: eight findings, all real, all fixed: one start of an agent at a time (a lock); a job for a
+  session already up is said (exit 3) and goes by letter; a stopped or background job is no idle shell; the state read
+  again just before a session is closed; an order told only when its start came off; a registered idle ends a planner's
+  job though its session is gone; tmux's list read in any locale; the failed-start test never runs a real claude.
+- 2026-12-24 V21.8: the full run as an ordinary user: 9,471 run, 9,430 passed, 2 failed, 77 skips (a shallow clone's).
+  The two: a wait that did not leave halted time out (fixed), and a test that read the start in the typed line
+  (retargeted to the file). Their files and the new one, run again: 58 of 58.
+- 2026-12-24 V21.8, reviews 2 to 5: 8, 7, 5 and 2 findings, all real, all fixed with tests. Those of reviews 2, 3 and 5
+  failed on the code before (but for the failed-start ones of review 2, which hung there on a lock with no limit); those of
+  review 4 were not run on it. The larger: a start waits for another of the same agent for a bounded time, and the watcher's own
+  for none; a launch still going on at the end of its wait is closed; a claude that ends within 3 seconds did not start;
+  a job counts as given only when its session started with it, in the job loop and the planner's pass; the fleet's alarm
+  counts sessions left with no claude; a claude stopped with Ctrl-Z is up, and nothing is typed there; an install's job
+  goes by letter when the millwright does not start, and the install's end is still stamped. Decided:
+  `launcher.start_seen_seconds` 120, a failed start tried again after 15 minutes, one failed start a pass.
+- 2026-12-24 V21.8, the full run on the fifth review's code, as an ordinary user on the full clone: 9,489 run, 9,481
+  passed, 2 errors, 6 skipped. Both errors were test stand-ins with no mail folder in their config
+  (`test_v20_2_install_letter`, `test_watch_review24`); completed, and their files and the new one run again: 49 of 49.
+- 2026-12-24 V21.8, the sixth review: 6 findings, all real, each fixed with a test that failed on the code before (6 of 6
+  red). A look tmux does not answer is no sight of claude; the planner's job is on record before its start; a program of
+  the owner's in its session is left alone; a job held because its session does not start is on Health; a context restart
+  waits for no other start and keeps the watcher's beat; the alarm counts sessions with no claude while the monitor is
+  silent too. The first full run on it failed 4 files by the stand-in tmux of `test_factory_up`, which answered
+  `list-panes -a` with an error (corrected). The full run again, on this code: 9,494 run, 9,488 passed, 0 failed, 6 skipped.
+- 2026-12-24 V21.8, the seventh review: 5 findings, all real, each fixed with a test that failed on the code before (7 of 7
+  red). A start that never ends shows as a late watcher after 15 minutes; a session somebody works in is no failed start
+  (exit 4) and holds no planner job; the end of a launch the shell cannot read is seen; a failed start is off Health on a
+  factory with no board too; what the shell's startup file leaves running is not somebody's.
+- 2026-12-24 V21.8, the eighth review: 5 findings, all real, each fixed with a test that failed on the code before (5 of 5
+  red). What runs under a shell in the shell is seen; a helper is known after a failed start too; a filesystem with no
+  locks stops no start; a tmux call that fails clears no alarm; one session alone with no claude is on Health.
+- 2026-12-24 V21.8, the ninth review: 4 findings, all real. Three fixed with tests that failed on the code before: a look
+  that fails ends no alarm and no failed start's line; a halt that comes during a start is no failed start; the planner's
+  `start` line is written before its start (and a `stop` when it fails), so its first tokens are its job's. The fourth, the
+  launch file's reach: agents run as the owner's user, so the CHANGELOG says 0600 closes it to other users only.
+- 2026-12-24 V21.8, the tenth review: 4 findings, all real. Three fixed with tests that failed on the code before: a record that
+  takes no line starts no planner and counts nothing; a rehearsal counts no start that did not come off; a session that is
+  gone leaves its neighbour's note alone. The fourth: `test_two_factories` failed since the seventh review's change
+  to the typed line (1 error of 19, shown); it cuts the launch file's name out of the line now.
+- 2026-12-24 V21.8, the eleventh review: 4 findings, all real, each fixed with a test that failed on the code before (4 of 4
+  red). A look that fails stops no planner at work; a start cut short with its session up keeps its job; `factory down`
+  during a start is no failed start (exit 5); `factory up` typed in the agent's own bare shell says to detach first.
+- 2026-12-24 V21.8, the twelfth review: 2 findings, both real, fixed with tests that failed on the code before. A prompt
+  past Linux's bound on one argument is a failed start, named on Health, and no longer ends the watcher's pass; the job
+  loop keeps its state before and after each start, so a watcher ended during one clears and tells nobody twice.
+- 2026-12-24 V21.8, the thirteenth review: 3 findings, all real, each fixed with a test that failed on the code before. The
+  job loop starts its agents last, and types nothing on lanes read before a start it waited for; Health gives the agent's own
+  reason; a bare shell somebody is attached to is not closed for a job, nor the planner's as its job ends.
+- 2026-12-24 V21.8, the fourteenth review: 2 findings, both real, each fixed with a test that failed on the code before. An
+  environment's fault is the reason on Health again, not the bare `not started` after it; processes that could not be read
+  on one look are read again.
+- 2026-12-24 V21.8, the full run on that code, as an ordinary user on the full clone: 9,519 run, 9,514 passed, 0 failed, 5
+  skipped (one retired by design; the real CLI, a Python 3.10, playwright and a machine with no usable python are not here).
+- 2026-12-24 V21.8, the fifteenth review: 2 findings, both real, each fixed with a test that failed on the code before. `ps`
+  is asked for each column by itself, as macOS needs (not tried on a Mac: a stand-in that reads its options as POSIX says,
+  and the real `ps` here); a context restart met by `factory down` leaves no red line.
+- 2026-12-24 V21.8, the sixteenth review: 1 finding, real, fixed with a test that failed on the code before. A context
+  restart that closed the session of another start going on tries again, twice in ten seconds, and is on Health if the
+  agent is still down.
+- 2026-12-24 V21.8, the seventeenth review: 2 findings, both real, each fixed with a test that failed on the code before.
+  Failed starts are the planner's, not a job's: none is held for them, one letter is written, and after four they come every
+  `floor.grounding_hours`. This replaces the hold of the second review. A start out of time leaves a session somebody is
+  attached to open, and claude no longer comes up there.
+- 2026-12-24 V21.8, the eighteenth review: 1 finding, real, fixed with a test that failed on the code before: a planner's
+  start that did not come off is no part of its job's row on the dashboard (its start, end and outcome).
+- 2026-12-24 V21.8, the nineteenth review: 4 findings, all real, each fixed with a test that failed on the code before. The
+  letter on a planner that does not start is written at the first pass that can; a file named claude in a pager or an
+  editor is not claude; a launch cut short by Ctrl-C is not waited out; the passes after a long start have their own time.
+- 2026-12-24 V21.8, the twentieth review: 2 findings, both real, each fixed with a test that failed on the code before. A
+  claude stopped with Ctrl-Z during its start is up, with its job; the turn after a context restart has its own time too.
+- 2026-12-24 V21.8, the twenty-first review: clear, no findings. The full run on that code, as an ordinary user on the full
+  clone: 9,531 run, 9,525 passed, 1 failed, 5 skipped. The one, `test_v20_halt_door`, looks for the restart's command in
+  `fleetfresh.restart` itself, where a small inner function had taken it: written out again, with no change in what it
+  does. That file, the new one and every file that names fleetfresh, run again: 25 files, none failed.

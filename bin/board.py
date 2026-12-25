@@ -1716,6 +1716,9 @@ def gap(vault, args, who, now):
     return unplanned.gap(vault, args, who, now)
 
 
+NOT_STARTED = "not started"      # v21.8: the `how` of a planner job's stop when its session did not start: no start of it
+
+
 def job_log(vault, what, job, agent, now, how=None):
     """v19.3 (K1): the kit starts or stops the planner for a job: one line in the record's log, so a session's cost is
     recorded against its job as an order's is."""

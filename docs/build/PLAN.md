@@ -1200,3 +1200,9 @@ its own commits:
 - [x] K2, the record (`bin/placelog.py`): the capacity line's places by state, `place-events.jsonl`, the step's target;
   `GET /api/places`, `GET /api/places-record`, the day's two files.
 - [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
+
+## v21.8 (the owner's report of 2026-12-24: a long launch cut off, a bare shell taken as up; built on v21.7)
+
+- [x] K1, an agent's launch through a file (`<tools_dir>/launch/<stem>.sh`), only its name typed.
+- [x] K2, an agent is up only while claude itself runs in its session (`bin/agentup.py`); `factory up` waits to see it.
+- [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.

@@ -1143,6 +1143,19 @@ def millwright_of(config):
     return found[0]
 
 
+def tried_before(config, stem, slug):
+    """v21.8: what is added to the millwright's prompt when letters of an earlier try at the same job (a start that
+    failed) still wait in its mailbox, so that it does not do the job twice."""
+    import mailnames
+    shape = re.compile(r"-%s(-[0-9]+)?\.md$" % re.escape(mailnames.slugify(slug)))
+    try:
+        found = sorted(n for n in os.listdir(os.path.join(config.correspondence, config.mailbox(stem))) if shape.search(n))
+    except OSError:
+        return ""
+    return " An earlier try at this same job waits in your mailbox (%s): file it as handled, and do the job once." % (
+        ", ".join(found)) if found else ""
+
+
 def spawn_millwright(config, stem, release, window, closes=()):
     """The millwright's job: as the first prompt of its session, through the launcher; or, when the session is already
     running (v14: a standing session, idle until a letter in issues), as a letter in issues from the owner, poked.
@@ -1163,19 +1176,23 @@ def spawn_millwright(config, stem, release, window, closes=()):
               % (release, manifests, later, len(window["paths"]), time.strftime("%H:%M", time.localtime(window["expires_at"]))))
     if closes:
         prompt += " Once they read back: " + closes_job(release, closes)
+    prompt += tried_before(config, stem, "install kit %s" % release)
     import halt
     refused = halt.door(config)           # V20, the halt (H2): the job is filed as a letter and waits for the resume
-    if refused or config.session(stem) in fleetagent.tmux_sessions():
+    code = None
+    if not refused and config.session(stem) not in fleetagent.agents_up():
+        env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
+        code = subprocess.run([os.path.join(BIN, "factory-up"), "up", stem], env=env).returncode
+    if code != 0:                         # v21.8: 3, up since that look: by letter, as to one running; and by letter
+        # when the start failed, so that whatever starts it next finds its job
         path = fleetagent.file_letter(config, stem, "install kit %s" % release, "Install kit release %s" % release,
                                       "a reply: what you changed, once the update window's changes read back", prompt,
                                       next_free=True)
+        if code not in (None, 3):
+            raise lib().Failed("the window is open but the millwright did not start (factory-up exit %d); its job is %s: "
+                               "start it by hand (factory up %s)" % (code, path, stem))
         print("  the millwright %s: its job is %s; %s" % ("is not started" if refused else "is running", path,
                                                            fleetagent.poke(config, stem, None, path)))
-        return
-    env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
-    r = subprocess.run([os.path.join(BIN, "factory-up"), "up", stem], env=env)
-    if r.returncode != 0:
-        raise lib().Failed("the window is open but the millwright did not start (factory-up exit %d); start it by hand" % r.returncode)
 
 
 # The review of #24 (item 4): the closing job is a job, so its letter is mail the watcher serves, never a notice
@@ -1186,20 +1203,23 @@ def hand_closes(config, stem, release, closes):
     """v17.3 (K3): a release with no change to make that closes issues letters: the millwright's job is the list alone,
     as its session's first prompt or, when it is running, a letter in issues asking CLOSES_ASK."""
     import fleetagent
-    prompt = closes_job(release, closes) + " Then end."
+    prompt = closes_job(release, closes) + " Then end." + tried_before(config, stem, "close kit %s issues" % release)
     import halt
     refused = halt.door(config)           # V20, the halt (H2): the list is filed as a letter and waits for the resume
-    if refused or config.session(stem) in fleetagent.tmux_sessions():
+    code = None
+    if not refused and config.session(stem) not in fleetagent.agents_up():
+        env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
+        code = subprocess.run([os.path.join(BIN, "factory-up"), "up", stem], env=env).returncode
+    if code != 0:                         # v21.8: 3, up since that look: by letter, as to one running; and by letter
+        # when the start failed, so that whatever starts it next finds its job
         path = fleetagent.file_letter(config, stem, "close kit %s issues" % release, "Kit %s closes issues letters" % release,
                                       CLOSES_ASK, prompt, next_free=True)
+        if code not in (None, 3):
+            raise lib().Failed("%s is installed but the millwright did not start (factory-up exit %d); the issues it closes "
+                               "are %s, its list %s: start it by hand (factory up %s)" % (
+                                   release, code, ", ".join(closes), path, stem))
         print("  the millwright %s: its list is %s; %s" % ("is not started" if refused else "is running", path,
                                                             fleetagent.poke(config, stem, None, path)))
-        return
-    env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
-    r = subprocess.run([os.path.join(BIN, "factory-up"), "up", stem], env=env)
-    if r.returncode != 0:
-        raise lib().Failed("%s is installed but the millwright did not start (factory-up exit %d); the issues it closes are "
-                           "%s: start it by hand" % (release, r.returncode, ", ".join(closes)))
 
 
 # ---------------------------------------------------------------- the two commands
@@ -1724,9 +1744,11 @@ def apply_release(argv, ctx, config):
     wayback.step("applied")
     if changes:
         window = write_window(config, release, millwright, changes, time.time(), releases)
-        spawn_millwright(config, millwright, release, window, closes)
-        wayback.step("window")
-        wayback.stamp_installed(config)        # the rulings of 2026-12-05: the install's end, for the way back's list
+        try:
+            spawn_millwright(config, millwright, release, window, closes)
+        finally:                               # v21.8: its job is a letter when it did not start: the install has ended
+            wayback.step("window")
+            wayback.stamp_installed(config)    # the rulings of 2026-12-05: the install's end, for the way back's list
         print("window open until %s. When the millwright reports, run: kit verify" % time.strftime("%Y-%m-%d %H:%M", time.localtime(window["expires_at"])))
     else:
         print("installed %s; reading it back" % release)
@@ -1988,7 +2010,8 @@ def boxes_read(config, sessions=None, read=None):
     (bin/typist.py, as it reads a box before typing). Nothing is typed. -> (read, up), lists of stems."""
     import fleetagent
     import typist
-    sessions = fleetagent.tmux_sessions() if sessions is None else sessions
+    sessions = fleetagent.tmux_sessions() if sessions is None else sessions    # v21.8: one with only a shell too, so
+    # a release that ends claude in every session fails here, and is not passed over as none up
     up = [stem for stem in config.agents if config.session(stem) in sessions]
     read = read or (lambda stem: typist.box(typist.capture("tmux", config.session(stem) + ":")) is not None)
     return [stem for stem in up if read(stem)], up

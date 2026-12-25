@@ -426,7 +426,9 @@ def findings(config):
 # refused, the planner down, a clear that did not take or is owed, the planner silent) or a board nothing can move;
 # Health shows them with the watcher's lines. The rest are amber: what waits on someone. A kind not listed comes after
 # them, and a letter's own finding last.
-FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent", "start refused", "planner down", "clear", "clear owed",
+FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent", "start refused",
+                "no claude",       # v21.8: an agent's session with no claude in it; red
+                "planner down", "clear", "clear owed",
                 "hooks",           # v20.6: an agent's hooks write no stamp (its mail unchecked at a turn's end); red
                 "config", "unfilled", "not taken",     # v21.5: a factory.toml not taken up; places no trade fills; red
                 "grounding", "planner repeat", "planner up", "derive", "write", "note", "holds", "resolutions", "openings held",
@@ -434,7 +436,7 @@ FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent"
                 "merge wait", "housekeeping", "retired letters", "elsewhere",
                 "clear held",      # v21.4 (K6): an idle clear a letter not read holds; not red
                 "repair")          # v20.5: a repair on the kit, or a kit file changed with no record; not red
-RED_FINDINGS = FINDING_RANK[:14]      # v21.5: config, unfilled, not taken; v20.6: hooks; the fourth review of #48 (2): a start refused, red; first-day faults (K3): untold;
+RED_FINDINGS = FINDING_RANK[:15]      # v21.8: no claude; v21.5: config, unfilled, not taken; v20.6: hooks; the fourth review of #48 (2): a start refused, red; first-day faults (K3): untold;
 #                                       v20.3 (K1): a line the kit typed that has not gone in
 
 
@@ -509,6 +511,13 @@ def cause_stands(config, f, now=None):
         return bool(st.get("down"))
     if kind == "start refused":                                # the fourth review of #48 (2): until a start goes through
         return c.get("agent") in (own(config).get("start_refused") or {})
+    if kind == "no claude":                                    # v21.8: until claude runs there, or the session is gone
+        import agentup
+        import fleetagent
+        if c.get("agent") not in config.agents:
+            return False
+        session = config.session(c["agent"])
+        return session in fleetagent.tmux_sessions() and not agentup.sighted(session)
     if kind == "planner up":                                   # ... and its session up with no job of the kit's
         return bool((own(config).get("planner") or {}).get("up_since"))
     if kind == "planner repeat":                               # ... and a job filed for twice, still listed
@@ -1020,18 +1029,54 @@ def plan_lines(found, resume=(), retired=False):
     return out
 
 
+ALREADY_UP = "its session is up already, or being started by another"          # v21.8: factory-up's exit 3
+START_FAILED = "the start failed (on Health)"
+CLOSED = "its session was closed during the start (factory down)"               # v21.8: factory-up's exit 5
+OCCUPIED = "something else is open in its session (on Health)"                 # v21.8: factory-up's exit 4
+START_AGAIN_MINUTES = 15          # v21.8: a start that failed is tried again by the job loop after this long
+
+
 def session_start(config, stem, prompt, model=None):
     """Start the agent's session fresh, `factory-up up <stem>`, with prompt as its first (CLAUDE_ARGS, one argument).
-    model (v19.3, K1): this start's model, in place of the agent's (FACTORY_START_MODEL)."""
+    model (v19.3, K1): this start's model, in place of the agent's (FACTORY_START_MODEL). -> None, or why it did not
+    start (v21.8): a job is told only to a session that started with it."""
     import shlex
     import subprocess
     if halt.door(config):                      # V20, the halt (H2): no session started for a job; the job waits
-        return
-    env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
+        return "the factory is halted"
+    env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt), FACTORY_START_WAIT="0")   # another start's lock: next pass
     if model:
         env["FACTORY_START_MODEL"] = model
-    r = subprocess.run([os.path.join(KIT, "bin", "factory-up"), "up", stem], capture_output=True, text=True, env=env)
+    import fleetwatch
+    with fleetwatch.beating(config):
+        try:
+            r = subprocess.run([os.path.join(KIT, "bin", "factory-up"), "up", stem], capture_output=True, text=True, env=env)
+        except OSError as e:                   # a prompt past 128 KB, Linux's bound on one argument, is one
+            start_result(config, stem, 1, "", "factory-up could not be run: %s" % (e.strerror or e))
+            return START_FAILED
+    if r.returncode == 3:                      # another start of it came first: no fault, and no start of ours
+        return ALREADY_UP
+    if r.returncode == 5:                      # the owner's `factory down`: no fault either
+        return CLOSED
+    if r.returncode != 0 and halt.door(config):    # it came after the look above, and factory-up refused: no fault
+        return "the factory is halted"
     start_result(config, stem, r.returncode, r.stdout, r.stderr)
+    return None if r.returncode == 0 else OCCUPIED if r.returncode == 4 else START_FAILED
+
+
+def start_failed(config, stem, now, minutes=START_AGAIN_MINUTES):
+    """v21.8: whether the kit's last start of this agent failed within so many minutes. Each try may wait a minute for
+    claude, so the loop does not make one every pass."""
+    last = (own(config).get("start_refused") or {}).get(stem) or {}
+    return bool(last) and halt.elapsed(config, last.get("t") or 0, now) < minutes * 60
+
+
+def starts_seen(config, running):
+    """v21.8: a failed start named on Health is over once claude runs in that agent's session, whoever started it."""
+    if any(running(stem) for stem in (own(config).get("start_refused") or {}) if stem in config.agents):
+        with Locked(config, orders=False) as data:
+            for stem in [s for s in data.get("start_refused") or {} if s in config.agents and running(s)]:
+                data["start_refused"].pop(stem)
 
 
 def start_result(config, stem, code, out, err, now=None):
@@ -1044,7 +1089,10 @@ def start_result(config, stem, code, out, err, now=None):
             refused.pop(stem, None)
             return
         lines = [ln.strip() for ln in ((err or "") + "\n" + (out or "")).splitlines() if ln.strip()]
-        why = lines[0] if lines else "factory-up exited %s and said nothing" % code
+        # v21.8: its own, not the stop's or conda's; a bare `not started` follows its environment's, which says why
+        lines = [ln for ln in lines if not ln.startswith("!! one or more agents were killed")] or lines
+        named = [ln for ln in lines if ln.startswith("!! %s:" % stem) and ln != "!! %s: not started" % stem]
+        why = named[-1] if named else lines[0] if lines else "factory-up exited %s and said nothing" % code
         refused[stem] = {"t": now, "why": why[:400]}
     find(config, stem, "the kit could not start %s: %s" % (stem, why[:400]), now,
          cause={"kind": "start refused", "agent": stem})
@@ -1058,6 +1106,12 @@ def fleetagent_poke(config, stem, line):
 def session_stop(config, stem):
     import subprocess
     subprocess.run([os.path.join(KIT, "bin", "factory-up"), "down", stem], capture_output=True)
+
+
+def session_holds(config, stem):
+    """v21.8: what the agent's session is read to hold (bin/agentup.py's states), or None: no session, or none read."""
+    import agentup
+    return agentup.states().get(config.session(stem))
 
 
 def task_rank(props):
@@ -1837,12 +1891,16 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
     cur = st.get("job")
     up = running(stem)
     if cur:
+        import agentup
+        holds = None if up else session_holds(config, stem)     # v21.8: one look that did not find it is no end of it
+        up = up or holds in (agentup.CLAUDE, agentup.STOPPED)
         if lanes is None:
             lanes = fleetwatch.fresh().read_lanes(config)
         started = st.get("started_at") or now
         entries = _since_start(config, st)
-        ended = _planner_ended(config, stem, entries, started, lanes.get(stem), now) if up else (
-            "down" if halt.elapsed(config, started, now) >= 120 else None)
+        # v21.8: `idle` registered is a clean end, whether or not its session outlived it
+        ended = _planner_ended(config, stem, entries, started, lanes.get(stem) if up else None, now) or (
+            None if up else "down" if halt.elapsed(config, started, now) >= 120 else None)
         filed = _planner_filed(entries, stem)
         if not ended:
             if not filed and not st.get("told") and halt.elapsed(config, started, now) >= config.floor["grounding_hours"] * 3600:
@@ -1852,8 +1910,8 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
                 st["told"] = True
                 save()
             return []
-        if up:
-            stop(stem)
+        if up:                                 # v21.8: else what claude left (its bare shell, a program of the owner's) is
+            stop(stem)                         # the next start's to look at (factory-up's taken)
         down = ended in ("down", "stopped")    # the third review of #45: ended without `idle`, as a session gone down
         if cur["kind"] == "spec" and not down:
             take_spec(config, st, cur)
@@ -1980,18 +2038,58 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
     if gate_shut():                       # the first review of #49 (gate 8): a hold is named as the pace's
         held = "the usage gate is shut" if fleetwatch.gate_is_shut(config, now) else "the factory holds to its pace"
         return [(stem, "not started: %s" % held)]
-    job = jobs[0]
+    # v21.8: a start that failed is tried again in a while, as the job loop does, and named on Health; after
+    # floor.planner_restarts more, every floor.grounding_hours, for each job on the list in turn, as one of them may be
+    # what does not start. The count is over once a start goes through, or claude is seen there (starts_seen)
+    fails = st.get("start_fails", 0) if stem in (own(config).get("start_refused") or {}) else 0
+    tries = config.floor["planner_restarts"]
+    job = jobs[max(0, fails - tries) % len(jobs)]
+    if start_failed(config, stem, now, wait / 60 if fails > tries else START_AGAIN_MINUTES):
+        return [(stem, "not started: its last start failed (on Health)")]
     model = config.planner_settings["spec_model" if job["kind"] in ("spec", "phase") else "orders_model"]
     n = len(job.get("commits") or [])
     carried = job.get("carried") or {}
     prompt = PLANNER_PROMPTS[job["kind"]] % dict(
         job, stem=stem, n=n, s="" if n == 1 else "s", names=", ".join(job.get("names") or []) or "-",
         moved=moved_words(job, carried), failed=" (failed %s)" % ", ".join(job["failed"]) if job.get("failed") else "")
-    start(stem, prompt, model)
-    (st.get("retry") or {}).pop(job["id"], None)
-    board.job_log(config.vault_dir, "start", job["id"], stem, now)
-    st.update(job=job, started_at=now, log_at_start=board.log_since(config.vault_dir, None)[1])
+    # v21.8: on record before the start, which waits for claude: a watcher ended meanwhile leaves the planner at work, and
+    # what it files in its first seconds is its job's
+    log_at_start = board.log_since(config.vault_dir, None)[1]
+    board.job_log(config.vault_dir, "start", job["id"], stem, now)     # its tokens are booked to the job by this line; a
+    st.update(job=job, started_at=now, log_at_start=log_at_start)      # record that takes none starts nothing
     st.pop("told", None)
+    save()
+
+    def not_started():                        # v21.8: no session has this job, so none is waited for
+        for k in ("job", "started_at", "log_at_start"):
+            st.pop(k, None)
+        save()
+        board.job_log(config.vault_dir, "stop", job["id"], stem, now, how=board.NOT_STARTED)
+    try:
+        why = start(stem, prompt, model)
+    except BaseException:                     # cut short (Ctrl-C too): with its session up, claude may be at the job
+        import fleetagent
+        if config.session(stem) not in fleetagent.tmux_sessions():
+            not_started()
+        raise
+    if why:
+        not_started()
+        if why == START_FAILED:               # no fault of the job's, as one login expired fails them all: none is held
+            if not fails:
+                st.pop("start_lettered", None)
+            fails = st["start_fails"] = fails + 1
+            if fails > tries and not st.get("start_lettered"):       # one letter, at the first pass that can write it
+                import theloop
+                st["start_lettered"] = bool(theloop.owner_letter(config, "planner-down", "the planner's session does not start",
+                                     "the planner's session did not start, %d times in a row, last for %s: the kit tries "
+                                     "again every %s h (floor.grounding_hours), and at once when it has seen claude run in "
+                                     "that session. Health says what factory-up said; factory up planner tries it by hand, "
+                                     "and that session is yours: factory down planner ends it." % (
+                                         fails, job["id"], config.floor["grounding_hours"]), now))
+            save()
+        return [(stem, "not started: " + why)]
+    (st.get("retry") or {}).pop(job["id"], None)
+    st.pop("start_fails", None)
     save()
     log(config, {"kind": "start", "agent": stem, "job": job["id"], "model": model, "t": now})
     return [(stem, "started for %s (%s)" % (job["id"], model))]

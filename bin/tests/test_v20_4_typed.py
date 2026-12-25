@@ -42,7 +42,7 @@ class BlindBase(T.Pane):
         session = self.config().session(stem)
         log = os.path.join(self.root, "standin-%s.jsonl" % stem)
         self.logs[stem] = log
-        cmd = [sys.executable, T.STANDIN, "--log", log, "--paste-ms", "100", "--clear-ms", "600"]
+        cmd = [sys.executable, T.claude(self.root), "--log", log, "--paste-ms", "100", "--clear-ms", "600"]
         if unreadable:
             cmd.append("--unreadable")
         if name:

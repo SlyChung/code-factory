@@ -241,10 +241,32 @@ def say(config, stem, line):
     return typist.send(config, stem, line, "fresh", follow=True)   # one shot: the note is waited for now
 
 
+START_TRIES, START_TRY_SECONDS = 2, 5.0    # v21.8: a restart that met another start of the agent
+
+
 def restart(config, stem):
+    """-> None, or why it did not come up again (v21.8), which Health names too when the start failed."""
     if halt.door(config):                     # V20, the halt (H2)
         return
-    subprocess.run([os.path.join(BIN, "factory-up"), "restart", stem], capture_output=True)
+    import fleetwatch
+    how = dict(capture_output=True, text=True,
+               env=dict(os.environ, FACTORY_START_WAIT="0"))     # v21.8: the watcher's turn waits for no other start, and beats
+    with fleetwatch.beating(config):
+        r = subprocess.run([os.path.join(BIN, "factory-up"), "restart", stem], **how)
+        for _ in range(START_TRIES):
+            if r.returncode != 3:
+                break
+            time.sleep(START_TRY_SECONDS)     # another start had the lock, and its session is the one just closed: it
+            r = subprocess.run([os.path.join(BIN, "factory-up"), "up", stem], **how)     # ends within seconds
+    import agentup
+    import floor
+    if r.returncode == 0 or agentup.sighted(config.session(stem)):        # its exit is that of the start
+        floor.starts_seen(config, lambda s: s == stem)
+        return None
+    if r.returncode == 5:                 # no fault of the start's, so no red line
+        return "factory down closed it meanwhile"
+    floor.start_result(config, stem, r.returncode or 1, "", r.stderr)
+    return "its session did not start again (on Health)"
 
 
 def record(config, entry):
@@ -256,9 +278,12 @@ def record(config, entry):
 
 
 def is_running(config, stem):
-    """The agent's tmux session is up (after `factory down` the history still holds its last lane)."""
-    r = subprocess.run(["tmux", "has-session", "-t", "=" + config.session(stem)], capture_output=True)
-    return r.returncode == 0
+    """The agent's tmux session is up (after `factory down` the history still holds its last lane), and claude runs in it
+    (v21.8, K2: a session left with only its shell is down)."""
+    import agentup
+    session = config.session(stem)
+    r = subprocess.run(["tmux", "has-session", "-t", "=" + session], capture_output=True)
+    return r.returncode == 0 and not agentup.without({session})
 
 
 def pass_once(config, now, lanes=None, dry_run=False, say=None, restart=None, wait_for_note=None, running=None, silent=None):
@@ -308,7 +333,8 @@ def pass_once(config, now, lanes=None, dry_run=False, say=None, restart=None, wa
             outcome = ("cancelled: " + ("a letter arrived" if again in ("a letter waiting", "an inspection in hand") else again)
                        ) if again else "restarted"
             if outcome == "restarted":
-                restart(stem)
+                failed = restart(stem)
+                outcome = "stopped, and not started again: %s" % failed if failed else outcome
         entry.update(note_words=note_words(path), outcome=outcome)
         record(config, entry)
         out.append((stem, outcome))

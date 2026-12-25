@@ -773,6 +773,19 @@ def tmux_sessions(command=("tmux", "list-sessions", "-F", "#{session_name}")):
     return set(r.stdout.split()) if r.returncode == 0 else None
 
 
+def agent_sessions():
+    """v21.8 (K2): those sessions but the ones known to hold no Claude Code process (bin/agentup.py): an agent whose
+    session holds only its shell is down."""
+    sessions = tmux_sessions()
+    if not sessions:
+        return sessions
+    binp = os.path.join(site.KIT, "bin")
+    if binp not in sys.path:
+        sys.path.insert(0, binp)
+    import agentup
+    return sessions - agentup.without(sessions)
+
+
 class HealthSource:
     """root: the correspondence root; vault: the vault root (Moved Paths, Decision Log), or None; store: the history
     store (open items per day), or None. exclude: names whose letters (sent by or to them) are left out, for the

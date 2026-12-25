@@ -134,7 +134,7 @@ def not_in(got):
 
 def tmux_running(config, stem):
     import fleetagent
-    return config.session(stem) in fleetagent.tmux_sessions()
+    return config.session(stem) in fleetagent.agents_up()
 
 
 def cleared_waiting(config, order):
@@ -1445,7 +1445,12 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     send = send or (lambda stem, keys: tmux_send(config, stem, keys,   # the review of #53: a line left in the box
                                                  enter_left=not (gate_shut() or holding()),    # gets no Enter then
                                                  lane=lanes.get(stem)))   # v20.4 (K2): no box, judged by its lane
-    running = running or (lambda stem: tmux_running(config, stem))
+    if running is None:
+        import agentup
+        running = lambda stem: tmux_running(config, stem)                      # noqa: E731
+        sighted = lambda stem: agentup.sighted(config.session(stem))           # noqa: E731
+    else:
+        sighted = running
     if start is None:
         import floor
         start = lambda stem, line: floor.session_start(config, stem, line)     # noqa: E731
@@ -1456,6 +1461,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         import fleetwatch
         holding = lambda: fleetwatch.pace_holds(config, now)                   # noqa: E731
     vault = config.vault_dir
+    import floor
+    floor.starts_seen(config, sighted)            # v21.8: a board or none: a context restart that failed is named too
     if not board.exists(vault):
         return []
     lanes = read_lanes(config, now) if lanes is None else lanes
@@ -1518,8 +1525,11 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         told_now.add(stem)
 
     half = set()                                  # v21.5: agents with a line of this pass left in the box
+    waited_on = []                                # v21.8: agents whose start this pass waited for
 
     def send(stem, keys):
+        if waited_on:                             # the lanes were read before that wait: it may be in a turn by now
+            return "waits", "%s's start was waited for: this one waits for the next pass" % waited_on[0]
         if stem in half:                          # a second would give the first its Enter, and that one, not known
             return "waits", "an earlier line of this pass did not go in: this one waits for the next pass"    # to have
         got = typed(stem, keys)                   # gone in, would be typed again
@@ -2046,10 +2056,11 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     # v21.5: ... and the trades whose session is down, but for one this pass will start (registered idle, work on its
     # list it was not told of): neither is named an order, and no place is kept for either, here or at a pick
     # (places.set_aside)
+    import floor
     absent = set()
     for t in places.trades(config):
         had_told = (state.get("told") or {}).get(t) or []
-        if not running(t) and not (t in idle and any(told_key(o) not in had_told for o in work_on_list(config, rec, t))):
+        if not running(t) and not (t in idle and not floor.start_failed(config, t, now) and any(told_key(o) not in had_told for o in work_on_list(config, rec, t))):
             absent.add(t)
     state["absent"] = sorted(absent)              # v21.7: with extra places off too, for the record of the places alone
     aside = finishing | over | (absent if places.enabled(config) else set())
@@ -2083,9 +2094,23 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                               now, listening, holding, typed_now))
     listening -= ending                           # ... nor as one stopped at its prompt
     freed_now = {t["order"] for t in tells}
+    start_failed = False
+
+    def keep():
+        """v21.8: a start waits for claude, minutes at worst: what this pass did is on record before and after it, so a
+        watcher ended meanwhile clears and tells nobody twice."""
+        write_state(config, dict(state, clear_failed=sorted(failed), log_seen=log_seen, cleared_waiting=sorted(waited)))
+
+    def start_kept(stem, line):
+        keep()
+        began = time.monotonic()
+        why = start(stem, line)
+        if time.monotonic() - began >= 1:
+            waited_on.append(stem)
+        return why
     tells_of_gone(state, rec, lanes, running, now)
     told, tried = state.setdefault("told", {}), set()     # tried: typed to here, gone in or not (v21.5)
-    for stem in sorted(listening):                # F3: an idle agent with work on its list; the third review (2b): or
+    for stem in sorted(listening, key=lambda s: (not running(s), s)):     # v21.8: those to start last. F3: an idle agent with work on its list; the third review (2b): or
         work = [o for o in work_on_list(config, rec, stem)    # one whose lane has read idle board.stopped_minutes
                 # v21.5 (K2): past its threshold, no new work order; an answer or a letter asked of it is still told
                 if stem not in finishing or o["status"] != "open" or not places.is_work(o)]
@@ -2171,7 +2196,13 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             out.append((stem, "not started, the usage gate is shut: %s" % new[0]["id"]))
             continue
         else:
-            start(stem, line)
+            # v21.8: its last start failed: again in a while, not each pass
+            why = "its last start failed (on Health)" if floor.start_failed(config, stem, now) else (
+                "another agent's start failed this pass" if start_failed else start_kept(stem, line))
+            start_failed = start_failed or why == floor.START_FAILED     # each may take two minutes: one a pass
+            if why:                               # v21.8: told only when its session started with the line
+                out.append((stem, "not started, %s: %s" % (why, new[0]["id"])))
+                continue
             told_now.add(stem)
             what = "started"
         told[stem] = had + [told_key(o) for o in new]
@@ -2188,6 +2219,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         if rule_key:                              # v21.2 (K2): not told the same again between its turns
             several = state.setdefault("several_told", {})
             several[stem] = ((several.get(stem) or []) + [rule_key])[-20:]
+        if what == "started":
+            keep()
         out.append((stem, "%s: %s" % (what, ", ".join(o["id"] for o in new))))
     for stem in [s for s in told if s not in listening]:
         if stem in told_in and told_in[stem] == (lanes.get(stem) or {}).get("session"):

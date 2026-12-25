@@ -173,6 +173,7 @@ defaults would change orchestrator and inspector to 400k, which is a C-phase cha
 | --- | --- | --- |
 | `stagger_seconds` | 2 | 2 |
 | `stop_timeout_seconds` | 15 | 15 |
+| `start_seen_seconds` | 120 | default. v21.8 (K2): `factory up` waits this long at most for `claude` itself to run in the session it started; a launch that ends sooner is not waited for. A start that failed is said (exit 1) and its session left for the owner to read; one still going on at the end is closed. As long again for another start of the same agent |
 | `claude_args` | `""` | `""` |
 | `plugin_dirs` | `["<kit>/monitor/mod"]` when the monitor is on | the mod |
 | `agent_env_var` | `"FACTORY_AGENT"` | `ELIOT_AGENT` today; ELIOT's live mod reads it until C. The kit's mod reads `FACTORY_AGENT` only (a literal: the mod cannot read a setting), so keep the default |

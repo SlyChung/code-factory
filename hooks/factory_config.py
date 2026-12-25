@@ -106,6 +106,7 @@ DEFAULTS = {
     "launcher": {
         "stagger_seconds": 2,
         "stop_timeout_seconds": 15,
+        "start_seen_seconds": 120,            # v21.8 (K2): claude seen running in its session within this, or not started
         "claude_args": "",
         "plugin_dirs": [],
         "agent_env_var": "FACTORY_AGENT",

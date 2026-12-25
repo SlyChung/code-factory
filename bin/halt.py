@@ -395,7 +395,7 @@ def install_words(config, now):
         shape = re.compile(r"-%s(-[0-9]+)?\.md$" % re.escape(mailnames.slugify("install kit %s" % release)))
         jobs = sorted(e.name for e in os.scandir(os.path.join(config.correspondence, box))
                       if shape.search(e.name) and e.is_file(follow_symlinks=False))
-        if not jobs or not shutil.which("tmux") or config.session(stem) in fleetagent.tmux_sessions():
+        if not jobs or not shutil.which("tmux") or config.session(stem) in fleetagent.agents_up():
             return []
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return []                                 # no window, no job, or no way to tell: nothing said

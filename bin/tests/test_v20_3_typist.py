@@ -41,6 +41,15 @@ PAUSE = 0.25                   # the kit's pause in these tests; the stand-in's 
 HAVE_TMUX = shutil.which("tmux") is not None
 
 
+def claude(root):
+    """v21.8 (K2): the stand-in under the CLI's name, which is how the kit tells that claude runs in a session."""
+    path = os.path.join(root, "standin", "claude")
+    if not os.path.exists(path):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        os.symlink(STANDIN, path)
+    return path
+
+
 @unittest.skipUnless(HAVE_TMUX, "tmux is not installed")
 class Pane(L.Loop):
     """The loop's fixture with real tmux sessions running the stand-in for the agents the test starts."""
@@ -78,7 +87,7 @@ class Pane(L.Loop):
         session = self.config().session(stem)
         log = os.path.join(self.root, "standin-%s.jsonl" % stem)
         self.logs[stem] = log
-        cmd = [sys.executable, STANDIN, "--log", log, "--paste-ms", str(paste_ms), "--clear-ms", "600"]
+        cmd = [sys.executable, claude(self.root), "--log", log, "--paste-ms", str(paste_ms), "--clear-ms", "600"]
         if never:
             cmd.append("--never")
         if collapse:
