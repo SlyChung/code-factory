@@ -2864,3 +2864,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-25 V21.9, the fourth review: 3 findings, all real, each fixed with a test that failed on the code before. A pass
   that failed after its read, the board's loop's or a request's, was off Health at the next poll; one the board's loop itself
   was stuck in was never named.
+- 2026-12-25 V21.9, the fifth review: 1 finding, real, fixed with a test that failed on the code before: the Roadmap priced its
+  goals from old records and could not say so. The monitor's and the pages' suites before it: 2,038 run, 0 failed, 1 skipped.

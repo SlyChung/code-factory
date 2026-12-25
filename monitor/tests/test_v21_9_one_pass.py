@@ -258,8 +258,12 @@ class Age(Toy):
         with mock.patch.object(ES.efficiency_records, "read", side_effect=OSError):
             code, doc = src.doc("")
         self.assertEqual((code, doc["kept"]["age_seconds"]), (200, 6 * 3600))
+        goal = [{"id": "g-planned", "place": "planned", "req_total": 6, "req_left": 6}]
+        with mock.patch.object(ES.efficiency_records, "read", side_effect=OSError):
+            self.assertEqual(src.estimates(goal), {}, "the Roadmap cannot say how old an estimate is")
         now[0] += ES.KEPT_SECONDS
         self.assertNotIn("kept", src.doc("")[1], "read again")
+        self.assertEqual(list(src.estimates(goal)), ["g-planned"])
 
 
 if __name__ == "__main__":

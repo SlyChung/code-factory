@@ -29,7 +29,7 @@ import kept
 LATE_DAYS = 31               # v21.7: the most days the watcher's first turn after a stop has written again
 CACHE_SECONDS = 60.0
 STUCK_SECONDS = 600.0    # v21.9: a pass under way for longer is said to be stuck, on Health
-OLD_SECONDS = 180.0      # v21.9: the screen says how old its figures are once their records are older than this
+OLD_SECONDS = 180.0      # v21.9: records older than this: Efficiency says how old, and the Roadmap shows no estimates
 KEPT_SECONDS = 30.0      # v21 (K8): a range's document is served this long before it is built again
 KEPT_RANGES = 16         # ranges kept at once; the oldest asked goes first
 FLEET_TYPES = ("vault", "planner", "inspector")   # serve every task: measured against the fleet's requirements
@@ -381,11 +381,14 @@ class EfficiencySource:
 
     def estimates(self, goals):
         """K7: {goal id: estimate} for the Roadmap: a planned goal on its requirements, a working one on those left, a goal
-        with no tasks `not broken down yet`; none for an accomplished goal. Priced at the last four complete weeks."""
+        with no tasks `not broken down yet`; none for an accomplished goal. Priced at the last four complete weeks.
+        v21.9: none from records older than OLD_SECONDS: the Roadmap has no place to say how old they are."""
         if self.store is None:
             return {}
         self.poll(serve=True)
         now = self.clock()
+        if now - self.read_at > OLD_SECONDS:
+            return {}
         ws = self.week_start()
         ws = ws if ws is not None else now
         tw = dict(history_store.TOKEN_WEIGHT)
