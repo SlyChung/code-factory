@@ -2876,3 +2876,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-25 V21.9, the ninth review: clear. The tenth, of the same change on `v22-dev`: 1 finding, real, fixed with a test that
   failed on the code before: a failure raised again to each request kept every one's frames (the eighth round's fix had lost
   what prevented it).
+- 2026-12-25 V21.9, the eleventh review: 1 finding, that a pass which never ends is not replaced. Kept so, and said so in the
+  CHANGELOG: git's calls have a minute each, Health names such a pass, and a second would wait on the same disk.

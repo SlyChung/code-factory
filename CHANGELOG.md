@@ -104,6 +104,8 @@ changes, so no `upgrades/` file and no window for the millwright. It carries v21
   Health keeps a failed pass until one has worked, and names one still under way after ten minutes. Records no longer read,
   and more than three minutes old, make no new figures: Efficiency shows its last document with its age, the Roadmap no
   estimates.
+- **A pass that never ends** (a disk that does not answer; git is given a minute a call) keeps the records as they are until
+  it ends or the monitor is restarted (`factory monitor restart`): a second one beside it would wait on the same disk.
 
 ### Not changed
 
