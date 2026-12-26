@@ -696,8 +696,7 @@ def start(config, stem, prompt):
 
 
 def stop(config, stem):
-    subprocess.run([os.path.join(BIN, "factory-up"), "down", stem],
-                   env=dict(os.environ, FACTORY_START_WAIT="0"))      # v21.10: never the end of a start of the owner's
+    subprocess.run([os.path.join(BIN, "factory-up"), "close", stem])    # v21.10: not the owner's down
 
 
 def scout(config, what, now=None):

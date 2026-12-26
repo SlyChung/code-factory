@@ -582,9 +582,33 @@ class Failed(Real):
     def test_a_stop_of_the_kits_own_ends_no_start_that_waits_for_its_turn(self):
         # the ninth review of v21.9: the floor pass closed the session of an ended job, and the owner's up skipped it
         self.assertEqual(self.run_up("up", "store")[0], 0)
-        code, err, answer = self.while_its_environment_is_made("FACTORY_START_WAIT=0 UP down store", "builders", "store")
+        code, err, answer = self.while_its_environment_is_made("UP close store", "builders", "store")
         self.assertIn("store stopped", answer.replace("KILLED", "stopped"))
         self.assertEqual((code, self.state("store")), (0, "up"), err)
+
+    def test_a_start_of_the_kits_own_does_not_undo_a_down_for_one_that_waits(self):
+        # a review of v21.10: the watcher's start, asked for after the down, was refused; and the owner's older up went on
+        self.assertEqual(self.run_up("up", "store")[0], 0)
+        self.run_up("down", "store")
+        code, err, answer = self.while_its_environment_is_made(
+            "UP down store; CLAUDE_ARGS=x UP up store; UP close store", "builders", "store")
+        self.assertIn("store: not started: factory down closed it meanwhile", err)
+        self.assertEqual((code, self.state("store")), (1, "down"))
+
+    def test_an_agent_named_twice_is_started_once_after_a_down(self):
+        # a review of v21.10: its mark was read twice over, and matched itself no more
+        self.assertEqual(self.run_up("up", "store")[0], 0)
+        self.run_up("down", "store")
+        code, out, err = self.run_up("up", "store", "store")
+        self.assertEqual((code, self.state("store")), (0, "up"), err)
+
+    def test_the_environment_does_not_say_whose_down_it_is(self):
+        # a review of v21.10: a tmux server first started by a start of the kit's own hands its variables on
+        code, err, answer = self.while_its_environment_is_made("FACTORY_START_WAIT=0 RESTART=1 UP down builders")
+        self.is_down_by_the_owner(code, err)
+        self.assertEqual(self.run_up("up", "store", FACTORY_START_WAIT="0")[0], 0)
+        kept = subprocess.run(["tmux", "show-environment", "-g"], capture_output=True, text=True).stdout
+        self.assertNotIn("FACTORY_START_WAIT", kept)
 
     def test_a_down_of_everyone_as_the_watcher_comes_up_closes_it(self):
         # the ninth review of v21.9: looked at once, before the usage check, the watcher and the MCP server

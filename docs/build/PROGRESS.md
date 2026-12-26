@@ -2919,3 +2919,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-26 V21.10: `factory down` ends a start that has no session yet (OPEN.md Q41, closed). The owner's down leaves a
   mark of its own, apart from v21.8's; a start reads which were there when it was asked for. A restart and the kit's own
   stops leave none. 11 tests, 7 of them failing on v21.9's code; the other 4 hold cases that v21.9's reviews found.
+- 2026-12-26 V21.10, the first review: 3 findings, all real, each fixed with a test that failed first. A start of the kit's own
+  undoes no down at all; whose down it is is said by the command (`factory-up close` is the kit's), not by the environment;
+  an agent named twice in one `factory up` starts.
