@@ -1381,7 +1381,7 @@ def spec_jobs(config, seen, now=None):
     message (the vault's change-order command writes them) name the requirements it moved."""
     if not seen:
         return []
-    out = _vault_git(config, "-c", "core.quotepath=off", "log", "--reverse", "--format=%x1e%H%x1f%ct%x1f%B%x1f", "--name-only",
+    out = _vault_git(config, "-c", "core.quotepath=off", "log", "--no-renames", "--reverse", "--format=%x1e%H%x1f%ct%x1f%B%x1f", "--name-only",
                      "%s..HEAD" % seen, "--", SPEC_DIR)
     if not out:
         return []
@@ -1736,6 +1736,12 @@ def planner_jobs(config, now=None, state=None):
         jobs = (question_jobs(rec, getattr(config, "planner", None)) + [j for j in stuck if j["task"] not in behind]
                 + in_turn(jobs, [j for j in stuck if j["task"] in behind] + rest, behind, st.get("last")))
     return jobs
+
+
+def record_jobs(rec, planner, first=()):
+    """The planner's jobs that the record alone holds, in the order planner_jobs gives them with no spec job waiting: for the
+    install's plan and the monitor."""
+    return question_jobs(rec, planner) + stuck_jobs(rec) + phase_jobs(rec, first) + order_jobs(rec)
 
 
 def in_turn(spec, rest, behind, last):

@@ -2948,3 +2948,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-26 V21.11, the third review: 3 findings, all real, each fixed (2 tests failing on the commit before): a page changed by
   hand is read as it was too, and by its name when that is not ASCII; a refile of a held order's request is logged as
   `refile`, so the loop does not take it for the order its session just ended.
+- 2026-12-26 V21.11, the fourth review: 5 findings, all real, each fixed (4 tests failing on the commit before): a CLAUDE_ARGS
+  typed before a wrapper is used; the install's plan and the By agent view give the planner's jobs in the kit's order
+  (`floor.record_jobs`, one list for all) and a carried chore of the vault's; a page renamed by hand is read under both names.

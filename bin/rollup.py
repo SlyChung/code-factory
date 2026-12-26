@@ -141,7 +141,7 @@ def first_jobs(config, record, planner_found=None, window=False):
     """{stem: what its first job after `factory up` will be}, from the record as the install leaves it, in the order the
     kit gives them (V20, K2, the day): an order the board takes as new opens on its agent's list at the kit's first pass
     (board.settle) unless what it waits for holds it; the vault's chore order is made at once, before its mail waits
-    watch.mail_minutes; the planner's first job is the first of its own list (floor's phase, stuck and order jobs)."""
+    watch.mail_minutes; the planner's first job is the first of its own list (floor.record_jobs)."""
     import board
     import floor
     import theloop
@@ -170,12 +170,12 @@ def first_jobs(config, record, planner_found=None, window=False):
         if job is None and kind == "planner" and planner_found:
             jobs = []
             if record is not None:
-                jobs = (floor.phase_jobs(record, planner_found.get("phases") or []) + floor.stuck_jobs(record)
-                        + floor.order_jobs(record))
+                jobs = floor.record_jobs(record, stem, planner_found.get("phases") or [])
             if jobs:
                 j = jobs[0]
                 job = ("plan phase %s" % j["phase"] if j["kind"] == "phase" else
                        "the replacement of %s" % j["order"] if j["kind"] == "stuck" else
+                       "the answer to %s" % j["question"] if j["kind"] == "question" else
                        "the orders for %s (an `order` gap)%s" % (j["task"], "; %d more" % (len(jobs) - 1)
                                                                  if len(jobs) > 1 else ""))
             elif planner_found.get("phases"):
@@ -192,12 +192,14 @@ def _vault_chores(record):
     """The working goal's chores of the vault's, open or claimed, with no order: each one the loop's first pass makes
     an order of (theloop.vault_orders)."""
     import board
+    import floor
+    carried = floor.carried_goals(record)
     have = {o.get("task") for o in record.orders.values() if o.get("status") != "withdrawn"}
     out = []
     for tid, t in sorted(record.tasks.items()):
         f = t.get("front") or {}
         if f.get("type") == "chore" and f.get("component") == "vault" and f.get("state") in ("open", "claimed"):
-            goal = (record.goals.get(board._goal_of(t)) or {}).get("front") or {}
+            goal = (record.goals.get(carried.get(tid) or board._goal_of(t)) or {}).get("front") or {}
             if goal.get("state") == "working" and tid not in have:
                 out.append(tid)
     return out

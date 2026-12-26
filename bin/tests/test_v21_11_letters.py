@@ -23,6 +23,7 @@ from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "monitor", "collector"))
 import test_fleetcheck as F  # noqa: E402
 import test_v19_2_forms as Forms_  # noqa: E402
 import test_v19_2_run_form as RF  # noqa: E402
@@ -93,6 +94,11 @@ class ThePlannersList(P.Planner):
         seen = dict(self.last("spec"), seen=floor.vault_head(self.config()))
         self.spec_commit("Café clock", NOW + 20 * MIN, "Dropped.\n")
         self.assertEqual(self.ids(NOW + 30 * MIN, seen), ["spec", "orders@clock-t5"], "a requirement the commit took off")
+        self.spec_commit("Café clock", NOW + 40 * MIN, "- The clock shall commit. ^clock-store-commits-r1\n" + "A line.\n" * 9)
+        seen["seen"] = floor.vault_head(self.config())
+        self.vgit(NOW + 50 * MIN, "mv", "Specs/Café clock.md", "Specs/Clock.md")
+        self.spec_commit("Clock", NOW + 50 * MIN, "A line.\n" * 9)
+        self.assertEqual(self.ids(NOW + 60 * MIN, seen), ["spec", "orders@clock-t5"], "the page renamed in the same commit")
 
     def test_two_spec_jobs_are_not_started_one_after_the_other_while_a_task_waits(self):
         self.spec_commit("page-a", NOW)
@@ -154,6 +160,8 @@ class ThePlannersList(P.Planner):
         for r in self.board.requirements(self.board.load(self.vault).tasks["clock-t5"]):
             self.board.met(self.vault, r["id"], "store.py:1", "planner", NOW)
         self.assertEqual(len(floor.met_pass(self.config(), NOW)), 1, "its check order")
+        import rollup
+        self.assertEqual(rollup._vault_chores(self.board.load(self.vault)), ["clock-t6"], "the install's plan says so")
         got = theloop.vault_orders(self.config(), self.board.load(self.vault), NOW, NOW)
         self.assertEqual([(s, w.split(": ")[-1]) for s, w in got], [(keeper, "clock-t6")])
 
@@ -177,6 +185,22 @@ class ThePlannersList(P.Planner):
         r = self.run_board("answer", qid, "The first one", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("question@" + qid, [j["id"] for j in self.jobs(NOW + 10 * MIN)])
+
+    def test_the_install_s_plan_and_the_monitor_give_the_jobs_in_the_kit_s_order(self):
+        import floor
+        import rollup
+        import work_source
+        qid, _ = self.asked()
+        self.stuck()
+        self.board.add_goal(self.vault, "clock-g8", "The next one", "planner", NOW, phase="8")
+        self.board.add_phase(self.vault, "8", "owner", NOW)
+        rec, config = self.board.load(self.vault), self.config()
+        kinds = [j["kind"] for j in self.jobs(NOW)]
+        self.assertEqual(kinds[:4], ["question", "stuck", "phase", "orders"])
+        self.assertEqual([j["kind"] for j in floor.record_jobs(rec, "planner")], kinds)
+        self.assertEqual(rollup.first_jobs(config, rec, {"phases": ["8"]})["planner"], "the answer to " + qid)
+        doc = work_source.work(rec, [], NOW, config=config, agents=[{"name": "planner", "type": "planner"}])
+        self.assertEqual([j["status"] for a in doc["agents"] if a["name"] == "planner" for j in a["jobs"]], kinds)
 
     def test_a_question_to_another_is_none_of_its_jobs(self):
         qid, oid = self.asked()

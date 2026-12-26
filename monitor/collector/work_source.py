@@ -273,16 +273,12 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             planner_jobs = [j["task"] for j in floor.order_jobs(rec)]
         except Exception:
             planner_jobs = []
-    try:                                # the planner's own job list from the record: the phases with a goal not planned
-        import floor                    # (the second review of #47, data 3), orders stuck by denials, then tasks nearing
-        planner_list = [{"order": "phase " + j["phase"], "job_id": j["id"], "status": j["kind"],   # opening: floor's
-                         "task": ", ".join(j.get("goals") or []), "job": True, "hold": None}       # record half; its
-                        for j in floor.phase_jobs(rec, [])]                                        # spec jobs read git
-        planner_list += [{"order": j["question"], "job_id": j["id"], "status": j["kind"], "task": j["orders"], "job": True,
-                          "hold": None} for j in floor.question_jobs(rec, getattr(config, "planner", None))]       # v21.11 (K3)
-        planner_list += [{"order": j.get("order") or j.get("task"), "job_id": j["id"], "status": j["kind"],
-                          "task": j.get("task"), "job": True, "hold": None}
-                         for j in floor.stuck_jobs(rec) + floor.order_jobs(rec)]
+    try:                                # the planner's own job list from the record, as floor ranks it (the second review
+        import floor                    # of #47, data 3; v21.11, K3: with the questions put to it); its spec jobs read git
+        planner_list = [{"order": "phase " + j["phase"] if j["kind"] == "phase" else j.get("question") or j.get("order") or
+                         j.get("task"), "job_id": j["id"], "status": j["kind"], "job": True, "hold": None,
+                         "task": ", ".join(j.get("goals") or []) if j["kind"] == "phase" else j.get("orders") or j.get("task")}
+                        for j in floor.record_jobs(rec, getattr(config, "planner", None))]
     except Exception:
         planner_list = []
     signed = {}                         # the second review of #47 (data 1): the hour each phase was signed open

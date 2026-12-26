@@ -370,7 +370,7 @@ class TestUp(Sandbox):
         keeps them."""
         e = dict(os.environ, PATH=self.path, FAKE_SB=self.sb, FACTORY_TOML=self.toml, TMPDIR=self.sb, **env)
         line = " ".join(["bash", FACTORY_UP] + list(args)) + "; exit $?"
-        r = subprocess.run(["bash", "-c", line], capture_output=True, text=True, env=e, timeout=120)
+        r = subprocess.run(["bash", "-c", line], capture_output=True, text=True, env=e, timeout=120, start_new_session=True)
         return r.returncode, r.stdout, r.stderr
 
     def test_a_first_prompt_left_over_in_the_shell_is_given_to_no_agent(self):
@@ -385,8 +385,24 @@ class TestUp(Sandbox):
         self.assertEqual(self.launched()["store"]["argv"], ["-n", "toy-store", "--model", "haiku", "the job"])
         e = dict(os.environ, PATH=self.path, FAKE_SB=self.sb, FACTORY_TOML=self.toml, TMPDIR=self.sb, CLAUDE_ARGS="'old'")
         subprocess.run(["bash", "-c", "CLAUDE_ARGS=\"'typed now'\" bash %s up millwright; exit $?" % FACTORY_UP], env=e,
-                       capture_output=True, timeout=120)
+                       capture_output=True, timeout=120, start_new_session=True)
         self.assertEqual(self.launched()["millwright"]["argv"][-1], "typed now")
+
+    def test_one_typed_in_front_of_a_wrapper_is_used(self):
+        # the review of v21.11: timeout, or a script, is started with it too, and is no shell it was left over in
+        e = dict(os.environ, PATH=self.path, FAKE_SB=self.sb, FACTORY_TOML=self.toml, TMPDIR=self.sb)
+        e.pop("CLAUDE_ARGS", None)
+        subprocess.run(["bash", "-c", "CLAUDE_ARGS=\"'typed now'\" timeout 100 bash -c 'bash %s up store; exit $?'; exit $?"
+                        % FACTORY_UP], env=e, capture_output=True, timeout=120, start_new_session=True)
+        self.assertEqual(self.launched()["store"]["argv"][-1], "typed now")
+
+    def test_one_left_over_is_dropped_behind_a_wrapper_too(self):
+        code, out, err = self.left_over("up", "store", CLAUDE_ARGS="'old'")
+        self.assertIn("left over", err)
+        e = dict(os.environ, PATH=self.path, FAKE_SB=self.sb, FACTORY_TOML=self.toml, TMPDIR=self.sb, CLAUDE_ARGS="'old'")
+        subprocess.run(["bash", "-c", "timeout 100 bash %s up vault; exit $?" % FACTORY_UP], env=e, capture_output=True,
+                       timeout=120, start_new_session=True)
+        self.assertNotIn("old", self.launched()["vault"]["argv"])
 
     def test_already_up_is_skipped(self):
         open(os.path.join(self.sb, "sessions"), "w").write("toy-store\n")

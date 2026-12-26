@@ -575,14 +575,26 @@ stop_the_rest() {
   usage_check stop
 }
 
-# v21.11 (K1): 0 when variable $1 came with the shell this command was typed in, and was not given to this command: the
-# process that ran it was itself started with the same value. Nothing to read there (no /proc): it was given.
+# v21.11 (K1): 0 when variable $1 came with the shell this command was typed in, and was not given to this command. The
+# processes above it that were started with the same value are gone up to the topmost: a session's own first process (a
+# tmux window's shell, or the tmux server) held it before anything was typed; anything else (timeout, a script) was given it
+# on the line it was typed on. Nothing to read there (no /proc): it was given.
 inherited() {
+  local pid=$PPID top="" stat
+  [ -n "${!1:-}" ] || return 1
+  while [ "${pid:-0}" -gt 1 ] && started_with "$pid" "$1=${!1}"; do
+    top=$pid
+    stat="$(cat "/proc/$pid/stat" 2>/dev/null)" || return 1
+    read -r _ pid _ stat _ <<< "${stat##*) }"      # after its name: the state, its parent, its group, its session
+  done
+  [ -n "$top" ] && [ "$stat" = "$top" ]
+}
+started_with() {                                      # process $1's environment, as it was started, holds the entry $2
   local entry
-  [ -n "${!1:-}" ] && [ -r "/proc/$PPID/environ" ] || return 1
+  [ -r "/proc/$1/environ" ] || return 1
   while IFS= read -r -d '' entry; do
-    [ "$entry" != "$1=${!1}" ] || return 0
-  done 2>/dev/null < "/proc/$PPID/environ"
+    [ "$entry" != "$2" ] || return 0
+  done 2>/dev/null < "/proc/$1/environ"
   return 1
 }
 drop_inherited() {

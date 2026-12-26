@@ -135,7 +135,7 @@ and a window for the millwright.
 | --- | --- | --- |
 | Questions and stuck orders come first, then spec jobs in turn with the rest | `bin/floor.py` `planner_jobs`, `in_turn` | on |
 | The planner may `answer` a question put to it | `factory.toml` `[board.may]` | the kit's list |
-| A left-over `CLAUDE_ARGS` is dropped with a warning, not refused; one the shell itself was started with counts as left over, one set or exported in it does not | `bin/factory-up` `drop_inherited` | on |
+| A left-over `CLAUDE_ARGS` is dropped with a warning, not refused; one the session's own shell was started with counts as left over, one typed in it, before `factory up` or a wrapper such as `timeout`, does not | `bin/factory-up` `drop_inherited` | on |
 
 ### Not in this release
 
