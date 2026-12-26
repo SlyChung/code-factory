@@ -180,6 +180,35 @@ ensure_env() {
 # session_up reads the whole list, as env_exists does, so a session that is up never reads as down.
 tmux_sessions() { tmux list-sessions -F '#{session_name}' 2>/dev/null; }
 session_up()    { tmux_sessions | grep -xF -- "$1" >/dev/null; }
+# v21.10: the owner's `factory down` leaves a mark of its own in <agent>.owner (a bare one in EVERYONE's too). One that is not
+# the mark there was when the start was asked for (ASKED, cmd_up's: "name<TAB>mark" lines) came after it, and ends it:
+# while it waits for its turn or for another start, makes its environment, or has its session. A mark is never taken away,
+# which could take a newer one: a start asked for after it writes it into <agent>.undone, and it ends nothing any more.
+# A restart leaves none, nor does a stop of the kit's own (`factory-up close`), and a start of the kit's own undoes none.
+# What tells a start that its session was closed, by whomever, is <agent>.down, as in v21.8.
+OWNERS_DOWN=1                                              # said by the command alone, never by the environment
+export -n FACTORY_START_WAIT                               # not handed on to a tmux server first started here
+EVERYONE="+all"                                            # no agent's name
+down_mark()  { cat "$LAUNCH_DIR/$1.owner" 2>/dev/null; }
+asked_mark() { awk -F '\t' -v n="$1" '$1 == n { print $2; exit }' <<< "$ASKED"; }
+ASKED="${FACTORY_ASKED:-}"; unset FACTORY_ASKED            # agentup.asked's: read before an earlier step of the same start
+read_asked() {
+  local name
+  [ -z "$ASKED" ] || return 0                              # a restart reads them before its own down
+  ASKED="$({ selected "$@" 2>/dev/null | cut -f1; echo "$EVERYONE"; } | while read -r name; do printf '%s\t%s\n' "$name" "$(down_mark "$name")"; done)"
+}
+put()        { printf '%s\n' "$2" > "$1.$$" && mv -f "$1.$$" "$1"; }      # whole, for whoever reads it meanwhile
+leave_mark() { [ ! -d "$LAUNCH_DIR" ] || put "$LAUNCH_DIR/$1.owner" "$(date +%s)-$$-$RANDOM"; }
+undo_down() {                                             # never an older mark over a newer one's undoing
+  local mark
+  [ -z "${FACTORY_START_WAIT:-}" ] || return 0             # the watcher's; CLAUDE_ARGS alone is the owner's too
+  mark="$(asked_mark "$1")"
+  [ -z "$mark" ] || [ "$mark" != "$(down_mark "$1")" ] || put "$LAUNCH_DIR/$1.undone" "$mark"
+}
+down_since() {
+  local mark; mark="$(down_mark "$1")"
+  [ -n "$mark" ] && [ "$mark" != "$(asked_mark "$1")" ] && [ "$mark" != "$(cat "$LAUNCH_DIR/$1.undone" 2>/dev/null)" ]
+}
 # what a start ends with that a factory down met on its way: 5 for the kit's own, which holds it against nobody
 went_down() {
   warn "$1: not started: factory down closed it meanwhile"
@@ -271,7 +300,10 @@ start_alone() {
     || { warn "$1: not started: its launch folder $LAUNCH_DIR could not be written"; return 1; }
   exec 9>>"$lock"
   local wait="${FACTORY_START_WAIT:-$START_SEEN}"          # the watcher's own starts wait for none (floor.session_start)
-  python3 "$HERE/agentup.py" lock 9 "$wait" || {
+  # v21.10: a down that came during the start going on is over once the owner asks for the agent again: that start goes on,
+  # or this one follows it. Never for a start of the kit's own, which nobody asked for since.
+  python3 "$HERE/agentup.py" lock 9 0 || { undo_down "$1"; false; } \
+    || python3 "$HERE/agentup.py" lock 9 "$wait" || {
     exec 9>&-
     warn "$1: not started: another start of it is going on (waited ${wait}s)"
     [ -z "${CLAUDE_ARGS:-}${FACTORY_START_WAIT:-}" ] || return 3
@@ -314,6 +346,9 @@ taken() {
 start_one() {
   local name="$1" dir="$2" env="$3" model="$4" s
   s="$(session_of "$name")"
+
+  if down_since "$name"; then went_down "$name"; return $?; fi      # v21.10: it came while this start waited
+  undo_down "$name"
 
   # Fail loudly on a missing directory: a roster pointing at a path that does not exist means a
   # rename has not happened yet, and silently skipping hides that.
@@ -379,7 +414,7 @@ start_one() {
     printf 'x  %s: its session held only a shell; closed, and started again\n' "$name"
   fi
   made "$s" tmux new-session -d -s "$s" -c "$dir"; local got=$?
-  if [ -e "$downed" ]; then                # v21.9: the factory down that came while there was no session to close
+  if [ -e "$downed" ] || down_since "$name"; then      # v21.9: the down that came while there was no session to close
     tmux kill-session -t "=$s" 2>/dev/null       # this name alone, not one that begins with it
     went_down "$name"; return $?
   fi
@@ -394,7 +429,9 @@ start_one() {
   # read; one still going on is closed, or claude would come up later with a job the kit has taken as not given.
   claude_seen "$s" "$START_SEEN" "$ended" "$began" "$void"; local seen=$?
   rm -f "$began"
-  if [ "$seen" -ne 0 ] && [ -e "$downed" ]; then
+  if [ "$seen" -ne 0 ] && { [ -e "$downed" ] || down_since "$name"; }; then
+    : > "$void"                            # v21.10: a bare down marks all before it closes this one: claude comes up no more
+    tmux kill-session -t "=$s" 2>/dev/null
     went_down "$name"; return $?
   fi
   case "$seen" in
@@ -510,6 +547,32 @@ stop_mcp() {
 # v18.2 (K7): an agent the floor pass starts and stops (agents.<stem>.standing = false: v19.3, the planner's, always)
 on_demand() { case " ${ON_DEMAND:-} " in *" $1 "*) return 0 ;; esac; return 1; }
 
+# What a bare `factory up` starts beside the agents. v21.10: a bare `factory down` that comes meanwhile ends it: read again
+# after each, as the down may have looked for that session just before it was there.
+start_the_rest() {
+  local step rc=0
+  for step in : "usage_check start" start_watch start_mcp; do      # the usage check before the watcher that asks it
+    $step || rc=1
+    if down_since "$EVERYONE"; then
+      warn "the watcher and the MCP server: not started: factory down closed them meanwhile"
+      stop_the_rest
+      return 1
+    fi
+  done
+  return "$rc"
+}
+
+stop_the_rest() {
+  local w
+  for w in watch fresh; do              # the watcher first, so it restarts and pokes no one (fresh: v16.7's session)
+    if session_up "${SESSION_PREFIX}$w"; then
+      tmux kill-session -t "=${SESSION_PREFIX}$w" 2>/dev/null && printf 'x  watcher stopped (%s)\n' "${SESSION_PREFIX}$w"
+    fi
+  done
+  stop_mcp
+  usage_check stop
+}
+
 cmd_up() {
   CONTINUE=""
   if [ "${1:-}" = "-c" ]; then shift; CONTINUE=1; fi
@@ -517,6 +580,8 @@ cmd_up() {
   halt_door || true          # V20, the halt (H1): up works while halted, types nothing, and says so
 
   local name dir env model type rc=0 first=1 r
+  read_asked "$@"
+  [ "$all" -eq 0 ] || undo_down "$EVERYONE"
   while IFS=$'\t' read -r name dir env model type; do
     if [ "$all" -eq 1 ] && on_demand "$name"; then     # v18.2 (K7): the floor pass starts it per task
       printf '=  %s: on demand, started by the floor pass\n' "$name"; continue
@@ -525,23 +590,18 @@ cmd_up() {
     first=0
     start_alone "$name" "$dir" "$(env_of "$env")" "$model" || { r=$?; [ "$rc" -eq 1 ] || rc="$r"; }
   done < <(selected "$@")
-  [ "$all" -eq 1 ] && usage_check start              # before the watcher that asks it
-  [ "$all" -eq 1 ] && { start_watch || rc=1; }
-  [ "$all" -eq 1 ] && { start_mcp || rc=1; }
+  [ "$all" -eq 1 ] && { start_the_rest || rc=1; }
   [ "$all" -eq 1 ] && { start_monitor || rc=1; }
   return "$rc"
 }
 
 cmd_down() {
   local name dir env model type rc=0 r
-  local w
-  for w in watch fresh; do              # the watcher first, so it restarts and pokes no one (fresh: v16.7's session)
-    if [ "$#" -eq 0 ] && session_up "${SESSION_PREFIX}$w"; then
-      tmux kill-session -t "${SESSION_PREFIX}$w" 2>/dev/null && printf 'x  watcher stopped (%s)\n' "${SESSION_PREFIX}$w"
-    fi
-  done
-  [ "$#" -eq 0 ] && stop_mcp
-  [ "$#" -eq 0 ] && usage_check stop
+  if [ -n "$OWNERS_DOWN" ]; then           # v21.10: all of them first: a stop takes seconds, and a start may be at the next
+    [ "$#" -gt 0 ] || leave_mark "$EVERYONE"
+    while IFS=$'\t' read -r name dir env model type; do leave_mark "$name"; done < <(selected "$@")
+  fi
+  [ "$#" -gt 0 ] || stop_the_rest
   while IFS=$'\t' read -r name dir env model type; do
     stop_one "$name"; r=$?
     [ "$r" -eq 0 ] || rc="$r"
@@ -552,7 +612,10 @@ cmd_down() {
 
 cmd_restart() {
   [ "$#" -gt 0 ] || die "restart needs agent names (use after an overlay or charter changes)"
-  cmd_down "$@"; sleep 1; cmd_up "$@"
+  local c=(); if [ "$1" = "-c" ]; then c=(-c); shift; fi    # for the up alone
+  [ "$#" -gt 0 ] || die "restart needs agent names"
+  read_asked "$@"                                          # v21.10: a down that comes during it ends its start
+  OWNERS_DOWN=""; cmd_down "$@"; sleep 1; cmd_up ${c[@]+"${c[@]}"} "$@"
 }
 
 cmd_status() {
@@ -652,6 +715,8 @@ main() {
   case "$c" in
     up)      cmd_up      "$@" ;;
     down)    cmd_down    "$@" ;;
+    close)   [ "$#" -gt 0 ] || die "close needs agent names"            # v21.10: a down of the kit's own, not the owner's
+             OWNERS_DOWN=""; cmd_down "$@" ;;
     restart) cmd_restart "$@" ;;
     status)  cmd_status  "$@" ;;
     envs)    cmd_envs    "$@" ;;

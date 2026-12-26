@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v21.10 | at the tag | `factory down` ends a start still making its environment or waiting for its turn | kit | proposed |
 | v21.9 | at the tag | The monitor keeps beating on a large board: the Efficiency screen's pass reads a letter's tasks from its name, looks at each letter once, and runs one at a time | monitor | proposed |
 | v21.8 | at the tag | An agent's start is never cut off: the launch goes through a file, however long its first prompt; and a session counts as up only while claude itself runs in it | kit | proposed |
 | v21.7 | at the tag | Where every place is, on one screen: which are open, who holds each and on which order, which are lent to the inspector and which could be filled now, with a day's or a fortnight's history from a record that is never trimmed | monitor | proposed |
@@ -80,6 +81,27 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v21.10
+
+**v21.10: `factory down` ends a start that has no session yet.** What v21.9's reviews found and that release left out
+(OPEN.md Q41); older than both. No agent's file changes, so no `upgrades/` file and no window for the millwright.
+
+- `factory down <agent>` while its start was making its environment (minutes, the first time), waited for another start of it,
+  or had not come to its turn in a longer `factory up`, said "already down", and the agent came up after it. The start ends
+  now, with "factory down closed it meanwhile".
+- A bare `factory down` during a bare `factory up` ends the agents still to come, the usage check, the watcher and the MCP
+  server too. The monitor is started all the same: a down leaves it running, as before.
+- Only the owner's down does so. The watcher's restart, the floor pass's stop and the kit's repair close the session they mean,
+  as before, and end no start that waits. The owner's `factory up` or `factory restart` after a down undoes it; a start of
+  the kit's own does not undo it for a start already going on.
+
+### Upgrading
+
+`factory verify`; `factory apply kit forget` when a way back from the last install is kept; `factory apply kit v21.10`;
+`factory verify`. No `factory down` and `factory up` is needed: the next one is the new one. The watcher takes the new code at
+`factory down` and `factory up`; until then a stop of its own during a start is read as the owner's. After a way back to
+v21.9, `factory down` and `factory up` are needed: v21.10's watcher stops the planner with a word v21.9 does not know.
 
 ## v21.9
 

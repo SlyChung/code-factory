@@ -1212,3 +1212,9 @@ its own commits:
 - [x] K1, the Efficiency pass: a letter's tasks from its name's parts, each letter looked at a fixed number of times, one pass
   at a time (`monitor/collector/efficiency_records.py`, `efficiency_source.py`; `monitor/tests/test_v21_9_one_pass.py`).
 - [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
+
+## v21.10 (what v21.9's reviews left out, 2026-12-26: `factory down` ends a start that has no session yet; built on v21.9)
+
+- [x] K1, the owner's down ends a start that makes its environment or waits; the kit's own stops do not (`bin/factory-up`,
+  `bin/tests/test_v21_8_launch.py`).
+- [x] Release: the CHANGELOG's entry, a full run as an ordinary user, the pull request.

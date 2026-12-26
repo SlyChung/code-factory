@@ -38,6 +38,18 @@ HELPERS = "@factory_helpers"         # the tmux session's own option the pids of
 _LAST = {}
 
 
+def asked(config, stem):
+    """v21.10: the environment that tells a later factory-up which of the owner's downs came before this moment, for a start
+    made in more than one step (a try again, a stop and then an up): one typed in between ends it."""
+    path = os.path.join(config.at_root(config.layout["tools_dir"]), "launch", stem + ".owner")
+    try:
+        with open(path, encoding="utf-8") as h:
+            mark = h.read().strip()
+    except OSError:
+        mark = ""
+    return {"FACTORY_ASKED": "%s\t%s" % (stem, mark)}
+
+
 def panes(tmux="tmux"):
     """-> {session: [the process of each of its panes]}, or None when tmux did not answer. What a session's shells had
     started for themselves (`helpers`) is noted on the answer, as its .helpers."""

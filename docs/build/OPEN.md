@@ -243,16 +243,10 @@ as a read of what the folder holds. So a trade that writes one of these can read
 Proposed: grep's options parsed there as grep parses them, `diff -r` recorded as a search, the scanner's pin moved, in a
 release of its own.
 
-### Q41 · A `factory down` during a long start (raised by the reviews of v21.9, 2026-12-25)
-
-`factory down <agent>` while that agent's start is making its environment (minutes, the first time), or waits for its turn
-in a bare `factory up`, says "already down", and the agent comes up after it. So it was before v21.9 too. Until it is
-decided: once `factory up` has ended, `factory down` again. **Default:** a change of its own, after v21.9. It was built and
-taken out again: whose down it is (the owner's, the watcher's restart, the floor pass's stop), and which start came after
-it, each needed a rule, and four reviews still found cases. The commits are on v21.9's branch ("review: round 6" to 8).
-
 ## Closed
 
+- **Q41 · A `factory down` during a long start** (raised by the reviews of v21.9 → closed v21.10, 2026-12-26): built, in a
+  release of its own. The owner's down ends it; the kit's own stops and restarts do not.
 - **Q33 · The watcher re-reads every order for each task it looks at** (raised by package 22, K3, 2026-12-13 → ruled
   2026-12-13 (package 23, R-3): option B, a separate change after v20; done in v20.1, K4). Corrected figures: a
   simulated day took 542 to 623 seconds here (not 542 to 588) and 688 to 756 on CI's runners, and the pieces' limit is

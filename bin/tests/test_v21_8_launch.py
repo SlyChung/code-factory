@@ -492,6 +492,219 @@ class Failed(Real):
         self.assertNotIn("toy-store", subprocess.run(["tmux", "ls"], capture_output=True, text=True).stdout)
         self.assertEqual(self.run_up("up", "store")[0], 0, "the next start is its own")
 
+    def while_its_environment_is_made(self, said, *names):
+        """The builders' start (NAMES's, or everyone's: "all"), and what is SAID to factory-up meanwhile (shell text, UP being factory-up), once.
+        -> (its exit code, its stderr, what was answered)"""
+        fake, mark = os.path.join(self.sb, "fakebin", "conda"), os.path.join(self.sb, "said-once")
+        os.rename(fake, fake + "-itself")
+        with open(fake, "w") as h:
+            h.write('#!/bin/bash\nif [ ! -e "%s" ]; then : > "%s"; ( %s ) > "%s" 2>&1; fi\nexec "%s-itself" "$@"\n' % (
+                mark, mark, said.replace("UP", "bash " + shlex.quote(FACTORY_UP)), mark, fake))
+        os.chmod(fake, 0o755)
+        code, out, err = self.run_up("up", *([] if names == ("all",) else names or ["builders"]))
+        with open(mark) as h:
+            return code, err, h.read()
+
+    def is_down_by_the_owner(self, code, err):
+        self.assertEqual(code, 1, err)
+        self.assertIn("factory down closed it meanwhile", err)
+        self.assertNotIn("toy-builders", subprocess.run(["tmux", "ls"], capture_output=True, text=True).stdout)
+
+    def test_a_down_while_a_starts_environment_is_made_ends_the_start(self):
+        # v21.10: the mark was taken away once the environment stood, the longest part of a start
+        code, err, answer = self.while_its_environment_is_made("UP down builders")
+        self.assertIn("already down", answer)
+        self.is_down_by_the_owner(code, err)
+
+    def test_a_down_of_one_whose_turn_has_not_come_keeps_it_down(self):
+        # a review of v21.9: a start read which downs came before it when its turn came, not when it was asked for
+        code, err, answer = self.while_its_environment_is_made("UP down store", "builders", "store")
+        self.assertIn("already down", answer)
+        self.assertIn("store: not started: factory down closed it meanwhile", err)
+        self.assertEqual((code, self.state("builders"), self.state("store")), (1, "up", "down"))
+
+    def test_a_down_of_everyone_ends_the_start_of_everyone(self):
+        # a review of v21.9: the agents after it came up, then the watcher and the MCP server
+        code, err, answer = self.while_its_environment_is_made("UP down", "all")
+        self.assertEqual(code, 1, err)
+        self.assertIn("the MCP server: not started: factory down closed them meanwhile", err)
+        left = subprocess.run(["tmux", "ls", "-F", "#{session_name}"], capture_output=True, text=True).stdout.split()
+        self.assertEqual([s for s in left if "monitor" not in s], [], err)
+
+    def test_a_down_just_as_the_agent_is_asked_for_again_is_not_lost(self):
+        # a review of v21.9: the mark was taken away unread, a newer down's with it
+        fake = os.path.join(self.sb, "fakebin", "python3")
+        with open(fake, "w") as h:         # the second start's first look at the lock: the down comes while it is made
+            h.write('#!/bin/bash\nif [ "$2 $3 $4" = "lock 9 0" ] && [ -n "$SECOND" ]; then SECOND= bash %s down builders; fi\n'
+                    'exec %s "$@"\n' % (shlex.quote(FACTORY_UP), shlex.quote(sys.executable)))
+        os.chmod(fake, 0o755)
+        code, err, answer = self.while_its_environment_is_made("SECOND=1 UP up builders")
+        self.is_down_by_the_owner(code, err)
+
+    def test_the_kits_own_start_meanwhile_does_not_undo_the_down(self):
+        # a review of v21.9: the watcher's next pass asked for the agent the owner had just taken down
+        code, err, answer = self.while_its_environment_is_made("UP down builders; FACTORY_START_WAIT=0 UP up builders")
+        self.is_down_by_the_owner(code, err)
+
+    def test_a_down_ends_the_start_that_waits_for_another_too(self):
+        # a review of v21.9: the waiting start took the mark away, and brought the agent up after the down
+        self.write_toml("start_seen_seconds = 20\n")
+        after = os.path.join(self.sb, "after")
+        code, err, answer = self.while_its_environment_is_made(
+            "CLAUDE_ARGS=x UP up builders > %s.out 2>&1 9>&- && : > %s.0 || echo $? > %s & sleep 2; UP down builders" % (
+                after, after, after))
+        self.assertTrue(self.wait_for(lambda: os.path.exists(after) or os.path.exists(after + ".0")))
+        with open(after + ".out") as h:
+            self.assertIn("factory down closed it meanwhile", h.read())
+        self.is_down_by_the_owner(code, err)
+
+    def test_the_kits_own_restart_does_not_end_a_start_of_the_owners(self):
+        # a review of v21.9: a stop that found no session left a down's mark, and its own up could not undo it
+        code, err, answer = self.while_its_environment_is_made("FACTORY_START_WAIT=0 UP restart builders")
+        self.assertIn("another start of it is going on", answer)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.state("builders"), "up")
+
+    def test_a_restart_while_a_starts_environment_is_made_leaves_the_agent_up(self):
+        # a review of v21.9: the down ended the start going on, and the up gave up waiting for that start
+        code, err, answer = self.while_its_environment_is_made("UP restart builders")
+        self.assertIn("another start of it is going on", answer)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.state("builders"), "up")
+
+    def test_an_older_start_does_not_bring_back_a_down_undone_since(self):
+        # the ninth review of v21.9: the older start noted its own, older mark as the one undone
+        self.assertEqual(self.run_up("up", "store")[0], 0)
+        self.run_up("down", "store")
+        code, err, answer = self.while_its_environment_is_made("UP down store; UP up store", "builders", "store")
+        self.assertEqual((code, self.state("store")), (0, "up"), err)
+
+    def test_a_stop_of_the_kits_own_ends_no_start_that_waits_for_its_turn(self):
+        # the ninth review of v21.9: the floor pass closed the session of an ended job, and the owner's up skipped it
+        self.assertEqual(self.run_up("up", "store")[0], 0)
+        code, err, answer = self.while_its_environment_is_made("UP close store", "builders", "store")
+        self.assertIn("store stopped", answer.replace("KILLED", "stopped"))
+        self.assertEqual((code, self.state("store")), (0, "up"), err)
+
+    def test_a_start_of_the_kits_own_does_not_undo_a_down_for_one_that_waits(self):
+        # a review of v21.10: the watcher's start, asked for after the down, was refused; and the owner's older up went on
+        self.assertEqual(self.run_up("up", "store")[0], 0)
+        self.run_up("down", "store")
+        code, err, answer = self.while_its_environment_is_made(
+            "UP down store; FACTORY_START_WAIT=0 CLAUDE_ARGS=x UP up store; UP close store", "builders", "store")
+        self.assertIn("store: not started: factory down closed it meanwhile", err)
+        self.assertEqual((code, self.state("store")), (1, "down"))
+
+    def test_a_down_during_a_restart_is_not_undone_by_it(self):
+        # the second review of v21.10: the restart read which downs came before it only once its own was over
+        self.assertEqual(self.run_up("up", "store")[0], 0)
+        fake, done = os.path.join(self.sb, "fakebin", "sleep"), os.path.join(self.sb, "down-done")
+        with open(fake, "w") as h:                        # the pause between a restart's down and its up
+            h.write('#!/bin/bash\nif [ "$1" = 1 ] && [ ! -e "%s" ]; then : > "%s"; bash %s down store >&2; fi\nexec /bin/sleep "$@"\n'
+                    % (done, done, shlex.quote(FACTORY_UP)))
+        os.chmod(fake, 0o755)
+        code, out, err = self.run_up("restart", "store")
+        self.assertTrue(os.path.exists(done))
+        self.assertIn("factory down closed it meanwhile", err)
+        self.assertEqual((code, self.state("store")), (1, "down"))
+
+    def test_a_down_of_everyone_ends_the_starts_before_its_first_stop_is_over(self):
+        # the third review of v21.10: each agent was marked only at its turn, seconds after the ones before it
+        self.assertEqual(self.run_up("up", "store")[0], 0)
+        real, seen = shutil.which("tmux", path="/usr/bin:/usr/local/bin:/bin"), os.path.join(self.sb, "marks")
+        with open(os.path.join(self.sb, "fakebin", "tmux"), "w") as h:      # the first thing typed: store's Escape
+            h.write('#!/bin/bash\n[ "$1" != send-keys ] || [ -e "%s" ] || ls "%s" > "%s"\nexec %s "$@"\n' % (
+                seen, os.path.join(self.config().at_root(self.config().layout["tools_dir"]), "launch"), seen, real))
+        os.chmod(os.path.join(self.sb, "fakebin", "tmux"), 0o755)
+        self.run_up("down")
+        with open(seen) as h:
+            self.assertIn("millwright.owner", h.read().split())       # after store in the roster
+
+    def test_a_restart_with_the_last_conversation_after_a_down_starts_the_agent(self):
+        # the third review of v21.10: -c was read as a name, and the old down as a new one
+        self.assertEqual(self.run_up("up", "store")[0], 0)
+        self.run_up("down", "store")
+        code, out, err = self.run_up("restart", "-c", "store")
+        self.assertEqual((code, self.state("store")), (0, "up"), err)
+        self.assertIn("-c", self.seen()[-1]["argv"])
+
+    def test_an_up_with_words_for_claude_undoes_the_down_as_any_of_the_owners(self):
+        # the fourth review of v21.10: CLAUDE_ARGS alone was taken for a start of the kit's own
+        code, err, answer = self.while_its_environment_is_made("UP down builders; CLAUDE_ARGS=--verbose UP up builders")
+        self.assertEqual((code, self.state("builders")), (0, "up"), err)
+
+    def test_a_down_between_the_tries_of_the_watchers_restart_is_kept(self):
+        # the fourth review of v21.10: each try was a start of its own, asked for after the down
+        import fcntl
+        import fleetfresh
+        folder = os.path.join(self.config().at_root(self.config().layout["tools_dir"]), "launch")
+        os.makedirs(folder)
+        held = open(os.path.join(folder, "store.lock"), "w")
+        fcntl.flock(held, fcntl.LOCK_EX)
+
+        def down_meanwhile(seconds):
+            self.run_up("down", "store")
+            held.close()
+        fleetfresh.time = type("T", (), {"sleep": staticmethod(down_meanwhile), "time": staticmethod(time.time)})
+        self.addCleanup(setattr, fleetfresh, "time", time)
+        fleetfresh.restart(self.config(), "store")
+        self.assertTrue(held.closed)
+        self.assertEqual(self.state("store"), "down")
+
+    def test_a_down_between_the_stop_and_the_start_of_a_repairs_order_is_kept(self):
+        import repair
+        import agentup
+        asked = agentup.asked(self.config(), "store")
+        self.assertEqual(self.run_up("up", "store")[0], 0)
+        self.run_up("down", "store")
+        self.assertIn("exit 5", repair.start(self.config(), "store", "the order", asked))
+        self.assertEqual(self.state("store"), "down")
+
+    def test_a_start_too_slow_that_a_down_ends_leaves_no_session(self):
+        # the fourth review of v21.10: a bare down marks all agents, and comes to this one's session later or never
+        self.write_toml("start_seen_seconds = 4\n")
+        with open(os.path.join(self.sb, ".tmux.conf"), "w") as h:
+            h.write('set -g default-command "sleep 30; exec bash --noprofile --norc"\n')
+        folder = os.path.join(self.config().at_root(self.config().layout["tools_dir"]), "launch")
+        first = subprocess.Popen(["bash", FACTORY_UP, "up", "store"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                 env=dict(os.environ, TMPDIR=self.sb, CLAUDE_ARGS="x"))
+        self.assertTrue(self.wait_for(lambda: self.pane_pid()))
+        time.sleep(0.5)
+        with open(os.path.join(folder, "store.owner"), "w") as h:
+            h.write("a-down\n")
+        out = first.communicate(timeout=60)
+        self.assertEqual(first.returncode, 5, out)
+        self.assertNotIn("toy-store", subprocess.run(["tmux", "ls"], capture_output=True, text=True).stdout)
+
+    def test_an_agent_named_twice_is_started_once_after_a_down(self):
+        # a review of v21.10: its mark was read twice over, and matched itself no more
+        self.assertEqual(self.run_up("up", "store")[0], 0)
+        self.run_up("down", "store")
+        code, out, err = self.run_up("up", "store", "store")
+        self.assertEqual((code, self.state("store")), (0, "up"), err)
+
+    def test_the_environment_does_not_say_whose_down_it_is(self):
+        # a review of v21.10: a tmux server first started by a start of the kit's own hands its variables on
+        code, err, answer = self.while_its_environment_is_made("FACTORY_START_WAIT=0 RESTART=1 UP down builders")
+        self.is_down_by_the_owner(code, err)
+        self.assertEqual(self.run_up("up", "store", FACTORY_START_WAIT="0")[0], 0)
+        kept = subprocess.run(["tmux", "show-environment", "-g"], capture_output=True, text=True).stdout
+        self.assertNotIn("FACTORY_START_WAIT", kept)
+
+    def test_a_down_of_everyone_as_the_watcher_comes_up_closes_it(self):
+        # the ninth review of v21.9: looked at once, before the usage check, the watcher and the MCP server
+        real, done = shutil.which("tmux", path="/usr/bin:/usr/local/bin:/bin"), os.path.join(self.sb, "down-done")
+        with open(os.path.join(self.sb, "fakebin", "tmux"), "w") as h:       # the down looks before the watcher is there
+            h.write('#!/bin/bash\nif [[ "$*" == "new-session"*"-s toy-watch"* ]] && [ ! -e "%s" ]; then : > "%s"; bash %s down '
+                    '> /dev/null 2>&1; fi\nexec %s "$@"\n' % (done, done, shlex.quote(FACTORY_UP), real))
+        os.chmod(os.path.join(self.sb, "fakebin", "tmux"), 0o755)
+        code, out, err = self.run_up("up")
+        self.assertTrue(os.path.exists(done), out + err)
+        self.assertIn("factory down closed them meanwhile", err)
+        self.assertEqual(code, 1)
+        left = subprocess.run([real, "ls", "-F", "#{session_name}"], capture_output=True, text=True).stdout.split()
+        self.assertEqual([s for s in left if "monitor" not in s], [], out + err)
+
     def test_a_start_that_ends_so_closes_no_session_whose_name_begins_with_its_own(self):
         self.shell_session("toy-store-api")
         self.ending_server(99, meanwhile="bash %s down store >&2" % shlex.quote(FACTORY_UP))

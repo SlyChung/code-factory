@@ -2913,3 +2913,21 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   it, and each fix brought new cases (OPEN.md Q41). What stays: the start asked for again, the down that comes
   between those tries (about a second), and exact session names. The entries of the fourth to the eighth above describe
   what was taken out, but for the exact names of the fifth.
+- 2026-12-26 V21.9, the tenth review of that: clear. The full run on that code (`b55b531`), as an ordinary user on the full clone:
+  9,556 run, 9,551 passed, 0 failed, 5 skipped. Logged here, with v21.10, so that PR 73's head stays the one tested: the
+  owner asked for v21.9 that night, and for what was left in a release after it.
+- 2026-12-26 V21.10: `factory down` ends a start that has no session yet (OPEN.md Q41, closed). The owner's down leaves a
+  mark of its own, apart from v21.8's; a start reads which were there when it was asked for. A restart and the kit's own
+  stops leave none. 11 tests, 7 of them failing on v21.9's code; the other 4 hold cases that v21.9's reviews found.
+- 2026-12-26 V21.10, the first review: 3 findings, all real, each fixed with a test that failed first. A start of the kit's own
+  undoes no down at all; whose down it is is said by the command (`factory-up close` is the kit's), not by the environment;
+  an agent named twice in one `factory up` starts.
+- 2026-12-26 V21.10, the second review: 2 findings, both real. A down typed during a restart ends it (a test that failed first), and
+  the halt's scan (`test_v20_halt_door`) knows `factory-up close`; it was red on the commit before.
+- 2026-12-26 V21.10, the third review: 3 findings, all real. A bare down marks every agent before its first stop, and
+  `factory restart -c` starts an agent that was down (a test each, failing first); the way back to v21.9 is in Upgrading.
+- 2026-12-26 V21.10, the fourth review: 3 findings, all real, each fixed with a test that failed first. An owner's up with
+  words for claude undoes a down; the watcher's second try and a repair's stop and start are one start each, which a down
+  between ends (`agentup.asked`); a slow start that a down ends closes its session.
+- 2026-12-26 V21.10, the fifth review: clear. The full run on that code (`59eb899`), as an ordinary user on the full clone: 9,577
+  run, 9,572 passed, 0 failed, 5 skipped.
