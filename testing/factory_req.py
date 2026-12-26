@@ -51,6 +51,21 @@ def pytest_configure(config):
     config._factory_req = {"tagged": 0, "ids": set(), "pending": [], "untagged": [], "unchecked": []}
 
 
+WORD = re.compile(r"(?:\[.*?\](?=\s|$|\[)|[^\s#\[])+")     # a word of a line; a test's [case] may hold spaces and a #
+
+
+def words_of(line):
+    """A line's words, up to its comment."""
+    words, at = [], 0
+    while True:
+        at += len(line[at:]) - len(line[at:].lstrip())
+        found = WORD.match(line, at)
+        if not found:
+            return words + ([line[at:].strip()] if line[at:at + 1] == "[" else [])      # a [ never closed: no test's name
+        words.append(found.group())
+        at = found.end()
+
+
 def read_pending(config):
     """-> (the list's path relative to the root, {its IDs in order: the tests its line names, or none for them all}).
     Raises pytest.UsageError on a bad line."""
@@ -61,7 +76,7 @@ def read_pending(config):
     ids, problems = {}, []
     with open(path, encoding="utf-8") as handle:
         for number, line in enumerate(handle, 1):
-            words = line.split("#", 1)[0].split()
+            words = words_of(line)
             if not words:
                 continue
             text, tests = words[0], words[1:]

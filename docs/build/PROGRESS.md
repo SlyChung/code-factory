@@ -2954,3 +2954,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-26 V21.11, the fifth review: 3 findings, all real, each fixed (2 tests failing on the commit before): a picture committed
   by hand under the spec stops no planner job; a CLAUDE_ARGS a script was started with (cron, ssh) is used, only one a waiting
   shell or tmux holds is left over; a refile does not end an agent's idle.
+- 2026-12-26 V21.11, the sixth review: 2 findings, both real, each fixed (2 tests failing on the commit before): a goal is ready
+  for review only once the tasks carried to it are done (as v22.3 has it), so none of them is stranded; a pending line may
+  name a test's case that holds spaces or a `#`.

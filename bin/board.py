@@ -1478,18 +1478,22 @@ def task_state(rec, task):
     return "open"
 
 
-def goal_state(rec, goal):
+def goal_state(rec, goal, carried=None):
     """v19.2 (K8): between its opening and its sign-off (the owner's), a goal is working until its last task is done,
     then ready for review. v19.3 (K9): a planned goal opens (working) once it is planned: its phase signed open, the
     goals it comes after accomplished, no open gap at goal or task level holding it (bin/unplanned.py). None otherwise;
-    a goal already open is never closed by a gap filed after it."""
+    a goal already open is never closed by a gap filed after it. v21.11 (K2): a task carried to it is one of its tasks.
+    carried: floor.carried_goals(rec), when the caller has it."""
     g = rec.goals.get(goal)
     if g and g["front"].get("state") in (None, "planned"):
         import unplanned
         return "working" if unplanned.opens(rec, goal) else None
     if not g or g["front"].get("state") not in ("working", "ready for review"):
         return None
-    tasks = [t for t in rec.tasks.values() if _goal_of(t) == goal]
+    if carried is None:
+        import floor
+        carried = floor.carried_goals(rec)
+    tasks = [t for tid, t in rec.tasks.items() if goal in (_goal_of(t), carried.get(tid))]
     done = tasks and all((task_state(rec, t["id"]) or t["front"].get("state")) == "done" for t in tasks)
     return "ready for review" if done else "working"
 
@@ -1517,8 +1521,10 @@ def derived(rec, hold=None):
         kept = rec.tasks[tid]["front"].get("state")
         if worked and worked != kept:
             changes.append({"id": tid, "kind": "task", "kept": kept, "worked_out": worked})
+    import floor
+    carried = floor.carried_goals(rec)
     for gid in sorted(rec.goals):
-        worked = goal_state(rec, gid)
+        worked = goal_state(rec, gid, carried)
         kept = rec.goals[gid]["front"].get("state")
         phase = str(rec.goals[gid]["front"].get("phase") or "")
         if kept in (None, "planned") and hold and (hold == "all" or phase in hold):

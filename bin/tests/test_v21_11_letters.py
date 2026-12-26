@@ -146,6 +146,19 @@ class ThePlannersList(P.Planner):
         self.assertIn("orders@clock-t5", self.ids(NOW))
         self.finished_there()
 
+    def test_a_goal_waits_for_the_tasks_carried_to_it(self):
+        self.board.add_goal(self.vault, "clock-g8", "The next one", "planner", NOW, phase="8")
+        self.board.add_task(self.vault, "clock-t8", "clock-g8", "its own", "planner", NOW, component="store")
+        rec = self.board.load(self.vault)
+        rec.goals["clock-g8"]["front"]["state"] = "working"
+        rec.tasks["clock-t8"]["front"]["state"] = "done"
+        self.assertEqual(self.board.goal_state(rec, "clock-g8"), "ready for review")
+        rec.goals["clock-g1"]["body"].append({"text": ["", "carried forward:: [[clock-t5]] - not begun · to [[clock-g8]]", ""]})
+        self.assertEqual(self.board.goal_state(rec, "clock-g8"), "working")
+        self.assertNotIn(("clock-g8", "ready for review"), [(c["id"], c["worked_out"]) for c in self.board.derived(rec)])
+        rec.tasks["clock-t5"]["front"]["state"] = "done"
+        self.assertEqual(self.board.goal_state(rec, "clock-g8"), "ready for review")
+
     def finished_there(self):
         """The carried task all met, and a chore of the vault's carried with it: worked in the receiving goal."""
         import floor

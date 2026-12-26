@@ -168,6 +168,23 @@ class FactoryReq(unittest.TestCase):
         self.assertNotEqual(code, 0, out)
         self.assertIn("test_gone for clock-t2-r1", out)
 
+    def test_a_listed_case_may_hold_spaces_and_a_hash(self):
+        self.write("tests/test_clock.py", """
+            import pytest
+
+            @pytest.mark.req("clock-t2-r1")
+            @pytest.mark.parametrize("n", ["old", "two words", "a #1 [x]"])
+            def test_tick(n):
+                assert n == "old"
+            """)
+        self.pending("clock-t2-r1 tests/test_clock.py::test_tick[two words] tests/test_clock.py::test_tick[a #1 [x]]  # new")
+        code, out = self.run_pytest()
+        self.assertEqual(code, 0, out)
+        self.assertIn("1 passed, 2 xfailed", out)
+        self.pending("clock-t2-r1 tests/test_clock.py::test_tick[two words")
+        code, out = self.run_pytest()
+        self.assertNotEqual(code, 0, out)
+
     def test_a_word_after_the_id_that_names_no_test_is_an_error(self):
         self.pending("clock-t2-r1 later")
         code, out = self.run_pytest()

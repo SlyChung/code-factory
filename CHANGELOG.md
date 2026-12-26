@@ -97,7 +97,8 @@ and a window for the millwright.
   stuck order too; a commit by hand counts as changing every requirement of the pages it touched.
 - **A task carried to another goal is that goal's** (`carried forward::`). Its orders were asked for by the goal it came
   from, so once that goal's phase had closed nobody was asked to write them. Its check order, when all of it is met already,
-  and a carried chore of the vault's go by the receiving goal too.
+  and a carried chore of the vault's go by the receiving goal too. That goal is ready for review only once the tasks
+  carried to it are done as well.
 - **A question put to the planner is a job, and the planner may answer it** (`factory board answer`). It could do neither,
   so the order the question held never moved, unless the owner answered.
 
