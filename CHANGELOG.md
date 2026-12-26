@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v21.11 | at the tag | The factory's letters: the planner's list no longer starves on a changing spec and holds the questions put to it, a widened requirement's new tests can be pending, and nine smaller faults | kit | proposed |
 | v21.10 | at the tag | `factory down` ends a start still making its environment or waiting for its turn | kit | proposed |
 | v21.9 | at the tag | The monitor keeps beating on a large board: the Efficiency screen's pass reads a letter's tasks from its name, looks at each letter once, and runs one at a time | monitor | proposed |
 | v21.8 | at the tag | An agent's start is never cut off: the launch goes through a file, however long its first prompt; and a session counts as up only while claude itself runs in it | kit | proposed |
@@ -81,6 +82,71 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v21.11
+
+**v21.11: the faults the first factory's agents reported on v21, each a small one.** From the letters waiting in its
+mailboxes on 2026-12-26. One charter and one skill change, so there is an `upgrades/v21.11.toml` and a window for the
+millwright.
+
+### The planner's list (K2, K3)
+
+- **What stops work comes first.** Every spec job came before every other, so while the spec kept changing no stuck order
+  got its replacement and no task its orders. Now questions and stuck orders come first. After a spec job, the phase and
+  orders jobs come before the next one; a task a waiting spec job moves stays behind that job.
+- **A task carried to another goal is that goal's** (`carried forward::`). Its orders were asked for by the goal it came
+  from, so once that goal's phase had closed nobody was asked to write them.
+- **A question put to the planner is a job, and the planner may answer it** (`factory board answer`). It could do neither,
+  so the order the question held never moved, unless the owner answered.
+
+### The board's commands (K4, K5, K7, K8)
+
+- **`--help` and `-h` print the usage and do nothing.** `factory board rule <order> confirm --help` filed the ruling. A
+  word that reads as an option the command does not take is refused, not taken as text, and nothing is written.
+- **A task moved to another goal takes its record's old file with it in the same commit.** The removal was left in the
+  vault's tree. The kit's pass commits the removals older releases left, and touches no other missing file.
+- **A run request can be refiled while its order is held on it** (`--refiles`). The order's own hold refused it.
+- **A denial may name a requirement added while the order ran,** when the report names a test for it.
+
+### Tests, checks and screens
+
+- **The pending list takes the names of tests after an ID** (`clock-t2-r1 tests/test_clock.py::test_new`). Where a
+  requirement was built once and is widened, only its new tests are pending. With the ID alone its accepted tests failed as
+  passing; without it the new ones failed; so the tests commit was never green. A name with no test tagged with the ID is
+  an error. A line with an ID alone means what it did.
+- `factory check vault` takes the callout `factory spec apply` writes, `> [!pending] change order <name>`.
+- The mail check no longer reads a run request as a letter with a bad header. Every trade was sent to its inbox for one.
+- The Roadmap puts a finished phase with no day of closing by the day its last goal was accomplished, so the kit's upgrades
+  no longer all come after such phases.
+
+### An agent's first prompt (K1)
+
+- **`CLAUDE_ARGS` left in a shell is given to no agent.** The tmux server kept the one its first start was given, so every
+  later `factory up` typed in one of its windows began its agents on that old prompt. A value the shell already had is
+  warned about and dropped; one typed on the command's own line is used; the kit's own starts say `--job`. The same goes
+  for `FACTORY_START_MODEL`, and neither reaches the tmux server any more.
+
+### Defaults one edit can undo
+
+| Default | Where | Value |
+| --- | --- | --- |
+| Questions and stuck orders come first, then spec jobs in turn with the rest | `bin/floor.py` `planner_jobs`, `in_turn` | on |
+| The planner may `answer` a question put to it | `factory.toml` `[board.may]` | the kit's list |
+| A left-over `CLAUDE_ARGS` is dropped with a warning, not refused; one the shell itself was started with counts as left over, one set or exported in it does not | `bin/factory-up` `drop_inherited` | on |
+
+### Not in this release
+
+Reported in the same letters, each a new command or a choice of how agents work: retiring a requirement the spec dropped, a
+planner job for board work no requirement moved, a done report naming a test that does not exist, a `met` requirement
+beside orders, a must-finish order behind higher scores, and an owner's chore no list shows.
+
+### Upgrading
+
+`factory verify`; `factory apply kit forget` when a way back from the last install is kept; `factory apply kit v21.11`; the
+millwright makes the two changes in `upgrades/v21.11.toml`; `factory verify`. Then `factory monitor restart`, and `factory
+down` and `factory up`: a tmux server started before this release still holds the old `CLAUDE_ARGS`, which the new
+`factory up` drops, and the watcher takes its new code there. A factory with its own `[board.may]` adds `answer` to its
+planner's list. Pending lists need no change.
 
 ## v21.10
 

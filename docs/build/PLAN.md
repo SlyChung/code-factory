@@ -1218,3 +1218,13 @@ its own commits:
 - [x] K1, the owner's down ends a start that makes its environment or waits; the kit's own stops do not (`bin/factory-up`,
   `bin/tests/test_v21_8_launch.py`).
 - [x] Release: the CHANGELOG's entry, a full run as an ordinary user, the pull request.
+
+## v21.11 (the letters waiting in the factory's mailboxes, 2026-12-26; built on v21.10)
+
+- [x] K1, a left-over `CLAUDE_ARGS` is given to no agent (`bin/factory-up`; `bin/tests/test_factory_up.py`).
+- [x] K2 and K3, the planner's list: what stops work first, spec jobs in turn, carried tasks, questions put to it (`bin/floor.py`).
+- [x] K4, K5, K7 and K8, the board's commands: help and options, a moved task's old file, `--refiles` on a held order, a denial
+  of an added requirement (`bin/board.py`; `bin/tests/test_v21_11_letters.py`, with K2, K3 and K6).
+- [x] K6 and K9, the vault check's callout and the Roadmap's order (`bin/fleetcheck.py`, `monitor/`).
+- [x] The drain hook leaves the run queue alone; the pending list takes the names of tests (`testing/factory_req.py`).
+- [ ] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.

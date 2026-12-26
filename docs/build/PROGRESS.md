@@ -2931,3 +2931,10 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   between ends (`agentup.asked`); a slow start that a down ends closes its session.
 - 2026-12-26 V21.10, the fifth review: clear. The full run on that code (`59eb899`), as an ordinary user on the full clone: 9,577
   run, 9,572 passed, 0 failed, 5 skipped.
+- 2026-12-26 V21.11, the letters waiting in the factory's mailboxes: ten faults of v21 fixed, each with a test shown failing on
+  v21.10's code (21 failures there: 14 of the 18 in `test_v21_11_letters.py`, 2 in `test_factory_up.py`, 3 in
+  `test_factory_req.py`, 1 in the drain hook's, 1 in the Roadmap's). Decided: questions and stuck orders come first in the
+  planner's list, and spec jobs take turns with the rest once one is done (one cut short had no turn); a left-over
+  `CLAUDE_ARGS` is dropped with a warning; a pending line may name tests after its ID. Left out, as new commands or choices of
+  how agents work: they are in the CHANGELOG's "Not in this release". A full run found four parts red, all from this change
+  (a held spec job lost its second start to the turn, fixed; the reviewed files' record; the work sample), each green since.

@@ -1,0 +1,22 @@
+# What `factory apply kit v21.11` installs, in any factory, and how `factory verify` reads it back (docs/upgrade-toml.md).
+# Faults a factory's agents reported on v21. The planner's charter changes (a question put to it is a job it answers),
+# through its one import, and the trades' tests-stage skill (the pending list may name a widened requirement's new tests).
+# The method pages both read come with the kit. Agents by type only.
+release = "v21.11"
+
+# The `issues` letters this release closes, by slug. None: the kit cannot name a factory's letters.
+closes = []
+
+[[change]]
+what = "the planner's charter: a question an agent puts to the planner is a job on its list, answered by `factory board answer`; through its one import"
+agents = "type:planner"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the tests-stage skill: a requirement built once and since widened lists only its new tests on the pending list, named after its ID"
+agents = "type:trade"
+path = "{dir}/.claude/skills/tests-stage/SKILL.md"
+check = "same_as"
+expect = "agents/trade/skills/tests-stage/SKILL.md"
