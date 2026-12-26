@@ -199,6 +199,25 @@ class ThePlannersList(P.Planner):
         rec.phases["phase-2"] = self.board.load(self.vault).phases["phase-2"]
         self.assertIn("orders@clock-t5", [j["id"] for j in floor.order_jobs(rec)])
 
+    def test_a_task_carried_twice_moves_one_accomplished_goal_at_a_time(self):
+        import floor
+        for g in ("clock-g8", "clock-g9"):
+            self.board.add_goal(self.vault, g, "The next one", "planner", NOW, phase=g[-1])
+        rec = self.board.load(self.vault)
+        for g, to in (("clock-g1", "clock-g8"), ("clock-g8", "clock-g9")):
+            rec.goals[g]["body"].append({"text": ["", "carried forward:: [[clock-t5]] - not begun · to [[%s]]" % to, ""]})
+        self.assertEqual(floor.carried_goals(rec), {})
+        rec.goals["clock-g1"]["front"]["state"] = "accomplished"
+        self.assertEqual(floor.carried_goals(rec), {"clock-t5": "clock-g8"}, "its second goal still works on it")
+        rec.goals["clock-g8"]["front"]["state"] = "accomplished"
+        self.assertEqual(floor.carried_goals(rec), {"clock-t5": "clock-g9"})
+        rec.goals["clock-g8"]["body"][-1]["text"][1] = "carried forward:: [[clock-t5]] - not begun"      # to the goal after it
+        rec.goals["clock-g9"]["front"]["after"] = ["[[clock-g8]]"]
+        self.assertEqual(floor.carried_goals(rec), {"clock-t5": "clock-g9"})
+        rec.goals["clock-g9"]["front"]["state"] = "accomplished"     # a loop stops
+        rec.goals["clock-g9"]["body"].append({"text": ["", "carried forward:: [[clock-t5]] - not begun · to [[clock-g8]]", ""]})
+        self.assertIn(floor.carried_goals(rec)["clock-t5"], ("clock-g8", "clock-g9"))
+
     def finished_there(self):
         """The carried task all met, and a chore of the vault's carried with it: worked in the receiving goal."""
         import floor

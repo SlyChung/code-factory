@@ -1138,20 +1138,34 @@ def carried_home(config):
 
 
 def carried_goals(rec):
-    """v21.11 (K2): carried_home, from a record already read, for each task whose own goal is accomplished: until then it is
-    worked there, as a line may carry one requirement of it. A line that sends a task to no goal of the record carries
-    nothing (`factory check vault` names it)."""
+    """v21.11 (K2): {task: the goal it is worked in} for each task carried out of its own goal, from a record already read.
+    From its own goal on, a task moves only when the goal it is in is accomplished: until then it is worked there, as a line
+    may carry one requirement of it. A line that sends a task to no goal of the record carries nothing (`factory check
+    vault` names it)."""
     import board
+    import vaultnotes
+    goals = _carried_lines([(gid, board.render(g)) for gid, g in rec.goals.items()])
+    lines = {}
+    for gid, g in goals.items():
+        for item in g["carried"]:
+            lines.setdefault((gid, item["task"]), item)
+    out = {}
+    for task in sorted({task for _, task in lines if task in rec.tasks}):
+        own = at = board._goal_of(rec.tasks[task])
+        seen = set()
+        while (at, task) in lines and at not in seen and rec.goals[at]["front"].get("state") == "accomplished":
+            seen.add(at)
+            to = vaultnotes.receiver(goals, at, lines[(at, task)])        # no `to`: the goal that comes after it
+            if to not in rec.goals:
+                break
+            at = to
+        if at != own:
+            out[task] = at
+    return out
 
-    def over(task):
-        own_goal = rec.goals.get(board._goal_of(rec.tasks[task]) if task in rec.tasks else None) or {}
-        return (own_goal.get("front") or {}).get("state") == "accomplished"
-    out = _carried_to([(gid, board.render(g)) for gid, g in rec.goals.items()],
-                      lambda task: ((rec.tasks.get(task) or {}).get("front") or {}).get("goal"))
-    return {task: goal for task, goal in out.items() if goal in rec.goals and over(task)}
 
-
-def _carried_to(texts, goal_of):
+def _carried_lines(texts):
+    """{goal: {"after": its goals before, "carried": its `carried forward::` lines}} of the goal notes that read."""
     import vaultnotes
     goals = {}
     for gid, text in texts:
@@ -1161,6 +1175,12 @@ def _carried_to(texts, goal_of):
         except vaultnotes.Malformed:
             continue
         goals[gid] = {"after": after, "carried": vaultnotes.parse_carried(body)[0]}
+    return goals
+
+
+def _carried_to(texts, goal_of):
+    import vaultnotes
+    goals = _carried_lines(texts)
     # the review of #39: a line naming another goal's task carries it into that goal, where it already lives
     names = {item["task"] for g in goals.values() for item in g["carried"]}
     task_goal = {t: vaultnotes.board_id(goal_of(t)) for t in names if goal_of(t)}
