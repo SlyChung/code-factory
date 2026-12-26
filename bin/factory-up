@@ -190,7 +190,12 @@ OWNERS_DOWN=1                                              # said by the command
 export -n FACTORY_START_WAIT                               # not handed on to a tmux server first started here
 EVERYONE="+all"                                            # no agent's name
 down_mark()  { cat "$LAUNCH_DIR/$1.owner" 2>/dev/null; }
-asked_mark() { awk -F '\t' -v n="$1" '$1 == n { print $2; exit }' <<< "${ASKED:-}"; }
+asked_mark() { awk -F '\t' -v n="$1" '$1 == n { print $2; exit }' <<< "$ASKED"; }
+ASKED=""
+read_asked() {
+  local name
+  ASKED="$({ selected "$@" 2>/dev/null | cut -f1; echo "$EVERYONE"; } | while read -r name; do printf '%s\t%s\n' "$name" "$(down_mark "$name")"; done)"
+}
 put()        { printf '%s\n' "$2" > "$1.$$" && mv -f "$1.$$" "$1"; }      # whole, for whoever reads it meanwhile
 leave_mark() { [ ! -d "$LAUNCH_DIR" ] || put "$LAUNCH_DIR/$1.owner" "$(date +%s)-$$-$RANDOM"; }
 undo_down() {                                             # never an older mark over a newer one's undoing
@@ -572,8 +577,8 @@ cmd_up() {
   local all=0; [ "$#" -eq 0 ] && all=1
   halt_door || true          # V20, the halt (H1): up works while halted, types nothing, and says so
 
-  local name dir env model type rc=0 first=1 r ASKED
-  ASKED="$({ selected "$@" 2>/dev/null | cut -f1; echo "$EVERYONE"; } | while read -r name; do printf '%s\t%s\n' "$name" "$(down_mark "$name")"; done)"
+  local name dir env model type rc=0 first=1 r
+  [ -n "$ASKED" ] || read_asked "$@"          # a restart has, before its own down
   [ "$all" -eq 0 ] || undo_down "$EVERYONE"
   while IFS=$'\t' read -r name dir env model type; do
     if [ "$all" -eq 1 ] && on_demand "$name"; then     # v18.2 (K7): the floor pass starts it per task
@@ -604,6 +609,7 @@ cmd_down() {
 
 cmd_restart() {
   [ "$#" -gt 0 ] || die "restart needs agent names (use after an overlay or charter changes)"
+  read_asked "$@"                                          # v21.10: a down that comes during it ends its start
   OWNERS_DOWN=""; cmd_down "$@"; sleep 1; cmd_up "$@"
 }
 

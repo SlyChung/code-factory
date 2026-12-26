@@ -595,6 +595,19 @@ class Failed(Real):
         self.assertIn("store: not started: factory down closed it meanwhile", err)
         self.assertEqual((code, self.state("store")), (1, "down"))
 
+    def test_a_down_during_a_restart_is_not_undone_by_it(self):
+        # the second review of v21.10: the restart read which downs came before it only once its own was over
+        self.assertEqual(self.run_up("up", "store")[0], 0)
+        fake, done = os.path.join(self.sb, "fakebin", "sleep"), os.path.join(self.sb, "down-done")
+        with open(fake, "w") as h:                        # the pause between a restart's down and its up
+            h.write('#!/bin/bash\nif [ "$1" = 1 ] && [ ! -e "%s" ]; then : > "%s"; bash %s down store >&2; fi\nexec /bin/sleep "$@"\n'
+                    % (done, done, shlex.quote(FACTORY_UP)))
+        os.chmod(fake, 0o755)
+        code, out, err = self.run_up("restart", "store")
+        self.assertTrue(os.path.exists(done))
+        self.assertIn("factory down closed it meanwhile", err)
+        self.assertEqual((code, self.state("store")), (1, "down"))
+
     def test_an_agent_named_twice_is_started_once_after_a_down(self):
         # a review of v21.10: its mark was read twice over, and matched itself no more
         self.assertEqual(self.run_up("up", "store")[0], 0)

@@ -2922,3 +2922,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-26 V21.10, the first review: 3 findings, all real, each fixed with a test that failed first. A start of the kit's own
   undoes no down at all; whose down it is is said by the command (`factory-up close` is the kit's), not by the environment;
   an agent named twice in one `factory up` starts.
+- 2026-12-26 V21.10, the second review: 2 findings, both real. A down typed during a restart ends it (a test that failed first), and
+  the halt's scan (`test_v20_halt_door`) knows `factory-up close`; it was red on the commit before.
