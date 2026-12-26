@@ -1217,4 +1217,4 @@ its own commits:
 
 - [x] K1, the owner's down ends a start that makes its environment or waits; the kit's own stops do not (`bin/factory-up`,
   `bin/tests/test_v21_8_launch.py`).
-- [ ] Release: the CHANGELOG's entry, a full run as an ordinary user, the pull request.
+- [x] Release: the CHANGELOG's entry, a full run as an ordinary user, the pull request.

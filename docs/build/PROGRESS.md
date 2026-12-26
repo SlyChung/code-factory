@@ -2929,3 +2929,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-26 V21.10, the fourth review: 3 findings, all real, each fixed with a test that failed first. An owner's up with
   words for claude undoes a down; the watcher's second try and a repair's stop and start are one start each, which a down
   between ends (`agentup.asked`); a slow start that a down ends closes its session.
+- 2026-12-26 V21.10, the fifth review: clear. The full run on that code (`59eb899`), as an ordinary user on the full clone: 9,577
+  run, 9,572 passed, 0 failed, 5 skipped.
