@@ -2980,3 +2980,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   carried task in the goal it is worked in (`vaultnotes.carried_worked`, which `board.carried_goals` and the collector share).
 - 2026-12-26 V21.11, the fifteenth review: 1 finding, real, fixed (1 monitor test failing on the commit before): a goal with only a
   carried task still counts as being planned on the Work screen.
+- 2026-12-26 V21.11, the sixteenth review of the range came back clear, at `7c096674`. The full run on it, as an ordinary user:
+  9,638 run, 9,633 passed, 0 failed, 0 errors, 5 skipped (the retired verdict template; the real CLI not on that user's path; no
+  python3.10, twice; playwright), exit 0, 1,872 s. In all: 36 findings fixed, each shown failing first, and 1 turned down.

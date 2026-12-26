@@ -1227,4 +1227,4 @@ its own commits:
   of an added requirement (`bin/board.py`; `bin/tests/test_v21_11_letters.py`, with K2, K3 and K6).
 - [x] K6 and K9, the vault check's callout and the Roadmap's order (`bin/fleetcheck.py`, `monitor/`).
 - [x] The drain hook leaves the run queue alone; the pending list takes the names of tests (`testing/factory_req.py`).
-- [ ] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
+- [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
