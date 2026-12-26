@@ -826,6 +826,11 @@ def floor_pass(config, now, poke=None):
     except Exception:
         pass
     out += apply_writes(config, now)                                  # K3: each note written and committed alone
+    if b:
+        try:
+            b.commit_moved(config.vault_dir)                          # v21.11 (K5): moves made before it, once
+        except (OSError, b.Unreadable):                               # the repository did not take it: next pass
+            pass
     if b:                                       # v19.2 (K8): a task with orders, and a goal, at its worked-out state
         try:
             for c in b.derive(config.vault_dir, now, hold=planning(config)):
@@ -1045,12 +1050,13 @@ def session_start(config, stem, prompt, model=None):
     if halt.door(config):                      # V20, the halt (H2): no session started for a job; the job waits
         return "the factory is halted"
     env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt), FACTORY_START_WAIT="0")   # another start's lock: next pass
+    env.pop("FACTORY_START_MODEL", None)       # v21.11: none left over from another start
     if model:
         env["FACTORY_START_MODEL"] = model
     import fleetwatch
     with fleetwatch.beating(config):
         try:
-            r = subprocess.run([os.path.join(KIT, "bin", "factory-up"), "up", stem], capture_output=True, text=True, env=env)
+            r = subprocess.run([os.path.join(KIT, "bin", "factory-up"), "up", "--job", stem], capture_output=True, text=True, env=env)
         except OSError as e:                   # a prompt past 128 KB, Linux's bound on one argument, is one
             start_result(config, stem, 1, "", "factory-up could not be run: %s" % (e.strerror or e))
             return START_FAILED
@@ -1125,23 +1131,32 @@ def carried_home(config):
     """v18.5 (K6): {task: the goal it was carried to last}, from the goals' `carried forward::` lines (the receiver is
     the line's `to`; else the task's own goal when it is another goal's task; else the one goal whose after: names the
     giver). A line that names no receiver carries nothing."""
-    import vaultnotes
     import board
+    return _carried_to([(os.path.basename(rel)[:-3], text) for rel, text in
+                        board.note_texts(config.vault_dir, "Goals")],      # v19.1: from the record, once converted
+                       lambda task: task_props(config, task).get("goal"))
+
+
+def carried_goals(rec):
+    """v21.11 (K2): carried_home, from a record already read."""
+    import board
+    return _carried_to([(gid, board.render(g)) for gid, g in rec.goals.items()],
+                       lambda task: ((rec.tasks.get(task) or {}).get("front") or {}).get("goal"))
+
+
+def _carried_to(texts, goal_of):
+    import vaultnotes
     goals = {}
-    for rel, text in board.note_texts(config.vault_dir, "Goals"):      # v19.1: from the record, once converted
+    for gid, text in texts:
         try:
             props, body = vaultnotes.front_matter(text)
             after = [vaultnotes.board_id(a) for a in props.get("after", [])]
         except vaultnotes.Malformed:
             continue
-        goals[os.path.basename(rel)[:-3]] = {"after": after, "carried": vaultnotes.parse_carried(body)[0]}
+        goals[gid] = {"after": after, "carried": vaultnotes.parse_carried(body)[0]}
     # the review of #39: a line naming another goal's task carries it into that goal, where it already lives
     names = {item["task"] for g in goals.values() for item in g["carried"]}
-    task_goal = {}
-    for task in names:
-        goal = task_props(config, task).get("goal")
-        if goal:
-            task_goal[task] = vaultnotes.board_id(goal)
+    task_goal = {t: vaultnotes.board_id(goal_of(t)) for t in names if goal_of(t)}
     out = {}
     for task, chain in vaultnotes.carried_chain(goals, task_goal).items():
         last = [to for _, to, _ in chain if to]
@@ -1330,6 +1345,11 @@ PLANNER_PROMPTS = {
               "task %(task)s is stuck by denials%(failed)s. Read the inspector's notes (factory board show %(order)s) and write "
               "its replacement as method/planning.md says. When your work is filed, `factory board idle %(stem)s`: you "
               "are stopped, and started fresh for the next job."),
+    "question": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, a question %(by)s put to "
+                 "you, which holds %(orders)s. Read it (factory board show %(question)s) and answer it, `factory board "
+                 "answer %(question)s \"<answer>\"`; what only the vault or the owner can decide is a gap, and the answer names "
+                 "it. When your work is filed, `factory board idle %(stem)s`: you are stopped, and started fresh for the "
+                 "next job."),
 }
 PICKED_ONCE = ("picked", "reported", "done", "stuck")
 
@@ -1446,8 +1466,10 @@ def phase_open(rec, goal):
 def order_jobs(rec):
     """The tasks nearing opening with no work orders: in an open phase, not done, not a chore of the vault's or the
     owner's, with no order and no open gap holding it, and every task it waits for with its last order picked (each of
-    its last orders: none comes after them); none waiting: near once its phase opens. By rank."""
+    its last orders: none comes after them); none waiting: near once its phase opens. By rank. v21.11 (K2): a carried task's
+    phase is its receiving goal's, as opens_pass has it: its own is over once that goal is accomplished."""
     import board
+    carried = carried_goals(rec)
     by_task = {}
     for o in rec.orders.values():
         if o.get("task") and o.get("status") != "withdrawn":
@@ -1472,7 +1494,7 @@ def order_jobs(rec):
             continue
         if front.get("type") == "chore" and front.get("component") in NOT_A_TRADE:
             continue
-        if not phase_open(rec, board._goal_of(t)):
+        if not phase_open(rec, carried.get(tid) or board._goal_of(t)):
             continue
         waits = [w.strip("[]") for w in front.get("waits_for") or [] if not str(w).startswith("setup:")]
         if all(w in rec.tasks and passed(w) for w in waits):
@@ -1669,9 +1691,23 @@ def stuck_jobs(rec):
                 "stuck_by" not in o and str(o.get("stuck") or "").startswith("denied ")))]
 
 
+def question_jobs(rec, planner):
+    """v21.11 (K3): the questions put to the planner and not answered, each holding an order not over: it has no list of orders
+    for an answer order to be on, so its question is a job."""
+    out = []
+    for qid in sorted(rec.questions, key=_by_number):
+        q = rec.questions[qid]
+        held = [o for o in q.get("orders") or [] if (rec.orders.get(o) or {}).get("status") not in (None, "done", "withdrawn")]
+        if planner and q.get("to") == planner and not q.get("answer") and held:
+            out.append({"id": "question@" + qid, "kind": "question", "question": qid, "by": q.get("by") or "an agent",
+                        "orders": ", ".join(held)})
+    return out
+
+
 def planner_jobs(config, now=None, state=None):
-    """v19.3 (K1): the planner's job list: spec jobs, the phases the install left it (K10), then orders stuck by
-    denials, then tasks nearing opening. With now: a task of a goal that is not working, left (left_elsewhere), is
+    """v19.3 (K1): the planner's job list. v21.11 (K2): the questions put to it and the orders stuck by denials first, as each stops work;
+    then spec jobs, the phases the install left it (K10), and the tasks nearing opening. While spec jobs keep coming the
+    rest take turns with them (in_turn). With now: a task of a goal that is not working, left (left_elsewhere), is
     counted on Health once, as the orchestrator's list counted it until v19.3."""
     import board
     if now is not None:
@@ -1695,8 +1731,19 @@ def planner_jobs(config, now=None, state=None):
         for j in jobs:                          # K2: each moved requirement with the tasks that carry it
             if j.get("moved"):
                 j["carried"] = carriers(rec, j["moved"])
-        jobs += phase_jobs(rec, st.get("first") or []) + stuck_jobs(rec) + order_jobs(rec)
+        rest = phase_jobs(rec, st.get("first") or []) + order_jobs(rec)
+        jobs = question_jobs(rec, getattr(config, "planner", None)) + stuck_jobs(rec) + in_turn(jobs, rest, st.get("last"))
     return jobs
+
+
+def in_turn(spec, rest, last):
+    """v21.11 (K2): the spec jobs and the planner's other jobs, spec first; but once the last job it ended was a spec job,
+    the others come before the next, so a spec that keeps changing starves none of them. A task that a waiting spec job
+    moves stays behind it: its orders would be written on what is about to change."""
+    if last != "spec" or not spec:
+        return spec + rest
+    moving = {t for j in spec for tasks in (j.get("carried") or {}).values() for t in tasks}
+    return [j for j in rest if j.get("task") not in moving] + spec + [j for j in rest if j.get("task") in moving]
 
 
 def carriers(rec, spec_ids):
@@ -1915,6 +1962,8 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
         down = ended in ("down", "stopped")    # the third review of #45: ended without `idle`, as a session gone down
         if cur["kind"] == "spec" and not down:
             take_spec(config, st, cur)
+        if not down:
+            st["last"] = cur["kind"]           # v21.11 (K2): whose turn is next (in_turn); a job cut short had none
         if cur["kind"] == "phase" and filed and not down:   # K10: planned, or its scope gap filed: off the list
             st["first"] = [p for p in st.get("first") or [] if p != cur["phase"]]
         how = "filed" if filed else "nothing filed"

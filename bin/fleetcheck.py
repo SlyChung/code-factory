@@ -16,7 +16,8 @@ What it checks, each failure one line: the note's path in the vault, the line, t
                 (layout.decision-goal, from the vault's git history)
   spec.*        a spec page has `type` and `tags` and no `status`, `version` or `source`; every `##` section has a
                 `state:: planned|built|pending ... ^block-id` line directly under its heading; a pending section has a
-                `> [!pending] [[<task>]]` callout naming a task on the board, a planned or built one none; a built or
+                `> [!pending] change order <name>` callout, as `factory spec apply` writes it, or one naming a task on
+                the board (`[[<task>]]`), a planned or built one none; a built or
                 pending section names its tasks (`tasks::`), each on the board and done
   block.duplicate  a block ID is on one line of the whole vault
   board.*       a goal or task note reads as the monitor reads it (its reasons); a requirement line is `- <one
@@ -68,6 +69,7 @@ SPEC_REF_RE = re.compile(r"^\s*spec::")   # a requirement's reference to a spec 
 HEADING2_RE = re.compile(r"^##\s+\S")
 HEADING_RE = re.compile(r"^#{1,2}\s+\S")
 CALLOUT_RE = re.compile(r"^>\s*\[!pending\]")
+CHANGE_ORDER_RE = re.compile(r"^>\s*\[!pending\]\s+change order \S+\s*$")     # v21.11 (K6): as changeorder._callout writes it
 ITEM_RE = re.compile(r"^-\s+")
 DECISION_RE = re.compile(r"D-[0-9]{4} \S.*")
 SENTENCE_BREAK_RE = re.compile(r"[.?!]\s+[A-Z0-9]")
@@ -668,14 +670,16 @@ class Check:
             named = [t.split("#")[0] for t in field_links(nxt, "tasks")]
             callouts = [j for j in range(h + 2, end) if CALLOUT_RE.match(note.plain[j])]
             if state == "pending" and not callouts:
-                self.fail(note.rel, h + 2, "spec.pending", "a pending section with no `> [!pending] [[<task>]]` callout")
+                self.fail(note.rel, h + 2, "spec.pending", "a pending section with no `> [!pending] change order <name>` callout")
             for j in callouts:
                 if state != "pending":
                     self.fail(note.rel, j + 1, "spec.pending", "a pending callout in a %s section" % state)
                     continue
+                if CHANGE_ORDER_RE.match(note.plain[j]):
+                    continue
                 task = re.findall(r"\[\[([^\]|#]+)", note.plain[j])
                 if not task:
-                    self.fail(note.rel, j + 1, "spec.pending", "a pending callout that names no task")
+                    self.fail(note.rel, j + 1, "spec.pending", "a pending callout that names no change order and no task")
                 elif task[0].strip() not in self.tasks:
                     self.fail(note.rel, j + 1, "spec.pending", "the callout's task %s is not on the board" % task[0].strip())
             if state in ("built", "pending"):

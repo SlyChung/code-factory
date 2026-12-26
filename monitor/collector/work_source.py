@@ -278,6 +278,8 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         planner_list = [{"order": "phase " + j["phase"], "job_id": j["id"], "status": j["kind"],   # opening: floor's
                          "task": ", ".join(j.get("goals") or []), "job": True, "hold": None}       # record half; its
                         for j in floor.phase_jobs(rec, [])]                                        # spec jobs read git
+        planner_list += [{"order": j["question"], "job_id": j["id"], "status": j["kind"], "task": j["orders"], "job": True,
+                          "hold": None} for j in floor.question_jobs(rec, getattr(config, "planner", None))]       # v21.11 (K3)
         planner_list += [{"order": j.get("order") or j.get("task"), "job_id": j["id"], "status": j["kind"],
                           "task": j.get("task"), "job": True, "hold": None}
                          for j in floor.stuck_jobs(rec) + floor.order_jobs(rec)]
@@ -383,6 +385,9 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         phases_out.append({
             "id": (p or {}).get("id") or "phase-%s" % n, "number": n, "state": state,
             "opened": (p or {}).get("opened"), "closed": (p or {}).get("closed"),
+            # v21.11 (K9): the day the last of its goals was accomplished, for a phase the record has no closing of
+            "accomplished": max((str(rec.goals[g["id"]]["front"].get("accomplished") or "") for g in gs), default="")
+            or None if state == "finished" else None,
             "goals": [g["id"] for g in gs], "steps": steps,
             "counts": dict(counts_of(orders), goals=len(gs), tasks=len(ts)),
             "requirements": reqs, "proven": sum(g["proven"] for g in gs),

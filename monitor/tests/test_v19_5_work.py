@@ -96,6 +96,11 @@ class Figures(unittest.TestCase):
         self.assertEqual(self.doc["open_phase"], "2")
         self.assertEqual(self.phases["1"]["closed"], "2026-11-02")
 
+    def test_a_finished_phase_says_the_day_its_last_goal_was_accomplished(self):
+        # v21.11 (K9): a phase the record has no closing of has no other day to be put in order by
+        self.assertEqual({p: self.phases[p]["accomplished"] for p in self.phases},
+                         {"1": "2026-11-02", "2": None, "3": None, "4": None, "5": None})
+
     def test_the_four_planning_steps(self):
         self.assertEqual(self.phases["2"]["steps"], {"scope": {"defined": True, "who": None}, "goals": 2,
                                                      "tasks": {"done": 2, "of": 2}, "ordered": {"done": 7, "of": 9}})
