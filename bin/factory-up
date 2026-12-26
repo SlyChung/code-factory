@@ -191,16 +191,17 @@ export -n FACTORY_START_WAIT                               # not handed on to a 
 EVERYONE="+all"                                            # no agent's name
 down_mark()  { cat "$LAUNCH_DIR/$1.owner" 2>/dev/null; }
 asked_mark() { awk -F '\t' -v n="$1" '$1 == n { print $2; exit }' <<< "$ASKED"; }
-ASKED=""
+ASKED="${FACTORY_ASKED:-}"; unset FACTORY_ASKED            # agentup.asked's: read before an earlier step of the same start
 read_asked() {
   local name
+  [ -z "$ASKED" ] || return 0                              # a restart reads them before its own down
   ASKED="$({ selected "$@" 2>/dev/null | cut -f1; echo "$EVERYONE"; } | while read -r name; do printf '%s\t%s\n' "$name" "$(down_mark "$name")"; done)"
 }
 put()        { printf '%s\n' "$2" > "$1.$$" && mv -f "$1.$$" "$1"; }      # whole, for whoever reads it meanwhile
 leave_mark() { [ ! -d "$LAUNCH_DIR" ] || put "$LAUNCH_DIR/$1.owner" "$(date +%s)-$$-$RANDOM"; }
 undo_down() {                                             # never an older mark over a newer one's undoing
   local mark
-  [ -z "${CLAUDE_ARGS:-}${FACTORY_START_WAIT:-}" ] || return 0
+  [ -z "${FACTORY_START_WAIT:-}" ] || return 0             # the watcher's; CLAUDE_ARGS alone is the owner's too
   mark="$(asked_mark "$1")"
   [ -z "$mark" ] || [ "$mark" != "$(down_mark "$1")" ] || put "$LAUNCH_DIR/$1.undone" "$mark"
 }
@@ -429,6 +430,8 @@ start_one() {
   claude_seen "$s" "$START_SEEN" "$ended" "$began" "$void"; local seen=$?
   rm -f "$began"
   if [ "$seen" -ne 0 ] && { [ -e "$downed" ] || down_since "$name"; }; then
+    : > "$void"                            # v21.10: a bare down marks all before it closes this one: claude comes up no more
+    tmux kill-session -t "=$s" 2>/dev/null
     went_down "$name"; return $?
   fi
   case "$seen" in
@@ -577,7 +580,7 @@ cmd_up() {
   halt_door || true          # V20, the halt (H1): up works while halted, types nothing, and says so
 
   local name dir env model type rc=0 first=1 r
-  [ -n "$ASKED" ] || read_asked "$@"          # a restart has, before its own down
+  read_asked "$@"
   [ "$all" -eq 0 ] || undo_down "$EVERYONE"
   while IFS=$'\t' read -r name dir env model type; do
     if [ "$all" -eq 1 ] && on_demand "$name"; then     # v18.2 (K7): the floor pass starts it per task

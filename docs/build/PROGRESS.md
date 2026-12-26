@@ -2926,3 +2926,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   the halt's scan (`test_v20_halt_door`) knows `factory-up close`; it was red on the commit before.
 - 2026-12-26 V21.10, the third review: 3 findings, all real. A bare down marks every agent before its first stop, and
   `factory restart -c` starts an agent that was down (a test each, failing first); the way back to v21.9 is in Upgrading.
+- 2026-12-26 V21.10, the fourth review: 3 findings, all real, each fixed with a test that failed first. An owner's up with
+  words for claude undoes a down; the watcher's second try and a repair's stop and start are one start each, which a down
+  between ends (`agentup.asked`); a slow start that a down ends closes its session.

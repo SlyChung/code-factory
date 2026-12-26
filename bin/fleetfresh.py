@@ -248,9 +248,10 @@ def restart(config, stem):
     """-> None, or why it did not come up again (v21.8), which Health names too when the start failed."""
     if halt.door(config):                     # V20, the halt (H2)
         return
+    import agentup
     import fleetwatch
-    how = dict(capture_output=True, text=True,
-               env=dict(os.environ, FACTORY_START_WAIT="0"))     # v21.8: the watcher's turn waits for no other start, and beats
+    how = dict(capture_output=True, text=True,     # v21.8: the watcher's turn waits for no other start, and beats
+               env=dict(os.environ, FACTORY_START_WAIT="0", **agentup.asked(config, stem)))
     with fleetwatch.beating(config):
         r = subprocess.run([os.path.join(BIN, "factory-up"), "restart", stem], **how)
         for _ in range(START_TRIES):
@@ -258,7 +259,6 @@ def restart(config, stem):
                 break
             time.sleep(START_TRY_SECONDS)     # another start had the lock, and its session is the one just closed: it
             r = subprocess.run([os.path.join(BIN, "factory-up"), "up", stem], **how)     # ends within seconds
-    import agentup
     import floor
     if r.returncode == 0 or agentup.sighted(config.session(stem)):        # its exit is that of the start
         floor.starts_seen(config, lambda s: s == stem)

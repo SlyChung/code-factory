@@ -651,7 +651,9 @@ def give_order(config, w, p, sessions=None, poke=None, up=None, down=None, lane=
     stem = stems[0]
     prompt = order_text(w, p)
     sessions = fleetagent.agents_up() if sessions is None else sessions
-    up = up or (lambda: start(config, stem, prompt))
+    import agentup
+    asked = agentup.asked(config, stem)            # v21.10: a factory down typed from here on ends the start
+    up = up or (lambda: start(config, stem, prompt, asked))
     failed = False
     if config.session(stem) not in sessions:
         got = up()
@@ -682,13 +684,13 @@ def give_order(config, w, p, sessions=None, poke=None, up=None, down=None, lane=
 ALREADY_UP = "its session is up already"           # factory-up's exit 3: started by another, its order not given
 
 
-def start(config, stem, prompt):
+def start(config, stem, prompt, asked=None):
     import halt
     import shlex
     why = halt.door(config)                       # V20, the halt (H2): no session started for a job while halted
     if why:
         return "not started: " + why
-    env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
+    env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt), **(asked or {}))
     r = subprocess.run([os.path.join(BIN, "factory-up"), "up", stem], env=env)
     if r.returncode == 3:
         return ALREADY_UP

@@ -591,7 +591,7 @@ class Failed(Real):
         self.assertEqual(self.run_up("up", "store")[0], 0)
         self.run_up("down", "store")
         code, err, answer = self.while_its_environment_is_made(
-            "UP down store; CLAUDE_ARGS=x UP up store; UP close store", "builders", "store")
+            "UP down store; FACTORY_START_WAIT=0 CLAUDE_ARGS=x UP up store; UP close store", "builders", "store")
         self.assertIn("store: not started: factory down closed it meanwhile", err)
         self.assertEqual((code, self.state("store")), (1, "down"))
 
@@ -627,6 +627,54 @@ class Failed(Real):
         code, out, err = self.run_up("restart", "-c", "store")
         self.assertEqual((code, self.state("store")), (0, "up"), err)
         self.assertIn("-c", self.seen()[-1]["argv"])
+
+    def test_an_up_with_words_for_claude_undoes_the_down_as_any_of_the_owners(self):
+        # the fourth review of v21.10: CLAUDE_ARGS alone was taken for a start of the kit's own
+        code, err, answer = self.while_its_environment_is_made("UP down builders; CLAUDE_ARGS=--verbose UP up builders")
+        self.assertEqual((code, self.state("builders")), (0, "up"), err)
+
+    def test_a_down_between_the_tries_of_the_watchers_restart_is_kept(self):
+        # the fourth review of v21.10: each try was a start of its own, asked for after the down
+        import fcntl
+        import fleetfresh
+        folder = os.path.join(self.config().at_root(self.config().layout["tools_dir"]), "launch")
+        os.makedirs(folder)
+        held = open(os.path.join(folder, "store.lock"), "w")
+        fcntl.flock(held, fcntl.LOCK_EX)
+
+        def down_meanwhile(seconds):
+            self.run_up("down", "store")
+            held.close()
+        fleetfresh.time = type("T", (), {"sleep": staticmethod(down_meanwhile), "time": staticmethod(time.time)})
+        self.addCleanup(setattr, fleetfresh, "time", time)
+        fleetfresh.restart(self.config(), "store")
+        self.assertTrue(held.closed)
+        self.assertEqual(self.state("store"), "down")
+
+    def test_a_down_between_the_stop_and_the_start_of_a_repairs_order_is_kept(self):
+        import repair
+        import agentup
+        asked = agentup.asked(self.config(), "store")
+        self.assertEqual(self.run_up("up", "store")[0], 0)
+        self.run_up("down", "store")
+        self.assertIn("exit 5", repair.start(self.config(), "store", "the order", asked))
+        self.assertEqual(self.state("store"), "down")
+
+    def test_a_start_too_slow_that_a_down_ends_leaves_no_session(self):
+        # the fourth review of v21.10: a bare down marks all agents, and comes to this one's session later or never
+        self.write_toml("start_seen_seconds = 4\n")
+        with open(os.path.join(self.sb, ".tmux.conf"), "w") as h:
+            h.write('set -g default-command "sleep 30; exec bash --noprofile --norc"\n')
+        folder = os.path.join(self.config().at_root(self.config().layout["tools_dir"]), "launch")
+        first = subprocess.Popen(["bash", FACTORY_UP, "up", "store"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                 env=dict(os.environ, TMPDIR=self.sb, CLAUDE_ARGS="x"))
+        self.assertTrue(self.wait_for(lambda: self.pane_pid()))
+        time.sleep(0.5)
+        with open(os.path.join(folder, "store.owner"), "w") as h:
+            h.write("a-down\n")
+        out = first.communicate(timeout=60)
+        self.assertEqual(first.returncode, 5, out)
+        self.assertNotIn("toy-store", subprocess.run(["tmux", "ls"], capture_output=True, text=True).stdout)
 
     def test_an_agent_named_twice_is_started_once_after_a_down(self):
         # a review of v21.10: its mark was read twice over, and matched itself no more
