@@ -809,6 +809,7 @@
  "monitor:monitor/tests/test_v21_5_own_state.py": 0.4,
  "monitor:monitor/tests/test_v21_6_check_shown.py": 0.5,
  "monitor:monitor/tests/test_v21_7_places_source.py": 4.0,
+ "monitor:monitor/tests/test_v21_9_one_pass.py": 2.8,
  "monitor:monitor/tests/test_v21_capacity.py": 0.5,
  "monitor:monitor/tests/test_v21_dashboard.py": 3.8,
  "monitor:monitor/tests/test_v22_2_efficiency.py": 0.5,
