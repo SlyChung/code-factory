@@ -120,6 +120,60 @@ class FactoryReq(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertNotIn("no test", out)
 
+    WIDENED = """
+        import pytest
+
+        @pytest.mark.req("clock-t2-r1")
+        def test_accepted():
+            pass
+
+        @pytest.mark.req("clock-t2-r1")
+        @pytest.mark.parametrize("n", [1, 2])
+        def test_new(n):
+            assert BUILT
+
+        class TestMore:
+            @pytest.mark.req("clock-t2-r1")
+            def test_newer(self):
+                assert BUILT
+
+        BUILT = %s
+        """
+
+    def test_a_widened_requirement_lists_only_its_new_tests(self):
+        # v21.11: with the ID alone its accepted test read XPASS(strict); with it off, the new ones failed: never green
+        self.write("tests/test_clock.py", self.WIDENED % False)
+        self.pending("clock-t2-r1")
+        self.assertEqual(self.run_pytest()[0], 1)
+        line = "clock-t2-r1 tests/test_clock.py::test_new tests/test_clock.py::TestMore   # widened"
+        self.pending(line)
+        code, out = self.run_pytest()
+        self.assertEqual(code, 0, out)
+        self.assertIn("1 passed, 3 xfailed", out)
+        self.assertIn("1 pending", out)
+        self.write("tests/test_clock.py", self.WIDENED % True)
+        code, out = self.run_pytest()
+        self.assertEqual(code, 1, out)
+        self.assertIn("XPASS(strict)", out)
+
+    def test_a_listed_name_with_no_test_tagged_with_the_id_is_an_error(self):
+        self.write("tests/test_clock.py", self.WIDENED % False)
+        for name in ("tests/test_clock.py::test_ne", "tests/test_clock.py::test_gone"):
+            self.pending("clock-t2-r1 tests/test_clock.py::test_new tests/test_clock.py::TestMore " + name)
+            code, out = self.run_pytest()
+            self.assertNotEqual(code, 0, out)
+            self.assertIn(name + " for clock-t2-r1", out)
+        self.pending("clock-t2-r1 tests/test_clock.py::test_gone")
+        code, out = self.run_pytest()
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("test_gone for clock-t2-r1", out)
+
+    def test_a_word_after_the_id_that_names_no_test_is_an_error(self):
+        self.pending("clock-t2-r1 later")
+        code, out = self.run_pytest()
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("a line names tests", out)
+
     def test_a_bad_or_doubled_line_is_an_error(self):
         for lines in (("Clock T2 R1",), ("clock-t2-r1", "clock-t2-r1"), ("clock-t2",)):
             with self.subTest(lines=lines):

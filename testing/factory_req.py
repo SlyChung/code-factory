@@ -14,6 +14,9 @@ never in a test, so a frozen test is never edited to change it.
   test that starts passing fails the suite, so the code cannot land without its ID coming off.
 - Pending is a property of the test (v16.8): under a listed ID, a test marked existing still runs and passes, so one
   requirement may carry adopted tests that pass and new tests that are pending (an adoption order).
+- A line may name tests after its ID (v21.11), `clock-t2-r1 tests/test_clock.py::test_new`, apart by spaces: only those are
+  pending under it, and the ID's other tests, accepted when it was first built, run and pass. A name is a test's node ID, or a
+  class's or a file's for every test in it; one that names no test tagged with the ID is an error.
 - A listed ID with no test behind it is an error, whatever paths the run names; only --req-partial, a trade's quick
   targeted run, makes it a note (the v10 review: naming `.` or `tests` switched it off). The inspector's runs and the
   repository's own test command never pass it. A test deselected with -k or -m still counts as there.
@@ -49,23 +52,27 @@ def pytest_configure(config):
 
 
 def read_pending(config):
-    """-> (the list's path relative to the root, its IDs in order). Raises pytest.UsageError on a bad line."""
+    """-> (the list's path relative to the root, {its IDs in order: the tests its line names, or none for them all}).
+    Raises pytest.UsageError on a bad line."""
     rel = config.getini("pending_requirements") or LIST
     path = os.path.join(str(config.rootpath), rel)
     if not os.path.isfile(path):
-        return rel, []
-    ids, problems = [], []
+        return rel, {}
+    ids, problems = {}, []
     with open(path, encoding="utf-8") as handle:
         for number, line in enumerate(handle, 1):
-            text = line.split("#", 1)[0].strip()
-            if not text:
+            words = line.split("#", 1)[0].split()
+            if not words:
                 continue
+            text, tests = words[0], words[1:]
             if not ID.fullmatch(text):
                 problems.append("%s:%d: %r is not a requirement ID (like clock-t2-r1)" % (rel, number, text))
             elif text in ids:
                 problems.append("%s:%d: %s is listed twice" % (rel, number, text))
+            elif not all(".py" in t for t in tests):
+                problems.append("%s:%d: after its ID a line names tests, like tests/test_clock.py::test_new" % (rel, number))
             else:
-                ids.append(text)
+                ids[text] = tests
     if problems:
         raise pytest.UsageError("\n".join(problems))
     return rel, ids
@@ -86,13 +93,18 @@ def requirements_of(item):
     return found
 
 
+def names(test, nodeid):
+    """Whether a listed name is this test's: its node ID, or that of what holds it (its file, class or cases)."""
+    return nodeid == test or nodeid.startswith((test + "::", test + "["))
+
+
 @pytest.hookimpl(tryfirst=True)
 def pytest_collection_modifyitems(session, config, items):
     """Runs before -k and -m deselect anything, so every collected test counts."""
     state = config._factory_req
     rel, pending = read_pending(config)
-    state["pending"] = pending
-    listed = set(pending)
+    state["pending"] = list(pending)
+    found = {(rid, test): False for rid, tests in pending.items() for test in tests}
     run_owner = config.getoption("run_owner")
     pending_tests = set()           # v16.8: the listed IDs with a test not marked existing
     for item in items:
@@ -103,18 +115,27 @@ def pytest_collection_modifyitems(session, config, items):
         state["tagged"] += 1
         for rid, existing, run in reqs:
             state["ids"].add(rid)
-            if rid in listed and not existing:      # v16.8: pending per test; an adopted (existing) one passes
+            named = [t for t in pending.get(rid, ()) if names(t, item.nodeid)]
+            found.update({(rid, t): True for t in named})
+            # v16.8: pending per test; an adopted (existing) one passes; v21.11: so does one a line with names leaves out
+            if rid in pending and not existing and (named or not pending[rid]):
                 pending_tests.add(rid)
                 item.add_marker(pytest.mark.xfail(strict=True, reason="pending: %s" % rid))
             if run == "owner" and not run_owner:
                 item.add_marker(pytest.mark.skip(reason="run:: owner: %s needs the owner's run (--run-owner)" % rid))
-    only_existing = [rid for rid in pending if rid in state["ids"] and rid not in pending_tests]
+    unfound = ["%s for %s" % (t, rid) for (rid, t), there in found.items() if not there and rid in state["ids"]]
+    if unfound and config.getoption("req_partial"):
+        state["unchecked"] = unfound
+    elif unfound:
+        raise pytest.UsageError("%s names %s, and no such test is tagged with it" % (rel, ", ".join(unfound)))
+    only_existing = [rid for rid in pending if rid in state["ids"] and rid not in pending_tests
+                     and not any(not there for (r, _), there in found.items() if r == rid)]
     if only_existing:
         raise pytest.UsageError("%s lists %s, but every test of it is marked existing: nothing under it is pending, "
                                 "so it comes off the list" % (rel, ", ".join(only_existing)))
     missing = [rid for rid in pending if rid not in state["ids"]]
     if missing and config.getoption("req_partial"):
-        state["unchecked"] = missing
+        state["unchecked"] = state["unchecked"] + missing
     elif missing:
         raise pytest.UsageError("%s lists %s with no test behind it: a pending ID needs its test, or comes off the list"
                                 % (rel, ", ".join(missing)))
