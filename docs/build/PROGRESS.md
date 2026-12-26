@@ -2960,3 +2960,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-26 V21.11, the seventh review: 2 findings, both real, each fixed (2 tests failing on the commit before): a task that a
   waiting spec job changes is not started while that job is down, held or still settling; a task carried to no goal of the
   record stays its own goal's.
+- 2026-12-26 V21.11, the eighth review: 1 finding, real, fixed (1 test failing on the commit before): a CLAUDE_ARGS given to a
+  shell that reads its script from its input is used; only one held by a shell at a terminal, or by tmux, is left over.

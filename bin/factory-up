@@ -589,10 +589,11 @@ inherited() {
   done
   [ -n "$top" ] && [ "$stat" = "$top" ] && waits_for_lines "$top"
 }
-waits_for_lines() {                                   # process $1 is tmux, or a shell started with no script and no command
+waits_for_lines() {                                   # process $1 is tmux, or a shell at a terminal with no script and no command
   local words w
   mapfile -d '' -t words 2>/dev/null < "/proc/$1/cmdline"
   case "${words[0]:-}" in *tmux*) return 0 ;; esac
+  case "$(readlink "/proc/$1/fd/0" 2>/dev/null)" in /dev/pts/*|/dev/tty*) ;; *) return 1 ;; esac
   for w in "${words[@]:1}"; do case "$w" in -c|[!-]*) return 1 ;; esac; done
 }
 started_with() {                                      # process $1's environment, as it was started, holds the entry $2

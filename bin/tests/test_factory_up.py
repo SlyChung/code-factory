@@ -365,13 +365,22 @@ class TestUp(Sandbox):
         self.run_up("up", "millwright", CLAUDE_ARGS="'install release 9; read upgrade.toml'")
         self.assertEqual(self.launched()["millwright"]["argv"][-1], "install release 9; read upgrade.toml")
 
-    def left_over(self, *args, **env):
-        """factory-up typed in a shell that was started with these in its environment, as one of a tmux server is that
-        keeps them."""
+    def at_a_terminal(self, line, **env):
+        """The line typed in a shell that was started with these in its environment, at a terminal of its own, as a tmux
+        window's is."""
         e = dict(os.environ, PATH=self.path, FAKE_SB=self.sb, FACTORY_TOML=self.toml, TMPDIR=self.sb, **env)
-        line = " ".join(["bash", FACTORY_UP] + list(args)) + "\nexit $?\n"
-        r = subprocess.run(["bash", "-s"], input=line, capture_output=True, text=True, env=e, timeout=120, start_new_session=True)
+        ours, theirs = os.openpty()
+        try:
+            os.write(ours, (line + "\nexit $?\n").encode())
+            r = subprocess.run(["bash", "--norc", "--noprofile"], stdin=theirs, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               text=True, env=e, timeout=120, start_new_session=True)
+        finally:
+            os.close(ours)
+            os.close(theirs)
         return r.returncode, r.stdout, r.stderr
+
+    def left_over(self, *args, **env):
+        return self.at_a_terminal(" ".join(["bash", FACTORY_UP] + list(args)), **env)
 
     def test_a_first_prompt_left_over_in_the_shell_is_given_to_no_agent(self):
         # v21.11 (K1): an install's prompt, kept by the tmux server its start had started, was given to the planner
@@ -383,9 +392,7 @@ class TestUp(Sandbox):
     def test_one_given_to_the_command_or_said_to_be_the_kit_s_job_is_used(self):
         self.left_over("up", "--job", "store", CLAUDE_ARGS="'the job'", FACTORY_START_MODEL="haiku")
         self.assertEqual(self.launched()["store"]["argv"], ["-n", "toy-store", "--model", "haiku", "the job"])
-        e = dict(os.environ, PATH=self.path, FAKE_SB=self.sb, FACTORY_TOML=self.toml, TMPDIR=self.sb, CLAUDE_ARGS="'old'")
-        subprocess.run(["bash", "-s"], input="CLAUDE_ARGS=\"'typed now'\" bash %s up millwright\nexit $?\n" % FACTORY_UP, env=e, text=True,
-                       capture_output=True, timeout=120, start_new_session=True)
+        self.at_a_terminal("CLAUDE_ARGS=\"'typed now'\" bash %s up millwright" % FACTORY_UP, CLAUDE_ARGS="'old'")
         self.assertEqual(self.launched()["millwright"]["argv"][-1], "typed now")
 
     def test_one_typed_in_front_of_a_wrapper_is_used(self):
@@ -397,9 +404,8 @@ class TestUp(Sandbox):
         self.assertEqual(self.launched()["store"]["argv"][-1], "typed now")
 
     def test_one_left_over_is_dropped_behind_a_wrapper_too(self):
-        e = dict(os.environ, PATH=self.path, FAKE_SB=self.sb, FACTORY_TOML=self.toml, TMPDIR=self.sb, CLAUDE_ARGS="'old'")
-        subprocess.run(["bash", "-s"], input="timeout 100 bash %s up vault\nexit $?\n" % FACTORY_UP, env=e, capture_output=True,
-                       text=True, timeout=120, start_new_session=True)
+        code, out, err = self.at_a_terminal("timeout 100 bash %s up vault" % FACTORY_UP, CLAUDE_ARGS="'old'")
+        self.assertIn("CLAUDE_ARGS is left over", err)
         self.assertNotIn("old", self.launched()["vault"]["argv"])
 
     def test_one_given_to_a_script_that_cron_or_ssh_runs_is_used(self):
@@ -410,6 +416,10 @@ class TestUp(Sandbox):
         e = dict(os.environ, PATH=self.path, FAKE_SB=self.sb, FACTORY_TOML=self.toml, TMPDIR=self.sb, CLAUDE_ARGS="'the job'")
         subprocess.run(["bash", script], env=e, capture_output=True, timeout=120, start_new_session=True)
         self.assertEqual(self.launched()["store"]["argv"][-1], "the job")
+        with open(script) as h:                            # and one a shell reads from its input
+            text = h.read().replace("up store", "up vault")
+        subprocess.run(["bash", "-s"], input=text, text=True, env=e, capture_output=True, timeout=120, start_new_session=True)
+        self.assertEqual(self.launched()["vault"]["argv"][-1], "the job")
 
     def test_already_up_is_skipped(self):
         open(os.path.join(self.sb, "sessions"), "w").write("toy-store\n")
