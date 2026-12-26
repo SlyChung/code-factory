@@ -93,9 +93,11 @@ and a window for the millwright.
 
 - **What stops work comes first.** Every spec job came before every other, so while the spec kept changing no stuck order
   got its replacement and no task its orders. Now questions and stuck orders come first. After a spec job, the phase and
-  orders jobs come before the next one; a task a waiting spec job moves stays behind that job.
+  orders jobs come before the next one. A task whose requirements a waiting spec job changes stays behind that job, its
+  stuck order too; a commit by hand counts as changing every requirement of the pages it touched.
 - **A task carried to another goal is that goal's** (`carried forward::`). Its orders were asked for by the goal it came
-  from, so once that goal's phase had closed nobody was asked to write them.
+  from, so once that goal's phase had closed nobody was asked to write them. Its check order, when all of it is met already,
+  and a carried chore of the vault's go by the receiving goal too.
 - **A question put to the planner is a job, and the planner may answer it** (`factory board answer`). It could do neither,
   so the order the question held never moved, unless the owner answered.
 
@@ -105,7 +107,8 @@ and a window for the millwright.
   word that reads as an option the command does not take is refused, not taken as text, and nothing is written.
 - **A task moved to another goal takes its record's old file with it in the same commit.** The removal was left in the
   vault's tree. The kit's pass commits the removals older releases left, and touches no other missing file.
-- **A run request can be refiled while its order is held on it** (`--refiles`). The order's own hold refused it.
+- **A run request can be refiled while its order is held on it** (`--refiles`). The order's own hold refused it. A
+  request already replaced is not replaced twice.
 - **A denial may name a requirement added while the order ran,** when the report or the frozen tests name a test for it.
 
 ### Tests, checks and screens

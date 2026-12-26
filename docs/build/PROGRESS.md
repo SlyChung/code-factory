@@ -2942,3 +2942,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   stuck order takes no turn from the orders jobs; a denial may name a requirement whose test was frozen; another command's
   option is refused in `add`; no left-over `FACTORY_START_MODEL` in the kit's own starts; the By agent view words a question
   job; the inspector's pages say a line that names tests lists those alone.
+- 2026-12-26 V21.11, the second review: 4 findings, all real, each fixed (4 tests failing on the commit before): a stuck order,
+  and a task on a page changed by hand, stay behind the spec job that changes them; a run request is replaced once; a carried
+  task's check order goes by its receiving goal, as does a carried chore of the vault's (the same fault, found beside it).

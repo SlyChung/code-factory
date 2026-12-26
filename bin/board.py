@@ -1022,7 +1022,10 @@ def _replaces_hold(config, o, f, who):
         old = fleetruns.refiles_target(config, f["--refiles"], who, None)
     except fleetruns.Invalid as e:
         raise Refused("run: the console would refuse it: %s" % e.reason())
-    return bool(old) and ("run", old) in _waits(o) and os.path.isfile(os.path.join(fleetruns.queue(config), old + ".md"))
+    waiting = [i for kind, i in _waits(o) if kind == "run" and os.path.isfile(os.path.join(fleetruns.queue(config), i + ".md"))]
+    if old in waiting[:-1]:                   # replaced already, and withdrawn at the next runs pass: a second one beside it
+        raise Refused("run: %s is replaced by %s already, which waits: name that one in --refiles" % (old, waiting[-1]))   # would run too
+    return bool(old) and old in waiting
 
 
 def request_run(config, f, who, now):

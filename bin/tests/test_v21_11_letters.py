@@ -77,6 +77,19 @@ class ThePlannersList(P.Planner):
         self.vgit(NOW, "add", path)
         self.vgit(NOW, "commit", "-q", "-m", "spec: a change order applied\n\nChange-order: x\nMoved: " + rid)
 
+    def test_a_stuck_order_of_a_task_a_waiting_spec_job_moves_stays_behind_it(self):
+        self.stuck()
+        self.board.add_requirement(self.vault, "clock-t2", "The clock shall commit", "planner", NOW - 3600,
+                                   spec="clock-store-commits-r1")
+        self.moved("clock-store-commits-r1")
+        self.assertEqual(self.ids(NOW + 10 * MIN)[:2], ["spec", "stuck@clock-t2"])
+
+    def test_a_page_changed_by_hand_holds_the_tasks_that_carry_its_requirements(self):
+        self.board.add_requirement(self.vault, "clock-t5", "The clock shall commit", "planner", NOW - 3600,
+                                   spec="clock-store-commits-r1")
+        self.spec_commit("clock", NOW, "- The clock shall commit twice. ^clock-store-commits-r1\n")
+        self.assertEqual(self.ids(NOW + 10 * MIN, self.last("spec")), ["spec", "orders@clock-t5"])
+
     def test_two_spec_jobs_are_not_started_one_after_the_other_while_a_task_waits(self):
         self.spec_commit("page-a", NOW)
         self.spec_commit("page-b", NOW + 6 * MIN)
@@ -118,6 +131,27 @@ class ThePlannersList(P.Planner):
         self.board.sign(self.vault, "8", "open", "owner", NOW)
         self.board.sign(self.vault, "1", "close", "owner", NOW)
         self.assertIn("orders@clock-t5", self.ids(NOW))
+        self.finished_there()
+
+    def finished_there(self):
+        """The carried task all met, and a chore of the vault's carried with it: worked in the receiving goal."""
+        import floor
+        import theloop
+        keeper = next(s for s, a in self.config().agents.items() if a["type"] == "vault")
+        self.board.add_task(self.vault, "clock-t6", "clock-g1", "a chore", "planner", NOW, component="vault", kind="chore")
+        self.board.add_requirement(self.vault, "clock-t6", "The page shall say so", "planner", NOW)
+        with self.board.locked(self.vault):
+            rec = self.board.load(self.vault)
+            one, two = dict(rec.goals["clock-g1"]), dict(rec.goals["clock-g8"])
+            one["front"], two["front"] = dict(one["front"], state="accomplished"), dict(two["front"], state="working")
+            one["body"] = list(one["body"]) + [{"text": ["", "carried forward:: [[clock-t6]] - not begun · to [[clock-g8]]", ""]}]
+            tasks = [("tasks", dict(rec.tasks[t], front=dict(rec.tasks[t]["front"], state="open"))) for t in ("clock-t5", "clock-t6")]
+            self.board._save_many(self.vault, rec, [("goals", one), ("goals", two)] + tasks, "kit", NOW, "test")
+        for r in self.board.requirements(self.board.load(self.vault).tasks["clock-t5"]):
+            self.board.met(self.vault, r["id"], "store.py:1", "planner", NOW)
+        self.assertEqual(len(floor.met_pass(self.config(), NOW)), 1, "its check order")
+        got = theloop.vault_orders(self.config(), self.board.load(self.vault), NOW, NOW)
+        self.assertEqual([(s, w.split(": ")[-1]) for s, w in got], [(keeper, "clock-t6")])
 
     # ---------------------------------------------------------------- K3
     def asked(self):
@@ -307,6 +341,9 @@ class TheRunForm(RF.RunForm):
         [second] = [n for n in self.queue() if n != first]
         o = self.order()
         self.assertEqual((o["status"], [l["id"] for l in o["links"]]), ("held", [first[:-3], second[:-3]]))
+        r = self.form("run", self.wo, *self.whole(**{"--why": "once more", "--refiles": first[:-3]}))
+        self.assertEqual((r.returncode, len(self.queue())), (2, 2), "one replacement each: two would both run")
+        self.assertIn("name that one in --refiles", r.stderr)
         queue = os.path.join(self.root, "mail", "runs")
         import fleetlib
         import fleetruns

@@ -1525,12 +1525,13 @@ def met_pass(config, now):
     if not getattr(config, "inspector", None):
         return []
     rec = board.load(config.vault_dir)
+    carried = carried_goals(rec)
     out = []
     for tid in sorted(rec.tasks):
         t = rec.tasks[tid]
         if t["front"].get("state") != "open" or board.task_orders(rec, tid) or not all_met(t):
             continue
-        gid = board._goal_of(t)
+        gid = carried.get(tid) or board._goal_of(t)        # v21.11: a carried task's is its receiving goal, as order_jobs has it
         g = rec.goals.get(gid)
         if not g or (board.goal_state(rec, gid) or g["front"].get("state")) != "working":
             continue
@@ -1705,9 +1706,9 @@ def question_jobs(rec, planner):
 
 
 def planner_jobs(config, now=None, state=None):
-    """v19.3 (K1): the planner's job list. v21.11 (K2): the questions put to it and the orders stuck by denials first, as each stops work;
-    then spec jobs, the phases the install left it (K10), and the tasks nearing opening. While spec jobs keep coming the
-    rest take turns with them (in_turn). With now: a task of a goal that is not working, left (left_elsewhere), is
+    """v19.3 (K1): the planner's job list. v21.11 (K2): the questions put to it and the orders stuck by denials first, as
+    each stops work; then spec jobs, the phases the install left it (K10), and the tasks nearing opening. While spec jobs
+    keep coming the rest take turns with them (in_turn); a task one of them changes waits for it (moving). With now: a task of a goal that is not working, left (left_elsewhere), is
     counted on Health once, as the orchestrator's list counted it until v19.3."""
     import board
     if now is not None:
@@ -1731,19 +1732,33 @@ def planner_jobs(config, now=None, state=None):
         for j in jobs:                          # K2: each moved requirement with the tasks that carry it
             if j.get("moved"):
                 j["carried"] = carriers(rec, j["moved"])
-        rest = phase_jobs(rec, st.get("first") or []) + order_jobs(rec)
-        jobs = question_jobs(rec, getattr(config, "planner", None)) + stuck_jobs(rec) + in_turn(jobs, rest, st.get("last"))
+        rest, stuck, behind = phase_jobs(rec, st.get("first") or []) + order_jobs(rec), stuck_jobs(rec), moving(config, rec, jobs)
+        jobs = (question_jobs(rec, getattr(config, "planner", None)) + [j for j in stuck if j["task"] not in behind]
+                + in_turn(jobs, [j for j in stuck if j["task"] in behind] + rest, behind, st.get("last")))
     return jobs
 
 
-def in_turn(spec, rest, last):
-    """v21.11 (K2): the spec jobs and the planner's other jobs, spec first; but once the last of them it ended was a spec job,
-    the others come before the next, so a spec that keeps changing starves none of them. A task that a waiting spec job
-    moves stays behind it: its orders would be written on what is about to change."""
+def in_turn(spec, rest, behind, last):
+    """v21.11 (K2): the spec jobs and the planner's other jobs, spec first; but once the last of them it ended was a spec
+    job, the others come before the next, so a spec that keeps changing starves none of them. The job of a task in
+    behind (moving) stays behind the spec jobs."""
     if last != "spec" or not spec:
         return spec + rest
-    moving = {t for j in spec for tasks in (j.get("carried") or {}).values() for t in tasks}
-    return [j for j in rest if j.get("task") not in moving] + spec + [j for j in rest if j.get("task") in moving]
+    return [j for j in rest if j.get("task") not in behind] + spec + [j for j in rest if j.get("task") in behind]
+
+
+def moving(config, rec, spec):
+    """The tasks whose requirements a waiting spec job changes: their orders would be written on words about to change. Those
+    its change orders moved; and, as a commit by hand names nothing moved, those of each page such a job touched."""
+    out = {t for j in spec for tasks in (j.get("carried") or {}).values() for t in tasks}
+    ids = set()
+    for name in {n for j in spec if j.get("hand") for n in j.get("names") or []}:
+        try:
+            with open(os.path.join(config.vault_dir, name), encoding="utf-8") as h:
+                ids.update(re.findall(r"\^([\w-]+)[ \t]*$", h.read(), re.M))
+        except (OSError, UnicodeDecodeError):
+            continue
+    return out | {t for tasks in carriers(rec, sorted(ids)).values() for t in tasks}
 
 
 def carriers(rec, spec_ids):
