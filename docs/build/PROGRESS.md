@@ -2951,3 +2951,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-26 V21.11, the fourth review: 5 findings, all real, each fixed (4 tests failing on the commit before): a CLAUDE_ARGS
   typed before a wrapper is used; the install's plan and the By agent view give the planner's jobs in the kit's order
   (`floor.record_jobs`, one list for all) and a carried chore of the vault's; a page renamed by hand is read under both names.
+- 2026-12-26 V21.11, the fifth review: 3 findings, all real, each fixed (2 tests failing on the commit before): a picture committed
+  by hand under the spec stops no planner job; a CLAUDE_ARGS a script was started with (cron, ssh) is used, only one a waiting
+  shell or tmux holds is left over; a refile does not end an agent's idle.

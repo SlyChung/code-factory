@@ -458,7 +458,7 @@ def vault_orders(config, rec, now, first):
     return out
 
 
-WORKED = ("pick", "done", "ask", "run", "refile", "wait", "stuck", "answer", "rule confirm", "rule deny")   # an agent at work
+WORKED = ("pick", "done", "ask", "run", "wait", "stuck", "answer", "rule confirm", "rule deny")   # an agent at work
 ENDINGS = ("done", "ask", "run", "wait", "stuck")      # the forms that end an order (and a ruling, the inspector's)
 ONE_A_SESSION = ("pick: one order a session (method/the-loop.md): %s; stop now, and the kit clears your session when "
                  "your turn ends (/clear, then a line naming your job list); your next session picks")

@@ -577,8 +577,8 @@ stop_the_rest() {
 
 # v21.11 (K1): 0 when variable $1 came with the shell this command was typed in, and was not given to this command. The
 # processes above it that were started with the same value are gone up to the topmost: a session's own first process (a
-# tmux window's shell, or the tmux server) held it before anything was typed; anything else (timeout, a script) was given it
-# on the line it was typed on. Nothing to read there (no /proc): it was given.
+# tmux window's shell, or the tmux server) held it before anything was typed; anything else (timeout, a script, one that
+# cron or ssh runs too) was given it on purpose. Nothing to read there (no /proc): it was given.
 inherited() {
   local pid=$PPID top="" stat
   [ -n "${!1:-}" ] || return 1
@@ -587,7 +587,13 @@ inherited() {
     stat="$(cat "/proc/$pid/stat" 2>/dev/null)" || return 1
     read -r _ pid _ stat _ <<< "${stat##*) }"      # after its name: the state, its parent, its group, its session
   done
-  [ -n "$top" ] && [ "$stat" = "$top" ]
+  [ -n "$top" ] && [ "$stat" = "$top" ] && waits_for_lines "$top"
+}
+waits_for_lines() {                                   # process $1 is tmux, or a shell started with no script and no command
+  local words w
+  mapfile -d '' -t words 2>/dev/null < "/proc/$1/cmdline"
+  case "${words[0]:-}" in *tmux*) return 0 ;; esac
+  for w in "${words[@]:1}"; do case "$w" in -c|[!-]*) return 1 ;; esac; done
 }
 started_with() {                                      # process $1's environment, as it was started, holds the entry $2
   local entry

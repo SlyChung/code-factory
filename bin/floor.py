@@ -1365,7 +1365,8 @@ def read_log(config):
 
 def _vault_git(config, *args):
     import subprocess
-    r = subprocess.run(["git", "-C", config.vault_dir] + list(args), capture_output=True, text=True)
+    r = subprocess.run(["git", "-C", config.vault_dir] + list(args), capture_output=True, encoding="utf-8",
+                       errors="replace")
     return r.stdout if r.returncode == 0 else None
 
 
@@ -1760,7 +1761,7 @@ def moving(config, rec, spec):
     out = {t for j in spec for tasks in (j.get("carried") or {}).values() for t in tasks}
     ids = set()
     for j in spec:
-        for name in (j.get("names") or []) if j.get("hand") else []:
+        for name in [n for n in j.get("names") or [] if n.endswith(".md")] if j.get("hand") else []:
             for at in (j["commits"][0] + "^", j["commits"][-1]):
                 ids.update(re.findall(r"\^([\w-]+)[ \t]*$", _vault_git(config, "show", "%s:%s" % (at, name)) or "", re.M))
     return out | {t for tasks in carriers(rec, sorted(ids)).values() for t in tasks}

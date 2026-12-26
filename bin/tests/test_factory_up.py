@@ -369,8 +369,8 @@ class TestUp(Sandbox):
         """factory-up typed in a shell that was started with these in its environment, as one of a tmux server is that
         keeps them."""
         e = dict(os.environ, PATH=self.path, FAKE_SB=self.sb, FACTORY_TOML=self.toml, TMPDIR=self.sb, **env)
-        line = " ".join(["bash", FACTORY_UP] + list(args)) + "; exit $?"
-        r = subprocess.run(["bash", "-c", line], capture_output=True, text=True, env=e, timeout=120, start_new_session=True)
+        line = " ".join(["bash", FACTORY_UP] + list(args)) + "\nexit $?\n"
+        r = subprocess.run(["bash", "-s"], input=line, capture_output=True, text=True, env=e, timeout=120, start_new_session=True)
         return r.returncode, r.stdout, r.stderr
 
     def test_a_first_prompt_left_over_in_the_shell_is_given_to_no_agent(self):
@@ -384,7 +384,7 @@ class TestUp(Sandbox):
         self.left_over("up", "--job", "store", CLAUDE_ARGS="'the job'", FACTORY_START_MODEL="haiku")
         self.assertEqual(self.launched()["store"]["argv"], ["-n", "toy-store", "--model", "haiku", "the job"])
         e = dict(os.environ, PATH=self.path, FAKE_SB=self.sb, FACTORY_TOML=self.toml, TMPDIR=self.sb, CLAUDE_ARGS="'old'")
-        subprocess.run(["bash", "-c", "CLAUDE_ARGS=\"'typed now'\" bash %s up millwright; exit $?" % FACTORY_UP], env=e,
+        subprocess.run(["bash", "-s"], input="CLAUDE_ARGS=\"'typed now'\" bash %s up millwright\nexit $?\n" % FACTORY_UP, env=e, text=True,
                        capture_output=True, timeout=120, start_new_session=True)
         self.assertEqual(self.launched()["millwright"]["argv"][-1], "typed now")
 
@@ -397,12 +397,19 @@ class TestUp(Sandbox):
         self.assertEqual(self.launched()["store"]["argv"][-1], "typed now")
 
     def test_one_left_over_is_dropped_behind_a_wrapper_too(self):
-        code, out, err = self.left_over("up", "store", CLAUDE_ARGS="'old'")
-        self.assertIn("left over", err)
         e = dict(os.environ, PATH=self.path, FAKE_SB=self.sb, FACTORY_TOML=self.toml, TMPDIR=self.sb, CLAUDE_ARGS="'old'")
-        subprocess.run(["bash", "-c", "timeout 100 bash %s up vault; exit $?" % FACTORY_UP], env=e, capture_output=True,
-                       timeout=120, start_new_session=True)
+        subprocess.run(["bash", "-s"], input="timeout 100 bash %s up vault\nexit $?\n" % FACTORY_UP, env=e, capture_output=True,
+                       text=True, timeout=120, start_new_session=True)
         self.assertNotIn("old", self.launched()["vault"]["argv"])
+
+    def test_one_given_to_a_script_that_cron_or_ssh_runs_is_used(self):
+        # the review of v21.11: the script is its session's first process, and was started with it on purpose
+        script = os.path.join(self.sb, "start.sh")
+        with open(script, "w") as h:
+            h.write("bash %s up store\nexit $?\n" % FACTORY_UP)
+        e = dict(os.environ, PATH=self.path, FAKE_SB=self.sb, FACTORY_TOML=self.toml, TMPDIR=self.sb, CLAUDE_ARGS="'the job'")
+        subprocess.run(["bash", script], env=e, capture_output=True, timeout=120, start_new_session=True)
+        self.assertEqual(self.launched()["store"]["argv"][-1], "the job")
 
     def test_already_up_is_skipped(self):
         open(os.path.join(self.sb, "sessions"), "w").write("toy-store\n")

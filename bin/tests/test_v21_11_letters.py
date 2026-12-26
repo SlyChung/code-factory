@@ -88,6 +88,9 @@ class ThePlannersList(P.Planner):
     def test_a_page_changed_by_hand_holds_the_tasks_that_carry_its_requirements(self):
         self.board.add_requirement(self.vault, "clock-t5", "The clock shall commit", "planner", NOW - 3600,
                                    spec="clock-store-commits-r1")
+        with open(os.path.join(self.vault, "Specs", "face.png"), "wb") as h:
+            h.write(b"\x89PNG\xff\xfe")                     # a picture beside a page stops no job
+        self.vgit(NOW, "add", "Specs/face.png")
         self.spec_commit("Café clock", NOW, "- The clock shall commit twice. ^clock-store-commits-r1\n")
         self.assertEqual(self.ids(NOW + 10 * MIN, self.last("spec")), ["spec", "orders@clock-t5"])
         import floor
