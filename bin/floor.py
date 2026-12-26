@@ -1164,6 +1164,12 @@ def carried_goals(rec):
     return out
 
 
+def carried_now(config):
+    """v21.11 (K2): carried_goals for a caller with no record in hand; carried_home in a vault that has no record."""
+    b = _board(config)
+    return carried_goals(b.load_cached(config.vault_dir)) if b else carried_home(config)
+
+
 def _carried_lines(texts):
     """{goal: {"after": its goals before, "carried": its `carried forward::` lines}} of the goal notes that read."""
     import vaultnotes
@@ -1199,7 +1205,7 @@ def board_tasks(config):
     out, goals = [], {}
     import board
     try:
-        carried = carried_home(config)
+        carried = carried_now(config)
         found = board.note_texts(config.vault_dir, "Tasks")         # v19.1: from the record, once converted
     except board.Unreadable:
         return []                                                     # the record unreadable: nothing moves
@@ -2785,7 +2791,7 @@ def opens_pass(config, now):
     cannot find) leaves the row to the vault (OPEN.md)."""
     import vaultnotes
     out = []
-    carried = carried_home(config)              # v18.5 (K6): a carried task opens when its receiving goal is working
+    carried = carried_now(config)               # v18.5 (K6): a carried task opens when its receiving goal is working
     import unplanned                            # v19.3 (K9): a task an open task gap names does not open
     b = _board(config)
     held = unplanned.held_tasks(b.load_cached(config.vault_dir)) if b else set()

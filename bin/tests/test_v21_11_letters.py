@@ -218,6 +218,51 @@ class ThePlannersList(P.Planner):
         rec.goals["clock-g9"]["body"].append({"text": ["", "carried forward:: [[clock-t5]] - not begun · to [[clock-g8]]", ""]})
         self.assertIn(floor.carried_goals(rec)["clock-t5"], ("clock-g8", "clock-g9"))
 
+    def carried(self, chain, task="clock-t5", kind=None, **states):
+        """The task planned, carried along chain; states: each goal's, by the number in its name."""
+        for g in chain[1:]:
+            self.board.add_goal(self.vault, g, "The next one", "planner", NOW, phase=g[-1])
+            self.phase_open(g[-1])
+        with self.board.locked(self.vault):
+            rec = self.board.load(self.vault)
+            for g, to in zip(chain, chain[1:]):
+                rec.goals[g]["body"].append({"text": ["", "carried forward:: [[%s]] - not begun · to [[%s]]" % (task, to), ""]})
+            for g in chain:
+                rec.goals[g]["front"]["state"] = states["g" + g[-1]]
+            rec.tasks[task]["front"]["state"] = "planned"
+            self.board._save_many(self.vault, rec, [("goals", rec.goals[g]) for g in chain] + [("tasks", rec.tasks[task])],
+                                  "kit", NOW, "test")
+
+    def test_the_vault_opens_a_chore_carried_to_a_working_goal(self):
+        import unplanned
+        self.board.add_task(self.vault, "clock-t6", "clock-g1", "a chore", "planner", NOW, component="vault", kind="chore")
+        self.carried(["clock-g1", "clock-g8"], "clock-t6", g1="accomplished", g8="working")
+        self.board.sign(self.vault, "1", "close", "owner", NOW)
+        self.assertIsNone(unplanned.opening_refused(self.board.load(self.vault), "clock-t6", "open"))
+
+    def test_a_task_carried_twice_opens_in_the_goal_that_works_on_it(self):
+        import floor
+        self.carried(["clock-g1", "clock-g8", "clock-g9"], g1="accomplished", g8="working", g9="planned")
+        self.assertIn(("clock-t5", "open"), floor.opens_pass(self.config(), NOW))
+        self.assertIn(("clock-t5", "working"), [(t, g) for _, t, _, g in floor.board_tasks(self.config())])
+
+    def test_the_install_files_a_gap_for_a_task_carried_to_an_open_phase(self):
+        import plannerinstall
+        self.carried(["clock-g1", "clock-g8"], g1="accomplished", g8="working")
+        self.board.sign(self.vault, "1", "close", "owner", NOW)
+        rec = self.board.load(self.vault)
+        self.assertIn("clock-t5", plannerinstall.tasks_to_gap(rec))
+        self.assertEqual(plannerinstall.phase_of(rec, "clock-t5"), "8")
+
+    def test_a_carried_task_s_coverage_row_is_in_its_receiving_goal_s_phase(self):
+        import unplanned
+        self.board.add_order(self.vault, "clock-t5", "builders", NOW, "planner")
+        self.board.add_requirement(self.vault, "clock-t5", "The clock shall keep the minute", "planner", NOW)
+        self.carried(["clock-g1", "clock-g8"], g1="accomplished", g8="working")
+        rows = [r for r in unplanned.coverage_rows(self.board.load(self.vault)) if r["holds"] == ["clock-t5"]]
+        self.assertTrue(rows)
+        self.assertEqual({r["phase"] for r in rows}, {"8"})
+
     def finished_there(self):
         """The carried task all met, and a chore of the vault's carried with it: worked in the receiving goal."""
         import floor

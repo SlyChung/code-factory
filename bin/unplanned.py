@@ -141,8 +141,8 @@ def gap_rows(rec, log=None, closed=False):
     return out
 
 
-def _phase_of_task(rec, task):
-    goal = rec.goals.get(board._goal_of(task) or "")
+def _phase_of_task(rec, task, carried):
+    goal = rec.goals.get(carried.get(task["id"]) or board._goal_of(task) or "")
     return str((goal or {}).get("front", {}).get("phase") or "") or None
 
 
@@ -158,11 +158,12 @@ def _met(requirement):
 
 def coverage_rows(rec, log=None):
     """The kit check's rows: computed, never stored. Each the planner's, at work-order level."""
-    added = _added(log)
+    import floor
+    added, carried = _added(log), floor.carried_goals(rec)       # v21.11: a carried task's phase is its receiving goal's
     out = []
 
     def row(rule, task, missing, since):
-        out.append({"gap": "kit", "rule": rule, "level": "order", "phase": _phase_of_task(rec, rec.tasks[task]),
+        out.append({"gap": "kit", "rule": rule, "level": "order", "phase": _phase_of_task(rec, rec.tasks[task], carried),
                     "kind": "coverage", "missing": missing, "holds": [task], "who": "planner", "since": since,
                     "closed": None, "closed_by": None})
 
@@ -296,7 +297,8 @@ def opening_refused(rec, nid, state):
             return ("%s does not open: %s. The kit opens it at the floor pass once nothing holds it "
                     "(`factory board unplanned`)" % (nid, "; ".join(why)))
     elif kind == "tasks" and state == "open" and item["front"].get("state") in (None, "planned"):
-        goal = board._goal_of(item)
+        import floor
+        goal = floor.carried_goals(rec).get(nid) or board._goal_of(item)      # v21.11: the goal it is worked in
         if nid in held_tasks(rec):
             return "%s does not open: an open task gap holds it (`factory board unplanned`)" % nid
         gstate = ((rec.goals.get(goal or "") or {}).get("front") or {}).get("state")

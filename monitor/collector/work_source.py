@@ -219,6 +219,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
     factory's, for each ready order's score (v21.2, K1); verdict_wait_minutes: a report waiting longer is a red item on
     Health (v21.2, K3)."""
     import board
+    import floor
     import score
     import unplanned
     scores = score.table(config, rec) if score.on(config) else {}
@@ -227,6 +228,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
     by_cost = {r.get("order"): r for r in costs or []}
 
     goal_of = {tid: board._goal_of(t) for tid, t in rec.tasks.items()}
+    carried = floor.carried_goals(rec)
     phase_of_goal = {gid: str((g.get("front") or {}).get("phase") or "") for gid, g in rec.goals.items()}
 
     def task_phase(tid):
@@ -300,7 +302,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             return {"when": "never", "why": "every requirement is already true in the code"}
         if tid in planner_jobs:
             return {"when": "now", "why": "on the planner's list"}
-        phase = task_phase(tid)
+        phase = phase_of_goal.get(carried.get(tid) or goal_of.get(tid) or "", "")       # v21.11: where it is worked
         p = record_of.get(phase)
         if p is not None and not (p.get("opened") and not p.get("closed")):
             return {"when": "phase", "why": "when phase %s opens" % phase}

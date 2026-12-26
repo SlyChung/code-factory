@@ -654,6 +654,20 @@ class Review47(unittest.TestCase):
         self.assertEqual([j["job_id"] for j in planner["jobs"]], [j["id"] for j in jobs])
         self.assertEqual(planner["jobs"][0]["order"], "job-9")
 
+    def test_a_carried_task_waits_for_its_receiving_goal_s_phase(self):
+        # v21.11 (K2): its own goal's phase is finished: it said "when phase 1 opens"
+        rec = WS.record()
+        t = json.loads(json.dumps(rec.tasks["relay-t1"]))
+        t["id"] = "gauge-t9"
+        t["front"]["goal"] = "[[clock-g1]]"
+        rec.tasks["gauge-t9"] = t
+        g = rec.goals["clock-g1"] = json.loads(json.dumps(rec.goals["clock-g1"]))
+        self.assertEqual(g["front"]["state"], "accomplished")
+        to = rec.tasks["relay-t1"]["front"]["goal"]
+        g["body"] = list(g.get("body") or []) + [{"text": ["", "carried forward:: [[gauge-t9]] - not begun · to %s" % to, ""]}]
+        task = {x["id"]: x for x in build(rec=rec)["tasks"]}["gauge-t9"]
+        self.assertEqual(task["no_orders"], {"when": "phase", "why": "when phase 3 opens"})
+
     def test_an_owner_s_chore_with_no_orders_is_not_the_planner_s_now(self):
         # data 6: a task off the planner's list said "the planner writes them now"
         rec = WS.record()
