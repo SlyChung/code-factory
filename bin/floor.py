@@ -1381,7 +1381,7 @@ def spec_jobs(config, seen, now=None):
     message (the vault's change-order command writes them) name the requirements it moved."""
     if not seen:
         return []
-    out = _vault_git(config, "log", "--reverse", "--format=%x1e%H%x1f%ct%x1f%B%x1f", "--name-only",
+    out = _vault_git(config, "-c", "core.quotepath=off", "log", "--reverse", "--format=%x1e%H%x1f%ct%x1f%B%x1f", "--name-only",
                      "%s..HEAD" % seen, "--", SPEC_DIR)
     if not out:
         return []
@@ -1749,15 +1749,14 @@ def in_turn(spec, rest, behind, last):
 
 def moving(config, rec, spec):
     """The tasks whose requirements a waiting spec job changes: their orders would be written on words about to change. Those
-    its change orders moved; and, as a commit by hand names nothing moved, those of each page such a job touched."""
+    its change orders moved; and, as a commit by hand names nothing moved, those of each page such a job touched, as the
+    page is and as it was before the job."""
     out = {t for j in spec for tasks in (j.get("carried") or {}).values() for t in tasks}
     ids = set()
-    for name in {n for j in spec if j.get("hand") for n in j.get("names") or []}:
-        try:
-            with open(os.path.join(config.vault_dir, name), encoding="utf-8") as h:
-                ids.update(re.findall(r"\^([\w-]+)[ \t]*$", h.read(), re.M))
-        except (OSError, UnicodeDecodeError):
-            continue
+    for j in spec:
+        for name in (j.get("names") or []) if j.get("hand") else []:
+            for at in (j["commits"][0] + "^", j["commits"][-1]):
+                ids.update(re.findall(r"\^([\w-]+)[ \t]*$", _vault_git(config, "show", "%s:%s" % (at, name)) or "", re.M))
     return out | {t for tasks in carriers(rec, sorted(ids)).values() for t in tasks}
 
 

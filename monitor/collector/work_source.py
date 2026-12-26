@@ -428,7 +428,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         agents_out.append(dict(a, jobs=[dict(j, hold=holds.get(j["order"])) for j in jobs]))
 
     since = now - WEEK
-    week = {"runs": sum(1 for e in log if e.get("what") == "run" and (e.get("t") or 0) >= since),
+    week = {"runs": sum(1 for e in log if e.get("what") in ("run", "refile") and (e.get("t") or 0) >= since),
             "answered": sum(1 for q in rec.questions.values() if (q.get("answered_at") or 0) >= since
                             and q.get("answered_by") != "kit"),      # the review of #47 (10g): the kit's own lifts
             "confirmed": sum(1 for o in rec.orders.values() for r in o.get("rulings") or []

@@ -1092,7 +1092,9 @@ def request_run(config, f, who, now):
     with os.fdopen(fd, "wb") as h:
         h.write(raw)
     try:
-        _link(config.vault_dir, oid, who, now, "run", "run", rid, make=make, where=f["--where"])
+        # a refile of a held order's ends nothing: under `run` the loop takes it for the order its session just ended
+        _link(config.vault_dir, oid, who, now, "refile" if o["status"] == "held" else "run", "run", rid, make=make,
+              where=f["--where"])
     except BaseException:
         os.remove(path)
         raise

@@ -2945,3 +2945,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-26 V21.11, the second review: 4 findings, all real, each fixed (4 tests failing on the commit before): a stuck order,
   and a task on a page changed by hand, stay behind the spec job that changes them; a run request is replaced once; a carried
   task's check order goes by its receiving goal, as does a carried chore of the vault's (the same fault, found beside it).
+- 2026-12-26 V21.11, the third review: 3 findings, all real, each fixed (2 tests failing on the commit before): a page changed by
+  hand is read as it was too, and by its name when that is not ASCII; a refile of a held order's request is logged as
+  `refile`, so the loop does not take it for the order its session just ended.

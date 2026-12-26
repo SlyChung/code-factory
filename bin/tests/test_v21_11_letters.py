@@ -87,8 +87,12 @@ class ThePlannersList(P.Planner):
     def test_a_page_changed_by_hand_holds_the_tasks_that_carry_its_requirements(self):
         self.board.add_requirement(self.vault, "clock-t5", "The clock shall commit", "planner", NOW - 3600,
                                    spec="clock-store-commits-r1")
-        self.spec_commit("clock", NOW, "- The clock shall commit twice. ^clock-store-commits-r1\n")
+        self.spec_commit("Café clock", NOW, "- The clock shall commit twice. ^clock-store-commits-r1\n")
         self.assertEqual(self.ids(NOW + 10 * MIN, self.last("spec")), ["spec", "orders@clock-t5"])
+        import floor
+        seen = dict(self.last("spec"), seen=floor.vault_head(self.config()))
+        self.spec_commit("Café clock", NOW + 20 * MIN, "Dropped.\n")
+        self.assertEqual(self.ids(NOW + 30 * MIN, seen), ["spec", "orders@clock-t5"], "a requirement the commit took off")
 
     def test_two_spec_jobs_are_not_started_one_after_the_other_while_a_task_waits(self):
         self.spec_commit("page-a", NOW)
@@ -341,6 +345,8 @@ class TheRunForm(RF.RunForm):
         [second] = [n for n in self.queue() if n != first]
         o = self.order()
         self.assertEqual((o["status"], [l["id"] for l in o["links"]]), ("held", [first[:-3], second[:-3]]))
+        whats = [e["what"] for e in self.board.log_since(self.vault, {})[0] if e.get("id") == self.wo]
+        self.assertEqual(whats[-2:], ["run", "refile"], "the loop reads `run` as the order this session just ended")
         r = self.form("run", self.wo, *self.whole(**{"--why": "once more", "--refiles": first[:-3]}))
         self.assertEqual((r.returncode, len(self.queue())), (2, 2), "one replacement each: two would both run")
         self.assertIn("name that one in --refiles", r.stderr)
