@@ -40,7 +40,7 @@ def kit_gap(g):
 def tasks_to_gap(rec):
     """The tasks of an open phase with no work orders and no gap of the kit's holding them, by rank."""
     import floor
-    by_task, carried = _orders_by_task(rec), floor.carried_goals(rec)       # v21.11: a carried task's is its receiving goal
+    by_task, carried = _orders_by_task(rec), board.carried_goals(rec)       # v21.11: a carried task's is its receiving goal
     held = {h for g in rec.gaps.values() if kit_gap(g) for h in g.get("holds") or []}
     out = []
     for tid, t in rec.tasks.items():
@@ -56,8 +56,7 @@ def tasks_to_gap(rec):
 
 
 def phase_of(rec, tid):
-    import floor
-    g = rec.goals.get(floor.carried_goals(rec).get(tid) or board._goal_of(rec.tasks[tid])) or {}
+    g = rec.goals.get(board.carried_goals(rec).get(tid) or board._goal_of(rec.tasks[tid])) or {}
     return str((g.get("front") or {}).get("phase") or "-")
 
 

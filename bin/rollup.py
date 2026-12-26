@@ -192,8 +192,7 @@ def _vault_chores(record):
     """The working goal's chores of the vault's, open or claimed, with no order: each one the loop's first pass makes
     an order of (theloop.vault_orders)."""
     import board
-    import floor
-    carried = floor.carried_goals(record)
+    carried = board.carried_goals(record)
     have = {o.get("task") for o in record.orders.values() if o.get("status") != "withdrawn"}
     out = []
     for tid, t in sorted(record.tasks.items()):

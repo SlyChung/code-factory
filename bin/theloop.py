@@ -437,7 +437,7 @@ def vault_orders(config, rec, now, first):
     live = [o for o in rec.orders.values() if o.get("status") != "withdrawn"]
     have = {o.get("task") for o in live}
     built = {o.get("task") for o in live if o.get("kind") == "built"}
-    carried = floor.carried_goals(rec)            # v21.11: a carried chore's is its receiving goal, as every task's
+    carried = board.carried_goals(rec)            # v21.11: a carried chore's is its receiving goal, as every task's
     for tid, t in sorted(rec.tasks.items()):
         f = t.get("front") or {}
         if f.get("type") == "chore" and f.get("component") == "vault":

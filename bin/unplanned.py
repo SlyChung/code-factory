@@ -158,8 +158,7 @@ def _met(requirement):
 
 def coverage_rows(rec, log=None):
     """The kit check's rows: computed, never stored. Each the planner's, at work-order level."""
-    import floor
-    added, carried = _added(log), floor.carried_goals(rec)       # v21.11: a carried task's phase is its receiving goal's
+    added, carried = _added(log), board.carried_goals(rec)       # v21.11: a carried task's phase is its receiving goal's
     out = []
 
     def row(rule, task, missing, since):
@@ -297,8 +296,7 @@ def opening_refused(rec, nid, state):
             return ("%s does not open: %s. The kit opens it at the floor pass once nothing holds it "
                     "(`factory board unplanned`)" % (nid, "; ".join(why)))
     elif kind == "tasks" and state == "open" and item["front"].get("state") in (None, "planned"):
-        import floor
-        goal = floor.carried_goals(rec).get(nid) or board._goal_of(item)      # v21.11: the goal it is worked in
+        goal = board.carried_goals(rec).get(nid) or board._goal_of(item)      # v21.11: the goal it is worked in
         if nid in held_tasks(rec):
             return "%s does not open: an open task gap holds it (`factory board unplanned`)" % nid
         gstate = ((rec.goals.get(goal or "") or {}).get("front") or {}).get("state")

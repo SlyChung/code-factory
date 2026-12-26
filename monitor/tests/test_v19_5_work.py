@@ -665,8 +665,12 @@ class Review47(unittest.TestCase):
         self.assertEqual(g["front"]["state"], "accomplished")
         to = rec.tasks["relay-t1"]["front"]["goal"]
         g["body"] = list(g.get("body") or []) + [{"text": ["", "carried forward:: [[gauge-t9]] - not begun · to %s" % to, ""]}]
-        task = {x["id"]: x for x in build(rec=rec)["tasks"]}["gauge-t9"]
+        doc = build(rec=rec)
+        task = {x["id"]: x for x in doc["tasks"]}["gauge-t9"]
         self.assertEqual(task["no_orders"], {"when": "phase", "why": "when phase 3 opens"})
+        # and it is shown in the goal it keeps from being ready for review
+        self.assertEqual([x["id"] for x in doc["goals"] if "gauge-t9" in x["tasks"]], [task["goal"]])
+        self.assertEqual((task["goal"], task["phase"]), (to.strip("[]"), "3"))
 
     def test_an_owner_s_chore_with_no_orders_is_not_the_planner_s_now(self):
         # data 6: a task off the planner's list said "the planner writes them now"

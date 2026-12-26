@@ -1137,56 +1137,16 @@ def carried_home(config):
                        lambda task: task_props(config, task).get("goal"))
 
 
-def carried_goals(rec):
-    """v21.11 (K2): {task: the goal it is worked in} for each task carried out of its own goal, from a record already read.
-    From its own goal on, a task moves only when the goal it is in is accomplished: until then it is worked there, as a line
-    may carry one requirement of it. A line that sends a task to no goal of the record carries nothing (`factory check
-    vault` names it)."""
-    import board
-    import vaultnotes
-    goals = _carried_lines([(gid, board.render(g)) for gid, g in rec.goals.items()])
-    lines = {}
-    for gid, g in goals.items():
-        for item in g["carried"]:
-            lines.setdefault((gid, item["task"]), item)
-    out = {}
-    for task in sorted({task for _, task in lines if task in rec.tasks}):
-        own = at = board._goal_of(rec.tasks[task])
-        seen = set()
-        while (at, task) in lines and at not in seen and rec.goals[at]["front"].get("state") == "accomplished":
-            seen.add(at)
-            to = vaultnotes.receiver(goals, at, lines[(at, task)])        # no `to`: the goal that comes after it
-            if to not in rec.goals:
-                break
-            at = to
-        if at != own:
-            out[task] = at
-    return out
-
-
 def carried_now(config):
-    """v21.11 (K2): carried_goals for a caller with no record in hand; carried_home in a vault that has no record."""
+    """v21.11 (K2): board.carried_goals for a caller with no record in hand; carried_home in a vault that has no record."""
     b = _board(config)
-    return carried_goals(b.load_cached(config.vault_dir)) if b else carried_home(config)
-
-
-def _carried_lines(texts):
-    """{goal: {"after": its goals before, "carried": its `carried forward::` lines}} of the goal notes that read."""
-    import vaultnotes
-    goals = {}
-    for gid, text in texts:
-        try:
-            props, body = vaultnotes.front_matter(text)
-            after = [vaultnotes.board_id(a) for a in props.get("after", [])]
-        except vaultnotes.Malformed:
-            continue
-        goals[gid] = {"after": after, "carried": vaultnotes.parse_carried(body)[0]}
-    return goals
+    return b.carried_goals(b.load_cached(config.vault_dir)) if b else carried_home(config)
 
 
 def _carried_to(texts, goal_of):
     import vaultnotes
-    goals = _carried_lines(texts)
+    import board
+    goals = board.carried_lines(texts)
     # the review of #39: a line naming another goal's task carries it into that goal, where it already lives
     names = {item["task"] for g in goals.values() for item in g["carried"]}
     task_goal = {t: vaultnotes.board_id(goal_of(t)) for t in names if goal_of(t)}
@@ -1504,7 +1464,7 @@ def order_jobs(rec):
     its last orders: none comes after them); none waiting: near once its phase opens. By rank. v21.11 (K2): a carried task's
     phase is its receiving goal's, as opens_pass has it: its own is over once that goal is accomplished."""
     import board
-    carried = carried_goals(rec)
+    carried = board.carried_goals(rec)
     by_task = {}
     for o in rec.orders.values():
         if o.get("task") and o.get("status") != "withdrawn":
@@ -1560,7 +1520,7 @@ def met_pass(config, now):
     if not getattr(config, "inspector", None):
         return []
     rec = board.load(config.vault_dir)
-    carried = carried_goals(rec)
+    carried = board.carried_goals(rec)
     out = []
     for tid in sorted(rec.tasks):
         t = rec.tasks[tid]

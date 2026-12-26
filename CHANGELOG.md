@@ -99,12 +99,13 @@ and a window for the millwright.
   from, so once that goal's phase had closed nobody was asked to write them. Its check order, when all of it is met already,
   and a carried chore of the vault's go by the receiving goal too. That goal is ready for review only once the tasks
   carried to it are done as well. They are no plan for it, though: a goal still opens only once it has a task of its own.
+  The monitor's Board and Work screens show the task in the same goal.
 - **A question put to the planner is a job, and the planner may answer it** (`factory board answer`). It could do neither,
   so the order the question held never moved, unless the owner answered.
 
 ### The board's commands (K4, K5, K7, K8)
 
-- **`--help` and `-h` print the usage and do nothing.** `factory board rule <order> confirm --help` filed the ruling. A
+- **`--help` and `-h` print the usage and do nothing,** for any agent and any of the commands. `factory board rule <order> confirm --help` filed the ruling. A
   word that reads as an option the command does not take is refused, not taken as text, and nothing is written.
 - **A task moved to another goal takes its record's old file with it in the same commit.** The removal was left in the
   vault's tree. The kit's pass commits the removals older releases left, and touches no other missing file.

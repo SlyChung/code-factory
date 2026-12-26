@@ -2971,7 +2971,10 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-26 V21.11, the eleventh review: 2 findings, both real, each fixed (2 tests failing on the commit before): help is given for
   any command, one of another type's too; a waiting request that any waiting request replaces is not replaced again.
 - 2026-12-26 V21.11, the twelfth review: 1 finding, real, fixed (1 test failing on the commit before): a task carried twice moves
-  one accomplished goal at a time (`floor.carried_goals` walks from the task's own goal).
+  one accomplished goal at a time (`board.carried_goals` walks from the task's own goal).
 - 2026-12-26 V21.11, the thirteenth review: 2 findings, both real, fixed for every reader (5 tests failing on the commit before):
   opening a task, the vault's `set`, the coverage rows, the v19.3 install, the time figures and the monitor's reason for a task with
   no orders read a carried task's goal as the planner's list does (`floor.carried_now`, `floor.carried_goals`).
+- 2026-12-26 V21.11, the fourteenth review: 3 findings, all real, each fixed (the fence's 9 checks and 2 monitor tests failing on the
+  commit before): the write fence lets a `factory board` command's help through; the monitor's Board and Work screens show a
+  carried task in the goal it is worked in (`vaultnotes.carried_worked`, which `board.carried_goals` and the collector share).

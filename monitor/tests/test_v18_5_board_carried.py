@@ -22,6 +22,14 @@ class Carried(tb.Board):
         self.assertEqual(doc["tasks"][0]["state"], "claimed")
         self.assertEqual(self.task(doc, "clock-t2")["carried_from"], None)
 
+    def test_it_stays_with_its_goal_until_that_one_is_accomplished(self):
+        """v21.11 (K2): as the floor works it: a line may carry one requirement of it."""
+        self.carry()
+        self.edit("vault/Board/Goals/clock-g1.md", "state: accomplished", "state: working")
+        doc = self.board()
+        self.assertEqual(doc["goal"]["id"], "clock-g1")
+        self.assertIsNone(self.task(doc, "clock-t1")["carried_from"])
+
     def test_not_carried_it_stays_with_its_goal(self):
         doc = self.board()
         self.assertNotIn("clock-t1", [t["id"] for t in doc["tasks"]])
