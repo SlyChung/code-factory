@@ -1182,7 +1182,7 @@ def spawn_millwright(config, stem, release, window, closes=()):
     code = None
     if not refused and config.session(stem) not in fleetagent.agents_up():
         env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
-        code = subprocess.run([os.path.join(BIN, "factory-up"), "up", stem], env=env).returncode
+        code = subprocess.run([os.path.join(BIN, "factory-up"), "up", "--job", stem], env=env).returncode
     if code != 0:                         # v21.8: 3, up since that look: by letter, as to one running; and by letter
         # when the start failed, so that whatever starts it next finds its job
         path = fleetagent.file_letter(config, stem, "install kit %s" % release, "Install kit release %s" % release,
@@ -1209,7 +1209,7 @@ def hand_closes(config, stem, release, closes):
     code = None
     if not refused and config.session(stem) not in fleetagent.agents_up():
         env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
-        code = subprocess.run([os.path.join(BIN, "factory-up"), "up", stem], env=env).returncode
+        code = subprocess.run([os.path.join(BIN, "factory-up"), "up", "--job", stem], env=env).returncode
     if code != 0:                         # v21.8: 3, up since that look: by letter, as to one running; and by letter
         # when the start failed, so that whatever starts it next finds its job
         path = fleetagent.file_letter(config, stem, "close kit %s issues" % release, "Kit %s closes issues letters" % release,

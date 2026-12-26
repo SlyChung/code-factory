@@ -691,7 +691,7 @@ def start(config, stem, prompt, asked=None):
     if why:
         return "not started: " + why
     env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt), **(asked or {}))
-    r = subprocess.run([os.path.join(BIN, "factory-up"), "up", stem], env=env)
+    r = subprocess.run([os.path.join(BIN, "factory-up"), "up", "--job", stem], env=env)
     if r.returncode == 3:
         return ALREADY_UP
     return "started" if r.returncode == 0 else "factory-up exit %d: start it by hand" % r.returncode

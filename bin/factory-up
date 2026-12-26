@@ -22,6 +22,9 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HELPER="$HERE/factory_up_settings.py"
 CREATE_ENVS="${CREATE_ENVS:-1}"
 OWN_FACTORY=""; OWN_WHY=""                 # own_factory.py's answer, asked once a run, never inherited
+# v21.11 (K1): none of these is handed on to a tmux server first started here: it would keep them for good, and give them to
+# every shell opened in it, whose next `factory up` then started its agent on a job long over (inherited, below)
+export -n CLAUDE_ARGS FACTORY_START_MODEL FACTORY_START_WAIT
 
 die()  { printf '!! %s\n' "$*" >&2; exit 1; }
 warn() { printf '!! %s\n' "$*" >&2; }
@@ -47,7 +50,7 @@ load_settings() {
 check_names() {
   local w name rest found
   for w in "$@"; do
-    case "$w" in -c|--create|--repair) continue ;; esac
+    case "$w" in -c|--job|--create|--repair) continue ;; esac
     found=0
     while IFS=$'\t' read -r name rest; do
       [ "$w" = "$name" ] && found=1
@@ -187,7 +190,6 @@ session_up()    { tmux_sessions | grep -xF -- "$1" >/dev/null; }
 # A restart leaves none, nor does a stop of the kit's own (`factory-up close`), and a start of the kit's own undoes none.
 # What tells a start that its session was closed, by whomever, is <agent>.down, as in v21.8.
 OWNERS_DOWN=1                                              # said by the command alone, never by the environment
-export -n FACTORY_START_WAIT                               # not handed on to a tmux server first started here
 EVERYONE="+all"                                            # no agent's name
 down_mark()  { cat "$LAUNCH_DIR/$1.owner" 2>/dev/null; }
 asked_mark() { awk -F '\t' -v n="$1" '$1 == n { print $2; exit }' <<< "$ASKED"; }
@@ -573,8 +575,28 @@ stop_the_rest() {
   usage_check stop
 }
 
+# v21.11 (K1): 0 when variable $1 came with the shell this command was typed in, and was not given to this command: the
+# process that ran it was itself started with the same value. Nothing to read there (no /proc): it was given.
+inherited() {
+  local entry
+  [ -n "${!1:-}" ] && [ -r "/proc/$PPID/environ" ] || return 1
+  while IFS= read -r -d '' entry; do
+    [ "$entry" != "$1=${!1}" ] || return 0
+  done 2>/dev/null < "/proc/$PPID/environ"
+  return 1
+}
+drop_inherited() {
+  if inherited CLAUDE_ARGS; then
+    warn "CLAUDE_ARGS is left over in this shell's environment, from an earlier start: not given to any agent (tmux set-environment -g -u CLAUDE_ARGS clears it for new shells)"
+    CLAUDE_ARGS=""
+  fi
+  if inherited FACTORY_START_MODEL; then FACTORY_START_MODEL=""; fi
+}
+
 cmd_up() {
   CONTINUE=""
+  # v21.11: --job, the kit's own starts: CLAUDE_ARGS is this start's, whatever the caller's shell holds
+  if [ "${1:-}" = "--job" ]; then shift; else drop_inherited; fi
   if [ "${1:-}" = "-c" ]; then shift; CONTINUE=1; fi
   local all=0; [ "$#" -eq 0 ] && all=1
   halt_door || true          # V20, the halt (H1): up works while halted, types nothing, and says so

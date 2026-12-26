@@ -365,6 +365,29 @@ class TestUp(Sandbox):
         self.run_up("up", "millwright", CLAUDE_ARGS="'install release 9; read upgrade.toml'")
         self.assertEqual(self.launched()["millwright"]["argv"][-1], "install release 9; read upgrade.toml")
 
+    def left_over(self, *args, **env):
+        """factory-up typed in a shell that was started with these in its environment, as one of a tmux server is that
+        keeps them."""
+        e = dict(os.environ, PATH=self.path, FAKE_SB=self.sb, FACTORY_TOML=self.toml, TMPDIR=self.sb, **env)
+        line = " ".join(["bash", FACTORY_UP] + list(args)) + "; exit $?"
+        r = subprocess.run(["bash", "-c", line], capture_output=True, text=True, env=e, timeout=120)
+        return r.returncode, r.stdout, r.stderr
+
+    def test_a_first_prompt_left_over_in_the_shell_is_given_to_no_agent(self):
+        # v21.11 (K1): an install's prompt, kept by the tmux server its start had started, was given to the planner
+        code, out, err = self.left_over("up", "store", CLAUDE_ARGS="'install release 9'", FACTORY_START_MODEL="haiku")
+        self.assertEqual(code, 0, err)
+        self.assertIn("CLAUDE_ARGS is left over", err)
+        self.assertEqual(self.launched()["store"]["argv"], ["-n", "toy-store", "--model", "opus"])
+
+    def test_one_given_to_the_command_or_said_to_be_the_kit_s_job_is_used(self):
+        self.left_over("up", "--job", "store", CLAUDE_ARGS="'the job'", FACTORY_START_MODEL="haiku")
+        self.assertEqual(self.launched()["store"]["argv"], ["-n", "toy-store", "--model", "haiku", "the job"])
+        e = dict(os.environ, PATH=self.path, FAKE_SB=self.sb, FACTORY_TOML=self.toml, TMPDIR=self.sb, CLAUDE_ARGS="'old'")
+        subprocess.run(["bash", "-c", "CLAUDE_ARGS=\"'typed now'\" bash %s up millwright; exit $?" % FACTORY_UP], env=e,
+                       capture_output=True, timeout=120)
+        self.assertEqual(self.launched()["millwright"]["argv"][-1], "typed now")
+
     def test_already_up_is_skipped(self):
         open(os.path.join(self.sb, "sessions"), "w").write("toy-store\n")
         code, out, err = self.run_up("up", "store")

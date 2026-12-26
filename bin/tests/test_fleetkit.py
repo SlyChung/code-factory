@@ -574,7 +574,7 @@ class ApplyTests(Kit):
         # v19.4 (K5): the repository hooks' folder holds commit-msg beside post-commit and post-merge
         self.assertEqual(calls.count("sudo install"), 10, calls)
         self.assertEqual(calls.count("githooks/toyworks/post-"), 2, calls)
-        self.assertIn('factory-up [["up", "wright"]', calls)
+        self.assertIn('factory-up [["up", "--job", "wright"]', calls)
         self.assertIn("upgrades/v1.toml", calls)
         with open(self.P("data/primary/fleet-ops/fleet-ops.log")) as h:
             last = h.read().strip().splitlines()[-1].split("\t")
