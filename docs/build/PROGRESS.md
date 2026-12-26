@@ -2962,3 +2962,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   record stays its own goal's.
 - 2026-12-26 V21.11, the eighth review: 1 finding, real, fixed (1 test failing on the commit before): a CLAUDE_ARGS given to a
   shell that reads its script from its input is used; only one held by a shell at a terminal, or by tmux, is left over.
+- 2026-12-26 V21.11, the ninth review: 1 finding, not taken: that a goal with only carried tasks should count as planned. It would
+  open with none of its own work planned, and leave the planner's list; v22.3 decided the same. Said in the code now, with a
+  test that holds it.

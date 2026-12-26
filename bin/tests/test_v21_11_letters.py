@@ -172,6 +172,17 @@ class ThePlannersList(P.Planner):
         rec.tasks["clock-t5"]["front"]["state"] = "done"
         self.assertEqual(self.board.goal_state(rec, "clock-g8"), "ready for review")
 
+    def test_a_goal_is_not_planned_by_the_tasks_carried_to_it(self):
+        # as v22.3 has it: they would open it, and take it off the planner's list, with none of its own work planned
+        import floor
+        import unplanned
+        self.board.add_goal(self.vault, "clock-g8", "The next one", "planner", NOW, phase="8")
+        self.phase_open("8")
+        rec = self.board.load(self.vault)
+        rec.goals["clock-g1"]["body"].append({"text": ["", "carried forward:: [[clock-t5]] - not begun · to [[clock-g8]]", ""]})
+        self.assertIn(("8", "clock-g8"), floor.taskless_goals(rec))
+        self.assertEqual(unplanned.why_not(rec, "clock-g8"), ["it has no tasks"])
+
     def test_a_task_carried_to_no_goal_of_the_record_stays_its_own_goal_s(self):
         import floor
         rec = self.board.load(self.vault)

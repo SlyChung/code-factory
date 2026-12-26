@@ -269,7 +269,7 @@ def why_not(rec, goal):
         state = ((rec.goals.get(aid) or {}).get("front") or {}).get("state")
         if state != "accomplished":
             out.append("it comes after %s, which is %s" % (aid, state or "no goal of the board"))
-    if not any(board._goal_of(t) == goal for t in rec.tasks.values()):
+    if not any(board._goal_of(t) == goal for t in rec.tasks.values()):      # its own: one carried into it is no plan for it
         out.append("it has no tasks")
     for gid in holding(rec, goal):
         out.append("%s (%s: %s) holds it" % (gid, rec.gaps[gid].get("level"), rec.gaps[gid].get("missing")))

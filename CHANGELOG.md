@@ -98,7 +98,7 @@ and a window for the millwright.
 - **A task carried to another goal is that goal's** (`carried forward::`). Its orders were asked for by the goal it came
   from, so once that goal's phase had closed nobody was asked to write them. Its check order, when all of it is met already,
   and a carried chore of the vault's go by the receiving goal too. That goal is ready for review only once the tasks
-  carried to it are done as well.
+  carried to it are done as well. They are no plan for it, though: a goal still opens only once it has a task of its own.
 - **A question put to the planner is a job, and the planner may answer it** (`factory board answer`). It could do neither,
   so the order the question held never moved, unless the owner answered.
 
