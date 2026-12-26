@@ -2968,3 +2968,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-26 V21.11, the tenth review: 1 finding, real, fixed (1 test failing on the commit before): a task is worked in its own
   goal until that goal is accomplished, as a line may carry only one requirement of it. A test's own tmux call is asked again
   when the server is ending with its last session (`test_v21_8_launch.py`, red once in a loaded full run).
+- 2026-12-26 V21.11, the eleventh review: 2 findings, both real, each fixed (2 tests failing on the commit before): help is given for
+  any command, one of another type's too; a waiting request that any waiting request replaces is not replaced again.

@@ -282,6 +282,9 @@ class TheWords(Forms_.Forms):
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("usage: factory board", r.stdout)
             self.assertEqual(self.order()["status"], "reported", args)
+        for args in (("--help",), ("-h",), ("add", "--help"), ("add", "goal", "--help")):     # another type's command too
+            r = self.run_board(*args, where="inspector")
+            self.assertEqual((r.returncode, r.stdout.split(" <")[0].split(" ")[:3]), (0, ["usage:", "factory", "board"]), r.stderr)
 
     def test_an_option_it_does_not_take_is_refused_and_not_filed_as_text(self):
         for args in (("deny", "--failed", "clock-t2-r1", "--no-such-option"), ("confirm", "--quietly"),
@@ -442,6 +445,18 @@ class TheRunForm(RF.RunForm):
         self.run_pass()
         self.assertEqual(self.order()["status"], "held", "on the new one alone")
         self.assertEqual(self.board.unresolved(self.board.load(self.vault), self.order()), [("run", second[:-3])])
+
+    def test_a_request_another_order_s_replaces_is_not_replaced_again(self):
+        self.form("run", self.wo, *self.whole())
+        [first] = self.queue()
+        other = self.board.add_order(self.vault, "clock-t2", "builders", NOW, "planner")
+        self.board.settle(self.vault, NOW)
+        self.board.pick(self.vault, other, "builders", NOW)
+        r = self.form("run", other, *self.whole(**{"--refiles": first[:-3]}))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = self.form("run", self.wo, *self.whole(**{"--refiles": first[:-3]}))
+        self.assertEqual((r.returncode, len(self.queue())), (2, 2))
+        self.assertIn("name that one in --refiles", r.stderr)
 
     def test_a_held_order_takes_no_other_request(self):
         self.form("run", self.wo, *self.whole())

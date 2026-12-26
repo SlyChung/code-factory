@@ -1012,20 +1012,27 @@ RUN_FORM_OPTIONAL = ("--kind", "--check", "--output", "--notify", "--after", "--
 RUN_FORM_TASK = "--task"    # the first-day faults brief (K5): the task a mail, answer or issue order's run is for
 
 
-def _replaces_hold(config, o, f, who):
-    """v21.11 (K7): whether --refiles names a request still waiting that this held order is held on: the new request takes
-    its place, and the order stays held, on the new one (fleetruns.supersede withdraws the old)."""
+def _replaced(config, f, who):
+    """v21.11 (K7): the request --refiles names, when it still waits in the queue; None for any other. Refused when a request
+    that waits replaces it already (fleetruns.supersede withdraws the old one at its next pass): both would run."""
     import fleetruns
-    if o["status"] != "held" or not f.get("--refiles"):
-        return False
+    if not f.get("--refiles"):
+        return None
     try:
         old = fleetruns.refiles_target(config, f["--refiles"], who, None)
     except fleetruns.Invalid as e:
         raise Refused("run: the console would refuse it: %s" % e.reason())
-    waiting = [i for kind, i in _waits(o) if kind == "run" and os.path.isfile(os.path.join(fleetruns.queue(config), i + ".md"))]
-    if old in waiting[:-1]:                   # replaced already, and withdrawn at the next runs pass: a second one beside it
-        raise Refused("run: %s is replaced by %s already, which waits: name that one in --refiles" % (old, waiting[-1]))   # would run too
-    return bool(old) and old in waiting
+    folder = fleetruns.queue(config)
+    if not old or not os.path.isfile(os.path.join(folder, old + ".md")):
+        return None
+    for name in sorted(n for n in os.listdir(folder) if n.endswith(".md") and n != old + ".md"):
+        try:
+            said = fleetruns.parse(config, os.path.join(folder, name))["fields"].get("refiles")
+            if said and fleetruns.refiles_target(config, said, who, None) == old:
+                raise Refused("run: %s is replaced by %s already, which waits: name that one in --refiles" % (old, name[:-3]))
+        except (fleetruns.Invalid, OSError):
+            continue                          # not a valid request, or another agent's: it replaces nothing of theirs
+    return old
 
 
 def request_run(config, f, who, now):
@@ -1039,7 +1046,8 @@ def request_run(config, f, who, now):
     o = load(config.vault_dir).orders.get(oid)
     if o is None:
         raise Refused("%s is no work order of the board" % oid)
-    if o.get("agent") != who or (o["status"] != "picked" and not _replaces_hold(config, o, f, who)):
+    old = _replaced(config, f, who) if o.get("agent") == who else None
+    if o.get("agent") != who or not (o["status"] == "picked" or o["status"] == "held" and old and ("run", old) in _waits(o)):
         raise Refused("run: %s is %s, %s's; a run request is filed on your own picked order, or on one held on the "
                       "waiting request that --refiles names" % (oid, o["status"], o.get("agent")))
     m = ORDER_RE.match(oid)
@@ -1896,6 +1904,10 @@ def refuse_options(argv):
                 else "; a text that means to say it goes in quotes, with its other words"))
 
 
+def asks_help(argv):
+    return any(w in ("-h", "--help") for w in argv)
+
+
 def split_free(argv):
     """-> (the command's words, IDs and options; its free texts, a list of strings)."""
     got = _summary(argv)
@@ -2066,7 +2078,7 @@ def run(argv, config, who, now, out=print):
     if not exists(vault):
         raise Refused("the vault has no board record yet: `factory apply kit` converts it")
     name, a = command_name(argv), list(argv)
-    if any(w in ("-h", "--help") for w in a):      # v21.11 (K4): asked for help, no command does anything
+    if asks_help(a):                               # v21.11 (K4): asked for help, no command does anything
         out(USAGE)
         return
     refuse_options(a)
@@ -2354,7 +2366,7 @@ def board_body(argv, ctx):
     config = fleetlib.config()
     try:
         who, kind = caller(config)
-        if who != "owner":
+        if who != "owner" and not asks_help(argv):
             may_run(config, kind, command_name(argv) or "")
         run(argv, config, who, time.time())
     except (Refused, Unreadable) as problem:
