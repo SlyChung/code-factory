@@ -355,7 +355,8 @@
     return it;
   }
 
-  // The Roadmap's spine, oldest first: the finished phases (by the day each closed) and the kit's upgrades (by their
+  // The Roadmap's spine, oldest first: the finished phases (by the day each closed, or its
+  // last goal was accomplished) and the kit's upgrades (by their
   // day) in the order of time, Now, the open phase, then the phases planned and being planned by number
   function phaseSpine(w, show) {
     var phases = (w && w.phases) || [];
@@ -364,7 +365,7 @@
     phases = phases.filter(shown);
     var goals = byId(w.goals);
     var past = phases.filter(function (p) { return p.state === "finished"; }).map(function (p) {
-      return { day: p.closed || "", item: phaseItem(p, goals) };
+      return { day: p.closed || p.accomplished || "", item: phaseItem(p, goals) };
     });
     (show && show.accomplished === false ? [] : w.upgrades || []).forEach(function (u) {
       past.push({ day: u.day || "", item: { type: "upgrade", kicker: "FACTORY UPGRADE · " + (u.day || "day not recorded"),
