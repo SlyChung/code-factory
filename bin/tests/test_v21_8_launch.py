@@ -608,6 +608,26 @@ class Failed(Real):
         self.assertIn("factory down closed it meanwhile", err)
         self.assertEqual((code, self.state("store")), (1, "down"))
 
+    def test_a_down_of_everyone_ends_the_starts_before_its_first_stop_is_over(self):
+        # the third review of v21.10: each agent was marked only at its turn, seconds after the ones before it
+        self.assertEqual(self.run_up("up", "store")[0], 0)
+        real, seen = shutil.which("tmux", path="/usr/bin:/usr/local/bin:/bin"), os.path.join(self.sb, "marks")
+        with open(os.path.join(self.sb, "fakebin", "tmux"), "w") as h:      # the first thing typed: store's Escape
+            h.write('#!/bin/bash\n[ "$1" != send-keys ] || [ -e "%s" ] || ls "%s" > "%s"\nexec %s "$@"\n' % (
+                seen, os.path.join(self.config().at_root(self.config().layout["tools_dir"]), "launch"), seen, real))
+        os.chmod(os.path.join(self.sb, "fakebin", "tmux"), 0o755)
+        self.run_up("down")
+        with open(seen) as h:
+            self.assertIn("millwright.owner", h.read().split())       # after store in the roster
+
+    def test_a_restart_with_the_last_conversation_after_a_down_starts_the_agent(self):
+        # the third review of v21.10: -c was read as a name, and the old down as a new one
+        self.assertEqual(self.run_up("up", "store")[0], 0)
+        self.run_up("down", "store")
+        code, out, err = self.run_up("restart", "-c", "store")
+        self.assertEqual((code, self.state("store")), (0, "up"), err)
+        self.assertIn("-c", self.seen()[-1]["argv"])
+
     def test_an_agent_named_twice_is_started_once_after_a_down(self):
         # a review of v21.10: its mark was read twice over, and matched itself no more
         self.assertEqual(self.run_up("up", "store")[0], 0)

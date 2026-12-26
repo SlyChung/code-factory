@@ -454,7 +454,6 @@ stop_one() {
   s="$(session_of "$name")"
   # v21.8: for a start of it that is going on (start_one); v21.9: also one whose session is not there yet
   [ ! -d "$LAUNCH_DIR" ] || : > "$LAUNCH_DIR/$name.down"
-  [ -z "$OWNERS_DOWN" ] || leave_mark "$name"
   session_up "$s" || { printf '=  %s already down\n' "$name"; return 0; }
 
   # v21.9: "=" is this name alone: for a session gone meanwhile tmux takes another whose name begins with it
@@ -595,10 +594,11 @@ cmd_up() {
 
 cmd_down() {
   local name dir env model type rc=0 r
-  if [ "$#" -eq 0 ]; then
-    [ -z "$OWNERS_DOWN" ] || leave_mark "$EVERYONE"
-    stop_the_rest
+  if [ -n "$OWNERS_DOWN" ]; then           # v21.10: all of them first: a stop takes seconds, and a start may be at the next
+    [ "$#" -gt 0 ] || leave_mark "$EVERYONE"
+    while IFS=$'\t' read -r name dir env model type; do leave_mark "$name"; done < <(selected "$@")
   fi
+  [ "$#" -gt 0 ] || stop_the_rest
   while IFS=$'\t' read -r name dir env model type; do
     stop_one "$name"; r=$?
     [ "$r" -eq 0 ] || rc="$r"
@@ -609,8 +609,10 @@ cmd_down() {
 
 cmd_restart() {
   [ "$#" -gt 0 ] || die "restart needs agent names (use after an overlay or charter changes)"
+  local c=(); if [ "$1" = "-c" ]; then c=(-c); shift; fi    # for the up alone
+  [ "$#" -gt 0 ] || die "restart needs agent names"
   read_asked "$@"                                          # v21.10: a down that comes during it ends its start
-  OWNERS_DOWN=""; cmd_down "$@"; sleep 1; cmd_up "$@"
+  OWNERS_DOWN=""; cmd_down "$@"; sleep 1; cmd_up ${c[@]+"${c[@]}"} "$@"
 }
 
 cmd_status() {

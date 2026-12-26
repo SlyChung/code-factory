@@ -2924,3 +2924,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   an agent named twice in one `factory up` starts.
 - 2026-12-26 V21.10, the second review: 2 findings, both real. A down typed during a restart ends it (a test that failed first), and
   the halt's scan (`test_v20_halt_door`) knows `factory-up close`; it was red on the commit before.
+- 2026-12-26 V21.10, the third review: 3 findings, all real. A bare down marks every agent before its first stop, and
+  `factory restart -c` starts an agent that was down (a test each, failing first); the way back to v21.9 is in Upgrading.

@@ -100,7 +100,8 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 `factory verify`; `factory apply kit forget` when a way back from the last install is kept; `factory apply kit v21.10`;
 `factory verify`. No `factory down` and `factory up` is needed: the next one is the new one. The watcher takes the new code at
-`factory down` and `factory up`; until then a stop of its own during a start is read as the owner's.
+`factory down` and `factory up`; until then a stop of its own during a start is read as the owner's. After a way back to
+v21.9, `factory down` and `factory up` are needed: v21.10's watcher stops the planner with a word v21.9 does not know.
 
 ## v21.9
 
