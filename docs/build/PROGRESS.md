@@ -2965,3 +2965,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-26 V21.11, the ninth review: 1 finding, not taken: that a goal with only carried tasks should count as planned. It would
   open with none of its own work planned, and leave the planner's list; v22.3 decided the same. Said in the code now, with a
   test that holds it.
+- 2026-12-26 V21.11, the tenth review: 1 finding, real, fixed (1 test failing on the commit before): a task is worked in its own
+  goal until that goal is accomplished, as a line may carry only one requirement of it. A test's own tmux call is asked again
+  when the server is ending with its last session (`test_v21_8_launch.py`, red once in a loaded full run).

@@ -153,6 +153,11 @@ class ThePlannersList(P.Planner):
         goal["body"] = list(goal.get("body") or []) + [{"text": ["", "carried forward:: [[clock-t5]] - not begun · to [[clock-g8]]", ""]}]
         with self.board.locked(self.vault):
             self.board._save_many(self.vault, self.board.load(self.vault), [("goals", goal)], "kit", NOW, "test")
+        self.assertIn("orders@clock-t5", self.ids(NOW), "worked in its own goal while that one works")
+        with self.board.locked(self.vault):
+            rec = self.board.load(self.vault)
+            goal = dict(rec.goals["clock-g1"], front=dict(rec.goals["clock-g1"]["front"], state="accomplished"))
+            self.board._save_many(self.vault, rec, [("goals", goal)], "kit", NOW, "test")
         self.assertNotIn("orders@clock-t5", self.ids(NOW), "its receiving goal's phase is not open")
         self.board.sign(self.vault, "8", "open", "owner", NOW)
         self.board.sign(self.vault, "1", "close", "owner", NOW)
@@ -167,6 +172,7 @@ class ThePlannersList(P.Planner):
         rec.tasks["clock-t8"]["front"]["state"] = "done"
         self.assertEqual(self.board.goal_state(rec, "clock-g8"), "ready for review")
         rec.goals["clock-g1"]["body"].append({"text": ["", "carried forward:: [[clock-t5]] - not begun · to [[clock-g8]]", ""]})
+        rec.goals["clock-g1"]["front"]["state"] = "accomplished"
         self.assertEqual(self.board.goal_state(rec, "clock-g8"), "working")
         self.assertNotIn(("clock-g8", "ready for review"), [(c["id"], c["worked_out"]) for c in self.board.derived(rec)])
         rec.tasks["clock-t5"]["front"]["state"] = "done"
@@ -180,6 +186,7 @@ class ThePlannersList(P.Planner):
         self.phase_open("8")
         rec = self.board.load(self.vault)
         rec.goals["clock-g1"]["body"].append({"text": ["", "carried forward:: [[clock-t5]] - not begun · to [[clock-g8]]", ""]})
+        rec.goals["clock-g1"]["front"]["state"] = "accomplished"
         self.assertIn(("8", "clock-g8"), floor.taskless_goals(rec))
         self.assertEqual(unplanned.why_not(rec, "clock-g8"), ["it has no tasks"])
 
@@ -187,6 +194,9 @@ class ThePlannersList(P.Planner):
         import floor
         rec = self.board.load(self.vault)
         rec.goals["clock-g1"]["body"].append({"text": ["", "carried forward:: [[clock-t5]] - not begun · to [[clock-g88]]", ""]})
+        self.phase_open("2")
+        rec.goals["clock-g1"]["front"].update(state="accomplished", phase="2")     # its phase still open
+        rec.phases["phase-2"] = self.board.load(self.vault).phases["phase-2"]
         self.assertIn("orders@clock-t5", [j["id"] for j in floor.order_jobs(rec)])
 
     def finished_there(self):

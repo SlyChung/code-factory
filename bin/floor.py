@@ -1138,12 +1138,17 @@ def carried_home(config):
 
 
 def carried_goals(rec):
-    """v21.11 (K2): carried_home, from a record already read; a line that sends a task to no goal of the record carries
+    """v21.11 (K2): carried_home, from a record already read, for each task whose own goal is accomplished: until then it is
+    worked there, as a line may carry one requirement of it. A line that sends a task to no goal of the record carries
     nothing (`factory check vault` names it)."""
     import board
+
+    def over(task):
+        own_goal = rec.goals.get(board._goal_of(rec.tasks[task]) if task in rec.tasks else None) or {}
+        return (own_goal.get("front") or {}).get("state") == "accomplished"
     out = _carried_to([(gid, board.render(g)) for gid, g in rec.goals.items()],
                       lambda task: ((rec.tasks.get(task) or {}).get("front") or {}).get("goal"))
-    return {task: goal for task, goal in out.items() if goal in rec.goals}
+    return {task: goal for task, goal in out.items() if goal in rec.goals and over(task)}
 
 
 def _carried_to(texts, goal_of):
