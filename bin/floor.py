@@ -1138,10 +1138,12 @@ def carried_home(config):
 
 
 def carried_goals(rec):
-    """v21.11 (K2): carried_home, from a record already read."""
+    """v21.11 (K2): carried_home, from a record already read; a line that sends a task to no goal of the record carries
+    nothing (`factory check vault` names it)."""
     import board
-    return _carried_to([(gid, board.render(g)) for gid, g in rec.goals.items()],
-                       lambda task: ((rec.tasks.get(task) or {}).get("front") or {}).get("goal"))
+    out = _carried_to([(gid, board.render(g)) for gid, g in rec.goals.items()],
+                      lambda task: ((rec.tasks.get(task) or {}).get("front") or {}).get("goal"))
+    return {task: goal for task, goal in out.items() if goal in rec.goals}
 
 
 def _carried_to(texts, goal_of):
@@ -1409,7 +1411,8 @@ def spec_jobs(config, seen, now=None):
         g["moved"] += [m for m in moved if m not in g["moved"]]
         g["replaces"] += [m for m in replaces if m not in g["replaces"]]
     return [{"id": "spec@" + g["commits"][-1][:8], "kind": "spec", "commits": g["commits"], "names": g["names"],
-             "moved": g["moved"], "replaces": g["replaces"], "hand": g["hand"]} for g in groups if now is None or now - g["t"] >= settle]
+             "moved": g["moved"], "replaces": g["replaces"], "hand": g["hand"], "settled_at": g["t"] + settle}
+            for g in groups if now is None or now - g["t"] >= settle]
 
 
 def moved_words(job, carried):
@@ -1724,18 +1727,22 @@ def planner_jobs(config, now=None, state=None):
                  now, cause={"kind": "elsewhere"})
     st = state if state is not None else (own(config).get("planner") or {})
     taken = st.get("taken") or []              # the fourth review of #45 (2): ended cleanly, behind one not taken
-    jobs = [j for j in spec_jobs(config, st.get("seen"), now) if j["id"] not in taken]
+    waiting = [j for j in spec_jobs(config, st.get("seen")) if j["id"] not in taken]      # the last not settled too
+    jobs = [j for j in waiting if now is None or j["settled_at"] <= now]
     if board.exists(config.vault_dir):
         try:
             rec = board.load(config.vault_dir)
         except board.Unreadable:
             return jobs
-        for j in jobs:                          # K2: each moved requirement with the tasks that carry it
+        for j in waiting:                       # K2: each moved requirement with the tasks that carry it
             if j.get("moved"):
                 j["carried"] = carriers(rec, j["moved"])
-        rest, stuck, behind = phase_jobs(rec, st.get("first") or []) + order_jobs(rec), stuck_jobs(rec), moving(config, rec, jobs)
-        jobs = (question_jobs(rec, getattr(config, "planner", None)) + [j for j in stuck if j["task"] not in behind]
-                + in_turn(jobs, [j for j in stuck if j["task"] in behind] + rest, behind, st.get("last")))
+        rest, stuck, behind = phase_jobs(rec, st.get("first") or []) + order_jobs(rec), stuck_jobs(rec), moving(config, rec, waiting)
+        for j in stuck + rest:
+            if j.get("task") in behind:
+                j["behind"] = True              # listed, and not started while that spec job waits (planner_pass)
+        jobs = (question_jobs(rec, getattr(config, "planner", None)) + [j for j in stuck if not j.get("behind")]
+                + in_turn(jobs, [j for j in stuck if j.get("behind")] + rest, st.get("last")))
     return jobs
 
 
@@ -1745,13 +1752,13 @@ def record_jobs(rec, planner, first=()):
     return question_jobs(rec, planner) + stuck_jobs(rec) + phase_jobs(rec, first) + order_jobs(rec)
 
 
-def in_turn(spec, rest, behind, last):
+def in_turn(spec, rest, last):
     """v21.11 (K2): the spec jobs and the planner's other jobs, spec first; but once the last of them it ended was a spec
-    job, the others come before the next, so a spec that keeps changing starves none of them. The job of a task in
-    behind (moving) stays behind the spec jobs."""
+    job, the others come before the next, so a spec that keeps changing starves none of them. The job of a task
+    that a waiting spec job changes (moving) stays behind the spec jobs."""
     if last != "spec" or not spec:
         return spec + rest
-    return [j for j in rest if j.get("task") not in behind] + spec + [j for j in rest if j.get("task") in behind]
+    return [j for j in rest if not j.get("behind")] + spec + [j for j in rest if j.get("behind")]
 
 
 def moving(config, rec, spec):
@@ -2068,7 +2075,7 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
     wait = config.floor["grounding_hours"] * 3600
     held = st.get("held") or {}
     retry, again = st.get("retry") or {}, config.floor["planner_restart_minutes"] * 60     # K8 (first-day faults)
-    jobs = [j for j in planner_jobs(config, now, st) if halt.elapsed(config, parked.get(j["id"], -wait), now) >= wait
+    jobs = [j for j in planner_jobs(config, now, st) if not j.get("behind") and halt.elapsed(config, parked.get(j["id"], -wait), now) >= wait
             and halt.elapsed(config, held.get(j["id"], -HELD_ROUNDS * wait), now) >= HELD_ROUNDS * wait   # the fourth review: it lapses
             and (j["id"] not in retry or halt.elapsed(config, retry[j["id"]], now) >= again)]
     listed = [j["id"] for j in planner_jobs(config, None, st)]

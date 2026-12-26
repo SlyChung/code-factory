@@ -93,8 +93,8 @@ and a window for the millwright.
 
 - **What stops work comes first.** Every spec job came before every other, so while the spec kept changing no stuck order
   got its replacement and no task its orders. Now questions and stuck orders come first. After a spec job, the phase and
-  orders jobs come before the next one. A task whose requirements a waiting spec job changes stays behind that job, its
-  stuck order too; a commit by hand counts as changing every requirement of the pages it touched.
+  orders jobs come before the next one. A task whose requirements a waiting spec job changes is not started before that
+  job is done, its stuck order neither; a commit by hand counts as changing every requirement of the pages it touched.
 - **A task carried to another goal is that goal's** (`carried forward::`). Its orders were asked for by the goal it came
   from, so once that goal's phase had closed nobody was asked to write them. Its check order, when all of it is met already,
   and a carried chore of the vault's go by the receiving goal too. That goal is ready for review only once the tasks

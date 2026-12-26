@@ -71,6 +71,19 @@ class ThePlannersList(P.Planner):
         self.moved("clock-store-commits-r1")
         self.assertEqual(self.ids(NOW + 10 * MIN, self.last("spec")), ["spec", "orders@clock-t5"])
 
+    def test_it_is_not_started_while_that_spec_job_waits_or_settles(self):
+        # its session down, a spec job waits floor.planner_restart_minutes, and the next on the list was started
+        self.board.add_requirement(self.vault, "clock-t5", "The clock shall commit", "planner", NOW - 3600,
+                                   spec="clock-store-commits-r1")
+        self.moved("clock-store-commits-r1")
+        self.turn(NOW + MIN)
+        self.assertEqual(self.planner_starts(), [], "the commit has not settled")
+        self.turn(NOW + 10 * MIN)
+        self.up.discard("planner")                     # down, with nothing filed
+        for k in (13, 14, 15):
+            self.turn(NOW + k * MIN)
+        self.assertEqual(["spec@" in s[1] for s in self.planner_starts()], [True])
+
     def moved(self, rid):
         path = os.path.join(self.vault, "Specs", "clock.md")
         with open(path, "w") as h:
@@ -158,6 +171,12 @@ class ThePlannersList(P.Planner):
         self.assertNotIn(("clock-g8", "ready for review"), [(c["id"], c["worked_out"]) for c in self.board.derived(rec)])
         rec.tasks["clock-t5"]["front"]["state"] = "done"
         self.assertEqual(self.board.goal_state(rec, "clock-g8"), "ready for review")
+
+    def test_a_task_carried_to_no_goal_of_the_record_stays_its_own_goal_s(self):
+        import floor
+        rec = self.board.load(self.vault)
+        rec.goals["clock-g1"]["body"].append({"text": ["", "carried forward:: [[clock-t5]] - not begun · to [[clock-g88]]", ""]})
+        self.assertIn("orders@clock-t5", [j["id"] for j in floor.order_jobs(rec)])
 
     def finished_there(self):
         """The carried task all met, and a chore of the vault's carried with it: worked in the receiving goal."""

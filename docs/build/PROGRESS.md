@@ -2957,3 +2957,6 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-26 V21.11, the sixth review: 2 findings, both real, each fixed (2 tests failing on the commit before): a goal is ready
   for review only once the tasks carried to it are done (as v22.3 has it), so none of them is stranded; a pending line may
   name a test's case that holds spaces or a `#`.
+- 2026-12-26 V21.11, the seventh review: 2 findings, both real, each fixed (2 tests failing on the commit before): a task that a
+  waiting spec job changes is not started while that job is down, held or still settling; a task carried to no goal of the
+  record stays its own goal's.
