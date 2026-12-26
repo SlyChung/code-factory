@@ -30,6 +30,7 @@ you report.
 - For a code order, also: the diff of the frozen tests from the accepted commit to the one you ran at.
 - For a merge, also: the commits from the one last checked to the one you ran at (`git log --oneline`), each test
   tagged with a pending ID that passes, each pending ID with no test, and each test with no requirement tag.
+- A pending line that names tests lists those alone: its ID's other tests are not pending.
 - A test that needs root, a network or real data: do not run it; name it.
 
 ## What you return

@@ -20,3 +20,17 @@ agents = "type:trade"
 path = "{dir}/.claude/skills/tests-stage/SKILL.md"
 check = "same_as"
 expect = "agents/trade/skills/tests-stage/SKILL.md"
+
+[[change]]
+what = "the work a merge skill: a pending line that names tests lists those alone; the ID's others can break"
+agents = "type:inspector"
+path = "{dir}/.claude/skills/work-a-merge/SKILL.md"
+check = "same_as"
+expect = "agents/inspector/skills/work-a-merge/SKILL.md"
+
+[[change]]
+what = "the inspector's test-runner subagent: of a pending line that names tests, it reports each of those that passes"
+agents = "type:inspector"
+path = "{dir}/.claude/agents/test-runner.md"
+check = "same_as"
+expect = "agents/inspector/test-runner.md"

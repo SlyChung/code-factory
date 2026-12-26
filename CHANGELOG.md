@@ -86,8 +86,8 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 ## v21.11
 
 **v21.11: the faults the first factory's agents reported on v21, each a small one.** From the letters waiting in its
-mailboxes on 2026-12-26. One charter and one skill change, so there is an `upgrades/v21.11.toml` and a window for the
-millwright.
+mailboxes on 2026-12-26. One charter, two skills and the test-runner's page change, so there is an `upgrades/v21.11.toml`
+and a window for the millwright.
 
 ### The planner's list (K2, K3)
 
@@ -106,14 +106,14 @@ millwright.
 - **A task moved to another goal takes its record's old file with it in the same commit.** The removal was left in the
   vault's tree. The kit's pass commits the removals older releases left, and touches no other missing file.
 - **A run request can be refiled while its order is held on it** (`--refiles`). The order's own hold refused it.
-- **A denial may name a requirement added while the order ran,** when the report names a test for it.
+- **A denial may name a requirement added while the order ran,** when the report or the frozen tests name a test for it.
 
 ### Tests, checks and screens
 
 - **The pending list takes the names of tests after an ID** (`clock-t2-r1 tests/test_clock.py::test_new`). Where a
   requirement was built once and is widened, only its new tests are pending. With the ID alone its accepted tests failed as
   passing; without it the new ones failed; so the tests commit was never green. A name with no test tagged with the ID is
-  an error. A line with an ID alone means what it did.
+  an error. A line with an ID alone means what it did. The inspector is told that such an ID's other tests can still break.
 - `factory check vault` takes the callout `factory spec apply` writes, `> [!pending] change order <name>`.
 - The mail check no longer reads a run request as a letter with a bad header. Every trade was sent to its inbox for one.
 - The Roadmap puts a finished phase with no day of closing by the day its last goal was accomplished, so the kit's upgrades
@@ -143,7 +143,7 @@ beside orders, a must-finish order behind higher scores, and an owner's chore no
 ### Upgrading
 
 `factory verify`; `factory apply kit forget` when a way back from the last install is kept; `factory apply kit v21.11`; the
-millwright makes the two changes in `upgrades/v21.11.toml`; `factory verify`. Then `factory monitor restart`, and `factory
+millwright makes the four changes in `upgrades/v21.11.toml`; `factory verify`. Then `factory monitor restart`, and `factory
 down` and `factory up`: a tmux server started before this release still holds the old `CLAUDE_ARGS`, which the new
 `factory up` drops, and the watcher takes its new code there. A factory with its own `[board.may]` adds `answer` to its
 planner's list. Pending lists need no change.

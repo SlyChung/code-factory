@@ -13,7 +13,8 @@ have not checked, and moves its commit while it waits. It is never reported done
 1. **Brief the `test-runner`** with the repository, the commit you last checked there (the order's `from`), the
    order's commit and the whole suite; it reads the pending list there and returns its IDs, and each test with no
    requirement tag. **A requirement on its pending list is not built yet and cannot break; a listed test that passes,
-   or a listed ID with no test, is a red suite: report it.**
+   or a listed ID with no test, is a red suite: report it.** A line that names tests lists those alone: the ID's others
+   can break.
 2. **Write every requirement's row as it now stands, `failing` or `passing`, at that commit:** a failing one, **tell
    the vault** the requirement and the section it proves; one passing again clears the break.
 3. **A test with no requirement tag shouldn't exist:** report it to the vault. **A merge tied to no task is drift:**

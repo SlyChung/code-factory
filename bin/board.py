@@ -1148,12 +1148,13 @@ def report_done(vault, oid, commit, tests, who, now):
 
 def coverable(rec, o):
     """v19.4 (K3): the requirements a denial of this order may name: those it covers; for one that covers none, its
-    task's. v21.11 (K8): and those its report names a test for, of its task's: one added while it ran is in no covers."""
+    task's. v21.11 (K8): and those its report or its frozen tests name a test for, of its task's: one added while it
+    ran is in no covers."""
     task = rec.tasks.get(o.get("task") or "")
     of_task = [r["id"] for r in requirements(task)] if task else []
     if o.get("covers"):
-        reported = (o.get("report") or {}).get("tests") or {}
-        return list(o["covers"]) + [r for r in of_task if r in reported and r not in o["covers"]]
+        named = set((o.get("report") or {}).get("tests") or {}) | set((o.get("frozen") or {}).get("tests") or {})
+        return list(o["covers"]) + [r for r in of_task if r in named and r not in o["covers"]]
     return of_task
 
 
@@ -1865,6 +1866,8 @@ def _summary(argv):
     return head + opts + [_Text(f) for f in (free if name == "edit" else [" ".join(free)])]
 
 
+OPTIONS_OF = {"add goal": ("--phase",), "add task": ("--component", "--rank", "--chore"),     # what each takes, of the
+              "add requirement": ("--run-owner", "--spec"), "rule": (), "answer": (), "result": ()}     # commands of free words
 OPTION_LIKE = re.compile(r"--[A-Za-z][A-Za-z0-9_-]*(=\S*)?")
 
 
@@ -1872,12 +1875,11 @@ def refuse_options(argv):
     """v21.11 (K4): a word that reads as an option, in a command whose words are joined into one text, was taken into the text:
     `rule <wo> confirm --help` confirmed the order. It is refused; a quoted text that only mentions one passes."""
     name = command_name(argv)
-    if name not in ("add goal", "add task", "add requirement", "rule", "answer", "result"):
+    if name not in OPTIONS_OF:
         return
-    known = VALUE_OPTIONS + FLAG_OPTIONS + (("--spec",) if name == "add requirement" else ())
     words = argv[5:] if name == "rule" and argv[3:4] == ["--failed"] else argv[FREE_FROM[name]:]
     for w in words:
-        if OPTION_LIKE.fullmatch(w) and (name in ("rule", "answer", "result") or w not in known):
+        if OPTION_LIKE.fullmatch(w) and w not in OPTIONS_OF[name]:
             raise Refused("%s: %s is no option here, and nothing was written%s" % (
                 name, w, ": --failed comes right after deny" if name == "rule" and w.startswith("--failed")
                 else "; a text that means to say it goes in quotes, with its other words"))

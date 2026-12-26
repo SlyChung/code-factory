@@ -88,6 +88,23 @@ class ThePlannersList(P.Planner):
         self.assertEqual([("spec@" in s[1], "orders@clock-t5" in s[1]) for s in self.planner_starts()],
                          [(True, False), (False, True)])
 
+    def test_a_question_between_two_spec_jobs_takes_nobody_s_turn(self):
+        self.spec_commit("page-a", NOW)
+        self.spec_commit("page-b", NOW + 6 * MIN)
+        self.turn(NOW + 20 * MIN)
+        self.up.add("planner")
+        qid, _ = self.asked()
+        self.idle(NOW + 21 * MIN)
+        self.turn(NOW + 22 * MIN)
+        self.turn(NOW + 23 * MIN)
+        self.up.add("planner")
+        self.run_board("answer", qid, "The first one", where="planner")
+        self.idle(NOW + 24 * MIN)
+        self.turn(NOW + 25 * MIN)
+        self.turn(NOW + 26 * MIN)
+        self.assertEqual([next(k for k in ("spec@", "question@", "orders@clock-t5") if k in s[1]) for s in self.planner_starts()],
+                         ["spec@", "question@", "orders@clock-t5"])
+
     def test_a_carried_task_is_its_receiving_goal_s_once_its_own_is_accomplished(self):
         # its own goal's phase is closed or it has none: no order was ever asked for it
         self.board.add_goal(self.vault, "clock-g8", "The next one", "planner", NOW - 3600, phase="8")
@@ -158,6 +175,11 @@ class TheWords(Forms_.Forms):
         r = self.run_board("add", "goal", "clock-g9", "A goal", "--phse", "2", where="planner")
         self.assertEqual(r.returncode, 2)
         self.assertNotIn("clock-g9", self.board.load(self.vault).goals)
+        for words in (("goal", "clock-g9", "A goal", "--rank", "3"), ("task", "clock-t9", "clock-g1", "A task", "--phase", "2"),
+                      ("requirement", "clock-t2", "The clock shall ring", "--chore")):       # another command's option
+            r = self.run_board("add", *words, where="planner")
+            self.assertEqual(r.returncode, 2, words)
+            self.assertIn("nothing was written", r.stderr)
 
     def test_a_note_in_quotes_that_names_an_option_passes(self):
         r = self.ruled("deny", "--failed", "clock-t2-r1", "--force is passed where the page forbids it")
@@ -190,6 +212,15 @@ class ADenial(Forms_.Forms):
         r = self.run_board("rule", self.wo, "deny", "--failed", tested, "it never chimes", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.order()["rulings"][-1]["failed"], [tested])
+
+
+    def test_it_may_name_one_whose_test_was_frozen_for_the_code(self):
+        self.board.add_requirement(self.vault, "clock-t2", "The clock shall chime", "planner", NOW)
+        rid = self.board.requirements(self.board.load(self.vault).tasks["clock-t2"])[-1]["id"]
+        rec = self.board.load(self.vault)
+        o = dict(rec.orders[self.wo], covers=["clock-t2-r1"], report={"commit": "abc1234"},
+                 frozen={"commit": "abc0000", "tests": {rid: "test_chime"}})
+        self.assertEqual(self.board.coverable(rec, o), ["clock-t2-r1", rid])
 
 
 class AMovedTask(Forms_.Forms):
@@ -252,6 +283,18 @@ class AMovedTask(Forms_.Forms):
         self.assertEqual(self.board.commit_moved(self.vault), [self.old])
         self.assertEqual(self.folders(), [self.path()])
         self.assertEqual(self.git("status", "--short", "Board/record").split(), ["D", lost])
+
+
+class TheRepairsStart(Forms_.Forms):
+    """K1"""
+    def test_a_model_left_over_in_the_shell_is_not_the_millwright_s(self):
+        import repair
+        with mock.patch.dict(os.environ, FACTORY_START_MODEL="haiku"), mock.patch.object(repair.subprocess, "run") as run, \
+                mock.patch("halt.door", return_value=None):
+            run.return_value.returncode = 0
+            self.assertEqual(repair.start(self.config(), "wright", "the job"), "started")
+        self.assertEqual(run.call_args.args[0][1:], ["up", "--job", "wright"])
+        self.assertNotIn("FACTORY_START_MODEL", run.call_args.kwargs["env"])
 
 
 class TheRunForm(RF.RunForm):

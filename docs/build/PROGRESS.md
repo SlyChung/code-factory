@@ -2938,3 +2938,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   `CLAUDE_ARGS` is dropped with a warning; a pending line may name tests after its ID. Left out, as new commands or choices of
   how agents work: they are in the CHANGELOG's "Not in this release". A full run found four parts red, all from this change
   (a held spec job lost its second start to the turn, fixed; the reviewed files' record; the work sample), each green since.
+- 2026-12-26 V21.11, the first review: 6 findings, all real, each fixed (7 tests failing on the commit before): a question or a
+  stuck order takes no turn from the orders jobs; a denial may name a requirement whose test was frozen; another command's
+  option is refused in `add`; no left-over `FACTORY_START_MODEL` in the kit's own starts; the By agent view words a question
+  job; the inspector's pages say a line that names tests lists those alone.

@@ -691,6 +691,7 @@ def start(config, stem, prompt, asked=None):
     if why:
         return "not started: " + why
     env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt), **(asked or {}))
+    env.pop("FACTORY_START_MODEL", None)          # v21.11: left over from another start; the millwright has its own
     r = subprocess.run([os.path.join(BIN, "factory-up"), "up", "--job", stem], env=env)
     if r.returncode == 3:
         return ALREADY_UP

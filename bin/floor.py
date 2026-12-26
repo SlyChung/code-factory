@@ -1737,7 +1737,7 @@ def planner_jobs(config, now=None, state=None):
 
 
 def in_turn(spec, rest, last):
-    """v21.11 (K2): the spec jobs and the planner's other jobs, spec first; but once the last job it ended was a spec job,
+    """v21.11 (K2): the spec jobs and the planner's other jobs, spec first; but once the last of them it ended was a spec job,
     the others come before the next, so a spec that keeps changing starves none of them. A task that a waiting spec job
     moves stays behind it: its orders would be written on what is about to change."""
     if last != "spec" or not spec:
@@ -1962,8 +1962,9 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
         down = ended in ("down", "stopped")    # the third review of #45: ended without `idle`, as a session gone down
         if cur["kind"] == "spec" and not down:
             take_spec(config, st, cur)
-        if not down:
-            st["last"] = cur["kind"]           # v21.11 (K2): whose turn is next (in_turn); a job cut short had none
+        if not down and cur["kind"] in ("spec", "phase", "orders"):
+            st["last"] = cur["kind"]           # v21.11 (K2): whose turn is next (in_turn); a job cut short had none, and a
+            #                                    question or a stuck order, ahead of both, takes nobody's
         if cur["kind"] == "phase" and filed and not down:   # K10: planned, or its scope gap filed: off the list
             st["first"] = [p for p in st.get("first") or [] if p != cur["phase"]]
         how = "filed" if filed else "nothing filed"

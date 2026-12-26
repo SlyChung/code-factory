@@ -186,8 +186,8 @@
 
   // the second review of #47 (data 3): the planner's jobs the record holds; its spec jobs read git, and are not here
   var PLANNER_JOB = { phase: "plan its goals: write their tasks", stuck: "stuck by denials: write its replacement",
-    orders: "write its orders" };
-  var PLANNER_NONE = "No jobs on the record: no phase to plan, no stuck order, no task to order.";
+    orders: "write its orders", question: "a question put to it: answer it" };
+  var PLANNER_NONE = "No jobs on the record: no phase to plan, no question, no stuck order, no task to order.";
 
   // The By agent view: each agent's job list as the kit ranks it, its model and what it is doing above it
   function agentView(w) {

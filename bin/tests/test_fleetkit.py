@@ -42,6 +42,8 @@ os.chmod(args[-1], int(args[args.index("-m") + 1], 8))
 FAKE_UP = """#!/usr/bin/python3
 import json, os, sys
 open(os.environ["FAKE_CALLS"], "a").write("factory-up " + json.dumps([sys.argv[1:], os.environ.get("CLAUDE_ARGS")]) + "\\n")
+if os.environ.get("FACTORY_START_MODEL"):
+    open(os.environ["FAKE_CALLS"], "a").write("a start on another model\\n")
 """
 
 CONFIG = """[project]
@@ -467,6 +469,26 @@ class Closes(Kit):
         self.assertIn("stale-import", job)
         self.assertNotIn("not-mine", job, "only the walked releases' entries")
         self.assertIn("fixed in v2", job)
+
+    def test_a_model_left_over_in_the_owner_s_shell_starts_no_millwright(self):
+        # v21.11 (K1): the kit's own start keeps what it is given, and copied the shell's
+        self.commit("v2", manifest=True)
+        self.at_release("v1")
+        code, out = self.kit_cmd("v2", "--yes", env_extra={"FACTORY_START_MODEL": "haiku"})
+        self.assertEqual(code, 0, out)
+        self.job()
+        self.assertNotIn("another model", self.calls_text())
+
+    def test_a_model_left_over_is_not_the_one_the_closing_job_starts_on(self):
+        with open(os.path.join(self.kit, "CHANGELOG.md"), "w") as h:
+            h.write("# Changelog\n\n## v2\n\ncloses = [\"stale-import\"]\n")
+        self.commit("v2")
+        self.at_release("v1")
+        self.do_the_changes()
+        code, out = self.kit_cmd("v2", "--yes", env_extra={"FACTORY_START_MODEL": "haiku"})
+        self.assertEqual(code, 0, out)
+        self.job()
+        self.assertNotIn("another model", self.calls_text())
 
     def test_a_release_that_closes_nothing_hands_nothing_over(self):
         self.commit("v2")

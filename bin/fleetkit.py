@@ -1182,6 +1182,7 @@ def spawn_millwright(config, stem, release, window, closes=()):
     code = None
     if not refused and config.session(stem) not in fleetagent.agents_up():
         env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
+        env.pop("FACTORY_START_MODEL", None)      # v21.11: left over from another start; the millwright has its own
         code = subprocess.run([os.path.join(BIN, "factory-up"), "up", "--job", stem], env=env).returncode
     if code != 0:                         # v21.8: 3, up since that look: by letter, as to one running; and by letter
         # when the start failed, so that whatever starts it next finds its job
@@ -1209,6 +1210,7 @@ def hand_closes(config, stem, release, closes):
     code = None
     if not refused and config.session(stem) not in fleetagent.agents_up():
         env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
+        env.pop("FACTORY_START_MODEL", None)      # v21.11: left over from another start; the millwright has its own
         code = subprocess.run([os.path.join(BIN, "factory-up"), "up", "--job", stem], env=env).returncode
     if code != 0:                         # v21.8: 3, up since that look: by letter, as to one running; and by letter
         # when the start failed, so that whatever starts it next finds its job

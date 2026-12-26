@@ -267,7 +267,9 @@ LATER_WORDS["method/the-loop.md"].append(("v21.5", 65))
 # v21.11 (K2, K3): a question put to the planner is a job, and what comes first in its list; the pending list's names
 LATER_WORDS["method/planning.md"].append(("v21.11", 81))
 LATER_WORDS["agents/planner/charter.md"].append(("v21.11", 21))
-LATER_WORDS.setdefault("method/testing.md", []).append(("v21.11", 31))
+LATER_WORDS.setdefault("method/testing.md", []).append(("v21.11", 44))
+LATER_WORDS["method/inspection.md"].append(("v21.11", 13))
+LATER_WORDS.setdefault("agents/inspector/test-runner.md", []).append(("v21.11", 17))
 # Files a later release changes outside the signed table's rows, with the release: v20.6 renders every hook command under
 # the factory's own interpreter ({{python}}), so every type's settings template changes.
 LATER_FILES = {"agents/%s/settings.template.json" % t: "v20.6"
