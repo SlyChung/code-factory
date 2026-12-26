@@ -1206,3 +1206,9 @@ its own commits:
 - [x] K1, an agent's launch through a file (`<tools_dir>/launch/<stem>.sh`), only its name typed.
 - [x] K2, an agent is up only while claude itself runs in its session (`bin/agentup.py`); `factory up` waits to see it.
 - [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
+
+## v21.9 (the owner's mailbox, 2026-12-25: the collector stops on a board of more than 512 tasks; built on v21.8)
+
+- [x] K1, the Efficiency pass: a letter's tasks from its name's parts, each letter looked at a fixed number of times, one pass
+  at a time (`monitor/collector/efficiency_records.py`, `efficiency_source.py`; `monitor/tests/test_v21_9_one_pass.py`).
+- [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.

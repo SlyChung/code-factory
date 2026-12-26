@@ -16,6 +16,7 @@ factory-up on a tmux server of the test's own, with a stand-in named `claude` th
 import json
 import os
 import shlex
+import signal
 import shutil
 import stat
 import subprocess
@@ -316,6 +317,25 @@ class Again(Real):
         self.assertIn("already up", out[1][0])
         self.assertEqual([c["argv"][-1] for c in self.seen()], ["the job"])
 
+    def test_a_restart_of_a_start_whose_session_is_there_is_a_down_to_it(self):
+        # a review of v21.9: an up that took the down's mark away before the start had read it: a failed start
+        self.write_toml("start_seen_seconds = 20\n")
+        self.slow_shell(4)
+        first = subprocess.Popen(["bash", U_UP, "up", "store"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                 env=dict(os.environ, TMPDIR=self.sb, CLAUDE_ARGS="'the job'"), start_new_session=True)
+        self.assertTrue(self.wait_for(lambda: self.pane_pid()))
+        time.sleep(1)
+        os.killpg(first.pid, signal.SIGSTOP)              # it looks again only once the owner's up is waiting for it
+        try:
+            self.run_up("down", "store")
+            self.assertFalse(self.pane_pid())
+            second = self.start("up", "store")
+            time.sleep(2)
+        finally:
+            os.killpg(first.pid, signal.SIGCONT)
+        out = [p.communicate(timeout=60) for p in (first, second)]
+        self.assertEqual((first.returncode, second.returncode), (5, 0), out)
+
     def test_a_job_for_a_session_already_up_is_said_not_to_be_given(self):
         import floor
         import repair
@@ -443,6 +463,74 @@ class Failed(Real):
             h.write(CLAUDE)
         code, out, err = self.run_up("up", "store")
         self.assertEqual(code, 0, err)
+
+    def ending_server(self, times, meanwhile=":"):
+        """tmux as it answers while its server ends, the first `times` sessions asked of it, and what is run meanwhile.
+        -> the file of the asks."""
+        real, asks = shutil.which("tmux", path="/usr/bin:/usr/local/bin:/bin"), os.path.join(self.sb, "asks")
+        with open(os.path.join(self.sb, "fakebin", "tmux"), "w") as h:
+            h.write('#!/bin/bash\nif [ "$1" = new-session ]; then echo x >> "%s"\n'
+                    '  [ "$(wc -l < "%s")" -gt %d ] || { %s; echo "server exited unexpectedly" >&2; exit 1; }\nfi\n'
+                    'exec %s "$@"\n' % (asks, asks, times, meanwhile, real))
+        os.chmod(os.path.join(self.sb, "fakebin", "tmux"), 0o755)
+        return asks
+
+    def test_a_start_that_meets_the_tmux_server_ending_is_made_again(self):
+        # v21.9: closing the last session ends the server; about one start in a thousand right after it met it ending
+        self.ending_server(1)
+        code, out, err = self.run_up("up", "store")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.state(), "up")
+
+    def test_a_down_while_a_start_has_no_session_yet_ends_the_start(self):
+        # v21.9: it said "already down", and the agent came up after it
+        self.ending_server(1, meanwhile="bash %s down store >&2" % shlex.quote(FACTORY_UP))
+        code, out, err = self.run_up("up", "store", CLAUDE_ARGS="'the job'")
+        self.assertIn("already down", err)
+        self.assertEqual(code, 5, err)
+        self.assertIn("factory down closed it meanwhile", err)
+        self.assertNotIn("toy-store", subprocess.run(["tmux", "ls"], capture_output=True, text=True).stdout)
+        self.assertEqual(self.run_up("up", "store")[0], 0, "the next start is its own")
+
+    def test_a_start_that_ends_so_closes_no_session_whose_name_begins_with_its_own(self):
+        self.shell_session("toy-store-api")
+        self.ending_server(99, meanwhile="bash %s down store >&2" % shlex.quote(FACTORY_UP))
+        self.assertEqual(self.run_up("up", "store", CLAUDE_ARGS="'the job'")[0], 5)
+        self.assertIn("toy-store-api", subprocess.run(["tmux", "ls"], capture_output=True, text=True).stdout)
+
+    def test_a_down_types_nothing_in_a_session_whose_name_begins_with_its_agents(self):
+        # its own went between the look and the keys: tmux takes the longer name for the one that is not there
+        self.shell_session("toy-store-api")
+        real = shutil.which("tmux", path="/usr/bin:/usr/local/bin:/bin")
+        with open(os.path.join(self.sb, "fakebin", "tmux"), "w") as h:
+            h.write('#!/bin/bash\n%s "$@"; code=$?\n[ "$1" != list-sessions ] || echo toy-store\nexit $code\n' % real)
+        os.chmod(os.path.join(self.sb, "fakebin", "tmux"), 0o755)
+        code, out, err = self.run_up("down", "store")
+        self.assertNotIn("already down", out + err)
+        self.assertIn("store", out, err)
+        self.assertIn("toy-store-api", subprocess.run([real, "ls"], capture_output=True, text=True).stdout)
+        text = subprocess.run([real, "capture-pane", "-p", "-t", "=toy-store-api:"], capture_output=True, text=True).stdout
+        self.assertNotIn("/exit", text)
+
+    def test_a_start_whose_session_goes_types_nothing_in_one_whose_name_begins_with_it(self):
+        self.shell_session("toy-store-api")
+        real = shutil.which("tmux", path="/usr/bin:/usr/local/bin:/bin")
+        with open(os.path.join(self.sb, "fakebin", "tmux"), "w") as h:      # its session goes as soon as it is made
+            h.write('#!/bin/bash\n%s "$@"; code=$?\n[ "$1" != new-session ] || %s kill-session -t =toy-store\nexit $code\n'
+                    % (real, real))
+        os.chmod(os.path.join(self.sb, "fakebin", "tmux"), 0o755)
+        self.assertEqual(self.run_up("up", "store")[0], 1)
+        time.sleep(0.5)
+        text = subprocess.run([real, "capture-pane", "-p", "-t", "=toy-store-api:"], capture_output=True, text=True).stdout
+        self.assertNotIn("store.sh", text)
+
+    def test_a_tmux_that_makes_no_session_is_asked_three_times_and_said(self):
+        asks = self.ending_server(99)
+        code, out, err = self.run_up("up", "store")
+        self.assertEqual(code, 1)
+        self.assertIn("store: tmux new-session failed", err)
+        with open(asks) as h:
+            self.assertEqual(len(h.readlines()), 3)
 
     def test_a_shell_in_the_shell_does_not_hide_what_runs_in_it(self):
         # the eighth review: an rc file that ends in `bash`: the inner shell was noted, and the owner's editor under it lost

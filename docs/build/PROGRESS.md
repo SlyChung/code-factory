@@ -2849,3 +2849,67 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   clone: 9,531 run, 9,525 passed, 1 failed, 5 skipped. The one, `test_v20_halt_door`, looks for the restart's command in
   `fleetfresh.restart` itself, where a small inner function had taken it: written out again, with no change in what it
   does. That file, the new one and every file that names fleetfresh, run again: 25 files, none failed.
+- 2026-12-25 V21.9 K1, the collector's stops. The Efficiency pass compiled a pattern a task for every letter; past 512 tasks
+  Python's cache holds none of them. The names are read by their parts. Timing a whole pass on an invented factory (650 tasks,
+  20,000 letters) found a second spot, every letter gone through again for each work package: 61 s with the
+  first repair alone, 8 s with both, the same records. Chosen beyond the letters: one pass at a time, as every Roadmap request began its own. New file
+  `monitor/tests/test_v21_9_one_pass.py`, 7 tests: 4 failed and 1 errored on the code before, 0 now.
+- 2026-12-25 V21.9, the first review: 2 findings, both real, each fixed with a test that failed on the code before. A request
+  that waited for a first pass slower than a minute began another; one that found a pass under way cleared Health's failing line.
+- 2026-12-25 V21.9, the second review: 2 findings, both real, each fixed with a test that failed on the code before. After one
+  failed pass every request failed for the length of the next; a pass that never ended was never named, and held all others.
+- 2026-12-25 V21.9, the third review: 3 findings, all real, each fixed with a test that failed on the code before. The board's
+  loop waited for a request's first pass; the Efficiency screen showed old records' figures as new; a request whose own pass
+  failed was not served the records there were.
+- 2026-12-25 V21.9, the fourth review: 3 findings, all real, each fixed with a test that failed on the code before. A pass
+  that failed after its read, the board's loop's or a request's, was off Health at the next poll; one the board's loop itself
+  was stuck in was never named.
+- 2026-12-25 V21.9, the fifth review: 1 finding, real, fixed with a test that failed on the code before: the Roadmap priced its
+  goals from old records and could not say so. The monitor's and the pages' suites before it: 2,038 run, 0 failed, 1 skipped.
+- 2026-12-25 V21.9, the sixth review: 1 finding, real, fixed with a test that failed on the code before: passes that work but
+  take minutes lost the Roadmap its estimates. The bound now allows for two passes of the last one's length.
+- 2026-12-25 V21.9, the seventh review: 1 finding, real, fixed with a test that failed on the code before: the sixth's bound
+  still lost the estimates to a pass slower than the last. They go only when the last read failed or a pass is stuck.
+- 2026-12-25 V21.9, the eighth review: 1 finding, real, fixed with a test that failed on the code before: with the records no
+  longer read, Efficiency set today's tokens against an old day's requirements. It shows its last document with its age, as
+  before v21.9; the Roadmap follows the same rule.
+- 2026-12-25 V21.9, the ninth review: clear. The tenth, of the same change on `v22-dev`: 1 finding, real, fixed with a test that
+  failed on the code before: a failure raised again to each request kept every one's frames (the eighth round's fix had lost
+  what prevented it).
+- 2026-12-25 V21.9, the eleventh review: 1 finding, that a pass which never ends is not replaced. Kept so, and said so in the
+  CHANGELOG: git's calls have a minute each, Health names such a pass, and a second would wait on the same disk.
+- 2026-12-25 V21.9, the twelfth review: 1 finding, real, fixed with a test that failed on the code before: with a request in
+  the first pass after a start, the board's loop made the lanes' lines from no records. It leaves them until there are some.
+- 2026-12-25 V21.9, the thirteenth review: 1 finding, real, fixed with a test that failed on the code before: Health went on
+  naming the failure before a stuck pass, not the stuck pass.
+- 2026-12-25 V21.9, the fourteenth review: clear. The full run on that code (`24219ad`), as an ordinary user on the full clone:
+  9,549 run, 9,544 passed, 0 failed, 5 skipped (no Claude CLI, Python 3.10 or playwright here; the drain's python3 fallback;
+  the retired verdict template). A run before it had stopped at a concrete work-order number in the new test, since taken out.
+- 2026-12-25 V21.9, GitHub's run on Python 3.12: 1 of 9,547 failed, `test_a_helper_is_known_after_a_start_that_failed_too`: tmux
+  said "server exited unexpectedly" to a start made just after the only session was closed. Not the test's fault: it was
+  reproduced with tmux alone (6 of about 6,000 under load), and `factory up` after `factory down` can meet it. `factory-up`
+  asks again. 2 tests, both failing on the code before.
+- 2026-12-25 V21.9, the review of that: 1 finding, real: `test_v20_halt_door` reads which functions start a session, and the
+  first way of asking again had moved the command out of them. It stays in its callers.
+- 2026-12-25 V21.9, the second review of that: 1 finding, real (older, and asking again made it longer), fixed with a test that
+  failed on the code before: a `factory down` during a start that had no session yet did not stop the start.
+- 2026-12-25 V21.9, the third review of that: 2 findings, both real. A start ended so, and a down, could reach a session whose
+  name begins with the agent's: exact names now, 2 tests that failed on the code before. The watcher and the MCP server are
+  not asked for again: they come up after the agents, and a down meanwhile would not have stopped them.
+- 2026-12-25 V21.9, the fourth review of that: 1 finding, real, fixed with a test that failed on the code before: a down while
+  the agent's environment was being made was still lost. The mark is cleared as a start begins, no later.
+- 2026-12-25 V21.9, the fifth review of that: 2 findings, both real, each fixed with a test that failed on the code before. The
+  start's own typing and closing by exact name too; a restart during a long environment build left the agent down.
+- 2026-12-25 V21.9, the sixth review of that: 2 findings, both real, each fixed with a test. A down is undone by the owner's
+  own next start alone, never the kit's; and not once the start going on had its session, which read it as a failure.
+- 2026-12-25 V21.9, the seventh review of that: 2 findings, both real, each fixed with a test. Each down's mark is now its
+  own, and a start is ended by any mark that came after it was asked for, also while it waits for another start; a stop of
+  the kit's own that finds no session leaves none.
+- 2026-12-25 V21.9, the eighth review of that: 2 findings, both real, each fixed with a test. Which downs came before a start
+  is read when `factory up` is typed, for every agent it names (a bare down in the middle of a bare up leaves the watcher and
+  the MCP server down too), and a mark is never taken away: the start asked for after it notes it as undone.
+- 2026-12-25 V21.9, the ninth review of that: 4 findings, all in what the fourth to the eighth had added: a down that ends a
+  start still making its environment. Decided: taken out, with its tests. The fault is older than v21.9 and not needed for
+  it, and each fix brought new cases (OPEN.md Q41). What stays: the start asked for again, the down that comes
+  between those tries (about a second), and exact session names. The entries of the fourth to the eighth above describe
+  what was taken out, but for the exact names of the fifth.

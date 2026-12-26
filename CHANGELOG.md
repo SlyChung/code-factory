@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v21.9 | at the tag | The monitor keeps beating on a large board: the Efficiency screen's pass reads a letter's tasks from its name, looks at each letter once, and runs one at a time | monitor | proposed |
 | v21.8 | at the tag | An agent's start is never cut off: the launch goes through a file, however long its first prompt; and a session counts as up only while claude itself runs in it | kit | proposed |
 | v21.7 | at the tag | Where every place is, on one screen: which are open, who holds each and on which order, which are lent to the inspector and which could be filled now, with a day's or a fortnight's history from a record that is never trimmed | monitor | proposed |
 | v21.6 | at the tag | A quick check of the usage before a hold lifts: one small call asks for the week's figure just before the clock would lift a hold, and the dashboard says when the week was read and by what | kit | proposed |
@@ -79,6 +80,63 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v21.9
+
+**v21.9: the monitor's collector no longer stops on a large board.** From three letters of 2026-12-23 and 2026-12-25: the
+collector stood stopped about 70% of a day, and no idle agent is told its next order while it does. No agent's file
+changes, so no `upgrades/` file and no window for the millwright. It carries v21.8, whose own steps are below.
+
+### The Efficiency pass (K1)
+
+- **What was wrong.** `read_letters` (`monitor/collector/efficiency_records.py`) built a search pattern for every task on
+  the board, for every letter. Python keeps 512 compiled patterns. With more tasks than that each was compiled again for
+  every letter: some 20 minutes a pass at 607 tasks and 20,000 letters, started again as soon as it ended.
+- **Now** a letter's tasks are read from the parts of its name, with no pattern. The same tasks are found, in the order the
+  patterns gave (longest first).
+- **A second slow spot in the same pass.** For each work package, and for each task whose component is no crew
+  repository's, all the letters were gone through again. Each letter is now looked at a fixed number of times. On an
+  invented factory of 650 tasks and 20,000 letters, 8,600 of them work packages or inspections, the pass took 61 seconds
+  with the first repair alone and 8 with both, and returned the same records.
+- **One pass at a time.** The board's loop and every Roadmap and Efficiency request asked for a pass once the records were a
+  minute old, and each began a whole one of its own beside those under way. Now one that finds a pass under way goes on with
+  the records there are; only while there are none yet does it wait for the first.
+  Health keeps a failed pass until one has worked, and names one still under way after ten minutes. Records no longer read,
+  and more than three minutes old, make no new figures: Efficiency shows its last document with its age, the Roadmap no
+  estimates.
+- **A pass that never ends** (a disk that does not answer; git is given a minute a call) keeps the records as they are until
+  it ends or the monitor is restarted (`factory monitor restart`): a second one beside it would wait on the same disk.
+
+### Fixed on the way
+
+- `factory up` right after the last tmux session was closed (`factory down`, or an agent's bare shell) could be told by tmux
+  that its server had exited, and that agent was not started. Its session is asked for again,
+  three times in all, half a second apart (`bin/factory-up` `made`).
+- `factory down <agent>` between those tries ends the start. One that comes earlier, while the agent's environment is made,
+  still says "already down", and the agent comes up after it, as before (OPEN.md Q41).
+- A start and a `factory down <agent>` type and close in that agent's session alone. With the session gone meanwhile, tmux took one whose
+  name begins with it (`store`, `store-api`).
+
+### Not changed
+
+- The pass still runs on the board's loop, after the board, the work and the places, and before the lanes' lines.
+- Every pass still opens each letter's header lines again; and an event is still written to the history while the fleet's
+  lock is held, so a history that answers slowly holds the lanes up.
+
+### Defaults one edit can undo
+
+| Default | Where | Value |
+| --- | --- | --- |
+| A request that finds a pass under way is served from the records before it | `monitor/collector/efficiency_source.py` `poll` | on |
+| When a pass still under way is said to be stuck, and a request stops waiting for the first | `monitor/collector/efficiency_source.py` `STUCK_SECONDS` | 10 minutes |
+| How old the records are before Efficiency says so, and before a failed read or a stuck pass stops new figures | `monitor/collector/efficiency_source.py` `OLD_SECONDS` | 3 minutes |
+
+### Upgrading
+
+From v21.7 or v21.8: `factory verify`, and once it passes `factory apply kit forget` when a way back from the last install is
+kept (the kit takes no other release while one is); `factory apply kit v21.9`; `factory verify`; then `factory down`,
+`factory up`, and `factory monitor restart`. A factory already on v21.8 needs no `factory down` and `factory up`: what
+changed since is the monitor's code and how `factory up` starts a session.
 
 ## v21.8
 

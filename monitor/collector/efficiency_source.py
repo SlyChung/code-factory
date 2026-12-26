@@ -28,6 +28,8 @@ import kept
 
 LATE_DAYS = 31               # v21.7: the most days the watcher's first turn after a stop has written again
 CACHE_SECONDS = 60.0
+STUCK_SECONDS = 600.0    # v21.9: a pass under way for longer is said to be stuck, on Health
+OLD_SECONDS = 180.0      # v21.9: records older than this make no new figures once a read has failed or a pass is stuck
 KEPT_SECONDS = 30.0      # v21 (K8): a range's document is served this long before it is built again
 KEPT_RANGES = 16         # ranges kept at once; the oldest asked goes first
 FLEET_TYPES = ("vault", "planner", "inspector")   # serve every task: measured against the fleet's requirements
@@ -57,6 +59,9 @@ class EfficiencySource:
         self.checks = checks or (lambda: [])   # v21.6 (K2): the usage checks on record (bin/usagecheck.py)
         self.turned_day = None           # v21.7: the day of the watcher's newest turn seen here
         self.lock = threading.Lock()
+        self.reading = threading.Lock()  # v21.9: held for one whole pass, so there is never a second beside it
+        self.ended, self.failed = 0, None    # v21.9: the passes ended, and what the last one failed with, or None
+        self.began, self.unread = None, False    # v21.9: when the pass under way began, or None; the last read failed
         self.wait, self._kept = wait, {}    # v21 (K8): {(from, to): kept.Kept} when wait is set
         self._changes, self._changes_lock = None, threading.Lock()   # v21 (repair p4): (read_at, changes)
         self.costs = None
@@ -69,16 +74,87 @@ class EfficiencySource:
                 self.costs = order_costs.OrderCosts(vault, types=getattr(factory_site.SITE, "types", {}))
                 store.track_orders(self.costs.order_of)
 
-    def poll(self):
-        """Re-read the records when they are older than CACHE_SECONDS."""
-        now = self.clock()
-        if self.read_at is not None and now - self.read_at < CACHE_SECONDS:
+    def poll(self, serve=False):
+        """Re-read the records when they are older than CACHE_SECONDS. v21.9: one pass at a time. The board's loop and
+        every Roadmap and Efficiency request ask for it, and before it each began a whole pass of its own beside the
+        others. One that finds a pass under way makes none.
+
+        The board's loop never waits for another's pass. It is told that the last one failed until one has worked, whoever
+        made it: Health reads a quiet poll as one that worked. A request (serve) goes on with the records there are; only
+        while there are none yet does it wait for the first. A pass that never ends is not replaced (another would wait on
+        the same disk): Health names it, and `factory monitor restart` ends it."""
+        if not self._old():
+            return self._no_pass(serve)
+        ended = self.ended
+        if not self.reading.acquire(timeout=self._patience(serve)):
+            return self._no_pass(serve)
+        try:
+            if self.ended != ended:                # one ended while this one waited, however long it took
+                return self._no_pass(serve)
+            now = self.began = self.clock()
+            try:
+                try:
+                    rec = efficiency_records.read(**self.args)
+                except Exception:
+                    self.unread = True
+                    raise
+                with self.lock:
+                    self.records, self.read_at, self.unread = rec, now, False
+                if self.store is not None:
+                    self.record_base(rec, now)
+                self.failed = None
+            except Exception as problem:
+                self.failed = problem
+                if not serve or self.read_at is None:
+                    raise
+            finally:
+                self.ended, self.began = self.ended + 1, None
+        finally:
+            self.reading.release()
+
+    def _patience(self, serve):
+        """How long a poll waits for a pass under way: only a request does, with no records yet, until it is stuck."""
+        if not serve or self.read_at is not None:
+            return 0
+        began = self.began
+        return STUCK_SECONDS if began is None else min(STUCK_SECONDS, max(0, began + STUCK_SECONDS - self.clock()))
+
+    def _no_pass(self, serve):
+        """What a poll that made no pass of its own ends with: nothing, or why there may be no fresh records."""
+        if serve and self.read_at is not None:
             return
-        rec = efficiency_records.read(**self.args)
-        with self.lock:
-            self.records, self.read_at = rec, now
-        if self.store is not None:
-            self.record_base(rec, now)
+        if self.failed is not None:
+            raise self._failure()
+        if serve:
+            raise TimeoutError("the first pass has not ended")
+
+    def _failure(self):
+        """What the last pass failed with, to be raised again: without its traceback, which would grow by a request's
+        frames, and hold what is in them, each time it is raised."""
+        return (self.failed or RuntimeError("the records could not be read")).with_traceback(None)
+
+    def _no_longer_read(self):
+        """Raises when the records are older than OLD_SECONDS because the last read failed or a pass is stuck: today's
+        tokens against an old day's tasks and requirements make figures that are wrong. The Efficiency screen then has its
+        last document with its age (kept.py), the Roadmap no estimates. A pass that is only slow stops neither."""
+        if self.clock() - self.read_at > OLD_SECONDS:
+            if self.unread:
+                raise self._failure()
+            if self.stuck() is not None:
+                raise TimeoutError("a pass has not ended")
+
+    def first_under_way(self):
+        """Whether there are no records yet and a pass is reading them; no longer once it is stuck."""
+        return self.read_at is None and self.reading.locked() and self.stuck() is None
+
+    def stuck(self):
+        """When the pass under way began, once it has run for STUCK_SECONDS; else None. Asked by Health's own reading of
+        what fails (collector.failing_sources), as the board's loop may be the one that is in it."""
+        began = self.began
+        return began if began is not None and self.clock() - began >= STUCK_SECONDS else None
+
+    def _old(self):
+        return self.read_at is None or self.clock() - self.read_at >= CACHE_SECONDS
 
     def record_base(self, rec, now):
         """K8: the day's base measures (the records, the ledger's session starts, the meter, and what keeping it all
@@ -184,13 +260,16 @@ class EfficiencySource:
         if got is None:
             return kept.pending(info, "the ledger", self.clock)
         code, doc = got
+        if code == 200 and doc.get("read_at") is not None and self.clock() - doc["read_at"] > OLD_SECONDS:
+            info = dict(info, as_of=doc["read_at"], age=self.clock() - doc["read_at"])      # v21.9: as old as its records
         if code == 200 and info["age"] is not None and info["age"] > KEPT_SECONDS:
             doc = kept.stamp(doc, info, self.clock)
         return code, doc
 
     def _doc(self, frm, to):
-        self.poll()
-        now = self.clock()
+        self.poll(serve=True)
+        self._no_longer_read()
+        now, read_at = self.clock(), self.read_at
         ws = self.week_start()
         tw = dict(history_store.TOKEN_WEIGHT)
         mw = {k.lower(): v for k, v in history_store.MODEL_WEIGHT.items()}
@@ -204,6 +283,7 @@ class EfficiencySource:
         doc["vault_work"] = self.vault_work(tw, mw, frm, to)         # v18.3 (K4)
         doc["orders"] = self.store.order_rows() if hasattr(self.store, "order_rows") else []   # v19.4 (K6)
         doc["timeline"] = self.timeline()
+        doc["read_at"] = read_at                                     # v21.9: when its records were read (epoch seconds)
         self.add_compactions(doc, frm, to)
         doc["weights_rows"] = self.mark_fitted(doc.get("fit") or {})
         doc["from"] = None if frm is None else datetime.datetime.fromtimestamp(frm, self.tz).date().isoformat()
@@ -325,10 +405,12 @@ class EfficiencySource:
 
     def estimates(self, goals):
         """K7: {goal id: estimate} for the Roadmap: a planned goal on its requirements, a working one on those left, a goal
-        with no tasks `not broken down yet`; none for an accomplished goal. Priced at the last four complete weeks."""
+        with no tasks `not broken down yet`; none for an accomplished goal. Priced at the last four complete weeks.
+        v21.9: raises when the records are no longer read, and the Roadmap shows none."""
         if self.store is None:
             return {}
-        self.poll()
+        self.poll(serve=True)
+        self._no_longer_read()
         now = self.clock()
         ws = self.week_start()
         ws = ws if ws is not None else now

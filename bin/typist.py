@@ -774,7 +774,7 @@ def main(argv):
         return 0 if key("tmux", target, text) else 1
     if what == "shell":
         return 0 if shell("tmux", target, text) else 1
-    outcome, _ = line("tmux", target, target.split(":")[0], text, pause=0.5, tries=2, blind=True)
+    outcome, _ = line("tmux", target, target.split(":")[0].lstrip("="), text, pause=0.5, tries=2, blind=True)
     return 0 if outcome == SUBMITTED else 1
 
 

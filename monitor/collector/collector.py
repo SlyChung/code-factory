@@ -328,6 +328,9 @@ class App:
             else:
                 with self.lock:
                     self.failing.pop(name, None)
+        first = getattr(self.efficiency, "first_under_way", None)
+        if first is not None and first():
+            return                            # v21.9: a request's first pass: no records yet to make the lines from
         try:
             self.poll_lanes()                 # v16.6 (K2): after the board and the Efficiency source it reads
         except Exception as e:                # the type only
@@ -344,7 +347,12 @@ class App:
     def failing_sources(self):
         """v15.1: the polled parts failing now, for Health: [{source, since (ISO, its first failure), error (the type)}]."""
         with self.lock:
-            items = sorted(self.failing.items())
+            failing = dict(self.failing)
+        stuck = getattr(self.efficiency, "stuck", None)      # v21.9: a pass that does not end, the board's loop in it or not
+        began = stuck() if stuck is not None else None
+        if began is not None:
+            failing["efficiency"] = {"since": failing.get("efficiency", {}).get("since", began), "error": "TimeoutError"}
+        items = sorted(failing.items())
         return [{"source": n, "since": self.iso(f["since"]), "error": f["error"]} for n, f in items]
 
     def efficiency_doc(self, query):
