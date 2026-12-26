@@ -508,6 +508,15 @@ class TestFormat(DrainCase):
         self.assertEqual(f.run(agent="wright")[0], 0, "once per letter")
         self.assertEqual(f.snapshot(), before, "the letter stays as it is")
 
+    def test_a_run_request_is_no_letter(self):
+        # v21.11: `factory board run` writes it, with front matter; the stop was held for it, as unread mail
+        f = self.wright()
+        for folder in ("runs", "runs/handled"):
+            os.makedirs(os.path.join(f.root, "mail", folder), exist_ok=True)
+            f.letter("%s-wright-%s-a-request.md" % (self.today, folder.replace("/", "-")), "---\ntask: t1\n---\n",
+                     folder=os.path.join(f.root, "mail", folder))
+        self.assertEqual(f.run(agent="wright"), (0, ""))
+
     def test_a_letter_in_the_protocol_s_block_brings_nothing(self):
         f = self.wright()
         f.letter("%s-wright-install-report.md" % self.today, "**From:** wright\n**To:** owner\n**Asking for:** awareness\n",

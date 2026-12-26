@@ -267,6 +267,7 @@ new_format=()
 if [ -n "${CORR:-}" ] && [ -d "$CORR" ]; then
   while IFS= read -r f; do
     [ -e "$f" ] || continue
+    case "$f" in "${RUNS:-$CORR/runs}"/*) continue ;; esac      # v21.11: a run request, which the kit wrote (factory board run)
     grep -qxF "format:$(basename "$f")" "$SEEN" && continue
     first="$(grep -m1 -v '^[[:space:]]*$' "$f" 2>/dev/null || true)"
     case "$first" in '**'[A-Za-z]*':**'*) continue ;; esac
