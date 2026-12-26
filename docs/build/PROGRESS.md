@@ -2913,3 +2913,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   it, and each fix brought new cases (OPEN.md Q41). What stays: the start asked for again, the down that comes
   between those tries (about a second), and exact session names. The entries of the fourth to the eighth above describe
   what was taken out, but for the exact names of the fifth.
+- 2026-12-26 V21.9, the tenth review of that: clear. The full run on that code (`b55b531`), as an ordinary user on the full clone:
+  9,556 run, 9,551 passed, 0 failed, 5 skipped. Logged here, with v21.10, so that PR 73's head stays the one tested: the
+  owner asked for v21.9 that night, and for what was left in a release after it.
+- 2026-12-26 V21.10: `factory down` ends a start that has no session yet (OPEN.md Q41, closed). The owner's down leaves a
+  mark of its own, apart from v21.8's; a start reads which were there when it was asked for. A restart and the kit's own
+  stops leave none. 11 tests, 7 of them failing on v21.9's code; the other 4 hold cases that v21.9's reviews found.
