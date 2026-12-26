@@ -344,6 +344,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
                           "proven": gproven + sum(task_rows[t]["proven"] for t in tids)})
 
     added = unplanned._added(log)
+    planned = {board._goal_of(t) for t in rec.tasks.values()}      # its own: one carried into it is no plan for it (floor.taskless_goals)
     phases_out = []
     for n in sorted(numbers, key=_phase_key):
         p = record_of.get(n)
@@ -356,7 +357,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         scope = {"defined": bool(gs) and not scope_gaps,
                  "who": unplanned.holder(scope_gaps[0], added)[0] if scope_gaps else (None if gs else "owner")}
         steps = {"scope": scope, "goals": len(gs),
-                 "tasks": {"done": sum(1 for g in gs if g["tasks"]), "of": len(gs)},
+                 "tasks": {"done": sum(1 for g in gs if g["id"] in planned), "of": len(gs)},
                  "ordered": {"done": sum(1 for t in ts if t["orders"] or (t["no_orders"] or {}).get("when") == "never"
                                          or t["state"] == "done"), "of": len(ts)}}
         if p is not None:

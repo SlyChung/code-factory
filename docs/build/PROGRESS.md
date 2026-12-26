@@ -2978,3 +2978,5 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-26 V21.11, the fourteenth review: 3 findings, all real, each fixed (the fence's 9 checks and 2 monitor tests failing on the
   commit before): the write fence lets a `factory board` command's help through; the monitor's Board and Work screens show a
   carried task in the goal it is worked in (`vaultnotes.carried_worked`, which `board.carried_goals` and the collector share).
+- 2026-12-26 V21.11, the fifteenth review: 1 finding, real, fixed (1 monitor test failing on the commit before): a goal with only a
+  carried task still counts as being planned on the Work screen.

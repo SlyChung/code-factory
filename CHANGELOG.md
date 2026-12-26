@@ -105,8 +105,9 @@ and a window for the millwright.
 
 ### The board's commands (K4, K5, K7, K8)
 
-- **`--help` and `-h` print the usage and do nothing,** for any agent and any of the commands. `factory board rule <order> confirm --help` filed the ruling. A
-  word that reads as an option the command does not take is refused, not taken as text, and nothing is written.
+- **`--help` and `-h` print the usage and do nothing,** for any agent and any of the commands. `factory board rule <order>
+  confirm --help` filed the ruling. A word that reads as an option the command does not take is refused, not taken as
+  text, and nothing is written.
 - **A task moved to another goal takes its record's old file with it in the same commit.** The removal was left in the
   vault's tree. The kit's pass commits the removals older releases left, and touches no other missing file.
 - **A run request can be refiled while its order is held on it** (`--refiles`). The order's own hold refused it. A
