@@ -2120,7 +2120,7 @@ def no_step_of_his(rec, item, verb, ordered=False):
     front, was = item.get("front") or {}, rec.tasks[item["id"]]
     if (front.get("type"), front.get("component")) != ("chore", "owner"):
         return
-    left, before = floor.left_of(requirements(item)), floor.left_of(requirements(was))
+    left, before = floor.left_of(requirements(item)), requirements(was)
     runs = {r["id"] for r in floor.runs_of(left)}
     had = {r["id"] for r in before} - {r["id"] for r in floor.runs_of(before)}
     if (was.get("front") or {}).get("state") == "done" and runs - {r["id"] for r in floor.runs_of(requirements(was))} - set(item.get("gained") or []):
@@ -2128,6 +2128,9 @@ def no_step_of_his(rec, item, verb, ordered=False):
                       "--chore)" % (verb, item["id"]))
     if not task_orders(rec, item["id"]) and not ordered:
         return
+    undone = ({r["id"] for r in left} - runs) & (had - {r["id"] for r in floor.left_of(before)})      # met no longer
+    if undone and (was.get("front") or {}).get("state") != "done":
+        item["gained"] = sorted(set(item.get("gained") or []) | undone)      # owed: open until he has taken it
     his = [r["id"] for r in left if r["id"] not in runs and not closing._built(rec, item["id"], r["id"]) and (
         r["id"] not in had or ordered or verb == "set")]
     if his:

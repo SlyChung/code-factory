@@ -243,6 +243,18 @@ class AnOwnersChore(P.Planner):
         with self.assertRaises(self.board.Refused):
             self.board.add_requirement(self.vault, "clock-t6", "The shelf is up", "planner", NOW)
 
+    def test_a_step_of_his_recorded_met_can_be_put_right(self):
+        for old, new in (("- The disk is bougth ^%s", "- The disk is bought ^%s"), ("  met:: bought", "")):
+            with self.subTest(old=old):
+                self.chore("clock-t6", run=True)
+                disk = self.board.add_requirement(self.vault, "clock-t6", "The disk is bougth", "planner", NOW)
+                self.board.edit_line(self.vault, "clock-t6", "- The disk is bougth ^%s" % disk, "- The disk is bougth ^%s\n  met:: bought" % disk, "planner", NOW)
+                self.board.add_order(self.vault, "clock-t6", "builders", NOW, "planner", covers=[self.rid])
+                self.board.edit_line(self.vault, "clock-t6", old % disk if "%" in old else old, new % disk if "%" in new else new, "planner", NOW)
+                self.orders_done()
+                self.assertEqual(self.state(), "open", "until he records it")
+                self.setUp()
+
     def test_the_command_s_orders_leave_the_other_run_to_ask_for(self):
         self.chore("clock-t6", run=True)
         self.board.add_requirement(self.vault, "clock-t6", "The store is moved", "planner", NOW, run_owner=True)

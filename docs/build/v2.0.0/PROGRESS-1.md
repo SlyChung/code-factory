@@ -62,3 +62,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   done stays done, and a run added to it is refused.
 - 2026-12-28 K1, the sixteenth review: 2 findings, both real, fixed (2 tests failing on the commit before): a done chore with no order
   took another run; and a step of his there before stopped every other edit of the chore.
+- 2026-12-28 K1, the seventeenth review: 1 finding, real, fixed (1 test failing on the commit before): a step of his recorded met could
+  not be put right; now it can, and the chore is open until he records it.
