@@ -1241,35 +1241,15 @@ def tasks_with_orders(config):
 NOT_A_TRADE = ("vault", "owner")      # v19: a chore of these components is never the kit's to hand out
 
 
-def no_orders_for(task, orders=()):
+def no_orders_for(task):
     """Whether no work order is written for a task: a chore of the vault's or the owner's. v2.0.0 (K1): one of the owner's
-    with a run of his still to ask for (`run:: owner`) has one, for the agent that files the request: nobody was told. orders:
-    those it has."""
+    with a run of his to ask for (`run:: owner`), and no step he takes himself first, has one, for the agent that files the
+    request: nobody was told."""
+    import board
     front = task.get("front") or {}
     if front.get("type") != "chore" or front.get("component") not in NOT_A_TRADE:
         return False
-    return front["component"] != "owner" or not run_to_ask(task, orders)
-
-
-def run_to_ask(task, orders=()):
-    """Whether a run of the owner's is left that no order covers, for a request an agent files, and no step of his own before it."""
-    import board
-    runs = {r["id"] for r in runs_of(left_of(board.requirements(task)))} - covered(orders)
-    return bool(runs) and not steps_of_his(task, orders)
-
-
-def steps_of_his(task, orders):
-    """v2.0.0: [the requirements of an owner's chore he has still to take himself]: not met, not his to run, and built by no order
-    before the chore was his; one he recorded met and put back (`undone`) is his whatever its orders cover."""
-    import board
-    import closing
-    runs = {r["id"] for r in runs_of(board.requirements(task))}
-    return [r["id"] for r in left_of(board.requirements(task)) if r["id"] not in runs and (
-        r["id"] in (task.get("undone") or []) or not closing.built_by(orders, r["id"]))]
-
-
-def covered(orders):
-    return {c for o in orders for c in o.get("covers") or []}
+    return front["component"] != "owner" or _asks(board.requirements(task)) != "run"
 
 
 def run_asked(rec, tid):
@@ -1610,7 +1590,7 @@ def order_jobs(rec):
                                                                  and not board.owed(rec, tid))
                 or tid in gapped or (all_met(t) and not aside)):
             continue
-        if no_orders_for(t, by_task.get(tid, ())) or run_asked(rec, tid):
+        if no_orders_for(t) or run_asked(rec, tid):
             continue
         if not phase_open(rec, st.homes[tid]):
             continue

@@ -693,11 +693,7 @@ def _reaches(waits, start, end):
 
 def _built(rec, tid, requirement):
     """The order that built a requirement, once it and every other order covering it are done; its tests alone build nothing."""
-    return built_by(board.task_orders(rec, tid), requirement)
-
-
-def built_by(orders, requirement):
-    covering = [o for o in orders if requirement in (o.get("covers") or [])]
+    covering = [o for o in board.task_orders(rec, tid) if requirement in (o.get("covers") or [])]
     done = [o["id"] for o in covering if o.get("kind") != "tests"]
     return done[-1] if done and all(o["status"] == "done" for o in covering) else None
 
@@ -815,7 +811,7 @@ def merge(vault, tid, into, why, who, now, ticked=()):
         if len(rec.tasks[tid].get("carried") or []) > len(target.get("carried") or []):
             had = {c.get("phase"): c.get("requirements") or 0 for c in target.get("carried") or []}         # merging starts no count again
             target["carried"] = [dict(c, requirements=had.pop(c.get("phase"), 0)) for c in rec.tasks[tid]["carried"]]
-        board.no_step_of_his(rec, target, "merge")
+        board.stands(rec, target, "merge")
         front = target["front"]
         for key in ("builds", "tables", "replaces"):          # what of the spec it was to build, and the tests it may replace
             more = [x for x in (rec.tasks[tid].get("front") or {}).get(key) or [] if x not in (front.get(key) or [])]

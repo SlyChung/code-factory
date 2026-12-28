@@ -738,7 +738,7 @@ def change(vault, nid, fields, who, now, why=None, _derived=False):
                 if _phase_of_goal(rec, here) != _phase_of_goal(rec, there):
                     item.pop("list")              # v22.3 (K1): what one phase listed is no list of another's
             if kind == "tasks" and "component" in fields:
-                no_step_of_his(rec, item, "set")
+                stands(rec, item, "set")
         else:
             item.update(fields)
         shut = kind == "goals" and "phase" in fields and any(        # a closed phase's goals give on what their lines carry
@@ -1754,26 +1754,13 @@ def aside(rec, task):
 
 def owed(rec, task):
     """v22.3 (K3): the requirements a merge gave this task, or `edit` said otherwise once met, that no order of it covers
-    and the code does not meet yet. While there are any it is not done, whatever its orders of before say. v2.0.0: and an
-    owner's chore's runs of his that none of its orders covers, when they say what they cover; not one of a chore recorded done,
-    before this release: it stays done. A step of his put back to not met (`undone`) is owed, whatever order covered it."""
+    and the code does not meet yet. While there are any it is not done, whatever its orders of before say."""
     item = rec.tasks.get(task) or {}
-    if item.get("left"):
+    if not item.get("gained") or item.get("left"):
         return []
     import unplanned
-    front, orders = item.get("front") or {}, task_orders(rec, task)
-    gained, runs = item.get("gained") or [], []
-    covered = {c for o in orders for c in o.get("covers") or []}
-    if (front.get("type"), front.get("component")) == ("chore", "owner") and front.get("state") != "done":
-        import floor
-        if orders and all(o.get("covers") for o in orders):
-            runs = [r["id"] for r in floor.runs_of(requirements(item))]
-        if orders:
-            runs = runs + (item.get("undone") or [])
-            covered -= set(item.get("undone") or [])
-    if not gained and not runs:
-        return []
-    return [r["id"] for r in requirements(item) if (r["id"] in gained or r["id"] in runs) and r["id"] not in covered and not unplanned._met(r)]
+    covered = {c for o in task_orders(rec, task) for c in o.get("covers") or []}
+    return [r["id"] for r in requirements(item) if r["id"] in item["gained"] and r["id"] not in covered and not unplanned._met(r)]
 
 
 def rollup(rec, task):
@@ -2107,37 +2094,49 @@ def add_requirement(vault, owner_id, sentence, who, now, run_owner=False, spec=N
             at = next((i + 1 for i, r in enumerate(block["requirements"]) if r.get("raw", "x").strip() == ""), 0)
         block["requirements"].insert(at, entry)
         if kind == "tasks":
-            no_step_of_his(rec, item, "add requirement")
+            stands(rec, item, "add requirement")
         _save(vault, rec, kind, item, who, now, "add requirement", {"requirement": rid})
         return rid
 
 
-def no_step_of_his(rec, item, verb, ordered=False):
-    """v2.0.0: what is refused of a chore of the owner's, by each command that would leave it so. One an agent has an order of, for
-    his run, is given no step he takes himself: no order covers one, and the chore would be done by its orders without it; what an
-    order not done says it covers makes no step of his an agent's. One done is given no other run: nobody would ask for it. item:
-    the task as it will read. ordered: an order is about to be written; then, and where it becomes his (`set`), a step it holds
-    already counts too."""
+def stands(rec, item, verb):
+    """v2.0.0: what a chore of the owner's asks for stands once an agent has an order of it, or it is done: its orders cover every run
+    of his and no step he takes himself, so what came or changed later would be nobody's. Refused, by each command that would change
+    it; its words may be put right. item: the task as it will read."""
     import floor
-    front, was = item.get("front") or {}, rec.tasks[item["id"]]
+    import unplanned
+    was = rec.tasks[item["id"]]
+
+    def shape(t):
+        front, reqs = t.get("front") or {}, requirements(t)
+        return (front.get("type"), front.get("component")) == ("chore", "owner"), {r["id"] for r in reqs}, {
+            r["id"] for r in floor.runs_of(reqs)}, {r["id"] for r in floor.left_of(reqs)}
+    (his, ids, runs, left), (his_now, ids_now, runs_now, left_now) = shape(was), shape(item)
+    done = (was.get("front") or {}).get("state") == "done"
+    if not (his or his_now) or not done and not any(o.get("kind") in unplanned.WORK for o in task_orders(rec, item["id"])):
+        return
+    if (his, ids, runs) != (his_now, ids_now, runs_now) or left_now - left:
+        raise Refused("%s: %s is a chore of the owner's, and %s: what it asks for stands. What is new is a chore of its own (factory board "
+                      "add task ... --chore)%s" % (verb, item["id"], "done" if done else "has an order an agent works by",
+                                                   "" if done else ", or its orders are withdrawn first (factory board withdraw)"))
+
+
+def covers_his_runs(rec, task, covers):
+    """v2.0.0: an order of a chore of the owner's covers every run of his still to ask for, and waits for the steps he takes himself."""
+    import closing
+    import floor
+    item = rec.tasks[task]
+    front, left = item.get("front") or {}, floor.left_of(requirements(item))
     if (front.get("type"), front.get("component")) != ("chore", "owner"):
         return
-    left, before = floor.left_of(requirements(item)), requirements(was)
-    runs = {r["id"] for r in floor.runs_of(left)}
-    had = {r["id"] for r in before} - {r["id"] for r in floor.runs_of(before)}
-    if (was.get("front") or {}).get("state") == "done" and runs - {r["id"] for r in floor.runs_of(requirements(was))} - set(item.get("gained") or []):
-        raise Refused("%s: %s is done: another run of the owner's is a chore of its own (factory board add task ... --component owner "
-                      "--chore)" % (verb, item["id"]))
-    if not task_orders(rec, item["id"]) and not ordered:
-        return
-    undone = ({r["id"] for r in left} - runs) & (had - {r["id"] for r in floor.left_of(before)})      # met no longer
-    if undone and (was.get("front") or {}).get("state") != "done":
-        item["undone"] = sorted(set(item.get("undone") or []) | undone)      # owed: open until he has taken it
-    his = [i for i in floor.steps_of_his(item, task_orders(rec, item["id"])) if i not in had or ordered or verb == "set"]
+    runs = [r["id"] for r in floor.runs_of(left)]
+    his = [r["id"] for r in left if r["id"] not in runs]
     if his:
-        raise Refused("%s: %s is a chore of the owner's for a run an agent asks for, and %s is a step he takes himself: %s (factory board met "
-                      "%s --where \"<where it shows>\")" % (verb, item["id"], his[0], "it is recorded once he has taken it" if his[0] in had else
-                      "it is a chore of its own (factory board add task ... --component owner --chore), or done already", his[0]))
+        raise Refused("add order: %s is a step the owner takes himself, first: it is recorded once he has (factory board met %s --where "
+                      "\"<where it shows>\")" % (his[0], his[0]))
+    if any(r not in covers and not closing._built(rec, task, r) for r in runs):
+        raise Refused("add order: an order of a chore of the owner's covers each run of his left: --covers %s" % ",".join(
+            r for r in runs if not closing._built(rec, task, r)))
 
 
 def edit_line(vault, nid, old, new, who, now):
@@ -2190,7 +2189,7 @@ def edit_line(vault, nid, old, new, who, now):
                     r["lines"] = kept               # and it is owed (K3), or the task would be done without it
                     new_item["gained"] = sorted(set(new_item.get("gained") or []) | {r["id"]})
         if kind == "tasks":
-            no_step_of_his(rec, new_item, "edit")
+            stands(rec, new_item, "edit")
         if kind == "goals":
             placed = _homed(rec, new_item, who, "edit")
             if placed:
@@ -3046,7 +3045,7 @@ def issue_order(config, task, agent, now, who, after=(), covers=(), text=None, r
     if rec.tasks[task].get("drop"):
         import closing
         closing._asked_to_drop(rec, task, "order")
-    no_step_of_his(rec, rec.tasks[task], "add order", ordered=True)
+    covers_his_runs(rec, task, covers)
     two = config.board.get("tests_and_code", "two") == "two"
     said = {"text": " ".join(text.split())} if (text or "").strip() else {}
     if risk is not None:                 # v22.2 (K3): left out, the order is not marked and its inspection judges it

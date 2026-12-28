@@ -68,3 +68,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   step of his hid it once it was put back to not met; and Efficiency took a chore open again for another run as a refused report.
 - 2026-12-28 K1, the nineteenth review: 2 findings, both real, fixed (2 tests failing on the commit before): what is still the owner's
   to do himself on a chore is worked out in one place (floor.steps_of_his), read by the planner's list and by every refusal.
+- 2026-12-28 K1, the twentieth review: 4 findings, all real, and like the ten before them all about an owner's chore changed after its
+  order was out. The marks and counts of rounds 13 to 19 are taken out for one rule (`board.stands`, OPEN Q42): what it asks for stands
+  once an order is out or it is done, and an order covers every run of his left (`covers_his_runs`). `owed`, Efficiency and `_built`
+  are V22.3's again.
