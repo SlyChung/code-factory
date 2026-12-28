@@ -38,5 +38,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   off in one command; and a run that passed, asked for from a letter, is named in the planner's job. `LONG`'s limit goes from 15 to
   16 files, for v21.8's.
 - 2026-12-28 K1, the seventh review: 3 findings; 2 fixed (2 tests failing on the commit before): the monitor's Board shows a built
-  task where it stays; an owner's chore is not done while a step of his own is left. The third, a run request written into the queue by
+  task where it stays; an owner's chore was done while a step of his own was left (see the next). The third, a run request written into the queue by
   hand, is a limit (CHANGELOG): requests are filed by their form.
+- 2026-12-28 K1, the eighth review: 4 findings, all real (3 tests failing on the commit before). Three came of the seventh's fix,
+  an owner's chore reopened for a step of his own; it is gone, and such a step is refused on a chore an agent has an order of: it
+  is a chore of its own. The fourth: a run recorded met is not asked for again at the check.

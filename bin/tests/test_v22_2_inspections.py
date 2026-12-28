@@ -352,6 +352,11 @@ class TheBrief(Inspected):
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout
 
+    def test_a_run_recorded_met_is_not_asked_for_again(self):
+        r = {"id": "alpha-t1-r3", "text": "It is installed", "lines": ["  run:: owner", "  met:: he ran it on 12-20, exit 0"]}
+        self.assertIn("its row is `passing` where the place it is met at shows that he ran it, with exit 0",
+                      " ".join(self.ins._marks(r, self.ins.MET, met=True)))
+
     def test_it_names_a_run_of_the_owner_s_that_ended_well(self):
         r = self.run_board("add", "requirement", "alpha-t1", "The clock is installed", "--run-owner", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)

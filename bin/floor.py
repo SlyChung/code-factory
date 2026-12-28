@@ -1584,7 +1584,7 @@ def order_jobs(rec):
                                                                  and not board.owed(rec, tid))
                 or tid in gapped or (all_met(t) and not aside)):
             continue
-        if no_orders_for(t) or run_asked(rec, tid):
+        if no_orders_for(t) and tid not in by_task or run_asked(rec, tid):
             continue
         if not phase_open(rec, st.homes[tid]):
             continue

@@ -123,17 +123,23 @@ class AnOwnersChore(P.Planner):
         self.assertIn("clock-t6", self.listed())
         self.assertEqual(floor.owner_chores_at(self.vault)[0]["run"], "run")
 
-    def test_it_is_not_done_while_a_step_of_his_own_is_left(self):
+    def test_one_given_out_takes_no_step_of_his_own(self):
         self.chore("clock-t6", run=True)
         oid = self.board.add_order(self.vault, "clock-t6", "builders", NOW, "planner", covers=[self.rid])
-        disk = self.board.add_requirement(self.vault, "clock-t6", "The disk is bought", "planner", NOW)
+        with self.assertRaises(self.board.Refused) as e:
+            self.board.add_requirement(self.vault, "clock-t6", "The disk is bought", "planner", NOW)
+        self.assertIn("a chore of its own", str(e.exception))
         with self.board.locked(self.vault):
             rec = self.board.load(self.vault)
             self.board._save_many(self.vault, rec, [("orders", dict(rec.orders[oid], status="done"))], "test", NOW, "set")
-        self.assertEqual(self.board.task_state(self.board.load(self.vault), "clock-t6"), "open")
-        self.assertNotIn("clock-t6", self.listed(), "his to do")
-        self.board.met(self.vault, disk, "bought, 12-28", "owner", NOW)
         self.assertEqual(self.board.task_state(self.board.load(self.vault), "clock-t6"), "done")
+
+    def test_another_run_added_to_one_given_out_is_the_planner_s(self):
+        self.chore("clock-t6", run=False)                                   # covered already, before this release
+        self.board.add_order(self.vault, "clock-t6", "builders", NOW, "planner", covers=[self.rid])
+        self.assertNotIn("clock-t6", self.listed())
+        self.board.add_requirement(self.vault, "clock-t6", "The clock is started", "planner", NOW, run_owner=True)
+        self.assertIn("clock-t6", self.listed())
 
     def test_its_order_s_repository_is_not_known(self):
         import places
