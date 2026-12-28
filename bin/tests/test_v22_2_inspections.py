@@ -360,12 +360,12 @@ class TheBrief(Inspected):
         self.filed(first, self.answer(first))
         oid = self.report("code", files={"store/clock.py": "a = 3\n"})
 
-        def said(result, at):
+        def said(result, at, on=None):
             with self.board.locked(self.vault):
                 self.board._save_many(self.vault, self.rec(), [("runs", {
                     "id": "a-run", "by": "smiths", "request": "a-run.md", "result": result, "result_at": at, "orders": [first],
                     "at": NOW})], "test", NOW, "run")
-            return self.brief(oid)
+            return self.brief(on or oid)
         self.assertIn("its row is `owner run`, with its `run`", self.brief(oid))
         words = "or `passing` where one that ended with exit 0 is that run, made on the code as it is now: a-run (%s, 2027-01-15 08:00 UTC)" % first
         self.assertNotIn("a-run", said("ran, exit 2", NOW))
@@ -374,6 +374,11 @@ class TheBrief(Inspected):
         self.report("code", files={"store/clock.py": "a = 4\n"}, oid=oid, at=NOW + 2 * MIN)
         self.assertNotIn("a-run", self.brief(oid), "run before the denial: the code has changed since")
         self.assertIn("a-run", said("ran, exit 0", NOW + 3 * MIN))
+        with self.board.locked(self.vault):                  # the denied order withdrawn, another in its place
+            o = json.loads(json.dumps(self.o(oid)))
+            new = dict(o, id="wo-99", rulings=[])
+            self.board._save_many(self.vault, self.rec(), [("orders", dict(o, status="withdrawn")), ("orders", new)], "test", NOW, "set")
+        self.assertNotIn("a-run", said("ran, exit 0", NOW, "wo-99"), "it ran on the code of the order denied")
 
     def test_it_gives_the_order_whole(self):
         oid = self.report()

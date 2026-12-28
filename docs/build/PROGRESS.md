@@ -3361,3 +3361,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-28 K1, the full run of 5817925e: 4 things left by the merge, each put right: the day's `list-panes`, the fence's count
   (3,158), the Work screen's sample, and the times of v21.8's and v21.11's test files. `test_v21_8_launch.py` takes about 415 s
   here, real starts in a real tmux, so `LONG` names it.
+- 2026-12-28 K1, the third review: 6 findings, all real, each fixed (6 tests failing on the commit before): a line of another goal
+  edited moved a task that stays; a goal moved into a phase with lists sent its tasks away; an order denied and replaced left its
+  old run on offer; Health counts one request for one run, and none from before a denial (`board.runs_ended_well`, which the
+  brief shares); the inspector's waiting run request is replaced once, as a trade's.

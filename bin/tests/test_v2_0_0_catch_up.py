@@ -11,6 +11,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "monitor", "collector"))
+import test_v19_2_run_form as RF  # noqa: E402
 import test_v19_3_planner as P  # noqa: E402
 
 NOW, MIN = P.NOW, 60
@@ -85,6 +86,28 @@ class AnOwnersChore(P.Planner):
         self.board.add_requirement(self.vault, "clock-t6", "The clock is started", "planner", NOW, run_owner=True)
         self.assertEqual(floor.owner_chores_at(self.vault)[0]["asked"], "run", "nobody has asked for the second")
 
+    def test_one_request_is_for_one_run(self):
+        import floor
+        self.chore("clock-t6", run=True)
+        second = self.board.add_requirement(self.vault, "clock-t6", "The clock is started", "planner", NOW, run_owner=True)
+        oid = self.requested("clock-t6", "ran, exit 0")
+        with self.board.locked(self.vault):
+            rec = self.board.load(self.vault)
+            self.board._save_many(self.vault, rec, [("orders", dict(rec.orders[oid], covers=[self.rid, second]))], "test", NOW, "set")
+        self.assertEqual(floor.owner_chores_at(self.vault)[0]["asked"], "run", "one order, two runs, one request")
+
+    def test_a_run_from_before_a_denial_is_asked_for_again(self):
+        import floor
+        self.chore("clock-t6", run=True)
+        oid = self.requested("clock-t6")
+        self.board.result(self.vault, "a-run", "ran, exit 0", "kit", NOW)
+        self.assertIsNone(floor.owner_chores_at(self.vault)[0]["asked"])
+        with self.board.locked(self.vault):
+            rec = self.board.load(self.vault)
+            self.board._save_many(self.vault, rec, [("orders", dict(rec.orders[oid], rulings=[
+                {"verdict": "deny", "by": "inspector", "at": NOW + MIN}]))], "test", NOW, "set")
+        self.assertEqual(floor.owner_chores_at(self.vault)[0]["asked"], "run")
+
     def test_a_chore_with_a_step_of_his_own_too_is_his_until_that_is_met(self):
         import floor
         self.chore("clock-t6", run=True)
@@ -119,6 +142,28 @@ class ThePlannersTurns(P.Planner):
             self.turn(NOW + (k + 2) * MIN)
         self.assertEqual([next((k for k in ("spec@", "lists@", "orders@") if k in s[1]), s[1]) for s in self.planner_starts()][:3],
                          ["spec@", "lists@", "spec@"])
+
+
+class TheInspectorsRun(RF.RunForm):
+    def test_its_waiting_request_is_replaced_once(self):
+        with self.board.locked(self.vault):
+            rec = self.board.load(self.vault)
+            self.board._save_many(self.vault, rec, [("orders", dict(rec.orders[self.wo], status="done", rulings=[
+                {"verdict": "confirm", "by": "inspector", "at": NOW, "runs": ["clock-t2-r1"]}]))], "test", NOW, "set")
+
+        def ask(**more):
+            args = self.whole()
+            return self.board.request_run(self.config(), dict(zip(args[::2], args[1::2]), order=self.wo, **more), "inspector", NOW)
+        first = ask()
+        ask(**{"--refiles": first})
+        with self.assertRaises(self.board.Refused) as e:
+            ask(**{"--refiles": first})
+        self.assertIn("name that one in --refiles", str(e.exception))
+        self.assertEqual(len(self.queue()), 2, "one replacement: two would both run")
+
+
+for _name in [n for n in dir(RF.RunForm) if n.startswith("test_")]:
+    setattr(TheInspectorsRun, _name, None)              # its own cases run in its own file
 
 
 if __name__ == "__main__":

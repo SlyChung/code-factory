@@ -180,6 +180,35 @@ class Carried(C.Checking):
         self.assertNotIn("stays", self.t("shop-t2"))
         self.assertNotIn("list", self.t("shop-t2"), "phase 5's list is none of phase 6's")
 
+    def test_a_line_of_another_goal_edited_does_not_move_it(self):
+        self.sent_on_before_the_lists()
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.tasks["shop-t2"]["front"]["goal"] = "[[clock-g1]]"
+            here = "carried forward:: [[shop-t2]] - with the shop \u00b7 to [[shop-g1]]"
+            rec.goals["clock-g1"]["body"].append({"text": [here]})
+            rec.goals["clock-g1"]["front"]["state"] = "accomplished"
+            self.board._save_many(self.vault, rec, [("tasks", rec.tasks["shop-t2"]), ("goals", rec.goals["clock-g1"])], "test", NOW, "set", {})
+        self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g1")
+        self.cmd("owner", "edit", "clock-g1", here, here.replace("with the shop", "it is the shop's"))
+        self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g1", "an older line of shop-g1 sends it on: nobody wrote that again")
+        self.assertEqual(self.t("shop-t2")["list"]["on"], "must")
+        self.cmd("owner", "edit", "clock-g1", here.replace("with the shop", "it is the shop's"), "carried forward:: [[shop-t2]] - now \u00b7 to [[shop-g2]]")
+        self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g2", "shop-g1 is off its way")
+
+    def test_a_goal_moved_into_a_phase_with_lists_keeps_what_it_works_on(self):
+        self.sent_on_before_the_lists()
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.phases["phase-5"]["lists"] = None
+            rec.tasks["shop-t2"].pop("stays")
+            seven = dict(rec.phases["phase-6"], id="phase-7", number="7", order=7.0, opened="2026-12-01", lists={"by": "owner", "at": NOW})
+            self.board._save_many(self.vault, rec, [("phases", rec.phases["phase-5"]), ("tasks", rec.tasks["shop-t2"]), ("phases", seven)], "test", NOW, "set", {})
+        self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g1")
+        self.cmd("owner", "set", "shop-g1", "phase=7")
+        self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g1")
+        self.assertEqual(self.t("shop-t2")["list"]["on"], "must")
+
     def test_a_phase_closed_without_lists_gives_a_task_on_off_its_list(self):
         self.sent_on_before_the_lists()
         with self.board.locked(self.vault):

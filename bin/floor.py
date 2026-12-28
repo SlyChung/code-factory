@@ -1264,10 +1264,18 @@ def _asks(requirements):
     return None if not runs else "run" if len(runs) == len(left) else "rest"
 
 
-def _requested(rec, task):
-    """The requirements a run request that waits for the owner, or ran with exit 0, was filed for: what its order covers."""
-    asked = {o for r in rec.runs.values() if r.get("result") in (None, "ran, exit 0") for o in r.get("orders") or []}
-    return {c for o in asked if (rec.orders.get(o) or {}).get("task") == task for c in rec.orders[o].get("covers") or []}
+def _requested(rec, task, runs):
+    """Of runs, the task's requirements the owner runs: those a request that waits for him, or ended with exit 0, was filed
+    for. A request names an order, not a requirement: where its orders cover several, there is one for each."""
+    import board
+    mine = {i: set(o.get("covers") or []) & set(runs) for i, o in rec.orders.items() if o.get("task") == task}
+    good = [r for r in rec.runs.values() if not r.get("result")] + board.runs_ended_well(rec, task)
+    out = set()
+    for rid in runs:
+        on = {i for i, covers in mine.items() if rid in covers}
+        if len([r for r in good if on & set(r.get("orders") or [])]) >= max(1, len(set().union(*[mine[i] for i in on]))):
+            out.add(rid)
+    return out
 
 
 def kit_hands(config, task):
@@ -1361,7 +1369,7 @@ def owner_chores_at(vault_dir):
                 else:
                     under[-1].append(line)
             tid = props.get("id") or os.path.basename(rel)[:-3]
-            had = _requested(rec, tid) if rec is not None else ()
+            had = _requested(rec, tid, [i for i, l in zip(ids[1:], under[1:]) if _asks([l])]) if rec is not None else ()
             out.append({"task": tid, "state": props.get("state"),
                         "asked": _asks(under[1:]) and _asks([l for i, l in zip(ids[1:], under[1:]) if i not in had])})
     return sorted(out, key=lambda c: c["task"])

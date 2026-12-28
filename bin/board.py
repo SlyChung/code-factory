@@ -740,6 +740,8 @@ def change(vault, nid, fields, who, now, why=None, _derived=False):
         else:
             item.update(fields)
         sent = _homed(rec, item, who, "set") if kind == "goals" and {"after", "state"} & set(fields) else []
+        if kind == "goals" and "phase" in fields:
+            sent += _kept(rec, item)
         if sent:                                  # v22.3 (K1): `after` says where a line with no goal named sends a task;
             #                                       one accomplished gives on what its lines carry (closing.ways)
             return _save_many(vault, rec, [(kind, item)] + sent, who, now, "set", fields)
@@ -1282,7 +1284,7 @@ def request_run(config, f, who, now):
         raise Refused("%s is no work order of the board" % oid)
     last = (o.get("rulings") or [{}])[-1]     # v22.2: a row it has just ruled the owner's to run; the order is ruled on, and
     ruled = last.get("by") == who and last.get("verdict") == "confirm" and bool(last.get("runs")) and o["status"] != "held"       # waits for nothing
-    old = _replaced(config, f, who) if o.get("agent") == who else None
+    old = _replaced(config, f, who) if ruled or o.get("agent") == who else None
     if not ruled and (o.get("agent") != who or not (
             o["status"] == "picked" or o["status"] == "held" and old and ("run", old) in _waits(o))):
         raise Refused("run: %s is %s, %s's; a run request is filed on your own picked order, or on one held on the "
@@ -1799,6 +1801,15 @@ def _goal_of(task):
         return vaultnotes.board_id(task["front"].get("goal") or "")
     except vaultnotes.Malformed:
         return None
+
+
+def runs_ended_well(rec, task):
+    """v2.0.0: [the task's run requests that ran with exit 0], by ID, but for those from before a denial of one of its orders:
+    they ran on other code."""
+    mine = {i: o for i, o in rec.orders.items() if task and o.get("task") == task}
+    denied = max([r.get("at") or 0 for o in mine.values() for r in o.get("rulings") or [] if r.get("verdict") == "deny"] or [0])
+    return [r for _, r in sorted(rec.runs.items()) if r.get("result") == "ran, exit 0" and (r.get("result_at") or 0) >= denied
+            and any(o in mine for o in r.get("orders") or [])]
 
 
 def task_state(rec, task):
@@ -2773,14 +2784,30 @@ def _homed(rec, goal, who, verb):
     st = closing.of(rec)
     was, goals, tasks = st.homes, rec.goals, rec.tasks
     said = _sent_by(goals.get(goal["id"]) or {}, goal) if verb == "edit" else set()       # v2.0.0: a line written since a task
-    freed = {t: {k: v for k, v in tasks[t].items() if k != "stays"} for t in said            # not built was kept where it
-             if t in tasks and tasks[t].get("stays") and not st.done(t)}                      # was listed is the newer word
-    rec.goals, rec.tasks = dict(goals, **{goal["id"]: goal}), dict(tasks, **freed)
-    try:
+    rec.goals = dict(goals, **{goal["id"]: goal})                                          # not built was kept where it
+    try:                                                                                 # was listed is the newer word,
+        way = closing.ways(rec) if said else {}                                          # of that goal, or of one before it
+        freed = {t: {k: v for k, v in tasks[t].items() if k != "stays"} for t in said      # that sends the task elsewhere
+                 if t in tasks and tasks[t].get("stays") and not st.done(t)
+                 and (tasks[t]["stays"] == goal["id"] or tasks[t]["stays"] not in way[t])}
+        rec.tasks = dict(tasks, **freed)
         now = closing.homes(rec)
     finally:
         rec.goals, rec.tasks = goals, tasks
     return _moved(rec, now, freed, who, verb)
+
+
+def _kept(rec, goal):
+    """v2.0.0: a goal moved to another phase takes along what it works on, and nothing comes back to it: whether its lines
+    give a task on goes by its phase (closing.ways), and nobody wrote one. goal: its item as it will read. -> [("tasks", item)]"""
+    import closing
+    was, goals = closing.of(rec).homes, rec.goals
+    rec.goals = dict(goals, **{goal["id"]: goal})
+    try:
+        now = closing.homes(rec)
+    finally:
+        rec.goals = goals
+    return [("tasks", dict(json.loads(json.dumps(rec.tasks[t])), stays=was[t])) for t in sorted(was) if was[t] != now[t]]
 
 
 def _sent_by(before, after):

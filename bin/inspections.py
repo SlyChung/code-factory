@@ -785,11 +785,8 @@ def brief(config, oid, now=None, start=False):
     out.append("procedure: skill %s" % ("inspect-a-tests-order" if asked == TESTS else "inspect-a-code-order"))
     may = set(board.coverable(rec, o))
     out.append("requirements:")
-    denied = max([r.get("at") or 0 for r in earlier(o)] or [0])      # v2.0.0: what ran before a denial ran on other code
-    ran = ["%s (%s, %s)" % (i, w, datetime.datetime.fromtimestamp(x.get("result_at") or 0, datetime.timezone.utc).strftime(
-        "%Y-%m-%d %H:%M UTC")) for i, x in sorted(rec.runs.items()) for w in (x.get("orders") or [])[:1]
-        if x.get("result") == "ran, exit 0" and task and (rec.orders.get(w) or {}).get("task") == o["task"]
-        and (x.get("result_at") or 0) > denied]
+    ran = ["%s (%s, %s)" % (x["id"], ", ".join(x["orders"]), datetime.datetime.fromtimestamp(
+        x.get("result_at") or 0, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")) for x in board.runs_ended_well(rec, o.get("task"))]
     for r in board.requirements(task) if task else []:
         if r["id"] in may:
             out.append("- ^%s %s%s%s" % (r["id"], r["text"], " [test: %s]" % tests[r["id"]] if tests.get(r["id"]) else "",
