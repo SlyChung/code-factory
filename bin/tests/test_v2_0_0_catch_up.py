@@ -7,6 +7,7 @@ that agent; one with nothing to ask for stays the owner's, named on Health.
 import os
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -133,6 +134,37 @@ class AnOwnersChore(P.Planner):
             rec = self.board.load(self.vault)
             self.board._save_many(self.vault, rec, [("orders", dict(rec.orders[oid], status="done"))], "test", NOW, "set")
         self.assertEqual(self.board.task_state(self.board.load(self.vault), "clock-t6"), "done")
+
+    def test_no_command_gives_one_given_out_a_step_of_his_own(self):
+        import closing
+        self.chore("clock-t6", run=True)
+        disk = self.board.add_requirement(self.vault, "clock-t6", "The disk is bought", "planner", NOW)
+        args = (self.config(), "clock-t6", "builders", NOW, "planner")
+        with self.assertRaises(self.board.Refused) as e:
+            self.board.issue_order(*args, covers=[self.rid])
+        self.assertIn("factory board met %s" % disk, str(e.exception))
+        self.board.met(self.vault, disk, "bought", "owner", NOW)
+        self.board.issue_order(*args, covers=[self.rid])
+        self.assertNotIn("clock-t6", self.listed())
+        with self.assertRaises(self.board.Refused):
+            self.board.edit_line(self.vault, "clock-t6", "## Requirements", "## Requirements\n\n- The shelf is up. ^clock-t6-r9", "planner", NOW)
+        self.board.add_task(self.vault, "clock-t7", "clock-g1", "a chore", "planner", NOW, component="owner", kind="chore")
+        self.board.add_requirement(self.vault, "clock-t7", "The shelf is up", "planner", NOW)
+        with mock.patch.object(closing, "_leaves", return_value=[]), self.assertRaises(self.board.Refused) as e:
+            closing.merge(self.vault, "clock-t7", "clock-t6", "one cause", "planner", NOW)
+        self.assertIn("a chore of its own", str(e.exception))
+
+    def test_a_chore_of_the_vault_s_with_its_order_is_never_the_planner_s(self):
+        self.chore("clock-t7", run=False, component="vault")
+        self.board.add_order(self.vault, "clock-t7", "vault", NOW, "kit", covers=[self.rid])
+        self.board.add_requirement(self.vault, "clock-t7", "The page reads so", "planner", NOW)
+        self.assertNotIn("clock-t7", self.listed())
+
+    def test_one_from_before_with_a_step_left_beside_its_order_is_not_the_planner_s(self):
+        self.chore("clock-t6", run=True)
+        self.board.add_requirement(self.vault, "clock-t6", "The disk is bought", "planner", NOW)
+        self.board.add_order(self.vault, "clock-t6", "builders", NOW, "planner", covers=[self.rid])
+        self.assertNotIn("clock-t6", self.listed())
 
     def test_another_run_added_to_one_given_out_is_the_planner_s(self):
         self.chore("clock-t6", run=False)                                   # covered already, before this release

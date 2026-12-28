@@ -811,6 +811,7 @@ def merge(vault, tid, into, why, who, now, ticked=()):
         if len(rec.tasks[tid].get("carried") or []) > len(target.get("carried") or []):
             had = {c.get("phase"): c.get("requirements") or 0 for c in target.get("carried") or []}         # merging starts no count again
             target["carried"] = [dict(c, requirements=had.pop(c.get("phase"), 0)) for c in rec.tasks[tid]["carried"]]
+        board.no_step_of_his(rec, target, "merge")
         front = target["front"]
         for key in ("builds", "tables", "replaces"):          # what of the spec it was to build, and the tests it may replace
             more = [x for x in (rec.tasks[tid].get("front") or {}).get(key) or [] if x not in (front.get(key) or [])]

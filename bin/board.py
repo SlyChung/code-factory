@@ -2054,10 +2054,6 @@ def add_requirement(vault, owner_id, sentence, who, now, run_owner=False, spec=N
         kind, item = rec.find(owner_id)
         if kind not in ("tasks", "goals"):
             raise Refused("add requirement: %s is no task or goal of the board" % owner_id)
-        if kind == "tasks" and not run_owner and task_orders(rec, owner_id) and (item["front"].get("type"), item["front"].get(
-                "component")) == ("chore", "owner"):
-            raise Refused("add requirement: %s is a chore of the owner's an agent has an order of, for his run (--run-owner): a step he "
-                          "takes himself is a chore of its own (factory board add task ... --component owner --chore)" % owner_id)
         item = json.loads(json.dumps(item))
         used = [int(r["id"].rsplit("-r", 1)[1]) for r in requirements(item) if re.search(r"-r[0-9]+$", r["id"])]
         rid = "%s-r%d" % (owner_id, max([0] + used) + 1)
@@ -2073,8 +2069,26 @@ def add_requirement(vault, owner_id, sentence, who, now, run_owner=False, spec=N
         if at == 0:
             at = next((i + 1 for i, r in enumerate(block["requirements"]) if r.get("raw", "x").strip() == ""), 0)
         block["requirements"].insert(at, entry)
+        if kind == "tasks":
+            no_step_of_his(rec, item, "add requirement")
         _save(vault, rec, kind, item, who, now, "add requirement", {"requirement": rid})
         return rid
+
+
+def no_step_of_his(rec, item, verb, ordered=None):
+    """v2.0.0: a chore of the owner's an agent has an order of, for his run, holds no step he takes himself: no order covers
+    one, and the chore would be done by its orders without it. Refused, by each command that would leave one there. item: the
+    task as it will read. ordered: the requirements an order about to be written covers."""
+    import floor
+    front, orders = item.get("front") or {}, task_orders(rec, item["id"])
+    if (front.get("type"), front.get("component")) != ("chore", "owner") or not orders and ordered is None:
+        return
+    covered = floor.covered(orders) | set(ordered or ())
+    his = [r["id"] for r in requirements(item) if r["id"] not in covered and floor.left_of([r]) and not floor.runs_of([r])]
+    if his:
+        raise Refused("%s: %s is a chore of the owner's for a run an agent asks for, and %s is a step he takes himself: it is a chore of "
+                      "its own (factory board add task ... --component owner --chore), or done already (factory board met %s "
+                      "--where \"<where it shows>\")" % (verb, item["id"], his[0], his[0]))
 
 
 def edit_line(vault, nid, old, new, who, now):
@@ -2126,6 +2140,8 @@ def edit_line(vault, nid, old, new, who, now):
                                       "(`factory board add task`), under an open goal, if none carries it yet" % (r["id"], nid))
                     r["lines"] = kept               # and it is owed (K3), or the task would be done without it
                     new_item["gained"] = sorted(set(new_item.get("gained") or []) | {r["id"]})
+        if kind == "tasks":
+            no_step_of_his(rec, new_item, "edit")
         if kind == "goals":
             placed = _homed(rec, new_item, who, "edit")
             if placed:
@@ -2981,6 +2997,7 @@ def issue_order(config, task, agent, now, who, after=(), covers=(), text=None, r
     if rec.tasks[task].get("drop"):
         import closing
         closing._asked_to_drop(rec, task, "order")
+    no_step_of_his(rec, rec.tasks[task], "add order", covers)
     two = config.board.get("tests_and_code", "two") == "two"
     said = {"text": " ".join(text.split())} if (text or "").strip() else {}
     if risk is not None:                 # v22.2 (K3): left out, the order is not marked and its inspection judges it

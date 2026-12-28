@@ -1241,19 +1241,24 @@ def tasks_with_orders(config):
 NOT_A_TRADE = ("vault", "owner")      # v19: a chore of these components is never the kit's to hand out
 
 
-def no_orders_for(task):
+def no_orders_for(task, orders=()):
     """Whether no work order is written for a task: a chore of the vault's or the owner's. v2.0.0 (K1): one of the owner's
-    with a run of his still to ask for (`run:: owner`) has one, for the agent that files the request: nobody was told."""
+    with a run of his still to ask for (`run:: owner`) has one, for the agent that files the request: nobody was told. orders:
+    those it has."""
     front = task.get("front") or {}
     if front.get("type") != "chore" or front.get("component") not in NOT_A_TRADE:
         return False
-    return front["component"] != "owner" or not run_to_ask(task)
+    return front["component"] != "owner" or not run_to_ask(task, orders)
 
 
-def run_to_ask(task):
-    """Whether all that is left of the task is the owner's to run, through a run request an agent files."""
+def run_to_ask(task, orders=()):
+    """Whether all that is left of the task, what its orders cover aside, is the owner's to run, through a request an agent files."""
     import board
-    return _asks([r.get("lines") or [] for r in board.requirements(task)]) == "run"
+    return _asks([r for r in board.requirements(task) if r["id"] not in covered(orders)]) == "run"
+
+
+def covered(orders):
+    return {c for o in orders for c in o.get("covers") or []}
 
 
 def run_asked(rec, tid):
@@ -1265,11 +1270,21 @@ def run_asked(rec, tid):
         or any(not r.get("result") and board.run_task(r) == tid for r in rec.runs.values()))
 
 
+def left_of(requirements):
+    """Those not recorded met."""
+    return [r for r in requirements if not any(str(l).strip().startswith("met::") for l in r.get("lines") or [])]
+
+
+def runs_of(requirements):
+    """Those the owner runs."""
+    return [r for r in requirements if any(re.match(r"\s*run::\s*owner\b", str(l)) for l in r.get("lines") or [])]
+
+
 def _asks(requirements):
-    """Of the lines under each requirement: "run" when those not met are each the owner's to run (`run:: owner`); "rest" when
-    a step of his own is among them, which no order can cover: his first; None when no run is left to ask for."""
-    left = [lines for lines in requirements if not any(str(l).strip().startswith("met::") for l in lines)]
-    runs = [lines for lines in left if any(re.match(r"\s*run::\s*owner\b", str(l)) for l in lines)]
+    """"run" when those not met are each the owner's to run (`run:: owner`); "rest" when a step of his own is among them, which no
+    order can cover: his first; None when no run is left to ask for."""
+    left = left_of(requirements)
+    runs = runs_of(left)
     return None if not runs else "run" if len(runs) == len(left) else "rest"
 
 
@@ -1357,7 +1372,7 @@ def owner_chores_at(vault_dir):
                 else:
                     under[-1].append(line)
             out.append({"task": props.get("id") or os.path.basename(rel)[:-3], "state": props.get("state"),
-                        "run": _asks(under[1:])})
+                        "run": _asks([{"lines": lines} for lines in under[1:]])})
     return sorted(out, key=lambda c: c["task"])
 
 
@@ -1584,7 +1599,7 @@ def order_jobs(rec):
                                                                  and not board.owed(rec, tid))
                 or tid in gapped or (all_met(t) and not aside)):
             continue
-        if no_orders_for(t) and tid not in by_task or run_asked(rec, tid):
+        if no_orders_for(t, by_task.get(tid, ())) or run_asked(rec, tid):
             continue
         if not phase_open(rec, st.homes[tid]):
             continue
