@@ -2110,25 +2110,30 @@ def add_requirement(vault, owner_id, sentence, who, now, run_owner=False, spec=N
 
 
 def no_step_of_his(rec, item, verb, ordered=False):
-    """v2.0.0: a chore of the owner's an agent has an order of, for his run, holds no step he takes himself: no order covers
-    one, and the chore would be done by its orders without it. Refused, by each command that would leave one there. item: the
-    task as it will read. ordered: an order is about to be written. What an order not done says it covers makes no step of his an
-    agent's."""
-    import floor
-    front, orders = item.get("front") or {}, task_orders(rec, item["id"])
-    if (front.get("type"), front.get("component")) != ("chore", "owner") or not orders and not ordered:
-        return
+    """v2.0.0: what is refused of a chore of the owner's, by each command that would leave it so. One an agent has an order of, for
+    his run, is given no step he takes himself: no order covers one, and the chore would be done by its orders without it; what an
+    order not done says it covers makes no step of his an agent's. One done is given no other run: nobody would ask for it. item:
+    the task as it will read. ordered: an order is about to be written; then, and where it becomes his (`set`), a step it holds
+    already counts too."""
     import closing
-    his = [r["id"] for r in requirements(item) if not closing._built(rec, item["id"], r["id"]) and floor.left_of([r]) and not floor.runs_of([r])]
-    if his:
-        raise Refused("%s: %s is a chore of the owner's for a run an agent asks for, and %s is a step he takes himself: it is a chore of "
-                      "its own (factory board add task ... --component owner --chore), or done already (factory board met %s "
-                      "--where \"<where it shows>\")" % (verb, item["id"], his[0], his[0]))
-    was = rec.tasks[item["id"]]
-    new = {r["id"] for r in floor.runs_of(floor.left_of(requirements(item)))} - {r["id"] for r in floor.runs_of(floor.left_of(requirements(was)))}
-    if (was.get("front") or {}).get("state") == "done" and new - set(item.get("gained") or []):
+    import floor
+    front, was = item.get("front") or {}, rec.tasks[item["id"]]
+    if (front.get("type"), front.get("component")) != ("chore", "owner"):
+        return
+    left, before = floor.left_of(requirements(item)), floor.left_of(requirements(was))
+    runs = {r["id"] for r in floor.runs_of(left)}
+    had = {r["id"] for r in before} - {r["id"] for r in floor.runs_of(before)}
+    if (was.get("front") or {}).get("state") == "done" and runs - {r["id"] for r in floor.runs_of(requirements(was))} - set(item.get("gained") or []):
         raise Refused("%s: %s is done: another run of the owner's is a chore of its own (factory board add task ... --component owner "
                       "--chore)" % (verb, item["id"]))
+    if not task_orders(rec, item["id"]) and not ordered:
+        return
+    his = [r["id"] for r in left if r["id"] not in runs and not closing._built(rec, item["id"], r["id"]) and (
+        r["id"] not in had or ordered or verb == "set")]
+    if his:
+        raise Refused("%s: %s is a chore of the owner's for a run an agent asks for, and %s is a step he takes himself: %s (factory board met "
+                      "%s --where \"<where it shows>\")" % (verb, item["id"], his[0], "it is recorded once he has taken it" if his[0] in had else
+                      "it is a chore of its own (factory board add task ... --component owner --chore), or done already", his[0]))
 
 
 def edit_line(vault, nid, old, new, who, now):

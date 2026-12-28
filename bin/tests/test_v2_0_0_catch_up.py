@@ -226,6 +226,23 @@ class AnOwnersChore(P.Planner):
         with self.assertRaises(self.board.Refused):
             self.board.edit_line(self.vault, "clock-t6", "## Requirements", "## Requirements\n\n- The clock is started. ^clock-t6-r9\n  run:: owner", "planner", NOW)
 
+    def test_one_done_with_no_order_takes_no_other_run(self):
+        self.chore("clock-t6", run=True)
+        self.recorded(state="done")
+        with self.assertRaises(self.board.Refused):
+            self.board.add_requirement(self.vault, "clock-t6", "The clock is started", "planner", NOW, run_owner=True)
+
+    def test_a_step_there_before_stops_no_other_edit(self):
+        self.chore("clock-t6", run=True)
+        disk = self.board.add_requirement(self.vault, "clock-t6", "The disk is bougth", "planner", NOW)
+        self.board.add_order(self.vault, "clock-t6", "builders", NOW, "planner", covers=[self.rid])
+        self.board.edit_line(self.vault, "clock-t6", "- The disk is bougth ^%s" % disk, "- The disk is bought ^%s" % disk, "planner", NOW)
+        with self.assertRaisesRegex(self.board.Refused, "a step he takes himself"):     # his run made a step of his
+            self.board.edit_line(self.vault, "clock-t6", "  run:: owner", "  note:: by hand", "planner", NOW)
+        self.board.add_requirement(self.vault, "clock-t6", "The clock is started", "planner", NOW, run_owner=True)
+        with self.assertRaises(self.board.Refused):
+            self.board.add_requirement(self.vault, "clock-t6", "The shelf is up", "planner", NOW)
+
     def test_the_command_s_orders_leave_the_other_run_to_ask_for(self):
         self.chore("clock-t6", run=True)
         self.board.add_requirement(self.vault, "clock-t6", "The store is moved", "planner", NOW, run_owner=True)

@@ -60,3 +60,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-28 K1, the fifteenth review: 5 findings, all of the fix before it (what a chore owes was written down, and four commands did
   not write it). Taken back for one rule read live: a chore not recorded done owes each run of his that no order covers; one recorded
   done stays done, and a run added to it is refused.
+- 2026-12-28 K1, the sixteenth review: 2 findings, both real, fixed (2 tests failing on the commit before): a done chore with no order
+  took another run; and a step of his there before stopped every other edit of the chore.
