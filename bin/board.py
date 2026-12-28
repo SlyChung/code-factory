@@ -1756,7 +1756,7 @@ def owed(rec, task):
     """v22.3 (K3): the requirements a merge gave this task, or `edit` said otherwise once met, that no order of it covers
     and the code does not meet yet. While there are any it is not done, whatever its orders of before say. v2.0.0: and an
     owner's chore's runs of his that none of its orders covers, when they say what they cover; not one of a chore recorded done,
-    before this release: it stays done. No order covers a step he takes himself."""
+    before this release: it stays done. A step of his put back to not met (`undone`) is owed, whatever order covered it."""
     item = rec.tasks.get(task) or {}
     if item.get("left"):
         return []
@@ -1766,9 +1766,11 @@ def owed(rec, task):
     covered = {c for o in orders for c in o.get("covers") or []}
     if (front.get("type"), front.get("component")) == ("chore", "owner") and front.get("state") != "done":
         import floor
-        his = [r["id"] for r in floor.runs_of(requirements(item))]
-        runs = his if orders and all(o.get("covers") for o in orders) else []
-        covered &= set(his)
+        if orders and all(o.get("covers") for o in orders):
+            runs = [r["id"] for r in floor.runs_of(requirements(item))]
+        if orders:
+            runs = runs + (item.get("undone") or [])
+            covered -= set(item.get("undone") or [])
     if not gained and not runs:
         return []
     return [r["id"] for r in requirements(item) if (r["id"] in gained or r["id"] in runs) and r["id"] not in covered and not unplanned._met(r)]
@@ -2116,7 +2118,6 @@ def no_step_of_his(rec, item, verb, ordered=False):
     order not done says it covers makes no step of his an agent's. One done is given no other run: nobody would ask for it. item:
     the task as it will read. ordered: an order is about to be written; then, and where it becomes his (`set`), a step it holds
     already counts too."""
-    import closing
     import floor
     front, was = item.get("front") or {}, rec.tasks[item["id"]]
     if (front.get("type"), front.get("component")) != ("chore", "owner"):
@@ -2131,9 +2132,8 @@ def no_step_of_his(rec, item, verb, ordered=False):
         return
     undone = ({r["id"] for r in left} - runs) & (had - {r["id"] for r in floor.left_of(before)})      # met no longer
     if undone and (was.get("front") or {}).get("state") != "done":
-        item["gained"] = sorted(set(item.get("gained") or []) | undone)      # owed: open until he has taken it
-    his = [r["id"] for r in left if r["id"] not in runs and not closing._built(rec, item["id"], r["id"]) and (
-        r["id"] not in had or ordered or verb == "set")]
+        item["undone"] = sorted(set(item.get("undone") or []) | undone)      # owed: open until he has taken it
+    his = [i for i in floor.steps_of_his(item, task_orders(rec, item["id"])) if i not in had or ordered or verb == "set"]
     if his:
         raise Refused("%s: %s is a chore of the owner's for a run an agent asks for, and %s is a step he takes himself: %s (factory board met "
                       "%s --where \"<where it shows>\")" % (verb, item["id"], his[0], "it is recorded once he has taken it" if his[0] in had else

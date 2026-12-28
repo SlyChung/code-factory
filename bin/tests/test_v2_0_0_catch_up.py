@@ -264,6 +264,35 @@ class AnOwnersChore(P.Planner):
         self.orders_done()
         self.assertEqual(self.state(), "open")
 
+    def test_with_a_step_put_back_no_order_is_the_planner_s_to_write(self):
+        self.chore("clock-t6", run=True)
+        disk = self.board.add_requirement(self.vault, "clock-t6", "The disk is bought", "planner", NOW)
+        self.board.edit_line(self.vault, "clock-t6", "- The disk is bought ^%s" % disk, "- The disk is bought ^%s\n  met:: bought" % disk, "planner", NOW)
+        third = self.board.add_requirement(self.vault, "clock-t6", "The store is moved", "planner", NOW, run_owner=True)
+        self.board.add_order(self.vault, "clock-t6", "builders", NOW, "planner", covers=[self.rid, disk])
+        self.assertIn("clock-t6", self.listed())
+        self.board.edit_line(self.vault, "clock-t6", "  met:: bought", "", "planner", NOW)
+        self.assertNotIn("clock-t6", self.listed(), "his step first")
+        for _ in ("its order open", "and done"):
+            with self.assertRaises(self.board.Refused):
+                self.board.issue_order(self.config(), "clock-t6", "builders", NOW, "planner", covers=[third])
+            self.orders_done()
+        self.assertNotIn("clock-t6", self.listed())
+
+    def test_a_step_an_order_built_is_no_step_of_his(self):
+        self.chore("clock-t6", run=True, component="store")
+        shelf = self.board.add_requirement(self.vault, "clock-t6", "The shelf is up", "planner", NOW)
+        with self.board.locked(self.vault):
+            rec = self.board.load(self.vault)
+            self.board._save_many(self.vault, rec, [("tasks", dict(rec.tasks["clock-t6"], gained=[shelf]))], "test", NOW, "set")
+        self.board.add_order(self.vault, "clock-t6", "builders", NOW, "planner", covers=[shelf])
+        self.orders_done()
+        self.board.change(self.vault, "clock-t6", {"component": "owner"}, "planner", NOW)
+        self.assertIn("clock-t6", self.listed())
+        self.board.add_order(self.vault, "clock-t6", "builders", NOW, "planner", covers=[self.rid])
+        self.orders_done()
+        self.assertEqual(self.state(), "done")
+
     def test_one_open_again_for_another_run_is_nobody_s_mistake(self):
         import efficiency_records
         self.chore("clock-t6", run=True)

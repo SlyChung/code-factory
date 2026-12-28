@@ -693,7 +693,11 @@ def _reaches(waits, start, end):
 
 def _built(rec, tid, requirement):
     """The order that built a requirement, once it and every other order covering it are done; its tests alone build nothing."""
-    covering = [o for o in board.task_orders(rec, tid) if requirement in (o.get("covers") or [])]
+    return built_by(board.task_orders(rec, tid), requirement)
+
+
+def built_by(orders, requirement):
+    covering = [o for o in orders if requirement in (o.get("covers") or [])]
     done = [o["id"] for o in covering if o.get("kind") != "tests"]
     return done[-1] if done and all(o["status"] == "done" for o in covering) else None
 

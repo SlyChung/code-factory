@@ -1252,9 +1252,20 @@ def no_orders_for(task, orders=()):
 
 
 def run_to_ask(task, orders=()):
-    """Whether all that is left of the task, what its orders cover aside, is the owner's to run, through a request an agent files."""
+    """Whether a run of the owner's is left that no order covers, for a request an agent files, and no step of his own before it."""
     import board
-    return _asks([r for r in board.requirements(task) if r["id"] not in covered(orders)]) == "run"
+    runs = {r["id"] for r in runs_of(left_of(board.requirements(task)))} - covered(orders)
+    return bool(runs) and not steps_of_his(task, orders)
+
+
+def steps_of_his(task, orders):
+    """v2.0.0: [the requirements of an owner's chore he has still to take himself]: not met, not his to run, and built by no order
+    before the chore was his; one he recorded met and put back (`undone`) is his whatever its orders cover."""
+    import board
+    import closing
+    runs = {r["id"] for r in runs_of(board.requirements(task))}
+    return [r["id"] for r in left_of(board.requirements(task)) if r["id"] not in runs and (
+        r["id"] in (task.get("undone") or []) or not closing.built_by(orders, r["id"]))]
 
 
 def covered(orders):
