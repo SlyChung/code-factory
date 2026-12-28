@@ -1415,7 +1415,7 @@ PLANNER_PROMPTS = {
              "tasks it moves, and a gap for what you cannot plan. When your work is filed, `factory board idle "
              "%(stem)s`: you are stopped, and started fresh for the next job."),
     "orders": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, task %(task)s nears "
-               "opening with no work orders. Write its orders as method/planning.md says, or a gap for what you cannot "
+               "opening with no work orders%(ran)s. Write its orders as method/planning.md says, or a gap for what you cannot "
                "write. When your work is filed, `factory board idle %(stem)s`: you are stopped, and started fresh for "
                "the next job."),
     "phase": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, phase %(phase)s "
@@ -1591,7 +1591,17 @@ def order_jobs(rec):
         waits = [w.strip("[]") for w in front.get("waits_for") or [] if not str(w).startswith("setup:")]
         if all(w in rec.tasks and passed(w) for w in waits):
             out.append((0 if st.goal_work(tid) else 1, board._rank(rec, tid), tid))
-    return [{"id": "orders@" + tid, "kind": "orders", "task": tid} for _, _, tid in sorted(out)]
+    jobs = [{"id": "orders@" + tid, "kind": "orders", "task": tid} for _, _, tid in sorted(out)]
+    for j in jobs:                    # v2.0.0: a run of the owner's asked for from a letter, which nothing else here names
+        ran = [r["id"] for r in board.runs_ended_well(rec, j["task"])]
+        if ran and not board.task_orders(rec, j["task"]):
+            j["ran"] = ran
+    return jobs
+
+
+def ran_words(job):
+    return "; the owner ran %s for it with exit 0: record what that proves met, and order only what is left" % ", ".join(
+        job["ran"]) if job.get("ran") else ""
 
 
 def half_planned(task, orders):
@@ -2253,7 +2263,7 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
     n = len(job.get("commits") or [])
     carried = job.get("carried") or {}
     prompt = PLANNER_PROMPTS[job["kind"]] % dict(
-        job, stem=stem, n=n, s="" if n == 1 else "s", names=", ".join(job.get("names") or []) or "-",
+        job, stem=stem, n=n, ran=ran_words(job), s="" if n == 1 else "s", names=", ".join(job.get("names") or []) or "-",
         moved=moved_words(job, carried), failed=" (failed %s)" % ", ".join(job["failed"]) if job.get("failed") else "")
     # v21.8: on record before the start, which waits for claude: a watcher ended meanwhile leaves the planner at work, and
     # what it files in its first seconds is its job's

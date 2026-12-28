@@ -2534,7 +2534,7 @@ def run(argv, config, who, now, out=print):
                     j["order"], j["task"], " (failed %s)" % ", ".join(j["failed"]) if j.get("failed") else ""),
                 "list": lambda: j["what"],                        # v22.3: what the two lists ask of it
                 "question": lambda: "%s, asked by %s, holds %s: answer it" % (j["question"], j["by"], j["orders"]),
-                "orders": lambda: "%s nears opening with no work orders" % j["task"]}[j["kind"]]()))
+                "orders": lambda: "%s nears opening with no work orders%s" % (j["task"], floor.ran_words(j))}[j["kind"]]()))
         if not found:
             out("%s: no jobs" % a[1])
     elif name == "jobs" and len(a) == 2:
@@ -2819,9 +2819,10 @@ def _kept(rec, goal, phase, when):
     item; it is refused while one not built would come back. -> {task: its item}"""
     import closing
     st, out = closing.of(rec), {}
-    now = _homes_as(rec, dict(rec.goals[goal["id"]], front=dict(rec.goals[goal["id"]]["front"], phase=phase)))
+    old = dict(rec.goals[goal["id"]]["front"], state=goal["front"].get("state"))      # signed off with it: that gives on (_homed)
+    before, now = (_homes_as(rec, dict(rec.goals[goal["id"]], front=dict(old, **new))) for new in ({}, {"phase": phase}))
     for t in sorted(now):
-        if now[t] == st.homes[t]:
+        if now[t] == before[t]:
             continue
         item = json.loads(json.dumps(rec.tasks[t]))
         if st.done(t):

@@ -74,6 +74,10 @@ class AnOwnersChore(P.Planner):
         self.assertEqual(self.board.runs_ended_well(self.board.load(self.vault), "clock-t6"), [])
         self.board.result(self.vault, "a-run", "ran, exit 0", "kit", NOW)
         self.assertEqual([r["id"] for r in self.board.runs_ended_well(self.board.load(self.vault), "clock-t6")], ["a-run"])
+        words = "the owner ran a-run for it with exit 0: record what that proves met, and order only what is left"
+        self.assertIn(words, self.run_board("jobs", "planner", where="planner").stdout)
+        self.turn(NOW + MIN)
+        self.assertIn(words, " ".join(s[1] for s in self.planner_starts() if "orders@clock-t6" in s[1]))
 
     def test_one_held_on_its_request_with_no_order_is_not_listed(self):
         import plannerinstall

@@ -220,6 +220,18 @@ class Carried(C.Checking):
         self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g1")
         self.assertEqual(self.t("shop-t2")["list"]["on"], "must")
 
+    def test_a_goal_moved_and_signed_off_at_once_gives_on_what_its_lines_carry(self):
+        self.sent_on_before_the_lists()
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.phases["phase-5"]["lists"] = None
+            rec.goals["shop-g1"]["front"]["state"] = "working"
+            rec.goals["shop-g1"]["body"].append({"text": [self.line]})
+            seven = dict(rec.phases["phase-6"], id="phase-7", number="7", order=7.0, opened="2026-12-01", lists={"by": "owner", "at": NOW})
+            self.board._save_many(self.vault, rec, [("phases", rec.phases["phase-5"]), ("goals", rec.goals["shop-g1"]), ("phases", seven)], "test", NOW, "set", {})
+        self.cmd("owner", "set", "shop-g1", "phase=7", "state=accomplished")
+        self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g2")
+
     def test_a_goal_moved_into_a_closed_phase_gives_on_what_its_lines_carry(self):
         self.sent_on_before_the_lists()
         with self.board.locked(self.vault):

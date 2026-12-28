@@ -34,3 +34,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   a move that would bring a task back is refused, with what to do first. A second full run found two tests of this work's own at
   fault (an order number spelled out, a chore's new field), put right.
 - 2026-12-28 The owner's whole package replaces part 1's: only K1 changed, to what was built, and a line in K4. Notes moved here.
+- 2026-12-28 K1, the sixth review: 2 findings, both real, each fixed (2 tests failing on the commit before): a goal moved and signed
+  off in one command; and a run that passed, asked for from a letter, is named in the planner's job. `LONG`'s limit goes from 15 to
+  16 files, for v21.8's.
