@@ -161,6 +161,17 @@ class Carried(C.Checking):
         self.assertNotIn("shop-t2", d.carried())
         self.assertEqual(self.closing.stayed(self.rec()), {"shop-t2": ("shop-g1", None)})
 
+    def test_the_vault_s_check_holds_the_goal_it_is_worked_in(self):
+        import fleetcheck
+
+        def not_done(goal):
+            return [f for f in fleetcheck.check_vault(self.config(), None) if f["rule"] == "board.accomplished" and goal in str(f)]
+        self.sent_on_before_the_lists()
+        self.accomplished("shop-g2")
+        self.assertFalse([f for f in not_done("shop-g2") if "shop-t2" in str(f)])
+        self.accomplished("shop-g1")
+        self.assertTrue([f for f in not_done("shop-g1") if "shop-t2" in str(f)])
+
     def test_a_line_the_owner_writes_after_the_lists_moves_it_at_once(self):
         self.sent_on_before_the_lists()
         self.no("stays in phase 5", "planner", "edit", "shop-g1", self.line, self.line.replace("its last requirement", "now"))

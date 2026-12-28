@@ -78,6 +78,13 @@ class AnOwnersChore(P.Planner):
         self.board.result(self.vault, "a-run", "ran, exit 2", "kit", NOW)
         self.assertEqual(floor.owner_chores_at(self.vault)[0]["asked"], "run", "it failed: another is asked for")
 
+    def test_health_waits_for_the_request_of_each_run(self):
+        import floor
+        self.chore("clock-t6", run=True)
+        self.requested("clock-t6", "ran, exit 0")
+        self.board.add_requirement(self.vault, "clock-t6", "The clock is started", "planner", NOW, run_owner=True)
+        self.assertEqual(floor.owner_chores_at(self.vault)[0]["asked"], "run", "nobody has asked for the second")
+
     def test_a_chore_with_a_step_of_his_own_too_is_his_until_that_is_met(self):
         import floor
         self.chore("clock-t6", run=True)

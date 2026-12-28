@@ -1265,9 +1265,9 @@ def _asks(requirements):
 
 
 def _requested(rec, task):
-    """Whether a run request of one of the task's orders waits for the owner, or ran with exit 0."""
-    return any(r.get("result") in (None, "ran, exit 0") and any((rec.orders.get(o) or {}).get("task") == task for o in r.get("orders") or [])
-               for r in rec.runs.values())
+    """The requirements a run request that waits for the owner, or ran with exit 0, was filed for: what its order covers."""
+    asked = {o for r in rec.runs.values() if r.get("result") in (None, "ran, exit 0") for o in r.get("orders") or []}
+    return {c for o in asked if (rec.orders.get(o) or {}).get("task") == task for c in rec.orders[o].get("covers") or []}
 
 
 def kit_hands(config, task):
@@ -1352,15 +1352,18 @@ def owner_chores_at(vault_dir):
         except vaultnotes.Malformed:
             continue
         if props.get("type") == "chore" and props.get("component") == "owner" and props.get("state") != "done":
-            under = [[]]
+            under, ids = [[]], [None]
             for line in body:
-                if vaultnotes.REQ_LINE_RE.match(line):
+                m = vaultnotes.REQ_LINE_RE.match(line)
+                if m:
                     under.append([])
+                    ids.append(m.group(2))
                 else:
                     under[-1].append(line)
             tid = props.get("id") or os.path.basename(rel)[:-3]
+            had = _requested(rec, tid) if rec is not None else ()
             out.append({"task": tid, "state": props.get("state"),
-                        "asked": None if rec is not None and _requested(rec, tid) else _asks(under[1:])})
+                        "asked": _asks(under[1:]) and _asks([l for i, l in zip(ids[1:], under[1:]) if i not in had])})
     return sorted(out, key=lambda c: c["task"])
 
 

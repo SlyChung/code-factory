@@ -3355,3 +3355,9 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   Health and a request already filed; a chore with a step of the owner's own; a run asked for twice; the list jobs' turn.
   The first full run (5817925e) found v21.8's `tmux list-panes` missing from the forms the simulated day's stand-in is
   compared on: added to both.
+- 2026-12-28 K1, the second review: 5 findings; 4 fixed (4 tests failing on the commit before): a fault found beside an owner's
+  chore, runs older than the code, a chore with two runs, and `factory check vault` on a task that stays. The fifth (a
+  must-finish order ahead of every spec job) is v21.11's choice, kept as the owner said (OPEN, Q42).
+- 2026-12-28 K1, the full run of 5817925e: 4 things left by the merge, each put right: the day's `list-panes`, the fence's count
+  (3,158), the Work screen's sample, and the times of v21.8's and v21.11's test files. `test_v21_8_launch.py` takes about 415 s
+  here, real starts in a real tmux, so `LONG` names it.

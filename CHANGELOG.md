@@ -159,7 +159,9 @@ rework has been rehearsed.**
 - **A chore of the owner's whose run an agent must ask for was raised to nobody.** Once all that is left of it is the
   owner's run (`run:: owner`), it is on the planner's list, who writes its orders for a trade. Health says what comes before
   his part: an agent's request, or his own steps.
-- The inspector's brief names the runs of a task that ended with exit 0, so none is asked for twice.
+- The inspector's brief names the runs of a task that ended with exit 0, those from before a denial aside, so none is asked for
+  twice. A fault found beside an owner's chore is filed in the repository of its commit, where a trade can be given it.
+- `factory check vault` goes by where the board works a task, not by an older line.
 - A phase closed without lists takes the list off a task it gives on. The planner's jobs about the lists take a turn
   between two spec jobs, as its other jobs do.
 - The front door's test failed in a full run on some machines only: it read the settings an earlier test had left in the

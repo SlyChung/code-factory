@@ -407,6 +407,11 @@ class Check:
         of another goal carries into that goal, where it lives: the review of #39), a requirement of that task when one
         is named, and a receiving goal that exists."""
         self.chains = vn.carried_chain(self.goals, {tid: t["goal"] for tid, t in self.tasks.items()})
+        st = self.standing()
+        for tid, chain in list(self.chains.items()) if st else ():     # v2.0.0: one not built that `stays` goes no further
+            at = (st.rec.tasks.get(tid) or {}).get("stays")
+            if at in self.goals and not st.done(tid):
+                self.chains[tid] = chain[:next((i for i, c in enumerate(chain) if c[0] == at), len(chain))]
         for gid, g in sorted(self.goals.items()):
             note = self.notes[self.board_rel[gid]]
             start = (note.fm_end or 0) + 1
@@ -470,9 +475,8 @@ class Check:
                 return True
         return False
 
-    def on_a_list(self):
-        """v22.3 (K1): -> whether a task is one the goal may be accomplished without: its phase, still open, has lists,
-        and it is on the punch list, or the phase check found it, or one of those waits on it: none is left when it closes."""
+    def standing(self):
+        """What the lists say of the board's record (closing.of), or None with none, or none that can be read."""
         import board
         if not hasattr(self, "_standing"):
             import closing
@@ -480,7 +484,12 @@ class Check:
                 self._standing = closing.of(board.load(self.vault)) if board.exists(self.vault) else None
             except Exception:
                 self._standing = None           # a record that cannot be read excuses nothing
-        st = self._standing
+        return self._standing
+
+    def on_a_list(self):
+        """v22.3 (K1): -> whether a task is one the goal may be accomplished without: its phase, still open, has lists,
+        and it is on the punch list, or the phase check found it, or one of those waits on it: none is left when it closes."""
+        st = self.standing()
         return lambda tid: st is not None and not (st.phases.get(st.phase(tid)) or {}).get("closed") and (
             st.kind(tid) == "punch" or st.kind(tid) == "must" and (
                 bool(st.rec.tasks[tid].get("from_check")) or st.added_by_kit(tid)))

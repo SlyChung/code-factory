@@ -359,13 +359,21 @@ class TheBrief(Inspected):
         first = self.report()
         self.filed(first, self.answer(first))
         oid = self.report("code", files={"store/clock.py": "a = 3\n"})
-        self.assertIn("its row is `owner run`, with its `run`", self.brief(oid))
-        for result, named in (("ran, exit 2", False), ("ran, exit 0", True)):
+
+        def said(result, at):
             with self.board.locked(self.vault):
                 self.board._save_many(self.vault, self.rec(), [("runs", {
-                    "id": "a-run", "by": "smiths", "request": "a-run.md", "result": result, "orders": [first], "at": NOW})], "test", NOW, "run")
-            said = self.brief(oid)
-            self.assertEqual("`passing` where a-run, which the owner ran with exit 0, is that run" in said, named, said)
+                    "id": "a-run", "by": "smiths", "request": "a-run.md", "result": result, "result_at": at, "orders": [first],
+                    "at": NOW})], "test", NOW, "run")
+            return self.brief(oid)
+        self.assertIn("its row is `owner run`, with its `run`", self.brief(oid))
+        words = "or `passing` where one that ended with exit 0 is that run, made on the code as it is now: a-run (%s, 2027-01-15 08:00 UTC)" % first
+        self.assertNotIn("a-run", said("ran, exit 2", NOW))
+        self.assertIn(words, said("ran, exit 0", NOW))
+        self.board.rule(self.vault, oid, "deny", "no", "inspector", NOW + MIN, failed=["alpha-t1-r1"], denials_before_stuck=9)
+        self.report("code", files={"store/clock.py": "a = 4\n"}, oid=oid, at=NOW + 2 * MIN)
+        self.assertNotIn("a-run", self.brief(oid), "run before the denial: the code has changed since")
+        self.assertIn("a-run", said("ran, exit 0", NOW + 3 * MIN))
 
     def test_it_gives_the_order_whole(self):
         oid = self.report()

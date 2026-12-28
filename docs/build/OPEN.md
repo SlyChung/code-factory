@@ -333,6 +333,8 @@ K1, the catch up:
 - **A chore of the owner's with a `run:: owner` requirement goes to the planner,** who writes its orders for the trade that asks
   for the run. One with no run to ask for stays the owner's, on Health. The trade is the planner's choice: the board names none.
   One that also holds a step of his own waits until he records that met.
+- **A must-finish task with no orders takes turns with the spec jobs,** as v21.11 built it and the owner asked to keep. K1's
+  brief puts it ahead of every spec job, as an order stuck by denials is.
 - **A line written after the lists are approved moves its task at once,** a rewording of the old line too.
 
 Until decided: as built.

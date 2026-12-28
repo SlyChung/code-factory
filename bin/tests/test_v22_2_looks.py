@@ -3,6 +3,7 @@
 
     python3 -m unittest discover -s bin/tests -p 'test_v22_2_looks.py'
 """
+import json
 import os
 import sys
 import unittest
@@ -260,6 +261,19 @@ class SecondLook(I.Inspected):
         self.not_ruled(oid, self.answer(oid, "confirm", later=[dict(new, where="tests/nowhere.py:2")]),
                        "the repository holds no tests/nowhere.py")
         self.deny(oid, dict(new, on="changed"))
+
+    def test_one_found_beside_a_chore_of_the_owner_s_is_the_planner_s_to_give_out(self):
+        import floor
+        with self.board.locked(self.vault):
+            item = json.loads(json.dumps(self.rec().tasks["alpha-t1"]))
+            item["front"].update(component="owner", type="chore")
+            self.board._save(self.vault, self.rec(), "tasks", item, "test", NOW, "set", {})
+        oid = self.looked()
+        self.filed(oid, self.answer(oid, "confirm", later=[
+            self.fault(2, "not built", where="tests/test_far.py:1", what="a stub passes the far test")]))
+        new = self.rec().tasks["alpha-t2"]
+        self.assertEqual(new["front"]["component"], "alpha", "the repository its commit is in")
+        self.assertFalse(floor.no_orders_for(new))
 
     def test_the_inspection_of_a_filed_fault_is_given_the_fault(self):
         """Its task has no requirement, and the loop's order for the vault's no text: the brief gives the note's."""

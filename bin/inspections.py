@@ -17,6 +17,7 @@ be. What only a reader can judge (whether a wrong build is one the requirement's
 
 The record of each ruling (K5) is <tools_dir>/floor/rulings.jsonl: {"what": "brief" | "ruling" | "found later", ...}.
 """
+import datetime
 import json
 import os
 import re
@@ -597,8 +598,9 @@ def notes_of(answer):
     return " ".join(out)
 
 
-def _task_for(rec, o, f, taken):
-    """K4: a new fault in a part that did not change, as a task of the same goal and repository, for the planner."""
+def _task_for(rec, o, f, taken, repo=None):
+    """K4: a new fault in a part that did not change, as a task of the same goal and repository, for the planner. repo: where
+    the order's commit is, for a chore of the owner's (v2.0.0), whose component is no repository."""
     of = rec.tasks[o["task"]]["front"]
     import closing
     st = closing.of(rec)
@@ -610,7 +612,7 @@ def _task_for(rec, o, f, taken):
     plain = board.one_line
     title = " ".join(plain(f["what"]).split()[:12])
     kind, vaults = "chore", of.get("type") == "chore" and of.get("component") == "vault"      # no section of the spec behind it
-    front = {"type": kind, "id": tid, "goal": "[[%s]]" % goal, "builds": [], "component": of.get("component") or "",
+    front = {"type": kind, "id": tid, "goal": "[[%s]]" % goal, "builds": [], "component": (repo if of.get("component") == "owner" else of.get("component")) or "",
              "waits_for": [], "rank": str(of.get("rank") or 0),
              "state": "open" if vaults else "planned",      # the loop orders the vault's from there: nobody plans it
              "orders": [], "replaces": [], "holds": [], "tags": [kind]}
@@ -651,7 +653,7 @@ def rule(config, oid, path, who, now, reopen=False):
                 if any(f["requirement"] == h.get("requirement") and f["question"] == h.get("question")
                        and (f["where"] == h.get("where") or _same_fault(f, h) and f["what"] == h.get("what")) for h in had):
                     continue                                  # filed at an earlier look, or twice in this answer
-                item = _task_for(rec, o, f, [t["id"] for _, t in extra])
+                item = _task_for(rec, o, f, [t["id"] for _, t in extra], repository(config, rec, o)[0])
                 extra.append(("tasks", item))
                 had.append(dict(f, task=item["id"]))
                 filed.append(dict(f, task=item["id"]))
@@ -783,8 +785,11 @@ def brief(config, oid, now=None, start=False):
     out.append("procedure: skill %s" % ("inspect-a-tests-order" if asked == TESTS else "inspect-a-code-order"))
     may = set(board.coverable(rec, o))
     out.append("requirements:")
-    ran = sorted(i for i, x in rec.runs.items() if x.get("result") == "ran, exit 0" and task and any(       # v2.0.0
-        (rec.orders.get(w) or {}).get("task") == o["task"] for w in x.get("orders") or []))
+    denied = max([r.get("at") or 0 for r in earlier(o)] or [0])      # v2.0.0: what ran before a denial ran on other code
+    ran = ["%s (%s, %s)" % (i, w, datetime.datetime.fromtimestamp(x.get("result_at") or 0, datetime.timezone.utc).strftime(
+        "%Y-%m-%d %H:%M UTC")) for i, x in sorted(rec.runs.items()) for w in (x.get("orders") or [])[:1]
+        if x.get("result") == "ran, exit 0" and task and (rec.orders.get(w) or {}).get("task") == o["task"]
+        and (x.get("result_at") or 0) > denied]
     for r in board.requirements(task) if task else []:
         if r["id"] in may:
             out.append("- ^%s %s%s%s" % (r["id"], r["text"], " [test: %s]" % tests[r["id"]] if tests.get(r["id"]) else "",
@@ -835,7 +840,7 @@ def _marks(r, asked=CODE, ran=None, others=()):
         if re.match(r"^\s*run::\s*owner\b", line):
             out.append("  the owner's to run: nobody here runs its test" + (
                 "" if asked == TESTS else "; the owner has, with exit 0: its row is `passing`" if ran else "; its row is `%s`, with its `run`%s" % (
-                    OWNER_RUN, ", or `passing` where %s, which the owner ran with exit 0, is that run" % " or ".join(others) if others else "")))
+                    OWNER_RUN, ", or `passing` where one that ended with exit 0 is that run, made on the code as it is now: %s" % ", ".join(others) if others else "")))
         m = vaultnotes.CHECK_RE.match(line)
         if m:
             try:
