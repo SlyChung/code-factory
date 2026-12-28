@@ -13,7 +13,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "monitor", "collector"))
 import test_v19_3_planner as P  # noqa: E402
 
-NOW = P.NOW
+NOW, MIN = P.NOW, 60
 
 
 class AnOwnersChore(P.Planner):
@@ -57,8 +57,61 @@ class AnOwnersChore(P.Planner):
         self.chore("clock-t6", run=True)
         self.chore("clock-t7", run=False)
         got = {c["task"]: c for c in floor.owner_chores_at(self.vault)}
-        self.assertTrue(got["clock-t6"]["asked"], "an agent asks him for the run first")
-        self.assertFalse(got["clock-t7"]["asked"], "his now")
+        self.assertEqual(got["clock-t6"]["asked"], "run", "an agent asks him for the run first")
+        self.assertIsNone(got["clock-t7"]["asked"], "his now")
+
+    def requested(self, tid, result=None):
+        """A run request of an order of tid's, as the form records it. -> the order."""
+        oid = self.board.add_order(self.vault, tid, "builders", NOW, "planner", covers=[self.rid])
+        with self.board.locked(self.vault):
+            self.board._save_many(self.vault, self.board.load(self.vault), [("runs", {
+                "id": "a-run", "by": "builders", "request": "a-run.md", "result": result, "orders": [oid], "at": NOW})], "test", NOW, "run")
+        return oid
+
+    def test_health_does_not_wait_for_a_request_that_is_filed(self):
+        import floor
+        self.chore("clock-t6", run=True)
+        self.requested("clock-t6")
+        self.assertIsNone(floor.owner_chores_at(self.vault)[0]["asked"], "it is with him")
+        self.board.result(self.vault, "a-run", "ran, exit 0", "kit", NOW)
+        self.assertIsNone(floor.owner_chores_at(self.vault)[0]["asked"], "it ran")
+        self.board.result(self.vault, "a-run", "ran, exit 2", "kit", NOW)
+        self.assertEqual(floor.owner_chores_at(self.vault)[0]["asked"], "run", "it failed: another is asked for")
+
+    def test_a_chore_with_a_step_of_his_own_too_is_his_until_that_is_met(self):
+        import floor
+        self.chore("clock-t6", run=True)
+        disk = self.board.add_requirement(self.vault, "clock-t6", "The disk is bought", "planner", NOW - 3600)
+        self.assertNotIn("clock-t6", self.listed(), "no order can cover his own step")
+        self.assertEqual(floor.owner_chores_at(self.vault)[0]["asked"], "rest")
+        self.board.met(self.vault, disk, "bought, 12-28", "owner", NOW)
+        self.assertIn("clock-t6", self.listed())
+        self.assertEqual(floor.owner_chores_at(self.vault)[0]["asked"], "run")
+
+    def test_its_order_s_repository_is_not_known(self):
+        import places
+        self.chore("clock-t6", run=True)
+        oid = self.board.add_order(self.vault, "clock-t6", "builders", NOW, "planner", covers=[self.rid])
+        rec = self.board.load(self.vault)
+        self.assertIsNone(places.repo_of(rec, rec.orders[oid]), "`owner` is no repository: it counts as every one")
+
+
+class ThePlannersTurns(P.Planner):
+    def test_a_job_about_the_lists_is_a_turn_between_two_spec_jobs(self):
+        import closing
+        self.phase_open()
+        self.task("clock-t5")
+        self.board.add_requirement(self.vault, "clock-t5", "The clock shall keep the hour", "planner", NOW - 3600)
+        self.spec_commit("page-a", NOW)
+        self.spec_commit("page-b", NOW + 6 * MIN)
+        closing.lists(self.vault, "1", "propose", "owner", NOW)
+        for k in (20, 24, 28):
+            self.turn(NOW + k * MIN)
+            self.up.add("planner")
+            self.idle(NOW + (k + 1) * MIN)
+            self.turn(NOW + (k + 2) * MIN)
+        self.assertEqual([next((k for k in ("spec@", "lists@", "orders@") if k in s[1]), s[1]) for s in self.planner_starts()][:3],
+                         ["spec@", "lists@", "spec@"])
 
 
 if __name__ == "__main__":

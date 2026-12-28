@@ -151,6 +151,20 @@ rework has been rehearsed.**
 - **An order's list is kept from its first pick.** One picked before the lists reads "not recorded".
 - **Efficiency** shows each list's share of the tokens spent on work orders, a week at a time.
 
+### Caught up with v21.11 (v2.0.0's part 1, K1)
+
+- **`main` at v21.11 is merged in.** The two rules on carried tasks are one: a goal of a phase with no lists gives a task on
+  once it is accomplished, or its phase is closed; with lists, at once. A task its owner approved on a list stays there,
+  whatever an older `carried forward::` line says, until a line is written for it again.
+- **A chore of the owner's whose run an agent must ask for was raised to nobody.** Once all that is left of it is the
+  owner's run (`run:: owner`), it is on the planner's list, who writes its orders for a trade. Health says what comes before
+  his part: an agent's request, or his own steps.
+- The inspector's brief names the runs of a task that ended with exit 0, so none is asked for twice.
+- A phase closed without lists takes the list off a task it gives on. The planner's jobs about the lists take a turn
+  between two spec jobs, as its other jobs do.
+- The front door's test failed in a full run on some machines only: it read the settings an earlier test had left in the
+  process. A fault of the test's.
+
 ### Defaults one edit can undo
 
 | Default | Where | Value |

@@ -104,6 +104,17 @@ def ways(rec, on=()):
     return out
 
 
+def stayed(rec):
+    """{task: (the goal it `stays` in, the goal that sent it there, None for its own)}, for a reader of the notes' lines."""
+    out, way = {}, ways(rec)
+    for tid, t in rec.tasks.items():
+        at = t.get("stays")
+        if at in rec.goals:
+            i = way[tid].index(at) if at in way[tid] else 0
+            out[tid] = (at, way[tid][i - 1] if i else None if at == way[tid][0] else way[tid][0])
+    return out
+
+
 def over_or_listed(rec):
     """The phases whose goals give a task on whether or not they are accomplished (ways)."""
     return {str(p.get("number")) for p in rec.phases.values() if p.get("closed") or p.get("lists")}

@@ -783,12 +783,14 @@ def brief(config, oid, now=None, start=False):
     out.append("procedure: skill %s" % ("inspect-a-tests-order" if asked == TESTS else "inspect-a-code-order"))
     may = set(board.coverable(rec, o))
     out.append("requirements:")
+    ran = sorted(i for i, x in rec.runs.items() if x.get("result") == "ran, exit 0" and task and any(       # v2.0.0
+        (rec.orders.get(w) or {}).get("task") == o["task"] for w in x.get("orders") or []))
     for r in board.requirements(task) if task else []:
         if r["id"] in may:
             out.append("- ^%s %s%s%s" % (r["id"], r["text"], " [test: %s]" % tests[r["id"]] if tests.get(r["id"]) else "",
                                          " [met at: %s]" % report["met"][r["id"]] if (report.get("met") or {}).get(r["id"])
                                          else ""))
-            out += _marks(r, asked, report.get("ran")) + _section(config, r)
+            out += _marks(r, asked, report.get("ran"), ran) + _section(config, r)
     if not may:
         out.append("- none: a chore; its text is what it is judged by")
         out += _said(task or {})
@@ -823,15 +825,17 @@ def _said(task):
     return ["  " + l for l in text if l and l not in ("## Requirements", "## Log")]
 
 
-def _marks(r, asked=CODE, ran=None):
+def _marks(r, asked=CODE, ran=None, others=()):
     """What a requirement's own marks ask of the inspection, [lines]: the owner's to run, or the vault's check. ran: the
-    owner's runs the kit saw pass, on the check order it made of a task held for them."""
+    owner's runs the kit saw pass, on the check order it made of a task held for them. others: those its orders asked for
+    that passed, which may be this one or another's: the inspector says."""
     import vaultnotes
     out = []
     for line in r.get("lines") or []:
         if re.match(r"^\s*run::\s*owner\b", line):
             out.append("  the owner's to run: nobody here runs its test" + (
-                "" if asked == TESTS else "; the owner has, with exit 0: its row is `passing`" if ran else "; its row is `%s`, with its `run`" % OWNER_RUN))
+                "" if asked == TESTS else "; the owner has, with exit 0: its row is `passing`" if ran else "; its row is `%s`, with its `run`%s" % (
+                    OWNER_RUN, ", or `passing` where %s, which the owner ran with exit 0, is that run" % " or ".join(others) if others else "")))
         m = vaultnotes.CHECK_RE.match(line)
         if m:
             try:

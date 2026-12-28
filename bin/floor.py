@@ -1251,15 +1251,23 @@ def no_orders_for(task):
 
 
 def run_to_ask(task):
-    """Whether a requirement of the task is the owner's to run, through a run request, and is not met."""
+    """Whether all that is left of the task is the owner's to run, through a run request an agent files."""
     import board
-    return _asks([r.get("lines") or [] for r in board.requirements(task)])
+    return _asks([r.get("lines") or [] for r in board.requirements(task)]) == "run"
 
 
 def _asks(requirements):
-    """run_to_ask, of the lines under each requirement."""
-    return any(any(re.match(r"\s*run::\s*owner\b", str(l)) for l in lines)
-               and not any(str(l).strip().startswith("met::") for l in lines) for lines in requirements)
+    """Of the lines under each requirement: "run" when those not met are each the owner's to run (`run:: owner`); "rest" when
+    a step of his own is among them, which no order can cover: his first; None when no run is left to ask for."""
+    left = [lines for lines in requirements if not any(str(l).strip().startswith("met::") for l in lines)]
+    runs = [lines for lines in left if any(re.match(r"\s*run::\s*owner\b", str(l)) for l in lines)]
+    return None if not runs else "run" if len(runs) == len(left) else "rest"
+
+
+def _requested(rec, task):
+    """Whether a run request of one of the task's orders waits for the owner, or ran with exit 0."""
+    return any(r.get("result") in (None, "ran, exit 0") and any((rec.orders.get(o) or {}).get("task") == task for o in r.get("orders") or [])
+               for r in rec.runs.values())
 
 
 def kit_hands(config, task):
@@ -1325,7 +1333,8 @@ def waiting_open(config):
 
 def owner_chores_at(vault_dir):
     """v19: the owner's chores not done ({task, state, asked}, by ID), read from the board's notes: Health lists them as
-    his. asked: a run request of an agent's brings it to him (`run:: owner`, not met)."""
+    his. asked: what comes before it is his to do, None or, of _asks, "run": an agent's run request, not filed yet; "rest": his
+    own steps of it, before that request."""
     import vaultnotes
     import board
     out = []
@@ -1333,6 +1342,10 @@ def owner_chores_at(vault_dir):
         found = board.note_texts(vault_dir, "Tasks")
     except board.Unreadable:
         found = []
+    try:
+        rec = board.load_cached(vault_dir) if board.exists(vault_dir) else None
+    except (board.Unreadable, OSError, ValueError):
+        rec = None
     for rel, text in found:
         try:
             props, body = vaultnotes.front_matter(text)
@@ -1345,8 +1358,9 @@ def owner_chores_at(vault_dir):
                     under.append([])
                 else:
                     under[-1].append(line)
-            out.append({"task": props.get("id") or os.path.basename(rel)[:-3], "state": props.get("state"),
-                        "asked": _asks(under)})
+            tid = props.get("id") or os.path.basename(rel)[:-3]
+            out.append({"task": tid, "state": props.get("state"),
+                        "asked": None if rec is not None and _requested(rec, tid) else _asks(under[1:])})
     return sorted(out, key=lambda c: c["task"])
 
 
@@ -2101,7 +2115,7 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
         down = ended in ("down", "stopped")    # the third review of #45: ended without `idle`, as a session gone down
         if cur["kind"] == "spec" and not down:
             take_spec(config, st, cur)
-        if not down and cur["kind"] in ("spec", "phase", "orders"):
+        if not down and cur["kind"] in ("spec", "phase", "orders", "list"):
             st["last"] = cur["kind"]           # v21.11 (K2): whose turn is next (in_turn); a job cut short had none, and a
             #                                    question or a stuck order, ahead of both, takes nobody's
         if cur["kind"] == "phase" and filed and not down:   # K10: planned, or its scope gap filed: off the list

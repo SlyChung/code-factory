@@ -332,6 +332,8 @@ K1, the catch up:
   writes such a line there. Approving the lists leaves a task that an older line sends on where it was listed.
 - **A chore of the owner's with a `run:: owner` requirement goes to the planner,** who writes its orders for the trade that asks
   for the run. One with no run to ask for stays the owner's, on Health. The trade is the planner's choice: the board names none.
+  One that also holds a step of his own waits until he records that met.
+- **A line written after the lists are approved moves its task at once,** a rewording of the old line too.
 
 Until decided: as built.
 

@@ -3343,3 +3343,15 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
 - 2026-12-26 V21.11, the sixteenth review of the range came back clear, at `7c096674`. The full run on it, as an ordinary user:
   9,638 run, 9,633 passed, 0 failed, 0 errors, 5 skipped (the retired verdict template; the real CLI not on that user's path; no
   python3.10, twice; playwright), exit 0, 1,872 s. In all: 36 findings fixed, each shown failing first, and 1 turned down.
+- 2026-12-28 v2.0.0 part 1, K1: `main` at v21.11 (3ad03c71) merged into the v2 line, on `claude/v2-catch-up`, for `v2-dev`. Decided:
+  one carrying rule (`vaultnotes.carried_ways`), v21.11's for a phase with no lists and V22.3's for one with them; `stays`
+  set when the lists are approved. main's fixes for the starving list and the leftover CLAUDE_ARGS kept as they are.
+- 2026-12-28 K1, the owner's chore raised to nobody: 3 of 5 new tests failing on the code before, then all passing. Decided: it
+  goes to the planner's list, not to a trade by name, as the board names none.
+- 2026-12-28 K1, `test_v21_1_front_door_cmd` in full runs: `fleetlib._CONFIG` is read once a process, so in a suite run as one
+  process it kept another test's settings. Shown failing with a stale one in place; the test clears it now.
+- 2026-12-28 K1, the first review: 8 findings, all real, each fixed (9 tests failing on the commit before). The monitor and the
+  kit agree on where a task stays; the owner's newer line moves it; a phase closed without lists; `owner` is no repository;
+  Health and a request already filed; a chore with a step of the owner's own; a run asked for twice; the list jobs' turn.
+  The first full run (5817925e) found v21.8's `tmux list-panes` missing from the forms the simulated day's stand-in is
+  compared on: added to both.

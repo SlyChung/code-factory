@@ -114,13 +114,16 @@ def read_vault(vault, decisions=DECISIONS):
         built_on = provisional.tasks_on(vault)
     except Exception:
         built_on = {}
-    try:                                          # when a goal gives a carried task on (closing.ways)
+    over, stayed = set(), {}                      # when a goal gives a carried task on (closing.ways), and what stays
+    try:
         import board
         import closing
-        over = closing.over_or_listed(board.load_cached(vault)) if board.exists(vault) else set()
+        if board.exists(vault):
+            rec = board.load_cached(vault)
+            over, stayed = closing.over_or_listed(rec), closing.stayed(rec)
     except Exception:
-        over = set()
-    return {"goals": goals, "tasks": tasks, "specs": specs, "conformance": conf, "upgrades": ups, "gaps": gaps, "over": over,
+        pass
+    return {"goals": goals, "tasks": tasks, "specs": specs, "conformance": conf, "upgrades": ups, "gaps": gaps, "over": over, "stayed": stayed,
             "problems": problems.named, "missing": missing, "counts": counts, "provisional": built_on}
 
 
@@ -657,6 +660,10 @@ class Derive:
         out = vaultnotes.carried_worked(self.v["goals"], {tid: t.get("goal") for tid, t in self.v["tasks"].items()},
                                         {gid: "accomplished" if str(g.get("phase") or "") in (self.v.get("over") or ()) else
                                          g.get("state") for gid, g in self.v["goals"].items()})
+        for tid, (at, sent) in (self.v.get("stayed") or {}).items():      # v2.0.0: listed or built there, whatever a line says
+            out.pop(tid, None)
+            if sent is not None and tid in self.v["tasks"]:
+                out[tid] = (at, sent)
         self._carried = (self.v, out)
         return out
 

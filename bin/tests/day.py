@@ -65,7 +65,7 @@ def form(call):
 # a program, and test_v20_day.py fails when a day makes one that is not here
 DAYS_CALLS = {"list-sessions -F #{}", "capture-pane -e -J -p -t ...", "has-session -t ...", "list-clients -t ... -F #{}",
               "send-keys -t ... Enter", "display-message -p -t ... #{}", "send-keys -t ... -l ...",
-              "send-keys -t ... -l /clear"}
+              "send-keys -t ... -l /clear", "list-panes -a -F #{}"}
 FAKE_CLAUDE = r'''#!/usr/bin/env python3
 # a stand-in (standins.py): it may run inside the test that wrote it
 import json, os, sys

@@ -352,6 +352,21 @@ class TheBrief(Inspected):
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout
 
+    def test_it_names_a_run_of_the_owner_s_that_ended_well(self):
+        r = self.run_board("add", "requirement", "alpha-t1", "The clock is installed", "--run-owner", where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.reqs.append("alpha-t1-r3")
+        first = self.report()
+        self.filed(first, self.answer(first))
+        oid = self.report("code", files={"store/clock.py": "a = 3\n"})
+        self.assertIn("its row is `owner run`, with its `run`", self.brief(oid))
+        for result, named in (("ran, exit 2", False), ("ran, exit 0", True)):
+            with self.board.locked(self.vault):
+                self.board._save_many(self.vault, self.rec(), [("runs", {
+                    "id": "a-run", "by": "smiths", "request": "a-run.md", "result": result, "orders": [first], "at": NOW})], "test", NOW, "run")
+            said = self.brief(oid)
+            self.assertEqual("`passing` where a-run, which the owner ran with exit 0, is that run" in said, named, said)
+
     def test_it_gives_the_order_whole(self):
         oid = self.report()
         said = self.brief(oid)

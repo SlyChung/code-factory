@@ -2144,6 +2144,14 @@ def sign(vault, number, what, who, now, limit=10, confirm=False, today=None):
                 p = json.loads(json.dumps(p))
                 more = closing.closing_items(rec, p, who, now, today or day)
             p["closed"] = day
+            if not p.get("lists"):                # v2.0.0: with none, its goals give on now what their lines carry
+                phases = rec.phases
+                rec.phases = dict(phases, **{pid: p})
+                try:
+                    then = closing.homes(rec)
+                finally:
+                    rec.phases = phases
+                more = _moved(rec, then, {}, who, "sign")
         p["signed_by"] = who
         _save_many(vault, rec, [("phases", p)] + more, who, now, "sign " + what, {what: day})
 
@@ -2763,21 +2771,41 @@ def _homed(rec, goal, who, verb):
     goal: a goal's item as it would read. -> [("tasks", item)]"""
     import closing
     st = closing.of(rec)
-    was, goals, out = st.homes, rec.goals, []
-    rec.goals = dict(goals, **{goal["id"]: goal})
+    was, goals, tasks = st.homes, rec.goals, rec.tasks
+    said = _sent_by(goals.get(goal["id"]) or {}, goal) if verb == "edit" else set()       # v2.0.0: a line written since a task
+    freed = {t: {k: v for k, v in tasks[t].items() if k != "stays"} for t in said            # not built was kept where it
+             if t in tasks and tasks[t].get("stays") and not st.done(t)}                      # was listed is the newer word
+    rec.goals, rec.tasks = dict(goals, **{goal["id"]: goal}), dict(tasks, **freed)
     try:
         now = closing.homes(rec)
     finally:
-        rec.goals = goals
+        rec.goals, rec.tasks = goals, tasks
+    return _moved(rec, now, freed, who, verb)
+
+
+def _sent_by(before, after):
+    """The tasks a goal's `carried forward::` lines say something else of than they did."""
+    def lines(g):
+        return {(c["task"], l.strip()) for l in body_lines(g) for c in vaultnotes.parse_carried([l])[0]}
+    return {t for t, _ in lines(before) ^ lines(after)}
+
+
+def _moved(rec, now, freed, who, verb):
+    """What _homed says, of the tasks as now gives their goals. freed: {task: the item as it would read}, kept nowhere."""
+    import closing
+    st, out = closing.of(rec), []
+    was = st.homes
     for t in sorted(was):
         here, there = st.phase(t), _phase_of_goal(rec, now[t])
         if here == there:
+            if t in freed:
+                out.append(("tasks", freed[t]))
             continue
-        item = json.loads(json.dumps(rec.tasks[t]))
+        item = json.loads(json.dumps(freed.get(t) or rec.tasks[t]))
         if st.done(t) and not item.get("left") and (item.get("list") or st.kind(t)):      # built: what a line sends on is what is
             out.append(("tasks", dict(item, stays=was[t])))                               # left of it, like the owner's run
             continue
-        if item.pop("list", None):
+        if item.pop("list", None) or t in freed:
             out.append(("tasks", item))
         if who not in ("owner", "kit") and here in st.on and not st.phases[here].get("closed") and not st.done(t):
             if verb == "set":                     # a line with no goal named goes where `after` says
