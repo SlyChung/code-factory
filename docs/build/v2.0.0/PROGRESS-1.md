@@ -53,3 +53,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   merged away hid the runs of the one it went to; and tests done alone counted a step as built.
 - 2026-12-28 K1, the twelfth review: 1 finding, real, fixed (1 test failing on the commit before): a denial after a merge puts a run
   brought along aside too.
+- 2026-12-28 K1, the thirteenth review: 1 finding, real, fixed (1 test failing on the commit before): an owner's chore with two runs
+  of his was done after the first; it is open until each is covered or met.

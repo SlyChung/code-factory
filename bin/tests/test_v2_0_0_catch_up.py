@@ -183,6 +183,22 @@ class AnOwnersChore(P.Planner):
         with self.assertRaises(self.board.Refused):
             self.board.change(self.vault, "clock-t6", {"component": "owner"}, "planner", NOW)
 
+    def test_a_second_run_of_his_is_asked_for_once_the_first_is_done(self):
+        self.chore("clock-t6", run=True)
+        second = self.board.add_requirement(self.vault, "clock-t6", "The store is moved", "planner", NOW, run_owner=True)
+        oid = self.board.add_order(self.vault, "clock-t6", "builders", NOW, "planner", covers=[self.rid])
+
+        def all_done():
+            with self.board.locked(self.vault):
+                rec = self.board.load(self.vault)
+                self.board._save_many(self.vault, rec, [("orders", dict(rec.orders[i], status="done")) for i in rec.orders], "test", NOW, "set")
+            rec = self.board.load(self.vault)
+            return self.board.task_state(rec, "clock-t6"), self.board.rollup(rec, "clock-t6")
+        self.assertEqual(all_done(), ("open", "not done"))
+        self.assertIn("clock-t6", self.listed())
+        self.board.add_order(self.vault, "clock-t6", "builders", NOW, "planner", covers=[second])
+        self.assertEqual(all_done(), ("done", "done"))
+
     def test_a_request_goes_with_the_chore_merged(self):
         self.chore("clock-t7", run=True)
         self.chore("clock-t6", run=True)

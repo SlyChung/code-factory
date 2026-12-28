@@ -1754,13 +1754,21 @@ def aside(rec, task):
 
 def owed(rec, task):
     """v22.3 (K3): the requirements a merge gave this task, or `edit` said otherwise once met, that no order of it covers
-    and the code does not meet yet. While there are any it is not done, whatever its orders of before say."""
+    and the code does not meet yet. While there are any it is not done, whatever its orders of before say. v2.0.0: and an
+    owner's chore's runs of his that none of its orders covers, when they say what they cover."""
     item = rec.tasks.get(task) or {}
-    if not item.get("gained") or item.get("left"):
+    if item.get("left"):
         return []
     import unplanned
-    covered = {c for o in task_orders(rec, task) for c in o.get("covers") or []}
-    return [r["id"] for r in requirements(item) if r["id"] in item["gained"] and r["id"] not in covered and not unplanned._met(r)]
+    front, orders = item.get("front") or {}, task_orders(rec, task)
+    gained, runs = item.get("gained") or [], []
+    if (front.get("type"), front.get("component")) == ("chore", "owner") and orders and all(o.get("covers") for o in orders):
+        import floor
+        runs = [r["id"] for r in floor.runs_of(requirements(item))]
+    if not gained and not runs:
+        return []
+    covered = {c for o in orders for c in o.get("covers") or []}
+    return [r["id"] for r in requirements(item) if (r["id"] in gained or r["id"] in runs) and r["id"] not in covered and not unplanned._met(r)]
 
 
 def rollup(rec, task):
