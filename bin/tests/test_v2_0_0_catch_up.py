@@ -75,6 +75,40 @@ class AnOwnersChore(P.Planner):
         self.board.result(self.vault, "a-run", "ran, exit 0", "kit", NOW)
         self.assertEqual([r["id"] for r in self.board.runs_ended_well(self.board.load(self.vault), "clock-t6")], ["a-run"])
 
+    def test_one_held_on_its_request_with_no_order_is_not_listed(self):
+        import plannerinstall
+        self.chore("clock-t6", run=True)
+        self.board.change(self.vault, "clock-t6", {"state": "held", "holds": ["[[a-run]]"]}, "kit", NOW)
+        self.assertNotIn("clock-t6", self.listed(), "bin/heldtasks.py settles it")
+        self.assertNotIn("clock-t6", plannerinstall.tasks_to_gap(self.board.load(self.vault)))
+
+    def test_a_request_from_before_names_its_task_in_its_file_s_name(self):
+        import mailnames
+        self.chore("clock-t6", run=True)
+        oid = self.board.add_order(self.vault, "clock-t2", "builders", NOW, "planner")
+        name = mailnames.build("2027-01-15", "builders", "the service", task="clock-t6")
+        with self.board.locked(self.vault):
+            self.board._save_many(self.vault, self.board.load(self.vault), [("runs", {
+                "id": name[:-3], "by": "builders", "request": name, "result": None, "orders": [oid], "at": NOW})], "test", NOW, "run")
+        self.assertNotIn("clock-t6", self.listed())
+
+    def test_a_run_ended_when_its_verdict_says(self):
+        import datetime
+        import fleetruns
+        import theloop
+        oid = self.board.add_order(self.vault, "clock-t2", "builders", NOW, "planner")
+        with self.board.locked(self.vault):
+            self.board._save_many(self.vault, self.board.load(self.vault), [("runs", {
+                "id": "a-run", "by": "builders", "request": "a-run.md", "result": None, "orders": [oid], "at": NOW})], "test", NOW, "run")
+        folder = os.path.join(fleetruns.queue(self.config()), self.config().layout["handled"])
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "a-run.verdict.md"), "w") as h:
+            h.write("**Verdict:** ran, exit 0\n**When:** %s\n" % datetime.datetime.fromtimestamp(
+                NOW, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        theloop.resolve_runs(self.config(), self.vault, NOW + 6 * MIN)
+        [run] = self.board.runs_ended_well(self.board.load(self.vault), "clock-t2")
+        self.assertEqual(self.board.ended(run), NOW, "not when the pass read it")
+
     def test_a_chore_with_a_step_of_his_own_too_is_his_until_that_is_met(self):
         import floor
         self.chore("clock-t6", run=True)

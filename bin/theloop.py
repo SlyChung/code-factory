@@ -332,7 +332,7 @@ def resolve_runs(config, vault, now):
             text = "withdrawn: %s" % (verdict or "by its requester")
         else:
             continue
-        board.result(vault, rid, text, "kit", now)
+        board.result(vault, rid, text, "kit", now, ended=fleetruns.ended_at(config, rid))
         out.append(rid)
     return out
 

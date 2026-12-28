@@ -1256,6 +1256,15 @@ def run_to_ask(task):
     return _asks([r.get("lines") or [] for r in board.requirements(task)]) == "run"
 
 
+def run_asked(rec, tid):
+    """Whether an owner's chore waits for him already: a run request for it, or held with no order (bin/heldtasks.py ends that)."""
+    import board
+    front = rec.tasks[tid].get("front") or {}
+    return front.get("component") == "owner" and (
+        front.get("state") == "held" and bool(front.get("holds")) and not board.task_orders(rec, tid)
+        or any(not r.get("result") and board.run_task(r) == tid for r in rec.runs.values()))
+
+
 def _asks(requirements):
     """Of the lines under each requirement: "run" when those not met are each the owner's to run (`run:: owner`); "rest" when
     a step of his own is among them, which no order can cover: his first; None when no run is left to ask for."""
@@ -1575,8 +1584,7 @@ def order_jobs(rec):
                                                                  and not board.owed(rec, tid))
                 or tid in gapped or (all_met(t) and not aside)):
             continue
-        if no_orders_for(t) or front.get("component") == "owner" and any(
-                r.get("task") == tid and not r.get("result") for r in rec.runs.values()):       # v2.0.0: asked for already
+        if no_orders_for(t) or run_asked(rec, tid):
             continue
         if not phase_open(rec, st.homes[tid]):
             continue

@@ -739,9 +739,11 @@ def change(vault, nid, fields, who, now, why=None, _derived=False):
                     item.pop("list")              # v22.3 (K1): what one phase listed is no list of another's
         else:
             item.update(fields)
-        kept = _kept(rec, item, fields["phase"], now) if kind == "goals" and "phase" in fields else {}
+        shut = kind == "goals" and "phase" in fields and any(        # a closed phase's goals give on what their lines carry
+            str(p.get("number")) == str(fields["phase"]) and p.get("closed") for p in rec.phases.values())
+        kept = _kept(rec, item, fields["phase"], now) if kind == "goals" and "phase" in fields and not shut else {}
         rec.tasks = dict(rec.tasks, **kept)
-        sent = _homed(rec, item, who, "set") if kind == "goals" and {"after", "state"} & set(fields) else []
+        sent = _homed(rec, item, who, "set") if kind == "goals" and (shut or {"after", "state"} & set(fields)) else []
         sent = list({i["id"]: (k, i) for k, i in [("tasks", i) for i in kept.values()] + sent}.values())
         if sent:                                  # v22.3 (K1): `after` says where a line with no goal named sends a task;
             #                                       one accomplished gives on what its lines carry (closing.ways)
@@ -1680,12 +1682,13 @@ def answer(vault, qid, text, who, now):
         _save_many(vault, rec, [("questions", q)], who, now, "answer", {"answer": "given"})
 
 
-def result(vault, run, text, who, now):
+def result(vault, run, text, who, now, ended=None):
+    """ended: when it ran, by its verdict, where that is known; now is when the kit reads of it."""
     with locked(vault):
         rec = load(vault)
         if run not in rec.runs:
             raise Refused("%s is no run request the board links" % run)
-        r = dict(rec.runs[run], result=(text or "").strip() or "run", result_at=now)
+        r = dict(rec.runs[run], result=(text or "").strip() or "run", result_at=now, **({"ended_at": ended} if ended else {}))
         _save_many(vault, rec, [("runs", r)], who, now, "result", {"result": r["result"]})
 
 
@@ -1807,13 +1810,24 @@ def _goal_of(task):
         return None
 
 
+def ended(run):
+    """When a run request ended: by its verdict, or when the kit read of it."""
+    return run.get("ended_at") or run.get("result_at") or 0
+
+
+def run_task(run):
+    """The task a run request is for: its own, or, on a record from before v2.0.0, the one its file's name carries."""
+    import mailnames
+    return run.get("task") or (mailnames.parse(run.get("request") or "") or {}).get("task")
+
+
 def runs_ended_well(rec, task):
     """v2.0.0: [the task's run requests that ran with exit 0], by ID, but for those from before a denial of one of its orders:
     they ran on other code."""
     mine = {i: o for i, o in rec.orders.items() if task and o.get("task") == task}
     denied = max([r.get("at") or 0 for o in mine.values() for r in o.get("rulings") or [] if r.get("verdict") == "deny"] or [0])
-    return [r for _, r in sorted(rec.runs.items()) if r.get("result") == "ran, exit 0" and (r.get("result_at") or 0) >= denied
-            and (task and r.get("task") == task or any(o in mine for o in r.get("orders") or []))]
+    return [r for _, r in sorted(rec.runs.items()) if r.get("result") == "ran, exit 0" and ended(r) >= denied
+            and (task and run_task(r) == task or any(o in mine for o in r.get("orders") or []))]
 
 
 def task_state(rec, task):
@@ -2802,7 +2816,7 @@ def _homes_as(rec, goal):
 def _kept(rec, goal, phase, when):
     """v2.0.0: a goal moved to another phase takes along what it works on, and nothing it gave on comes back: whether its lines
     give a task on goes by its phase (closing.ways), and nobody wrote one now. Its line for one it keeps comes off goal, its
-    item; one it gave on is the task of the goal that has it. -> {task: its item}"""
+    item; it is refused while one not built would come back. -> {task: its item}"""
     import closing
     st, out = closing.of(rec), {}
     now = _homes_as(rec, dict(rec.goals[goal["id"]], front=dict(rec.goals[goal["id"]]["front"], phase=phase)))
@@ -2816,8 +2830,9 @@ def _kept(rec, goal, phase, when):
             closing._unsaid(goal, t)
             closing._said(goal, when, "%s stays: its `carried forward::` line came off as the goal moved to phase %s" % (t, phase))
         else:
-            item["front"]["goal"] = "[[%s]]" % st.homes[t]
-            out[t] = item
+            raise Refused("set: %s would come back to %s, which gave it to %s: in phase %s a goal gives a task on only once it is "
+                          "accomplished. First make it %s's own: take %s's `carried forward::` line for it off (factory board edit), then factory "
+                          "board set %s goal=%s" % (t, goal["id"], st.homes[t], phase, st.homes[t], goal["id"], t, st.homes[t]))
     return out
 
 

@@ -185,8 +185,11 @@ class Carried(C.Checking):
             rec = self.rec()
             eight = dict(rec.phases["phase-6"], id="phase-8", number="8", order=8.0)
             self.board._save_many(self.vault, rec, [("phases", eight)], "test", NOW, "set", {})
+        self.no("shop-t2 would come back", "owner", "set", "shop-g1", "phase=8")
+        self.cmd("owner", "edit", "shop-g1", self.line, "Its last part goes with the shop.")
+        self.cmd("owner", "set", "shop-t2", "goal=shop-g2")
         self.cmd("owner", "set", "shop-g1", "phase=8")
-        self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g2", "what it gave on does not come back")
+        self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g2")
         self.cmd("owner", "edit", "shop-g2", "## Requirements", "carried forward:: [[shop-t2]] - later \u00b7 to [[clock-g1]]\n## Requirements")
         self.accomplished("shop-g2")
         self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "clock-g1")
@@ -216,6 +219,19 @@ class Carried(C.Checking):
         self.cmd("owner", "set", "shop-g1", "phase=7")
         self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g1")
         self.assertEqual(self.t("shop-t2")["list"]["on"], "must")
+
+    def test_a_goal_moved_into_a_closed_phase_gives_on_what_its_lines_carry(self):
+        self.sent_on_before_the_lists()
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.phases["phase-5"]["lists"] = None
+            rec.goals["shop-g1"]["body"].append({"text": [self.line]})
+            four = dict(rec.phases["phase-6"], id="phase-4", number="4", order=4.0, opened="2026-12-01", closed="2026-12-02")
+            self.board._save_many(self.vault, rec, [("phases", rec.phases["phase-5"]), ("goals", rec.goals["shop-g1"]), ("phases", four)], "test", NOW, "set", {})
+        self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g1")
+        self.cmd("owner", "set", "shop-g1", "phase=4")
+        self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g2")
+        self.assertNotIn("list", self.t("shop-t2"))
 
     def test_a_phase_closed_without_lists_gives_a_task_on_off_its_list(self):
         self.sent_on_before_the_lists()

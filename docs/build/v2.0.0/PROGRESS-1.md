@@ -1,0 +1,36 @@
+# Progress of v2.0.0's part 1, names and versions
+
+One line per finished step, newest last, as in [the shared file](../PROGRESS.md).
+
+- 2026-12-28 v2.0.0 part 1, K1: `main` at v21.11 (3ad03c71) merged into the v2 line, on `claude/v2-catch-up`, for `v2-dev`. Decided:
+  one carrying rule (`vaultnotes.carried_ways`), v21.11's for a phase with no lists and V22.3's for one with them; `stays`
+  set when the lists are approved. main's fixes for the starving list and the leftover CLAUDE_ARGS kept as they are.
+- 2026-12-28 K1, the owner's chore raised to nobody: 3 of 5 new tests failing on the code before, then all passing. Decided: it
+  goes to the planner's list, not to a trade by name, as the board names none.
+- 2026-12-28 K1, `test_v21_1_front_door_cmd` in full runs: `fleetlib._CONFIG` is read once a process, so in a suite run as one
+  process it kept another test's settings. Shown failing with a stale one in place; the test clears it now.
+- 2026-12-28 K1, the first review: 8 findings, all real, each fixed (9 tests failing on the commit before). The monitor and the
+  kit agree on where a task stays; the owner's newer line moves it; a phase closed without lists; `owner` is no repository;
+  Health and a request already filed; a chore with a step of the owner's own; a run asked for twice; the list jobs' turn.
+  The first full run (5817925e) found v21.8's `tmux list-panes` missing from the forms the simulated day's stand-in is
+  compared on: added to both.
+- 2026-12-28 K1, the second review: 5 findings; 4 fixed (4 tests failing on the commit before): a fault found beside an owner's
+  chore, runs older than the code, a chore with two runs, and `factory check vault` on a task that stays. The fifth (a
+  must-finish order ahead of every spec job) is v21.11's choice, kept as the owner said (OPEN, Q42).
+- 2026-12-28 K1, the full run of 5817925e: 4 things left by the merge, each put right: the day's `list-panes`, the fence's count
+  (3,158), the Work screen's sample, and the times of v21.8's and v21.11's test files. `test_v21_8_launch.py` takes about 415 s
+  here, real starts in a real tmux, so `LONG` names it.
+- 2026-12-28 K1, the third review: 6 findings, all real, each fixed (6 tests failing on the commit before): a line of another goal
+  edited moved a task that stays; a goal moved into a phase with lists sent its tasks away; an order denied and replaced left its
+  old run on offer; Health counts one request for one run, and none from before a denial (`board.runs_ended_well`, which the
+  brief shares); the inspector's waiting run request is replaced once, as a trade's.
+- 2026-12-28 K1, the fourth review: 8 findings, all real, all in two rules of the rounds before, so both were replaced by simpler
+  ones (8 tests failing on the commit before). Approving the lists takes the older line off, in place of a mark each reader had
+  to know (`stays` is again for what is built, and the changes to the monitor's Board and `factory check vault` are gone). Health says
+  that a run comes as a run request, true at any time, in place of counting requests. A run request keeps its task.
+- 2026-12-28 K1, the fifth review: 5 findings, all real, each fixed (5 tests failing on the commit before): a chore held on its
+  request with no order is `heldtasks`' to settle; a run request from before this release names its task in its file's name; a
+  run ended when its verdict says, not when the kit read it; a goal moved into a closed phase gives on what its lines carry; and
+  a move that would bring a task back is refused, with what to do first. A second full run found two tests of this work's own at
+  fault (an order number spelled out, a chore's new field), put right.
+- 2026-12-28 The owner's whole package replaces part 1's: only K1 changed, to what was built, and a line in K4. Notes moved here.

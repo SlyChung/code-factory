@@ -1273,6 +1273,10 @@ first three briefs of seven; the later ones are not written.
 "v22" was the working name: V22.1 to V22.3 are in it. Start at [v2.0.0/START-HERE.md](v2.0.0/START-HERE.md). Nothing from
 the V22.4 to V22.7 briefs is built, and nothing goes to `main` until the owner says so.
 
+Part 1's K1, K2 and K3 come first, alone. Then four lines side by side, each a session with a branch of its own from `v2-dev`:
+the rest of part 1; parts 2, 3 and 4 in that order; part 5; part 6. Part 6's K5 to K7 come last. Each part keeps its own progress
+file under `docs/build/v2.0.0/`.
+
 ### Part 1, names and versions ([V2.0.0-1-NAMES-AND-VERSIONS.md](v2.0.0/V2.0.0-1-NAMES-AND-VERSIONS.md))
 
 - [x] K1, catch up, as its own pull request: `main` at v21.11 merged in; a chore of the owner's whose run an agent asks for is

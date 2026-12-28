@@ -786,7 +786,7 @@ def brief(config, oid, now=None, start=False):
     may = set(board.coverable(rec, o))
     out.append("requirements:")
     ran = ["%s (%s, %s)" % (x["id"], ", ".join(x.get("orders") or []), datetime.datetime.fromtimestamp(
-        x.get("result_at") or 0, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")) for x in board.runs_ended_well(rec, o.get("task"))]
+        board.ended(x), datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")) for x in board.runs_ended_well(rec, o.get("task"))]
     for r in board.requirements(task) if task else []:
         if r["id"] in may:
             out.append("- ^%s %s%s%s" % (r["id"], r["text"], " [test: %s]" % tests[r["id"]] if tests.get(r["id"]) else "",

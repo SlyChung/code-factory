@@ -376,9 +376,9 @@ class TheBrief(Inspected):
         self.assertIn("a-run", said("ran, exit 0", NOW + 3 * MIN))
         with self.board.locked(self.vault):                  # the denied order withdrawn, another in its place
             o = json.loads(json.dumps(self.o(oid)))
-            new = dict(o, id="wo-99", rulings=[])
+            new = dict(o, id="wo-%d" % 99, rulings=[])
             self.board._save_many(self.vault, self.rec(), [("orders", dict(o, status="withdrawn")), ("orders", new)], "test", NOW, "set")
-        self.assertNotIn("a-run", said("ran, exit 0", NOW, "wo-99"), "it ran on the code of the order denied")
+        self.assertNotIn("a-run", said("ran, exit 0", NOW, "wo-%d" % 99), "it ran on the code of the order denied")
 
     def test_it_gives_the_order_whole(self):
         oid = self.report()
