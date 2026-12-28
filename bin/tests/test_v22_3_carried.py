@@ -164,6 +164,15 @@ class Carried(C.Checking):
         self.accomplished("shop-g2")
         self.assertEqual([f for f in fleetcheck.check_vault(self.config(), None) if f["rule"] == "board.accomplished" and "shop-t2" in str(f)], [])
 
+    def test_the_monitor_shows_one_built_where_it_was_built(self):
+        import board_source
+        self.confirmed("shop-t2")
+        self.sent_on_before_the_lists()
+        self.assertEqual(self.t("shop-t2")["stays"], "shop-g1")
+        d = board_source.Derive.__new__(board_source.Derive)
+        d.v = board_source.read_vault(self.vault)
+        self.assertEqual(d.home(d.v["tasks"]["shop-t2"]), "shop-g1")
+
     def test_a_line_written_after_the_lists_moves_it_at_once_where_it_says(self):
         self.sent_on_before_the_lists()
         with self.board.locked(self.vault):

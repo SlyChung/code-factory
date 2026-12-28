@@ -159,6 +159,7 @@ rework has been rehearsed.**
 - **A chore of the owner's whose run an agent must ask for was raised to nobody.** Once all that is left of it is the
   owner's run (`run:: owner`), it is on the planner's list, who writes its orders for a trade. Health says that what to
   run comes as a run request. A run request keeps the task it is for, so one asked for from a letter is not asked for again.
+  One written into the queue by hand, not by its form, is on no record and is not counted.
 - The inspector's brief names the runs of a task that ended with exit 0, those from before a denial aside, so none is asked for
   twice. A fault found beside an owner's chore is filed in the repository of its commit, where a trade can be given it.
 - A phase closed without lists takes the list off a task it gives on. The planner's jobs about the lists take a turn

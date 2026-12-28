@@ -123,6 +123,18 @@ class AnOwnersChore(P.Planner):
         self.assertIn("clock-t6", self.listed())
         self.assertEqual(floor.owner_chores_at(self.vault)[0]["run"], "run")
 
+    def test_it_is_not_done_while_a_step_of_his_own_is_left(self):
+        self.chore("clock-t6", run=True)
+        oid = self.board.add_order(self.vault, "clock-t6", "builders", NOW, "planner", covers=[self.rid])
+        disk = self.board.add_requirement(self.vault, "clock-t6", "The disk is bought", "planner", NOW)
+        with self.board.locked(self.vault):
+            rec = self.board.load(self.vault)
+            self.board._save_many(self.vault, rec, [("orders", dict(rec.orders[oid], status="done"))], "test", NOW, "set")
+        self.assertEqual(self.board.task_state(self.board.load(self.vault), "clock-t6"), "open")
+        self.assertNotIn("clock-t6", self.listed(), "his to do")
+        self.board.met(self.vault, disk, "bought, 12-28", "owner", NOW)
+        self.assertEqual(self.board.task_state(self.board.load(self.vault), "clock-t6"), "done")
+
     def test_its_order_s_repository_is_not_known(self):
         import places
         self.chore("clock-t6", run=True)

@@ -37,3 +37,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-28 K1, the sixth review: 2 findings, both real, each fixed (2 tests failing on the commit before): a goal moved and signed
   off in one command; and a run that passed, asked for from a letter, is named in the planner's job. `LONG`'s limit goes from 15 to
   16 files, for v21.8's.
+- 2026-12-28 K1, the seventh review: 3 findings; 2 fixed (2 tests failing on the commit before): the monitor's Board shows a built
+  task where it stays; an owner's chore is not done while a step of his own is left. The third, a run request written into the queue by
+  hand, is a limit (CHANGELOG): requests are filed by their form.

@@ -114,13 +114,17 @@ def read_vault(vault, decisions=DECISIONS):
         built_on = provisional.tasks_on(vault)
     except Exception:
         built_on = {}
-    try:                                          # when a goal gives a carried task on (closing.ways)
+    over, stays = set(), {}                       # when a goal gives a carried task on (closing.ways), and what was built
+    try:                                          # where it `stays` (closing.homes)
         import board
         import closing
-        over = closing.over_or_listed(board.load_cached(vault)) if board.exists(vault) else set()
+        if board.exists(vault):
+            rec = board.load_cached(vault)
+            over = closing.over_or_listed(rec)
+            stays = {t: x["stays"] for t, x in rec.tasks.items() if x.get("stays") in rec.goals}
     except Exception:
-        over = set()
-    return {"goals": goals, "tasks": tasks, "specs": specs, "conformance": conf, "upgrades": ups, "gaps": gaps, "over": over,
+        pass
+    return {"goals": goals, "tasks": tasks, "specs": specs, "conformance": conf, "upgrades": ups, "gaps": gaps, "over": over, "stays": stays,
             "problems": problems.named, "missing": missing, "counts": counts, "provisional": built_on}
 
 
@@ -657,6 +661,10 @@ class Derive:
         out = vaultnotes.carried_worked(self.v["goals"], {tid: t.get("goal") for tid, t in self.v["tasks"].items()},
                                         {gid: "accomplished" if str(g.get("phase") or "") in (self.v.get("over") or ()) else
                                          g.get("state") for gid, g in self.v["goals"].items()})
+        for tid, at in (self.v.get("stays") or {}).items():
+            out.pop(tid, None)
+            if tid in self.v["tasks"] and at != self.v["tasks"][tid].get("goal"):
+                out[tid] = (at, self.v["tasks"][tid].get("goal"))
         self._carried = (self.v, out)
         return out
 

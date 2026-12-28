@@ -1752,13 +1752,15 @@ def aside(rec, task):
 
 def owed(rec, task):
     """v22.3 (K3): the requirements a merge gave this task, or `edit` said otherwise once met, that no order of it covers
-    and the code does not meet yet. While there are any it is not done, whatever its orders of before say."""
-    item = rec.tasks.get(task) or {}
-    if not item.get("gained") or item.get("left"):
+    and the code does not meet yet; and any such of a chore of the owner's (v2.0.0): his own step is no order's. While there are any it is not done, whatever its orders of before say."""
+    item, orders = rec.tasks.get(task) or {}, task_orders(rec, task)
+    front = item.get("front") or {}
+    his = front.get("type") == "chore" and front.get("component") == "owner" and all(o.get("covers") for o in orders)
+    if not (his or item.get("gained")) or item.get("left"):
         return []
     import unplanned
-    covered = {c for o in task_orders(rec, task) for c in o.get("covers") or []}
-    return [r["id"] for r in requirements(item) if r["id"] in item["gained"] and r["id"] not in covered and not unplanned._met(r)]
+    covered = {c for o in orders for c in o.get("covers") or []}
+    return [r["id"] for r in requirements(item) if (his or r["id"] in item["gained"]) and r["id"] not in covered and not unplanned._met(r)]
 
 
 def rollup(rec, task):
