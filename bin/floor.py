@@ -1264,20 +1264,6 @@ def _asks(requirements):
     return None if not runs else "run" if len(runs) == len(left) else "rest"
 
 
-def _requested(rec, task, runs):
-    """Of runs, the task's requirements the owner runs: those a request that waits for him, or ended with exit 0, was filed
-    for. A request names an order, not a requirement: where its orders cover several, there is one for each."""
-    import board
-    mine = {i: set(o.get("covers") or []) & set(runs) for i, o in rec.orders.items() if o.get("task") == task}
-    good = [r for r in rec.runs.values() if not r.get("result")] + board.runs_ended_well(rec, task)
-    out = set()
-    for rid in runs:
-        on = {i for i, covers in mine.items() if rid in covers}
-        if len([r for r in good if on & set(r.get("orders") or [])]) >= max(1, len(set().union(*[mine[i] for i in on]))):
-            out.add(rid)
-    return out
-
-
 def kit_hands(config, task):
     """v19 (the owner's default): the kit hands out no chore that is not a trade's (a `component: vault` or
     `component: owner` chore: the vault's own, the owner's), and no task with a wait not met (unmet_waits)."""
@@ -1340,9 +1326,8 @@ def waiting_open(config):
 
 
 def owner_chores_at(vault_dir):
-    """v19: the owner's chores not done ({task, state, asked}, by ID), read from the board's notes: Health lists them as
-    his. asked: what comes before it is his to do, None or, of _asks, "run": an agent's run request, not filed yet; "rest": his
-    own steps of it, before that request."""
+    """v19: the owner's chores not done ({task, state, run}, by ID), read from the board's notes: Health lists them as his.
+    run: _asks of it, whether what he does of it comes to him as an agent's run request."""
     import vaultnotes
     import board
     out = []
@@ -1350,28 +1335,20 @@ def owner_chores_at(vault_dir):
         found = board.note_texts(vault_dir, "Tasks")
     except board.Unreadable:
         found = []
-    try:
-        rec = board.load_cached(vault_dir) if board.exists(vault_dir) else None
-    except (board.Unreadable, OSError, ValueError):
-        rec = None
     for rel, text in found:
         try:
             props, body = vaultnotes.front_matter(text)
         except vaultnotes.Malformed:
             continue
         if props.get("type") == "chore" and props.get("component") == "owner" and props.get("state") != "done":
-            under, ids = [[]], [None]
+            under = [[]]
             for line in body:
-                m = vaultnotes.REQ_LINE_RE.match(line)
-                if m:
+                if vaultnotes.REQ_LINE_RE.match(line):
                     under.append([])
-                    ids.append(m.group(2))
                 else:
                     under[-1].append(line)
-            tid = props.get("id") or os.path.basename(rel)[:-3]
-            had = _requested(rec, tid, [i for i, l in zip(ids[1:], under[1:]) if _asks([l])]) if rec is not None else ()
-            out.append({"task": tid, "state": props.get("state"),
-                        "asked": _asks(under[1:]) and _asks([l for i, l in zip(ids[1:], under[1:]) if i not in had])})
+            out.append({"task": props.get("id") or os.path.basename(rel)[:-3], "state": props.get("state"),
+                        "run": _asks(under[1:])})
     return sorted(out, key=lambda c: c["task"])
 
 
@@ -1598,7 +1575,8 @@ def order_jobs(rec):
                                                                  and not board.owed(rec, tid))
                 or tid in gapped or (all_met(t) and not aside)):
             continue
-        if no_orders_for(t):
+        if no_orders_for(t) or front.get("component") == "owner" and any(
+                r.get("task") == tid and not r.get("result") for r in rec.runs.values()):       # v2.0.0: asked for already
             continue
         if not phase_open(rec, st.homes[tid]):
             continue

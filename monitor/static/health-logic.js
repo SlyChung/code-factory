@@ -270,8 +270,8 @@
     floorLines(doc.floor, doc.now).forEach(function (l) { out.push({ kind: "floor", tone: l.tone, text: l.text }); });
     heldLines(doc).forEach(function (t) { out.push({ kind: "held", tone: "", text: t }); });     // V20 (H5)
     // v19: the owner's chores, his: the kit hands none of them out
-    var mine = (doc.owner_chores || []).map(function (c) { return c.task + " (" + c.state + ({ run: ", once an agent asks for the run",
-        rest: ", an agent asks for its run once your own steps are recorded met" }[c.asked] || "") + ")"; });
+    var mine = (doc.owner_chores || []).map(function (c) { return c.task + " (" + c.state + ({ run: ", what to run comes as an agent's run request",
+        rest: ", its run request comes once your own steps are recorded met" }[c.run] || "") + ")"; });
     if (mine.length) out.push({ kind: "owner", tone: "amber", text: "your chores: " + mine.join(", ") });
     // v18.7 (K1.5); v19 (K2): after the agents' and the floor's lines, a chat's connector being less urgent than work
     if (doc.mcp) out.push({ kind: "mcp", tone: doc.mcp.tone || "", text: doc.mcp.text });

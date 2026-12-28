@@ -33,5 +33,6 @@ description: The table each requirement goes through, and how an order is filed.
   why="<why>"`; in a phase with lists, `factory board drop <task> --why "<why>"`.
 - **A chore of the owner's with a `run:: owner` requirement needs an agent to ask for the run.** Write its orders for the
   trade whose work the run is for: the first files the run request (`factory board run`), and its text says what it runs.
-  A step he takes himself is a chore of its own: beside it, the run is asked for only once that step is recorded met.
+  One he ran already is recorded met, not ordered. A step he takes himself is a chore of its own: beside it, the run is
+  asked for only once that step is recorded met.
 - **`order-writer` drafts; you check each draft against the table before you file it.**

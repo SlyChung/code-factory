@@ -3365,3 +3365,7 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   edited moved a task that stays; a goal moved into a phase with lists sent its tasks away; an order denied and replaced left its
   old run on offer; Health counts one request for one run, and none from before a denial (`board.runs_ended_well`, which the
   brief shares); the inspector's waiting run request is replaced once, as a trade's.
+- 2026-12-28 K1, the fourth review: 8 findings, all real, all in two rules of the rounds before, so both were replaced by simpler
+  ones (8 tests failing on the commit before). Approving the lists takes the older line off, in place of a mark each reader had
+  to know (`stays` is again for what is built, and the changes to the monitor's Board and `factory check vault` are gone). Health says
+  that a run comes as a run request, true at any time, in place of counting requests. A run request keeps its task.

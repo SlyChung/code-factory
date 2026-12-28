@@ -154,14 +154,13 @@ rework has been rehearsed.**
 ### Caught up with v21.11 (v2.0.0's part 1, K1)
 
 - **`main` at v21.11 is merged in.** The two rules on carried tasks are one: a goal of a phase with no lists gives a task on
-  once it is accomplished, or its phase is closed; with lists, at once. A task its owner approved on a list stays there,
-  whatever an older `carried forward::` line says, until a line is written for it again.
+  once it is accomplished, or its phase is closed; with lists, at once. Approving a phase's lists takes off the older lines that would send its open tasks on, each noted in its
+  goal's log; so does moving a goal to a phase with lists.
 - **A chore of the owner's whose run an agent must ask for was raised to nobody.** Once all that is left of it is the
-  owner's run (`run:: owner`), it is on the planner's list, who writes its orders for a trade. Health says what comes before
-  his part: an agent's request, or his own steps.
+  owner's run (`run:: owner`), it is on the planner's list, who writes its orders for a trade. Health says that what to
+  run comes as a run request. A run request keeps the task it is for, so one asked for from a letter is not asked for again.
 - The inspector's brief names the runs of a task that ended with exit 0, those from before a denial aside, so none is asked for
   twice. A fault found beside an owner's chore is filed in the repository of its commit, where a trade can be given it.
-- `factory check vault` goes by where the board works a task, not by an older line.
 - A phase closed without lists takes the list off a task it gives on. The planner's jobs about the lists take a turn
   between two spec jobs, as its other jobs do.
 - The front door's test failed in a full run on some machines only: it read the settings an earlier test had left in the

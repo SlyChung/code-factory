@@ -58,65 +58,32 @@ class AnOwnersChore(P.Planner):
         self.chore("clock-t6", run=True)
         self.chore("clock-t7", run=False)
         got = {c["task"]: c for c in floor.owner_chores_at(self.vault)}
-        self.assertEqual(got["clock-t6"]["asked"], "run", "an agent asks him for the run first")
-        self.assertIsNone(got["clock-t7"]["asked"], "his now")
+        self.assertEqual(got["clock-t6"]["run"], "run", "what to run comes to him as a run request, filed yet or not")
+        self.assertIsNone(got["clock-t7"]["run"], "his now")
 
-    def requested(self, tid, result=None):
-        """A run request of an order of tid's, as the form records it. -> the order."""
-        oid = self.board.add_order(self.vault, tid, "builders", NOW, "planner", covers=[self.rid])
+    def test_one_asked_for_from_a_letter_is_not_asked_for_again(self):
+        self.chore("clock-t6", run=True)
+        oid = self.board.add_order(self.vault, "clock-t2", "builders", NOW, "planner")
         with self.board.locked(self.vault):
             self.board._save_many(self.vault, self.board.load(self.vault), [("runs", {
-                "id": "a-run", "by": "builders", "request": "a-run.md", "result": result, "orders": [oid], "at": NOW})], "test", NOW, "run")
-        return oid
-
-    def test_health_does_not_wait_for_a_request_that_is_filed(self):
-        import floor
-        self.chore("clock-t6", run=True)
-        self.requested("clock-t6")
-        self.assertIsNone(floor.owner_chores_at(self.vault)[0]["asked"], "it is with him")
-        self.board.result(self.vault, "a-run", "ran, exit 0", "kit", NOW)
-        self.assertIsNone(floor.owner_chores_at(self.vault)[0]["asked"], "it ran")
+                "id": "a-run", "by": "builders", "request": "a-run.md", "result": None, "orders": [oid], "at": NOW,
+                "task": "clock-t6"})], "test", NOW, "run")
+        self.assertNotIn("clock-t6", self.listed(), "it waits for the owner")
         self.board.result(self.vault, "a-run", "ran, exit 2", "kit", NOW)
-        self.assertEqual(floor.owner_chores_at(self.vault)[0]["asked"], "run", "it failed: another is asked for")
-
-    def test_health_waits_for_the_request_of_each_run(self):
-        import floor
-        self.chore("clock-t6", run=True)
-        self.requested("clock-t6", "ran, exit 0")
-        self.board.add_requirement(self.vault, "clock-t6", "The clock is started", "planner", NOW, run_owner=True)
-        self.assertEqual(floor.owner_chores_at(self.vault)[0]["asked"], "run", "nobody has asked for the second")
-
-    def test_one_request_is_for_one_run(self):
-        import floor
-        self.chore("clock-t6", run=True)
-        second = self.board.add_requirement(self.vault, "clock-t6", "The clock is started", "planner", NOW, run_owner=True)
-        oid = self.requested("clock-t6", "ran, exit 0")
-        with self.board.locked(self.vault):
-            rec = self.board.load(self.vault)
-            self.board._save_many(self.vault, rec, [("orders", dict(rec.orders[oid], covers=[self.rid, second]))], "test", NOW, "set")
-        self.assertEqual(floor.owner_chores_at(self.vault)[0]["asked"], "run", "one order, two runs, one request")
-
-    def test_a_run_from_before_a_denial_is_asked_for_again(self):
-        import floor
-        self.chore("clock-t6", run=True)
-        oid = self.requested("clock-t6")
+        self.assertIn("clock-t6", self.listed())
+        self.assertEqual(self.board.runs_ended_well(self.board.load(self.vault), "clock-t6"), [])
         self.board.result(self.vault, "a-run", "ran, exit 0", "kit", NOW)
-        self.assertIsNone(floor.owner_chores_at(self.vault)[0]["asked"])
-        with self.board.locked(self.vault):
-            rec = self.board.load(self.vault)
-            self.board._save_many(self.vault, rec, [("orders", dict(rec.orders[oid], rulings=[
-                {"verdict": "deny", "by": "inspector", "at": NOW + MIN}]))], "test", NOW, "set")
-        self.assertEqual(floor.owner_chores_at(self.vault)[0]["asked"], "run")
+        self.assertEqual([r["id"] for r in self.board.runs_ended_well(self.board.load(self.vault), "clock-t6")], ["a-run"])
 
     def test_a_chore_with_a_step_of_his_own_too_is_his_until_that_is_met(self):
         import floor
         self.chore("clock-t6", run=True)
         disk = self.board.add_requirement(self.vault, "clock-t6", "The disk is bought", "planner", NOW - 3600)
         self.assertNotIn("clock-t6", self.listed(), "no order can cover his own step")
-        self.assertEqual(floor.owner_chores_at(self.vault)[0]["asked"], "rest")
+        self.assertEqual(floor.owner_chores_at(self.vault)[0]["run"], "rest")
         self.board.met(self.vault, disk, "bought, 12-28", "owner", NOW)
         self.assertIn("clock-t6", self.listed())
-        self.assertEqual(floor.owner_chores_at(self.vault)[0]["asked"], "run")
+        self.assertEqual(floor.owner_chores_at(self.vault)[0]["run"], "run")
 
     def test_its_order_s_repository_is_not_known(self):
         import places
@@ -160,6 +127,7 @@ class TheInspectorsRun(RF.RunForm):
             ask(**{"--refiles": first})
         self.assertIn("name that one in --refiles", str(e.exception))
         self.assertEqual(len(self.queue()), 2, "one replacement: two would both run")
+        self.assertEqual({r.get("task") for r in self.board.load(self.vault).runs.values()}, {"clock-t2"})
 
 
 for _name in [n for n in dir(RF.RunForm) if n.startswith("test_")]:

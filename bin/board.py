@@ -739,9 +739,10 @@ def change(vault, nid, fields, who, now, why=None, _derived=False):
                     item.pop("list")              # v22.3 (K1): what one phase listed is no list of another's
         else:
             item.update(fields)
+        kept = _kept(rec, item, fields["phase"], now) if kind == "goals" and "phase" in fields else {}
+        rec.tasks = dict(rec.tasks, **kept)
         sent = _homed(rec, item, who, "set") if kind == "goals" and {"after", "state"} & set(fields) else []
-        if kind == "goals" and "phase" in fields:
-            sent += _kept(rec, item)
+        sent = list({i["id"]: (k, i) for k, i in [("tasks", i) for i in kept.values()] + sent}.values())
         if sent:                                  # v22.3 (K1): `after` says where a line with no goal named sends a task;
             #                                       one accomplished gives on what its lines carry (closing.ways)
             return _save_many(vault, rec, [(kind, item)] + sent, who, now, "set", fields)
@@ -985,6 +986,9 @@ def _order_change(vault, oid, who, now, what, apply, also=()):
 def _save_many(vault, rec, items, who, now, what, fields=None):
     files = {}
     for kind, item in items:
+        old = rec.rel.get(item["id"])
+        if old and old != item_rel(kind, item):
+            files[old] = None
         files[item_rel(kind, item)] = _dump(item)
         files.update(_notes_of(kind, item))
     fields = dict(fields or {"status": items[0][1].get("status")})
@@ -1332,7 +1336,7 @@ def request_run(config, f, who, now):
     rid = name[:-3]
 
     def make(rec, rid):
-        return ("runs", {"id": rid, "by": who, "request": name, "result": None, "orders": [oid], "at": now})
+        return ("runs", {"id": rid, "by": who, "request": name, "result": None, "orders": [oid], "at": now, "task": task})
     os.makedirs(queue, exist_ok=True)
     path = os.path.join(queue, name)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
@@ -1809,7 +1813,7 @@ def runs_ended_well(rec, task):
     mine = {i: o for i, o in rec.orders.items() if task and o.get("task") == task}
     denied = max([r.get("at") or 0 for o in mine.values() for r in o.get("rulings") or [] if r.get("verdict") == "deny"] or [0])
     return [r for _, r in sorted(rec.runs.items()) if r.get("result") == "ran, exit 0" and (r.get("result_at") or 0) >= denied
-            and any(o in mine for o in r.get("orders") or [])]
+            and (task and r.get("task") == task or any(o in mine for o in r.get("orders") or []))]
 
 
 def task_state(rec, task):
@@ -2162,7 +2166,7 @@ def sign(vault, number, what, who, now, limit=10, confirm=False, today=None):
                     then = closing.homes(rec)
                 finally:
                     rec.phases = phases
-                more = _moved(rec, then, {}, who, "sign")
+                more = _moved(rec, then, who, "sign")
         p["signed_by"] = who
         _save_many(vault, rec, [("phases", p)] + more, who, now, "sign " + what, {what: day})
 
@@ -2781,58 +2785,56 @@ def _homed(rec, goal, who, verb):
     Refused, but to the owner, where it takes a task out of an open phase with lists: that is carried when the phase closes.
     goal: a goal's item as it would read. -> [("tasks", item)]"""
     import closing
-    st = closing.of(rec)
-    was, goals, tasks = st.homes, rec.goals, rec.tasks
-    said = _sent_by(goals.get(goal["id"]) or {}, goal) if verb == "edit" else set()       # v2.0.0: a line written since a task
-    rec.goals = dict(goals, **{goal["id"]: goal})                                          # not built was kept where it
-    try:                                                                                 # was listed is the newer word,
-        way = closing.ways(rec) if said else {}                                          # of that goal, or of one before it
-        freed = {t: {k: v for k, v in tasks[t].items() if k != "stays"} for t in said      # that sends the task elsewhere
-                 if t in tasks and tasks[t].get("stays") and not st.done(t)
-                 and (tasks[t]["stays"] == goal["id"] or tasks[t]["stays"] not in way[t])}
-        rec.tasks = dict(tasks, **freed)
-        now = closing.homes(rec)
-    finally:
-        rec.goals, rec.tasks = goals, tasks
-    return _moved(rec, now, freed, who, verb)
+    return _moved(rec, _homes_as(rec, goal), who, verb)
 
 
-def _kept(rec, goal):
-    """v2.0.0: a goal moved to another phase takes along what it works on, and nothing comes back to it: whether its lines
-    give a task on goes by its phase (closing.ways), and nobody wrote one. goal: its item as it will read. -> [("tasks", item)]"""
+def _homes_as(rec, goal):
+    """{task: the goal it is worked under} were goal's item this."""
     import closing
-    was, goals = closing.of(rec).homes, rec.goals
+    goals = rec.goals
     rec.goals = dict(goals, **{goal["id"]: goal})
     try:
-        now = closing.homes(rec)
+        return closing.homes(rec)
     finally:
         rec.goals = goals
-    return [("tasks", dict(json.loads(json.dumps(rec.tasks[t])), stays=was[t])) for t in sorted(was) if was[t] != now[t]]
 
 
-def _sent_by(before, after):
-    """The tasks a goal's `carried forward::` lines say something else of than they did."""
-    def lines(g):
-        return {(c["task"], l.strip()) for l in body_lines(g) for c in vaultnotes.parse_carried([l])[0]}
-    return {t for t, _ in lines(before) ^ lines(after)}
+def _kept(rec, goal, phase, when):
+    """v2.0.0: a goal moved to another phase takes along what it works on, and nothing it gave on comes back: whether its lines
+    give a task on goes by its phase (closing.ways), and nobody wrote one now. Its line for one it keeps comes off goal, its
+    item; one it gave on is the task of the goal that has it. -> {task: its item}"""
+    import closing
+    st, out = closing.of(rec), {}
+    now = _homes_as(rec, dict(rec.goals[goal["id"]], front=dict(rec.goals[goal["id"]]["front"], phase=phase)))
+    for t in sorted(now):
+        if now[t] == st.homes[t]:
+            continue
+        item = json.loads(json.dumps(rec.tasks[t]))
+        if st.done(t):
+            out[t] = dict(item, stays=st.homes[t])
+        elif st.homes[t] == goal["id"]:
+            closing._unsaid(goal, t)
+            closing._said(goal, when, "%s stays: its `carried forward::` line came off as the goal moved to phase %s" % (t, phase))
+        else:
+            item["front"]["goal"] = "[[%s]]" % st.homes[t]
+            out[t] = item
+    return out
 
 
-def _moved(rec, now, freed, who, verb):
-    """What _homed says, of the tasks as now gives their goals. freed: {task: the item as it would read}, kept nowhere."""
+def _moved(rec, now, who, verb):
+    """What _homed says, of the tasks as now gives their goals."""
     import closing
     st, out = closing.of(rec), []
     was = st.homes
     for t in sorted(was):
         here, there = st.phase(t), _phase_of_goal(rec, now[t])
         if here == there:
-            if t in freed:
-                out.append(("tasks", freed[t]))
             continue
-        item = json.loads(json.dumps(freed.get(t) or rec.tasks[t]))
+        item = json.loads(json.dumps(rec.tasks[t]))
         if st.done(t) and not item.get("left") and (item.get("list") or st.kind(t)):      # built: what a line sends on is what is
             out.append(("tasks", dict(item, stays=was[t])))                               # left of it, like the owner's run
             continue
-        if item.pop("list", None) or t in freed:
+        if item.pop("list", None):
             out.append(("tasks", item))
         if who not in ("owner", "kit") and here in st.on and not st.phases[here].get("closed") and not st.done(t):
             if verb == "set":                     # a line with no goal named goes where `after` says

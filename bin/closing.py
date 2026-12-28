@@ -104,17 +104,6 @@ def ways(rec, on=()):
     return out
 
 
-def stayed(rec):
-    """{task: (the goal it `stays` in, the goal that sent it there, None for its own)}, for a reader of the notes' lines."""
-    out, way = {}, ways(rec)
-    for tid, t in rec.tasks.items():
-        at = t.get("stays")
-        if at in rec.goals:
-            i = way[tid].index(at) if at in way[tid] else 0
-            out[tid] = (at, way[tid][i - 1] if i else None if at == way[tid][0] else way[tid][0])
-    return out
-
-
 def over_or_listed(rec):
     """The phases whose goals give a task on whether or not they are accomplished (ways)."""
     return {str(p.get("number")) for p in rec.phases.values() if p.get("closed") or p.get("lists")}
@@ -536,16 +525,19 @@ def _approve(rec, p, who, now, limit):
                                                                             ", ".join(left[:12]), n))
     p.update(lists={"approved": now, "by": who}, limit=limit)
     p.pop("asked", None)
-    out, then = [], homes(rec, on=(n,))
+    out, goals, then = [], {}, homes(rec, on=(n,))
     for t in st.tasks(n):
-        item = _copy(rec.tasks[t])
-        if then[t] != st.homes[t]:                # an older line sends it on from here: listed here, it is worked here
-            item["stays"] = st.homes[t]
+        item, at = _copy(rec.tasks[t]), st.homes[t]
+        if then[t] != at and st.done(t):          # an older line sends it on from here: listed here, it is worked here
+            item["stays"] = at                    # built: what the line sends on is what is left of it (homes)
+        elif then[t] != at:
+            _unsaid(goals.setdefault(at, _copy(rec.goals[at])), t)
+            _said(goals[at], now, "%s stays: its `carried forward::` line came off when phase %s's lists were approved" % (t, n))
         if st.done(t) and not item.get("list"):
             item["list"] = {"on": MUST, "for": [], "because": None, "by": "kit", "at": now, "before": True}
         if item != rec.tasks[t]:
             out.append(("tasks", item))
-    return out
+    return out + [("goals", g) for _, g in sorted(goals.items())]
 
 
 def lists(vault, number, what, who, now, limit=10):
