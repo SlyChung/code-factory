@@ -48,7 +48,7 @@ def tasks_to_gap(rec):
         front = t.get("front") or {}
         if front.get("state") in ("done", "proposed done") or tid in by_task or tid in held:
             continue
-        if front.get("component") in floor.NOT_A_TRADE:
+        if front.get("component") in floor.NOT_A_TRADE and (front.get("type") != "chore" or floor.no_orders_for(t)):
             continue
         if not floor.phase_open(rec, closing.of(rec).homes[tid]):
             continue

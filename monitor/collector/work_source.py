@@ -321,7 +321,8 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         waits = [_link_target(w) for w in front.get("waits_for") or [] if not str(w).startswith("setup:")]
         if waits:
             return {"when": "waits", "why": "when the last orders of %s are picked" % ", ".join(waits)}
-        if front.get("type") == "chore" and front.get("component") in ("owner", "vault"):     # floor.NOT_A_TRADE
+        import floor
+        if floor.no_orders_for(t):
             return {"when": "chore", "why": "the %s's chore: no work orders are written for it" % front["component"]}
         return {"when": "later", "why": "not on the planner's list yet"}       # the review of #47 (data 6)
 

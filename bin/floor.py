@@ -1241,6 +1241,27 @@ def tasks_with_orders(config):
 NOT_A_TRADE = ("vault", "owner")      # v19: a chore of these components is never the kit's to hand out
 
 
+def no_orders_for(task):
+    """Whether no work order is written for a task: a chore of the vault's or the owner's. v2.0.0 (K1): one of the owner's
+    with a run of his still to ask for (`run:: owner`) has one, for the agent that files the request: nobody was told."""
+    front = task.get("front") or {}
+    if front.get("type") != "chore" or front.get("component") not in NOT_A_TRADE:
+        return False
+    return front["component"] != "owner" or not run_to_ask(task)
+
+
+def run_to_ask(task):
+    """Whether a requirement of the task is the owner's to run, through a run request, and is not met."""
+    import board
+    return _asks([r.get("lines") or [] for r in board.requirements(task)])
+
+
+def _asks(requirements):
+    """run_to_ask, of the lines under each requirement."""
+    return any(any(re.match(r"\s*run::\s*owner\b", str(l)) for l in lines)
+               and not any(str(l).strip().startswith("met::") for l in lines) for lines in requirements)
+
+
 def kit_hands(config, task):
     """v19 (the owner's default): the kit hands out no chore that is not a trade's (a `component: vault` or
     `component: owner` chore: the vault's own, the owner's), and no task with a wait not met (unmet_waits)."""
@@ -1303,7 +1324,8 @@ def waiting_open(config):
 
 
 def owner_chores_at(vault_dir):
-    """v19: the owner's chores not done ({task, state}, by ID), read from the board's notes: Health lists them as his."""
+    """v19: the owner's chores not done ({task, state, asked}, by ID), read from the board's notes: Health lists them as
+    his. asked: a run request of an agent's brings it to him (`run:: owner`, not met)."""
     import vaultnotes
     import board
     out = []
@@ -1313,11 +1335,18 @@ def owner_chores_at(vault_dir):
         found = []
     for rel, text in found:
         try:
-            props = vaultnotes.front_matter(text)[0]
+            props, body = vaultnotes.front_matter(text)
         except vaultnotes.Malformed:
             continue
         if props.get("type") == "chore" and props.get("component") == "owner" and props.get("state") != "done":
-            out.append({"task": props.get("id") or os.path.basename(rel)[:-3], "state": props.get("state")})
+            under = [[]]
+            for line in body:
+                if vaultnotes.REQ_LINE_RE.match(line):
+                    under.append([])
+                else:
+                    under[-1].append(line)
+            out.append({"task": props.get("id") or os.path.basename(rel)[:-3], "state": props.get("state"),
+                        "asked": _asks(under)})
     return sorted(out, key=lambda c: c["task"])
 
 
@@ -1511,7 +1540,7 @@ def phase_open(rec, goal):
 
 def order_jobs(rec):
     """The tasks nearing opening with no work orders: in an open phase, not done, not a chore of the vault's or the
-    owner's, with no order and no open gap holding it, and every task it waits for with its last order picked (each of
+    owner's (no_orders_for), with no order and no open gap holding it, and every task it waits for with its last order picked (each of
     its last orders: none comes after them); none waiting: near once its phase opens. By rank. v21.11 (K2): a carried task's
     phase is its receiving goal's, as opens_pass has it: its own is over once that goal is accomplished."""
     import board
@@ -1544,7 +1573,7 @@ def order_jobs(rec):
                                                                  and not board.owed(rec, tid))
                 or tid in gapped or (all_met(t) and not aside)):
             continue
-        if front.get("type") == "chore" and front.get("component") in NOT_A_TRADE:
+        if no_orders_for(t):
             continue
         if not phase_open(rec, st.homes[tid]):
             continue
