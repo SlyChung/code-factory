@@ -216,8 +216,13 @@ class TwoFactories(unittest.TestCase):
         with open(self.log) as h:
             typed = [json.loads(line[5:]) for line in h if line.startswith("tmux ")]
         # v20.3 (K1): the one sender types the line's text (`-l`), then its Enter alone
-        lines = [a[a.index("-l") + 1] for a in typed if a[:1] == ["send-keys"] and "-l" in a[:-1]
-                 and "claude -n" in a[a.index("-l") + 1]]
+        # v21.8 (K1): the line typed names the launch file, which holds the start
+        files = [a[a.index("-l") + 1][2:].split("; : >")[0] for a in typed if a[:1] == ["send-keys"] and "-l" in a[:-1]
+                 and a[a.index("-l") + 1].startswith(". ")]
+        lines = []
+        for path in files:
+            with open(path) as h:
+                lines.append(h.read())
         self.assertTrue(any("claude -n alpha-vault " in line for line in lines), lines)
         self.assertTrue(any("claude -n beta-shop " in line for line in lines), lines)
 

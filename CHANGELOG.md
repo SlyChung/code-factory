@@ -8,6 +8,9 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v22.3 | at the tag | Substantial completion: a phase's work on two lists, goal work first, a limit on the punch list, one check of the whole phase before it closes, what is left carried to the next, and all of it counted on the Board, the Roadmap and Efficiency | kit | proposed |
 | v22.2 | at the tag | Inspections that keep up: one subagent inspects each report and proposes the verdict, every place holding a report is ruled on at once, light or strict by risk, every fault in the first denial, and what an inspection costs and misses on the Efficiency screen | kit | proposed |
 | v22.1 | at the tag | The kit's tests answer in minutes: a full run in a third of the time with nothing dropped, a quick run for each push, and a line that keeps it so; the live watcher reads the board once while nothing changed | kit | proposed |
+| v21.10 | at the tag | `factory down` ends a start still making its environment or waiting for its turn | kit | proposed |
+| v21.9 | at the tag | The monitor keeps beating on a large board: the Efficiency screen's pass reads a letter's tasks from its name, looks at each letter once, and runs one at a time | monitor | proposed |
+| v21.8 | at the tag | An agent's start is never cut off: the launch goes through a file, however long its first prompt; and a session counts as up only while claude itself runs in it | kit | proposed |
 | v21.7 | at the tag | Where every place is, on one screen: which are open, who holds each and on which order, which are lent to the inspector and which could be filled now, with a day's or a fortnight's history from a record that is never trimmed | monitor | proposed |
 | v21.6 | at the tag | A quick check of the usage before a hold lifts: one small call asks for the week's figure just before the clock would lift a hold, and the dashboard says when the week was read and by what | kit | proposed |
 | v21.5 | at the tag | A trade fills the places it is given: told at its own prompt, its subagents running or not, of every order it has a place for; named no new order past its context's threshold; the places a trade could fill counted and red on Health; a changed factory.toml taken up without a restart | kit | proposed |
@@ -380,6 +383,161 @@ Nothing is installed from `v22-dev` until the whole rework has been rehearsed. N
 
 **The owner's test server** should call `python3 run_tests.py --workers <n> --json <path>` in place of each suite alone; its
 settings are on his machine. The result file's new fields: `quick`, `quick_passed`, `work`, `slowest`, `over_the_line`.
+
+## v21.10
+
+**v21.10: `factory down` ends a start that has no session yet.** What v21.9's reviews found and that release left out
+(OPEN.md Q41); older than both. No agent's file changes, so no `upgrades/` file and no window for the millwright.
+
+- `factory down <agent>` while its start was making its environment (minutes, the first time), waited for another start of it,
+  or had not come to its turn in a longer `factory up`, said "already down", and the agent came up after it. The start ends
+  now, with "factory down closed it meanwhile".
+- A bare `factory down` during a bare `factory up` ends the agents still to come, the usage check, the watcher and the MCP
+  server too. The monitor is started all the same: a down leaves it running, as before.
+- Only the owner's down does so. The watcher's restart, the floor pass's stop and the kit's repair close the session they mean,
+  as before, and end no start that waits. The owner's `factory up` or `factory restart` after a down undoes it; a start of
+  the kit's own does not undo it for a start already going on.
+
+### Upgrading
+
+`factory verify`; `factory apply kit forget` when a way back from the last install is kept; `factory apply kit v21.10`;
+`factory verify`. No `factory down` and `factory up` is needed: the next one is the new one. The watcher takes the new code at
+`factory down` and `factory up`; until then a stop of its own during a start is read as the owner's. After a way back to
+v21.9, `factory down` and `factory up` are needed: v21.10's watcher stops the planner with a word v21.9 does not know.
+
+## v21.9
+
+**v21.9: the monitor's collector no longer stops on a large board.** From three letters of 2026-12-23 and 2026-12-25: the
+collector stood stopped about 70% of a day, and no idle agent is told its next order while it does. No agent's file
+changes, so no `upgrades/` file and no window for the millwright. It carries v21.8, whose own steps are below.
+
+### The Efficiency pass (K1)
+
+- **What was wrong.** `read_letters` (`monitor/collector/efficiency_records.py`) built a search pattern for every task on
+  the board, for every letter. Python keeps 512 compiled patterns. With more tasks than that each was compiled again for
+  every letter: some 20 minutes a pass at 607 tasks and 20,000 letters, started again as soon as it ended.
+- **Now** a letter's tasks are read from the parts of its name, with no pattern. The same tasks are found, in the order the
+  patterns gave (longest first).
+- **A second slow spot in the same pass.** For each work package, and for each task whose component is no crew
+  repository's, all the letters were gone through again. Each letter is now looked at a fixed number of times. On an
+  invented factory of 650 tasks and 20,000 letters, 8,600 of them work packages or inspections, the pass took 61 seconds
+  with the first repair alone and 8 with both, and returned the same records.
+- **One pass at a time.** The board's loop and every Roadmap and Efficiency request asked for a pass once the records were a
+  minute old, and each began a whole one of its own beside those under way. Now one that finds a pass under way goes on with
+  the records there are; only while there are none yet does it wait for the first.
+  Health keeps a failed pass until one has worked, and names one still under way after ten minutes. Records no longer read,
+  and more than three minutes old, make no new figures: Efficiency shows its last document with its age, the Roadmap no
+  estimates.
+- **A pass that never ends** (a disk that does not answer; git is given a minute a call) keeps the records as they are until
+  it ends or the monitor is restarted (`factory monitor restart`): a second one beside it would wait on the same disk.
+
+### Fixed on the way
+
+- `factory up` right after the last tmux session was closed (`factory down`, or an agent's bare shell) could be told by tmux
+  that its server had exited, and that agent was not started. Its session is asked for again,
+  three times in all, half a second apart (`bin/factory-up` `made`).
+- `factory down <agent>` between those tries ends the start. One that comes earlier, while the agent's environment is made,
+  still says "already down", and the agent comes up after it, as before (OPEN.md Q41).
+- A start and a `factory down <agent>` type and close in that agent's session alone. With the session gone meanwhile, tmux took one whose
+  name begins with it (`store`, `store-api`).
+
+### Not changed
+
+- The pass still runs on the board's loop, after the board, the work and the places, and before the lanes' lines.
+- Every pass still opens each letter's header lines again; and an event is still written to the history while the fleet's
+  lock is held, so a history that answers slowly holds the lanes up.
+
+### Defaults one edit can undo
+
+| Default | Where | Value |
+| --- | --- | --- |
+| A request that finds a pass under way is served from the records before it | `monitor/collector/efficiency_source.py` `poll` | on |
+| When a pass still under way is said to be stuck, and a request stops waiting for the first | `monitor/collector/efficiency_source.py` `STUCK_SECONDS` | 10 minutes |
+| How old the records are before Efficiency says so, and before a failed read or a stuck pass stops new figures | `monitor/collector/efficiency_source.py` `OLD_SECONDS` | 3 minutes |
+
+### Upgrading
+
+From v21.7 or v21.8: `factory verify`, and once it passes `factory apply kit forget` when a way back from the last install is
+kept (the kit takes no other release while one is); `factory apply kit v21.9`; `factory verify`; then `factory down`,
+`factory up`, and `factory monitor restart`. A factory already on v21.8 needs no `factory down` and `factory up`: what
+changed since is the monitor's code and how `factory up` starts a session.
+
+## v21.8
+
+**v21.8: a long launch is never cut off, and up means claude is running.** From the owner's report of 2026-12-24. No
+agent's file changes, so no `upgrades/` file and no window for the millwright.
+
+### The launch goes through a file (K1)
+
+- **What was wrong.** `factory up` typed an agent's whole start, its first prompt included, into the session's shell as
+  one line. A terminal hands its program at most 4,095 characters of a line. A long spec job's start lost its end, and
+  its closing quote with it, so bash waited for the rest and claude never started.
+- **Now** the start is written to `<tools_dir>/launch/<agent>.sh` and the shell is given that file's name. The file is
+  closed to other users (0600; an agent runs as the owner's, so it can read one), holds that start's prompt, and is replaced at the agent's next start. The shell still
+  outlives claude, so an exit can still be read in the session. One that cannot be written starts nothing, and says so.
+- What limits a prompt now is Linux's own bound on one argument, 128 KB.
+
+### Up means claude is running (K2)
+
+- **What was wrong.** A session tmux lists was taken as up, with only bash in it. The planner whose start was cut off
+  was waited for, never started again; letters and orders were typed at a shell.
+- **Now** the processes under the session's panes are read (`bin/agentup.py`), and an agent is up only while a Claude
+  Code process is among them: for the watcher's passes, the job loop, the planner's, pokes, repairs, installs, `factory
+  verify`'s boxes, `factory status` and Health. A session whose processes cannot be read counts as up, as before.
+- **`factory up` waits until claude is seen** in each session it starts. A launch that ends without it is said to have
+  failed (exit 1), as is one whose claude ends within three seconds (a bad login, a bad flag), which names it on Health when the kit was starting it for a job, and the session is left to be read.
+  One still going on after two minutes is closed (left open when somebody is attached to it), so claude never comes up later with a job the kit counts as not given.
+- **A session left with only its shell is started again** by `factory up`, which said "already up". The old one is
+  closed first. One with anything else in it (an editor, a build, a stopped or background job) is left alone and named, and so,
+  for a start with a job, is a bare shell somebody is attached to;
+  a start with a job exits 4 then, and is tried again without counting toward the planner's hold. What the shell's own
+  startup file leaves running (a prompt's helper) is noted as claude comes up, and is not taken for somebody's.
+- **One start of an agent at a time.** The watcher's and the owner's wait for each other (a lock beside the launch file).
+  A start with a job that finds the agent up already says its job was not given and exits 3. An install's or a repair's
+  job goes by letter then, and when the start failed too; the planner's stays on its list.
+- **The fleet's alarm counts them.** Two or more sessions left with no claude for `watch.answer_minutes` are agents not
+  answering, and the letter names them so, also while the monitor is silent. One alone is named on Health. `factory verify` still fails when no session's input box can be read, those
+  with only a shell among them.
+- `factory status` says `shell(!)` for any session with no claude in it, whatever else runs there, and for one whose
+  claude is stopped (Ctrl-Z). A stopped one still counts as up: nothing takes its session, and nothing is typed there.
+- Still by the session's name alone: whether a name is free (`factory agent new`), whether an agent may be retired, and
+  the two that need the factory down (the board's conversion, the way back). A shell left open there still counts.
+
+### Fixed on the way
+
+- A context restart whose start failed was recorded as `restarted`. It is recorded as not started again, and on Health.
+- The job loop took an order as told whether or not the idle agent's session started with it, and the planner's pass its
+  job. Each counts only when it did, and one whose start failed is tried again after 15 minutes; meanwhile a trade keeps
+  no extra place from another. A planner that does not start is on Health, and after `floor.planner_restarts` more tries
+  the owner has one letter and it is tried every `floor.grounding_hours`, for each job on its list in turn; no job is
+  held for it. The planner's job is on record before its start, so
+  a watcher ended while it waits for claude leaves no planner at work on a job the kit does not know. A program of the
+  owner's in the planner's session, once claude has ended there, is neither typed to nor closed.
+- A planner's job registered idle, whose session had ended before the watcher looked, was taken as gone down, parked and
+  done again. The registered idle counts, whatever became of the session.
+
+### Defaults one edit can undo
+
+| Default | Where | Value |
+| --- | --- | --- |
+| When the job loop, or the planner's pass, tries an agent's failed start again | `bin/floor.py` `START_AGAIN_MINUTES` | 15 minutes |
+| ... and the planner's, once `floor.planner_restarts` more have failed | `[floor] grounding_hours` | 2 hours |
+| How long one reading of who runs claude stands | `bin/agentup.py` `KEPT` | 1 s |
+| How long a start is waited for before it is said to have failed | `launcher.start_seen_seconds` | 120 s |
+| How long a start keeps the watcher from reading as late | `bin/fleetwatch.py` `BEATING_SECONDS` | 15 minutes |
+| How long its shell stands at rest before a launch counts as cut short by hand | `bin/factory-up` `RESTS` | 5 s |
+| How long claude must stay for its start to count | `bin/factory-up` `STAYS` | 3 s |
+| Where the launch files go | `bin/factory_up_settings.py` `LAUNCH_DIR` | `<tools_dir>/launch` |
+| A session left with an idle shell is closed and started again by `factory up` | `bin/factory-up` `taken` | on |
+
+### Upgrading
+
+`factory apply kit v21.8`; `factory verify`; then `factory down`, `factory up`, and `factory monitor restart`: a watcher
+or a monitor left running goes on with the code it started with, and takes a bare shell as up. No agent's file changes, so
+there is no `upgrades/v21.8.toml`.
+
+**After it.** An agent whose session holds only a shell shows `shell(!)` in `factory status`; `factory up <agent>` starts
+it. `factory up` takes a few seconds longer for each agent, as it waits to see claude.
 
 ## v21.7
 

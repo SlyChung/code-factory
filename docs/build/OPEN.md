@@ -323,6 +323,8 @@ Until decided: as built.
 
 ## Closed
 
+- **Q41 · A `factory down` during a long start** (raised by the reviews of v21.9 → closed v21.10, 2026-12-26): built, in a
+  release of its own. The owner's down ends it; the kit's own stops and restarts do not.
 - **Q33 · The watcher re-reads every order for each task it looks at** (raised by package 22, K3, 2026-12-13 → ruled
   2026-12-13 (package 23, R-3): option B, a separate change after v20; done in v20.1, K4). Corrected figures: a
   simulated day took 542 to 623 seconds here (not 542 to 588) and 688 to 756 on CI's runners, and the pieces' limit is

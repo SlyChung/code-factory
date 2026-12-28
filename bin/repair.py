@@ -650,12 +650,20 @@ def give_order(config, w, p, sessions=None, poke=None, up=None, down=None, lane=
         return ["the factory has %d millwrights: give the order by hand: %s" % (len(stems), order_text(w, p))]
     stem = stems[0]
     prompt = order_text(w, p)
-    sessions = fleetagent.tmux_sessions() if sessions is None else sessions
-    up = up or (lambda: start(config, stem, prompt))
+    sessions = fleetagent.agents_up() if sessions is None else sessions
+    import agentup
+    asked = agentup.asked(config, stem)            # v21.10: a factory down typed from here on ends the start
+    up = up or (lambda: start(config, stem, prompt, asked))
+    failed = False
     if config.session(stem) not in sessions:
-        return ["the millwright %s is started with its order: %s" % (stem, up())]
+        got = up()
+        failed = got.startswith(("factory-up exit", "not started"))
+        if got != ALREADY_UP and not failed:      # v21.8: up since that look: its order goes by letter, as to one running
+            return ["the millwright %s is started with its order: %s" % (stem, got)]
     path = fleetagent.file_letter(config, stem, "repair %s" % w["proposal"], "Repair %s" % w["proposal"],
                                   "a reply: your repair report, through factory repair report", prompt, next_free=True)
+    if failed:                                    # v21.8: whatever starts it next finds its order
+        return ["the millwright %s did not start (%s): its order is %s" % (stem, got, path)]
     said = (poke or (lambda: fleetagent.poke(config, stem, None, path)))()
     out = ["the order is %s; %s" % (path, said)]
     if said.startswith("poked "):
@@ -673,19 +681,24 @@ def give_order(config, w, p, sessions=None, poke=None, up=None, down=None, lane=
     return out
 
 
-def start(config, stem, prompt):
+ALREADY_UP = "its session is up already"           # factory-up's exit 3: started by another, its order not given
+
+
+def start(config, stem, prompt, asked=None):
     import halt
     import shlex
     why = halt.door(config)                       # V20, the halt (H2): no session started for a job while halted
     if why:
         return "not started: " + why
-    env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
+    env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt), **(asked or {}))
     r = subprocess.run([os.path.join(BIN, "factory-up"), "up", stem], env=env)
+    if r.returncode == 3:
+        return ALREADY_UP
     return "started" if r.returncode == 0 else "factory-up exit %d: start it by hand" % r.returncode
 
 
 def stop(config, stem):
-    subprocess.run([os.path.join(BIN, "factory-up"), "down", stem])
+    subprocess.run([os.path.join(BIN, "factory-up"), "close", stem])    # v21.10: not the owner's down
 
 
 def scout(config, what, now=None):
