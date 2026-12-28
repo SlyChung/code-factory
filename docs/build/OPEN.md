@@ -321,6 +321,20 @@ Made on the way, each undone by one edit until a phase works by it:
 
 Until decided: as built.
 
+### Q42 · Choices made building v2.0.0's part 1 (2026-12-28, for the owner to check)
+
+K1, the catch up:
+
+- **`v2-dev` was cut from `v22-dev` as it stood,** and `main` is merged into it by K1's pull request, so `v22-dev` takes nothing
+  more, that merge included.
+- **When a task moves by a `carried forward::` line.** v21.11 and V22.3 differed. In a phase with no lists a goal gives it on
+  once it is accomplished or its phase is closed (v21.11). With lists it goes at once (V22.3): only a close, or the owner,
+  writes such a line there. Approving the lists leaves a task that an older line sends on where it was listed.
+- **A chore of the owner's with a `run:: owner` requirement goes to the planner,** who writes its orders for the trade that asks
+  for the run. One with no run to ask for stays the owner's, on Health. The trade is the planner's choice: the board names none.
+
+Until decided: as built.
+
 ## Closed
 
 - **Q41 · A `factory down` during a long start** (raised by the reviews of v21.9 → closed v21.10, 2026-12-26): built, in a

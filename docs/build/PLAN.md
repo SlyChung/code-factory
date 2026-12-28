@@ -1267,3 +1267,20 @@ first three briefs of seven; the later ones are not written.
 - [x] K6 and K9, the vault check's callout and the Roadmap's order (`bin/fleetcheck.py`, `monitor/`).
 - [x] The drain hook leaves the run queue alone; the pending list takes the names of tests (`testing/factory_req.py`).
 - [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
+
+## v2.0.0 (the owner's package of 2026-12-28, `docs/build/v2.0.0/`; built on `v2-dev`, cut from `v22-dev`)
+
+"v22" was the working name: V22.1 to V22.3 are in it. Start at [v2.0.0/START-HERE.md](v2.0.0/START-HERE.md). Nothing from
+the V22.4 to V22.7 briefs is built, and nothing goes to `main` until the owner says so.
+
+### Part 1, names and versions ([V2.0.0-1-NAMES-AND-VERSIONS.md](v2.0.0/V2.0.0-1-NAMES-AND-VERSIONS.md))
+
+- [x] K1, catch up, as its own pull request: `main` at v21.11 merged in; a chore of the owner's whose run an agent asks for is
+  on the planner's list (`bin/floor.py`, `bin/tests/test_v2_0_0_catch_up.py`); the front door's test.
+- [ ] K2, the names.
+- [ ] K3, commits and letters.
+- [ ] K4, tests prove the spec.
+- [ ] K5, tags from before.
+- [ ] K6, the kit's own version.
+- [ ] K7, the project's version.
+- [ ] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request into `v2-dev`.
