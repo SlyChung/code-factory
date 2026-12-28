@@ -254,7 +254,7 @@ def _task_goals(config):
         import vaultnotes
         out = {}
         with vaultnotes.one_look(config.vault_dir):
-            carried = floor.carried_home(config)
+            carried = floor.carried_now(config)
             for rel, _ in board.note_texts(config.vault_dir, "Tasks"):     # v19.1: from the record, once converted
                 f = os.path.basename(rel)
                 props = floor.task_props(config, f[:-3])

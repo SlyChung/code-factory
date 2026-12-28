@@ -526,6 +526,8 @@ def v19_1_board():
         B("v22.3 board: and a phase's two lists", agent, "factory board lists 1", 0)
         for what in ("propose", "approve"):
             B("v22.3 board: to %s them is the owner's" % what, agent, "factory board lists 1 %s" % what, 2, "BOARD")
+        B("v21.11 board: and the commands' help", agent, "factory board --help", 0)
+        B("v21.11 board: and another type's command's", agent, "factory board add goal -h", 0)
     B("v19.3 board: the planner sets a task's field", "planner", "factory board set bell-t7 rank=3", 0)
     B("v19.3 board: the planner sets no priority (the vault's)", "planner", "factory board priority bell-t7 3", 2,
       "BOARD")

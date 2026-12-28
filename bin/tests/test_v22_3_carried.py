@@ -59,6 +59,8 @@ class Carried(C.Checking):
         self.assertIn(("6", "shop-g2"), self.floor.taskless_goals(self.rec()))
         self.cmd("keeper", "edit", "shop-g1", "## Requirements", "carried forward:: [[shop-t2]] - later · to [[shop-g2]]\n## Requirements",
                  now=NOW + MIN)
+        self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "5", "worked where it is while that goal works (v21.11)")
+        self.accomplished("shop-g1")
         self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "6")
         self.assertIn(("6", "shop-g2"), self.floor.taskless_goals(self.rec()))
         self.assertIn("it has no tasks", unplanned.why_not(self.rec(), "shop-g2"))
@@ -122,6 +124,24 @@ class Carried(C.Checking):
         self.assertNotEqual(self.closing.of(self.rec()).phase("shop-t2"), "6")
         self.assertNotIn("list", self.t("shop-t2"), "the owner may, and it leaves the list it was on")
 
+    def accomplished(self, goal):
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.goals[goal]["front"]["state"] = "working"
+            self.board._save(self.vault, rec, "goals", rec.goals[goal], "test", NOW, "set", {})
+        self.cmd("owner", "set", goal, "state=accomplished")
+
+    def test_approving_the_lists_leaves_a_task_an_older_line_sends_on_where_it_was_listed(self):
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.phases["phase-5"]["lists"] = None
+            rec.goals["shop-g1"]["body"].append({"text": ["carried forward:: [[shop-t2]] - its last requirement · to [[shop-g2]]"]})
+            self.board._save_many(self.vault, rec, [("phases", rec.phases["phase-5"]), ("goals", rec.goals["shop-g1"])], "test", NOW, "set", {})
+        self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "5")
+        self.cmd("owner", "lists", "5", "approve")
+        self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "5", "the owner approved it here")
+        self.assertEqual(self.t("shop-t2")["list"]["on"], "must")
+
     def owner_run_carried(self, tid):
         """tid is built, and a line of shop-g1 sends its owner's run to shop-g2, in phase 6."""
         self.confirmed(tid)
@@ -147,7 +167,9 @@ class Carried(C.Checking):
                 t.pop("list", None)
             self.board._save_many(self.vault, rec, [("phases", rec.phases["phase-5"])] + [("tasks", t) for t in rec.tasks.values()], "test", NOW, "set", {})
         self.owner_run_carried("shop-t2")
-        self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "6", "with no lists it goes, as in v22.2")
+        self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "5", "with no lists it goes once its goal is accomplished")
+        self.accomplished("shop-g1")
+        self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "6")
         self.cmd("planner", "list", "shop-t2", "must", "--for", P.R2)
         self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "5")
         self.assertNotIn(("shop-g1", P.R2), self.closing.of(self.rec()).uncovered("5"))
@@ -166,6 +188,7 @@ class Carried(C.Checking):
                 rec.goals[gid] = g
             for giver, to in lines:
                 rec.goals[giver]["body"].append({"text": ["carried forward:: [[shop-t2]] - what is left · to [[%s]]" % to]})
+                rec.goals[giver]["front"]["state"] = "accomplished"       # with no lists a goal gives on only then (v21.11)
             rec.phases["phase-5"]["lists"] = None
             rec.tasks["shop-t2"]["front"]["goal"] = lines[0][0]
             rec.tasks["shop-t2"].pop("list")
@@ -375,8 +398,10 @@ class Carried(C.Checking):
 
     def test_a_carried_task_is_not_moved_by_its_goal_s_name(self):
         self.closed_with_a_gap()
-        self.no("is worked there, so its `goal` moves nothing", "planner", "set", self.a, "goal=clock-g1")
-        self.no("factory board edit shop-g1", "owner", "set", self.a, "goal=clock-g1")
+        self.no("is worked there, so its `goal` moves nothing", "planner", "set", self.a, "goal=shop-g1")
+        self.no("factory board edit shop-g1", "owner", "set", self.a, "goal=shop-g1")
+        self.cmd("owner", "set", self.a, "goal=clock-g1")            # no line of that goal sends it on
+        self.assertEqual(self.closing.of(self.rec()).homes[self.a], "clock-g1")
 
     def test_what_left_the_list_is_no_task_done_on_efficiency(self):
         import efficiency_records

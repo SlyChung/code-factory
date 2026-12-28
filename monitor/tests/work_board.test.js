@@ -159,13 +159,15 @@ test("By agent, the second review of #47: the planner's phase job, and a task no
   const d = doc();
   const planner = d.agents.find((a) => a.name === "planner");
   planner.jobs = [{ order: "phase 4", job_id: "phase@4", status: "phase", task: "panel-g9", job: true, hold: null },
-    { order: "gauge-t4", job_id: "orders@gauge-t4", status: "orders", task: "gauge-t4", job: true, hold: null }];
+    { order: "gauge-t4", job_id: "orders@gauge-t4", status: "orders", task: "gauge-t4", job: true, hold: null },
+    { order: "q-3", job_id: "question@q-3", status: "question", task: "job-7", job: true, hold: null }];      // v21.11 (K3)
   const p = W.agentView(d).agents.find((a) => a.name === "planner");
   assert.deepEqual(p.jobs.map((j) => [j.order, j.task, j.waits]), [
-    ["phase 4", "panel-g9", "plan its goals: write their tasks"], ["gauge-t4", "", "write its orders"]]);
+    ["phase 4", "panel-g9", "plan its goals: write their tasks"], ["gauge-t4", "", "write its orders"],
+    ["q-3", "job-7", "a question put to it: answer it"]]);
   planner.jobs = [];
   assert.equal(W.agentView(d).agents.find((a) => a.name === "planner").empty,
-    "No jobs on the record: no phase to plan, no stuck order, no task to order.");
+    "No jobs on the record: no phase to plan, no question, no stuck order, no task to order.");
 });
 
 test("Unplanned: counts, the three tables in order, and what else the planner found", () => {

@@ -292,6 +292,7 @@ DEFAULTS = {
             # v19.3 (K10, K2): the planner writes the board's goals, tasks, their requirements (each with its spec ID)
             # and orders, and keeps the gaps; the vault writes the spec
             "planner": ["add goal", "add task", "add requirement", "edit", "add order", "gap", "set", "withdraw", "met",
+                        "answer",            # v21.11 (K3): the questions put to it, as every agent asked one
                         "idle", "fault",
                         "list", "merge", "drop", "move", "carry"],      # v22.3 (K1, K3, K7)
             "inspector": ["rule", "checked", "pick", "stuck", "ask", "run", "wait", "idle", "answer",

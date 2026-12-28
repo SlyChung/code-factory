@@ -391,6 +391,36 @@ def carried_chain(goals, task_goal=None):
     return out
 
 
+def carried_worked(goals, task_goal, state):
+    """v21.11 (K2): {task: (the goal it is worked in, the goal that carried it there)} for each task carried out of its own
+    goal, by the rule of carried_ways."""
+    return {task: (way[-1], ([task_goal[task]] + way)[-2]) for task, way in carried_ways(goals, task_goal, state).items()
+            if way[-1] != task_goal[task]}
+
+
+def carried_ways(goals, task_goal, state):
+    """{task: [each goal that received it so far, in order]} for each task carried out of its own goal. From its own goal on (task_goal), a task moves only when the goal it is in is accomplished: until then it is
+    worked there, as a line may carry one requirement of it. A line that sends it to no goal of goals carries nothing.
+    state: {goal: its state}."""
+    lines = {}
+    for gid, g in goals.items():
+        for item in g.get("carried") or []:
+            lines.setdefault((gid, item["task"]), item)
+    out = {}
+    for task in sorted({task for _, task in lines if task_goal.get(task)}):
+        at, seen, way = task_goal[task], set(), []
+        while (at, task) in lines and at not in seen and state.get(at) == "accomplished":
+            seen.add(at)
+            to = receiver(goals, at, lines[(at, task)])          # no `to`: the goal that comes after it
+            if to not in state:
+                break
+            at = to
+            way.append(at)
+        if way:
+            out[task] = way
+    return out
+
+
 def parse_goal(text, nid):
     props, body = front_matter(text)
     if props.get("type") != "goal":

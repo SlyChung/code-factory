@@ -114,7 +114,13 @@ def read_vault(vault, decisions=DECISIONS):
         built_on = provisional.tasks_on(vault)
     except Exception:
         built_on = {}
-    return {"goals": goals, "tasks": tasks, "specs": specs, "conformance": conf, "upgrades": ups, "gaps": gaps,
+    try:                                          # when a goal gives a carried task on (closing.ways)
+        import board
+        import closing
+        over = closing.over_or_listed(board.load_cached(vault)) if board.exists(vault) else set()
+    except Exception:
+        over = set()
+    return {"goals": goals, "tasks": tasks, "specs": specs, "conformance": conf, "upgrades": ups, "gaps": gaps, "over": over,
             "problems": problems.named, "missing": missing, "counts": counts, "provisional": built_on}
 
 
@@ -643,17 +649,14 @@ class Derive:
         return dict(got, text=text)
 
     def carried(self):
-        """v18.5 (K6): {task: (the goal it was carried to last, the goal it came from)}, from the goals' `carried
-        forward::` lines (vaultnotes.carried_chain, as the floor and the check read them)."""
+        """v18.5 (K6): {task: (the goal it was carried to and is worked in, the goal it came from)}, from the goals'
+        `carried forward::` lines, as the floor reads them (v21.11: once the goal it comes from is accomplished)."""
         memo = getattr(self, "_carried", None)
         if memo is not None and memo[0] is self.v:
             return memo[1]
-        out = {}
-        task_goal = {tid: t.get("goal") for tid, t in self.v["tasks"].items() if t.get("goal")}
-        for task, chain in vaultnotes.carried_chain(self.v["goals"], task_goal).items():
-            hops = [(to, giver) for giver, to, _ in chain if to]
-            if hops:
-                out[task] = hops[-1]
+        out = vaultnotes.carried_worked(self.v["goals"], {tid: t.get("goal") for tid, t in self.v["tasks"].items()},
+                                        {gid: "accomplished" if str(g.get("phase") or "") in (self.v.get("over") or ()) else
+                                         g.get("state") for gid, g in self.v["goals"].items()})
         self._carried = (self.v, out)
         return out
 
