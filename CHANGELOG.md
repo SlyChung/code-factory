@@ -162,7 +162,7 @@ rework has been rehearsed.**
   One written into the queue by hand, not by its form, is on no record and is not counted.
   Its order covers every run of his left, after the steps he takes himself are recorded met. From then on what the chore asks
   for stands: a requirement, a run or another component is refused on it, and on one that is done. What is new is a chore
-  of its own, or the orders are withdrawn first.
+  of its own.
 - The inspector's brief names the runs of a task that ended with exit 0, those from before a denial aside, so none is asked for
   twice. A fault found beside an owner's chore is filed in the repository of its commit, where a trade can be given it.
 - A phase closed without lists takes the list off a task it gives on. The planner's jobs about the lists take a turn

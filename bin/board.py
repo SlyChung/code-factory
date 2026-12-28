@@ -2100,11 +2100,10 @@ def add_requirement(vault, owner_id, sentence, who, now, run_owner=False, spec=N
 
 
 def stands(rec, item, verb):
-    """v2.0.0: what a chore of the owner's asks for stands once an agent has an order of it, or it is done: its orders cover every run
-    of his and no step he takes himself, so what came or changed later would be nobody's. Refused, by each command that would change
-    it; its words may be put right. item: the task as it will read."""
+    """v2.0.0: what a chore of the owner's asks for stands once an agent has an order of it (the inspector's check too), or it is
+    done: its orders cover every run of his and no step he takes himself, so what came or changed later would be nobody's. Refused,
+    by each command that would change it; its words may be put right. item: the task as it will read."""
     import floor
-    import unplanned
     was = rec.tasks[item["id"]]
 
     def shape(t):
@@ -2113,12 +2112,11 @@ def stands(rec, item, verb):
             r["id"] for r in floor.runs_of(reqs)}, {r["id"] for r in floor.left_of(reqs)}
     (his, ids, runs, left), (his_now, ids_now, runs_now, left_now) = shape(was), shape(item)
     done = (was.get("front") or {}).get("state") == "done"
-    if not (his or his_now) or not done and not any(o.get("kind") in unplanned.WORK for o in task_orders(rec, item["id"])):
+    if not (his or his_now) or not done and not task_orders(rec, item["id"]):
         return
     if (his, ids, runs) != (his_now, ids_now, runs_now) or left_now - left:
         raise Refused("%s: %s is a chore of the owner's, and %s: what it asks for stands. What is new is a chore of its own (factory board "
-                      "add task ... --chore)%s" % (verb, item["id"], "done" if done else "has an order an agent works by",
-                                                   "" if done else ", or its orders are withdrawn first (factory board withdraw)"))
+                      "add task ... --chore)" % (verb, item["id"], "done" if done else "has an order an agent works by"))
 
 
 def covers_his_runs(rec, task, covers):

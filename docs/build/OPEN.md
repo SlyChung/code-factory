@@ -335,7 +335,7 @@ K1, the catch up:
   for the run. One with no run to ask for stays the owner's, on Health. The trade is the planner's choice: the board names none.
   One that also holds a step of his own waits until he records that met.
 - **What such a chore asks for stands once its order is out, or it is done.** A new requirement, a `met::` taken back or another
-  component is refused; its words can be put right. What is new is a chore of its own, or the orders are withdrawn first. An
+  component is refused; its words can be put right. What is new is a chore of its own. An
   order covers every run of his left. One given out before this release is read as V22.3 read it.
 
 Until decided: as built.

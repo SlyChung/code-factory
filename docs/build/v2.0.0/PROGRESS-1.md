@@ -72,3 +72,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   order was out. The marks and counts of rounds 13 to 19 are taken out for one rule (`board.stands`, OPEN Q42): what it asks for stands
   once an order is out or it is done, and an order covers every run of his left (`covers_his_runs`). `owed`, Efficiency and `_built`
   are V22.3's again.
+- 2026-12-28 K1, the twenty-first review: 2 findings, both real, fixed (1 test failing on the commit before): the rule holds while the
+  inspector has the chore's check, too; and its refusal no longer names `withdraw`, which always leaves an order in its place.

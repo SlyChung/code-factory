@@ -160,6 +160,12 @@ class AnOwnersChore(P.Planner):
         self.recorded(state="done")
         self.refused("and done", self.board.add_requirement, "clock-t6", "The clock is started", "planner", NOW, run_owner=True)
 
+    def test_one_whose_check_the_inspector_has_takes_nothing_new(self):
+        self.chore("clock-t6", run=True)
+        self.board.met(self.vault, self.rid, "exit 0", "planner", NOW)
+        self.board.add_order(self.vault, "clock-t6", "inspector", NOW, "kit", covers=[self.rid], extra={"kind": "met", "status": "reported"})
+        self.refused("has an order", self.board.add_requirement, "clock-t6", "The clock is started", "planner", NOW, run_owner=True)
+
     def test_a_trade_s_with_orders_does_not_become_his(self):
         self.chore("clock-t6", run=True, component="store")
         self.board.add_order(self.vault, "clock-t6", "builders", NOW, "planner", covers=[self.rid])
