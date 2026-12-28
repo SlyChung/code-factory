@@ -255,6 +255,22 @@ class AnOwnersChore(P.Planner):
                 self.assertEqual(self.state(), "open", "until he records it")
                 self.setUp()
 
+    def test_an_order_that_covers_a_step_of_his_does_not_take_it_for_him(self):
+        self.chore("clock-t6", run=True)
+        disk = self.board.add_requirement(self.vault, "clock-t6", "The disk is bought", "planner", NOW)
+        self.board.edit_line(self.vault, "clock-t6", "- The disk is bought ^%s" % disk, "- The disk is bought ^%s\n  met:: bought" % disk, "planner", NOW)
+        self.board.add_order(self.vault, "clock-t6", "builders", NOW, "planner", covers=[self.rid, disk])
+        self.board.edit_line(self.vault, "clock-t6", "  met:: bought", "", "planner", NOW)
+        self.orders_done()
+        self.assertEqual(self.state(), "open")
+
+    def test_one_open_again_for_another_run_is_nobody_s_mistake(self):
+        import efficiency_records
+        self.chore("clock-t6", run=True)
+        self.board.add_order(self.vault, "clock-t6", "builders", NOW, "planner", covers=[self.rid])
+        self.board.add_requirement(self.vault, "clock-t6", "The store is moved", "planner", NOW, run_owner=True)
+        self.assertEqual(efficiency_records._gained(self.vault), {"clock-t6": []})
+
     def test_the_command_s_orders_leave_the_other_run_to_ask_for(self):
         self.chore("clock-t6", run=True)
         self.board.add_requirement(self.vault, "clock-t6", "The store is moved", "planner", NOW, run_owner=True)

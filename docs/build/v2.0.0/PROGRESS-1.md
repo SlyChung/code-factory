@@ -64,3 +64,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   took another run; and a step of his there before stopped every other edit of the chore.
 - 2026-12-28 K1, the seventeenth review: 1 finding, real, fixed (1 test failing on the commit before): a step of his recorded met could
   not be put right; now it can, and the chore is open until he records it.
+- 2026-12-28 K1, the eighteenth review: 2 findings, both real, fixed (2 tests failing on the commit before): an order that covered a
+  step of his hid it once it was put back to not met; and Efficiency took a chore open again for another run as a refused report.

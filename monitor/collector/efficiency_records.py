@@ -465,15 +465,17 @@ def commit_subjects(repo):
 
 # ------------------------------------------------------------------ putting it together
 def _gained(vault):
-    """{task: when its orders were denied}, of the tasks another was merged into (v22.3): one of them opens again with no report
-    refused, for what it gained."""
+    """{task: when its orders were denied}, of the tasks another was merged into (v22.3), and the owner's chores with a run of his
+    (v2.0.0): one of them opens again with no report refused, for what it gained, or for another run."""
     import board
+    import floor
     try:
         rec = board.load(vault) if board.exists(vault) else None
     except Exception:
         rec = None                                # a record that cannot be read: the notes alone, as before it
     return {} if rec is None else {t: [r.get("at") or 0 for o in rec.orders.values() if o.get("task") == t
-                                       for r in o.get("rulings") or [] if r.get("verdict") == "deny"] for t, item in rec.tasks.items() if item.get("gained")}
+                                       for r in o.get("rulings") or [] if r.get("verdict") == "deny"] for t, item in rec.tasks.items()
+                                       if item.get("gained") or (item.get("front") or {}).get("component") == "owner" and floor.runs_of(board.requirements(item))}
 
 
 def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.utc):

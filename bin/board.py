@@ -1756,20 +1756,21 @@ def owed(rec, task):
     """v22.3 (K3): the requirements a merge gave this task, or `edit` said otherwise once met, that no order of it covers
     and the code does not meet yet. While there are any it is not done, whatever its orders of before say. v2.0.0: and an
     owner's chore's runs of his that none of its orders covers, when they say what they cover; not one of a chore recorded done,
-    before this release: it stays done."""
+    before this release: it stays done. No order covers a step he takes himself."""
     item = rec.tasks.get(task) or {}
     if item.get("left"):
         return []
     import unplanned
     front, orders = item.get("front") or {}, task_orders(rec, task)
     gained, runs = item.get("gained") or [], []
-    if (front.get("type"), front.get("component")) == ("chore", "owner") and front.get("state") != "done" and orders and all(
-            o.get("covers") for o in orders):
+    covered = {c for o in orders for c in o.get("covers") or []}
+    if (front.get("type"), front.get("component")) == ("chore", "owner") and front.get("state") != "done":
         import floor
-        runs = [r["id"] for r in floor.runs_of(requirements(item))]
+        his = [r["id"] for r in floor.runs_of(requirements(item))]
+        runs = his if orders and all(o.get("covers") for o in orders) else []
+        covered &= set(his)
     if not gained and not runs:
         return []
-    covered = {c for o in orders for c in o.get("covers") or []}
     return [r["id"] for r in requirements(item) if (r["id"] in gained or r["id"] in runs) and r["id"] not in covered and not unplanned._met(r)]
 
 
