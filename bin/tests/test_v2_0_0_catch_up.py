@@ -198,6 +198,23 @@ class AnOwnersChore(P.Planner):
         self.assertIn("clock-t6", self.listed())
         self.board.add_order(self.vault, "clock-t6", "builders", NOW, "planner", covers=[second])
         self.assertEqual(all_done(), ("done", "done"))
+        with self.board.locked(self.vault):
+            rec = self.board.load(self.vault)
+            goal = rec.goals["clock-g1"]
+            self.board._save_many(self.vault, rec, [("goals", dict(goal, front=dict(goal["front"], state="accomplished")))], "test", NOW, "set")
+        with self.assertRaises(self.board.Refused):     # over: a third is a chore of its own
+            self.board.add_requirement(self.vault, "clock-t6", "The clock is started", "planner", NOW, run_owner=True)
+
+    def test_a_chore_done_before_this_release_stays_done(self):
+        self.chore("clock-t6", run=True)
+        self.board.add_requirement(self.vault, "clock-t6", "The store is moved", "planner", NOW, run_owner=True)
+        with self.board.locked(self.vault):             # as v22.3 left it: an order of one run, done, and nothing said of the other
+            rec = self.board.load(self.vault)
+            self.board._save_many(self.vault, rec, [("orders", {"id": "wo-%d" % 90, "task": "clock-t6", "agent": "builders", "status": "done",
+                                                                "since": NOW, "after": [], "links": [], "covers": [self.rid]})], "test", NOW, "set")
+        self.assertEqual(self.board.task_state(self.board.load(self.vault), "clock-t6"), "done")
+        self.board.change(self.vault, "clock-t6", {"component": "owner"}, "planner", NOW)
+        self.assertEqual(self.board.task_state(self.board.load(self.vault), "clock-t6"), "done")
 
     def test_a_request_goes_with_the_chore_merged(self):
         self.chore("clock-t7", run=True)

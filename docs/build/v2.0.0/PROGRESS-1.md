@@ -55,3 +55,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   brought along aside too.
 - 2026-12-28 K1, the thirteenth review: 1 finding, real, fixed (1 test failing on the commit before): an owner's chore with two runs
   of his was done after the first; it is open until each is covered or met.
+- 2026-12-28 K1, the fourteenth review: 1 finding, real, fixed (1 test failing on the commit before): the fix before it reopened a
+  chore of his finished before this release. What a chore owes is written down when an order or a run is added, never read back into
+  one that is done; a run added to one whose goal is accomplished, or its phase closed, is refused.
