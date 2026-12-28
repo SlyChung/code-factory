@@ -49,3 +49,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-28 K1, the tenth review: 4 findings, all real, each fixed (3 tests failing on the commit before): what an order says it covers
   makes no step of the owner's an agent's, until it is done; `set component=owner` is checked too; a run request goes along with a
   chore merged into another.
+- 2026-12-28 K1, the eleventh review: 2 findings, both real, each fixed (2 tests failing on the commit before): a denial of a task
+  merged away hid the runs of the one it went to; and tests done alone counted a step as built.

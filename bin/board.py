@@ -1818,9 +1818,15 @@ def ended(run):
 
 
 def run_task(rec, run):
-    """The task a run request is for: its own, or, on a record from before v2.0.0, the one its file's name carries."""
+    """The task a run request is for now: a merge or a move takes it along."""
+    return worked_as(rec, _run_for(rec, run))
+
+
+def _run_for(rec, run):
+    """The task it was filed for: its own; or, on a record from before v2.0.0, the one its file's name carries, or its order's."""
     import mailnames
-    return worked_as(rec, run.get("task") or (mailnames.parse(run.get("request") or "") or {}).get("task"))
+    return run.get("task") or (mailnames.parse(run.get("request") or "") or {}).get("task") or next(
+        (rec.orders[o]["task"] for o in run.get("orders") or [] if (rec.orders.get(o) or {}).get("task")), None)
 
 
 def worked_as(rec, task):
@@ -1833,12 +1839,13 @@ def worked_as(rec, task):
 
 
 def runs_ended_well(rec, task):
-    """v2.0.0: [the task's run requests that ran with exit 0], by ID, but for those from before a denial of one of its orders:
-    they ran on other code."""
-    mine = {i: o for i, o in rec.orders.items() if task and o.get("task") and worked_as(rec, o["task"]) == task}
-    denied = max([r.get("at") or 0 for o in mine.values() for r in o.get("rulings") or [] if r.get("verdict") == "deny"] or [0])
-    return [r for _, r in sorted(rec.runs.items()) if r.get("result") == "ran, exit 0" and ended(r) >= denied
-            and (task and run_task(rec, r) == task or any(o in mine for o in r.get("orders") or []))]
+    """v2.0.0: [the task's run requests that ran with exit 0], by ID, but for those from before a denial of an order of the task
+    each was filed for: they ran on other code."""
+    def denied(filed):
+        return max([r.get("at") or 0 for o in rec.orders.values() if o.get("task") == filed
+                    for r in o.get("rulings") or [] if r.get("verdict") == "deny"] or [0])
+    return [r for _, r in sorted(rec.runs.items()) if r.get("result") == "ran, exit 0" and task and run_task(rec, r) == task
+            and ended(r) >= denied(_run_for(rec, r))]
 
 
 def task_state(rec, task):
@@ -2095,8 +2102,8 @@ def no_step_of_his(rec, item, verb, ordered=False):
     front, orders = item.get("front") or {}, task_orders(rec, item["id"])
     if (front.get("type"), front.get("component")) != ("chore", "owner") or not orders and not ordered:
         return
-    covered = floor.covered(o for o in orders if o.get("status") == "done")
-    his = [r["id"] for r in requirements(item) if r["id"] not in covered and floor.left_of([r]) and not floor.runs_of([r])]
+    import closing
+    his = [r["id"] for r in requirements(item) if not closing._built(rec, item["id"], r["id"]) and floor.left_of([r]) and not floor.runs_of([r])]
     if his:
         raise Refused("%s: %s is a chore of the owner's for a run an agent asks for, and %s is a step he takes himself: it is a chore of "
                       "its own (factory board add task ... --component owner --chore), or done already (factory board met %s "

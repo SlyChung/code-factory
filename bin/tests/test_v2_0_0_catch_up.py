@@ -173,6 +173,15 @@ class AnOwnersChore(P.Planner):
         self.board.add_requirement(self.vault, "clock-t6", "The disk is bought", "planner", NOW)
         with self.assertRaises(self.board.Refused):
             self.board.change(self.vault, "clock-t6", {"component": "owner"}, "planner", NOW)
+        disk = self.rid[:-1] + "2"                      # its tests done, its code not: nobody has built it
+        for kind in ("tests", "code"):
+            oid = self.board.add_order(self.vault, "clock-t6", "builders", NOW, "planner", covers=[disk], extra={"kind": kind})
+            if kind == "tests":
+                with self.board.locked(self.vault):
+                    rec = self.board.load(self.vault)
+                    self.board._save_many(self.vault, rec, [("orders", dict(rec.orders[oid], status="done"))], "test", NOW, "set")
+        with self.assertRaises(self.board.Refused):
+            self.board.change(self.vault, "clock-t6", {"component": "owner"}, "planner", NOW)
 
     def test_a_request_goes_with_the_chore_merged(self):
         self.chore("clock-t7", run=True)
@@ -183,6 +192,12 @@ class AnOwnersChore(P.Planner):
                 "runs", {"id": "a-run", "by": "builders", "request": "a-run.md", "result": None, "orders": [], "at": NOW, "task": "clock-t7"})], "test", NOW, "set")
         self.assertNotIn("clock-t6", self.listed())
         self.board.result(self.vault, "a-run", "ran, exit 0", "kit", NOW)
+        self.assertEqual([r["id"] for r in self.board.runs_ended_well(self.board.load(self.vault), "clock-t6")], ["a-run"])
+        with self.board.locked(self.vault):             # a denial of the one that left is of other work
+            rec = self.board.load(self.vault)
+            denied = dict(next(iter(rec.orders.values())), id="wo-%d" % 90, task="clock-t7", status="withdrawn", rulings=[
+                {"verdict": "deny", "by": "inspector", "at": NOW + MIN}])
+            self.board._save_many(self.vault, rec, [("orders", denied), ("runs", dict(rec.runs["a-run"], task="clock-t6"))], "test", NOW, "set")
         self.assertEqual([r["id"] for r in self.board.runs_ended_well(self.board.load(self.vault), "clock-t6")], ["a-run"])
 
     def test_a_chore_of_the_vault_s_with_its_order_is_never_the_planner_s(self):
