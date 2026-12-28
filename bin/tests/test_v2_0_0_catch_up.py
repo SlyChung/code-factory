@@ -200,6 +200,23 @@ class AnOwnersChore(P.Planner):
             self.board._save_many(self.vault, rec, [("orders", denied), ("runs", dict(rec.runs["a-run"], task="clock-t6"))], "test", NOW, "set")
         self.assertEqual([r["id"] for r in self.board.runs_ended_well(self.board.load(self.vault), "clock-t6")], ["a-run"])
 
+    def test_a_denial_after_the_merge_puts_a_run_brought_along_aside(self):
+        self.chore("clock-t7", run=True)
+        self.chore("clock-t6", run=True)
+        oid = self.board.add_order(self.vault, "clock-t6", "builders", NOW, "planner", covers=[self.rid])
+
+        def left_and_denied(at):
+            with self.board.locked(self.vault):
+                rec = self.board.load(self.vault)
+                self.board._save_many(self.vault, rec, [
+                    ("tasks", dict(rec.tasks["clock-t7"], left={"how": "merged", "to": "clock-t6", "why": "one cause", "at": NOW + 10 * MIN})),
+                    ("orders", dict(rec.orders[oid], rulings=[{"verdict": "deny", "by": "inspector", "at": at}])),
+                    ("runs", {"id": "a-run", "by": "builders", "request": "a-run.md", "result": "ran, exit 0", "result_at": NOW, "orders": [],
+                              "at": NOW, "task": "clock-t7"})], "test", NOW, "set")
+            return [r["id"] for r in self.board.runs_ended_well(self.board.load(self.vault), "clock-t6")]
+        self.assertEqual(left_and_denied(NOW + 5 * MIN), ["a-run"], "before the merge, of other work")
+        self.assertEqual(left_and_denied(NOW + 20 * MIN), [], "the code has changed since")
+
     def test_a_chore_of_the_vault_s_with_its_order_is_never_the_planner_s(self):
         self.chore("clock-t7", run=False, component="vault")
         self.board.add_order(self.vault, "clock-t7", "vault", NOW, "kit", covers=[self.rid])

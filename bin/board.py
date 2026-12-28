@@ -1831,21 +1831,27 @@ def _run_for(rec, run):
 
 def worked_as(rec, task):
     """The task itself, or the one it was merged or moved into, to the last."""
-    seen = set()
-    while task not in seen and ((rec.tasks.get(task) or {}).get("left") or {}).get("to") in rec.tasks:
-        seen.add(task)
-        task = rec.tasks[task]["left"]["to"]
-    return task
+    return _way(rec, task)[-1][0]
+
+
+def _way(rec, task):
+    """[(the task, 0), then (each it was merged or moved into, when)]."""
+    out = [(task, 0)]
+    while True:
+        left = (rec.tasks.get(out[-1][0]) or {}).get("left") or {}
+        if left.get("to") not in rec.tasks or left["to"] in [t for t, _ in out]:
+            return out
+        out.append((left["to"], left.get("at") or 0))
 
 
 def runs_ended_well(rec, task):
     """v2.0.0: [the task's run requests that ran with exit 0], by ID, but for those from before a denial of an order of the task
-    each was filed for: they ran on other code."""
-    def denied(filed):
-        return max([r.get("at") or 0 for o in rec.orders.values() if o.get("task") == filed
-                    for r in o.get("rulings") or [] if r.get("verdict") == "deny"] or [0])
+    each was filed for, or of one it went into since: they ran on other code."""
+    def denied(run):
+        return max([r.get("at") or 0 for t, since in _way(rec, _run_for(rec, run)) for o in rec.orders.values() if o.get("task") == t
+                    for r in o.get("rulings") or [] if r.get("verdict") == "deny" and (r.get("at") or 0) >= since] or [0])
     return [r for _, r in sorted(rec.runs.items()) if r.get("result") == "ran, exit 0" and task and run_task(rec, r) == task
-            and ended(r) >= denied(_run_for(rec, r))]
+            and ended(r) >= denied(r)]
 
 
 def task_state(rec, task):
