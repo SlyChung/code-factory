@@ -2931,3 +2931,55 @@ One line per finished step, newest last: `YYYY-MM-DD · milestone · what was do
   between ends (`agentup.asked`); a slow start that a down ends closes its session.
 - 2026-12-26 V21.10, the fifth review: clear. The full run on that code (`59eb899`), as an ordinary user on the full clone: 9,577
   run, 9,572 passed, 0 failed, 5 skipped.
+- 2026-12-26 V21.11, the letters waiting in the factory's mailboxes: ten faults of v21 fixed, each with a test shown failing on
+  v21.10's code (21 failures there: 14 of the 18 in `test_v21_11_letters.py`, 2 in `test_factory_up.py`, 3 in
+  `test_factory_req.py`, 1 in the drain hook's, 1 in the Roadmap's). Decided: questions and stuck orders come first in the
+  planner's list, and spec jobs take turns with the rest once one is done (one cut short had no turn); a left-over
+  `CLAUDE_ARGS` is dropped with a warning; a pending line may name tests after its ID. Left out, as new commands or choices of
+  how agents work: they are in the CHANGELOG's "Not in this release". A full run found four parts red, all from this change
+  (a held spec job lost its second start to the turn, fixed; the reviewed files' record; the work sample), each green since.
+- 2026-12-26 V21.11, the first review: 6 findings, all real, each fixed (7 tests failing on the commit before): a question or a
+  stuck order takes no turn from the orders jobs; a denial may name a requirement whose test was frozen; another command's
+  option is refused in `add`; no left-over `FACTORY_START_MODEL` in the kit's own starts; the By agent view words a question
+  job; the inspector's pages say a line that names tests lists those alone.
+- 2026-12-26 V21.11, the second review: 4 findings, all real, each fixed (4 tests failing on the commit before): a stuck order,
+  and a task on a page changed by hand, stay behind the spec job that changes them; a run request is replaced once; a carried
+  task's check order goes by its receiving goal, as does a carried chore of the vault's (the same fault, found beside it).
+- 2026-12-26 V21.11, the third review: 3 findings, all real, each fixed (2 tests failing on the commit before): a page changed by
+  hand is read as it was too, and by its name when that is not ASCII; a refile of a held order's request is logged as
+  `refile`, so the loop does not take it for the order its session just ended.
+- 2026-12-26 V21.11, the fourth review: 5 findings, all real, each fixed (4 tests failing on the commit before): a CLAUDE_ARGS
+  typed before a wrapper is used; the install's plan and the By agent view give the planner's jobs in the kit's order
+  (`floor.record_jobs`, one list for all) and a carried chore of the vault's; a page renamed by hand is read under both names.
+- 2026-12-26 V21.11, the fifth review: 3 findings, all real, each fixed (2 tests failing on the commit before): a picture committed
+  by hand under the spec stops no planner job; a CLAUDE_ARGS a script was started with (cron, ssh) is used, only one a waiting
+  shell or tmux holds is left over; a refile does not end an agent's idle.
+- 2026-12-26 V21.11, the sixth review: 2 findings, both real, each fixed (2 tests failing on the commit before): a goal is ready
+  for review only once the tasks carried to it are done (as v22.3 has it), so none of them is stranded; a pending line may
+  name a test's case that holds spaces or a `#`.
+- 2026-12-26 V21.11, the seventh review: 2 findings, both real, each fixed (2 tests failing on the commit before): a task that a
+  waiting spec job changes is not started while that job is down, held or still settling; a task carried to no goal of the
+  record stays its own goal's.
+- 2026-12-26 V21.11, the eighth review: 1 finding, real, fixed (1 test failing on the commit before): a CLAUDE_ARGS given to a
+  shell that reads its script from its input is used; only one held by a shell at a terminal, or by tmux, is left over.
+- 2026-12-26 V21.11, the ninth review: 1 finding, not taken: that a goal with only carried tasks should count as planned. It would
+  open with none of its own work planned, and leave the planner's list; v22.3 decided the same. Said in the code now, with a
+  test that holds it.
+- 2026-12-26 V21.11, the tenth review: 1 finding, real, fixed (1 test failing on the commit before): a task is worked in its own
+  goal until that goal is accomplished, as a line may carry only one requirement of it. A test's own tmux call is asked again
+  when the server is ending with its last session (`test_v21_8_launch.py`, red once in a loaded full run).
+- 2026-12-26 V21.11, the eleventh review: 2 findings, both real, each fixed (2 tests failing on the commit before): help is given for
+  any command, one of another type's too; a waiting request that any waiting request replaces is not replaced again.
+- 2026-12-26 V21.11, the twelfth review: 1 finding, real, fixed (1 test failing on the commit before): a task carried twice moves
+  one accomplished goal at a time (`board.carried_goals` walks from the task's own goal).
+- 2026-12-26 V21.11, the thirteenth review: 2 findings, both real, fixed for every reader (5 tests failing on the commit before):
+  opening a task, the vault's `set`, the coverage rows, the v19.3 install, the time figures and the monitor's reason for a task with
+  no orders read a carried task's goal as the planner's list does (`floor.carried_now`, `floor.carried_goals`).
+- 2026-12-26 V21.11, the fourteenth review: 3 findings, all real, each fixed (the fence's 9 checks and 2 monitor tests failing on the
+  commit before): the write fence lets a `factory board` command's help through; the monitor's Board and Work screens show a
+  carried task in the goal it is worked in (`vaultnotes.carried_worked`, which `board.carried_goals` and the collector share).
+- 2026-12-26 V21.11, the fifteenth review: 1 finding, real, fixed (1 monitor test failing on the commit before): a goal with only a
+  carried task still counts as being planned on the Work screen.
+- 2026-12-26 V21.11, the sixteenth review of the range came back clear, at `7c096674`. The full run on it, as an ordinary user:
+  9,638 run, 9,633 passed, 0 failed, 0 errors, 5 skipped (the retired verdict template; the real CLI not on that user's path; no
+  python3.10, twice; playwright), exit 0, 1,872 s. In all: 36 findings fixed, each shown failing first, and 1 turned down.

@@ -82,7 +82,11 @@ class Real(U.Sandbox):
         return factory_config.load(self.toml)
 
     def shell_session(self, name="toy-store", *command):
-        subprocess.run(["tmux", "new-session", "-d", "-s", name] + list(command), check=True)
+        for _ in range(3):                    # as factory-up's `made`: a server ending with its last session refuses it
+            if subprocess.run(["tmux", "new-session", "-d", "-s", name] + list(command)).returncode == 0:
+                return
+            time.sleep(0.5)
+        self.fail("tmux made no session " + name)
 
     def wait_for(self, check, seconds=10):
         end = time.monotonic() + seconds

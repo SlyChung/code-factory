@@ -226,7 +226,8 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
     log = list(log or [])
     by_cost = {r.get("order"): r for r in costs or []}
 
-    goal_of = {tid: board._goal_of(t) for tid, t in rec.tasks.items()}
+    carried = board.carried_goals(rec)              # v21.11 (K2): a carried task is shown in the goal it is worked in
+    goal_of = {tid: carried.get(tid) or board._goal_of(t) for tid, t in rec.tasks.items()}
     phase_of_goal = {gid: str((g.get("front") or {}).get("phase") or "") for gid, g in rec.goals.items()}
 
     def task_phase(tid):
@@ -273,14 +274,12 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             planner_jobs = [j["task"] for j in floor.order_jobs(rec)]
         except Exception:
             planner_jobs = []
-    try:                                # the planner's own job list from the record: the phases with a goal not planned
-        import floor                    # (the second review of #47, data 3), orders stuck by denials, then tasks nearing
-        planner_list = [{"order": "phase " + j["phase"], "job_id": j["id"], "status": j["kind"],   # opening: floor's
-                         "task": ", ".join(j.get("goals") or []), "job": True, "hold": None}       # record half; its
-                        for j in floor.phase_jobs(rec, [])]                                        # spec jobs read git
-        planner_list += [{"order": j.get("order") or j.get("task"), "job_id": j["id"], "status": j["kind"],
-                          "task": j.get("task"), "job": True, "hold": None}
-                         for j in floor.stuck_jobs(rec) + floor.order_jobs(rec)]
+    try:                                # the planner's own job list from the record, as floor ranks it (the second review
+        import floor                    # of #47, data 3; v21.11, K3: with the questions put to it); its spec jobs read git
+        planner_list = [{"order": "phase " + j["phase"] if j["kind"] == "phase" else j.get("question") or j.get("order") or
+                         j.get("task"), "job_id": j["id"], "status": j["kind"], "job": True, "hold": None,
+                         "task": ", ".join(j.get("goals") or []) if j["kind"] == "phase" else j.get("orders") or j.get("task")}
+                        for j in floor.record_jobs(rec, getattr(config, "planner", None))]
     except Exception:
         planner_list = []
     signed = {}                         # the second review of #47 (data 1): the hour each phase was signed open
@@ -345,6 +344,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
                           "proven": gproven + sum(task_rows[t]["proven"] for t in tids)})
 
     added = unplanned._added(log)
+    planned = {board._goal_of(t) for t in rec.tasks.values()}      # its own: one carried into it is no plan for it (floor.taskless_goals)
     phases_out = []
     for n in sorted(numbers, key=_phase_key):
         p = record_of.get(n)
@@ -357,7 +357,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         scope = {"defined": bool(gs) and not scope_gaps,
                  "who": unplanned.holder(scope_gaps[0], added)[0] if scope_gaps else (None if gs else "owner")}
         steps = {"scope": scope, "goals": len(gs),
-                 "tasks": {"done": sum(1 for g in gs if g["tasks"]), "of": len(gs)},
+                 "tasks": {"done": sum(1 for g in gs if g["id"] in planned), "of": len(gs)},
                  "ordered": {"done": sum(1 for t in ts if t["orders"] or (t["no_orders"] or {}).get("when") == "never"
                                          or t["state"] == "done"), "of": len(ts)}}
         if p is not None:
@@ -383,6 +383,9 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         phases_out.append({
             "id": (p or {}).get("id") or "phase-%s" % n, "number": n, "state": state,
             "opened": (p or {}).get("opened"), "closed": (p or {}).get("closed"),
+            # v21.11 (K9): the day the last of its goals was accomplished, for a phase the record has no closing of
+            "accomplished": max((str(rec.goals[g["id"]]["front"].get("accomplished") or "") for g in gs), default="")
+            or None if state == "finished" else None,
             "goals": [g["id"] for g in gs], "steps": steps,
             "counts": dict(counts_of(orders), goals=len(gs), tasks=len(ts)),
             "requirements": reqs, "proven": sum(g["proven"] for g in gs),
@@ -423,7 +426,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         agents_out.append(dict(a, jobs=[dict(j, hold=holds.get(j["order"])) for j in jobs]))
 
     since = now - WEEK
-    week = {"runs": sum(1 for e in log if e.get("what") == "run" and (e.get("t") or 0) >= since),
+    week = {"runs": sum(1 for e in log if e.get("what") in ("run", "refile") and (e.get("t") or 0) >= since),
             "answered": sum(1 for q in rec.questions.values() if (q.get("answered_at") or 0) >= since
                             and q.get("answered_by") != "kit"),      # the review of #47 (10g): the kit's own lifts
             "confirmed": sum(1 for o in rec.orders.values() for r in o.get("rulings") or []

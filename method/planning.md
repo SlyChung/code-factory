@@ -7,7 +7,7 @@ sections of this page.
 ## The jobs
 
 **The kit starts the planner fresh for one job on its list, `factory board jobs <planner>`, and stops it once that job's
-work is filed and it registers idle.** Four things make a job:
+work is filed and it registers idle.** Five things make a job:
 
 | Job | Made by | The start names |
 | --- | --- | --- |
@@ -15,6 +15,7 @@ work is filed and it registers idle.** Four things make a job:
 | orders | a task nearing opening with no work orders: its phase open and every task it waits for with its last order picked | the task |
 | phase | a phase the install named first (`factory install`), or a phase not closed with a goal that has no task and no gap holding it | the phase, and the goals with no task |
 | stuck | an order made stuck by denials (`board.denials_before_stuck`) | the order and its task |
+| question | a question an agent put to you, which holds its order | the question |
 
 **A spec job plans the phases it touches,** and **a phase job plans its one phase** (Planning a phase). **An orders job writes one task's orders** (Writing a
 task's orders). **A stuck job writes the stuck order's replacement** from the inspector's notes, and withdraws the stuck
@@ -22,6 +23,12 @@ one with a link to it: `factory board withdraw <wo> --replaced-by <wo>`. An orde
 stay the owner's. **An order a spec change overturned is withdrawn the same way,** while nobody has picked it: each
 half of a pair by its replacement's half. The orders after it follow its replacement; the board refuses a picked order
 and a replacement that would strand one, and names a requirement no order covers any more: cover it, or `met`.
+
+**A question job answers it,** `factory board answer <q-n> "<answer>"`; what only the vault or the owner decides is a gap, and
+the answer names it.
+
+**Questions and stuck orders come first,** as each stops work; then spec jobs, taking turns with the phase and orders jobs
+while the spec keeps changing. A task a waiting spec job moves stays behind that job.
 
 End every job the same way: file what you planned, file a gap for what you could not, then
 `factory board idle <you>`. **A session that files nothing is counted** with the wake-ups that did nothing.

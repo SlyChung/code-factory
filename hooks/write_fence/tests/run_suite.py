@@ -523,6 +523,8 @@ def v19_1_board():
         B("v19.1 board: reading is anyone's", agent, "factory board jobs builders", 0)
         B("v19.1 board: and show", agent, "factory board show bell-t7", 0)
         B("v19.3 board: and the unplanned board (K3)", agent, "factory board unplanned --phase 1", 0)
+        B("v21.11 board: and the commands' help", agent, "factory board --help", 0)
+        B("v21.11 board: and another type's command's", agent, "factory board add goal -h", 0)
     B("v19.3 board: the planner sets a task's field", "planner", "factory board set bell-t7 rank=3", 0)
     B("v19.3 board: the planner sets no priority (the vault's)", "planner", "factory board priority bell-t7 3", 2,
       "BOARD")

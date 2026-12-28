@@ -1329,6 +1329,8 @@ class Fence:
         for c in scan.commands:        # v19.1 (K3): `factory board`, by the agent type [board.may] names; reading is anyone's
             if getattr(self, "kind", None) is not None and c.name == "factory" and c.args and c.args[0] == "board":
                 words = list(c.args[1:])
+                if "-h" in words or "--help" in words:       # v21.11 (K4): the command's usage, and nothing done
+                    continue
                 name = ("add " + words[1]) if words[:1] == ["add"] and len(words) > 1 else (words[0] if words else "")
                 allowed = list((getattr(self.config, "board", None) or {}).get("may", {}).get(self.kind, []))
                 if name not in ("", "jobs", "show", "unplanned") and name not in allowed:     # v19.3 (K3)

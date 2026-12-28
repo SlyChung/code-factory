@@ -434,19 +434,25 @@ def git(vault, *args):
 
 
 def write_files(vault, files, message):
-    """Write {rel: text} atomically and commit those paths alone. A failure part way puts every file back."""
+    """Write {rel: text} atomically and commit those paths alone. A failure part way puts every file back. v21.11 (K5): a
+    text of None removes the file, in the same commit."""
     journal = _private(vault, "board-journal.json")
     before = {rel: _read_text(os.path.join(vault, rel)) for rel in files}
     _put(journal, json.dumps(before))
     try:
         for rel, text in files.items():
             path = os.path.join(vault, rel)
+            if text is None:
+                with contextlib.suppress(FileNotFoundError):
+                    os.remove(path)
+                continue
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path + ".tmp", "w", encoding="utf-8") as h:
                 h.write(text)
             os.replace(path + ".tmp", path)
         if _git_dir(vault):
-            rels = list(files)
+            rels = [rel for rel, text in files.items() if text is not None       # git names no removed path it never had
+                    or git(vault, "ls-files", "--error-unmatch", "--", rel).returncode == 0]
             r = git(vault, "add", "--", *rels)
             if r.returncode == 0:
                 r = git(vault, "commit", "-q", "--no-verify", "-m", message, "--", *rels)
@@ -573,14 +579,29 @@ def _save(vault, rec, kind, item, who, now, what, fields, why=None):
                                        "fields": fields, **({"why": why} if why else {}),
                                        **({"replaced": "a hand edit of the note"} if replaced else {})})
     files[rel] = text
-    write_files(vault, {k: v for k, v in files.items() if v is not None},
+    write_files(vault, files,
                 "board: %s %s %s (%s)" % (what, item["id"], ", ".join(sorted(fields)) if isinstance(fields, dict)
                                           else fields, who))
-    for k, v in files.items():
-        if v is None:
-            with contextlib.suppress(FileNotFoundError):
-                os.remove(os.path.join(vault, k))
     return item
+
+
+def commit_moved(vault):
+    """v21.11 (K5): until v21.11 the old file of a task that changed folders was removed and its removal never committed. Commit
+    those removals: a file of the record gone from disk, whose item the record holds in another file. Any other missing
+    file is left for a person to see. -> [rel]"""
+    if not _git_dir(vault):
+        return []
+    top = os.path.join(RECORD, "tasks")
+    if not git(vault, "ls-files", "--deleted", "--", top).stdout.strip():
+        return []
+    with locked(vault):
+        rec = load(vault)
+        gone = [rel for rel in git(vault, "ls-files", "--deleted", "-z", "--", top).stdout.split("\0") if rel.endswith(".json")]
+        moved = [rel for rel in gone if rec.rel.get(os.path.basename(rel)[:-5], rel) != rel]
+        if moved:
+            write_files(vault, dict.fromkeys(moved), "board: %d moved record%s' old files removed (kit)" % (
+                len(moved), "" if len(moved) == 1 else "s"))
+        return moved
 
 
 def add(vault, kind, item, who, now, why=None):
@@ -991,6 +1012,29 @@ RUN_FORM_OPTIONAL = ("--kind", "--check", "--output", "--notify", "--after", "--
 RUN_FORM_TASK = "--task"    # the first-day faults brief (K5): the task a mail, answer or issue order's run is for
 
 
+def _replaced(config, f, who):
+    """v21.11 (K7): the request --refiles names, when it still waits in the queue; None for any other. Refused when a request
+    that waits replaces it already (fleetruns.supersede withdraws the old one at its next pass): both would run."""
+    import fleetruns
+    if not f.get("--refiles"):
+        return None
+    try:
+        old = fleetruns.refiles_target(config, f["--refiles"], who, None)
+    except fleetruns.Invalid as e:
+        raise Refused("run: the console would refuse it: %s" % e.reason())
+    folder = fleetruns.queue(config)
+    if not old or not os.path.isfile(os.path.join(folder, old + ".md")):
+        return None
+    for name in sorted(n for n in os.listdir(folder) if n.endswith(".md") and n != old + ".md"):
+        try:
+            said = fleetruns.parse(config, os.path.join(folder, name))["fields"].get("refiles")
+            if said and fleetruns.refiles_target(config, said, who, None) == old:
+                raise Refused("run: %s is replaced by %s already, which waits: name that one in --refiles" % (old, name[:-3]))
+        except (fleetruns.Invalid, OSError):
+            continue                          # not a valid request, or another agent's: it replaces nothing of theirs
+    return old
+
+
 def request_run(config, f, who, now):
     """v19.2 (K2): the run request form. The kit writes the request into the run queue in the console's format
     (fleetruns), checked as the write fence checks a request written by hand, and holds the order on it: the link's
@@ -1002,9 +1046,10 @@ def request_run(config, f, who, now):
     o = load(config.vault_dir).orders.get(oid)
     if o is None:
         raise Refused("%s is no work order of the board" % oid)
-    if o["status"] != "picked" or o.get("agent") != who:
-        raise Refused("run: %s is %s, %s's; a run request is filed on your own picked order" % (
-            oid, o["status"], o.get("agent")))
+    old = _replaced(config, f, who) if o.get("agent") == who else None
+    if o.get("agent") != who or not (o["status"] == "picked" or o["status"] == "held" and old and ("run", old) in _waits(o)):
+        raise Refused("run: %s is %s, %s's; a run request is filed on your own picked order, or on one held on the "
+                      "waiting request that --refiles names" % (oid, o["status"], o.get("agent")))
     m = ORDER_RE.match(oid)
     letter = os.path.basename(o["letter"]) if o.get("kind") == "issue" and o.get("letter") else None
     task, named = o.get("task"), (f.get(RUN_FORM_TASK) or "").strip() or None
@@ -1055,7 +1100,9 @@ def request_run(config, f, who, now):
     with os.fdopen(fd, "wb") as h:
         h.write(raw)
     try:
-        _link(config.vault_dir, oid, who, now, "run", "run", rid, make=make, where=f["--where"])
+        # a refile of a held order's ends nothing: under `run` the loop takes it for the order its session just ended
+        _link(config.vault_dir, oid, who, now, "refile" if o["status"] == "held" else "run", "run", rid, make=make,
+              where=f["--where"])
     except BaseException:
         os.remove(path)
         raise
@@ -1114,11 +1161,14 @@ def report_done(vault, oid, commit, tests, who, now):
 
 def coverable(rec, o):
     """v19.4 (K3): the requirements a denial of this order may name: those it covers; for one that covers none, its
-    task's."""
-    if o.get("covers"):
-        return list(o["covers"])
+    task's. v21.11 (K8): and those its report or its frozen tests name a test for, of its task's: one added while it
+    ran is in no covers."""
     task = rec.tasks.get(o.get("task") or "")
-    return [r["id"] for r in requirements(task)] if task else []
+    of_task = [r["id"] for r in requirements(task)] if task else []
+    if o.get("covers"):
+        named = set((o.get("report") or {}).get("tests") or {}) | set((o.get("frozen") or {}).get("tests") or {})
+        return list(o["covers"]) + [r for r in of_task if r in named and r not in o["covers"]]
+    return of_task
 
 
 def failed_words(o):
@@ -1407,6 +1457,28 @@ def goal_rollup(rec, goal):
     return "done"
 
 
+def carried_lines(texts):
+    """{goal: {"after": its goals before, "carried": its `carried forward::` lines}} of the goal notes that read."""
+    goals = {}
+    for gid, text in texts:
+        try:
+            props, body = vaultnotes.front_matter(text)
+            after = [vaultnotes.board_id(a) for a in props.get("after", [])]
+        except vaultnotes.Malformed:
+            continue
+        goals[gid] = {"after": after, "carried": vaultnotes.parse_carried(body)[0]}
+    return goals
+
+
+def carried_goals(rec):
+    """v21.11 (K2): {task: the goal it is worked in} for each task carried out of its own goal, from a record already read
+    (vaultnotes.carried_worked; `factory check vault` names a line that sends a task to no goal of the board)."""
+    goals = carried_lines([(gid, render(g)) for gid, g in rec.goals.items()])
+    got = vaultnotes.carried_worked(goals, {tid: _goal_of(t) for tid, t in rec.tasks.items()},
+                                    {gid: g["front"].get("state") for gid, g in rec.goals.items()})
+    return {task: goal for task, (goal, _) in got.items()}
+
+
 def _goal_of(task):
     try:
         return vaultnotes.board_id(task["front"].get("goal") or "")
@@ -1436,18 +1508,21 @@ def task_state(rec, task):
     return "open"
 
 
-def goal_state(rec, goal):
+def goal_state(rec, goal, carried=None):
     """v19.2 (K8): between its opening and its sign-off (the owner's), a goal is working until its last task is done,
     then ready for review. v19.3 (K9): a planned goal opens (working) once it is planned: its phase signed open, the
     goals it comes after accomplished, no open gap at goal or task level holding it (bin/unplanned.py). None otherwise;
-    a goal already open is never closed by a gap filed after it."""
+    a goal already open is never closed by a gap filed after it. v21.11 (K2): a task carried to it is one of its tasks.
+    carried: carried_goals(rec), when the caller has it."""
     g = rec.goals.get(goal)
     if g and g["front"].get("state") in (None, "planned"):
         import unplanned
         return "working" if unplanned.opens(rec, goal) else None
     if not g or g["front"].get("state") not in ("working", "ready for review"):
         return None
-    tasks = [t for t in rec.tasks.values() if _goal_of(t) == goal]
+    if carried is None:
+        carried = carried_goals(rec)
+    tasks = [t for tid, t in rec.tasks.items() if goal in (_goal_of(t), carried.get(tid))]
     done = tasks and all((task_state(rec, t["id"]) or t["front"].get("state")) == "done" for t in tasks)
     return "ready for review" if done else "working"
 
@@ -1475,8 +1550,9 @@ def derived(rec, hold=None):
         kept = rec.tasks[tid]["front"].get("state")
         if worked and worked != kept:
             changes.append({"id": tid, "kind": "task", "kept": kept, "worked_out": worked})
+    carried = carried_goals(rec)
     for gid in sorted(rec.goals):
-        worked = goal_state(rec, gid)
+        worked = goal_state(rec, gid, carried)
         kept = rec.goals[gid]["front"].get("state")
         phase = str(rec.goals[gid]["front"].get("phase") or "")
         if kept in (None, "planned") and hold and (hold == "all" or phase in hold):
@@ -1829,6 +1905,29 @@ def _summary(argv):
     return head + opts + [_Text(f) for f in (free if name == "edit" else [" ".join(free)])]
 
 
+OPTIONS_OF = {"add goal": ("--phase",), "add task": ("--component", "--rank", "--chore"),     # what each takes, of the
+              "add requirement": ("--run-owner", "--spec"), "rule": (), "answer": (), "result": ()}     # commands of free words
+OPTION_LIKE = re.compile(r"--[A-Za-z][A-Za-z0-9_-]*(=\S*)?")
+
+
+def refuse_options(argv):
+    """v21.11 (K4): a word that reads as an option, in a command whose words are joined into one text, was taken into the text:
+    `rule <wo> confirm --help` confirmed the order. It is refused; a quoted text that only mentions one passes."""
+    name = command_name(argv)
+    if name not in OPTIONS_OF:
+        return
+    words = argv[5:] if name == "rule" and argv[3:4] == ["--failed"] else argv[FREE_FROM[name]:]
+    for w in words:
+        if OPTION_LIKE.fullmatch(w) and w not in OPTIONS_OF[name]:
+            raise Refused("%s: %s is no option here, and nothing was written%s" % (
+                name, w, ": --failed comes right after deny" if name == "rule" and w.startswith("--failed")
+                else "; a text that means to say it goes in quotes, with its other words"))
+
+
+def asks_help(argv):
+    return any(w in ("-h", "--help") for w in argv)
+
+
 def split_free(argv):
     """-> (the command's words, IDs and options; its free texts, a list of strings)."""
     got = _summary(argv)
@@ -1999,6 +2098,10 @@ def run(argv, config, who, now, out=print):
     if not exists(vault):
         raise Refused("the vault has no board record yet: `factory apply kit` converts it")
     name, a = command_name(argv), list(argv)
+    if asks_help(a):                               # v21.11 (K4): asked for help, no command does anything
+        out(USAGE)
+        return
+    refuse_options(a)
     check_text(a, config.board["text_words"])
     if name == "show" and len(a) == 2:
         out(show(load(vault), a[1], config))
@@ -2013,6 +2116,7 @@ def run(argv, config, who, now, out=print):
                 else "phase %s: %s with no task: plan them" % (j["phase"], ", ".join(j["goals"])),  # the review of #45
                 "stuck": lambda: "%s of %s stuck by denials%s: write its replacement" % (
                     j["order"], j["task"], " (failed %s)" % ", ".join(j["failed"]) if j.get("failed") else ""),
+                "question": lambda: "%s, asked by %s, holds %s: answer it" % (j["question"], j["by"], j["orders"]),
                 "orders": lambda: "%s nears opening with no work orders" % j["task"]}[j["kind"]]()))
         if not found:
             out("%s: no jobs" % a[1])
@@ -2282,7 +2386,7 @@ def board_body(argv, ctx):
     config = fleetlib.config()
     try:
         who, kind = caller(config)
-        if who != "owner":
+        if who != "owner" and not asks_help(argv):
             may_run(config, kind, command_name(argv) or "")
         run(argv, config, who, time.time())
     except (Refused, Unreadable) as problem:

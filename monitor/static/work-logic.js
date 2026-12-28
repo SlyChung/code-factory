@@ -186,8 +186,8 @@
 
   // the second review of #47 (data 3): the planner's jobs the record holds; its spec jobs read git, and are not here
   var PLANNER_JOB = { phase: "plan its goals: write their tasks", stuck: "stuck by denials: write its replacement",
-    orders: "write its orders" };
-  var PLANNER_NONE = "No jobs on the record: no phase to plan, no stuck order, no task to order.";
+    orders: "write its orders", question: "a question put to it: answer it" };
+  var PLANNER_NONE = "No jobs on the record: no phase to plan, no question, no stuck order, no task to order.";
 
   // The By agent view: each agent's job list as the kit ranks it, its model and what it is doing above it
   function agentView(w) {
@@ -355,7 +355,8 @@
     return it;
   }
 
-  // The Roadmap's spine, oldest first: the finished phases (by the day each closed) and the kit's upgrades (by their
+  // The Roadmap's spine, oldest first: the finished phases (by the day each closed, or its
+  // last goal was accomplished) and the kit's upgrades (by their
   // day) in the order of time, Now, the open phase, then the phases planned and being planned by number
   function phaseSpine(w, show) {
     var phases = (w && w.phases) || [];
@@ -364,7 +365,7 @@
     phases = phases.filter(shown);
     var goals = byId(w.goals);
     var past = phases.filter(function (p) { return p.state === "finished"; }).map(function (p) {
-      return { day: p.closed || "", item: phaseItem(p, goals) };
+      return { day: p.closed || p.accomplished || "", item: phaseItem(p, goals) };
     });
     (show && show.accomplished === false ? [] : w.upgrades || []).forEach(function (u) {
       past.push({ day: u.day || "", item: { type: "upgrade", kicker: "FACTORY UPGRADE · " + (u.day || "day not recorded"),
