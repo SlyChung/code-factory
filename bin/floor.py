@@ -1267,7 +1267,7 @@ def run_asked(rec, tid):
     front = rec.tasks[tid].get("front") or {}
     return front.get("component") == "owner" and (
         front.get("state") == "held" and bool(front.get("holds")) and not board.task_orders(rec, tid)
-        or any(not r.get("result") and board.run_task(r) == tid for r in rec.runs.values()))
+        or any(not r.get("result") and board.run_task(rec, r) == tid for r in rec.runs.values()))
 
 
 def left_of(requirements):

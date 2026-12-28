@@ -154,6 +154,37 @@ class AnOwnersChore(P.Planner):
             closing.merge(self.vault, "clock-t7", "clock-t6", "one cause", "planner", NOW)
         self.assertIn("a chore of its own", str(e.exception))
 
+    def test_an_order_s_covers_do_not_make_a_step_of_his_an_agent_s(self):
+        self.chore("clock-t6", run=True)
+        disk = self.board.add_requirement(self.vault, "clock-t6", "The disk is bought", "planner", NOW)
+        args = (self.config(), "clock-t6", "builders", NOW, "planner")
+        with self.assertRaises(self.board.Refused):
+            self.board.issue_order(*args, covers=[self.rid, disk])
+        oid = self.board.add_order(self.vault, "clock-t6", "inspector", NOW, "kit", covers=[self.rid, disk], extra={"kind": "met"})
+        with self.board.locked(self.vault):             # a check denied: neither was met after all
+            rec = self.board.load(self.vault)
+            self.board._save_many(self.vault, rec, [("orders", dict(rec.orders[oid], status="stuck", stuck_by="denials"))], "test", NOW, "set")
+        with self.assertRaises(self.board.Refused):
+            self.board.issue_order(*args, covers=[self.rid])
+
+    def test_a_chore_with_orders_is_made_his_only_with_no_step_left(self):
+        self.chore("clock-t6", run=True, component="store")
+        self.board.add_order(self.vault, "clock-t6", "builders", NOW, "planner", covers=[self.rid])
+        self.board.add_requirement(self.vault, "clock-t6", "The disk is bought", "planner", NOW)
+        with self.assertRaises(self.board.Refused):
+            self.board.change(self.vault, "clock-t6", {"component": "owner"}, "planner", NOW)
+
+    def test_a_request_goes_with_the_chore_merged(self):
+        self.chore("clock-t7", run=True)
+        self.chore("clock-t6", run=True)
+        with self.board.locked(self.vault):
+            rec = self.board.load(self.vault)
+            self.board._save_many(self.vault, rec, [("tasks", dict(rec.tasks["clock-t7"], left={"how": "merged", "to": "clock-t6", "why": "one cause"})), (
+                "runs", {"id": "a-run", "by": "builders", "request": "a-run.md", "result": None, "orders": [], "at": NOW, "task": "clock-t7"})], "test", NOW, "set")
+        self.assertNotIn("clock-t6", self.listed())
+        self.board.result(self.vault, "a-run", "ran, exit 0", "kit", NOW)
+        self.assertEqual([r["id"] for r in self.board.runs_ended_well(self.board.load(self.vault), "clock-t6")], ["a-run"])
+
     def test_a_chore_of_the_vault_s_with_its_order_is_never_the_planner_s(self):
         self.chore("clock-t7", run=False, component="vault")
         self.board.add_order(self.vault, "clock-t7", "vault", NOW, "kit", covers=[self.rid])
@@ -168,7 +199,10 @@ class AnOwnersChore(P.Planner):
 
     def test_another_run_added_to_one_given_out_is_the_planner_s(self):
         self.chore("clock-t6", run=False)                                   # covered already, before this release
-        self.board.add_order(self.vault, "clock-t6", "builders", NOW, "planner", covers=[self.rid])
+        oid = self.board.add_order(self.vault, "clock-t6", "builders", NOW, "planner", covers=[self.rid])
+        with self.board.locked(self.vault):
+            rec = self.board.load(self.vault)
+            self.board._save_many(self.vault, rec, [("orders", dict(rec.orders[oid], status="done"))], "test", NOW, "set")
         self.assertNotIn("clock-t6", self.listed())
         self.board.add_requirement(self.vault, "clock-t6", "The clock is started", "planner", NOW, run_owner=True)
         self.assertIn("clock-t6", self.listed())

@@ -46,3 +46,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-28 K1, the ninth review: 4 findings, all real, on the same kind of chore (3 tests failing on the commit before). One check,
   `board.no_step_of_his`, now stands in the four commands that could leave a step of the owner's on a chore given out; and
   the planner's list counts what a chore's orders cover, a vault's chore never on it.
+- 2026-12-28 K1, the tenth review: 4 findings, all real, each fixed (3 tests failing on the commit before): what an order says it covers
+  makes no step of the owner's an agent's, until it is done; `set component=owner` is checked too; a run request goes along with a
+  chore merged into another.

@@ -737,6 +737,8 @@ def change(vault, nid, fields, who, now, why=None, _derived=False):
                 here, there = _homes_with(rec, nid, fields["goal"])
                 if _phase_of_goal(rec, here) != _phase_of_goal(rec, there):
                     item.pop("list")              # v22.3 (K1): what one phase listed is no list of another's
+            if kind == "tasks" and "component" in fields:
+                no_step_of_his(rec, item, "set")
         else:
             item.update(fields)
         shut = kind == "goals" and "phase" in fields and any(        # a closed phase's goals give on what their lines carry
@@ -1815,19 +1817,28 @@ def ended(run):
     return run.get("ended_at") or run.get("result_at") or 0
 
 
-def run_task(run):
+def run_task(rec, run):
     """The task a run request is for: its own, or, on a record from before v2.0.0, the one its file's name carries."""
     import mailnames
-    return run.get("task") or (mailnames.parse(run.get("request") or "") or {}).get("task")
+    return worked_as(rec, run.get("task") or (mailnames.parse(run.get("request") or "") or {}).get("task"))
+
+
+def worked_as(rec, task):
+    """The task itself, or the one it was merged or moved into, to the last."""
+    seen = set()
+    while task not in seen and ((rec.tasks.get(task) or {}).get("left") or {}).get("to") in rec.tasks:
+        seen.add(task)
+        task = rec.tasks[task]["left"]["to"]
+    return task
 
 
 def runs_ended_well(rec, task):
     """v2.0.0: [the task's run requests that ran with exit 0], by ID, but for those from before a denial of one of its orders:
     they ran on other code."""
-    mine = {i: o for i, o in rec.orders.items() if task and o.get("task") == task}
+    mine = {i: o for i, o in rec.orders.items() if task and o.get("task") and worked_as(rec, o["task"]) == task}
     denied = max([r.get("at") or 0 for o in mine.values() for r in o.get("rulings") or [] if r.get("verdict") == "deny"] or [0])
     return [r for _, r in sorted(rec.runs.items()) if r.get("result") == "ran, exit 0" and ended(r) >= denied
-            and (task and run_task(r) == task or any(o in mine for o in r.get("orders") or []))]
+            and (task and run_task(rec, r) == task or any(o in mine for o in r.get("orders") or []))]
 
 
 def task_state(rec, task):
@@ -2075,15 +2086,16 @@ def add_requirement(vault, owner_id, sentence, who, now, run_owner=False, spec=N
         return rid
 
 
-def no_step_of_his(rec, item, verb, ordered=None):
+def no_step_of_his(rec, item, verb, ordered=False):
     """v2.0.0: a chore of the owner's an agent has an order of, for his run, holds no step he takes himself: no order covers
     one, and the chore would be done by its orders without it. Refused, by each command that would leave one there. item: the
-    task as it will read. ordered: the requirements an order about to be written covers."""
+    task as it will read. ordered: an order is about to be written. What an order not done says it covers makes no step of his an
+    agent's."""
     import floor
     front, orders = item.get("front") or {}, task_orders(rec, item["id"])
-    if (front.get("type"), front.get("component")) != ("chore", "owner") or not orders and ordered is None:
+    if (front.get("type"), front.get("component")) != ("chore", "owner") or not orders and not ordered:
         return
-    covered = floor.covered(orders) | set(ordered or ())
+    covered = floor.covered(o for o in orders if o.get("status") == "done")
     his = [r["id"] for r in requirements(item) if r["id"] not in covered and floor.left_of([r]) and not floor.runs_of([r])]
     if his:
         raise Refused("%s: %s is a chore of the owner's for a run an agent asks for, and %s is a step he takes himself: it is a chore of "
@@ -2997,7 +3009,7 @@ def issue_order(config, task, agent, now, who, after=(), covers=(), text=None, r
     if rec.tasks[task].get("drop"):
         import closing
         closing._asked_to_drop(rec, task, "order")
-    no_step_of_his(rec, rec.tasks[task], "add order", covers)
+    no_step_of_his(rec, rec.tasks[task], "add order", ordered=True)
     two = config.board.get("tests_and_code", "two") == "two"
     said = {"text": " ".join(text.split())} if (text or "").strip() else {}
     if risk is not None:                 # v22.2 (K3): left out, the order is not marked and its inspection judges it
