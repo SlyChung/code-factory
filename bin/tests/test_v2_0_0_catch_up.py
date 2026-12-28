@@ -198,23 +198,58 @@ class AnOwnersChore(P.Planner):
         self.assertIn("clock-t6", self.listed())
         self.board.add_order(self.vault, "clock-t6", "builders", NOW, "planner", covers=[second])
         self.assertEqual(all_done(), ("done", "done"))
+
+    def recorded(self, **front):
         with self.board.locked(self.vault):
             rec = self.board.load(self.vault)
-            goal = rec.goals["clock-g1"]
-            self.board._save_many(self.vault, rec, [("goals", dict(goal, front=dict(goal["front"], state="accomplished")))], "test", NOW, "set")
-        with self.assertRaises(self.board.Refused):     # over: a third is a chore of its own
-            self.board.add_requirement(self.vault, "clock-t6", "The clock is started", "planner", NOW, run_owner=True)
+            task = rec.tasks["clock-t6"]
+            self.board._save_many(self.vault, rec, [("tasks", dict(task, front=dict(task["front"], **front)))], "test", NOW, "set")
 
-    def test_a_chore_done_before_this_release_stays_done(self):
+    def state(self):
+        return self.board.task_state(self.board.load(self.vault), "clock-t6")
+
+    def orders_done(self):
+        with self.board.locked(self.vault):
+            rec = self.board.load(self.vault)
+            self.board._save_many(self.vault, rec, [("orders", dict(o, status="done")) for o in rec.orders.values() if o["status"] != "withdrawn"],
+                                  "test", NOW, "set")
+
+    def test_a_chore_recorded_done_stays_done(self):    # as v22.3 left it: an order of one run, done, and nothing said of the other
         self.chore("clock-t6", run=True)
         self.board.add_requirement(self.vault, "clock-t6", "The store is moved", "planner", NOW, run_owner=True)
-        with self.board.locked(self.vault):             # as v22.3 left it: an order of one run, done, and nothing said of the other
+        self.board.add_order(self.vault, "clock-t6", "builders", NOW, "planner", covers=[self.rid])
+        self.orders_done()
+        self.recorded(state="done")
+        self.assertEqual(self.state(), "done")
+        with self.assertRaises(self.board.Refused):
+            self.board.add_requirement(self.vault, "clock-t6", "The clock is started", "planner", NOW, run_owner=True)
+        with self.assertRaises(self.board.Refused):
+            self.board.edit_line(self.vault, "clock-t6", "## Requirements", "## Requirements\n\n- The clock is started. ^clock-t6-r9\n  run:: owner", "planner", NOW)
+
+    def test_the_command_s_orders_leave_the_other_run_to_ask_for(self):
+        self.chore("clock-t6", run=True)
+        self.board.add_requirement(self.vault, "clock-t6", "The store is moved", "planner", NOW, run_owner=True)
+        self.board.issue_order(self.config(), "clock-t6", "builders", NOW, "planner", covers=[self.rid])
+        self.orders_done()
+        self.assertEqual(self.state(), "open")
+
+    def test_an_order_withdrawn_for_one_that_covers_less_leaves_the_other_run(self):
+        self.chore("clock-t6", run=True)
+        second = self.board.add_requirement(self.vault, "clock-t6", "The store is moved", "planner", NOW, run_owner=True)
+        both = self.board.add_order(self.vault, "clock-t6", "builders", NOW, "planner", covers=[self.rid, second])
+        self.board.add_order(self.vault, "clock-t6", "builders", NOW, "planner", covers=[self.rid])
+        with self.board.locked(self.vault):
             rec = self.board.load(self.vault)
-            self.board._save_many(self.vault, rec, [("orders", {"id": "wo-%d" % 90, "task": "clock-t6", "agent": "builders", "status": "done",
-                                                                "since": NOW, "after": [], "links": [], "covers": [self.rid]})], "test", NOW, "set")
-        self.assertEqual(self.board.task_state(self.board.load(self.vault), "clock-t6"), "done")
-        self.board.change(self.vault, "clock-t6", {"component": "owner"}, "planner", NOW)
-        self.assertEqual(self.board.task_state(self.board.load(self.vault), "clock-t6"), "done")
+            self.board._save_many(self.vault, rec, [("orders", dict(rec.orders[both], status="withdrawn"))], "test", NOW, "set")
+        self.orders_done()
+        self.assertEqual(self.state(), "open")
+
+    def test_a_run_added_by_edit_is_left_to_ask_for(self):
+        self.chore("clock-t6", run=True)
+        self.board.add_order(self.vault, "clock-t6", "builders", NOW, "planner", covers=[self.rid])
+        self.board.edit_line(self.vault, "clock-t6", "## Requirements", "## Requirements\n\n- The clock is started. ^clock-t6-r9\n  run:: owner", "planner", NOW)
+        self.orders_done()
+        self.assertEqual(self.state(), "open")
 
     def test_a_request_goes_with_the_chore_merged(self):
         self.chore("clock-t7", run=True)

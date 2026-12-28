@@ -739,7 +739,6 @@ def change(vault, nid, fields, who, now, why=None, _derived=False):
                     item.pop("list")              # v22.3 (K1): what one phase listed is no list of another's
             if kind == "tasks" and "component" in fields:
                 no_step_of_his(rec, item, "set")
-                _owe_runs(rec, item, task_orders(rec, nid))
         else:
             item.update(fields)
         shut = kind == "goals" and "phase" in fields and any(        # a closed phase's goals give on what their lines carry
@@ -1184,9 +1183,7 @@ def add_order(vault, task, agent, now, who="orchestrator", after=(), covers=(), 
         loop = _loop(rec, oid, after)
         if loop:
             raise Refused("a loop: %s" % " -> ".join(loop))
-        item = json.loads(json.dumps(rec.tasks[task]))
-        owes = order.get("kind") != "built" and _owe_runs(rec, item, task_orders(rec, task) + [order])
-        _save_many(vault, rec, [("orders", order)] + ([("tasks", item)] if owes else []), who, now, "add order", {"task": task, "agent": agent})
+        _save_many(vault, rec, [("orders", order)], who, now, "add order", {"task": task, "agent": agent})
         return oid
 
 
@@ -1758,32 +1755,22 @@ def aside(rec, task):
 def owed(rec, task):
     """v22.3 (K3): the requirements a merge gave this task, or `edit` said otherwise once met, that no order of it covers
     and the code does not meet yet. While there are any it is not done, whatever its orders of before say. v2.0.0: and an
-    owner's chore's runs of his that its orders left for later (_owe_runs)."""
+    owner's chore's runs of his that none of its orders covers, when they say what they cover; not one of a chore recorded done,
+    before this release: it stays done."""
     item = rec.tasks.get(task) or {}
-    if not item.get("gained") or item.get("left"):
+    if item.get("left"):
         return []
     import unplanned
-    covered = {c for o in task_orders(rec, task) for c in o.get("covers") or []}
-    return [r["id"] for r in requirements(item) if r["id"] in item["gained"] and r["id"] not in covered and not unplanned._met(r)]
-
-
-def _owe_runs(rec, item, orders, again=False):
-    """v2.0.0: an owner's chore with orders that say what they cover owes each run of his that none covers (owed): it is not done
-    without it. One done already is left as it is, unless again (a run is being added to it), and so is one whose goal is
-    accomplished or whose phase is closed. item: the task as it will read, changed. -> whether it owes one more."""
-    import closing
-    import floor
-    front = item.get("front") or {}
-    if (front.get("type"), front.get("component")) != ("chore", "owner") or not orders or not all(o.get("covers") for o in orders):
-        return False
-    more = {r["id"] for r in floor.runs_of(floor.left_of(requirements(item)))} - floor.covered(orders) - set(item.get("gained") or [])
-    st = closing.of(rec)
-    goal = (rec.goals.get(st.homes.get(item["id"]) or "") or {}).get("front") or {}
-    if (not more or st.done(item["id"]) and not again or goal.get("state") == "accomplished"
-            or (st.phases.get(st.phase(item["id"])) or {}).get("closed")):
-        return False
-    item["gained"] = sorted(set(item.get("gained") or []) | more)
-    return True
+    front, orders = item.get("front") or {}, task_orders(rec, task)
+    gained, runs = item.get("gained") or [], []
+    if (front.get("type"), front.get("component")) == ("chore", "owner") and front.get("state") != "done" and orders and all(
+            o.get("covers") for o in orders):
+        import floor
+        runs = [r["id"] for r in floor.runs_of(requirements(item))]
+    if not gained and not runs:
+        return []
+    covered = {c for o in orders for c in o.get("covers") or []}
+    return [r["id"] for r in requirements(item) if (r["id"] in gained or r["id"] in runs) and r["id"] not in covered and not unplanned._met(r)]
 
 
 def rollup(rec, task):
@@ -2118,11 +2105,6 @@ def add_requirement(vault, owner_id, sentence, who, now, run_owner=False, spec=N
         block["requirements"].insert(at, entry)
         if kind == "tasks":
             no_step_of_his(rec, item, "add requirement")
-            orders = task_orders(rec, owner_id)
-            if run_owner and item["front"].get("component") == "owner" and orders and all(o.get("covers") for o in orders) and not _owe_runs(
-                    rec, item, orders, again=True):
-                raise Refused("add requirement: the goal of %s is accomplished, or its phase closed: another run of his is a chore of its own (factory board "
-                              "add task ... --component owner --chore)" % owner_id)
         _save(vault, rec, kind, item, who, now, "add requirement", {"requirement": rid})
         return rid
 
@@ -2142,6 +2124,11 @@ def no_step_of_his(rec, item, verb, ordered=False):
         raise Refused("%s: %s is a chore of the owner's for a run an agent asks for, and %s is a step he takes himself: it is a chore of "
                       "its own (factory board add task ... --component owner --chore), or done already (factory board met %s "
                       "--where \"<where it shows>\")" % (verb, item["id"], his[0], his[0]))
+    was = rec.tasks[item["id"]]
+    new = {r["id"] for r in floor.runs_of(floor.left_of(requirements(item)))} - {r["id"] for r in floor.runs_of(floor.left_of(requirements(was)))}
+    if (was.get("front") or {}).get("state") == "done" and new - set(item.get("gained") or []):
+        raise Refused("%s: %s is done: another run of the owner's is a chore of its own (factory board add task ... --component owner "
+                      "--chore)" % (verb, item["id"]))
 
 
 def edit_line(vault, nid, old, new, who, now):

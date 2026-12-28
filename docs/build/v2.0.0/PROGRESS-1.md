@@ -56,5 +56,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-28 K1, the thirteenth review: 1 finding, real, fixed (1 test failing on the commit before): an owner's chore with two runs
   of his was done after the first; it is open until each is covered or met.
 - 2026-12-28 K1, the fourteenth review: 1 finding, real, fixed (1 test failing on the commit before): the fix before it reopened a
-  chore of his finished before this release. What a chore owes is written down when an order or a run is added, never read back into
-  one that is done; a run added to one whose goal is accomplished, or its phase closed, is refused.
+  chore of his finished before this release.
+- 2026-12-28 K1, the fifteenth review: 5 findings, all of the fix before it (what a chore owes was written down, and four commands did
+  not write it). Taken back for one rule read live: a chore not recorded done owes each run of his that no order covers; one recorded
+  done stays done, and a run added to it is refused.
