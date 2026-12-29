@@ -50,6 +50,19 @@ class HalfWay(R.Base):
         self.carry(p["id"])
         self.assertIn("return 42", self.toy())
 
+    def test_one_nobody_is_at_work_on_is_named_and_the_owner_s_undo_takes_it_off_for_good(self):
+        p = self.read()
+        self.half(p)
+        self.assertIn("repair %s was stopped half way" % p["id"], "\n".join(repair.status_lines(self.config(), self.kit)))
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 2, out)
+        self.assertIn("factory repair undo %s puts them back" % p["id"], out)
+        with mock.patch.dict(os.environ, {"FACTORY_TOML": self.toml}), mock.patch("fleetlib.owner_shell_refusal", lambda *a, **k: None), \
+                mock.patch.object(repair, "recover", functools.partial(repair.recover, kit=self.kit)), \
+                mock.patch("restarts.after_repair", lambda *a: None):
+            repair.body(["undo", p["id"]], None)
+        self.assertEqual((self.toy(), self.state(p["id"])), (TOY, "undone"))
+
     def test_twice_and_it_is_not_tried_again(self):
         p = self.read()
         for _ in range(2):

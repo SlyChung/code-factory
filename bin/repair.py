@@ -1594,6 +1594,18 @@ def not_whole(config):
     return os.path.exists(not_whole_path(config)) and os.path.lexists(applying_path(config))
 
 
+def half_applied(config):
+    """What to say of a repair the machine stopped half way, nobody at work on it; or None. The watcher or the timer has the kit put
+    it back, and with neither (the factory is down) the owner's undo does."""
+    import restarts
+    j = read_json(applying_path(config), None)
+    if not isinstance(j, dict) or not_whole(config):
+        return None
+    with restarts.worker(config) as free:
+        return "repair %s was stopped half way, and its files are still to go back: factory repair undo %s puts them back now" % (
+            j.get("repair"), j.get("repair")) if free else None
+
+
 def made_whole(config):
     """An install checked the release out over a repair that could not be put back: it is off the kit, and on no record."""
     j = read_json(applying_path(config), None)
@@ -1636,7 +1648,8 @@ def differences(config, kit=KIT):
 def status_lines(config, kit=KIT):
     """K4: the installed release, every repair on it, and each file that differs from it with no repair on record."""
     live, unrecorded = differences(config, kit)
-    out = []
+    half = half_applied(config)
+    out = [half] if half else []
     for r in live:
         out.append("repair %s on %s: %s (%s), %s, digest %s" % (
             r["proposal"], r.get("release"), ", ".join(f["rel"] for f in r.get("files") or []), r.get("fault"),
@@ -1821,7 +1834,12 @@ def body(argv, ctx):
                 if not got:
                     refuse("the kit is at work on a repair or a restart (factory repair status): try again when it is done")
                 after = (lambda files: restarts.after_repair(config, files))
-                lines = recover(config, after=after) + undo(config, rest[0], after=after)
+                half = read_json(applying_path(config), None)
+                if isinstance(half, dict) and half.get("repair") == rest[0]:       # stopped half way: off, and not in line again
+                    write_json(applying_path(config), dict(half, undo=True))
+                    lines = recover(config, after=after)
+                else:
+                    lines = recover(config, after=after) + undo(config, rest[0], after=after)
         elif cmd == "again" and rest:
             owner_only("again")
             lines = again(config, " ".join(rest))

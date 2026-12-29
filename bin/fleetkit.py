@@ -1271,6 +1271,9 @@ def kits_state(config, broken=False):
     """What an install's plan says of the kit's files and work: none of it may be another once the owner has said yes."""
     import repair
     import restarts
+    half = repair.half_applied(config)
+    if half and not broken:
+        lib().refuse("%s: nothing has been written; run this again when it is off" % half)
     if os.path.lexists(repair.applying_path(config)) and not broken or restarts.quiet(config) and not restarts.held_up(config):
         lib().refuse("the kit is applying a repair or starting the factory again (factory repair status): nothing has been written; "
                      "run this again when it is done")

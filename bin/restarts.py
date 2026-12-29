@@ -444,9 +444,9 @@ def restart_mcp(config, marks, run=None, pause=time.sleep):
     """factory-up starts nothing on an address still taken, and says so with exit 0: the server that ended may hold it a moment
     longer, so it is asked again, and judged by its session."""
     import fleetagent
-    subprocess.run(["tmux", "kill-session", "-t", "=" + config.mcp["tmux_session"]], capture_output=True)
     said = ""
-    for _ in range(4):
+    for _ in range(4):                            # ended before each: factory-up says "already up" of one that hangs
+        subprocess.run(["tmux", "kill-session", "-t", "=" + config.mcp["tmux_session"]], capture_output=True)
         code, said = (run or factory_up)(config, ["begin", "mcp"], {"FACTORY_ASKED": marks})
         if config.mcp["tmux_session"] in fleetagent.tmux_sessions() and code == 0:
             return None
@@ -468,8 +468,11 @@ def after_repair(config, files):
         marks, up, wrong = asked(config), fleetagent.tmux_sessions(), []
         j = repair.read_json(repair.applying_path(config), None)
         if isinstance(j, dict):                   # what a repair ended is started on the files put back too, though it is not up now
-            up |= set(j.get("ran") or [])
-            repair.write_json(repair.applying_path(config), dict(j, ran=sorted(up)))
+            ran, agents = set(j.get("ran") or []), {config.session(s) for s in config.agents}
+            if j.get("boot") not in (None, boot_id()) or ran & agents and not up & agents:
+                return None                       # the machine, or all of tmux, stopped since: the timer brings back all that ran
+            up |= ran
+            repair.write_json(repair.applying_path(config), dict(j, ran=sorted(up), boot=boot_id()))
         if stopped(config):                       # the rest is down: the owner's next start reads the new files
             up = {s for s in up if s == config.monitor["tmux_session"]}
         if config.monitor.get("enabled") and config.monitor["tmux_session"] in up and tops & {"bin", "monitor"}:

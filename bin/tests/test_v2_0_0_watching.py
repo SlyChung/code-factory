@@ -466,6 +466,29 @@ class WhoWatchesIt(R.Base):
             w.up -= {c.mcp["tmux_session"], w.watch}           # neither came up on the repair
             self.assertEqual(self.after(w, ["bin/fleetlib.py"]), ["mcp", "watcher"])
 
+    def test_a_machine_that_stopped_is_the_timer_s_to_bring_back(self):
+        c = self.config()
+        with World(self) as w:
+            for boot, up in (("another", set(w.up)), (None, set())):
+                w.up = up
+                repair.write_json(repair.applying_path(c), {"repair": "p1", "at": 1.0, "boot": boot, "ran": [w.watch, c.session("builders")]})
+                self.assertEqual(self.after(w, ["bin/fleetlib.py"]), [])
+
+    def test_a_server_that_hangs_is_not_up(self):
+        import restarts
+        c, up = self.config(), set()
+
+        def factory_up(config, args, env):
+            if c.mcp["tmux_session"] in up:
+                return 0, "already up"
+            up.add(c.mcp["tmux_session"])
+            return 1, "nothing answers"
+
+        def run(command, **k):
+            up.discard(command[-1].lstrip("="))
+        with mock.patch.object(restarts.subprocess, "run", run), mock.patch("fleetagent.tmux_sessions", lambda: up):
+            self.assertEqual(restarts.restart_mcp(c, "", factory_up, lambda s: None), "nothing answers")
+
     def test_a_letter_that_cannot_be_written_waits_and_nothing_waits_for_it(self):
         import restarts
         c, begun, box = self.config(), [], self.P("correspondence/issues")

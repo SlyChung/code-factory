@@ -38,7 +38,7 @@ class Suites(I.Release2):
         repair.write_json(repair.applying_path(self.config()), {"repair": "p1", "at": 1.0})
         code, out = self.kit_cmd("v2", "--yes")
         self.assertEqual(code, 2, out)
-        self.assertIn("applying a repair", out)
+        self.assertIn("stopped half way", out)
         os.remove(repair.applying_path(self.config()))
         with restarts.worker(self.config()) as got:
             self.assertTrue(got)
