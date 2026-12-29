@@ -256,6 +256,8 @@ def changes(repo, sha, commits, beside=(), since=None):
     full = [(_git(repo, "rev-parse", "--verify", "--quiet", c + "^{commit}") or "").strip() for c in dict.fromkeys(commits)]
     others = stand + [c for c in dict.fromkeys(full) if c and c not in under and _run(repo, "merge-base", "--is-ancestor", sha, c) is None]
     theirs = [c for c in bases(repo, sha, beside) if c not in under]
+    unruled = {(_git(repo, "rev-parse", "--verify", "--quiet", c + "^{commit}") or "").strip() for c in beside} - under - {""}
+    unruled = [c for c in (_git(repo, "rev-list", "--topo-order", "--reverse", sha) or "").split() if c in unruled] if unruled else []       # oldest first
     seen = None
     for base in stand:
         files = _files(repo, "diff", "--no-renames", "--name-only", "-z", base, sha)
@@ -287,7 +289,7 @@ def changes(repo, sha, commits, beside=(), since=None):
             path = w.split("::", 1)[0]
             if any(there(base, c, path, w, n) for c in others if c != base):
                 continue
-            its = next((c for c in theirs if c != base and there(base, c, path, w, n)), None)
+            its = next((c for c in unruled if c != base and there(base, c, path, w, n)), None)
             if its:
                 by[w] = (t, n, its)
                 continue

@@ -576,14 +576,17 @@ def may_lines(rec, spec, o, asked):
 
 
 def beside(rec, o, name, crews=()):
-    """{commit: order}: those other orders of the repository were reported at and are not ruled on yet, or were sent back at: what they did to
+    """{commit: [order]}: those other orders of the repository were reported at and are not ruled on yet, or were sent back at: what they did to
     the tests is theirs to answer for, not that of an order whose commit stands on them."""
     import places
     out = {}
     for x in rec.orders.values():
         if x["id"] != o["id"] and x.get("status") not in ("done", "withdrawn") and (name is None or not _elsewhere(
                 places.repo_of(rec, x), name, crews)):
-            out.update({c: x["id"] for c in [(x.get("report") or {}).get("commit")] + [r.get("commit") for r in x.get("rulings") or []] if c})
+            for c in [(x.get("report") or {}).get("commit")] + [r.get("commit") for r in x.get("rulings") or []]:
+                if c and x["id"] not in out.setdefault(c, []):
+                    out[c].append(x["id"])
+    out.pop(None, None)
     return out
 
 
@@ -602,18 +605,20 @@ def tests_wrong(config, rec, o, asked, commit, path):
         return said + ["refused as it stands: " + why], [why + ": the order is reported again at the commit its work is in"]
     known, wrong = specreqs.known(rec, spec), []
     old = specreqs.old_tags(config.vault_dir, known, specreqs.dropped(rec))
-    for was, now, at in got["beside"]:                    # an accepted commit makes what is in it accepted, so it waits for a wrong one
-        x = next((x for c, x in theirs.items() if at.startswith(c) or c.startswith(at)), None)
-        of = {t[0] for t in specreqs.meant(was.tags, old)}
-        if x and not of <= set(may_change(rec, spec, rec.orders[x], kind_of(rec.orders[x]))):
-            wrong.append("the frozen test %s (%s) is changed by %s, whose commit it stands on and which may not do it: it stands on one "
-                         "that has the test as it was" % (was.where, ", ".join(sorted(of)), x))
-    for was, now in got["frozen"]:
+
+    def allowed(was, now, may):
+        """Whether an order that may change the tests of these requirements may make this change."""
         tags = specreqs.meant(was.tags, old)
-        of = {t[0] for t in tags}
-        dropped = now is not None and now.body == was.body and testtags.only_more(tags, specreqs.meant(now.tags, old)) and {
-            t for t in tags if t[0] not in may} <= specreqs.meant(now.tags, old)          # an old tag may give way to what it proves
-        if not (of <= set(may) or dropped):
+        return {t[0] for t in tags} <= set(may) or now is not None and now.body == was.body and testtags.only_more(
+            tags, specreqs.meant(now.tags, old)) and {t for t in tags if t[0] not in may} <= specreqs.meant(now.tags, old)     # an old tag may give way
+    for was, now, at in got["beside"]:                    # an accepted commit makes what is in it accepted, so it waits for a wrong one
+        made = [x for c, xs in theirs.items() if at.startswith(c) for x in xs]
+        if not any(allowed(was, now, may_change(rec, spec, rec.orders[x], kind_of(rec.orders[x]))) for x in made):
+            wrong.append("the frozen test %s (%s) is changed by %s, whose commit it stands on and which may not do it: it stands on one "
+                         "that has the test as it was" % (was.where, ", ".join(sorted({t[0] for t in specreqs.meant(was.tags, old)})), " or ".join(made)))
+    for was, now in got["frozen"]:
+        of = {t[0] for t in specreqs.meant(was.tags, old)}
+        if not allowed(was, now, may):
             wrong.append("the frozen test %s (%s) is %s, which this order may not do" % (
                 was.where, ", ".join(sorted(of)), "changed" if now is not None else "deleted" if was.where.split("::")[0] not in got["unread"]
                 else "in a file that does not read as Python"))

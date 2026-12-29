@@ -185,3 +185,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   that stands on another's commit is not accepted while that one changed a frozen test it may not change; the screens and the check read
   what is retired from the board's record, one rule; a requirement whose words change between its tests and its code is owed again; a
   task's component is a crew's repository, `vault` or `owner`, or `add task` refuses it, as the frozen tests are read there.
+- 2026-12-29 K4 and K5, the eleventh review: 5 findings, all real, each fixed (6 tests failing on the code before): a change to a frozen test
+  is the order's that made it, whoever stands on it, and judged as its own would be; a task owes changed words after any kind of order; the
+  vault's check survives a record it cannot read; a task that retires tests after it was built is marked built again.

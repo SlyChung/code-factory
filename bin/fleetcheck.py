@@ -527,8 +527,8 @@ class Check:
         newest = {}                             # v2.0.0 (K4): one of the spec's on several tasks: the newest one's row counts
         for i in sorted(rows, key=naming.sort_key):
             newest.update({r: i for r in rows[i]})
-        import specreqs
-        retired = specreqs.retired(self.vault)
+        import board
+        retired = board.retired_requirements(self.vault)
         for gid, g in sorted(self.goals.items()):
             if g["state"] != "accomplished":
                 continue

@@ -447,7 +447,10 @@ def vault_orders(config, rec, now, first):
     keeper, out, st = stems[0], [], lists.of(rec)
     live = [o for o in rec.orders.values() if o.get("status") != "withdrawn"]
     have = {o.get("task") for o in live}
-    built = {o.get("task") for o in live if o.get("kind") == "built"}
+    built = {}                                    # {task: its newest one's number}: work done after it is marked by another (v2.0.0, K4)
+    for o in live:
+        if o.get("kind") == "built":
+            built[o.get("task")] = max(built.get(o.get("task"), 0), board.order_number(o["id"]))
     for tid, t in sorted(rec.tasks.items(), key=naming.first_filed):
         f = t.get("front") or {}
         if f.get("type") == "chore" and f.get("component") == "vault":
@@ -463,7 +466,7 @@ def vault_orders(config, rec, now, first):
         if t.get("left") and not (                # v22.3 (K3): merged, dropped or moved: nothing of it was built, but what an
                 t["left"].get("how") != "merged" and any(lists.finished(rec, tid, r) for r in board.requirements(t))):
             continue                              # order had ended before; one merged gave its sections to the other
-        if tid in built or not mine or board.task_state(rec, tid) != "done":
+        if not mine or built.get(tid, -1) > max(board.order_number(o["id"]) for o in mine) or board.task_state(rec, tid) != "done":
             continue
         if max(o.get("since") or 0 for o in mine) < first:
             continue                              # done before the loop began: marked by the letters of its day

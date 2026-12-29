@@ -1759,7 +1759,7 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
             o["covers"] = coverable(rec, o)       # v2.0.0 (K4): what it was judged by, whatever its task lists later
         if verdict == "confirm":                  # v2.0.0 (K4): what the spec said when these tests were accepted
             _says(vault, rec, o, now)
-            if phase_of(o) != "code" and o["status"] == "done" and o.get("kind") in ("code", "one") or o.get("kind") == "code":
+            if o["status"] == "done":
                 extra = _behind(vault, rec, o, extra)
         if verdict == "confirm" and o.get("kind") == "tests":                  # the tests freeze onto the code order
             for c in rec.orders.values():
