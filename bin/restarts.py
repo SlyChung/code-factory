@@ -100,6 +100,12 @@ def no_start(config, stem=None):
     return None
 
 
+def down_since(config, marks, *names):
+    """Whether the owner typed `factory down` for one of these since marks (`asked`) were read, undone since or not."""
+    then = dict(ln.split("\t", 1) for ln in (marks or "").split("\n") if "\t" in ln)
+    return any(_mark(config, n, ".owner") != then.get(n, "") for n in names)
+
+
 def asked(config):
     """factory-up's FACTORY_ASKED for a start of several steps: which of the owner's downs came before this moment."""
     return "\n".join("%s\t%s" % (n, _mark(config, n, ".owner")) for n in list(config.agents) + [EVERYONE])
@@ -125,16 +131,17 @@ def was_running(config):
     return got if isinstance(got, dict) else None
 
 
-def note_running(config, now, sessions=None):
+def note_running(config, now, sessions=None, loop=True):
     """Each turn of the watcher: the agents that are to be up, for when the machine or the watcher stops. An agent once seen
-    up stays on it until the owner stops it; one started for each job is never on it."""
+    up stays on it until the owner stops it; one started for each job is never on it. Written by the watcher's own loop alone:
+    a turn run by hand (`factory watch --once`) is no sign that the owner started the factory."""
     sessions = up_now() if sessions is None else sessions
     before = was_running(config) or {}
     want = {s for s in config.agents if config.session(s) in sessions} | set(before.get("agents") or [])
     want = sorted(s for s in want if s in config.agents and s not in config.on_demand() and not stopped(config, s))
     now_env = {k: os.environ[k] for k in ENV_KEPT if os.environ.get(k)}
-    new = {"agents": want, "boot": boot_id(), "env": now_env}
-    if {k: before.get(k) for k in new} != new:
+    new = {"agents": want, "boot": boot_id(), "env": now_env, "pid": os.getpid()}
+    if loop and {k: before.get(k) for k in new} != new:
         repair.write_json(running_path(config), dict(new, since=now))
     return want
 
@@ -159,12 +166,23 @@ def watcher_session(config):
     return config.launcher["session_prefix"] + "watch"
 
 
+def by_hand(config):
+    """Whether a watcher runs outside its session: `factory watch` in a shell of the owner's, by the record its loop wrote."""
+    ran = was_running(config) or {}
+    if not isinstance(ran.get("pid"), int) or ran.get("boot") != boot_id():
+        return False
+    r = subprocess.run(["ps", "-o", "args=", "-p", str(ran["pid"])], capture_output=True, text=True)
+    return re.search(r"(?:^|\s)watch(?:\s|$)|fleetwatch\.py", r.stdout) is not None
+
+
 def watcher_down(config, now, sessions=None):
-    """Why the watcher counts as down, or None. Its session gone, or its last turn begun over WATCHER_LATE ago."""
+    """Why the watcher counts as down, or None. Its session gone and none run by hand, or its last turn begun over
+    WATCHER_LATE ago."""
     import fleetagent
-    if watcher_session(config) not in (fleetagent.tmux_sessions() if sessions is None else sessions):
-        return "its session is gone"
     beat = watcher_beat(config)
+    if watcher_session(config) not in (fleetagent.tmux_sessions() if sessions is None else sessions) and not (
+            beat is not None and now - beat <= WATCHER_LATE and by_hand(config)):
+        return "its session is gone"
     if beat is not None and now - beat > WATCHER_LATE:
         return "its last turn began %d minutes ago" % ((now - beat) // 60)
     return None
@@ -228,9 +246,11 @@ def judge(config, r, now):
         raise repair.Refused("%r is neither an agent of factory.toml nor monitor, watcher or factory" % target)
     if target in config.on_demand():
         raise repair.Refused("%s has no session of its own to start: the kit starts it for each job" % target)
-    why = no_start(config, target if target in config.agents else None)
+    why = no_start(config, target if target in config.agents else None) or repair.installing(config, now)
     if why:
         raise repair.Refused(why)
+    if r.get("marks") is not None and down_since(config, r["marks"], EVERYONE, *([target] if target in config.agents else [])):
+        raise repair.Refused("the owner's factory down came after it was asked for")
     if target == "factory":
         wrong = "asked for"
     elif target == "watcher":
@@ -246,7 +266,7 @@ def judge(config, r, now):
     if not wrong:
         raise repair.Refused("%s is not down: only what is down is started again" % target)
     if r.get("by") != "kit":                      # the kit's own starts of the millwright are counted by themselves
-        repair.refuse_tried(config, [cause(target)], "restart %s: %s" % (target, r["why"]), now)
+        repair.refuse_tried(config, [cause(target)], "restart %s: %s" % (target, r["why"]), now, but=r["id"])
     return wrong
 
 
@@ -265,7 +285,7 @@ def ask(config, target, why, by="owner", now=None):
     if waits:
         raise repair.Refused("%s asks for that already" % waits[0])
     r = {"id": "r%d" % (max([int(x["id"][1:]) for x in have] or [0]) + 1), "target": target, "why": why.strip(), "by": by,
-         "at": now, "state": "asked"}
+         "at": now, "state": "asked", "marks": asked(config)}
     judge(config, r, now)
     save(config, r)
     return ["asked for as %s: the kit starts %s again within a minute or two, and a letter in issues says how it went" % (
@@ -359,10 +379,7 @@ def restart_watcher(config, marks, run=None, wait=None):
 def restart_monitor(config, wait=None):
     import monitorwatch
     wait, began = wait or wait_for, time.time()
-    with monitorwatch.restart_lock(config, wait=60) as got:
-        if got is False:
-            return "another restart of it is going on"
-        problem = monitorwatch.restart(config)
+    problem = monitorwatch.owner_restart(config, by="the kit", wait=60)      # on record: the watcher's pass waits for its start
     return problem or wait(lambda: monitor_down(config, time.time()) or (
         None if (monitorwatch.heartbeat(config)[0] or 0) >= began else "it has not beaten since"))
 
@@ -430,6 +447,20 @@ def begin(config, phase, agents, request=None, now=None):
     return j
 
 
+def working_now(config):
+    """-> (the agents in a turn, whether that could be read). With no monitor beating nobody can say whose turn is over: every
+    agent that is up counts as in one."""
+    import fleetfresh
+    now = time.time()
+    try:
+        lanes = fleetfresh.read_lanes(config, now)
+    except Exception:
+        lanes = None
+    if lanes:
+        return halt.sessions(config, now)["working"], True
+    return sorted(s for s in config.agents if fleetfresh.is_running(config, s)), False
+
+
 def go_on(config, run=None, wait=None, working=None, pause=time.sleep):
     """The whole restart written down, from the step it is at. -> (state, said) once it is over, or None: a halt holds it, and
     it goes on after the resume."""
@@ -437,11 +468,13 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep):
     marks = j["asked"]
     if working is None:
         def working():
-            return halt.sessions(config, time.time())["working"]
+            left, j["read"] = working_now(config)
+            return left
 
     def ended():
-        """Whether the owner ended it: (state, said), "held" under a halt, or None."""
-        if stopped(config):
+        """Whether the owner ended it: (state, said), "held" under a halt, or None. A down that a later `factory up` undid
+        ended it too: what is up now is the owner's own start."""
+        if stopped(config) or down_since(config, marks, EVERYONE):
             return "ended", "the owner's factory down ended it"
         if halt.door(config):
             if j["phase"] == "start":             # its sessions are ended: the watcher is there to go on after the resume
@@ -471,6 +504,8 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep):
         how = ended()
         if how:
             return over(config, how)
+        j["asked"] = marks = asked(config)        # an agent the owner stopped and started while the turns ended is started too
+        repair.write_json(restart_path(config), j)
         run(config, ["close", "--everything"])
         to("start")
     failed = []
@@ -501,7 +536,9 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep):
     up = len(j["agents"]) - len([f for f in failed if f.split(":")[0] in j["agents"]])
     said = "%d agent%s up" % (up, "" if up == 1 else "s")
     if cut:
-        said += "; still in a turn after %d minutes, and ended in it: %s" % (repair.setting(config, "settle_minutes"), ", ".join(cut))
+        said += ("; still in a turn after %d minutes, and ended in it: %s" if j.get("read", True) else "; the monitor could not say "
+                 "whose turn was over, so after %d minutes these were ended, in a turn or not: %s") % (
+                     repair.setting(config, "settle_minutes"), ", ".join(cut))
     return over(config, ("failed", "; ".join(failed)) if failed else ("done", said))
 
 
@@ -516,6 +553,8 @@ def do(config, r, now=None):
     """One request, checked again and carried out. -> lines."""
     now = time.time() if now is None else now
     target = r["target"]
+    if halt.door(config):
+        return ["%s waits for the resume" % r["id"]]
     try:
         judge(config, r, now)
     except repair.Refused as problem:
@@ -538,6 +577,10 @@ def do(config, r, now=None):
         if config.session(target) in fleetagent.tmux_sessions():
             factory_up(config, ["close", target])
         wrong = no_start(config, target) or start_agent(config, target, marks)
+    if wrong and halt.door(config):               # a halt came in the middle: asked again after the resume, the same one try
+        r["state"] = "asked"
+        save(config, r)
+        return ["%s waits for the resume" % r["id"]]
     return finish(config, r, "failed" if wrong else "done", wrong or "it is up again", time.time())
 
 
@@ -563,11 +606,11 @@ def pending(config, now=None):
     import kitreport
     now = time.time() if now is None else now
     out = []
-    held = repair.held(config, now)
-    if os.path.lexists(repair.applying_path(config)) or any(
-            p.get("state") == "undo" or p.get("state") == "read" and not held for p in repair.filed(config)):
+    halted, installing = halt.door(config), repair.installing(config, now)
+    if os.path.lexists(repair.applying_path(config)) or not installing and any(
+            p.get("state") == "undo" or p.get("state") == "read" and not halted for p in repair.filed(config)):
         out.append("repairs")
-    if (quiet(config) and not halt.door(config)) or any(r["state"] in ("asked", "doing") for r in requests(config)):
+    if not halted and not installing and (quiet(config) or any(r["state"] in ("asked", "doing") for r in requests(config))):
         out.append("restarts")
     try:
         import tracker
@@ -593,6 +636,67 @@ def spawn(config, kind):
     return True
 
 
+def whole_again(config, out):
+    """A half-applied repair put back first. -> whether the kit is whole; where it cannot be, the owner is told, once."""
+    path = at(config, "not-whole.json")
+    try:
+        out += repair.recover(config, after=lambda files: after_repair(config, files))
+    except Exception as problem:
+        out.append("a repair stopped half way could not be put back: %s" % problem)
+        if not os.path.exists(path):
+            repair.tell_owner(config, "kit-not-whole", "The installed kit is not whole", "A repair was stopped half way, and the "
+                              "kit could not put its files back: %s.\n\nNo repair is applied until it can. `factory verify` "
+                              "names the files that differ from the release; installing the release again puts them right." % problem)
+            repair.write_json(path, {"said": str(problem)})
+        return False
+    if os.path.exists(path):
+        os.remove(path)
+    return True
+
+
+def put_back(config, p):
+    """A repair the millwright said did not mend it, taken out; one that cannot be stays, and the millwright and the owner are
+    told. -> lines."""
+    try:
+        lines = repair.undo(config, p["id"], after=lambda files: after_repair(config, files))
+    except repair.Refused as problem:
+        if repair.installing(config):
+            return ["%s waits: %s" % (p["id"], problem)]
+        return stays(config, p, str(problem))
+    repair.tell_millwright(config, "repair-%s-undone" % p["id"], "Repair %s is put back" % p["id"],
+                           "You said repair %s did not mend the fault (%s). Its files are as they were. Look for the cause "
+                           "again." % (p["id"], p["fault"]))
+    return lines
+
+
+def stays(config, p, why):
+    on = any(r["proposal"] == p["id"] for r in repair.repairs(config))
+    p["state"], p["why"] = "applied" if on else "undone", why
+    repair.save(config, p)
+    text = "Repair %s (%s) did not mend its fault, and the kit could not take it out: %s." % (p["id"], p["fault"], why)
+    repair.tell_millwright(config, "repair-%s-stays" % p["id"], "Repair %s is not put back" % p["id"], text + "\n\nLook for the "
+                           "cause again.")
+    if on:
+        repair.tell_owner(config, "repair-%s-stays" % p["id"], "Repair %s could not be taken out" % p["id"], text + "\n\nIt is "
+                          "still on the installed kit. `factory repair undo %s` takes it out once that is put right; an install "
+                          "replaces it." % p["id"])
+    return ["%s is not put back: %s" % (p["id"], why)]
+
+
+def trouble(config, pid, problem):
+    """A repair the kit could not work on (a full disk, a file it cannot read): again at the next look, twice, then no more.
+    -> lines."""
+    why = "%s: %s" % (type(problem).__name__, problem)
+    p = repair.read_json(repair.proposal_path(config, pid), None)
+    if not isinstance(p, dict) or p.get("state") not in ("read", "undo"):
+        return ["%s: %s" % (pid, why)]
+    p["troubles"] = (p.get("troubles") or 0) + 1
+    if isinstance(problem, repair.Refused) or p["troubles"] >= repair.CARRY_TRIES:
+        return stays(config, p, why) if p["state"] == "undo" else repair.refused(config, p, why, time.time())
+    repair.save(config, p)
+    return ["%s: %s" % (pid, why)]
+
+
 def work(config, kind):
     """What waits of one kind. -> lines."""
     import kitreport
@@ -601,19 +705,20 @@ def work(config, kind):
             return []
         out = []
         if kind == "repairs":
-            out += repair.recover(config)
+            if not whole_again(config, out):
+                return out
             for p in repair.filed(config):
-                after = (lambda files: after_repair(config, files))
                 try:
                     if p.get("state") == "undo":
-                        out += repair.undo(config, p["id"], after=after)
-                        repair.tell_millwright(config, "repair-%s-undone" % p["id"], "Repair %s is put back" % p["id"],
-                                               "You said repair %s did not mend the fault (%s). Its files are as they were. Look "
-                                               "for the cause again." % (p["id"], p["fault"]))
+                        out += put_back(config, p)
                     elif p.get("state") == "read":
-                        out += repair.carry(config, p["id"], after=after)
-                except repair.Refused as problem:
-                    out.append("%s: %s" % (p["id"], problem))
+                        out += repair.carry(config, p["id"], after=lambda files: after_repair(config, files))
+                except Exception as problem:      # this one's: the others go on
+                    out += trouble(config, p["id"], problem)
+                    if os.path.lexists(repair.applying_path(config)) and not whole_again(config, out):
+                        break
+        elif kind == "restarts" and repair.installing(config):
+            pass
         elif kind == "restarts":
             if quiet(config):
                 out += whole(config)
@@ -629,14 +734,14 @@ def work(config, kind):
 
 # ---------------------------------------------------------------- the watcher's part
 
-def watch_over(config, now, spawn=None, up=None):
+def watch_over(config, now, spawn=None, up=None, loop=True):
     """Each turn of the watcher, halted or not: what is to be up is written down; the kit's work is begun; and, unless the
     factory is halted, the millwright is started again when it is down, and told of any other agent that is. -> lines."""
     spawn = spawn or globals()["spawn"]
     out = []
     sessions = up_now() if up is None else up
-    want = note_running(config, now, sessions)
-    if halt.door(config) is None and not quiet(config):
+    want = note_running(config, now, sessions, loop)
+    if halt.door(config) is None and not quiet(config) and not repair.installing(config, now):
         out += keep_millwright(config, now, want, sessions)
         out += tell_down(config, now, want, sessions)
     for kind in pending(config, now):

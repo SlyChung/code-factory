@@ -45,7 +45,7 @@ class OnARealTmux(L.Real):
         config = self.config()
         restarts.note_running(config, time.time())
         restarts.ask(config, "factory", "nothing answers", by="wright")
-        with mock.patch("halt.sessions", lambda *a, **k: {"idle": [], "working": [], "down": []}):
+        with mock.patch.object(restarts, "working_now", lambda config: ([], True)):
             said = " ".join(restarts.work(config, "restarts"))
         self.assertIn("done: 1 agent up", said)
         self.assertEqual(self.sessions(), {"toy-store"})

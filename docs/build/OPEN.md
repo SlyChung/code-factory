@@ -371,6 +371,9 @@ K1, what the millwright may do:
   applied.
 - **A restart of the whole factory waits 30 minutes at most** (`repair.settle_minutes`) for the turns under way, telling nobody a new
   order meanwhile. A session still in a turn then is ended, and named. The monitor is left running, unless it is down.
+  With the monitor down nobody can say whose turn is over, so every session gets the whole 30 minutes.
+- **A request asked for before the owner's `factory down` ends with it,** also when they have started the factory again since. One
+  a halt meets waits for the resume, and costs one try in all.
 - **Only the millwright and the watcher are started again unasked.** Any other agent down for 5 minutes is a letter to the
   millwright, who asks for the restart.
 - **The timer is a line of the owner's crontab,** not a unit of systemd: it runs as him, needs no root and works on a Mac too. K2's

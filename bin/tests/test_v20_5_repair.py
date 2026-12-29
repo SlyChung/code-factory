@@ -299,6 +299,27 @@ class Install(Base):
         for rel in ("bin/toy.py", "bin/tests/test_toy.py", "bin/tests/test_toy_two.py"):
             self.assertIn(os.path.join(self.kit, rel), saved)
 
+    def test_one_that_opens_a_window_takes_the_repair_off_the_record_too(self):
+        self.git("checkout", "-q", "next")
+        with open(os.path.join(self.kit, ".git", "info", "exclude"), "a") as h:
+            h.write("__pycache__/\n")
+        self.commit("v2.1", manifest=True, text=F.V2_SAME_PATH.replace('"v2"', '"v2.1"'))
+        self.git("checkout", "-q", "--detach", "v1")
+        p = self.applied()
+        code, out = self.kit_cmd("v2.1", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertTrue(os.path.exists(self.P("_tools/fleet/update-window.json")), out)
+        self.assertIn("repair %s (the toy answers 41) is not carried by v2.1" % p["id"], out)
+        self.assertEqual(repair.repairs(self.config()), [])
+
+    def test_a_file_the_release_brings_under_a_repair_s_name_is_the_release_s(self):
+        self.write_diff(DIFF + "--- /dev/null\n+++ b/bin/tests/test_toy_two.py\n@@ -0,0 +1,1 @@\n+import test_toy  # noqa\n")
+        self.applied()
+        self.assertEqual(repair.added_files(self.config(), self.kit), ["bin/tests/test_toy_two.py"])
+        self.git("add", "-A")
+        self.git("commit", "-qm", "as a release that carries it, checked out when the install stopped")
+        self.assertEqual(repair.added_files(self.config(), self.kit), [])
+
     def test_an_install_refuses_while_the_kit_is_at_work_on_a_repair(self):
         import restarts
         repair.write_json(repair.applying_path(self.config()), {"repair": "p1", "at": 1.0})
@@ -311,6 +332,11 @@ class Install(Base):
             code, out = self.kit_cmd("v2", "--yes")
         self.assertEqual(code, 2, out)
         self.assertIn("applying a repair", out)
+        with restarts.worker(self.config(), "restarts") as got:
+            self.assertTrue(got)
+            code, out = self.kit_cmd("v2", "--yes")
+        self.assertEqual(code, 2, out)
+        self.assertIn("starting something again", out)
 
 
 class Charter(unittest.TestCase):

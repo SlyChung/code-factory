@@ -128,6 +128,7 @@ WRITERS = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", 
 WRITE_OPS = ("write", "create", "modify", "delete")
 REPAIR_OWNER = ("undo", "scout", "again")            # v20.5, v2.0.0: the repair's commands that are the owner's alone
 REPAIR_READS = ("show", "status")                    # ... and those that only read
+REPAIR_MINE = ("file", "report", "tell", "restart") + REPAIR_READS + REPAIR_OWNER       # v2.0.0: all but the reader's `read`
 RUNNERS = re.compile(r"^(python[0-9.]*|pypy[0-9.]*|sh|bash|dash|zsh|ksh|env|exec|nohup|timeout|nice|sudo|su|xargs"
                      r"|uv|runuser|setsid|stdbuf|time)$")     # the rulings of 2026-12-05: what runs a script it is given
 READ_ONLY_FACTORY = (["board", "jobs"], ["board", "show"], ["board", "unplanned"],   # v19.3 (K5); the review of #45
@@ -930,6 +931,22 @@ class Fence:
                 return real
         return None
 
+    def may_be_the_answer(self, c):
+        """v2.0.0 (part 6, K1): whether a command is `factory repair read`, or is `factory` with words the fence cannot read
+        where that would stand (a variable, a word xargs fills in)."""
+        if any(["repair", "read"] == c.args[n:n + 2] for n in range(len(c.args))):
+            return True
+        if not (c.name == "factory" or RUNNERS.match(c.name or "") or self.kit_by_path(c)):
+            return False
+        words = [c.word or c.name or ""] + list(c.args)
+        for n, w in enumerate(words):
+            if os.path.basename(w) in ("factory", "factorycli.py"):
+                rest = words[n + 1:n + 3]
+                if rest[:1] == ["repair"] and rest[1:2] and rest[1] not in REPAIR_MINE or rest[:1] == ["repair"] and (
+                        len(rest) < 2) or rest and (not rest[0] or "{" in rest[0]):
+                    return True
+        return False
+
     def judge_read_only_subagent(self, sub, tool, inp):
         """v17.6 (K1, K2): a read-only subagent writes nothing. The hook input names it (`agent_type`, inside a subagent);
         its lanes are its parent's otherwise, as a crew's are."""
@@ -1360,9 +1377,10 @@ class Fence:
             raise Refusal("REPAIR", "`factory repair` files and reports a repair of the kit, or asks for a restart: the "
                           "millwright's; lane missed: report a kit fault to `issues`; `factory repair show` and `status` only read")
         if getattr(self, "kind", None) == "millwright" and self.sub != REPAIR_READER and any(      # v2.0.0 (part 6, K1)
-                ["repair", "read"] == c.args[n:n + 2] for c in scan.commands for n in range(len(c.args))):
+                self.may_be_the_answer(c) for c in scan.commands):
             raise Refusal("REPAIR", "`factory repair read` is a second reader's answer: the subagent repair-reader's alone, never "
-                          "the session's that filed it; lane missed: send repair-reader with the repair's number")
+                          "the session's that filed it, nor a `factory repair` whose command is not written out; lane missed: send "
+                          "repair-reader with the repair's number")
         if getattr(self, "kind", None) not in (None, "millwright") and any(       # v18.1 (K4): the millwright's read-back
                 c.name == "factory" and c.args and c.args[0] == "window" for c in scan.commands):
             raise Refusal("WINDOW_CHECK", "`factory window check` is the millwright's read-back of an update window; "

@@ -361,18 +361,63 @@ def git_apply(cwd, diff_path, check=False):
     return git(cwd, "apply", *(["--check"] if check else []), diff_path)
 
 
-def throwaway(kit=KIT):
-    """A copy of the installed kit, its history left out, as a repository of its own with one commit. -> its folder (the
-    caller removes the parent)."""
+def throwaway(kit=KIT, adds=()):
+    """A copy of the installed kit, as a repository of its own: the release's history, which some of its tests read, with no
+    way back to the kit it came from, and the files as they are now in one commit on it. adds: the paths a diff names, whose
+    new tests get a time (`timed`). -> its folder (the caller removes the parent)."""
     top = tempfile.mkdtemp(prefix="repair-")
     dst = os.path.join(top, "kit")
-    shutil.copytree(kit, dst, symlinks=True, ignore=shutil.ignore_patterns(".git", "__pycache__", ".test-run"))
-    for step in (["init", "-q"], ["add", "-A", "-f"], ["commit", "-q", "-m", "the installed kit"]):
-        r = git(dst, *step)
-        if r.returncode != 0:
-            shutil.rmtree(top, ignore_errors=True)
-            raise lib().Failed("the throwaway copy could not be made (git %s: %s)" % (step[0], r.stderr.strip()[:200]))
+    try:
+        if os.path.lexists(os.path.join(kit, ".git")):
+            steps = [(top, ["clone", "-q", "--no-checkout", "--no-hardlinks", os.path.abspath(kit), dst]),
+                     (dst, ["remote", "remove", "origin"])]
+        else:
+            os.mkdir(dst)
+            steps = [(dst, ["init", "-q"])]
+        for cwd, step in steps:
+            r = git(cwd, *step)
+            if r.returncode != 0:
+                raise lib().Failed("the throwaway copy could not be made (git %s: %s)" % (step[0], r.stderr.strip()[:200]))
+        shutil.copytree(kit, dst, symlinks=True, dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns(".git", "__pycache__", ".test-run"))
+        timed(dst, adds)
+        for step in (["add", "-A", "-f"], ["commit", "-q", "--allow-empty", "-m", "the installed kit"]):
+            r = git(dst, *step)
+            if r.returncode != 0:
+                raise lib().Failed("the throwaway copy could not be made (git %s: %s)" % (step[0], r.stderr.strip()[:200]))
+    except BaseException:
+        shutil.rmtree(top, ignore_errors=True)
+        raise
     return dst
+
+
+def timed(copy, adds):
+    """The kit's own suites want a time on record for every test file, and no repair may touch that record: a repair's test
+    gets one here, in the throwaway copy alone, this repair's (adds) and those of the repairs before it."""
+    path = os.path.join(copy, "tests", "durations.json")
+    seed = read_json(path, None)
+    if not isinstance(seed, dict):
+        return
+    have, new = {k.split("::")[0] for k in seed}, {}
+    for suite, folder_ in (("kit", "tests"), ("bin", "bin/tests"), ("monitor", "monitor/tests")):
+        there = os.path.join(copy, folder_)
+        names = set(os.listdir(there)) if os.path.isdir(there) else set()
+        names |= {os.path.basename(p) for p in adds if os.path.dirname(p) == folder_}
+        for name in names:
+            key = "%s:%s/%s" % (suite, folder_, name)
+            if re.match(r"^test.*\.py$", name) and key not in have and (
+                    "%s/%s" % (folder_, name) in adds or has_a_test(os.path.join(there, name))):
+                new[key] = 1.0
+    if new:
+        write_json(path, dict(seed, **new))
+
+
+def has_a_test(path):
+    try:
+        with open(path, encoding="utf-8") as h:
+            return "    def test" in h.read()
+    except (OSError, ValueError):
+        return False
 
 
 def run_tests(cwd, tests):
@@ -433,7 +478,7 @@ def shown(raw, tests, kit=KIT, suites=None):
     text = raw.decode("utf-8", "replace")
     files = diff_files(text)
     refuse_never(files, kit)
-    copy = throwaway(kit)
+    copy = throwaway(kit, [b for a, b, _ in parse(text) if a is None])
     try:
         tmp_diff = os.path.join(os.path.dirname(copy), "fix.diff")
         with open(tmp_diff, "wb") as h:
@@ -542,26 +587,28 @@ def tries(config):
     return out
 
 
-def tried(config, causes, now=None):
-    """{cause: times} the kit tried each of these causes in the last repair.tries_days, since the owner last said again."""
+def tried(config, causes, now=None, but=None):
+    """{cause: times} the kit tried each of these causes in the last repair.tries_days, since the owner last said again. One
+    repair or request is one try, however often a halt or a stopped machine had it begun again; but: one not counted."""
     now = time.time() if now is None else now
     out = {}
     entries = tries(config)
     for cause in causes:
-        n = 0
+        n = set()
         for e in entries:
             if e.get("again") == cause:
-                n = 0
-            elif cause in (e.get("causes") or []) and now - e["t"] < setting(config, "tries_days") * DAY:
-                n += 1
-        out[cause] = n
+                n = set()
+            elif cause in (e.get("causes") or []) and now - e["t"] < setting(config, "tries_days") * DAY and (
+                    but is None or e.get("what") != but):
+                n.add((e.get("kind"), e.get("what")))
+        out[cause] = len(n)
     return out
 
 
-def refuse_tried(config, causes, what, now=None):
-    """Twice for one fault, then the kit stops and tells the owner, once for that stop."""
+def refuse_tried(config, causes, what, now=None, but=None):
+    """Twice for one fault, then the kit stops and tells the owner, once for that stop. but: the one asked for itself."""
     now = time.time() if now is None else now
-    over = [c for c, n in sorted(tried(config, causes, now).items()) if n >= setting(config, "tries")]
+    over = [c for c, n in sorted(tried(config, causes, now, but).items()) if n >= setting(config, "tries")]
     if not over:
         return
     told = [e for e in tries(config) if e.get("told") in over or e.get("again") in over]
@@ -773,23 +820,23 @@ def put_back(config, pid, kit=KIT):
     return out
 
 
+def installing(config, now=None):
+    """Why the kit's files and sessions are an install's now, or None."""
+    import fleetkit
+    w = fleetkit.open_window(config)
+    return "an install's window is open" if w is not None and w[3] > (time.time() if now is None else now) else None
+
+
 def held(config, now=None):
     """Why no repair is applied now, or None: a halt, an install."""
     import halt
-    now = time.time() if now is None else now
-    why = halt.door(config)
-    if why:
-        return why
-    import fleetkit
-    w = fleetkit.open_window(config)
-    if w is not None and w[3] > now:
-        return "an install's window is open"
-    return None
+    return halt.door(config) or installing(config, now)
 
 
-def recover(config, kit=KIT):
+def recover(config, kit=KIT, after=None, now=None):
     """A repair the machine stopped half way: the kept files back, halted or not, and the repair in line again, CARRY_TRIES
-    times at most. Only under the worker's lock (restarts.worker), so never beside one that is being applied. -> lines."""
+    times at most; what runs those files may have been started on the repair, so it is started again (after). Only under the
+    worker's lock (restarts.worker), so never beside one that is being applied. -> lines."""
     j = read_json(applying_path(config), None)
     if not isinstance(j, dict):
         if os.path.lexists(applying_path(config)):
@@ -801,8 +848,6 @@ def recover(config, kit=KIT):
     p = load(config, pid)
     p["begun"] = p.get("begun") or 0
     p["state"] = "undone" if j.get("undo") else "read" if p["begun"] < CARRY_TRIES else "refused"
-    if p["state"] == "refused":
-        p["why"] = "it was stopped half way %d times" % p["begun"]
     rec = read_json(record_path(config), {"repairs": []})
     for r in rec.get("repairs") or []:
         if r.get("proposal") == pid and r.get("state") == "applied":
@@ -810,7 +855,11 @@ def recover(config, kit=KIT):
     write_json(record_path(config), rec)
     save(config, p)
     os.remove(applying_path(config))
-    return ["%s was half applied: put back %s%s" % (pid, ", ".join(back), "; not tried again" if p["state"] == "refused" else "")]
+    out = ["%s was half applied: put back %s" % (pid, ", ".join(back))]
+    if p["state"] == "refused":
+        out += refused(config, p, "it was stopped half way %d times" % p["begun"], time.time() if now is None else now)
+    failed = after(back) if after else None
+    return out + ([failed] if failed else [])
 
 
 def refused(config, p, why, now, back=False):
@@ -838,7 +887,7 @@ def carry(config, pid, now=None, kit=KIT, suites=None, after=None):
         return ["%s waits: %s" % (pid, why)]
     diff_file = proposal_path(config, pid, "diff")
     try:
-        refuse_tried(config, p.get("causes") or [], p["fault"], clock())
+        refuse_tried(config, p.get("causes") or [], p["fault"], clock(), but=pid)
         got = shown(p["diff_text"].encode("utf-8"), p["tests"], kit, suites)
     except Refused as problem:
         return refused(config, p, str(problem), clock())
@@ -988,11 +1037,15 @@ def undo(config, pid, now=None, kit=KIT, after=None):
     for f in mine[0]["files"]:
         if sha(os.path.join(kit, f["rel"])) != f["sha"]:
             raise Refused("%s was changed since %s was applied, by nothing on record: nothing was put back" % (f["rel"], pid))
-    why = held(config, now)
-    if why and not why.startswith("the factory is halted"):          # the owner may undo under a halt: nothing is typed
+    why = installing(config, now)                 # not a halt: the owner may undo under one, as nothing is typed
+    if why:
         raise Refused("%s: nothing was put back" % why)
     write_json(applying_path(config), {"repair": pid, "at": now, "undo": True})     # stopped half way, the next look goes on with it
-    back = put_back(config, pid, kit)
+    try:
+        back = put_back(config, pid, kit)
+    except Refused:                               # before the first file was touched
+        os.remove(applying_path(config))
+        raise
     mine[0]["state"], mine[0]["undone_at"] = "undone", now
     write_json(record_path(config), rec)
     p = load(config, pid)
@@ -1023,13 +1076,16 @@ def changed_files(kit=KIT):
 
 def added_files(config, kit=KIT):
     """The files the repairs in place added to the kit, its tests most often: an install takes them out, as its release may
-    bring one of the same name."""
+    bring one of the same name. One the checkout tracks is a release's own by now: an install that stopped part way."""
     out = []
     for r in repairs(config):
         kept = read_json(os.path.join(kept_dir(config, r["proposal"]), "kept.json"), None) or []
         out += [e["rel"] for e in kept if e.get("copy") is None and os.path.isfile(os.path.join(kit, e["rel"]))
                 and e["rel"] not in out]
-    return sorted(out)
+    if not out:
+        return []
+    r = subprocess.run(["git", "-C", kit, "ls-files", "-z", "--"] + out, capture_output=True, text=True)
+    return sorted(set(out) - set(r.stdout.split("\0")))
 
 
 def differences(config, kit=KIT):
@@ -1230,7 +1286,8 @@ def body(argv, ctx):
             with restarts.worker(config, wait=30) as got:
                 if not got:
                     refuse("the kit is at work on a repair or a restart (factory repair status): try again when it is done")
-                lines = recover(config) + undo(config, rest[0], after=lambda files: restarts.after_repair(config, files))
+                after = (lambda files: restarts.after_repair(config, files))
+                lines = recover(config, after=after) + undo(config, rest[0], after=after)
         elif cmd == "again" and rest:
             owner_only("again")
             lines = again(config, " ".join(rest))

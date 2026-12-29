@@ -1260,15 +1260,16 @@ def pace_install(config, release, now):
 
 
 def apply_release(argv, ctx, config):
-    """The install, the one hand on the installed kit while it runs: the kit's own worker applies no repair beside it."""
+    """The install, the one hand on the installed kit while it runs: the kit's own worker applies no repair beside it, and
+    starts nothing again on a kit half checked out."""
     import repair
     import restarts
     if not os.path.isdir(repair.folder(config)) or os.environ.get(HOLDS) == str(os.getppid()):      # no worker ever ran here,
         # or the release's own installer, handed over to by the one that holds it
         return install_release(argv, ctx, config)
-    with restarts.worker(config) as got:
-        if not got:
-            lib().refuse("the kit is applying a repair (factory repair status): nothing has been written; run this again when it "
+    with restarts.worker(config) as got, restarts.worker(config, "restarts") as still:
+        if not got or not still:
+            lib().refuse("the kit is applying a repair or starting something again (factory repair status): nothing has been written; run this again when it "
                          "is done")
         return install_release(argv, ctx, config)
 
@@ -1776,6 +1777,7 @@ def install_release(argv, ctx, config):
         finally:                               # v21.8: its job is a letter when it did not start: the install has ended
             wayback.step("window")
             wayback.stamp_installed(config)    # the rulings of 2026-12-05: the install's end, for the way back's list
+            repairs_replaced(config, release, closes)
         print("window open until %s. When the millwright reports, run: kit verify" % time.strftime("%Y-%m-%d %H:%M", time.localtime(window["expires_at"])))
     else:
         print("installed %s; reading it back" % release)

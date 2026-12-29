@@ -218,20 +218,32 @@ def restart_lock(config, wait=None):
             fcntl.flock(handle, fcntl.LOCK_UN)
 
 
-def owner_restart(config, now=None):
+def restarted_by(config):
+    """Whose restart OWNER_STATE holds: the owner's, or (v2.0.0, part 6) the kit's own worker's, waited for alike."""
+    try:
+        with open(owner_path(config), encoding="utf-8") as handle:
+            return str(json.load(handle).get("by") or "the owner")
+    except (OSError, ValueError, AttributeError):
+        return "the owner"
+
+
+def owner_restart(config, now=None, by=None, wait=None):
     """v21.2: `factory monitor restart`, the owner's: its time recorded first (OWNER_STATE), then the session ended and
     started again, under restart_lock. For START_SECONDS after it the watcher's pass neither restarts the collector nor
     writes a letter, whatever the heartbeat says (monitor_pass reads it at its start and again, under the lock, just
     before its own restart); after that it judges it as it judges any, as a new stop. Not counted against
     RESTARTS_PER_HOUR, which bounds the watcher's own. A record that cannot be written is not restarted (the watcher
-    would not know to wait for it); a restart that fails takes its record back. -> None or what went wrong."""
+    would not know to wait for it); a restart that fails takes its record back. by, wait: v2.0.0 (part 6), the kit's
+    worker's, which names itself and waits so many seconds at most for another's. -> None or what went wrong."""
     now = time.time() if now is None else now
     path = owner_path(config)
-    with restart_lock(config):
+    with restart_lock(config, wait=wait) as held:
+        if held is False:
+            return "another restart of it is going on"
         try:
             os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
             with open(path + ".tmp", "w", encoding="utf-8") as handle:
-                json.dump({"t": now}, handle)
+                json.dump(dict({"t": now}, **({"by": by} if by else {})), handle)
             os.replace(path + ".tmp", path)
         except OSError as problem:
             return "its record cannot be written at %s (%s), so the watcher would not wait for it" % (
@@ -386,8 +398,8 @@ def monitor_pass(config, now, restart=None, ask_dump=None, keep_pane=None):
     stop = st.get("stop")
     owner = owner_waits(config, now) if now - beat > bound() else None
     if owner is not None:                         # v21.2: the owner restarted it; its start is waited for
-        return [("monitor", "restarted by the owner at %s, waiting up to %d s for its first beat" % (
-            at_text(config, owner), START_SECONDS))]
+        return [("monitor", "restarted by %s at %s, waiting up to %d s for its first beat" % (
+            restarted_by(config), at_text(config, owner), START_SECONDS))]
     if now - beat <= bound():
         if not stop:
             return []

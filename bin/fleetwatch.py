@@ -1359,7 +1359,7 @@ def own_failure(part, problem=None):
         FAILING[part] = type(problem).__name__
 
 
-def repair_pass(config, now):
+def repair_pass(config, now, loop=True):
     """v2.0.0 (part 6, K1): Health names every repair on the installed release and every file of it changed with no repair on
     record, and the owner is told of a repair no release has replaced; then the kit's part of what the millwright asks for
     (restarts.watch_over). Halted or not: it types nothing. -> [(stem, outcome)]; a failure is one line, and the turn goes on."""
@@ -1370,7 +1370,7 @@ def repair_pass(config, now):
         if old:
             with restarts.worker(config) as got:          # it writes the record the worker writes
                 out += [("repair", line) for line in repair.tell_old(config, old, now)] if got else []
-        out += [("repair", line) for line in restarts.watch_over(config, now)]
+        out += [("repair", line) for line in restarts.watch_over(config, now, loop=loop)]
         own_failure("repair")
         return out
     except Exception as problem:
@@ -1567,7 +1567,7 @@ def main(argv):
         if not dry:                       # K1 (first-day faults): the monitor's pass, halted or gated or not
             for stem, outcome in monitor_pass(config, now):
                 print("%-6s %-14s %s" % ("monitor", stem, outcome))
-            for stem, outcome in repair_pass(config, now):       # v20.5: halted or not
+            for stem, outcome in repair_pass(config, now, loop=False):       # v20.5: halted or not
                 print("%-6s %-14s %s" % ("repair", stem, outcome))
         halted = not dry and halt.read(config) is not None    # V20, the halt (H2): no pass, the fresh pass included
         if not halted and not dry and gate_is_shut(config, now):     # as the loop: a shut gate runs no pass

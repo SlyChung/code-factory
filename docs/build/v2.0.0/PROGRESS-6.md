@@ -7,3 +7,9 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   down, and reports to kit development (`bin/kitreport.py`). `bin/lookout.py`, the timer's look, starts the watcher. Shown first: 44
   of the 46 new tests, and 20 of the 22 of `test_v20_5_repair.py`, failing on the code before; the fence's group from 37 checks
   to 74 (3,209 in all). Decided: OPEN, Q45. No `upgrades/` manifest yet: v2.0.0 is installed fresh, and its release is K7's.
+- 2026-12-29 part 6, K1, review 1: 18 findings, all confirmed and fixed. The ones that mattered most: the millwright could pass its own
+  repair by hiding `read` in a variable (the fence now refuses a `factory repair` whose command is not written out, 80 checks in the
+  group, 3,215 in all); no repair could have been applied at all, as a test broke the generic-names check and a repair's own new
+  test had no recorded time (the throwaway copy carries the release's history and gives it one); a report's diff could carry
+  lines that are not the kit's; a restart from before the owner's down closed what they had started since. Shown first: 22 of the
+  new or changed tests failing on the commit before, and 4 of the fence's 6 new checks.

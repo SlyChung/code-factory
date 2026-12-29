@@ -14,6 +14,8 @@ The toy factory of test_v20_5_repair.py; tmux and factory-up are stand-ins held 
 
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_millwright.py'
 """
+import functools
+import json
 import os
 import shutil
 import sys
@@ -257,6 +259,42 @@ class Asked(R.Base):
         with World(self, up=("wright",)), mock.patch.object(halt, "door", lambda c: "the factory is halted; nothing"):
             self.refused("builders", "halted")
 
+    def test_a_halt_that_comes_during_it_is_waited_out_and_costs_no_try(self):
+        import halt
+        import restarts
+        c, halted = self.config(), []
+        with World(self, up=("wright", "readers")) as w, mock.patch.object(restarts, "factory_up", w.run), \
+                mock.patch.object(halt, "door", lambda c: "the factory is halted; nothing" if halted else None):
+            self.ask("builders")
+            real, w.code = w.run, 1
+            with mock.patch.object(restarts, "factory_up", lambda *a, **k: halted.append(1) or real(*a, **k)):
+                self.assertIn("waits for the resume", restarts.work(c, "restarts")[0])
+            self.assertEqual((restarts.requests(c)[0]["state"], restarts.pending(c)), ("asked", []))
+            halted.clear()
+            w.code = 0
+            self.assertEqual(restarts.pending(c), ["restarts"])
+            restarts.work(c, "restarts")
+            self.assertEqual(restarts.requests(c)[0]["state"], "done")
+        self.assertEqual(repair.tried(c, ["restart:builders"]), {"restart:builders": 1})
+
+    def test_never_while_an_install_s_window_is_open(self):
+        import restarts
+        with World(self, up=("wright",)):
+            self.ask("builders")
+            with mock.patch.object(repair, "installing", lambda c, now=None: "an install's window is open"):
+                self.refused("readers", "install")
+                self.assertEqual(restarts.pending(self.config()), [])
+                self.assertEqual(restarts.work(self.config(), "restarts"), [])
+
+    def test_the_monitor_s_start_is_waited_for_by_the_watcher(self):
+        import monitorwatch
+        import restarts
+        now = time.time()
+        with mock.patch.object(monitorwatch, "restart", lambda c: None):
+            restarts.restart_monitor(self.config(), wait=lambda check: None)
+        self.assertIsNotNone(monitorwatch.owner_waits(self.config(), now + 60))
+        self.assertEqual(monitorwatch.restarted_by(self.config()), "the kit")
+
     def test_the_command_is_the_millwright_s_and_no_owner_s_command_is(self):
         with mock.patch.dict(os.environ, {"CLAUDECODE": "1"}):
             for what in ("undo", "scout", "again"):
@@ -350,6 +388,51 @@ class TheWhole(R.Base):
         self.assertEqual(w.said()[-1], "up builders")
         self.assertFalse(restarts.quiet(self.config()))
 
+    def down_and_up(self):
+        for ext in (".owner", ".undone"):
+            path = self.P("_tools/launch/+all" + ext)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as h:
+                h.write("5-5-5\n")
+
+    def test_one_from_before_the_owner_s_down_and_up_closes_nothing(self):
+        import restarts
+        c = self.config()
+        with World(self) as w, mock.patch.object(restarts, "factory_up", w.run):
+            restarts.begin(c, "settle", ["wright"])
+            restarts.ask(c, "factory", "it is all slow", by="wright")
+            self.down_and_up()
+            self.assertEqual(self.go(w)[0], "ended")
+            restarts.work(c, "restarts")
+            self.assertEqual((w.said(), restarts.requests(c)[0]["state"]), ([], "refused"))
+
+    def test_an_agent_the_owner_stopped_and_started_meanwhile_comes_up_again(self):
+        seen = []
+
+        def working():
+            for ext in (".owner", ".undone"):
+                path = self.P("_tools/launch/builders" + ext)
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w") as h:
+                    h.write("5-5-5\n")
+            return []
+        with World(self) as w:
+            w.hook = lambda args: seen.append(args)
+            self.assertEqual(self.go(w, working=working)[0], "done")
+        asked = [e["FACTORY_ASKED"] for a, e in w.calls if a == ["up", "builders"]]
+        self.assertIn("builders\t5-5-5", asked[0])
+
+    def test_with_no_monitor_every_agent_that_is_up_is_in_a_turn(self):
+        import fleetfresh
+        import restarts
+        for lanes in ({}, OSError("gone")):
+            with mock.patch.object(fleetfresh, "read_lanes", side_effect=[lanes]), \
+                    mock.patch.object(fleetfresh, "is_running", lambda c, s: s != "readers"):
+                got, read = restarts.working_now(self.config())
+            self.assertIn("builders", got)
+            self.assertNotIn("readers", got)
+            self.assertFalse(read)
+
     def test_the_watcher_tells_nobody_while_it_lasts(self):
         import fleetwatch
         import restarts
@@ -430,6 +513,30 @@ class WhoWatchesIt(R.Base):
                 h.write("1-1-1\n")
             self.assertEqual(self.look(w, now), "")
             self.assertEqual((w.calls, self.spawned), ([], []))
+
+    def test_a_turn_run_by_hand_is_no_start_of_the_factory(self):
+        import restarts
+        with World(self) as w:
+            restarts.watch_over(self.config(), time.time(), spawn=lambda *a: True, loop=False)
+            w.up.discard(w.watch)
+            self.assertEqual(self.look(w, time.time()), "")
+        self.assertIsNone(restarts.was_running(self.config()))
+
+    def test_a_watcher_the_owner_runs_in_a_shell_gets_no_second_one(self):
+        import subprocess
+        import restarts
+        with World(self) as w:
+            self.ran(w)
+            w.up.discard(w.watch)
+            p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "watch"])
+            self.addCleanup(p.wait)
+            self.addCleanup(p.kill)
+            ran = restarts.was_running(self.config())
+            repair.write_json(restarts.running_path(self.config()), dict(ran, pid=p.pid))
+            self.assertEqual(self.look(w, time.time()), "")
+            p.kill()
+            p.wait()
+            self.assertIn("started again", self.look(w, time.time()))
 
     def test_a_watcher_that_never_stays_up_is_told_once_and_tried_less(self):
         now = time.time()
@@ -533,6 +640,76 @@ class HalfWay(R.Base):
             repair.undo(self.config(), p["id"], kit=self.kit)
         self.assertIn("return 42", self.toy())
 
+    def test_given_up_it_is_a_letter_and_what_ran_it_is_started_again(self):
+        p, ran = self.read(), []
+        for _ in range(2):
+            self.half(p)
+            repair.recover(self.config(), kit=self.kit, after=lambda files: ran.append(files))
+        self.assertIn("stopped half way 2 times", self.letter("issues", "refused"))
+        self.assertEqual(ran, [["bin/toy.py"]] * 2)
+
+    def work(self):
+        """The worker's turn, on the toy's kit."""
+        import restarts
+        with mock.patch.multiple(repair, **{n: functools.partial(getattr(repair, n), kit=self.kit) for n in (
+                "undo", "recover")}, carry=functools.partial(repair.carry, kit=self.kit, suites=lambda c, b: (0, "total 1 passed"))), \
+                mock.patch.object(restarts, "after_repair", lambda c, f: None):
+            return restarts.work(self.config(), "repairs")
+
+    def test_one_that_did_not_mend_it_and_cannot_be_taken_out_is_told_once(self):
+        import restarts
+        p = self.applied()
+        with open(os.path.join(self.kit, "bin", "toy.py"), "a") as h:
+            h.write("# by hand\n")
+        repair.report(self.config(), p["id"], "it still answers 41", "wright", not_fixed=True)
+        self.assertEqual(restarts.pending(self.config()), ["repairs"])
+        self.work()
+        self.assertEqual((self.state(p["id"]), restarts.pending(self.config())), ("applied", []))
+        self.letter("issues", "stays")
+        self.assertIn("factory repair undo p1", self.letter("owner", "stays"))
+
+    def test_one_the_kit_cannot_work_on_holds_up_no_other_and_is_given_up(self):
+        first, second = self.read(), self.read(fault="and another")
+        real = repair.shown
+
+        def shown(raw, tests, *a, **k):
+            if repair.load(self.config(), first["id"])["state"] == "read":
+                raise OSError("no space left")
+            return real(raw, tests, *a, **k)
+        with mock.patch.object(repair, "shown", shown), mock.patch.object(repair, "filed", lambda c, real=repair.filed: real(c)[:1]):
+            self.work()
+            self.assertEqual(self.state(first["id"]), "read", "once more")
+            self.work()
+        self.assertEqual(self.state(first["id"]), "refused")
+        self.assertIn("no space left", self.letter("issues", "refused"))
+
+        def undo(*a, **k):
+            raise OSError("a disk's own fault")
+        with mock.patch.object(repair, "undo", undo):
+            for q in (first,):
+                q = repair.load(self.config(), q["id"])
+                q["state"] = "undo"
+                repair.save(self.config(), q)
+            self.work()
+        self.assertEqual(self.state(second["id"]), "applied", "the next one was reached")
+
+    def test_a_kit_that_cannot_be_made_whole_is_told_to_the_owner_once(self):
+        p = self.read()
+        self.half(p)
+        with open(os.path.join(repair.kept_dir(self.config(), p["id"]), "files", "0"), "w") as h:
+            h.write("")
+        self.work()
+        self.work()
+        self.assertIn("not whole", self.letter("owner", "kit-not-whole"))
+
+    def test_an_undo_refused_for_what_was_kept_leaves_the_kit_free(self):
+        p = self.applied()
+        with open(os.path.join(repair.kept_dir(self.config(), p["id"]), "files", "0"), "w") as h:
+            h.write("")
+        with self.assertRaises(repair.Refused):
+            repair.undo(self.config(), p["id"], kit=self.kit)
+        self.assertFalse(os.path.exists(repair.applying_path(self.config())))
+
     def test_one_worker_at_a_time(self):
         import restarts
         with restarts.worker(self.config()) as one:
@@ -551,7 +728,7 @@ class TheReport(R.Base):
             text = h.read()
         with open(self.toml, "w") as h:
             h.write(text.replace('name = "Toyworks"', 'name = "Pelican"').replace('name = "Owner"', 'name = "Quillon Marsh"'))
-        for said in ("the pelican's trade", "for Quillon", "see /home/someone/x", "ask a.person@mail.test", "at 10.2.3.4",
+        for said in ("the pelican's trade", "for Quillon", "see /%s/someone/x" % "home", "ask a.person@mail.test", "at 10.2.3.4",
                      "https://internal.site/x"):
             with self.subTest(said=said):
                 self.assertIsNotNone(self.refusal(said))
@@ -559,10 +736,24 @@ class TheReport(R.Base):
         with self.assertRaises(repair.Refused):
             self.proposal(fault="the Pelican list is empty")
 
-    def test_in_a_diff_only_what_it_adds_is_judged(self):
-        text = "--- a/x\n+++ b/x\n@@ -1,2 +1,2 @@\n seen at 10.2.3.4\n-old\n+%s\n"
-        self.assertIsNone(self.refusal(text % "new"))
-        self.assertIsNotNone(self.refusal(text % "10.2.3.5"))
+    def test_in_a_diff_only_what_the_release_holds_is_not_judged(self):
+        with open(os.path.join(self.kit, "bin", "toy.py"), "a") as h:
+            h.write("# seen at 10.2.3.4\n")
+        self.git("commit", "-qam", "a public line")
+        text = "--- a/bin/toy.py\n+++ b/bin/toy.py\n@@ -1,2 +1,2 @@%s\n %s\n-%s\n+%s\n"
+        own, not_own = "# seen at 10.2.3.4", "# ask at 10.2.3.5"
+        self.assertIsNone(self.refusal(text % ("", own, own, "new")))
+        self.assertIsNone(self.refusal(text % (" " + own, own, own, "new")))
+        for n in range(4):
+            words = [" " + own, own, own, "new"]
+            words[n] = " " + not_own if n == 0 else not_own
+            with self.subTest(at=n):
+                self.assertIsNotNone(self.refusal(text % tuple(words)))
+
+    def test_a_diff_told_that_is_none_of_the_kit_s_lines(self):
+        self.write_diff("--- a/bin/toy.py\n+++ b/bin/toy.py\n@@ -1,2 +1,2 @@\n a customer at 10.2.3.4\n-old\n+new\n")
+        with self.assertRaises(repair.Refused):
+            repair.tell(self.config(), "a fault", ["bin/toy.py:1"], self.diff, "wright", kit=self.kit)
 
     def test_kept_until_the_tracker_takes_it_and_sent_once(self):
         import kitreport
@@ -594,8 +785,22 @@ class TheCopy(R.Base):
     def test_the_suites_run_from_a_copy_with_a_history_of_its_own(self):
         copy = repair.throwaway(self.kit)
         self.addCleanup(shutil.rmtree, os.path.dirname(copy), ignore_errors=True)
-        self.assertEqual(repair.git(copy, "rev-list", "--count", "HEAD").stdout.strip(), "1")
+        count = lambda at: int(repair.git(at, "rev-list", "--count", "HEAD").stdout)                           # noqa: E731
+        self.assertEqual(count(copy), count(self.kit) + 1, "the release's commits are in it: some of its tests read them")
+        self.assertEqual(repair.git(copy, "remote").stdout, "", "and no way back to the kit")
         self.assertEqual(repair.run_suites(copy, "HEAD")[0], 1, "a kit with no runner cannot show that they pass")
+
+    def test_a_repair_s_new_test_has_a_time_in_the_copy_and_the_one_before_it(self):
+        os.makedirs(os.path.join(self.kit, "tests"), exist_ok=True)
+        with open(os.path.join(self.kit, "tests", "durations.json"), "w") as h:
+            h.write('{"bin:bin/tests/test_old.py::test_old.A": 3.0}\n')
+        copy = repair.throwaway(self.kit, ["bin/tests/test_new.py", "bin/tests/helper.py"])
+        self.addCleanup(shutil.rmtree, os.path.dirname(copy), ignore_errors=True)
+        with open(os.path.join(copy, "tests", "durations.json")) as h:
+            got = json.load(h)
+        self.assertEqual({"bin:bin/tests/test_old.py::test_old.A", "bin:bin/tests/test_new.py", "bin:bin/tests/test_toy.py"},
+                         {k for k in got if k.startswith("bin:")})
+        self.assertEqual(repair.git(copy, "status", "--porcelain").stdout, "", "in the commit before the repair's")
 
 
 if __name__ == "__main__":

@@ -72,14 +72,33 @@ def of_the_kit(word, kit=KIT):
     return r.returncode == 0
 
 
+def release_text(rel, kit=KIT):
+    """A file of the installed release's, as the release has it; "" when it has none or git cannot say."""
+    r = subprocess.run(["git", "-C", kit, "show", "HEAD:" + rel], capture_output=True)
+    return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else ""
+
+
+def not_the_kits(lines, kit=KIT):
+    """The lines, each line of a diff that the release's own file holds emptied."""
+    out, own = [], ()
+    for ln in lines:
+        named = re.match(r"^--- a/(\S+)$", ln)
+        if named:
+            own = set(release_text(named.group(1), kit).split("\n"))
+        section = re.match(r"^@@ [-+,\d ]+ @@ ?(.*)$", ln)
+        if section:                               # git's own words after the second @@: the start of a line above
+            ln = "" if any(o.startswith(section.group(1)) for o in own) else section.group(1)
+        elif ln[:1] in (" ", "-") and ln[1:] in own:
+            ln = ""
+        out.append(ln)
+    return out
+
+
 def refusal(config, text, kit=KIT):
     """None when the text may go to the public kit; else one line saying what kind of thing is in it, and its line. The
-    thing itself is said only where it is a name, which the writer needs to find it. In a diff only the lines it adds are
-    judged: the rest are the kit's own, which are public."""
-    lines = text.split("\n")
-    if any(ln.startswith("@@ -") for ln in lines):
-        lines = [ln[1:] if ln.startswith("+") and not ln.startswith("+++ ") else "" if ln[:1] in (" ", "-", "+", "@")
-                 and not ln.startswith("- **") else ln for ln in lines]
+    thing itself is said only where it is a name, which the writer needs to find it. In a diff, a line that stands in the
+    release's own file, which is public, is not judged; any other is, whatever the diff says it is."""
+    lines = not_the_kits(text.split("\n"), kit)
     said = "\n".join(lines)
     try:
         import outgoing
