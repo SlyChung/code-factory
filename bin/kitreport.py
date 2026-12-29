@@ -10,6 +10,7 @@ kit itself uses names nobody, so it passes.
 A report is kept first (<tools_dir>/repair/reports/<key>.json) and sent after, by the kit's worker (`send`), once: bin/tracker.py
 posts one notice a key. With no tracker, or one that does not answer, it waits there, and `factory repair status` says so.
 """
+import ipaddress
 import json
 import os
 import re
@@ -29,6 +30,13 @@ SHAPES = (
                                      r"|://(?!localhost\b|127\.0\.0\.1\b|example\.|[\w.-]*\.invalid\b)\w[\w-]*\.\w", re.I)),
     ("a path outside the kit", re.compile(r"(?<![\w./*-])/(?:home|Users|mnt|media|srv|Volumes)/\w")),
 )
+# ... and these, but where the public kit itself writes the very same one
+UNLESS_THE_KITS = (
+    ("a path outside the kit", re.compile(r"(?<![\w./~$}*<>:%)-])(?:~|/[\w@+-][\w.@+-]*)(?:/[\w.@+-]+)*(?<![.])")),
+    ("a machine's name", re.compile(r"[\w.+-]+@[A-Za-z][\w.-]*\w|(?<![\w./-])(?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|app|cloud|ai|co|us|uk|"
+                                    r"de|eu|info|biz|internal|intranet|local|localdomain|lan|corp|home|arpa)(?![\w(-]|\.\w)", re.I)),
+)
+IPV6 = re.compile(r"(?<![\w:.])[0-9A-Fa-f:]*:[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*")
 
 
 def names(config):
@@ -63,6 +71,18 @@ def names(config):
 
 def says_it(word, text):
     return re.search(r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % re.escape(word), text, re.I) is not None
+
+
+def ipv6(line):
+    for m in IPV6.finditer(line):
+        word = m.group(0).rstrip(".:")
+        if re.search(r"[0-9A-Fa-f]{3}", word):    # a slice, [1::2], reads as one too
+            try:
+                ipaddress.IPv6Address(word)
+                return True
+            except ValueError:
+                pass
+    return False
 
 
 def of_the_kit(word, kit=KIT):
@@ -111,6 +131,12 @@ def refusal(config, text, kit=KIT):
         for what, shape in SHAPES:
             if shape.search(line):
                 return "line %d holds %s" % (n, what)
+        if ipv6(line):
+            return "line %d holds a network address" % n
+        for what, shape in UNLESS_THE_KITS:
+            for m in shape.finditer(line):
+                if m.group(0) != "~" and not of_the_kit(m.group(0), kit):
+                    return "line %d holds %s" % (n, what)
     for word, what in sorted(names(config).items()):
         if says_it(word, said) and not of_the_kit(word, kit):
             return "it holds %s, %r" % (what, word)

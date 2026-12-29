@@ -482,6 +482,9 @@ ONE_A_SESSION = ("pick: one order a session (method/the-loop.md): %s; stop now, 
 HALT_REFUSED = ("pick: the factory is %s: stop now; nothing is picked until the owner runs factory resume, and %s "
                 "stays open on your job list (V20, the halt)")
 
+RESTART_REFUSED = ("pick: the kit is starting the whole factory again, once each turn is over: end yours now; %s stays open on "
+                   "your job list, and the session started after it is told of it (v2.0.0, part 6)")
+
 PACE_REFUSED = ("the factory holds to its pace (%s); an order picked before the hold goes on, a new one "
                 "waits; picking resumes at %s, or when the reading is under the line (gate.pace_resume)")
 
@@ -531,6 +534,9 @@ def pick_refused(config, stem, oid, now=None):
     import board
     if halt.read(config) is not None:
         return HALT_REFUSED % (halt.words(config), oid)
+    import restarts
+    if restarts.quiet(config):
+        return RESTART_REFUSED % oid
     paced = pace_refused(config, oid, now)
     if paced:
         return paced

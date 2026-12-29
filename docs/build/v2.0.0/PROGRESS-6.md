@@ -13,3 +13,9 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   test had no recorded time (the throwaway copy carries the release's history and gives it one); a report's diff could carry
   lines that are not the kit's; a restart from before the owner's down closed what they had started since. Shown first: 22 of the
   new or changed tests failing on the commit before, and 4 of the fence's 6 new checks.
+- 2026-12-29 part 6, K1, review 2: 11 findings, all confirmed and fixed. A new file or folder under a module's name (`bin/halt/`)
+  would have stood in for the halt; half-written words still passed the fence (it now knows `factory`'s commands by name, 3,220
+  checks); the monitor's sign-in code is on the list no repair may touch; a report refuses any path or machine's name the
+  public kit does not write itself; the watcher is started again after a repair to `monitor/` too, and an owner told when theirs
+  runs in a shell; nobody picks an order or is woken by mail while the whole factory is being started again; an install ends a
+  restart that a halt holds. Older tests that count the subagents or read the installer's text follow.

@@ -134,6 +134,11 @@ RUNNERS = re.compile(r"^(python[0-9.]*|pypy[0-9.]*|sh|bash|dash|zsh|ksh|env|exec
 READ_ONLY_FACTORY = (["board", "jobs"], ["board", "show"], ["board", "unplanned"],   # v19.3 (K5); the review of #45
                      ["board", "brief"], ["table", "check"],                          # v22.2 (K1): the order-inspector's
                      ["check", "vault"], ["repair", "show"], ["repair", "status"])      # v2.0.0: the repair-reader's
+FACTORY_COMMANDS = frozenset((        # v2.0.0: bin/factorycli.py's COMMANDS (tests/test_factory_words.py holds the two alike)
+    "--help", "-h", "apply", "attach", "board", "check", "deny", "down", "env-promote", "envs", "floor", "fresh",
+    "halt", "help", "here", "housekeep", "init", "ledger", "mail", "mailbox", "mcp", "monitor", "new", "order",
+    "poke", "probe", "rehearsal", "repair", "repo-new", "restart", "resume", "retire", "run", "runs", "spec",
+    "standing", "status", "table", "trial", "up", "usage", "verify", "watch", "window"))
 REPAIR_READER = "repair-reader"      # v2.0.0 (part 6, K1): the second reader of a repair, which alone runs `factory repair read`
 READ_ONLY_SUBAGENTS = ("scout", "reader", "second-reader",    # v17.6: named in the hook input's agent_type
                        # v19.3 (K5): the planner's, each returning what it found to the planner, which writes the board
@@ -936,15 +941,17 @@ class Fence:
         where that would stand (a variable, a word xargs fills in)."""
         if any(["repair", "read"] == c.args[n:n + 2] for n in range(len(c.args))):
             return True
-        if not (c.name == "factory" or RUNNERS.match(c.name or "") or self.kit_by_path(c)):
-            return False
         words = [c.word or c.name or ""] + list(c.args)
+        if re.fullmatch(r"(?:python|pypy)[0-9.]*", c.name or ""):       # a word of another program's is no command
+            if not self.kit_by_path(c):
+                return False
+        elif not RUNNERS.match(c.name or ""):
+            words = words if c.name == "factory" or self.kit_by_path(c) else []
         for n, w in enumerate(words):
-            if os.path.basename(w) in ("factory", "factorycli.py"):
+            if n == 0 and c.name == "factory" or os.path.basename(w) in ("factory", "factorycli.py"):
                 rest = words[n + 1:n + 3]
-                if rest[:1] == ["repair"] and rest[1:2] and rest[1] not in REPAIR_MINE or rest[:1] == ["repair"] and (
-                        len(rest) < 2) or rest and (not rest[0] or "{" in rest[0]):
-                    return True
+                return not rest or rest[0] not in FACTORY_COMMANDS or rest[0] == "repair" and (
+                    len(rest) < 2 or rest[1] not in REPAIR_MINE)
         return False
 
     def judge_read_only_subagent(self, sub, tool, inp):

@@ -380,9 +380,12 @@ K1, what the millwright may do:
   one command puts it in. It never acts before the owner first started the factory.
 - **A report to kit development waits on the disk** until the tracker has a place for it (part 5's `[tracker.kit]`); a word the
   public kit itself uses is not taken for a name.
+- **A repair makes no new folder,** and no file under the name of a module there already. A new test, or a new file beside others, it
+  may.
 - **Limits:** the kit's checks read a diff's text, so a repair could still reach a limit by a road no name shows; the second
   reader looks for that. The fence reads command text, so a program of the millwright's own that wrote the kit's files would be
-  named on Health as a change with no record, not stopped.
+  named on Health as a change with no record, not stopped. One that called `factory repair read` from inside a script could pass its
+  own repair the same way: the charter forbids it, and `factory repair show` says what the reader answered.
 
 Until decided: as built.
 

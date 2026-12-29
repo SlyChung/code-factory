@@ -400,7 +400,8 @@ def restart_mcp(config, marks, run=None, pause=time.sleep):
 
 def after_repair(config, files):
     """What runs the files a repair changed is started again, where it runs, and seen to run. -> None, or what did not come
-    up. bin/ is read by all three: the watcher runs it, and the monitor and the MCP server import it."""
+    up. bin/ is read by all three: the watcher runs it, and the monitor and the MCP server import it; monitor/ is read by the
+    watcher too. After an owner's down only the monitor still runs. A watcher the owner runs in a shell is theirs to start."""
     import fleetagent
     tops = {f.split("/")[0] for f in files if not repair.is_test(f)}
     if not tops & {"bin", "monitor", "factory_mcp"}:
@@ -408,18 +409,22 @@ def after_repair(config, files):
     with worker(config, "restarts", wait=repair.setting(config, "settle_minutes") * 60 + 1200) as got:
         if not got:
             return "a restart was still going on, so what runs these files could not be started again"
-        if stopped(config):
-            return None                           # the owner's next start reads the new files
-        marks, up = asked(config), fleetagent.tmux_sessions()
-        wrong = []
+        marks, up, wrong = asked(config), fleetagent.tmux_sessions(), []
+        if stopped(config):                       # the rest is down: the owner's next start reads the new files
+            up = {s for s in up if s == config.monitor["tmux_session"]}
         if config.monitor.get("enabled") and config.monitor["tmux_session"] in up and tops & {"bin", "monitor"}:
             wrong.append(("the monitor", restart_monitor(config)))
         if config.mcp["enabled"] and config.mcp["tmux_session"] in up and tops & {"bin", "factory_mcp"}:
             wrong.append(("the MCP server", restart_mcp(config, marks)))
-        if watcher_session(config) in up and "bin" in tops:
+        if watcher_session(config) in up and tops & {"bin", "monitor"}:
             wrong.append(("the watcher", restart_watcher(config, marks)))
-    said = ["%s did not come up again: %s" % (what, why) for what, why in wrong if why]
-    return None if not said or stopped(config) else "; ".join(said)
+        elif by_hand(config) and tops & {"bin", "monitor"}:
+            repair.tell_owner(config, "watch-again", "Start your watcher again", "The kit's files changed (%s), and the watcher runs "
+                              "in a shell of yours, which the kit does not touch: end `factory watch` there and start it again. "
+                              "Until then it runs the old files." % ", ".join(files))
+    down = stopped(config)                        # typed meanwhile: it closed what was being started, all but the monitor
+    return "; ".join("%s did not come up again: %s" % (what, why) for what, why in wrong if why and not (
+        down and what != "the monitor")) or None
 
 
 def restart_path(config):
@@ -540,6 +545,18 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep):
                  "whose turn was over, so after %d minutes these were ended, in a turn or not: %s") % (
                      repair.setting(config, "settle_minutes"), ", ".join(cut))
     return over(config, ("failed", "; ".join(failed)) if failed else ("done", said))
+
+
+def let_go(config):
+    """A whole restart that a halt holds, ended by the owner's install: the kit's files change under it. -> its line or None."""
+    j = under_way(config)
+    if j is None or not halt.door(config):
+        return None
+    os.remove(restart_path(config))
+    for r in requests(config):
+        if r["id"] == j.get("request"):
+            finish(config, r, "ended", "the owner's install came while the halt held it", time.time())
+    return "the restart of the factory that the halt held is ended by this install: `factory up`, after the resume, starts what is down"
 
 
 def over(config, how):
@@ -672,6 +689,8 @@ def put_back(config, p):
 def stays(config, p, why):
     on = any(r["proposal"] == p["id"] for r in repair.repairs(config))
     p["state"], p["why"] = "applied" if on else "undone", why
+    if on:                                        # still there: it can be reported, or found wanting again
+        p.pop("seen", None), p.pop("not_fixed", None)
     repair.save(config, p)
     text = "Repair %s (%s) did not mend its fault, and the kit could not take it out: %s." % (p["id"], p["fault"], why)
     repair.tell_millwright(config, "repair-%s-stays" % p["id"], "Repair %s is not put back" % p["id"], text + "\n\nLook for the "

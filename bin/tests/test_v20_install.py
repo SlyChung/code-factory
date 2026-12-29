@@ -268,6 +268,8 @@ class TheOneFile(unittest.TestCase):
         for kind in ("vault", "planner", "inspector", "trade", "millwright"):
             have = walked.get(kind, set()) | at_v18.get(kind, set())
             for name in F.subagents_of(kind):
+                if name == "repair-reader":       # v2.0.0 (part 6): it comes with a factory put together fresh; none walks to it
+                    continue
                 with self.subTest(kind=kind, subagent=name):
                     self.assertIn("{dir}/.claude/agents/%s.md" % name, have)
             for name in F.skills_of(kind):

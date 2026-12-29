@@ -79,6 +79,9 @@ NEVER = (
     ("bin/fleetsettings.py", "what writes an agent's settings"),
     ("bin/kitskills.py", "what writes an agent's skills"),
     ("bin/standing.py", "the owner's standing approvals"),
+    ("bin/monitordevices.py", "the devices the owner is signed in from"),
+    ("monitor/collector/front_door.py", "what tells the owner's requests from another's"),
+    ("monitor/collector/devices.py", "the devices the owner is signed in from"),
     ("bin/fleetruns.py", "what runs a request on the owner's word"),
     ("bin/fleet-seal", "a command that runs as root"),
     ("bin/fleetkit.py", "the installer"),
@@ -95,7 +98,8 @@ NEVER = (
 # ... and, in any other file, the code that asks one of these: a changed line that names one, or a line inside a function
 # that does
 SENSITIVE = re.compile(r"\b(?:gate_is_shut|gate_shut|usage_gate|starts_held|pace_\w+|holding|owner_shell_refusal|owner_only|"
-                       r"owners_alone|owner_restart\w*|agents_run_it|session_agent|never_served|sudo)\b|CLAUDECODE|CLAUDE_CODE_|"
+                       r"owners_alone|owner_restart\w*|agents_run_it|session_agent|never_served|sudo|_signed_in|_cookie|_cookie_ok|_origin_ok|"
+                       r"_guard|_login|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor)\b|CLAUDECODE|CLAUDE_CODE_|"
                        r"\bconfig\.(?:gate|halt|repair)\b|\bimport (?:halt|repair|restarts|lookout)\b|"
                        r"\b(?:halt|repair|restarts|lookout)\.\w")
 
@@ -274,11 +278,10 @@ def judge_diff(text, old_of, new_of, kit=KIT):
         rel = b or a
         refuse_never([rel], kit)
         if a is None:
-            name = os.path.basename(rel)
-            stem = name[:-3] if name.endswith(".py") else None
-            theirs = {os.path.basename(p)[:-3] for p, _ in NEVER if p.endswith(".py")}
-            if not is_test(rel) and (stem in theirs or stem in sys.stdlib_module_names):
-                raise Refused("%s would be read in place of another %s: a repair makes no such file" % (rel, name))
+            stem = os.path.basename(rel).split(".")[0].lower()
+            if stem in modules(kit) or not os.path.isdir(os.path.join(kit, os.path.dirname(rel))):
+                raise Refused("%s could be read in place of another %s: a repair makes no file of a module's name, and no "
+                              "folder" % (rel, stem))
         if is_test(rel):
             if a is not None and any(sign == "-" for _, _, sign, _ in changes):
                 raise Refused("the diff takes lines out of %s: a repair adds to the tests, and changes none there already" % rel)
@@ -306,6 +309,17 @@ def judge_diff(text, old_of, new_of, kit=KIT):
     if not causes:
         raise Refused("the diff changes only tests: it repairs nothing")
     return causes
+
+
+def modules(kit=KIT):
+    """Every name a Python file of the kit's imports: the standard library's, and each module of the kit, the installed one
+    and this. One made beside it under the same name, a package's folder too, would be read in its place."""
+    out = {n.lower() for n in sys.stdlib_module_names}
+    for top in {kit, KIT}:
+        for where, folders, names in os.walk(top):
+            folders[:] = [d for d in folders if d not in (".git", "node_modules", "__pycache__", "tests", ".test-run")]
+            out |= {n[:-3].lower() for n in names if n.endswith(".py")}
+    return out
 
 
 def never(rel, kit=KIT):
@@ -927,8 +941,10 @@ def carry(config, pid, now=None, kit=KIT, suites=None, after=None):
     os.remove(applying_path(config))
     tell_millwright(config, "repair-%s-applied" % pid, "Repair %s is applied" % pid,
                     "The kit applied repair %s: %s. Its test passes on the installed kit, and what runs those files was started "
-                    "again.\n\nCheck the fault on the real factory, then: `factory repair report %s --seen \"<what you saw>\"`; "
-                    "where the fault is still there, add `--not-fixed`, and the kit puts the files back." % (pid, p["fault"], pid))
+                    "again.%s\n\nCheck the fault on the real factory, then: `factory repair report %s --seen \"<what you saw>\"`; "
+                    "where the fault is still there, add `--not-fixed`, and the kit puts the files back." % (
+                        pid, p["fault"], " Each agent's own session reads monitor/mod as it starts: it runs the old files until it "
+                        "is started again." if any(f.startswith("monitor/mod/") for f in p["files"]) else "", pid))
     return ["applied %s (digest %s): %s" % (pid, p["digest"], ", ".join(p["files"]))]
 
 

@@ -54,6 +54,7 @@ def settings(config, agent):
         "INBOX": os.path.join(corr, config.mailbox(agent)),
         # V20, the halt (H2): bin/halt.py's record; while it is there (readable or not) the hook lets the turn end
         "HALT_RECORD": config.at_root(os.path.join(config.layout["tools_dir"], "halt", "halt.json")),
+        "RESTART_RECORD": config.at_root(os.path.join(config.layout["tools_dir"], "repair", "restart.json")),
         "BROADCAST": os.path.join(corr, config.layout["broadcast"]),
         "BROADCAST_NAME": config.layout["broadcast"],
         "HANDLED_NAME": config.layout["handled"],

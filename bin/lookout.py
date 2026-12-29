@@ -49,11 +49,23 @@ def nothing_there(config, ran, sessions):
 
 
 def look(config, now=None, spawn=None, start=None, sessions=None):
-    """One look. -> lines."""
+    """One look, under the lock of whatever else starts things (a repair, a restart, an install): with one of them at work it
+    is theirs. The work that waits is begun once the lock is let go. -> lines."""
+    begin, out = [], []
+    with restarts.worker(config, "restarts") as free:
+        if free:
+            out = looked(config, now, begin, start, sessions)
+    for kind, line in begin:
+        if (spawn or restarts.spawn)(config, kind) and line:
+            out.append(line)
+    return out
+
+
+def looked(config, now, later, start, sessions):
+    """later: a list the kinds of work to begin are put in, each with its line or None."""
     import fleetagent
     import fleetkit
     now = time.time() if now is None else now
-    spawn = spawn or restarts.spawn
     start = start or (lambda: restarts.restart_watcher(config, restarts.asked(config), wait=lambda check: None))
     st = repair.read_json(state_path(config), None) or {}
     st["t"] = now
@@ -66,11 +78,10 @@ def look(config, now=None, spawn=None, start=None, sessions=None):
         st.pop("stuck", None)
         if down is None and st.get("told") and now - max(st.get("starts") or [0]) > HOUR:
             st.pop("told")
-        if os.path.lexists(repair.applying_path(config)) and down is not None and spawn(config, "repairs"):
-            out.append("a repair the machine stopped half way is put back")        # halted or stopped: the kit is made whole
+        if os.path.lexists(repair.applying_path(config)) and down is not None:        # halted or stopped: the kit is made whole
+            later.append(("repairs", "a repair the machine stopped half way is put back"))
     elif restarts.quiet(config):
-        if spawn(config, "restarts"):
-            out.append("the restart under way goes on")
+        later.append(("restarts", "the restart under way goes on"))
     elif restarts.watcher_session(config) in sessions and now - st.setdefault("stuck", now) < STUCK_LOOKS:
         pass                                      # late, not gone: looked at again
     else:
@@ -86,13 +97,12 @@ def look(config, now=None, spawn=None, start=None, sessions=None):
             repair.write_json(state_path(config), st)
             if nothing_there(config, ran, sessions):
                 restarts.begin(config, "start", ran.get("agents") or [], now=now)
-                spawn(config, "restarts")
+                later.append(("restarts", None))
                 out.append("nothing of the factory was there: what was running before is brought back")
             else:
                 wrong = start()
                 out.append("the watcher was down (%s): %s" % (down, "not started: %s" % wrong if wrong else "started again"))
-        for kind in restarts.pending(config, now):
-            spawn(config, kind)
+        later += [(kind, None) for kind in restarts.pending(config, now) if (kind, None) not in later]
     repair.write_json(state_path(config), st)
     return out
 

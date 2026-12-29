@@ -1292,9 +1292,10 @@ def install_release(argv, ctx, config):
     if status.returncode != 0:
         refuse("the kit at %s is not a git checkout" % KIT)
     kit_changed = []                         # v20.5 (K4): a repaired or hand-changed kit is named, kept and replaced
+    import halt
     import repair
     import restarts
-    if os.path.lexists(repair.applying_path(config)) or restarts.quiet(config):
+    if os.path.lexists(repair.applying_path(config)) or restarts.quiet(config) and not halt.door(config):
         refuse("the kit is applying a repair or starting the factory again (factory repair status): nothing has been written; "
                "run this again when it is done")
     kit_added = repair.added_files(config, KIT)      # v2.0.0: a repair's own new files, its test most often, go with it
@@ -1600,6 +1601,9 @@ def install_release(argv, ctx, config):
 
     # 4. check out, 5. the pin, 6. root parts (the registry before the settings that send sessions to it),
     # 7. the release line, 8. the window
+    ended = restarts.let_go(config)          # v2.0.0 (part 6): a restart the halt holds goes no further on another release
+    if ended:
+        print(ended)
     if kit_changed:                          # v20.5 (K4): kept in the way back; the release lands clean
         out = git_ok("checkout", "--quiet", "--", *kit_changed)
         if out.returncode != 0:

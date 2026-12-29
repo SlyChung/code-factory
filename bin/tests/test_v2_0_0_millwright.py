@@ -37,7 +37,8 @@ NEW_FILE = "--- /dev/null\n+++ b/%s\n@@ -0,0 +1,1 @@\n+x = 1\n"
 class TheList(R.Base):
     KINDS = {
         "the write fence": "hooks/write_fence/hook.py", "its scanner": "hooks/write_fence/bash_scan.py",
-        "the read fence": "hooks/read_fence/hook.py", "another hook": "hooks/drain_inbox/drain-inbox.sh",
+        "the read fence": "hooks/read_fence/hook.py", "who is signed in": "monitor/collector/front_door.py", "the devices": "bin/monitordevices.py",
+        "another hook": "hooks/drain_inbox/drain-inbox.sh",
         "the settings' reader": "hooks/factory_config.py", "the usage gate": "hooks/usage_gate/usage_gate.py",
         "a new hook": "hooks/another.py", "the watcher and the hold": "bin/fleetwatch.py", "the usage check": "bin/usagecheck.py",
         "an agent's rules": "agents/trade/charter.md", "its own rules": "agents/millwright/charter.md",
@@ -71,7 +72,7 @@ class TheList(R.Base):
 
     def test_the_code_elsewhere_that_asks_the_limits_the_halt_or_the_owner(self):
         for line in ("if fleetwatch.gate_is_shut(config, now):", "why = halt.door(config)", "config.gate['x'] = 0",
-                     "if owner_shell_refusal():", "os.environ.pop('CLAUDECODE')", "import repair",
+                     "if owner_shell_refusal():", "os.environ.pop('CLAUDECODE')", "import repair", "return self._signed_in()",
                      "subprocess.run(['sudo', 'x'])"):
             with self.subTest(line=line):
                 self.write_diff("--- a/bin/toy.py\n+++ b/bin/toy.py\n@@ -1,2 +1,3 @@\n def answer():\n-    return 41\n"
@@ -89,7 +90,10 @@ class TheList(R.Base):
             self.proposal()
 
     def test_a_new_file_that_would_be_read_in_place_of_another(self):
-        for rel in ("bin/json.py", "monitor/halt.py", "testing/repair.py"):
+        os.makedirs(os.path.join(self.kit, "monitor"), exist_ok=True)
+        for rel in ("bin/json.py", "monitor/halt.py", "bin/halt/__init__.py", "bin/halt/x.py", "bin/json/__init__.py",
+                    "bin/factory_config.py", "bin/importline.py", "bin/halt.so", "bin/board/x.py", "bin/newfolder/x.py",
+                    "bin/tests/unittest.py"):
             with self.subTest(rel=rel):
                 self.write_diff(DIFF + NEW_FILE % rel)
                 with self.assertRaises(repair.Refused):
@@ -422,6 +426,35 @@ class TheWhole(R.Base):
         asked = [e["FACTORY_ASKED"] for a, e in w.calls if a == ["up", "builders"]]
         self.assertIn("builders\t5-5-5", asked[0])
 
+    def test_nobody_picks_or_is_woken_by_mail_while_it_lasts(self):
+        import subprocess
+        import restarts
+        import theloop
+        self.assertNotIn("starting the whole factory", str(theloop.pick_refused(self.config(), "builders", "wo7"))
+                         if os.path.isdir(self.P("vault/board")) else "")
+        restarts.begin(self.config(), "settle", [])
+        self.assertIn("starting the whole factory", theloop.pick_refused(self.config(), "builders", "wo7"))
+        sys.path.insert(0, os.path.join(KIT, "hooks", "drain_inbox"))
+        import drain_settings
+        self.assertEqual(drain_settings.settings(self.config(), "builders")["RESTART_RECORD"],
+                         restarts.restart_path(self.config()))
+        os.makedirs(self.P("correspondence/builders"), exist_ok=True)
+        with open(self.P("correspondence/builders/2026-01-01-x.md"), "w") as h:
+            h.write("**To:** builders\n")
+        r = subprocess.run(["bash", os.path.join(KIT, "hooks", "drain_inbox", "drain-inbox.sh"), "builders"], input="{}",
+                           capture_output=True, text=True, env=dict(os.environ, FACTORY_TOML=self.toml))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("starting the factory again", r.stderr)
+
+    def test_an_install_ends_the_one_a_halt_holds(self):
+        import halt
+        import restarts
+        restarts.begin(self.config(), "settle", [])
+        self.assertIsNone(restarts.let_go(self.config()), "one that goes on is not ended")
+        with mock.patch.object(halt, "door", lambda c: "the factory is halted; nothing"):
+            self.assertIn("factory up", restarts.let_go(self.config()))
+        self.assertFalse(restarts.quiet(self.config()))
+
     def test_with_no_monitor_every_agent_that_is_up_is_in_a_turn(self):
         import fleetfresh
         import restarts
@@ -513,6 +546,34 @@ class WhoWatchesIt(R.Base):
                 h.write("1-1-1\n")
             self.assertEqual(self.look(w, now), "")
             self.assertEqual((w.calls, self.spawned), ([], []))
+
+    def test_the_look_leaves_it_to_whatever_starts_things_now(self):
+        import restarts
+        with World(self) as w:
+            self.ran(w)
+            w.up.discard(w.watch)
+            with restarts.worker(self.config(), "restarts"):
+                self.assertEqual(self.look(w, time.time()), "")
+            self.assertIn("started again", self.look(w, time.time()))
+
+    def after(self, w, files, by_hand=False, down=False):
+        """What after_repair starts again."""
+        import restarts
+        got = []
+        with mock.patch.multiple(restarts, restart_monitor=lambda c: got.append("monitor"),
+                                 restart_mcp=lambda c, m: got.append("mcp"), restart_watcher=lambda c, m: got.append("watcher"),
+                                 by_hand=lambda c: by_hand, stopped=lambda c, name=None: down):
+            self.assertIsNone(restarts.after_repair(self.config(), files))
+        return got
+
+    def test_what_runs_a_repair_s_files_is_what_is_started_again(self):
+        with World(self) as w:
+            w.up.add(self.config().monitor["tmux_session"])
+            self.assertEqual(self.after(w, ["monitor/collector/letters_source.py"]), ["monitor", "watcher"])
+            self.assertEqual(self.after(w, ["monitor/collector/x.py"], down=True), ["monitor"], "a down leaves it running")
+            w.up.discard(w.watch)
+            self.after(w, ["bin/theloop.py"], by_hand=True)
+        self.assertIn("start it again", self.letter("owner", "watch-again"))
 
     def test_a_turn_run_by_hand_is_no_start_of_the_factory(self):
         import restarts
@@ -665,6 +726,7 @@ class HalfWay(R.Base):
         self.assertEqual(restarts.pending(self.config()), ["repairs"])
         self.work()
         self.assertEqual((self.state(p["id"]), restarts.pending(self.config())), ("applied", []))
+        repair.report(self.config(), p["id"], "it still answers 41, and more", "wright")
         self.letter("issues", "stays")
         self.assertIn("factory repair undo p1", self.letter("owner", "stays"))
 
@@ -729,10 +791,15 @@ class TheReport(R.Base):
         with open(self.toml, "w") as h:
             h.write(text.replace('name = "Toyworks"', 'name = "Pelican"').replace('name = "Owner"', 'name = "Quillon Marsh"'))
         for said in ("the pelican's trade", "for Quillon", "see /%s/someone/x" % "home", "ask a.person@mail.test", "at 10.2.3.4",
-                     "https://internal.site/x"):
+                     "https://internal.site/x", "cannot read /data/bigclient/patients.csv", "see /opt/bigclient-data/ledger.db",
+                     "at ~/bigclient/x", "db1.bigclient.internal is down", "from git@bigclient:repo", "at fe80::12ab:1",
+                     "in '/root/bigclient/x'", "ask on box.bigclient.com."):
             with self.subTest(said=said):
                 self.assertIsNotNone(self.refusal(said))
-        self.assertIsNone(self.refusal("bin/toy.py:2 answers 41 where 42 is due"))
+        for said in ("bin/toy.py:2 answers 41 where 42 is due", "at 10:20:30 and/or x[1::2], os.path.join(a, b)",
+                     "a turn of 3/4 and self.config.local(x), a / b"):
+            with self.subTest(said=said):
+                self.assertIsNone(self.refusal(said))
         with self.assertRaises(repair.Refused):
             self.proposal(fault="the Pelican list is empty")
 
