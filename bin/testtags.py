@@ -175,13 +175,12 @@ def _tests(tree, path):
             if last.get(getattr(n, "name", None), n) is not n:                # defined again below: this one never runs
                 continue
             if isinstance(n, ast.ClassDef):
-                for c in held(n) if collected(n) else [n]:                 # what it takes from a class that is run by itself too is read there
-                    if c is n or not collected(c):
-                        walk([x for x in c.body if c is n or "::".join([path] + prefix + [n.name, getattr(x, "name", "")]) not in out],
-                             prefix + [n.name], tags.union(*[of(x.decorator_list) | _tags_in(x.body, of) for x in held(n)]),
-                             above + ["class %s, again under a condition" % x.name for x in held(n) if x.name in again and (x is n or holds(x))] + [
-                                 m for x in held(n) for m in marks(x.decorator_list) + marks(_pytestmark(x.body)) + _switches(
-                                 x.body, {getattr(y, "name", "") for z in held(n) for y in z.body}, not testcase(n))], lent or not collected(n))
+                for c in held(n) if collected(n) else [n]:                 # each class runs what it takes, under its own name
+                    walk([x for x in c.body if c is n or "::".join([path] + prefix + [n.name, getattr(x, "name", "")]) not in out],
+                         prefix + [n.name], tags.union(*[of(x.decorator_list) | _tags_in(x.body, of) for x in held(n)]),
+                         above + ["class %s, again under a condition" % x.name for x in held(n) if x.name in again and (x is n or holds(x))] + [
+                             m for x in held(n) for m in marks(x.decorator_list) + marks(_pytestmark(x.body)) + _switches(
+                             x.body, {getattr(y, "name", "") for z in held(n) for y in z.body}, not testcase(n))], lent or not collected(n))
             elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test"):
                 where, line = "::".join([path] + prefix + [n.name]), n.lineno
                 if not any(_fixture(_meant(d, marked)) for d in n.decorator_list):          # a fixture may take a test's place

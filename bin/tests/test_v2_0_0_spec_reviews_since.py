@@ -460,6 +460,17 @@ class TheThirtiethReview(unittest.TestCase):
         alone = "@pytest.mark.req('a-r1')\ndef test_put():\n    assert put()\n\n"
         self.assertFalse(self.stands(alone, "if X:\n" + fixture % ("    ", "    ", "", "    "), "t.py::test_put"))
 
+    def test_what_a_class_takes_from_one_that_may_run_by_itself_is_its_own_too(self):
+        """The thirty-third review: an abstract base, and a case run again for another backend."""
+        import testtags
+        for name in ("StoreContract(ABC)", "TestStore(unittest.TestCase)", "TestStore"):
+            text = self.TEST % (name, 1, "put", "put")
+            sub = "class TestPg(%s):\n    url = 'x'\n" % name.split("(")[0]
+            was, where = testtags.tests(text + sub, "t.py"), "t.py::TestPg::test_put"
+            for more, stands in ((sub, True), ("", False), ("@pytest.mark.skip\n" + sub, False), (sub + "    __test__ = False\n", False)):
+                now = testtags.tests(text + more, "t.py")
+                self.assertEqual(where in now and testtags.stands(was[where], now[where]), stands, (name, more))
+
 
 if __name__ == "__main__":
     unittest.main()

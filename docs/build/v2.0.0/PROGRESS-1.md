@@ -245,3 +245,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   changes its own tests and those that take from it, no other's; a fixture is no test, whatever its name.
 - 2026-12-29 K4 and K5, the thirty-second review: 1 finding, real and fixed (1 test failing on the code before): a fixture that takes a
   frozen test's name counts as a change of it.
+- 2026-12-29 K4 and K5, the thirty-third review: 2 findings, both real and fixed by one rule (1 test failing on the code before): each class
+  that runs the tests of another in its file has them under its own name.
