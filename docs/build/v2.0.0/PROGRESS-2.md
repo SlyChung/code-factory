@@ -44,3 +44,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   settings with no spaces table; a met task whose space has no repository in its fixture); both put right.
 - 2026-12-29, K1, review 11: 2 findings, both real, one test failing before the fix: Health names a task with an open order its space
   holds, with why. That is also what a phase check waiting on such an order is waiting for, so the check itself stays as it was.
+- 2026-12-29, K1, review 12: 1 finding, real, its test failing before the fix: the owner too is refused a space that is not there, or
+  is another room's, with `factory board set <task> component=`.

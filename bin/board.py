@@ -2978,7 +2978,8 @@ def run(argv, config, who, now, out=print):
         if "owner" in fields and item is not None and kind != "tasks":
             raise Refused("owner: %s is no task: give each of its tasks to the agent" % a[1] if kind == "goals" else
                           "owner: %s is no task" % a[1])
-        if kind == "tasks" and ("owner" in fields or "component" in fields and who != "owner"):
+        if kind == "tasks" and ("owner" in fields or "component" in fields and (
+                who != "owner" or fields["component"] not in ("vault", "owner"))):
             _its_own(config, "set", fields.get("component", item["front"].get("component")), fields.get("owner") or naming.owner(item["id"]))
         if "owner" in fields and (config.agents.get(fields["owner"]) or {}).get("type") != "trade":
             theirs = sorted((o["id"] for o in task_orders(load(vault), a[1]) if o.get("agent") == naming.owner(a[1]) and o.get(

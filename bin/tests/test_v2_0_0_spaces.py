@@ -357,6 +357,13 @@ class Orders(Wd.Board):
         r = self.run_board("set", bare, "component=store", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
 
+    def test_the_owner_too_is_refused_a_space_that_is_not_there(self):
+        tid, _ = self.ordered()
+        for space, words in (("stor", "stor is no space of this factory"), ("shelf", "component=shelf owner=readers")):
+            r = self.run_board("set", tid, "component=" + space, where=".", session=False)
+            self.assertNotEqual(r.returncode, 0, r.stdout)
+            self.assertIn(words, r.stderr)
+
     def test_a_task_of_a_retired_agent_takes_no_order(self):
         import spaces
         tid, oid = self.ordered()
