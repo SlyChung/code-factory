@@ -82,7 +82,6 @@ mcp = 8791
 [closed]                               # paths no agent reads, writes or runs in; other factories here are closed already
 paths = []
 
-# [tracker]                            # your tracker, as docs/tracker.md says
 # [settings.watch]                     # any other table of factory.toml, as it is written there
 '''
 
@@ -148,6 +147,11 @@ def merge(into, more, at, wrong):
             into[k] = v
 
 
+def has_tracker():
+    import importlib.util
+    return importlib.util.find_spec("tracker") is not None
+
+
 class Plan:
     """The plan file read. wrong: every fault that needs nothing but the file; text: the factory.toml it gives; config: that
     text read by factory.toml's own reader (None when it refuses it)."""
@@ -177,6 +181,8 @@ class Plan:
             if not isinstance(data.setdefault(name, {}), dict):
                 no("[%s] is a table" % name)
                 data[name] = {}
+        if data["tracker"] and not has_tracker():
+            no("[tracker]: this release of the kit has no tracker")
         if data["take_in"]:
             no("[take_in]: no release takes a project's work in yet")
         self.data = data
@@ -351,8 +357,7 @@ def session_clash(config, sessions):
             out.append("another factory, %s, is on this machine and its settings cannot be read (%s): its sessions and ports "
                        "cannot be told" % (slug, entry.get("config")))
             continue
-        theirs = reach.table(data, "launcher").get("session_prefix", re.sub(r"[^A-Za-z0-9_-]", "-", slug) + "-")
-        names = [theirs + s for s in list(reach.table(data, "agents")) + ["vault", "planner", "inspector", "watch", "monitor", "mcp"]]
+        theirs, names = reach.session_names(slug, data)
         if set(names) & mine or prefix and any(n.startswith(prefix) for n in names) or theirs and any(
                 n.startswith(theirs) for n in mine):
             out.append("the sessions of another factory, %s, are named %s<agent>, which meets this one's %s<agent>: give the "
@@ -435,6 +440,15 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
     for name, s in config.spaces.items():
         out += space_refusals(name, s, plan.sources().get(name))
     out += source_refusals(plan)
+    if config.mcp["enabled"]:
+        python = os.path.expanduser(config.mcp["python"])
+        try:
+            there = subprocess.run([python, "-c", "import mcp"], capture_output=True, timeout=60).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            there = False
+        if not there:
+            out.append("the MCP server needs the Python package mcp, which %s has not: name one that has it, as python in [settings.mcp], or "
+                       "leave the server out (enabled = false there)" % python)
     for tool in ("git", "tmux", "crontab", "claude"):
         if not shutil.which(tool):
             out.append("%s is not on this machine's PATH, and the factory needs it" % tool)
@@ -444,17 +458,9 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
 
 
 def closed_ports(config):
-    """{port: whose} of the machine's other factories, this one's own among them where they are the same."""
-    import factory_config
+    """{port: whose} of the machine's other factories."""
     import reach
-    out = {}
-    for slug, entry in reach.others(config):
-        data = reach.settings_of(entry)
-        for service in ("monitor", "mcp"):
-            t, default = reach.service_of(data, service), factory_config.DEFAULTS[service]
-            if t.get("enabled", default.get("enabled", bool(t))):         # an MCP server is on where it has a table
-                out[t.get("port", default["port"])] = "another factory's, %s" % slug
-    return out
+    return {port: "another factory's, %s" % slug for slug, entry in reach.others(config) for _, port in reach.served(reach.settings_of(entry))}
 
 
 def folder_refusals(plan):
@@ -470,6 +476,9 @@ def folder_refusals(plan):
             out.append("%s, %s, has a character a hook, an import or a timer's line cannot carry (letters, digits and _ . / - only)" % (
                 what, path))
     for stem, a in config.agents.items():
+        why = a["type"] == "trade" and fleetagent.name_refusal(config, stem)
+        if why:
+            out.append("the room %s: %s" % (stem, why))
         for d in [a["dir"]] + a["also_dirs"] if a["type"] == "trade" else []:
             why = fleetagent.lane_refusal(config, os.path.realpath(config.at_root(d)), [s for s in config.agents if s != stem])
             if why:
@@ -498,6 +507,8 @@ def space_refusals(name, s, source):
     path = s["dir"]
     if not PLAIN.match(path):
         return ["the space %s is in %s, a path the merge trigger cannot carry (letters, digits and _ . / - only)" % (name, path)]
+    if os.path.realpath(path) != path:            # the space's rules hold a folder, not where a link leads (spaces.why_not)
+        return ["the space %s: %s is a link, or is behind one, to %s: a space is a folder of its room's" % (name, path, os.path.realpath(path))]
     if not os.path.lexists(path) or os.path.isdir(path) and not os.listdir(path):
         return []
     if not spaces.is_repository(path):
@@ -660,6 +671,23 @@ def tracker_key(config):
         quiet=False)
 
 
+def mcp_secret(config):
+    """The MCP server's secret, made once, the owner's alone to read: the server starts with none but this."""
+    if not config.mcp["enabled"]:
+        return
+    path = config.at_root(config.mcp["secret_file"])
+    if os.path.exists(path):
+        return
+    import secrets
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    tmp = path + ".new"
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(tmp)
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as h:
+        h.write("FACTORY_MCP_SECRET=%s\n" % secrets.token_urlsafe(32))
+    os.replace(tmp, path)
+
+
 JOB = ("Put this factory together. The kit has a list for it, one step at a time: `factory step` shows it, `factory step next` asks for "
        "the next step, and the kit does it within a minute or two and says how it went. Go on until the list is done; skip nothing. "
        "When a step does not pass, its line says what is wrong: find the cause, mend it as your charter says (`factory repair` for a "
@@ -698,6 +726,7 @@ def parts(plan, config, yes, out):
             ("the spaces' repositories", the_spaces),
             ("release %s of the kit, with its parts that need root" % plan.release, lambda: install(config, plan.release, yes)),
             ("the tracker's key", lambda: tracker_key(config)),
+            ("the MCP server's secret, in a file only you read", lambda: mcp_secret(config)),
             ("the timer that looks at the watcher each minute, a line of your crontab", lambda: set_timer(config)),
             ("the record of what is left to do", begin),
             ("the millwright", lambda: start_millwright(config))]

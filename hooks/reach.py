@@ -26,6 +26,8 @@ END = r"(?![\w-]|\.[\w-])"                # where a path's name ends: /srv/old i
 GOES_DOWN_NOT = ("cd", "pushd", "popd", "ls", "dir", "echo", "printf", "pwd", "stat", "test", "[", "[[", "mkdir", "dirname", "basename",
                  "realpath", "readlink", "file", "which")       # given a folder, these leave what is in it alone
 ANYTHING = {"/*", "/**", "/**/", "**", "*"}      # a comment's opening, a pattern for all: no place is named
+FILLED = 200
+VARIABLE = re.compile(r"\$(?:\{(\w+)(?:\[[^\]]*\])?\}|(\w+))")
 BASES = 40                                # folders one command names, from each of which its other words are read
 HOST = re.compile(r"(\[?[0-9a-fA-F:]*::[0-9a-fA-F:.]*\]?|[\w.-]*)(:|,\s*|\s+)$")      # what stands before a port
 
@@ -35,7 +37,7 @@ def under(path, base):
 
 
 class Reach:
-    """paths: [(path, what it is)]; ports: {port: whose}; sessions: [(whose, its prefix, its names when it has no prefix)]."""
+    """paths: [(path, what it is)]; ports: {port: whose}; sessions: [(whose, its prefix, its sessions' names)]."""
 
     def __init__(self, paths, ports, sessions, mine=(), own_prefix=""):
         self.paths, self.ports, self.sessions, self.mine, self.own_prefix = paths, ports, sessions, list(mine), own_prefix
@@ -90,13 +92,33 @@ def service_of(data, name):
     return table(data, "mailroom") if name == "mcp" and "mcp" not in data else table(data, name)
 
 
+def served(data):
+    """[(service, port)] of what another factory runs: its monitor unless it is off, an MCP server where it has a table."""
+    import factory_config
+    out = []
+    for service in ("monitor", "mcp"):
+        t, default = service_of(data, service), factory_config.DEFAULTS[service]
+        if t.get("enabled", default.get("enabled", bool(t))):
+            out.append((service, t.get("port", default["port"])))
+    return out
+
+
+def session_names(slug, data):
+    """-> (another factory's session prefix, the names of its sessions)."""
+    prefix = table(data, "launcher").get("session_prefix", re.sub(r"[^A-Za-z0-9_-]", "-", slug) + "-")
+    prefix = prefix if isinstance(prefix, str) else ""
+    own = [service_of(data, s).get("tmux_session") for s in ("monitor", "mcp")]
+    return prefix, [prefix + s for s in list(table(data, "agents")) + ["vault", "planner", "inspector", "watch", "monitor", "mcp"]] + [
+        s for s in own if isinstance(s, str) and s]
+
+
 def places(slug, entry, data):
     """[(path, what)] of one other factory."""
     root, what = entry["root"], "the folder of another factory, %s" % slug
     out = [(root, what)]
     if isinstance(entry.get("config"), str):
         out.append((os.path.dirname(entry["config"]), what))
-    folders = [v for v in table(data, "layout").values() if isinstance(v, str)]
+    folders = [v for v in list(table(data, "layout").values()) + [table(data, "project").get("data_dir")] if isinstance(v, str)]
     for name in ("agents", "spaces"):
         for a in (a for a in table(data, name).values() if isinstance(a, dict)):
             also = a.get("also_dirs") if isinstance(a.get("also_dirs"), list) else []
@@ -108,18 +130,14 @@ def places(slug, entry, data):
 
 def of(config, kit=None):
     """-> this factory's Reach."""
-    import factory_config
     paths, ports, sessions = [(p, "closed in factory.toml ([reach] closed)") for p in config.closed], {}, []
     for slug, entry in others(config):
         data = settings_of(entry)
         paths += places(slug, entry, data)
-        for service in ("monitor", "mcp"):
-            port = service_of(data, service).get("port", factory_config.DEFAULTS[service]["port"])
+        for service, port in served(data):
             if type(port) is int and port not in [s["port"] for s in (config.monitor, config.mcp) if s.get("enabled")]:
                 ports[port] = "%s of another factory, %s" % ("the monitor" if service == "monitor" else "the MCP server", slug)
-        prefix = table(data, "launcher").get("session_prefix", re.sub(r"[^A-Za-z0-9_-]", "-", slug) + "-")
-        sessions.append((slug, prefix if isinstance(prefix, str) else "", list(table(data, "agents")) + [
-            "vault", "planner", "inspector", "watch", "monitor", "mcp"]))
+        sessions.append((slug,) + session_names(slug, data))
     seen, whole = set(), []
     for path, what in paths:                       # as it is written, and where it leads
         for p in (os.path.normpath(path), os.path.realpath(path)):
@@ -191,11 +209,26 @@ def port_refusal(reach, bare):
     return None
 
 
-def filled(text, given):
-    """A text with the variables put in that the command itself gives a value, and that value's own."""
-    for _ in range(3 if given else 0):
-        text = re.sub(r"\$(?:\{(\w+)\}|(\w+))", lambda m: given.get(m.group(1) or m.group(2), m.group(0)), text)
-    return text
+def values_in(text):
+    """{variable: [the values a command's own text gives it]}: assigned (X=a, X=(a b)), or a loop's (for x in a b)."""
+    out = {}
+    for m in re.finditer(r"(?:^|[\s;&|(])([A-Za-z_]\w*)\+?=(?:\(([^)]*)\)|([^\s;&|)]*))", text):
+        out.setdefault(m.group(1), []).extend(m.group(2).split() if m.group(2) is not None else [m.group(3)])
+    for m in re.finditer(r"\b(?:for|select)\s+([A-Za-z_]\w*)\s+in\s+([^;\n]*)", text):
+        out.setdefault(m.group(1), []).extend(m.group(2).split())
+    return out
+
+
+def filled(word, given):
+    """A word with its variables put in, one for each value the command gives them (FILLED at most)."""
+    out = [word]
+    for _ in range(4 if given and "$" in word else 0):
+        now = []
+        for w in out:
+            m = next((m for m in VARIABLE.finditer(w) if (m.group(1) or m.group(2)) in given), None)
+            now += [w[:m.start()] + v + w[m.end():] for v in given[m.group(1) or m.group(2)]] if m else [w]
+        out = list(dict.fromkeys(now))[:FILLED]
+    return out
 
 
 def forms_of(word):
@@ -223,25 +256,27 @@ def text_refusal(reach, command, folders, home, scan=None, expand=None):
     bare = re.sub(r"(?<![\w$])~(?=/|\s|$)|\$\{HOME\}|\$HOME\b", lambda m: home, bare)
     bare = re.sub(r"(?<![\w$/.~])~[A-Za-z_][\w.-]*(?=/|\s|$)", lambda m: os.path.expanduser(m.group(0)), bare)      # ~somebody/
     folders = list(dict.fromkeys(f for f in folders if f))
-    given = dict(re.findall(r"(?:^|[\s;&|(])([A-Za-z_]\w*)=([^\s;&|)]*)", bare))       # what the command itself says a variable is
-    bare = filled(bare, given)
+    given = values_in(bare)
+    whole = [v for w in bare.split() for v in filled(w, given)]
     for closed, what in reach.paths:                                          # one with a space in it too
-        for at in mentions(bare, closed):
-            if not any(under(bare[at:].split()[0], own) for own in reach.mine):
-                return "it names %s, %s" % (closed, what)
+        for said in [bare] + [w for w in whole if "$" not in w]:
+            for at in mentions(said, closed):
+                if not any(under(said[at:].split()[0], own) for own in reach.mine):
+                    return "it names %s, %s" % (closed, what)
     for folder in folders:
         why = path_refusal(reach, folder)
         if why:
             return why
-    whole = bare.split()
-    for w in [w for w in whole if "{" in w] if expand else []:
-        try:
-            whole += expand(w)
-        except Exception:                                    # too many to work out: it is judged as it is written
-            pass
     # an argument whole, spaces and all, as the scanner read it; then every part of every word
-    args = [filled(a, given) for c in getattr(scan, "commands", None) or [] for a in c.args if isinstance(a, str)]
-    globs = {f for a in args if not re.search(r"\s", a) for f in forms_of(a)} - ANYTHING          # a pattern of a command's, no prose
+    args = [v for c in getattr(scan, "commands", None) or [] for a in c.args if isinstance(a, str) for v in filled(a, given)]
+    for some in (whole, args) if expand else ():
+        for w in [w for w in some if "{" in w and not re.search(r"\s", w)]:
+            try:
+                some += expand(w)
+            except Exception:                                # too many to work out: it is judged as it is written
+                pass
+    globs = {f for a in args + [v for vs in given.values() for g in vs for v in filled(g, given)] if not re.search(r"\s", a)
+             for f in forms_of(a)} - ANYTHING     # a pattern of a command's, a loop's or a variable's, no prose
     words = dict.fromkeys(args + [part for w in whole for part in [w] + WORDS.split(w) if part])
     forms = list(dict.fromkeys(f for w in words for f in forms_of(w)))
     if any(form.strip("/.") for form in forms):          # tar -C there, git -C there, pushd there: the rest is read from there too
@@ -267,7 +302,7 @@ def text_refusal(reach, command, folders, home, scan=None, expand=None):
         for a in c.args if not looks and c.cwd else []:
             for form in forms_of(a):
                 p = os.path.join(c.cwd, form)
-                if form != "/" and "\0" not in p and os.path.isdir(p):
+                if form not in ("", "/") and "\0" not in p and os.path.isdir(p):
                     why = path_refusal(reach, p, True)
                     if why:
                         return why
@@ -298,7 +333,7 @@ def session_refusal(reach, args):
             if re.fullmatch(r"[%$@]\d+", name) and reach.sessions:
                 return "%s is a pane, a window or a session by its number, which may be another factory's: name the session" % name
             for slug, prefix, names in reach.sessions:
-                if any(t.startswith(name) or fnmatch.fnmatchcase(t, name + "*") for t in [prefix + s for s in names]) or (
+                if any(t.startswith(name) or fnmatch.fnmatchcase(t, name + "*") for t in names) or (
                         prefix and name.startswith(prefix)):
                     return "%s is a session of another factory, %s" % (name, slug)
     return None

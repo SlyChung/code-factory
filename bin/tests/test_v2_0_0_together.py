@@ -119,6 +119,49 @@ class ThePlan(Base):
         open(os.path.join(prefix, ".factory-env-complete"), "w").close()
         self.assertEqual(said(), [])
 
+    def test_a_room_with_a_name_of_the_factory_s_own(self):
+        for name, words in (("watch", "the name of the watcher's"), ("monitor", "the name of the monitor's"), ("mcp", "the name of the MCP server's"),
+                            ("everybody", "reserved mailbox"), ("runs", "the run-request queue")):
+            plan = self.plan(rooms="[rooms.shop]\n[rooms.%s]\n" % name)
+            self.assertIn(words, " ".join(plan.wrong or self.refusals(plan)))
+
+    def test_the_tools_folder_in_a_room_and_a_space_behind_a_link(self):
+        for rooms in ('[rooms.shop]\n[rooms.dock]\n[folders]\ntools = "shop/_tools"\n', '[rooms.shop]\n[rooms.dock]\ndir = "_tools"\n'):
+            self.assertIn("overlaps", " ".join(self.refusals(self.plan(rooms=rooms))))
+        there = os.path.join(self.tmp, "there")
+        together.subprocess.run(["git", "init", "-q", "-b", "main", there], check=True)
+        together.empty_commit(self.config(), there, "x")
+        os.makedirs(os.path.join(self.root, "shop"))
+        os.symlink(there, os.path.join(self.root, "shop", "store"))
+        self.assertIn("is a link", " ".join(self.refusals(self.plan())))
+
+    def test_a_tracker_where_the_kit_has_none(self):
+        with mock.patch.object(together, "has_tracker", lambda: False):
+            self.assertIn("[tracker]: this release of the kit has no tracker", self.plan(more='[tracker]\nadapter = "x"\n').wrong)
+
+    def test_the_mcp_server_has_what_it_starts_with(self):
+        config = self.config(more="[ports]\nmcp = 9472\n")
+        together.mcp_secret(config)
+        path = config.at_root(config.mcp["secret_file"])
+        with open(path) as h:
+            said = h.read()
+        self.assertRegex(said, r"^FACTORY_MCP_SECRET=[\w-]{24,}\n$")
+        self.assertEqual((os.stat(path).st_mode & 0o777, os.stat(os.path.dirname(path)).st_mode & 0o777), (0o600, 0o700))
+        together.mcp_secret(config)
+        with open(path) as h:
+            self.assertEqual(h.read(), said, "made once")
+        off = self.config()
+        os.remove(path)
+        together.mcp_secret(off)
+        self.assertFalse(os.path.exists(path))
+        python = os.path.join(self.tmp, "python")
+        for code, said in ((1, True), (0, False)):
+            with open(python, "w") as h:
+                h.write("#!/bin/sh\nexit %d\n" % code)
+            os.chmod(python, 0o755)
+            got = self.refusals(self.plan(more='[ports]\nmcp = 9472\n[settings.mcp]\npython = "%s"\n' % python))
+            self.assertEqual(any("needs the Python package mcp" in w for w in got), said, got)
+
     def test_a_release_this_kit_installs(self):
         self.assertIn("this kit installs no release named v2.0.0.1", self.refusals(self.plan(release="v2.0.0.1")))
 
@@ -145,7 +188,7 @@ class ThePlan(Base):
         self.assertIn("nothing can be cloned from", " ".join(self.refusals(source("../nowhere"))))
         there = os.path.join(self.closed, "shop")
         T = together.subprocess.run
-        T(["git", "init", "-q", "-b", "trunk", there], check=True)
+        T(["git", "init", "-q", "-b", "older", there], check=True)
         together.git_as(self.config(), there, "commit", "-q", "--allow-empty", "-m", "x")
         self.assertIn("has no branch main", " ".join(self.refusals(source("../old store/shop"))))
         T(["git", "-C", there, "branch", "-m", "main"], check=True)
@@ -156,7 +199,7 @@ class ThePlan(Base):
                          "no way back to a closed path")
 
     def test_a_tracker_brings_the_desk_where_the_kit_has_one(self):
-        with mock.patch.object(factory_config, "TYPES", factory_config.TYPES + ("desk",)):
+        with mock.patch.object(factory_config, "TYPES", factory_config.TYPES + ("desk",)), mock.patch.object(together, "has_tracker", lambda: True):
             self.assertEqual(self.plan().table()["agents"].get("desk"), None)
             path = self.plan().path
             with open(path, "a") as h:

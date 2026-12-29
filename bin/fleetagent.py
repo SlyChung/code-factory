@@ -329,6 +329,17 @@ def overlaps(a, b):
     return a == b or a.startswith(b + os.sep) or b.startswith(a + os.sep)
 
 
+def name_refusal(config, stem):
+    """Why an agent cannot have this name, or None: a mailbox or a session of the factory's own has it."""
+    if stem in (config.layout["broadcast"], config.owner_mailbox, config.layout["frozen"], config.layout["runs"]):
+        return "%s is a reserved mailbox name" % stem
+    own = {config.launcher["session_prefix"] + "watch": "the watcher", config.launcher["session_prefix"] + "fresh": "the watcher",
+           config.launcher["session_prefix"] + "usage-check": "the usage check", config.mcp["tmux_session"]: "the MCP server",
+           config.monitor["tmux_session"]: "the monitor"}
+    return "%s's session would be %s, the name of %s's" % (stem, config.session(stem), own[config.session(stem)]) \
+        if config.session(stem) in own else None
+
+
 def lane_refusal(config, directory, others):
     """Why a folder cannot be an agent's beside those of `others`, or None."""
     if not (directory + os.sep).startswith(config.root + os.sep) or directory == config.root:
@@ -338,7 +349,7 @@ def lane_refusal(config, directory, others):
         for lane in [entry["dir"]] + entry["also_dirs"]:
             if overlaps(directory, config.at_root(lane)):
                 return "%s overlaps %s's lane %s" % (directory, other, config.at_root(lane))
-    for protected in (config.vault_dir, config.correspondence, config.at_root(config.data_dir), KIT):
+    for protected in (config.vault_dir, config.correspondence, config.at_root(config.data_dir), config.at_root(config.layout["tools_dir"]), KIT):
         if overlaps(directory, os.path.realpath(protected)):
             return "%s overlaps %s" % (directory, protected)
     return None
@@ -356,8 +367,9 @@ def check_free(config, stem, directory):
     for box in (os.path.join(config.correspondence, stem), os.path.join(config.correspondence, config.layout["frozen"], stem)):
         if os.path.lexists(box):
             refuse("the mailbox name %s is taken (%s)" % (stem, box))
-    if stem in (config.layout["broadcast"], config.owner_mailbox, config.layout["frozen"], config.layout["runs"]):
-        refuse("%s is a reserved mailbox name" % stem)
+    why = name_refusal(config, stem)
+    if why:
+        refuse(why)
     if config.session(stem) in tmux_sessions():
         refuse("a tmux session named %s is running" % config.session(stem))
     env = config.naming["env_prefix"] + stem

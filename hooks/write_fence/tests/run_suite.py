@@ -3099,13 +3099,16 @@ def v2_0_0_reach():
         if text:
             with open(os.path.join(d, "a.md"), "w") as h:
                 h.write(text)
+    bigdata = os.path.join(SB, "bigdata")
+    os.makedirs(bigdata)
     oldest = os.path.join(SB, "oldest")                 # one from before [mcp] had its name
     os.makedirs(oldest, exist_ok=True)
     with open(os.path.join(oldest, "factory.toml"), "w") as h:
-        h.write('[project]\nname = "Oldest"\nroot = "."\n[mailroom]\nport = 9474\n')
+        h.write('[project]\nname = "Oldest"\nroot = "."\n[mailroom]\nport = 9474\n'
+                '[monitor]\nenabled = false\ntmux_session = "fleet-monitor"\n')
     os.makedirs(os.path.join(SB, "two"), exist_ok=True)
     with open(os.path.join(SB, "two", "factory.toml"), "w") as h:           # its MCP server on the usual port
-        h.write('[project]\nname = "Two"\nroot = "."\n[mcp]\nenabled = true\n')
+        h.write('[project]\nname = "Two"\nroot = "."\ndata_dir = "%s"\n[mcp]\nenabled = true\n[monitor]\nenabled = false\n' % bigdata)
     shared = os.path.join(SB, "shared")                 # a second folder of a room of theirs
     os.makedirs(shared)
     toml = os.path.join(theirs, "factory.toml")
@@ -3168,14 +3171,20 @@ def v2_0_0_reach():
                 # the third review: a variable the command itself sets, and the folder it runs in
                 "cat $PWD/../../other/shop/a.md", "cat ${PWD}/../../other/shop/a.md", "D=other; cat ../../$D/shop/a.md",
                 "ROOT=%s; cat ${ROOT}/other/shop/a.md" % SB, "curl http://localhost:8765/x", "cat %s/a.md" % shared,
-                "cat ../../oth*/shop/a.md | head -n 1", "cat //%s/shop/a.md" % theirs.lstrip("/"), "cc -I%s x.c" % theirs):
+                "cat ../../oth*/shop/a.md | head -n 1", "cat //%s/shop/a.md" % theirs.lstrip("/"), "cc -I%s x.c" % theirs,
+                # the fourth: a loop, a variable with a pattern in it, a session and a data folder the other factory names itself
+                "for f in ../../oth*/shop/*; do cat \"$f\"; done", "for f in ../../*/shop/*; do cat \"$f\"; done",
+                "X=../../oth*/shop/a.md; cat $X", "for d in other; do cat ../../$d/shop/a.md; done", "A=(till other); cat ../../${A[1]}/shop/a.md",
+                "for a in till x; do for b in shop other; do cat ../../$b/shop/a.md; done; done", "cat ../../{oth*,none}/shop/a.md",
+                "tmux capture-pane -p -t fleet-monitor", "cat %s/x" % bigdata):
         B("reach: %s" % cmd, b, cmd, 2, "REACH", cwd=P(b), **at)
     for cmd in ("cat notes.md", "cat ../../otherwise/a.md", "ls %s" % SB, "curl http://localhost:9473/", "git status",
                 "echo other", "ls %s/till/**/*.md" % P(b), "ls ../builders/till/**/*.md", "curl http://example.invalid:9471/", "head -n 9471 notes.md",
                 "grep -n x notes.md:9471", "tmux capture-pane -pt %s" % mine, "ls ../builders/*.md", "ls sub", "git commit -m x -- notes.md",
                 "cat %s/other.md" % SB, "cat %s.bak/a.md" % theirs, "rm -rf till", "make -C till all",
                 "cat > till/a.js <<'EOF'\n/**\n * words\n */\nEOF", "grep -n '/**' notes.md", "cat till%s/x" % theirs,
-                "git commit -m 'read app%s once' -- notes.md" % closed.replace(" ", "_"), "D=till; ls $D/x"):
+                "git commit -m 'read app%s once' -- notes.md" % closed.replace(" ", "_"), "D=till; ls $D/x", "for f in till/*; do cat \"$f\"; done",
+                "curl http://localhost:8766/"):
         B("reach: as before: %s" % cmd, b, cmd, 0, cwd=P(b), **at)
     B("reach: with neither, nothing is closed", b, "cat %s/shop/a.md" % theirs, 0, cwd=P(b))
     set_window({"release": "v99", "agent": "millwright", "paths": [os.path.join(theirs, "a.md")], "expires_at": time.time() + 3600})
@@ -3217,7 +3226,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_put_together)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3399
+CHECKS = 3410
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

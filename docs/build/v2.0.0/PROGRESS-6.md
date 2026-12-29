@@ -155,3 +155,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 part 6, K2, review 3: 12 findings, all fixed, each test failing first (14 checks of the fence, 5 tests and 4 longer). The rule on
   closed paths no longer meets a comment's `/**`, prose, or the middle of a longer path, and follows a variable the command sets; a
   room's own `CLAUDE.md` gets its import; what the owner staged is left to them; the kept files of a repair wait for a step.
+- 2026-12-29 part 6, K2, review 4: 10 findings, all fixed, each test failing first (11 checks of the fence, 4 tests). The owner's command makes the
+  MCP server's secret, and a plan whose Python lacks `mcp` is refused; loops, arrays and variables with several values are followed;
+  another factory's data folder, sessions of its own naming and only the ports it serves are closed; a room named as the watcher, a
+  tools folder in a room, a space behind a link and a `[tracker]` this kit cannot serve are refused.
