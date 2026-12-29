@@ -184,6 +184,20 @@ class TheList(R.Base):
             tell()
 
 
+    def test_a_fault_is_told_with_a_diff_of_the_kit_or_with_none(self):
+        path = os.path.join(self.tmp, "with.diff")
+        for said, words in (("a row of the project's\n", "none a repair may hold"), ("three rows\n" + DIFF, "none a repair may hold"),
+                            (DIFF.replace("return 41", "return 40"), "does not apply"), (NEW_FILE % "rows/x.md", "a folder the kit does not have"),
+                            (DIFF.replace("bin/toy.py", "bin/rows.py"), "does not apply")):
+            with open(path, "w") as h:
+                h.write(said)
+            with self.subTest(said=said), self.assertRaises(repair.Refused) as got:
+                repair.tell(self.config(), "a fault", ["bin/toy.py:1"], path, "wright", kit=self.kit)
+            self.assertIn(words, str(got.exception))
+        with open(path, "w") as h:
+            h.write(DIFF)
+        repair.tell(self.config(), "a fault", ["bin/toy.py:1"], path, "wright", kit=self.kit)
+
     def test_a_new_file_that_would_be_run_in_place_of_a_program(self):
         for rel in ("bin/git", "bin/claude", "bin/tmux.sh"):
             with self.subTest(rel=rel), self.assertRaises(repair.Refused) as got:

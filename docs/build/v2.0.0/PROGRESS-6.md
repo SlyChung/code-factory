@@ -129,3 +129,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   repair's reach, and a test reads what each usage limit asks in its own file; an agent the monitor has no word of counts as in a
   turn. An early full run beside the reviews: 10,501 of 10,508 passed, 5 skipped, 2 failed, both old tests of what K1 changed (one
   more definition of a subagent; how a start is run), brought up to date.
+- 2026-12-29 part 6, K1, review 33: 1 finding, fixed, its test failing first (5 cases). A fault is told with a diff that applies to the
+  installed kit, or with none: any other text went out as it was.

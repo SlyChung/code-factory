@@ -1601,6 +1601,15 @@ def tell(config, fault, places, diff_path, stem, now=None, kit=KIT):
                 diff = h.read()
         except (OSError, ValueError) as e:
             raise Refused("the diff %s cannot be read (%s)" % (diff_path, e))
+        for a, b, _ in parse(diff):               # it goes out verbatim: a diff of the kit's own files, and nothing else
+            if a is None and not os.path.isdir(os.path.join(kit, os.path.dirname(b))):
+                raise Refused("the diff makes %s, in a folder the kit does not have" % b)
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".diff") as h:
+            h.write(diff)
+            h.flush()
+            applied = git_apply(kit, h.name, check=True)
+        if applied.returncode != 0:
+            raise Refused("the diff does not apply to the installed kit: %s" % applied.stderr.strip()[:400])
     text = kitreport.fault_text(config, fault, places, diff)
     why = kitreport.refusal_now(config, text, kit)
     if why:
